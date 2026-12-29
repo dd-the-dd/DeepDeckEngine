@@ -575,6 +575,9 @@ pub(in crate::oracle::canonical) enum HistoryMeasure {
     /// The power an attacker had as it was declared (`attacked with
     /// creatures with total power 6 or greater`, CR 508.1).
     Power,
+    /// The mana value a spell had as it was cast, its announced X included
+    /// (`the total mana value of spells you've cast this turn`, CR 202.3e).
+    ManaValue,
 }
 
 /// The turn a history pattern reads.
@@ -654,6 +657,9 @@ pub(in crate::oracle::canonical) enum ManaSpentAmount {
     /// At least this much mana of one color, whichever color it is (`at
     /// least three mana of the same color`, CR 105.1, 601.2h).
     SameColor(u8),
+    /// At least one mana a permanent of this subtype produced (`mana from a
+    /// Treasure`, CR 106.3).
+    ProducedBy(&'static str),
     /// The colored mana spent, all five colors together, compared with a
     /// fixed value (`no colored mana`, `two or more colored mana`; colorless
     /// is not a color, CR 105.1).
@@ -1291,10 +1297,27 @@ pub(in crate::oracle::canonical) fn coordinated_characteristic_comma(
     comma > 0 && negated(comma - 1) && negated(comma + 1)
 }
 
+/// `that NOUN is|was destroyed this way` (CR 701.8a, 608.2c): the one object
+/// an earlier destroy instruction of the program named, among the objects
+/// that instruction destroyed. A destruction records what it destroyed,
+/// wherever the permanent went, so the restated result answers it; the
+/// death of the referenced object (`dies this way`) is another fact.
+fn restated_destroyed_object_starts(cursor: &OracleTokenCursor<'_>) -> bool {
+    cursor
+        .peek()
+        .is_some_and(|raw| raw.eq_ignore_ascii_case("that"))
+        && action_result_copula_offset(cursor)
+            .and_then(|offset| restated_result_at(cursor, offset))
+            .is_some_and(|(restated, _)| restated.verb() == super::ActionResultVerb::Destroyed)
+}
+
 /// Lexical lookahead for `QUANTITY NOUN is|was VERBed this way`.
 pub(in crate::oracle::canonical) fn action_result_condition_starts(
     cursor: &OracleTokenCursor<'_>,
 ) -> bool {
+    if restated_destroyed_object_starts(cursor) {
+        return true;
+    }
     // A counted noun phrase, not a referenced object (`that creature dies
     // this way` is the referenced object's own history).
     !cursor.peek().is_some_and(|raw| {
@@ -1435,7 +1458,13 @@ pub(in crate::oracle::canonical) fn recognize_action_result_condition_atom(
     let another = cursor
         .peek()
         .is_some_and(|raw| raw.eq_ignore_ascii_case("another"));
+    let restated_object = restated_destroyed_object_starts(cursor);
     let threshold = match bare_group {
+        None if restated_object => {
+            cursor.enter("condition.action-result.restated-object");
+            cursor.consume("that")?;
+            CountThreshold::at_least(1)
+        }
         Some(size) => {
             let raw = cursor.peek().unwrap_or_default().to_owned();
             cursor.consume(&raw)?;

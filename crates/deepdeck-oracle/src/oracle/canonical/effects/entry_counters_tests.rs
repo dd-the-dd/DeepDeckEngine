@@ -190,3 +190,35 @@ fn near_miss_noncreature_literal_zero_is_rejected() {
         .is_err()
     );
 }
+
+/// CR 702.138c: the source's own escape record selects one of the two
+/// placements; both are parts of one replacement.
+#[test]
+fn an_escaped_source_enters_with_the_other_placement() {
+    let draft = parse(
+        "Legendary Creature - Zombie Hydra",
+        "This creature enters with six +1/+1 counters on it. It escapes with twelve +1/+1 counters on it instead.",
+    )
+    .expect("two placements of one entry replacement");
+    let op = replacement(&draft);
+    assert_eq!(op["kind"], "conditional");
+    assert_eq!(op["condition"]["kind"], "castChoiceMade");
+    assert_eq!(op["condition"]["choice"], "escape");
+    assert_eq!(op["then"][0]["count"], json!({"kind":"integer","value":12}));
+    assert_eq!(op["else"][0]["count"], json!({"kind":"integer","value":6}));
+    for branch in ["then", "else"] {
+        assert_eq!(op[branch][0]["kind"], "putEnteringCounters");
+        assert_eq!(op[branch][0]["counter"], "+1/+1");
+    }
+}
+
+#[test]
+fn an_escape_placement_without_instead_is_not_read() {
+    assert!(
+        parse(
+            "Creature - Hydra",
+            "This creature enters with six +1/+1 counters on it. It escapes with twelve +1/+1 counters on it.",
+        )
+        .is_err()
+    );
+}

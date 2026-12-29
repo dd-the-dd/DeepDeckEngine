@@ -271,6 +271,12 @@ pub(in crate::engine) fn battlefield_static_modifier_supported(modifier: &Value)
                     .get("sourceZones")
                     .is_none_or(|zones| life::prohibited_land_play_zones_supported(modifier, zones))
         }
+        // CR 101.2: what the players' spells and abilities can't make their
+        // own controller do (`search_prohibition.rs`).
+        Some("prohibitCausedAction") => {
+            life::prohibited_player_set_supported(&modifier["controllers"])
+                && modifier["action"].as_str() == Some("searchOwnLibrary")
+        }
         Some("removeLegendaryFromTokenCopy") => true,
         Some("retainChosenBasicLandType") => modifier["decisionId"].is_string(),
         Some("retainUnspentMana") => {
@@ -641,6 +647,10 @@ pub(in crate::engine) fn battlefield_static_modifier_supported(modifier: &Value)
         }
         Some("ignoreHexproof" | "suppressWard") => {
             static_object_selector_supported(&modifier["objects"])
+                && modifier.get("anyPlayer").is_none_or(Value::is_boolean)
+        }
+        Some(face_up_prohibition::PROHIBIT_TURN_FACE_UP) => {
+            face_up_prohibition::modifier_supported(modifier)
         }
         Some("increaseDrawReplacementCount") => {
             player_reference_supported(&modifier["player"])

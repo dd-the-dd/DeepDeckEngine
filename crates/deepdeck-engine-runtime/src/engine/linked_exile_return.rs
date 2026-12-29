@@ -255,6 +255,27 @@ impl GameEngine {
             .push(json!({ "kind": PENDING_KIND, "payload": pending }));
     }
 
+    /// Queues the return of exiled objects whose duration ended with an
+    /// event other than its source leaving (CR 610.3). The caller already
+    /// removed each duration's record; the wave drain moves a card only
+    /// while it is the same object in exile.
+    /// Every object of one ended wave returns together (CR 610.3c).
+    pub(super) fn queue_exiled_object_returns(&mut self, objects: Vec<(String, String)>) {
+        if objects.is_empty() {
+            return;
+        }
+        self.push_pending_linked_return(PendingLinkedReturn::Ready {
+            entries: objects
+                .into_iter()
+                .map(|(card_id, exile_identity)| LinkedReturnCard {
+                    card_id,
+                    exile_identity,
+                    return_zone: battlefield_return_zone(),
+                })
+                .collect(),
+        });
+    }
+
     pub(super) fn has_pending_linked_exile_returns(&self) -> bool {
         self.state
             .rule_modifiers

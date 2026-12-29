@@ -126,3 +126,35 @@ fn flattening_carries_placement_and_provenance_to_every_expanded_rule() {
     let malformed = json!({ "kind": "keywordExpansion" });
     assert_eq!(keyword_expansion_rules(&malformed), vec![malformed.clone()]);
 }
+
+/// CR 702.49d: commander ninjutsu is ninjutsu's activated ability from the
+/// hand and from the command zone; plain ninjutsu has the first one only.
+#[test]
+fn commander_ninjutsu_is_one_ability_from_each_of_its_two_zones() {
+    let rules = |text: &str| {
+        let parsed = crate::oracle::parse_oracle_card(crate::oracle::OracleCardParseRequest {
+            card_name: "Hidden Blade".to_string(),
+            type_line: "Legendary Creature \u{2014} Human Ninja".to_string(),
+            mana_cost: Some("{1}{U}{B}".to_string()),
+            oracle_text: Some(text.to_string()),
+            layout: None,
+            faces: Vec::new(),
+        });
+        assert_eq!(parsed.status, "canonical", "{:#?}", parsed.abilities);
+        crate::oracle::keyword_expansion_rules(parsed.abilities[0].rule.as_ref().expect("a rule"))
+    };
+    let both = rules(
+        "Commander ninjutsu {U}{B} ({U}{B}, Return an unblocked attacker you control to hand: Put this card onto the battlefield from your hand or the command zone tapped and attacking.)",
+    );
+    let plain = rules("Ninjutsu {U}{B}");
+    assert_eq!(both.len(), 2, "{both:#?}");
+    assert_eq!(plain.len(), 1, "{plain:#?}");
+    assert_eq!(both[0]["costs"], plain[0]["costs"]);
+    assert_eq!(both[1]["costs"], plain[0]["costs"]);
+    for (rule, zone) in both.iter().zip(["hand", "command"]) {
+        assert_eq!(rule["kind"], "activatedAbility");
+        assert_eq!(rule["activationZone"], zone);
+        assert_eq!(rule["effects"][0]["kind"], "moveAbilitySourceToBattlefield");
+        assert_eq!(rule["effects"][0]["from"], zone);
+    }
+}

@@ -69,6 +69,7 @@ impl ZoneEntryPolicySnapshot {
                     "library" => &player.library,
                     "exile" => &player.exile,
                     "hand" => &player.hand,
+                    "commandZone" => &player.command_zone,
                     _ => return None,
                 };
                 cards

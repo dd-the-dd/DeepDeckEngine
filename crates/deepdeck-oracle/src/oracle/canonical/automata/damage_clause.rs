@@ -197,6 +197,9 @@ pub(in crate::oracle::canonical) enum DamageDivision {
 pub(in crate::oracle::canonical) struct DividedDamageNode {
     pub targets: super::TargetListNode,
     pub division: DamageDivision,
+    /// `If X is N or more, ... divided ... among them instead`
+    /// (`divided_amount_rider.rs`).
+    pub replacement: Option<super::DividedAmountReplacement>,
 }
 
 /// True when the amount of the effect frame is followed by `damage
@@ -304,7 +307,11 @@ pub(in crate::oracle::canonical) fn recognize_divided_damage_arguments(
     }
     Ok(DamageEffectArguments {
         amount,
-        recipient: super::DamageRecipientNode::Divided(DividedDamageNode { targets, division }),
+        recipient: super::DamageRecipientNode::Divided(DividedDamageNode {
+            targets,
+            division,
+            replacement: None,
+        }),
     })
 }
 
@@ -426,6 +433,8 @@ pub(in crate::oracle::canonical) fn shared_subject_damage_starts(
 fn damage_recipient_reference_starts(cursor: &OracleTokenCursor<'_>) -> bool {
     peek_is(cursor, "itself")
         || peek_is(cursor, "them")
+        || super::chosen_player_starts(cursor, false)
+        || super::damage_source_controller_at(cursor)
         || super::this_object_nominal_at(cursor).is_some()
         || super::current_source_name_at(cursor)
         || (peek_is(cursor, "the")
@@ -448,6 +457,7 @@ fn damage_recipient_reference_starts(cursor: &OracleTokenCursor<'_>) -> bool {
 ///            | "this" NOUN | SOURCE-NAME                 -- the ability source
 ///            | "the" "player" "or" "planeswalker" ATTACKER "attacking"
 ///            | "them"                                    -- the event's player
+///            | "the" "chosen" "player"                   -- chosen, or stored on entry
 /// ATTACKER  := "it's" | "it" "is" | "that" NOUN "is"
 /// ```
 ///
@@ -490,6 +500,18 @@ fn read_damage_recipient_reference(
         return Ok(super::DamageRecipientNode::BoundPlayer(
             super::BoundPlayerReference::EventPlayer,
         ));
+    }
+    // `... deals that much damage to that source's controller` (CR 120.1).
+    if super::damage_source_controller_at(cursor) {
+        super::recognize_damage_source_controller(cursor)?;
+        return Ok(super::DamageRecipientNode::BoundPlayer(
+            super::BoundPlayerReference::DamageSourceController,
+        ));
+    }
+    if super::chosen_player_starts(cursor, false) {
+        cursor.enter("effect.damage.recipient.chosen-player");
+        return super::recognize_chosen_player(cursor, &environment)
+            .map(super::DamageRecipientNode::BoundPlayer);
     }
     // `... deals damage equal to its power to Polukranos`: the card's own
     // name names the source object (CR 201.5), the same recipient as

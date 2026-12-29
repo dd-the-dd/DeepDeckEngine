@@ -39,7 +39,7 @@ fn generic_primary_and_specialized_candidate_are_both_exposed_with_distinct_role
             "synthetic-tax-wrong-payer",
             "sequence.connector-or-end",
             "reference.triggering-player.determiner",
-            "an",
+            "your",
         ),
     ];
     for (raw, id, primary_state, candidate_state, candidate_found) in fixtures {

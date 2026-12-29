@@ -28,6 +28,7 @@ const OTHER_PLAYER_REFERENCES: &[&str] = &[
     "opponentsOf",
     "eachPlayer",
     "playersExcept",
+    "storedPlayer",
 ];
 
 #[derive(Clone, Copy, PartialEq, Eq)]

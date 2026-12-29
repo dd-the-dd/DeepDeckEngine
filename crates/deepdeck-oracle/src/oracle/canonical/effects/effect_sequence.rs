@@ -773,6 +773,7 @@ fn lower_local_effect_sequence_with_collections(
             &card_target_bindings,
             PreviousActionResult {
                 action_starts: &action_starts,
+                decisions: &decisions,
                 effects: &mut effects,
             },
         )?;
@@ -899,13 +900,7 @@ fn lower_local_effect_sequence_with_collections(
                         &[target_bindings.as_slice(), card_target_bindings.as_slice()].concat(),
                     )?;
                     LoweredPlayerSubject {
-                        player: json!({
-                            "kind": match relation {
-                                ObjectPlayerRelation::Controller => "controllerOf",
-                                ObjectPlayerRelation::Owner => "ownerOf",
-                            },
-                            "object": object,
-                        }),
+                        player: object_player_value(*relation, object),
                         decisions: Vec::new(),
                         declared_player: None,
                     }
@@ -1525,6 +1520,20 @@ fn lower_local_effect_sequence_with_collections(
                     "to": recipient,
                 }));
             }
+            // `discard a card. ... put it from your graveyard onto the
+            // battlefield`: the card that action recorded, moved only while
+            // it is in that graveyard (CR 400.7, 608.2c).
+            LocalEffectNode::MoveResultCard(node) => {
+                cursor.enter("lower.move-result-card");
+                effects.push(lower_source_move_effect(
+                    &node.movement,
+                    json!({
+                        "kind": "boundObjects",
+                        "binding": action_result_binding(node.result.effect_index),
+                    }),
+                    None,
+                ));
+            }
             LocalEffectNode::OptionalSequence(body) => {
                 // The `you may` sentence is its own sequence: it names this
                 // sequence's player targets under their inherited bindings.
@@ -1684,7 +1693,8 @@ fn lower_local_effect_sequence_with_collections(
                         cursor.fail("one stack-object target slot for the counter action"),
                     ));
                 };
-                let Some((target_id, candidates, action)) = lower_counter_action(slot, false)
+                let Some((target_id, candidates, action)) =
+                    lower_counter_action(slot, counter.destination.is_some())
                 else {
                     return Err(EffectSequenceLoweringFailure::UnsupportedSupportLimit(
                         cursor.fail("a counter target slot the stack-object IR represents"),
@@ -1973,7 +1983,7 @@ fn lower_local_effect_sequence_with_collections(
                 // Listed or chosen kinds: every further placement's own
                 // count, lowered once for all recipients.
                 let further = match &node.kinds {
-                    CounterKindsNode::Single => Vec::new(),
+                    CounterKindsNode::Single | CounterKindsNode::EachPresent => Vec::new(),
                     CounterKindsNode::Listed(placements)
                     | CounterKindsNode::ChosenAmong(placements) => {
                         cursor.enter("lower.put-counters.kinds");
@@ -1997,6 +2007,26 @@ fn lower_local_effect_sequence_with_collections(
                             .collect::<Result<Vec<_>, _>>()?
                     }
                 };
+                let mut objects = objects;
+                if let Some(scope) = node.members {
+                    cursor.enter("lower.put-counters.member-controller");
+                    for object in std::mem::take(&mut objects) {
+                        effects.push(
+                            super::member_counters::lower_member_controller_counters(
+                                node,
+                                scope,
+                                object,
+                                &amount,
+                                &format!("effect{effect_index}:counterMember"),
+                            )
+                            .ok_or_else(|| {
+                                EffectSequenceLoweringFailure::UnsupportedSupportLimit(cursor.fail(
+                                    "one counter kind put on the members of a declared or bound set by their controller",
+                                ))
+                            })?,
+                        );
+                    }
+                }
                 for object in objects {
                     let count = match recipient_count {
                         Some(counter) => json!({
@@ -2007,6 +2037,12 @@ fn lower_local_effect_sequence_with_collections(
                     match &node.kinds {
                         CounterKindsNode::Single => {
                             effects.push(json!({"kind":"putCounters", "permanent":object, "counter":node.counter.as_str(), "count":count}));
+                        }
+                        // CR 701.10e: every kind the object has.
+                        CounterKindsNode::EachPresent => {
+                            effects.push(
+                                json!({"kind":"doubleEachKindOfCounter", "permanent":object}),
+                            );
                         }
                         // CR 122.1: each placement on the same object, in
                         // the written order.
@@ -2289,7 +2325,7 @@ fn lower_local_effect_sequence_with_collections(
                 }
                 let duration = lower_duration(&modifier.duration)
                     .ok_or_else(|| cursor.fail("a duration independent of a target binding"))?;
-                let objects = lower_ordinary_permanent_subject(
+                let mut objects = lower_ordinary_permanent_subject(
                     cursor,
                     &modifier.targets,
                     effect_index,
@@ -2313,6 +2349,21 @@ fn lower_local_effect_sequence_with_collections(
                     &target_bindings,
                     context,
                 )?;
+                if let Some(alternative) = &modifier.alternative {
+                    cursor.enter("lower.modify-stats.alternative");
+                    cursor.require(
+                        modifier.keywords.is_empty() && modifier.abilities.is_empty(),
+                        "a choice of two stat changes without a granted ability",
+                    )?;
+                    let choice = super::temporary_power_toughness::lower_alternative_stat_changes(
+                        &[&modifier.delta, alternative],
+                        &objects,
+                        &duration,
+                    )
+                    .ok_or_else(|| cursor.fail("two literal alternative stat changes"))?;
+                    effects.push(choice);
+                    objects.clear();
+                }
                 for object in objects {
                     effects.push(json!({
                         "kind": "modifyPowerToughness",
@@ -3273,7 +3324,7 @@ fn lower_local_effect_sequence_with_collections(
                             effects.push(json!({
                                 "kind": "exilePermanent",
                                 "permanent": chosen,
-                                "until": {"kind": "sourceLeavesBattlefield"},
+                                "until": destroy.until.map(lower_zone_change_until),
                             }));
                         }
                         // The shared card mover exiles every chosen member,
@@ -3360,13 +3411,13 @@ fn lower_local_effect_sequence_with_collections(
                 }
                 // CR 610.3: the shared permanent exile links the exiled
                 // object to the source and returns it when the source leaves.
-                if let Some(ZoneChangeUntilNode::SourceLeavesBattlefield) = destroy.until {
+                if let Some(until) = destroy.until {
                     cursor.enter("lower.destroy-reference.until");
                     cursor.require(
                         destroy.action == ReferencedPermanentAction::Exile,
                         "an `until` duration only on an exile action",
                     )?;
-                    lowered["until"] = json!({ "kind": "sourceLeavesBattlefield" });
+                    lowered["until"] = lower_zone_change_until(until);
                 }
                 effects.push(lowered);
             }
@@ -3407,6 +3458,26 @@ fn lower_local_effect_sequence_with_collections(
                     &target_bindings,
                     context,
                 )?;
+                let amount = match &damage.recipient {
+                    DamageRecipientNode::Divided(DividedDamageNode {
+                        replacement: Some(replacement),
+                        ..
+                    }) => {
+                        let replacing = lower_sequence_bound_amount(
+                            cursor,
+                            &replacement.amount,
+                            sequence,
+                            &target_bindings,
+                            context,
+                        )?;
+                        super::damage::replaced_divided_amount(
+                            replacement.threshold,
+                            amount,
+                            replacing,
+                        )
+                    }
+                    _ => amount,
+                };
                 let base_id = default_damage_target_id(damage)
                     .ok_or_else(|| cursor.fail("a divided damage target slot"))?;
                 let ordinal = used_target_base_ids
@@ -4341,6 +4412,7 @@ fn lower_local_effect_sequence_with_collections(
         &card_target_bindings,
         PreviousActionResult {
             action_starts: &action_starts,
+            decisions: &decisions,
             effects: &mut effects,
         },
     )?;
@@ -4719,6 +4791,7 @@ impl ConditionalScopes {
                 bind_condition_action_result_quantities(
                     cursor,
                     previous.action_starts,
+                    previous.decisions,
                     previous.effects.as_mut_slice(),
                     &mut condition,
                 )?;
@@ -4877,6 +4950,7 @@ impl ConditionalScopes {
                 bind_condition_action_result_quantities(
                     cursor,
                     previous.action_starts,
+                    previous.decisions,
                     previous.effects.as_mut_slice(),
                     &mut condition,
                 )?;
@@ -5216,6 +5290,8 @@ fn install_action_result_bindings(
 /// before it (`If you can't`, CR 609.3).
 struct PreviousActionResult<'a> {
     action_starts: &'a [(usize, usize)],
+    /// The targets and choices declared so far.
+    decisions: &'a [Value],
     effects: &'a mut Vec<Value>,
 }
 
@@ -5494,6 +5570,7 @@ fn install_action_result_quantities(
 fn bind_condition_action_result_quantities(
     cursor: &mut OracleTokenCursor<'_>,
     action_starts: &[(usize, usize)],
+    decisions: &[Value],
     effects: &mut [Value],
     condition: &mut Value,
 ) -> Result<(), EffectSequenceLoweringFailure> {
@@ -5534,6 +5611,15 @@ fn bind_condition_action_result_quantities(
                 cursor.fail("one top-level runtime action recording the restated quantity"),
             ));
         };
+        if *field == ActionResultField::SecondFighterExcess {
+            cursor.enter("lower.action-result.opposing-fighter");
+            cursor
+                .require(
+                    super::second_fighter_is_the_opponents(&effects[*position], decisions),
+                    "a fight between a creature you control and, second, a target an opponent controls",
+                )
+                .map_err(EffectSequenceLoweringFailure::UnsupportedSupportLimit)?;
+        }
         let binding = match effects[*position]
             .get(field.ir_field())
             .and_then(Value::as_str)
@@ -5737,6 +5823,19 @@ fn apply_unless_frames(
                 cost,
                 alternatives,
             } => lower_distributed_unless_payment(cursor, sequence, frame, cost, alternatives)?,
+            UnlessClauseNode::Payment {
+                payer: UnlessPayerNode::AnyOf(population),
+                cost,
+                ..
+            } => {
+                cursor.enter("lower.unless.cost");
+                let cost = lower_unless_cost(cursor, cost)?;
+                vec![unless_payment_lowering::offered_unless_payment(
+                    *population,
+                    cost,
+                    guarded,
+                )]
+            }
             clause @ (UnlessClauseNode::Payment { payer, .. }
             | UnlessClauseNode::CausedDamage { payer, .. }) => {
                 cursor.enter("lower.unless.payer");
@@ -5779,6 +5878,13 @@ fn apply_unless_frames(
                     }
                     UnlessPayerNode::QuantifiedPlayer => {
                         unreachable!("the distributed payer is lowered above")
+                    }
+                    // Its payment is lowered above.
+                    UnlessPayerNode::AnyOf(_) => {
+                        cursor.enter("lower.unless.payer.any-of");
+                        return Err(EffectSequenceLoweringFailure::UnsupportedSupportLimit(
+                            cursor.fail("one payer of a caused-damage `unless`"),
+                        ));
                     }
                     UnlessPayerNode::ActingPlayer => {
                         unless_payment_lowering::acting_unless_payer(cursor, &guarded)?
@@ -6548,14 +6654,11 @@ fn apply_performer(
             // is the instruction's `you`, CR 608.2c), which differ once
             // control of the object changes before the instruction resolves.
             let source = matches!(object["kind"].as_str(), Some("self" | "abilitySource"));
-            json!({
-                "kind": match relation {
-                    ObjectPlayerRelation::Controller if source => "controllerOfObject",
-                    ObjectPlayerRelation::Controller => "controllerOf",
-                    ObjectPlayerRelation::Owner => "ownerOf",
-                },
-                "object": object,
-            })
+            if source && *relation == ObjectPlayerRelation::Controller {
+                json!({ "kind": "controllerOfObject", "object": object })
+            } else {
+                object_player_value(*relation, object)
+            }
         }
         PerformerNode::Player(PlayerEffectSubject::Bound(binding)) => {
             let id = declared_player_targets
@@ -6675,13 +6778,7 @@ fn apply_performer(
                 .ok_or_else(|| {
                     cursor.fail("affected objects readable as objects, not only as departures")
                 })?;
-            let player = json!({
-                "kind": match relation {
-                    ObjectPlayerRelation::Controller => "controllerOf",
-                    ObjectPlayerRelation::Owner => "ownerOf",
-                },
-                "object": {"kind": "boundValue", "id": bind},
-            });
+            let player = object_player_value(*relation, json!({"kind": "boundValue", "id": bind}));
             let body = effects
                 .drain(start..)
                 .map(|mut effect| {
@@ -6791,13 +6888,10 @@ fn lower_bound_player_subject(
     cursor.enter("lower.bound-player");
     match subject {
         PlayerEffectSubject::EventPlayer => Ok(json!({"kind": "triggeringPlayer"})),
-        PlayerEffectSubject::ObjectRelation { relation, object } => Ok(json!({
-            "kind": match relation {
-                ObjectPlayerRelation::Controller => "controllerOf",
-                ObjectPlayerRelation::Owner => "ownerOf",
-            },
-            "object": lower_bound_permanent_reference(cursor, *object, target_bindings)?,
-        })),
+        PlayerEffectSubject::ObjectRelation { relation, object } => Ok(object_player_value(
+            *relation,
+            lower_bound_permanent_reference(cursor, *object, target_bindings)?,
+        )),
         PlayerEffectSubject::Bound(binding) => declared_player_targets
             .iter()
             .find_map(|(key, id)| (key.effect_index == binding.0).then(|| chosen_target(id)))
@@ -7039,9 +7133,14 @@ fn bind_returned_source_when_read(
             _ => false,
         }
     }
-    fn is_source_return(effect: &Value) -> bool {
+    // The source, or the one card an earlier action of the program put into
+    // the graveyard (`MoveResultCard`).
+    fn is_graveyard_return(effect: &Value) -> bool {
         effect.get("kind").and_then(Value::as_str) == Some("moveCards")
-            && effect["cards"] == self_ref()
+            && (effect["cards"] == self_ref()
+                || effect["cards"]
+                    .as_object()
+                    .is_some_and(|cards| restated_reader_index(cards).is_some()))
             && effect["from"]["kind"].as_str() == Some("graveyard")
             && effect["to"]["kind"].as_str() == Some("battlefield")
     }
@@ -7054,7 +7153,7 @@ fn bind_returned_source_when_read(
     }
     let returns = effects
         .iter()
-        .filter(|effect| is_source_return(effect) && effect.get("bind").is_none())
+        .filter(|effect| is_graveyard_return(effect) && effect.get("bind").is_none())
         .count();
     if returns == 0 {
         return Ok(());
@@ -7067,7 +7166,7 @@ fn bind_returned_source_when_read(
     }
     if let Some(effect) = effects
         .iter_mut()
-        .find(|effect| is_source_return(effect) && effect.get("bind").is_none())
+        .find(|effect| is_graveyard_return(effect) && effect.get("bind").is_none())
     {
         effect["bind"] = json!(MOVED_ONTO_BATTLEFIELD_BINDING);
     }

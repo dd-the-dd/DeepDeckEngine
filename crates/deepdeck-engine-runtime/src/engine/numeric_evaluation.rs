@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 /// stack/target binding frame. Keep ability actor separate from physical source
 /// controller, matching resolve_player's existing controllerOf(self) contract.
 pub(super) fn source_relative_numeric_player<'a>(
-    reference: &Value,
+    reference: &'a Value,
     ability_controller: &'a str,
     source: Option<&'a CardInstance>,
 ) -> Option<&'a str> {
@@ -37,6 +37,8 @@ pub(super) fn source_relative_numeric_player<'a>(
         {
             Some(source?.owner.as_str())
         }
+        // The player the source stored as it entered (CR 614.12).
+        Some("storedPlayer") => reference["playerId"].as_str(),
         _ => None,
     }
 }

@@ -35,6 +35,7 @@ pub(in crate::oracle::canonical) fn produces_mana_while_resolving(
         | LocalEffectNode::PutCounters(_)
         | LocalEffectNode::MoveCounters(_)
         | LocalEffectNode::MoveSource(_)
+        | LocalEffectNode::MoveResultCard(_)
         | LocalEffectNode::MoveCards(_)
         | LocalEffectNode::ZoneBatch(_)
         | LocalEffectNode::ZoneChange(_)
@@ -121,6 +122,7 @@ pub(in crate::oracle::canonical) fn moves_cards_to_or_from_library(
             | CardActionNode::ChooseHidden(_)
             | CardActionNode::GrantKeyword(_)
             | CardActionNode::PerpetualChange(_)
+            | CardActionNode::PayOrPlaceEach(_)
             | CardActionNode::ChooseTargetCards(_)
             | CardActionNode::Copy { .. }
             | CardActionNode::Permit(_) => false,
@@ -173,7 +175,11 @@ pub(in crate::oracle::canonical) fn moves_cards_to_or_from_library(
             };
             source_is_library || destination_is_library
         }
-        LocalEffectNode::MoveSource(movement) => match (movement.from, movement.to) {
+        LocalEffectNode::MoveSource(movement)
+        | LocalEffectNode::MoveResultCard(super::super::automata::MoveResultCardNode {
+            movement,
+            ..
+        }) => match (movement.from, movement.to) {
             // The source moves itself; a positioned library placement is the
             // same boundary as the shuffled library zone and is not classified
             // as a cross-zone library boundary here.

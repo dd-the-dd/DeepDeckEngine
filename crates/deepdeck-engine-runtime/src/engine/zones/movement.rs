@@ -452,6 +452,13 @@ impl GameEngine {
             .filter(|aura| !aura.flags.get("phasedOut").copied().unwrap_or(false))
             .filter_map(|aura| {
                 let enchant_ability = enchant_ability_of(&aura.definition)?;
+                if enchant_ability.get("players").is_some() {
+                    let legal = aura
+                        .attached_to
+                        .as_deref()
+                        .is_some_and(|player_id| self.aura_may_enchant_player(aura, player_id));
+                    return (!legal).then(|| aura.instance_id.clone());
+                }
                 if enchant_ability.get("where").is_none() {
                     return None;
                 }
@@ -491,6 +498,7 @@ impl GameEngine {
                     host.flags.get("phasedOut").copied().unwrap_or(false)
                         || ((!self.permanent_is_protected_from_card(host, &aura.definition)
                             || self.protection_spares_aura(host, aura))
+                            && !self.permanent_is_protected_from_player(host, &aura.controller)
                             && self
                                 .selection_candidates_with_decisions(
                                     &aura.controller,

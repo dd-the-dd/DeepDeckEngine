@@ -237,6 +237,10 @@ pub(in crate::oracle::canonical) struct SelfCastPermissionNode {
     /// `using its KEYWORD ability`: only casts that use that casting
     /// keyword's alternative cost are permitted (CR 702.103a for bestow).
     pub using_keyword: Option<super::CastingKeyword>,
+    /// `If you cast it any time a sorcery couldn't have been cast, the
+    /// controller of the permanent it becomes sacrifices it at the beginning
+    /// of the next cleanup step.` (CR 603.7, 514.3a).
+    pub off_timing_sacrifice: bool,
 }
 
 pub(in crate::oracle::canonical) enum CastingPermissionRecognition {
@@ -1157,12 +1161,14 @@ pub(in crate::oracle::canonical) fn try_recognize_static_player_permission(
             trial.enter("permission.actor");
             trial.consume_phrase(&["you", "may"])?;
         }
-        let node = child(&mut trial, &inputs)?;
+        let mut node = child(&mut trial, &inputs)?;
         trial.enter("permission.complete-envelope");
         // The exert child reads its own sentence and reflexive program.
         if !matches!(node, PlayerPermissionNode::ExertAsAttacks { .. }) {
             trial.consume(".")?;
         }
+        recognize_off_timing_sacrifice(&mut trial, &mut node)?;
+        trial.enter("permission.complete-envelope");
         recognize_permission_reminders(&mut trial, &node)?;
         trial.finish()?;
         Ok(node)
@@ -1462,7 +1468,74 @@ fn recognize_self_cast_permission(
         timing_cost,
         condition,
         using_keyword,
+        off_timing_sacrifice: false,
     }))
+}
+
+/// The consequence sentence of a card's own flash permission, after its full
+/// stop: `If you cast it any time a sorcery couldn't have been cast, the
+/// controller of the permanent it becomes sacrifices it at the beginning of
+/// the next cleanup step.` It is about the spell the permission casts, so
+/// only that permission owns it.
+fn recognize_off_timing_sacrifice(
+    cursor: &mut OracleTokenCursor<'_>,
+    node: &mut PlayerPermissionNode,
+) -> MachineResult<()> {
+    let PlayerPermissionNode::CastSelf(permission) = node else {
+        return Ok(());
+    };
+    if !permission.as_though_flash
+        || !["if", "you", "cast", "it", "any", "time"]
+            .iter()
+            .enumerate()
+            .all(|(offset, word)| peek_is(cursor, offset, word))
+    {
+        return Ok(());
+    }
+    cursor.enter("permission.self-cast.off-timing.cast");
+    consume_words(
+        cursor,
+        &["if", "you", "cast", "it", "any", "time", "a", "sorcery"],
+    )?;
+    cursor.require(
+        super::contraction_is(cursor, 0, "couldn", "t"),
+        "`couldn't have been cast`",
+    )?;
+    cursor.advance_to(cursor.position() + 1)?;
+    consume_words(cursor, &["have", "been", "cast"])?;
+    cursor.consume(",")?;
+    cursor.enter("permission.self-cast.off-timing.sacrifice");
+    consume_words(
+        cursor,
+        &[
+            "the",
+            "controller",
+            "of",
+            "the",
+            "permanent",
+            "it",
+            "becomes",
+            "sacrifices",
+            "it",
+        ],
+    )?;
+    cursor.enter("permission.self-cast.off-timing.step");
+    consume_words(
+        cursor,
+        &[
+            "at",
+            "the",
+            "beginning",
+            "of",
+            "the",
+            "next",
+            "cleanup",
+            "step",
+        ],
+    )?;
+    cursor.consume(".")?;
+    permission.off_timing_sacrifice = true;
+    Ok(())
 }
 
 /// `SOURCE has flash as long as|if ...` at the cursor: the source operand
@@ -1509,6 +1582,7 @@ fn recognize_self_flash_statement(
         timing_cost: None,
         condition: Some(condition),
         using_keyword: None,
+        off_timing_sacrifice: false,
     }))
 }
 

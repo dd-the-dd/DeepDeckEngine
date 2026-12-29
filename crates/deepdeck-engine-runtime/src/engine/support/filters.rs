@@ -35,7 +35,11 @@ pub(in crate::engine) fn card_filter_supported(filter: &Value) -> bool {
                 value_kind(&filter["left"]),
                 Some("manaValueOf" | "powerOf" | "toughnessOf" | "colorCountOf")
             ) && value_kind(&filter["left"]["object"]) == Some("candidate")
-                && numeric_expression_supported(&filter["right"])
+                // A number the source stores as it enters is bound into its
+                // rules as an integer (CR 614.12).
+                && (numeric_expression_supported(&filter["right"])
+                    || value_kind(&filter["right"]) == Some("chosenNumber")
+                        && filter["right"]["decisionId"].is_string())
                 // Only target-candidate domains bind the source's value.
                 && !source_bound_operands::contains_source_operand(filter)
                 && matches!(

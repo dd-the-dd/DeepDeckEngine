@@ -163,3 +163,26 @@ fn exclusive_modifiers_and_bare_possessives_fail_explicitly() {
     assert_eq!(fragment.node.zone, CardZoneName::Hand);
     assert_eq!(fragment.node.owner, CardMoveOwnerNode::EachCardOwner);
 }
+
+/// `under the control of that card's owner` is the long form of `under its
+/// owner's control`; another possessor names no owner of the moved cards.
+#[test]
+fn the_moved_cards_owner_may_be_written_out() {
+    let tokens = recognize_entities("onto the battlefield under the control of that card's owner.");
+    let mut cursor = OracleTokenCursor::new("entry-modifiers-card-owner", &tokens);
+    let CollectionOperandAttempt::Recognized(fragment) =
+        try_recognize_card_move_destination(&mut cursor)
+    else {
+        panic!("a battlefield destination under its owner's control")
+    };
+    assert_eq!(fragment.node.owner, CardMoveOwnerNode::EachCardOwner);
+    assert_eq!(cursor.peek(), Some("."));
+
+    let tokens =
+        recognize_entities("onto the battlefield under the control of that player's owner.");
+    let mut cursor = OracleTokenCursor::new("entry-modifiers-foreign-owner", &tokens);
+    assert!(!matches!(
+        try_recognize_card_move_destination(&mut cursor),
+        CollectionOperandAttempt::Recognized(_)
+    ));
+}

@@ -344,6 +344,7 @@ pub(in crate::oracle::canonical) enum CardActionNode {
         predicate: ObjectPredicate,
         owner: LocalPlayerReference,
         verb: CardCollectionVerb,
+        stop: super::LibraryUntilStop,
     },
     Move {
         cards: CardOperandNode,
@@ -385,6 +386,9 @@ pub(in crate::oracle::canonical) enum CardActionNode {
     /// cards in any zone with the card-identity lifetime
     /// (`digital_card_action.rs`).
     PerpetualChange(PerpetualCardChangeSetNode),
+    /// `for each of those cards, pay N life or put the card on top of your
+    /// library` (`card_member_payment.rs`): decided card by card.
+    PayOrPlaceEach(CardMemberPaymentNode),
     /// `shuffle [your library]` (CR 701.20a).
     Shuffle {
         owner: LocalPlayerReference,
@@ -853,6 +857,9 @@ pub(in crate::oracle::canonical) fn recognize_card_action(
         PerpetualCardChangeAttempt::FailedCommitted(failure) => return Err(failure),
         PerpetualCardChangeAttempt::NotClaimed => {}
     }
+    if let Some(node) = try_recognize_card_member_payment(cursor) {
+        return Ok(Some(CardActionNode::PayOrPlaceEach(node)));
+    }
     let Some(head) = cursor.peek() else {
         return Ok(None);
     };
@@ -1223,6 +1230,7 @@ fn recognize_look(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<CardActio
                 predicate: None,
                 quantity: None,
                 additional_zones: Vec::new(),
+                drawn_this_turn: false,
                 except_end: None,
             },
         )));
@@ -3174,6 +3182,7 @@ fn try_recognize_permitted_card_query(
                     other => Some(other),
                 },
                 additional_zones: additional,
+                drawn_this_turn: false,
                 except_end: None,
             }),
             PermittedCardOrigin::CommandZone => {
@@ -3199,9 +3208,27 @@ fn recognize_reveal_until(
     frame: CardActionReadContext<'_>,
 ) -> MachineResult<CardActionNode> {
     cursor.enter("card-action.reveal-until.source");
-    cursor.consume_phrase(&["cards", "from", "the", "top", "of", "your", "library"])?;
+    cursor.consume_phrase(&["cards", "from", "the", "top", "of"])?;
+    if peek_word(cursor, 0, "it") {
+        // `Shuffle your library, then reveal cards from the top of it`: the
+        // library the same sentence named last (CR 608.2c).
+        cursor.enter("card-action.reveal-until.source-anaphor");
+        super::require_sentence_library(cursor)?;
+        cursor.consume("it")?;
+    } else {
+        cursor.consume_phrase(&["your", "library"])?;
+    }
     cursor.enter("card-action.reveal-until.condition");
     cursor.consume("until")?;
+    if let Some(minimum) = super::recognize_exiled_total_stop(cursor, verb)? {
+        return Ok(CardActionNode::RevealUntil {
+            quantity: minimum,
+            predicate: ObjectPredicate::ObjectKind(ObjectKind::Card),
+            owner: LocalPlayerReference::Controller,
+            verb,
+            stop: super::LibraryUntilStop::TotalManaValue,
+        });
+    }
     // The acting player restated (`until you reveal a land card`, or `they`
     // after a player performer's person shift), or the passive stop
     // condition with the same count and query (`until four land cards are
@@ -3273,6 +3300,7 @@ fn recognize_reveal_until(
         predicate,
         owner: LocalPlayerReference::Controller,
         verb,
+        stop: super::LibraryUntilStop::Matches,
     })
 }
 
@@ -3709,6 +3737,7 @@ fn recognize_card_permission_frame(
                 predicate: None,
                 quantity: None,
                 additional_zones: additional,
+                drawn_this_turn: false,
                 except_end: None,
             }),
             PermittedCardOrigin::CommandZone => {
@@ -4071,6 +4100,7 @@ pub(in crate::oracle::canonical) fn effects_read_only_observed_cards(
                     operand_reads_observed_cards(cards)
                 }
                 CardActionNode::Choose(selection) => observed_reference(selection.from),
+                CardActionNode::PayOrPlaceEach(node) => observed_reference(node.cards),
                 CardActionNode::Look { .. }
                 | CardActionNode::LookAt(_)
                 | CardActionNode::RevealUntil { .. }

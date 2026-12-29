@@ -642,7 +642,7 @@
       }
     },
     {
-      "id": "known-gap-exact-veteran-survivor",
+      "id": "exact-veteran-survivor",
       "request": {
         "cardName": "Veteran Survivor",
         "typeLine": "Creature — Human Survivor",
@@ -652,17 +652,38 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
           {
-            "code": "oracle_machine_failure"
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "exile"
+              }
+            ]
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "cardsExiledWithSource"
+              },
+              {
+                "pointer": "",
+                "contains": "hexproof"
+              }
+            ]
           }
         ]
       }
     },
     {
-      "id": "known-gap-exact-hired-hexblade-mana-from-a-treasure",
+      "id": "exact-hired-hexblade-mana-from-a-treasure",
       "request": {
         "cardName": "Hired Hexblade",
         "typeLine": "Creature — Elf Warlock",
@@ -672,13 +693,18 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
           {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "state": "condition.cast.mana-spent.amount"
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "producedBySubtype"
+              }
+            ]
           }
         ]
       }
@@ -750,7 +776,7 @@
       }
     },
     {
-      "id": "known-gap-exact-deflecting-palm-prevented-this-way",
+      "id": "exact-deflecting-palm-prevented-this-way",
       "request": {
         "cardName": "Deflecting Palm",
         "typeLine": "Instant",
@@ -760,13 +786,22 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
           {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "state": "condition.sentence.atom-kind"
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"requiresPrevention\":true"
+              },
+              {
+                "pointer": "",
+                "contains": "damageAmount"
+              }
+            ]
           }
         ]
       }

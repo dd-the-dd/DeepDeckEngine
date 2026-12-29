@@ -61,12 +61,7 @@ pub(in crate::oracle::canonical) fn try_parse_damage_replacement(
     }
     match lower_damage_replacement(&mut cursor, &node) {
         Ok(modifier) => DamageReplacementParseAttempt::Parsed(draft(
-            json!({
-                "kind": "staticAbility",
-                "source": self_ref(),
-                "activeWhile": active_while_battlefield(),
-                "modifiers": [modifier],
-            }),
+            static_replacement_rule(modifier, node.condition.as_ref()),
             &[
                 "Read the damage event's source, recipients, kind and amount guard",
                 "Read the modification as a new amount or a prevented amount",
@@ -75,6 +70,21 @@ pub(in crate::oracle::canonical) fn try_parse_damage_replacement(
         )),
         Err(failure) => DamageReplacementParseAttempt::Failed(failure),
     }
+}
+
+/// The battlefield-active static ability of the replacement; its `while`
+/// condition gates the whole rule (CR 611.3a).
+fn static_replacement_rule(modifier: Value, condition: Option<&StaticConditionNode>) -> Value {
+    let mut rule = json!({
+        "kind": "staticAbility",
+        "source": self_ref(),
+        "activeWhile": active_while_battlefield(),
+        "modifiers": [modifier],
+    });
+    if let Some(condition) = condition {
+        rule["condition"] = lower_condition(condition);
+    }
+    rule
 }
 
 fn lower_controller(scope: ObjectControllerScope) -> Value {
@@ -264,10 +274,16 @@ pub(in crate::oracle::canonical) fn lower_damage_replacement(
             "kind": "modifyAmount",
             "quantity": lower_event_amount(cursor, amount)?,
         }),
-        DamageModificationNode::Prevent(amount) => json!({
-            "kind": "prevent",
-            "amount": lower_event_amount(cursor, amount)?,
-        }),
+        DamageModificationNode::Prevent(amount) => {
+            let mut prevention = json!({
+                "kind": "prevent",
+                "amount": lower_event_amount(cursor, amount)?,
+            });
+            if let Some(rider) = &node.rider {
+                prevention["rider"] = lower_prevention_rider(cursor, rider)?;
+            }
+            prevention
+        }
     };
     Ok(json!({
         "kind": "replaceDamage",

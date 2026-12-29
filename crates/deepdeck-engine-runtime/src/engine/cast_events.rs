@@ -17,8 +17,12 @@ pub(super) const CAST_DURING_MAIN_PHASE_FLAG: &str = "wasCastDuringMainPhase";
 /// Every flag a spell records only because it was cast. A copy of a spell
 /// copies the original's copiable values and choices (CR 707.10) but is not
 /// cast, so none of these cast-history facts carry over to it.
-pub(super) const CAST_HISTORY_FLAGS: [&str; 3] =
-    ["wasCast", "wasCastFromHand", CAST_DURING_MAIN_PHASE_FLAG];
+pub(super) const CAST_HISTORY_FLAGS: [&str; 4] = [
+    "wasCast",
+    "wasCastFromHand",
+    CAST_DURING_MAIN_PHASE_FLAG,
+    off_timing_cast::CAST_OFF_SORCERY_TIMING_FLAG,
+];
 
 /// The prefix of the flag naming the player who cast a spell (CR 601.2a):
 /// `castBy:PLAYER`. The permanent the spell becomes keeps it, so `you cast

@@ -2912,6 +2912,23 @@ fn anaphoric_subject(cursor: &OracleTokenCursor<'_>) -> Option<AnaphoricSubject>
     };
     const THEY: &[&str] = &["they"];
     const THAT_OPPONENT: &[&str] = &["that", "opponent"];
+    if super::chosen_player_starts(cursor, false)
+        && (word(3, "controls") || word(3, "owns") || word(3, "casts"))
+    {
+        // `creatures the chosen player controls` (CR 614.12): the player
+        // the source stored as it entered, where the program chose none.
+        let environment = super::installed_binding_environment(cursor);
+        let mut view = cursor.clone();
+        let player = super::recognize_chosen_player(&mut view, &environment).ok()?;
+        return Some(AnaphoricSubject {
+            relation: AnaphoricRelation::Scope(QuerySubjectScope::Player(RelatedPlayer::Bound(
+                player,
+            ))),
+            words: &["the", "chosen", "player"],
+            third_person: true,
+            state: "selector.controller-qualifier.chosen-player",
+        });
+    }
     let (words, third_person, state) =
         if word(0, "they") && (word(1, "control") || word(1, "own") || word(1, "cast")) {
             (THEY, false, "selector.controller-qualifier.they")
@@ -4231,6 +4248,11 @@ impl ComparisonRhsAdmission {
         if crate::oracle::canonical::effects::lower_numeric_expression(expression).is_none() {
             return false;
         }
+        // Stored on the source as it entered, it is a literal of the
+        // source's rules for every consumer.
+        if super::entry_player_number::is_entry_chosen_number(expression) {
+            return true;
+        }
         match self {
             // Only the source's own power or toughness, which the target
             // binder of every candidate consumer reads (CR 601.2c, 608.2b).
@@ -4371,6 +4393,32 @@ pub(in crate::oracle::canonical) fn numeric_property_starts_at(
     })
 }
 
+/// `, PROPERTY ... , or PROPERTY` after a first property: the number of
+/// separator tokens before each further property, or `None` when the tokens
+/// do not close the list with `or`. Lexical lookahead only.
+fn numeric_property_list(cursor: &OracleTokenCursor<'_>) -> Option<Vec<usize>> {
+    let word = |offset: usize, expected: &str| {
+        cursor
+            .peek_ahead(offset)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case(expected))
+    };
+    let mut offset = 0;
+    let mut separators = Vec::new();
+    while word(offset, ",") {
+        let last = word(offset + 1, "or");
+        let width = 1 + usize::from(last);
+        if !numeric_property_starts_at(cursor, offset + width) {
+            return None;
+        }
+        separators.push(width);
+        offset += width + if word(offset + width, "mana") { 2 } else { 1 };
+        if last {
+            return Some(separators);
+        }
+    }
+    None
+}
+
 /// The comparison after an already read property: `[equal to] N [or less |
 /// or greater]`. It shares the selector qualifier's threshold grammar and its
 /// literal/declared-X right-hand-side policy.
@@ -4470,6 +4518,22 @@ fn recognize_numeric_comparison_from(
             }
             NumericComparisonState::PropertyAlternative => {
                 cursor.enter("selector.numeric-comparison.property-alternative");
+                // `mana value, power, or toughness equal to N`: the listed
+                // properties each compared with the one threshold. The list
+                // is claimed only with its final `or PROPERTY`.
+                if let Some(listed) = numeric_property_list(cursor) {
+                    for separators in listed {
+                        cursor.advance_to(cursor.position() + separators)?;
+                        let alternative = recognize_selector_numeric_property(cursor)?;
+                        cursor.require(
+                            !properties.contains(&alternative),
+                            "distinct properties compared with one threshold",
+                        )?;
+                        properties.push(alternative);
+                    }
+                    state = NumericComparisonState::Right;
+                    continue;
+                }
                 if cursor
                     .peek()
                     .is_some_and(|raw| raw.eq_ignore_ascii_case("or"))
@@ -4540,6 +4604,21 @@ fn recognize_numeric_comparison_from(
                     cursor.enter("selector.numeric-comparison.candidate-possessive");
                     return Err(cursor.fail(
                         "an operand independent of the candidate (`its PROPERTY` names the candidate under test)",
+                    ));
+                }
+                if let Some(zone) = candidate_controller_cards_zone(cursor)
+                    && admission == ComparisonRhsAdmission::DeclaredTarget
+                {
+                    cursor.enter("selector.numeric-comparison.candidate-controller-cards");
+                    cursor.require(properties.len() == 1, "one compared candidate property")?;
+                    let end = cursor.position() + CANDIDATE_CONTROLLER_CARDS_WIDTH;
+                    cursor.advance_to(end)?;
+                    return Ok(SelectorPredicate::Qualifier(
+                        super::ObjectQualifier::CandidateControllerCardsComparison {
+                            left: properties[0],
+                            operator,
+                            zone,
+                        },
                     ));
                 }
                 let operand_start = cursor.position();
@@ -4629,6 +4708,35 @@ fn recognize_numeric_comparison_from(
             }
         };
     }
+}
+
+/// The words of `the number of cards in its controller's ZONE`.
+const CANDIDATE_CONTROLLER_CARDS_WIDTH: usize = 8;
+
+/// The zone of `the number of cards in its controller's ZONE` as a
+/// comparison operand: inside a candidate filter `its` is the candidate
+/// under test, so the count is of its own controller (CR 109.4). Pure
+/// lookahead.
+fn candidate_controller_cards_zone(cursor: &OracleTokenCursor<'_>) -> Option<super::CardZoneName> {
+    let word = |offset: usize, expected: &str| {
+        cursor
+            .peek_ahead(offset)
+            .is_some_and(|raw| raw.replace('\u{2019}', "'").eq_ignore_ascii_case(expected))
+    };
+    ["the", "number", "of", "cards", "in", "its", "controller's"]
+        .iter()
+        .enumerate()
+        .all(|(offset, expected)| word(offset, expected))
+        .then(|| {
+            [
+                super::CardZoneName::Graveyard,
+                super::CardZoneName::Hand,
+                super::CardZoneName::Library,
+            ]
+            .into_iter()
+            .find(|zone| word(CANDIDATE_CONTROLLER_CARDS_WIDTH - 1, zone.ir_name()))
+        })
+        .flatten()
 }
 
 /// `less than` / `greater than` before a comparison's right operand, and

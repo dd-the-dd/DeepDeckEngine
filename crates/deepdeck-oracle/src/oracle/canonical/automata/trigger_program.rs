@@ -1016,6 +1016,7 @@ pub(in crate::oracle::canonical) fn event_frame(
         // The objects a batch event records (`those creatures`, CR 603.2c).
         event_objects: super::event_object_set(event),
         damage_source: event_records_damage_source(event),
+        prevented_damage: false,
         // Only an outcome body names the performer of its producer.
         prior_step_performer: None,
         damage_source_other_player: event_damage_source_names_other_player(event),

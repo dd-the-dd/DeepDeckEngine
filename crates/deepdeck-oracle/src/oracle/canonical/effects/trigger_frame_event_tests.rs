@@ -217,7 +217,7 @@ fn claimed_frames_report_the_furthest_event_failure() {
             "trigger.envelope.step-prefix",
         ),
         (
-            "At the beginning of enchanted player's upkeep, draw a card.",
+            "At the beginning of enchanted creature's upkeep, draw a card.",
             "event.step.scope",
         ),
         // A label naming a mechanic is not a rules-free flavor word (CR 207.2c).

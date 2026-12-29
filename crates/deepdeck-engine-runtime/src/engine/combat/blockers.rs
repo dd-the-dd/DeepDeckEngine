@@ -65,6 +65,7 @@ impl GameEngine {
             && self.current_power(blocker) > self.current_power(attacker);
         let protected_from_blocker = self
             .permanent_is_protected_from_card(attacker, &blocker.definition)
+            || self.permanent_is_protected_from_player(attacker, &blocker.controller)
             || (attacker.controller != blocker.controller
                 && self.permanent_has_keyword(attacker, "protectionFromOpponents"));
         let lower_power_restricted =

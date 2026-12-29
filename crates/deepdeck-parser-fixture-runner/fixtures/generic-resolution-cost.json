@@ -516,7 +516,7 @@
       }
     },
     {
-      "id": "indefinite-opponent-payer-is-refused-at-the-payer",
+      "id": "indefinite-opponent-payer-is-offered-the-payment",
       "request": {
         "cardName": "Payer Probe",
         "typeLine": "Enchantment",
@@ -526,12 +526,30 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
           {
-            "code": "oracle_machine_failure",
-            "state": "sequence.unless.payer.indefinite-player"
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"offerAction\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"onDeclined\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"payCost\""
+              },
+              {
+                "pointer": "",
+                "contains": "opponentsOf"
+              }
+            ]
           }
         ]
       }

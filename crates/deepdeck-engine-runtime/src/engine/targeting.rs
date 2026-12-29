@@ -219,11 +219,17 @@ impl GameEngine {
         !permanent.flags.get("phasedOut").copied().unwrap_or(false)
             && !self.permanent_has_effective_keyword(permanent, "shroud")
             && !self.permanent_is_protected_from_source(permanent, source, source_kind)
+            && !self.permanent_is_protected_from_player(permanent, targeting_controller)
             && (permanent.controller == targeting_controller
-                || (!self.permanent_has_effective_keyword(permanent, "hexproof")
-                    && !self.permanent_has_effective_keyword(permanent, "protectionFromOpponents")
-                    && !self.permanent_has_hexproof_from_own_colors_against(permanent, source)
-                    && !self.temporary_hexproof_from_card_for_permanent(permanent, source)))
+                || (!self.permanent_has_effective_keyword(permanent, "protectionFromOpponents")
+                    // CR 702.11d, 609.4: hexproof and every `hexproof from`
+                    // are ignored together.
+                    && (self.hexproof_is_ignored_for(permanent, targeting_controller)
+                        || (!self.permanent_has_effective_keyword(permanent, "hexproof")
+                            && !self
+                                .permanent_has_hexproof_from_own_colors_against(permanent, source)
+                            && !self
+                                .temporary_hexproof_from_card_for_permanent(permanent, source)))))
     }
 
     pub(super) fn target_is_legal_for_stack_object(
@@ -246,7 +252,7 @@ impl GameEngine {
         if target_id == "enchantTarget"
             && stack_object_is_spell(stack_object)
             && let Some(enchant_ability) = enchant_ability_of(&stack_object.card.definition)
-            && enchant_ability.get("where").is_some()
+            && (enchant_ability.get("where").is_some() || enchant_ability.get("players").is_some())
             && self
                 .target_candidates(
                     &stack_object.controller,
@@ -364,6 +370,7 @@ impl GameEngine {
             self.bind_candidate_amounts(candidates, controller_id),
             stored_decisions,
         )?;
+        let candidates = self.split_by_candidate_controller(candidates, controller_id);
         let candidates: &Value = &candidates;
         // The permanents a decision-free slot admits depend only on the
         // state, the controller and the bound slot: one legal-priority

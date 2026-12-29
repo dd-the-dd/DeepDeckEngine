@@ -158,10 +158,21 @@ fn supplementary_artifact_face(type_line: &str, artifact_type: &str) -> bool {
 /// them on the battlefield, a command-zone face reads the same static
 /// grammar and functions from the command zone (CR 113.6, 311.4, 314.4,
 /// 902.6). Card composition gives each command-zone static its zone of
-/// function from this face class.
+/// function from this face class. An emblem is not a card, but its printed
+/// face states the abilities it has in the command zone (CR 114.4).
 pub(crate) fn static_ability_source_face(type_line: &str) -> bool {
     super::characteristic_vocabulary::type_line_has_permanent_card_type(type_line)
+        || emblem_face(type_line)
         || command_zone_face(type_line).is_some()
+}
+
+/// The marker face of an emblem (CR 114.1): its type line is the word
+/// `Emblem` alone or followed by a planeswalker name.
+pub fn emblem_face(type_line: &str) -> bool {
+    type_line
+        .split(|c: char| !c.is_alphanumeric())
+        .find(|word| !word.is_empty())
+        .is_some_and(|word| word.eq_ignore_ascii_case("emblem"))
 }
 
 /// The command-zone face class a type line names: exactly one of the card

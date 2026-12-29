@@ -1,0 +1,197 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "alternative-activation-costs-batch51",
+  "cases": [
+    {
+      "id": "skeleton-shard",
+      "request": {
+        "cardName": "Skeleton Shard",
+        "typeLine": "Artifact",
+        "manaCost": "{3}",
+        "oracleText": "{3}, {T} or {B}, {T}: Return target artifact creature card from your graveyard to your hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "alternative-activation-costs"
+              },
+              {
+                "pointer": "",
+                "contains": "{3}"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "heartwood-shard",
+      "request": {
+        "cardName": "Heartwood Shard",
+        "typeLine": "Artifact",
+        "manaCost": "{3}",
+        "oracleText": "{3}, {T} or {G}, {T}: Target creature gains trample until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "alternative-activation-costs"
+              },
+              {
+                "pointer": "",
+                "contains": "{3}"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "crystal-shard",
+      "request": {
+        "cardName": "Crystal Shard",
+        "typeLine": "Artifact",
+        "manaCost": "{3}",
+        "oracleText": "{3}, {T} or {U}, {T}: Return target creature to its owner's hand unless its controller pays {1}.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "alternative-activation-costs"
+              },
+              {
+                "pointer": "",
+                "contains": "{3}"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "granite-shard",
+      "request": {
+        "cardName": "Granite Shard",
+        "typeLine": "Artifact",
+        "manaCost": "{3}",
+        "oracleText": "{3}, {T} or {R}, {T}: This artifact deals 1 damage to any target.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "alternative-activation-costs"
+              },
+              {
+                "pointer": "",
+                "contains": "{3}"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "an-activation-limit-is-refused",
+      "request": {
+        "cardName": "Probe",
+        "typeLine": "Artifact",
+        "manaCost": "{1}",
+        "oracleText": "{3}, {T} or {U}, {T}: Draw a card. Activate only as a sorcery.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "other-alternative-costs-are-refused",
+      "request": {
+        "cardName": "Probe",
+        "typeLine": "Artifact",
+        "manaCost": "{1}",
+        "oracleText": "Sacrifice a land or discard a card: Draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "one-cost-is-one-ability",
+      "request": {
+        "cardName": "Probe",
+        "typeLine": "Artifact",
+        "manaCost": "{1}",
+        "oracleText": "{3}, {T}: Draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "notContains": "alternative-activation-costs"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

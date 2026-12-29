@@ -311,6 +311,10 @@ enum RelatedHolderHead {
     ThatPlayer,
     /// `defending player's`.
     DefendingPlayer,
+    /// `the chosen player's`: the program's chosen player, else the player
+    /// the source stored as it entered (CR 614.12), which every consumer,
+    /// static or resolving, reads from the source.
+    ChosenPlayer,
     /// `its controller's`, `that creature's owner's`, `this creature's
     /// controller's`: the relation word is `relation` tokens ahead.
     ObjectRelation { relation: usize },
@@ -334,6 +338,9 @@ fn related_holder_head(cursor: &OracleTokenCursor<'_>) -> Option<RelatedHolderHe
     }
     if words[0] == "defending" && is_possessive_of(&words[1], "player") {
         return Some(RelatedHolderHead::DefendingPlayer);
+    }
+    if super::chosen_player_starts(cursor, true) {
+        return Some(RelatedHolderHead::ChosenPlayer);
     }
     if words[0] == "target" {
         if is_possessive_of(&words[1], "player") {
@@ -390,6 +397,16 @@ fn read_related_zone_holder(
 ) -> MachineResult<super::RelatedPlayer> {
     cursor.enter("query.zone.holder.related");
     let environment = super::installed_binding_environment(cursor);
+    if head == RelatedHolderHead::ChosenPlayer {
+        cursor.enter("query.zone.holder.chosen-player");
+        let reference = super::recognize_chosen_player(cursor, &environment)?;
+        cursor.enter("query.zone.holder.related.lowering");
+        cursor.require(
+            related_holder_lowerable(reference),
+            "a chosen player the program or the source resolves",
+        )?;
+        return Ok(super::RelatedPlayer::Bound(reference));
+    }
     let Some(effect_index) = environment.effect_index else {
         return Err(cursor.fail(
             "an action of an effect program that resolves the zone's holder; outside one, only `your` or every player's zone is read",
@@ -435,6 +452,7 @@ fn read_related_zone_holder(
         }
         RelatedHolderHead::ThatPlayer
         | RelatedHolderHead::DefendingPlayer
+        | RelatedHolderHead::ChosenPlayer
         | RelatedHolderHead::ObjectRelation { .. } => {
             let mut tokens = cursor.token_slice(0, usize::MAX).to_vec();
             let (offset, word) = match head {

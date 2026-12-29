@@ -15,7 +15,7 @@
 //!       | "you" "may" COST "." OUTCOME SOURCE "enters" ENTERING-STATE
 //!         [CONDITION] "."
 //!       | COUNTED-ACTION "." ENTRY [CONDITION] "." [RESTATEMENT "."]
-//! CHOICE := "choose" DOMAIN
+//! CHOICE := "choose" (DOMAIN | N "," ... "or" N "at" "random")
 //! CONTINUATION := "If" CONDITION "," ENTRY "."         (CR 614.1c)
 //!               | OUTCOME "," ENTRY "."                (`If you do|don't`)
 //!               | "When" "you" "do" "," PROGRAM          (CR 603.12)
@@ -104,6 +104,14 @@ pub(in crate::oracle::canonical) enum EntryChoiceDomain {
     BasicLandType,
     /// `a card type` (CR 205.2a).
     CardType,
+    /// `a player` / `an opponent` (CR 102.1, 102.3).
+    Player { opponents_only: bool },
+    /// `a number`, `a number between A and B` (both included) or `a number
+    /// greater than N` (CR 107.1c): a non-negative integer.
+    Number { minimum: i64, maximum: Option<i64> },
+    /// `2, 3, or 4 at random` (CR 608.2d): one of the listed numbers, which
+    /// the game and no player picks.
+    NumberAtRandom { values: Vec<i64> },
 }
 
 impl EntryChoiceDomain {
@@ -114,6 +122,10 @@ impl EntryChoiceDomain {
             Self::CreatureType => CharacteristicChoiceBinding::CreatureType,
             Self::BasicLandType => CharacteristicChoiceBinding::BasicLandType,
             Self::CardType => CharacteristicChoiceBinding::CardType,
+            Self::Player { .. } => CharacteristicChoiceBinding::Player,
+            Self::Number { .. } | Self::NumberAtRandom { .. } => {
+                CharacteristicChoiceBinding::Number
+            }
         }
     }
 }
@@ -615,6 +627,12 @@ pub(in crate::oracle::canonical) fn recognize_entry_choice(
 ) -> MachineResult<EntryChoiceNode> {
     cursor.enter("replacement.entry-choice.action");
     cursor.consume("choose")?;
+    if super::entry_player_number::random_number_list_starts(cursor) {
+        return Ok(EntryChoiceNode {
+            player: LocalPlayerReference::Controller,
+            domain: super::entry_player_number::recognize_random_number_list(cursor)?,
+        });
+    }
     cursor.enter("replacement.entry-choice.article");
     consume_choice_determiner(cursor)?;
     cursor.enter("replacement.entry-choice.domain");
@@ -642,9 +660,11 @@ pub(in crate::oracle::canonical) fn recognize_entry_choice(
     } else if word_at(cursor, 0, "card") && word_at(cursor, 1, "type") {
         cursor.consume_phrase(&["card", "type"])?;
         EntryChoiceDomain::CardType
+    } else if let Some(domain) = super::entry_player_number::recognize_player_or_number(cursor)? {
+        domain
     } else {
         return Err(cursor.fail(
-            "a color, creature type, basic land type or card type stored on the entering permanent (CR 614.12)",
+            "a color, creature type, basic land type, card type, player or number stored on the entering permanent (CR 614.12)",
         ));
     };
     Ok(EntryChoiceNode {

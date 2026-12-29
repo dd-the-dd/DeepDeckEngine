@@ -21342,13 +21342,60 @@ mod trigger_ordering_runtime;
 #[path = "tests/day_night_runtime.rs"]
 mod day_night_runtime;
 
+#[path = "tests/batch3_lane_a_runtime.rs"]
+mod batch3_lane_a_runtime;
+
 #[path = "tests/site_card_primitives_b3_runtime.rs"]
 mod site_card_primitives_b3_runtime;
 
 #[path = "tests/site_card_primitives_runtime.rs"]
 mod site_card_primitives_runtime;
 
+#[path = "tests/as_transforms_runtime.rs"]
+mod as_transforms_runtime;
+#[path = "tests/caused_action_prohibition_runtime.rs"]
+mod caused_action_prohibition_runtime;
+#[path = "tests/command_zone_ninjutsu_runtime.rs"]
+mod command_zone_ninjutsu_runtime;
+#[path = "tests/fight_excess_damage_runtime.rs"]
+mod fight_excess_damage_runtime;
 #[path = "tests/ordinal_types_partitive_runtime.rs"]
 mod ordinal_types_partitive_runtime;
+#[path = "tests/prevention_follow_up_runtime.rs"]
+mod prevention_follow_up_runtime;
 #[path = "tests/static_permissions_batch48_runtime.rs"]
 mod static_permissions_batch48_runtime;
+
+#[path = "tests/batch3_lane_b_runtime.rs"]
+mod batch3_lane_b_runtime;
+
+#[path = "tests/batch3_lane_b_chosen_and_enchanted_players_runtime.rs"]
+mod batch3_lane_b_chosen_and_enchanted_players_runtime;
+
+#[path = "tests/batch3_objects_and_zones_runtime.rs"]
+mod batch3_objects_and_zones_runtime;
+
+#[path = "tests/alternative_activation_costs_runtime.rs"]
+mod alternative_activation_costs_runtime;
+#[path = "tests/alternative_stat_change_runtime.rs"]
+mod alternative_stat_change_runtime;
+#[path = "tests/counter_kinds_runtime.rs"]
+mod counter_kinds_runtime;
+#[path = "tests/distinct_mode_players_runtime.rs"]
+mod distinct_mode_players_runtime;
+#[path = "tests/equip_cost_runtime.rs"]
+mod equip_cost_runtime;
+#[path = "tests/mana_provenance_runtime.rs"]
+mod mana_provenance_runtime;
+#[path = "tests/off_timing_cast_runtime.rs"]
+mod off_timing_cast_runtime;
+#[path = "tests/offered_unless_payment_runtime.rs"]
+mod offered_unless_payment_runtime;
+#[path = "tests/owned_exile_count_runtime.rs"]
+mod owned_exile_count_runtime;
+#[path = "tests/parsed_card_support.rs"]
+mod parsed_card_support;
+#[path = "tests/prevention_rider_runtime.rs"]
+mod prevention_rider_runtime;
+#[path = "tests/tribute_and_enlist_runtime.rs"]
+mod tribute_and_enlist_runtime;

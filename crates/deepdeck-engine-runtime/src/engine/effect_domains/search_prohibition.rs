@@ -7,6 +7,12 @@
 //! and no search is recorded.
 //! The program's other instructions still happen: a `then shuffle` still
 //! shuffles the library, a cost already paid stays paid (CR 101.2).
+//!
+//! `prohibitCausedAction searchOwnLibrary` (`Spells and abilities your
+//! opponents control can't cause their controller to search their library`)
+//! forbids the same search when the spell or ability performing it is
+//! controlled by one of the named players, the searcher is that controller
+//! and the library is their own. Its other searches are ordinary.
 use super::super::*;
 
 /// The player action a search prohibition names.
@@ -29,11 +35,68 @@ impl GameEngine {
                 self.resolve_player(&record["player"], stack_object, bindings)
                     .is_some_and(|player_id| {
                         self.player_action_prohibited(&player_id, SEARCH_LIBRARIES)
+                            || (player_id == stack_object.controller
+                                && self.caused_own_library_search_prohibited(&player_id)
+                                && self.searches_library_of(
+                                    &player_id,
+                                    record,
+                                    effects,
+                                    stack_object,
+                                    bindings,
+                                ))
                     })
             })
             .flat_map(|record| searched_choice_ids(&record["cards"]))
             .map(ToOwned::to_owned)
             .collect()
+    }
+
+    /// Whether a static `prohibitCausedAction` forbids the spells and
+    /// abilities `controller_id` controls to make them search their library.
+    fn caused_own_library_search_prohibited(&self, controller_id: &str) -> bool {
+        self.shared_battlefield_static_modifiers()
+            .iter()
+            .any(|(source, modifier)| {
+                value_kind(modifier) == Some("prohibitCausedAction")
+                    && modifier["action"].as_str() == Some("searchOwnLibrary")
+                    && self.event_player_reference_matches(
+                        &modifier["controllers"],
+                        source,
+                        controller_id,
+                    )
+            })
+    }
+
+    /// Whether a selection of the recorded search looks in the library of
+    /// `player_id`.
+    fn searches_library_of(
+        &self,
+        player_id: &str,
+        record: &Value,
+        effects: &[Value],
+        stack_object: &StackObject,
+        bindings: &BTreeMap<String, RuntimeBinding>,
+    ) -> bool {
+        let searched = searched_choice_ids(&record["cards"]);
+        effects
+            .iter()
+            .filter(|effect| {
+                value_kind(effect) == Some("chooseCards")
+                    && effect["id"]
+                        .as_str()
+                        .is_some_and(|id| searched.contains(&id))
+            })
+            .flat_map(|choice| {
+                let mut owners = Vec::new();
+                library_owners(&choice["candidates"], &mut owners);
+                library_owners(&choice["from"], &mut owners);
+                owners
+            })
+            .any(|owner| {
+                self.resolve_player(owner, stack_object, bindings)
+                    .as_deref()
+                    == Some(player_id)
+            })
     }
 
     /// Executes one instruction of a program under its prohibited searches.
@@ -139,6 +202,29 @@ fn cards_without_library(cards: &Value) -> Option<Value> {
             Some(difference)
         }
         _ => Some(cards.clone()),
+    }
+}
+
+/// The player references of the library zones a searched card set names.
+fn library_owners<'a>(cards: &'a Value, owners: &mut Vec<&'a Value>) {
+    match cards {
+        Value::Object(map) => {
+            if map.get("kind").and_then(Value::as_str) == Some("library")
+                && let Some(player) = map.get("player")
+            {
+                owners.push(player);
+                return;
+            }
+            for child in map.values() {
+                library_owners(child, owners);
+            }
+        }
+        Value::Array(items) => {
+            for item in items {
+                library_owners(item, owners);
+            }
+        }
+        _ => {}
     }
 }
 

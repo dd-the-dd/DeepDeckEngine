@@ -742,7 +742,7 @@
       }
     },
     {
-      "id": "known-gap-searing-blaze-relative-recipient-tail",
+      "id": "searing-blaze-restates-its-player-or-planeswalker-slot",
       "request": {
         "cardName": "Searing Blaze",
         "typeLine": "Instant",
@@ -761,6 +761,10 @@
             "status": "canonical",
             "abilityType": "spellAbility",
             "ruleAssertions": [
+              {
+                "pointer": "/effects/0/then/0/recipient/id",
+                "equals": "targetDamageable"
+              },
               {
                 "pointer": "/declaration/decisions/1/candidates/controller/kind",
                 "equals": "controllerOf"

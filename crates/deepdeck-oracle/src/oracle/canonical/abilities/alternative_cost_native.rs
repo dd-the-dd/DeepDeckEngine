@@ -952,6 +952,10 @@ fn lower_casting_keyword(
             })
         }
         CastingKeyword::Gravestorm => json!({ "kind": "gravestorm" }),
+        // CR 702.144a is a triggered ability (`parse_casting_keyword`).
+        CastingKeyword::Demonstrate => {
+            return Err(cursor.fail("the triggered ability demonstrate expands to"));
+        }
         // CR 702.127a: three static abilities of one split-card half: it may
         // be cast from a graveyard, from no other zone, and a graveyard cast
         // is exiled whenever it leaves the stack. The runtime reads them
@@ -1022,12 +1026,72 @@ fn lower_gift(
     })
 }
 
+/// CR 702.144a: "When you cast this spell, you may copy it and you may choose
+/// new targets for the copy. If you copy the spell, choose an opponent. That
+/// player copies the spell and may choose new targets for that copy." The
+/// keyword becomes that ordinary cast trigger: two copies of the triggering
+/// spell, the second performed by the chosen opponent.
+fn lower_demonstrate(
+    cursor: &OracleTokenCursor<'_>,
+    face_type_line: &str,
+) -> MachineResult<CanonicalRuleDraft> {
+    cursor.require(
+        spell_face(face_type_line),
+        "an instant or sorcery face for demonstrate (a copied permanent spell becomes a token, which the copy runtime lacks)",
+    )?;
+    const OPPONENT: &str = "demonstratingOpponent";
+    let copy = json!({
+        "kind": "copyStackItem",
+        "object": { "kind": "triggeringStackObject" },
+        "controller": controller(),
+        "mayChooseNewTargets": true,
+    });
+    let mut opponent_copy = copy.clone();
+    opponent_copy["performer"] = json!({ "kind": "boundValue", "id": OPPONENT });
+    Ok(draft(
+        json!({
+            "kind": "triggeredAbility",
+            "source": self_ref(),
+            "event": {
+                "kind": "spellCast",
+                "player": controller(),
+                "sourceIsSelf": true,
+                "where": null,
+            },
+            "effects": [{
+                "kind": "optionalEffects",
+                "player": controller(),
+                "effects": [
+                    copy,
+                    {
+                        "kind": "choosePlayers",
+                        "id": OPPONENT,
+                        "bindAs": OPPONENT,
+                        "player": controller(),
+                        "candidates": { "kind": "opponentsOf", "player": controller() },
+                        "minimum": integer(1),
+                        "maximum": integer(1),
+                    },
+                    opponent_copy,
+                ],
+            }],
+        }),
+        &[
+            "Recognize the demonstrate line and validate its printed reminder",
+            "Expand demonstrate (CR 702.144a) into its cast trigger and two ordinary copies",
+        ],
+    ))
+}
+
 pub(in crate::oracle::canonical) fn parse_casting_keyword(
     input: &AbilityInput<'_>,
 ) -> MachineResult<CanonicalRuleDraft> {
     let mut cursor = OracleTokenCursor::new("casting-keyword", input.tokens);
     let node = recognize_casting_keyword(&mut cursor)?;
     cursor.enter("keyword.casting.lowering");
+    if node.keyword == CastingKeyword::Demonstrate {
+        return lower_demonstrate(&cursor, input.face_type_line);
+    }
     let ability = lower_casting_keyword(&cursor, &node, input.face_name, input.face_type_line)?;
     let trace = cursor
         .transitions()

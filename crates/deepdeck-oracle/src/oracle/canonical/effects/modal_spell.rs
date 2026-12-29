@@ -265,6 +265,42 @@ fn selected_at_least(mode_id: &str, occurrences: u32) -> Value {
     })
 }
 
+/// `Each mode must target a different player.` (CR 115.3): each mode's player
+/// slot names the player slots of the earlier modes in `distinctFrom`. A mode
+/// that is not chosen declares no target, so only chosen modes are compared.
+/// Every mode must declare exactly one required player target and no other;
+/// anything else would leave the relation partly unread.
+fn relate_distinct_mode_players(
+    cursor: &mut OracleTokenCursor<'_>,
+    occurrences: &mut [LoweredModeOccurrence],
+) -> MachineResult<()> {
+    cursor.enter("modal.lower.distinct-players");
+    let mut earlier = Vec::<Value>::new();
+    for occurrence in occurrences {
+        let mut slots = occurrence
+            .lowered
+            .decisions
+            .iter_mut()
+            .filter(|decision| decision["kind"].as_str() == Some("chooseTargets"));
+        let slot = match (slots.next(), slots.next()) {
+            (Some(slot), None)
+                if slot["candidates"]["kind"].as_str() == Some("players")
+                    && slot["minimum"].as_u64() == Some(1)
+                    && slot["maximum"].as_u64() == Some(1) =>
+            {
+                slot
+            }
+            _ => return Err(cursor.fail("exactly one player target in each mode")),
+        };
+        let id = slot["id"].clone();
+        if !earlier.is_empty() {
+            slot["distinctFrom"] = Value::Array(earlier.clone());
+        }
+        earlier.push(id);
+    }
+    Ok(())
+}
+
 /// Shared modal lowering (CR 700.2): one `chooseModes` declaration, each mode's
 /// own declarations scoped to its selection, and one conditional per mode.
 /// A repeatable mode (CR 700.2d) is lowered once per possible occurrence, in
@@ -338,6 +374,9 @@ pub(in crate::oracle::canonical) fn lower_effect_sequence_modal(
         )?;
         modes_decision["optionWeights"] = json!(pawprint.weights);
         modes_decision["maximumWeight"] = json!(pawprint.budget);
+    }
+    if modal.cardinality.distinct_players {
+        relate_distinct_mode_players(cursor, &mut occurrences)?;
     }
     let mut decisions = vec![modes_decision];
     let mut effects = Vec::with_capacity(occurrences.len());

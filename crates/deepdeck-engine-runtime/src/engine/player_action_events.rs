@@ -10,6 +10,7 @@ use super::*;
 pub(super) fn event_player_reference_supported(reference: &Value) -> bool {
     match value_kind(reference) {
         Some("abilityController" | "eachPlayer") => true,
+        Some("storedPlayer") => player_reference_supported(reference),
         Some("controllerOf") => matches!(
             value_kind(&reference["object"]),
             Some("self" | "abilitySource")

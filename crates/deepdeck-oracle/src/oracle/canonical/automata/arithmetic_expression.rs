@@ -454,6 +454,12 @@ fn recognize_primary(
         {
             return super::recognize_highest_commander_tax(cursor);
         }
+        // `the chosen number` stored as the source entered (CR 614.12).
+        if query_context.kind == NumericReadKind::Comparison
+            && super::entry_player_number::entry_chosen_number_starts(cursor)
+        {
+            return super::entry_player_number::recognize_entry_chosen_number(cursor);
+        }
         // `the difference between A and B`: the absolute difference of two
         // operands of this grammar (`comparison_difference.rs`).
         if query_context.kind.reads_definition_families()

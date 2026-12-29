@@ -5,7 +5,8 @@
 //!
 //! ```text
 //! Line      := LEXEME Parameter ["."] [ "(" Reminder ")" ]
-//! Parameter := ε                         (conspire, gravestorm, paradigm,
+//! Parameter := ε                         (conspire, demonstrate, gravestorm,
+//!                                          paradigm,
 //!                                          retrace, jump-start, aftermath)
 //!            | N                         (teamwork, casualty)
 //!            | MANA                      (spectacle, surge, web-slinging, mayhem,
@@ -65,6 +66,9 @@ pub(in crate::oracle::canonical) enum CastingKeyword {
     /// CR 702.173a: an alternative cost when a commander or an Assassin
     /// under your control dealt combat damage to a player this turn.
     Freerunning,
+    /// CR 702.144a: a trigger of the cast that offers its caster a copy of
+    /// the spell, and gives a chosen opponent one when it is taken.
+    Demonstrate,
     /// CR 702.146a: cast the card transformed from its owner's graveyard
     /// for this cost rather than its mana cost.
     Disturb,
@@ -210,6 +214,16 @@ const DEFINITIONS: &[Definition] = &[
         reminders: &[
             "As you cast this spell, you may tap two untapped creatures you control that share a color with it. When you do, copy it and you may choose a new target for the copy.",
             "As you cast this spell, you may tap two untapped creatures you control that share a color with it. When you do, copy it.",
+        ],
+    },
+    Definition {
+        keyword: CastingKeyword::Demonstrate,
+        lexeme: "demonstrate",
+        rules_section: "702.144a",
+        parameter: Parameter::None,
+        reminders: &[
+            "When you cast this spell, you may copy it. If you do, choose an opponent to also copy it.",
+            "When you cast this spell, you may copy it. If you do, choose an opponent to also copy it. Players may choose new targets for their copies.",
         ],
     },
     Definition {

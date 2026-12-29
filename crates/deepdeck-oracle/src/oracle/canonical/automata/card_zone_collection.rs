@@ -24,6 +24,9 @@ pub(in crate::oracle::canonical) struct CardZoneCollectionNode {
     /// `from your hand or graveyard`, `from your graveyard and/or library`:
     /// the other zones of the same owner, read as one union with `zone`.
     pub additional_zones: Vec<CardZoneName>,
+    /// `... in your hand drawn this turn`: only the cards of the hand its
+    /// player drew this turn (CR 121.1), whatever drew them.
+    pub drawn_this_turn: bool,
     /// `all but the bottom six cards of LIBRARY`: every card of the library
     /// except the stated number at one end (CR 401.2); `None` names no
     /// exception.
@@ -126,6 +129,7 @@ fn recognize_library_end_exception(
         predicate: None,
         quantity: None,
         additional_zones: Vec::new(),
+        drawn_this_turn: false,
         except_end: Some(CardLibraryEndExceptionNode { end, count }),
     })
 }
@@ -433,6 +437,26 @@ pub(in crate::oracle::canonical) fn try_recognize_card_zone_collection(
                 additional_zones.push(other);
             }
         }
+        // `two cards in your hand drawn this turn`: the draws of the turn
+        // qualify the cards of one player's hand.
+        let drawn_this_turn = zone == CardZoneName::Hand
+            && additional_zones.is_empty()
+            && ["drawn", "this", "turn"]
+                .iter()
+                .enumerate()
+                .all(|(offset, word)| {
+                    trial
+                        .peek_ahead(offset)
+                        .is_some_and(|raw| raw.eq_ignore_ascii_case(word))
+                });
+        if drawn_this_turn {
+            trial.enter("collection.zone.drawn-this-turn");
+            trial.require(
+                matches!(owner, CardZoneOwnerNode::Player(_)),
+                "one player's own hand and draws",
+            )?;
+            trial.consume_phrase(&["drawn", "this", "turn"])?;
+        }
         // `... in your graveyard that were put there from the battlefield
         // this turn`: the shared relative slot qualifies the zone's cards.
         let predicate = if super::card_zone_relative_clause_starts(&trial) {
@@ -480,6 +504,7 @@ pub(in crate::oracle::canonical) fn try_recognize_card_zone_collection(
             predicate,
             quantity,
             additional_zones,
+            drawn_this_turn,
             except_end: None,
         })
     })();

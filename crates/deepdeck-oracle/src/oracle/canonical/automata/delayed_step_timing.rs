@@ -60,6 +60,9 @@ pub(in crate::oracle::canonical) struct DelayedFrameNode {
     /// you do|don't, ...`) restates the delayed instruction itself, so it
     /// belongs to the created trigger (CR 603.7, 608.2c).
     pub whole_sentence: bool,
+    /// What a `the next time` prevention does besides (CR 615.5), stated by
+    /// the sentence after it.
+    pub rider: Option<super::CreatedPreventionRider>,
 }
 
 impl DelayedFrameNode {

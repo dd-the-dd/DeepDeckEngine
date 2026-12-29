@@ -306,24 +306,30 @@ impl GameEngine {
         }
         self.add_exert_attack_options(&mut actions);
         self.retain_lone_attack_partners(selected, &active.battlefield, &mut actions)?;
-        let required_attack_available = actions.iter().any(|action| {
-            action
-                .attacker_id
-                .as_deref()
-                .and_then(|attacker_id| {
-                    active
-                        .battlefield
-                        .iter()
-                        .find(|card| card.instance_id == attacker_id)
-                })
-                .is_some_and(|card| {
-                    // The self requirement modifier and the granted marker
-                    // are the same effective requirement (CR 508.1d).
-                    self.permanent_has_keyword(card, "attackEachCombatIfAble")
-                        || self.goad_source_for(card).is_some()
-                        || self.installed_attack_requirement_obeyed_by(card, action)
-                })
-        });
+        let required_attackers = actions
+            .iter()
+            .filter(|action| {
+                action
+                    .attacker_id
+                    .as_deref()
+                    .and_then(|attacker_id| {
+                        active
+                            .battlefield
+                            .iter()
+                            .find(|card| card.instance_id == attacker_id)
+                    })
+                    .is_some_and(|card| {
+                        // The self requirement modifier and the granted marker
+                        // are the same effective requirement (CR 508.1d).
+                        self.permanent_has_keyword(card, "attackEachCombatIfAble")
+                            || self.goad_source_for(card).is_some()
+                            || self.installed_attack_requirement_obeyed_by(card, action)
+                    })
+            })
+            .filter_map(|action| action.attacker_id.clone())
+            .collect::<BTreeSet<_>>();
+        let required_attack_available = !required_attackers.is_empty();
+        self.add_enlist_attack_options(selected, &required_attackers, &mut actions);
         if allow_revisions {
             for attacker_id in selected {
                 let Some(attacker) = active
@@ -415,6 +421,9 @@ impl GameEngine {
                 .insert("attacking".to_string(), true);
         }
         self.apply_exert_attack_option(action, &attacker_id)?;
+        if let Some(enlisted) = self.apply_enlist_attack_option(action, &attacker_id)? {
+            tapped_attackers.push(enlisted);
+        }
         let attacking_power = self
             .permanent_position(&attacker_id)
             .map(|(player_index, card_index)| {

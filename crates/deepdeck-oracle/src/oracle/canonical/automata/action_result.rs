@@ -772,6 +772,11 @@ pub(in crate::oracle::canonical) enum ActionResultQuantity {
     /// `the excess damage dealt this way` (CR 120.4a): the damage beyond
     /// lethal the nearest earlier damage action dealt to a permanent.
     ExcessDamage,
+    /// `the creature the opponent controls is dealt excess damage this way`
+    /// (CR 120.4a, 701.14): the damage beyond lethal the nearest earlier
+    /// fight dealt to its second fighter. The lowering proves that fighter
+    /// is the described creature (`fight_excess_damage.rs`).
+    ExcessDamageToOpposingFighter,
     /// `the damage dealt this way` (CR 120.3, 608.2c): the total damage the
     /// nearest earlier damage action actually dealt to all its recipients.
     DamageDealt,
@@ -805,6 +810,9 @@ pub(in crate::oracle::canonical) enum ActionResultField {
     Count,
     /// `bindExcessAs` records the excess damage dealt to a permanent.
     Excess,
+    /// `bindExcessToSecondAs` records the excess damage a fight dealt to its
+    /// second fighter.
+    SecondFighterExcess,
     /// `bindDealtAs` records the total damage the action dealt.
     Dealt,
     /// `bindDamagedPlayersAs` records how many distinct players the action
@@ -819,6 +827,7 @@ impl ActionResultField {
             Self::Objects | Self::Integer => "bind",
             Self::Count => "bindCountAs",
             Self::Excess => "bindExcessAs",
+            Self::SecondFighterExcess => "bindExcessToSecondAs",
             Self::Dealt => "bindDealtAs",
             Self::DamagedPlayers => "bindDamagedPlayersAs",
         }
@@ -831,7 +840,12 @@ impl ActionResultField {
                 "kind": "countObjects",
                 "objects": { "kind": "boundObjects", "binding": binding },
             }),
-            Self::Integer | Self::Count | Self::Excess | Self::Dealt | Self::DamagedPlayers => {
+            Self::Integer
+            | Self::Count
+            | Self::Excess
+            | Self::SecondFighterExcess
+            | Self::Dealt
+            | Self::DamagedPlayers => {
                 serde_json::json!({ "kind": "boundValue", "id": binding })
             }
         }
@@ -839,11 +853,12 @@ impl ActionResultField {
 }
 
 impl ActionResultQuantity {
-    pub(in crate::oracle::canonical) const ALL: [Self; 7] = [
+    pub(in crate::oracle::canonical) const ALL: [Self; 8] = [
         Self::LifeLost,
         Self::ObjectCount,
         Self::Amount,
         Self::ExcessDamage,
+        Self::ExcessDamageToOpposingFighter,
         Self::DamageDealt,
         Self::DamagedPlayers,
         Self::CounteredPermanentSources,
@@ -856,6 +871,7 @@ impl ActionResultQuantity {
             Self::Amount => "amount",
             Self::Objects(_) => "objects",
             Self::ExcessDamage => "excessDamage",
+            Self::ExcessDamageToOpposingFighter => "excessDamageToOpposingFighter",
             Self::DamageDealt => "damageDealt",
             Self::DamagedPlayers => "damagedPlayers",
             Self::CounteredPermanentSources => "counteredPermanentSources",
@@ -927,6 +943,9 @@ impl ActionResultQuantity {
             // the runtime support check.
             (Self::ObjectCount | Self::Amount, "removeCounters") => Some(ActionResultField::Count),
             (Self::ExcessDamage, "dealDamage") => Some(ActionResultField::Excess),
+            (Self::ExcessDamageToOpposingFighter, "fightPermanents") => {
+                Some(ActionResultField::SecondFighterExcess)
+            }
             (Self::DamageDealt, "dealDamage") => Some(ActionResultField::Dealt),
             (Self::DamagedPlayers, "dealDamage") => Some(ActionResultField::DamagedPlayers),
             // `counterStackObject.bind` records the battlefield permanent
@@ -2101,6 +2120,59 @@ pub(in crate::oracle::canonical) fn recognize_excess_damage_condition_atom(
         left: ConditionNumber::Expression(super::NumericExpression::ActionResultQuantity {
             reader_effect: reader,
             quantity: ActionResultQuantity::ExcessDamage,
+        }),
+        operator: super::NumericComparisonOperator::GreaterThan,
+        right: ConditionNumber::Integer(0),
+    }))
+}
+
+/// Lexical lookahead for `the creature the|an opponent controls is|was dealt
+/// excess damage`.
+pub(in crate::oracle::canonical) fn opposing_fighter_excess_condition_starts(
+    cursor: &OracleTokenCursor<'_>,
+) -> bool {
+    let word = |offset: usize, expected: &[&str]| {
+        cursor.peek_ahead(offset).is_some_and(|raw| {
+            expected
+                .iter()
+                .any(|candidate| raw.eq_ignore_ascii_case(candidate))
+        })
+    };
+    word(0, &["the"])
+        && word(1, &["creature"])
+        && word(2, &["the", "an"])
+        && word(3, &["opponent"])
+        && word(4, &["controls"])
+        && word(5, &["is", "was"])
+        && word(6, &["dealt"])
+        && word(7, &["excess"])
+}
+
+/// `the creature the opponent controls is dealt excess damage this way`
+/// after a fight (CR 120.4a, 701.14, 608.2c): the excess damage that fight
+/// dealt to the described fighter is greater than zero. The program lowering
+/// binds the fight and proves which fighter is described, or fails.
+pub(in crate::oracle::canonical) fn recognize_opposing_fighter_excess_condition_atom(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<ConditionAtom> {
+    cursor.enter("condition.opposing-fighter-excess.subject");
+    cursor.advance_to(cursor.position() + 7)?;
+    cursor.enter("condition.opposing-fighter-excess.scope");
+    cursor.consume_phrase(&["excess", "damage", "this", "way"])?;
+    cursor.enter("condition.opposing-fighter-excess.reader");
+    let reader = cursor
+        .binding_environment()
+        .and_then(|environment| environment.effect_index)
+        .filter(|index| *index > 0);
+    let reader = cursor.require_value(
+        reader,
+        "an earlier fight of this program whose excess damage the condition reads",
+    )?;
+    Ok(ConditionAtom::Compare(ConditionComparison {
+        subject: ConditionPlayerSubject::Controller,
+        left: ConditionNumber::Expression(super::NumericExpression::ActionResultQuantity {
+            reader_effect: reader,
+            quantity: ActionResultQuantity::ExcessDamageToOpposingFighter,
         }),
         operator: super::NumericComparisonOperator::GreaterThan,
         right: ConditionNumber::Integer(0),

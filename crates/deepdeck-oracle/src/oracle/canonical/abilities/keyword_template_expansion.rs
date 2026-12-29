@@ -148,7 +148,24 @@ fn lower_intrinsic_definition(
         }));
     }
     match intrinsic {
-        KeywordIntrinsic::Ninjutsu => lower_ninjutsu(input, invocation),
+        KeywordIntrinsic::Ninjutsu | KeywordIntrinsic::CommanderNinjutsu => {
+            lower_ninjutsu(input, invocation, intrinsic)
+        }
+        KeywordIntrinsic::Enlist => Ok(lower_enlist()),
+        KeywordIntrinsic::Tribute => {
+            let count = invocation.arguments.count.ok_or_else(|| {
+                intrinsic_failure(
+                    input,
+                    "keyword.template.intrinsic.count",
+                    "the printed number of +1/+1 counters",
+                )
+            })?;
+            Ok(json!({
+                "kind": "keywordAbility",
+                "source": self_ref(),
+                "ability": { "kind": "tribute", "count": count },
+            }))
+        }
         KeywordIntrinsic::Ascend
         | KeywordIntrinsic::Storied
         | KeywordIntrinsic::ReadAhead
@@ -164,6 +181,43 @@ fn lower_intrinsic_definition(
     }
 }
 
+/// CR 702.154a: the attack-declaration option, an optional cost to attack
+/// (CR 508.1g), and its linked triggered ability. The tapped creature is the
+/// event object of that ability, whose power X reads as it resolves.
+fn lower_enlist() -> Value {
+    json!({
+        "kind": "staticAbility",
+        "source": self_ref(),
+        "activeWhile": active_while_battlefield(),
+        "modifiers": [{
+            "kind": "enlistAsAttacks",
+            "object": self_ref(),
+            "reflexive": {
+                "kind": "triggeredAbility",
+                "source": self_ref(),
+                "event": { "kind": "reflexiveTriggerCreated", "object": self_ref() },
+                "effects": [
+                    {
+                        "kind": "bind",
+                        "id": "whereX",
+                        "value": {
+                            "kind": "powerOf",
+                            "object": { "kind": "triggeringPermanent" },
+                        },
+                    },
+                    {
+                        "kind": "modifyPowerToughness",
+                        "object": self_ref(),
+                        "power": { "kind": "boundValue", "id": "whereX" },
+                        "toughness": { "kind": "integer", "value": 0 },
+                        "duration": { "kind": "untilEndOfCurrentTurn" },
+                    },
+                ],
+            },
+        }],
+    })
+}
+
 /// CR 702.49a: `[Cost], Reveal this card from your hand, Return an
 /// unblocked attacking creature you control to its owner's hand: Put this
 /// card onto the battlefield from your hand tapped and attacking.` The costs
@@ -173,6 +227,7 @@ fn lower_intrinsic_definition(
 fn lower_ninjutsu(
     input: &AbilityInput<'_>,
     invocation: &KeywordTemplateInvocation,
+    intrinsic: KeywordIntrinsic,
 ) -> Result<Value, MachineFailure> {
     let text = invocation.activation_costs.as_deref().ok_or_else(|| {
         intrinsic_failure(
@@ -181,7 +236,16 @@ fn lower_ninjutsu(
             "the intrinsic definition's quoted activation costs",
         )
     })?;
-    let tokens = crate::oracle::syntax::recognize_entities(text);
+    let mut tokens = crate::oracle::syntax::recognize_entities(text);
+    if intrinsic == KeywordIntrinsic::CommanderNinjutsu
+        && !remove_command_zone_alternative(&mut tokens)
+    {
+        return Err(intrinsic_failure(
+            input,
+            "keyword.template.intrinsic.command-zone",
+            "the definition's `or from the command zone` (CR 702.49d)",
+        ));
+    }
     let mut cursor = OracleTokenCursor::new("keyword-template-intrinsic", &tokens);
     cursor.enter("keyword.template.intrinsic.costs");
     let costs = recognize_activation_cost_sequence(&mut cursor)?;
@@ -227,6 +291,35 @@ fn lower_ninjutsu(
     // the ability is activatable only from the declare-blockers step on.
     rule["activationCondition"] = json!({ "kind": "ninjutsuTiming" });
     Ok(rule)
+}
+
+/// Takes the second zone of `from your hand or from the command zone` out of
+/// the quoted costs: the ability lowered from the rest functions in the hand,
+/// and `command_zone_activation` is the same ability in the other zone.
+fn remove_command_zone_alternative(
+    tokens: &mut Vec<crate::oracle::model::RecognizedEntity>,
+) -> bool {
+    const ALTERNATIVE: [&str; 5] = ["or", "from", "the", "command", "zone"];
+    let start = tokens.windows(ALTERNATIVE.len()).position(|window| {
+        window
+            .iter()
+            .zip(ALTERNATIVE)
+            .all(|(token, word)| token.raw.eq_ignore_ascii_case(word))
+    });
+    let Some(start) = start else {
+        return false;
+    };
+    tokens.drain(start..start + ALTERNATIVE.len());
+    true
+}
+
+/// The command-zone half of commander ninjutsu (CR 702.49d): the ability of
+/// the hand, activated from and moving its source from the command zone.
+fn command_zone_activation(hand_rule: &Value) -> Value {
+    let mut rule = hand_rule.clone();
+    rule["activationZone"] = json!("command");
+    rule["effects"][0]["from"] = json!("command");
+    rule
 }
 
 /// CR 720.3a: `To solve — [Condition]` means "At the beginning of your end
@@ -574,6 +667,11 @@ pub(crate) fn expand_keyword_template_line(
     if let Some(outcome) = expand_champion_line(input, compile) {
         return Some(outcome);
     }
+    if let Some(outcome) =
+        super::alternative_activation_costs::expand_alternative_activation_costs(input, compile)
+    {
+        return Some(outcome);
+    }
     let invocation = match recognize_keyword_template_line(
         input.tokens,
         &input.source.text,
@@ -590,7 +688,12 @@ pub(crate) fn expand_keyword_template_line(
     let mut rules = Vec::with_capacity(invocation.abilities.len().max(1));
     if let Some(intrinsic) = invocation.template.intrinsic {
         match lower_intrinsic_definition(input, &invocation, intrinsic) {
-            Ok(rule) => rules.push(rule),
+            Ok(rule) => {
+                let command = (intrinsic == KeywordIntrinsic::CommanderNinjutsu)
+                    .then(|| command_zone_activation(&rule));
+                rules.push(rule);
+                rules.extend(command);
+            }
             Err(failure) => {
                 return Some(CanonicalParseOutcome::Failed {
                     failure,

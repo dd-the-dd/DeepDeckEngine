@@ -341,6 +341,9 @@ impl GameEngine {
         }) {
             return true;
         }
+        if self.remaining_cast_limit_reached(player_id, card) {
+            return true;
+        }
         if let Some(minimum) = card
             .printed_rules()
             .iter()

@@ -481,7 +481,8 @@ impl GameEngine {
         self.shared_battlefield_static_modifiers()
             .iter()
             .any(|(source, modifier)| {
-                source.controller == targeting_player
+                (source.controller == targeting_player
+                    || modifier["anyPlayer"].as_bool() == Some(true))
                     && value_kind(modifier) == Some("ignoreHexproof")
                     && Self::static_selector_matches(source, &modifier["objects"], permanent)
             })
@@ -502,7 +503,8 @@ impl GameEngine {
         self.shared_battlefield_static_modifiers()
             .iter()
             .any(|(source, modifier)| {
-                source.controller == targeting_player
+                (source.controller == targeting_player
+                    || modifier["anyPlayer"].as_bool() == Some(true))
                     && value_kind(modifier) == Some("suppressWard")
                     && Self::static_selector_matches(source, &modifier["objects"], permanent)
             })

@@ -1,0 +1,697 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "batch3-lane-b-players-and-libraries",
+  "cases": [
+    {
+      "id": "exact-the-rack",
+      "request": {
+        "cardName": "The Rack",
+        "typeLine": "Artifact",
+        "manaCost": "{1}",
+        "oracleText": "As this artifact enters, choose an opponent.\nAt the beginning of the chosen player's upkeep, this artifact deals X damage to that player, where X is 3 minus the number of cards in their hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "chooseEntryPlayer"
+              }
+            ]
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "storedPlayer"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-black-vise",
+      "request": {
+        "cardName": "Black Vise",
+        "typeLine": "Artifact",
+        "manaCost": "{1}",
+        "oracleText": "As this artifact enters, choose an opponent.\nAt the beginning of the chosen player's upkeep, this artifact deals X damage to that player, where X is the number of cards in their hand minus 4.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "chooseEntryPlayer"
+              }
+            ]
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "storedPlayer"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-nyxathid",
+      "request": {
+        "cardName": "Nyxathid",
+        "typeLine": "Creature — Elemental",
+        "manaCost": "{1}{B}{B}",
+        "oracleText": "As this creature enters, choose an opponent.\nThis creature gets -1/-1 for each card in the chosen player's hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "chooseEntryPlayer"
+              }
+            ]
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "storedPlayer"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-stuffy-doll",
+      "request": {
+        "cardName": "Stuffy Doll",
+        "typeLine": "Artifact Creature — Construct",
+        "manaCost": "{5}",
+        "oracleText": "Indestructible\nAs this creature enters, choose a player.\nWhenever this creature is dealt damage, it deals that much damage to the chosen player.\n{T}: This creature deals 1 damage to itself.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "indestructible"
+              }
+            ]
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "chooseEntryPlayer"
+              }
+            ]
+          },
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "storedPlayer"
+              }
+            ]
+          },
+          {
+            "index": 3,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "dealDamage"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-cursed-rack",
+      "request": {
+        "cardName": "Cursed Rack",
+        "typeLine": "Artifact",
+        "manaCost": "{4}",
+        "oracleText": "As this artifact enters, choose an opponent.\nThe chosen player's maximum hand size is four.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "chooseEntryPlayer"
+              }
+            ]
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "maximumHandSize"
+              },
+              {
+                "pointer": "",
+                "contains": "storedPlayer"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-entropic-specter",
+      "request": {
+        "cardName": "Entropic Specter",
+        "typeLine": "Creature — Specter Spirit",
+        "manaCost": "{3}{B}{B}",
+        "oracleText": "Flying\nAs this creature enters, choose an opponent.\nEntropic Specter's power and toughness are each equal to the number of cards in the chosen player's hand.\nWhenever this creature deals damage to a player, that player discards a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "flying"
+              }
+            ]
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "chooseEntryPlayer"
+              }
+            ]
+          },
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "storedPlayer"
+              }
+            ]
+          },
+          {
+            "index": 3,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "discardCards"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-talion-the-kindly-lord",
+      "request": {
+        "cardName": "Talion, the Kindly Lord",
+        "typeLine": "Legendary Creature — Faerie Noble",
+        "manaCost": "{2}{U}{B}",
+        "oracleText": "Flying\nAs Talion enters, choose a number between 1 and 10.\nWhenever an opponent casts a spell with mana value, power, or toughness equal to the chosen number, that player loses 2 life and you draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "flying"
+              }
+            ]
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "chooseEntryNumber"
+              }
+            ]
+          },
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "chosenNumber"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-haktos-the-unscarred",
+      "request": {
+        "cardName": "Haktos the Unscarred",
+        "typeLine": "Legendary Creature — Human Warrior",
+        "manaCost": "{R}{R}{W}{W}",
+        "oracleText": "Haktos attacks each combat if able.\nAs Haktos enters, choose 2, 3, or 4 at random.\nHaktos has protection from each mana value other than the chosen number.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": []
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "chooseEntryNumber"
+              },
+              {
+                "pointer": "",
+                "contains": "random"
+              }
+            ]
+          },
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "chosenNumber"
+              },
+              {
+                "pointer": "",
+                "contains": "manaValueOf"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-gemstone-caverns",
+      "request": {
+        "cardName": "Gemstone Caverns",
+        "typeLine": "Legendary Land",
+        "manaCost": "",
+        "oracleText": "If this card is in your opening hand and you're not the starting player, you may begin the game with Gemstone Caverns on the battlefield with a luck counter on it. If you do, exile a card from your hand.\n{T}: Add {C}. If Gemstone Caverns has a luck counter on it, instead add one mana of any color.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "openingHandAction"
+              },
+              {
+                "pointer": "",
+                "contains": "luck"
+              },
+              {
+                "pointer": "",
+                "contains": "playerWasStartingPlayer"
+              }
+            ]
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "luck"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-wheel-of-sun-and-moon",
+      "request": {
+        "cardName": "Wheel of Sun and Moon",
+        "typeLine": "Enchantment — Aura",
+        "manaCost": "{G/W}{G/W}",
+        "oracleText": "Enchant player\nIf a card would be put into enchanted player's graveyard from anywhere, instead that card is revealed and put on the bottom of that player's library.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "enchant"
+              },
+              {
+                "pointer": "",
+                "contains": "players"
+              }
+            ]
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "enchantedPlayer"
+              },
+              {
+                "pointer": "",
+                "contains": "bottom"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-curse-of-the-bloody-tome",
+      "request": {
+        "cardName": "Curse of the Bloody Tome",
+        "typeLine": "Enchantment — Aura Curse",
+        "manaCost": "{2}{U}",
+        "oracleText": "Enchant player\nAt the beginning of enchanted player's upkeep, that player mills two cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "players"
+              }
+            ]
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "enchantedPlayer"
+              },
+              {
+                "pointer": "",
+                "contains": "mill"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-subtlety",
+      "request": {
+        "cardName": "Subtlety",
+        "typeLine": "Creature — Elemental Incarnation",
+        "manaCost": "{2}{U}{U}",
+        "oracleText": "Flash\nFlying\nWhen this creature enters, choose up to one target creature spell or planeswalker spell. Its owner puts it on their choice of the top or bottom of their library.\nEvoke—Exile a blue card from your hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "flash"
+              }
+            ]
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "flying"
+              }
+            ]
+          },
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "putPermanentOnOwnerLibrary"
+              },
+              {
+                "pointer": "",
+                "contains": "ownerChoiceTopOrBottom"
+              }
+            ]
+          },
+          {
+            "index": 3,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "evoke"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-aether-gust",
+      "request": {
+        "cardName": "Aether Gust",
+        "typeLine": "Instant",
+        "manaCost": "{1}{U}",
+        "oracleText": "Choose target spell or permanent that's red or green. Its owner puts it on their choice of the top or bottom of their library.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "putPermanentOnOwnerLibrary"
+              },
+              {
+                "pointer": "",
+                "contains": "ownerChoiceTopOrBottom"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-sylvan-library",
+      "request": {
+        "cardName": "Sylvan Library",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}{G}",
+        "oracleText": "At the beginning of your draw step, you may draw two additional cards. If you do, choose two cards in your hand drawn this turn. For each of those cards, pay 4 life or put the card on top of your library.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "cardsDrawnThisTurn"
+              },
+              {
+                "pointer": "",
+                "contains": "forEachObject"
+              },
+              {
+                "pointer": "",
+                "contains": "tryPayCost"
+              },
+              {
+                "pointer": "",
+                "contains": "payLife"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-chosen-players-upkeep-without-a-choice",
+      "request": {
+        "cardName": "Test Unchosen Upkeep",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "At the beginning of the chosen player's upkeep, that player draws a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_context_binding_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-graveyard-cards-drawn-this-turn",
+      "request": {
+        "cardName": "Test Drawn Graveyard",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "Choose two cards in your graveyard drawn this turn. For each of those cards, pay 4 life or put the card on top of your library.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "sequence.connector-or-end",
+            "found": "drawn"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-life-or-placement-without-cards",
+      "request": {
+        "cardName": "Test No Cards",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "For each of those cards, pay 4 life or put the card on top of your library.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "lower.card-action.pay-or-place-each"
+          }
+        ]
+      }
+    }
+  ]
+}

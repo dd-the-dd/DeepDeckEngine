@@ -26,6 +26,7 @@ fn source_ir_is_exact_and_collection_reuses_the_same_primitive() {
         count: NumericExpression::from(1),
         direction: Default::default(),
         kinds: CounterKindsNode::Single,
+        members: None,
     });
     let rule = lower_targetless_local_effect(&effect, TargetlessDeclarationSupport::None).unwrap();
     assert_eq!(

@@ -130,6 +130,9 @@ impl GameEngine {
                 !self.event_player_reference_matches(&reference["player"], source, player_id)
             }
             Some("eachPlayer") => true,
+            // CR 614.12: the stored player; an unbound reference is no one.
+            Some("storedPlayer") => reference["playerId"].as_str() == Some(player_id),
+            Some("enchantedPlayer") => source.attached_to.as_deref() == Some(player_id),
             Some("controllerOfAttachedPermanent") => source
                 .attached_to
                 .as_deref()
@@ -148,6 +151,14 @@ impl GameEngine {
         bindings: &BTreeMap<String, RuntimeBinding>,
     ) -> Option<String> {
         match value_kind(reference) {
+            Some("storedPlayer") => reference["playerId"].as_str().map(str::to_string),
+            // CR 303.4: the player the source Aura is attached to, or was
+            // as it last existed on the battlefield (CR 113.7a).
+            Some("enchantedPlayer") => stack_object
+                .card
+                .attached_to
+                .clone()
+                .filter(|host| self.player_index(host).is_ok()),
             Some("controllerOfObject") => {
                 self.resolved_object_controller(&reference["object"], stack_object, bindings)
             }

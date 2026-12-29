@@ -4,8 +4,10 @@
 //! PregameFrame := [Condition ","] "you" "may" Action [Origin] "."
 //!                 ["if" "you" "do" "," PROGRAM]
 //! Condition    := "if" SOURCE "is" "in" "your" "opening" "hand"
+//!                 ["and" "you're" "not" "the" "starting" "player"]
 //! Action       := "reveal" OBJECT | "exile" OBJECT
 //!               | "begin" "the" "game" "with" OBJECT "on" "the" "battlefield"
+//!                 ["with" COUNT COUNTER "counter(s)" "on" "it"]
 //! Origin       := "from" "your" "opening" "hand"
 //! ```
 //!
@@ -51,7 +53,13 @@ impl PregameActionNode {
 pub(in crate::oracle::canonical) struct OpeningHandFrameNode {
     /// `If SOURCE is in your opening hand,`: the leading condition's object.
     pub condition_source: Option<LocalObjectReference>,
+    /// `and you're not the starting player` (CR 103.1): the action exists
+    /// only for a player who does not take the first turn.
+    pub not_starting_player: bool,
     pub action: PregameActionNode,
+    /// `with a KIND counter on it`: the counters the permanent begins the
+    /// game with (CR 122.6).
+    pub entering_counters: Option<super::EnteringCountersNode>,
     /// The object of the action: the source or its pronoun.
     pub object: LocalObjectReference,
     /// `from your opening hand` written after the action's object.
@@ -69,6 +77,7 @@ enum OpeningHandFrameState {
     SourceState,
     HandRelation,
     HandOwner,
+    StartingPlayer,
     Separator,
     Player,
     Modality,
@@ -82,6 +91,7 @@ enum OpeningHandFrameState {
     DestinationRelation,
     DestinationArticle,
     DestinationZone,
+    EnteringCounters,
     Origin,
     ZoneProof,
     Terminator,
@@ -92,6 +102,8 @@ enum OpeningHandFrameState {
 #[derive(Default)]
 struct OpeningHandFrame {
     condition_source: Option<LocalObjectReference>,
+    not_starting_player: bool,
+    entering_counters: Option<super::EnteringCountersNode>,
     action: Option<PregameActionNode>,
     object: Option<LocalObjectReference>,
     origin_written: bool,
@@ -175,11 +187,31 @@ pub(in crate::oracle::canonical) fn recognize_opening_hand_frame(
                     "pregame.opening-hand.opening-qualifier",
                     "pregame.opening-hand.hand-zone",
                 )?;
+                if word_at(cursor, 0, "and") {
+                    OpeningHandFrameState::StartingPlayer
+                } else {
+                    OpeningHandFrameState::Separator
+                }
+            }
+            OpeningHandFrameState::StartingPlayer => {
+                // The player who takes the first turn is known before any
+                // pregame action is offered (CR 103.1, 103.6); no other
+                // conjoined condition is read here.
+                cursor.enter("pregame.opening-hand.starting-player");
+                cursor.consume("and")?;
+                let subject = cursor
+                    .peek()
+                    .filter(|raw| {
+                        raw.eq_ignore_ascii_case("you're") || raw.eq_ignore_ascii_case("you’re")
+                    })
+                    .map(str::to_owned);
+                let subject = cursor.require_value(subject, "`you're`")?;
+                cursor.consume(&subject)?;
+                cursor.consume_phrase(&["not", "the", "starting", "player"])?;
+                frame.not_starting_player = true;
                 OpeningHandFrameState::Separator
             }
             OpeningHandFrameState::Separator => {
-                // `If this card is in your opening hand and you're not the
-                // starting player`: a conjoined condition is not read here.
                 cursor.enter("pregame.opening-hand.separator");
                 cursor.consume(",")?;
                 OpeningHandFrameState::Player
@@ -290,6 +322,15 @@ pub(in crate::oracle::canonical) fn recognize_opening_hand_frame(
                     zone.raw.eq_ignore_ascii_case("battlefield"),
                     "the battlefield zone",
                 )?;
+                if word_at(cursor, 0, "with") {
+                    OpeningHandFrameState::EnteringCounters
+                } else {
+                    OpeningHandFrameState::ZoneProof
+                }
+            }
+            OpeningHandFrameState::EnteringCounters => {
+                cursor.enter("pregame.opening-hand.entering-counters");
+                frame.entering_counters = Some(super::recognize_entering_counters(cursor)?);
                 OpeningHandFrameState::ZoneProof
             }
             OpeningHandFrameState::ZoneProof => {
@@ -329,6 +370,8 @@ pub(in crate::oracle::canonical) fn recognize_opening_hand_frame(
                 }
                 return Ok(OpeningHandFrameNode {
                     condition_source: frame.condition_source,
+                    not_starting_player: frame.not_starting_player,
+                    entering_counters: frame.entering_counters,
                     action: cursor.require_value(frame.action, "a pregame action")?,
                     object: cursor.require_value(frame.object, "a resolved action object")?,
                     origin_written: frame.origin_written,

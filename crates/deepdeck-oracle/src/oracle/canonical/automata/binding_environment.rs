@@ -219,6 +219,10 @@ pub(in crate::oracle::canonical) struct FrameBindings {
     /// source's controller` names (`performer.rs`). Only the trigger parent
     /// sets it.
     pub damage_source: bool,
+    /// The program is what a damage prevention does immediately afterward
+    /// (CR 615.5): the event amount is the damage `prevented this way`. Only
+    /// the prevention parent sets it (`prevention_rider.rs`).
+    pub prevented_damage: bool,
     /// The one other player who performed the producing instruction of an
     /// `If the player does` / `If they don't` outcome (`that permanent's
     /// controller may sacrifice a land. If the player does, they ...`, CR
@@ -1448,6 +1452,7 @@ fn unless_payer_antecedent(frame: &super::UnlessFrameNode) -> Option<UnlessPayer
         super::UnlessPayerNode::Bound(reference) => *reference,
         super::UnlessPayerNode::Controller
         | super::UnlessPayerNode::QuantifiedPlayer
+        | super::UnlessPayerNode::AnyOf(_)
         | super::UnlessPayerNode::Performer
         | super::UnlessPayerNode::ActingPlayer
         | super::UnlessPayerNode::EventStackObjectController => {
@@ -1967,7 +1972,12 @@ fn program_declared_target(effects: &[super::LocalEffectNode]) -> Option<Declare
     for (effect_index, effect) in effects.iter().enumerate().rev() {
         let targets = match effect {
             super::LocalEffectNode::CounterSpell(node) if !node.event_spell => Some(&node.target),
-            super::LocalEffectNode::CopyStackObject(node) if !node.event_spell => {
+            // A copy of an already bound spell declares nothing and leaves
+            // that spell on the stack (CR 707.10): its declaration stays the
+            // antecedent. A bound counter removes it and ends the search.
+            super::LocalEffectNode::CopyStackObject(node)
+                if !node.event_spell && node.bound.is_none() =>
+            {
                 Some(&node.target)
             }
             // A targeted damage source occupies the action's first slot.
@@ -1996,7 +2006,13 @@ fn program_declared_target(effects: &[super::LocalEffectNode]) -> Option<Declare
         if let Some(targets) = targets {
             return match targets.slots.as_slice() {
                 [slot]
-                    if slot.cardinality == super::TargetCardinality::EXACTLY_ONE
+                    if (slot.cardinality == super::TargetCardinality::EXACTLY_ONE
+                        // `Choose up to one target creature spell. Its owner
+                        // puts it ...`: the one slot, when it was filled; an
+                        // unfilled one leaves the instruction without object.
+                        || (matches!(effect, super::LocalEffectNode::Choose(_))
+                            && slot.count.is_none()
+                            && slot.cardinality.maximum == 1))
                         && !super::permanent_subject::selector_guarantees_permanent(
                             &slot.selector,
                         ) =>
@@ -2444,6 +2460,10 @@ pub(in crate::oracle::canonical) fn event_names_source_object(
     }
     match event {
         Event::Local(Local::SourceCycled { .. }) => true,
+        // `Whenever a +1/+1 counter is removed from this creature, put two
+        // +1/+1 counters on it` (CR 122.1): the object that lost the counter
+        // is the source.
+        Event::Local(Local::LastCounterRemoved { .. } | Local::CounterRemoved { .. }) => true,
         Event::Local(Local::PlayerEvent {
             card: Some(card),
             one_or_more: false,
@@ -3261,6 +3281,9 @@ pub(in crate::oracle::canonical) enum BoundPlayerReference {
     /// the player who loses the life, draws, or is dealt the damage, each
     /// member of a population in turn. The lowering substitutes that slot.
     ActingPlayer,
+    /// `that source's controller` (CR 120.1, 603.2): the player who
+    /// controlled the source of the damage the event records.
+    DamageSourceController,
 }
 
 impl BoundPlayerReference {
@@ -3273,7 +3296,10 @@ impl BoundPlayerReference {
             Self::ObjectRelation { relation, object } => {
                 Some(PlayerEffectSubject::ObjectRelation { relation, object })
             }
-            Self::EventSpellController | Self::DefendingPlayer | Self::ActingPlayer => None,
+            Self::EventSpellController
+            | Self::DefendingPlayer
+            | Self::ActingPlayer
+            | Self::DamageSourceController => None,
         }
     }
 }
@@ -5903,9 +5929,21 @@ fn turn_proposition(condition: &super::ConditionNode) -> bool {
 }
 
 /// The one object a comparison reads: a numeric property of one object
-/// compared with a fixed number. Any other operand pair names no object.
+/// compared with a fixed number. A count over the cards exiled with the
+/// source (`three or more cards exiled with this creature`, `four or more
+/// card types among cards exiled with this creature`, CR 607.2a) names the
+/// source as its only singular object; compared with one (`a card is exiled
+/// with this land`) it may mean that card, so it names none. Any other
+/// operand pair names no object.
 fn compared_object(comparison: &super::ConditionComparison) -> Option<PermanentEffectReference> {
     let object_of = |number: &super::ConditionNumber| match number {
+        super::ConditionNumber::Expression(NumericExpression::Quantity(quantity))
+            if linked_exile_quantity(quantity) =>
+        {
+            Some(PermanentEffectReference::Source(
+                super::LocalObjectReference::SourceSelf,
+            ))
+        }
         super::ConditionNumber::Expression(
             NumericExpression::ObjectProperty { object, .. }
             | NumericExpression::CountCounters { object, .. },
@@ -5913,9 +5951,24 @@ fn compared_object(comparison: &super::ConditionComparison) -> Option<PermanentE
         _ => None,
     };
     match (&comparison.left, &comparison.right) {
+        (
+            super::ConditionNumber::Expression(NumericExpression::Quantity(quantity)),
+            super::ConditionNumber::Integer(1),
+        ) if matches!(**quantity, super::NumericQuantity::LinkedExileCards { .. }) => None,
         (object, super::ConditionNumber::Integer(_))
         | (super::ConditionNumber::Integer(_), object) => object_of(object),
         _ => None,
+    }
+}
+
+/// Whether the quantity measures only the cards exiled with the source.
+fn linked_exile_quantity(quantity: &super::NumericQuantity) -> bool {
+    match quantity {
+        super::NumericQuantity::LinkedExileCards { .. } => true,
+        super::NumericQuantity::Aggregate(node) => {
+            matches!(node.objects, super::AggregateObjects::LinkedExile(_))
+        }
+        _ => false,
     }
 }
 

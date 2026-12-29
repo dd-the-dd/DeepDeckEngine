@@ -907,12 +907,12 @@
       }
     },
     {
-      "id": "near-miss-entry-choice-of-an-opponent-has-no-stored-domain",
+      "id": "near-miss-entry-choice-of-a-permanent-has-no-stored-domain",
       "request": {
         "cardName": "Probe Grudge",
         "typeLine": "Creature — Spirit",
         "manaCost": "{2}{B}",
-        "oracleText": "As this creature enters, choose an opponent.",
+        "oracleText": "As this creature enters, choose a permanent.",
         "layout": "normal",
         "faces": []
       },

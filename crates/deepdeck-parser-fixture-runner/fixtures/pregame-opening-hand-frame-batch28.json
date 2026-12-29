@@ -642,7 +642,7 @@
       }
     },
     {
-      "id": "partial-gemstone-caverns-conjoined-condition",
+      "id": "exact-gemstone-caverns-conjoined-condition",
       "request": {
         "cardName": "Gemstone Caverns",
         "typeLine": "Legendary Land",
@@ -652,23 +652,27 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilityCount": 1,
         "abilities": [
           {
             "index": 0,
-            "status": "unsupported",
-            "recognizer": "native"
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "automaton": "opening-hand-battlefield",
-            "state": "pregame.opening-hand.separator",
-            "found": "and"
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/ability/condition/operand/kind",
+                "equals": "playerWasStartingPlayer"
+              },
+              {
+                "pointer": "/ability/counters/0/counter",
+                "equals": "luck"
+              },
+              {
+                "pointer": "/ability/effects/0/kind",
+                "equals": "chooseCards"
+              }
+            ]
           }
         ]
       }
