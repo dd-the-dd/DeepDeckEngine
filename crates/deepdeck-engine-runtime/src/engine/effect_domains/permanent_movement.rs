@@ -24,6 +24,28 @@ pub(super) fn supports_effect(effect: &Value) -> Option<bool> {
     Some(supports_known_effect(effect))
 }
 
+/// The objects a return effect names. The resolution prepares the filter of a
+/// battlefield query, so it may read a relation of the candidate (`all
+/// artifacts target player owns`, CR 108.3).
+fn returned_collection_supported(object: &Value) -> bool {
+    if object_collection_expression_supported(object) {
+        return true;
+    }
+    let mut query = object.clone();
+    let Some(filter) = query
+        .as_object_mut()
+        .filter(|query| query.get("kind").and_then(Value::as_str) == Some("eachPermanent"))
+        .and_then(|query| query.remove("where"))
+    else {
+        return false;
+    };
+    object_collection_expression_supported(&query)
+        && object_relation_eval::filter_supported_with_relations(
+            &filter,
+            permanent_filter_supported,
+        )
+}
+
 fn supports_known_effect(effect: &Value) -> bool {
     match value_kind(effect) {
         Some("movePermanentsToOwnersLibraries") => {
@@ -37,7 +59,7 @@ fn supports_known_effect(effect: &Value) -> bool {
                 value_kind(&effect["object"]),
                 Some("self" | "abilitySource")
             ) || target_reference_supported(&effect["object"])
-                || object_collection_expression_supported(&effect["object"])
+                || returned_collection_supported(&effect["object"])
                 || target_reference_supported(&effect["permanent"]))
                 && effect.get("bind").is_none_or(Value::is_string)
         }
@@ -299,7 +321,7 @@ impl GameEngine {
                 }
             }
             Some("returnToOwnersHand") => {
-                if object_collection_expression_supported(&effect["object"]) {
+                if returned_collection_supported(&effect["object"]) {
                     let mut returned = Vec::new();
                     // Targets that became illegal are not affected, but the
                     // remaining legal targets still are (CR 608.2b).
