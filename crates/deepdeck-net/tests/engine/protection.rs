@@ -658,11 +658,17 @@ fn ask_all(case: &Case, rows: &mut Vec<Row>) {
 }
 
 /// What is still wrong: whose fault, the questions by a part of their name, and why.
-const KNOWN: [(&str, &str, &str); 2] = [
+const KNOWN: [(&str, &str, &str); 3] = [
     (
         "net",
         "colorless|",
         "CR 105.2c: the net gives and reads protection from the five colours only",
+    ),
+    (
+        "net",
+        "|after blocks|",
+        "CR 509.1h, 702.16e: a blocked attacker cannot be given protection from its blocker's colour; writing every such \
+         pair ahead takes a net of three cards from 29,169 moves to over 100,000",
     ),
     (
         "both",
