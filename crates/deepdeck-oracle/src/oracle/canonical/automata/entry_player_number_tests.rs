@@ -36,3 +36,28 @@ fn an_inverted_range_is_refused() {
     let failure = domain("number between 7 and 2").expect_err("an empty range");
     assert_eq!(failure.state, "replacement.entry-choice.number.range");
 }
+
+#[test]
+fn a_list_picked_at_random_keeps_its_numbers() {
+    let read = |text: &str| {
+        let tokens = recognize_entities(text);
+        let mut cursor = OracleTokenCursor::new("entry-random-number-test", &tokens);
+        assert!(random_number_list_starts(&cursor), "{text}");
+        recognize_random_number_list(&mut cursor)
+    };
+    for (text, values) in [
+        ("2, 3, or 4 at random", vec![2, 3, 4]),
+        ("1 or 2 at random", vec![1, 2]),
+    ] {
+        assert_eq!(
+            read(text).expect(text),
+            EntryChoiceDomain::NumberAtRandom { values },
+            "{text}"
+        );
+    }
+    // Without `at random` the player would choose; a repeated number would
+    // weigh the draw.
+    for text in ["2, 3, or 4", "2, 2, or 4 at random", "2, 3 at random"] {
+        assert!(read(text).is_err(), "{text}");
+    }
+}

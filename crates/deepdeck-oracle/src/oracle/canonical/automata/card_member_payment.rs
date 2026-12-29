@@ -87,3 +87,7 @@ fn recognize_card_member_payment(
         _ => Err(cursor.fail("the top or bottom of your library")),
     }
 }
+
+#[cfg(test)]
+#[path = "card_member_payment_tests.rs"]
+mod tests;
