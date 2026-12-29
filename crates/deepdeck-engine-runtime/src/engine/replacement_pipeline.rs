@@ -39,6 +39,24 @@ impl DecisionProvider for RequiredReplacementChoiceProvider<'_> {
     }
 }
 
+/// Lends an optional chooser to one of several moves of the same action.
+pub(super) fn reborrow_chooser<'a>(
+    provider: &'a mut Option<&mut dyn DecisionProvider>,
+) -> Option<&'a mut dyn DecisionProvider> {
+    provider
+        .as_mut()
+        .map(|provider| &mut **provider as &mut dyn DecisionProvider)
+}
+
+/// Prefix of the request ids of `is_graveyard_order` questions.
+const GRAVEYARD_ORDER: &str = "graveyard-destination-replacement";
+
+/// Whether `request` asks which replacement of a move to a graveyard applies
+/// (CR 616.1), and not whether an optional replacement is used.
+pub(super) fn is_graveyard_order(request: &EngineDecisionRequest) -> bool {
+    request.kind == DecisionKind::ReplacementChoice && request.id.starts_with(GRAVEYARD_ORDER)
+}
+
 /// One replacement effect proposed for one event, with a stable identity.
 #[derive(Clone, Debug)]
 pub(super) struct ReplacementProposal<P> {
@@ -289,17 +307,26 @@ pub(super) struct GraveyardReplacement {
 }
 
 impl GraveyardReplacement {
-    /// Whether applying this replacement does more than choose the zone: a
-    /// reflexive ability or a linked keyword trigger depends on which
-    /// replacement applied, so its owner's choice matters (CR 616.1).
-    pub(super) fn has_consequence(&self) -> bool {
+    /// Whether applying this replacement ties the move to the replacement
+    /// itself: a reflexive ability, an exile linked to its source or a linked
+    /// keyword trigger depends on which replacement applied (CR 616.1).
+    fn depends_on_its_source(&self) -> bool {
         self.reflexive.is_some()
             || self.link_source.is_some()
-            || !self.exile_counters.is_empty()
             || matches!(
                 self.origin,
                 GraveyardReplacementOrigin::LinkedKeyword { .. }
             )
+    }
+
+    /// Whether applying this replacement or `other` produces the same event:
+    /// the same zone and the same counters (CR 122.6), with nothing tied to
+    /// the replacement that applied. Two Dauthi Voidwalkers are such a pair.
+    fn same_outcome(&self, other: &Self) -> bool {
+        !self.depends_on_its_source()
+            && !other.depends_on_its_source()
+            && self.zone == other.zone
+            && self.exile_counters == other.exile_counters
     }
 }
 
@@ -779,40 +806,25 @@ impl GameEngine {
         proposals: &[ReplacementProposal<GraveyardReplacement>],
         provider: Option<&mut dyn DecisionProvider>,
     ) -> Result<Option<ReplacementProposal<GraveyardReplacement>>, EngineError> {
-        // Proposals with one outcome (the same zone and no reflexive or
-        // linked ability) produce the same event and differ only in
-        // attribution: the order chosen cannot change the event (CR 616.1),
-        // so the first in precedence applies (a card-specific one-shot
-        // modifier first).
-        let equivalent = proposals
-            .iter()
-            .all(|proposal| !proposal.program.has_consequence())
-            && proposals
-                .windows(2)
-                .all(|pair| pair[0].program.zone == pair[1].program.zone);
+        let distinct = distinct_graveyard_outcomes(proposals);
         let chooser = if self.permanent_position(&card.instance_id).is_some() {
             card.controller.clone()
         } else {
             card.owner.clone()
         };
-        let choice = ReplacementOrder::AffectedChooses {
+        let order = ReplacementOrder::AffectedChooses {
             player_id: &chooser,
-            request_prefix: "graveyard-destination-replacement",
+            request_prefix: GRAVEYARD_ORDER,
             decision_key: "graveyardReplacementId",
-        };
-        let order = if equivalent {
-            &ReplacementOrder::FirstProposed
-        } else {
-            &choice
         };
         // The event: whether the card still goes to a graveyard.
         let mut to_graveyard = true;
         let mut selected = None;
         let mut provider = RequiredReplacementChoiceProvider(provider);
         self.run_replacement_pipeline(
-            proposals,
+            &distinct,
             &mut to_graveyard,
-            order,
+            &order,
             &mut provider,
             |_, to_graveyard| *to_graveyard,
             |proposal, to_graveyard| {
@@ -822,6 +834,22 @@ impl GameEngine {
             },
         )?;
         Ok(selected)
+    }
+
+    /// Whether a permanent about to go to its owner's graveyard is under
+    /// replacements with different outcomes, which its controller chooses
+    /// between (CR 616.1).
+    pub(super) fn graveyard_move_needs_a_choice(&self, instance_id: &str) -> bool {
+        self.permanent_position(instance_id)
+            .is_some_and(|(player_index, card_index)| {
+                let card = &self.state.players[player_index].battlefield[card_index];
+                let proposals = self.propose_graveyard_destination_replacements(
+                    card,
+                    &card.owner,
+                    &self.shared_battlefield_static_modifiers(),
+                );
+                distinct_graveyard_outcomes(&proposals).len() > 1
+            })
     }
 
     /// Puts a card whose graveyard destination was replaced into its new
@@ -937,6 +965,25 @@ impl GameEngine {
         }
         self.state.rule_modifiers.push(installed);
     }
+}
+
+/// One proposal per outcome. Proposals with one outcome produce the same
+/// event and differ only in attribution: choosing between them cannot change
+/// the event (CR 616.1), so the first in precedence stands for them all (a
+/// card-specific one-shot modifier first).
+fn distinct_graveyard_outcomes(
+    proposals: &[ReplacementProposal<GraveyardReplacement>],
+) -> Vec<ReplacementProposal<GraveyardReplacement>> {
+    let mut distinct = Vec::<ReplacementProposal<GraveyardReplacement>>::new();
+    for proposal in proposals {
+        if !distinct
+            .iter()
+            .any(|kept| kept.program.same_outcome(&proposal.program))
+        {
+            distinct.push(proposal.clone());
+        }
+    }
+    distinct
 }
 
 /// The `graveyardDestinationReplaced` detail of a replaced move.

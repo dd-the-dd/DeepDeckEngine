@@ -194,7 +194,7 @@ impl GameEngine {
             });
         }
         self.validate_generated_mana_payment(&action)?;
-        for tapped in self.apply_payment(prepared.player_index, &action)? {
+        for tapped in self.apply_payment(prepared.player_index, &action, Some(&mut *provider))? {
             self.enqueue_permanent_tapped_triggers(&tapped);
         }
         Ok(PaymentOutcome::Paid)

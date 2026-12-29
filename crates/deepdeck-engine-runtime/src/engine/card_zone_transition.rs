@@ -163,15 +163,6 @@ impl GameEngine {
         self.prepare_graveyard_destination_with(owner, card, provider)
     }
 
-    pub(super) fn take_zone_card_for_graveyard(
-        &mut self,
-        player_index: usize,
-        zone: &str,
-        card_index: usize,
-    ) -> Result<(OwnedMovementCard, PreparedGraveyardDestination), EngineError> {
-        self.take_zone_card_for_graveyard_with(player_index, zone, card_index, None)
-    }
-
     pub(super) fn take_zone_card_for_graveyard_with(
         &mut self,
         player_index: usize,
@@ -649,6 +640,7 @@ impl PreparedGraveyardDestination {
 }
 
 impl GameEngine {
+    #[cfg(test)]
     pub(super) fn prepare_graveyard_destination(
         &self,
         player_index: usize,

@@ -8,7 +8,7 @@ use regex::Regex;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::OnceLock;
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub(super) struct ManaRequirement {
     pub(super) colored: BTreeMap<String, i32>,
     pub(super) generic: i32,

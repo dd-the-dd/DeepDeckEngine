@@ -79,7 +79,8 @@ impl GameEngine {
         let controller = moved.card.controller.clone();
         crate::engine::card_zone_transition::reset_owned_movement_card(&mut moved)?;
         let owner_index = self.player_index(&moved.card.owner)?;
-        let plan = self.prepare_graveyard_destination(owner_index, &moved.card)?;
+        let plan =
+            self.prepare_graveyard_destination_with(owner_index, &moved.card, Some(provider))?;
         let entered_graveyard =
             self.put_owned_card_into_prepared_graveyard(owner_index, moved, plan)?;
         self.record_event(
@@ -450,7 +451,12 @@ impl GameEngine {
             }
             let definition_before_copy = replacement_copies_entering_object(&rule["replacement"])
                 .then(|| card.definition.clone());
-            self.apply_replacement_operations(card, &rule["replacement"], &decisions)?;
+            self.apply_replacement_operations(
+                card,
+                &rule["replacement"],
+                &decisions,
+                Some(&mut *provider),
+            )?;
             // CR 614.12, 707.9: once the object would enter as a copy, the
             // copied values decide which of its own entry replacements apply
             // (`enters with a counter for each color of mana spent to cast

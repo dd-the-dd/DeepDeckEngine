@@ -9014,7 +9014,7 @@ fn casting_discard_cost_moves_the_declared_hand_card_to_graveyard() {
         .admit_explicit_test_fixture_objects()
         .expect("fixture objects are admitted");
     engine
-        .apply_casting_discard_costs(&action, &spell_definition)
+        .apply_casting_discard_costs(&action, &spell_definition, None)
         .expect("additional discard cost is paid");
 
     assert!(
@@ -21120,7 +21120,7 @@ fn ring_temptation_levels_drive_bearer_combat_rules() {
         .expect("the blocked Ring-bearer trigger resolves");
     assert!(engine.permanent_position("stronger-blocker").is_some());
     engine
-        .process_end_combat_exiles()
+        .process_end_combat_exiles(None)
         .expect("end of combat sacrifices the blocking creature");
     assert!(engine.permanent_position("stronger-blocker").is_none());
     assert!(

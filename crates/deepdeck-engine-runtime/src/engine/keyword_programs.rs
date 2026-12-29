@@ -346,6 +346,7 @@ impl GameEngine {
         &mut self,
         action: &LegalAction,
         ability: &Value,
+        mut provider: Option<&mut dyn DecisionProvider>,
     ) -> Result<Option<String>, EngineError> {
         let mut paid_object = None;
         let player_index = self.player_index(&action.player_id)?;
@@ -384,8 +385,11 @@ impl GameEngine {
                                     "the alternative-cost discard is no longer payable",
                                 )
                             })?;
-                        let (discarded, destination) =
-                            self.take_hand_card_for_discard(player_index, card_index)?;
+                        let (discarded, destination) = self.take_hand_card_for_discard_with(
+                            player_index,
+                            card_index,
+                            super::replacement_pipeline::reborrow_chooser(&mut provider),
+                        )?;
                         self.put_owned_card_into_prepared_graveyard(
                             player_index,
                             discarded,
@@ -420,7 +424,11 @@ impl GameEngine {
                             })?;
                             self.enqueue_permanent_tapped_triggers(&tapped);
                         } else {
-                            self.move_permanent_to_graveyard(&id, "sacrificed")?;
+                            self.move_permanent_to_graveyard_with(
+                                &id,
+                                "sacrificed",
+                                super::replacement_pipeline::reborrow_chooser(&mut provider),
+                            )?;
                         }
                     }
                 }
@@ -1030,6 +1038,7 @@ impl GameEngine {
         &mut self,
         action: &LegalAction,
         spell: &CardDefinition,
+        mut provider: Option<&mut dyn DecisionProvider>,
     ) -> Result<usize, EngineError> {
         let mut chosen = Vec::new();
         for (instance, minimum_power) in casualty_minimum_powers(spell).into_iter().enumerate() {
@@ -1072,7 +1081,11 @@ impl GameEngine {
             chosen.push(instance_id.clone());
         }
         for instance_id in &chosen {
-            self.move_permanent_to_graveyard(instance_id, "sacrificed")?;
+            self.move_permanent_to_graveyard_with(
+                instance_id,
+                "sacrificed",
+                super::replacement_pipeline::reborrow_chooser(&mut provider),
+            )?;
         }
         Ok(chosen.len())
     }
@@ -1209,13 +1222,6 @@ impl GameEngine {
     /// its cast, so another applicable replacement (Rest in Peace, Leyline
     /// of the Void) is a real choice its owner makes (CR 616.1), refused
     /// without a chooser instead of being picked silently.
-    pub(super) fn prepare_discard_destination(
-        &self,
-        instance_id: &str,
-    ) -> Result<super::card_zone_transition::PreparedGraveyardDestination, EngineError> {
-        self.prepare_discard_destination_with(instance_id, None)
-    }
-
     pub(super) fn prepare_discard_destination_with(
         &self,
         instance_id: &str,
@@ -1252,22 +1258,8 @@ impl GameEngine {
         )
     }
 
-    /// Takes a hand card being discarded with its prepared destination.
-    pub(super) fn take_hand_card_for_discard(
-        &mut self,
-        player_index: usize,
-        card_index: usize,
-    ) -> Result<
-        (
-            super::card_zone_transition::OwnedMovementCard,
-            super::card_zone_transition::PreparedGraveyardDestination,
-        ),
-        EngineError,
-    > {
-        self.take_hand_card_for_discard_with(player_index, card_index, None)
-    }
-
-    /// `take_hand_card_for_discard` with the chooser of a CR 616.1 order.
+    /// Takes a hand card being discarded with its prepared destination;
+    /// `provider` is the chooser of a CR 616.1 order.
     pub(super) fn take_hand_card_for_discard_with(
         &mut self,
         player_index: usize,

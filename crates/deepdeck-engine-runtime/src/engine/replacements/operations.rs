@@ -8,6 +8,7 @@ impl GameEngine {
         card: &mut CardInstance,
         operations: &Value,
         decisions: &BTreeMap<String, Value>,
+        mut provider: Option<&mut dyn DecisionProvider>,
     ) -> Result<(), EngineError> {
         // A counted entry action records how many objects it affected for
         // the operations after it (`for each creature sacrificed this way`).
@@ -16,7 +17,12 @@ impl GameEngine {
         for operation in operations.as_array().into_iter().flatten() {
             match value_kind(operation) {
                 Some("discardEntryChoices" | "revealEntryChoices" | "sacrificeEntryChoices") => {
-                    let count = self.apply_entry_counted_action(card, operation, decisions)?;
+                    let count = self.apply_entry_counted_action(
+                        card,
+                        operation,
+                        decisions,
+                        replacement_pipeline::reborrow_chooser(&mut provider),
+                    )?;
                     let result = operation["result"].as_str().unwrap_or_default();
                     decisions.insert(result.to_string(), json!(count));
                 }
@@ -160,8 +166,12 @@ impl GameEngine {
                             .iter()
                             .position(|candidate| candidate.instance_id == instance_id)
                         {
-                            let (discarded, graveyard_destination) =
-                                self.take_hand_card_for_discard(player_index, card_index)?;
+                            let (discarded, graveyard_destination) = self
+                                .take_hand_card_for_discard_with(
+                                    player_index,
+                                    card_index,
+                                    replacement_pipeline::reborrow_chooser(&mut provider),
+                                )?;
                             self.put_owned_card_into_prepared_graveyard(
                                 player_index,
                                 discarded,
@@ -427,7 +437,12 @@ impl GameEngine {
                     } else {
                         &operation["else"]
                     };
-                    self.apply_replacement_operations(card, branch, decisions)?;
+                    self.apply_replacement_operations(
+                        card,
+                        branch,
+                        decisions,
+                        replacement_pipeline::reborrow_chooser(&mut provider),
+                    )?;
                 }
                 _ => {
                     return Err(EngineError::new(format!(

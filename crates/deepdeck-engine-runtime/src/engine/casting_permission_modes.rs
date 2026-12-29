@@ -808,6 +808,7 @@ impl GameEngine {
     pub(super) fn apply_static_casting_sacrifice_choice(
         &mut self,
         action: &LegalAction,
+        mut provider: Option<&mut dyn DecisionProvider>,
     ) -> Result<(), EngineError> {
         let choice = action.decisions.get("staticCastingSacrifice");
         let filter = action.decisions.get("staticCastingSacrificeFilter");
@@ -853,7 +854,12 @@ impl GameEngine {
             .card_instance_id
             .as_deref()
             .ok_or_else(|| EngineError::new("static casting cost lacks spell source"))?;
-        self.sacrifice_permanent_as_cost(&action.player_id, source, instance_id)
+        self.sacrifice_permanent_as_cost(
+            &action.player_id,
+            source,
+            instance_id,
+            replacement_pipeline::reborrow_chooser(&mut provider),
+        )
     }
 
     /// Authorization is checked before cost or stack mutation. Ordinary

@@ -30,12 +30,7 @@ pub(super) fn source_history_required(rule: &Value) -> bool {
             _ => false,
         }
     }
-    let can_depart = rule["costs"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .any(|cost| value_kind(cost) == Some("sacrificePermanent"));
-    can_depart
+    chosen_object_costs::costs_can_move_permanents(rule)
         && (reads_source(&rule["effects"])
             || mana_ability_execution::followup_effects(rule)
                 .next()

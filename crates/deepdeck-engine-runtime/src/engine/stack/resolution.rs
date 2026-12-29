@@ -115,6 +115,7 @@ impl GameEngine {
                 movement_source.as_ref().ok_or_else(|| {
                     EngineError::new("physical spell destination requires source identity")
                 })?,
+                Some(&mut *provider),
             )? {
                 "graveyard"
             } else {
@@ -353,6 +354,7 @@ impl GameEngine {
                     movement_source.as_ref().ok_or_else(|| {
                         EngineError::new("physical spell destination requires source identity")
                     })?,
+                    Some(&mut *provider),
                 )?;
                 let destination = if entered_graveyard {
                     "graveyard"
@@ -733,6 +735,7 @@ impl GameEngine {
                 movement_source.as_ref().ok_or_else(|| {
                     EngineError::new("physical spell destination requires source identity")
                 })?,
+                Some(&mut *provider),
             )? {
                 "graveyard"
             } else {
@@ -881,12 +884,27 @@ impl GameEngine {
         Ok(())
     }
 
+    #[cfg(test)]
     pub(in crate::engine) fn counter_stack_object(
         &mut self,
         stack_id: &str,
         source: &str,
         source_controller: &str,
         exile_instead: bool,
+    ) -> Result<(), EngineError> {
+        self.counter_stack_object_with(stack_id, source, source_controller, exile_instead, None)
+    }
+
+    /// Counters a stack object; `provider` lets the countered spell's owner
+    /// choose between graveyard-destination replacements with different
+    /// outcomes (CR 616.1, 701.6a).
+    pub(in crate::engine) fn counter_stack_object_with(
+        &mut self,
+        stack_id: &str,
+        source: &str,
+        source_controller: &str,
+        exile_instead: bool,
+        provider: Option<&mut dyn DecisionProvider>,
     ) -> Result<(), EngineError> {
         let Some(index) = self
             .state
@@ -977,6 +995,7 @@ impl GameEngine {
                 movement_source.as_ref().ok_or_else(|| {
                     EngineError::new("physical stack departure lacks source identity")
                 })?,
+                provider,
             )? {
                 graveyard_card = Some(
                     self.state.players[owner_index]
@@ -1032,6 +1051,7 @@ impl GameEngine {
         source: &str,
         source_controller: &str,
         exile_instead: bool,
+        provider: Option<&mut dyn DecisionProvider>,
     ) -> Result<(), EngineError> {
         let is_spell = self
             .state
@@ -1042,6 +1062,6 @@ impl GameEngine {
         if !is_spell {
             return Ok(());
         }
-        self.counter_stack_object(stack_id, source, source_controller, exile_instead)
+        self.counter_stack_object_with(stack_id, source, source_controller, exile_instead, provider)
     }
 }

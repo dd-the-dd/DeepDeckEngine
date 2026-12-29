@@ -967,7 +967,7 @@ impl GameEngine {
             .map(|symbol| (*symbol).to_string())
             .collect()
     }
-    /// The values the sacrifice costs of a mana ability bind (`bindPowerAs`,
+    /// The values the sacrifice and exile costs of a mana ability bind (`bindPowerAs`,
     /// `bindToughnessAs`, `bindManaValueAs`), read on the declared permanents
     /// before the costs are paid (CR 601.2h, 608.2h). A mana ability does not
     /// use the stack, so its production reads them from the activation's own
@@ -982,9 +982,8 @@ impl GameEngine {
             .and_then(|rule| rule["costs"].as_array())
             .into_iter()
             .flatten()
-            .filter(|cost| value_kind(cost) == Some("sacrificePermanent"))
         {
-            let Some(target_id) = cost["permanent"]["id"].as_str() else {
+            let Some(target_id) = chosen_object_costs::departing_cost_permanent_id(cost) else {
                 continue;
             };
             let Some(TargetRef::Permanent { instance_id }) = action.targets.get(target_id) else {

@@ -137,6 +137,7 @@ fn a_chosen_hand_card_is_put_on_top_of_the_library() {
         .apply_activated_chosen_object_costs(
             &activation("source", &[("activationCostLibrary0", "hand-b")]),
             &rule,
+            None,
         )
         .expect("the library cost is paid");
     assert_eq!(library(&engine), vec!["bottom", "top", "hand-b"]);
@@ -162,6 +163,7 @@ fn chosen_graveyard_cards_are_put_on_the_bottom_of_the_library() {
                 ],
             ),
             &rule,
+            None,
         )
         .expect("the library cost is paid");
     let library = library(&engine);
@@ -177,7 +179,7 @@ fn the_graveyard_source_card_is_put_on_the_bottom_of_its_library() {
         { "kind": "putSourceInLibrary", "zone": "graveyard", "position": "bottom" },
     ]));
     engine
-        .apply_activated_chosen_object_costs(&activation("grave-source", &[]), &rule)
+        .apply_activated_chosen_object_costs(&activation("grave-source", &[]), &rule, None)
         .expect("the source cost is paid");
     assert_eq!(library(&engine), vec!["grave-source", "bottom", "top"]);
     assert!(
@@ -203,6 +205,7 @@ fn a_card_that_left_its_zone_cannot_pay_the_library_cost() {
             .apply_activated_chosen_object_costs(
                 &activation("source", &[("activationCostLibrary0", "top")]),
                 &rule,
+                None
             )
             .is_err()
     );

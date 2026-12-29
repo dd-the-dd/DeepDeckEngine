@@ -387,7 +387,8 @@ impl GameEngine {
         tapped_attackers: &mut Vec<CardInstance>,
         provider: &mut dyn DecisionProvider,
     ) -> Result<(), EngineError> {
-        let mana_sources = self.apply_payment(self.state.active_player, action)?;
+        let mana_sources =
+            self.apply_payment(self.state.active_player, action, Some(&mut *provider))?;
         for source in mana_sources {
             self.enqueue_permanent_tapped_triggers(&source);
         }

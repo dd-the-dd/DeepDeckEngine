@@ -218,7 +218,11 @@ impl GameEngine {
         }
         for (player_id, name, kept_id, moved_ids) in legend_rule_moves {
             for instance_id in &moved_ids {
-                self.move_permanent_to_graveyard(instance_id, "legendRule")?;
+                self.move_permanent_to_graveyard_with(
+                    instance_id,
+                    "legendRule",
+                    replacement_pipeline::reborrow_chooser(&mut provider),
+                )?;
             }
             self.record_event(
                 "legendRuleApplied",
@@ -233,7 +237,11 @@ impl GameEngine {
         }
         let completed_sagas = self.completed_sagas_ready_to_sacrifice();
         for instance_id in completed_sagas {
-            self.move_permanent_to_graveyard(&instance_id, "sacrificed")?;
+            self.move_permanent_to_graveyard_with(
+                &instance_id,
+                "sacrificed",
+                replacement_pipeline::reborrow_chooser(&mut provider),
+            )?;
         }
         // CR 704.5f-g read every creature of one unchanged board: its static
         // modifiers are collected once for the whole check, not per creature.
@@ -259,6 +267,7 @@ impl GameEngine {
                     &instance_id,
                     "lethalDamage",
                     &lethal_trigger_sources,
+                    replacement_pipeline::reborrow_chooser(&mut provider),
                 )
             });
             self.leave_graveyard_observer_frame(previous_frame);
@@ -283,15 +292,25 @@ impl GameEngine {
             .map(|card| card.instance_id.clone())
             .collect::<Vec<_>>();
         for instance_id in zero_loyalty {
-            self.move_permanent_to_graveyard(&instance_id, "zeroLoyalty")?;
+            self.move_permanent_to_graveyard_with(
+                &instance_id,
+                "zeroLoyalty",
+                replacement_pipeline::reborrow_chooser(&mut provider),
+            )?;
         }
         // CR 704.5m: an Aura attached to an illegal object, or to nothing,
         // is put into its owner's graveyard.
         let illegal_auras = self.illegally_attached_auras();
         for instance_id in illegal_auras {
-            self.move_permanent_to_graveyard(&instance_id, "illegalAuraAttachment")?;
+            self.move_permanent_to_graveyard_with(
+                &instance_id,
+                "illegalAuraAttachment",
+                replacement_pipeline::reborrow_chooser(&mut provider),
+            )?;
         }
-        self.put_superseded_roles_into_graveyard()?;
+        self.put_superseded_roles_into_graveyard(replacement_pipeline::reborrow_chooser(
+            &mut provider,
+        ))?;
         let mut vanished_tokens = Vec::new();
         for player in &mut self.state.players {
             for (zone_name, zone) in [

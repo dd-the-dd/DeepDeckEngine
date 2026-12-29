@@ -8,6 +8,7 @@ impl GameEngine {
         &mut self,
         action: &LegalAction,
         player_index: usize,
+        mut provider: Option<&mut dyn super::DecisionProvider>,
     ) -> Result<(), EngineError> {
         if player_index != self.state.active_player
             || !matches!(
@@ -46,7 +47,11 @@ impl GameEngine {
                 .and_then(|ability| ability["acquisitionCost"]["manaCost"].as_str())
                 .unwrap_or_default()
                 .to_string();
-        let tapped_sources = self.apply_payment(player_index, action)?;
+        let tapped_sources = self.apply_payment(
+            player_index,
+            action,
+            super::replacement_pipeline::reborrow_chooser(&mut provider),
+        )?;
         let mut card = self.state.players[player_index]
             .sideboard
             .remove(card_index);
@@ -139,7 +144,7 @@ impl GameEngine {
                 "foretell can only be taken during your turn",
             ));
         }
-        let tapped_sources = self.apply_payment(player_index, action)?;
+        let tapped_sources = self.apply_payment(player_index, action, Some(&mut *provider))?;
         let mut card = self.take_zone_card_for_movement(player_index, "hand", card_index)?;
         card.flags.insert("foretoldFaceDown".to_string(), true);
         self.put_owned_card_into_exile(player_index, card)?;
@@ -192,7 +197,7 @@ impl GameEngine {
             })
             .and_then(|rule| integer_value(&rule["ability"]["timeCounters"]))
             .ok_or_else(|| EngineError::new("suspend rule is not executable"))?;
-        let tapped_sources = self.apply_payment(player_index, action)?;
+        let tapped_sources = self.apply_payment(player_index, action, Some(&mut *provider))?;
         let mut card = self.take_zone_card_for_movement(player_index, "hand", card_index)?;
         card.flags.insert("suspended".to_string(), true);
         card.counters.insert("time".to_string(), time_counters);
@@ -249,7 +254,7 @@ impl GameEngine {
         {
             return Err(EngineError::new("plot can only be taken as a sorcery"));
         }
-        let tapped_sources = self.apply_payment(player_index, action)?;
+        let tapped_sources = self.apply_payment(player_index, action, Some(&mut *provider))?;
         let card = self.take_zone_card_for_movement(player_index, "hand", card_index)?;
         self.put_owned_card_into_exile(player_index, card)?;
         let permission = json!({
@@ -327,14 +332,15 @@ impl GameEngine {
         self.with_activated_cost_rollback(&prepared_cost_payment, |engine| {
             let cost_stack_start = engine.state.stack.len();
             if mana_rule_supported(&rule) {
-                engine.apply_activated_discard_costs(action, &rule)?;
+                engine.apply_activated_discard_costs(action, &rule, Some(&mut *provider))?;
                 engine.apply_activated_exile_source_costs(action, &rule)?;
-                engine.apply_activated_chosen_object_costs(action, &rule)?;
-                let tapped_sources = engine.apply_payment(player_index, action)?;
+                engine.apply_activated_chosen_object_costs(action, &rule, Some(&mut *provider))?;
+                let tapped_sources =
+                    engine.apply_payment(player_index, action, Some(&mut *provider))?;
                 engine.pay_activated_counter_costs(action, &rule, provider)?;
                 let pending_cost_triggers = engine.state.stack.split_off(cost_stack_start);
-                let committed_cost_payment =
-                    engine.commit_activated_cost_payment(&prepared_cost_payment)?;
+                let committed_cost_payment = engine
+                    .commit_activated_cost_payment(&prepared_cost_payment, Some(&mut *provider))?;
                 let mana_symbols = action
                     .decisions
                     .get("offBattlefieldManaProduced")
@@ -382,12 +388,13 @@ impl GameEngine {
             // activating mana sources so a nested mana activation or
             // trigger cannot invalidate the source halfway through
             // paying Channel-style costs.
-            engine.apply_activated_discard_costs(action, &rule)?;
+            engine.apply_activated_discard_costs(action, &rule, Some(&mut *provider))?;
             engine.apply_activated_exile_source_costs(action, &rule)?;
             engine.apply_activated_return_costs(action, &rule)?;
             engine.apply_activated_move_costs(action, &rule)?;
-            engine.apply_activated_chosen_object_costs(action, &rule)?;
-            let tapped_sources = engine.apply_payment(player_index, action)?;
+            engine.apply_activated_chosen_object_costs(action, &rule, Some(&mut *provider))?;
+            let tapped_sources =
+                engine.apply_payment(player_index, action, Some(&mut *provider))?;
             engine.pay_activated_counter_costs(action, &rule, provider)?;
             engine.record_hand_activation_use(
                 player_index,
@@ -397,8 +404,8 @@ impl GameEngine {
                 rule_index,
             );
             let pending_cost_triggers = engine.state.stack.split_off(cost_stack_start);
-            let committed_cost_payment =
-                engine.commit_activated_cost_payment(&prepared_cost_payment)?;
+            let committed_cost_payment = engine
+                .commit_activated_cost_payment(&prepared_cost_payment, Some(&mut *provider))?;
             engine.stack_sequence += 1;
             let stack_id = format!("stack:{}", engine.stack_sequence);
             let stack_targets = Self::activated_effect_targets(&rule, &action.targets);
@@ -491,7 +498,7 @@ impl GameEngine {
             })
             .map(|rule| rule["ability"].clone())
             .ok_or_else(|| EngineError::new("cycling rule is not executable"))?;
-        let tapped_sources = self.apply_payment(player_index, action)?;
+        let tapped_sources = self.apply_payment(player_index, action, Some(&mut *provider))?;
         let (card, graveyard_destination) = self.take_hand_card_for_discard_with(
             player_index,
             card_index,
@@ -602,7 +609,7 @@ impl GameEngine {
             })
             .map(|rule| rule["ability"].clone())
             .ok_or_else(|| EngineError::new("typed cycling rule is not executable"))?;
-        let tapped_sources = self.apply_payment(player_index, action)?;
+        let tapped_sources = self.apply_payment(player_index, action, Some(&mut *provider))?;
         let (card, graveyard_destination) = self.take_hand_card_for_discard_with(
             player_index,
             card_index,

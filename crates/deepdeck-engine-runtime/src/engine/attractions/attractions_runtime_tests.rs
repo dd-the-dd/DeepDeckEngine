@@ -433,7 +433,7 @@ fn ticket_counters_pay_an_activation_cost() {
         .prepare_activated_cost_payment(&action, &rule)
         .expect("three tickets pay a two-ticket cost");
     let committed = engine
-        .commit_activated_cost_payment(&payment)
+        .commit_activated_cost_payment(&payment, None)
         .expect("the ticket payment commits");
     engine.publish_activated_cost_payment(committed);
     assert_eq!(engine.state.players[0].counters.get("ticket"), Some(&1));

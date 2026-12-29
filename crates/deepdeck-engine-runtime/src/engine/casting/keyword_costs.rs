@@ -194,7 +194,11 @@ impl GameEngine {
                         "permanent cannot pay the keyword sacrifice cost",
                     ));
                 }
-                self.move_permanent_to_graveyard(&instance_id, "sacrificed")
+                self.move_permanent_to_graveyard_with(
+                    &instance_id,
+                    "sacrificed",
+                    Some(&mut *provider),
+                )
             }
             Some("putCounters") => self.apply_put_counter_cost(action, cost, target_id, provider),
             Some("putCountersOnSource") => {
@@ -441,6 +445,7 @@ impl GameEngine {
     pub(in crate::engine) fn apply_optional_casting_sacrifices(
         &mut self,
         action: &LegalAction,
+        mut provider: Option<&mut dyn DecisionProvider>,
     ) -> Result<usize, EngineError> {
         let instance_ids = action
             .decisions
@@ -470,7 +475,11 @@ impl GameEngine {
             }
         }
         for instance_id in &instance_ids {
-            self.move_permanent_to_graveyard(instance_id, "sacrificed")?;
+            self.move_permanent_to_graveyard_with(
+                instance_id,
+                "sacrificed",
+                replacement_pipeline::reborrow_chooser(&mut provider),
+            )?;
         }
         Ok(instance_ids.len())
     }
@@ -479,6 +488,7 @@ impl GameEngine {
         &mut self,
         action: &LegalAction,
         card: &CardDefinition,
+        mut provider: Option<&mut dyn DecisionProvider>,
     ) -> Result<(), EngineError> {
         if action
             .decisions
@@ -515,13 +525,18 @@ impl GameEngine {
                 "permanent cannot pay the alternative sacrifice cost",
             ));
         }
-        self.move_permanent_to_graveyard(instance_id, "sacrificed")
+        self.move_permanent_to_graveyard_with(
+            instance_id,
+            "sacrificed",
+            replacement_pipeline::reborrow_chooser(&mut provider),
+        )
     }
 
     pub(in crate::engine) fn apply_nonmana_alternative_cost(
         &mut self,
         action: &LegalAction,
         card: &CardDefinition,
+        mut provider: Option<&mut dyn DecisionProvider>,
     ) -> Result<(), EngineError> {
         if action
             .decisions
@@ -630,7 +645,11 @@ impl GameEngine {
             self.return_permanent_to_hand(instance_id)?;
             paid_object = Some(instance_id.to_string());
         }
-        if let Some(paid) = self.apply_alternative_object_payments(action, &ability)? {
+        if let Some(paid) = self.apply_alternative_object_payments(
+            action,
+            &ability,
+            replacement_pipeline::reborrow_chooser(&mut provider),
+        )? {
             paid_object = Some(paid);
         }
         self.record_event(
@@ -645,6 +664,7 @@ impl GameEngine {
     pub(in crate::engine) fn apply_casting_land_sacrifices(
         &mut self,
         action: &LegalAction,
+        mut provider: Option<&mut dyn DecisionProvider>,
     ) -> Result<(), EngineError> {
         let instance_ids = action
             .decisions
@@ -690,7 +710,11 @@ impl GameEngine {
             }
         }
         for instance_id in instance_ids {
-            self.move_permanent_to_graveyard(&instance_id, "sacrificed")?;
+            self.move_permanent_to_graveyard_with(
+                &instance_id,
+                "sacrificed",
+                replacement_pipeline::reborrow_chooser(&mut provider),
+            )?;
         }
         Ok(())
     }

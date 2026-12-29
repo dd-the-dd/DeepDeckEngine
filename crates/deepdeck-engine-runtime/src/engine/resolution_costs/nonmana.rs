@@ -441,10 +441,22 @@ impl GameEngine {
         )? {
             return Ok(PaymentOutcome::Paid);
         }
-        if self.commit_zone_card_cost_payment(cost, &payment, stack_object, &prepared_decisions)? {
+        if self.commit_zone_card_cost_payment(
+            cost,
+            &payment,
+            stack_object,
+            &prepared_decisions,
+            Some(&mut *provider),
+        )? {
             return Ok(PaymentOutcome::Paid);
         }
-        if self.commit_chosen_set_cost_payment(cost, &payment, stack_object, &prepared_decisions)? {
+        if self.commit_chosen_set_cost_payment(
+            cost,
+            &payment,
+            stack_object,
+            &prepared_decisions,
+            Some(&mut *provider),
+        )? {
             return Ok(PaymentOutcome::Paid);
         }
         if let Some(counter_payment) = payment.decisions.get("playerCounterPayment") {
@@ -502,7 +514,8 @@ impl GameEngine {
             self.pay_counter_placement_cost(&instance_id, counter, count, &player_id, provider)?;
         } else {
             self.validate_generated_mana_payment(&payment)?;
-            let tapped_sources = self.apply_payment(player_index, &payment)?;
+            let tapped_sources =
+                self.apply_payment(player_index, &payment, Some(&mut *provider))?;
             for source in tapped_sources {
                 self.enqueue_permanent_tapped_triggers(&source);
             }

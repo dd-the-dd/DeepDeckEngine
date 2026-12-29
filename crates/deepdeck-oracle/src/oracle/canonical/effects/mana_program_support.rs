@@ -283,6 +283,7 @@ fn costs_move_cards_to_or_from_library(costs: &ActivationCostSequenceNode) -> bo
         | LocalActivationCostNode::ExileCards(_)
         | LocalActivationCostNode::ReturnSelf
         | LocalActivationCostNode::ReturnObjects(_)
+        | LocalActivationCostNode::ExilePermanents(_)
         | LocalActivationCostNode::PutSourceCounters(_)
         | LocalActivationCostNode::PutChosenCounters(_)
         | LocalActivationCostNode::RevealSelf
