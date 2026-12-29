@@ -195,7 +195,7 @@ impl GameEngine {
                     else {
                         continue;
                     };
-                    if !self.player_can_pay_life_cost(&player.id, life_cost) {
+                    if !self.can_pay_life_for(&player.id, life_cost, Self::life_payment_use(rule)) {
                         continue;
                     }
                     let mana_outputs = if is_mana_ability {

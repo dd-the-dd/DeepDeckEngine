@@ -8,9 +8,9 @@ use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
 use super::{
-    EngineError, GameEngine, RuntimeBinding, StackObject, integer_value,
-    numeric_expression_supported, player_reference_supported, triggered_event_variants,
-    triggered_rule_supported, value_kind,
+    CardDefinition, EngineError, GameEngine, ManaRequirement, RuntimeBinding, StackObject,
+    integer_value, numeric_expression_supported, player_reference_supported,
+    triggered_event_variants, triggered_rule_supported, value_kind,
 };
 
 pub(super) fn node_requires_checkpoint(value: &Value) -> bool {
@@ -42,8 +42,48 @@ pub(super) fn prohibited_player_set_supported(reference: &Value) -> bool {
 pub(super) fn prohibited_player_action_supported(action: &Value) -> bool {
     matches!(
         action.as_str(),
-        Some("gainLife" | "playLand" | "searchLibraries")
+        Some("gainLife" | "playLand" | "searchLibraries" | "payLife")
     )
+}
+
+/// What a player pays life for (CR 119.4).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum LifePaymentUse {
+    CastSpell,
+    ActivateAbility,
+    ActivateManaAbility,
+}
+
+impl LifePaymentUse {
+    const ALL: [Self; 3] = [
+        Self::CastSpell,
+        Self::ActivateAbility,
+        Self::ActivateManaAbility,
+    ];
+
+    const fn name(self) -> &'static str {
+        match self {
+            Self::CastSpell => "castSpell",
+            Self::ActivateAbility => "activateAbility",
+            Self::ActivateManaAbility => "activateManaAbility",
+        }
+    }
+}
+
+/// `uses` of a `payLife` prohibition: what life can't be paid for. The other
+/// actions have none.
+pub(super) fn prohibited_life_payment_uses_supported(modifier: &Value) -> bool {
+    if modifier["action"].as_str() != Some("payLife") {
+        return modifier.get("uses").is_none();
+    }
+    modifier["uses"].as_array().is_some_and(|uses| {
+        !uses.is_empty()
+            && uses.iter().all(|named| {
+                LifePaymentUse::ALL
+                    .iter()
+                    .any(|known| named.as_str() == Some(known.name()))
+            })
+    })
 }
 
 /// `sourceZones` of a `playLand` prohibition (CR 305.1, 400.1): only a land
@@ -463,6 +503,67 @@ impl GameEngine {
             }
         }
         self.enqueue_life_loss_observers(player_id, amount, None);
+    }
+
+    /// The life a player can pay for a spell or an ability: their life total
+    /// (CR 119.4), or none when an effect forbids the payment (CR 118.3,
+    /// 101.2) or their life total can't change.
+    pub(super) fn life_available_to_pay(&self, player_id: &str, payment: LifePaymentUse) -> i32 {
+        let Ok(player_index) = self.player_index(player_id) else {
+            return 0;
+        };
+        let life = self.state.players[player_index].life.max(0);
+        let forbidden = self.state.rule_modifiers.iter().any(|modifier| {
+            value_kind(modifier) == Some("lifeTotalCannotChange")
+                && modifier["playerId"].as_str() == Some(player_id)
+        }) || self.shared_battlefield_static_modifiers().iter().any(
+            |(source, modifier)| {
+                value_kind(modifier) == Some("prohibitPlayerAction")
+                    && modifier["action"].as_str() == Some("payLife")
+                    && modifier["uses"].as_array().is_some_and(|uses| {
+                        uses.iter()
+                            .any(|named| named.as_str() == Some(payment.name()))
+                    })
+                    && self.event_player_reference_matches(&modifier["players"], source, player_id)
+            },
+        );
+        if forbidden { 0 } else { life }
+    }
+
+    pub(super) fn can_pay_life_for(
+        &self,
+        player_id: &str,
+        amount: i32,
+        payment: LifePaymentUse,
+    ) -> bool {
+        amount == 0 || amount > 0 && self.life_available_to_pay(player_id, payment) >= amount
+    }
+
+    /// CR 107.4f: a Phyrexian mana symbol whose life can't be paid is paid
+    /// with mana of its color.
+    pub(super) fn requirement_without_forbidden_life(
+        &self,
+        player_index: usize,
+        mut requirement: ManaRequirement,
+        spending_card: Option<&CardDefinition>,
+        ability_source: Option<&CardDefinition>,
+    ) -> ManaRequirement {
+        if requirement.phyrexian.values().all(|amount| *amount <= 0) {
+            return requirement;
+        }
+        let payment = match (spending_card, ability_source) {
+            (Some(_), _) => LifePaymentUse::CastSpell,
+            (None, Some(_)) => LifePaymentUse::ActivateAbility,
+            // A cost a resolving spell or ability asks for.
+            (None, None) => return requirement,
+        };
+        let player_id = &self.state.players[player_index].id;
+        if self.life_available_to_pay(player_id, payment) == 0 {
+            for (symbol, amount) in std::mem::take(&mut requirement.phyrexian) {
+                *requirement.colored.entry(symbol).or_default() += amount;
+            }
+        }
+        requirement
     }
 
     /// Life paid is life lost (CR 119.4). The triggers wait until the spell or

@@ -380,12 +380,11 @@ impl GameEngine {
                     .filter_map(|cost| integer_value(&cost["amount"]))
                     .sum::<i32>()
             };
-            let can_pay_life = self
-                .state
-                .players
-                .iter()
-                .find(|player| player.id == permanent.controller)
-                .is_some_and(|player| player.life >= life_cost);
+            let can_pay_life = self.can_pay_life_for(
+                &permanent.controller,
+                life_cost,
+                life::LifePaymentUse::ActivateManaAbility,
+            );
             if !counterfactual && !can_pay_life {
                 continue;
             }

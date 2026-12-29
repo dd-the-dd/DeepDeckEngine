@@ -1800,7 +1800,7 @@
         "diagnostics": [
           {
             "code": "oracle_machine_failure",
-            "state": "static.player.prohibition.action"
+            "state": "static.player.prohibition.pay-life"
           }
         ]
       }
