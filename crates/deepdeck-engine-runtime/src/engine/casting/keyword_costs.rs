@@ -132,10 +132,15 @@ impl GameEngine {
                     .numeric_expression(&cost["amount"], &action.player_id)
                     .ok_or_else(|| EngineError::new("keyword life cost is not numeric"))?;
                 let player_index = self.player_index(&action.player_id)?;
-                if amount < 0 || self.state.players[player_index].life <= amount {
+                if amount < 0 || self.state.players[player_index].life < amount {
                     return Err(EngineError::new("keyword life cost is no longer payable"));
                 }
-                self.state.players[player_index].life -= amount;
+                self.pay_life(
+                    player_index,
+                    amount,
+                    action.card_instance_id.as_deref(),
+                    "keywordCost",
+                );
                 Ok(())
             }
             Some("tap") if cost.get("where").is_some() => {
@@ -539,7 +544,12 @@ impl GameEngine {
         if self.state.players[player_index].life < life_payment {
             return Err(EngineError::new("not enough life for the alternative cost"));
         }
-        self.state.players[player_index].life -= life_payment;
+        self.pay_life(
+            player_index,
+            life_payment,
+            action.card_instance_id.as_deref(),
+            "alternativeCost",
+        );
         let mut paid_object = None;
         if let Some(exile_cost) = costs
             .iter()

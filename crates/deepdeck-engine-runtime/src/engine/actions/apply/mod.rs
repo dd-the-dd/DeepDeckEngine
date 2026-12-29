@@ -30,7 +30,8 @@ impl GameEngine {
                 ));
             }
         }
-        Ok(())
+        self.publish_life_payments();
+        self.check_quantity_failure()
     }
 
     /// Applies an ability activation or special action, dispatched by its decisions.

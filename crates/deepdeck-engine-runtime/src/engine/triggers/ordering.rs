@@ -57,6 +57,9 @@ impl GameEngine {
         &mut self,
         provider: &mut dyn DecisionProvider,
     ) -> Result<(), EngineError> {
+        // Life paid while something resolved.
+        self.publish_life_payments();
+        self.check_quantity_failure()?;
         let start = self
             .state
             .stack

@@ -940,7 +940,12 @@ impl GameEngine {
         )?;
         let paid = choice.kind == ActionKind::PayLife;
         if paid {
-            self.state.players[controller_index].life -= amount;
+            self.pay_life(
+                controller_index,
+                amount,
+                Some(card.instance_id.as_str()),
+                "entersBattlefield",
+            );
             self.record_event(
                 "lifePaid",
                 Some(card.controller.clone()),

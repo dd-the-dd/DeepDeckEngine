@@ -203,7 +203,12 @@ impl GameEngine {
             ));
         }
         if life_payment > 0 {
-            self.state.players[player_index].life -= life_payment;
+            self.pay_life(
+                player_index,
+                life_payment,
+                action.card_instance_id.as_deref(),
+                "castingCost",
+            );
             self.record_event(
                 "lifePaid",
                 Some(action.player_id.clone()),
