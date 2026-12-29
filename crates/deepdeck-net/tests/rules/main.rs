@@ -8,6 +8,7 @@ mod enter_target;
 mod escape;
 mod free_spells;
 mod graveyard_permission;
+mod hand_exile;
 mod land_mana;
 mod life_this_turn;
 mod mana_condition;

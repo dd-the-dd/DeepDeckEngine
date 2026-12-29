@@ -1,0 +1,241 @@
+{
+ "cards": {
+  "Simian Spirit Guide": {
+   "manaCost": "{2}{R}",
+   "name": "Simian Spirit Guide",
+   "power": "2",
+   "rules": [
+    {
+     "activationZone": "hand",
+     "costs": [
+      {
+       "kind": "exileSource",
+       "object": {
+        "kind": "self"
+       },
+       "zone": "hand"
+      }
+     ],
+     "effects": [
+      {
+       "kind": "addMana",
+       "mana": "{R}",
+       "player": {
+        "kind": "controllerOf",
+        "object": {
+         "kind": "self"
+        }
+       }
+      }
+     ],
+     "kind": "manaAbility",
+     "source": {
+      "kind": "self"
+     }
+    }
+   ],
+   "toughness": "2",
+   "typeLine": "Creature — Ape Spirit"
+  },
+  "Fury": {
+   "name": "Fury",
+   "typeLine": "Creature — Elemental Incarnation",
+   "manaCost": "{3}{R}{R}",
+   "power": "3",
+   "toughness": "3",
+   "rules": [
+    {
+     "ability": {
+      "kind": "doubleStrike"
+     },
+     "kind": "keywordAbility",
+     "source": {
+      "kind": "self"
+     }
+    },
+    {
+     "declaration": {
+      "decisions": [
+       {
+        "candidates": {
+         "kind": "permanents",
+         "where": {
+          "kind": "or",
+          "operands": [
+           {
+            "kind": "cardTypeContains",
+            "value": "Creature"
+           },
+           {
+            "kind": "cardTypeContains",
+            "value": "Planeswalker"
+           }
+          ]
+         }
+        },
+        "id": "targetPermanent",
+        "kind": "chooseTargets",
+        "maximum": {
+         "kind": "integer",
+         "value": 4
+        },
+        "minimum": 0
+       },
+       {
+        "id": "targetPermanent:division",
+        "kind": "divideQuantityAmongTargets",
+        "minimumPerTarget": 1,
+        "quantity": {
+         "kind": "integer",
+         "value": 4
+        },
+        "targetsDecisionId": "targetPermanent"
+       }
+      ],
+      "kind": "castingDeclaration"
+     },
+     "effects": [
+      {
+       "divisionDecisionId": "targetPermanent:division",
+       "kind": "dealDividedDamage",
+       "source": {
+        "kind": "self"
+       },
+       "targetsDecisionId": "targetPermanent"
+      }
+     ],
+     "event": {
+      "kind": "enterBattlefield",
+      "object": {
+       "kind": "self"
+      }
+     },
+     "kind": "triggeredAbility",
+     "source": {
+      "kind": "self"
+     }
+    },
+    {
+     "ability": {
+      "costs": [
+       {
+        "kind": "exileCard",
+        "where": {
+         "kind": "colorContains",
+         "value": "Red"
+        },
+        "zone": {
+         "kind": "hand",
+         "player": {
+          "kind": "controllerOf",
+          "object": {
+           "kind": "self"
+          }
+         }
+        }
+       }
+      ],
+      "kind": "alternativeCost",
+      "mode": "evoke"
+     },
+     "kind": "keywordAbility",
+     "source": {
+      "kind": "self"
+     }
+    }
+   ]
+  },
+  "Torpor Orb": {
+   "manaCost": "{2}",
+   "name": "Torpor Orb",
+   "power": null,
+   "rules": [
+    {
+     "activeWhile": {
+      "kind": "inZone",
+      "object": {
+       "kind": "self"
+      },
+      "zone": {
+       "kind": "battlefield"
+      }
+     },
+     "kind": "staticAbility",
+     "modifiers": [
+      {
+       "causedBy": {
+        "kind": "enterBattlefield",
+        "object": {
+         "kind": "eventObject",
+         "where": {
+          "kind": "cardTypeContains",
+          "value": "Creature"
+         }
+        }
+       },
+       "kind": "suppressTriggerCreation"
+      }
+     ],
+     "source": {
+      "kind": "self"
+     }
+    }
+   ],
+   "toughness": null,
+   "typeLine": "Artifact"
+  },
+  "Lightning Bolt": {
+   "manaCost": "{R}",
+   "name": "Lightning Bolt",
+   "power": null,
+   "rules": [
+    {
+     "declaration": {
+      "decisions": [
+       {
+        "candidates": {
+         "kind": "anyTarget"
+        },
+        "id": "targetDamageable",
+        "kind": "chooseTargets",
+        "maximum": 1,
+        "minimum": 1
+       }
+      ],
+      "kind": "castingDeclaration"
+     },
+     "effects": [
+      {
+       "amount": {
+        "kind": "integer",
+        "value": 3
+       },
+       "kind": "dealDamage",
+       "recipient": {
+        "id": "targetDamageable",
+        "kind": "chosenTarget"
+       },
+       "source": {
+        "kind": "self"
+       }
+      }
+     ],
+     "kind": "spellAbility",
+     "source": {
+      "kind": "self"
+     }
+    }
+   ],
+   "toughness": null,
+   "typeLine": "Instant"
+  },
+  "Mountain": {
+   "manaCost": "",
+   "name": "Mountain",
+   "power": null,
+   "rules": [],
+   "toughness": null,
+   "typeLine": "Basic Land — Mountain"
+  }
+ }
+}

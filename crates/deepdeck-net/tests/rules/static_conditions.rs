@@ -40,7 +40,8 @@ fn bloodghast_has_haste_while_the_opponent_is_at_ten() {
     for (life, hasty) in [(10, true), (11, false)] {
         let after = net.settle(&put!(initial(&net, "me", "main1"); "new:me:Bloodghast" => 1, "creatures:me" => 1, "perms:me" => 1,
             "startLife:opponent" => life));
-        let kind = held(&after, "new:me:Bloodghast")[0].strip_prefix("new:me:").expect("a kind");
+        let there = held(&after, "new:me:Bloodghast");
+        let kind = there[0].strip_prefix("new:me:").expect("a kind");
         assert_eq!(net.kinds[&("me".into(), kind.into())].keywords.has("haste"), hasty);
     }
 }

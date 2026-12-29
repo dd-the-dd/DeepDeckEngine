@@ -15,12 +15,16 @@ decks = {name: {"cards": [told["cards"][card] for card, copies in cards.items() 
 pairs = list(told["pairs"])
 if len(sys.argv) > 3:
     basics = [told["cards"][land] for land in ("Plains", "Island", "Swamp", "Mountain", "Forest")]
-    for name in told["fixtures"]:
-        path = Path(sys.argv[3]) / "tests" / "fixtures" / f"{name}_ir.json"
+    # (a pair, its fixture, the cards taken from it: None for all)
+    asked = [(name, name, None) for name in told["fixtures"]] + [(name, *said) for name, said in told["chosen"].items()]
+    for name, fixture, chosen in asked:
+        path = Path(sys.argv[3]) / "tests" / "fixtures" / f"{fixture}_ir.json"
         if not path.exists():
-            print(f"no fixture {name} in this reference")
+            print(f"no fixture {fixture} in this reference")
             continue
         cards = json.loads(path.read_text("utf-8"))["cards"]
+        if chosen:
+            cards = {card: cards[card] for card in chosen}
         # a basic land of the fixture is its own
         held = [{"name": card, **said} for card, said in cards.items()] + [b for b in basics if b["name"] not in cards]
         decks[name] = {"cards": [card for card in held for _ in range(4)]}

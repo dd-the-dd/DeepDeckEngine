@@ -41,3 +41,25 @@ fn counts_past_the_cap_stay_there_and_say_so() {
     assert!(matches!(result.capped, Some(Capped::Fires)));
     assert!(result.actions >= 0.0 && result.passes >= 0.0);
 }
+
+/// What the Python version answered: h, the last layer, and the firings of the first step to the last.
+#[test]
+fn the_same_counts_as_the_python_on_six_sizes() {
+    const CAP: i64 = 9_007_199_254_740_992;
+    let cases: [(usize, f64, i64, f64, &[i64]); 6] = [
+        (4, 1e9, 1_001_005, 7.0, &[1, 1, 1_000, 1_000_000]),
+        (5, 1e15, 1_001_001_001_004, 8.0, &[1, 1_000, 1_000_000, 1_000_000_000, 1_000_000_000_000]),
+        (6, 9e15, 9_009_009_009_013, 9.0, &[1, 9, 9_000, 9_000_000, 9_000_000_000, 9_000_000_000_000]),
+        (6, 1e17, 100_100_100_100_104, 9.0, &[1, 100, 100_000, 100_000_000, 100_000_000_000, 100_000_000_000_000]),
+        (7, 1e19, CAP, 10.0, &[1, 10, 9_008, 9_007_200, 9_007_199_255, 9_007_199_254_741, CAP]),
+        (9, 1e26, CAP, 12.0, &[1, 1, 1, 10, 9_008, 9_007_200, 9_007_199_255, 9_007_199_254_741, CAP]),
+    ];
+    for (steps, asked, h, hmax, firings) in cases {
+        let result = growing(steps, asked);
+        assert_eq!((result.h, result.hmax, result.actions, result.passes), (h as f64, hmax, h as f64, 0.0), "{asked}");
+        let grown: Vec<i64> = (0..steps).map(|i| result.plan[&sym!("grow{i}")]).collect();
+        assert_eq!(grown, firings, "{asked}");
+        assert_eq!((result.plan.len(), result.jumps), (steps + 3, 0));
+        assert_eq!(matches!(result.capped, Some(Capped::Fires)), h == CAP);
+    }
+}
