@@ -61,10 +61,21 @@ fn enchant_composes_the_shared_object_query_without_a_new_recipe() {
 }
 
 #[test]
+fn enchant_player_and_opponent_lower_to_player_candidates() {
+    assert_eq!(
+        enchant_ability("Enchant player"),
+        serde_json::json!({"kind": "enchant", "players": {"kind": "players"}})
+    );
+    let opponent = enchant_ability("Enchant opponent");
+    assert_eq!(opponent["players"]["where"]["kind"], "isOpponentOf");
+    assert!(opponent.get("where").is_none());
+}
+
+#[test]
 fn enchant_without_a_representable_permanent_restriction_fails_explicitly() {
     for text in [
-        "Enchant player",
-        "Enchant opponent",
+        "Enchant player who controls a creature",
+        "Enchant player put onto the battlefield with this Aura",
         "Enchant creature card in a library",
         "Enchant two creatures",
         "Enchant creature. Draw a card.",

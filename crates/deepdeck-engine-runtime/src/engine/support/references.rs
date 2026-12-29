@@ -146,6 +146,10 @@ pub(in crate::engine) fn card_choice_candidates_supported(candidates: &Value) ->
 /// shared by Aura-spell target declaration, resolution legality and the
 /// state-based action for an illegally attached Aura.
 pub(in crate::engine) fn enchant_candidates_shape(enchant_ability: &Value) -> Value {
+    // `Enchant player|opponent` (CR 702.5d): the player candidates.
+    if let Some(players) = enchant_ability.get("players") {
+        return players.clone();
+    }
     if enchant_ability.get("zone").is_some() {
         let mut candidates = json!({
             "kind": "cards",
@@ -321,6 +325,8 @@ pub(in crate::engine) fn player_reference_supported(reference: &Value) -> bool {
         Some("storedPlayer") => {
             reference["decisionId"].is_string() || reference["playerId"].is_string()
         }
+        // The player the source Aura is attached to (CR 303.4).
+        Some("enchantedPlayer") => value_kind(&reference["attachment"]) == Some("self"),
         _ => false,
     }
 }

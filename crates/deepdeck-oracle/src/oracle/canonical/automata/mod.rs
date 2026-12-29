@@ -560,7 +560,7 @@ pub(super) use source_event_union::*;
 pub(super) use source_exclusion::*;
 pub(super) use source_sacrifice::atomic_action::player_subject::{
     ObjectPlayerRelation, ObjectSubjectAntecedent, chosen_player_starts, defending_player_starts,
-    recognize_chosen_player,
+    enchanted_player_starts, recognize_chosen_player,
 };
 pub(super) use source_sacrifice::*;
 pub(super) use source_state::*;

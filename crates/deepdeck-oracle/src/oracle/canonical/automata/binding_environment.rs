@@ -1996,7 +1996,13 @@ fn program_declared_target(effects: &[super::LocalEffectNode]) -> Option<Declare
         if let Some(targets) = targets {
             return match targets.slots.as_slice() {
                 [slot]
-                    if slot.cardinality == super::TargetCardinality::EXACTLY_ONE
+                    if (slot.cardinality == super::TargetCardinality::EXACTLY_ONE
+                        // `Choose up to one target creature spell. Its owner
+                        // puts it ...`: the one slot, when it was filled; an
+                        // unfilled one leaves the instruction without object.
+                        || (matches!(effect, super::LocalEffectNode::Choose(_))
+                            && slot.count.is_none()
+                            && slot.cardinality.maximum == 1))
                         && !super::permanent_subject::selector_guarantees_permanent(
                             &slot.selector,
                         ) =>

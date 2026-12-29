@@ -134,6 +134,26 @@ pub(in crate::oracle::canonical) fn chosen_player_starts(
         }
 }
 
+/// `enchanted player` / `enchanted opponent` at the cursor, or its
+/// possessive (CR 303.4): the player an Aura is attached to. Lexical
+/// lookahead only.
+pub(in crate::oracle::canonical) fn enchanted_player_starts(
+    cursor: &OracleTokenCursor<'_>,
+    possessive: bool,
+) -> bool {
+    let nouns: &[&str] = if possessive {
+        &["player's", "player’s", "opponent's", "opponent’s"]
+    } else {
+        &["player", "opponent"]
+    };
+    cursor
+        .peek()
+        .is_some_and(|raw| raw.eq_ignore_ascii_case("enchanted"))
+        && cursor
+            .peek_ahead(1)
+            .is_some_and(|raw| nouns.iter().any(|noun| raw.eq_ignore_ascii_case(noun)))
+}
+
 /// `the chosen player` or its possessive: the player an earlier instruction
 /// of the program chose or declared, read by the shared `that player`
 /// resolver over a view of the same tokens after the article, else the

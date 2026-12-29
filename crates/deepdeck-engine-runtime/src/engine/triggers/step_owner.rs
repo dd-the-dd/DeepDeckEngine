@@ -6,7 +6,8 @@
 //! controller (`each other player's`), the controller of the permanent the
 //! source is attached to, and a player filter over a member condition (`the
 //! monarch's`, CR 724.1), and the player the source stored as it entered
-//! (`the chosen player's`, CR 614.12). A reference this reader does not know observes no
+//! (`the chosen player's`, CR 614.12), and the player an Aura enchants
+//! (`enchanted player's`, CR 303.4). A reference this reader does not know observes no
 //! step; it is never widened to the controller's turn.
 //!
 //! A step of a game-ordinal turn (`the first upkeep`, `your first main
@@ -80,6 +81,7 @@ impl GameEngine {
                 self.step_owner_in_filtered_population(reference, source_player, active_player_id)
             }
             Some("storedPlayer") => reference["playerId"].as_str() == Some(active_player_id),
+            Some("enchantedPlayer") => source.attached_to.as_deref() == Some(active_player_id),
             Some("abilityController") => source_player == active_player_id,
             Some("controllerOf")
                 if matches!(

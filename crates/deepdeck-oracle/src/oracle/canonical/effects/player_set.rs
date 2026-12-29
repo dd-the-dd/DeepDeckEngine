@@ -202,6 +202,12 @@ pub(in crate::oracle::canonical) fn stored_player() -> Value {
     })
 }
 
+/// `enchanted player` / `enchanted opponent` (CR 303.4): the player the
+/// source Aura is attached to.
+pub(in crate::oracle::canonical) fn enchanted_player() -> Value {
+    json!({ "kind": "enchantedPlayer", "attachment": self_ref() })
+}
+
 /// The runtime player an object relation names, for the lowered `object`:
 /// its controller, its owner (CR 108.3, 109.4), or the player the ability's
 /// source stored as it entered.

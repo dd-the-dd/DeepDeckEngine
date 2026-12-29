@@ -30,6 +30,10 @@ fn declared_selector_candidates(selector: &TargetSelector) -> Option<Value> {
             "kind": "stackItems",
             "where": lower_stack_item_filter(predicate)?,
         })),
+        // `target spell or permanent`: both domains, never one of them.
+        selector if selector_names_spells_and_permanents(selector) => {
+            lower_projected_return_selector(selector).map(|(_, candidates)| candidates)
+        }
         TargetSelector::Object(predicate)
             if predicate.is_declarable_target_in(ObjectKind::Spell) =>
         {

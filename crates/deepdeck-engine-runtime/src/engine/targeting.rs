@@ -252,7 +252,7 @@ impl GameEngine {
         if target_id == "enchantTarget"
             && stack_object_is_spell(stack_object)
             && let Some(enchant_ability) = enchant_ability_of(&stack_object.card.definition)
-            && enchant_ability.get("where").is_some()
+            && (enchant_ability.get("where").is_some() || enchant_ability.get("players").is_some())
             && self
                 .target_candidates(
                     &stack_object.controller,

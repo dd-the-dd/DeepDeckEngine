@@ -13,6 +13,7 @@
 //!             | "each other player's"                -- every player but you
 //!             | "the monarch's"                      -- the designation holder
 //!             | "the chosen player's"                -- stored as the source entered
+//!             | "enchanted player's"                 -- the player an Aura enchants
 //! StepName   := "upkeep" | "draw step" | "end step" | "combat step"
 //!             | ("first" | "precombat") "main phase"
 //!             | "postcombat" "main phase"
@@ -56,6 +57,9 @@ pub(in crate::oracle::canonical) enum StepPlayerScope {
     /// `the chosen player's`: the player the source stored as it entered
     /// (CR 614.12).
     StoredPlayer,
+    /// `enchanted player's`: the player the source Aura is attached to (CR
+    /// 303.4).
+    EnchantedPlayer,
     /// The controller of the permanent the source is attached to
     /// (`the upkeep of enchanted creature's controller`, CR 303.4), with
     /// the nominal the text wrote for that permanent.
@@ -322,6 +326,15 @@ pub(in crate::oracle::canonical) fn recognize_step_event(
             StepEventNode {
                 step: recognize_step_name(cursor, false)?,
                 player: StepPlayerScope::StoredPlayer,
+            }
+        }
+        "enchanted" if super::enchanted_player_starts(cursor, true) => {
+            cursor.enter("event.step.turn-owner.enchanted-player");
+            cursor.consume("enchanted")?;
+            consume_current(cursor)?;
+            StepEventNode {
+                step: recognize_step_name(cursor, false)?,
+                player: StepPlayerScope::EnchantedPlayer,
             }
         }
         "the" => {

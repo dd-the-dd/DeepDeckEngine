@@ -33,6 +33,7 @@ pub(in crate::oracle::canonical) fn lower_step_event(event: StepEventNode) -> Va
             json!({ "kind": "controllerOfAttachedPermanent", "attachment": self_ref() })
         }
         StepPlayerScope::StoredPlayer => stored_player(),
+        StepPlayerScope::EnchantedPlayer => super::enchanted_player(),
         // CR 102.2: every player but the controller, the shared complement.
         StepPlayerScope::OtherPlayersThanAbilityController => {
             json!({ "kind": "playersExcept", "player": controller() })
