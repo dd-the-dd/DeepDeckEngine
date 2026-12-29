@@ -9,6 +9,9 @@ mod loop_shortcut;
 #[cfg(test)]
 mod loop_stack_tests;
 mod proposals;
+mod stack_pass;
+#[cfg(test)]
+mod stack_pass_tests;
 mod window;
 
 pub(in crate::engine) use loop_negotiation::is_damage_shield;

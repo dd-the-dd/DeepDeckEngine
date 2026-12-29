@@ -99,8 +99,12 @@ impl GameEngine {
         let pass = self.pass_priority_action(player_index);
         // Offered whatever is opened: a die to roll, a loop to shorten.
         let unopened = || {
-            let mut options = sourceless.to_vec();
+            let (standing, mut options) = sourceless
+                .iter()
+                .cloned()
+                .partition::<Vec<_>, _>(super::stack_pass::is_standing_pass);
             options.push(pass.clone());
+            options.extend(standing);
             options
         };
         let mut decision = EngineDecisionRequest {
