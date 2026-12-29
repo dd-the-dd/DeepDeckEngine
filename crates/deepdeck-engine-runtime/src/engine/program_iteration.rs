@@ -463,9 +463,13 @@ impl GameEngine {
         // across the passes, as a player iteration does.
         let children = effect["effects"].as_array().map_or(0, Vec::len);
         let enclosing = self.begin_shared_child_batches(children);
+        // Whether a cost was paid is the result of one pass: the next member
+        // is offered the payment again under the same identifier.
+        let outer_results = decisions.keys().cloned().collect::<BTreeSet<_>>();
         let result = (|| {
             for instance_id in objects {
                 self.restart_shared_child_batches();
+                decisions.retain(|id, result| !result.is_boolean() || outer_results.contains(id));
                 bindings.insert(
                     binding_id.to_string(),
                     RuntimeBinding::Target(TargetRef::Permanent { instance_id }),

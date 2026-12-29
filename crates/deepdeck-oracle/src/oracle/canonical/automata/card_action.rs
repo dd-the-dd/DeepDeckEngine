@@ -385,6 +385,9 @@ pub(in crate::oracle::canonical) enum CardActionNode {
     /// cards in any zone with the card-identity lifetime
     /// (`digital_card_action.rs`).
     PerpetualChange(PerpetualCardChangeSetNode),
+    /// `for each of those cards, pay N life or put the card on top of your
+    /// library` (`card_member_payment.rs`): decided card by card.
+    PayOrPlaceEach(CardMemberPaymentNode),
     /// `shuffle [your library]` (CR 701.20a).
     Shuffle {
         owner: LocalPlayerReference,
@@ -853,6 +856,9 @@ pub(in crate::oracle::canonical) fn recognize_card_action(
         PerpetualCardChangeAttempt::FailedCommitted(failure) => return Err(failure),
         PerpetualCardChangeAttempt::NotClaimed => {}
     }
+    if let Some(node) = try_recognize_card_member_payment(cursor) {
+        return Ok(Some(CardActionNode::PayOrPlaceEach(node)));
+    }
     let Some(head) = cursor.peek() else {
         return Ok(None);
     };
@@ -1223,6 +1229,7 @@ fn recognize_look(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<CardActio
                 predicate: None,
                 quantity: None,
                 additional_zones: Vec::new(),
+                drawn_this_turn: false,
                 except_end: None,
             },
         )));
@@ -3174,6 +3181,7 @@ fn try_recognize_permitted_card_query(
                     other => Some(other),
                 },
                 additional_zones: additional,
+                drawn_this_turn: false,
                 except_end: None,
             }),
             PermittedCardOrigin::CommandZone => {
@@ -3709,6 +3717,7 @@ fn recognize_card_permission_frame(
                 predicate: None,
                 quantity: None,
                 additional_zones: additional,
+                drawn_this_turn: false,
                 except_end: None,
             }),
             PermittedCardOrigin::CommandZone => {
@@ -4071,6 +4080,7 @@ pub(in crate::oracle::canonical) fn effects_read_only_observed_cards(
                     operand_reads_observed_cards(cards)
                 }
                 CardActionNode::Choose(selection) => observed_reference(selection.from),
+                CardActionNode::PayOrPlaceEach(node) => observed_reference(node.cards),
                 CardActionNode::Look { .. }
                 | CardActionNode::LookAt(_)
                 | CardActionNode::RevealUntil { .. }
