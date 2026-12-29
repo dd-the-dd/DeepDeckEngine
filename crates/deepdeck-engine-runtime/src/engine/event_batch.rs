@@ -30,6 +30,9 @@ pub(super) struct EventBatchState {
     /// The life each player lost to damage in an open event: one loss of the
     /// total, published when that event ends.
     pending_life_loss: Vec<PendingLifeLoss>,
+    /// Life paid whose triggers wait to be put on the stack: the player, the
+    /// amount and the log position of the payment (CR 603.3).
+    pub(super) pending_life_payments: Vec<(String, i32, usize)>,
     /// The open combat damage step: one simultaneous damage event (CR
     /// 510.2), read only by dealt-damage records.
     combat_damage: Option<u64>,

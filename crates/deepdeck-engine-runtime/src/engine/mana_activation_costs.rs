@@ -50,7 +50,12 @@ impl GameEngine {
         if has_tap_cost && let Some(source) = self.tap_permanent(instance_id)? {
             tapped_sources.push(source);
         }
-        self.state.players[player_index].life -= choice.life_cost;
+        self.pay_life(
+            player_index,
+            choice.life_cost,
+            Some(instance_id),
+            "manaAbility",
+        );
         if let Some(rule) = &rule {
             for cost in rule["costs"]
                 .as_array()

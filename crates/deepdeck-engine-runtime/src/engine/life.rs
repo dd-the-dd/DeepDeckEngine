@@ -465,6 +465,45 @@ impl GameEngine {
         self.enqueue_life_loss_observers(player_id, amount, None);
     }
 
+    /// Life paid is life lost (CR 119.4). The triggers wait until the spell or
+    /// ability the life pays for is on the stack (CR 603.3).
+    pub(super) fn pay_life(
+        &mut self,
+        player_index: usize,
+        amount: i32,
+        source_id: Option<&str>,
+        reason: &str,
+    ) {
+        if amount <= 0 {
+            return;
+        }
+        let player = &mut self.state.players[player_index];
+        player.life -= amount;
+        let player_id = player.id.clone();
+        let record = self.state.events.len();
+        self.record_event(
+            "lifeLost",
+            Some(player_id.clone()),
+            source_id.map(ToOwned::to_owned),
+            json!({ "amount": amount, "source": source_id, "cause": "cost", "reason": reason }),
+        );
+        self.event_batches
+            .pending_life_payments
+            .push((player_id, amount, record));
+    }
+
+    /// Puts the triggers of the life paid since the last call on the stack.
+    pub(super) fn publish_life_payments(&mut self) {
+        for (player_id, amount, record) in
+            std::mem::take(&mut self.event_batches.pending_life_payments)
+        {
+            self.enqueue_life_loss_observers(&player_id, amount, Some(record));
+            if self.check_quantity_failure().is_err() {
+                return;
+            }
+        }
+    }
+
     /// Life a player lost to one damage (CR 120.3a). Damage dealt at the same
     /// time (one instruction, one combat damage step, CR 510.2) makes the
     /// player lose its total once: the ruling on Ob Nixilis, Captive Kingpin
@@ -501,7 +540,7 @@ impl GameEngine {
     /// `Whenever ... loses life`, for life lost to an effect or to damage
     /// (CR 119.3, 120.3a). `first_record` is where the log of a loss made of
     /// several damage records begins.
-    fn enqueue_life_loss_observers(
+    pub(super) fn enqueue_life_loss_observers(
         &mut self,
         player_id: &str,
         amount: i32,

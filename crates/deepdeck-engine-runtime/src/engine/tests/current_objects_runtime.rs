@@ -268,3 +268,86 @@ fn counters_are_removed_from_the_source_after_a_sacrifice_paid_for_it() {
     let counters = |index: usize| engine.state.players[0].battlefield[index].counters["charge"];
     assert_eq!([counters(0), counters(1)], [1, 2]);
 }
+
+/// Life paid is life lost (CR 119.4), and its triggers go on the stack above
+/// the spell it paid for (CR 603.3).
+#[test]
+fn life_paid_for_a_spell_is_lost_and_triggers_above_it() {
+    let spell = compiled(
+        "Costly Gift",
+        "Instant",
+        "{R}",
+        "As an additional cost to cast this spell, pay 3 life.\nYou gain 1 life.",
+    );
+    let mut engine = board(vec![], vec![spell], 1);
+    engine.state.players[1].battlefield = vec![test_instance("blood", blood(), "player-1")];
+    engine.admit_explicit_test_fixture_objects().unwrap();
+    let cast = engine
+        .legal_priority_actions(0)
+        .into_iter()
+        .find(|action| action.kind == ActionKind::CastSpell)
+        .expect("the spell is castable");
+    engine
+        .apply_priority_action(&cast, &mut RandomAi::seeded(1))
+        .unwrap();
+    let controllers = engine
+        .state
+        .stack
+        .iter()
+        .map(|object| object.controller.as_str())
+        .collect::<Vec<_>>();
+    assert_eq!(controllers, ["player-0", "player-1"]);
+    engine.resolve_top_stack(&mut RandomAi::seeded(1)).unwrap();
+    assert_eq!(life(&engine), [17, 23]);
+    resolve_stack(&mut engine);
+    assert_eq!(life(&engine), [18, 23]);
+}
+
+#[test]
+fn life_paid_for_mana_is_lost_this_turn() {
+    let confluence = compiled(
+        "Confluence",
+        "Land",
+        "",
+        "{T}, Pay 1 life: Add one mana of any color.",
+    );
+    let mut engine = board(vec![confluence], vec![], 0);
+    engine.state.players[1].battlefield = vec![test_instance("blood", blood(), "player-1")];
+    engine.admit_explicit_test_fixture_objects().unwrap();
+    let mana = activation(&engine, "p-0").expect("the land makes mana");
+    engine
+        .apply_priority_action(&mana, &mut RandomAi::seeded(1))
+        .unwrap();
+    assert_eq!(engine.state.players[0].mana_pool.len(), 1);
+    let lost = json!({ "kind": "lifeLostThisTurn" });
+    assert_eq!(engine.numeric_expression(&lost, "player-0"), Some(1));
+    resolve_stack(&mut engine);
+    assert_eq!(life(&engine), [19, 21]);
+}
+
+/// CR 702.179d: an opponent who pays life loses it.
+#[test]
+fn an_opponents_life_payment_increases_speed() {
+    let source = compiled("Source", "Artifact", "{1}", "Pay 1 life: You gain 2 life.");
+    let mut engine = board(vec![], vec![], 0);
+    engine.state.players[0]
+        .counters
+        .insert(state_condition_atoms::SPEED_COUNTER.to_string(), 1);
+    engine.state.players[1].battlefield = vec![test_instance("source", source, "player-1")];
+    engine.state.priority_player = Some(1);
+    engine.admit_explicit_test_fixture_objects().unwrap();
+    let pay = engine
+        .legal_priority_actions(1)
+        .into_iter()
+        .find(|action| action.kind == ActionKind::ActivateAbility)
+        .expect("the ability is activatable");
+    engine
+        .apply_priority_action(&pay, &mut RandomAi::seeded(1))
+        .unwrap();
+    resolve_stack(&mut engine);
+    assert_eq!(life(&engine), [20, 21]);
+    assert_eq!(
+        engine.state.players[0].counters[state_condition_atoms::SPEED_COUNTER],
+        2
+    );
+}
