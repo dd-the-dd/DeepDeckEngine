@@ -285,6 +285,9 @@ pub struct PetriNet {
     pub counted: Map<Sym, Expr>,
     pub counted_per: Map<Sym, f64>,
     pub count_unborn: Vec<(Sym, Sym, Sym, f64)>,
+    /// What a tax "for each other spell that player has cast this turn" counts (`perCast:`): the place of the spells cast, and
+    /// those of its source's copies in play. It holds the product of the two (`Builder::taxes_per_spell`).
+    pub per_cast: Map<Sym, (Sym, Vec<Sym>)>,
     /// Per place that counts spells cast: (by whom, the whole game, the cards counted or None for all).
     pub cast_counts: Map<Sym, (Sym, bool, Option<Set<Sym>>)>,
     pub fired_once: Map<Sym, (Sym, Sym)>,

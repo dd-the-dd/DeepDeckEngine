@@ -281,6 +281,8 @@ fn read_decision(net: &PetriNet, decision: &Ir, decks: Option<&Map<Sym, Vec<Ir>>
             marking.set(total, life.map_or(20.0, number));
         }
     }
+    let attacked_now: Set<Sym> =
+        turn_events.iter().filter(|e| e.kind() == "attackerDeclared").map(|e| text_of(e.get("cardInstanceId"))).collect();
     let exiled = Sym::from("exiledThisTurn");
     if net.has(exiled) {
         marking.set(exiled, turn_events.iter().filter(|e| e.kind() == "cardEnteredExile").count() as f64);
@@ -514,6 +516,10 @@ fn read_decision(net: &PetriNet, decision: &Ir, decks: Option<&Map<Sym, Vec<Ir>>
         for card in maps(player, "battlefield") {
             let mut name = named_as(card);
             count(&mut seen, name);
+            let attacked = sym!("attackedThisTurn:{side}:{name}");
+            if attacked_now.contains(&text_of(card.get("instanceId"))) && net.has(attacked) {
+                marking.add(attacked, 1.0); // it is still there (`own_attacks_counted`)
+            }
             let definition = definition(card);
             let types = str_or(definition.get("typeLine"));
             let mut creature = types.contains("Creature");
@@ -909,6 +915,10 @@ fn read_decision(net: &PetriNet, decision: &Ir, decks: Option<&Map<Sym, Vec<Ir>>
                 ["bf", "tapped"].iter().any(|zone| marking.at(sym!("{zone}:{q}:{name}")) >= 1.0)
             }).count() as f64);
         }
+    }
+    for (product, (casts, there)) in &net.per_cast {
+        let copies: f64 = there.iter().fold(0.0, |sum, p| sum + marking.at(*p));
+        marking.set(*product, marking.at(*casts) * copies);
     }
     (marking.compact(), missing)
 }

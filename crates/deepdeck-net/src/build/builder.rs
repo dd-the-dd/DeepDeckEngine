@@ -411,6 +411,7 @@ impl Builder {
         self.searches_forgotten();
         self.counter_locks();
         self.locks();
+        self.land_mana_replaced();
         self.free_locks();
         self.untap_locks();
         self.draw_locks();
@@ -426,6 +427,7 @@ impl Builder {
         }
         self.graveyards_exiled();
         self.exiles_counted();
+        self.own_attacks_counted();
         self.combat_is_over();
         self.whole_zones_left();
         merge_duplicates(&mut self.net);

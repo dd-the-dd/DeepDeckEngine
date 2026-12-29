@@ -23,19 +23,24 @@ const INF: f64 = f64::INFINITY;
 pub const CHOICES: [&str; 8] = ["cast", "land", "mana", "activate", "trigger", "attack", "block", "assign"];
 pub const MAX_LAYERS: i64 = 20_000;
 
-/// The kernel's `<long long>`: a count past 64 bits becomes the lowest number (what x86 answers), so such a move does not
-/// fire. (The plain Python has integers of any size and answers another h there.)
-fn whole(x: f64) -> i64 {
-    if (-9_223_372_036_854_775_808.0..9_223_372_036_854_775_808.0).contains(&x) { x as i64 } else { i64::MIN }
+/// How far the layers, the plan's firings and its cost are counted: beyond, a count stays there. Up to it every whole number
+/// is exact in a double. The graph's own firings are doubles: they never wrap, and stay in proportion to the amounts they made.
+pub const FIRES_CAP: i64 = 1 << 53;
+
+/// `count` (whole, not negative) up to `FIRES_CAP`.
+fn counted(count: f64) -> i64 {
+    if count >= FIRES_CAP as f64 { FIRES_CAP } else { count as i64 }
 }
 
-/// Why an infinite `h` proves nothing.
+/// Why an infinite `h` proves nothing, or why a finite one is not exact.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Capped {
     /// The layer limit stopped the graph.
     Layers,
     /// The round's extrapolation found nothing to unblock while the goal may still grow.
     Extrapolation,
+    /// A count reached `FIRES_CAP`: `h` is finite and its plan a guide, not an exact count.
+    Fires,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -379,7 +384,7 @@ impl Relaxation {
 
     fn result(&self, h: f64, hmax: f64, plan: Map<Sym, i64>, layers: i64, jumps: i64, capped: Option<Capped>) -> HResult {
         let steps = || plan.iter().filter_map(|(id, n)| self.net.transitions.get(*id).map(|t| (t, *n)));
-        let passes = steps().filter(|(t, _)| t.is("pass")).map(|(_, n)| n).sum::<i64>() as f64;
+        let passes = pymin(h, steps().filter(|(t, _)| t.is("pass")).map(|(_, n)| n).sum::<i64>() as f64);
         let mut cards: Vec<Sym> = steps().filter_map(|(t, _)| t.card).filter(|c| !c.is_empty()).collect();
         cards.sort_unstable();
         cards.dedup();
@@ -433,7 +438,7 @@ impl Dense {
 #[derive(Debug, Default)]
 struct Layer {
     places: Vec<(u32, f64)>,
-    fired: Vec<(u32, i64)>,
+    fired: Vec<(u32, f64)>,
     slots: Vec<(u32, f64)>,
 }
 
@@ -457,8 +462,8 @@ struct Scratch {
     grown_list: Vec<u32>,
     verdict: Vec<Option<bool>>,
     held: Vec<Option<bool>>,
-    fires: Vec<i64>,
-    peak: Vec<i64>,
+    fires: Vec<f64>,
+    peak: Vec<f64>,
     /// The first layer it fired in; 0 before.
     first: Vec<i64>,
     fired_list: Vec<u32>,
@@ -478,7 +483,7 @@ impl Scratch {
             self.places = r.program.names.len();
             self.verdict = vec![None; n];
             self.held = vec![None; r.conditions.len()];
-            (self.fires, self.peak, self.first, self.plan) = (vec![0; n], vec![0; n], vec![0; n], vec![0; n]);
+            (self.fires, self.peak, self.first, self.plan) = (vec![0.0; n], vec![0.0; n], vec![0; n], vec![0; n]);
             self.mark = vec![0; n];
             self.produced = vec![0.0; r.slots.items().len()];
             self.now.size(r.slots.items().len());
@@ -522,7 +527,7 @@ impl Scratch {
         self.held.fill(None);
         for c in self.fired_list.drain(..) {
             let i = c as usize;
-            (self.fires[i], self.peak[i], self.first[i], self.plan[i]) = (0, 0, 0, 0);
+            (self.fires[i], self.peak[i], self.first[i], self.plan[i]) = (0.0, 0.0, 0, 0);
             self.produced[r.slots.span(i)].fill(0.0);
         }
         self.plan_list.clear();
@@ -571,12 +576,12 @@ impl Eval<'_> {
     }
 
     /// `_try`: how often `c` fires in this layer, or the row of the places whose growth may let it.
-    fn attempt(&self, c: u32) -> Result<i64, Option<u32>> {
+    fn attempt(&self, c: u32) -> Result<f64, Option<u32>> {
         let (r, i) = (self.r, c as usize);
         let fires = self.s.fires[i];
         let mut allowed = INF;
         if let Some(most) = r.most[i] {
-            allowed = (most - fires) as f64;
+            allowed = most as f64 - fires;
             if allowed <= 0.0 {
                 return Err(None);
             }
@@ -592,16 +597,13 @@ impl Eval<'_> {
                 return Err(Some(n.blockers));
             }
             if r.budgets && n.conserved && w > 0.0 && have != INF {
-                allowed = pymin(allowed, (have / w + 1e-9).floor() - fires as f64);
+                allowed = pymin(allowed, (have / w + 1e-9).floor() - fires);
                 if allowed <= 0.0 {
                     return Err(Some(n.blockers));
                 }
             }
         }
-        match if allowed == INF || !r.budgets { 1 } else { whole(allowed) } {
-            k if k > 0 => Ok(k),
-            _ => Err(None),
-        }
+        Ok(if allowed == INF || !r.budgets { 1.0 } else { allowed })
     }
 
     fn join(&mut self, c: u32, into: &mut Vec<u32>) {
@@ -667,7 +669,7 @@ impl Eval<'_> {
             layer.places.iter().for_each(|(p, amount)| self.s.rate.add(*p, *amount));
         }
         let mut best = INF;
-        for c in alive.iter().map(|c| *c as usize).filter(|c| self.s.fires[*c] <= 0) {
+        for c in alive.iter().map(|c| *c as usize).filter(|c| self.s.fires[*c] <= 0.0) {
             let mut need = 1.0;
             for n in r.reads.row(c).iter().chain(r.ge.row(c)).chain(r.consumed.row(c)) {
                 need = self.gap(need, n.place, self.low(n.weight));
@@ -687,7 +689,7 @@ impl Eval<'_> {
         let mut out = Vec::new();
         for (c, _) in &r.growing {
             let i = *c as usize;
-            if self.s.fires[i] <= 0 {
+            if self.s.fires[i] <= 0.0 {
                 continue;
             }
             let gifts = r.outputs.row(i);
@@ -708,7 +710,7 @@ impl Eval<'_> {
                 for h in gifts.iter().filter(|h| h.slot == g.slot) {
                     total += h.value.unwrap_or_else(|| self.high(h.weight));
                 }
-                let more = total * self.s.fires[i] as f64 - self.s.produced[g.slot as usize];
+                let more = total * self.s.fires[i] - self.s.produced[g.slot as usize];
                 if more > 1e-9 {
                     out.push((*c, j, more));
                 }
@@ -732,7 +734,7 @@ impl Eval<'_> {
             }
         }
         for (c, places) in &r.growing {
-            if self.s.fires[*c as usize] > 0 {
+            if self.s.fires[*c as usize] > 0.0 {
                 places.iter().for_each(|p| self.block(*p, *c));
             }
         }
@@ -822,10 +824,10 @@ impl Eval<'_> {
         for c in &self.s.fired_list {
             let i = *c as usize;
             let n = self.s.fires[i];
-            for s in r.slots.span(i).filter(|_| n > 0) {
+            for s in r.slots.span(i).filter(|_| n > 0.0) {
                 let amount = self.s.produced[s];
                 if amount > 0.0 {
-                    achievers.push((r.slots.items()[s], self.s.first[i], -amount / n as f64, r.rank[i], *c));
+                    achievers.push((r.slots.items()[s], self.s.first[i], -amount / n, r.rank[i], *c));
                 }
             }
         }
@@ -854,27 +856,28 @@ impl Eval<'_> {
                     break;
                 }
                 let (per, c, i) = (-given, *c, *c as usize);
-                let mut room = self.s.fires[i].wrapping_sub(self.s.plan[i]);
+                let mut room = counted(self.s.fires[i]) - self.s.plan[i];
                 if r.budgets && room > 0 {
                     for (p, w) in self.spends(c) {
                         let left = ((self.s.hi.at(p) - self.s.spent.at(p)) / w + 1e-9).floor();
                         if left < room as f64 {
-                            room = whole(left);
+                            room = left as i64;
                         }
                     }
                 }
                 if room <= 0 {
                     continue;
                 }
-                let add = whole((deficit / per - 1e-9).ceil()).max(1).min(room);
+                let wanted = deficit / per - 1e-9;
+                let add = if wanted >= room as f64 { room } else { (wanted.ceil() as i64).max(1) };
                 if self.s.plan[i] == 0 {
                     self.s.plan_list.push(c);
                 }
-                self.s.plan[i] = self.s.plan[i].wrapping_add(add);
+                self.s.plan[i] += add;
                 if r.budgets {
                     self.spends(c).into_iter().for_each(|(p, w)| self.s.spent.add(p, w * add as f64));
                 }
-                let n = self.s.fires[i] as f64;
+                let n = self.s.fires[i];
                 for s in r.slots.span(i) {
                     let (amount, p) = (self.s.produced[s], r.slots.items()[s]);
                     // a transfer supplies only the place it was chosen for (its source is then asked)
@@ -913,7 +916,7 @@ impl Eval<'_> {
             layer += 1;
             computed += 1;
             let late = self.late_growth();
-            let mut batch: Vec<(u32, i64)> = Vec::new();
+            let mut batch: Vec<(u32, f64)> = Vec::new();
             for c in std::mem::take(&mut agenda) {
                 if !self.alive(c) {
                     continue;
@@ -937,7 +940,7 @@ impl Eval<'_> {
             }
             if new {
                 for (u, pump) in pumps.iter().enumerate() {
-                    if running[u] || pump.needs.iter().any(|c| self.s.fires[*c as usize] <= 0) {
+                    if running[u] || pump.needs.iter().any(|c| self.s.fires[*c as usize] <= 0.0) {
                         continue;
                     }
                     // every move of the pump has fired: it can run any number of times
@@ -976,16 +979,13 @@ impl Eval<'_> {
                 return r.result(INF, INF, Map::default(), computed, jumps, unsure.then_some(Capped::Extrapolation));
             }
             if periods > 1.0 {
-                let skip = whole(periods).wrapping_sub(1);
+                let skip = periods.floor() - 1.0;
                 for l in std::mem::take(&mut self.s.history) {
-                    l.places.iter().for_each(|(p, amount)| self.s.hi.add(*p, amount * skip as f64));
-                    l.fired.iter().for_each(|(c, k)| {
-                        let fires = &mut self.s.fires[*c as usize];
-                        *fires = fires.wrapping_add(k.wrapping_mul(skip));
-                    });
-                    l.slots.iter().for_each(|(s, amount)| self.s.produced[*s as usize] += amount * skip as f64);
+                    l.places.iter().for_each(|(p, amount)| self.s.hi.add(*p, amount * skip));
+                    l.fired.iter().for_each(|(c, k)| self.s.fires[*c as usize] += k * skip);
+                    l.slots.iter().for_each(|(s, amount)| self.s.produced[*s as usize] += amount * skip);
                 }
-                layer = layer.wrapping_add(skip.wrapping_mul(r.period as i64));
+                layer = counted(layer as f64 + skip * r.period as f64);
                 jumps += 1;
                 self.s.stamp += 1;
                 agenda.clear();
@@ -1006,13 +1006,15 @@ impl Eval<'_> {
             }
             let n = self.s.plan[i];
             plan.insert(r.ids[i], n);
-            cost += if r.batch[i] { (n as f64 / self.s.peak[i].max(1) as f64).ceil() as i64 } else { n };
+            cost += if r.batch[i] { (n as f64 / self.s.peak[i].max(1.0)).ceil() as i64 } else { n };
         }
-        r.result(cost as f64, layer as f64, plan, computed, jumps, None)
+        let inexact = layer >= FIRES_CAP || cost >= FIRES_CAP
+            || self.s.fired_list.iter().any(|c| self.s.fires[*c as usize] >= FIRES_CAP as f64);
+        r.result(cost.min(FIRES_CAP) as f64, layer as f64, plan, computed, jumps, inexact.then_some(Capped::Fires))
     }
 
     /// Fires one layer into `delta`, `now` and `produced`: whether a move fired for the first time.
-    fn fire_layer(&mut self, layer: i64, late: &Late, batch: &[(u32, i64)]) -> bool {
+    fn fire_layer(&mut self, layer: i64, late: &Late, batch: &[(u32, f64)]) -> bool {
         let r = self.r;
         let mut new = false;
         for (c, j, amount) in late {
@@ -1028,7 +1030,7 @@ impl Eval<'_> {
                 self.s.fired_list.push(*c);
             }
             for g in r.outputs.row(i) {
-                let amount = g.value.unwrap_or_else(|| self.high(g.weight)) * *k as f64;
+                let amount = g.value.unwrap_or_else(|| self.high(g.weight)) * *k;
                 if amount > 0.0 {
                     self.s.delta.add(g.place, amount);
                     self.s.produced[g.slot as usize] += amount;
@@ -1045,7 +1047,7 @@ impl Eval<'_> {
                     self.s.now.add(*slot, amount);
                 }
             }
-            self.s.fires[i] = self.s.fires[i].wrapping_add(*k);
+            self.s.fires[i] += *k;
             self.s.peak[i] = self.s.peak[i].max(*k);
             if self.s.first[i] == 0 {
                 self.s.first[i] = layer;

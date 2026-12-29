@@ -71,6 +71,22 @@ fn unblocked(q: Sym, kind: Sym) -> (Sym, Expr) {
     (blocked, least(one(), tok(blocked)))
 }
 
+/// Whether "X is 5 or more" holds for the X a spell was cast with; None for another condition, or with no X known.
+fn on_x(condition: &Ir, x: Option<f64>) -> Option<bool> {
+    let (x, right) = (x?, condition.get("right"));
+    if *condition.get("left") != ir!({"decisionId": "xValue", "kind": "decisionResult"}) || right.kind() != "integer" {
+        return None;
+    }
+    let least = number(right.get("value"));
+    Some(match condition.get("operator").text() {
+        ">=" => x >= least,
+        ">" => x > least,
+        "<=" => x <= least,
+        "<" => x < least,
+        _ => return None,
+    })
+}
+
 impl Builder {
     /// `blocked_attacker_shrinks`: -X/-X that kills an attacking creature kills a blocked one too (CR 704.5f): per such
     /// lethal variant, one per pair place of its kind. Run once combat is made.
@@ -323,12 +339,12 @@ impl Builder {
     /// one-mode spell with such a destroy in more than one mode: one move per mode.
     pub fn destroy_each(&mut self) {
         for t in self.net.transitions.all() {
-            let pending: Vec<(Sym, (Vec<Sym>, Ir, Option<Sym>))> =
+            let pending: Vec<(Sym, EachDestroyed)> =
                 t.outputs.iter().filter_map(|(p, _)| Some((*p, self.each_destroys.get(p)?.clone()))).collect();
             if pending.is_empty() {
                 continue;
             }
-            let mut modes: Vec<Option<Sym>> = pending.iter().map(|(_, (_, _, mode))| *mode).filter(Option::is_some).collect();
+            let mut modes: Vec<Option<Sym>> = pending.iter().map(|(_, (_, _, mode, _))| *mode).filter(Option::is_some).collect();
             modes.sort();
             modes.dedup();
             if t.told("mode").truthy() || modes.is_empty() {
@@ -336,7 +352,8 @@ impl Builder {
             }
             self.net.transitions.remove(t.id);
             for mode in modes {
-                let chosen: Vec<_> = pending.iter().filter(|(_, (_, _, m))| mode.is_none() || m.is_none() || *m == mode).map(|(_, d)| d).collect();
+                let chosen: Vec<&EachDestroyed> =
+                    pending.iter().filter(|(_, (_, _, m, _))| mode.is_none() || m.is_none() || *m == mode).map(|(_, d)| d).collect();
                 let mut variant = (*t).clone();
                 variant.outputs.retain(|(p, _)| !pending.iter().any(|(q, _)| p == q));
                 if let Some(mode) = mode {
@@ -345,16 +362,51 @@ impl Builder {
                         variant.tell("mode", mode);
                     }
                 }
-                if let Some((counter, where_)) = chosen.iter().find_map(|(_, where_, _)| counted_value(where_)) {
+                if let Some((counter, where_)) = chosen.iter().find_map(|(_, where_, ..)| counted_value(where_)) {
                     self.destroy_each_of_value(&variant, &chosen[0].0, counter, &where_);
                     continue;
                 }
-                for (sides, where_, _) in chosen {
-                    self.destroy_each_arcs(&mut variant, sides, where_, None);
+                for (mut case, destroyed) in self.destroy_cases(variant, &chosen) {
+                    for (sides, where_, ..) in destroyed {
+                        self.destroy_each_arcs(&mut case, sides, where_, None);
+                    }
+                    self.net.add(case);
                 }
-                self.net.add(variant);
             }
         }
+    }
+
+    /// The destructions of a move behind a condition of the board ("if you gained life this turn, destroy all creatures
+    /// instead"): one move where it holds and one where it does not (CR 608.2c), each with what it destroys. X is known as the
+    /// spell is cast. A condition the net does not read is reported, and what is behind it is not destroyed.
+    fn destroy_cases<'a>(&mut self, t: Transition, each: &[&'a EachDestroyed]) -> Vec<(Transition, Vec<&'a EachDestroyed>)> {
+        let mut asked: Map<String, (Ir, i64)> = Map::default();
+        for (condition, _, index) in each.iter().filter_map(|e| e.3.as_ref()) {
+            asked.entry(condition.repr()).or_insert_with(|| (condition.clone(), *index));
+        }
+        let (side, card, x) = (who(t.side), who(t.card), t.told("x").num());
+        let mut cases = vec![(t, each.iter().copied().filter(|e| e.3.is_none()).collect::<Vec<_>>())];
+        for (key, (condition, index)) in asked {
+            let when = |wanted: bool| -> Vec<&'a EachDestroyed> {
+                each.iter().copied().filter(|e| e.3.as_ref().is_some_and(|(c, holds, _)| *holds == wanted && c.repr() == key)).collect()
+            };
+            if let Some(known) = on_x(&condition, x) {
+                cases.iter_mut().for_each(|(_, held)| held.extend(when(known)));
+                continue;
+            }
+            let Some((holds, fails)) = self.condition_read(&condition, side, card, index) else {
+                self.said(sym!("destroyEach:condition:{}", condition.get("kind").py_str()));
+                continue;
+            };
+            cases = cases.into_iter().flat_map(|(case, held)| {
+                [("", true, &holds), ("@else", false, &fails)].map(|(tag, wanted, guards)| {
+                    let mut split = Transition { id: sym!("{}{tag}", case.id), ..case.clone() };
+                    split.guards.extend(guards.iter().copied());
+                    (split, held.iter().copied().chain(when(wanted)).collect())
+                })
+            }).collect();
+        }
+        cases
     }
 
     /// `_destroy_each_of_value`: "Destroy each nonland permanent with mana value equal to the number of charge counters on

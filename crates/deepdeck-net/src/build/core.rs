@@ -317,6 +317,10 @@ pub fn counted(held: f64, places: impl IntoIterator<Item = Sym>) -> Expr {
     lin(held, places.into_iter().map(|p| (1.0, p, false)), 0.0)
 }
 
+/// What a "destroy each" reaches (`each_destroyed`): the sides, the filter, the mode it belongs to, and the condition it is
+/// behind (whether it must hold, and its rule's index).
+pub type EachDestroyed = (Vec<Sym>, Ir, Option<Sym>, Option<(Ir, bool, i64)>);
+
 /// `petri_build_core.py:322`
 #[derive(Default)]
 pub struct Builder {
@@ -349,7 +353,7 @@ pub struct Builder {
     pub target_cast_triggers: Vec<(Sym, Sym, Vec<Sym>, Ir, Ir)>,
     pub stack_copies: Map<Sym, (Sym, Sym, Ir, bool)>,
     pub dies_returns: Map<(Sym, Sym), Vec<(Sym, bool)>>,
-    pub each_destroys: Map<Sym, (Vec<Sym>, Ir, Option<Sym>)>,
+    pub each_destroys: Map<Sym, EachDestroyed>,
     pub ready_etb: Map<Sym, Vec<(i64, Entry, bool)>>,
     pub given_waits: Vec<Guard>,
     /// What lets cards of the graveyard be cast (`flashReq:side:card:path`): whose, the cards it may name, all of them, the
@@ -446,6 +450,10 @@ pub struct Builder {
     pub named_moves: Map<(Sym, Sym), Map<Sym, Set<Sym>>>,
     pub reducers: Map<Sym, Vec<(Ir, (f64, Sym, bool))>>,
     pub bans: Vec<(Sym, Sym, Sym, Ir)>,
+    /// The statics that change what a land tapped for mana makes: the marker of their source, the modifier (`land_mana_replaced`).
+    pub land_mana: Vec<(Sym, Ir)>,
+    /// Per `perCast:` place: the spells it counts, and the marker of its source (`taxes_per_spell`).
+    pub taxed_per_cast: Map<Sym, (Sym, Sym)>,
     pub holds: Vec<(Sym, Sym, Sym, Sym, i64, Ir)>,
     pub flash: Map<Sym, Vec<(Ir, Sym)>>,
     pub prohibited: Map<Sym, Vec<Sym>>,

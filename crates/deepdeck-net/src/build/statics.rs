@@ -20,6 +20,7 @@ use crate::{
     Expr, Family, Guard, Ir, Kind, Map, Op, Set, Sym, Transition, constant, ir, least, lin, sym, tokens,
 };
 use crate::expr::{Term, carried_const};
+use std::sync::Arc;
 
 const PERMISSIONS: [&str; 6] = [
     "additionalLandPlay", "noMaximumHandSize", "playLandsFromGraveyard", "castingPermission", "modifyMaximumHandSize",
@@ -68,6 +69,11 @@ const PUMP: &str = "modifyPowerToughness";
 /// The card types (CR 300.1, Tribal the old name of Kindred).
 const CARD_TYPES: [&str; 10] = [
     "Artifact", "Battle", "Creature", "Enchantment", "Instant", "Kindred", "Land", "Planeswalker", "Sorcery", "Tribal",
+];
+/// What limits a cost change to some casts, or to some of its mana, and no cast here reads.
+const COST_TERMS: [&str; 11] = [
+    "condition", "targetWhere", "targetCandidates", "spellTarget", "firstEachTurn", "castOrdinal", "sourceZone", "sourceZoneOwner",
+    "sourceZoneNot", "spellOwner", "coloredMana",
 ];
 /// The quantities a condition may compare: what the net counts, and numbers.
 const COUNTED: [&str; 16] = [
@@ -463,6 +469,13 @@ impl Builder {
             return Some(found);
         }
         let (where_, left, right) = (condition.get("where"), condition.get("left"), condition.get("right"));
+        if condition.kind() == "objectMatchesFilter" && condition.get("object").kind() == "self"
+            && *where_ == ir!({"kind": "attackedThisTurn"})
+        {
+            // "only if this creature attacked this turn" (boast): counted by card (`own_attacks_counted`)
+            let place = self.loose_place(sym!("attackedThisTurn:{side}:{name}"), "counter", Some(side));
+            return threshold_guards(place, &at_least, 1.0);
+        }
         if condition.kind() == "compare" && left.kind() == "countCounters" && right.kind() == "integer"
             && left.get("object").kind() == "self" && !own_counter_elsewhere(left.get("counter").text())
         {
@@ -787,6 +800,8 @@ impl Builder {
     /// taxes become arc terms; timing adds a flash cast.
     pub fn classify_statics(&mut self) {
         self.bans.clear();
+        self.land_mana.clear();
+        self.taxed_per_cast.clear();
         self.holds.clear();
         self.reducers.clear();
         self.flash.clear();
@@ -968,10 +983,10 @@ impl Builder {
             let raw = modifier.get("amount");
             let k = if raw.is_null() { None } else { self.quantity(raw, side).constant() };
             self.attack_taxes.entry(foe).or_default().push((k.filter(|k| *k != 0.0).unwrap_or(1.0), here));
-        } else if matches!(kind, "modifyActivationCost" | "increaseOwnCastingCost")
-            || kind == "reduceCastingCost" && modifier.get("sourceZoneNot").truthy()
-        {
-            self.said(sym!("cost:{kind}")); // on an ability, per target, or for a zone: not on every cast
+        } else if matches!(kind, "modifyActivationCost" | "increaseOwnCastingCost") {
+            self.said(sym!("cost:{kind}")); // on an ability, or per target: not on every cast
+        } else if let Some(limit) = COST_TERMS.iter().find(|k| cost_static(kind).is_some() && modifier.get(k).truthy()) {
+            self.said(sym!("cost:{kind}:{limit}")); // not on every cast
         } else if let Some(reducer) = cost_static(kind) {
             self.family(sym!("cost:{kind}"));
             if reducer {
@@ -992,7 +1007,21 @@ impl Builder {
                 }
             } else {
                 let Some(more) = mana_asked(modifier) else { return self.said(sym!("cost:{kind}")) };
+                let event = modifier.get("perEvent");
+                if event.truthy() && (event.kind() != "countEventsThisTurn" || event.get("event").text() != "spellCast"
+                    || event.get("player").kind() != "castingPlayer")
+                {
+                    return self.said(sym!("cost:{kind}:perEvent"));
+                }
                 for s in if named { targets } else { vec![foe, side] } {
+                    if event.truthy() {
+                        // {1} more for each other spell that player has cast this turn
+                        let asked = self.loose_place(sym!("perCast:{s}:{side}:{name}:{at}"), "rule", Some(side));
+                        let cast = self.count_casts(s, "turn".into(), event.get("where"));
+                        self.taxed_per_cast.insert(asked, (cast, here));
+                        self.reducers.entry(s).or_default().push((where_.clone(), (more, asked, true)));
+                        continue;
+                    }
                     let during = modifier.get("duringCasterTurn");
                     let mut asked = here;
                     if !during.is_null() {
@@ -1136,6 +1165,12 @@ impl Builder {
             self.family("cost:noMana"); // (`manaless_casts`)
         } else if kind == "grantWard" {
             self.family("ward:granted"); // (`targeting_paid`)
+        } else if kind == "replaceLandManaType" && modifier.get("mana").get("symbol").truthy()
+            && matches!(modifier.get("quantity").text(), "one" | "unchanged") && modifier.get("tapper").text() == "anyPlayer"
+            && modifier.get("objects").kind() == "permanents" && !modifier.get("objects").get("controller").truthy()
+        {
+            self.family("mana:landReplaced");
+            self.land_mana.push((here, modifier.clone()));
         } else {
             self.said(sym!("modifier:{kind}"));
         }
@@ -1835,12 +1870,32 @@ impl Builder {
             if guards.is_empty() {
                 continue;
             }
-            for t in self.net.transitions.all() {
-                if (t.is("activate") || t.is("mana")) && t.of(&side) && t.told("card").sym() == Some(name)
+            // the untargeted moves too: the activations with a target are held on the stack from them (`held_targets`)
+            let asked = |t: &Transition| {
+                (t.is("activate") || t.is("mana")) && t.of(&side) && t.told("card").sym() == Some(name)
                     && *t.told("ability") == Ir::Int(index)
-                {
-                    self.at(t.id).guards.extend(guards.iter().copied());
-                }
+            };
+            let listed: Vec<Sym> = self.net.transitions.all().into_iter().filter(|t| asked(t)).map(|t| t.id).collect();
+            let bases: Vec<Sym> = self.target_bases.iter().filter(|(_, base)| asked(base)).map(|(made, _)| *made).collect();
+            // (Python holds one object in both tables, and one for the moves made of the same base)
+            for id in listed {
+                self.guard_base(id, None, &guards);
+            }
+            for made in bases {
+                self.guard_base(self.target_bases[&made].id, Some(made), &guards);
+            }
+        }
+    }
+
+    /// These guards on the move listed under `id`, or, when `made` has a base of its own, on that one.
+    fn guard_base(&mut self, id: Sym, made: Option<Sym>, guards: &[Guard]) {
+        let own = made.and_then(|made| self.own_bases.get(&made).copied());
+        if own.is_none() && self.net.transitions.contains(id) {
+            self.at(id).guards.extend(guards.iter().copied());
+        }
+        for (made, base) in &mut self.target_bases {
+            if base.id == id && self.own_bases.get(made).copied() == own {
+                Arc::make_mut(base).guards.extend(guards.iter().copied());
             }
         }
     }

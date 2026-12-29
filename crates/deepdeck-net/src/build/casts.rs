@@ -1251,7 +1251,7 @@ impl Builder {
             t.tell("free", whose.split('#').next().unwrap_or(""));
         }
         if let Some((_, pitched)) = suffix.as_str().split_once(EXILING) {
-            t.tell("pitches", pitched);
+            t.tell("pitches", pitched.strip_suffix("~quiet").unwrap_or(pitched));
         }
         if !returned.is_empty() {
             t.tell("returns", Ir::list(returned));

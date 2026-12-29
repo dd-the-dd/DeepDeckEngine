@@ -843,6 +843,12 @@ impl<'a> CardWalker<'a> {
                         x!{"effect": kind, "filter": objects.get("where"), "subtype": modifier.get("subtype")});
                 }
             }
+            // Lands tapped for mana make another one (Damping Sphere): whoever taps them.
+            "replaceLandManaType" => {
+                for (edge, s) in [("targets", foe), ("affects", me)] {
+                    self.emit(edge, Ability, Res(s, "lands"), path, x!{"effect": kind, "filter": objects.get("where")});
+                }
+            }
             // A player may not do something (gain life, draw extra): a hoser on what it names.
             "prohibitPlayerAction" | "prohibitDraw" => {
                 let action = modifier.find("action").map_or(if kind == "prohibitDraw" { "draw" } else { "" }, Ir::text);

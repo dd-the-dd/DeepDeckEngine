@@ -1589,8 +1589,9 @@ impl Builder {
 
     /// A `destroyPermanent` of each permanent a filter accepts (`eachPermanent`): the sides it reaches (both, unless a
     /// player or controller is named), its filter, and the mode of a one-mode spell it belongs to (its
-    /// `selectionContains` condition), else None.
-    pub fn each_destroyed(&self, side: Sym, name: Sym, path: Sym) -> Option<(Vec<Sym>, Ir, Option<Sym>)> {
+    /// `selectionContains` condition), else None; and any other condition it is behind, whether it must hold (`then`) or
+    /// not (`else`), with its rule's index.
+    pub fn each_destroyed(&self, side: Sym, name: Sym, path: Sym) -> Option<EachDestroyed> {
         let card = self.card_def(side, name);
         let rules = card.get("rules");
         let effect = node_at(rules, path);
@@ -1606,15 +1607,23 @@ impl Builder {
         } else {
             vec![side, other(side)]
         };
-        // `(rules\[\d+\]\.effects\[\d+\])\.then\[\d+\]$`
-        let parent = effect_at(&path).map(|(_, _, parent)| parent).filter(|parent| {
-            path.as_str()[parent.len()..].strip_prefix(".then[").and_then(|rest| rest.strip_suffix(']'))
-                .is_some_and(crate::cards::card_fields::is_digits)
-        });
-        let parent = parent.map(|parent| node_at(rules, parent.into())).unwrap_or_default();
-        let condition = parent.get("condition");
-        let mode = (condition.kind() == "selectionContains").then(|| text_of(condition.get("value")));
-        Some((sides, target.get("where").clone(), mode))
+        // `(rules\[(\d+)\]\.effects\[\d+\])\.(then|else)\[\d+\]$`
+        let head = effect_at(&path).and_then(|(rule, _, parent)| {
+            let rest = &path.as_str()[parent.len()..];
+            let (holds, rest) = match rest.strip_prefix(".then[") {
+                Some(rest) => (true, rest),
+                None => (false, rest.strip_prefix(".else[")?),
+            };
+            rest.strip_suffix(']').filter(|n| crate::cards::card_fields::is_digits(n))?;
+            Some((node_at(rules, parent.into()).get("condition").clone(), holds, rule))
+        }).filter(|(condition, ..)| condition.truthy());
+        let where_ = target.get("where").clone();
+        Some(match head {
+            Some((condition, true, _)) if condition.kind() == "selectionContains" => {
+                (sides, where_, Some(text_of(condition.get("value"))), None)
+            }
+            behind => (sides, where_, None, behind),
+        })
     }
 
     /// Every created trigger the net reads is known (`installed`) before any cast is built: a "whenever you cast a

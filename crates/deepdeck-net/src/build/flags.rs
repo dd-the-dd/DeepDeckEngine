@@ -805,6 +805,24 @@ impl Builder {
         }
     }
 
+    /// How many creatures of a card attacked this turn (`attackedThisTurn:`), for a condition that asks it of its own source:
+    /// each declared attack counts, from a turn's start. Its copies are not told apart: after one attacked, one that stayed
+    /// home passes for it. Run once every move is built.
+    pub fn own_attacks_counted(&mut self) {
+        let asked: Vec<Sym> = self.net.places.keys().copied().filter(|p| p.starts_with("attackedThisTurn:")).collect();
+        if asked.is_empty() {
+            return;
+        }
+        for t in self.net.transitions.all() {
+            let place = sym!("attackedThisTurn:{}:{}", who(t.side), who(t.card));
+            if t.is("attack") && self.net.has(place) {
+                self.at(t.id).outputs.push((place, one()));
+            } else if t.resets.iter().any(|p| p.starts_with("attacked:")) {
+                self.at(t.id).resets.extend(&asked);
+            }
+        }
+    }
+
     /// "If a card was put into exile this turn" (`cardEnteredExile`): every move that puts cards into exile counts them
     /// (`exiledThisTurn`, reset as a turn starts), one that returns at once included. Only when a rule reads it.
     pub fn exiles_counted(&mut self) {

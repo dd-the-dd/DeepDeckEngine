@@ -286,13 +286,16 @@ impl Builder {
             "graveyard" => "gy",
             _ => "bf",
         };
-        let (mut tapped, mut sacrificed, mut discarded) = (false, false, false);
+        let (mut tapped, mut sacrificed, mut discarded, mut exiled) = (false, false, false, false);
         for cost in rule.get("costs").items().iter().filter(|c| c.is_map()) {
             let kind = cost.kind();
             let own = cost.get("permanent").or(cost.get("object")).kind() == "self";
             match kind {
                 "tap" if own => tapped = true,
-                "sacrificePermanent" | "exileSource" if own => sacrificed = true,
+                "sacrificePermanent" | "exileSource" if own => {
+                    sacrificed = true;
+                    exiled = exiled || kind == "exileSource";
+                }
                 "payMana" => {
                     let (arcs, rest) = self.mana_cost_arcs(side, cost.get("manaCost"), &[], false);
                     generic = rest;
@@ -341,7 +344,11 @@ impl Builder {
             }
         }
         let place = sym!("{here}:{side}:{name}");
-        let grave = [(sym!("gy:{side}:{name}"), one()), (sym!("gy:{side}"), one())];
+        let gone: Arcs = if exiled {
+            vec![(sym!("exile:{side}"), one())]
+        } else {
+            vec![(sym!("gy:{side}:{name}"), one()), (sym!("gy:{side}"), one())]
+        };
         if here == "bf" {
             if tapped || sacrificed {
                 inputs.push((place, one()));
@@ -354,7 +361,7 @@ impl Builder {
             if sacrificed {
                 let piece = self.is_piece(side, name);
                 if !piece {
-                    outputs.extend(grave); // (a token ceases to exist, CR 111.7)
+                    outputs.extend(gone); // (a token ceases to exist, CR 111.7)
                 }
                 inputs.push((sym!("perms:{side}"), one()));
                 if piece && is_type(&self.definitions[&side][&name], "Artifact".into()) {
@@ -364,7 +371,7 @@ impl Builder {
         } else if sacrificed {
             inputs.extend([(place, one()), (sym!("{here}:{side}"), one())]);
             if here == "hand" {
-                outputs.extend(grave);
+                outputs.extend(gone);
             } else {
                 outputs.push((sym!("exile:{side}"), one()));
             }

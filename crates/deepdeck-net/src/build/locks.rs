@@ -432,9 +432,107 @@ impl Builder {
         self.at(id).guards.push(absent(there));
     }
 
+    /// "If a land is tapped for two or more mana, it produces {C} instead of any other type and amount" (CR 106.6a): while
+    /// such a static is there, a land tapped for mana makes the mana it says. An amount that depends on the board is compared
+    /// with the least it asks for as the land is tapped. Run once every mana ability is built.
+    pub fn land_mana_replaced(&mut self) {
+        for (there, modifier) in self.land_mana.clone() {
+            let symbol = text_of(modifier.get("mana").get("symbol"));
+            let least = Some(number(modifier.get("minimumAmount"))).filter(|n| *n != 0.0).unwrap_or(1.0);
+            for t in self.net.transitions.all() {
+                let pool = sym!("mana:{}", who(t.side));
+                let made: Vec<Expr> = t.outputs.iter().filter(|(p, _)| *p == pool).map(|(_, w)| *w).collect();
+                let land = t.side.zip(t.card).and_then(|(side, card)| self.defined(side, card))
+                    .is_some_and(|land| is_type(land, "Land".into()) && self.matches(land, modifier.get("objects").get("where")));
+                if !t.is("mana") || made.is_empty() || !land || !self.taps_for_mana(&t) {
+                    continue;
+                }
+                let sums: Option<Vec<_>> =
+                    made.iter().map(|w| w.as_lin().filter(|sum| sum.terms.iter().all(|term| term.coef > 0.0))).collect();
+                let Some(sums) = sums else {
+                    self.said("mana:landReplaced:amount");
+                    continue;
+                };
+                let terms: Vec<Term> = sums.iter().flat_map(|sum| sum.terms.iter().copied()).collect();
+                let total = sums.iter().fold(0.0, |total, sum| total + sum.constant);
+                if terms.is_empty() && total < least {
+                    continue;
+                }
+                let makes = if modifier.get("quantity").text() == "one" { one() } else { lin(total, terms.iter().copied(), 0.0) };
+                let holds = some_in(there);
+                let again = |suffix: String, guards: &[Guard]| {
+                    let mut way = Transition { id: sym!("{}{suffix}", t.id), ..(*t).clone() };
+                    way.guards.extend(guards);
+                    way
+                };
+                let mut asked = vec![holds];
+                let mut few = None;
+                if total < least && let Some((first, rest)) = terms.split_first() {
+                    // (the total, against `least`, said of its first place)
+                    let k = first.coef;
+                    let against = |n: f64| lin((n - total) / k, rest.iter().map(|term| (-term.coef / k, term.place, false)), -BIG_GUARD);
+                    asked.push(Guard::ge(first.place, against(least)));
+                    few = Some(again(":few".into(), &[holds, Guard::le(first.place, against(least - 1.0))]));
+                }
+                let mut changed = again(format!(":as{symbol}"), &asked);
+                changed.outputs.retain(|(p, _)| !p.starts_with("mana:"));
+                changed.outputs.extend([(sym!("{pool}:{symbol}"), makes), (pool, makes)]);
+                self.at(t.id).guards.push(absent(there));
+                for way in few.into_iter().chain([changed]) {
+                    self.net.add(way);
+                }
+            }
+        }
+    }
+
+    /// Is {T} in the cost of this mana ability? (a basic land type's has no rule of its own)
+    fn taps_for_mana(&self, t: &Transition) -> bool {
+        self.activated_mana(t).is_none_or(|(_, _, rule)| rule.get("costs").items().iter().any(|c| c.kind() == "tap"))
+    }
+
+    /// "Each spell costs {1} more for each other spell that player has cast this turn": a cost reads one place, so the copies
+    /// in play times the spells cast is kept in one (`net.per_cast`) by each move that changes either.
+    fn taxes_per_spell(&mut self) {
+        let sum = |arcs: &[(Sym, Expr)], held: &dyn Fn(Sym) -> bool| {
+            arcs.iter().filter(|(p, _)| held(*p)).fold(0.0, |sum, (_, w)| sum + w.constant().unwrap_or(0.0))
+        };
+        for (product, (count, there)) in self.net.per_cast.clone() {
+            let inside = |p: Sym| there.contains(&p);
+            for t in self.net.transitions.all() {
+                let goes: Vec<Expr> = t.inputs.iter().filter(|(p, _)| inside(*p)).map(|(_, w)| *w).collect();
+                // the turn is over, or all of them leave
+                if t.resets.iter().any(|p| *p == count || inside(*p)) || goes.iter().any(|w| w.constant().is_none())
+                    || t.transfers.iter().any(|(a, b)| inside(*a) && !inside(*b))
+                {
+                    self.at(t.id).resets.push(product);
+                    continue;
+                }
+                let cast = sum(&t.outputs, &|p| p == count);
+                let comes = sum(&t.outputs, &inside) + t.transfers.iter().filter(|(a, b)| inside(*b) && !inside(*a)).count() as f64;
+                let change = comes - sum(&t.inputs, &inside);
+                if cast != 0.0 || change > 0.0 {
+                    let terms = there.iter().filter(|_| cast != 0.0).map(|p| (cast, *p, false))
+                        .chain((change > 0.0).then_some((change, count, false)));
+                    let grows = lin(cast * change, terms, 0.0);
+                    self.at(t.id).outputs.push((product, grows));
+                }
+                if change < 0.0 {
+                    self.at(t.id).inputs.push((product, least(lin(0.0, [(-change, count, false)], 0.0), tok(product))));
+                }
+            }
+        }
+    }
+
     /// Replace `inPlay:side:card` and `ready:side:card` by the places its copies on the battlefield are in.
     pub fn sources_in_play(&mut self) {
         let mut sources = Sources::default();
+        let mut taxed: Vec<_> = self.taxed_per_cast.iter().map(|(product, asked)| (*product, *asked)).collect();
+        taxed.sort();
+        for (product, (count, marker)) in taxed {
+            let there = sources.places(&mut self.net, marker);
+            self.net.per_cast.insert(product, (count, there));
+        }
+        self.taxes_per_spell();
         for id in self.net.transitions.ids() {
             let mut t = (*self.net.transitions.need(id)).clone();
             for (_, w) in t.inputs.iter_mut().chain(&mut t.outputs) {
