@@ -70,8 +70,9 @@ enum CostObjectProducer {
     /// (`cost_paid_card_properties.rs`); a random discard selects its card
     /// only while paying and records no characteristic.
     DiscardChosen,
-    /// One card a cost chose and exiled from a hand or graveyard (`exile a
-    /// creature card from your graveyard`, CR 406.2).
+    /// One object a cost chose and exiled (CR 406.2): a card from a hand or
+    /// graveyard (`exile a creature card from your graveyard`), or one
+    /// permanent (`exile a creature you control`).
     ExileChosenCard,
     /// One card a cost chose and revealed from its hand (`reveal a creature
     /// card from your hand`, CR 701.16a).
@@ -102,7 +103,11 @@ impl CostObjectProducer {
                 cost["kind"].as_str() == Some("discardCard") && chosen_card(&cost["card"])
             }
             Self::ExileChosenCard => {
-                cost["kind"].as_str() == Some("exileObject") && chosen_card(&cost["object"])
+                (cost["kind"].as_str() == Some("exileObject") && chosen_card(&cost["object"]))
+                    || (cost["kind"].as_str() == Some("chosenObjectsCost")
+                        && cost["action"].as_str() == Some("exile")
+                        && cost.get("from").is_none()
+                        && cost["count"]["value"].as_i64() == Some(1))
             }
             Self::RevealChosenCard => {
                 cost["kind"].as_str() == Some("revealCard") && chosen_card(&cost["card"])

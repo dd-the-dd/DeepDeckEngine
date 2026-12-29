@@ -647,7 +647,7 @@ impl GameEngine {
                     let departs = || {
                         rules.iter().any(|rule| {
                             value_kind(rule) == Some("manaAbility")
-                                && rule_contains_kind(rule, "sacrificePermanent")
+                                && chosen_object_costs::costs_can_move_permanents(rule)
                         })
                     };
                     rules

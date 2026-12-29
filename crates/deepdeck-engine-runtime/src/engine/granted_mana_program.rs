@@ -526,7 +526,7 @@ impl GameEngine {
                 .flat_map(|permanent| permanent.definition.printed_rules())
                 .any(|rule| {
                     value_kind(rule) == Some("manaAbility")
-                        && rule_contains_kind(rule, "sacrificePermanent")
+                        && chosen_object_costs::costs_can_move_permanents(rule)
                 })
         };
         let counts_types = |condition: &Value| {
