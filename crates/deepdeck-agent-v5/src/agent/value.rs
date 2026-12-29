@@ -1041,6 +1041,7 @@ impl TreeAgent {
                 None
             }
         };
+        self.made_in(1000.0 * (self.now() - began));
         let over = self.now() - began - left.max(0.0);
         if over > 0.0 {
             let most = last.map_or(f64::INFINITY, |last| 1000.0 * (last - self.started.get()));
@@ -1184,6 +1185,7 @@ impl TreeAgent {
     /// The nets done, each to its line.
     fn receive(&self) {
         for made in self.ahead.finished() {
+            self.made_in(made.ms);
             if made.near {
                 &self.made_near
             } else {
@@ -1192,6 +1194,15 @@ impl TreeAgent {
             .borrow_mut()
             .push(made);
         }
+    }
+
+    /// Counts the time a net took: `net.madeMs` in all, `net.slowestMs` the longest.
+    fn made_in(&self, ms: f64) {
+        self.count("net.made");
+        let mut counters = self.value_counters.borrow_mut();
+        *counters.entry(Sym::new("net.madeMs")).or_insert(0) += ms as i64;
+        let most = counters.entry(Sym::new("net.slowestMs")).or_insert(0);
+        *most = (*most).max(ms as i64);
     }
 
     fn collect_near(&self) {
