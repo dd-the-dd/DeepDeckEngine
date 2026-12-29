@@ -1646,30 +1646,47 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilityCount": 2,
         "abilities": [
           {
             "index": 0,
-            "status": "unsupported",
-            "recognizer": "native",
-            "abilityType": "spellAbility"
+            "status": "canonical",
+            "abilityType": "spellAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "moveCards"
+              },
+              {
+                "pointer": "/effects/0/cards/kind",
+                "equals": "eachPermanent"
+              },
+              {
+                "pointer": "/effects/0/to/position",
+                "equals": "bottom"
+              },
+              {
+                "pointer": "/effects/0/order/kind",
+                "equals": "ownerArranges"
+              }
+            ]
           },
           {
             "index": 1,
             "status": "canonical",
-            "recognizer": "native",
-            "abilityType": "keywordAbility"
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "automaton": "contextual-effect-program",
-            "state": "selector.predicate.complete",
-            "found": "on"
+            "abilityType": "keywordAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/ability/kind",
+                "equals": "miracle"
+              },
+              {
+                "pointer": "/ability/cost/manaCost",
+                "equals": "{W}"
+              }
+            ]
           }
         ]
       }
@@ -9218,24 +9235,44 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilityCount": 1,
         "abilities": [
           {
             "index": 0,
-            "status": "unsupported",
-            "recognizer": "native",
-            "abilityType": "activatedAbility"
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "automaton": "contextual-effect-program",
-            "state": "object-set.complete",
-            "found": "cast"
+            "status": "canonical",
+            "abilityType": "activatedAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/value/kind",
+                "equals": "add"
+              },
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "shuffleZone"
+              },
+              {
+                "pointer": "/effects/3/kind",
+                "equals": "moveCards"
+              },
+              {
+                "pointer": "/effects/4/kind",
+                "equals": "grantPermission"
+              },
+              {
+                "pointer": "/effects/4/action/kind",
+                "equals": "play"
+              },
+              {
+                "pointer": "/effects/4/action/normalCostsApply",
+                "equals": false
+              },
+              {
+                "pointer": "/effects/4/duration/kind",
+                "equals": "untilEndOfCurrentTurn"
+              }
+            ]
           }
         ]
       }
@@ -12844,24 +12881,32 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilityCount": 1,
         "abilities": [
           {
             "index": 0,
-            "status": "unsupported",
-            "recognizer": "native",
-            "abilityType": "staticAbility"
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "automaton": "static-source-combat-restriction",
-            "state": "selector.predicate.start",
-            "found": "or"
+            "status": "canonical",
+            "abilityType": "staticAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "blockRestriction"
+              },
+              {
+                "pointer": "/modifiers/0/blockers/kind",
+                "equals": "self"
+              },
+              {
+                "pointer": "/modifiers/1/kind",
+                "equals": "blockRestriction"
+              },
+              {
+                "pointer": "/modifiers/1/attackers/kind",
+                "equals": "self"
+              }
+            ]
           }
         ]
       }
@@ -14623,30 +14668,45 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilityCount": 2,
         "abilities": [
           {
             "index": 0,
-            "status": "unsupported",
-            "recognizer": "native",
-            "abilityType": "staticAbility"
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "replaceLandManaType"
+              },
+              {
+                "pointer": "/modifiers/0/minimumAmount",
+                "equals": 2
+              },
+              {
+                "pointer": "/modifiers/0/mana/symbol",
+                "equals": "C"
+              }
+            ]
           },
           {
             "index": 1,
-            "status": "unsupported",
-            "recognizer": "native",
-            "abilityType": "staticAbility"
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "automaton": "ability-frame",
-            "state": "ability-frame.conditional.body",
-            "found": "it"
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "additionalCastingCost"
+              },
+              {
+                "pointer": "/modifiers/0/perEvent/event",
+                "equals": "spellCast"
+              },
+              {
+                "pointer": "/modifiers/0/perEvent/player/kind",
+                "equals": "castingPlayer"
+              }
+            ]
           }
         ]
       }
@@ -15596,24 +15656,40 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilityCount": 1,
         "abilities": [
           {
             "index": 0,
-            "status": "unsupported",
-            "recognizer": "native",
-            "abilityType": "spellAbility"
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "automaton": "contextual-effect-program",
-            "state": "keyword.unsupported.tiered",
-            "found": "Tiered"
+            "status": "canonical",
+            "abilityType": "spellAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/declaration/decisions/0/kind",
+                "equals": "chooseModes"
+              },
+              {
+                "pointer": "/declaration/decisions/0/maximum/value",
+                "equals": 1
+              },
+              {
+                "pointer": "/declaration/additionalCosts/0/then/0/manaCost",
+                "equals": "{0}"
+              },
+              {
+                "pointer": "/declaration/additionalCosts/1/then/0/manaCost",
+                "equals": "{3}"
+              },
+              {
+                "pointer": "/declaration/additionalCosts/2/then/0/manaCost",
+                "equals": "{5}{R}"
+              },
+              {
+                "pointer": "",
+                "contains": "dealDamage"
+              }
+            ]
           }
         ]
       }
@@ -16496,24 +16572,40 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilityCount": 1,
         "abilities": [
           {
             "index": 0,
-            "status": "unsupported",
-            "recognizer": "native",
-            "abilityType": "spellAbility"
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "automaton": "contextual-effect-program",
-            "state": "keyword.unsupported.tiered",
-            "found": "Tiered"
+            "status": "canonical",
+            "abilityType": "spellAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/declaration/decisions/0/kind",
+                "equals": "chooseModes"
+              },
+              {
+                "pointer": "/declaration/decisions/0/maximum/value",
+                "equals": 1
+              },
+              {
+                "pointer": "/declaration/additionalCosts/0/then/0/manaCost",
+                "equals": "{0}"
+              },
+              {
+                "pointer": "/declaration/additionalCosts/1/then/0/manaCost",
+                "equals": "{2}"
+              },
+              {
+                "pointer": "/declaration/additionalCosts/2/then/0/manaCost",
+                "equals": "{5}"
+              },
+              {
+                "pointer": "",
+                "contains": "dealDamage"
+              }
+            ]
           }
         ]
       }

@@ -209,7 +209,7 @@
         "diagnostics": [
           {
             "code": "oracle_machine_failure",
-            "state": "effect.damage.amount.restated"
+            "state": "numeric.atom.start"
           }
         ]
       }

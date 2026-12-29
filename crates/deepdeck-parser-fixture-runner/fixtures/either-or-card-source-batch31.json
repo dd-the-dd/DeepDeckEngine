@@ -232,13 +232,27 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
           {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "state": "selector.controller-qualifier.relation-or-negation"
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"chooseOneEffect\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"opponentsOf\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"isFaceUp\""
+              }
+            ]
           }
         ]
       }

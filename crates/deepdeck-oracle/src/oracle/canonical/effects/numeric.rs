@@ -91,7 +91,11 @@ pub(in crate::oracle::canonical) fn lower_action_result_objects(
     let filter = if generic {
         Value::Null
     } else if reference.verb.preserves_card_characteristics()
-        && reference.predicate.is_in_domain(ObjectKind::Card)
+        && (reference.predicate.is_in_domain(ObjectKind::Card)
+            // A bare subtype noun (`another Desert`) names cards of that
+            // subtype (CR 205.3).
+            || (reference.predicate.has_nominal_head()
+                && reference.predicate.supports_domain(ObjectKind::Card)))
     {
         lower_card_object_predicate(&reference.predicate)
     } else if reference.verb.preserves_permanents()

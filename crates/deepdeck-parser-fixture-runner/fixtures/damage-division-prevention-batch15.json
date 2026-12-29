@@ -759,10 +759,35 @@
           {
             "index": 0,
             "status": "canonical",
+            "abilityType": "spellAbility",
             "ruleAssertions": [
               {
                 "pointer": "/effects/0/then/0/recipient/id",
                 "equals": "targetDamageable"
+              },
+              {
+                "pointer": "/declaration/decisions/1/candidates/controller/kind",
+                "equals": "controllerOf"
+              },
+              {
+                "pointer": "/declaration/decisions/1/candidates/controller/object/id",
+                "equals": "targetDamageable"
+              },
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "conditional"
+              },
+              {
+                "pointer": "/effects/0/condition/left/event",
+                "equals": "permanentEnteredBattlefield"
+              },
+              {
+                "pointer": "/effects/0/then/0/amount/value",
+                "equals": 3
+              },
+              {
+                "pointer": "/effects/0/else/0/amount/value",
+                "equals": 1
               }
             ]
           }

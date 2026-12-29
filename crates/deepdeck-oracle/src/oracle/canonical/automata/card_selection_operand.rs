@@ -326,6 +326,11 @@ pub(in crate::oracle::canonical) type CardSelectionOperandAttempt =
 pub(in crate::oracle::canonical) fn try_recognize_card_selection_operand(
     cursor: &mut OracleTokenCursor<'_>,
 ) -> CardSelectionOperandAttempt {
+    // `exile two of them` after the program chose permanents: members of
+    // that chosen set (the shared partitive operand), not observed cards.
+    if super::partitive_names_chosen_set(cursor) {
+        return CollectionOperandAttempt::NotClaimed;
+    }
     let mut trial = cursor.clone();
     let mut committed = false;
     let result = (|| -> MachineResult<CardSelectionOperandNode> {

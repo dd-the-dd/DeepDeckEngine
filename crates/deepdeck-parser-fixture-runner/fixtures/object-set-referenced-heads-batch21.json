@@ -330,13 +330,35 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 3,
+        "abilities": [
           {
-            "abilityIndex": 1,
-            "code": "oracle_context_binding_failure",
-            "state": "binding.x-value.source"
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "optionalAction"
+              },
+              {
+                "pointer": "/effects/0/actions/0/value/kind",
+                "equals": "countPlayers"
+              },
+              {
+                "pointer": "/effects/0/actions/0/value/players/where/left/event",
+                "equals": "damageDealt"
+              },
+              {
+                "pointer": "/effects/0/actions/0/value/players/where/left/detail/combat",
+                "equals": true
+              },
+              {
+                "pointer": "/effects/0/onPerformed/0/kind",
+                "equals": "drawCards"
+              }
+            ]
           }
         ]
       }
@@ -464,13 +486,31 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
           {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "state": "lower.targetless-effect"
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "exilePermanent"
+              },
+              {
+                "pointer": "/effects/1/amount/kind",
+                "equals": "aggregateObjects"
+              },
+              {
+                "pointer": "/effects/1/amount/function",
+                "equals": "greatest"
+              },
+              {
+                "pointer": "/effects/1/amount/property",
+                "equals": "toughness"
+              }
+            ]
           }
         ]
       }

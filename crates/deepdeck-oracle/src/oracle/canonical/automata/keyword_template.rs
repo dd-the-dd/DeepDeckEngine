@@ -516,7 +516,10 @@ fn reminder_where_x(cursor: &mut OracleTokenCursor<'_>, text: &str) -> MachineRe
                 && words[1].raw.eq_ignore_ascii_case("x")
                 && words[2].raw.eq_ignore_ascii_case("is")
         })
-        .map(|index| index + 3)
+        // The definition keeps its `where X is` introducer, as a printed
+        // `, where X is ...` clause does (`read_where_x`): the template
+        // substitutes the whole clause.
+        .filter(|index| body.len() > index + 3)
         .ok_or_else(|| cursor.fail("`where X is ...` in the keyword's reminder"))?;
     let mut end = body.len();
     if end > start && body[end - 1].raw == "." {

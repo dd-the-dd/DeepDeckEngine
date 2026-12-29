@@ -289,11 +289,45 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
           {
-            "code": "oracle_machine_failure"
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "replaceLandManaType"
+              },
+              {
+                "pointer": "/modifiers/0/minimumAmount",
+                "equals": 2
+              },
+              {
+                "pointer": "/modifiers/0/mana/symbol",
+                "equals": "C"
+              }
+            ]
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "additionalCastingCost"
+              },
+              {
+                "pointer": "/modifiers/0/perEvent/event",
+                "equals": "spellCast"
+              },
+              {
+                "pointer": "/modifiers/0/perEvent/player/kind",
+                "equals": "castingPlayer"
+              }
+            ]
           }
         ]
       }

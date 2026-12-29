@@ -1753,6 +1753,47 @@ fn lower_optional_action(
         }
         cursor.enter("lower.program.optional-action.action");
     }
+    // `you may pay {1}{G} if this permanent is attached to a creature you
+    // control. If you do, ...` (CR 608.2c): the postposed condition gates
+    // the offer itself. Where it fails the payment is never offered, so it
+    // is not performed: the outcome of a declined payment applies.
+    if let [gated] = action.as_slice()
+        && gated["kind"] == "conditional"
+        && gated["else"].as_array().is_none_or(Vec::is_empty)
+        && let Some([payment]) = gated["then"].as_array().map(Vec::as_slice)
+        && payment["kind"] == "payCost"
+    {
+        let condition = gated["condition"].clone();
+        let declined_when_not_offered = match outcome {
+            PerformanceOutcome::Performed | PerformanceOutcome::Reflexive => otherwise
+                .as_ref()
+                .map(|otherwise| otherwise.effects.clone()),
+            PerformanceOutcome::Declined => Some(body.effects.clone()),
+        }
+        .unwrap_or_default();
+        cursor.enter("lower.program.optional-cost.gated-offer");
+        cursor.require(
+            declined_when_not_offered
+                .iter()
+                .all(|effect| effect.get("id").is_none() && effect.get("bind").is_none()),
+            "a declined outcome without local results, which the ungated branch repeats",
+        )?;
+        let mut lowered = lower_optional_action(
+            cursor,
+            player,
+            vec![payment.clone()],
+            outcome,
+            body,
+            otherwise,
+        )?;
+        lowered.effects = vec![json!({
+            "kind": "conditional",
+            "condition": condition,
+            "then": lowered.effects,
+            "else": declined_when_not_offered,
+        })];
+        return Ok(lowered);
+    }
     // A permission whose one instruction is the player's own fixed payment
     // (`that player may pay {2}. If the player doesn't, ...`) is the shared
     // optional resolution cost program: one concept, one primitive, whether

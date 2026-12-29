@@ -1,0 +1,224 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "batch2-repair/gated-offers-zone-connectors-restated-cards",
+  "cases": [
+    {
+      "id": "sibling-gated-optional-payment-performed-outcome",
+      "request": {
+        "cardName": "Gated Payment Probe",
+        "typeLine": "Creature — Insect",
+        "manaCost": "{1}{G}",
+        "oracleText": "Whenever this creature attacks, you may pay {1}{G} if you control a Forest. If you do, create a 1/1 green Insect creature token.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "conditional"
+              },
+              {
+                "pointer": "/effects/0/condition/left/kind",
+                "equals": "countPermanents"
+              },
+              {
+                "pointer": "/effects/0/then/0/kind",
+                "equals": "optionalPayCostPerformEffects"
+              },
+              {
+                "pointer": "/effects/0/then/0/effects/0/kind",
+                "equals": "createTokens"
+              },
+              {
+                "pointer": "/effects/0/else",
+                "equals": []
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "new-combination-gated-optional-payment-declined-outcome-runs-when-not-offered",
+      "request": {
+        "cardName": "Gated Decline Probe",
+        "typeLine": "Creature — Insect",
+        "manaCost": "{1}{G}",
+        "oracleText": "Whenever this creature attacks, you may pay {2} if you control a Forest. If you don't, you lose 2 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/then/0/kind",
+                "equals": "optionalPayCostPerformEffects"
+              },
+              {
+                "pointer": "/effects/0/then/0/declineEffects/0/kind",
+                "equals": "loseLife"
+              },
+              {
+                "pointer": "/effects/0/else/0/kind",
+                "equals": "loseLife"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-zone-count-before-a-coordinated-verb",
+      "request": {
+        "cardName": "Zone Connector Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{U}",
+        "oracleText": "Target player draws cards equal to the number of cards in their graveyard and loses 2 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/count/zone/kind",
+                "equals": "graveyard"
+              },
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "loseLife"
+              },
+              {
+                "pointer": "/effects/1/player/id",
+                "equals": "targetPlayer"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-zone-list-connector-before-the-battlefield",
+      "request": {
+        "cardName": "Zone Battlefield Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{U}",
+        "oracleText": "Target player draws cards equal to the number of cards in their graveyard and battlefield.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "zone-list.zone"
+          }
+        ]
+      }
+    },
+    {
+      "id": "new-combination-surveil-restated-creature-cards-are-the-choice-pool",
+      "request": {
+        "cardName": "Surveil Restatement Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}",
+        "oracleText": "Surveil 2. If one or more creature cards were put into your graveyard this way, return one of them to your hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/7/kind",
+                "equals": "conditional"
+              },
+              {
+                "pointer": "/effects/7/then/0/from/kind",
+                "equals": "filterObjects"
+              },
+              {
+                "pointer": "/effects/7/then/0/from/where/value",
+                "equals": "Creature"
+              },
+              {
+                "pointer": "",
+                "notContains": "\"kind\":\"cardsInZone\",\"zone\":{\"kind\":\"exile\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-exile-one-of-the-chosen-permanents",
+      "request": {
+        "cardName": "Chosen Exile Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{W}",
+        "oracleText": "For each opponent, choose a nonland permanent that player controls. Exile one of them.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/1/id",
+                "equals": "effect1:partitiveSelection"
+              },
+              {
+                "pointer": "/effects/1/from/binding",
+                "equals": "effect0:chosenObjects"
+              },
+              {
+                "pointer": "/effects/2/kind",
+                "equals": "moveCards"
+              },
+              {
+                "pointer": "/effects/2/to/kind",
+                "equals": "exile"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

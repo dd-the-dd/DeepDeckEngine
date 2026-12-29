@@ -64,11 +64,18 @@ pub(in crate::oracle::canonical) fn recognize_card_zone_list(
                         cursor.consume(",")?;
                         State::AfterComma
                     }
+                    // A connector before a word that names no zone joins
+                    // the parent's coordinated predicate (`cards in their
+                    // library and loses half their life`), as for a card
+                    // collection's coordinated zone. A connector that ends
+                    // the input still dangles in the list.
                     Some("and" | "or" | "and/or")
-                        if !zone_list_ends_before_connector(
-                            cursor,
-                            previous_connector.as_deref(),
-                        ) =>
+                        if (cursor.peek_ahead(1).is_none()
+                            || comma_continues_zone_list(cursor.peek_ahead(1)))
+                            && !zone_list_ends_before_connector(
+                                cursor,
+                                previous_connector.as_deref(),
+                            ) =>
                     {
                         let word = cursor.peek().unwrap().to_owned();
                         cursor.consume(&word)?;

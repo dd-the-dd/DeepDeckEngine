@@ -389,6 +389,46 @@ impl GameEngine {
                 let mut exiled_parts = Vec::<(String, &'static str)>::new();
                 let mut moved = Vec::new();
                 let mut moved_ids = Vec::new();
+                // CR 401.4: permanents put at one end of their owners'
+                // libraries at once are arranged by each owner; each then
+                // moves through its own lifecycle in that order.
+                let objects = if destination == "library"
+                    && value_kind(&effect["order"]) == Some("ownerArranges")
+                    && source_constraint.is_none()
+                {
+                    let bottom = effect["to"]["position"].as_str() == Some("bottom");
+                    let (permanents, others): (Vec<_>, Vec<_>) = objects
+                        .iter()
+                        .cloned()
+                        .partition(|object| self.permanent_position(object).is_some());
+                    let permanents = permanents
+                        .iter()
+                        .filter_map(|object| {
+                            self.permanent_position(object).map(|(player, index)| {
+                                Box::new(self.state.players[player].battlefield[index].clone())
+                            })
+                        })
+                        .collect::<Vec<_>>();
+                    let arranged = self.owner_arranged_library_cards(
+                        permanents,
+                        bottom,
+                        stack_object,
+                        provider,
+                    )?;
+                    // Each move to the bottom goes under the cards already
+                    // moved, so the bottommost card moves last.
+                    let mut ordered = arranged
+                        .into_iter()
+                        .map(|card| card.instance_id.clone())
+                        .collect::<Vec<_>>();
+                    if bottom {
+                        ordered.reverse();
+                    }
+                    ordered.extend(others);
+                    ordered
+                } else {
+                    objects
+                };
                 for object in &objects {
                     if source_constraint.is_none()
                         && destination == "exile"
@@ -1286,17 +1326,14 @@ impl GameEngine {
     /// library's end first: one choice among the remaining cards per card,
     /// never an enumeration of every order. The result lists the bottom
     /// cards bottommost first, the top cards topmost last.
-    fn owner_arranged_library_cards(
+    fn owner_arranged_library_cards<T: std::ops::Deref<Target = CardInstance>>(
         &mut self,
-        moved: Vec<super::super::card_zone_transition::OwnedMovementCard>,
+        moved: Vec<T>,
         bottom: bool,
         stack_object: &StackObject,
         provider: &mut dyn DecisionProvider,
-    ) -> Result<Vec<super::super::card_zone_transition::OwnedMovementCard>, EngineError> {
-        let mut owners: Vec<(
-            String,
-            Vec<super::super::card_zone_transition::OwnedMovementCard>,
-        )> = Vec::new();
+    ) -> Result<Vec<T>, EngineError> {
+        let mut owners: Vec<(String, Vec<T>)> = Vec::new();
         for card in moved {
             match owners.iter_mut().find(|(owner, _)| *owner == card.owner) {
                 Some((_, cards)) => cards.push(card),

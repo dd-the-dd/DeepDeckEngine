@@ -1380,24 +1380,36 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilityCount": 1,
         "abilities": [
           {
             "index": 0,
-            "status": "unsupported",
-            "recognizer": "native",
-            "abilityType": "spellAbility"
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "automaton": "contextual-effect-program",
-            "state": "condition.cast.mana-spent.source-pronoun",
-            "found": "."
+            "status": "canonical",
+            "abilityType": "spellAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "conditional"
+              },
+              {
+                "pointer": "/effects/0/condition/left/kind",
+                "equals": "manaSpentToCast"
+              },
+              {
+                "pointer": "/effects/0/condition/operator",
+                "equals": "=="
+              },
+              {
+                "pointer": "/effects/0/condition/right/value",
+                "equals": 0
+              },
+              {
+                "pointer": "/effects/0/then/0/kind",
+                "equals": "counterSpell"
+              }
+            ]
           }
         ]
       }

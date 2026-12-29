@@ -1427,30 +1427,47 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilityCount": 2,
         "abilities": [
           {
             "index": 0,
-            "status": "unsupported",
-            "recognizer": "native",
-            "abilityType": "spellAbility"
+            "status": "canonical",
+            "abilityType": "spellAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "moveCards"
+              },
+              {
+                "pointer": "/effects/0/cards/kind",
+                "equals": "eachPermanent"
+              },
+              {
+                "pointer": "/effects/0/to/position",
+                "equals": "bottom"
+              },
+              {
+                "pointer": "/effects/0/order/kind",
+                "equals": "ownerArranges"
+              }
+            ]
           },
           {
             "index": 1,
             "status": "canonical",
-            "recognizer": "native",
-            "abilityType": "keywordAbility"
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "automaton": "contextual-effect-program",
-            "state": "selector.predicate.complete",
-            "found": "on"
+            "abilityType": "keywordAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/ability/kind",
+                "equals": "miracle"
+              },
+              {
+                "pointer": "/ability/cost/manaCost",
+                "equals": "{W}"
+              }
+            ]
           }
         ]
       }
@@ -3891,30 +3908,33 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilityCount": 2,
         "abilities": [
           {
             "index": 0,
-            "status": "unsupported",
-            "recognizer": "native",
-            "abilityType": "staticAbility"
+            "status": "canonical",
+            "abilityType": "staticAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "grantActivatedAbilitiesFromZone"
+              },
+              {
+                "pointer": "/modifiers/0/cards/where/value",
+                "equals": "Elf"
+              },
+              {
+                "pointer": "/modifiers/0/cards/zone/kind",
+                "equals": "graveyard"
+              }
+            ]
           },
           {
             "index": 1,
             "status": "canonical",
-            "recognizer": "native",
             "abilityType": "triggeredAbility"
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "automaton": "static-continuous-effect",
-            "state": "keyword-list.item",
-            "found": "all"
           }
         ]
       }

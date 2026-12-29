@@ -327,7 +327,7 @@ fn attached_to_self_selector(selector: &Value) -> bool {
         && value_kind(&selector["attachment"]) == Some("self")
 }
 
-fn filter_reads(filter: &Value, out: &mut BTreeSet<String>) -> bool {
+pub(super) fn filter_reads(filter: &Value, out: &mut BTreeSet<String>) -> bool {
     match value_kind(filter) {
         None => filter.is_null(),
         Some("cardTypeContains" | "subtypeContains") => {
@@ -489,8 +489,8 @@ impl GameEngine {
     }
 
     /// Whether the granted mana abilities that can reach the player's
-    /// permanents are as fixed as printed ones for one payment: each is an
-    /// unconditional grant of a fixed once-per-source producer to objects
+    /// permanents are as fixed as printed ones for one payment: each is a
+    /// grant, without a condition the payment could change, of a fixed once-per-source producer to objects
     /// selected by name, type and control only, which no mana ability gives a
     /// permanent (`permanent_types_are_fixed`). A grantor that is sacrificed
     /// only takes producers away. A grant whose condition is false now could
@@ -514,7 +514,32 @@ impl GameEngine {
             value_kind(modifier) == Some("grantActivatedAbility")
                 && value_kind(&modifier["ability"]) == Some("manaAbility")
         };
-        let unconditional = self
+        // `as long as you control six or more lands`: with fixed types, only a
+        // departure changes such a count, and only a producer that sacrifices
+        // a permanent makes one leave.
+        let nothing_departs = || {
+            !self
+                .state
+                .players
+                .iter()
+                .flat_map(|player| &player.battlefield)
+                .flat_map(|permanent| permanent.definition.printed_rules())
+                .any(|rule| {
+                    value_kind(rule) == Some("manaAbility")
+                        && rule_contains_kind(rule, "sacrificePermanent")
+                })
+        };
+        let counts_types = |condition: &Value| {
+            value_kind(condition) == Some("compare")
+                && value_kind(&condition["left"]) == Some("countPermanents")
+                && stable_filter(&condition["left"]["where"])
+                && integer_value(&condition["right"]).is_some()
+        };
+        let fixed_condition = |condition: &Value| {
+            super::static_condition_capability::condition_is_fixed_during_payment(condition)
+                || (counts_types(condition) && nothing_departs())
+        };
+        let conditions_are_fixed = self
             .state
             .players
             .iter()
@@ -526,12 +551,12 @@ impl GameEngine {
                     .is_some_and(|modifiers| modifiers.iter().any(grants_mana))
             })
             .all(|rule| {
-                rule.get("condition").is_none()
+                rule.get("condition").is_none_or(fixed_condition)
                     && rule
                         .get("activeWhile")
                         .is_none_or(|active| value_kind(active) == Some("inZone"))
             });
-        unconditional
+        conditions_are_fixed
             && self.permanent_types_are_fixed()
             && self
                 .checked_granted_mana_static_modifier_sites()

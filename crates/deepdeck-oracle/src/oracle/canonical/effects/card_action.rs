@@ -1536,6 +1536,38 @@ impl CardCollectionMemory {
         self.view_from_library_top = true;
     }
 
+    /// The objects a branch condition restates (`If one or more creature
+    /// cards were put into that graveyard this way`, CR 608.2c) are the
+    /// collection a plural anaphor of the branch names (`one of them`); a
+    /// singular focus of the scope is kept.
+    /// The action-result bindings the restated objects read were recorded
+    /// by an earlier action of the program (`actionResult:N`), before the
+    /// conditional that restates them: a branch observation reading them
+    /// needs no empty initializer on the other path.
+    pub(in crate::oracle::canonical) fn admit_restated_result_bindings(&mut self, objects: &Value) {
+        fn walk(value: &Value, found: &mut std::collections::BTreeSet<String>) {
+            match value {
+                Value::Object(map) => {
+                    if map.get("kind").and_then(Value::as_str) == Some("boundObjects")
+                        && let Some(binding) = map.get("binding").and_then(Value::as_str)
+                    {
+                        found.insert(binding.to_owned());
+                    }
+                    map.values().for_each(|child| walk(child, found));
+                }
+                Value::Array(items) => items.iter().for_each(|child| walk(child, found)),
+                _ => {}
+            }
+        }
+        walk(objects, &mut self.earlier_step_results);
+    }
+
+    pub(in crate::oracle::canonical) fn observe_restated_result(&mut self, objects: Value) {
+        self.view = Some(objects.clone());
+        self.view_maximum = None;
+        self.plural_focus = Some((objects, None));
+    }
+
     /// The cards a controller draw just put into hand become the observed
     /// collection (`draw three cards and reveal them`). Returns the binding
     /// the draw primitive must record.

@@ -23,7 +23,7 @@
             "ruleAssertions": [
               {
                 "pointer": "",
-                "contains": "observedEventObject"
+                "contains": "\"amount\":{\"kind\":\"powerOf\",\"object\":{\"kind\":\"triggeringPermanent\"}}"
               }
             ]
           }
@@ -72,9 +72,7 @@
         "outcome": "failure",
         "cardStatus": "unsupported",
         "abilityCount": 2,
-        "diagnostics": [
-          {}
-        ]
+        "diagnostics": [{"code": "oracle_machine_failure", "state": "numeric.possessive.antecedent"}]
       }
     },
     {
@@ -151,9 +149,7 @@
         "outcome": "failure",
         "cardStatus": "unsupported",
         "abilityCount": 1,
-        "diagnostics": [
-          {}
-        ]
+        "diagnostics": [{"code": "oracle_context_binding_failure", "state": "binding.x-value.source"}]
       }
     },
     {
@@ -276,9 +272,7 @@
         "outcome": "failure",
         "cardStatus": "unsupported",
         "abilityCount": 1,
-        "diagnostics": [
-          {}
-        ]
+        "diagnostics": [{"code": "oracle_machine_failure", "state": "keyword.template.parameter.where-x"}]
       }
     },
     {

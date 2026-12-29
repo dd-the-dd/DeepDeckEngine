@@ -374,6 +374,29 @@ fn partitive_operand_starts(cursor: &OracleTokenCursor<'_>) -> bool {
     set.advance_to(set.position() + 2).is_ok() && object_set_reference_starts(&set)
 }
 
+/// Whether `N of REFERENCE` at the cursor names members of an object set the
+/// program declared or chose (`exile two of them` after `choose a creature
+/// that player controls`): the partitive operand, never a card collection
+/// the program observed. Pure lookahead through the installed environment.
+pub(in crate::oracle::canonical) fn partitive_names_chosen_set(
+    cursor: &OracleTokenCursor<'_>,
+) -> bool {
+    if !partitive_operand_starts(cursor) {
+        return false;
+    }
+    let mut probe = cursor.clone();
+    if probe.advance_to(probe.position() + 2).is_err() {
+        return false;
+    }
+    let environment = installed_binding_environment(&probe);
+    matches!(
+        recognize_object_set_reference(&mut probe, &environment),
+        Ok(PermanentOperandNode::BoundReference(
+            PermanentEffectReference::TargetSet(_)
+        ))
+    )
+}
+
 /// `N of REFERENCE [chosen] [at random]`: the reference is resolved by the
 /// shared object-set reader against the binding environment, and must name
 /// a set the program declared or chose (`TargetSet`); the count is a
