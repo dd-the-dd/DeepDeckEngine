@@ -294,6 +294,7 @@ pub use activated_rule_execution::{CanonicalActivatedAbilityActivation, Canonica
 use activated_rule_execution::{
     activation_limit_flag, activation_limit_use_count, activation_limit_use_prefix,
 };
+use deepdeck_engine_state::restore_printed_values;
 pub use deepdeck_engine_state::state::*;
 pub use deepdeck_engine_state::{CardDefinitionSource, SelectionConstraint, card_source};
 use invariants::LoopResourceSnapshot;
