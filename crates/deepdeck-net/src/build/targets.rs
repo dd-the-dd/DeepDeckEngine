@@ -2542,8 +2542,13 @@ impl Builder {
             moved.get("cards").get("decisionId").is_null()
         };
         let mut out: Vec<Transition> = vec![];
+        let mut left: Vec<Sym> = vec![];
         for (name, definition) in self.sorted_definitions(owner) {
             let is = |kind: &str| is_type(&definition, kind.into());
+            if chance && accepted.truthy() && !self.matches(&definition, &accepted) {
+                left.push(name);
+                continue;
+            }
             if (!wanted.is_empty() && !is(wanted))
                 || (target == "permanents" && (is("Instant") || is("Sorcery")))
                 || (accepted.truthy() && !self.matches(&definition, &accepted))
@@ -2688,6 +2693,16 @@ impl Builder {
         }
         if zone != "lib" && mentions_x(edge.get("quantity")) {
             return self.x_picks(base, &out, owner);
+        }
+        for name in left {
+            // the top card is another one: it stays there
+            let mut t = unpicked(
+                sym!("{}:{name}", base.id),
+                sym!("{} -> {name} stays", base.label),
+            );
+            t.tell("picks", name);
+            t.reads.push((sym!("lib:{owner}:{name}"), one()));
+            out.push(t);
         }
         if zone == "lib" {
             // a library whose cards are not all known (the opponent's): a search may find one of the unknown ones; an
