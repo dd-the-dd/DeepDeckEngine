@@ -121,6 +121,7 @@ impl ExplicitActivationSourceAvailability {
                 // without `another` the payer may choose the source itself.
                 Cost::SacrificeObject(selected) => possibly_departed |= !selected.exclude_source,
                 Cost::ReturnObjects(selected) => possibly_departed |= !selected.exclude_source,
+                Cost::ExilePermanents(selected) => possibly_departed |= !selected.exclude_source,
                 // The source surely leaves: a source subject reads its last
                 // known information through its own event-subject context.
                 Cost::ReturnSelf

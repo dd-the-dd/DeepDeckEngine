@@ -116,6 +116,10 @@ fn activation_cost_return_id(cost: &ChosenReturnCostNode) -> String {
     format!("activationCostReturn{}", cost.cost_index)
 }
 
+fn activation_cost_exiled_permanent_id(cost: &ChosenPermanentExileCostNode) -> String {
+    format!("activationCostExiledPermanent{}", cost.cost_index)
+}
+
 fn activation_cost_counter_holder_id(cost: &ChosenCounterPlacementCostNode) -> String {
     format!("activationCostCounterHolder{}", cost.cost_index)
 }
@@ -247,6 +251,18 @@ fn lower_activation_object_cost_decisions(costs: &ActivationCostSequenceNode) ->
             )),
             LocalActivationCostNode::ReturnObjects(cost) => Some(object_choice(
                 &activation_cost_return_id(cost),
+                with_source_exclusion(
+                    json!({
+                        "kind": "permanents",
+                        "controller": controller(),
+                        "where": lower_permanent_object_predicate(&cost.object.predicate),
+                    }),
+                    cost.exclude_source,
+                ),
+                json!({ "kind": "exactly", "value": integer(cost.count) }),
+            )),
+            LocalActivationCostNode::ExilePermanents(cost) => Some(object_choice(
+                &activation_cost_exiled_permanent_id(cost),
                 with_source_exclusion(
                     json!({
                         "kind": "permanents",
@@ -546,6 +562,14 @@ pub(in crate::oracle::canonical) fn lower_local_activation_cost(
         LocalActivationCostNode::UntapSelf => json!({
             "kind": "untap",
             "object": self_ref(),
+        }),
+        // One cost over every permanent of the declared choice. The count
+        // tells a reader of `the exiled creature` that there is one.
+        LocalActivationCostNode::ExilePermanents(cost) => json!({
+            "kind": "chosenObjectsCost",
+            "action": "exile",
+            "choice": activation_cost_exiled_permanent_id(cost),
+            "count": integer(cost.count),
         }),
         // One cost over every card of the declared choice (CR 401.4).
         LocalActivationCostNode::PutCardsInLibrary(cost) => json!({
