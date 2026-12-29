@@ -413,6 +413,7 @@ impl GameEngine {
         let payment = self.choose_action(
             provider,
             EngineDecisionRequest {
+                decided_by_player_id: None,
                 id: scope_id.map_or_else(
                     || format!("optionalPayment:{}", stack_object.id),
                     |id| format!("costPayment:{}:{id}", stack_object.id),

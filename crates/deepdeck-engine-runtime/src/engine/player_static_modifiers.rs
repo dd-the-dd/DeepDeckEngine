@@ -510,6 +510,7 @@ impl GameEngine {
                 let choice = self.choose_action(
                     provider,
                     EngineDecisionRequest {
+                        decided_by_player_id: None,
                         id: format!(
                             "untapLimit:{}:{limit_index}:{}",
                             self.state.turn_number,

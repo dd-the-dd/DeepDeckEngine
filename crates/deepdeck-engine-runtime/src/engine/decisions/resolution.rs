@@ -309,6 +309,7 @@ impl GameEngine {
                 DecisionChoice::CardSelection { .. } | DecisionChoice::CardOrder { .. }
             );
             let request = EngineDecisionRequest {
+                decided_by_player_id: None,
                 id: format!("resolution:{}:{decision_id}", source.id),
                 kind: DecisionKind::ResolutionChoice,
                 player_id: player_id.to_string(),
@@ -323,7 +324,10 @@ impl GameEngine {
                         .set(self.branching_decision_sequence.get().saturating_add(1));
                 }
                 self.check_quantity_failure()?;
-                let selected = provider.choose_card_instance_ids(&self.state, &request)?;
+                let selected = provider.choose_card_instance_ids(
+                    &self.state,
+                    &self.state.addressed_request(&request),
+                )?;
                 validate_decision_card_instance_ids(&request, &selected)?;
                 selected
             } else {
@@ -456,6 +460,7 @@ impl GameEngine {
             })
             .collect::<Vec<_>>();
         let request = EngineDecisionRequest {
+            decided_by_player_id: None,
             id: format!("resolution:{}:{decision_id}", source.id),
             kind: DecisionKind::ResolutionChoice,
             player_id: player_id.to_string(),
@@ -469,7 +474,8 @@ impl GameEngine {
             options,
         };
         self.check_quantity_failure()?;
-        let selected = provider.choose_card_name(&self.state, &request)?;
+        let selected =
+            provider.choose_card_name(&self.state, &self.state.addressed_request(&request))?;
         let selected = selected.trim();
         if selected.is_empty()
             || selected.chars().count() > 256
@@ -570,6 +576,7 @@ impl GameEngine {
         let choice = self.choose_action(
             provider,
             EngineDecisionRequest {
+                decided_by_player_id: None,
                 id: format!("resolution:{}:{decision_id}", source.id),
                 kind: DecisionKind::ResolutionChoice,
                 player_id: source.controller.clone(),

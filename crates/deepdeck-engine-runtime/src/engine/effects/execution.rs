@@ -76,6 +76,7 @@ impl GameEngine {
                     })
                     .collect::<Vec<_>>()
             };
+            let controlled_search = self.begin_controlled_search(effect, stack_object, bindings);
             self.execute_effect(
                 effect,
                 effects.get(index + 1),
@@ -84,6 +85,7 @@ impl GameEngine {
                 decisions,
                 provider,
             )?;
+            self.finish_controlled_search(controlled_search, effect, decisions)?;
             self.check_quantity_failure()?;
             self.drain_linked_exile_returns(provider)?;
             let arranger = self.library_arranger(effect, stack_object);
@@ -396,6 +398,7 @@ impl GameEngine {
         let action = self.choose_action(
             provider,
             EngineDecisionRequest {
+                decided_by_player_id: None,
                 id: format!("paradigmCast:{}", stack_object.id),
                 kind: DecisionKind::ResolutionChoice,
                 player_id: stack_object.controller.clone(),
@@ -587,6 +590,7 @@ impl GameEngine {
         let choice = self.choose_action(
             provider,
             EngineDecisionRequest {
+                decided_by_player_id: None,
                 id: decision_id,
                 kind: DecisionKind::ResolutionChoice,
                 player_id: player_id.clone(),

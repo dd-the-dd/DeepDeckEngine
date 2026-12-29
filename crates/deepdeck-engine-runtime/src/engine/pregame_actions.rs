@@ -192,6 +192,7 @@ impl GameEngine {
         let choice = self.choose_action(
             provider,
             EngineDecisionRequest {
+                decided_by_player_id: None,
                 id: format!("openingBattlefield:{instance_id}"),
                 kind: DecisionKind::ReplacementChoice,
                 player_id: player_id.clone(),
@@ -276,6 +277,7 @@ impl GameEngine {
         let choice = self.choose_action(
             provider,
             EngineDecisionRequest {
+                decided_by_player_id: None,
                 id: format!("openingHandAction:{instance_id}"),
                 kind: DecisionKind::ReplacementChoice,
                 player_id: player_id.clone(),

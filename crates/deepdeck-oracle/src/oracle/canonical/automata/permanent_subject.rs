@@ -485,6 +485,7 @@ pub(in crate::oracle::canonical) fn permanent_subject_after_effect(
             | super::SingularPlayerAction::ExtraTurn(_)
             | super::SingularPlayerAction::Designation(_)
             | super::SingularPlayerAction::Skip(_)
+            | super::SingularPlayerAction::Controlled(_)
             | super::SingularPlayerAction::Prohibition(_)
             | super::SingularPlayerAction::Status(_)
             | super::SingularPlayerAction::Resource(_)

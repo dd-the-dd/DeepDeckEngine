@@ -489,6 +489,7 @@ impl GameEngine {
             })
             .collect::<Vec<_>>();
         let request = EngineDecisionRequest {
+            decided_by_player_id: None,
             id: format!("turn:{decision_id}"),
             kind: DecisionKind::ResolutionChoice,
             player_id: player_id.to_string(),
@@ -506,7 +507,8 @@ impl GameEngine {
         };
         self.branching_decision_sequence
             .set(self.branching_decision_sequence.get().saturating_add(1));
-        let selected = provider.choose_card_instance_ids(&self.state, &request)?;
+        let selected = provider
+            .choose_card_instance_ids(&self.state, &self.state.addressed_request(&request))?;
         validate_decision_card_instance_ids(&request, &selected)?;
         Ok(selected)
     }

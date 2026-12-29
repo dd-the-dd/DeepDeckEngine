@@ -1048,6 +1048,11 @@ fn lower_local_effect_sequence_with_collections(
                         effects.push(lower_player_designation_action(*action, lowered.player));
                         continue;
                     }
+                    SingularPlayerAction::Controlled(control) => {
+                        cursor.enter("lower.player-action.controlled");
+                        effects.push(lower_player_control(*control, lowered.player));
+                        continue;
+                    }
                     SingularPlayerAction::Skip(skip) => {
                         cursor.enter("lower.player-action.skip");
                         effects.push(lower_skip_turn_part(*skip, lowered.player));

@@ -14,7 +14,7 @@ impl GameEngine {
                 .set(self.branching_decision_sequence.get().saturating_add(1));
         }
         self.check_quantity_failure()?;
-        let option_index = provider.choose(&self.state, &request)?;
+        let option_index = provider.choose(&self.state, &self.state.addressed_request(&request))?;
         request.options.get(option_index).cloned().ok_or_else(|| {
             EngineError::new(format!(
                 "decision provider selected invalid option {option_index} for {}",
@@ -41,6 +41,7 @@ impl GameEngine {
             ));
         }
         let request = EngineDecisionRequest {
+            decided_by_player_id: None,
             id: request_id,
             kind: DecisionKind::ResolutionChoice,
             player_id: player_id.clone(),
@@ -71,7 +72,8 @@ impl GameEngine {
                 .set(self.branching_decision_sequence.get().saturating_add(1));
         }
         self.check_quantity_failure()?;
-        let selected = provider.choose_number(&self.state, &request)?;
+        let selected =
+            provider.choose_number(&self.state, &self.state.addressed_request(&request))?;
         if !(minimum..=maximum).contains(&selected) {
             return Err(EngineError::new(format!(
                 "decision provider selected number {selected} outside {minimum}..={maximum} for {}",

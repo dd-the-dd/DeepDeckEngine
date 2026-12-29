@@ -53,6 +53,7 @@ impl GameEngine {
     ) -> Result<bool, EngineError> {
         let from_player_index = self.player_index(from_player_id)?;
         let source_zone = match from_zone {
+            "library" => &mut self.state.players[from_player_index].library,
             "graveyard" => &mut self.state.players[from_player_index].graveyard,
             "hand" => &mut self.state.players[from_player_index].hand,
             _ => return Ok(false),

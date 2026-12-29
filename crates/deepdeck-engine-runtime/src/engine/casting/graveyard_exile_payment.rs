@@ -385,6 +385,7 @@ impl GameEngine {
             )
         };
         let request = EngineDecisionRequest {
+            decided_by_player_id: None,
             id: format!("castingCost:{source_id}:{key}"),
             kind: DecisionKind::ResolutionChoice,
             player_id: action.player_id.clone(),
@@ -403,7 +404,8 @@ impl GameEngine {
         self.branching_decision_sequence
             .set(self.branching_decision_sequence.get().saturating_add(1));
         self.check_quantity_failure()?;
-        let selected = provider.choose_card_instance_ids(&self.state, &request)?;
+        let selected = provider
+            .choose_card_instance_ids(&self.state, &self.state.addressed_request(&request))?;
         validate_decision_card_instance_ids(&request, &selected)?;
         if !self.payment_aggregate_is_met(action, payment, &selected) {
             return Err(EngineError::new(format!(
