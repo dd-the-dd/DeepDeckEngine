@@ -461,6 +461,13 @@ impl WinShare {
     ) -> Out {
         let key = (marking_key(marking), self.root_key(root));
         let found = self.leaves.borrow().get(&key).copied();
+        if found.is_none()
+            && let Some((side, ways)) = self.owed_sacrifice(marking)
+        {
+            return self.sacrificed(side, player, marking, &ways, &|m| {
+                self.leaf(root, m, player, events, bounded)
+            });
+        }
         let (value, taken) = found.unwrap_or_else(|| {
             let (end, start) = self.stable(marking, root);
             // (Python clears a full table before it values the end; nothing in between reads the table)
@@ -891,6 +898,11 @@ impl WinShare {
             if self.result(&current, attacker).is_some() {
                 break;
             }
+            if let Some((side, ways)) = self.owed_sacrifice(&current) {
+                return self.sacrificed(side, attacker, &current, &ways, &|m| {
+                    self.played(attacker, m, &root, depth, script, settled)
+                });
+            }
             let (owner, index) = self.where_(&current);
             if owner.is_none() || owner == Some(attacker) && index >= ATTACKS {
                 break;
@@ -1095,10 +1107,45 @@ impl WinShare {
         })
     }
 
+    /// The permanent `side` has to sacrifice, chosen for what `then` is worth to it (`then` counts for `player`).
+    fn sacrificed(
+        &self,
+        side: Sym,
+        player: Sym,
+        marking: &Marking,
+        ways: &[Arc<Transition>],
+        then: &dyn Fn(&Marking) -> Out,
+    ) -> Out {
+        self.check();
+        let outs = ways
+            .iter()
+            .map(|t| then(&self.net.settle(&self.net.fire(marking, t))));
+        let best = if side == player {
+            first_max(outs, |o| o.0)
+        } else {
+            first_min(outs, |o| o.0)
+        };
+        best.expect("a way at least")
+    }
+
+    /// `marking` once each player has sacrificed what it owes, each choosing what is worth the most to it there.
+    pub fn given_up(&self, root: &Marking, marking: &Marking) -> Marking {
+        let Some((side, ways)) = self.owed_sacrifice(marking) else {
+            return marking.clone();
+        };
+        self.check();
+        let ends = ways.iter().map(|t| {
+            let after = self.net.settle(&self.net.fire(marking, t));
+            let after = self.given_up(root, &after);
+            (self.signed(root, &after, side), after)
+        });
+        first_max(ends, |x| x.0).expect("a way at least").1
+    }
+
     /// How many cards of the library make the chance `t` happen.
     pub(crate) fn chance(marking: &Marking, t: &Transition) -> f64 {
         let taken = |named: bool| {
-            let mut places = t.inputs.iter().map(|(p, _)| *p);
+            let mut places = t.inputs.iter().chain(&t.reads).map(|(p, _)| *p);
             places.find(|p| p.starts_with("lib:") && (p.matches(':').count() == 2) == named)
         };
         if let Some(place) = taken(true) {

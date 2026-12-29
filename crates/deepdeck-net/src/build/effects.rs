@@ -1524,7 +1524,9 @@ impl Builder {
             return; // the spell sends itself there instead of going to the graveyard (`cast`)
         }
         let onto = matches!(target, "lands" | "creatures" | "permanents" | "artifacts");
-        if source == "library" && (target == "hand" || onto) {
+        // (the top card of a library, revealed, is nobody's search)
+        let revealed = done.kind() == "moveCards" && done.get("cards").kind() == "boundObjects";
+        if source == "library" && (target == "hand" || onto) && !revealed {
             let finder = found_by(&r.rules, at);
             if finder.is_some() || same && owner != side {
                 // "its controller may search their library" (Ghost Quarter), "each player searches": the other player's

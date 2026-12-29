@@ -947,10 +947,12 @@ impl Builder {
     }
 
     /// Annihilator N (CR 702.86a): as it attacks, the defending player sacrifices N permanents, their choice, before blocks
-    /// (`annihilated:side`, N per attacker). Everything but the other attacks waits. A creature kind and zone, or another
-    /// card, per move; in one order of them (`annihilatedAt:`), since they leave together.
+    /// (`annihilated:side`, N per attacker; a trigger first when a player may counter it). Everything but the other attacks
+    /// waits. A creature kind and zone, or another card, per move; in one order of them (`annihilatedAt:`), since they leave
+    /// together.
     pub fn annihilators(&mut self) {
         let mut asked: Vec<Sym> = Vec::new();
+        let mut waiting: Map<Sym, Vec<Sym>> = Map::default();
         for t in self.net.transitions.all() {
             if !t.is("attack") || t.id.matches(':').count() < 2 {
                 continue;
@@ -971,7 +973,35 @@ impl Builder {
             if count != 0.0 {
                 let foe: Sym = crate::cards::graph::other(side);
                 let place = self.rule_place(sym!("annihilated:{foe}"), foe);
-                self.at(t.id).outputs.push((place, constant(count)));
+                if self.ability_counters.is_empty() {
+                    self.at(t.id).outputs.push((place, constant(count)));
+                } else {
+                    // a triggered ability, which a player may counter: it resolves once no permanent is owed for another
+                    let trig = self.net.place(
+                        sym!("trig:{side}:{kind}:annihilator"),
+                        "trigger",
+                        Some(side),
+                    );
+                    self.at(t.id).outputs.push((trig, one()));
+                    let id = sym!("trigger:{side}:{kind}:annihilator");
+                    if !self.net.transitions.contains(id) {
+                        self.net.add(Transition {
+                            urgent: true,
+                            guards: vec![waits_for(place)],
+                            inputs: vec![(trig, one())],
+                            outputs: vec![(place, constant(count))],
+                            provenance: ir!({"card": kind, "keyword": "annihilator"}),
+                            ..Transition::new(
+                                id,
+                                "trigger",
+                                Some(side),
+                                Some(kind),
+                                sym!("{kind}'s annihilator resolves"),
+                            )
+                        });
+                        waiting.insert(trig, vec![id]);
+                    }
+                }
                 if !asked.contains(&foe) {
                     asked.push(foe);
                 }
@@ -1006,6 +1036,14 @@ impl Builder {
             let before: Vec<Sym> = (0..moves.len())
                 .map(|n| self.rule_place(sym!("annihilatedAt:{side}:{n}"), side))
                 .collect();
+            // (the next trigger resolves with the order of the last one's sacrifices cleared)
+            for id in waiting.values().flatten() {
+                let resolves = self.at(*id);
+                if resolves.outputs.iter().any(|(p, _)| *p == owed) {
+                    let cleared = before.iter().map(|turn| waits_for(*turn));
+                    resolves.guards.extend(cleared);
+                }
+            }
             let taken: Vec<Sym> = moves
                 .iter()
                 .map(|m| {
@@ -1060,6 +1098,7 @@ impl Builder {
                 });
             }
         }
+        self.counter_waiting(waiting);
     }
 
     /// What a trigger untaps ("whenever you cast a green spell, you may untap this creature", "untap target creature"): the
