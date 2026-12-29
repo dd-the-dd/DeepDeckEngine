@@ -35,3 +35,44 @@ jobs:
         run: cargo check --locked -p deepdeck-net -p deepdeck-agent-v5 -p deepdeck-net-py --all-targets
       - name: Test
         run: cargo test --locked -p deepdeck-net -p deepdeck-agent-v5
+
+  parity:
+    name: Same net and readings as Python
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      # The Python the port equals; it moves only when the whole port has caught up with a later one.
+      REFERENCE: 72f6521a
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install pinned Rust toolchain
+        run: rustup show
+      - name: Cache Cargo registry and build artifacts
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Fetch the reference and build its kernel
+        run: |
+          git clone --quiet --filter=blob:none https://github.com/dd-the-dd/DeepDeckLearner.git "$RUNNER_TEMP/reference"
+          cd "$RUNNER_TEMP/reference"
+          git checkout --quiet "$REFERENCE"
+          git submodule update --quiet --init external/deepdeck-agent
+          python -m pip install --quiet -e external/deepdeck-agent -e ".[netkernel]" setuptools
+          python scripts/build_netkernel.py
+      - name: Build the Rust side
+        run: cargo build --locked --release -p deepdeck-net --example net_dump -p deepdeck-agent-v5 --example reader_dump
+      - name: Compare
+        run: |
+          kernel=$(ls "$RUNNER_TEMP"/reference/src/deepdeck_examples/effect_graph/_netkernel*.so)
+          python crates/deepdeck-net/compare/ci/expand.py crates/deepdeck-net/compare/ci/lists.json "$RUNNER_TEMP/lists"
+          python crates/deepdeck-net/compare/pairs.py "$RUNNER_TEMP/data" "$RUNNER_TEMP/lists/lists.json" --plan "$RUNNER_TEMP/lists/plan.json" \
+            --reference "$RUNNER_TEMP/reference" --python "$(which python)" --kernel "$kernel"
+          failed=0
+          for pair in red-blue white-storm green-saga; do
+            echo "::group::$pair"
+            python crates/deepdeck-net/compare/run.py "$RUNNER_TEMP/data" "$pair" --twice --levels cards,graph,net,walk,readers || failed=1
+            echo "::endgroup::"
+          done
+          exit $failed
