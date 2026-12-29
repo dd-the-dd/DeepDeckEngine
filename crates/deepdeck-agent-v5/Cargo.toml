@@ -2,6 +2,7 @@
 name = "deepdeck-agent-v5"
 version = "0.1.0"
 edition = "2024"
+autotests = false
 description = "The v5 agent's search on the Petri net. No I/O, clock, thread or environment."
 
 [dependencies]
@@ -9,3 +10,7 @@ deepdeck-net = { path = "../deepdeck-net" }
 indexmap = "2"
 rustc-hash = "2"
 libm = "0.2"
+
+[[test]]
+name = "search"
+path = "tests/search.rs"

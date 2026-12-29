@@ -988,21 +988,13 @@ impl ScenarioSearch {
         }
         if owner == me && index == ATTACKS {
             // the attack is declared already: the line goes on from it
-            let ends = e.seat(e.player).attack_ends(&current);
-            if !ends.is_empty() {
-                return ends
-                    .into_iter()
-                    .map(|(more, end)| {
-                        let whole: Vec<Step> =
-                            steps.iter().chain(&passes).cloned().chain(more).collect();
-                        let label = or(e.label(&whole), "pass");
-                        Line {
-                            plays,
-                            walked: walked.clone(),
-                            ..Line::new(whole, end, label)
-                        }
-                    })
-                    .collect();
+            if let Some(passing) = net
+                .transitions
+                .get(sym!("pass:{}:declareAttackers", e.player))
+                && let Some(after) = net.try_fire(&current, &passing)
+            {
+                passes.push(Step::new(passing.id));
+                current = net.settle(&after);
             }
         }
         let settled = settled && passes.is_empty();
@@ -1035,10 +1027,11 @@ impl ScenarioSearch {
             fn offer(&mut self, steps: &[Step], current: &Marking) {
                 self.s.e.check();
                 // (none: an attack requirement unmet, not a legal declaration)
-                for (more, declared) in self.seat.attack_ends(current) {
-                    if self.seen.insert(marking_key(&declared)) {
-                        self.out.push((joined(steps, &more), declared));
-                    }
+                let Some((more, declared)) = self.seat.declared_attack(current) else {
+                    return;
+                };
+                if self.seen.insert(marking_key(&declared)) {
+                    self.out.push((joined(steps, &more), declared));
                 }
             }
             fn walk(&mut self, current: &Marking, first: usize, steps: &[Step]) {
@@ -1065,9 +1058,11 @@ impl ScenarioSearch {
             seen: &mut seen,
         }
         .walk(marking, 0, &[]);
-        if self.truncated.get() {
-            let everything = seat.all_out_attack(marking).into_iter();
-            out.extend(everything.filter(|(_, end)| !seen.contains(&marking_key(end))));
+        if self.truncated.get()
+            && let Some(everything) = e.seat(e.player).all_out_attack(marking)
+            && !seen.contains(&marking_key(&everything.1))
+        {
+            out.push(everything);
         }
         out
     }

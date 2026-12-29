@@ -43,7 +43,7 @@ pub struct Seat {
     pub(crate) h: RefCell<FxHashMap<(bool, MarkingKey), Rc<HResult>>>,
     pub(crate) trades: RefCell<FxHashMap<Sym, i64>>,
     pub(crate) attacks: OnceCell<Vec<Arc<Transition>>>,
-    pub(crate) attack_triggers: OnceCell<Vec<Arc<Transition>>>,
+    pub(crate) attack_triggers: OnceCell<Vec<(Sym, Arc<Transition>)>>,
     pub(crate) block_needs: OnceCell<Map<Sym, Set<Sym>>>,
     pub(crate) block_places: OnceCell<Set<Sym>>,
     pub(crate) declared: RefCell<FxHashMap<(MarkingKey, i64), Option<Rc<Declared>>>>,

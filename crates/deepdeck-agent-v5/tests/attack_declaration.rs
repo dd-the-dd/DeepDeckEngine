@@ -1,11 +1,10 @@
 //! An attack with a creature whose attack triggers, against a deck that counters triggered abilities (Stifle): every pass
-//! waits for the trigger, so the declaration ends once the trigger has resolved. It is never dropped for it.
+//! waits for the trigger, so the step ends once the trigger has resolved. The attack is never dropped for it.
 
 use deepdeck_agent_v5::search::combat_search::CombatSearch;
 use deepdeck_agent_v5::search::scenarios::ScenarioSearch;
 use deepdeck_agent_v5::search::seat::Seat;
-use deepdeck_agent_v5::search::step::{Moved, Step};
-use deepdeck_agent_v5::search::win_share::WinShare;
+use deepdeck_agent_v5::search::win_share::{ATTACK, Answer, Reading, WinShare};
 use deepdeck_net::build::builder::build_petri_net;
 use deepdeck_net::build::turn::set_phase;
 use deepdeck_net::expr::constant;
@@ -16,6 +15,8 @@ use std::sync::Arc;
 
 const PHELIA: &str = "Phelia, Exuberant Shepherd";
 const GUIDE: &str = "Goblin Guide";
+const ARCHON: &str = "Archon of Cruelty";
+const TITAN: &str = "Primeval Titan";
 const STIFLE: &str = "Stifle";
 const SEATS: [(&str, &str); 2] = [("me", "opponent"), ("opponent", "me")];
 
@@ -56,6 +57,7 @@ fn position(net: &Live, side: &str, other: &str, board: &[(&str, &str)]) -> Mark
         ] {
             marking.set(sym!("{place}:{p}"), value);
         }
+        marking.set(sym!("lib:{p}:Island"), 40.0);
         if net.has(sym!("startTotal:{p}")) {
             marking.set(sym!("startTotal:{p}"), 20.0);
         }
@@ -68,6 +70,8 @@ fn position(net: &Live, side: &str, other: &str, board: &[(&str, &str)]) -> Mark
             marking.set(place, marking.at(place) + 1.0);
         }
     }
+    let creatures = marking.at(sym!("creatures:{side}"));
+    marking.set(sym!("attacks:{side}"), creatures);
     set_phase(
         &mut marking,
         &net.players,
@@ -81,77 +85,84 @@ fn seat(net: &Rc<Live>, side: &str) -> Rc<Seat> {
     Rc::new(Seat::new(net.clone(), side.into(), None, None, None))
 }
 
+fn share(net: &Rc<Live>, side: &str) -> Rc<WinShare> {
+    Rc::new(WinShare::new(seat(net, side), None, Rc::new(|| 0.0)))
+}
+
 fn attacked(net: &Live, side: &str, name: &str, at: &Marking) -> Marking {
     let attack = net.transitions.need(sym!("attack:{side}:{name}"));
     net.try_fire(at, &attack).expect("it can attack")
 }
 
-fn names(steps: &[Step]) -> Vec<Sym> {
-    steps.iter().map(|s| s.transition).collect()
+/// What the attack with `name` alone is worth to `side`, the other player answering with `script`.
+fn worth(net: &Rc<Live>, side: &str, name: &str, root: &Marking, script: &[Answer]) -> Reading {
+    let raw = attacked(net, side, name, root);
+    let (_, declared) = seat(net, side)
+        .declared_attack(&raw)
+        .expect("a legal declaration");
+    share(net, side).read(&declared, Some(root), script, false)
 }
 
-/// The declaration ended: the blocks come next, the creature attacks, nothing waits.
-fn ended(side: &str, name: &str, ends: &[Moved]) {
-    for (steps, end) in ends {
-        assert_eq!(
-            names(steps).last(),
-            Some(&sym!("pass:{side}:declareAttackers"))
-        );
-        assert!(end.at(sym!("atk:{side}:{name}")) >= 1.0, "{side} {name}");
-        let waiting = end.iter().any(|(p, n)| p.starts_with("trig:") && n > 0.0);
-        assert!(!waiting, "{side} {name}");
+/// The other player's Stifle on a trigger, seen in its hand or not.
+fn stifled(net: &Live, side: &str, hidden: bool) -> Answer {
+    let casts = net.transitions.values().filter(|t| {
+        t.side == Some(side.into()) && t.is("cast") && t.told("countersTrigger").truthy()
+    });
+    Answer {
+        side: side.into(),
+        window: ATTACK.into(),
+        transitions: casts.map(|t| t.id).collect(),
+        label: STIFLE.into(),
+        hidden: hidden.then(|| sym!("hand:{side}:{STIFLE}")),
     }
 }
 
+/// `side` holds a card and an Island: a Stifle when it is `shown`.
+fn holding(marking: &Marking, side: &str, shown: bool) -> Marking {
+    let mut held = marking.clone();
+    held.set(sym!("hand:{side}"), 1.0);
+    if shown {
+        held.set(sym!("hand:{side}:{STIFLE}"), 1.0);
+    }
+    for place in ["bf:{}:Island", "lands:{}", "perms:{}"] {
+        held.add(Sym::from(place.replace("{}", side)), 1.0);
+    }
+    held
+}
+
+/// The transitions that resolve the attack trigger of `side`'s `name`.
+fn resolutions(net: &PetriNet, side: &str, name: &str) -> Vec<Sym> {
+    let of = format!("trigger:{side}:{name}:");
+    let ids = net.transitions.ids().into_iter();
+    ids.filter(|id| id.starts_with(&of)).collect()
+}
+
 #[test]
-fn a_trigger_that_can_be_countered_resolves_before_the_attack_ends() {
-    let net = live(made(&[PHELIA, GUIDE, STIFLE]));
+fn an_attack_whose_trigger_waits_is_declared() {
+    let net = live(made(&[PHELIA, GUIDE, ARCHON, TITAN, STIFLE]));
     for (side, other) in SEATS {
-        for name in [PHELIA, GUIDE] {
-            let raw = attacked(
-                &net,
-                side,
-                name,
-                &position(&net, side, other, &[(side, name)]),
-            );
+        // no target, no choice, a chance, "you may"
+        for name in [PHELIA, ARCHON, GUIDE, TITAN] {
+            let root = position(&net, side, other, &[(side, name)]);
+            let raw = attacked(&net, side, name, &root);
             let pass = net.transitions.need(sym!("pass:{side}:declareAttackers"));
             assert!(net.try_fire(&raw, &pass).is_none(), "the pass waits for it");
-            let ends = seat(&net, side).attack_ends(&raw);
-            assert!(!ends.is_empty(), "{side} {name}");
-            ended(side, name, &ends);
+            assert!(seat(&net, side).all_out_attack(&root).is_some());
+            let read = worth(&net, side, name, &root, &[]);
+            assert_eq!(read.value, 1.0, "{side} {name}");
         }
     }
 }
 
 #[test]
-fn each_choice_of_the_trigger_is_an_end_of_its_own() {
-    let net = live(made(&[PHELIA, GUIDE, STIFLE]));
-    for (side, other) in SEATS {
-        let start = position(&net, side, other, &[(side, PHELIA), (other, GUIDE)]);
-        let ends = seat(&net, side).attack_ends(&attacked(&net, side, PHELIA, &start));
-        ended(side, PHELIA, &ends);
-        let left = |n: f64| {
-            ends.iter()
-                .any(|(_, end)| end.at(sym!("bf:{other}:{GUIDE}")) == n)
-        };
-        assert!(left(0.0), "{side}: their creature exiled");
-        assert!(left(1.0), "{side}: \"up to one\": no target");
-    }
-}
-
-#[test]
-fn without_such_a_spell_the_pass_alone_ends_the_attack() {
+fn without_such_a_spell_the_pass_ends_the_attack() {
     let net = live(made(&[PHELIA, GUIDE]));
     for (side, other) in SEATS {
-        let raw = attacked(
-            &net,
-            side,
-            PHELIA,
-            &position(&net, side, other, &[(side, PHELIA)]),
-        );
-        let ends = seat(&net, side).attack_ends(&raw);
-        assert_eq!(ends.len(), 1);
-        assert_eq!(names(&ends[0].0), [sym!("pass:{side}:declareAttackers")]);
+        let root = position(&net, side, other, &[(side, PHELIA)]);
+        let raw = attacked(&net, side, PHELIA, &root);
+        let (steps, _) = seat(&net, side).declared_attack(&raw).expect("legal");
+        let ids: Vec<Sym> = steps.iter().map(|s| s.transition).collect();
+        assert_eq!(ids, [sym!("pass:{side}:declareAttackers")]);
     }
 }
 
@@ -167,28 +178,101 @@ fn an_attack_requirement_unmet_is_still_not_a_legal_declaration() {
             .push(Guard::ge(sym!("atk:{side}:{GUIDE}"), constant(1.0)));
         let net = live(net);
         let start = position(&net, side, other, &[(side, PHELIA), (side, GUIDE)]);
-        let seat = seat(&net, side);
         let one = attacked(&net, side, PHELIA, &start);
-        assert!(seat.attack_ends(&start).is_empty());
-        assert!(seat.attack_ends(&one).is_empty());
-        assert!(
-            !seat
-                .attack_ends(&attacked(&net, side, GUIDE, &one))
-                .is_empty()
-        );
+        let both = attacked(&net, side, GUIDE, &one);
+        let seat = seat(&net, side);
+        assert!(seat.declared_attack(&start).is_none());
+        assert!(seat.declared_attack(&one).is_none());
+        assert!(seat.declared_attack(&both).is_some());
     }
 }
 
-/// The opponent at 2 life with an empty board: a 2/2 that attacks wins now, whatever the deck counters.
+/// Phelia exiles the only blocker, or not: the choice is worth the most to whoever makes it, never to the attacker when it
+/// is the defending player's.
+#[test]
+fn each_player_chooses_for_its_own() {
+    for (side, other) in SEATS {
+        for (chooser, wins) in [(side, true), (other, false)] {
+            let mut net = made(&[PHELIA, GUIDE, STIFLE]);
+            for id in resolutions(&net, side, PHELIA) {
+                net.transitions.get_mut(id).expect("listed").side = Some(chooser.into());
+            }
+            let net = live(net);
+            let root = position(&net, side, other, &[(side, PHELIA), (other, GUIDE)]);
+            let value = worth(&net, side, PHELIA, &root, &[]).value;
+            assert_eq!(value >= 1.0, wins, "{side}, {chooser} chooses: {value}");
+        }
+    }
+}
+
+/// Archon of Cruelty has the defending player sacrifice: which creature is its choice, so one blocker is left.
+/// (The net does not read that sacrifice yet: both blockers are there, the least for the attacker.)
+#[test]
+fn what_the_defending_player_sacrifices_is_its_choice() {
+    let net = live(made(&[PHELIA, GUIDE, ARCHON, STIFLE]));
+    for (side, other) in SEATS {
+        let board = [
+            (side, ARCHON),
+            (side, GUIDE),
+            (other, GUIDE),
+            (other, PHELIA),
+        ];
+        let mut root = position(&net, side, other, &board);
+        root.set(sym!("lifeLost:{other}"), 9.0); // 11 left: 3 lost, 6 in the air, 2 on the ground
+        let one = attacked(&net, side, ARCHON, &root);
+        let value = worth(&net, side, GUIDE, &one, &[]).value;
+        assert!(value < 1.0, "{side}: {value}");
+    }
+}
+
+/// 9 life: the 3 that Archon's trigger takes and 6 damage. Stifle on the trigger saves the defending player.
+#[test]
+fn a_spell_that_counters_the_trigger_is_weighed() {
+    let net = live(made(&[ARCHON, STIFLE]));
+    for (side, other) in SEATS {
+        for shown in [true, false] {
+            let mut root = holding(
+                &position(&net, side, other, &[(side, ARCHON)]),
+                other,
+                shown,
+            );
+            root.set(sym!("lifeLost:{other}"), 11.0);
+            assert_eq!(worth(&net, side, ARCHON, &root, &[]).value, 1.0);
+            let answer = stifled(&net, other, !shown);
+            let read = worth(&net, side, ARCHON, &root, std::slice::from_ref(&answer));
+            assert!(read.used(&answer), "{side}, shown: {shown}");
+            assert!(read.value < 1.0, "{side}, shown: {shown}: {}", read.value);
+        }
+    }
+}
+
+/// A trigger with no way to resolve leaves the stack: the attack goes on without it.
+#[test]
+fn a_trigger_with_no_legal_target_does_not_stop_the_attack() {
+    for (side, other) in SEATS {
+        let mut net = made(&[PHELIA, STIFLE]);
+        for id in resolutions(&net, side, PHELIA) {
+            let t = net.transitions.get_mut(id).expect("listed");
+            t.guards
+                .push(Guard::ge(sym!("Alive:{side}"), constant(2.0)));
+        }
+        let net = live(net);
+        let root = position(&net, side, other, &[(side, PHELIA)]);
+        assert_eq!(worth(&net, side, PHELIA, &root, &[]).value, 1.0);
+    }
+}
+
+/// The opponent at 2 life with an empty board: a creature that attacks wins now, whatever the deck counters.
 #[test]
 fn the_lethal_attack_is_read_and_chosen() {
-    for deck in [&[PHELIA, GUIDE, STIFLE][..], &[PHELIA, GUIDE][..]] {
+    for deck in [
+        &[PHELIA, GUIDE, TITAN, STIFLE][..],
+        &[PHELIA, GUIDE, TITAN][..],
+    ] {
         let net = live(made(deck));
-        for name in [PHELIA, GUIDE] {
+        for name in [PHELIA, GUIDE, TITAN] {
             let root = position(&net, "me", "opponent", &[("me", name)]);
-            assert!(!seat(&net, "me").all_out_attack(&root).is_empty());
-            let share = Rc::new(WinShare::new(seat(&net, "me"), None, Rc::new(|| 0.0)));
-            let lines = Rc::new(ScenarioSearch::new(share, 2, 64, 32, 6, false));
+            let lines = Rc::new(ScenarioSearch::new(share(&net, "me"), 2, 64, 32, 6, false));
             let choice = CombatSearch::new(lines.clone()).choose(&root, None, false, 1.0);
             let attack = sym!("attack:me:{name}");
             for (what, best) in [
@@ -196,16 +280,15 @@ fn the_lethal_attack_is_read_and_chosen() {
                 (
                     "scenarios",
                     lines
-                        .choose(&root, None, true, None, true, 1.0, None, Default::default())
+                        .choose(
+                            &root, None, false, None, true, 1.0, None, None, true, false, false,
+                        )
                         .best,
                 ),
             ] {
                 let best = best.expect("a line");
-                assert!(
-                    names(&best.steps).contains(&attack),
-                    "{what} {name}: {}",
-                    best.label
-                );
+                let attacks = best.steps.iter().any(|s| s.transition == attack);
+                assert!(attacks, "{what} {name}: {}", best.label);
                 assert!(
                     best.sure && best.value >= 1.0,
                     "{what} {name}: {}",

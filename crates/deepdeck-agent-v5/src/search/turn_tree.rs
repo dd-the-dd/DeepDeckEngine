@@ -3827,31 +3827,51 @@ impl TurnTree {
                     joue = false;
                 }
             }
+            if i == ATTACKS && seat.attack_goes_on(&m) {
+                let x = self.declaree(&seat, q, m.clone(), ordre);
+                if e.where_(&x) != (o, i) {
+                    m = self.combat(q, x, root);
+                    continue;
+                }
+            }
             if i == ATTACKS {
+                let mut choix = vec![];
+                if let Some(p) = net.transitions.get(sym!("pass:{q}:declareAttackers"))
+                    && let Some(n) = net.try_fire(&m, &p)
+                {
+                    choix.push(net.settle(&n));
+                }
                 let tous = seat.all_out_attack(&m);
-                // (to win this turn, all that attacks adds: no other split would do more)
-                let mut choix = if self.fonce.get() && mien && !tous.is_empty() {
-                    vec![]
-                } else {
-                    seat.attack_ends(&m)
-                };
-                let sans = choix.len();
-                choix.extend(tous);
-                let x = if choix.len() == 1 {
-                    Some(0)
-                } else {
-                    first_max(0..choix.len(), |i| {
-                        self.note(root, &self.blocs(q, &choix[*i].1, root), q)
-                    })
-                };
-                if let Some(x) = x {
-                    if self.fonce.get()
-                        && let Some((steps, _)) = choix.get(x.max(sans))
+                let brute = tous.as_ref().map(|a| a.1.clone());
+                choix.extend(
+                    brute
+                        .iter()
+                        .map(|x| self.declaree(&seat, q, x.clone(), &mut ordre.clone())),
+                );
+                if let Some(last) = choix.last().cloned() {
+                    // (to win this turn, all that attacks adds: no other split would do more)
+                    let x = if choix.len() == 1 || self.fonce.get() && mien {
+                        last
+                    } else {
+                        first_max(choix, |x| self.note(root, &self.blocs(q, x, root), q))
+                            .expect("an attack")
+                    };
+                    if let Some(brute) = brute.filter(|b| e.where_(b) == (Some(q), ATTACKS))
+                        && marking_key(&x)
+                            == marking_key(&self.declaree(
+                                &seat,
+                                q,
+                                brute.clone(),
+                                &mut ordre.clone(),
+                            ))
                     {
-                        self.suite_jouee.borrow_mut().extend(steps.iter().cloned());
+                        // (what its triggers draw leaves the library for good)
+                        self.declaree(&seat, q, brute, ordre);
                     }
-                    let (_, end) = choix.swap_remove(x);
-                    m = self.combat(q, end, root);
+                    m = self.combat(q, x, root);
+                    if let Some((steps, _)) = tous.filter(|_| self.fonce.get()) {
+                        self.suite_jouee.borrow_mut().extend(steps);
+                    }
                     continue;
                 }
             } else if self.actif.get() && matches!(step, "upkeep" | "draw" | "end") {
@@ -3865,6 +3885,23 @@ impl TurnTree {
                 self.suite_jouee.borrow_mut().push(Step::new(t.id));
             }
             m = self.fire_settled(&m, &t);
+        }
+        m
+    }
+
+    /// The attack of `q` in `x` once its triggers have resolved (`pioche`: each player chooses for its own) and the step
+    /// has ended.
+    fn declaree(&self, seat: &Seat, q: Sym, x: Marking, ordre: &mut Ordre) -> Marking {
+        let mut m = self.net.settle(&x);
+        for _ in 0..64 {
+            if self.e.where_(&m) != (Some(q), ATTACKS) || self.e.result(&m, self.moi).is_some() {
+                break;
+            }
+            m = self.pioche(m, ordre);
+            let Some(n) = self.passe(&m).or_else(|| seat.without_idle_triggers(&m)) else {
+                break;
+            };
+            m = n;
         }
         m
     }

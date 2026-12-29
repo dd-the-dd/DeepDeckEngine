@@ -2536,6 +2536,11 @@ impl Builder {
         } else {
             self.givable(owner, give.get("where"))
         };
+        // (the top card of the library, not one a player looks for)
+        let chance = zone == "lib" && {
+            let moved = node(&self.card_of_move(base), &path_of(edge));
+            moved.get("cards").get("decisionId").is_null()
+        };
         let mut out: Vec<Transition> = vec![];
         for (name, definition) in self.sorted_definitions(owner) {
             let is = |kind: &str| is_type(&definition, kind.into());
@@ -2645,11 +2650,17 @@ impl Builder {
                 self.leaves_later(&mut t, edge, controller, name);
             }
             t.tell("picks", name);
+            if chance {
+                t.tell("chance", true);
+            }
             out.push(t);
         }
         let unpicked = |id: Sym, label: Sym| {
             let mut t = variant(base, id, label);
             t.tell("picks", Ir::Null);
+            if chance {
+                t.tell("chance", true);
+            }
             t
         };
         if zone == "side" && !out.is_empty() {

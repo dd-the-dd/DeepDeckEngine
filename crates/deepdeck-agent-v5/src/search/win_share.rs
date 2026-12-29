@@ -9,7 +9,7 @@ use crate::search::mover::Mover;
 use crate::search::seat::Seat;
 use crate::search::step::{MarkingKey, Moved, Step, bits, marking_key};
 use deepdeck_net::kinds::{power_of, toughness_left};
-use deepdeck_net::pynum::{first_max, pymax, pymin, round_to};
+use deepdeck_net::pynum::{first_max, first_min, pymax, pymin, round_to};
 use deepdeck_net::stop::{Stop, fed, raise};
 use deepdeck_net::zones::{STEPS, phase_place, sorcery_window};
 use deepdeck_net::{Expr, Live, Map, Marking, Op, Set, Sym, Transition, sym};
@@ -514,7 +514,28 @@ impl WinShare {
         settled: bool,
     ) -> Reading {
         self.readings.set(self.readings.get() + 1);
-        let current = self.net.settle(marking);
+        // (an unseen card that counters a trigger is there before the trigger resolves: held, it makes it wait)
+        let mut held = marking.clone();
+        let shown: Vec<Answer> = script
+            .iter()
+            .map(|answer| {
+                let hidden = answer.hidden.filter(|_| {
+                    self.counters_trigger(answer)
+                        && self
+                            .where_(marking)
+                            .0
+                            .is_some_and(|q| self.seat(q).attack_goes_on(marking))
+                });
+                if let Some(hidden) = hidden {
+                    held.add(hidden, 1.0);
+                }
+                Answer {
+                    hidden: answer.hidden.filter(|_| hidden.is_none()),
+                    ..answer.clone()
+                }
+            })
+            .collect();
+        let current = self.net.settle(&held);
         let current = self.legend_kept(root.unwrap_or(&current), &current);
         let start = root.unwrap_or(&current);
         if let Some(over) = self.result(&current, self.player) {
@@ -526,8 +547,13 @@ impl WinShare {
             };
         }
         let attacker = self.where_(&current).0.unwrap_or(self.player);
-        let (value, events, bounded, taken) =
-            self.turn(attacker, &current, start, 2, script, settled);
+        let (value, mut events, bounded, taken) =
+            self.turn(attacker, &current, start, 2, &shown, settled);
+        for used in events.iter_mut().filter_map(|e| e.answer.as_mut()) {
+            if let Some(i) = shown.iter().position(|a| a == used) {
+                *used = script[i].clone();
+            }
+        }
         Reading {
             value: if attacker == self.player {
                 value
@@ -878,14 +904,20 @@ impl WinShare {
         if owner != Some(attacker) {
             return self.leaf(&root, &current, attacker, &[], true);
         }
+        if index == ATTACKS && seat.attack_goes_on(&current) {
+            return self.resolving(attacker, &current, &root, depth, script);
+        }
         let mut options: Vec<Moved> = Vec::new();
         if index == ATTACKS {
-            // (what triggered on an attack already declared resolves as the step ends)
-            for (_, end) in seat.attack_ends(&current) {
-                options.push((vec![], end));
+            let passing = self
+                .net
+                .transitions
+                .get(sym!("pass:{attacker}:declareAttackers"));
+            if let Some(after) = passing.and_then(|passing| self.net.try_fire(&current, &passing)) {
+                options.push((vec![], self.net.settle(&after)));
             }
-            for everything in if settled {
-                vec![]
+            if let Some(everything) = if settled {
+                None
             } else {
                 seat.all_out_attack(&current)
             } {
@@ -937,12 +969,153 @@ impl WinShare {
         script: &[Answer],
         blocked: bool,
     ) -> Out {
+        if self.where_(marking) == (Some(attacker), ATTACKS)
+            && self.seat(attacker).attack_goes_on(marking)
+        {
+            return self.resolving(attacker, marking, root, depth, script);
+        }
         if let Some((answer, rest)) = answer_at(script, self.other(attacker), ATTACK) {
             return self.answered(&answer, marking, false, &|m| {
                 self.declared(attacker, m, root, depth, &rest, blocked)
             });
         }
         self.blocks(attacker, marking, root, depth, script, blocked)
+    }
+
+    /// The attackers are declared and the step has not ended: what triggered resolves, each player choosing for its own
+    /// (the least for the attacker when it is the defender's), a chance weighed by the library. The defender's answer in
+    /// `script` counters one of them when that is the least for the attacker.
+    fn resolving(
+        &self,
+        attacker: Sym,
+        marking: &Marking,
+        root: &Marking,
+        depth: i64,
+        script: &[Answer],
+    ) -> Out {
+        self.check();
+        if let Some(over) = self.over(root, marking, attacker) {
+            return over;
+        }
+        if self.where_(marking) != (Some(attacker), ATTACKS) {
+            return self.declared(attacker, marking, root, depth, script, false);
+        }
+        let seat = self.seat(attacker);
+        let then = |m: &Marking| self.resolving(attacker, m, root, depth, script);
+        let (side, waiting) = seat.waiting_triggers(marking);
+        let sooner = |a: &Out, b: &Out| {
+            if side == attacker {
+                a.0 > b.0 + EPS
+            } else {
+                a.0 < b.0 - EPS
+            }
+        };
+        let mut best: Option<Out> = None;
+        for ways in &waiting {
+            let ends = ways.iter().map(|t| {
+                let after = self.net.fire(marking, t);
+                then(&self.net.settle(&after))
+            });
+            if ways.iter().any(|t| t.told("chance").truthy()) {
+                let weights: Vec<f64> = ways.iter().map(|t| Self::chance(marking, t)).collect();
+                let out = Self::weighed(&weights, ends.collect());
+                if best.as_ref().is_none_or(|best| sooner(&out, best)) {
+                    best = Some(out);
+                }
+                continue;
+            }
+            for out in ends {
+                if best.as_ref().is_none_or(|best| sooner(&out, best)) {
+                    best = Some(out);
+                }
+            }
+        }
+        if let Some(best) = best {
+            let answer = answer_at(script, seat.opponent, ATTACK).filter(|(answer, _)| {
+                self.counters_trigger(answer) && !self.ways(answer, marking).is_empty()
+            });
+            let Some((answer, rest)) = answer else {
+                return best;
+            };
+            let countered = self.answered(&answer, marking, false, &|m| {
+                self.resolving(attacker, m, root, depth, &rest)
+            });
+            return if countered.0 < best.0 - EPS {
+                countered
+            } else {
+                best
+            };
+        }
+        if let Some(stepped) = self.advanced(marking) {
+            let mut root = root.clone();
+            self.rebase(&mut root, marking, stepped.0, &stepped.1);
+            return self.resolving(attacker, &stepped.1, &root, depth, script);
+        }
+        match seat.without_idle_triggers(marking) {
+            Some(left) => then(&left),
+            None => self.blocks(attacker, marking, root, depth, script, false),
+        }
+    }
+
+    fn counters_trigger(&self, answer: &Answer) -> bool {
+        answer.transitions.iter().any(|t| {
+            let t = self.net.transitions.get(*t);
+            t.is_some_and(|t| t.told("countersTrigger").truthy())
+        })
+    }
+
+    /// How many cards of the library make the chance `t` happen.
+    fn chance(marking: &Marking, t: &Transition) -> f64 {
+        let taken = |named: bool| {
+            let mut places = t.inputs.iter().map(|(p, _)| *p);
+            places.find(|p| p.starts_with("lib:") && (p.matches(':').count() == 2) == named)
+        };
+        if let Some(place) = taken(true) {
+            let mut parts = place.splitn(3, ':').skip(1);
+            let (owner, name) = (parts.next().unwrap_or(""), parts.next().unwrap_or(""));
+            let first = format!("top:{owner}:1:");
+            let known = marking
+                .iter()
+                .find(|(p, n)| *n > 0.0 && p.starts_with(&first));
+            return match known {
+                Some((p, _)) => f64::from(u8::from(p[first.len()..] == *name)),
+                None => marking.at(place),
+            };
+        }
+        let Some(library) = taken(false) else {
+            return 0.0;
+        };
+        let (named, first) = (format!("{library}:"), library.replacen("lib:", "top:", 1));
+        let first = format!("{first}:1:");
+        if marking
+            .iter()
+            .any(|(p, n)| n > 0.0 && p.starts_with(&first))
+        {
+            return 0.0;
+        }
+        let listed: f64 = marking
+            .iter()
+            .filter(|(p, _)| p.starts_with(&named))
+            .map(|(_, n)| n)
+            .sum();
+        pymax(0.0, marking.at(library) - listed)
+    }
+
+    /// The mean of `outs` by `weights`, with the likeliest one's events; the least when no weight is known.
+    fn weighed(weights: &[f64], outs: Vec<Out>) -> Out {
+        let total: f64 = weights.iter().sum();
+        if total <= 0.0 {
+            return first_min(outs, |o| o.0).expect("one way at least");
+        }
+        let mean = |f: &dyn Fn(&Out) -> f64| -> f64 {
+            let parts = weights.iter().zip(&outs).filter(|(w, _)| **w > 0.0);
+            parts.map(|(w, o)| w / total * f(o)).sum()
+        };
+        let (value, taken) = (mean(&|o| o.0), mean(&|o| o.3));
+        let bounded = outs.iter().any(|o| o.2);
+        let likeliest = first_max(0..outs.len(), |i| weights[*i]).expect("one way at least");
+        let events = outs.into_iter().nth(likeliest).expect("a way").1;
+        (value, events, bounded, taken)
     }
 
     pub fn answered(
