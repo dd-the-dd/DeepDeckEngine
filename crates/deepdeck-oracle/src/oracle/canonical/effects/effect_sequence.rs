@@ -2275,7 +2275,7 @@ fn lower_local_effect_sequence_with_collections(
                 }
                 let duration = lower_duration(&modifier.duration)
                     .ok_or_else(|| cursor.fail("a duration independent of a target binding"))?;
-                let objects = lower_ordinary_permanent_subject(
+                let mut objects = lower_ordinary_permanent_subject(
                     cursor,
                     &modifier.targets,
                     effect_index,
@@ -2312,8 +2312,7 @@ fn lower_local_effect_sequence_with_collections(
                     )
                     .ok_or_else(|| cursor.fail("two literal alternative stat changes"))?;
                     effects.push(choice);
-                    action_starts_marker!();
-                    continue;
+                    objects.clear();
                 }
                 for object in objects {
                     effects.push(json!({
