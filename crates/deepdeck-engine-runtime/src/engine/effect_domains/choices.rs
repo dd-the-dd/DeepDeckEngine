@@ -747,24 +747,18 @@ impl GameEngine {
                     );
                     return Ok(());
                 }
-                let mut values = Vec::new();
-                for count in minimum..=maximum {
-                    values.extend(Self::resolution_selections(
-                        &objects,
-                        count,
-                        128 - values.len(),
-                    ));
-                    if values.len() >= 128 {
-                        break;
-                    }
-                }
                 // `with total power 4 or less`, `with different powers`: a
                 // constraint over the whole chosen set (CR 608.2d), applied
-                // to every offered selection and checked again on the
-                // returned one. The empty selection satisfies any total.
+                // to every offered selection, stated to the chooser and
+                // checked again on the returned one.
                 let constraints = effect.get("setConstraints");
-                if let Some(constraints) = constraints {
-                    values.retain(|selection| self.selection_satisfies(selection, constraints));
+                let stated_constraints = self.stated_set_constraints(&objects, constraints);
+                let (values, minimum) =
+                    Self::offered_selections(&objects, minimum, maximum, &stated_constraints);
+                if values.is_empty() {
+                    // Nothing they have can make a legal set.
+                    decisions.insert(decision_id.to_string(), Value::Array(Vec::new()));
+                    return Ok(());
                 }
                 self.make_resolution_decision(
                     decision_id,
@@ -776,6 +770,7 @@ impl GameEngine {
                         minimum,
                         maximum,
                         prompt: "Choose permanents for this effect.".to_string(),
+                        set_constraints: stated_constraints,
                     },
                     values,
                     decisions,
@@ -988,62 +983,18 @@ impl GameEngine {
                     );
                     return Ok(());
                 }
-                let mut values = Vec::new();
-                for count in effective_minimum..=effective_maximum {
-                    values.extend(Self::resolution_selections(
-                        &objects,
-                        count,
-                        128 - values.len(),
-                    ));
-                    if values.len() >= 128 {
-                        break;
-                    }
-                }
-                if effect["sameLandType"].as_bool().unwrap_or(false) {
-                    values.retain(|selection| {
-                        let selected = selection
-                            .iter()
-                            .map(String::as_str)
-                            .filter_map(|instance_id| self.card_outside_battlefield(instance_id))
-                            .map(|card| {
-                                basic_land_mana(&card.definition)
-                                    .into_iter()
-                                    .flatten()
-                                    .collect::<BTreeSet<_>>()
-                            })
-                            .collect::<Vec<_>>();
-                        selected.len() <= 1
-                            || !selected
-                                .iter()
-                                .skip(1)
-                                .fold(selected[0].clone(), |shared, land_types| {
-                                    shared.intersection(land_types).cloned().collect()
-                                })
-                                .is_empty()
-                    });
-                }
                 // `with different names`, `with total mana value 8 or less`:
                 // a constraint over the whole selection, not one candidate.
-                let mut effective_minimum = effective_minimum;
-                if let Some(constraints) = effect.get("setConstraints") {
-                    values.retain(|selection| self.selection_satisfies(selection, constraints));
-                    // No legal selection of the required size: the choice
-                    // is made as far as possible (CR 609.3), with the
-                    // largest smaller selection the constraints admit.
-                    if values.is_empty() {
-                        for count in (0..effective_minimum).rev() {
-                            values = Self::resolution_selections(&objects, count, 128)
-                                .into_iter()
-                                .filter(|selection| {
-                                    self.selection_satisfies(selection, constraints)
-                                })
-                                .collect();
-                            if !values.is_empty() {
-                                effective_minimum = count;
-                                break;
-                            }
-                        }
-                    }
+                let constraints = effect.get("setConstraints");
+                let mut stated_constraints = self.stated_set_constraints(&objects, constraints);
+                if effect["sameLandType"].as_bool().unwrap_or(false) {
+                    stated_constraints.push(SelectionConstraint::SharedValue {
+                        property: "landType".to_string(),
+                        only_between_cards: true,
+                        values: self.stated_card_values(&objects, |card| {
+                            basic_land_mana(card).into_iter().flatten().collect()
+                        }),
+                    });
                 }
                 if effect["onePerControlledColor"].as_bool().unwrap_or(false) {
                     let choosing_player_index = self.player_index(&player_id)?;
@@ -1052,15 +1003,25 @@ impl GameEngine {
                         .iter()
                         .flat_map(|permanent| card_color_symbols(&permanent.definition))
                         .collect::<BTreeSet<_>>();
-                    values.retain(|selection| {
-                        let colors = selection
-                            .iter()
-                            .filter_map(|instance_id| self.card_outside_battlefield(instance_id))
-                            .map(|card| card_color_symbols(&card.definition))
-                            .collect::<Vec<_>>();
-                        colors.len() == selection.len()
-                            && cards_can_match_distinct_colors(&colors, &controlled_colors)
+                    stated_constraints.push(SelectionConstraint::OneValueEach {
+                        property: "color".to_string(),
+                        values: self.stated_card_values(&objects, |card| {
+                            card_color_symbols(card)
+                                .intersection(&controlled_colors)
+                                .cloned()
+                                .collect()
+                        }),
                     });
+                }
+                let (values, effective_minimum) = Self::offered_selections(
+                    &objects,
+                    effective_minimum,
+                    effective_maximum,
+                    &stated_constraints,
+                );
+                if values.is_empty() {
+                    decisions.insert(decision_id.to_string(), Value::Array(Vec::new()));
+                    return Ok(());
                 }
                 self.make_resolution_decision(
                     decision_id,
@@ -1072,6 +1033,7 @@ impl GameEngine {
                         minimum: effective_minimum,
                         maximum: effective_maximum,
                         prompt: Self::resolution_choice_prompt(decision_id, next_effect, false),
+                        set_constraints: stated_constraints,
                     },
                     values,
                     decisions,
@@ -1080,7 +1042,7 @@ impl GameEngine {
                 // The engine keeps the final authority over a set constraint:
                 // a selection returned outside the offered previews is checked
                 // as a whole before any effect reads it.
-                if let Some(constraints) = effect.get("setConstraints") {
+                if let Some(constraints) = constraints {
                     let selected = decisions
                         .get(decision_id)
                         .and_then(Value::as_array)

@@ -1103,6 +1103,7 @@ impl GameEngine {
                     maximum: permanent_candidates.len(),
                     prompt: "Choose any number of permanents with counters to proliferate."
                         .to_string(),
+                    set_constraints: Vec::new(),
                 },
                 values,
                 decisions,

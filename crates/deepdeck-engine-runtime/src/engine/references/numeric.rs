@@ -10,6 +10,16 @@ impl GameEngine {
         bindings: &BTreeMap<String, RuntimeBinding>,
         decisions: &BTreeMap<String, Value>,
     ) -> Option<i32> {
+        // `up to one target`, with none chosen (CR 601.2c): the effect has no
+        // object to measure, so the number is 0 (CR 107.2), and the rest of
+        // the ability still resolves.
+        if value_kind(&expression["object"]) == Some("chosenTarget")
+            && expression["object"]["id"]
+                .as_str()
+                .is_some_and(|slot| optional_target_left_empty(slot, stack_object, decisions))
+        {
+            return Some(0);
+        }
         if let Some(value) = integer_value(expression) {
             return Some(value);
         }
@@ -858,4 +868,19 @@ impl GameEngine {
             _ => value.clone(),
         }
     }
+}
+
+/// Whether the player declared no target for this slot: the committed empty
+/// selection, never a slot nobody declared.
+fn optional_target_left_empty(
+    slot: &str,
+    stack_object: &StackObject,
+    decisions: &BTreeMap<String, Value>,
+) -> bool {
+    !stack_object.targets.contains_key(slot)
+        && decisions
+            .get(slot)
+            .or_else(|| stack_object.decisions.get(slot))
+            .and_then(Value::as_array)
+            .is_some_and(Vec::is_empty)
 }

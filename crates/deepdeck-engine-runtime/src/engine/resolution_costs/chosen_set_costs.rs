@@ -230,13 +230,14 @@ impl GameEngine {
         let candidates = self.chosen_set_candidates(cost, action, player_id, source, decisions)?;
         let maximum = maximum.unwrap_or(candidates.len()).min(candidates.len());
         let constraints = cost.get("setConstraints");
+        let stated = self.stated_set_constraints(&candidates, constraints);
         let mut options = Vec::new();
         for count in minimum..=maximum {
             let remaining = MAX_DECLARATION_OPTIONS.saturating_sub(options.len());
             if remaining == 0 {
                 break;
             }
-            for selection in Self::resolution_selections(&candidates, count, remaining) {
+            for selection in Self::legal_selections(&candidates, count, remaining, &stated) {
                 if constraints
                     .is_some_and(|constraints| !self.selection_satisfies(&selection, constraints))
                 {

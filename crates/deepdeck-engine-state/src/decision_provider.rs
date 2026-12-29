@@ -450,5 +450,17 @@ pub fn validate_decision_card_instance_ids(
             request.id
         )));
     }
+    if let Some(DecisionChoice::CardSelection {
+        set_constraints, ..
+    }) = request.choice.as_ref()
+        && let Some(broken) = set_constraints
+            .iter()
+            .find(|constraint| !constraint.admits(selected))
+    {
+        return Err(EngineError::new(format!(
+            "decision {} refuses this selection: {broken}",
+            request.id
+        )));
+    }
     Ok(())
 }

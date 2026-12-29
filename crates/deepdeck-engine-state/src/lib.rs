@@ -14,6 +14,7 @@ mod decision_provider;
 mod error;
 pub mod game_piece_artifact;
 pub mod game_rules;
+mod selection_constraint;
 pub mod state;
 mod state_queries;
 
@@ -26,4 +27,5 @@ pub use decision_provider::{
     validate_decision_card_instance_ids,
 };
 pub use error::EngineError;
+pub use selection_constraint::SelectionConstraint;
 pub use state::*;

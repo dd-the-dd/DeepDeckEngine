@@ -564,6 +564,36 @@ impl GameEngine {
             .is_some_and(|members| values_common(&members))
     }
 
+    /// What each candidate has of a characteristic a set must share. An
+    /// object with every creature type (CR 702.73a) has each one any other
+    /// candidate has.
+    pub(super) fn stated_shared_values(
+        &self,
+        candidates: &[String],
+        characteristic: &str,
+    ) -> BTreeMap<String, Vec<String>> {
+        const EVERY: &str = "every creature type";
+        let read = candidates
+            .iter()
+            .filter_map(|id| Some((id, self.object_values(id, characteristic)?)))
+            .collect::<Vec<_>>();
+        let mut every = read
+            .iter()
+            .flat_map(|(_, member)| member.values.iter().cloned())
+            .collect::<BTreeSet<_>>();
+        every.insert(EVERY.to_string());
+        read.iter()
+            .map(|(id, member)| {
+                let values = if member.all_creature_types {
+                    &every
+                } else {
+                    &member.values
+                };
+                ((*id).clone(), values.iter().cloned().collect())
+            })
+            .collect()
+    }
+
     fn permanent_values(
         &self,
         permanent: &CardInstance,

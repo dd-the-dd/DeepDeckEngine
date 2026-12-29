@@ -9595,6 +9595,7 @@ fn direct_card_selection_accepts_a_legal_combination_outside_precomputed_options
                 minimum: 2,
                 maximum: 2,
                 prompt: "Choose exactly two lands.".to_string(),
+                set_constraints: Vec::new(),
             },
             values,
             &mut decisions,
@@ -21306,6 +21307,8 @@ mod library_knowledge_runtime;
 
 #[path = "tests/review_followups_b26_runtime.rs"]
 mod review_followups_b26_runtime;
+#[path = "tests/unchosen_target_amounts_runtime.rs"]
+mod unchosen_target_amounts_runtime;
 
 #[path = "tests/casting_keyword_rows_b26_runtime.rs"]
 mod casting_keyword_rows_b26_runtime;

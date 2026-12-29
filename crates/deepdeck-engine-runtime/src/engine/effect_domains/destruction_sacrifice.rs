@@ -500,6 +500,7 @@ impl GameEngine {
                         } else {
                             format!("Choose {minimum} to {maximum} permanent(s) to sacrifice")
                         },
+                        set_constraints: Vec::new(),
                     },
                     values,
                     &mut local_decisions,
@@ -598,6 +599,7 @@ impl GameEngine {
                             minimum: required,
                             maximum: required,
                             prompt: format!("Choose {required} permanent(s) to sacrifice"),
+                            set_constraints: Vec::new(),
                         },
                         values,
                         &mut local_decisions,
