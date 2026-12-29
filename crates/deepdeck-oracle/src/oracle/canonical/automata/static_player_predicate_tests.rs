@@ -47,8 +47,30 @@ fn coordinated_prohibited_actions_are_each_read() {
         actions[1],
         ProhibitedPlayerActionNode::ActivateAbilities { sources: Some(_) }
     ));
-    let failure = read("Players can't gain life or pay life.").unwrap_err();
+    let failure = read("Players can't gain life or shuffle.").unwrap_err();
     assert_eq!(failure.state, "static.player.prohibition.action");
+    // What the life would pay for is stated.
+    let failure = read("Players can't gain life or pay life.").unwrap_err();
+    assert_eq!(failure.state, "static.player.prohibition.pay-life");
+    for (text, mana_abilities) in [
+        (
+            "Players can't pay life to cast spells or activate abilities.",
+            true,
+        ),
+        (
+            "Players can't pay life to cast spells or to activate abilities that aren't mana abilities.",
+            false,
+        ),
+    ] {
+        let (_, predicate) = read(text).unwrap();
+        assert_eq!(
+            predicate,
+            StaticPlayerPredicateNode::Prohibited(vec![
+                ProhibitedPlayerActionNode::PayLifeForSpellsAndAbilities { mana_abilities }
+            ]),
+            "{text}"
+        );
+    }
 }
 
 #[test]
