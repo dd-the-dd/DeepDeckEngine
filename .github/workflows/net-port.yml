@@ -1,0 +1,87 @@
+# The Rust port of the Petri net, while it lives on its own branches: the main CI runs on pull requests only.
+name: Net port
+
+on:
+  push:
+    branches: ["feat/net-rust*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: net-port-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  RUST_MIN_STACK: 67108864
+
+jobs:
+  build:
+    name: Compile and test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install pinned Rust toolchain
+        run: rustup show
+      - name: Cache Cargo registry and build artifacts
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Compile every target
+        run: cargo check --locked -p deepdeck-net -p deepdeck-agent-v5 -p deepdeck-net-py --all-targets
+      - name: Test
+        run: cargo test --locked -p deepdeck-net -p deepdeck-agent-v5
+
+  parity:
+    name: Same net and readings as Python
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      # feat/net-rust equals the frozen Python; the branches over it catch up with the last Python.
+      REFERENCE: ${{ github.ref_name == 'feat/net-rust' && '72f6521a' || '64de9d71' }}
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install pinned Rust toolchain
+        run: rustup show
+      - name: Cache Cargo registry and build artifacts
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: actions/setup-python@v5
+        with:
+          # As the reference runs: since 3.12, sum() rounds floats in another way.
+          python-version: "3.10"
+      - name: Fetch the reference and build its kernel
+        run: |
+          git clone --quiet --filter=blob:none https://github.com/dd-the-dd/DeepDeckLearner.git "$RUNNER_TEMP/reference"
+          cd "$RUNNER_TEMP/reference"
+          git checkout --quiet "$REFERENCE"
+          git submodule update --quiet --init external/deepdeck-agent
+          # Its dependencies only: the package itself asks for the built web page.
+          python -m pip install --quiet tomli
+          python -c "import tomli; p = tomli.load(open('pyproject.toml', 'rb'))['project']; print('\n'.join(p['dependencies'] + p['optional-dependencies']['netkernel']))" > "$RUNNER_TEMP/needs.txt"
+          python -m pip install --quiet setuptools ./external/deepdeck-agent -r "$RUNNER_TEMP/needs.txt"
+          python scripts/build_netkernel.py
+      - name: Build the Rust side
+        run: cargo build --locked --release -p deepdeck-agent-v5 --example net_dump --example reader_dump
+      - name: Compare
+        run: |
+          kernel=$(ls "$RUNNER_TEMP"/reference/src/deepdeck_examples/effect_graph/_netkernel*.so)
+          python crates/deepdeck-net/compare/ci/expand.py crates/deepdeck-net/compare/ci/lists.json "$RUNNER_TEMP/lists" "$RUNNER_TEMP/reference"
+          python crates/deepdeck-net/compare/pairs.py "$RUNNER_TEMP/data" "$RUNNER_TEMP/lists/lists.json" --plan "$RUNNER_TEMP/lists/plan.json" \
+            --reference "$RUNNER_TEMP/reference" --python "$(which python)" --kernel "$kernel"
+          failed=0
+          while read -r pair; do
+            echo "::group::$pair"
+            if python crates/deepdeck-net/compare/run.py "$RUNNER_TEMP/data" "$pair" --twice --levels cards,graph,net,walk,readers </dev/null; then
+              echo "$pair: the same" >> "$RUNNER_TEMP/verdicts.txt"
+            else
+              echo "$pair: NOT the same" >> "$RUNNER_TEMP/verdicts.txt"; failed=1
+            fi
+            echo "::endgroup::"
+          done < "$RUNNER_TEMP/lists/pairs.txt"
+          cat "$RUNNER_TEMP/verdicts.txt"
+          exit $failed

@@ -18,6 +18,9 @@ members = [
     "crates/deepdeck-contract-fixture-runner",
     "crates/deepdeck-parser-fixture-runner",
     "crates/deepdeck-oracle-engine-contracts",
+    "crates/deepdeck-net",
+    "crates/deepdeck-agent-v5",
+    "crates/deepdeck-net-py",
 ]
 resolver = "3"
 
