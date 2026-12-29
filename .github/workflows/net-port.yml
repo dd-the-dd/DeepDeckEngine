@@ -52,7 +52,8 @@ jobs:
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          # As the reference runs: since 3.12, sum() rounds floats in another way.
+          python-version: "3.10"
       - name: Fetch the reference and build its kernel
         run: |
           git clone --quiet --filter=blob:none https://github.com/dd-the-dd/DeepDeckLearner.git "$RUNNER_TEMP/reference"
@@ -60,7 +61,8 @@ jobs:
           git checkout --quiet "$REFERENCE"
           git submodule update --quiet --init external/deepdeck-agent
           # Its dependencies only: the package itself asks for the built web page.
-          python -c "import tomllib; p = tomllib.load(open('pyproject.toml', 'rb'))['project']; print('\n'.join(p['dependencies'] + p['optional-dependencies']['netkernel']))" > "$RUNNER_TEMP/needs.txt"
+          python -m pip install --quiet tomli
+          python -c "import tomli; p = tomli.load(open('pyproject.toml', 'rb'))['project']; print('\n'.join(p['dependencies'] + p['optional-dependencies']['netkernel']))" > "$RUNNER_TEMP/needs.txt"
           python -m pip install --quiet setuptools ./external/deepdeck-agent -r "$RUNNER_TEMP/needs.txt"
           python scripts/build_netkernel.py
       - name: Build the Rust side
