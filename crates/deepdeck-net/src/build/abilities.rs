@@ -2036,7 +2036,16 @@ impl Builder {
         let amount = event_amount(item.kind()).map(Sym::new);
         for one in &colored {
             for made in self.expand_picks(one, picks) {
-                for aimed in self.player_variants(&made, side, name) {
+                let mut aimed = vec![];
+                for player in self.player_variants(&made, side, name) {
+                    aimed.extend(self.target_player_edict(
+                        &player,
+                        side,
+                        name,
+                        std::slice::from_ref(rule),
+                    ));
+                }
+                for aimed in aimed {
                     for mut countered in self.counter_variants(&aimed, side, rule) {
                         let read = self.event_amount(&mut countered, place, amount);
                         self.net.add(read);

@@ -1494,6 +1494,45 @@ impl TurnTree {
         cards.iter().position(|c| m.at(sym!("lib:{q}:{c}")) >= 1.0)
     }
 
+    /// One of `voies` fired, the ways a trigger takes the top card of a library: the one of the next card of the order (a card
+    /// the net does not know when it has no way of its name).
+    fn revele(&self, m: &Marking, voies: &[Move], ordre: &mut Ordre) -> Option<Marking> {
+        let attend = |t: &Move| {
+            let mut places = t.inputs.iter().map(|(p, _)| *p);
+            places.find(|p| p.starts_with("trig:"))
+        };
+        let premier = attend(voies.first()?);
+        let voies: Vec<&Move> = voies.iter().filter(|t| attend(t) == premier).collect();
+        let pile = |t: &Move| {
+            let mut places = t.inputs.iter().map(|(p, _)| *p);
+            places.find(|p| p.starts_with("lib:"))
+        };
+        let q = voies
+            .iter()
+            .find_map(|t| pile(t))
+            .map(|p| Sym::new(joueur(&p)));
+        let mut carte = None;
+        if let Some(q) = q
+            && let Some(cartes) = ordre.get_mut(&q)
+            && let Some(i) = self.dessus(m, q, cartes)
+        {
+            carte = Some((q, i, cartes[i]));
+        }
+        let dite = |t: &&&Move| t.told("picks").sym() == carte.map(|(_, _, c)| c);
+        let t = voies.iter().find(dite).or_else(|| {
+            let inconnue = voies.iter().find(|t| t.told("picks").sym().is_none());
+            inconnue.or_else(|| voies.first())
+        })?;
+        let n = self.regle(self.fire_settled(m, t));
+        if let Some((q, i, c)) = carte {
+            let place = sym!("lib:{q}:{c}");
+            if n.at(place) < m.at(place) {
+                ordre.get_mut(&q)?.drain(..=i); // (one that stays on top is the next one still)
+            }
+        }
+        Some(n)
+    }
+
     /// The next card of the order drawn; with no draw of its name, a card the net does not know.
     fn une_pioche(&self, m: &Marking, q: Sym, ordre: &mut Ordre) -> Option<Marking> {
         let net = &self.net;
@@ -2157,7 +2196,7 @@ impl TurnTree {
                 if !m.iter().any(|(p, v)| v >= 1.0 && p.starts_with(&debut)) {
                     continue;
                 }
-                let mut choix = vec![];
+                let (mut choix, mut hasards) = (vec![], vec![]);
                 for (mv, c) in self
                     .e
                     .seat(q)
@@ -2169,8 +2208,21 @@ impl TurnTree {
                     if !t.is("trigger") && !t.told("countersTrigger").truthy() {
                         continue;
                     }
+                    if t.told("chance").truthy() {
+                        hasards.push(t);
+                        continue;
+                    }
                     let c = self.regle(c);
                     choix.push((self.note(&root, &c, q), id, c));
+                }
+                // (what the player may choose resolves first; then the library tells, not the player)
+                if choix.is_empty()
+                    && let Some(n) = self.revele(&m, &hasards, ordre)
+                {
+                    m = n;
+                    fait = true;
+                    self.compter("cartes revelees", 1);
+                    break;
                 }
                 if let Some(b) = first_max(choix, |x| (x.0, x.1)) {
                     m = b.2;

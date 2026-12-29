@@ -25,21 +25,28 @@ create_exception!(deepdeck_net_rs, OutOfTime, PyException);
 /// The steps between two calls of the caller's `step`.
 const STEPS: usize = 64;
 
+const NO_MEMORY: &str = "the net has no memory left";
+
 fn bad(error: impl std::fmt::Display) -> PyErr {
     PyValueError::new_err(error.to_string())
 }
 
 fn read(text: &str) -> PyResult<Ir> {
+    if !memory::reserve() {
+        return Err(PyMemoryError::new_err(NO_MEMORY));
+    }
     Ir::parse(text).map_err(bad)
 }
 
 /// A `Breath` that calls `step()` now and then; what it raises ends the work and is raised again.
-fn breath(step: Option<Py<PyAny>>) -> (Breath, Arc<Mutex<Option<PyErr>>>) {
+fn breath(step: Option<Py<PyAny>>) -> PyResult<(Breath, Arc<Mutex<Option<PyErr>>>)> {
     relieve();
-    memory::reserve();
+    if !memory::reserve() {
+        return Err(PyMemoryError::new_err(NO_MEMORY));
+    }
     let raised = Arc::new(Mutex::new(None));
     let Some(step) = step else {
-        return (Breath::default(), raised);
+        return Ok((Breath::default(), raised));
     };
     let (told, count) = (raised.clone(), std::sync::atomic::AtomicUsize::new(0));
     let call = move || {
@@ -51,14 +58,14 @@ fn breath(step: Option<Py<PyAny>>) -> (Breath, Arc<Mutex<Option<PyErr>>>) {
             raise(Stop::Halted);
         }
     };
-    (Breath::new(call), raised)
+    Ok((Breath::new(call), raised))
 }
 
 fn stopped(stop: Stop, raised: &Mutex<Option<PyErr>>) -> PyErr {
     match stop {
         Stop::TooLarge(most) => NetTooLarge::new_err(format!("more than {most} transitions")),
         Stop::OutOfTime => OutOfTime::new_err("out of time"),
-        Stop::OutOfMemory => PyMemoryError::new_err("the net has no memory left"),
+        Stop::OutOfMemory => PyMemoryError::new_err(NO_MEMORY),
         Stop::Halted => raised
             .lock()
             .expect("no panic holds it")
@@ -100,7 +107,7 @@ impl Net {
         step: Option<Py<PyAny>>,
     ) -> PyResult<Self> {
         let (a, b) = (read(deck_a)?, read(deck_b)?);
-        let (breath, raised) = breath(step);
+        let (breath, raised) = breath(step)?;
         py.detach(|| {
             catching(|| {
                 let mut net = build_petri_net(

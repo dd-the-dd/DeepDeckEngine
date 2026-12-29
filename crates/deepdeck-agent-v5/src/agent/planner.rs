@@ -351,6 +351,13 @@ pub struct Combat {
     pub listed: Set<Sym>,
     /// The attackers blocked so far, by block.
     pub taken: Map<Sym, i64>,
+    /// The attackers declared so far, and the instance chosen last.
+    pub declared: Vec<Option<Sym>>,
+    pub last: Option<Sym>,
+    /// The attackers the Engine offers but did not take.
+    pub barred: Set<Sym>,
+    /// What the lines of `choice` were read on.
+    pub net: Option<Rc<Live>>,
     pub choice: Option<Rc<crate::search::scenarios::Choice>>,
     pub reason: String,
 }
@@ -700,6 +707,15 @@ impl Planner {
         }
     }
 
+    /// Whether the net has no room for all the decks assumed.
+    pub fn fewer_decks(&self) -> bool {
+        let ids = self.assumed_ids();
+        self.limits
+            .borrow()
+            .get(&ids)
+            .is_some_and(|limit| *limit < ids.len() as i64)
+    }
+
     /// What `_built` learned of these decks: the net has room for `limit` of them.
     pub fn made_with(&self, ids: Vec<Sym>, limit: Option<i64>) {
         if let Some(limit) = limit {
@@ -876,10 +892,15 @@ impl Planner {
                 if let Some(id) = action.attacker_id() {
                     combat.taken.insert(id, block);
                 }
+                if decision.is("attackers") {
+                    combat.declared.push(attacker);
+                    combat.last = action.attacker_id();
+                }
                 self.count("planned");
                 return (decision.choose(&action), Some(action.name()));
             }
         }
+        combat.last = None;
         drop(held);
         let Some(finish) = finish else {
             self.unmapped(&format!("no finish ({})", decision.kind()));

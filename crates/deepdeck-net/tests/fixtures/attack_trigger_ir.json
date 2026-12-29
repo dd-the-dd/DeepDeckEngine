@@ -583,6 +583,85 @@
      }
     }
    ]
+  },
+  "Nulldrifter": {
+   "name": "Nulldrifter",
+   "typeLine": "Creature — Eldrazi Elemental",
+   "manaCost": "{7}",
+   "power": "4",
+   "toughness": "4",
+   "rules": [
+    {
+     "effects": [
+      {
+       "count": {
+        "kind": "integer",
+        "value": 2
+       },
+       "kind": "drawCards",
+       "player": {
+        "kind": "controllerOf",
+        "object": {
+         "kind": "self"
+        }
+       }
+      }
+     ],
+     "event": {
+      "kind": "spellCast",
+      "player": {
+       "kind": "controllerOf",
+       "object": {
+        "kind": "self"
+       }
+      },
+      "sourceIsSelf": true,
+      "where": null
+     },
+     "kind": "triggeredAbility",
+     "source": {
+      "kind": "self"
+     }
+    },
+    {
+     "ability": {
+      "kind": "flying"
+     },
+     "kind": "keywordAbility",
+     "source": {
+      "kind": "self"
+     }
+    },
+    {
+     "ability": {
+      "kind": "annihilator",
+      "quantity": {
+       "kind": "integer",
+       "value": 1
+      }
+     },
+     "kind": "keywordAbility",
+     "source": {
+      "kind": "self"
+     }
+    },
+    {
+     "ability": {
+      "costs": [
+       {
+        "kind": "payMana",
+        "manaCost": "{2}{U}"
+       }
+      ],
+      "kind": "alternativeCost",
+      "mode": "evoke"
+     },
+     "kind": "keywordAbility",
+     "source": {
+      "kind": "self"
+     }
+    }
+   ]
   }
  }
 }

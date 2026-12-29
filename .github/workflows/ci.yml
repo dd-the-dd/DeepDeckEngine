@@ -37,7 +37,9 @@ jobs:
         run: cargo fmt --all -- --check
       - name: Compile every target
         if: runner.os == 'Linux'
-        run: cargo check --locked --all-targets
+        run: |
+          cargo check --locked --all-targets
+          cargo check --locked -p deepdeck-net-py
       - name: Verify unit-test inventory and integration harnesses
         shell: pwsh
         run: ./scripts/check-unit-test-partitions.ps1

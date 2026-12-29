@@ -186,6 +186,8 @@ pub struct WinShare {
     clock: Rc<Clock>,
     /// By the step each needs (None: any), with their order.
     pub in_step: Map<Option<Sym>, Vec<(usize, Arc<Transition>)>>,
+    /// By place: the sacrifices a player owes and chooses (an edict, annihilator).
+    owed: Map<Sym, Vec<Arc<Transition>>>,
     pub seats: RefCell<Map<Sym, Rc<Seat>>>,
     turns: RefCell<FxHashMap<TurnKey, Out>>,
     steps: RefCell<FxHashMap<MarkingKey, Option<Rc<(Step, Marking)>>>>,
@@ -279,7 +281,17 @@ impl WinShare {
                 order += 1;
             }
         }
+        let mut owed: Map<Sym, Vec<Arc<Transition>>> = Map::default();
+        for t in net.transitions.values() {
+            if !t.urgent
+                && t.told("edict").truthy()
+                && let Some(place) = t.told("owes").sym()
+            {
+                owed.entry(place).or_default().push(t.clone());
+            }
+        }
         Self {
+            owed,
             potential,
             player: search.player,
             opponent: search.opponent,
@@ -974,6 +986,9 @@ impl WinShare {
         {
             return self.resolving(attacker, marking, root, depth, script);
         }
+        if self.owed_sacrifice(marking).is_some() {
+            return self.resolving(attacker, marking, root, depth, script);
+        }
         if let Some((answer, rest)) = answer_at(script, self.other(attacker), ATTACK) {
             return self.answered(&answer, marking, false, &|m| {
                 self.declared(attacker, m, root, depth, &rest, blocked)
@@ -997,12 +1012,16 @@ impl WinShare {
         if let Some(over) = self.over(root, marking, attacker) {
             return over;
         }
-        if self.where_(marking) != (Some(attacker), ATTACKS) {
+        let owed = self.owed_sacrifice(marking);
+        if owed.is_none() && self.where_(marking) != (Some(attacker), ATTACKS) {
             return self.declared(attacker, marking, root, depth, script, false);
         }
         let seat = self.seat(attacker);
         let then = |m: &Marking| self.resolving(attacker, m, root, depth, script);
-        let (side, waiting) = seat.waiting_triggers(marking);
+        let (side, waiting) = match owed {
+            Some((side, ways)) => (side, vec![ways]),
+            None => seat.waiting_triggers(marking),
+        };
         let sooner = |a: &Out, b: &Out| {
             if side == attacker {
                 a.0 > b.0 + EPS
@@ -1064,8 +1083,20 @@ impl WinShare {
         })
     }
 
+    /// A permanent a player has to sacrifice here, and what it may choose.
+    fn owed_sacrifice(&self, marking: &Marking) -> Option<(Sym, Vec<Arc<Transition>>)> {
+        self.owed.iter().find_map(|(place, moves)| {
+            if marking.at(*place) < 1.0 {
+                return None;
+            }
+            let ways = moves.iter().filter(|t| self.net.enabled(marking, t));
+            let ways: Vec<Arc<Transition>> = ways.cloned().collect();
+            Some((ways.first()?.side?, ways))
+        })
+    }
+
     /// How many cards of the library make the chance `t` happen.
-    fn chance(marking: &Marking, t: &Transition) -> f64 {
+    pub(crate) fn chance(marking: &Marking, t: &Transition) -> f64 {
         let taken = |named: bool| {
             let mut places = t.inputs.iter().map(|(p, _)| *p);
             places.find(|p| p.starts_with("lib:") && (p.matches(':').count() == 2) == named)

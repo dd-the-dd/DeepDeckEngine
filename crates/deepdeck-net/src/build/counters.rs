@@ -1004,9 +1004,8 @@ impl Builder {
             }
             case.tell("targetPlayers", Ir::list(aimed));
             if sacrifices != 0 {
-                case.outputs
-                    .push((sym!("edict:{foe}"), constant(sacrifices as f64)));
-                self.edict_filters.insert(foe, where_.clone());
+                let owed = self.edict_place(foe, &where_);
+                case.outputs.push((owed, constant(sacrifices as f64)));
             }
             if !both || sacrifices == 0 {
                 out.push(case);
@@ -1042,15 +1041,13 @@ impl Builder {
             return vec![t.clone()];
         };
         let foe = other(side);
-        self.edict_filters.insert(foe, where_.clone());
-        let mut theirs = Transition {
-            id: sym!("{}>opponent", t.id),
-            label: sym!("{}, aimed at the opponent", t.label),
-            ..t.clone()
-        };
-        theirs
-            .outputs
-            .push((sym!("edict:{foe}"), constant(count as f64)));
+        let owed = self.edict_place(foe, &where_);
+        let mut theirs = t.clone();
+        if either || !t.is("trigger") {
+            theirs.id = sym!("{}>opponent", t.id);
+            theirs.label = sym!("{}, aimed at the opponent", t.label);
+        }
+        theirs.outputs.push((owed, constant(count as f64)));
         theirs.tell("targetPlayer", "opponent");
         let mut out = vec![theirs];
         if !either {
@@ -1069,6 +1066,18 @@ impl Builder {
         out
     }
 
+    /// Where `side` owes the sacrifice of a permanent `where_` accepts: one place per filter.
+    fn edict_place(&mut self, side: Sym, where_: &Ir) -> Sym {
+        let mut place = sym!("edict:{side}");
+        let mut n = 1;
+        while self.edict_filters.get(&place).is_some_and(|w| w != where_) {
+            n += 1;
+            place = sym!("edict:{side}:{n}");
+        }
+        self.edict_filters.insert(place, where_.clone());
+        place
+    }
+
     /// A creature a player owes to an opponent's "each target player sacrifices a creature" (`edict:side`): the player
     /// sacrifices it at once, their choice. Mine is read as my weakest kind first (the order of the urgent moves). The
     /// opponent's is theirs to make: their sacrifices are not urgent, each one an answer the search must cover
@@ -1077,11 +1086,12 @@ impl Builder {
         let mut filters: Vec<(Sym, Ir)> = self
             .edict_filters
             .iter()
-            .map(|(side, where_)| (*side, where_.clone()))
+            .map(|(place, where_)| (*place, where_.clone()))
             .collect();
         filters.sort_by(|a, b| a.0.cmp(&b.0));
-        for (side, where_) in filters {
-            let owed = self.net.place(sym!("edict:{side}"), "rule", Some(side));
+        for (owed, where_) in filters {
+            let side: Sym = owed.split(':').nth(1).expect("a player").into();
+            let owed = self.net.place(owed, "rule", Some(side));
             let mut kinds: Vec<(Sym, Kind)> = self
                 .sorted_kinds()
                 .into_iter()
@@ -1105,7 +1115,7 @@ impl Builder {
                             .chain(dies(side))
                             .collect(),
                         outputs: to_graveyard(side, kind, &info),
-                        provenance: ir!({"card": kind, "edict": true}),
+                        provenance: ir!({"card": kind, "edict": true, "owes": owed}),
                         ..Transition::new(
                             sym!("{owed}:{kind}{}", at_zone(zone)),
                             "sacrifice",
@@ -1116,16 +1126,41 @@ impl Builder {
                     });
                 }
             }
+            // "a creature or planeswalker": what else the filter accepts
+            let other = Transition {
+                urgent: side != "opponent",
+                inputs: vec![(owed, one()), (sym!("perms:{side}"), one())],
+                provenance: ir!({"edict": true, "owes": owed}),
+                ..Transition::new(
+                    owed,
+                    "sacrifice",
+                    Some(side),
+                    None,
+                    sym!("{side} sacrifices a permanent"),
+                )
+            };
+            let mut none = vec![some_in(owed), none_in(sym!("creatures:{side}"))];
+            for t in self.own_card_sacrifices(&other, side, "".into(), &where_, false) {
+                if !where_.truthy() || !t.inputs.iter().all(|(p, _)| self.net.has(*p)) {
+                    continue; // (no filter: a creature)
+                }
+                let held = t.inputs.iter().map(|(p, _)| *p);
+                none.extend(
+                    held.filter(|p| p.starts_with("bf:") || p.starts_with("tapped:"))
+                        .map(none_in),
+                );
+                self.net.add(t);
+            }
             self.net.add(Transition {
                 urgent: true,
-                guards: vec![some_in(owed), none_in(sym!("creatures:{side}"))],
+                guards: none,
                 inputs: vec![(owed, tok(owed))],
                 ..Transition::new(
                     sym!("{owed}:none"),
                     "clear",
                     Some(side),
                     None,
-                    sym!("{side} has no creature to sacrifice"),
+                    sym!("{side} has nothing to sacrifice"),
                 )
             });
         }

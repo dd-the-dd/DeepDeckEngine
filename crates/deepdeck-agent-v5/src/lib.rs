@@ -1,6 +1,7 @@
 //! The v5 agent's search on the Petri net, ported from DeepDeckLearner (commit `72f6521a`).
 //!
-//! A decision comes in as data and an answer goes out: no I/O, clock, thread or environment inside. The
+//! A decision comes in as data and an answer goes out: no I/O, clock, thread or environment inside, but for `native`,
+//! which a native caller may use. The
 //! caller's `deepdeck_net::stop::Breath` ends a reading that has no time left (`Stop::OutOfTime`), and every
 //! `pyrandom::Random` starts from a seed the caller gives. The parity rules are `deepdeck_net`'s.
 //!
@@ -11,5 +12,6 @@
 
 pub mod agent;
 pub mod deck;
+pub mod native;
 pub mod outside;
 pub mod search;
