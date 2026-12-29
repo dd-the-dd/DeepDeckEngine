@@ -315,6 +315,7 @@ mod evaluation;
 mod filters;
 mod game_engine;
 mod game_position;
+mod player_control;
 mod players;
 mod pregame_actions;
 mod priority;

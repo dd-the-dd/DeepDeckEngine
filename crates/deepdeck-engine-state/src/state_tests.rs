@@ -19,6 +19,7 @@ fn action(id: &str, kind: ActionKind) -> LegalAction {
 #[test]
 fn agent_facing_decisions_exclude_ui_only_combat_revisions() {
     let request = EngineDecisionRequest {
+        decided_by_player_id: None,
         id: "attackers:1".to_string(),
         kind: DecisionKind::Attackers,
         player_id: "player-1".to_string(),

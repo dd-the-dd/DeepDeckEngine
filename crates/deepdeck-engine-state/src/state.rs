@@ -817,7 +817,12 @@ pub enum DecisionChoice {
 pub struct EngineDecisionRequest {
     pub id: String,
     pub kind: DecisionKind,
+    /// The player the decision is made for.
     pub player_id: String,
+    /// The player who makes it, when another player controls `player_id`
+    /// (CR 724.5); absent otherwise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub decided_by_player_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source_card: Option<CardInstance>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -828,6 +833,14 @@ pub struct EngineDecisionRequest {
 }
 
 impl EngineDecisionRequest {
+    /// The player who answers: the controller of a controlled player (CR
+    /// 724.5), else the player the decision is made for.
+    pub fn deciding_player_id(&self) -> &str {
+        self.decided_by_player_id
+            .as_deref()
+            .unwrap_or(&self.player_id)
+    }
+
     pub fn agent_facing(&self) -> Self {
         let mut request = self.clone();
         request

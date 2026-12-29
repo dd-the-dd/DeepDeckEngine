@@ -142,10 +142,12 @@ impl GameEngine {
                 // Once the window may be looping it is asked from the list
                 // like any other. One that submits never is: a loop is told
                 // from its answers alone.
-                let submits = provider.submits_priority_actions(&player_id);
-                let told = provider.told_playable_cards(&player_id);
+                // CR 724.5: whoever controls the player answers, its own way.
+                let decider_id = self.state.deciding_player_id(&player_id).to_string();
+                let submits = provider.submits_priority_actions(&decider_id);
+                let told = provider.told_playable_cards(&decider_id);
                 let asked_to_propose = submits
-                    || (provider.proposes_priority_actions(&player_id)
+                    || (provider.proposes_priority_actions(&decider_id)
                         && !replay_stopped_here
                         && !provider.answers_from_a_loop()
                         && action_occurrences.values().all(|count| *count < 2)
@@ -156,7 +158,7 @@ impl GameEngine {
                 // when its actions are listed.
                 // The state stands still until it answers: what is learned
                 // about it now holds for everything it then states.
-                let requires_explicit_pass = provider.requests_explicit_priority_pass(&player_id);
+                let requires_explicit_pass = provider.requests_explicit_priority_pass(&decider_id);
                 let discovery = self.discovery();
                 let (mut playable, mut sourceless) = (Vec::new(), Vec::new());
                 let nothing_to_play = if told {
@@ -286,6 +288,7 @@ impl GameEngine {
                         ));
                     }
                     let request = EngineDecisionRequest {
+                        decided_by_player_id: None,
                         id: decision_id,
                         kind: DecisionKind::Priority,
                         player_id: player_id.clone(),
@@ -299,7 +302,8 @@ impl GameEngine {
                             .set(self.branching_decision_sequence.get().saturating_add(1));
                     }
                     self.check_quantity_failure()?;
-                    let option_index = provider.choose(&self.state, &request)?;
+                    let option_index =
+                        provider.choose(&self.state, &self.state.addressed_request(&request))?;
                     let selected = request.options.get(option_index).cloned().ok_or_else(|| {
                         EngineError::new(format!(
                             "decision provider selected invalid option {option_index} for {}",

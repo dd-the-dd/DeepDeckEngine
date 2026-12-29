@@ -42,6 +42,9 @@ impl GameEngine {
             self.select_next_turn_player();
             let player_id = self.state.players[self.state.active_player].id.clone();
             if !self.consume_skipped_turn_part(&player_id, "turn") {
+                // CR 724.1b: a control of the player's next turn waited for
+                // the turn they actually take.
+                self.begin_controlled_turn(&player_id);
                 return;
             }
             self.rekey_turn_succession_after_skipped_turn();

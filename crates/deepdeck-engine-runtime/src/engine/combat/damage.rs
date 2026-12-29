@@ -77,7 +77,9 @@ impl GameEngine {
             let mut selected = BTreeSet::new();
             let mut tapped_attackers = Vec::new();
             let active_player_id = self.state.players[self.state.active_player].id.clone();
-            let allow_revisions = provider.allows_combat_declaration_revisions(&active_player_id);
+            let allow_revisions = provider.allows_combat_declaration_revisions(
+                self.state.deciding_player_id(&active_player_id),
+            );
             let declaration_start_state = allow_revisions.then(|| self.state.clone());
             let mut declared_actions = Vec::<LegalAction>::new();
             loop {
@@ -95,6 +97,7 @@ impl GameEngine {
                 let action = self.choose_action(
                     provider,
                     EngineDecisionRequest {
+                        decided_by_player_id: None,
                         id: format!("attackers:{}", self.state.turn_number),
                         kind: DecisionKind::Attackers,
                         player_id: self.state.players[self.state.active_player].id.clone(),
@@ -259,6 +262,7 @@ impl GameEngine {
                     let action = self.choose_action(
                         provider,
                         EngineDecisionRequest {
+                            decided_by_player_id: None,
                             id: format!("blockers:{}:{}", self.state.turn_number, defender_id),
                             kind: DecisionKind::Blockers,
                             player_id: block_chooser_id.clone(),
@@ -819,6 +823,7 @@ impl GameEngine {
             let action = self.choose_action(
                 provider,
                 EngineDecisionRequest {
+                    decided_by_player_id: None,
                     id: format!(
                         "combatDamage:{}:{source_id}:{index}",
                         self.state.turn_number

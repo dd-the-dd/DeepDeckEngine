@@ -395,6 +395,7 @@ fn recognize_effect_reminder(
             ),
             super::SingularPlayerAction::Proliferate(_) => fixed(cursor, Fixed::Proliferate),
             super::SingularPlayerAction::Mill(_) => fixed(cursor, Fixed::Mill),
+            super::SingularPlayerAction::Controlled(_) => fixed(cursor, Fixed::ControlPlayer),
             _ => None,
         },
         Effect::MillCards(_) => fixed(cursor, Fixed::Mill),
