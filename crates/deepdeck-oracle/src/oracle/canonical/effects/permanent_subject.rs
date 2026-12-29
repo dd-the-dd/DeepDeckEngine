@@ -347,6 +347,9 @@ pub(in crate::oracle::canonical) fn bound_player_reference_value(
         // The player slot of the action the operand belongs to, substituted
         // when the rule is drafted (`bind_pending_acting_players`).
         BoundPlayerReference::ActingPlayer => Some(json!({"kind": ACTING_PLAYER})),
+        BoundPlayerReference::DamageSourceController => {
+            Some(super::damage_source_controller_performer())
+        }
     }
 }
 

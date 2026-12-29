@@ -2460,6 +2460,10 @@ pub(in crate::oracle::canonical) fn event_names_source_object(
     }
     match event {
         Event::Local(Local::SourceCycled { .. }) => true,
+        // `Whenever a +1/+1 counter is removed from this creature, put two
+        // +1/+1 counters on it` (CR 122.1): the object that lost the counter
+        // is the source.
+        Event::Local(Local::LastCounterRemoved { .. } | Local::CounterRemoved { .. }) => true,
         Event::Local(Local::PlayerEvent {
             card: Some(card),
             one_or_more: false,
@@ -3277,6 +3281,9 @@ pub(in crate::oracle::canonical) enum BoundPlayerReference {
     /// the player who loses the life, draws, or is dealt the damage, each
     /// member of a population in turn. The lowering substitutes that slot.
     ActingPlayer,
+    /// `that source's controller` (CR 120.1, 603.2): the player who
+    /// controlled the source of the damage the event records.
+    DamageSourceController,
 }
 
 impl BoundPlayerReference {
@@ -3289,7 +3296,10 @@ impl BoundPlayerReference {
             Self::ObjectRelation { relation, object } => {
                 Some(PlayerEffectSubject::ObjectRelation { relation, object })
             }
-            Self::EventSpellController | Self::DefendingPlayer | Self::ActingPlayer => None,
+            Self::EventSpellController
+            | Self::DefendingPlayer
+            | Self::ActingPlayer
+            | Self::DamageSourceController => None,
         }
     }
 }

@@ -98,7 +98,7 @@
         "cardStatus": "canonical",
         "abilities": [
           {
-            "index": 5,
+            "index": 4,
             "status": "canonical",
             "ruleAssertions": [
               {

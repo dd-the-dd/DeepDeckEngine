@@ -434,6 +434,7 @@ fn damage_recipient_reference_starts(cursor: &OracleTokenCursor<'_>) -> bool {
     peek_is(cursor, "itself")
         || peek_is(cursor, "them")
         || super::chosen_player_starts(cursor, false)
+        || super::damage_source_controller_at(cursor)
         || super::this_object_nominal_at(cursor).is_some()
         || super::current_source_name_at(cursor)
         || (peek_is(cursor, "the")
@@ -498,6 +499,13 @@ fn read_damage_recipient_reference(
         cursor.consume("them")?;
         return Ok(super::DamageRecipientNode::BoundPlayer(
             super::BoundPlayerReference::EventPlayer,
+        ));
+    }
+    // `... deals that much damage to that source's controller` (CR 120.1).
+    if super::damage_source_controller_at(cursor) {
+        super::recognize_damage_source_controller(cursor)?;
+        return Ok(super::DamageRecipientNode::BoundPlayer(
+            super::BoundPlayerReference::DamageSourceController,
         ));
     }
     if super::chosen_player_starts(cursor, false) {

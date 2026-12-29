@@ -1020,7 +1020,7 @@
         "cardName": "Soar",
         "typeLine": "Enchantment — Aura",
         "manaCost": "{1}{U}",
-        "oracleText": "You may cast this spell as though it had flash. If you cast it any time a sorcery couldn't have been cast, the controller of the permanent it becomes sacrifices it at the beginning of the next cleanup step.",
+        "oracleText": "You may cast this spell as though it had flash. If you cast it any time a sorcery couldn't have been cast, the controller of the permanent it becomes sacrifices it at the beginning of the next upkeep.",
         "layout": "normal",
         "faces": []
       },
@@ -1031,7 +1031,38 @@
           {
             "abilityIndex": 0,
             "code": "oracle_machine_failure",
-            "state": "permission.complete-envelope"
+            "state": "permission.self-cast.off-timing.step"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-mirage-flash-second-sentence",
+      "request": {
+        "cardName": "Soar",
+        "typeLine": "Enchantment — Aura",
+        "manaCost": "{1}{U}",
+        "oracleText": "You may cast this spell as though it had flash. If you cast it any time a sorcery couldn't have been cast, the controller of the permanent it becomes sacrifices it at the beginning of the next cleanup step.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "castAsThoughFlash"
+              },
+              {
+                "pointer": "",
+                "contains": "\"offTimingSacrifice\":\"cleanup\""
+              }
+            ]
           }
         ]
       }

@@ -30,7 +30,7 @@ use crate::oracle::syntax::{NameResolutionFailure, ResolvedNameLink};
 use super::super::{MachineResult, OracleTokenCursor};
 use super::{
     LocalObjectReference, NumericAtom, NumericExpression, StaticConditionContext,
-    StaticConditionNode, for_each_count_starts, recognize_counter_name, recognize_for_each_count,
+    StaticConditionNode, for_each_count_starts, recognize_count_multiplier, recognize_counter_name,
     recognize_numeric_atom, recognize_source_reference, recognize_static_condition,
     scale_by_for_each_count,
 };
@@ -293,7 +293,7 @@ pub(in crate::oracle::canonical) fn recognize_source_entry_counters(
                         Some(super::PermanentEffectReference::Source(
                             super::LocalObjectReference::SourceSelf,
                         )),
-                        recognize_for_each_count,
+                        recognize_count_multiplier,
                     )?;
                     count = Some(cursor.require_value(
                         scale_by_for_each_count(&base, counted),

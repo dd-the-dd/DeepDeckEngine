@@ -897,7 +897,7 @@ pub(in crate::oracle::canonical) fn damage_source_controller_at(
 /// antecedent and the subject fails here. A source's owner is not recorded
 /// by the event (a spell source may have left every zone), so `owner` fails
 /// explicitly instead of being read as the controller.
-fn recognize_damage_source_controller(
+pub(in crate::oracle::canonical) fn recognize_damage_source_controller(
     cursor: &mut OracleTokenCursor<'_>,
 ) -> MachineResult<(PerformerNode, VerbAgreement)> {
     cursor.enter("clause.performer.damage-source-controller");

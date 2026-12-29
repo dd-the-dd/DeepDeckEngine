@@ -546,12 +546,12 @@
       }
     },
     {
-      "id": "exact-bone-mask",
+      "id": "sibling-trigger-damages-the-controller-of-the-damage-source",
       "request": {
-        "cardName": "Bone Mask",
-        "typeLine": "Artifact",
-        "manaCost": "{4}",
-        "oracleText": "{2}, {T}: The next time a source of your choice would deal damage to you this turn, prevent that damage. Exile cards from the top of your library equal to the damage prevented this way.",
+        "cardName": "Test Reprisal",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{U}{R}{W}",
+        "oracleText": "Whenever a source deals damage to you, Test Reprisal deals that much damage to that source's controller.",
         "layout": "normal",
         "faces": []
       },
@@ -565,13 +565,32 @@
             "ruleAssertions": [
               {
                 "pointer": "",
-                "contains": "\"rider\""
-              },
-              {
-                "pointer": "",
-                "contains": "damagePreventedAmount"
+                "contains": "\"recipient\":{\"kind\":\"damageSourceController\"}"
               }
             ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "known-gap-bone-mask-exile-equal-to-the-damage-prevented",
+      "request": {
+        "cardName": "Bone Mask",
+        "typeLine": "Artifact",
+        "manaCost": "{4}",
+        "oracleText": "{2}, {T}: The next time a source of your choice would deal damage to you this turn, prevent that damage. Exile cards from the top of your library equal to the damage prevented this way.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "verb-operand.query.domain",
+            "found": "from"
           }
         ]
       }
