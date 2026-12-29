@@ -172,6 +172,9 @@ fn supports_known_effect(effect: &Value) -> bool {
             ) || target_reference_supported(&effect["permanent"]))
                 && effect["counter"].is_string()
         }
+        Some(counter_kinds::DOUBLE_EACH_KIND) => {
+            supports_known_effect(&counter_kinds::placement_of_kind(effect, "+1/+1"))
+        }
         Some("doubleAllCountersOnPermanents") => {
             player_reference_supported(&effect["player"]) && card_filter_supported(&effect["where"])
         }
@@ -548,6 +551,17 @@ impl GameEngine {
                             provider,
                         )?;
                     }
+                }
+            }
+            Some(counter_kinds::DOUBLE_EACH_KIND) => {
+                for placement in self.each_kind_placements(effect) {
+                    self.execute_counters_domain_known(
+                        &placement,
+                        stack_object,
+                        bindings,
+                        decisions,
+                        provider,
+                    )?;
                 }
             }
             Some("doubleAllCountersOnPermanents") => {

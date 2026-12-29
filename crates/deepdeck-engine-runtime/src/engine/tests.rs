@@ -21345,6 +21345,8 @@ mod ordinal_types_partitive_runtime;
 #[path = "tests/static_permissions_batch48_runtime.rs"]
 mod static_permissions_batch48_runtime;
 
+#[path = "tests/counter_kinds_runtime.rs"]
+mod counter_kinds_runtime;
 #[path = "tests/off_timing_cast_runtime.rs"]
 mod off_timing_cast_runtime;
 #[path = "tests/offered_unless_payment_runtime.rs"]

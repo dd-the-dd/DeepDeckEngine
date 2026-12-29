@@ -234,6 +234,7 @@ fn domain(effect: &Value) -> Option<Domain> {
             | "putCountersOnCreaturesOfTargetPlayer"
             | "putSameCountersAs"
             | "doubleCounters"
+            | counter_kinds::DOUBLE_EACH_KIND
             | "doubleAllCountersOnPermanents"
             | "removeCounters"
             | "removeUpToCounters"

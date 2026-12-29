@@ -1953,7 +1953,7 @@ fn lower_local_effect_sequence_with_collections(
                 // Listed or chosen kinds: every further placement's own
                 // count, lowered once for all recipients.
                 let further = match &node.kinds {
-                    CounterKindsNode::Single => Vec::new(),
+                    CounterKindsNode::Single | CounterKindsNode::EachPresent => Vec::new(),
                     CounterKindsNode::Listed(placements)
                     | CounterKindsNode::ChosenAmong(placements) => {
                         cursor.enter("lower.put-counters.kinds");
@@ -1987,6 +1987,12 @@ fn lower_local_effect_sequence_with_collections(
                     match &node.kinds {
                         CounterKindsNode::Single => {
                             effects.push(json!({"kind":"putCounters", "permanent":object, "counter":node.counter.as_str(), "count":count}));
+                        }
+                        // CR 701.10e: every kind the object has.
+                        CounterKindsNode::EachPresent => {
+                            effects.push(
+                                json!({"kind":"doubleEachKindOfCounter", "permanent":object}),
+                            );
                         }
                         // CR 122.1: each placement on the same object, in
                         // the written order.

@@ -61,6 +61,10 @@ pub(in crate::oracle::canonical) enum CounterKindsNode {
     /// controller chooses one placement among the first pair and these
     /// while the action resolves (CR 608.2d); only that one is placed.
     ChosenAmong(Vec<CounterPlacementNode>),
+    /// `each kind of counter on X` (CR 701.10e): every kind present on the
+    /// object, each in the number of the recipient-relative count. The
+    /// node's own `counter` only spells the quantifier.
+    EachPresent,
 }
 
 impl CounterKindsNode {
@@ -507,7 +511,30 @@ pub(in crate::oracle::canonical) fn recognize_put_counter_placements_effect(
     }
 }
 
-/// `double the number of COUNTER counters on PERMANENT-OPERAND` (CR 701.10e):
+/// `each kind of counter` at the cursor, the quantified counter kind of a
+/// doubling; consumed whole or not at all.
+fn recognize_each_kind_of_counter(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<Option<crate::oracle::counter_name::CounterName>> {
+    let quantified = ["each", "kind", "of", "counter"]
+        .iter()
+        .enumerate()
+        .all(|(offset, word)| {
+            cursor
+                .peek_ahead(offset)
+                .is_some_and(|raw| raw.eq_ignore_ascii_case(word))
+        });
+    if !quantified {
+        return Ok(None);
+    }
+    cursor.consume_phrase(&["each", "kind", "of", "counter"])?;
+    Ok(crate::oracle::counter_name::CounterName::from_parts([
+        "each", "kind",
+    ]))
+}
+
+/// `double the number of COUNTER counters on PERMANENT-OPERAND`, `double the
+/// number of each kind of counter on PERMANENT-OPERAND` (CR 701.10e):
 /// the doubled object is given as many counters of that kind as it already
 /// has. The keyword action is a typed expansion into the ordinary
 /// counter-placement action whose count is the recipient's own counter count;
@@ -532,9 +559,15 @@ pub(in crate::oracle::canonical) fn recognize_double_counters_effect(
     )?;
     cursor.consume_phrase(&["the", "number", "of"])?;
     cursor.enter("effect.double.counter-kind");
-    let counter = recognize_counter_name(cursor)?;
-    cursor.enter("effect.double.counter-noun");
-    cursor.consume("counters")?;
+    let (counter, kinds) = match recognize_each_kind_of_counter(cursor)? {
+        Some(quantifier) => (quantifier, CounterKindsNode::EachPresent),
+        None => {
+            let counter = recognize_counter_name(cursor)?;
+            cursor.enter("effect.double.counter-noun");
+            cursor.consume("counters")?;
+            (counter, CounterKindsNode::Single)
+        }
+    };
     cursor.enter("effect.double.relation");
     cursor.consume("on")?;
     cursor.enter("effect.double.permanent");
@@ -547,7 +580,7 @@ pub(in crate::oracle::canonical) fn recognize_double_counters_effect(
         },
         counter,
         direction: CounterChangeDirection::Put,
-        kinds: CounterKindsNode::Single,
+        kinds,
     })
 }
 

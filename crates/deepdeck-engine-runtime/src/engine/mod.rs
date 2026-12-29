@@ -148,6 +148,7 @@ mod static_related_selector;
 use granted_mana_program::ManaProgramOrigin;
 mod aura_entry;
 mod captured_binding;
+mod counter_kinds;
 mod created_trigger_matchers;
 mod created_trigger_sites;
 mod effect_created_rules;
