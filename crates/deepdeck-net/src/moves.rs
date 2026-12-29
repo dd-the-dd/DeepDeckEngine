@@ -1,0 +1,610 @@
+//! `petri_net.Moves` and `numbers.py`: a net's moves by id, the payments and namings made when asked
+//! for, and the moves of a chosen number larger than those written.
+
+use crate::Map;
+use crate::expr::{Expr, Node, constant, least, lin, unless};
+use crate::ir::Ir;
+use crate::net::{
+    Family as GuardFamily, GENERIC_FIRST, NAMING, Op, PetriNet, Transition, count, entered_naming,
+    paid_first,
+};
+use crate::sym;
+use crate::sym::Sym;
+use crate::zones::COLORS;
+use rustc_hash::FxHashMap;
+use std::sync::{Arc, Mutex, PoisonError};
+
+/// The numbers written out at least.
+pub const WRITTEN: i64 = 10;
+/// The provenance key of a move whose number has no maximum: the letter of its id tag.
+pub const OPEN: &str = "openNumber";
+
+type Made = (Arc<Transition>, Option<Arc<Transition>>);
+
+/// A net's moves by id, in the order they were added.
+#[derive(Debug, Default)]
+pub struct Moves {
+    held: Map<Sym, Arc<Transition>>,
+    /// Each payment (or name) asked for, with the move it was made from.
+    paid: Mutex<FxHashMap<Sym, Made>>,
+    pub numbers: Option<Arc<Numbers>>,
+}
+
+impl Clone for Moves {
+    fn clone(&self) -> Self {
+        Self {
+            held: self.held.clone(),
+            paid: Mutex::default(),
+            numbers: self.numbers.clone(),
+        }
+    }
+}
+impl FromIterator<Arc<Transition>> for Moves {
+    fn from_iter<I: IntoIterator<Item = Arc<Transition>>>(moves: I) -> Self {
+        Self {
+            held: moves.into_iter().map(|t| (t.id, t)).collect(),
+            ..Self::default()
+        }
+    }
+}
+
+impl Moves {
+    pub fn len(&self) -> usize {
+        self.held.len()
+    }
+    pub fn is_empty(&self) -> bool {
+        self.held.is_empty()
+    }
+    /// The listed moves, in order.
+    pub fn values(&self) -> impl ExactSizeIterator<Item = &Arc<Transition>> + DoubleEndedIterator {
+        self.held.values()
+    }
+    pub fn iter(
+        &self,
+    ) -> impl ExactSizeIterator<Item = (Sym, &Arc<Transition>)> + DoubleEndedIterator {
+        self.held.iter().map(|(id, t)| (*id, t))
+    }
+    /// `list(net.transitions)`: to change the net while going through it.
+    pub fn ids(&self) -> Vec<Sym> {
+        self.held.keys().copied().collect()
+    }
+    /// `list(net.transitions.values())`: the moves as they are now (a later `get_mut` does not change these).
+    pub fn all(&self) -> Vec<Arc<Transition>> {
+        self.held.values().cloned().collect()
+    }
+    /// A move of the net itself: no payment, name or larger number.
+    pub fn listed(&self, id: Sym) -> Option<&Arc<Transition>> {
+        self.held.get(&id)
+    }
+    pub fn at(&self, index: usize) -> &Arc<Transition> {
+        &self.held[index]
+    }
+    pub fn index_of(&self, id: Sym) -> Option<usize> {
+        self.held.get_index_of(&id)
+    }
+    pub(crate) fn insert(&mut self, t: Transition) {
+        self.held.insert(t.id, Arc::new(t));
+    }
+    /// A listed move, to change in place. An `Arc` taken before keeps what the move was: read it again by
+    /// its id where Python goes on with the same object.
+    pub fn get_mut(&mut self, id: Sym) -> Option<&mut Transition> {
+        self.held.get_mut(&id).map(Arc::make_mut)
+    }
+    /// `del net.transitions[id]`: the others keep their order.
+    pub fn remove(&mut self, id: Sym) -> Option<Arc<Transition>> {
+        self.held.shift_remove(&id)
+    }
+    /// Many at once, in one pass.
+    pub fn retain(&mut self, keep: impl Fn(Sym) -> bool) {
+        self.held.retain(|id, _| keep(*id));
+    }
+
+    /// `id in net.transitions`: a payment, a name or a larger number is one.
+    pub fn contains(&self, id: Sym) -> bool {
+        self.held.contains_key(&id) || self.payment(id).is_some() || self.larger_of(id).is_some()
+    }
+    /// `net.transitions.get(id)`.
+    pub fn get(&self, id: Sym) -> Option<Arc<Transition>> {
+        self.held
+            .get(&id)
+            .cloned()
+            .or_else(|| self.payment(id))
+            .or_else(|| self.larger_of(id))
+    }
+    /// `net.transitions[id]`.
+    pub fn need(&self, id: Sym) -> Arc<Transition> {
+        self.get(id).unwrap_or_else(|| panic!("no move {id}"))
+    }
+
+    fn larger_of(&self, id: Sym) -> Option<Arc<Transition>> {
+        self.numbers.as_ref().and_then(|n| n.make(id))
+    }
+
+    fn made(
+        &self,
+        id: Sym,
+        from: Arc<Transition>,
+        make: impl FnOnce(&Transition) -> Option<Transition>,
+    ) -> Option<Arc<Transition>> {
+        let mut paid = self.paid.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some((held, made)) = paid.get(&id).filter(|(held, _)| Arc::ptr_eq(held, &from)) {
+            let _ = held;
+            return made.clone();
+        }
+        let made = make(&from).map(Arc::new);
+        paid.insert(id, (from, made.clone()));
+        made
+    }
+
+    /// `payment`: the move a tagged id asks for (`<move>#naming:<card>`, `<move>@gen:<colour>`).
+    pub fn payment(&self, id: Sym) -> Option<Arc<Transition>> {
+        if let Some((plain, name)) = id.as_str().split_once(NAMING) {
+            return self.made(id, self.get(plain.into())?, |t| entered_naming(t, name));
+        }
+        let (base, color) = id.as_str().rsplit_once(GENERIC_FIRST)?;
+        let base = Sym::new(base);
+        let t = self
+            .held
+            .get(&base)
+            .cloned()
+            .or_else(|| self.larger_of(base))?;
+        if color.len() != 1 || !COLORS.contains(color) {
+            return None;
+        }
+        self.made(id, t, |t| paid_first(t, color))
+    }
+
+    /// The other payments of a move, one per colour it may pay its generic with first.
+    pub fn payments(&self, t: &Transition) -> Vec<Arc<Transition>> {
+        if t.generic.is_none() {
+            return vec![];
+        }
+        COLORS
+            .chars()
+            .filter_map(|c| self.payment(sym!("{}{GENERIC_FIRST}{c}", t.id)))
+            .collect()
+    }
+}
+
+// -- numbers
+
+/// A number's tag in a name: `:n7` or `:x7` before the end or one of `:~@^#`.
+struct Tag {
+    letter: char,
+    n: i64,
+}
+
+fn tags(text: &str) -> Vec<Tag> {
+    let bytes = text.as_bytes();
+    let (mut out, mut at) = (Vec::new(), 0);
+    while at < bytes.len() {
+        if bytes[at] == b':' && matches!(bytes.get(at + 1), Some(b'n' | b'x')) {
+            let digits = bytes[at + 2..]
+                .iter()
+                .take_while(|b| b.is_ascii_digit())
+                .count();
+            let end = at + 2 + digits;
+            if digits > 0
+                && ends(bytes, end)
+                && let Ok(n) = text[at + 2..end].parse()
+            {
+                out.push(Tag {
+                    letter: char::from(bytes[at + 1]),
+                    n,
+                });
+                at = end;
+                continue;
+            }
+        }
+        at += 1;
+    }
+    out
+}
+
+fn ends(bytes: &[u8], at: usize) -> bool {
+    bytes.get(at).is_none_or(|b| b":~@^#".contains(b))
+}
+
+/// Each `:<letter><n>` tag of `name` as `:<letter><with>`.
+fn retagged(name: &str, letter: char, n: i64, with: &str) -> Sym {
+    let tag = format!(":{letter}{n}");
+    let (mut out, mut rest) = (String::with_capacity(name.len()), name);
+    while let Some(at) = rest.find(&tag) {
+        let end = at + tag.len();
+        out.push_str(&rest[..at]);
+        if ends(rest.as_bytes(), end) {
+            out.push_str(&format!(":{letter}{with}"));
+        } else {
+            out.push_str(&tag);
+        }
+        rest = &rest[end..];
+    }
+    out.push_str(rest);
+    out.into()
+}
+
+pub fn template(name: &str, letter: char, n: i64) -> Sym {
+    retagged(name, letter, n, "*")
+}
+
+/// The shape of a weight (itself, its constants at 0) and its constants.
+fn constants(expr: Expr, out: &mut Vec<f64>) -> Expr {
+    match expr.node() {
+        Node::Lin(l) => {
+            out.push(l.constant);
+            lin(0.0, l.terms.iter().copied(), l.floor)
+        }
+        Node::Unless(place, inner) => unless(*place, constants(*inner, out)),
+        Node::Least(a, b) => {
+            let a = constants(*a, out);
+            least(a, constants(*b, out))
+        }
+    }
+}
+
+/// `last` grown `k` times by what it has more than `before` (the same shape).
+fn grown(last: Expr, before: Expr, k: f64) -> Expr {
+    match (last.node(), before.node()) {
+        (Node::Lin(l), Node::Lin(b)) if l.constant != b.constant => lin(
+            l.constant + k * (l.constant - b.constant),
+            l.terms.iter().copied(),
+            l.floor,
+        ),
+        (Node::Unless(place, l), Node::Unless(_, b)) => unless(*place, grown(*l, *b, k)),
+        (Node::Least(a, b), Node::Least(c, d)) => least(grown(*a, *c, k), grown(*b, *d, k)),
+        _ => last,
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ArcKind {
+    In,
+    Read,
+    Out,
+    Guard(Op, GuardFamily),
+    Generic,
+}
+
+fn weights(t: &Transition) -> Vec<(ArcKind, Sym, Expr)> {
+    let arcs = |kind: ArcKind, arcs: &[(Sym, Expr)]| {
+        arcs.iter().map(|(p, w)| (kind, *p, *w)).collect::<Vec<_>>()
+    };
+    let mut out = arcs(ArcKind::In, &t.inputs);
+    out.extend(arcs(ArcKind::Read, &t.reads));
+    out.extend(arcs(ArcKind::Out, &t.outputs));
+    out.extend(
+        t.guards
+            .iter()
+            .map(|g| (ArcKind::Guard(g.op, g.family), g.place, g.rhs)),
+    );
+    out.extend(t.generic.map(|(side, w)| (ArcKind::Generic, side, w)));
+    out
+}
+
+/// The last two moves written of one choice of a number, and that number.
+#[derive(Debug)]
+pub struct Family {
+    pub template: Sym,
+    pub letter: char,
+    pub before: Arc<Transition>,
+    pub last: Arc<Transition>,
+    pub n: i64,
+}
+
+impl Family {
+    /// (kind of arc, place, what one more adds) for each arc that grows by a plain amount.
+    pub fn slopes(&self) -> Vec<(ArcKind, Sym, f64)> {
+        weights(&self.before)
+            .into_iter()
+            .zip(weights(&self.last))
+            .filter_map(|((kind, place, a), (_, _, b))| {
+                let (mut low, mut high) = (vec![], vec![]);
+                constants(a, &mut low);
+                constants(b, &mut high);
+                let (low, high) = (
+                    low.iter().fold(0.0, |s, v| s + v),
+                    high.iter().fold(0.0, |s, v| s + v),
+                );
+                (high != low).then_some((kind, place, high - low))
+            })
+            .collect()
+    }
+
+    fn grows_cost(&self) -> bool {
+        self.slopes()
+            .iter()
+            .any(|(kind, _, more)| matches!(kind, ArcKind::In | ArcKind::Generic) && *more > 0.0)
+    }
+
+    /// The move of the number `n`.
+    fn written_for(&self, n: i64) -> Transition {
+        let (before, last) = (&self.before, &self.last);
+        let k = (n - self.n) as f64;
+        let name = |text: &str| retagged(text, self.letter, self.n, &n.to_string());
+        let arcs = |a: &[(Sym, Expr)], b: &[(Sym, Expr)]| {
+            a.iter()
+                .zip(b)
+                .map(|((_, v), (p, w))| (name(p), grown(*w, *v, k)))
+                .collect::<Vec<_>>()
+        };
+        let provenance = Ir::map(
+            last.provenance
+                .entries()
+                .iter()
+                .filter(|(key, _)| *key != *"merged")
+                .map(|(key, value)| {
+                    let value = match value {
+                        _ if matches!(key.as_str(), "chosen" | "x") => Ir::Int(n),
+                        Ir::Str(text) => Ir::Str(name(text)),
+                        other => other.clone(),
+                    };
+                    (*key, value)
+                }),
+        );
+        let label = last
+            .label
+            .replace(&format!("(chooses {})", self.n), &format!("(chooses {n})"))
+            .replace(&format!("(X={})", self.n), &format!("(X={n})"));
+        Transition {
+            id: name(&last.id),
+            label: label.into(),
+            inputs: arcs(&before.inputs, &last.inputs),
+            reads: arcs(&before.reads, &last.reads),
+            outputs: arcs(&before.outputs, &last.outputs),
+            generic: match (last.generic, before.generic) {
+                (Some((side, w)), Some((_, v))) => Some((side, grown(w, v, k))),
+                (held, _) => held,
+            },
+            guards: before
+                .guards
+                .iter()
+                .zip(&last.guards)
+                .map(|(b, g)| g.renamed(name(&g.place), grown(g.rhs, b.rhs, k)))
+                .collect(),
+            provenance,
+            ..Transition::clone(last)
+        }
+    }
+}
+
+type AtPlace = Vec<(Arc<Family>, Arc<Transition>)>;
+
+/// The families of one net, by the id of their last move written.
+#[derive(Debug, Default)]
+pub struct Numbers {
+    pub families: Map<Sym, Arc<Family>>,
+    templates: FxHashMap<Sym, Arc<Family>>,
+    /// The last move of each family that does not grow evenly.
+    pub uneven: Vec<Sym>,
+    places: FxHashMap<Sym, Vec<Arc<Family>>>,
+    made: Mutex<FxHashMap<Sym, Arc<Transition>>>,
+    at: Mutex<FxHashMap<Sym, AtPlace>>,
+}
+
+impl Numbers {
+    pub fn new(moves: &Moves) -> Self {
+        let mut groups: Map<(Sym, char), Map<i64, Arc<Transition>>> = Map::default();
+        for t in moves.values() {
+            if let Some(letter) = t.told(OPEN).text().chars().next() {
+                let n = t
+                    .told(if letter == 'n' { "chosen" } else { "x" })
+                    .num()
+                    .unwrap_or_default() as i64;
+                groups
+                    .entry((template(&t.id, letter, n), letter))
+                    .or_default()
+                    .insert(n, t.clone());
+            }
+        }
+        let mut out = Self::default();
+        for ((template, letter), moves) in groups {
+            let n = moves.keys().copied().max().unwrap_or_default();
+            let last = moves[&n].id;
+            match even(
+                template,
+                letter,
+                [2, 1, 0].map(|k| moves.get(&(n - k)).cloned()),
+                n,
+            ) {
+                Some(family) => {
+                    let family = Arc::new(family);
+                    out.families.insert(last, family.clone());
+                    out.templates.insert(template, family);
+                }
+                None => out.uneven.push(last),
+            }
+        }
+        for family in out.families.values() {
+            for (place, _) in &family.last.inputs {
+                let named = self::template(place, family.letter, family.n);
+                if named != *place {
+                    out.places.entry(named).or_default().push(family.clone());
+                }
+            }
+        }
+        out
+    }
+
+    /// The move of this id, when it is a written one with a larger number.
+    pub fn make(&self, id: Sym) -> Option<Arc<Transition>> {
+        let mut made = self.made.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(done) = made.get(&id) {
+            return Some(done.clone());
+        }
+        let (family, n) = tags(&id).into_iter().find_map(|tag| {
+            self.templates
+                .get(&template(&id, tag.letter, tag.n))
+                .filter(|f| tag.n > f.n)
+                .map(|f| (f, tag.n))
+        })?;
+        let t = Arc::new(family.written_for(n));
+        made.insert(id, t.clone());
+        Some(t)
+    }
+
+    /// After the last move written of a choice, the moves of its larger numbers, without end when they cost more.
+    pub fn larger(&self, t: &Transition) -> impl Iterator<Item = Arc<Transition>> + '_ {
+        let family = self.families.get(&t.id).filter(|f| f.grows_cost());
+        let id = t.id;
+        family.into_iter().flat_map(move |f| {
+            (f.n + 1..).map_while(move |n| self.make(retagged(&id, f.letter, f.n, &n.to_string())))
+        })
+    }
+
+    /// The moves that take a token of `place`, named after a number larger than the written ones.
+    pub fn at(&self, place: Sym) -> AtPlace {
+        let mut at = self.at.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(found) = at.get(&place) {
+            return found.clone();
+        }
+        let mut found = Vec::new();
+        for tag in tags(&place) {
+            for family in self
+                .places
+                .get(&template(&place, tag.letter, tag.n))
+                .into_iter()
+                .flatten()
+            {
+                if family.letter == tag.letter && tag.n > family.n {
+                    let t = Arc::new(family.written_for(tag.n));
+                    let mut made = self.made.lock().unwrap_or_else(PoisonError::into_inner);
+                    found.push((family.clone(), made.entry(t.id).or_insert(t).clone()));
+                }
+            }
+        }
+        at.insert(place, found.clone());
+        found
+    }
+}
+
+fn even(
+    template: Sym,
+    letter: char,
+    moves: [Option<Arc<Transition>>; 3],
+    n: i64,
+) -> Option<Family> {
+    let [Some(one), Some(two), Some(three)] = moves else {
+        return None;
+    };
+    let mut read = [&one, &two, &three].into_iter().enumerate().map(|(k, t)| {
+        let mut values = Vec::new();
+        let row: Vec<_> = weights(t)
+            .into_iter()
+            .map(|(kind, place, w)| {
+                (
+                    kind,
+                    self::template(&place, letter, n - 2 + k as i64),
+                    constants(w, &mut values),
+                )
+            })
+            .collect();
+        (
+            (
+                row,
+                t.resets.clone(),
+                t.transfers.clone(),
+                t.kind,
+                t.batch,
+                t.max_fires,
+                t.urgent,
+                t.priority,
+            ),
+            values,
+        )
+    });
+    let (Some((r1, a)), Some((r2, b)), Some((r3, c))) = (read.next(), read.next(), read.next())
+    else {
+        return None;
+    };
+    drop(read);
+    let steady = a
+        .iter()
+        .zip(&b)
+        .zip(&c)
+        .all(|((a, b), c)| (a + c - 2.0 * b).abs() <= 1e-9);
+    (r1 == r2 && r2 == r3 && steady).then_some(Family {
+        template,
+        letter,
+        before: two,
+        last: three,
+        n,
+    })
+}
+
+/// `numbers.attach`: reads the families of `net`; one that does not grow evenly stops at its last number.
+pub fn attach(net: &mut PetriNet) {
+    let found = Arc::new(Numbers::new(&net.transitions));
+    for id in &found.uneven {
+        count(&mut net.unclassified, "chooseNumber:uneven");
+        let theirs = net
+            .transitions
+            .listed(*id)
+            .is_some_and(|t| !t.of("me") && !t.told("approximate").truthy());
+        if theirs {
+            let place = net.place_as("approxXCap", "rule", None, "", false);
+            if let Some(t) = net.transitions.get_mut(*id) {
+                t.outputs.push((place, constant(1.0)));
+                t.tell("approximate", "its number stops at the last one written");
+            }
+        }
+    }
+    net.transitions.numbers = Some(found);
+}
+
+/// `optimistic`: the last move written of a choice, with what it gives read for the largest number its
+/// controller could pay. None when `t` is no such move, or gives no more for more.
+pub fn optimistic(net: &PetriNet, t: &Transition) -> Option<Transition> {
+    let family = net.transitions.numbers.as_ref()?.families.get(&t.id)?;
+    let mut paid: Option<(Sym, f64, f64)> = None;
+    for ((kind, place, a), (_, _, b)) in weights(&family.before)
+        .into_iter()
+        .zip(weights(&family.last))
+    {
+        if let (ArcKind::In | ArcKind::Generic, Some(low), Some(high)) =
+            (kind, a.constant(), b.constant())
+            && high > low
+            && (paid.is_none() || kind == ArcKind::Generic)
+        {
+            let pool = if kind == ArcKind::Generic {
+                sym!("mana:{place}")
+            } else {
+                place
+            };
+            paid = Some((pool, high, high - low));
+        }
+    }
+    let (pool, cost, step) = paid?;
+    let mut changed = false;
+    let outputs = family
+        .before
+        .outputs
+        .iter()
+        .zip(&family.last.outputs)
+        .map(|((_, a), (p, b))| match (a.constant(), b.constant()) {
+            (Some(low), Some(high)) if high > low => {
+                let more = (high - low) / step;
+                changed = true;
+                (*p, lin(high - more * cost, [(more, pool, false)], 0.0))
+            }
+            _ => (*p, *b),
+        })
+        .collect();
+    changed.then(|| Transition {
+        outputs,
+        ..t.clone()
+    })
+}
+
+/// `compared`: whether some filter or condition of these rules reads the chosen number.
+pub fn compared(rules: &Ir, mentions_x: &dyn Fn(&Ir) -> bool) -> bool {
+    match rules {
+        Ir::Map(entries) => entries.iter().any(|(key, value)| {
+            matches!(
+                key.as_str(),
+                "where" | "condition" | "filter" | "left" | "right"
+            ) && mentions_x(value)
+                || compared(value, mentions_x)
+        }),
+        _ => rules.items().iter().any(|r| compared(r, mentions_x)),
+    }
+}

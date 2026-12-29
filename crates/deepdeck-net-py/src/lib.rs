@@ -1,0 +1,249 @@
+//! `deepdeck_net_rs`: the net and the v5 search for DeepDeckLearner's Python.
+//!
+//! The binding holds what the cores leave out: it turns the caller's Python `step` into a `Breath`, lets
+//! other Python threads run while a net is built, and speaks JSON for decks and decisions, a dict of floats
+//! for a marking. Nothing is decided here.
+
+mod agent;
+mod memory;
+
+use deepdeck_net::build::builder::build_petri_net;
+use deepdeck_net::build::reader::marking_from_decision;
+use deepdeck_net::stop::{Breath, Stop, catching, raise, relieve};
+use deepdeck_net::{
+    Ir, Live, Map, Marking, PetriNet, Sym, Transition, expr, marking_key, relax, sym,
+};
+use pyo3::create_exception;
+use pyo3::exceptions::{PyException, PyKeyError, PyMemoryError, PyValueError};
+use pyo3::prelude::*;
+use pyo3::types::PyDict;
+use std::sync::{Arc, Mutex};
+
+create_exception!(deepdeck_net_rs, NetTooLarge, PyException);
+create_exception!(deepdeck_net_rs, OutOfTime, PyException);
+
+/// The steps between two calls of the caller's `step`.
+const STEPS: usize = 64;
+
+fn bad(error: impl std::fmt::Display) -> PyErr {
+    PyValueError::new_err(error.to_string())
+}
+
+fn read(text: &str) -> PyResult<Ir> {
+    Ir::parse(text).map_err(bad)
+}
+
+/// A `Breath` that calls `step()` now and then; what it raises ends the work and is raised again.
+fn breath(step: Option<Py<PyAny>>) -> (Breath, Arc<Mutex<Option<PyErr>>>) {
+    relieve();
+    memory::reserve();
+    let raised = Arc::new(Mutex::new(None));
+    let Some(step) = step else {
+        return (Breath::default(), raised);
+    };
+    let (told, count) = (raised.clone(), std::sync::atomic::AtomicUsize::new(0));
+    let call = move || {
+        if count.fetch_add(1, std::sync::atomic::Ordering::Relaxed) % STEPS != 0 {
+            return;
+        }
+        if let Err(error) = Python::attach(|py| step.call0(py).map(|_| ())) {
+            *told.lock().expect("no panic holds it") = Some(error);
+            raise(Stop::Halted);
+        }
+    };
+    (Breath::new(call), raised)
+}
+
+fn stopped(stop: Stop, raised: &Mutex<Option<PyErr>>) -> PyErr {
+    match stop {
+        Stop::TooLarge(most) => NetTooLarge::new_err(format!("more than {most} transitions")),
+        Stop::OutOfTime => OutOfTime::new_err("out of time"),
+        Stop::OutOfMemory => PyMemoryError::new_err("the net has no memory left"),
+        Stop::Halted => raised
+            .lock()
+            .expect("no panic holds it")
+            .take()
+            .unwrap_or_else(|| OutOfTime::new_err("halted")),
+    }
+}
+
+fn marking(given: &Bound<'_, PyDict>) -> PyResult<Marking> {
+    given
+        .iter()
+        .map(|(place, v)| Ok((Sym::new(&place.extract::<String>()?), v.extract::<f64>()?)))
+        .collect()
+}
+
+fn dict<'py>(py: Python<'py>, held: &Marking) -> PyResult<Bound<'py, PyDict>> {
+    let out = PyDict::new(py);
+    held.iter()
+        .try_for_each(|(place, v)| out.set_item(place.as_str(), v))?;
+    Ok(out)
+}
+
+/// The net of a deck pair; any thread may hold it. Each thread asks its questions of its own `Reader`.
+#[pyclass(frozen)]
+struct Net(Mutex<Live>);
+
+#[pymethods]
+impl Net {
+    /// `build_petri_net`. The decks are JSON lists of cards with their Engine `rules`.
+    #[staticmethod]
+    #[pyo3(signature = (deck_a, deck_b, *, zero_test_library=false, known_depth=0, most=None, step=None))]
+    fn build(
+        py: Python<'_>,
+        deck_a: &str,
+        deck_b: &str,
+        zero_test_library: bool,
+        known_depth: usize,
+        most: Option<usize>,
+        step: Option<Py<PyAny>>,
+    ) -> PyResult<Self> {
+        let (a, b) = (read(deck_a)?, read(deck_b)?);
+        let (breath, raised) = breath(step);
+        py.detach(|| {
+            catching(|| {
+                let mut net = build_petri_net(
+                    a.items(),
+                    b.items(),
+                    zero_test_library,
+                    known_depth,
+                    most,
+                    &breath,
+                );
+                net.breath = Breath::default();
+                Self(Mutex::new(Live::new(Arc::new(net))))
+            })
+        })
+        .map_err(|stop| stopped(stop, &raised))
+    }
+
+    fn reader(&self) -> Reader {
+        Reader(self.0.lock().expect("no panic holds it").fork())
+    }
+
+    /// The whole net as JSON, as Python's `to_dict` (the comparison's dump).
+    fn dump(&self) -> String {
+        let net = self.0.lock().expect("no panic holds it").net().clone();
+        net.to_ir().json(false)
+    }
+
+    fn __len__(&self) -> usize {
+        self.0.lock().expect("no panic holds it").transitions.len()
+    }
+}
+
+/// One thread's hand on a net.
+#[pyclass(unsendable)]
+struct Reader(Live);
+
+impl Reader {
+    fn step(&self, id: &str) -> PyResult<Arc<Transition>> {
+        self.0
+            .transitions
+            .get(Sym::new(id))
+            .ok_or_else(|| PyKeyError::new_err(id.to_owned()))
+    }
+}
+
+#[pymethods]
+impl Reader {
+    fn enabled(&self, m: &Bound<'_, PyDict>, id: &str) -> PyResult<bool> {
+        Ok(self.0.enabled(&marking(m)?, &*self.step(id)?))
+    }
+    fn enabled_transitions(&self, m: &Bound<'_, PyDict>) -> PyResult<Vec<&'static str>> {
+        Ok(self
+            .0
+            .enabled_transitions(&marking(m)?)
+            .iter()
+            .map(|t| t.id.as_str())
+            .collect())
+    }
+    fn fire<'py>(
+        &self,
+        py: Python<'py>,
+        m: &Bound<'py, PyDict>,
+        id: &str,
+    ) -> PyResult<Bound<'py, PyDict>> {
+        let (held, t) = (marking(m)?, self.step(id)?);
+        let after = self
+            .0
+            .try_fire(&held, &t)
+            .ok_or_else(|| PyValueError::new_err(format!("{id} is not enabled")))?;
+        dict(py, &after)
+    }
+    fn settle<'py>(&self, py: Python<'py>, m: &Bound<'py, PyDict>) -> PyResult<Bound<'py, PyDict>> {
+        dict(py, &self.0.settle(&marking(m)?))
+    }
+    fn resolve_held<'py>(
+        &self,
+        py: Python<'py>,
+        m: &Bound<'py, PyDict>,
+    ) -> PyResult<Bound<'py, PyDict>> {
+        dict(py, &self.0.resolve_held(&marking(m)?))
+    }
+    /// `marking_from_decision`; `decision` is JSON, `decks` a JSON object of card lists by side.
+    #[pyo3(signature = (decision, decks=None))]
+    fn marking<'py>(
+        &self,
+        py: Python<'py>,
+        decision: &str,
+        decks: Option<&str>,
+    ) -> PyResult<Bound<'py, PyDict>> {
+        let decks = decks.map(read).transpose()?;
+        let decks: Option<Map<Sym, Vec<Ir>>> = decks.map(|d| {
+            d.entries()
+                .iter()
+                .map(|(side, cards)| (*side, cards.items().to_vec()))
+                .collect()
+        });
+        // the reader registers no kind: it takes a copy only because Python's asks the net for a place
+        let mut net = PetriNet::clone(self.0.net());
+        dict(
+            py,
+            &marking_from_decision(&mut net, &read(decision)?, decks.as_ref()),
+        )
+    }
+    /// (h, hmax, actions, the plan) of the relaxation for `player`.
+    fn relaxed(
+        &self,
+        m: &Bound<'_, PyDict>,
+        player: &str,
+    ) -> PyResult<(f64, f64, f64, Vec<(&'static str, i64)>)> {
+        let found = relax::Relaxation::new(self.0.net().clone(), Sym::new(player), true)
+            .evaluate(&marking(m)?, true);
+        Ok((
+            found.h,
+            found.hmax,
+            found.actions,
+            found.plan.iter().map(|(id, n)| (id.as_str(), *n)).collect(),
+        ))
+    }
+}
+
+/// (names kept, their bytes, weights kept): the shared tables, never freed.
+#[pyfunction]
+fn kept() -> (usize, usize, usize) {
+    let (names, bytes) = sym::interned();
+    (names, bytes, expr::kept())
+}
+
+/// A marking's key, for the comparison: two markings are one position when it is the same.
+#[pyfunction]
+fn key(m: &Bound<'_, PyDict>) -> PyResult<Vec<(&'static str, f64)>> {
+    Ok(marking_key(&marking(m)?)
+        .iter()
+        .map(|(place, v)| (place.as_str(), v))
+        .collect())
+}
+
+#[pymodule]
+fn deepdeck_net_rs(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    m.add_class::<Net>()?;
+    m.add_class::<Reader>()?;
+    m.add_class::<agent::Agent>()?;
+    m.add("NetTooLarge", m.py().get_type::<NetTooLarge>())?;
+    m.add("OutOfTime", m.py().get_type::<OutOfTime>())?;
+    m.add_function(wrap_pyfunction!(kept, m)?)?;
+    m.add_function(wrap_pyfunction!(key, m)?)
+}
