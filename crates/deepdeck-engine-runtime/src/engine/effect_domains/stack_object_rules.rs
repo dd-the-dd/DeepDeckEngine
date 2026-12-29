@@ -93,7 +93,7 @@ impl GameEngine {
         stack_object: &StackObject,
         bindings: &mut BTreeMap<String, RuntimeBinding>,
         decisions: &mut BTreeMap<String, Value>,
-        _provider: &mut dyn DecisionProvider,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<bool, EngineError> {
         match value_kind(effect) {
             Some("addTriggeringSpellEntryCounters") => {
@@ -109,11 +109,12 @@ impl GameEngine {
             }
             Some("counterStackObjects") => {
                 for stack_id in declared_stack_ids(&effect["objects"], stack_object) {
-                    self.counter_stack_object(
+                    self.counter_stack_object_with(
                         &stack_id,
                         &stack_object.card.instance_id,
                         &stack_object.controller,
                         false,
+                        Some(&mut *provider),
                     )?;
                 }
                 return Ok(true);

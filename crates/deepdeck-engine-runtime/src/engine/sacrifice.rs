@@ -109,6 +109,18 @@ impl GameEngine {
         allowed_players: &[String],
         source: &StackObject,
     ) -> Result<Vec<String>, EngineError> {
+        self.sacrifice_effect_collection_with(objects, allowed_players, source, None)
+    }
+
+    /// `sacrifice_effect_collection` with the chooser of each permanent's
+    /// CR 616.1 order between replacements with different outcomes.
+    pub(super) fn sacrifice_effect_collection_with(
+        &mut self,
+        objects: Vec<String>,
+        allowed_players: &[String],
+        source: &StackObject,
+        mut provider: Option<&mut dyn DecisionProvider>,
+    ) -> Result<Vec<String>, EngineError> {
         let players = allowed_players
             .iter()
             .map(String::as_str)
@@ -141,10 +153,11 @@ impl GameEngine {
                 continue;
             }
             self.player_index(&permanent.owner)?;
-            let destination = self.plan_graveyard_departure(
+            let destination = self.plan_graveyard_departure_with(
                 &permanent,
                 &modifiers,
                 GraveyardMoveCause::Sacrifice,
+                replacement_pipeline::reborrow_chooser(&mut provider),
             )?;
             let power = self.current_power(&permanent);
             let was_creature = self.permanent_is_creature(&permanent);
@@ -281,10 +294,20 @@ impl GameEngine {
             .collect())
     }
 
+    #[cfg(test)]
     pub(super) fn sacrifice_permanent_for_effect(
         &mut self,
         instance_id: &str,
         source: &StackObject,
+    ) -> Result<Vec<String>, EngineError> {
+        self.sacrifice_permanent_for_effect_with(instance_id, source, None)
+    }
+
+    pub(super) fn sacrifice_permanent_for_effect_with(
+        &mut self,
+        instance_id: &str,
+        source: &StackObject,
+        provider: Option<&mut dyn DecisionProvider>,
     ) -> Result<Vec<String>, EngineError> {
         let Some((player, index)) = self.permanent_position(instance_id) else {
             return Ok(Vec::new());
@@ -292,7 +315,12 @@ impl GameEngine {
         let controller = self.state.players[player].battlefield[index]
             .controller
             .clone();
-        self.sacrifice_effect_collection(vec![instance_id.to_string()], &[controller], source)
+        self.sacrifice_effect_collection_with(
+            vec![instance_id.to_string()],
+            &[controller],
+            source,
+            provider,
+        )
     }
 
     pub(super) fn execute_explicit_object_sacrifice(
@@ -301,6 +329,7 @@ impl GameEngine {
         source: &StackObject,
         bindings: &mut BTreeMap<String, RuntimeBinding>,
         decisions: &BTreeMap<String, Value>,
+        provider: Option<&mut dyn DecisionProvider>,
     ) -> Result<bool, EngineError> {
         if value_kind(effect) != Some("sacrificePermanents") || effect.get("objects").is_none() {
             return Ok(false);
@@ -309,7 +338,8 @@ impl GameEngine {
         let objects = self
             .resolve_runtime_object_ids(&effect["objects"], source, bindings, decisions)
             .ok_or_else(|| EngineError::new("sacrifice collection is unresolved"))?;
-        let sacrificed = self.sacrifice_effect_collection(objects, &players, source)?;
+        let sacrificed =
+            self.sacrifice_effect_collection_with(objects, &players, source, provider)?;
         if let Some(id) = effect["bind"].as_str() {
             bindings.insert(id.to_string(), RuntimeBinding::Objects(sacrificed));
         }

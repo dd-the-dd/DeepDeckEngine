@@ -675,7 +675,11 @@ impl GameEngine {
                             },
                         )
                     {
-                        self.move_permanent_to_graveyard(source, "destroyed")?;
+                        self.move_permanent_to_graveyard_with(
+                            source,
+                            "destroyed",
+                            replacement_pipeline::reborrow_chooser(&mut quantity_provider.0),
+                        )?;
                     }
                 }
             }

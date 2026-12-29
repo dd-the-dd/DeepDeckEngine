@@ -252,7 +252,11 @@ impl GameEngine {
                             });
                         }
                         let was_on_battlefield = self.permanent_position(&instance_id).is_some();
-                        self.destroy_permanent_from_stack(&instance_id, stack_object)?;
+                        self.destroy_permanent_from_stack_with(
+                            &instance_id,
+                            stack_object,
+                            Some(&mut *provider),
+                        )?;
                         if was_on_battlefield && self.permanent_position(&instance_id).is_none() {
                             destroyed_ids.push(instance_id);
                         }
@@ -270,7 +274,11 @@ impl GameEngine {
                                         == Some(instance_id.as_str()))
                             });
                         }
-                        self.destroy_permanent_from_stack(&instance_id, stack_object)?;
+                        self.destroy_permanent_from_stack_with(
+                            &instance_id,
+                            stack_object,
+                            Some(&mut *provider),
+                        )?;
                         if self.permanent_position(&instance_id).is_none() {
                             destroyed_ids.push(instance_id);
                         }
@@ -286,7 +294,11 @@ impl GameEngine {
                         });
                     }
                     let was_on_battlefield = self.permanent_position(&instance_id).is_some();
-                    self.destroy_permanent_from_stack(&instance_id, stack_object)?;
+                    self.destroy_permanent_from_stack_with(
+                        &instance_id,
+                        stack_object,
+                        Some(&mut *provider),
+                    )?;
                     if was_on_battlefield && self.permanent_position(&instance_id).is_none() {
                         destroyed_ids.push(instance_id);
                     }
@@ -331,7 +343,11 @@ impl GameEngine {
                     None => None,
                 };
                 let sacrificed = if let Some(instance_id) = instance_id {
-                    self.sacrifice_permanent_for_effect(&instance_id, stack_object)?
+                    self.sacrifice_permanent_for_effect_with(
+                        &instance_id,
+                        stack_object,
+                        Some(&mut *provider),
+                    )?
                 } else {
                     Vec::new()
                 };
@@ -349,7 +365,11 @@ impl GameEngine {
                     )
                     .unwrap_or_default();
                 for instance_id in instance_ids {
-                    self.move_permanent_to_graveyard(&instance_id, "destroyed")?;
+                    self.move_permanent_to_graveyard_with(
+                        &instance_id,
+                        "destroyed",
+                        Some(&mut *provider),
+                    )?;
                 }
             }
 
@@ -531,7 +551,12 @@ impl GameEngine {
                         .sum();
                     bindings.insert(binding.to_string(), RuntimeBinding::Integer(power));
                 }
-                self.sacrifice_effect_collection(selected, &[player_id], stack_object)?;
+                self.sacrifice_effect_collection_with(
+                    selected,
+                    &[player_id],
+                    stack_object,
+                    Some(&mut *provider),
+                )?;
             }
             Some("sacrificePermanentsEachPlayer") => {
                 let Some(source_controller) =
@@ -614,7 +639,12 @@ impl GameEngine {
                         .collect::<Vec<_>>();
                     all_selected.extend(selected);
                 }
-                self.sacrifice_effect_collection(all_selected, &player_ids, stack_object)?;
+                self.sacrifice_effect_collection_with(
+                    all_selected,
+                    &player_ids,
+                    stack_object,
+                    Some(&mut *provider),
+                )?;
             }
 
             Some("sacrificeAbilitySource") => {
@@ -622,7 +652,11 @@ impl GameEngine {
                     .permanent_position(&stack_object.card.instance_id)
                     .is_some()
                 {
-                    self.move_permanent_to_graveyard(&stack_object.card.instance_id, "sacrificed")?;
+                    self.move_permanent_to_graveyard_with(
+                        &stack_object.card.instance_id,
+                        "sacrificed",
+                        Some(&mut *provider),
+                    )?;
                 }
             }
             _ => {

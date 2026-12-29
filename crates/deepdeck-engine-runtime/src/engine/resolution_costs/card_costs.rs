@@ -258,7 +258,7 @@ impl GameEngine {
         payment: &LegalAction,
         source: &StackObject,
         decisions: &BTreeMap<String, Value>,
-        _provider: &mut dyn DecisionProvider,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<bool, EngineError> {
         if !matches!(
             value_kind(cost),
@@ -327,7 +327,7 @@ impl GameEngine {
                         "prepared discard is no longer in payer hand",
                     ));
                 }
-                self.discard_card_as_cost(player_id, id)?;
+                self.discard_card_as_cost_with(player_id, id, Some(provider))?;
             }
             Some("exileCard") => {
                 let id = payment.decisions["costExileCard"]

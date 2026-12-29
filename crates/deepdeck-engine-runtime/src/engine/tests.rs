@@ -21120,7 +21120,7 @@ fn ring_temptation_levels_drive_bearer_combat_rules() {
         .expect("the blocked Ring-bearer trigger resolves");
     assert!(engine.permanent_position("stronger-blocker").is_some());
     engine
-        .process_end_combat_exiles()
+        .process_end_combat_exiles(None)
         .expect("end of combat sacrifices the blocking creature");
     assert!(engine.permanent_position("stronger-blocker").is_none());
     assert!(

@@ -651,3 +651,169 @@ fn a_created_card_replacement_from_anywhere_lets_tokens_die() {
     assert!(in_zone(&engine, 0, "exile", "bear"), "a card is exiled");
     assert!(!died(&engine, "bear"));
 }
+
+/// `If a card would be put into an opponent's graveyard from anywhere,
+/// instead exile it with a void counter on it.`, as Oracle text prints it.
+fn void_exile() -> Value {
+    let parsed = parse_oracle_card(OracleCardParseRequest {
+        card_name: "Test Walker".to_string(),
+        type_line: "Creature - Rogue".to_string(),
+        mana_cost: Some("{B}{B}".to_string()),
+        oracle_text: Some(
+            "If a card would be put into an opponent's graveyard from anywhere, instead exile it with a void counter on it."
+                .to_string(),
+        ),
+        layout: None,
+        faces: Vec::new(),
+    });
+    assert_eq!(parsed.status, "canonical", "{parsed:?}");
+    let rule = parsed.abilities[0].rule.clone().expect("a static ability");
+    rule["modifiers"][0].clone()
+}
+
+fn void_counters(engine: &GameEngine, player: usize, id: &str) -> Option<i32> {
+    engine.state.players[player]
+        .exile
+        .iter()
+        .find(|card| card.instance_id == id)
+        .map(|card| card.counters.get("void").copied().unwrap_or(0))
+}
+
+/// Two identical replacements of one move produce the same event whichever
+/// applies (CR 616.1): no path asks a question, with or without a chooser,
+/// and only one of them applies (CR 614.5).
+#[test]
+fn two_identical_void_exiles_need_no_choice() {
+    let mut engine = test_engine(2);
+    install_source(&mut engine, "first-walker", void_exile());
+    install_source(&mut engine, "second-walker", void_exile());
+    for id in ["destroyed", "sacrificed", "lethal"] {
+        creature(&mut engine, 1, id);
+    }
+    engine.state.players[1].library = vec![test_instance(
+        "milled",
+        test_definition("milled", "Instant"),
+        "player-1",
+    )];
+    engine.state.players[1].hand = vec![test_instance(
+        "discarded",
+        test_definition("discarded", "Instant"),
+        "player-1",
+    )];
+    engine.state.players[1]
+        .battlefield
+        .iter_mut()
+        .find(|card| card.instance_id == "lethal")
+        .expect("the damaged creature")
+        .damage_marked = 99;
+    admit(&mut engine);
+    engine
+        .move_permanent_to_graveyard("destroyed", "destroyed")
+        .expect("a destruction");
+    engine
+        .move_permanent_to_graveyard("sacrificed", "sacrificed")
+        .expect("a sacrifice");
+    engine
+        .mill_cards("player-1", 1, Some("player-0"))
+        .expect("a mill");
+    engine
+        .discard_card_as_cost("player-1", "discarded")
+        .expect("a discard");
+    engine
+        .check_state_based_actions_with_provider(None)
+        .expect("a lethal damage state-based action");
+    for id in ["destroyed", "sacrificed", "milled", "discarded", "lethal"] {
+        assert_eq!(void_counters(&engine, 1, id), Some(1), "{id}");
+    }
+}
+
+/// Chooses the replacement of `preferred` and records each question.
+struct OrderedOutcomes {
+    preferred: &'static str,
+    asked: Vec<(String, usize)>,
+}
+impl DecisionProvider for OrderedOutcomes {
+    fn choose(
+        &mut self,
+        _: &GameState,
+        request: &EngineDecisionRequest,
+    ) -> Result<usize, EngineError> {
+        assert_eq!(request.kind, DecisionKind::ReplacementChoice);
+        self.asked
+            .push((request.player_id.clone(), request.options.len()));
+        request
+            .options
+            .iter()
+            .position(|option| option.card_instance_id.as_deref() == Some(self.preferred))
+            .ok_or_else(|| EngineError::new("preferred replacement is not offered"))
+    }
+}
+
+/// An exile with a void counter and an exile without one are different
+/// events: the affected player chooses (CR 616.1), once per outcome and not
+/// once per source, when a state-based action, a counter or an effect's
+/// sacrifice moves the card.
+#[test]
+fn different_exiles_are_chosen_by_the_affected_player_on_every_path() {
+    for (preferred, expected) in [("first-walker", Some(1)), ("leyline", Some(0))] {
+        let mut engine = test_engine(2);
+        install_source(&mut engine, "first-walker", void_exile());
+        install_source(&mut engine, "second-walker", void_exile());
+        install_source(&mut engine, "leyline", every_graveyard_exiled());
+        for id in ["lethal", "sacrificed"] {
+            creature(&mut engine, 1, id);
+        }
+        admit(&mut engine);
+        let mut chooser = OrderedOutcomes {
+            preferred,
+            asked: Vec::new(),
+        };
+        engine
+            .sacrifice_permanent_for_effect_with(
+                "sacrificed",
+                &spell_stack(json!([])),
+                Some(&mut chooser),
+            )
+            .expect("an effect's sacrifice");
+        let position = engine
+            .permanent_position("lethal")
+            .expect("the damaged creature");
+        engine.state.players[position.0].battlefield[position.1].damage_marked = 99;
+        engine
+            .check_state_based_actions_with_provider(Some(&mut chooser))
+            .expect("a lethal damage state-based action");
+        engine.state.stack.push(StackObject {
+            id: "stack:countered".to_string(),
+            controller: "player-1".to_string(),
+            card: test_instance(
+                "countered",
+                test_definition("countered", "Instant"),
+                "player-1",
+            ),
+            cant_be_countered: false,
+            exile_on_leave_stack: false,
+            ability_kind: None,
+            ability_rule: None,
+            decisions: BTreeMap::new(),
+            targets: BTreeMap::new(),
+        });
+        admit(&mut engine);
+        engine
+            .counter_stack_object_with(
+                "stack:countered",
+                "counter",
+                "player-0",
+                false,
+                Some(&mut chooser),
+            )
+            .expect("a countered spell");
+        assert_eq!(
+            chooser.asked,
+            vec![("player-1".to_string(), 2); 3],
+            "two outcomes, each time asked to the affected player"
+        );
+        for id in ["sacrificed", "lethal", "countered"] {
+            assert_eq!(void_counters(&engine, 1, id), expected, "{id}");
+        }
+    }
+}

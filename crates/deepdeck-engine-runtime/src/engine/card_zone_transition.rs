@@ -649,6 +649,7 @@ impl PreparedGraveyardDestination {
 }
 
 impl GameEngine {
+    #[cfg(test)]
     pub(super) fn prepare_graveyard_destination(
         &self,
         player_index: usize,

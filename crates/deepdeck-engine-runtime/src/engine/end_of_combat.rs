@@ -33,7 +33,7 @@ impl GameEngine {
                 return Ok(());
             }
         }
-        self.process_end_combat_exiles()?;
+        self.process_end_combat_exiles(Some(&mut *provider))?;
         self.drain_linked_exile_returns(provider)?;
         self.clear_combat_state();
         Ok(())

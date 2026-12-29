@@ -804,7 +804,13 @@ impl GameEngine {
         if self.execute_direct_life_effect(effect, stack_object, bindings, decisions)? {
             return Ok(());
         }
-        if self.execute_explicit_object_sacrifice(effect, stack_object, bindings, decisions)? {
+        if self.execute_explicit_object_sacrifice(
+            effect,
+            stack_object,
+            bindings,
+            decisions,
+            Some(&mut *provider),
+        )? {
             return Ok(());
         }
         if self.execute_created_rule_effect(effect, stack_object, bindings)? {

@@ -715,7 +715,8 @@ impl GameEngine {
                     "dredge replacement selected an invalid card",
                 ));
             };
-            let milled_ids = self.mill_cards(player_id, *amount, Some(player_id))?;
+            let milled_ids =
+                self.mill_cards_with(player_id, *amount, Some(player_id), Some(&mut *provider))?;
             let source_position = self.state.players[player_index]
                 .graveyard
                 .iter()

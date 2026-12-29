@@ -188,13 +188,16 @@ impl GameEngine {
         instance_ids: Vec<String>,
         cannot_regenerate: bool,
         stack_object: &StackObject,
-        provider: Option<&mut dyn DecisionProvider>,
+        mut provider: Option<&mut dyn DecisionProvider>,
     ) -> Result<Vec<String>, EngineError> {
         if instance_ids.is_empty() {
             return Ok(Vec::new());
         }
-        let planned =
-            self.plan_collection_destruction(instance_ids, cannot_regenerate, provider)?;
+        let planned = self.plan_collection_destruction(
+            instance_ids,
+            cannot_regenerate,
+            replacement_pipeline::reborrow_chooser(&mut provider),
+        )?;
         if planned.is_empty() {
             return Ok(Vec::new());
         }
@@ -237,7 +240,11 @@ impl GameEngine {
                             self.state.players[player_index].battlefield[card_index]
                                 .damage_marked = 0;
                         }
-                        self.move_permanent_to_graveyard(aura_id, "destroyed")?;
+                        self.move_permanent_to_graveyard_with(
+                            aura_id,
+                            "destroyed",
+                            replacement_pipeline::reborrow_chooser(&mut provider),
+                        )?;
                         self.record_event(
                             "destructionReplacedByUmbraArmor",
                             None,
