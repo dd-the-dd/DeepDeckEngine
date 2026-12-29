@@ -29,4 +29,4 @@ jobs:
         if: always()
         run: |
           git checkout HEAD -- crates/deepdeck-agent-v5/src
-          cargo test --release -p deepdeck-agent-v5 --test search --test memory
+          cargo test --release -p deepdeck-agent-v5 --test search --test memory --lib -p deepdeck-net
