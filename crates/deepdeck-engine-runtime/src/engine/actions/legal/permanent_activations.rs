@@ -308,7 +308,11 @@ impl GameEngine {
                         )
                     })
                     .sum::<i32>();
-                if player.life < life_cost {
+                if !self.can_pay_life_for(
+                    &player.id,
+                    life_cost,
+                    life::LifePaymentUse::ActivateAbility,
+                ) {
                     continue;
                 }
                 let loyalty_change = rule["costs"]

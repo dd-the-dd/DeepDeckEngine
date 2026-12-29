@@ -270,6 +270,7 @@ pub(in crate::engine) fn battlefield_static_modifier_supported(modifier: &Value)
                 && modifier
                     .get("sourceZones")
                     .is_none_or(|zones| life::prohibited_land_play_zones_supported(modifier, zones))
+                && life::prohibited_life_payment_uses_supported(modifier)
         }
         // CR 101.2: what the players' spells and abilities can't make their
         // own controller do (`search_prohibition.rs`).

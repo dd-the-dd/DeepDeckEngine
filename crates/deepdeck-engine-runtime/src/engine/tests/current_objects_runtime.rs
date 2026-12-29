@@ -351,3 +351,62 @@ fn an_opponents_life_payment_increases_speed() {
         2
     );
 }
+
+/// Karn's Sylex: no life for spells (Phyrexian mana, CR 107.4f, and costs)
+/// or for abilities, except mana abilities.
+#[test]
+fn a_player_kept_from_paying_life_still_makes_mana_with_it() {
+    let sylex = compiled(
+        "Karn's Sylex",
+        "Legendary Artifact",
+        "{3}",
+        "Karn's Sylex enters tapped.\nPlayers can't pay life to cast spells or to activate abilities that aren't mana abilities.\n{X}, {T}, Exile Karn's Sylex: Destroy each nonland permanent with mana value X or less. Activate only as a sorcery.",
+    );
+    let island = compiled("Island", "Basic Land — Island", "", "({T}: Add {U}.)");
+    let confluence = compiled(
+        "Confluence",
+        "Land",
+        "",
+        "{T}, Pay 1 life: Add one mana of any color.",
+    );
+    let source = compiled("Source", "Artifact", "{1}", "Pay 1 life: You gain 2 life.");
+    let probe = || compiled("Probe", "Sorcery", "{U/P}", "Draw a card.");
+    let gift = compiled(
+        "Costly Gift",
+        "Instant",
+        "{0}",
+        "As an additional cost to cast this spell, pay 3 life.\nYou gain 1 life.",
+    );
+    let offered = |engine: &GameEngine, id: &str| {
+        engine
+            .legal_priority_actions(0)
+            .iter()
+            .any(|action| action.card_instance_id.as_deref() == Some(id))
+    };
+    let battlefield = |with_sylex: bool, land: &CardDefinition| {
+        let mut cards = vec![source.clone(), land.clone()];
+        if with_sylex {
+            cards.push(sylex.clone());
+        }
+        board(cards, vec![probe(), gift.clone()], 0)
+    };
+    let hand =
+        |engine: &GameEngine, index: usize| engine.state.players[0].hand[index].instance_id.clone();
+
+    let free = battlefield(false, &island);
+    assert!(offered(&free, "p-0"));
+    assert!(offered(&free, &hand(&free, 1)));
+
+    let mut held = battlefield(true, &island);
+    assert!(!offered(&held, "p-0"));
+    assert!(!offered(&held, &hand(&held, 1)));
+    // The Phyrexian symbol is paid with blue mana only.
+    assert!(offered(&held, &hand(&held, 0)));
+    held.state.players[0].battlefield[1].tapped = true;
+    assert!(!offered(&held, &hand(&held, 0)));
+
+    // A mana ability may still be paid with life, for that same spell.
+    let mana = battlefield(true, &confluence);
+    assert!(offered(&mana, "p-1"));
+    assert!(offered(&mana, &hand(&mana, 0)));
+}

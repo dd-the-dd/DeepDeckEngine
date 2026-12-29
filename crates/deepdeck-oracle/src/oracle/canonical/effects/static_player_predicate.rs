@@ -119,6 +119,16 @@ fn lower_prohibited_player_action(
         ProhibitedPlayerActionNode::SearchLibraries => json!({
             "kind": "prohibitPlayerAction", "players": players.clone(), "action": "searchLibraries",
         }),
+        ProhibitedPlayerActionNode::PayLifeForSpellsAndAbilities { mana_abilities } => {
+            let mut uses = vec!["castSpell", "activateAbility"];
+            if *mana_abilities {
+                uses.push("activateManaAbility");
+            }
+            json!({
+                "kind": "prohibitPlayerAction", "players": players.clone(), "action": "payLife",
+                "uses": uses,
+            })
+        }
         ProhibitedPlayerActionNode::PlayLands => json!({
             "kind": "prohibitPlayerAction", "players": players.clone(), "action": "playLand",
         }),

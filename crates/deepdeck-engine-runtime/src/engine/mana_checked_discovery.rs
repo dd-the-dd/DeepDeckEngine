@@ -322,6 +322,12 @@ impl GameEngine {
         spending_source_zone: Option<&str>,
         context: &ManaProjectionContext<'_>,
     ) -> Result<Option<ManaPayment>, EngineError> {
+        let requirement = self.requirement_without_forbidden_life(
+            player_index,
+            requirement,
+            spending_card,
+            ability_source,
+        );
         let statement = action_selection_frame::NoStatement::enter();
         if self.requires_ordered_mana_payment(player_index)
             && !spending_card.is_some_and(mana_spending_policy::cast_prohibits_mana)

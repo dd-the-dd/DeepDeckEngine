@@ -106,6 +106,9 @@ pub(in crate::oracle::canonical) enum ProhibitedPlayerActionNode {
     PlayLandsFrom(super::CardZoneName),
     /// CR 701.23: `search libraries` (any library).
     SearchLibraries,
+    /// `pay life to cast spells or [to] activate abilities [that aren't mana
+    /// abilities]` (CR 118.3, 119.4).
+    PayLifeForSpellsAndAbilities { mana_abilities: bool },
     /// `cast SPELLS [during …]`; a bare `spells` has no qualifier.
     CastSpells {
         spells: SpellCastQueryNode,
@@ -678,6 +681,19 @@ fn recognize_prohibited_player_action(
         consume_current(cursor)?;
         return Ok(ProhibitedPlayerActionNode::SearchLibraries);
     }
+    if word_is(cursor, 0, "pay") && word_is(cursor, 1, "life") {
+        cursor.enter("static.player.prohibition.pay-life");
+        cursor.consume_phrase(&["pay", "life", "to", "cast", "spells", "or"])?;
+        if word_is(cursor, 0, "to") {
+            cursor.consume("to")?;
+        }
+        cursor.consume_phrase(&["activate", "abilities"])?;
+        let mana_abilities = !word_is(cursor, 0, "that");
+        if !mana_abilities {
+            cursor.consume_phrase(&["that", "aren't", "mana", "abilities"])?;
+        }
+        return Ok(ProhibitedPlayerActionNode::PayLifeForSpellsAndAbilities { mana_abilities });
+    }
     let land_cards = word_is(cursor, 1, "land") && word_is(cursor, 2, "cards");
     if word_is(cursor, 0, "play") && (word_is(cursor, 1, "lands") || land_cards) {
         cursor.consume("play")?;
@@ -791,7 +807,7 @@ fn recognize_prohibited_player_action(
         return Ok(ProhibitedPlayerActionNode::CombatWith { block, objects });
     }
     Err(cursor.fail(
-        "a prohibited player action: gain life, lose or win the game, play lands, search libraries, draw cards, cast spells, activate abilities, draw or untap more than N, attack or block with OBJECTS",
+        "a prohibited player action: gain life, lose or win the game, play lands, search libraries, draw cards, pay life to cast spells or activate abilities, cast spells, activate abilities, draw or untap more than N, attack or block with OBJECTS",
     ))
 }
 

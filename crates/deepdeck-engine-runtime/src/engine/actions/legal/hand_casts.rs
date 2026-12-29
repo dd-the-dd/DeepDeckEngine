@@ -207,7 +207,7 @@ impl GameEngine {
                     &player.id,
                     &declaration.decisions,
                 );
-                if player.life < life_cost {
+                if !self.can_pay_life_for(&player.id, life_cost, life::LifePaymentUse::CastSpell) {
                     continue;
                 }
                 let mut decisions = declaration.decisions;
@@ -296,7 +296,7 @@ impl GameEngine {
                     &player.id,
                     &declaration.decisions,
                 );
-                if player.life < life_cost {
+                if !self.can_pay_life_for(&player.id, life_cost, life::LifePaymentUse::CastSpell) {
                     continue;
                 }
                 let mut decisions = declaration.decisions;
@@ -395,7 +395,7 @@ impl GameEngine {
                     &player.id,
                     &declaration.decisions,
                 );
-                if player.life < life_cost {
+                if !self.can_pay_life_for(&player.id, life_cost, life::LifePaymentUse::CastSpell) {
                     continue;
                 }
                 let x_value = declaration

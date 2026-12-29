@@ -132,7 +132,11 @@ impl GameEngine {
                     .numeric_expression(&cost["amount"], &action.player_id)
                     .ok_or_else(|| EngineError::new("keyword life cost is not numeric"))?;
                 let player_index = self.player_index(&action.player_id)?;
-                if amount < 0 || self.state.players[player_index].life < amount {
+                if !self.can_pay_life_for(
+                    &action.player_id,
+                    amount,
+                    life::LifePaymentUse::CastSpell,
+                ) {
                     return Err(EngineError::new("keyword life cost is no longer payable"));
                 }
                 self.pay_life(
@@ -556,7 +560,11 @@ impl GameEngine {
             .filter_map(|cost| integer_value(&cost["amount"]))
             .sum::<i32>();
         let player_index = self.player_index(&action.player_id)?;
-        if self.state.players[player_index].life < life_payment {
+        if !self.can_pay_life_for(
+            &action.player_id,
+            life_payment,
+            life::LifePaymentUse::CastSpell,
+        ) {
             return Err(EngineError::new("not enough life for the alternative cost"));
         }
         self.pay_life(

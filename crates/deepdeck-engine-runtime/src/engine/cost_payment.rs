@@ -135,6 +135,15 @@ impl GameEngine {
         self.enqueue_permanent_sacrificed_triggers_from_sources(permanent, context.trigger_sources);
     }
 
+    /// What the life in an activated ability's cost pays for.
+    pub(super) fn life_payment_use(rule: &Value) -> life::LifePaymentUse {
+        if value_kind(rule) == Some("manaAbility") {
+            life::LifePaymentUse::ActivateManaAbility
+        } else {
+            life::LifePaymentUse::ActivateAbility
+        }
+    }
+
     pub(super) fn player_can_pay_life_cost(&self, player_id: &str, amount: i32) -> bool {
         if amount < 0
             || self.state.rule_modifiers.iter().any(|modifier| {
@@ -454,7 +463,7 @@ impl GameEngine {
                 "activated life payment no longer matches its rule",
             ));
         }
-        if !self.player_can_pay_life_cost(&action.player_id, total_life) {
+        if !self.can_pay_life_for(&action.player_id, total_life, Self::life_payment_use(rule)) {
             return Err(EngineError::new(
                 "player cannot pay activated ability life cost",
             ));
@@ -506,6 +515,7 @@ impl GameEngine {
             .iter()
             .filter(|card| card.instance_id != payment.source_id)
             .count();
+        // The use of the life was checked when the payment was prepared.
         if !self.player_can_pay_life_cost(&payment.player_id, total_life)
             || counters_required.iter().any(|(counter, count)| {
                 player.counters.get(*counter).copied().unwrap_or(0) < *count
