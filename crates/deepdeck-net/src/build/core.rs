@@ -566,6 +566,7 @@ pub struct Builder {
     pub entering: Option<(Sym, Sym)>,
     pub dying: Option<(Sym, Sym)>,
     pub leaving_triggers: Vec<(Sym, Sym, Sym)>,
+    /// By place (`edict_place`): what may be sacrificed.
     pub edict_filters: Map<Sym, Ir>,
     pub discard_unless: Map<Sym, (Sym, Expr, Ir)>,
     pub later: Map<Sym, (Sym, Sym, i64, Sym, Sym, bool)>,

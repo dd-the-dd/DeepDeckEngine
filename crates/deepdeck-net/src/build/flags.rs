@@ -982,6 +982,7 @@ impl Builder {
             let owed = sym!("annihilated:{side}");
             let base = Transition {
                 inputs: vec![(owed, one())],
+                provenance: ir!({"edict": true, "owes": owed}),
                 ..Transition::new(
                     owed,
                     "sacrifice",

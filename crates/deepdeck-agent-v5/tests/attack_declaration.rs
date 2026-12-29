@@ -4,6 +4,7 @@
 use deepdeck_agent_v5::search::combat_search::CombatSearch;
 use deepdeck_agent_v5::search::scenarios::ScenarioSearch;
 use deepdeck_agent_v5::search::seat::Seat;
+use deepdeck_agent_v5::search::turn_tree::{Ordre, TurnTree};
 use deepdeck_agent_v5::search::win_share::{ATTACK, Answer, Reading, WinShare};
 use deepdeck_net::build::builder::build_petri_net;
 use deepdeck_net::build::turn::set_phase;
@@ -17,6 +18,7 @@ const PHELIA: &str = "Phelia, Exuberant Shepherd";
 const GUIDE: &str = "Goblin Guide";
 const ARCHON: &str = "Archon of Cruelty";
 const TITAN: &str = "Primeval Titan";
+const NULLDRIFTER: &str = "Nulldrifter";
 const STIFLE: &str = "Stifle";
 const SEATS: [(&str, &str); 2] = [("me", "opponent"), ("opponent", "me")];
 
@@ -206,7 +208,6 @@ fn each_player_chooses_for_its_own() {
 }
 
 /// Archon of Cruelty has the defending player sacrifice: which creature is its choice, so one blocker is left.
-/// (The net does not read that sacrifice yet: both blockers are there, the least for the attacker.)
 #[test]
 fn what_the_defending_player_sacrifices_is_its_choice() {
     let net = live(made(&[PHELIA, GUIDE, ARCHON, STIFLE]));
@@ -217,11 +218,14 @@ fn what_the_defending_player_sacrifices_is_its_choice() {
             (other, GUIDE),
             (other, PHELIA),
         ];
-        let mut root = position(&net, side, other, &board);
-        root.set(sym!("lifeLost:{other}"), 9.0); // 11 left: 3 lost, 6 in the air, 2 on the ground
-        let one = attacked(&net, side, ARCHON, &root);
-        let value = worth(&net, side, GUIDE, &one, &[]).value;
-        assert!(value < 1.0, "{side}: {value}");
+        // 11 left: 3 lost, 6 in the air, 2 on the ground
+        for (blockers, wins) in [(2, false), (1, true)] {
+            let mut root = position(&net, side, other, &board[..2 + blockers]);
+            root.set(sym!("lifeLost:{other}"), 9.0);
+            let one = attacked(&net, side, ARCHON, &root);
+            let value = worth(&net, side, GUIDE, &one, &[]).value;
+            assert_eq!(value >= 1.0, wins, "{side}, {blockers} blockers: {value}");
+        }
     }
 }
 
@@ -295,6 +299,64 @@ fn the_lethal_attack_is_read_and_chosen() {
                     best.value
                 );
             }
+        }
+    }
+}
+
+/// Annihilator 1: the defending player's only creature is sacrificed, or the land it would rather lose.
+#[test]
+fn annihilator_does_not_stop_the_attack_and_the_defending_player_chooses() {
+    for deck in [&[NULLDRIFTER, GUIDE, STIFLE][..], &[NULLDRIFTER, GUIDE][..]] {
+        let net = live(made(deck));
+        for (side, other) in SEATS {
+            let board = [(side, NULLDRIFTER), (side, GUIDE), (other, GUIDE)];
+            for (land, wins) in [(false, true), (true, false)] {
+                let mut root = position(&net, side, other, &board);
+                root.set(sym!("lifeLost:{other}"), 14.0); // 6 left: 4 in the air, 2 on the ground
+                if land {
+                    for place in ["bf:{}:Island", "lands:{}", "perms:{}"] {
+                        root.add(Sym::from(place.replace("{}", other)), 1.0);
+                    }
+                }
+                assert!(seat(&net, side).all_out_attack(&root).is_some());
+                let one = attacked(&net, side, NULLDRIFTER, &root);
+                let value = worth(&net, side, GUIDE, &one, &[]).value;
+                assert_eq!(value >= 1.0, wins, "{side}, a land: {land}: {value}");
+            }
+        }
+    }
+}
+
+/// In a simulated game Goblin Guide reveals the card on top of that library: the player does not choose it.
+/// (The net misreads the rest of that trigger: the attacker's library, and any card goes to its hand, not only a land.)
+#[test]
+fn a_revealed_card_is_the_next_one_of_the_library() {
+    let cards = [GUIDE, PHELIA, STIFLE];
+    let net = live(made(&cards));
+    let deck: Vec<Ir> = vec![];
+    for (side, other) in SEATS {
+        let mut root = position(&net, side, other, &[(side, GUIDE)]);
+        root.set(sym!("lifeLost:{other}"), 0.0);
+        for q in [side, other] {
+            root.set(sym!("lib:{q}:Island"), 20.0);
+            root.set(sym!("lib:{q}:{PHELIA}"), 20.0);
+        }
+        let raw = attacked(&net, side, GUIDE, &root);
+        let tree = TurnTree::new(&share(&net, "me"), &deck, &deck);
+        for (top, below) in [("Island", PHELIA), (PHELIA, "Island")] {
+            let mut order: Ordre = SEATS
+                .iter()
+                .map(|(q, _)| (Sym::new(q), vec![Sym::new(top), Sym::new(below)]))
+                .collect();
+            let after = tree.pioche(raw.clone(), &mut order);
+            let left = |c: &str| {
+                let of = |q| after.at(sym!("lib:{q}:{c}"));
+                of(side) + of(other)
+            };
+            assert_eq!(left(top), 39.0, "{side}, {top} on top");
+            assert_eq!(left(below), 40.0, "{side}, {top} on top");
+            let next: usize = order.values().map(|cards| cards.len()).sum();
+            assert_eq!(next, 3, "{side}, {top} on top");
         }
     }
 }

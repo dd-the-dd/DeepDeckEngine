@@ -21,6 +21,11 @@ pub const HELPER_COST: f64 = 0.01;
 /// `BlockValue`, compared in order.
 pub type BlockValue = (f64, f64, f64, f64);
 
+/// What an attack may leave to do before its step ends: the triggers, and the permanents annihilator takes.
+fn resolves_first(place: Sym) -> bool {
+    place.starts_with("trig:") || place.starts_with("annihilated:")
+}
+
 impl Seat {
     pub fn only_pass(&self, marking: &Marking) -> bool {
         if self.owed_places.iter().any(|p| marking.at(*p) >= 1.0) {
@@ -323,7 +328,8 @@ impl Seat {
     }
 
     /// The attack of `raw` once declared: the steps that end it, and the position. A deck here counters triggered
-    /// abilities and one waits: the step goes on, nothing has resolved, and what is left of it is read by
+    /// abilities and one waits, or annihilator has permanents to take: the step goes on, nothing has resolved, and what is
+    /// left of it is read by
     /// `WinShare::resolving`, each player choosing for its own (CR 508.2, 117.4). None: an attack requirement is unmet, the
     /// declaration is not a legal one.
     pub fn declared_attack(&self, raw: &Marking) -> Option<Moved> {
@@ -334,7 +340,7 @@ impl Seat {
         let legal = passing
             .guards
             .iter()
-            .all(|g| g.place.starts_with("trig:") || g.holds(raw));
+            .all(|g| resolves_first(g.place) || g.holds(raw));
         (legal && self.triggers_wait(raw)).then(|| (vec![], raw.clone()))
     }
 
@@ -367,7 +373,7 @@ impl Seat {
         self.attack_pass().is_some_and(|t| {
             t.guards
                 .iter()
-                .any(|g| g.place.starts_with("trig:") && marking.at(g.place) > 0.0)
+                .any(|g| resolves_first(g.place) && marking.at(g.place) > 0.0)
         })
     }
 
@@ -375,7 +381,7 @@ impl Seat {
     pub fn attack_goes_on(&self, marking: &Marking) -> bool {
         let attacker = format!("atk:{}:", self.player);
         self.attack_pass()
-            .is_some_and(|t| t.guards.iter().any(|g| g.place.starts_with("trig:")))
+            .is_some_and(|t| t.guards.iter().any(|g| resolves_first(g.place)))
             && (self.triggers_wait(marking)
                 || marking
                     .iter()
@@ -413,7 +419,7 @@ impl Seat {
         {
             left.set(g.place, 0.0);
         }
-        self.triggers_wait(marking).then(|| self.net.settle(&left))
+        (left != *marking).then(|| self.net.settle(&left))
     }
 
     /// The attack with every creature that can, declared (`declared_attack`).
