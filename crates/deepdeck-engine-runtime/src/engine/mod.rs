@@ -278,7 +278,7 @@ use activated_rule_execution::{
     activation_limit_flag, activation_limit_use_count, activation_limit_use_prefix,
 };
 pub use deepdeck_engine_state::state::*;
-pub use deepdeck_engine_state::{CardDefinitionSource, card_source};
+pub use deepdeck_engine_state::{CardDefinitionSource, SelectionConstraint, card_source};
 use invariants::LoopResourceSnapshot;
 use mana::*;
 pub use rule_execution::{

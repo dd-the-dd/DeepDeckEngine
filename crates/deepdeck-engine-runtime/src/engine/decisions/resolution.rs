@@ -3,7 +3,109 @@
 
 use super::super::*;
 
+/// How many partial selections the search of legal sets may visit.
+const LEGAL_SET_SEARCH_BUDGET: usize = 100_000;
+
 impl GameEngine {
+    /// Selections of `count` objects that satisfy every stated constraint,
+    /// at most `maximum` of them. The constraints guide the enumeration: a
+    /// legal set is found even when the first combinations are all illegal
+    /// (four copies of one card ahead of the others).
+    pub(in crate::engine) fn legal_selections(
+        objects: &[String],
+        count: usize,
+        maximum: usize,
+        constraints: &[SelectionConstraint],
+    ) -> Vec<Vec<String>> {
+        struct Search<'a> {
+            objects: &'a [String],
+            constraints: &'a [SelectionConstraint],
+            maximum: usize,
+            budget: usize,
+            selected: Vec<String>,
+            found: Vec<Vec<String>>,
+        }
+        fn extend(search: &mut Search<'_>, start: usize, remaining: usize) {
+            if remaining == 0 {
+                if search
+                    .constraints
+                    .iter()
+                    .all(|constraint| constraint.admits(&search.selected))
+                {
+                    search.found.push(search.selected.clone());
+                }
+                return;
+            }
+            for index in start..=search.objects.len() - remaining {
+                if search.found.len() >= search.maximum || search.budget == 0 {
+                    return;
+                }
+                search.budget -= 1;
+                search.selected.push(search.objects[index].clone());
+                if search
+                    .constraints
+                    .iter()
+                    .all(|constraint| constraint.may_be_completed(&search.selected))
+                {
+                    extend(search, index + 1, remaining - 1);
+                }
+                search.selected.pop();
+            }
+        }
+        if constraints.is_empty() {
+            return Self::resolution_selections(objects, count, maximum);
+        }
+        if count > objects.len() || maximum == 0 {
+            return Vec::new();
+        }
+        let mut search = Search {
+            objects,
+            constraints,
+            maximum,
+            budget: LEGAL_SET_SEARCH_BUDGET,
+            selected: Vec::with_capacity(count),
+            found: Vec::new(),
+        };
+        extend(&mut search, 0, count);
+        search.found
+    }
+
+    /// The legal selections offered for a choice of `minimum` to `maximum`
+    /// objects, smallest first, and the minimum that applies. When no set of
+    /// the required size is legal, the choice is made as far as possible (CR
+    /// 609.3): the largest smaller size the constraints admit. No selection
+    /// at all means that nothing can be chosen, not even an empty set.
+    pub(in crate::engine) fn offered_selections(
+        objects: &[String],
+        minimum: usize,
+        maximum: usize,
+        constraints: &[SelectionConstraint],
+    ) -> (Vec<Vec<String>>, usize) {
+        const OFFERED: usize = 128;
+        let mut values = Vec::new();
+        for count in minimum..=maximum {
+            let remaining = OFFERED - values.len();
+            values.extend(Self::legal_selections(
+                objects,
+                count,
+                remaining,
+                constraints,
+            ));
+            if values.len() >= OFFERED {
+                break;
+            }
+        }
+        if values.is_empty() {
+            for count in (0..minimum).rev() {
+                values = Self::legal_selections(objects, count, OFFERED, constraints);
+                if !values.is_empty() {
+                    return (values, count);
+                }
+            }
+        }
+        (values, minimum)
+    }
+
     pub(in crate::engine) fn resolution_selections(
         objects: &[String],
         count: usize,
@@ -534,6 +636,7 @@ impl GameEngine {
                 minimum,
                 maximum,
                 prompt: prompt.to_string(),
+                set_constraints: Vec::new(),
             },
             values,
             &mut decisions,

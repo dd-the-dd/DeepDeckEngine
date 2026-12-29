@@ -618,6 +618,7 @@ pub(crate) fn project_ai_state(
             decision: Some(request.clone()),
             playable_cards: None,
             error: None,
+            recovered_error: None,
             match_state: None,
         },
         &request.player_id,
@@ -3297,6 +3298,7 @@ mod tests {
             }),
             playable_cards: None,
             error: None,
+            recovered_error: None,
             match_state: None,
         };
 
@@ -3337,6 +3339,7 @@ mod tests {
                 minimum: 0,
                 maximum: 1,
                 prompt: "Choose cards for the bottom.".to_string(),
+                set_constraints: Vec::new(),
             }),
             options: Vec::new(),
         });
@@ -3382,6 +3385,7 @@ mod tests {
                 minimum: 0,
                 maximum: 1,
                 prompt: "Choose cards to exile.".to_string(),
+                set_constraints: Vec::new(),
             }),
             options: Vec::new(),
         });

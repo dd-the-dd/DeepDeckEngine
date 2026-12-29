@@ -590,6 +590,15 @@ pub(super) fn escape_exact_exile_count(exile_cost: &Value) -> Option<usize> {
     }
 }
 
+/// The number of card types the cards of an escape exile must have together
+/// (`with four or more card types among them`), if it asks for one.
+pub(super) fn escape_distinct_card_types(exile_cost: &Value) -> Option<i32> {
+    match escape_exile_quantity(exile_cost)? {
+        EscapeExileQuantity::DistinctCardTypesAtLeast(minimum) => Some(minimum),
+        EscapeExileQuantity::Exactly(_) => None,
+    }
+}
+
 /// Whether the chosen graveyard cards pay the escape exile.
 pub(super) fn escape_selection_satisfies<'a>(
     exile_cost: &Value,

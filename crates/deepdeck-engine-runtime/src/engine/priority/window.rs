@@ -8,7 +8,10 @@ impl GameEngine {
         provider: &mut dyn DecisionProvider,
     ) -> Result<(), EngineError> {
         let mut protocol = LoopProtocol::new(LoopShortcutDecisionProvider::new(provider));
-        let result = self.run_priority_window_with_shortcuts(&mut protocol);
+        let mut passes = super::stack_pass::StackPasses::default();
+        let result = self.run_priority_window_with_shortcuts(&mut protocol, &mut passes);
+        passes.end();
+        self.flush_stack_passes(&mut passes);
         self.finish_loop_shortcut(&mut protocol);
         result
     }
@@ -16,6 +19,7 @@ impl GameEngine {
     fn run_priority_window_with_shortcuts(
         &mut self,
         provider: &mut LoopProtocol<'_>,
+        passes: &mut super::stack_pass::StackPasses,
     ) -> Result<(), EngineError> {
         self.check_quantity_failure()?;
         let started = Instant::now();
@@ -42,8 +46,9 @@ impl GameEngine {
             let action_number = next_action_number;
             next_action_number += 1;
             // Replayed loop-shortcut iterations are bounded by the agreed
-            // count; only decisions the players make use the safety budget.
-            if !provider.replay_active() {
+            // count, and objects that resolve on a standing pass by its own
+            // limit; only decisions the players make use the safety budget.
+            if !provider.replay_active() && !passes.active() {
                 if manual_actions == MAX_PRIORITY_ACTIONS {
                     break;
                 }
@@ -83,6 +88,7 @@ impl GameEngine {
             self.order_simultaneous_triggers(provider)?;
             self.commit_pending_triggered_targets(provider)?;
             self.state.priority_player = Some(priority_player);
+            self.flush_stack_passes(passes);
             // A replayed decision is answered from the loop body without
             // enumerating the player's legal actions (loop_replay.rs).
             let mut replay_stopped_here = false;
@@ -110,7 +116,12 @@ impl GameEngine {
                 replay_options.clear();
                 None
             };
-            let action = if let Some(action) = replayed {
+            let action = if replayed.is_none()
+                && !provider.replay_active()
+                && passes.answers(&self.state, priority_player)
+            {
+                self.pass_priority_action(priority_player)
+            } else if let Some(action) = replayed {
                 if provider.replay_piles()
                     && let Some(remaining) = loop_iteration_allowances
                         .get_mut(&(action.player_id.clone(), action.id.clone()))
@@ -179,6 +190,12 @@ impl GameEngine {
                     submits && !self.has_priority_action(&discovery, priority_player)?
                 };
                 let asked_to_propose = asked_to_propose && !nothing_to_play;
+                let standing_pass = (!provider.replay_active())
+                    .then(|| self.standing_pass_action(priority_player))
+                    .flatten();
+                if asked_to_propose {
+                    sourceless.extend(standing_pass.clone());
+                }
                 let reused = match provider.reused_priority_action(&self.state, &player_id) {
                     Some(reused) if submits && !nothing_to_play => {
                         self.reused_priority_options(&discovery, priority_player, reused)?
@@ -251,6 +268,11 @@ impl GameEngine {
                         // CR 732.3: a shortcut cannot depend on a random result.
                         provider.stop_replay(&self.state, "randomness", None);
                     }
+                    if let Some(standing) = standing_pass
+                        && !options.iter().any(super::stack_pass::is_standing_pass)
+                    {
+                        options.push(standing);
+                    }
                     if !offer_made {
                         options.extend(self.offered_loop_shortcut(
                             provider,
@@ -286,6 +308,12 @@ impl GameEngine {
                         self.negotiate_loop_shortcut(provider, priority_player, action_number)?;
                         continue;
                     }
+                    let selected = if super::stack_pass::is_standing_pass(&selected) {
+                        passes.start(&self.state, priority_player);
+                        self.pass_priority_action(priority_player)
+                    } else {
+                        selected
+                    };
                     if provider.replay_active() {
                         // A replayed answer: the legacy repetition bookkeeping
                         // below would ask the players again.
@@ -467,6 +495,7 @@ impl GameEngine {
             refused_actions.clear();
 
             if action.kind == ActionKind::PassPriority {
+                passes.note_pass(&self.state, priority_player);
                 consecutive_passes += 1;
                 self.record_event("priorityPassed", Some(action.player_id), None, json!({}));
                 if consecutive_passes == self.live_player_count() {
@@ -476,6 +505,7 @@ impl GameEngine {
                     }
                     let branching_before = self.branching_decision_sequence.get();
                     automatic_resolution_states.insert(self.loop_state_fingerprint());
+                    passes.note_resolution(&self.state);
                     self.resolve_top_stack(provider)?;
                     if self.branching_decision_sequence.get() != branching_before {
                         automatic_resolution_states.clear();
@@ -491,6 +521,8 @@ impl GameEngine {
                 continue;
             }
 
+            passes.end();
+            self.flush_stack_passes(passes);
             self.apply_checked_priority_action(&action, provider)?;
             automatic_resolution_states.clear();
             let action_count = action_occurrences.entry(action.id.clone()).or_default();

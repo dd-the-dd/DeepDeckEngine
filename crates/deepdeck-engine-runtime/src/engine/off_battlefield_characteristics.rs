@@ -94,7 +94,7 @@ fn off_battlefield_definition(printed: &CardDefinition) -> Option<CardDefinition
 /// ability defines there; a card without that ability is unchanged.
 pub(in crate::engine) fn apply_off_battlefield_characteristics(card: &mut CardInstance) {
     if let Some(definition) = off_battlefield_definition(printed(card)) {
-        card.definition = definition;
+        card.definition = definition.into();
     }
 }
 
@@ -102,7 +102,7 @@ pub(in crate::engine) fn apply_off_battlefield_characteristics(card: &mut CardIn
 /// printed definition applies again before any entry modification.
 pub(in crate::engine) fn restore_battlefield_characteristics(card: &mut CardInstance) {
     if off_battlefield_rule(printed(card)).is_some() {
-        card.definition = printed(card).clone();
+        card.definition = printed(card).clone().into();
     }
 }
 

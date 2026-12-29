@@ -542,6 +542,7 @@ fn request_signature(request: &EngineDecisionRequest) -> String {
             minimum,
             maximum,
             prompt,
+            ..
         }) => {
             let candidates = candidate_card_instance_ids.iter().collect::<BTreeSet<_>>();
             format!(

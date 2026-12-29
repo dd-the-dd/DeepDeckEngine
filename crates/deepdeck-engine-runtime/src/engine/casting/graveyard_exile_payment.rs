@@ -313,14 +313,34 @@ impl GameEngine {
             || "the spell".to_string(),
             |card| card.definition.name.clone(),
         );
+        let stated_constraints = payment
+            .aggregate
+            .as_ref()
+            .and_then(keyword_programs::escape_distinct_card_types)
+            .map(|value| SelectionConstraint::DistinctValueCountAtLeast {
+                property: "cardType".to_string(),
+                value,
+                values: self.stated_card_values(&candidates, |card| {
+                    distinct_card_types([card])
+                        .into_iter()
+                        .map(str::to_string)
+                        .collect()
+                }),
+            })
+            .into_iter()
+            .collect::<Vec<_>>();
         // Previews: legal selections, smallest first.
         let mut previews = Vec::new();
         for size in payment.minimum..=maximum {
             previews.extend(
-                Self::resolution_selections(&candidates, size, MAX_DECLARATION_OPTIONS)
-                    .into_iter()
-                    .filter(|selection| self.payment_aggregate_is_met(action, payment, selection))
-                    .take(SELECTION_PREVIEWS - previews.len()),
+                Self::legal_selections(
+                    &candidates,
+                    size,
+                    SELECTION_PREVIEWS - previews.len(),
+                    &stated_constraints,
+                )
+                .into_iter()
+                .filter(|selection| self.payment_aggregate_is_met(action, payment, selection)),
             );
             if previews.len() >= SELECTION_PREVIEWS {
                 break;
@@ -376,6 +396,7 @@ impl GameEngine {
                 minimum: payment.minimum,
                 maximum,
                 prompt,
+                set_constraints: stated_constraints,
             }),
             options,
         };
