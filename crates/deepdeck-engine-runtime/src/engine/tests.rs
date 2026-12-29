@@ -21344,3 +21344,8 @@ mod site_card_primitives_runtime;
 mod ordinal_types_partitive_runtime;
 #[path = "tests/static_permissions_batch48_runtime.rs"]
 mod static_permissions_batch48_runtime;
+
+#[path = "tests/owned_exile_count_runtime.rs"]
+mod owned_exile_count_runtime;
+#[path = "tests/parsed_card_support.rs"]
+mod parsed_card_support;

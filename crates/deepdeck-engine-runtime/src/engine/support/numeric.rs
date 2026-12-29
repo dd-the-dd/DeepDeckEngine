@@ -165,7 +165,10 @@ pub(in crate::engine) fn numeric_expression_supported(expression: &Value) -> boo
             player_reference_supported(&expression["player"])
         }
         Some("triggeringPermanentCounterCount" | "deadPermanentPower") => true,
-        Some("countCards") if value_kind(&expression["zone"]) == Some("exile") => {
+        Some("countCards")
+            if value_kind(&expression["zone"]) == Some("exile")
+                && expression["zone"].get("linkedSource").is_some() =>
+        {
             // CR 607.2a: the cards exiled with a linked source.
             matches!(
                 value_kind(&expression["zone"]["linkedSource"]),
@@ -186,9 +189,11 @@ pub(in crate::engine) fn numeric_expression_supported(expression: &Value) -> boo
         Some("countCards") => {
             matches!(
                 value_kind(&expression["zone"]),
-                Some("graveyard" | "hand" | "library")
+                Some("exile" | "graveyard" | "hand" | "library")
             ) && player_reference_supported(&expression["zone"]["player"])
                 && card_filter_supported(&expression["where"])
+                && (value_kind(&expression["zone"]) != Some("exile")
+                    || expression.get("allPlayers").is_none())
                 && expression.get("allPlayers").is_none_or(Value::is_boolean)
         }
         Some("countDefendingPlayerPermanents") => {

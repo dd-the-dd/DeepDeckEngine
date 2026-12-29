@@ -11,16 +11,23 @@ pub(in crate::oracle::canonical) fn lower_scoped_object_query_amount(
     if let Some(history) = query.departures {
         return lower_departure_count(query, history);
     }
+    if query.zones.len() > 1 {
+        return lower_disjoint_zone_sum(query, lower_scoped_object_query_amount);
+    }
     let [zone] = query.zones.as_slice() else {
         return None;
     };
+    // `cards you own in exile`: the exile zone of one owner (CR 406.1).
+    let owned_exile = *zone == CardZoneName::Exile
+        && query.holders == Some(ZoneHolderQueryNode::Player(LocalPlayerReference::Controller));
     if query.domain != ObjectKind::Card
         || query.objects.objects.controller.is_some()
         || query.objects.ownership.is_some()
-        || !matches!(
-            zone,
-            CardZoneName::Graveyard | CardZoneName::Hand | CardZoneName::Library
-        )
+        || !(owned_exile
+            || matches!(
+                zone,
+                CardZoneName::Graveyard | CardZoneName::Hand | CardZoneName::Library
+            ))
     {
         return None;
     }
@@ -42,6 +49,25 @@ pub(in crate::oracle::canonical) fn lower_scoped_object_query_amount(
         ZoneHolderQueryNode::Player(_) | ZoneHolderQueryNode::Players(_) => return None,
     }
     Some(count)
+}
+
+/// The count over several zones of one holder: a card is in one zone at a
+/// time (CR 400.7), so the union is the sum of the zone counts.
+fn lower_disjoint_zone_sum(
+    query: &ScopedObjectQueryNode,
+    lower: fn(&ScopedObjectQueryNode) -> Option<Value>,
+) -> Option<Value> {
+    let mut sum: Option<Value> = None;
+    for zone in &query.zones {
+        let mut part = query.clone();
+        part.zones = vec![*zone];
+        let count = lower(&part)?;
+        sum = Some(match sum {
+            None => count,
+            Some(left) => json!({ "kind": "add", "left": left, "right": count }),
+        });
+    }
+    sum
 }
 
 /// The departures of this turn a query counts, as the engine's event-history
@@ -103,6 +129,9 @@ pub(in crate::oracle::canonical) fn lower_scoped_object_query_count(
     // same event-history count as anywhere else.
     if let Some(history) = query.departures {
         return lower_departure_count(query, history);
+    }
+    if query.zones.len() > 1 {
+        return lower_disjoint_zone_sum(query, lower_scoped_object_query_count);
     }
     let [zone] = query.zones.as_slice() else {
         return None;

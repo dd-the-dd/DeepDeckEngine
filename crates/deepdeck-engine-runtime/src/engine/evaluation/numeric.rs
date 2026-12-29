@@ -467,11 +467,21 @@ impl GameEngine {
                     Some("hand") => &self.state.players[player_index].hand,
                     Some("graveyard") => &self.state.players[player_index].graveyard,
                     Some("library") => &self.state.players[player_index].library,
+                    // The cards the player owns in exile (CR 108.3, 406.1).
+                    Some("exile") if expression["zone"].get("linkedSource").is_none() => {
+                        &self.state.players[player_index].exile
+                    }
                     _ => return None,
                 };
                 Some(
                     cards
                         .iter()
+                        // CR 406.3a, 708.2: a face-down card has no
+                        // characteristics a filter could read.
+                        .filter(|card| {
+                            expression["where"].is_null()
+                                || !card.flags.get("faceDown").copied().unwrap_or(false)
+                        })
                         .filter(|card| matches_card_filter(&card.definition, &expression["where"]))
                         .count() as i32,
                 )
@@ -640,6 +650,7 @@ impl GameEngine {
 
         if value_kind(expression) == Some("countCards")
             && value_kind(&expression["zone"]) == Some("exile")
+            && expression["zone"].get("linkedSource").is_some()
         {
             // A linked exile zone needs its source object; without one the
             // count is undefined rather than zero.
