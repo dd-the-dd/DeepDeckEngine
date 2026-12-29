@@ -70,6 +70,7 @@ pub(super) fn static_player_permission_modifier_supported(modifier: &Value) -> b
     match value_kind(modifier) {
         Some("castAsThoughFlash") => {
             names_self(modifier)
+                && super::off_timing_cast::off_timing_sacrifice_supported(modifier)
                 && modifier.get("additionalManaCost").is_none_or(|cost| {
                     cost.as_str()
                         .is_some_and(|cost| !cost.is_empty() && !cost.contains("{X}"))

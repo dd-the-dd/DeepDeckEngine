@@ -352,6 +352,15 @@ impl GameEngine {
             cast_events::CAST_DURING_MAIN_PHASE_FLAG.to_string(),
             main_phase,
         );
+        if self.sorcery_could_be_cast(&action.player_id) {
+            card.flags
+                .remove(off_timing_cast::CAST_OFF_SORCERY_TIMING_FLAG);
+        } else {
+            card.flags.insert(
+                off_timing_cast::CAST_OFF_SORCERY_TIMING_FLAG.to_string(),
+                true,
+            );
+        }
         let next_creature_modifier = is_creature(&card.definition)
             .then(|| {
                 self.state

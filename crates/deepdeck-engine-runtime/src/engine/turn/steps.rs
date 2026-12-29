@@ -592,7 +592,7 @@ impl GameEngine {
             self.exile_stack_for_turn_end("stackObjectExiledForDecisionLoop", "forcedTurnEnd")?;
         }
         self.resolve_commander_zone_choices(provider)?;
-        self.cleanup(provider)?;
+        self.run_cleanup_steps(provider)?;
         self.record_event(
             if ended_by_effect {
                 "turnEndedByEffect"
@@ -735,7 +735,7 @@ impl GameEngine {
                 return Ok(());
             }
         }
-        self.cleanup(provider)?;
+        self.run_cleanup_steps(provider)?;
         Ok(())
     }
 
@@ -902,7 +902,7 @@ impl GameEngine {
             self.drain_linked_exile_returns(provider)?;
             self.run_priority_window(provider)?;
             if !self.finish_forced_turn(provider)? && self.state.outcome.is_none() {
-                self.cleanup(provider)?;
+                self.run_cleanup_steps(provider)?;
             }
         }
         provider.observe_turn_completed(&self.state);
