@@ -395,7 +395,7 @@ impl GameEngine {
                             }
                             // CR 120.3a: damage dealt to a player causes that
                             // player to lose that much life.
-                            ("damageDealt", true) => integer_value(&event.detail["lifeLost"]),
+                            ("damageDealt", true) => event_history::life_lost_to_damage(event),
                             _ => None,
                         })
                         .sum(),

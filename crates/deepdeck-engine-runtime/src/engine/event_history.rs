@@ -35,6 +35,11 @@
 //! `measure: power` sums the power an attacker had as it was declared;
 //! `measure: manaValue` sums the mana value each spell had as it was cast.
 //!
+//! Damage that made a player lose life (CR 120.3a) is a `lifeLost` event of
+//! the lost amount: its record is the `damageDealt` one, whose `lifeLost`
+//! detail is zero for infect (CR 120.3b). A pattern naming both kinds counts
+//! that record once, as damage.
+//!
 //! `spellCastOrdinal { spell: triggeringSpell | self, ordinal, where?,
 //! period? }` is the position of the observed spell (or the source's own
 //! spell) among its caster's spells of `where` this turn (`period: game`:
@@ -65,6 +70,15 @@ use super::*;
 
 /// Departures, which record the card's owner.
 const OWNED_EVENTS: &[&str] = &["permanentDied", "permanentLeftBattlefield"];
+
+/// The life a player lost to the recorded damage (CR 120.3a): `None` for any
+/// other record and for damage that took no life (infect, CR 120.3b).
+pub(super) fn life_lost_to_damage(event: &GameEvent) -> Option<i32> {
+    (event.kind == "damageDealt")
+        .then(|| integer_value(&event.detail["lifeLost"]))
+        .flatten()
+        .filter(|lost| *lost > 0)
+}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum HistoryScope {
@@ -637,12 +651,14 @@ impl GameEngine {
             }
         };
 
+        let life_loss = kinds.contains(&"lifeLost") && !kinds.contains(&"damageDealt");
         let mut total = 0_i32;
         let mut per_player = BTreeMap::<&str, i32>::new();
         for event in &self.state.events {
+            let life_lost = life_loss.then(|| life_lost_to_damage(event)).flatten();
             if turn.is_some_and(|turn| event.turn_number != turn)
                 || since.is_some_and(|since| event.sequence <= since)
-                || !kinds.contains(&event.kind.as_str())
+                || !(kinds.contains(&event.kind.as_str()) || life_lost.is_some())
                 || players.as_ref().is_some_and(|players| {
                     !players.contains(if owned {
                         event.detail["owner"].as_str()
@@ -677,7 +693,10 @@ impl GameEngine {
                 if !self.event_object_matches_with(event, filter, resolving)? {
                     continue;
                 }
-                Self::event_measure(event, measure)?
+                match life_lost {
+                    Some(lost) if measure == HistoryMeasure::Amount => lost,
+                    _ => Self::event_measure(event, measure)?,
+                }
             };
             total = total.saturating_add(value);
             let tally = per_player

@@ -545,6 +545,8 @@ mod disturb_runtime;
 
 #[path = "tests/casualty_runtime.rs"]
 mod casualty_runtime;
+#[path = "tests/damage_is_life_loss_runtime.rs"]
+mod damage_is_life_loss_runtime;
 
 #[path = "tests/stack_copy_casting_keywords_runtime.rs"]
 mod stack_copy_casting_keywords_runtime;
