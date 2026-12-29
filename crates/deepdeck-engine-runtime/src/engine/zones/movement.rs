@@ -491,6 +491,7 @@ impl GameEngine {
                     host.flags.get("phasedOut").copied().unwrap_or(false)
                         || ((!self.permanent_is_protected_from_card(host, &aura.definition)
                             || self.protection_spares_aura(host, aura))
+                            && !self.permanent_is_protected_from_player(host, &aura.controller)
                             && self
                                 .selection_candidates_with_decisions(
                                     &aura.controller,

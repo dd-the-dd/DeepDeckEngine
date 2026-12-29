@@ -49,6 +49,12 @@ impl<'a> ManaDiscoverySession<'a> {
                 },
             )
             .map_err(declaration_result::DeclarationDependencyFailure::into_engine_error)
+            .map(|declarations| {
+                declarations.map(|declarations| {
+                    self.engine
+                        .retain_castable_announcements(controller, card, declarations)
+                })
+            })
     }
     pub(super) fn declarations_for_activated_rule(
         &self,

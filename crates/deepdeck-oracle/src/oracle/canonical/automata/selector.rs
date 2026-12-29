@@ -4231,6 +4231,11 @@ impl ComparisonRhsAdmission {
         if crate::oracle::canonical::effects::lower_numeric_expression(expression).is_none() {
             return false;
         }
+        // Stored on the source as it entered, it is a literal of the
+        // source's rules for every consumer.
+        if super::entry_player_number::is_entry_chosen_number(expression) {
+            return true;
+        }
         match self {
             // Only the source's own power or toughness, which the target
             // binder of every candidate consumer reads (CR 601.2c, 608.2b).

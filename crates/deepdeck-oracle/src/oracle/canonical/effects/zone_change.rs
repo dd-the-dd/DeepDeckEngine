@@ -2,6 +2,19 @@ use super::super::*;
 use crate::oracle::canonical::automata::{VerbForm, VerbLemma, is_verb_form};
 use crate::oracle::syntax::AbilityInput;
 
+/// The ending event of an `until` exile (CR 610.3) as the shared permanent
+/// exile writer reads it.
+pub(in crate::oracle::canonical) fn lower_zone_change_until(until: ZoneChangeUntilNode) -> Value {
+    match until {
+        ZoneChangeUntilNode::SourceLeavesBattlefield => {
+            json!({ "kind": "sourceLeavesBattlefield" })
+        }
+        ZoneChangeUntilNode::OpponentBecomesMonarch => {
+            json!({ "kind": "opponentBecomesMonarch", "player": controller() })
+        }
+    }
+}
+
 /// Claims one atomic targeted battlefield zone change, optionally followed by
 /// a parenthetical batch-definition reminder. Child automata own the selector
 /// and reminder content after this token-shape boundary commits.
@@ -228,11 +241,7 @@ pub(in crate::oracle::canonical) fn lower_targeted_zone_change_node(
             effect.action == ZoneChangeAction::Exile,
             "an `until` duration only on an exile action",
         )?;
-        operation["until"] = match until {
-            ZoneChangeUntilNode::SourceLeavesBattlefield => {
-                json!({ "kind": "sourceLeavesBattlefield" })
-            }
-        };
+        operation["until"] = lower_zone_change_until(until);
     }
     if matches!(
         effect.regeneration,

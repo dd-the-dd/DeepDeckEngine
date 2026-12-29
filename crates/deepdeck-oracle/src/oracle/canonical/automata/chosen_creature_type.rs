@@ -13,6 +13,10 @@ pub(in crate::oracle::canonical) enum CharacteristicChoiceBinding {
     Color,
     BasicLandType,
     CardType,
+    /// A player (`choose a player`, `choose an opponent`).
+    Player,
+    /// A number (`choose a number [between A and B]`).
+    Number,
 }
 
 impl CharacteristicChoiceBinding {
@@ -22,6 +26,8 @@ impl CharacteristicChoiceBinding {
             Self::Color => "chosenColor",
             Self::BasicLandType => "chosenBasicLandType",
             Self::CardType => "chosenCardType",
+            Self::Player => "chosenPlayer",
+            Self::Number => "chosenNumber",
         }
     }
 
@@ -32,6 +38,8 @@ impl CharacteristicChoiceBinding {
             Self::Color => "chooseColor",
             Self::BasicLandType => "chooseBasicLandType",
             Self::CardType => "chooseCardType",
+            Self::Player => "chooseEntryPlayer",
+            Self::Number => "chooseEntryNumber",
         }
     }
 }

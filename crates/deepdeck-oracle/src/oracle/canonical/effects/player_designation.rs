@@ -164,6 +164,7 @@ fn lower_player_keyword_qualities(qualities: &[ProtectionQuality]) -> Result<Val
             quality,
             ProtectionQuality::ResolutionColorChoice { .. }
                 | ProtectionQuality::ProtectedObjectColors
+                | ProtectionQuality::ChosenPlayer
                 | ProtectionQuality::SourceInDomain { .. }
         )
     }) {

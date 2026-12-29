@@ -18,7 +18,8 @@
 use serde_json::{Value, json};
 
 use crate::oracle::contextual_binding::{
-    RESOLUTION_CARD_NAME_DECISION, RESOLUTION_COLOR_DECISION, RESOLUTION_CREATURE_TYPE_DECISION,
+    ENTRY_NUMBER_REFERENCE, ENTRY_PLAYER_REFERENCE, RESOLUTION_CARD_NAME_DECISION,
+    RESOLUTION_COLOR_DECISION, RESOLUTION_CREATURE_TYPE_DECISION,
 };
 use crate::oracle::model::{ParsedOracleAbility, ParserDiagnostic};
 
@@ -32,7 +33,19 @@ struct ChoiceReference {
 /// `of the chosen color` reads a color; `N mana of the chosen color`
 /// produces it; `of the chosen type` reads the subtype chosen as the
 /// permanent entered, a creature type or a basic land type (CR 205.3).
-const CHOICE_REFERENCES: [ChoiceReference; 5] = [
+const CHOICE_REFERENCES: [ChoiceReference; 7] = [
+    // `protection from the chosen player` (CR 702.16k).
+    ChoiceReference {
+        reference_kind: "controlledByChosenPlayer",
+        resolution_id: ENTRY_PLAYER_REFERENCE,
+        producer_kinds: &["chooseEntryPlayer"],
+    },
+    // `equal to the chosen number`.
+    ChoiceReference {
+        reference_kind: "chosenNumber",
+        resolution_id: ENTRY_NUMBER_REFERENCE,
+        producer_kinds: &["chooseEntryNumber"],
+    },
     ChoiceReference {
         reference_kind: "chosenColor",
         resolution_id: RESOLUTION_COLOR_DECISION,
@@ -274,6 +287,30 @@ pub(crate) fn bind_entry_choices(abilities: &mut [ParsedOracleAbility]) {
             ) > 0
         {
             reject_unbound_stored_color(ability);
+            continue;
+        }
+        // The chosen player and the chosen number have no resolution
+        // producer: left unbound, they would denote nothing.
+        for (reference_kind, reference_id, state, noun) in [
+            (
+                "controlledByChosenPlayer",
+                ENTRY_PLAYER_REFERENCE,
+                "binding.chosen-player.entry-source",
+                "player",
+            ),
+            (
+                "chosenNumber",
+                ENTRY_NUMBER_REFERENCE,
+                "binding.chosen-number.entry-source",
+                "number",
+            ),
+        ] {
+            let unbound = ability.rule.as_ref().is_some_and(|rule| {
+                count_kind_with(rule, reference_kind, "decisionId", reference_id) > 0
+            });
+            if unbound {
+                reject_unbound_entry_value(ability, state, noun);
+            }
         }
     }
     // `Spells with the chosen name ...`, `Activated abilities of sources
@@ -310,6 +347,31 @@ pub(crate) fn bind_entry_choices(abilities: &mut [ParsedOracleAbility]) {
             persist_entry_trigger_name_choice(rule);
         }
     }
+}
+
+fn reject_unbound_entry_value(ability: &mut ParsedOracleAbility, state: &str, noun: &str) {
+    let source_span_end = ability.source.text.len();
+    ability.status = "unsupported".to_string();
+    ability.rule = None;
+    ability.iterations.clear();
+    ability.diagnostics.push(ParserDiagnostic {
+        code: "oracle_context_binding_failure".to_string(),
+        message: format!(
+            "The chosen {noun} is the {noun} the permanent stored as it entered; this face has no unique `As ... enters` choice of a {noun}."
+        ),
+        severity: "unsupported".to_string(),
+        automaton: Some("card-context-binding".to_string()),
+        state: Some(state.to_string()),
+        token_index: None,
+        span_start: Some(0),
+        span_end: Some(source_span_end),
+        expected: Some(format!(
+            "exactly one entry replacement of the same face that stores a chosen {noun}"
+        )),
+        found: Some(format!("the chosen {noun}")),
+        trace: Vec::new(),
+        owner: None,
+    });
 }
 
 fn reject_unbound_stored_color(ability: &mut ParsedOracleAbility) {

@@ -136,12 +136,15 @@ impl GameEngine {
                         permanent,
                         card,
                         ProtectionSourceDomain::Spell,
-                    ) && !self.static_targeting_prohibited(permanent, controller_id, card, true)
+                    ) && !self.permanent_is_protected_from_player(permanent, controller_id)
+                        && !self.static_targeting_prohibited(permanent, controller_id, card, true)
                         && !(permanent.controller != controller_id
+                            && !self.hexproof_is_ignored_for(permanent, controller_id)
                             && self.permanent_has_hexproof_from_own_colors_against(permanent, card))
                         && !(permanent.controller != controller_id
                             && self.permanent_has_keyword(permanent, "protectionFromOpponents"))
                         && (permanent.controller == controller_id
+                            || self.hexproof_is_ignored_for(permanent, controller_id)
                             || !self.temporary_hexproof_from_card_for_permanent(permanent, card))
                 })
                 .unwrap_or(true),

@@ -45,7 +45,10 @@
 //!   the source must be of that kind (CR 702.16b-e) and match the remaining
 //!   characteristics ([`SOURCE_IN_DOMAIN`]). A controller, an exclusion or a
 //!   non-characteristic relation is an explicit failure. `hexproof from`
-//!   never reads a kind.
+//!   never reads a kind;
+//! - on the protection keyword only, `the chosen player` is the player the
+//!   permanent stored as it entered (CR 702.16k, [`CHOSEN_PLAYER`]): every
+//!   object that player controls, whatever its characteristics.
 use super::super::{MachineResult, OracleTokenCursor};
 use super::{
     ObjectKind, ObjectPredicate, SelectorNumericProperty, numeric_property_starts_at,
@@ -71,6 +74,11 @@ pub(in crate::oracle::canonical) const PROTECTED_OBJECT_COLORS: &str = "sharesCo
 /// ...`, CR 702.16a): the engine checks the kind where protection applies.
 pub(in crate::oracle::canonical) const SOURCE_IN_DOMAIN: &str = "sourceInDomain";
 
+/// `protection from the chosen player` (CR 702.16k): the objects controlled
+/// by the player the permanent stored as it entered. Card composition binds
+/// it to that choice (`entry_choice_binding.rs`).
+pub(in crate::oracle::canonical) const CHOSEN_PLAYER: &str = "controlledByChosenPlayer";
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(in crate::oracle::canonical) enum ProtectionQuality {
     Color(CardColor),
@@ -91,6 +99,8 @@ pub(in crate::oracle::canonical) enum ProtectionQuality {
     },
     /// `each of its colors`: the colors of the protected object.
     ProtectedObjectColors,
+    /// `the chosen player`: everything the stored player controls.
+    ChosenPlayer,
     /// `spells that are one or more colors`: a source of one kind (`Spell`
     /// or `Permanent`) whose characteristics match the query predicate,
     /// which still holds its kind noun.
@@ -369,6 +379,11 @@ fn recognize_protection_keyword_quality(
     if source_kind_quality_starts(cursor) {
         return recognize_source_kind_quality(cursor);
     }
+    if words_are(cursor, &["the", "chosen", "player"]) {
+        cursor.enter("keyword.protection.quality.chosen-player");
+        cursor.consume_phrase(&["the", "chosen", "player"])?;
+        return Ok(ProtectionQuality::ChosenPlayer);
+    }
     recognize_protection_quality(cursor)
 }
 
@@ -460,6 +475,10 @@ pub(in crate::oracle::canonical) fn lower_protection_qualities(
             ProtectionQuality::ProtectedObjectColors => {
                 push(json!({ "kind": PROTECTED_OBJECT_COLORS }))
             }
+            ProtectionQuality::ChosenPlayer => push(json!({
+                "kind": CHOSEN_PLAYER,
+                "decisionId": crate::oracle::contextual_binding::ENTRY_PLAYER_REFERENCE,
+            })),
             ProtectionQuality::SourceInDomain { kind, predicate } => {
                 let (domain, filter) = match kind {
                     ObjectKind::Spell => (

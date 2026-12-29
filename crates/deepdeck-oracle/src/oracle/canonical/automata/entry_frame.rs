@@ -104,6 +104,11 @@ pub(in crate::oracle::canonical) enum EntryChoiceDomain {
     BasicLandType,
     /// `a card type` (CR 205.2a).
     CardType,
+    /// `a player` / `an opponent` (CR 102.1, 102.3).
+    Player { opponents_only: bool },
+    /// `a number`, `a number between A and B` (both included) or `a number
+    /// greater than N` (CR 107.1c): a non-negative integer.
+    Number { minimum: i64, maximum: Option<i64> },
 }
 
 impl EntryChoiceDomain {
@@ -114,6 +119,8 @@ impl EntryChoiceDomain {
             Self::CreatureType => CharacteristicChoiceBinding::CreatureType,
             Self::BasicLandType => CharacteristicChoiceBinding::BasicLandType,
             Self::CardType => CharacteristicChoiceBinding::CardType,
+            Self::Player { .. } => CharacteristicChoiceBinding::Player,
+            Self::Number { .. } => CharacteristicChoiceBinding::Number,
         }
     }
 }
@@ -642,9 +649,11 @@ pub(in crate::oracle::canonical) fn recognize_entry_choice(
     } else if word_at(cursor, 0, "card") && word_at(cursor, 1, "type") {
         cursor.consume_phrase(&["card", "type"])?;
         EntryChoiceDomain::CardType
+    } else if let Some(domain) = super::entry_player_number::recognize_player_or_number(cursor)? {
+        domain
     } else {
         return Err(cursor.fail(
-            "a color, creature type, basic land type or card type stored on the entering permanent (CR 614.12)",
+            "a color, creature type, basic land type, card type, player or number stored on the entering permanent (CR 614.12)",
         ));
     };
     Ok(EntryChoiceNode {

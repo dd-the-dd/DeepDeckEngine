@@ -1071,16 +1071,7 @@ fn lower_numeric_quantity(quantity: &NumericQuantity) -> Option<Value> {
         // shared object count; card composition links the reader to the
         // face's exiles (`cardsExiledWithSource`, every exile of the face).
         NumericQuantity::LinkedExileCards { predicate } => {
-            let linked = json!({ "kind": "cardsExiledWithSource", "link": "face" });
-            let objects = if *predicate == ObjectPredicate::ObjectKind(ObjectKind::Card) {
-                linked
-            } else {
-                let filter = lower_card_object_predicate(predicate);
-                if filter.is_null() {
-                    return None;
-                }
-                json!({ "kind": "filterObjects", "objects": linked, "where": filter })
-            };
+            let objects = lower_linked_exile_collection(predicate)?;
             Some(json!({ "kind": "countObjects", "objects": objects }))
         }
         // One integer drawn from the inclusive range when the program binds
@@ -1089,6 +1080,22 @@ fn lower_numeric_quantity(quantity: &NumericQuantity) -> Option<Value> {
             "kind": "randomInteger",
             "minimum": minimum,
             "maximum": maximum,
+        })),
+        // CR 106.4: the engine's pool readers, whole or of one mana type.
+        NumericQuantity::UnspentMana { symbol: None } => Some(json!({
+            "kind": "manaPoolSize",
+            "player": controller(),
+        })),
+        NumericQuantity::UnspentMana {
+            symbol: Some(symbol),
+        } => Some(json!({
+            "kind": "manaPoolSymbolCount",
+            "player": controller(),
+            "symbol": symbol,
+        })),
+        NumericQuantity::EntryChosenNumber => Some(json!({
+            "kind": "chosenNumber",
+            "decisionId": crate::oracle::contextual_binding::ENTRY_NUMBER_REFERENCE,
         })),
         // Locked at announcement: no resolving action re-reads it. Only the
         // declaration binder of the defining program lowers its inner

@@ -39,7 +39,10 @@ impl GameEngine {
             .iter()
             .filter(|player| !player.has_lost)
             .flat_map(|player| player.battlefield.iter())
-            .filter(|permanent| self.aura_could_enchant(definition, permanent))
+            .filter(|permanent| {
+                self.aura_could_enchant(definition, permanent)
+                    && !self.permanent_is_protected_from_player(permanent, &stack_object.controller)
+            })
             .map(|permanent| permanent.instance_id.clone())
             .collect::<Vec<_>>();
         let selected = self.choose_resolution_objects(

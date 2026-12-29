@@ -3253,7 +3253,7 @@ fn lower_local_effect_sequence_with_collections(
                             effects.push(json!({
                                 "kind": "exilePermanent",
                                 "permanent": chosen,
-                                "until": {"kind": "sourceLeavesBattlefield"},
+                                "until": destroy.until.map(lower_zone_change_until),
                             }));
                         }
                         // The shared card mover exiles every chosen member,
@@ -3340,13 +3340,13 @@ fn lower_local_effect_sequence_with_collections(
                 }
                 // CR 610.3: the shared permanent exile links the exiled
                 // object to the source and returns it when the source leaves.
-                if let Some(ZoneChangeUntilNode::SourceLeavesBattlefield) = destroy.until {
+                if let Some(until) = destroy.until {
                     cursor.enter("lower.destroy-reference.until");
                     cursor.require(
                         destroy.action == ReferencedPermanentAction::Exile,
                         "an `until` duration only on an exile action",
                     )?;
-                    lowered["until"] = json!({ "kind": "sourceLeavesBattlefield" });
+                    lowered["until"] = lower_zone_change_until(until);
                 }
                 effects.push(lowered);
             }

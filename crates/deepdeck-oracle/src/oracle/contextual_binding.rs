@@ -33,6 +33,13 @@ pub(crate) const RESOLUTION_COLOR_DECISION: &str = "resolutionColor";
 /// from a name stored on a permanent by an `As ... enters` choice.
 pub(crate) const RESOLUTION_CARD_NAME_DECISION: &str = "resolutionCardName";
 
+/// The unbound references to a player or a number a permanent stores as it
+/// enters (CR 614.12). No resolving instruction produces them: card
+/// composition binds each to the entry choice of its face or refuses the
+/// ability (`entry_choice_binding.rs`).
+pub(crate) const ENTRY_PLAYER_REFERENCE: &str = "entryChosenPlayer";
+pub(crate) const ENTRY_NUMBER_REFERENCE: &str = "entryChosenNumber";
+
 /// Decision ids of a card type and a land type chosen while an effect
 /// program resolves (CR 608.2d, 205.2a, 205.3i). Only a choice step of the
 /// same rule produces each; `chosenCardType` / `chosenLandType` (and a

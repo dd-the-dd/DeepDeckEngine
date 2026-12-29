@@ -21344,3 +21344,6 @@ mod site_card_primitives_runtime;
 mod ordinal_types_partitive_runtime;
 #[path = "tests/static_permissions_batch48_runtime.rs"]
 mod static_permissions_batch48_runtime;
+
+#[path = "tests/batch3_lane_b_runtime.rs"]
+mod batch3_lane_b_runtime;

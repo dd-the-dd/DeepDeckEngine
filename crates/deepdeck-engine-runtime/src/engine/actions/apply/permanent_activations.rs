@@ -142,6 +142,8 @@ impl GameEngine {
                 .flags
                 .get("faceDown")
                 != Some(&true)
+            || self
+                .face_up_prohibited(&self.state.players[controller_index].battlefield[card_index])
         {
             return Err(EngineError::new("illegal turn-face-up action"));
         }

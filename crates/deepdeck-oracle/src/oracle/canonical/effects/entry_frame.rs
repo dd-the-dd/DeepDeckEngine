@@ -86,6 +86,15 @@ fn lower_entry_choice_decision(choice: &EntryChoiceNode) -> Value {
                     .collect::<Vec<_>>()
             );
         }
+        EntryChoiceDomain::Player { opponents_only } => {
+            decision["opponentsOnly"] = json!(opponents_only);
+        }
+        EntryChoiceDomain::Number { minimum, maximum } => {
+            decision["minimum"] = json!(minimum);
+            if let Some(maximum) = maximum {
+                decision["maximum"] = json!(maximum);
+            }
+        }
     }
     decision
 }

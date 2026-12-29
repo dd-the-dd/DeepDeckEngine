@@ -122,6 +122,7 @@ mod enchant;
 mod entry_counters;
 mod entry_frame;
 mod entry_or_repeat_trigger;
+mod entry_player_number;
 pub(in crate::oracle::canonical) mod entry_replacement;
 mod equip;
 mod event_actor;
@@ -196,6 +197,7 @@ mod permanent_died_effect_sequence;
 mod permanent_entered_effect_sequence;
 mod permanent_operand;
 mod permanent_selection;
+mod permanent_status_rule;
 mod phase_trigger_sequence;
 mod phyrexian_mana;
 mod player_action;
@@ -298,6 +300,7 @@ mod type_change;
 mod typecycling;
 mod typed_target_reference;
 mod unless_clause;
+mod unspent_mana_count;
 mod verb_lexicon;
 mod ward_cost;
 mod where_x_definition;
@@ -498,6 +501,7 @@ pub(super) use permanent_died_effect_sequence::*;
 pub(super) use permanent_entered_effect_sequence::*;
 pub(super) use permanent_operand::*;
 pub(super) use permanent_selection::*;
+pub(super) use permanent_status_rule::*;
 pub(super) use phase_trigger_sequence::*;
 pub(super) use phyrexian_mana::*;
 pub(super) use player_action::*;
@@ -2341,6 +2345,9 @@ impl ZoneChangeEffectNode {
 pub(super) enum ZoneChangeUntilNode {
     /// `until SOURCE leaves the battlefield`.
     SourceLeavesBattlefield,
+    /// `until an opponent becomes the monarch` (CR 724.1): the event names
+    /// no object, so the source may leave without ending the duration.
+    OpponentBecomesMonarch,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

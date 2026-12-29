@@ -4658,11 +4658,13 @@ impl CardCollectionMemory {
                         !library_origin,
                         "an `until` exile of cards that did not come from a library",
                     )?;
-                    movement["until"] = match until {
-                        ZoneChangeUntilNode::SourceLeavesBattlefield => {
-                            json!({ "kind": "sourceLeavesBattlefield" })
-                        }
-                    };
+                    // The card mover returns cards only when the source
+                    // leaves; another ending event is a permanent exile's.
+                    cursor.require(
+                        until == ZoneChangeUntilNode::SourceLeavesBattlefield,
+                        "a card exile that ends when the source leaves the battlefield",
+                    )?;
+                    movement["until"] = lower_zone_change_until(until);
                 }
                 // `exile target card ... Copy it.`, `that player exiles a card
                 // from their hand. You may play that card ...`, `exile all

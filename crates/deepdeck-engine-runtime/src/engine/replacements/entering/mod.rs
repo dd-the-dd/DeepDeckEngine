@@ -378,6 +378,24 @@ impl GameEngine {
                             &mut decisions,
                         )?;
                     }
+                    Some("chooseEntryPlayer") => {
+                        self.choose_player_entry_decision(
+                            card,
+                            provider,
+                            decision,
+                            decision_id,
+                            &mut decisions,
+                        )?;
+                    }
+                    Some("chooseEntryNumber") => {
+                        self.choose_number_entry_decision(
+                            card,
+                            provider,
+                            decision,
+                            decision_id,
+                            &mut decisions,
+                        )?;
+                    }
                     Some("chooseOpponentHand") => {
                         self.choose_opponent_hand_entry_decision(
                             card,

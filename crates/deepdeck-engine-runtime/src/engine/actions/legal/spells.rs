@@ -365,6 +365,13 @@ impl GameEngine {
                     declaration
                         .decisions
                         .insert("xValue".to_string(), Value::from(0));
+                    if self.announced_cast_prohibited(
+                        &player.id,
+                        &card.definition,
+                        &declaration.decisions,
+                    ) {
+                        continue;
+                    }
                 }
                 // CR 601.2f: the increase the permission's cast frame adds.
                 if let Some(increase) =

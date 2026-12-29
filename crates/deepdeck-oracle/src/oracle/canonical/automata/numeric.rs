@@ -672,6 +672,14 @@ pub(in crate::oracle::canonical) enum NumericQuantity {
     /// program binds it. It is no die roll (CR 706.1): it publishes no roll
     /// event. `0 <= minimum <= maximum`; any other range is refused.
     RandomInteger { minimum: i64, maximum: i64 },
+    /// `the chosen number`: the number the permanent stored as it entered
+    /// (CR 614.12). It exists for as long as the permanent does, so every
+    /// ability of the same face reads it as a literal; card composition
+    /// binds it and refuses it without its unique entry choice.
+    EntryChosenNumber,
+    /// `unspent [COLOR] mana you have` (CR 106.4): the mana in the ability
+    /// controller's pool, of every type or of the one named by its symbol.
+    UnspentMana { symbol: Option<&'static str> },
     /// The number of members of one bound object set (`for each of those
     /// creatures`, `for each of them`, CR 608.2c): every object a plural
     /// target slot declared, the tokens an action created, the objects a
@@ -943,6 +951,10 @@ pub(in crate::oracle::canonical) enum AggregateObjects {
     /// target slot, created tokens, a batch event's objects), as opposed to
     /// `Object`, which names one object (CR 608.2c).
     Set(super::PermanentEffectReference),
+    /// `cards exiled with this NOUN|it` (CR 607.2a): the cards the source's
+    /// linked abilities exiled, restricted by the counted noun. Card
+    /// composition pairs the reader with the exiles of its face.
+    LinkedExile(super::ObjectPredicate),
 }
 
 impl AggregateObjects {
@@ -950,6 +962,7 @@ impl AggregateObjects {
         match self {
             Self::Permanents(query) => super::object_predicate_uses_x(&query.predicate),
             Self::Cards(cards) => cards.uses_x(),
+            Self::LinkedExile(predicate) => super::object_predicate_uses_x(predicate),
             Self::Union(parts) => parts.iter().any(Self::uses_x),
             Self::Object(_) | Self::Set(_) | Self::EventSpell | Self::ActionResult { .. } => false,
         }
@@ -961,7 +974,7 @@ impl AggregateObjects {
     /// lowering, like every count of such a collection.
     fn requires_target_binding(&self) -> bool {
         match self {
-            Self::Permanents(_) => false,
+            Self::Permanents(_) | Self::LinkedExile(_) => false,
             Self::Cards(cards) => cards.requires_target_binding(),
             Self::Union(parts) => parts.iter().any(Self::requires_target_binding),
             Self::Object(
@@ -983,6 +996,7 @@ impl AggregateObjects {
             Self::Permanents(query) => query.exclude_source,
             Self::Union(parts) => parts.iter().any(Self::excludes_source),
             Self::Cards(_)
+            | Self::LinkedExile(_)
             | Self::Object(_)
             | Self::Set(_)
             | Self::EventSpell
@@ -1115,6 +1129,8 @@ impl NumericQuantity {
             Self::DeclaredTargetProperty(node) => node.uses_x(),
             Self::CostPaidSet(node) => super::object_predicate_uses_x(&node.reference.predicate),
             Self::RandomInteger { .. }
+            | Self::EntryChosenNumber
+            | Self::UnspentMana { .. }
             | Self::SetMembers(_)
             | Self::Vote(_)
             | Self::DamageReceivedThisTurn(_) => false,
@@ -1182,6 +1198,8 @@ impl NumericQuantity {
             | Self::EventSpellKickCount
             | Self::EventSpellPower
             | Self::RandomInteger { .. }
+            | Self::EntryChosenNumber
+            | Self::UnspentMana { .. }
             | Self::Vote(_)
             | Self::CostPaidSet(_)
             | Self::OpponentCounters(_) => false,
@@ -1220,6 +1238,8 @@ impl NumericQuantity {
             }
             Self::Announced(inner) => super::count_excludes_source(inner),
             Self::RandomInteger { .. }
+            | Self::EntryChosenNumber
+            | Self::UnspentMana { .. }
             | Self::SetMembers(_)
             | Self::Vote(_)
             | Self::DeclaredTargetProperty(_)

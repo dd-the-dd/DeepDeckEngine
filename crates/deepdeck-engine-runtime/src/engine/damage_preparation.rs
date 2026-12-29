@@ -243,8 +243,9 @@ impl GameEngine {
                         permanent,
                         &source_card.definition,
                         source_kind,
-                    ) || (permanent.controller != source_card.controller
-                        && self.permanent_has_keyword(permanent, "protectionFromOpponents"))
+                    ) || self.permanent_is_protected_from_player(permanent, &source_card.controller)
+                        || (permanent.controller != source_card.controller
+                            && self.permanent_has_keyword(permanent, "protectionFromOpponents"))
                 })
         {
             events.record_event(

@@ -1,0 +1,418 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "batch3-lane-b-statics-and-hate",
+  "cases": [
+    {
+      "id": "exact-true-name-nemesis",
+      "request": {
+        "cardName": "True-Name Nemesis",
+        "typeLine": "Creature — Merfolk Rogue",
+        "manaCost": "{1}{U}{U}",
+        "oracleText": "As this creature enters, choose a player.\nThis creature has protection from the chosen player.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "chooseEntryPlayer"
+              },
+              {
+                "pointer": "",
+                "contains": "storeDecision"
+              }
+            ]
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "grantProtection"
+              },
+              {
+                "pointer": "",
+                "contains": "controlledByChosenPlayer"
+              },
+              {
+                "pointer": "",
+                "contains": "\"chosenPlayer\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-sanctum-prelate",
+      "request": {
+        "cardName": "Sanctum Prelate",
+        "typeLine": "Creature — Human Cleric",
+        "manaCost": "{1}{W}{W}",
+        "oracleText": "As this creature enters, choose a number.\nNoncreature spells with mana value equal to the chosen number can't be cast.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "chooseEntryNumber"
+              },
+              {
+                "pointer": "",
+                "contains": "storeDecision"
+              }
+            ]
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "prohibitCast"
+              },
+              {
+                "pointer": "",
+                "contains": "manaValueOf"
+              },
+              {
+                "pointer": "",
+                "contains": "\"chosenNumber\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-palace-jailer",
+      "request": {
+        "cardName": "Palace Jailer",
+        "typeLine": "Creature — Human Soldier",
+        "manaCost": "{2}{W}{W}",
+        "oracleText": "When this creature enters, you become the monarch.\nWhen this creature enters, exile target creature an opponent controls until an opponent becomes the monarch.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "becomeMonarch"
+              }
+            ]
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "exilePermanent"
+              },
+              {
+                "pointer": "",
+                "contains": "opponentBecomesMonarch"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-keen-eyed-curator",
+      "request": {
+        "cardName": "Keen-Eyed Curator",
+        "typeLine": "Creature — Raccoon Scout",
+        "manaCost": "{G}{G}",
+        "oracleText": "As long as there are four or more card types among cards exiled with this creature, it gets +4/+4 and has trample.\n{1}: Exile target card from a graveyard.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "aggregateObjects"
+              },
+              {
+                "pointer": "",
+                "contains": "cardsExiledWithSource"
+              },
+              {
+                "pointer": "",
+                "contains": "cardTypes"
+              },
+              {
+                "pointer": "",
+                "contains": "trample"
+              }
+            ]
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "linkToSource"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-omnath-locus-of-the-void",
+      "request": {
+        "cardName": "Omnath, Locus of the Void",
+        "typeLine": "Legendary Creature — Elemental",
+        "manaCost": "{7}",
+        "oracleText": "Omnath gets +1/+1 for each unspent mana you have.\nIf you would lose unspent mana, that mana becomes colorless instead.\nLandfall — Whenever a land you control enters, add {C}{C}.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "modifyPowerToughness"
+              },
+              {
+                "pointer": "",
+                "contains": "manaPoolSize"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-omnath-locus-of-mana",
+      "request": {
+        "cardName": "Omnath, Locus of Mana",
+        "typeLine": "Legendary Creature — Elemental",
+        "manaCost": "{2}{G}",
+        "oracleText": "You don't lose unspent green mana as steps and phases end.\nOmnath gets +1/+1 for each unspent green mana you have.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "manaPoolSymbolCount"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-nowhere-to-run",
+      "request": {
+        "cardName": "Nowhere to Run",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}{B}",
+        "oracleText": "Flash\nWhen this enchantment enters, target creature an opponent controls gets -3/-3 until end of turn.\nCreatures your opponents control can be the targets of spells and abilities as though they didn't have hexproof. Ward abilities of those creatures don't trigger.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "ignoreHexproof"
+              },
+              {
+                "pointer": "",
+                "contains": "suppressWard"
+              },
+              {
+                "pointer": "",
+                "contains": "anyPlayer"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-glaring-spotlight",
+      "request": {
+        "cardName": "Glaring Spotlight",
+        "typeLine": "Artifact",
+        "manaCost": "{1}",
+        "oracleText": "Creatures your opponents control with hexproof can be the targets of spells and abilities you control as though they didn't have hexproof.\n{3}, Sacrifice this artifact: Creatures you control gain hexproof until end of turn and can't be blocked this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "ignoreHexproof"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-unable-to-scream",
+      "request": {
+        "cardName": "Unable to Scream",
+        "typeLine": "Enchantment — Aura",
+        "manaCost": "{U}",
+        "oracleText": "Enchant creature\nEnchanted creature loses all abilities and is a Toy artifact creature with base power and toughness 0/2 in addition to its other types.\nAs long as enchanted creature is face down, it can't be turned face up.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "prohibitTurnFaceUp"
+              },
+              {
+                "pointer": "",
+                "contains": "attachedPermanent"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-karlov-watchdog",
+      "request": {
+        "cardName": "Karlov Watchdog",
+        "typeLine": "Creature — Dog",
+        "manaCost": "{3}{W}",
+        "oracleText": "Vigilance\nPermanents your opponents control can't be turned face up during your turn.\nWhenever you attack with three or more creatures, creatures you control get +1/+1 until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "prohibitTurnFaceUp"
+              },
+              {
+                "pointer": "",
+                "contains": "duringControllerTurn"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-chosen-player-without-an-entry-choice",
+      "request": {
+        "cardName": "Test Unchosen Player",
+        "typeLine": "Creature — Human",
+        "manaCost": "{2}",
+        "oracleText": "This creature has protection from the chosen player.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_context_binding_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-chosen-number-without-an-entry-choice",
+      "request": {
+        "cardName": "Test Unchosen Number",
+        "typeLine": "Creature — Human",
+        "manaCost": "{2}",
+        "oracleText": "Noncreature spells with mana value equal to the chosen number can't be cast.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_context_binding_failure"
+          }
+        ]
+      }
+    }
+  ]
+}
