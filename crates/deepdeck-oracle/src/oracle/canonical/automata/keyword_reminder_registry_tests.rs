@@ -36,6 +36,18 @@ const PRINTED_REMINDERS: &[(&str, GrantedKeyword)] = &[
         GrantedKeyword::Horsemanship,
     ),
     (
+        "Banding (Any creatures with banding, and up to one without, can attack in a band. Bands are blocked as a group. If any creatures with banding you control are blocking or being blocked by a creature, you divide that creature's combat damage, not its controller, among any of the creatures it's being blocked by or is blocking.)",
+        GrantedKeyword::Banding,
+    ),
+    (
+        "Banding (If any creatures with banding you control are blocking a creature, you divide that creature's combat damage, not its controller, among any of the creatures it's being blocked by.)",
+        GrantedKeyword::Banding,
+    ),
+    (
+        "Banding (Any creatures with banding, and up to one without, can attack in a band. Bands are blocked as a group. If any creatures with banding you control are being blocked by a creature, you divide that creature's combat damage, not its controller, among any of the creatures it's blocking.)",
+        GrantedKeyword::Banding,
+    ),
+    (
         "Undying (When this creature dies, if it had no +1/+1 counters on it, return it to the battlefield under its owner's control with a +1/+1 counter on it.)",
         GrantedKeyword::Undying,
     ),

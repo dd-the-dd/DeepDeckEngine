@@ -951,10 +951,13 @@ impl GameEngine {
             return;
         }
         token.flags.insert("blocking".to_string(), true);
-        self.state.combat.blockers.push(DeclaredBlocker {
-            attacker_id: attacker_id.to_string(),
-            blocker_id: token_id.to_string(),
-        });
+        // CR 702.22h: the attacker's band becomes blocked with it.
+        for member in self.attacking_band_of(attacker_id) {
+            self.state.combat.blockers.push(DeclaredBlocker {
+                attacker_id: member,
+                blocker_id: token_id.to_string(),
+            });
+        }
     }
 
     #[cfg(test)]

@@ -52,6 +52,8 @@ enum ParameterlessReminderSchema {
     Storm,
     /// CR 702.85a: the cascade trigger in its printed renderings.
     Cascade,
+    /// CR 702.22: attacking bands and who divides combat damage.
+    Banding,
     /// An exact sentence with one object slot: `this creature` for the
     /// keyword's own holder, the agreeing pronoun for granted objects.
     ObjectSlot {
@@ -75,6 +77,7 @@ enum ParameterlessReminderSchema {
 
 fn keyword_registry_id(keyword: GrantedKeyword) -> Option<&'static str> {
     Some(match keyword {
+        GrantedKeyword::Banding => "banding",
         GrantedKeyword::Cascade => "cascade",
         GrantedKeyword::Changeling => "changeling",
         GrantedKeyword::Convoke => "convoke",
@@ -130,6 +133,7 @@ fn catalog_registers_reminder(canonical_id: &str) -> bool {
 
 fn parameterless_reminder_schema(keyword: GrantedKeyword) -> Option<ParameterlessReminderSchema> {
     Some(match keyword {
+        GrantedKeyword::Banding => ParameterlessReminderSchema::Banding,
         GrantedKeyword::Cascade => ParameterlessReminderSchema::Cascade,
         GrantedKeyword::Changeling => ParameterlessReminderSchema::Exact(&[
             "This", "card", "is", "every", "creature", "type", ".",
@@ -876,6 +880,112 @@ fn recognize_qualified_landwalk_reminder(
     cursor.consume(".")
 }
 
+/// CR 702.22c, 702.22h, 702.22j-k: `Any creatures with banding, and up to one
+/// without, can attack in a band. Bands are blocked as a group. If any
+/// creatures with banding you control are blocking or being blocked by a
+/// creature, you divide that creature's combat damage, not its controller,
+/// among any of the creatures it's being blocked by or is blocking.` An effect
+/// that grants the keyword names `a player` and `that player`. A creature that
+/// only blocks or only attacks prints its own side, in both halves alike.
+fn recognize_banding_reminder(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<()> {
+    if cursor.peek() == Some("Any") {
+        cursor.enter("keyword.banding.reminder.band");
+        consume_exact_tokens(
+            cursor,
+            &[
+                "Any",
+                "creatures",
+                "with",
+                "banding",
+                ",",
+                "and",
+                "up",
+                "to",
+                "one",
+                "without",
+                ",",
+                "can",
+                "attack",
+                "in",
+                "a",
+                "band",
+                ".",
+                "Bands",
+                "are",
+                "blocked",
+                "as",
+                "a",
+                "group",
+                ".",
+            ],
+        )?;
+    }
+    cursor.enter("keyword.banding.reminder.controller");
+    consume_exact_tokens(cursor, &["If", "any", "creatures", "with", "banding"])?;
+    let addressed = cursor.peek() == Some("you");
+    if addressed {
+        consume_exact_tokens(cursor, &["you", "control"])?;
+    } else {
+        consume_exact_tokens(cursor, &["a", "player", "controls"])?;
+    }
+    cursor.enter("keyword.banding.reminder.combat");
+    cursor.consume("are")?;
+    let blocks = cursor.peek() == Some("blocking");
+    if blocks {
+        cursor.consume("blocking")?;
+    }
+    let blocked = if blocks {
+        cursor.peek() == Some("or")
+    } else {
+        true
+    };
+    if blocks && blocked {
+        cursor.consume("or")?;
+    }
+    if blocked {
+        consume_exact_tokens(cursor, &["being", "blocked", "by"])?;
+    }
+    consume_exact_tokens(cursor, &["a", "creature", ","])?;
+    cursor.enter("keyword.banding.reminder.division");
+    if addressed {
+        consume_exact_tokens(cursor, &["you", "divide"])?;
+    } else {
+        consume_exact_tokens(cursor, &["that", "player", "divides"])?;
+    }
+    consume_exact_tokens(
+        cursor,
+        &[
+            "that",
+            "creature's",
+            "combat",
+            "damage",
+            ",",
+            "not",
+            "its",
+            "controller",
+            ",",
+            "among",
+            "any",
+            "of",
+            "the",
+            "creatures",
+            "it's",
+        ],
+    )?;
+    // The side a creature with banding blocks is the attacker it divides for.
+    if blocks {
+        consume_exact_tokens(cursor, &["being", "blocked", "by"])?;
+    }
+    if blocks && blocked {
+        consume_exact_tokens(cursor, &["or", "is"])?;
+    }
+    if blocked {
+        cursor.consume("blocking")?;
+    }
+    cursor.enter("keyword.banding.reminder.terminator");
+    cursor.consume(".")
+}
+
 fn recognize_persist_reminder(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<()> {
     cursor.enter("keyword.persist.reminder.condition");
     consume_exact_tokens(
@@ -1456,6 +1566,8 @@ fn recognize_reminder_schema(
             )?;
             recognize_cascade_reminder(cursor)?;
         }
+        // The same text names no holder, whoever has the keyword.
+        ParameterlessReminderSchema::Banding => recognize_banding_reminder(cursor)?,
         ParameterlessReminderSchema::Exact(expected) => {
             cursor.require(
                 matches!(context, KeywordReminderSubjectContext::SelfObject),

@@ -753,6 +753,159 @@
                                     }
                     },
                     {
+                        "canonicalId":  "banding",
+                        "category":  "keywordAbility",
+                        "rulesReferences":  [
+                                                {
+                                                    "document":  "ComprehensiveRules",
+                                                    "version":  "2026-11-06",
+                                                    "section":  "702.22",
+                                                    "sourceUrl":  "https://magic.wizards.com/en/rules"
+                                                }
+                                            ],
+                        "rulesText":  {
+                                          "version":  "2026-11-06",
+                                          "clauses":  [
+                                                          {
+                                                              "clauseId":  "banding.cr-702-22a",
+                                                              "text":  "Banding is a static ability that modifies the rules for combat.",
+                                                              "sourceSection":  "702.22a",
+                                                              "usage":  "documentationOnly"
+                                                          },
+                                                          {
+                                                              "clauseId":  "banding.cr-702-22b",
+                                                              "text":  "“Bands with other” is a special form of banding. If an effect causes a permanent to lose banding, the permanent loses all “bands with other” abilities as well.",
+                                                              "sourceSection":  "702.22b",
+                                                              "usage":  "documentationOnly"
+                                                          },
+                                                          {
+                                                              "clauseId":  "banding.cr-702-22c",
+                                                              "text":  "As a player declares attackers, they may declare that one or more attacking creatures with banding and up to one attacking creature without banding (even if it has “bands with other”) are all in a “band.” They may also declare that one or more attacking [quality] creatures with “bands with other [quality]” and any number of other attacking [quality] creatures are all in a band. A player may declare as many attacking bands as they want, but each creature may be a member of only one of them. (Defending players can’t declare bands but may use banding in a different way; see rule 702.22j.)",
+                                                              "sourceSection":  "702.22c",
+                                                              "usage":  "documentationOnly"
+                                                          },
+                                                          {
+                                                              "clauseId":  "banding.cr-702-22d",
+                                                              "text":  "All creatures in an attacking band must attack the same player, planeswalker, or battle.",
+                                                              "sourceSection":  "702.22d",
+                                                              "usage":  "documentationOnly"
+                                                          },
+                                                          {
+                                                              "clauseId":  "banding.cr-702-22e",
+                                                              "text":  "Once an attacking band has been announced, it lasts for the rest of combat, even if something later removes banding or “bands with other” from one or more of the creatures in the band.",
+                                                              "sourceSection":  "702.22e",
+                                                              "usage":  "documentationOnly"
+                                                          },
+                                                          {
+                                                              "clauseId":  "banding.cr-702-22f",
+                                                              "text":  "An attacking creature that’s removed from combat is also removed from the band it was in.",
+                                                              "sourceSection":  "702.22f",
+                                                              "usage":  "documentationOnly"
+                                                          },
+                                                          {
+                                                              "clauseId":  "banding.cr-702-22g",
+                                                              "text":  "Banding doesn’t cause attacking creatures to share abilities, nor does it remove any abilities. The attacking creatures in a band are separate permanents.",
+                                                              "sourceSection":  "702.22g",
+                                                              "usage":  "documentationOnly"
+                                                          },
+                                                          {
+                                                              "clauseId":  "banding.cr-702-22h",
+                                                              "text":  "If an attacking creature becomes blocked by a creature, each other creature in the same band as the attacking creature becomes blocked by that same blocking creature.",
+                                                              "sourceSection":  "702.22h",
+                                                              "usage":  "documentationOnly"
+                                                          },
+                                                          {
+                                                              "clauseId":  "banding.cr-702-22i",
+                                                              "text":  "If one member of a band would become blocked due to an effect, the entire band becomes blocked.",
+                                                              "sourceSection":  "702.22i",
+                                                              "usage":  "documentationOnly"
+                                                          },
+                                                          {
+                                                              "clauseId":  "banding.cr-702-22j",
+                                                              "text":  "During the combat damage step, if an attacking creature is being blocked by a creature with banding, or by both a [quality] creature with “bands with other [quality]” and another [quality] creature, the defending player (rather than the active player) chooses how the attacking creature’s damage is assigned. That player can divide that creature’s combat damage as they choose among any creatures blocking it. This is an exception to the procedure described in rule 510.1c.",
+                                                              "sourceSection":  "702.22j",
+                                                              "usage":  "documentationOnly"
+                                                          },
+                                                          {
+                                                              "clauseId":  "banding.cr-702-22k",
+                                                              "text":  "During the combat damage step, if a blocking creature is blocking a creature with banding, or both a [quality] creature with “bands with other [quality]” and another [quality] creature, the active player (rather than the defending player) chooses how the blocking creature’s damage is assigned. That player can divide that creature’s combat damage as they choose among any creatures it’s blocking. This is an exception to the procedure described in rule 510.1d.",
+                                                              "sourceSection":  "702.22k",
+                                                              "usage":  "documentationOnly"
+                                                          },
+                                                          {
+                                                              "clauseId":  "banding.cr-702-22m",
+                                                              "text":  "Multiple instances of banding on the same creature are redundant. Multiple instances of “bands with other” of the same kind on the same creature are redundant.",
+                                                              "sourceSection":  "702.22m",
+                                                              "usage":  "documentationOnly"
+                                                          }
+                                                      ]
+                                      },
+                        "grammar":  [
+                                        {
+                                            "templateId":  "banding.keyword-ability",
+                                            "role":  "primary"
+                                        },
+                                        {
+                                            "templateId":  "banding.reminder",
+                                            "role":  "reminder"
+                                        }
+                                    ],
+                        "semantics":  {
+                                          "kind":  "primitiveExpansion",
+                                          "primitiveSteps":  [
+                                                                 {
+                                                                     "order":  1,
+                                                                     "primitive":  "declareAttackingBand",
+                                                                     "inputs":  [
+                                                                                    "attackersWith(banding)"
+                                                                                ],
+                                                                     "outputs":  [
+                                                                                     "attackingBand"
+                                                                                 ]
+                                                                 },
+                                                                 {
+                                                                     "order":  2,
+                                                                     "primitive":  "blockBandAsGroup",
+                                                                     "inputs":  [
+                                                                                    "attackingBand"
+                                                                                ],
+                                                                     "outputs":  [
+                                                                                     "bandBlocked"
+                                                                                 ]
+                                                                 },
+                                                                 {
+                                                                     "order":  3,
+                                                                     "primitive":  "chooseCombatDamageDivider",
+                                                                     "inputs":  [
+                                                                                    "opposingHas(banding)"
+                                                                                ],
+                                                                     "outputs":  [
+                                                                                     "damageDivider"
+                                                                                 ]
+                                                                 }
+                                                             ],
+                                          "intrinsicHooks":  [
+                                                                 "combat.attackDeclaration",
+                                                                 "combat.blockDeclaration",
+                                                                 "combat.damageAssignment"
+                                                             ],
+                                          "signal":  {
+                                                         "policy":  "never",
+                                                         "cardinality":  "none",
+                                                         "zeroQuantity":  "notApplicable",
+                                                         "resultBindings":  [
+
+                                                                            ]
+                                                     }
+                                      },
+                        "support":  {
+                                        "lexical":  "supportedNative",
+                                        "parser":  "supportedNative",
+                                        "runtime":  "supportedNative",
+                                        "notes":  "Attacking bands, blocking as a group and the damage division of CR 702.22j-k. The “bands with other” form is unsupported."
+                                    }
+                    },
+                    {
                         "canonicalId":  "basic-landcycling",
                         "category":  "keywordAbility",
                         "rulesReferences":  [

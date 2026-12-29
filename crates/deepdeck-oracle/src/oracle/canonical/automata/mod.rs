@@ -1528,6 +1528,8 @@ pub(super) enum GrantedKeyword {
     /// `All creatures able to block OBJECT do so` (CR 509.1c): every
     /// creature able to block the marked object must block it.
     AllMustBlockIfAble,
+    /// CR 702.22: attacking bands and who divides combat damage.
+    Banding,
     Cascade,
     CantAttack,
     CantBeBlocked,
@@ -1606,6 +1608,7 @@ impl GrantedKeyword {
             Self::CanBlockAdditionalCreature => "canBlockAdditionalCreature",
             Self::CanBlockAnyNumber => "canBlockAnyNumber",
             Self::AllMustBlockIfAble => "allMustBlockIfAble",
+            Self::Banding => "banding",
             Self::Cascade => "cascade",
             Self::CantAttack => "cantAttack",
             Self::CantBeBlocked => "cantBeBlocked",

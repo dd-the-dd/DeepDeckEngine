@@ -1,6 +1,7 @@
 //! The combat phase (CR 506-511).
 
 mod attackers;
+mod banding;
 mod blockers;
 mod damage;
 

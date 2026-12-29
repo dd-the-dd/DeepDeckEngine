@@ -559,10 +559,9 @@ impl GameEngine {
             .is_some_and(|card| self.permanent_has_keyword(card, "cantBlockAlone"))
     }
 
-    /// CR 510.1d: a creature blocking several attackers divides its combat
-    /// damage among them. Without a division decision in the protocol yet,
-    /// the whole damage goes to the first attacker it blocks in declaration
-    /// order (a legal division); the other attackers receive none.
+    /// The combat damage of a blocker nobody divided (CR 510.1d): all of it
+    /// goes to the first attacker it blocks in declaration order, a
+    /// legal division. Only banding asks for it (`choose_combat_damage_assignments`).
     pub(super) fn blocker_damage_share(
         &self,
         blocker_id: &str,

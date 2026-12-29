@@ -67,7 +67,10 @@ impl GameEngine {
         }
         for instance_id in instance_ids {
             if block {
-                self.make_attacker_blocked(&instance_id);
+                // CR 702.22i: the whole band becomes blocked.
+                for member in self.attacking_band_of(&instance_id) {
+                    self.make_attacker_blocked(&member);
+                }
             } else {
                 self.remove_permanent_from_combat(&instance_id);
             }
@@ -175,6 +178,11 @@ impl GameEngine {
         combat
             .attackers
             .retain(|attack| attack.attacker_id != instance_id);
+        // CR 702.22f: it also leaves its band.
+        for band in &mut combat.bands {
+            band.retain(|member| member != instance_id);
+        }
+        combat.bands.retain(|band| band.len() > 1);
         combat
             .blockers
             .retain(|block| block.blocker_id != instance_id && block.attacker_id != instance_id);

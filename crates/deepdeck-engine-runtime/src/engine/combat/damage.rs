@@ -152,6 +152,7 @@ impl GameEngine {
             for source in tapped_attackers {
                 self.enqueue_permanent_tapped_triggers(&source);
             }
+            self.record_attacking_bands();
             self.enqueue_declared_attacker_triggers(&attacker_ids);
             self.enqueue_exert_reflexive_triggers();
             self.run_priority_window(provider)?;
@@ -356,46 +357,12 @@ impl GameEngine {
                             }
                         }
                     }
-                    let flanking_source = self
-                        .permanent_position(&attacker_id)
-                        .map(|(player_index, card_index)| {
-                            self.state.players[player_index].battlefield[card_index].clone()
-                        })
-                        .filter(|attacker| self.permanent_has_keyword(attacker, "flanking"));
-                    let blocker_has_flanking = self.permanent_position(&blocker_id).is_some_and(
-                        |(player_index, card_index)| {
-                            self.permanent_has_keyword(
-                                &self.state.players[player_index].battlefield[card_index],
-                                "flanking",
-                            )
-                        },
-                    );
-                    if let Some(source) = flanking_source.filter(|_| !blocker_has_flanking) {
-                        self.put_triggered_ability_on_stack_with_decisions(
-                            &source,
-                            json!({
-                                "kind": "triggeredAbility",
-                                "source": { "kind": "self" },
-                                "event": { "kind": "becameBlocked", "object": { "kind": "self" } },
-                                "effects": [{
-                                    "kind": "modifyPowerToughness",
-                                    "object": { "kind": "blockingPermanent" },
-                                    "power": { "kind": "integer", "value": -1 },
-                                    "toughness": { "kind": "integer", "value": -1 },
-                                    "duration": { "kind": "untilEndOfCurrentTurn" },
-                                }],
-                            }),
-                            BTreeMap::from([(
-                                "blockingPermanentId".to_string(),
-                                Value::String(blocker_id.clone()),
-                            )]),
-                        );
-                        self.check_quantity_failure()?;
-                    }
+                    self.publish_flanking_trigger(&attacker_id, &blocker_id)?;
                     self.enqueue_ring_bearer_blocked_trigger(&attacker_id, &blocker_id);
                     self.publish_block_attachment_triggers(&block_record)?;
                     blocks.entry(attacker_id).or_default().push(blocker_id);
                 }
+                self.block_attacking_bands(&defender_id, &mut blocks)?;
                 if !used_blockers.is_empty() {
                     self.record_event(
                         "blockDeclared",
@@ -571,6 +538,55 @@ impl GameEngine {
         }
     }
 
+    /// CR 702.25a: flanking triggers when its creature becomes blocked by a
+    /// creature without flanking.
+    pub(in crate::engine) fn publish_flanking_trigger(
+        &mut self,
+        attacker_id: &str,
+        blocker_id: &str,
+    ) -> Result<(), EngineError> {
+        let flanking_source = self
+            .permanent_position(attacker_id)
+            .map(|(player_index, card_index)| {
+                self.state.players[player_index].battlefield[card_index].clone()
+            })
+            .filter(|attacker| self.permanent_has_keyword(attacker, "flanking"));
+        let blocker_has_flanking =
+            self.permanent_position(blocker_id)
+                .is_some_and(|(player_index, card_index)| {
+                    self.permanent_has_keyword(
+                        &self.state.players[player_index].battlefield[card_index],
+                        "flanking",
+                    )
+                });
+        if let Some(source) = flanking_source.filter(|_| !blocker_has_flanking) {
+            self.put_triggered_ability_on_stack_with_decisions(
+                &source,
+                json!({
+                    "kind": "triggeredAbility",
+                    "source": { "kind": "self" },
+                    "event": { "kind": "becameBlocked", "object": { "kind": "self" } },
+                    "effects": [{
+                        "kind": "modifyPowerToughness",
+                        "object": { "kind": "blockingPermanent" },
+                        "power": { "kind": "integer", "value": -1 },
+                        "toughness": { "kind": "integer", "value": -1 },
+                        "duration": { "kind": "untilEndOfCurrentTurn" },
+                    }],
+                }),
+                BTreeMap::from([(
+                    "blockingPermanentId".to_string(),
+                    Value::String(blocker_id.to_string()),
+                )]),
+            );
+            self.check_quantity_failure()?;
+        }
+        Ok(())
+    }
+
+    /// How each creature dealing combat damage in `step` assigns it (CR
+    /// 510.1): the blocked attackers among their blockers, and the blockers
+    /// of several attackers among those.
     pub(in crate::engine) fn choose_combat_damage_assignments(
         &mut self,
         provider: &mut dyn DecisionProvider,
@@ -613,8 +629,15 @@ impl GameEngine {
                 continue;
             }
 
+            // CR 702.22j: the defending player divides it instead.
+            let banded = self.any_has_banding(&blocker_ids);
+            let divider = if banded {
+                attacks[attacker_id].defending_player_id.clone()
+            } else {
+                attacker.controller.clone()
+            };
             let mut attacker_assignments = BTreeMap::new();
-            if self.permanent_has_keyword(&attacker, "trample") {
+            if !banded && self.permanent_has_keyword(&attacker, "trample") {
                 let has_deathtouch = self.permanent_has_keyword(&attacker, "deathtouch");
                 let mut remaining_damage = attacker_power;
                 for blocker_id in &blocker_ids {
@@ -633,113 +656,193 @@ impl GameEngine {
                     attacker_assignments.insert(blocker_id.clone(), assigned_damage);
                     remaining_damage -= assigned_damage;
                 }
-            } else if blocker_ids.len() == 1 || attacker_power == 0 {
-                attacker_assignments.insert(blocker_ids[0].clone(), attacker_power);
-                for blocker_id in blocker_ids.iter().skip(1) {
-                    attacker_assignments.insert(blocker_id.clone(), 0);
-                }
             } else {
-                let mut remaining_damage = attacker_power;
-                for (blocker_index, blocker_id) in
-                    blocker_ids.iter().take(blocker_ids.len() - 1).enumerate()
-                {
-                    if remaining_damage == 0 {
-                        attacker_assignments.insert(blocker_id.clone(), 0);
-                        continue;
-                    }
-                    let blocker_name = self
-                        .permanent_position(blocker_id)
-                        .map(|(player_index, card_index)| {
-                            self.state.players[player_index].battlefield[card_index]
-                                .definition
-                                .name
-                                .clone()
-                        })
-                        .unwrap_or_else(|| blocker_id.clone());
-                    let options = (0..=remaining_damage)
-                        .map(|amount| {
-                            let mut decisions = BTreeMap::from([
-                                (
-                                    "combatDamageRecipient".to_string(),
-                                    Value::String(blocker_id.clone()),
-                                ),
-                                ("combatDamageAmount".to_string(), Value::from(amount)),
-                            ]);
-                            if blocker_index + 2 == blocker_ids.len() {
-                                let mut completed = attacker_assignments.clone();
-                                completed.insert(blocker_id.clone(), amount);
-                                completed.insert(
-                                    blocker_ids[blocker_index + 1].clone(),
-                                    remaining_damage - amount,
-                                );
-                                decisions.insert(
-                                    "combatDamageAssignments".to_string(),
-                                    serde_json::to_value(completed)
-                                        .expect("combat damage assignments serialize"),
-                                );
-                            }
-                            LegalAction {
-                                id: format!("combatDamage:{attacker_id}:{blocker_id}:{amount}"),
-                                kind: ActionKind::AssignCombatDamage,
-                                player_id: attacker.controller.clone(),
-                                label: format!(
-                                    "Assign {amount} damage from {} to {blocker_name}",
-                                    attacker.definition.name
-                                ),
-                                card_instance_id: Some(attacker_id.clone()),
-                                payment_sources: Vec::new(),
-                                decisions,
-                                targets: BTreeMap::new(),
-                                target_order: Vec::new(),
-                                attacker_id: Some(attacker_id.clone()),
-                                blocker_id: Some(blocker_id.clone()),
-                            }
-                        })
-                        .collect::<Vec<_>>();
-                    let action = self.choose_action(
-                        provider,
-                        EngineDecisionRequest {
-                            id: format!(
-                                "combatDamage:{}:{attacker_id}:{blocker_index}",
-                                self.state.turn_number
-                            ),
-                            kind: DecisionKind::CombatDamage,
-                            player_id: attacker.controller.clone(),
-                            source_card: Some(attacker.clone()),
-                            source_card_instance_id: Some(attacker_id.clone()),
-                            choice: None,
-                            options,
-                        },
-                    )?;
-                    let amount = action
-                        .decisions
-                        .get("combatDamageAmount")
-                        .and_then(Value::as_i64)
-                        .and_then(|value| i32::try_from(value).ok())
-                        .filter(|amount| *amount >= 0 && *amount <= remaining_damage)
-                        .ok_or_else(|| {
-                            EngineError::new("combat damage action has an invalid amount")
-                        })?;
-                    attacker_assignments.insert(blocker_id.clone(), amount);
-                    remaining_damage -= amount;
-                }
-                attacker_assignments.insert(
-                    blocker_ids
-                        .last()
-                        .expect("multiple blockers have a final recipient")
-                        .clone(),
-                    remaining_damage,
-                );
+                attacker_assignments = self.divide_combat_damage(
+                    provider,
+                    &attacker,
+                    &divider,
+                    &blocker_ids,
+                    attacker_power,
+                    true,
+                )?;
             }
             self.record_event(
                 "combatDamageAssigned",
-                Some(attacker.controller),
+                Some(divider),
                 Some(attacker_id.clone()),
                 json!({ "assignments": attacker_assignments }),
             );
             assignments.insert(attacker_id.clone(), attacker_assignments);
         }
+        self.choose_blocker_damage_divisions(provider, blocks, step, &mut assignments)?;
         Ok(assignments)
+    }
+
+    /// CR 510.1d: a creature blocking several attackers divides its combat
+    /// damage among them. It is asked only when banding is involved: the
+    /// human table cannot yet divide a blocker's damage, so any other blocker
+    /// keeps the division of `blocker_damage_share`.
+    fn choose_blocker_damage_divisions(
+        &mut self,
+        provider: &mut dyn DecisionProvider,
+        blocks: &BTreeMap<String, Vec<String>>,
+        step: CombatDamageStep,
+        assignments: &mut BTreeMap<String, BTreeMap<String, i32>>,
+    ) -> Result<(), EngineError> {
+        let mut blocked = BTreeMap::<String, Vec<String>>::new();
+        for (attacker_id, blocker_ids) in blocks {
+            if self.permanent_position(attacker_id).is_none() {
+                continue;
+            }
+            for blocker_id in blocker_ids {
+                blocked
+                    .entry(blocker_id.clone())
+                    .or_default()
+                    .push(attacker_id.clone());
+            }
+        }
+        for (blocker_id, attacker_ids) in blocked {
+            let banding = self.any_has_banding(&attacker_ids);
+            let banded = attacker_ids
+                .iter()
+                .any(|attacker_id| self.attacking_band_of(attacker_id).len() > 1);
+            if attacker_ids.len() < 2 || !(banding || banded) {
+                continue;
+            }
+            let Some((player_index, card_index)) = self.permanent_position(&blocker_id) else {
+                continue;
+            };
+            let blocker = self.state.players[player_index].battlefield[card_index].clone();
+            let power = self.combat_damage_power(&blocker);
+            if power <= 0 || !self.deals_combat_damage_in_step(&blocker, step) {
+                continue;
+            }
+            // CR 702.22k: the active player divides it instead.
+            let divider = if banding {
+                self.state.players[self.state.active_player].id.clone()
+            } else {
+                blocker.controller.clone()
+            };
+            let division = self.divide_combat_damage(
+                provider,
+                &blocker,
+                &divider,
+                &attacker_ids,
+                power,
+                false,
+            )?;
+            self.record_event(
+                "combatDamageAssigned",
+                Some(divider),
+                Some(blocker_id.clone()),
+                json!({ "assignments": division }),
+            );
+            assignments.insert(blocker_id, division);
+        }
+        Ok(())
+    }
+
+    /// `divider` divides all of `power` as they choose among `recipients`,
+    /// one recipient at a time. `source_attacks` tells the attacker of each
+    /// option from its blocker.
+    fn divide_combat_damage(
+        &self,
+        provider: &mut dyn DecisionProvider,
+        source: &CardInstance,
+        divider: &str,
+        recipients: &[String],
+        power: i32,
+        source_attacks: bool,
+    ) -> Result<BTreeMap<String, i32>, EngineError> {
+        let source_id = &source.instance_id;
+        let mut division = BTreeMap::new();
+        let mut remaining_damage = power;
+        let Some((last, choices)) = recipients.split_last() else {
+            return Ok(division);
+        };
+        for (index, recipient_id) in choices.iter().enumerate() {
+            if remaining_damage == 0 {
+                division.insert(recipient_id.clone(), 0);
+                continue;
+            }
+            let recipient_name = self
+                .permanent_position(recipient_id)
+                .map(|(player_index, card_index)| {
+                    self.state.players[player_index].battlefield[card_index]
+                        .definition
+                        .name
+                        .clone()
+                })
+                .unwrap_or_else(|| recipient_id.clone());
+            let (attacker_id, blocker_id) = if source_attacks {
+                (source_id, recipient_id)
+            } else {
+                (recipient_id, source_id)
+            };
+            let options = (0..=remaining_damage)
+                .map(|amount| {
+                    let mut decisions = BTreeMap::from([
+                        (
+                            "combatDamageRecipient".to_string(),
+                            Value::String(recipient_id.clone()),
+                        ),
+                        ("combatDamageAmount".to_string(), Value::from(amount)),
+                    ]);
+                    if index + 1 == choices.len() {
+                        let mut completed = division.clone();
+                        completed.insert(recipient_id.clone(), amount);
+                        completed.insert(last.clone(), remaining_damage - amount);
+                        decisions.insert(
+                            "combatDamageAssignments".to_string(),
+                            serde_json::to_value(completed)
+                                .expect("combat damage assignments serialize"),
+                        );
+                    }
+                    LegalAction {
+                        id: format!("combatDamage:{source_id}:{recipient_id}:{amount}"),
+                        kind: ActionKind::AssignCombatDamage,
+                        player_id: divider.to_string(),
+                        label: format!(
+                            "Assign {amount} damage from {} to {recipient_name}",
+                            source.definition.name
+                        ),
+                        card_instance_id: Some(source_id.clone()),
+                        payment_sources: Vec::new(),
+                        decisions,
+                        targets: BTreeMap::new(),
+                        target_order: Vec::new(),
+                        attacker_id: Some(attacker_id.clone()),
+                        blocker_id: Some(blocker_id.clone()),
+                    }
+                })
+                .collect::<Vec<_>>();
+            let action = self.choose_action(
+                provider,
+                EngineDecisionRequest {
+                    id: format!(
+                        "combatDamage:{}:{source_id}:{index}",
+                        self.state.turn_number
+                    ),
+                    kind: DecisionKind::CombatDamage,
+                    player_id: divider.to_string(),
+                    source_card: Some(source.clone()),
+                    source_card_instance_id: Some(source_id.clone()),
+                    choice: None,
+                    options,
+                },
+            )?;
+            let amount = action
+                .decisions
+                .get("combatDamageAmount")
+                .and_then(Value::as_i64)
+                .and_then(|value| i32::try_from(value).ok())
+                .filter(|amount| *amount >= 0 && *amount <= remaining_damage)
+                .ok_or_else(|| EngineError::new("combat damage action has an invalid amount"))?;
+            division.insert(recipient_id.clone(), amount);
+            remaining_damage -= amount;
+        }
+        division.insert(last.clone(), remaining_damage);
+        Ok(division)
     }
 
     pub(in crate::engine) fn resolve_combat_damage(
@@ -907,8 +1010,15 @@ impl GameEngine {
                     }
                 }
                 for (blocker_id, blocker_power, blocker_deals_damage) in current_blockers {
-                    let blocker_power =
-                        self.blocker_damage_share(&blocker_id, attacker_id, blocker_power, blocks);
+                    let blocker_power = match assignments.get(&blocker_id) {
+                        Some(division) => division.get(attacker_id).copied().unwrap_or_default(),
+                        None => self.blocker_damage_share(
+                            &blocker_id,
+                            attacker_id,
+                            blocker_power,
+                            blocks,
+                        ),
+                    };
                     if blocker_deals_damage && blocker_power > 0 {
                         damage_instances.push((
                             blocker_id,
