@@ -837,8 +837,7 @@ impl GameEngine {
             if self.state.outcome.is_some() {
                 return Ok(UntapBoundaryStatus::GameEnded);
             }
-            self.advance_to_next_turn_player();
-            self.state.turn_number += 1;
+            self.pass_to_next_turn(provider)?;
         }
         if self.state.outcome.is_some() {
             Ok(UntapBoundaryStatus::GameEnded)
@@ -925,8 +924,7 @@ impl GameEngine {
             if self.state.outcome.is_some() {
                 break;
             }
-            self.advance_to_next_turn_player();
-            self.state.turn_number += 1;
+            self.pass_to_next_turn(provider)?;
         }
         if self.state.outcome.is_none() {
             self.state.status = GameStatus::TurnLimitReached;
@@ -964,8 +962,7 @@ impl GameEngine {
         self.execute_turn(provider)?;
         provider.observe_turn_completed(&self.state);
         if self.state.outcome.is_none() {
-            self.advance_to_next_turn_player();
-            self.state.turn_number += 1;
+            self.pass_to_next_turn(provider)?;
             if self.state.turn_number > max_turns {
                 self.state.status = GameStatus::TurnLimitReached;
             }
