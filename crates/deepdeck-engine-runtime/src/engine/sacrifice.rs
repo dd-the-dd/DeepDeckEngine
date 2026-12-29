@@ -1,6 +1,6 @@
 //! Effect sacrifice of explicit object collections. Selection and iteration
 //! are independent effects; this domain owns permission and simultaneous exits.
-use super::battlefield_departure::{GraveyardMoveCause, PlannedGraveyardDeparture};
+use super::battlefield_departure::PlannedGraveyardDeparture;
 use super::cost_payment::SacrificeEventContext;
 use super::*;
 
@@ -157,7 +157,6 @@ impl GameEngine {
             let destination = self.plan_graveyard_departure_with(
                 &permanent,
                 &modifiers,
-                GraveyardMoveCause::Sacrifice,
                 replacement_pipeline::reborrow_chooser(&mut provider),
             )?;
             let power = self.current_power(&permanent);

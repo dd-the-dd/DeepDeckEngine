@@ -7,9 +7,7 @@
 //! order.
 
 pub(super) use super::battlefield_departure::FrozenGraveyardDestination;
-use super::battlefield_departure::{
-    GraveyardMoveCause, PlannedGraveyardDeparture, exactly_one_or_none,
-};
+use super::battlefield_departure::{PlannedGraveyardDeparture, exactly_one_or_none};
 use super::*;
 
 #[derive(Clone)]
@@ -150,7 +148,6 @@ impl GameEngine {
             let zone_change = self.plan_graveyard_departure_with(
                 &permanent,
                 &static_modifiers,
-                GraveyardMoveCause::Destruction,
                 provider
                     .as_mut()
                     .map(|provider| &mut **provider as &mut dyn DecisionProvider),
