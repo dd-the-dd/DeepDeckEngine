@@ -240,9 +240,11 @@ mod stored_choice_binding;
 mod subtypes;
 mod suspend_keyword;
 mod target_incarnation;
+mod tribute;
 
 mod candidate_numeric_operands;
 mod echo_upkeep;
+mod enlist;
 mod entering_attacking;
 mod entering_keywords;
 mod face_up_cost;

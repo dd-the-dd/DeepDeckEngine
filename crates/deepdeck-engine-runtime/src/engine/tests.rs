@@ -21351,3 +21351,5 @@ mod owned_exile_count_runtime;
 mod parsed_card_support;
 #[path = "tests/prevention_rider_runtime.rs"]
 mod prevention_rider_runtime;
+#[path = "tests/tribute_and_enlist_runtime.rs"]
+mod tribute_and_enlist_runtime;

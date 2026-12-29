@@ -74,6 +74,7 @@ pub(in crate::engine) fn keyword_kind_supported(value: &Value) -> bool {
         )
     ) || (value_kind(value) == Some("toxic")
         && integer_value(&value["count"]).is_some_and(|count| count > 0))
+        || tribute::tribute_ability_supported(value)
 }
 
 /// CR 702.16a: protection from qualities the shared quality matcher

@@ -149,6 +149,21 @@ fn lower_intrinsic_definition(
     }
     match intrinsic {
         KeywordIntrinsic::Ninjutsu => lower_ninjutsu(input, invocation),
+        KeywordIntrinsic::Enlist => Ok(lower_enlist()),
+        KeywordIntrinsic::Tribute => {
+            let count = invocation.arguments.count.ok_or_else(|| {
+                intrinsic_failure(
+                    input,
+                    "keyword.template.intrinsic.count",
+                    "the printed number of +1/+1 counters",
+                )
+            })?;
+            Ok(json!({
+                "kind": "keywordAbility",
+                "source": self_ref(),
+                "ability": { "kind": "tribute", "count": count },
+            }))
+        }
         KeywordIntrinsic::Ascend
         | KeywordIntrinsic::Storied
         | KeywordIntrinsic::ReadAhead
@@ -162,6 +177,43 @@ fn lower_intrinsic_definition(
             "a keyword-ability intrinsic with a runtime keyword kind",
         )),
     }
+}
+
+/// CR 702.154a: the attack-declaration option, an optional cost to attack
+/// (CR 508.1g), and its linked triggered ability. The tapped creature is the
+/// event object of that ability, whose power X reads as it resolves.
+fn lower_enlist() -> Value {
+    json!({
+        "kind": "staticAbility",
+        "source": self_ref(),
+        "activeWhile": active_while_battlefield(),
+        "modifiers": [{
+            "kind": "enlistAsAttacks",
+            "object": self_ref(),
+            "reflexive": {
+                "kind": "triggeredAbility",
+                "source": self_ref(),
+                "event": { "kind": "reflexiveTriggerCreated", "object": self_ref() },
+                "effects": [
+                    {
+                        "kind": "bind",
+                        "id": "whereX",
+                        "value": {
+                            "kind": "powerOf",
+                            "object": { "kind": "triggeringPermanent" },
+                        },
+                    },
+                    {
+                        "kind": "modifyPowerToughness",
+                        "object": self_ref(),
+                        "power": { "kind": "boundValue", "id": "whereX" },
+                        "toughness": { "kind": "integer", "value": 0 },
+                        "duration": { "kind": "untilEndOfCurrentTurn" },
+                    },
+                ],
+            },
+        }],
+    })
 }
 
 /// CR 702.49a: `[Cost], Reveal this card from your hand, Return an
