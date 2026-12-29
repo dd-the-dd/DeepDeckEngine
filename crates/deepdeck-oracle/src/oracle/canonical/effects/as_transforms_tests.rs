@@ -43,7 +43,11 @@ fn parse(back: &str) -> OracleCardParseResult {
 
 fn back_rule(back: &str) -> Value {
     let parsed = parse(back);
-    assert_eq!(parsed.status, "canonical", "{back}: {:#?}", parsed.abilities);
+    assert_eq!(
+        parsed.status, "canonical",
+        "{back}: {:#?}",
+        parsed.abilities
+    );
     parsed
         .abilities
         .last()

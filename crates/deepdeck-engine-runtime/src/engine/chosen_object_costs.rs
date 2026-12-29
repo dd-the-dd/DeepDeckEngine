@@ -395,8 +395,7 @@ impl GameEngine {
             value_kind(cost) == Some("revealCard") && value_kind(&cost["card"]) == Some("self")
         });
         usize::try_from(mill).is_ok_and(|mill| player.library.len() >= mill)
-            && (!reveals_source
-                || Self::reveals_from_own_zone(rule, player, source_instance_id))
+            && (!reveals_source || Self::reveals_from_own_zone(rule, player, source_instance_id))
             && self.attached_costs_are_payable(rule, controller_id, source_instance_id)
     }
 
