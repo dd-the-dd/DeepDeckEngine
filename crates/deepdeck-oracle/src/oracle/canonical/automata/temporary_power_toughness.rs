@@ -12,6 +12,9 @@ pub(in crate::oracle::canonical) struct TemporaryPowerToughnessNode<Subject = Ta
     pub targets: Subject,
     pub exclude_source_from_first_target: bool,
     pub delta: PowerToughnessDeltaNode<NumericExpression>,
+    /// `gets +1/-1 or -1/+1`: the other change its controller may choose
+    /// while the action resolves (CR 608.2d). Exactly one of them applies.
+    pub alternative: Option<PowerToughnessDeltaNode<NumericExpression>>,
     pub keywords: Vec<GrantedKeyword>,
     pub abilities: Vec<QuotedAbilityNode>,
     pub duration: EffectDurationNode,
@@ -50,6 +53,7 @@ pub(in crate::oracle::canonical) fn recognize_temporary_power_toughness_subject<
     let mut exclude_source_from_first_target = false;
     let mut targets = None;
     let mut delta = None;
+    let mut alternative = None;
     let mut keywords = Vec::new();
     let mut abilities = Vec::new();
     let mut duration = None;
@@ -118,6 +122,7 @@ pub(in crate::oracle::canonical) fn recognize_temporary_power_toughness_subject<
                     cursor.consume_phrase(&["an", "additional"])?;
                 }
                 delta = Some(recognize_signed_numeric_power_toughness_delta(cursor)?);
+                alternative = recognize_alternative_delta(cursor)?;
                 TemporaryPowerToughnessState::OptionalKeywordGrant
             }
             TemporaryPowerToughnessState::OptionalKeywordGrant => {
@@ -163,6 +168,7 @@ pub(in crate::oracle::canonical) fn recognize_temporary_power_toughness_subject<
                         targets: cursor.require_value(targets, "one or more target slots")?,
                         exclude_source_from_first_target,
                         delta: cursor.require_value(delta, "a signed power/toughness delta")?,
+                        alternative,
                         keywords,
                         abilities,
                         duration: cursor.require_value(duration, "an effect duration")?,
@@ -172,6 +178,34 @@ pub(in crate::oracle::canonical) fn recognize_temporary_power_toughness_subject<
             }
         };
     }
+}
+
+/// `or -N/+N` right after a stat change: the alternative change of the same
+/// subject and duration. An `or` before anything else is a connector of the
+/// sequence and stays unread.
+fn recognize_alternative_delta(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<Option<PowerToughnessDeltaNode<NumericExpression>>> {
+    if !cursor
+        .peek()
+        .is_some_and(|raw| raw.eq_ignore_ascii_case("or"))
+    {
+        return Ok(None);
+    }
+    let mut trial = cursor.clone();
+    trial.consume("or")?;
+    let Ok(alternative) = recognize_signed_numeric_power_toughness_delta(&mut trial) else {
+        return Ok(None);
+    };
+    *cursor = trial;
+    cursor.enter("effect.temporary-power-toughness.alternative");
+    cursor.require(
+        !cursor
+            .peek()
+            .is_some_and(|raw| raw == "," || raw.eq_ignore_ascii_case("or")),
+        "at most two alternative stat changes",
+    )?;
+    Ok(Some(alternative))
 }
 
 fn gain_verb(raw: &str) -> bool {

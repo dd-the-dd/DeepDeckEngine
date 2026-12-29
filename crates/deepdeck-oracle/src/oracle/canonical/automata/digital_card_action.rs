@@ -842,6 +842,10 @@ fn read_perpetual_card_change(
                 |_| Ok(()),
                 Some(lifetime),
             )?;
+        cursor.require(
+            fragment.node.alternative.is_none(),
+            "one stat change of a card (a choice of two is unsupported)",
+        )?;
         return Ok(PerpetualCardChangeNode::Stats(fragment.node));
     }
     if super::become_types::characteristic_change_verb_starts(cursor, agreement, number) {

@@ -2299,6 +2299,22 @@ fn lower_local_effect_sequence_with_collections(
                     &target_bindings,
                     context,
                 )?;
+                if let Some(alternative) = &modifier.alternative {
+                    cursor.enter("lower.modify-stats.alternative");
+                    cursor.require(
+                        modifier.keywords.is_empty() && modifier.abilities.is_empty(),
+                        "a choice of two stat changes without a granted ability",
+                    )?;
+                    let choice = super::temporary_power_toughness::lower_alternative_stat_changes(
+                        &[&modifier.delta, alternative],
+                        &objects,
+                        &duration,
+                    )
+                    .ok_or_else(|| cursor.fail("two literal alternative stat changes"))?;
+                    effects.push(choice);
+                    action_starts_marker!();
+                    continue;
+                }
                 for object in objects {
                     effects.push(json!({
                         "kind": "modifyPowerToughness",
