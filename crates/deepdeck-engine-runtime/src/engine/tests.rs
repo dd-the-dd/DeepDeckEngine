@@ -21368,3 +21368,6 @@ mod batch3_lane_b_runtime;
 
 #[path = "tests/batch3_lane_b_chosen_and_enchanted_players_runtime.rs"]
 mod batch3_lane_b_chosen_and_enchanted_players_runtime;
+
+#[path = "tests/batch3_objects_and_zones_runtime.rs"]
+mod batch3_objects_and_zones_runtime;
