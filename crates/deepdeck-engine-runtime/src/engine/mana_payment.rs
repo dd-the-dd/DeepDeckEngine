@@ -9,7 +9,7 @@ impl GameEngine {
         &self,
         player_index: usize,
         mana_costs: &[String],
-        excluded_sources: &BTreeSet<String>,
+        excluded_sources: &CostReservations,
         spending_card: Option<&CardDefinition>,
         ability_source: Option<&CardDefinition>,
         spending_source_zone: Option<&str>,
@@ -40,7 +40,7 @@ impl GameEngine {
         &self,
         player_index: usize,
         mana_costs: &[String],
-        excluded_sources: &BTreeSet<String>,
+        excluded_sources: &CostReservations,
         spending_card: Option<&CardDefinition>,
         ability_source: Option<&CardDefinition>,
         spending_source_zone: Option<&str>,
@@ -75,7 +75,7 @@ impl GameEngine {
         &self,
         player_index: usize,
         requirement: ManaRequirement,
-        excluded_sources: &BTreeSet<String>,
+        excluded_sources: &CostReservations,
         spending_card: Option<&CardDefinition>,
         ability_source: Option<&CardDefinition>,
         spending_source_zone: Option<&str>,
@@ -162,6 +162,9 @@ impl GameEngine {
         {
             let choices = resolve(permanent, spending_card)?
                 .into_iter()
+                .filter(|choice| {
+                    !(choice.sacrifices_source && excluded_sources.keeps(&permanent.instance_id))
+                })
                 .filter(|choice| {
                     choice.spend_restriction.as_ref().is_none_or(|restriction| {
                         value_kind(restriction) != Some("castSpellFromZone")

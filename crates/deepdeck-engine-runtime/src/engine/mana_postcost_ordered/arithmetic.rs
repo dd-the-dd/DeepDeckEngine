@@ -449,6 +449,7 @@ impl CountedMana {
                 pays_life: choice.life_cost > 0,
                 pays_mana,
                 taps_source: true,
+                sacrifices_source: producer.departs,
                 cost_tier: producer.cost_tier,
             });
             if first_units(&pool, &choice.activation_requirement).is_none() {
@@ -465,6 +466,9 @@ impl CountedMana {
             });
         }
         OrderedWorldProjection {
+            // A producer that leaves is never offered for a payment that
+            // keeps it (`state_for`).
+            departed: BTreeSet::new(),
             pool,
             // Phyrexian symbols are paid with mana here (`counted_mana_payment`):
             // life only tells, as for the search, that nothing is paid below 0.

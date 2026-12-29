@@ -67,7 +67,12 @@ impl GameEngine {
                     Vec::new(),
                     0,
                 )?;
-                let reserved = Self::casting_reserved_permanents(&decisions);
+                let reserved = self.casting_reservations(
+                    &prototype_definition,
+                    &player.id,
+                    &decisions,
+                    &declaration.targets,
+                );
                 let Some(payment) = session.payment_for_mana_costs(
                     player_index,
                     &costs,
@@ -220,7 +225,12 @@ impl GameEngine {
                     Vec::new(),
                     0,
                 )?;
-                let reserved = Self::casting_reserved_permanents(&decisions);
+                let reserved = self.casting_reservations(
+                    &card.definition,
+                    &player.id,
+                    &decisions,
+                    &declaration.targets,
+                );
                 let Some(payment) = session.payment_for_mana_costs(
                     player_index,
                     &costs,
@@ -304,7 +314,12 @@ impl GameEngine {
                     Vec::new(),
                     0,
                 )?;
-                let reserved = Self::casting_reserved_permanents(&decisions);
+                let reserved = self.casting_reservations(
+                    &card.definition,
+                    &player.id,
+                    &decisions,
+                    &declaration.targets,
+                );
                 let Some(payment) = session.payment_for_mana_costs(
                     player_index,
                     &costs,
@@ -405,7 +420,12 @@ impl GameEngine {
                     Vec::new(),
                     0,
                 )?;
-                let reserved = Self::casting_reserved_permanents(&decisions);
+                let reserved = self.casting_reservations(
+                    &card.definition,
+                    &player.id,
+                    &decisions,
+                    &declaration.targets,
+                );
                 let Some(payment) = session.payment_for_mana_costs(
                     player_index,
                     &costs,

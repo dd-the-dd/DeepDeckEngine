@@ -72,7 +72,7 @@ impl<'a> ManaDiscoverySession<'a> {
         &self,
         index: usize,
         costs: &[String],
-        excluded: &BTreeSet<String>,
+        excluded: &CostReservations,
         spending: Option<&CardDefinition>,
     ) -> Result<Option<ManaPayment>, EngineError> {
         self.engine.checked_payment_in_context(
@@ -89,7 +89,7 @@ impl<'a> ManaDiscoverySession<'a> {
         &self,
         index: usize,
         requirement: ManaRequirement,
-        excluded: &BTreeSet<String>,
+        excluded: &CostReservations,
         spending: Option<&CardDefinition>,
     ) -> Result<Option<ManaPayment>, EngineError> {
         self.engine.checked_payment_requirement_in_context(
@@ -106,7 +106,7 @@ impl<'a> ManaDiscoverySession<'a> {
         &self,
         index: usize,
         costs: &[String],
-        excluded: &BTreeSet<String>,
+        excluded: &CostReservations,
         source: &CardDefinition,
     ) -> Result<Option<ManaPayment>, EngineError> {
         self.engine.checked_payment_in_context(
@@ -149,7 +149,7 @@ impl<'a> ManaDiscoverySession<'a> {
         &self,
         index: usize,
         costs: &[String],
-        excluded: &BTreeSet<String>,
+        excluded: &CostReservations,
         spending: Option<&CardDefinition>,
         zone: Option<&str>,
         count: usize,
@@ -179,7 +179,7 @@ impl<'a> ManaDiscoverySession<'a> {
         &self,
         index: usize,
         costs: &[String],
-        excluded: &BTreeSet<String>,
+        excluded: &CostReservations,
         spending: Option<&CardDefinition>,
         count: usize,
     ) -> Result<Option<(Vec<String>, Vec<String>)>, EngineError> {

@@ -70,6 +70,26 @@ pub(super) struct OrderedManaState {
     pub order_free: bool,
 }
 
+impl OrderedManaState {
+    /// A world in which nothing is paid and nothing follows.
+    fn unpayable() -> Self {
+        Self {
+            available_mana: Vec::new(),
+            available_mana_cant_be_countered_indices: Vec::new(),
+            available_mana_spent_keywords: BTreeMap::new(),
+            // Not even with life, for Phyrexian mana.
+            available_life: -1,
+            choices: Vec::new(),
+            deferred_branch_error: None,
+            pool_key: String::new(),
+            closed_production: false,
+            dormant_outputs: Vec::new(),
+            every_unit_spendable: true,
+            order_free: false,
+        }
+    }
+}
+
 #[cfg(test)]
 thread_local! {
     static PROJECTED_MANA_WORLDS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
@@ -662,7 +682,7 @@ impl GameEngine {
     fn mana_abilities_are_once_per_source(
         &self,
         player: &EnginePlayer,
-        excluded_sources: &BTreeSet<String>,
+        excluded_sources: &CostReservations,
         mana_costs: bool,
         types_fixed: bool,
     ) -> bool {
@@ -731,7 +751,7 @@ impl GameEngine {
         &self,
         player_index: usize,
         requirement: &ManaRequirement,
-        excluded_sources: &BTreeSet<String>,
+        excluded_sources: &CostReservations,
         spending_card: Option<&CardDefinition>,
         ability_source: Option<&CardDefinition>,
         spending_source_zone: Option<&str>,
@@ -778,7 +798,9 @@ impl GameEngine {
                 // producer here untaps anything (as in
                 // `mana_abilities_are_once_per_source_of`). A tapped
                 // Cloudpost's "{C} for each Locus" adds nothing.
-                if permanent.tapped && choice_taps_its_source(&choice, permanent) {
+                if permanent.tapped && choice_taps_its_source(&choice, permanent)
+                    || choice.sacrifices_source && excluded_sources.keeps(&permanent.instance_id)
+                {
                     continue;
                 }
                 if !fixed_production(
@@ -852,7 +874,7 @@ impl GameEngine {
         &self,
         player_index: usize,
         prefix: &[ManaActivation],
-        excluded_sources: &BTreeSet<String>,
+        excluded_sources: &CostReservations,
         spending_card: Option<&CardDefinition>,
         ability_source: Option<&CardDefinition>,
         spending_source_zone: Option<&str>,
@@ -869,8 +891,12 @@ impl GameEngine {
         // does not depend on the payment being planned, so every search of
         // this discovery frame shares it.
         let Some(memo) = memo else {
-            let shadow = self.ordered_prefix_world(player_index, prefix, cache)?;
-            return shadow.project_ordered_mana_world_directly(player_index, &spending);
+            return self.project_ordered_mana_prefix_directly(
+                player_index,
+                prefix,
+                &spending,
+                cache,
+            );
         };
         let key = ordered_prefix_key(player_index, prefix)?;
         let cached = memo.borrow().projections.get(&key).cloned();
@@ -905,7 +931,10 @@ impl GameEngine {
                         .project_ordered_mana_world_for(player_index, &BTreeSet::new(), false)
                         .ok(),
                 }
-                .map(std::rc::Rc::new);
+                .map(|mut projection| {
+                    projection.departed = self.departures_to(shadow, player_index);
+                    std::rc::Rc::new(projection)
+                });
                 let mut memo = memo.borrow_mut();
                 // A search that exhausts its budget must not hold its whole
                 // tree for the rest of the frame.
@@ -919,10 +948,31 @@ impl GameEngine {
             Some(projection) => projection.state_for(&spending),
             // Only a projection of this payment's sources orders its
             // failures as the direct search does.
-            None => self
-                .ordered_prefix_world(player_index, prefix, cache)?
-                .project_ordered_mana_world_directly(player_index, &spending),
+            None => {
+                self.project_ordered_mana_prefix_directly(player_index, prefix, &spending, cache)
+            }
         }
+    }
+
+    /// The player's permanents of this state that are no longer on the
+    /// battlefield in `world`.
+    fn departures_to(&self, world: &GameEngine, player_index: usize) -> BTreeSet<String> {
+        let ids = |engine: &GameEngine| {
+            engine.state.players[player_index]
+                .battlefield
+                .iter()
+                .map(|permanent| permanent.instance_id.clone())
+                .collect::<Vec<_>>()
+        };
+        let (before, after) = (ids(self), ids(world));
+        if before == after {
+            return BTreeSet::new();
+        }
+        let after = after.into_iter().collect::<BTreeSet<_>>();
+        before
+            .into_iter()
+            .filter(|instance_id| !after.contains(instance_id))
+            .collect()
     }
 
     /// The projection of `self`, the world `tap` makes of the one `parent`
@@ -1021,6 +1071,7 @@ impl GameEngine {
                 .filter(|output| output.source_id != tapped)
                 .cloned()
                 .collect(),
+            departed: parent.departed.clone(),
         })
     }
 
@@ -1083,15 +1134,23 @@ impl GameEngine {
         Ok(cache.worlds.last().map_or(self, |(_, world)| world))
     }
 
-    /// The resources and next activations of one projected world (`self`)
-    /// for one payment, computed for that payment alone.
-    fn project_ordered_mana_world_directly(
+    /// The resources and next activations after `prefix` for one payment,
+    /// computed for that payment alone.
+    fn project_ordered_mana_prefix_directly(
         &self,
         player_index: usize,
+        prefix: &[ManaActivation],
         spending: &OrderedSpending<'_>,
+        cache: &mut OrderedWorldCache,
     ) -> Result<OrderedManaState, EngineError> {
-        self.project_ordered_mana_world_for(player_index, spending.excluded_sources, true)?
-            .state_for(spending)
+        let shadow = self.ordered_prefix_world(player_index, prefix, cache)?;
+        let mut projection = shadow.project_ordered_mana_world_for(
+            player_index,
+            spending.excluded_sources.unusable(),
+            true,
+        )?;
+        projection.departed = self.departures_to(shadow, player_index);
+        projection.state_for(spending)
     }
 
     /// Projects the activations of the sources outside `excluded_sources`.
@@ -1244,6 +1303,7 @@ impl GameEngine {
                     pays_life: choice.life_cost > 0,
                     pays_mana: !choice.activation_requirement.is_empty(),
                     taps_source: choice_taps_its_source(choice, permanent),
+                    sacrifices_source: choice.sacrifices_source,
                     cost_tier: mana_payment::mana_cost_tier(
                         choice,
                         automatically_pure(choice, permanent),
@@ -1254,6 +1314,7 @@ impl GameEngine {
             }
         }
         Ok(OrderedWorldProjection {
+            departed: BTreeSet::new(),
             planned_outputs,
             pool: player.mana_pool.clone(),
             life: player.life,
@@ -1509,12 +1570,13 @@ struct PlannedOutput {
     /// Its activation pays mana, Phyrexian mana included.
     pays_mana: bool,
     taps_source: bool,
+    sacrifices_source: bool,
     cost_tier: u8,
 }
 
 /// The payment an ordered projection is read for.
 pub(super) struct OrderedSpending<'s> {
-    pub(super) excluded_sources: &'s BTreeSet<String>,
+    pub(super) excluded_sources: &'s CostReservations,
     pub(super) spending_card: Option<&'s CardDefinition>,
     pub(super) ability_source: Option<&'s CardDefinition>,
     pub(super) spending_source_zone: Option<&'s str>,
@@ -1563,7 +1625,7 @@ impl OrderedProjectionMemo {
 pub(super) struct OrderedPaymentKey {
     player_index: usize,
     requirement: String,
-    excluded_sources: BTreeSet<String>,
+    excluded_sources: CostReservations,
     spending_card: Option<String>,
     ability_source: Option<String>,
     spending_source_zone: Option<String>,
@@ -1573,7 +1635,7 @@ impl OrderedPaymentKey {
     pub(super) fn new(
         player_index: usize,
         requirement: &ManaRequirement,
-        excluded_sources: &BTreeSet<String>,
+        excluded_sources: &CostReservations,
         spending_card: Option<&CardDefinition>,
         ability_source: Option<&CardDefinition>,
         spending_source_zone: Option<&str>,
@@ -1658,6 +1720,9 @@ pub(super) struct OrderedWorldProjection {
     open_producers: Vec<String>,
     /// Every output the player's plans may still make (in a fixed world).
     planned_outputs: Vec<PlannedOutput>,
+    /// The player's permanents this world's activations took off the
+    /// battlefield.
+    departed: BTreeSet<String>,
 }
 
 #[cfg(test)]
@@ -1710,6 +1775,16 @@ impl OrderedWorldProjection {
             // before any declaration is examined.
             return Err(error.clone());
         }
+        // An activation took a permanent another cost of the same spell or
+        // ability needs (Sandstone Needle, sacrificed by its own last
+        // counter): nothing is paid in this world.
+        if spending
+            .excluded_sources
+            .kept()
+            .any(|kept| self.departed.contains(kept))
+        {
+            return Ok(OrderedManaState::unpayable());
+        }
         let mut choices = Vec::new();
         let mut every_choice_once_per_source = true;
         let mut deferred_branch_error = None;
@@ -1728,6 +1803,10 @@ impl OrderedWorldProjection {
                     cost_tier,
                     symmetry,
                 } => {
+                    let kept = spending.excluded_sources.keeps(source_id);
+                    if kept && choice.sacrifices_source {
+                        continue;
+                    }
                     every_choice_once_per_source &= *once_per_source;
                     let spendable = produced_mana_can_pay(
                         &choice.spend_restriction,
@@ -1739,7 +1818,8 @@ impl OrderedWorldProjection {
                         source_id: source_id.clone(),
                         spendable_symbols: if spendable { choice.symbols.len() } else { 0 },
                         cost_tier: *cost_tier,
-                        symmetry: symmetry.clone(),
+                        // A twin no other cost needs may leave.
+                        symmetry: symmetry.clone().filter(|_| !kept),
                         choice: choice.clone(),
                         declaration: declaration.clone(),
                         commuting_rank: *commuting_rank,
@@ -1819,11 +1899,10 @@ impl OrderedWorldProjection {
         let mut order_free = closed_production;
         let mut pool_order_matters = false;
         let mut dormant_outputs = Vec::new();
-        for output in self
-            .planned_outputs
-            .iter()
-            .filter(|output| admitted(&output.source_id))
-        {
+        for output in self.planned_outputs.iter().filter(|output| {
+            admitted(&output.source_id)
+                && !(output.sacrifices_source && spending.excluded_sources.keeps(&output.source_id))
+        }) {
             let spendable = produced_mana_can_pay(
                 &output.spend_restriction,
                 spending.spending_card,

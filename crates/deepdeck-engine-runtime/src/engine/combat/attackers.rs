@@ -266,7 +266,7 @@ impl GameEngine {
                     continue;
                 }
                 let attack_tax = self.attack_tax_for(defender, card);
-                let excluded_sources = BTreeSet::from([card.instance_id.clone()]);
+                let excluded_sources = CostReservations::from([card.instance_id.clone()]);
                 let Some(payment) = session.payment_for_mana_costs(
                     self.state.active_player,
                     &[format!("{{{attack_tax}}}")],

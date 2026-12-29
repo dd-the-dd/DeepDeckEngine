@@ -247,7 +247,7 @@ impl GameEngine {
             // once per card.
             let mut cost_memo = BTreeMap::<(String, Vec<String>, i32), Vec<String>>::new();
             let mut payment_memo = BTreeMap::<
-                (Vec<String>, BTreeSet<String>, usize, String),
+                (Vec<String>, CostReservations, usize, String),
                 Option<(crate::engine::mana_payment::ManaPayment, Vec<String>)>,
             >::new();
             for (declaration_index, (mut declaration, route_permission, is_miracle)) in
@@ -624,7 +624,12 @@ impl GameEngine {
                     permission,
                     mana_costs,
                 );
-                let mut reserved = Self::casting_reserved_permanents(&declaration.decisions);
+                let mut reserved = self.casting_reservations(
+                    &card.definition,
+                    &player.id,
+                    &declaration.decisions,
+                    &declaration.targets,
+                );
                 let splice_cost_permanents = declaration
                     .decisions
                     .get("splicedCards")
@@ -647,7 +652,6 @@ impl GameEngine {
                 {
                     continue;
                 }
-                reserved.extend(splice_cost_permanents);
                 let waterbend_amount = self
                     .casting_waterbend_amount(&card.definition, &declaration.decisions)
                     .max(0) as usize;
