@@ -350,7 +350,7 @@ fn substitution_candidate_errors_propagate_and_zero_improvise_does_not_query() {
         .try_plan_convoke_payment(
             0,
             &["{1}".into()],
-            &BTreeSet::new(),
+            &CostReservations::new(),
             None,
             None,
             1,
@@ -360,11 +360,25 @@ fn substitution_candidate_errors_propagate_and_zero_improvise_does_not_query() {
         .unwrap_err();
     assert_eq!(convoke.message(), "candidate projection unknown");
     let improvise = e
-        .try_plan_improvise_reduction(0, &["{1}".into()], &BTreeSet::new(), None, 1, &mut choice)
+        .try_plan_improvise_reduction(
+            0,
+            &["{1}".into()],
+            &CostReservations::new(),
+            None,
+            1,
+            &mut choice,
+        )
         .unwrap_err();
     assert_eq!(improvise.message(), "candidate projection unknown");
     let zero = e
-        .try_plan_improvise_reduction(0, &["{1}".into()], &BTreeSet::new(), None, 0, &mut choice)
+        .try_plan_improvise_reduction(
+            0,
+            &["{1}".into()],
+            &CostReservations::new(),
+            None,
+            0,
+            &mut choice,
+        )
         .unwrap()
         .unwrap();
     assert_eq!(zero.0, ["{1}"]);
@@ -417,7 +431,7 @@ fn convoke_remaining_payment_error_is_not_filtered_out_of_search() {
         .try_plan_convoke_payment(
             0,
             &["{1}{G}".into()],
-            &BTreeSet::new(),
+            &CostReservations::new(),
             None,
             None,
             1,

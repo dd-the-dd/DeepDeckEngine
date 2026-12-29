@@ -211,7 +211,7 @@ fn string_and_typed_mana_transports_share_identical_search_results() {
     let session = crate::engine::mana_discovery_session::ManaDiscoverySession::new(&engine);
     for count in [0, 1, 2] {
         let fixed = session
-            .payment_for_mana_costs(0, &[format!("{{{count}}}")], &BTreeSet::new(), None)
+            .payment_for_mana_costs(0, &[format!("{{{count}}}")], &CostReservations::new(), None)
             .unwrap();
         let typed = session
             .payment_for_mana_requirement(
@@ -220,7 +220,7 @@ fn string_and_typed_mana_transports_share_identical_search_results() {
                     generic: count,
                     ..Default::default()
                 },
-                &BTreeSet::new(),
+                &CostReservations::new(),
                 None,
             )
             .unwrap();

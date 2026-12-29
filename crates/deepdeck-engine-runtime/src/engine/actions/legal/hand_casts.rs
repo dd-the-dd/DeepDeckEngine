@@ -148,7 +148,7 @@ impl GameEngine {
                 let Some(payment) = session.payment_for_mana_costs(
                     player_index,
                     &costs,
-                    &BTreeSet::new(),
+                    &CostReservations::new(),
                     Some(&face_down_definition),
                 )?
                 else {

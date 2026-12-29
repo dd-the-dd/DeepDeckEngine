@@ -179,16 +179,18 @@ pub(super) fn reserve_keyword_cost(
     // CR 701.4a: a beheld permanent is one its player controls.
     if value_kind(cost) == Some("behold") {
         reserved.extend(
-            declared_ids(&decisions.get(target_id)).map(|id| ReservedCost {
-                instance_id: id,
-                taps,
-            }),
+            declared_ids(decisions.get(target_id))
+                .into_iter()
+                .map(|id| ReservedCost {
+                    instance_id: id,
+                    taps,
+                }),
         );
     }
 }
 
-fn declared_ids(value: &Option<&Value>) -> impl Iterator<Item = String> {
-    let ids = match value {
+fn declared_ids(value: Option<&Value>) -> Vec<String> {
+    match value {
         Some(Value::String(id)) => vec![id.clone()],
         Some(Value::Array(ids)) => ids
             .iter()
@@ -196,8 +198,7 @@ fn declared_ids(value: &Option<&Value>) -> impl Iterator<Item = String> {
             .map(ToOwned::to_owned)
             .collect(),
         _ => Vec::new(),
-    };
-    ids.into_iter()
+    }
 }
 
 impl GameEngine {
@@ -296,7 +297,7 @@ impl GameEngine {
                     | "alternativeReturnPermanent"
             ) || keyword_programs::is_casualty_decision(id);
             if taps || stays {
-                let ids = declared_ids(&Some(value));
+                let ids = declared_ids(Some(value)).into_iter();
                 reserved.extend(ids.map(|instance_id| ReservedCost { instance_id, taps }));
             }
         }
@@ -358,7 +359,7 @@ impl GameEngine {
         }
         let hand = self.player_index(controller_id).ok();
         let hand = hand.map(|index| &self.state.players[index].hand);
-        for spliced in declared_ids(&decisions.get("splicedCards")) {
+        for spliced in declared_ids(decisions.get("splicedCards")) {
             let cost = hand
                 .into_iter()
                 .flatten()

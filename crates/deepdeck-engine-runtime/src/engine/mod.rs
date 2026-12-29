@@ -338,7 +338,6 @@ use casting::{
     payment_deferred_key, spell_grant_origin_admits, spell_grant_origin_supported,
 };
 use combat::*;
-#[cfg(test)]
 use cost_reservations::CostReservations;
 pub use decisions::{
     DecisionProvider, RandomAi, decision_number_bounds, stated_card_name,
@@ -350,6 +349,7 @@ pub use deepdeck_engine_state::{
 };
 use filters::*;
 pub use game_engine::{GameEngine, deck_card_instance};
+#[cfg(test)]
 use mana_payment::phyrexian_life_payment;
 use mana_payment::{
     ManaActivation, ManaChoice, ManaPayment, mana_colors_spent_from_cast_decisions,

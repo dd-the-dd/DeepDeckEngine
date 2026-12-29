@@ -217,7 +217,7 @@ impl GameEngine {
                         .payment_for_mana_costs(
                         player_index,
                         &[mana_cost.to_string()],
-                        &BTreeSet::new(),
+                        &CostReservations::new(),
                         None,
                     )?
                 {

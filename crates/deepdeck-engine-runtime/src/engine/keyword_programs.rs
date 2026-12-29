@@ -175,7 +175,7 @@ fn alternative_object_count(cost: &Value) -> usize {
 /// The permanents the declared object payments of an alternative cost take.
 pub(super) fn reserve_alternative_objects(
     decisions: &BTreeMap<String, Value>,
-    reserved: &mut Vec<cost_reservations::ReservedCost>,
+    reserved: &mut Vec<super::cost_reservations::ReservedCost>,
 ) {
     let Some(ability) = selected_alternative_ability(decisions) else {
         return;
@@ -187,7 +187,7 @@ pub(super) fn reserve_alternative_objects(
                 .into_iter()
                 .flatten()
                 .filter_map(Value::as_str)
-                .map(|id| cost_reservations::ReservedCost {
+                .map(|id| super::cost_reservations::ReservedCost {
                     instance_id: id.to_string(),
                     taps: value_kind(&cost) == Some("tap"),
                 }),

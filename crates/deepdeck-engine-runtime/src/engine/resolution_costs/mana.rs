@@ -108,7 +108,7 @@ impl GameEngine {
         let plan = ManaDiscoverySession::new(self).payment_for_mana_requirement(
             player_index,
             requirement,
-            &BTreeSet::new(),
+            &CostReservations::new(),
             None,
         )?;
         Ok(PreparedManaPayment {

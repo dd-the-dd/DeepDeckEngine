@@ -24,7 +24,7 @@ impl GameEngine {
             let Some(payment) = session.payment_for_mana_costs(
                 player_index,
                 &self.cycling_activation_mana_costs(&player.id, card, mana_cost),
-                &BTreeSet::new(),
+                &CostReservations::new(),
                 None,
             )?
             else {
@@ -88,7 +88,7 @@ impl GameEngine {
             let Some(payment) = session.payment_for_mana_costs(
                 player_index,
                 &self.cycling_activation_mana_costs(&player.id, card, mana_cost),
-                &BTreeSet::new(),
+                &CostReservations::new(),
                 None,
             )?
             else {
