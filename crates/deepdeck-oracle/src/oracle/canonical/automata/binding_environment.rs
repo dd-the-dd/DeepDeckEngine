@@ -5919,9 +5919,21 @@ fn turn_proposition(condition: &super::ConditionNode) -> bool {
 }
 
 /// The one object a comparison reads: a numeric property of one object
-/// compared with a fixed number. Any other operand pair names no object.
+/// compared with a fixed number. A count over the cards exiled with the
+/// source (`three or more cards exiled with this creature`, `four or more
+/// card types among cards exiled with this creature`, CR 607.2a) names the
+/// source as its only singular object; compared with one (`a card is exiled
+/// with this land`) it may mean that card, so it names none. Any other
+/// operand pair names no object.
 fn compared_object(comparison: &super::ConditionComparison) -> Option<PermanentEffectReference> {
     let object_of = |number: &super::ConditionNumber| match number {
+        super::ConditionNumber::Expression(NumericExpression::Quantity(quantity))
+            if linked_exile_quantity(quantity) =>
+        {
+            Some(PermanentEffectReference::Source(
+                super::LocalObjectReference::SourceSelf,
+            ))
+        }
         super::ConditionNumber::Expression(
             NumericExpression::ObjectProperty { object, .. }
             | NumericExpression::CountCounters { object, .. },
@@ -5929,9 +5941,24 @@ fn compared_object(comparison: &super::ConditionComparison) -> Option<PermanentE
         _ => None,
     };
     match (&comparison.left, &comparison.right) {
+        (
+            super::ConditionNumber::Expression(NumericExpression::Quantity(quantity)),
+            super::ConditionNumber::Integer(1),
+        ) if matches!(**quantity, super::NumericQuantity::LinkedExileCards { .. }) => None,
         (object, super::ConditionNumber::Integer(_))
         | (super::ConditionNumber::Integer(_), object) => object_of(object),
         _ => None,
+    }
+}
+
+/// Whether the quantity measures only the cards exiled with the source.
+fn linked_exile_quantity(quantity: &super::NumericQuantity) -> bool {
+    match quantity {
+        super::NumericQuantity::LinkedExileCards { .. } => true,
+        super::NumericQuantity::Aggregate(node) => {
+            matches!(node.objects, super::AggregateObjects::LinkedExile(_))
+        }
+        _ => false,
     }
 }
 

@@ -1953,7 +1953,8 @@
           {
             "abilityIndex": 1,
             "code": "oracle_machine_failure",
-            "automaton": "generic-trigger-program"
+            "automaton": "generic-trigger-program",
+            "state": "lower.card-action.permit.window"
           }
         ]
       }

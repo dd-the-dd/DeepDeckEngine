@@ -62,6 +62,7 @@ pub(in crate::oracle::canonical) fn recognize_player_or_number(
         let minimum = literal_bound(cursor)?;
         cursor.consume("and")?;
         let maximum = literal_bound(cursor)?;
+        cursor.enter("replacement.entry-choice.number.range");
         cursor.require(minimum <= maximum, "an ordered number range")?;
         return Ok(Some(EntryChoiceDomain::Number {
             minimum,

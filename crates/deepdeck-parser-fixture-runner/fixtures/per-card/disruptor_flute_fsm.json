@@ -28,7 +28,7 @@
             "code": "oracle_machine_failure",
             "automaton": "entry-frame",
             "state": "replacement.entry-choice.domain",
-            "expected": "a color, creature type, basic land type or card type stored on the entering permanent (CR 614.12)",
+            "expected": "a color, creature type, basic land type, card type, player or number stored on the entering permanent (CR 614.12)",
             "found": "card",
             "tokenIndex": 7
           },
@@ -36,7 +36,7 @@
             "code": "oracle_machine_failure",
             "automaton": "entry-frame",
             "state": "replacement.entry-choice.domain",
-            "expected": "a color, creature type, basic land type or card type stored on the entering permanent (CR 614.12)",
+            "expected": "a color, creature type, basic land type, card type, player or number stored on the entering permanent (CR 614.12)",
             "found": "card",
             "tokenIndex": 7
           }
