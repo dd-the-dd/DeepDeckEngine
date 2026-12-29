@@ -2636,6 +2636,7 @@ impl CardCollectionMemory {
         // `cards in your hand drawn this turn`: the hand's cards among the
         // turn's draws of that player, in draw order.
         if query.drawn_this_turn {
+            let mut cursor = cursor.clone();
             cursor.enter("lower.card-action.zone.drawn-this-turn");
             cursor.require(
                 query.zone == CardZoneName::Hand

@@ -376,9 +376,10 @@ pub(in crate::oracle::canonical) use keyword_grant::{
     lower_keyword_grant_to_object, quoted_ability_grantable,
 };
 pub(in crate::oracle::canonical) use permanent_subject::{
-    RESOLUTION_COST_PAID_OBJECT, bind_created_token_readers, bind_resolution_cost_readers,
-    bound_permanent_reference_value, bound_player_reference_value, creates_tokens,
-    lower_bound_permanent_reference, lower_ordinary_permanent_subject, ordinary_action_targets,
+    REMOVE_AVAILABLE_COUNTERS, RESOLUTION_COST_PAID_OBJECT, bind_created_token_readers,
+    bind_resolution_cost_readers, bound_permanent_reference_value, bound_player_reference_value,
+    creates_tokens, lower_bound_permanent_reference, lower_ordinary_permanent_subject,
+    ordinary_action_targets,
 };
 
 #[cfg(test)]
