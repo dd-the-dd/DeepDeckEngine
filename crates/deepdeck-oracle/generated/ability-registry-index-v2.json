@@ -1977,6 +1977,94 @@
                                     }
                     },
                     {
+                        "canonicalId":  "cipher",
+                        "category":  "keywordAbility",
+                        "rulesReferences":  [
+                                                {
+                                                    "document":  "ComprehensiveRules",
+                                                    "version":  "2026-11-06",
+                                                    "section":  "702.99",
+                                                    "sourceUrl":  "https://magic.wizards.com/en/rules"
+                                                }
+                                            ],
+                        "rulesText":  {
+                                          "version":  "2026-11-06",
+                                          "clauses":  [
+                                                          {
+                                                              "clauseId":  "cipher.cr-702-99a",
+                                                              "text":  "Cipher appears on some instants and sorceries. It represents two abilities. The first is a spell ability that functions while the spell with cipher is on the stack. The second is a static ability that functions while the card with cipher is in the exile zone. “Cipher” means “If this spell is represented by a card, you may exile this card encoded on a creature you control” and “For as long as this card is encoded on that creature, that creature has ‘Whenever this creature deals combat damage to a player, you may copy the encoded card and you may cast the copy without paying its mana cost.’”",
+                                                              "sourceSection":  "702.99a",
+                                                              "usage":  "documentationOnly"
+                                                          },
+                                                          {
+                                                              "clauseId":  "cipher.cr-702-99b",
+                                                              "text":  "The term “encoded” describes the relationship between the card with cipher while in the exile zone and the creature chosen when the spell represented by that card resolves.",
+                                                              "sourceSection":  "702.99b",
+                                                              "usage":  "documentationOnly"
+                                                          },
+                                                          {
+                                                              "clauseId":  "cipher.cr-702-99c",
+                                                              "text":  "The card with cipher remains encoded on the chosen creature as long as the card with cipher remains exiled and the creature remains on the battlefield. The card remains encoded on that object even if it changes controller or stops being a creature, as long as it remains on the battlefield.",
+                                                              "sourceSection":  "702.99c",
+                                                              "usage":  "documentationOnly"
+                                                          }
+                                                      ]
+                                      },
+                        "grammar":  [
+                                        {
+                                            "templateId":  "cipher.keyword-ability",
+                                            "role":  "primary"
+                                        },
+                                        {
+                                            "templateId":  "cipher.reminder",
+                                            "role":  "reminder"
+                                        }
+                                    ],
+                        "semantics":  {
+                                          "kind":  "primitiveExpansion",
+                                          "primitiveSteps":  [
+                                                                 {
+                                                                     "order":  1,
+                                                                     "primitive":  "exileResolvingCardEncoded",
+                                                                     "inputs":  [
+                                                                                    "controlledCreature"
+                                                                                ],
+                                                                     "outputs":  [
+                                                                                     "encodedCard"
+                                                                                 ]
+                                                                 },
+                                                                 {
+                                                                     "order":  2,
+                                                                     "primitive":  "castCopyOfEncodedCard",
+                                                                     "inputs":  [
+                                                                                    "encodedCard"
+                                                                                ],
+                                                                     "outputs":  [
+                                                                                     "castCopy"
+                                                                                 ]
+                                                                 }
+                                                             ],
+                                          "intrinsicHooks":  [
+                                                                 "stack.exitReplacement",
+                                                                 "combat.damageToPlayer"
+                                                             ],
+                                          "signal":  {
+                                                         "policy":  "never",
+                                                         "cardinality":  "none",
+                                                         "zeroQuantity":  "notApplicable",
+                                                         "resultBindings":  [
+
+                                                                            ]
+                                                     }
+                                      },
+                        "support":  {
+                                        "lexical":  "supportedNative",
+                                        "parser":  "supportedNative",
+                                        "runtime":  "supportedNative",
+                                        "notes":  "The encoded card and its creature are linked by object identity; the copy is cast as the trigger resolves."
+                                    }
+                    },
+                    {
                         "canonicalId":  "cohort",
                         "category":  "abilityWord",
                         "rulesReferences":  [

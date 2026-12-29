@@ -14,6 +14,9 @@ mod assist_runtime;
 #[path = "tests/banding_runtime.rs"]
 mod banding_runtime;
 
+#[path = "tests/cipher_runtime.rs"]
+mod cipher_runtime;
+
 #[path = "tests/landwalk_runtime.rs"]
 mod landwalk_runtime;
 

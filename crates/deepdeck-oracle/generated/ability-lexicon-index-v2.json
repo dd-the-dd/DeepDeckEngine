@@ -163,6 +163,13 @@
                                     ]
                     },
                     {
+                        "canonicalId":  "cipher",
+                        "category":  "keywordAbility",
+                        "lexemes":  [
+                                        "Cipher"
+                                    ]
+                    },
+                    {
                         "canonicalId":  "cohort",
                         "category":  "abilityWord",
                         "lexemes":  [

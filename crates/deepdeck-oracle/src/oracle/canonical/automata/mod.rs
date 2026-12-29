@@ -1533,6 +1533,8 @@ pub(super) enum GrantedKeyword {
     /// CR 702.22: attacking bands and who divides combat damage.
     Banding,
     Cascade,
+    /// CR 702.99: the resolving card may be encoded on a creature.
+    Cipher,
     CantAttack,
     CantBeBlocked,
     CantBlock,
@@ -1613,6 +1615,7 @@ impl GrantedKeyword {
             Self::Assist => "assist",
             Self::Banding => "banding",
             Self::Cascade => "cascade",
+            Self::Cipher => "cipher",
             Self::CantAttack => "cantAttack",
             Self::CantBeBlocked => "cantBeBlocked",
             Self::CantBlock => "cantBlock",

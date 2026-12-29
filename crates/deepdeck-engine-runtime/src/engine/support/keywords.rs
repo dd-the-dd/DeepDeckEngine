@@ -11,6 +11,7 @@ pub(in crate::engine) fn keyword_kind_supported(value: &Value) -> bool {
         Some(
             "assist"
                 | "banding"
+                | "cipher"
                 | "cantBlock"
                 | "cantAttack"
                 | "cantBeBlocked"

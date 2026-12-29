@@ -730,6 +730,10 @@ impl GameEngine {
                 && modifier["expiresAfterCombatTurn"].as_u64()
                     == Some(u64::from(self.state.turn_number)))
         });
+        self.publish_encoded_triggers(&damage_source, &decisions);
+        if self.check_quantity_failure().is_err() {
+            return;
+        }
         // One typed record of the damage family (damage_events).
         let record = damage_events::DamageEventRecord {
             source: source_id.to_string(),

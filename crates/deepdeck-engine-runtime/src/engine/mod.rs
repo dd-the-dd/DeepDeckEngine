@@ -61,6 +61,7 @@ mod chance;
 mod characteristic_observation;
 mod choice_procedures;
 mod chosen_object_costs;
+mod cipher;
 mod city_blessing;
 mod combat_history;
 mod combat_requirements;

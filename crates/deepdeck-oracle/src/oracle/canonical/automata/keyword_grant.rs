@@ -87,6 +87,7 @@ pub(in crate::oracle::canonical) fn parameterless_keyword_from_oracle_word(
         "banding" => GrantedKeyword::Banding,
         "cascade" => GrantedKeyword::Cascade,
         "changeling" => GrantedKeyword::Changeling,
+        "cipher" => GrantedKeyword::Cipher,
         "convoke" => GrantedKeyword::Convoke,
         "deathtouch" => GrantedKeyword::Deathtouch,
         "defender" => GrantedKeyword::Defender,
