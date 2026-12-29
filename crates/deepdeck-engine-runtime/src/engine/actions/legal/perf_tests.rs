@@ -1851,7 +1851,7 @@ fn counted_mana_answers_as_the_ordered_search_does() {
     ];
     let many = std::env::var_os("DEEPDECK_PERF_BENCH").is_some();
     let mut pick = 11_usize;
-    let mut boards = (0..if many { 400 } else { 40 })
+    let mut boards = (0..if many { 400 } else { 400 })
         .map(|board| {
             let mut engine = empty_engine();
             let mut cards = Vec::new();
