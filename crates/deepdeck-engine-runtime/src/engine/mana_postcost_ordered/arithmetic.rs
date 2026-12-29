@@ -466,8 +466,9 @@ impl CountedMana {
         }
         OrderedWorldProjection {
             pool,
-            // Phyrexian symbols are paid with mana here (`counted_mana_pays`).
-            life: 0,
+            // Phyrexian symbols are paid with mana here (`counted_mana_payment`):
+            // life only tells, as for the search, that nothing is paid below 0.
+            life: life.min(0),
             fixed_world: true,
             tapping_is_neutral: true,
             source_failures: Vec::new(),
