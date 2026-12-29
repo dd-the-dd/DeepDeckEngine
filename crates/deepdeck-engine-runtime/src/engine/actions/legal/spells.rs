@@ -441,7 +441,7 @@ impl GameEngine {
                     .saturating_add(casting_permission_modes::static_casting_life_cost(
                         &declaration.decisions,
                     ));
-                if player.life < life_cost {
+                if !self.can_pay_life_for(&player.id, life_cost, life::LifePaymentUse::CastSpell) {
                     continue;
                 }
                 let own_targeting_reduction = self.own_targeting_casting_cost_reduction(

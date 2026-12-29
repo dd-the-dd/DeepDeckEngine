@@ -197,7 +197,11 @@ impl GameEngine {
             .and_then(integer_value)
             .unwrap_or(0)
             .max(0);
-        if self.state.players[player_index].life < life_payment {
+        if !self.can_pay_life_for(
+            &action.player_id,
+            life_payment,
+            life::LifePaymentUse::CastSpell,
+        ) {
             return Err(EngineError::new(
                 "the player can no longer pay the spell's additional life cost",
             ));

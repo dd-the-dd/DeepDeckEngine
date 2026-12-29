@@ -88,6 +88,12 @@ impl GameEngine {
         if requirement.is_empty() {
             return Ok(Some(ManaPayment::default()));
         }
+        let requirement = self.requirement_without_forbidden_life(
+            player_index,
+            requirement,
+            spending_card,
+            ability_source,
+        );
         let player = &self.state.players[player_index];
         // A spell no mana may be spent on has no pool or source to search.
         let mana_allowed =

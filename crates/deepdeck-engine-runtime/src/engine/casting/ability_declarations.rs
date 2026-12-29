@@ -453,7 +453,7 @@ impl GameEngine {
                     &player_id,
                     &declaration.decisions,
                 );
-                if self.state.players[player_index].life < life_cost {
+                if !self.can_pay_life_for(&player_id, life_cost, life::LifePaymentUse::CastSpell) {
                     continue;
                 }
                 let mut mana_costs = if normal_costs_apply {

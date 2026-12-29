@@ -224,7 +224,11 @@ impl GameEngine {
                 if has_tap_cost && self.permanent_cannot_pay_tap_symbol(permanent) {
                     continue;
                 }
-                if player.life < choice.life_cost {
+                if !self.can_pay_life_for(
+                    &player.id,
+                    choice.life_cost,
+                    life::LifePaymentUse::ActivateManaAbility,
+                ) {
                     continue;
                 }
                 let declarations = if let Some(rule) = rule {

@@ -502,9 +502,8 @@ impl GameEngine {
             } else {
                 vec![None]
             };
-            let can_pay_life = self
-                .player_index(controller_id)
-                .is_ok_and(|player_index| self.state.players[player_index].life >= life_payment);
+            let can_pay_life =
+                self.can_pay_life_for(controller_id, life_payment, life::LifePaymentUse::CastSpell);
             let condition_met = ability.get("condition").is_none_or(|condition| {
                 self.condition_value(condition, controller_id, &BTreeMap::new())
             });

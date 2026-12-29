@@ -39,7 +39,11 @@ impl GameEngine {
                     .map(str::to_owned)
             })
             .ok_or_else(|| EngineError::new("mana ability source is not on the battlefield"))?;
-        if self.state.players[player_index].life < choice.life_cost {
+        if !self.can_pay_life_for(
+            &self.state.players[player_index].id,
+            choice.life_cost,
+            life::LifePaymentUse::ActivateManaAbility,
+        ) {
             return Err(EngineError::new(format!(
                 "{} cannot pay {} life for a mana ability",
                 self.state.players[player_index].id, choice.life_cost
