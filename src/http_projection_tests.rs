@@ -941,7 +941,9 @@ fn a_seat_told_its_playable_cards_opens_one_and_announces_x() {
             assert!(offered.iter().all(|cast| cast.decisions["xValue"] == 2));
             assert!(answer(&announced, json!({ "actionId": "nothing" })).is_err());
             let cast = answer(&announced, json!({ "actionId": offered[0].id })).unwrap();
-            assert_eq!(cast.state.stack.len(), 1);
+            // Nobody can answer it: it resolves for the X announced.
+            let life = cast.state.players.iter().map(|player| player.life);
+            assert_eq!(life.sum::<i32>(), 38);
             assert!(
                 cast.state.players[0]
                     .hand
