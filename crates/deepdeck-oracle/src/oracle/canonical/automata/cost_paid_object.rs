@@ -53,7 +53,8 @@ pub(in crate::oracle::canonical) enum CostObjectAction {
     ExiledSourceCard,
     /// The one card a chosen `discardCard` cost discarded.
     DiscardedCard,
-    /// The one card a chosen `exileObject` cost exiled from a card zone.
+    /// The one card a chosen `exileObject` cost exiled from a card zone, or
+    /// the one permanent a chosen exile cost took off the battlefield.
     ExiledCard,
     /// The one card a chosen `revealCard` cost revealed.
     RevealedCard,
@@ -329,6 +330,10 @@ pub(in crate::oracle::canonical) fn cost_paid_object_slot(
         Cost::ExileCards(node) => (node.count == 1).then(|| CostPaidObjectSlot {
             action: CostObjectAction::ExiledCard,
             selector: card(&node.filter),
+        }),
+        Cost::ExilePermanents(node) => (node.count == 1).then(|| CostPaidObjectSlot {
+            action: CostObjectAction::ExiledCard,
+            selector: super::TargetSelector::Object(node.object.predicate.clone()),
         }),
         Cost::RevealCards(node) => (node.count == 1).then(|| CostPaidObjectSlot {
             action: CostObjectAction::RevealedCard,

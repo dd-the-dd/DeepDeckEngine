@@ -404,3 +404,60 @@ fn an_activation_shares_a_permanent_the_same_way() {
     assert_eq!(drawn.len(), 1);
     assert!(!on_battlefield(&drawn[0].1, "p-0"));
 }
+
+/// Food Chain exiles a creature the player controls and reads its mana value
+/// as it was on the battlefield; the mana casts creature spells only.
+#[test]
+fn a_creature_exiled_for_mana_is_worth_its_mana_value_and_one() {
+    let chain = compiled(
+        "Food Chain",
+        "Enchantment",
+        "{2}{G}",
+        "Exile a creature you control: Add X mana of any one color, where X is 1 plus the exiled creature's mana value. Spend this mana only to cast creature spells.",
+    );
+    let bear = compiled("Runeclaw Bear", "Creature — Bear", "{1}{G}", "");
+    let ogre = compiled("Gray Ogre", "Creature — Ogre", "{2}{R}", "");
+    let spark = compiled("Spark", "Instant", "{R}", "You gain 1 life.");
+    let mut engine = board(
+        vec![chain, bear.clone(), swamp()],
+        vec![ogre, spark],
+        "",
+        vec![bear],
+    );
+    let activations = engine
+        .try_legal_priority_actions(0)
+        .unwrap()
+        .into_iter()
+        .filter(|action| action.card_instance_id.as_deref() == Some("p-0"))
+        .collect::<Vec<_>>();
+    // One creature of the player, five colors; no land, no opposing creature.
+    assert_eq!(activations.len(), 5);
+    assert!(activations.iter().all(|action| names(action, "p-1")));
+    let red = activations
+        .iter()
+        .find(|action| action.decisions["manaProduced"] == json!(["R", "R", "R"]))
+        .expect("three red mana");
+    engine
+        .apply_checked_priority_action(red, &mut RandomAi::seeded(7))
+        .unwrap();
+    assert!(!on_battlefield(&engine, "p-1"));
+    assert_eq!(engine.state.players[0].exile[0].instance_id, "p-1");
+    assert_eq!(engine.state.players[0].mana_pool.len(), 3);
+    engine.state.players[0].battlefield[1].tapped = true;
+    assert_eq!(offers(&engine, "h-0").len(), 1);
+    assert!(offers(&engine, "h-1").is_empty());
+}
+
+#[test]
+fn a_land_exiles_a_creature_for_a_storage_counter() {
+    let city = compiled(
+        "City of Shadows",
+        "Land",
+        "",
+        "{T}, Exile a creature you control: Put a storage counter on this land.\n{T}: Add {C} for each storage counter on this land.",
+    );
+    let engine = board(vec![city.clone(), blood_pet()], vec![], "", vec![elves()]);
+    assert!(paid_with(&engine, "p-0", "p-1"));
+    let alone = board(vec![city], vec![], "", vec![elves()]);
+    assert!(offers(&alone, "p-0").is_empty());
+}

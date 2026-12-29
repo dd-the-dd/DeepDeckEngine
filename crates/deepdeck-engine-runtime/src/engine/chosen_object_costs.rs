@@ -148,6 +148,31 @@ const CASTING_CHOSEN_OBJECT_COSTS: [&str; 4] = [
     "exileObject",
 ];
 
+/// The declared choice naming the one permanent a cost sacrifices or exiles.
+/// Its characteristics are read before it leaves (CR 608.2h).
+pub(super) fn departing_cost_permanent_id(cost: &Value) -> Option<&str> {
+    match value_kind(cost) {
+        Some("sacrificePermanent") => cost["permanent"]["id"].as_str(),
+        Some("chosenObjectsCost") if cost["action"].as_str() == Some("exile") => {
+            cost["choice"].as_str()
+        }
+        _ => None,
+    }
+}
+
+/// Whether paying the costs of `rule` can take a permanent off the
+/// battlefield.
+pub(super) fn costs_can_move_permanents(rule: &Value) -> bool {
+    rule_contains_kind(rule, "sacrificePermanent")
+        || rule["costs"].as_array().into_iter().flatten().any(|cost| {
+            value_kind(cost) == Some("chosenObjectsCost")
+                && matches!(
+                    cost["action"].as_str(),
+                    Some("sacrifice" | "exile" | "returnToOwnersHand")
+                )
+        })
+}
+
 fn chosen_cost_id(cost: &Value) -> Option<&str> {
     match value_kind(cost) {
         Some("tap" | "exileObject") => cost["object"]["id"].as_str(),
@@ -598,7 +623,7 @@ impl GameEngine {
         for object in &objects {
             match (kind, object) {
                 (
-                    "sacrifice" | "tap" | "returnToOwnersHand",
+                    "sacrifice" | "tap" | "returnToOwnersHand" | "exile",
                     TargetRef::Permanent { instance_id },
                 ) => {
                     let (player_index, card_index) =
@@ -633,6 +658,7 @@ impl GameEngine {
                     })?;
                     self.enqueue_permanent_tapped_triggers(&tapped);
                 }
+                "exile" => self.exile_permanent(&instance_id)?,
                 _ => self.return_permanent_to_hand(&instance_id)?,
             }
         }

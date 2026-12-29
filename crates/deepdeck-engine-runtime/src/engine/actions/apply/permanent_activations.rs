@@ -745,12 +745,7 @@ impl GameEngine {
             }
         }
         tapped_sources.extend(self.pay_total_power_tap_costs(action, &rule)?);
-        for cost in rule["costs"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter(|cost| value_kind(cost) == Some("sacrificePermanent"))
-        {
+        for cost in rule["costs"].as_array().into_iter().flatten() {
             let power_binding = cost["bindPowerAs"].as_str();
             let toughness_binding = cost["bindToughnessAs"].as_str();
             if power_binding.is_none()
@@ -759,7 +754,7 @@ impl GameEngine {
             {
                 continue;
             }
-            let Some(target_id) = cost["permanent"]["id"].as_str() else {
+            let Some(target_id) = chosen_object_costs::departing_cost_permanent_id(cost) else {
                 continue;
             };
             let Some(TargetRef::Permanent { instance_id }) = action.targets.get(target_id) else {

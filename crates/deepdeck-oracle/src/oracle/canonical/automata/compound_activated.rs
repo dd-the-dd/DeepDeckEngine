@@ -15,14 +15,14 @@ use crate::oracle::syntax::ResolvedNameLink;
 
 use super::super::{MachineResult, OracleTokenCursor};
 use super::{
-    ChosenAmountBounds, CollectionSelectionMethod, CostAmountVerb, CostChosenAmountSlot,
-    CostConnector, CostListGrammar, CostQuantity, CounterHolderNode, DesignatedPaymentObjects,
-    DiscardSelfCostNode, ExileSelfCostNode, ExileSelfSourceZone, ManaCostNode, NumericAtom,
-    ObjectPredicate, ObjectQueryNode, PayLifeCostNode, PaymentActionNode, PaymentLibraryEnd,
-    PaymentObjectFilter, PaymentObjectsNode, PaymentOriginZone, PaymentSourceNoun,
-    PlayerCounterPaymentNode, RemoveCountersPaymentNode, ResourcePaymentNode,
-    SacrificeSelfCostNode, TapObjectsCostNode, TapSelfCostNode, literal_quantity,
-    object_predicate_uses_x, recognize_cost_sequence,
+    ChosenAmountBounds, ChosenPaymentObjectsNode, CollectionSelectionMethod, CostAmountVerb,
+    CostChosenAmountSlot, CostConnector, CostListGrammar, CostQuantity, CounterHolderNode,
+    DesignatedPaymentObjects, DiscardSelfCostNode, ExileSelfCostNode, ExileSelfSourceZone,
+    ManaCostNode, NumericAtom, ObjectPredicate, ObjectQueryNode, PayLifeCostNode,
+    PaymentActionNode, PaymentLibraryEnd, PaymentObjectFilter, PaymentObjectsNode,
+    PaymentOriginZone, PaymentSourceNoun, PlayerCounterPaymentNode, RemoveCountersPaymentNode,
+    ResourcePaymentNode, SacrificeSelfCostNode, TapObjectsCostNode, TapSelfCostNode,
+    literal_quantity, object_predicate_uses_x, recognize_cost_sequence,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -47,6 +47,7 @@ pub(in crate::oracle::canonical) enum LocalActivationCostNode {
     ReturnSelf,
     /// `return N PERMANENTS you control to their owner's hand`.
     ReturnObjects(ChosenReturnCostNode),
+    ExilePermanents(ChosenPermanentExileCostNode),
     /// `put N KIND counters on this PERMANENT`.
     PutSourceCounters(SourceCounterPlacementCostNode),
     /// `put N KIND counters on a PERMANENT you control`.
@@ -194,6 +195,15 @@ pub(in crate::oracle::canonical) struct ChosenRevealCostNode {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(in crate::oracle::canonical) struct BlightActivationCostNode {
     pub amount: i64,
+    pub cost_index: usize,
+}
+
+/// Permanents the payer controls exiled while paying.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) struct ChosenPermanentExileCostNode {
+    pub count: i64,
+    pub object: ObjectQueryNode,
+    pub exclude_source: bool,
     pub cost_index: usize,
 }
 
@@ -435,6 +445,7 @@ impl ActivationCostSequenceNode {
                 | LocalActivationCostNode::TapTotalPower(_)
                 | LocalActivationCostNode::SacrificeObject(_)
                 | LocalActivationCostNode::ReturnObjects(_)
+                | LocalActivationCostNode::ExilePermanents(_)
                 | LocalActivationCostNode::PutChosenCounters(_)
                 | LocalActivationCostNode::RemoveControlledCounters(_)
                 | LocalActivationCostNode::ExileCards(_)
@@ -781,6 +792,33 @@ pub(in crate::oracle::canonical) fn activation_cost_from_payment(
             Ok(LocalActivationCostNode::ExileSelf(ExileSelfCostNode {
                 source_zone,
             }))
+        }
+        // `Exile a creature you control:` names no zone: its operand is a
+        // permanent the payer controls.
+        PaymentActionNode::Exile {
+            objects:
+                PaymentObjectsNode::Chosen(ChosenPaymentObjectsNode {
+                    count,
+                    exclude_source,
+                    filter: PaymentObjectFilter::Permanents(object),
+                    ..
+                }),
+            origin: None,
+        } => {
+            cursor.enter("activation.exile-permanents.numeric-context");
+            cursor.require(
+                !object_predicate_uses_x(&object.predicate),
+                "no {X} in the exiled-permanent predicate",
+            )?;
+            let count = declared_object_count(cursor, count, "activation.exile-permanents")?;
+            Ok(LocalActivationCostNode::ExilePermanents(
+                ChosenPermanentExileCostNode {
+                    count,
+                    object,
+                    exclude_source,
+                    cost_index,
+                },
+            ))
         }
         PaymentActionNode::Exile {
             objects: PaymentObjectsNode::Chosen(chosen),
