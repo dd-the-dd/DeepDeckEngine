@@ -381,6 +381,9 @@ pub(in crate::engine) struct LoopProtocol<'a> {
     offer: Option<LoopOffer>,
     replay: Option<LoopReplay>,
     summary: Option<LoopShortcutSummary>,
+    /// Whether the players' provider failed to answer: such an error is not
+    /// the fault of the action being carried out.
+    failed: bool,
 }
 
 fn normalized_key(key: &str) -> String {
@@ -642,7 +645,27 @@ impl<'a> LoopProtocol<'a> {
             offer: None,
             replay: None,
             summary: None,
+            failed: false,
         }
+    }
+
+    pub(in crate::engine) fn clear_failure(&mut self) {
+        self.failed = false;
+    }
+
+    pub(in crate::engine) fn has_failed(&self) -> bool {
+        self.failed
+    }
+
+    /// An answer of the players' provider. The mark also outlives a panic.
+    fn ask<T>(
+        &mut self,
+        ask: impl FnOnce(&mut LoopShortcutDecisionProvider<'a>) -> Result<T, EngineError>,
+    ) -> Result<T, EngineError> {
+        self.failed = true;
+        let answer = ask(&mut self.inner)?;
+        self.failed = false;
+        Ok(answer)
     }
 
     /// The players' own provider, for decisions outside the recorded loop:
@@ -1157,7 +1180,7 @@ impl DecisionProvider for LoopProtocol<'_> {
     ) -> Result<usize, EngineError> {
         // A chance outcome is the client's, never part of a loop protocol.
         if request.kind == DecisionKind::Chance {
-            return self.inner.choose(state, request);
+            return self.ask(|inner| inner.choose(state, request));
         }
         if let Some(answer) = self.replay_answer(state, request) {
             let index = match &answer {
@@ -1178,7 +1201,7 @@ impl DecisionProvider for LoopProtocol<'_> {
             }
             self.stop_replay(state, "divergence", None);
         }
-        let index = self.inner.choose(state, request)?;
+        let index = self.ask(|inner| inner.choose(state, request))?;
         if let Some(selected) = request.options.get(index) {
             self.record(
                 state,
@@ -1205,7 +1228,7 @@ impl DecisionProvider for LoopProtocol<'_> {
             }
             self.stop_replay(state, "divergence", None);
         }
-        let value = self.inner.choose_number(state, request)?;
+        let value = self.ask(|inner| inner.choose_number(state, request))?;
         self.record(
             state,
             request,
@@ -1227,7 +1250,7 @@ impl DecisionProvider for LoopProtocol<'_> {
             }
             self.stop_replay(state, "divergence", None);
         }
-        let cards = self.inner.choose_card_instance_ids(state, request)?;
+        let cards = self.ask(|inner| inner.choose_card_instance_ids(state, request))?;
         self.record(
             state,
             request,
@@ -1249,7 +1272,7 @@ impl DecisionProvider for LoopProtocol<'_> {
             }
             self.stop_replay(state, "divergence", None);
         }
-        let name = self.inner.choose_card_name(state, request)?;
+        let name = self.ask(|inner| inner.choose_card_name(state, request))?;
         self.record(
             state,
             request,

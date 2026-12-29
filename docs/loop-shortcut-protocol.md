@@ -255,6 +255,16 @@ CR 732.3), and the engine never picks another action for it:
   (`decisionLoopAvoided` with `askedAgain: true`), or passes when nothing else
   is left.
 
+## Actions the engine fails to carry out
+
+When the engine cannot carry out an action a player chose, that action alone is
+refused: the game returns to just before it, an `actionRefused` event records
+the action and the reason, `[engine-action-refused]` is logged, and the same
+player is asked again without it. After eight refusals in one decision the
+player passes. The turn is not played again. The last refusal of a match is in
+its final view, as `recoveredError`. A failure while an object resolves is not
+an action's: the turn is still restored from its checkpoint.
+
 ## Limits
 
 - Mandatory loops (CR 732.4, 732.5) keep their existing handling (the game is a
