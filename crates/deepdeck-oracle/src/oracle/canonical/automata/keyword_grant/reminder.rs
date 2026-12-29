@@ -899,7 +899,7 @@ fn recognize_assist_reminder(cursor: &mut OracleTokenCursor<'_>) -> MachineResul
     let variable = cursor
         .peek()
         .is_some_and(|symbol| symbol.eq_ignore_ascii_case("{X}"));
-    cursor.advance();
+    cursor.advance_to(cursor.position() + 1)?;
     cursor.enter("keyword.assist.reminder.cost");
     consume_exact_tokens(cursor, &["of", "this", "spell's", "cost", "."])?;
     if variable {
