@@ -61,6 +61,7 @@ fn view_with_face_down_exile(grant_viewer: Option<&str>) -> (GameSessionView, St
             decision: None,
             playable_cards: None,
             error: None,
+            recovered_error: None,
             match_state: None,
         },
         id,

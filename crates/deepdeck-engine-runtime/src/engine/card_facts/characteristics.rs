@@ -13,40 +13,6 @@ pub(in crate::engine) fn current_power(card: &CardInstance) -> i32 {
         + card.power_modifier
 }
 
-pub(in crate::engine) fn cards_can_match_distinct_colors(
-    card_colors: &[BTreeSet<String>],
-    available: &BTreeSet<String>,
-) -> bool {
-    fn assign(
-        card_colors: &[BTreeSet<String>],
-        available: &BTreeSet<String>,
-        used: &mut BTreeSet<String>,
-        index: usize,
-    ) -> bool {
-        if index == card_colors.len() {
-            return true;
-        }
-        let candidates = card_colors[index]
-            .iter()
-            .filter(|color| available.contains(*color) && !used.contains(*color))
-            .cloned()
-            .collect::<Vec<_>>();
-        for color in candidates {
-            used.insert(color.clone());
-            let matched = assign(card_colors, available, used, index + 1);
-            used.remove(&color);
-            if matched {
-                return true;
-            }
-        }
-        false
-    }
-
-    let mut ordered = card_colors.to_vec();
-    ordered.sort_by_key(BTreeSet::len);
-    assign(&ordered, available, &mut BTreeSet::new(), 0)
-}
-
 pub(in crate::engine) fn current_toughness(card: &CardInstance) -> i32 {
     parse_stat(&card.definition.toughness) + card.counters.get("+1/+1").copied().unwrap_or(0)
         - card.counters.get("-1/-1").copied().unwrap_or(0)

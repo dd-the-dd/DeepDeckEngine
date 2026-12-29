@@ -592,6 +592,7 @@ impl GameEngine {
                     "Choose {}..={} target(s) for {source_name}",
                     slot.minimum, slot.maximum
                 ),
+                set_constraints: Vec::new(),
             }),
             options,
         };

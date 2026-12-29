@@ -781,6 +781,9 @@ pub enum DecisionChoice {
         minimum: usize,
         maximum: usize,
         prompt: String,
+        /// What the selected cards must satisfy as a set.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        set_constraints: Vec<crate::SelectionConstraint>,
     },
     CardOrder {
         decision_id: String,

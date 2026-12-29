@@ -32,6 +32,7 @@ fn selection() -> EngineDecisionRequest {
             minimum: 1,
             maximum: 1,
             prompt: "Choose 1 permanent(s) to sacrifice".to_string(),
+            set_constraints: Vec::new(),
         }),
         options: vec![
             option("pick-bear", &["bear"]),
@@ -95,4 +96,32 @@ fn an_agent_picks_an_offered_card_name_or_states_one() {
     // This decision takes one of the offered names only (a spellbook).
     assert!(answer("cardName:Another Card").is_err());
     assert!(answer("name:1").is_err());
+}
+
+/// An agent's set that breaks a constraint stated in the decision is refused
+/// as it arrives: the session then makes a legal choice for the seat, and
+/// the resolving effect never sees the illegal one.
+#[test]
+fn a_card_selection_breaking_a_stated_constraint_is_rejected() {
+    let mut request = selection();
+    let Some(DecisionChoice::CardSelection {
+        maximum,
+        set_constraints,
+        ..
+    }) = &mut request.choice
+    else {
+        panic!("a card selection");
+    };
+    *maximum = 2;
+    set_constraints.push(crate::engine::SelectionConstraint::DistinctValues {
+        property: "name".to_string(),
+        values: [("bear", "Bear"), ("wurm", "Bear")]
+            .map(|(id, name)| (id.to_string(), name.to_string()))
+            .into(),
+    });
+    let refusal = agent_card_selection(&request, reply(None, Some(&["bear", "wurm"])))
+        .unwrap_err()
+        .to_string();
+    assert!(refusal.contains("must differ in name"), "{refusal}");
+    assert!(agent_card_selection(&request, reply(None, Some(&["bear"]))).is_ok());
 }

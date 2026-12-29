@@ -341,6 +341,7 @@ impl GameEngine {
                 minimum,
                 maximum,
                 prompt: Self::resolution_choice_prompt(id, next_effect, false),
+                set_constraints: Vec::new(),
             },
             previews,
             decisions,

@@ -500,6 +500,7 @@ impl GameEngine {
                 minimum: 0,
                 maximum: ids.len(),
                 prompt: "Choose the Contraptions to crank".to_string(),
+                set_constraints: Vec::new(),
             }),
             options,
         };

@@ -15,9 +15,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::{Value, json};
 
 use super::{
-    CardInstance, GameEngine, GameStep, PrintedRules, StackObject, TargetRef, integer_value,
-    mana_value, matches_stack_filter, permanent_filter_supported, stack_filter_supported,
-    value_kind,
+    CardInstance, GameEngine, GameStep, PrintedRules, SelectionConstraint, StackObject, TargetRef,
+    integer_value, mana_value, matches_stack_filter, permanent_filter_supported,
+    stack_filter_supported, value_kind,
 };
 
 /// `owned by PLAYER` (CR 108.3): a relation of a permanent to the player
@@ -672,6 +672,99 @@ impl GameEngine {
                 }
                 _ => false,
             })
+    }
+
+    /// What each candidate card has of one printed characteristic, for a
+    /// constraint its decision states.
+    pub(super) fn stated_card_values(
+        &self,
+        candidates: &[String],
+        read: impl Fn(&super::CardDefinition) -> Vec<String>,
+    ) -> BTreeMap<String, Vec<String>> {
+        candidates
+            .iter()
+            .filter_map(|id| {
+                let card = self.card_outside_battlefield(id)?;
+                Some((id.clone(), read(&card.definition)))
+            })
+            .collect()
+    }
+
+    /// The set constraints of a choice as its decision states them: each
+    /// with the value it reads for every candidate, so the chooser can tell
+    /// a legal set and an illegal answer is refused before it resolves. The
+    /// values are those [`Self::selection_satisfies`] reads; one it cannot
+    /// read is left out, and no set holding that candidate is legal.
+    pub(super) fn stated_set_constraints(
+        &self,
+        candidates: &[String],
+        constraints: Option<&Value>,
+    ) -> Vec<SelectionConstraint> {
+        let numbers = |property: &Value| {
+            SetProperty::from_ir(property.as_str())
+                .map(|property| {
+                    candidates
+                        .iter()
+                        .filter_map(|id| {
+                            Some((id.clone(), self.selected_numeric_property(id, property)?))
+                        })
+                        .collect::<BTreeMap<_, _>>()
+                })
+                .unwrap_or_default()
+        };
+        let labels = |property: &Value| {
+            if property.as_str() == Some("name") {
+                return candidates
+                    .iter()
+                    .filter_map(|id| {
+                        let (card, _) = self.selected_object(id)?;
+                        Some((id.clone(), card.definition.name.clone()))
+                    })
+                    .collect::<BTreeMap<_, _>>();
+            }
+            numbers(property)
+                .into_iter()
+                .map(|(id, value)| (id, value.to_string()))
+                .collect()
+        };
+        constraints
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|constraint| {
+                let read = &constraint["property"];
+                let property = read.as_str().unwrap_or_default().to_string();
+                Some(match value_kind(constraint)? {
+                    "distinctValues" => SelectionConstraint::DistinctValues {
+                        property,
+                        values: labels(read),
+                    },
+                    "equalValues" => SelectionConstraint::EqualValues {
+                        property,
+                        values: labels(read),
+                    },
+                    "totalAtMost" => SelectionConstraint::TotalAtMost {
+                        property,
+                        value: integer_value(&constraint["value"])?,
+                        values: numbers(read),
+                    },
+                    "totalAtLeast" => SelectionConstraint::TotalAtLeast {
+                        property,
+                        value: integer_value(&constraint["value"])?,
+                        values: numbers(read),
+                    },
+                    "sharedValue" => {
+                        let characteristic = constraint["characteristic"].as_str()?;
+                        SelectionConstraint::SharedValue {
+                            property: characteristic.to_string(),
+                            only_between_cards: false,
+                            values: self.stated_shared_values(candidates, characteristic),
+                        }
+                    }
+                    _ => return None,
+                })
+            })
+            .collect()
     }
 
     /// A declared target set against one set constraint (CR 601.2c): every

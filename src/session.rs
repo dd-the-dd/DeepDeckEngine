@@ -422,6 +422,12 @@ pub struct GameSessionView {
     pub playable_cards: Option<PlayableCardsView>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
+    /// The last instruction error a game that completed had recovered from,
+    /// by playing the turn again from its checkpoint, when no decision has
+    /// shown it as its `error` since. The result stands:
+    /// `error` is for a game the Engine could not finish.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recovered_error: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub match_state: Option<GameMatchState>,
 }
@@ -686,7 +692,8 @@ impl SharedSession {
         view.target_prompts = BTreeMap::new();
         view.decision = None;
         view.playable_cards = None;
-        view.error = error.or(recovery_error);
+        view.error = error;
+        view.recovered_error = recovery_error;
         self.set_activity(SessionActivity::finished());
         self.changed.notify_all();
     }
@@ -1598,6 +1605,7 @@ fn sideboard_decision(
             minimum,
             maximum,
             prompt: prompt.to_string(),
+            set_constraints: Vec::new(),
         }),
         options: vec![LegalAction {
             id: format!("{decision_id}:confirm"),
@@ -2042,6 +2050,7 @@ impl GameSessionManager {
             decision: None,
             playable_cards: None,
             error: None,
+            recovered_error: None,
             match_state: (game_mode == GameMode::Legacy).then(|| GameMatchState {
                 game_number: 1,
                 games_to_win,
@@ -2886,8 +2895,8 @@ mod tests {
         assert_eq!(outcome.losers, vec!["player-a".to_string()]);
     }
 
-    #[test]
-    fn automated_session_returns_an_initial_view_for_polling() {
+    /// Two seats without a client play one turn with lands only.
+    fn automated_request() -> CreateGameSessionRequest {
         let cards = |owner: &str| {
             (0..14)
                 .map(|index| CardDefinition {
@@ -2905,58 +2914,90 @@ mod tests {
                 })
                 .collect()
         };
+        CreateGameSessionRequest {
+            setup: GameSetup {
+                players: vec![
+                    PlayerDeck {
+                        id: "a".to_string(),
+                        name: "A".to_string(),
+                        starting_life: 20,
+                        cards: cards("a"),
+                    },
+                    PlayerDeck {
+                        id: "b".to_string(),
+                        name: "B".to_string(),
+                        starting_life: 20,
+                        cards: cards("b"),
+                    },
+                ],
+                opening_hand_size: 7,
+                starting_player: 0,
+            },
+            seed: 1,
+            record_analytics: true,
+            game_mode: GameMode::Free,
+            best_of: None,
+            max_turns: 1,
+            human_player_ids: Vec::new(),
+            combat_declaration_revision_player_ids: None,
+            ai_controller_by_player_id: Default::default(),
+            analytics_pilot_by_player_id: Default::default(),
+            analytics_context_id: None,
+            analytics_deck_session_by_player_id: Default::default(),
+            punching_bag_player_ids: Vec::new(),
+            opening_hand_selection_pool_size_by_player_id: Default::default(),
+            fixed_opening_hand_definition_ids_by_player_id: Default::default(),
+            training_anchor_deadline_round_by_player_id: Default::default(),
+            start_with_sideboarding: false,
+            hold_priority_player_ids: Vec::new(),
+            playable_card_player_ids: Vec::new(),
+            mulligan_enabled: false,
+            free_mulligans: 0,
+            max_mulligans: None,
+            wait_timeout_ms: 10_000,
+            human_decision_timeout_ms: None,
+            decision_clock: None,
+            position: None,
+        }
+    }
+
+    #[test]
+    fn automated_session_returns_an_initial_view_for_polling() {
         let manager = GameSessionManager::new();
         let view = manager
-            .create(CreateGameSessionRequest {
-                setup: GameSetup {
-                    players: vec![
-                        PlayerDeck {
-                            id: "a".to_string(),
-                            name: "A".to_string(),
-                            starting_life: 20,
-                            cards: cards("a"),
-                        },
-                        PlayerDeck {
-                            id: "b".to_string(),
-                            name: "B".to_string(),
-                            starting_life: 20,
-                            cards: cards("b"),
-                        },
-                    ],
-                    opening_hand_size: 7,
-                    starting_player: 0,
-                },
-                seed: 1,
-                record_analytics: true,
-                game_mode: GameMode::Free,
-                best_of: None,
-                max_turns: 1,
-                human_player_ids: Vec::new(),
-                combat_declaration_revision_player_ids: None,
-                ai_controller_by_player_id: Default::default(),
-                analytics_pilot_by_player_id: Default::default(),
-                analytics_context_id: None,
-                analytics_deck_session_by_player_id: Default::default(),
-                punching_bag_player_ids: Vec::new(),
-                opening_hand_selection_pool_size_by_player_id: Default::default(),
-                fixed_opening_hand_definition_ids_by_player_id: Default::default(),
-                training_anchor_deadline_round_by_player_id: Default::default(),
-                start_with_sideboarding: false,
-                hold_priority_player_ids: Vec::new(),
-                playable_card_player_ids: Vec::new(),
-                mulligan_enabled: false,
-                free_mulligans: 0,
-                max_mulligans: None,
-                wait_timeout_ms: 10_000,
-                human_decision_timeout_ms: None,
-                decision_clock: None,
-                position: None,
-            })
+            .create(automated_request())
             .expect("automated session starts in the background");
 
         assert_eq!(view.revision, 0);
         assert!(view.decision.is_none());
         assert!(view.session_id.starts_with("game-session:"));
+    }
+
+    /// A game that failed an instruction, was restored and then finished is
+    /// a finished game: its result is not an error, and the recovered one
+    /// stays readable.
+    #[test]
+    fn a_completed_game_reports_a_recovered_error_apart_from_its_result() {
+        let manager = GameSessionManager::new();
+        let started = manager
+            .create(automated_request())
+            .expect("automated session starts in the background");
+        let shared = &manager.handle(&started.session_id).expect("session").shared;
+        // The background game publishes its own completion first.
+        while shared.snapshot().revision == 0 {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        shared.stage_recovery_error("broken instruction; the turn was restored".to_string());
+        shared.publish_completion(&started.state, None);
+        let view = shared.snapshot();
+        assert_eq!(view.error, None);
+        assert_eq!(
+            view.recovered_error.as_deref(),
+            Some("broken instruction; the turn was restored")
+        );
+        shared.publish_completion(&started.state, Some("the game cannot go on".to_string()));
+        let view = shared.snapshot();
+        assert_eq!(view.error.as_deref(), Some("the game cannot go on"));
     }
 
     #[test]
