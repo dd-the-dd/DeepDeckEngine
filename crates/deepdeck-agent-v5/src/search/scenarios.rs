@@ -516,7 +516,15 @@ impl ScenarioSearch {
         if e.where_(root).0 == Some(e.player) {
             lines = self.my_lines(root, settled, moves);
             theirs = self.answers(e.opponent, root, holdings, &THEIRS);
-            let own = self.own.borrow().clone();
+            let mut own = self.own.borrow().clone();
+            // (what I would do in this very step is a line of its own: the one that passes gives it up)
+            let index = e.where_(root).1;
+            let attacks = index >= ATTACKS && WinShare::attacks_now(root, e.player);
+            own.retain(|w| match *w {
+                DECLARED => !attacks,
+                BLOCKED => index <= ATTACKS,
+                _ => true,
+            });
             mine = self.answers(e.player, root, None, &own);
         } else {
             lines = if replies {
@@ -528,6 +536,10 @@ impl ScenarioSearch {
                 }]
             };
             *self.played.borrow_mut() = lines.iter().map(|l| l.position.clone()).collect();
+            if e.where_(root).1 <= ATTACKS && !WinShare::attacks_now(root, e.opponent) {
+                // a card kept now may still answer their attack
+                mine = self.answers(e.player, root, None, &[ATTACK]);
+            }
         }
         self.invest(&mut lines, start, root);
         (lines, theirs, mine)
@@ -1229,7 +1241,9 @@ impl ScenarioSearch {
             for answer in &group.answers {
                 let whole: Vec<Answer> = script.iter().chain([answer]).cloned().collect();
                 let tried = e.read(&line.position, Some(root), &whole, line.settled);
-                if tried.used(answer) && tried.value > reading.value + EPS {
+                // (not used against an attack: they attack no more because of it, and gain no more by attacking)
+                let counts = tried.used(answer) || answer.window == *ATTACK;
+                if counts && tried.value > reading.value + EPS {
                     reading = tried;
                 }
             }

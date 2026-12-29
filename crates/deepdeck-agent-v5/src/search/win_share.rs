@@ -1025,8 +1025,27 @@ impl WinShare {
         }
     }
 
+    /// `marking` as `side` declares its blocks: a creature that entered since the attack may block too (CR 302.6). (The pass
+    /// that ends the attack readies those there before.)
+    pub fn blockers_ready(&self, side: Sym, marking: &Marking) -> Marking {
+        let front = format!("new:{side}:");
+        let there = marking
+            .iter()
+            .filter(|(p, n)| *n > 0.0 && p.starts_with(&front));
+        let there: Vec<(Sym, f64)> = there.collect();
+        if there.is_empty() {
+            return marking.clone();
+        }
+        let mut ready = marking.clone();
+        for (place, count) in there {
+            ready.take(place);
+            ready.add(sym!("bf:{side}:{}", &place.as_str()[front.len()..]), count);
+        }
+        self.net.settle(&ready)
+    }
+
     /// Whether a creature of `side` attacks.
-    fn attacks_now(marking: &Marking, side: Sym) -> bool {
+    pub(crate) fn attacks_now(marking: &Marking, side: Sym) -> bool {
         let of = format!("atk:{side}:");
         marking
             .iter()
@@ -1302,6 +1321,11 @@ impl WinShare {
         }
         let seat = self.seat(attacker);
         let defender = seat.opponent;
+        let marking = &if blocked {
+            marking.clone()
+        } else {
+            self.blockers_ready(defender, marking)
+        };
         let width = self.block_sets.get();
         let sets = if blocked {
             Some(vec![])

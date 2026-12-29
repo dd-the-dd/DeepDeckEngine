@@ -490,7 +490,6 @@ fn there(state: &GameState, player: usize, name: &str) -> bool {
 
 /// 1 damage as it enters, then it and its Orc Army both block: the attacker of toughness 3 dies.
 #[test]
-#[ignore = "holding it is not worth what the attack it surprises is (see `what_a_card_unseen_is_worth`)"]
 fn bowmasters_waits_for_the_attack_and_blocks() {
     let thread = std::thread::Builder::new().stack_size(256 << 20);
     let play = || {
@@ -588,4 +587,20 @@ fn what_a_card_unseen_is_worth() {
             }
         }
     }
+}
+
+/// My main phase, two lands and Orcish Bowmasters: the agent's choice (printed).
+#[test]
+fn bowmasters_now_or_later() {
+    let thread = std::thread::Builder::new().stack_size(256 << 20);
+    let play = || {
+        let hold = turn("hold", 20, &[SWAMP, SWAMP], &[BOWMASTERS], &[BEAST]);
+        hold.failed(&|_| false)
+    };
+    let said = thread
+        .spawn(play)
+        .expect("a thread")
+        .join()
+        .expect("played");
+    println!("HOLD|{}", said.join("\n"));
 }
