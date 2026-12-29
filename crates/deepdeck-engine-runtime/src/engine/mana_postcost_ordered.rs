@@ -454,7 +454,9 @@ fn choice_taps_its_source(choice: &ManaChoice, source: &CardInstance) -> bool {
     }
 }
 
-/// `mana_abilities_are_once_per_source` for one permanent.
+/// `mana_abilities_are_once_per_source` for one permanent. An ability of
+/// another zone (Simian Spirit Guide's, from the hand) is none of the
+/// permanent's.
 fn mana_abilities_are_once_per_source_of(
     permanent: &CardInstance,
     mana_costs: bool,
@@ -466,6 +468,7 @@ fn mana_abilities_are_once_per_source_of(
     };
     permanent.definition.printed_rules().iter().all(|rule| {
         value_kind(rule) != Some("manaAbility")
+            || !activated_rule_usable_from_zone(rule, "battlefield")
             || fixed_production_rule(rule, scope, types_fixed)
             || (permanent.tapped
                 && rule["costs"]
@@ -745,6 +748,30 @@ impl GameEngine {
             return Ok(plan);
         }
         self.checked_mana_activation_plan_in_context(source, spending_card, true, false, context)
+    }
+
+    /// The player's permanents whose mana the search cannot bound: with one
+    /// of them it reads every order of every activation.
+    pub(super) fn unbounded_mana_sources(&self, player_index: usize) -> BTreeSet<String> {
+        let Ok(root) = self.project_ordered_mana_world_for(player_index, &BTreeSet::new(), false)
+        else {
+            return BTreeSet::new();
+        };
+        let unbounded = root.entries.iter().filter(|entry| match entry {
+            ProjectedManaEntry::Choice {
+                once_per_source, ..
+            } => !once_per_source,
+            ProjectedManaEntry::Deferred { .. } | ProjectedManaEntry::Failed { .. } => true,
+        });
+        unbounded
+            .map(|entry| entry.source_id().to_string())
+            .chain(root.open_producers.iter().cloned())
+            .chain(
+                root.source_failures
+                    .iter()
+                    .map(|(source, _)| source.clone()),
+            )
+            .collect()
     }
 
     pub(super) fn ordered_payment_is_unreachable(

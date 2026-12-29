@@ -550,6 +550,8 @@ mod disturb_runtime;
 mod casualty_runtime;
 #[path = "tests/damage_is_life_loss_runtime.rs"]
 mod damage_is_life_loss_runtime;
+#[path = "tests/payment_search_bounds_runtime.rs"]
+mod payment_search_bounds_runtime;
 
 #[path = "tests/stack_copy_casting_keywords_runtime.rs"]
 mod stack_copy_casting_keywords_runtime;

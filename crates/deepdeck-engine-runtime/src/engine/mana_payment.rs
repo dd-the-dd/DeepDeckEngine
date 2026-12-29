@@ -620,6 +620,14 @@ fn search_payment(
     false
 }
 
+const PAYMENT_SEARCH_EXHAUSTED: &str = "ordered mana payment search exceeded its projection budget";
+
+/// Whether the search stopped before it read every world: it neither found
+/// nor excluded a payment.
+pub(super) fn payment_search_exhausted(payment: &Result<Option<ManaPayment>, EngineError>) -> bool {
+    matches!(payment, Err(error) if error.message() == PAYMENT_SEARCH_EXHAUSTED)
+}
+
 impl GameEngine {
     /// Searches actual activation order. The projection pays each activation's
     /// declared costs and produces its mana before exposing the next state.
@@ -689,9 +697,7 @@ impl GameEngine {
                 return Ok(None);
             }
             if *projections >= MAX_PROJECTIONS {
-                return Err(EngineError::new(
-                    "ordered mana payment search exceeded its projection budget",
-                ));
+                return Err(EngineError::new(PAYMENT_SEARCH_EXHAUSTED));
             }
             *projections += 1;
             let state = project(prefix)?;
@@ -929,11 +935,13 @@ impl GameEngine {
                     Err(error) => {
                         // Other complete branches can still prove a payment.
                         // An unexamined/unsupported branch precludes Ok(None).
+                        let exhausted = *projections >= MAX_PROJECTIONS;
+                        if exhausted {
+                            unresolved_branch = Some(EngineError::new(PAYMENT_SEARCH_EXHAUSTED));
+                            break;
+                        }
                         if unresolved_branch.is_none() {
                             unresolved_branch = Some(error);
-                        }
-                        if *projections >= MAX_PROJECTIONS {
-                            break;
                         }
                     }
                 }
