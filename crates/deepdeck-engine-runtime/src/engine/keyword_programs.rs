@@ -34,6 +34,16 @@ fn kicked(decisions: &BTreeMap<String, Value>) -> bool {
     decisions.get("kicked").and_then(Value::as_bool) == Some(true)
 }
 
+/// The nonmana kicker cost a kicked cast pays, with the choice its object is
+/// declared under.
+pub(super) fn paid_kicker_keyword_cost(
+    card: &CardDefinition,
+    decisions: &BTreeMap<String, Value>,
+) -> Option<(Value, String)> {
+    let cost = nonmana_kicker_cost(card).filter(|_| kicked(decisions))?;
+    Some((cost.clone(), KICKER_COST_TARGET.to_string()))
+}
+
 impl GameEngine {
     /// The declarations of a kicked cast: a nonmana kicker cost declares the
     /// object it pays with, like any keyword cost; without a payable object
@@ -160,6 +170,29 @@ fn alternative_object_count(cost: &Value) -> usize {
     integer_value(&cost["count"])
         .and_then(|count| usize::try_from(count).ok())
         .unwrap_or(1)
+}
+
+/// The permanents the declared object payments of an alternative cost take.
+pub(super) fn reserve_alternative_objects(
+    decisions: &BTreeMap<String, Value>,
+    reserved: &mut Vec<super::cost_reservations::ReservedCost>,
+) {
+    let Some(ability) = selected_alternative_ability(decisions) else {
+        return;
+    };
+    for (index, cost) in alternative_object_costs(ability) {
+        let ids = decisions.get(&alternative_objects_key(index));
+        reserved.extend(
+            ids.and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+                .map(|id| super::cost_reservations::ReservedCost {
+                    instance_id: id.to_string(),
+                    taps: value_kind(&cost) == Some("tap"),
+                }),
+        );
+    }
 }
 
 fn selected_alternative_ability(decisions: &BTreeMap<String, Value>) -> Option<&Value> {
@@ -899,8 +932,15 @@ impl GameEngine {
 // Casualty (CR 702.153a-b)
 
 /// The declared creature one casualty instance sacrifices (empty: unpaid).
+const CASUALTY_DECISION: &str = "casualtySacrifice:";
+
 fn casualty_decision_id(instance: usize) -> String {
-    format!("casualtySacrifice:{instance}")
+    format!("{CASUALTY_DECISION}{instance}")
+}
+
+/// Whether the decision names the creature a casualty cost sacrifices.
+pub(super) fn is_casualty_decision(id: &str) -> bool {
+    id.starts_with(CASUALTY_DECISION)
 }
 
 /// `Casualty N` (CR 702.153a) on an instant or sorcery.

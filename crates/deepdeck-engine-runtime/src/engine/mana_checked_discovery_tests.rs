@@ -50,7 +50,7 @@ fn checked_counterfactual_query_feeds_exact_executable_payment_quantities() {
         .try_checked_payment_for_mana_costs_with_context(
             0,
             &["{G}{G}".into()],
-            &BTreeSet::from([e.state.players[0].battlefield[0].instance_id.clone()]),
+            &CostReservations::from([e.state.players[0].battlefield[0].instance_id.clone()]),
             None,
             None,
             None,
@@ -89,7 +89,7 @@ fn undefined_recursive_query_keeps_activation_but_is_not_a_payment_source() {
         .try_checked_payment_for_mana_costs_with_context(
             0,
             &["{G}".into()],
-            &BTreeSet::new(),
+            &CostReservations::new(),
             None,
             None,
             None,
@@ -112,7 +112,7 @@ fn missing_amount_is_an_error_through_checked_planner_and_real_payment_kernel() 
         .try_checked_payment_for_mana_costs_with_context(
             0,
             &["{G}".into()],
-            &BTreeSet::new(),
+            &CostReservations::new(),
             None,
             None,
             None,
@@ -138,7 +138,7 @@ fn mana_for_other_recipients_is_not_accepted_as_controller_payment() {
         .try_checked_payment_for_mana_costs_with_context(
             0,
             &["{G}".into()],
-            &BTreeSet::new(),
+            &CostReservations::new(),
             None,
             None,
             None,
@@ -152,7 +152,7 @@ fn mana_for_other_recipients_is_not_accepted_as_controller_payment() {
         e.try_checked_payment_for_mana_costs_with_context(
             0,
             &["{G}".into()],
-            &BTreeSet::new(),
+            &CostReservations::new(),
             None,
             None,
             None

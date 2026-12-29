@@ -56,7 +56,7 @@ impl GameEngine {
         &self,
         player_index: usize,
         mana_costs: &[String],
-        excluded_sources: &BTreeSet<String>,
+        excluded_sources: &CostReservations,
         spending_card: Option<&CardDefinition>,
     ) -> Option<ManaPayment> {
         self.payment_for_mana_costs_with_context(
@@ -73,7 +73,7 @@ impl GameEngine {
         &self,
         player_index: usize,
         mana_costs: &[String],
-        excluded_sources: &BTreeSet<String>,
+        excluded_sources: &CostReservations,
         ability_source: &CardDefinition,
     ) -> Option<ManaPayment> {
         self.payment_for_mana_costs_with_context(

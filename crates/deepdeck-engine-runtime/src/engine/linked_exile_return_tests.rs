@@ -494,7 +494,7 @@ fn a_mana_cost_return_completes_with_the_real_provider_before_production() {
         .try_checked_payment_for_mana_costs_with_context(
             0,
             &["{G}".into()],
-            &BTreeSet::new(),
+            &CostReservations::new(),
             None,
             None,
             None,

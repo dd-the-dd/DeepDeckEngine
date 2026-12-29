@@ -20,7 +20,7 @@ impl GameEngine {
         let Some(payment) = session.payment_for_mana_costs(
             player_index,
             &[cost.clone()],
-            &BTreeSet::new(),
+            &CostReservations::new(),
             None,
         )?
         else {

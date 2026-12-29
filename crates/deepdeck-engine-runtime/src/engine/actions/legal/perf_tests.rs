@@ -1705,7 +1705,7 @@ fn the_pruned_payment_search_finds_what_the_exhaustive_search_finds() {
         "{U}{R}",
         "{G/P}{2}{R}",
     ];
-    let excluded = BTreeSet::new();
+    let excluded = CostReservations::new();
     let (mut compared, mut payable, mut exact) = (0, 0, 0);
     let (mut pruned_worlds, mut searched_worlds) = (0, 0);
     let mut pick = 7_usize;
@@ -1883,7 +1883,7 @@ fn counted_mana_answers_as_the_ordered_search_does() {
             .iter()
             .take(index % 2)
             .map(|card| card.instance_id.clone())
-            .collect::<BTreeSet<_>>();
+            .collect::<CostReservations>();
         let memo = std::cell::RefCell::default();
         for cost in costs {
             let requirement = parse_mana_requirement(cost).unwrap();
@@ -2200,7 +2200,7 @@ pub(super) fn tron_board(later: bool) -> GameEngine {
 fn payment_search_worlds(engine: &GameEngine, cost: &str) -> (bool, usize) {
     let mut worlds = 0;
     let mut cache = mana_postcost_ordered::OrderedWorldCache::default();
-    let excluded = BTreeSet::new();
+    let excluded = CostReservations::new();
     let payment = GameEngine::try_plan_ordered_mana_requirement(
         &parse_mana_requirement(cost).unwrap(),
         &mut |prefix| {

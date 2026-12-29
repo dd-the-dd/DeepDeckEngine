@@ -24,7 +24,7 @@ impl GameEngine {
             let Some(payment) = session.payment_for_mana_costs(
                 player_index,
                 &self.cycling_activation_mana_costs(&player.id, card, mana_cost),
-                &BTreeSet::new(),
+                &CostReservations::new(),
                 None,
             )?
             else {
@@ -88,7 +88,7 @@ impl GameEngine {
             let Some(payment) = session.payment_for_mana_costs(
                 player_index,
                 &self.cycling_activation_mana_costs(&player.id, card, mana_cost),
-                &BTreeSet::new(),
+                &CostReservations::new(),
                 None,
             )?
             else {
@@ -267,14 +267,11 @@ impl GameEngine {
                             None,
                             payable_mana_costs,
                         );
-                        let excluded_sources = Self::activated_cost_target_ids(rule)
-                            .iter()
-                            .filter_map(|id| declaration.targets.get(id))
-                            .filter_map(|object| match object {
-                                TargetRef::Permanent { instance_id } => Some(instance_id.clone()),
-                                _ => None,
-                            })
-                            .collect::<BTreeSet<_>>();
+                        // Off the battlefield, some of these costs are paid
+                        // before the mana is made.
+                        let excluded_sources = CostReservations::paid_before_mana(
+                            Self::activation_reserved_costs(rule, None, &declaration.targets),
+                        );
                         for (mana_output_index, (mana_symbols, spend_restriction)) in
                             mana_outputs.iter().enumerate()
                         {
@@ -565,18 +562,23 @@ impl GameEngine {
                             })
                             .collect::<Vec<_>>();
                         for (sacrifice_id, mana_costs, keyword_assignment) in cost_options {
-                            let mut excluded =
-                                sacrifice_id.iter().cloned().collect::<BTreeSet<_>>();
-                            // A permanent sacrificed or tapped as a cost cannot
-                            // also be tapped for mana.
-                            excluded.extend(keyword_assignment.targets.values().filter_map(
-                                |chosen| match chosen {
-                                    TargetRef::Permanent { instance_id } => {
-                                        Some(instance_id.clone())
-                                    }
-                                    _ => None,
-                                },
-                            ));
+                            let mut reserved = sacrifice_id
+                                .iter()
+                                .map(|instance_id| cost_reservations::ReservedCost {
+                                    instance_id: instance_id.clone(),
+                                    taps: false,
+                                })
+                                .collect::<Vec<_>>();
+                            if let Some(keyword_cost) = &keyword_cost {
+                                cost_reservations::reserve_keyword_cost(
+                                    keyword_cost,
+                                    "equipCost",
+                                    &keyword_assignment.decisions,
+                                    &keyword_assignment.targets,
+                                    &mut reserved,
+                                );
+                            }
+                            let excluded = self.cost_reservations(reserved);
                             let Some(payment) = session.payment_for_mana_costs(
                                 player_index,
                                 &mana_costs,
@@ -756,7 +758,7 @@ impl GameEngine {
             {
                 continue;
             }
-            let excluded = BTreeSet::from([creature_id.to_string()]);
+            let excluded = CostReservations::from([creature_id.to_string()]);
             let Some(payment) = session.payment_for_mana_costs(
                 player_index,
                 &["{2}".to_string()],

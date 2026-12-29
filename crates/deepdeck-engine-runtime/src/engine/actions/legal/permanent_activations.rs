@@ -590,15 +590,12 @@ impl GameEngine {
                         })
                         .sum::<i32>()
                         .max(0) as usize;
-                    let sacrifice_target_ids = Self::activated_cost_target_ids(&rule);
-                    let mut excluded_sources = sacrifice_target_ids
-                        .iter()
-                        .filter_map(|target_id| declaration.targets.get(target_id))
-                        .filter_map(|target| match target {
-                            TargetRef::Permanent { instance_id } => Some(instance_id.clone()),
-                            _ => None,
-                        })
-                        .collect::<BTreeSet<_>>();
+                    let mut excluded_sources =
+                        self.cost_reservations(Self::activation_reserved_costs(
+                            &rule,
+                            Some(permanent),
+                            &declaration.targets,
+                        ));
                     if has_tap_cost {
                         excluded_sources.insert(permanent.instance_id.clone());
                     }

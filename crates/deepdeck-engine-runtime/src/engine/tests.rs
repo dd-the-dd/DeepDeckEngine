@@ -505,6 +505,9 @@ mod land_type_setting_runtime;
 #[path = "tests/granted_mana_conditional_statics_runtime.rs"]
 mod granted_mana_conditional_statics_runtime;
 
+#[path = "tests/shared_cost_permanents_runtime.rs"]
+mod shared_cost_permanents_runtime;
+
 #[path = "tests/static_modifier_frame_runtime.rs"]
 mod static_modifier_frame_runtime;
 
@@ -770,7 +773,7 @@ fn parsed_singular_cast_or_activation_mana_restriction_executes() {
         .clone()
         .expect("the produced mana retains its combined restriction");
     assert_eq!(restriction["kind"], "castSpellOrActivateAbility");
-    let excluded = BTreeSet::new();
+    let excluded = CostReservations::new();
     let hero = test_definition("eligible-hero", "Creature - Human Hero");
     let villain = test_definition("ineligible-villain", "Creature - Human Villain");
     assert!(
@@ -12973,7 +12976,8 @@ fn impossible_payment_with_many_flexible_sources_is_pruned() {
     let impossible_cost = std::iter::repeat_n("{W}", 19).collect::<String>();
     let started = Instant::now();
 
-    let payment = engine.payment_for_mana_costs(0, &[impossible_cost], &BTreeSet::new(), None);
+    let payment =
+        engine.payment_for_mana_costs(0, &[impossible_cost], &CostReservations::new(), None);
 
     assert!(payment.is_none());
     assert!(
@@ -13081,7 +13085,7 @@ fn payment_spends_floating_mana_before_tapping_a_source() {
         .payment_for_mana_costs(
             0,
             &["{R}".to_string()],
-            &BTreeSet::new(),
+            &CostReservations::new(),
             Some(&test_definition("spell", "Instant")),
         )
         .expect("floating mana pays the spell");
@@ -13116,7 +13120,7 @@ fn payment_prefers_matching_restricted_sources() {
         .payment_for_mana_costs(
             0,
             &["{1}".to_string()],
-            &BTreeSet::new(),
+            &CostReservations::new(),
             Some(&test_definition("spell", "Instant")),
         )
         .expect("restricted artifact mana pays the instant");
@@ -13243,14 +13247,14 @@ fn great_divide_guide_grants_mana_ability_to_mature_allies_only() {
     );
 
     let payment = engine
-        .payment_for_mana_costs(0, &["{G}".to_string()], &BTreeSet::new(), None)
+        .payment_for_mana_costs(0, &["{G}".to_string()], &CostReservations::new(), None)
         .expect("a mature Ally pays green through Great Divide Guide");
     assert_eq!(payment.activations[0].source_id, "mature-ally");
 
     engine.state.players[0].battlefield[1].summoning_sick = true;
     assert!(
         engine
-            .payment_for_mana_costs(0, &["{G}".to_string()], &BTreeSet::new(), None)
+            .payment_for_mana_costs(0, &["{G}".to_string()], &CostReservations::new(), None)
             .is_none(),
         "an Ally with summoning sickness cannot pay a tap-symbol cost"
     );
@@ -13448,7 +13452,7 @@ fn payment_uses_animated_lands_only_after_other_sources() {
         .payment_for_mana_costs(
             0,
             &["{3}".to_string()],
-            &BTreeSet::new(),
+            &CostReservations::new(),
             Some(&test_definition("spell", "Sorcery")),
         )
         .expect("three nonanimated sources pay the spell");
@@ -20761,7 +20765,7 @@ fn combined_mana_restriction_accepts_matching_spells_and_ability_sources_only() 
         symbol: "G".to_string(),
         spend_restriction: Some(restriction),
     });
-    let excluded = BTreeSet::new();
+    let excluded = CostReservations::new();
     let elf = test_definition("eligible-elf", "Creature - Elf Druid");
     let goblin = test_definition("ineligible-goblin", "Creature - Goblin");
 
