@@ -9,24 +9,34 @@ impl GameEngine {
 
     pub(super) fn check_state_based_actions_pass_with_provider(
         &mut self,
-        provider: Option<&mut dyn DecisionProvider>,
+        mut provider: Option<&mut dyn DecisionProvider>,
     ) -> Result<(), EngineError> {
-        // All state-based actions of one pass happen simultaneously (CR 704.3).
-        // CR 113.6: card-population grants follow their populations.
-        self.refresh_card_rule_grants();
-        self.refresh_card_color_effects();
-        let scope = self.begin_event_batch();
-        let result = self.check_state_based_actions_pass_in_batch(provider);
-        self.end_event_batch(scope);
-        self.refresh_card_rule_grants();
-        self.refresh_card_color_effects();
-        result
+        loop {
+            // All state-based actions of one pass happen simultaneously (CR
+            // 704.3). CR 113.6: card-population grants follow their
+            // populations.
+            self.refresh_card_rule_grants();
+            self.refresh_card_color_effects();
+            let scope = self.begin_event_batch();
+            let result = self.check_state_based_actions_pass_in_batch(
+                replacement_pipeline::reborrow_chooser(&mut provider),
+            );
+            self.end_event_batch(scope);
+            self.refresh_card_rule_grants();
+            self.refresh_card_color_effects();
+            // CR 704.3: a creature its unattached Equipment kept alive is
+            // seen by the next check.
+            if !result? {
+                return Ok(());
+            }
+        }
     }
 
+    /// Whether an attachment came off, which calls for another check.
     fn check_state_based_actions_pass_in_batch(
         &mut self,
         mut provider: Option<&mut dyn DecisionProvider>,
-    ) -> Result<(), EngineError> {
+    ) -> Result<bool, EngineError> {
         self.check_quantity_failure()?;
         self.expire_watched_durations();
         self.remove_ineligible_permanents_from_combat();
@@ -309,6 +319,7 @@ impl GameEngine {
                 replacement_pipeline::reborrow_chooser(&mut provider),
             )?;
         }
+        let unattached = self.unattach_from_protected_permanents();
         self.put_superseded_roles_into_graveyard(replacement_pipeline::reborrow_chooser(
             &mut provider,
         ))?;
@@ -351,6 +362,6 @@ impl GameEngine {
         if self.state.outcome.is_none() {
             self.enqueue_state_triggers();
         }
-        Ok(())
+        Ok(unattached && self.state.outcome.is_none())
     }
 }

@@ -10,7 +10,8 @@ answers a decision has to follow these fields.
   only while the player is controlled; without it, `playerId` answers. Read
   the answering player as `decidedByPlayerId ?? playerId`.
 - Only the deciding player receives the decision in their view, and only they
-  may submit its answer. `activity.playerId` names them too.
+  may submit its answer. `activity.playerId` names them too, and
+  `activity.forPlayerId`, present only then, the controlled player.
 - The deciding player's view shows what the controlled player sees: their
   hand, the cards they know, the cards a search lets them look at. It never
   shows their sideboard (CR 724.4). The controlled player keeps their own view.

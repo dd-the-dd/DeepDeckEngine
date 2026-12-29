@@ -668,7 +668,7 @@ impl SharedSession {
         view.decision = Some(decision.clone());
         view.playable_cards = playable_cards;
         view.error = recovery_error;
-        self.set_activity(SessionActivity::awaiting(decision.deciding_player_id()));
+        self.set_activity(SessionActivity::awaiting(decision));
         self.changed.notify_all();
     }
 
@@ -800,8 +800,7 @@ impl<P> HistoryDecisionProvider<P> {
 
     /// The game now waits for this player's answer.
     fn await_answer(&self, request: &EngineDecisionRequest) -> Instant {
-        self.shared
-            .set_activity(SessionActivity::awaiting(request.deciding_player_id()));
+        self.shared.set_activity(SessionActivity::awaiting(request));
         Instant::now()
     }
 
