@@ -1949,7 +1949,7 @@ fn lower_local_effect_sequence_with_collections(
                 // Listed or chosen kinds: every further placement's own
                 // count, lowered once for all recipients.
                 let further = match &node.kinds {
-                    CounterKindsNode::Single => Vec::new(),
+                    CounterKindsNode::Single | CounterKindsNode::EachPresent => Vec::new(),
                     CounterKindsNode::Listed(placements)
                     | CounterKindsNode::ChosenAmong(placements) => {
                         cursor.enter("lower.put-counters.kinds");
@@ -2003,6 +2003,12 @@ fn lower_local_effect_sequence_with_collections(
                     match &node.kinds {
                         CounterKindsNode::Single => {
                             effects.push(json!({"kind":"putCounters", "permanent":object, "counter":node.counter.as_str(), "count":count}));
+                        }
+                        // CR 701.10e: every kind the object has.
+                        CounterKindsNode::EachPresent => {
+                            effects.push(
+                                json!({"kind":"doubleEachKindOfCounter", "permanent":object}),
+                            );
                         }
                         // CR 122.1: each placement on the same object, in
                         // the written order.
@@ -2285,7 +2291,7 @@ fn lower_local_effect_sequence_with_collections(
                 }
                 let duration = lower_duration(&modifier.duration)
                     .ok_or_else(|| cursor.fail("a duration independent of a target binding"))?;
-                let objects = lower_ordinary_permanent_subject(
+                let mut objects = lower_ordinary_permanent_subject(
                     cursor,
                     &modifier.targets,
                     effect_index,
@@ -2309,6 +2315,21 @@ fn lower_local_effect_sequence_with_collections(
                     &target_bindings,
                     context,
                 )?;
+                if let Some(alternative) = &modifier.alternative {
+                    cursor.enter("lower.modify-stats.alternative");
+                    cursor.require(
+                        modifier.keywords.is_empty() && modifier.abilities.is_empty(),
+                        "a choice of two stat changes without a granted ability",
+                    )?;
+                    let choice = super::temporary_power_toughness::lower_alternative_stat_changes(
+                        &[&modifier.delta, alternative],
+                        &objects,
+                        &duration,
+                    )
+                    .ok_or_else(|| cursor.fail("two literal alternative stat changes"))?;
+                    effects.push(choice);
+                    objects.clear();
+                }
                 for object in objects {
                     effects.push(json!({
                         "kind": "modifyPowerToughness",
@@ -5755,6 +5776,19 @@ fn apply_unless_frames(
                 cost,
                 alternatives,
             } => lower_distributed_unless_payment(cursor, sequence, frame, cost, alternatives)?,
+            UnlessClauseNode::Payment {
+                payer: UnlessPayerNode::AnyOf(population),
+                cost,
+                ..
+            } => {
+                cursor.enter("lower.unless.cost");
+                let cost = lower_unless_cost(cursor, cost)?;
+                vec![unless_payment_lowering::offered_unless_payment(
+                    *population,
+                    cost,
+                    guarded,
+                )]
+            }
             clause @ (UnlessClauseNode::Payment { payer, .. }
             | UnlessClauseNode::CausedDamage { payer, .. }) => {
                 cursor.enter("lower.unless.payer");
@@ -5797,6 +5831,13 @@ fn apply_unless_frames(
                     }
                     UnlessPayerNode::QuantifiedPlayer => {
                         unreachable!("the distributed payer is lowered above")
+                    }
+                    // Its payment is lowered above.
+                    UnlessPayerNode::AnyOf(_) => {
+                        cursor.enter("lower.unless.payer.any-of");
+                        return Err(EffectSequenceLoweringFailure::UnsupportedSupportLimit(
+                            cursor.fail("one payer of a caused-damage `unless`"),
+                        ));
                     }
                     UnlessPayerNode::ActingPlayer => {
                         unless_payment_lowering::acting_unless_payer(cursor, &guarded)?

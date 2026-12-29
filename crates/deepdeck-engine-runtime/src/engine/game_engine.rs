@@ -33,9 +33,6 @@ pub struct GameEngine {
     /// The forced turn end came from an `end the turn` effect (CR 723.1).
     pub(in crate::engine) turn_ended_by_effect: bool,
     pub(in crate::engine) event_batches: event_batch::EventBatchState,
-    /// Instructions of preventions applied to the damage event being dealt,
-    /// performed when that event ends (CR 615.5).
-    pub(in crate::engine) prevention_follow_ups: prevention_follow_up::PreventionFollowUpQueue,
     /// Effective characteristics of departed objects, per incarnation (LKI).
     pub(in crate::engine) departure_characteristics:
         BTreeMap<String, object_snapshot::EffectiveCharacteristics>,
@@ -329,7 +326,6 @@ impl GameEngine {
             force_end_turn: false,
             turn_ended_by_effect: false,
             event_batches: event_batch::EventBatchState::default(),
-            prevention_follow_ups: prevention_follow_up::PreventionFollowUpQueue::default(),
             departure_characteristics: BTreeMap::new(),
             graveyard_observer_frame: None,
             simultaneous_entry_frame: BTreeSet::new(),
@@ -377,7 +373,6 @@ impl GameEngine {
             force_end_turn: false,
             turn_ended_by_effect: false,
             event_batches: event_batch::EventBatchState::default(),
-            prevention_follow_ups: prevention_follow_up::PreventionFollowUpQueue::default(),
             departure_characteristics: BTreeMap::new(),
             graveyard_observer_frame: None,
             simultaneous_entry_frame: BTreeSet::new(),

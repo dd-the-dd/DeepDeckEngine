@@ -1,0 +1,243 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "alternative-stat-changes-batch51",
+  "cases": [
+    {
+      "id": "endling",
+      "request": {
+        "cardName": "Endling",
+        "typeLine": "Creature \u2014 Zombie Shapeshifter",
+        "manaCost": "{2}{B}{B}",
+        "oracleText": "{B}: This creature gains menace until end of turn.\n{B}: This creature gains deathtouch until end of turn.\n{B}: This creature gains undying until end of turn. (When this creature dies, if it had no +1/+1 counters on it, return it to the battlefield under its owner's control with a +1/+1 counter on it.)\n{1}: This creature gets +1/-1 or -1/+1 until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 3,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "chooseOneEffect"
+              },
+              {
+                "pointer": "",
+                "contains": "modifyPowerToughness"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "shorecrasher-elemental",
+      "request": {
+        "cardName": "Shorecrasher Elemental",
+        "typeLine": "Creature \u2014 Elemental",
+        "manaCost": "{U}{U}{U}",
+        "oracleText": "{U}: Exile this creature, then return it to the battlefield face down under its owner's control.\n{1}: This creature gets +1/-1 or -1/+1 until end of turn.\nMegamorph {4}{U} (You may cast this card face down as a 2/2 creature for {3}. Turn it face up any time for its megamorph cost and put a +1/+1 counter on it.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "chooseOneEffect"
+              },
+              {
+                "pointer": "",
+                "contains": "modifyPowerToughness"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "brightling",
+      "request": {
+        "cardName": "Brightling",
+        "typeLine": "Creature \u2014 Shapeshifter",
+        "manaCost": "{1}{W}{W}",
+        "oracleText": "{W}: This creature gains vigilance until end of turn.\n{W}: This creature gains lifelink until end of turn.\n{W}: Return this creature to its owner's hand.\n{1}: This creature gets +1/-1 or -1/+1 until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 3,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "chooseOneEffect"
+              },
+              {
+                "pointer": "",
+                "contains": "modifyPowerToughness"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "pemmins-aura",
+      "request": {
+        "cardName": "Pemmin's Aura",
+        "typeLine": "Enchantment \u2014 Aura",
+        "manaCost": "{1}{U}{U}",
+        "oracleText": "Enchant creature\n{U}: Untap enchanted creature.\n{U}: Enchanted creature gains flying until end of turn.\n{U}: Enchanted creature gains shroud until end of turn. (It can't be the target of spells or abilities.)\n{1}: Enchanted creature gets +1/-1 or -1/+1 until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 4,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "chooseOneEffect"
+              },
+              {
+                "pointer": "",
+                "contains": "modifyPowerToughness"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "multiform-wonder",
+      "request": {
+        "cardName": "Multiform Wonder",
+        "typeLine": "Artifact Creature \u2014 Construct",
+        "manaCost": "{5}",
+        "oracleText": "When this creature enters, you get {E}{E}{E} (three energy counters).\nPay {E}: This creature gains your choice of flying, vigilance, or lifelink until end of turn.\nPay {E}: This creature gets +2/-2 or -2/+2 until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "chooseOneEffect"
+              },
+              {
+                "pointer": "",
+                "contains": "modifyPowerToughness"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "shaper-parasite",
+      "request": {
+        "cardName": "Shaper Parasite",
+        "typeLine": "Creature \u2014 Illusion",
+        "manaCost": "{1}{U}{U}",
+        "oracleText": "Morph {2}{U} (You may cast this card face down as a 2/2 creature for {3}. Turn it face up any time for its morph cost.)\nWhen this creature is turned face up, target creature gets +2/-2 or -2/+2 until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "chooseOneEffect"
+              },
+              {
+                "pointer": "",
+                "contains": "modifyPowerToughness"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "one-stat-change-is-no-choice",
+      "request": {
+        "cardName": "Probe",
+        "typeLine": "Creature \u2014 Bear",
+        "manaCost": "{1}",
+        "oracleText": "{1}: This creature gets +1/-1 until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "modifyPowerToughness"
+              },
+              {
+                "pointer": "",
+                "notContains": "chooseOneEffect"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "three-alternatives-are-refused",
+      "request": {
+        "cardName": "Probe",
+        "typeLine": "Creature \u2014 Bear",
+        "manaCost": "{1}",
+        "oracleText": "{1}: This creature gets +1/-1 or -1/+1 or +0/+0 until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    }
+  ]
+}

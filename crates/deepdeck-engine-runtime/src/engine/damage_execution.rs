@@ -125,7 +125,7 @@ impl GameEngine {
         source_profile: Option<&super::source_lki::ResolvedDamageSource>,
     ) -> Result<i32, EngineError> {
         let mut applied = Vec::new();
-        let dealt = self.deal_damage_through_redirections(
+        let result = self.deal_damage_through_redirections(
             target,
             amount,
             source,
@@ -137,13 +137,13 @@ impl GameEngine {
             },
             source_profile,
             &mut applied,
-        )?;
+        );
         // Damage outside any instruction or combat damage step is its own
-        // event; otherwise the enclosing event ends later (CR 615.5).
-        if self.current_damage_batch().is_none() {
-            self.perform_prevention_follow_ups(provider)?;
+        // event (CR 615.5, `prevention_rider.rs`).
+        if self.event_batches.current_damage_batch().is_none() {
+            self.finish_prevention_riders(None, result.is_ok(), provider)?;
         }
-        Ok(dealt)
+        result
     }
     /// CR 614.9: a redirection shield replaces the recipient of the part of
     /// the event it covers; the rest is still dealt to the original

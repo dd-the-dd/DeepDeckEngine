@@ -1,0 +1,336 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "off-timing-cast-sacrifice-batch51",
+  "cases": [
+    {
+      "id": "spider-climb",
+      "request": {
+        "cardName": "Spider Climb",
+        "typeLine": "Enchantment \u2014 Aura",
+        "manaCost": "{G}",
+        "oracleText": "You may cast this spell as though it had flash. If you cast it any time a sorcery couldn't have been cast, the controller of the permanent it becomes sacrifices it at the beginning of the next cleanup step.\nEnchant creature\nEnchanted creature gets +0/+3 and has reach. (It can block creatures with flying.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "castAsThoughFlash"
+              },
+              {
+                "pointer": "",
+                "contains": "offTimingSacrifice"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "lightning-reflexes",
+      "request": {
+        "cardName": "Lightning Reflexes",
+        "typeLine": "Enchantment \u2014 Aura",
+        "manaCost": "{1}{R}",
+        "oracleText": "You may cast this spell as though it had flash. If you cast it any time a sorcery couldn't have been cast, the controller of the permanent it becomes sacrifices it at the beginning of the next cleanup step.\nEnchant creature\nEnchanted creature gets +1/+0 and has first strike.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "castAsThoughFlash"
+              },
+              {
+                "pointer": "",
+                "contains": "offTimingSacrifice"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "armor-of-thorns",
+      "request": {
+        "cardName": "Armor of Thorns",
+        "typeLine": "Enchantment \u2014 Aura",
+        "manaCost": "{1}{G}",
+        "oracleText": "You may cast this spell as though it had flash. If you cast it any time a sorcery couldn't have been cast, the controller of the permanent it becomes sacrifices it at the beginning of the next cleanup step.\nEnchant nonblack creature\nEnchanted creature gets +2/+2.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "castAsThoughFlash"
+              },
+              {
+                "pointer": "",
+                "contains": "offTimingSacrifice"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "mystic-veil",
+      "request": {
+        "cardName": "Mystic Veil",
+        "typeLine": "Enchantment \u2014 Aura",
+        "manaCost": "{1}{U}",
+        "oracleText": "You may cast this spell as though it had flash. If you cast it any time a sorcery couldn't have been cast, the controller of the permanent it becomes sacrifices it at the beginning of the next cleanup step.\nEnchant creature\nEnchanted creature has shroud. (It can't be the target of spells or abilities.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "castAsThoughFlash"
+              },
+              {
+                "pointer": "",
+                "contains": "offTimingSacrifice"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "parapet",
+      "request": {
+        "cardName": "Parapet",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}{W}",
+        "oracleText": "You may cast this spell as though it had flash. If you cast it any time a sorcery couldn't have been cast, the controller of the permanent it becomes sacrifices it at the beginning of the next cleanup step.\nCreatures you control get +0/+1.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "castAsThoughFlash"
+              },
+              {
+                "pointer": "",
+                "contains": "offTimingSacrifice"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "grave-servitude",
+      "request": {
+        "cardName": "Grave Servitude",
+        "typeLine": "Enchantment \u2014 Aura",
+        "manaCost": "{1}{B}",
+        "oracleText": "You may cast this spell as though it had flash. If you cast it any time a sorcery couldn't have been cast, the controller of the permanent it becomes sacrifices it at the beginning of the next cleanup step.\nEnchant creature\nEnchanted creature gets +3/-1 and is black.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "castAsThoughFlash"
+              },
+              {
+                "pointer": "",
+                "contains": "offTimingSacrifice"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "soar",
+      "request": {
+        "cardName": "Soar",
+        "typeLine": "Enchantment \u2014 Aura",
+        "manaCost": "{1}{U}",
+        "oracleText": "You may cast this spell as though it had flash. If you cast it any time a sorcery couldn't have been cast, the controller of the permanent it becomes sacrifices it at the beginning of the next cleanup step.\nEnchant creature\nEnchanted creature gets +0/+1 and has flying.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "castAsThoughFlash"
+              },
+              {
+                "pointer": "",
+                "contains": "offTimingSacrifice"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "relic-ward",
+      "request": {
+        "cardName": "Relic Ward",
+        "typeLine": "Enchantment \u2014 Aura",
+        "manaCost": "{1}{W}",
+        "oracleText": "You may cast this spell as though it had flash. If you cast it any time a sorcery couldn't have been cast, the controller of the permanent it becomes sacrifices it at the beginning of the next cleanup step.\nEnchant artifact\nEnchanted artifact has shroud. (It can't be the target of spells or abilities.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "castAsThoughFlash"
+              },
+              {
+                "pointer": "",
+                "contains": "offTimingSacrifice"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "ward-of-lights",
+      "request": {
+        "cardName": "Ward of Lights",
+        "typeLine": "Enchantment \u2014 Aura",
+        "manaCost": "{W}{W}",
+        "oracleText": "You may cast this spell as though it had flash. If you cast it any time a sorcery couldn't have been cast, the controller of the permanent it becomes sacrifices it at the beginning of the next cleanup step.\nEnchant creature\nAs this Aura enters, choose a color.\nEnchanted creature has protection from the chosen color. This effect doesn't remove this Aura.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "castAsThoughFlash"
+              },
+              {
+                "pointer": "",
+                "contains": "offTimingSacrifice"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "plain-flash-permission-has-no-sacrifice",
+      "request": {
+        "cardName": "Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}",
+        "oracleText": "You may cast this spell as though it had flash.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "castAsThoughFlash"
+              },
+              {
+                "pointer": "",
+                "notContains": "offTimingSacrifice"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "another-step-is-refused",
+      "request": {
+        "cardName": "Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}",
+        "oracleText": "You may cast this spell as though it had flash. If you cast it any time a sorcery couldn't have been cast, the controller of the permanent it becomes sacrifices it at the beginning of the next end step.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    }
+  ]
+}

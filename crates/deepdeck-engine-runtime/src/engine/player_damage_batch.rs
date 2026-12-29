@@ -196,7 +196,7 @@ impl GameEngine {
                     batch.events.extend(frame.events);
                     batch.removals.extend(frame.counter_removals);
                     if life_locked && !infect {
-                        batch.events.push(DeferredDamageEvent {kind:"lifeChangePrevented",player_id:Some(player_id.clone()),card_id:Some(source.into()),detail:json!({"amount":-frame.amount,"reason":"lifeTotalCannotChange"}),shield:None,follow_up:None});
+                        batch.events.push(DeferredDamageEvent {kind:"lifeChangePrevented",player_id:Some(player_id.clone()),card_id:Some(source.into()),detail:json!({"amount":-frame.amount,"reason":"lifeTotalCannotChange"}),shield:None,rider:None});
                     }
                     batch.states.push(PlayerStatePlan {
                         id: player_id.clone(),

@@ -89,9 +89,16 @@ pub(in crate::oracle::canonical) fn recognize_scoped_object_query(
         (ObjectKind::Permanent, vec![zone], None)
     } else {
         cursor.consume("in")?;
-        let holders = recognize_zone_holder_query(cursor)?;
-        let zones = recognize_card_zone_list(cursor)?;
-        (ObjectKind::Card, zones, Some(holders))
+        if owned_exile_starts(cursor, objects.ownership) {
+            let zones = recognize_owned_exile_zones(cursor)?;
+            objects.ownership = None;
+            let holder = ZoneHolderQueryNode::Player(LocalPlayerReference::Controller);
+            (ObjectKind::Card, zones, Some(holder))
+        } else {
+            let holders = recognize_zone_holder_query(cursor)?;
+            let zones = recognize_card_zone_list(cursor)?;
+            (ObjectKind::Card, zones, Some(holders))
+        }
     };
     if domain == ObjectKind::Card {
         // `cards in your hand with mana value 4 or greater`: the shared
@@ -118,7 +125,7 @@ pub(in crate::oracle::canonical) fn recognize_scoped_object_query(
     )?;
     cursor.enter("query.zone.capability");
     cursor.require(
-        zones.len() == 1,
+        zones.len() == 1 || zones == [CardZoneName::Exile, CardZoneName::Graveyard],
         "one zone operand supported by the current checked query consumer",
     )?;
     cursor.require(
@@ -152,6 +159,45 @@ pub(in crate::oracle::canonical) fn recognize_scoped_object_query(
         holders,
         departures: None,
     })
+}
+
+/// `CARDS you own in exile`: the shared exile zone read through its cards'
+/// owner (CR 108.3, 406.1). Lexical lookahead after `in`.
+fn owned_exile_starts(
+    cursor: &OracleTokenCursor<'_>,
+    ownership: Option<ObjectOwnershipScope>,
+) -> bool {
+    ownership == Some(ObjectOwnershipScope::AbilityController)
+        && cursor
+            .peek()
+            .is_some_and(|word| word.eq_ignore_ascii_case("exile"))
+}
+
+/// `exile [and in your graveyard]` after `CARDS you own in`. A graveyard
+/// holds only cards its player owns (CR 404.2), so the ownership relation is
+/// the holder of both zones.
+fn recognize_owned_exile_zones(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<Vec<CardZoneName>> {
+    cursor.enter("query.zone.owned-exile");
+    cursor.consume("exile")?;
+    let mut zones = vec![CardZoneName::Exile];
+    let second = ["and", "in", "your"].iter().enumerate().all(|(at, word)| {
+        cursor
+            .peek_ahead(at)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case(word))
+    });
+    if second {
+        cursor.enter("query.zone.owned-exile.graveyard");
+        cursor.consume_phrase(&["and", "in", "your"])?;
+        let zone = recognize_card_zone_atom(cursor)?;
+        cursor.require(
+            zone == CardZoneName::Graveyard,
+            "your graveyard, the second zone of the cards you own",
+        )?;
+        zones.push(zone);
+    }
+    Ok(zones)
 }
 
 /// The introducer width of `there is|are` / `there's` and the offset of the

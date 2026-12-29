@@ -131,6 +131,7 @@ mod entry_or_repeat_trigger;
 mod entry_player_number;
 pub(in crate::oracle::canonical) mod entry_replacement;
 mod equip;
+mod equip_cost_reduction;
 mod event_actor;
 mod event_bound_payment;
 mod event_clause;
@@ -220,7 +221,7 @@ mod player_sacrifice;
 mod player_set;
 mod player_spell_tax_draw;
 mod power_toughness;
-mod prevention_follow_up;
+mod prevention_rider;
 mod program_iteration;
 mod protected_attack_trigger;
 mod protection;
@@ -345,6 +346,7 @@ pub(super) use arithmetic_expression::{
     recognize_event_bound_numeric_expression, recognize_query_numeric_expression,
     recognize_variable_definition_expression,
 };
+pub(super) use as_transforms::*;
 pub(super) use attach::*;
 pub(super) use attack_tax::*;
 pub(super) use attraction::*;
@@ -373,7 +375,6 @@ pub(in crate::oracle::canonical) use causative::{
     causative_action_starts, causative_performer_agreement, causative_performer_starts,
     consume_causative_introducer,
 };
-pub(super) use as_transforms::*;
 pub(super) use caused_action_prohibition::*;
 pub(super) use characteristic::*;
 pub(super) use choice_procedure::*;
@@ -448,6 +449,7 @@ pub(super) use entry_counters::*;
 pub(super) use entry_frame::*;
 pub(super) use entry_or_repeat_trigger::*;
 pub(super) use equip::*;
+pub(super) use equip_cost_reduction::*;
 pub(super) use event_actor::*;
 pub(super) use event_bound_payment::*;
 pub(super) use event_clause::*;
@@ -533,7 +535,7 @@ pub(super) use player_sacrifice::*;
 pub(super) use player_set::*;
 pub(super) use player_spell_tax_draw::*;
 pub(super) use power_toughness::*;
-pub(super) use prevention_follow_up::*;
+pub(super) use prevention_rider::*;
 pub(super) use program_iteration::*;
 pub(super) use protected_attack_trigger::*;
 pub(super) use protection::*;
@@ -1220,11 +1222,9 @@ pub(super) enum PermanentCountMeasure {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum EventNumericBinding {
     DamageAmount,
-    /// The damage a prevention replaces, read by the instructions that
-    /// prevention adds (CR 615.5): the runtime's `damageAmount`.
-    ReplacedDamage,
-    /// The part of that damage the prevention prevented (`damage prevented
-    /// this way`): the runtime's `damagePreventedAmount`.
+    /// The part of the event's damage a prevention prevented (`damage
+    /// prevented this way`, CR 615.12): `damagePreventedAmount`, where
+    /// `DamageAmount` is the damage the prevention applied to.
     PreventedDamage,
     ReplacementQuantity,
     /// The mana value of the spell a cast record binds (`that spell's mana

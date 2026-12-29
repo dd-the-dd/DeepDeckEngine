@@ -1,0 +1,162 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "owned-exile-and-graveyard-batch51",
+  "cases": [
+    {
+      "id": "exact-beacon-bolt",
+      "request": {
+        "cardName": "Beacon Bolt",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}{R}",
+        "oracleText": "Beacon Bolt deals damage to target creature equal to the total number of instant and sorcery cards you own in exile and in your graveyard.\nJump-start (You may cast this card from your graveyard by discarding a card in addition to paying its other costs. Then exile this card.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"countCards\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"exile\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"graveyard\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"add\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-serpentine-curve",
+      "request": {
+        "cardName": "Serpentine Curve",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}{U}",
+        "oracleText": "Create a 0/0 green and blue Fractal creature token. Put X +1/+1 counters on it, where X is one plus the total number of instant and sorcery cards you own in exile and in your graveyard.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"exile\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"graveyard\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-huskburster-swarm",
+      "request": {
+        "cardName": "Huskburster Swarm",
+        "typeLine": "Creature \u2014 Elemental Insect",
+        "manaCost": "{7}{B}",
+        "oracleText": "This spell costs {1} less to cast for each creature card you own in exile and in your graveyard.\nMenace, deathtouch",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"exile\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"graveyard\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "new-combination-owned-exile-alone",
+      "request": {
+        "cardName": "Exile Ledger",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}",
+        "oracleText": "Draw cards equal to the number of creature cards you own in exile.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"countCards\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"exile\""
+              },
+              {
+                "pointer": "",
+                "notContains": "\"graveyard\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "unsupported-second-zone-after-owned-exile",
+      "request": {
+        "cardName": "Exile Library Ledger",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}",
+        "oracleText": "Draw cards equal to the number of creature cards you own in exile and in your library.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    }
+  ]
+}

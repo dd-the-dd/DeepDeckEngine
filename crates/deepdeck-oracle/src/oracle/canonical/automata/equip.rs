@@ -1,7 +1,7 @@
 //! Equip (CR 702.6a) and its restricted form (CR 702.6c):
 //!
 //! ```text
-//! Equip    := "equip" [Quality ["creature"]] Cost [Reminder]
+//! Equip    := "equip" [Quality ["creature"]] Cost ["." Reduction] [Reminder]
 //! Cost     := MANA | "—" COSTS "."          (the shared cost sequence)
 //! Quality  := ObjectPredicateAtom+           (`Knight`, `legendary`)
 //! Reminder := "(" Cost ":" "attach" "to" "target" Object "you" "control" "."
@@ -27,6 +27,8 @@ pub(in crate::oracle::canonical) struct EquipKeywordNode {
     pub costs: ActivationCostSequenceNode,
     /// CR 702.6c `Equip [quality]`: the legal-target restriction.
     pub quality: Option<ObjectPredicate>,
+    /// `This ability costs {N} less to activate ...` (CR 601.2f).
+    pub reduction: Option<super::EquipCostReductionNode>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -34,6 +36,7 @@ enum EquipState {
     Keyword,
     Quality,
     Cost,
+    OptionalReduction,
     ReminderOrComplete,
     ReminderOpen,
     ReminderCost,
@@ -60,6 +63,7 @@ enum EquipState {
 struct EquipMemory {
     quality: Option<ObjectPredicate>,
     printed_cost: Option<ActivationCostSequenceNode>,
+    reduction: Option<super::EquipCostReductionNode>,
     reminder_cost: Option<ActivationCostSequenceNode>,
 }
 
@@ -160,6 +164,18 @@ pub(in crate::oracle::canonical) fn recognize_mana_equip(
             EquipState::Cost => {
                 cursor.enter("keyword.equip.cost");
                 memory.printed_cost = Some(recognize_equip_cost(cursor)?);
+                EquipState::OptionalReduction
+            }
+            EquipState::OptionalReduction => {
+                cursor.enter("keyword.equip.reduction");
+                let mut after_period = cursor.clone();
+                if after_period.peek() == Some(".") {
+                    after_period.consume(".")?;
+                }
+                if super::equip_cost_reduction_starts(&after_period) {
+                    *cursor = after_period;
+                    memory.reduction = Some(super::recognize_equip_cost_reduction(cursor)?);
+                }
                 EquipState::ReminderOrComplete
             }
             EquipState::ReminderOrComplete => {
@@ -291,6 +307,7 @@ pub(in crate::oracle::canonical) fn recognize_mana_equip(
                 return Ok(EquipKeywordNode {
                     costs: cursor.require_value(memory.printed_cost, "a populated Equip cost")?,
                     quality: memory.quality,
+                    reduction: memory.reduction,
                 });
             }
         };

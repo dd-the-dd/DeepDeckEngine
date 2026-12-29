@@ -1006,12 +1006,18 @@ impl GameEngine {
                 *permanent_damage.entry(instance_id).or_default() += dealt_damage;
             }
         }
+        // CR 615.5: the additional effects of the step's preventions, once
+        // all its simultaneous damage is dealt.
+        let batch = self.event_batches.current_damage_batch();
         self.end_combat_damage_event(damage_event);
-        // The one damage event of this step ended (CR 510.2, 615.5).
-        self.perform_prevention_follow_ups(match provider.as_mut() {
-            Some(p) => Some(&mut **p),
-            None => None,
-        })?;
+        self.finish_prevention_riders(
+            batch,
+            true,
+            match provider.as_mut() {
+                Some(p) => Some(&mut **p),
+                None => None,
+            },
+        )?;
         for (instance_id, damage) in permanent_damage {
             self.record_event(
                 "combatDamage",

@@ -462,6 +462,7 @@ impl SequenceMemory {
                 rule,
                 intervening,
                 whole_sentence: true,
+                rider: None,
             });
         }
     }
@@ -3517,6 +3518,7 @@ fn recognize_effect_sequence_attempt_scoped(
                         rule,
                         intervening: None,
                         whole_sentence: false,
+                        rider: None,
                     });
                 }
                 if !matches!(memory.open_branch, Some(ConditionalBranch::Else(_))) {
@@ -3941,6 +3943,21 @@ fn recognize_effect_sequence_attempt_scoped(
                             if cursor.peek() == Some(".") {
                                 cursor.consume(".")?;
                             }
+                        }
+                        if super::created_prevention_rider_starts(
+                            cursor,
+                            memory.delayed.last(),
+                            memory.effects.len(),
+                        ) {
+                            // CR 615.5: the sentence states what the shield
+                            // the sentence just closed created does besides.
+                            attempt_frame.commit();
+                            super::recognize_created_prevention_rider(
+                                cursor,
+                                memory.delayed.last_mut(),
+                                name_links,
+                                name_failure,
+                            )?;
                         }
                         if super::damage_prevention_rider_starts(cursor) {
                             // CR 615.12: the sentence makes the damage the
@@ -4378,6 +4395,7 @@ fn recognize_effect_sequence_attempt_scoped(
                             rule: timing.into(),
                             intervening: None,
                             whole_sentence: end_effect - 1 == memory.sentence_start,
+                            rider: None,
                         });
                         SequenceState::ConnectorOrEnd
                     }

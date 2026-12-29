@@ -539,9 +539,12 @@ pub(in crate::oracle::canonical) fn recognize_source_cast_x_numeric_expression(
 pub(in crate::oracle::canonical) enum NumericQuantity {
     /// `the amount of [COLOR] mana spent to cast SPELL` (CR 601.2h): the
     /// spell's cast record, or a permanent's record of its own cast.
+    /// `produced_by` counts only the mana a permanent of that subtype
+    /// produced (`mana from a Treasure`, CR 106.3), in place of a symbol.
     ManaSpentToCast {
         spell: super::CastSpellReference,
         symbol: Option<&'static str>,
+        produced_by: Option<&'static str>,
     },
     /// `time(s) you've cast your commander from the command zone this game`
     /// (CR 903.8): the casts the commander record keeps.
@@ -1352,7 +1355,11 @@ pub(in crate::oracle::canonical) fn recognize_mana_spent_to_cast_amount(
     cursor.consume_phrase(&["mana", "spent", "to", "cast"])?;
     let spell = recognize_cast_record_spell(cursor)?;
     Ok(NumericExpression::Quantity(Box::new(
-        NumericQuantity::ManaSpentToCast { spell, symbol },
+        NumericQuantity::ManaSpentToCast {
+            spell,
+            symbol,
+            produced_by: None,
+        },
     )))
 }
 
@@ -2684,7 +2691,7 @@ pub(in crate::oracle::canonical) fn recognize_excess_damage_result(
     excess_damage_reader(cursor)
 }
 
-/// Lexical lookahead for `the [amount of] damage dealt this way`.
+/// Lexical lookahead for `the [amount of] damage dealt|prevented this way`.
 pub(in crate::oracle::canonical) fn damage_dealt_result_starts(
     cursor: &OracleTokenCursor<'_>,
 ) -> bool {
@@ -2695,9 +2702,7 @@ pub(in crate::oracle::canonical) fn damage_dealt_result_starts(
     };
     word_is(cursor, 0, "the")
         && word_is(cursor, offset, "damage")
-        && (word_is(cursor, offset + 1, "dealt")
-            || (word_is(cursor, offset + 1, "prevented")
-                && super::prevented_damage_available(cursor)))
+        && (word_is(cursor, offset + 1, "dealt") || word_is(cursor, offset + 1, "prevented"))
         && word_is(cursor, offset + 2, "this")
         && word_is(cursor, offset + 3, "way")
 }
@@ -2720,9 +2725,7 @@ pub(in crate::oracle::canonical) fn recognize_damage_dealt_result(
     }
     if word_is(cursor, 1, "prevented") {
         cursor.consume_phrase(&["damage", "prevented", "this", "way"])?;
-        return Ok(NumericExpression::EventValue(
-            EventNumericBinding::PreventedDamage,
-        ));
+        return recognize_prevented_amount(cursor);
     }
     cursor.consume_phrase(&["damage", "dealt", "this", "way"])?;
     cursor.enter("numeric.damage-dealt.reader");
@@ -2738,6 +2741,22 @@ pub(in crate::oracle::canonical) fn recognize_damage_dealt_result(
         reader_effect: reader,
         quantity: super::ActionResultQuantity::DamageDealt,
     })
+}
+
+/// The damage `prevented this way` (CR 615.5): the amount the enclosing
+/// prevention prevented. No other program produces that amount, so the
+/// phrase fails outside a prevention's additional effect.
+fn recognize_prevented_amount(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<NumericExpression> {
+    cursor.enter("numeric.damage-prevented.producer");
+    cursor.require(
+        super::prevented_damage_is_bound(cursor),
+        "a damage prevention whose prevented amount the phrase restates",
+    )?;
+    Ok(NumericExpression::EventValue(
+        EventNumericBinding::PreventedDamage,
+    ))
 }
 
 /// Lexical lookahead for a per-point measure unit after `for each`: `1 life
@@ -2760,12 +2779,12 @@ pub(in crate::oracle::canonical) fn measure_unit_starts(cursor: &OracleTokenCurs
 /// MeasureUnit := "1" "life" "lost" "this" "way"      (actionResult lifeLost)
 ///              | "1" "damage" "dealt" "this" "way"   (actionResult damageDealt)
 ///              | "1" "damage" DamageRelation         (damage history, this turn)
+///              | "1" "damage" "prevented" "this" "way" (the prevention, CR 615.5)
 /// ```
 ///
 /// A `this way` unit needs an earlier action of the program; the first
-/// action has none and fails. Damage `prevented this way` is read only by
-/// the instructions a prevention adds; elsewhere no producer records the
-/// prevented amount and it fails explicitly.
+/// action has none and fails. Damage `prevented this way` is the amount of
+/// the enclosing prevention, and fails in any other program.
 pub(in crate::oracle::canonical) fn recognize_measure_unit(
     cursor: &mut OracleTokenCursor<'_>,
 ) -> MachineResult<NumericExpression> {
@@ -2789,15 +2808,8 @@ pub(in crate::oracle::canonical) fn recognize_measure_unit(
         cursor.consume("damage")?;
         cursor.enter("numeric.measure-unit.participle");
         if word_is(cursor, 0, "prevented") {
-            if super::prevented_damage_available(cursor) {
-                cursor.consume_phrase(&["prevented", "this", "way"])?;
-                return Ok(NumericExpression::EventValue(
-                    EventNumericBinding::PreventedDamage,
-                ));
-            }
-            return Err(cursor.fail(
-                "a measured amount an action records; the prevented amount has no producer",
-            ));
+            cursor.consume_phrase(&["prevented", "this", "way"])?;
+            return recognize_prevented_amount(cursor);
         }
         cursor.consume("dealt")?;
         super::ActionResultQuantity::DamageDealt
@@ -2911,8 +2923,27 @@ enum SpentManaUnit {
     Symbols { symbol: &'static str, width: i64 },
     /// `{S}`, `{W}{U}`: a group the cast record does not count.
     UnrecordedSymbols,
-    /// `mana from a Treasure|Cave|artifact source`: the source of each mana.
+    /// `mana from a Treasure|Cave`: one per mana such a permanent produced.
+    ProducedBy(&'static str),
+    /// `mana from an artifact source`: a source the cast record omits.
     Provenance,
+}
+
+/// The permanent subtypes whose mana the cast record counts apart, as the
+/// engine records them for each unit of mana it adds.
+const RECORDED_MANA_SOURCES: [&str; 2] = ["Treasure", "Cave"];
+
+/// `mana from a Treasure|Cave` at the cursor, with its width.
+pub(in crate::oracle::canonical) fn produced_by_unit(
+    cursor: &OracleTokenCursor<'_>,
+) -> Option<(&'static str, usize)> {
+    if !(word_is(cursor, 0, "mana") && word_is(cursor, 1, "from") && word_is(cursor, 2, "a")) {
+        return None;
+    }
+    RECORDED_MANA_SOURCES
+        .into_iter()
+        .find(|subtype| word_is(cursor, 3, subtype))
+        .map(|subtype| (subtype, 4))
 }
 
 /// The unit of a `for each UNIT spent to cast` countable at the cursor and
@@ -2929,6 +2960,16 @@ fn spent_mana_unit(cursor: &OracleTokenCursor<'_>) -> Option<(SpentManaUnit, usi
         }
         // `mana from a Treasure [that was] spent to cast`: the provenance
         // the clause names lies within a few words of `spent`.
+        if let Some((subtype, width)) = produced_by_unit(cursor) {
+            let spent_at = if word_is(cursor, width, "that") && word_is(cursor, width + 1, "was") {
+                width + 2
+            } else {
+                width
+            };
+            if spent(spent_at) {
+                return Some((SpentManaUnit::ProducedBy(subtype), spent_at));
+            }
+        }
         if word_is(cursor, 1, "from") {
             return (3..9)
                 .find(|offset| spent(*offset))
@@ -2975,8 +3016,8 @@ pub(in crate::oracle::canonical) fn spent_mana_unit_starts(cursor: &OracleTokenC
 /// mana`), or per group of identical symbols (`{U}{U}`: the mana of that
 /// type spent, halved and rounded down). The spell is the shared cast
 /// record reference (`this spell`, its name, `it` naming the source,
-/// `that spell` of a cast event). The record keeps no source of each mana
-/// and no snow mana: `mana from a Treasure` and `{S}` fail explicitly.
+/// `that spell` of a cast event). The record keeps the mana of the sources
+/// in `RECORDED_MANA_SOURCES`; another source and `{S}` fail explicitly.
 pub(in crate::oracle::canonical) fn recognize_spent_mana_unit_count(
     cursor: &mut OracleTokenCursor<'_>,
 ) -> MachineResult<NumericExpression> {
@@ -2996,17 +3037,26 @@ pub(in crate::oracle::canonical) fn recognize_spent_mana_unit_count(
                 cursor.fail("a group of one colored or colorless symbol the cast record counts")
             );
         }
-        SpentManaUnit::Any | SpentManaUnit::Typed(_) | SpentManaUnit::Symbols { .. } => {}
+        SpentManaUnit::Any
+        | SpentManaUnit::Typed(_)
+        | SpentManaUnit::ProducedBy(_)
+        | SpentManaUnit::Symbols { .. } => {}
     }
     let at = cursor.position() + spent;
     cursor.advance_to(at)?;
     cursor.consume_phrase(&["spent", "to", "cast"])?;
     let spell = recognize_cast_record_spell(cursor)?;
-    let amount = |symbol| {
-        NumericExpression::Quantity(Box::new(NumericQuantity::ManaSpentToCast { spell, symbol }))
+    let counted = |symbol, produced_by| {
+        NumericExpression::Quantity(Box::new(NumericQuantity::ManaSpentToCast {
+            spell,
+            symbol,
+            produced_by,
+        }))
     };
+    let amount = |symbol| counted(symbol, None);
     Ok(match unit {
         SpentManaUnit::Typed(symbol) => amount(Some(symbol)),
+        SpentManaUnit::ProducedBy(subtype) => counted(None, Some(subtype)),
         SpentManaUnit::Symbols { symbol, width } if width > 1 => {
             cursor.enter("numeric.mana-spent.group");
             NumericExpression::divide_rounded_down(amount(Some(symbol)), width)

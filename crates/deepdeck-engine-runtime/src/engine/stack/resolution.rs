@@ -412,6 +412,7 @@ impl GameEngine {
                     "value": x_value,
                 }));
             }
+            self.install_off_timing_sacrifice(&trigger_source);
             if was_warped {
                 self.state.rule_modifiers.push(json!({
                     "kind": "warpExileAtEndStep",

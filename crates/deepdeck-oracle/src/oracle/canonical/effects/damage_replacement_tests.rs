@@ -194,6 +194,35 @@ fn attachment_and_spell_sources_keep_their_domains() {
 }
 
 #[test]
+fn a_prevention_keeps_its_additional_effect_and_its_state() {
+    let per_source = modifier(
+        "If a source would deal damage to you, prevent that damage and put an incarnation counter on this enchantment.",
+        "Enchantment",
+    );
+    assert_eq!(per_source["replacement"]["kind"], "prevent");
+    assert_eq!(per_source["replacement"]["rider"]["perSource"], true);
+    assert_eq!(
+        per_source["replacement"]["rider"]["effects"][0]["kind"],
+        "putCounters"
+    );
+    let simultaneous = modifier(
+        "If damage would be dealt to this creature, prevent that damage. Remove a +1/+1 counter from this creature.",
+        "Creature — Spirit",
+    );
+    assert!(
+        simultaneous["replacement"]["rider"]
+            .get("perSource")
+            .is_none()
+    );
+    // The passive names the same event from its recipient.
+    let passive = modifier(
+        "If this creature would be dealt damage, prevent that damage and remove a +1/+1 counter from it.",
+        "Creature — Zombie",
+    );
+    assert_eq!(passive["event"], simultaneous["event"]);
+}
+
+#[test]
 fn near_misses_fail_inside_the_committed_frame() {
     for (text, state) in [
         // A different replacing action is not a damage amount.
@@ -204,7 +233,12 @@ fn near_misses_fail_inside_the_committed_frame() {
         // The prevention adds instructions, never a target of its own.
         (
             "If a source would deal damage to you, prevent that damage and tap target creature.",
-            "replacement.damage-prevention.follow-up.lowering",
+            "replacement.damage-prevention.rider.declarations",
+        ),
+        // What a prevention does besides declares no target (CR 115.1).
+        (
+            "If a source would deal damage to you, prevent that damage and put an incarnation counter on target creature.",
+            "replacement.damage-prevention.rider.declarations",
         ),
         // The restated recipient must be one the event admits.
         (

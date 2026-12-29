@@ -474,6 +474,7 @@ impl GameEngine {
         // Granted entry abilities are evaluated after intrinsic copy/type
         // replacements have established the object that would enter.
         self.apply_granted_riot_entry_choices(card, provider)?;
+        self.apply_tribute_entry(card, provider)?;
         // CR 702.44a-b: only resolution of a cast permanent supplies its
         // mana-payment decisions. Reanimation and other non-stack entries
         // supply none. X is deliberately not used: repeated colors count once,

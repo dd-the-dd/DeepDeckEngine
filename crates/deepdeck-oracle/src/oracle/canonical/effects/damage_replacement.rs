@@ -60,30 +60,31 @@ pub(in crate::oracle::canonical) fn try_parse_damage_replacement(
         return DamageReplacementParseAttempt::Failed(failure);
     }
     match lower_damage_replacement(&mut cursor, &node) {
-        Ok(modifier) => {
-            let mut rule = json!({
-                "kind": "staticAbility",
-                "source": self_ref(),
-                "activeWhile": active_while_battlefield(),
-                "modifiers": [modifier],
-            });
-            // `while CONDITION`: the replacement exists in that state only,
-            // as an `as long as` before the same sentence would state it.
-            if let Some(condition) = &node.condition {
-                rule["condition"] = lower_condition(condition);
-            }
-            DamageReplacementParseAttempt::Parsed(draft(
-                rule,
-                &[
-                    "Read the damage event's source, recipients, kind and amount guard",
-                    "Read the modification as a new amount or a prevented amount",
-                    "Read the instructions a prevention adds (CR 615.5)",
-                    "Lower to one battlefield-active damage replacement (CR 614.1a, 615.1a)",
-                ],
-            ))
-        }
+        Ok(modifier) => DamageReplacementParseAttempt::Parsed(draft(
+            static_replacement_rule(modifier, node.condition.as_ref()),
+            &[
+                "Read the damage event's source, recipients, kind and amount guard",
+                "Read the modification as a new amount or a prevented amount",
+                "Lower to one battlefield-active damage replacement (CR 614.1a, 615.1a)",
+            ],
+        )),
         Err(failure) => DamageReplacementParseAttempt::Failed(failure),
     }
+}
+
+/// The battlefield-active static ability of the replacement; its `while`
+/// condition gates the whole rule (CR 611.3a).
+fn static_replacement_rule(modifier: Value, condition: Option<&StaticConditionNode>) -> Value {
+    let mut rule = json!({
+        "kind": "staticAbility",
+        "source": self_ref(),
+        "activeWhile": active_while_battlefield(),
+        "modifiers": [modifier],
+    });
+    if let Some(condition) = condition {
+        rule["condition"] = lower_condition(condition);
+    }
+    rule
 }
 
 fn lower_controller(scope: ObjectControllerScope) -> Value {
@@ -237,47 +238,6 @@ fn lower_event_amount(
         .ok_or_else(|| cursor.fail("an amount over the replaced event's quantity"))
 }
 
-/// The instructions a prevention adds: performed as part of the replaced
-/// event, never put on the stack, so they declare no target (CR 115.1,
-/// 615.5). A trigger they would create (`When damage is prevented this way,
-/// ...`) reads outcomes this program does not record.
-fn lower_prevention_follow_up(
-    cursor: &mut OracleTokenCursor<'_>,
-    follow_up: &EffectProgramNode,
-) -> MachineResult<Vec<Value>> {
-    cursor.enter("replacement.damage-prevention.follow-up.lowering");
-    let lowered = lower_effect_program(cursor, follow_up)?;
-    cursor.require(
-        lowered.decisions.is_empty() && !lowered.effects.is_empty(),
-        "instructions without targets of their own after a prevention",
-    )?;
-    cursor.require(
-        !lowered.effects.iter().any(creates_trigger),
-        "instructions performed with the prevention, not a trigger they create",
-    )?;
-    // CR 609.3: the prevented damage may exceed the counters left; as many
-    // as there are is removed.
-    let mut effects = lowered.effects;
-    for effect in effects
-        .iter_mut()
-        .filter(|effect| effect["kind"] == "removeCounters")
-    {
-        effect["shortfall"] = json!(REMOVE_AVAILABLE_COUNTERS);
-    }
-    Ok(effects)
-}
-
-fn creates_trigger(value: &Value) -> bool {
-    match value {
-        Value::Object(map) => {
-            map.get("kind").and_then(Value::as_str) == Some("createReflexiveTrigger")
-                || map.values().any(creates_trigger)
-        }
-        Value::Array(values) => values.iter().any(creates_trigger),
-        _ => false,
-    }
-}
-
 pub(in crate::oracle::canonical) fn lower_damage_replacement(
     cursor: &mut OracleTokenCursor<'_>,
     node: &DamageReplacementNode,
@@ -309,19 +269,22 @@ pub(in crate::oracle::canonical) fn lower_damage_replacement(
     if let Some(maximum) = event.maximum {
         lowered_event["maximum"] = json!(maximum);
     }
-    let mut replacement = match &node.modification {
+    let replacement = match &node.modification {
         DamageModificationNode::Amount(amount) => json!({
             "kind": "modifyAmount",
             "quantity": lower_event_amount(cursor, amount)?,
         }),
-        DamageModificationNode::Prevent(amount) => json!({
-            "kind": "prevent",
-            "amount": lower_event_amount(cursor, amount)?,
-        }),
+        DamageModificationNode::Prevent(amount) => {
+            let mut prevention = json!({
+                "kind": "prevent",
+                "amount": lower_event_amount(cursor, amount)?,
+            });
+            if let Some(rider) = &node.rider {
+                prevention["rider"] = lower_prevention_rider(cursor, rider)?;
+            }
+            prevention
+        }
     };
-    if let Some(follow_up) = &node.follow_up {
-        replacement["then"] = Value::Array(lower_prevention_follow_up(cursor, follow_up)?);
-    }
     Ok(json!({
         "kind": "replaceDamage",
         "event": lowered_event,

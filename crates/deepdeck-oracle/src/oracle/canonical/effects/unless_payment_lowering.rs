@@ -99,6 +99,26 @@ pub(super) fn unless_payment_steps(
         })
 }
 
+/// `unless any player pays COST` (CR 118.12, 101.4): the payment is offered
+/// to each member of the population in APNAP order. The first who pays ends
+/// the offer; the guarded actions happen when nobody pays. `controller` of
+/// the offered payment is the player it is offered to.
+pub(super) fn offered_unless_payment(
+    population: PlayerPopulation,
+    cost: Value,
+    unpaid: Vec<Value>,
+) -> Value {
+    json!({
+        "kind": "offerAction",
+        "players": lower_player_set_reference(match population {
+            PlayerPopulation::Players => PlayerSetReferenceNode::EachPlayer,
+            PlayerPopulation::Opponents => PlayerSetReferenceNode::OpponentsOfAbilityController,
+        }),
+        "action": { "kind": "payCost", "player": controller(), "cost": cost },
+        "onDeclined": unpaid,
+    })
+}
+
 /// The lowered costs of one payment and its written alternatives.
 pub(super) fn lower_unless_costs(
     cursor: &mut OracleTokenCursor<'_>,

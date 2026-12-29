@@ -2144,6 +2144,8 @@ pub(in crate::oracle::canonical) fn apply_for_each_multiplier(
     // `gets +1/+1 for each ...`: each component of the signed delta is
     // scaled by the same count; a zero component stays zero (CR 613.4c).
     let affected = match effect {
+        // One count scales one change, never a choice of two.
+        LocalEffectNode::ModifyStats(node) if node.alternative.is_some() => return false,
         LocalEffectNode::ModifyStats(node) => Some(&node.targets),
         // One count scales one placement; listed or chosen kinds would keep
         // their own unscaled counts, so they are refused.

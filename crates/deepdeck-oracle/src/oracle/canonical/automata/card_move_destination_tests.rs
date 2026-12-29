@@ -168,8 +168,7 @@ fn exclusive_modifiers_and_bare_possessives_fail_explicitly() {
 /// owner's control`; another possessor names no owner of the moved cards.
 #[test]
 fn the_moved_cards_owner_may_be_written_out() {
-    let tokens =
-        recognize_entities("onto the battlefield under the control of that card's owner.");
+    let tokens = recognize_entities("onto the battlefield under the control of that card's owner.");
     let mut cursor = OracleTokenCursor::new("entry-modifiers-card-owner", &tokens);
     let CollectionOperandAttempt::Recognized(fragment) =
         try_recognize_card_move_destination(&mut cursor)

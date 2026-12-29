@@ -1,0 +1,362 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "unless-any-player-pays-batch51",
+  "cases": [
+    {
+      "id": "wild-might",
+      "request": {
+        "cardName": "Wild Might",
+        "typeLine": "Instant",
+        "manaCost": "{1}{G}",
+        "oracleText": "Target creature gets +1/+1 until end of turn. That creature gets an additional +4/+4 until end of turn unless any player pays {2}.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"offerAction\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"onDeclined\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"payCost\""
+              },
+              {
+                "pointer": "",
+                "contains": "eachPlayer"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "aether-rift",
+      "request": {
+        "cardName": "Aether Rift",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}{R}{G}",
+        "oracleText": "At the beginning of your upkeep, discard a card at random. If you discard a creature card this way, return it from your graveyard to the battlefield unless any player pays 5 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"offerAction\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"onDeclined\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"payCost\""
+              },
+              {
+                "pointer": "",
+                "contains": "eachPlayer"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "rhystic-shield",
+      "request": {
+        "cardName": "Rhystic Shield",
+        "typeLine": "Instant",
+        "manaCost": "{1}{W}",
+        "oracleText": "Creatures you control get +0/+1 until end of turn. They get an additional +0/+2 until end of turn unless any player pays {2}.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"offerAction\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"onDeclined\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"payCost\""
+              },
+              {
+                "pointer": "",
+                "contains": "eachPlayer"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "cleansing",
+      "request": {
+        "cardName": "Cleansing",
+        "typeLine": "Sorcery",
+        "manaCost": "{W}{W}{W}",
+        "oracleText": "For each land, destroy that land unless any player pays 1 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"offerAction\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"onDeclined\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"payCost\""
+              },
+              {
+                "pointer": "",
+                "contains": "eachPlayer"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "icy-prison",
+      "request": {
+        "cardName": "Icy Prison",
+        "typeLine": "Enchantment",
+        "manaCost": "{U}{U}",
+        "oracleText": "When this enchantment enters, exile target creature.\nAt the beginning of your upkeep, sacrifice this enchantment unless any player pays {3}.\nWhen this enchantment leaves the battlefield, return the exiled card to the battlefield under its owner's control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"offerAction\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"onDeclined\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"payCost\""
+              },
+              {
+                "pointer": "",
+                "contains": "eachPlayer"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "rhystic-tutor",
+      "request": {
+        "cardName": "Rhystic Tutor",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{B}",
+        "oracleText": "Unless any player pays {2}, search your library for a card, put that card into your hand, then shuffle.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"offerAction\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"onDeclined\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"payCost\""
+              },
+              {
+                "pointer": "",
+                "contains": "eachPlayer"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "soul-strings",
+      "request": {
+        "cardName": "Soul Strings",
+        "typeLine": "Sorcery",
+        "manaCost": "{X}{B}",
+        "oracleText": "Return two target creature cards from your graveyard to your hand unless any player pays {X}.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"offerAction\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"onDeclined\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"payCost\""
+              },
+              {
+                "pointer": "",
+                "contains": "eachPlayer"
+              },
+              {
+                "pointer": "",
+                "contains": "genericAmount"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "nakaya-shade",
+      "request": {
+        "cardName": "Nakaya Shade",
+        "typeLine": "Creature \u2014 Shade",
+        "manaCost": "{1}{B}",
+        "oracleText": "{B}: This creature gets +1/+1 until end of turn unless any player pays {2}.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"offerAction\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"onDeclined\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"payCost\""
+              },
+              {
+                "pointer": "",
+                "contains": "eachPlayer"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "each-player-stays-refused",
+      "request": {
+        "cardName": "Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}",
+        "oracleText": "At the beginning of your upkeep, sacrifice this enchantment unless each player pays {3}.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "any-player-with-two-payments",
+      "request": {
+        "cardName": "Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}",
+        "oracleText": "At the beginning of your upkeep, sacrifice this enchantment unless any player pays {3} or discards a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    }
+  ]
+}

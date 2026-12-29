@@ -78,7 +78,7 @@
         "cardName": "Conditional Ritual",
         "typeLine": "Instant",
         "manaCost": "{B}",
-        "oracleText": "Add {B}{B}{B} unless an opponent pays {1}.",
+        "oracleText": "Add {B}{B}{B} unless each opponent pays {1}.",
         "layout": "normal"
       },
       "expect": {
@@ -100,16 +100,16 @@
             "code": "oracle_machine_failure",
             "automaton": "contextual-effect-program",
             "state": "sequence.unless.payer.indefinite-player",
-            "expected": "one payer (an indefinite or `any` player payer polls players in APNAP order, CR 101.4; unsupported)",
-            "found": "an",
+            "expected": "one payer (each player of a population pays or suffers the action, CR 101.4; unsupported)",
+            "found": "each",
             "tokenIndex": 5
           },
           {
             "code": "oracle_machine_failure",
             "automaton": "contextual-effect-program",
             "state": "sequence.unless.payer.indefinite-player",
-            "expected": "one payer (an indefinite or `any` player payer polls players in APNAP order, CR 101.4; unsupported)",
-            "found": "an",
+            "expected": "one payer (each player of a population pays or suffers the action, CR 101.4; unsupported)",
+            "found": "each",
             "tokenIndex": 5
           }
         ],

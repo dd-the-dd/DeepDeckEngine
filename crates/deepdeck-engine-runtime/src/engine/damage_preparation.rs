@@ -24,9 +24,8 @@ pub(super) struct DeferredDamageEvent {
     /// A finite prevention shield that this event consumed: its id and the
     /// prevented amount. Applied when the event is published (CR 615.7).
     pub shield: Option<(u64, i32)>,
-    /// The instructions the prevention adds, queued when the event is
-    /// published and performed once the damage event ended (CR 615.5).
-    pub follow_up: Option<Box<super::prevention_follow_up::PreventionFollowUp>>,
+    /// What the prevention does immediately afterward (CR 615.5).
+    pub rider: Option<super::prevention_rider::QueuedPreventionRider>,
 }
 #[derive(Default)]
 struct DamageEventCollector {
@@ -46,7 +45,7 @@ impl DamageEventCollector {
             card_id,
             detail,
             shield: None,
-            follow_up: None,
+            rider: None,
         });
     }
 }
@@ -474,7 +473,21 @@ impl GameEngine {
             ));
         }
         for prevention in &replaced.preventions {
-            if prevention.amount > 0 || prevention.follow_up.is_some() {
+            let rider = prevention.rider.as_ref().and_then(|(rider, card)| {
+                super::prevention_rider::QueuedPreventionRider::new(
+                    &prevention.program_id,
+                    rider,
+                    card,
+                    &target,
+                    source,
+                    source_characteristics
+                        .as_ref()
+                        .map(|(controller, _, _, _)| controller.as_str()),
+                    prevention.replaced,
+                    prevention.amount,
+                )
+            });
+            if prevention.amount > 0 || rider.is_some() {
                 let (player_id, card_id) = match &target {
                     TargetRef::Player { player_id } => {
                         (Some(player_id.clone()), Some(source.to_string()))
@@ -485,7 +498,12 @@ impl GameEngine {
                     TargetRef::StackObject { .. } => (None, None),
                 };
                 events.records.push(DeferredDamageEvent {
-                    kind: "damagePrevented",
+                    // CR 615.12: the effect applied, and prevented nothing.
+                    kind: if prevention.amount > 0 {
+                        "damagePrevented"
+                    } else {
+                        "damageCouldNotBePrevented"
+                    },
                     player_id,
                     card_id,
                     detail: json!({
@@ -496,7 +514,7 @@ impl GameEngine {
                         "replacementId": prevention.program_id,
                     }),
                     shield: None,
-                    follow_up: prevention.follow_up.clone().map(Box::new),
+                    rider,
                 });
             }
         }
@@ -593,7 +611,15 @@ impl GameEngine {
                             remaining.is_some() || shield["nextTimeOnly"].as_bool() == Some(true)
                         })
                         .map(|id| (id, prevented)),
-                    follow_up: None,
+                    rider: self.shield_prevention_rider(
+                        shield,
+                        &target,
+                        source,
+                        source_characteristics
+                            .as_ref()
+                            .map(|(controller, _, _, _)| controller.as_str()),
+                        prevented,
+                    )?,
                 });
             }
         }
@@ -879,19 +905,13 @@ impl GameEngine {
                     shield["spent"] = Value::Bool(true);
                 }
             }
-            if let Some(follow_up) = event.follow_up.take() {
-                let prevented = follow_up.prevented;
-                self.prevention_follow_ups.push(*follow_up);
-                // CR 615.12: applied to damage that can't be prevented, the
-                // effect prevented nothing.
-                if prevented <= 0 {
-                    continue;
-                }
-            }
             if let Some(batch_id) = batch_id {
                 event.detail["batchId"] = json!(batch_id);
             }
             self.record_event(event.kind, event.player_id, event.card_id, event.detail);
+            if let Some(rider) = event.rider {
+                self.queue_prevention_rider(rider);
+            }
         }
     }
     pub(super) fn commit_prevented_damage(

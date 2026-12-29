@@ -99,7 +99,10 @@ fn the_emblem_is_got_with_the_transformation_and_each_time() {
         "Loud Master"
     );
     assert_eq!(emblems(&engine).len(), 1);
-    assert!(engine.state.stack.is_empty(), "nothing was put on the stack");
+    assert!(
+        engine.state.stack.is_empty(),
+        "nothing was put on the stack"
+    );
     // Turning back to the front face is not `transforms into Loud Master`.
     transform(&mut engine);
     assert_eq!(

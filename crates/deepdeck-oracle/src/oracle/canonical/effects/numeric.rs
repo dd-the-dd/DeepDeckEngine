@@ -546,9 +546,6 @@ fn lower_numeric_expression_in_context(
         }
         // The damage a prevention replaces and the part it prevented, given
         // to the instructions it adds (CR 615.5).
-        NumericExpression::EventValue(EventNumericBinding::ReplacedDamage) => {
-            Some(decision_result("damageAmount"))
-        }
         NumericExpression::EventValue(EventNumericBinding::PreventedDamage) => {
             Some(decision_result("damagePreventedAmount"))
         }
@@ -867,7 +864,11 @@ fn lower_player_fact(fact: &PlayerNumericFact, player: Value) -> Value {
 /// (`NumericQuantity`); `None` when no engine evaluator reads that shape.
 fn lower_numeric_quantity(quantity: &NumericQuantity) -> Option<Value> {
     match quantity {
-        NumericQuantity::ManaSpentToCast { spell, symbol } => {
+        NumericQuantity::ManaSpentToCast {
+            spell,
+            symbol,
+            produced_by,
+        } => {
             let mut amount = json!({
                 "kind": "manaSpentToCast",
                 "spell": match spell {
@@ -880,6 +881,9 @@ fn lower_numeric_quantity(quantity: &NumericQuantity) -> Option<Value> {
             });
             if let Some(symbol) = symbol {
                 amount["symbol"] = json!(symbol);
+            }
+            if let Some(subtype) = produced_by {
+                amount["producedBySubtype"] = json!(subtype);
             }
             Some(amount)
         }

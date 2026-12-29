@@ -13,6 +13,7 @@
 //!              | "up" "to" Number             zero to N
 //!              | "any" "number"               zero to every mode
 //! RepeatPermission := "you may choose the same mode more than once" "."   (CR 700.2d)
+//!              | "each mode must target a different player" "."
 //!              | "if" Condition ["as" "you" "cast" "this" "spell"] ","
 //!                ["you" "may"] "choose" UpgradedCount "instead" "."
 //! UpgradedCount := "both" | Number | "one" "or" "more" | "any" "number"
@@ -169,6 +170,9 @@ pub(in crate::oracle::canonical) struct ModalCardinalityNode {
     pub minimum: u32,
     pub maximum: u32,
     pub allow_repeated: bool,
+    /// `Each mode must target a different player.`: the chosen modes' player
+    /// targets are pairwise different (CR 115.3, 700.2).
+    pub distinct_players: bool,
 }
 
 /// The printed mode count of a modal header, before the modes are counted.
@@ -188,6 +192,7 @@ pub(in crate::oracle::canonical) struct ModalHeaderNode {
     pub allow_repeated: bool,
     pub chooser: ModeChooserNode,
     pub history: Option<ModeHistoryNode>,
+    pub distinct_players: bool,
 }
 
 fn word_at(cursor: &OracleTokenCursor<'_>, offset: usize, expected: &str) -> bool {
@@ -261,6 +266,9 @@ const REPEAT_PERMISSION: [&str; 9] = [
     "you", "may", "choose", "the", "same", "mode", "more", "than", "once",
 ];
 
+/// The relation between the chosen modes' targets, after the header's period.
+const DISTINCT_PLAYERS: [&str; 7] = ["each", "mode", "must", "target", "a", "different", "player"];
+
 /// Reads `choose MODECOUNT —` (or `choose MODECOUNT. You may choose the same
 /// mode more than once.`) up to the first mode bullet.
 pub(in crate::oracle::canonical) fn recognize_modal_header(
@@ -307,6 +315,7 @@ pub(in crate::oracle::canonical) fn recognize_modal_header_with_sentence(
         None => chooser,
     };
     cursor.enter("modal.header.terminator");
+    let mut distinct_players = false;
     let allow_repeated = if cursor.peek() == Some(HEADER_DASH) {
         cursor.consume(HEADER_DASH)?;
         false
@@ -324,6 +333,16 @@ pub(in crate::oracle::canonical) fn recognize_modal_header_with_sentence(
                 cursor.enter("modal.header.sentence-reminder");
                 super::skip_balanced_parenthetical(cursor)?;
             }
+            false
+        } else if DISTINCT_PLAYERS
+            .iter()
+            .enumerate()
+            .all(|(offset, word)| word_at(cursor, offset, word))
+        {
+            cursor.enter("modal.header.distinct-players");
+            cursor.advance_to(cursor.position() + DISTINCT_PLAYERS.len())?;
+            cursor.consume(".")?;
+            distinct_players = true;
             false
         } else {
             cursor.enter("modal.header.repeat-permission");
@@ -355,6 +374,7 @@ pub(in crate::oracle::canonical) fn recognize_modal_header_with_sentence(
         allow_repeated,
         chooser,
         history,
+        distinct_players,
     })
 }
 
@@ -457,6 +477,7 @@ fn resolve_cardinality(
         minimum,
         maximum,
         allow_repeated: repeated,
+        distinct_players: header.distinct_players,
     })
 }
 
@@ -820,6 +841,7 @@ pub(in crate::oracle::canonical) fn recognize_spree_modal(
             allow_repeated: false,
             chooser: ModeChooserNode::Controller,
             history: None,
+            distinct_players: false,
         },
         modes.len(),
     )?;
@@ -904,6 +926,7 @@ pub(in crate::oracle::canonical) fn recognize_tiered_modal(
             allow_repeated: false,
             chooser: ModeChooserNode::Controller,
             history: None,
+            distinct_players: false,
         },
         modes.len(),
     )?;
@@ -1040,6 +1063,7 @@ pub(in crate::oracle::canonical) fn recognize_pawprint_modal(
             allow_repeated,
             chooser: ModeChooserNode::Controller,
             history: None,
+            distinct_players: false,
         },
         modes.len(),
     )?;

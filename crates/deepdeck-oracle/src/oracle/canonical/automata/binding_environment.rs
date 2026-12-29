@@ -219,6 +219,10 @@ pub(in crate::oracle::canonical) struct FrameBindings {
     /// source's controller` names (`performer.rs`). Only the trigger parent
     /// sets it.
     pub damage_source: bool,
+    /// The program is what a damage prevention does immediately afterward
+    /// (CR 615.5): the event amount is the damage `prevented this way`. Only
+    /// the prevention parent sets it (`prevention_rider.rs`).
+    pub prevented_damage: bool,
     /// The one other player who performed the producing instruction of an
     /// `If the player does` / `If they don't` outcome (`that permanent's
     /// controller may sacrifice a land. If the player does, they ...`, CR
@@ -1448,6 +1452,7 @@ fn unless_payer_antecedent(frame: &super::UnlessFrameNode) -> Option<UnlessPayer
         super::UnlessPayerNode::Bound(reference) => *reference,
         super::UnlessPayerNode::Controller
         | super::UnlessPayerNode::QuantifiedPlayer
+        | super::UnlessPayerNode::AnyOf(_)
         | super::UnlessPayerNode::Performer
         | super::UnlessPayerNode::ActingPlayer
         | super::UnlessPayerNode::EventStackObjectController => {

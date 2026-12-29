@@ -42,7 +42,9 @@ fn a_while_condition_and_an_added_instruction_stay_independent() {
     assert_eq!(modifier["event"]["recipients"], json!([{ "kind": "self" }]));
     let replacement = &modifier["replacement"];
     assert_eq!(replacement["kind"], "prevent");
-    let then = replacement["then"].as_array().expect("added instructions");
+    let then = replacement["rider"]["effects"]
+        .as_array()
+        .expect("added instructions");
     assert_eq!(then.len(), 1, "{rule:#}");
     assert_eq!(then[0]["kind"], "removeCounters");
     assert_eq!(then[0]["permanent"], json!({ "kind": "self" }));
@@ -56,13 +58,13 @@ fn a_following_sentence_and_a_list_are_the_same_addition() {
         "If damage would be dealt to this creature, prevent that damage. Remove a +1/+1 counter from this creature.",
     );
     assert!(sentence.get("condition").is_none(), "{sentence:#}");
-    let then = &sentence["modifiers"][0]["replacement"]["then"];
+    let then = &sentence["modifiers"][0]["replacement"]["rider"]["effects"];
     assert_eq!(then[0]["kind"], "removeCounters", "{sentence:#}");
 
     let list = rule(
         "If damage would be dealt to this creature, prevent that damage, remove that many +1/+1 counters from this creature, and create that many 1/1 colorless Spirit creature tokens.",
     );
-    let then = list["modifiers"][0]["replacement"]["then"]
+    let then = list["modifiers"][0]["replacement"]["rider"]["effects"]
         .as_array()
         .expect("added instructions");
     assert_eq!(then.len(), 2, "{list:#}");
@@ -74,7 +76,7 @@ fn damage_prevented_this_way_is_the_prevented_part_not_the_event() {
     let rule = rule(
         "If damage would be dealt to this creature, prevent that damage. Put a -1/-1 counter on this creature for each 1 damage prevented this way.",
     );
-    let then = &rule["modifiers"][0]["replacement"]["then"];
+    let then = &rule["modifiers"][0]["replacement"]["rider"]["effects"];
     assert_eq!(
         then[0]["count"]["decisionId"], "damagePreventedAmount",
         "{rule:#}"
@@ -85,12 +87,10 @@ fn damage_prevented_this_way_is_the_prevented_part_not_the_event() {
 fn a_plain_prevention_adds_nothing_and_unread_additions_refuse_the_card() {
     let plain = rule("If damage would be dealt to this creature, prevent that damage.");
     assert!(
-        plain["modifiers"][0]["replacement"].get("then").is_none(),
+        plain["modifiers"][0]["replacement"].get("rider").is_none(),
         "{plain:#}"
     );
     for oracle in [
-        // A trigger on this prevention's own outcome is not recorded.
-        "If damage would be dealt to this creature, prevent that damage. When damage is prevented this way, draw a card.",
         // Outside a prevention's program nothing records the amount.
         "Whenever this creature attacks, you gain life equal to the damage prevented this way.",
         // `while` states a condition of the event, not an instruction.

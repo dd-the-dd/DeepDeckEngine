@@ -38,6 +38,39 @@ pub(in crate::oracle::canonical) fn claims_promoted_mana_equip_family(
             })
 }
 
+/// The fields a reduction adds to the equip ability: the shared activation
+/// reduction (`manaCostReduction`, `activationCostModifiers`), the counters of
+/// the targeted creature (`targetCounterCostReduction`) or one of its
+/// characteristics (`targetCostReduction`).
+fn lower_equip_cost_reduction(
+    cursor: &mut OracleTokenCursor<'_>,
+    reduction: Option<&EquipCostReductionNode>,
+) -> MachineResult<Option<serde_json::Map<String, Value>>> {
+    let Some(reduction) = reduction else {
+        return Ok(None);
+    };
+    let mut fields = json!({});
+    match reduction {
+        EquipCostReductionNode::Activation(reduction) => {
+            install_activation_cost_reduction(cursor, &mut fields, reduction)?;
+        }
+        EquipCostReductionNode::TargetCounters { counter, generic } => {
+            fields["targetCounterCostReduction"] = json!({
+                "counter": counter.as_str(),
+                "amountPerCounter": integer(*generic),
+            });
+        }
+        EquipCostReductionNode::TargetColors { generic } => {
+            fields["targetCostReduction"] =
+                json!({ "characteristic": "colors", "amountPer": *generic });
+        }
+        EquipCostReductionNode::TargetPower => {
+            fields["targetCostReduction"] = json!({ "characteristic": "power", "amountPer": 1 });
+        }
+    }
+    Ok(fields.as_object().cloned())
+}
+
 pub(in crate::oracle::canonical) fn parse_promoted_mana_equip(
     input: &AbilityInput<'_>,
 ) -> MachineResult<CanonicalRuleDraft> {
@@ -67,6 +100,7 @@ pub(in crate::oracle::canonical) fn parse_promoted_mana_equip(
             }),
         "Equip payments the attach runtime pays: at most one mana cost, life, and chosen permanents or cards",
     )?;
+    let reduction = lower_equip_cost_reduction(&mut cursor, equip.reduction.as_ref())?;
     let trace = cursor
         .transitions()
         .iter()
@@ -83,6 +117,9 @@ pub(in crate::oracle::canonical) fn parse_promoted_mana_equip(
             ObjectPredicate::CardType(ObjectCardType::Creature),
             quality.clone(),
         ]));
+    }
+    if let (Some(ability), Some(reduction)) = (ability.as_object_mut(), reduction) {
+        ability.extend(reduction);
     }
     Ok(draft(
         json!({

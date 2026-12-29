@@ -80,6 +80,8 @@ fn recognize_prefix(cursor: &mut OracleTokenCursor<'_>) -> Option<CauseControlle
         .into_iter()
         .find(|word| word_is(cursor, word))?;
     cursor.consume(negation).ok()?;
-    cursor.consume_phrase(&["cause", "their", "controller"]).ok()?;
+    cursor
+        .consume_phrase(&["cause", "their", "controller"])
+        .ok()?;
     Some(controllers)
 }

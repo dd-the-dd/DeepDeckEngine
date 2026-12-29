@@ -1,0 +1,651 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "prevention-riders-batch51",
+  "cases": [
+    {
+      "id": "exact-phantom-centaur",
+      "request": {
+        "cardName": "Phantom Centaur",
+        "typeLine": "Creature \u2014 Centaur Spirit",
+        "manaCost": "{2}{G}{G}",
+        "oracleText": "Protection from black\nThis creature enters with three +1/+1 counters on it.\nIf damage would be dealt to this creature, prevent that damage. Remove a +1/+1 counter from this creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"prevent\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"rider\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"removeCounters\""
+              },
+              {
+                "pointer": "",
+                "notContains": "perSource"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-oathsworn-knight",
+      "request": {
+        "cardName": "Oathsworn Knight",
+        "typeLine": "Creature \u2014 Human Knight",
+        "manaCost": "{1}{B}{B}",
+        "oracleText": "This creature enters with four +1/+1 counters on it.\nThis creature attacks each combat if able.\nIf damage would be dealt to this creature while it has a +1/+1 counter on it, prevent that damage and remove a +1/+1 counter from it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"condition\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"rider\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-unbreathing-horde",
+      "request": {
+        "cardName": "Unbreathing Horde",
+        "typeLine": "Creature \u2014 Zombie",
+        "manaCost": "{2}{B}",
+        "oracleText": "This creature enters with a +1/+1 counter on it for each other Zombie you control and each Zombie card in your graveyard.\nIf this creature would be dealt damage, prevent that damage and remove a +1/+1 counter from it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"rider\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"removeCounters\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-protean-hydra",
+      "request": {
+        "cardName": "Protean Hydra",
+        "typeLine": "Creature \u2014 Hydra",
+        "manaCost": "{X}{G}",
+        "oracleText": "This creature enters with X +1/+1 counters on it.\nIf damage would be dealt to this creature, prevent that damage and remove that many +1/+1 counters from it.\nWhenever a +1/+1 counter is removed from this creature, put two +1/+1 counters on it at the beginning of the next end step.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"rider\""
+              },
+              {
+                "pointer": "",
+                "contains": "damageAmount"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-ugins-conjurant",
+      "request": {
+        "cardName": "Ugin's Conjurant",
+        "typeLine": "Creature \u2014 Spirit Monk",
+        "manaCost": "{X}",
+        "oracleText": "This creature enters with X +1/+1 counters on it.\nIf damage would be dealt to this creature while it has a +1/+1 counter on it, prevent that damage and remove that many +1/+1 counters from this creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"rider\""
+              },
+              {
+                "pointer": "",
+                "contains": "damageAmount"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-gloom-surgeon",
+      "request": {
+        "cardName": "Gloom Surgeon",
+        "typeLine": "Creature \u2014 Spirit",
+        "manaCost": "{1}{B}",
+        "oracleText": "If combat damage would be dealt to this creature, prevent that damage and exile that many cards from the top of your library.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"damage\":\"combat\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"rider\""
+              },
+              {
+                "pointer": "",
+                "contains": "damageAmount"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-nine-lives",
+      "request": {
+        "cardName": "Nine Lives",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}{W}{W}",
+        "oracleText": "Hexproof\nIf a source would deal damage to you, prevent that damage and put an incarnation counter on this enchantment.\nWhen there are nine or more incarnation counters on this enchantment, exile it.\nWhen this enchantment leaves the battlefield, you lose the game.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"perSource\":true"
+              },
+              {
+                "pointer": "",
+                "contains": "\"rider\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-ironscale-hydra",
+      "request": {
+        "cardName": "Ironscale Hydra",
+        "typeLine": "Creature \u2014 Hydra",
+        "manaCost": "{3}{G}{G}",
+        "oracleText": "If a creature would deal combat damage to this creature, prevent that damage and put a +1/+1 counter on this creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"perSource\":true"
+              },
+              {
+                "pointer": "",
+                "contains": "\"damage\":\"combat\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-vigor",
+      "request": {
+        "cardName": "Vigor",
+        "typeLine": "Creature \u2014 Elemental Incarnation",
+        "manaCost": "{3}{G}{G}{G}",
+        "oracleText": "Trample\nIf damage would be dealt to another creature you control, prevent that damage. Put a +1/+1 counter on that creature for each 1 damage prevented this way.\nWhen Vigor is put into a graveyard from anywhere, shuffle it into its owner's library.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"rider\""
+              },
+              {
+                "pointer": "",
+                "contains": "damagePreventedAmount"
+              },
+              {
+                "pointer": "",
+                "contains": "triggeringPermanent"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-hostility",
+      "request": {
+        "cardName": "Hostility",
+        "typeLine": "Creature \u2014 Elemental Incarnation",
+        "manaCost": "{3}{R}{R}{R}",
+        "oracleText": "Haste\nIf a spell you control would deal damage to an opponent, prevent that damage. Create a 3/1 red Elemental Shaman creature token with haste for each 1 damage prevented this way.\nWhen Hostility is put into a graveyard from anywhere, shuffle it into its owner's library.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"rider\""
+              },
+              {
+                "pointer": "",
+                "contains": "damagePreventedAmount"
+              },
+              {
+                "pointer": "",
+                "contains": "\"createTokens\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-purity",
+      "request": {
+        "cardName": "Purity",
+        "typeLine": "Creature \u2014 Elemental Incarnation",
+        "manaCost": "{3}{W}{W}{W}",
+        "oracleText": "Flying\nIf noncombat damage would be dealt to you, prevent that damage. You gain life equal to the damage prevented this way.\nWhen Purity is put into a graveyard from anywhere, shuffle it into its owner's library.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"rider\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"gainLife\""
+              },
+              {
+                "pointer": "",
+                "contains": "damagePreventedAmount"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-swans-of-bryn-argoll",
+      "request": {
+        "cardName": "Swans of Bryn Argoll",
+        "typeLine": "Creature \u2014 Bird Spirit",
+        "manaCost": "{2}{W/U}{W/U}",
+        "oracleText": "Flying\nIf a source would deal damage to this creature, prevent that damage. The source's controller draws cards equal to the damage prevented this way.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"rider\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"perSource\":true"
+              },
+              {
+                "pointer": "",
+                "contains": "damagePreventedAmount"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-the-mindskinner",
+      "request": {
+        "cardName": "The Mindskinner",
+        "typeLine": "Legendary Enchantment Creature \u2014 Nightmare",
+        "manaCost": "{U}{U}{U}",
+        "oracleText": "The Mindskinner can't be blocked.\nIf a source you control would deal damage to an opponent, prevent that damage and each opponent mills that many cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"rider\""
+              },
+              {
+                "pointer": "",
+                "contains": "damageAmount"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-angel-of-suffering",
+      "request": {
+        "cardName": "Angel of Suffering",
+        "typeLine": "Creature \u2014 Nightmare Angel",
+        "manaCost": "{3}{B}{B}",
+        "oracleText": "Flying\nIf damage would be dealt to you, prevent that damage and mill twice that many cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"rider\""
+              },
+              {
+                "pointer": "",
+                "contains": "damageAmount"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-panther-habit",
+      "request": {
+        "cardName": "Panther Habit",
+        "typeLine": "Artifact \u2014 Equipment",
+        "manaCost": "{4}",
+        "oracleText": "If equipped creature would be dealt damage, prevent that damage and put that many +1/+1 counters on it.\nEquip {2}",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-phyrexian-vindicator",
+      "request": {
+        "cardName": "Phyrexian Vindicator",
+        "typeLine": "Creature \u2014 Phyrexian Horror",
+        "manaCost": "{W}{W}{W}{W}",
+        "oracleText": "Flying\nIf damage would be dealt to this creature, prevent that damage. When damage is prevented this way, this creature deals that much damage to any other target.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"requiresPrevention\":true"
+              },
+              {
+                "pointer": "",
+                "contains": "\"createReflexiveTrigger\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-new-way-forward",
+      "request": {
+        "cardName": "New Way Forward",
+        "typeLine": "Instant",
+        "manaCost": "{2}{U}{R}{W}",
+        "oracleText": "The next time a source of your choice would deal damage to you this turn, prevent that damage. When damage is prevented this way, New Way Forward deals that much damage to that source's controller and you draw that many cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"requiresPrevention\":true"
+              },
+              {
+                "pointer": "",
+                "contains": "\"createReflexiveTrigger\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"drawCards\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-bone-mask",
+      "request": {
+        "cardName": "Bone Mask",
+        "typeLine": "Artifact",
+        "manaCost": "{4}",
+        "oracleText": "{2}, {T}: The next time a source of your choice would deal damage to you this turn, prevent that damage. Exile cards from the top of your library equal to the damage prevented this way.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"rider\""
+              },
+              {
+                "pointer": "",
+                "contains": "damagePreventedAmount"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-intervention-pact",
+      "request": {
+        "cardName": "Intervention Pact",
+        "typeLine": "Instant",
+        "manaCost": "{0}",
+        "oracleText": "The next time a source of your choice would deal damage to you this turn, prevent that damage. You gain life equal to the damage prevented this way.\nAt the beginning of your next upkeep, pay {1}{W}{W}. If you don't, you lose the game.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"rider\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"gainLife\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-rider-with-a-target",
+      "request": {
+        "cardName": "Target Rider Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}",
+        "oracleText": "If a source would deal damage to you, prevent that damage and tap target creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-amount-change-with-a-rider",
+      "request": {
+        "cardName": "Doubling Rider Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}",
+        "oracleText": "If a source would deal damage to you, it deals double that damage instead and you draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    }
+  ]
+}

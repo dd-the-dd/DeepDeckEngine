@@ -668,6 +668,11 @@ fn lower_self_cast_permission(
                 // what lets the spell be cast at that time.
                 modifier["additionalManaCost"] = json!(cost.as_oracle_cost());
             }
+            if node.off_timing_sacrifice {
+                // The permanent of a spell cast when a sorcery couldn't
+                // have been is sacrificed at the next cleanup step.
+                modifier["offTimingSacrifice"] = json!("cleanup");
+            }
             (CardZoneName::Hand.ir_name(), modifier)
         }
     };

@@ -50,6 +50,11 @@ pub(in crate::oracle::canonical) fn lower_game_state_condition(
             let fact = json!({ "kind": "isFirstTurnOfGame" });
             if *held { fact } else { not(fact) }
         }
+        // The record the entering permanent keeps (CR 702.104b).
+        GameStateConditionNode::TributePaid { held } => {
+            let fact = json!({ "kind": "sourceFlagSet", "flag": "tributePaid" });
+            if *held { fact } else { not(fact) }
+        }
         GameStateConditionNode::RingBearerChosen { excludes_source } => {
             let mut atom = json!({ "kind": "ringBearerChosen", "player": controller() });
             if *excludes_source {
