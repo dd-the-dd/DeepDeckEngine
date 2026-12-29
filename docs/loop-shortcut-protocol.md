@@ -14,6 +14,35 @@ Equipment moved between two creatures for loops of period 2) and
 `priority/loop_stack_tests.rs` (Nomads en-Kor + Cephalid Illusionist, resolved
 one by one or piled up on the stack).
 
+## Passing until the stack has resolved
+
+With two or more objects on the stack, a player that is asked for priority may
+also pass until they have resolved. The option follows the plain pass:
+
+```json
+{
+  "id": "pass:<playerId>:<n>:stack",
+  "kind": "passPriority",
+  "label": "Pass until the stack has resolved (x24)",
+  "decisions": { "passUntilStackResolves": true, "stackObjects": 24 }
+}
+```
+
+It answers for the priorities the player would pass one after the other. The
+engine resolves each object by the ordinary rules, so the state and the events
+are those of passing on each of them, and every other player still receives
+priority before each one. The player is asked again when any player does
+anything but pass, when the next object is of a kind it has not passed on
+(another card, controller, ability or target), or when the stack is empty.
+Choices made as an object resolves are always asked. Unlike the `resolving`
+loop below it needs no repetition first, so it also covers piles whose objects
+ask for a choice, such as a scry.
+
+What resolved on one answer is told by one `stackResolvedTogether` event:
+`{ "objects": 24, "kinds": [{ "name": "Cephalid Illusionist", "count": 12 }] }`.
+
+Code: `priority/stack_pass.rs`; tests: `priority/stack_pass_tests.rs`.
+
 ## Detection
 
 A loop iteration of player P is every decision between two of P's priority

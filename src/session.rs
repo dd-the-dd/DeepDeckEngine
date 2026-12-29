@@ -494,11 +494,44 @@ struct SharedSession {
 
 type PublishedStats = (usize, String, BTreeMap<String, CalculatedPermanentStats>);
 
+/// The frames of one answer to a spectator, at least one; `hasMore` tells of
+/// the rest.
+const SPECTATOR_PAGE_BYTES: usize = 4 * 1024 * 1024;
+
 #[derive(Default)]
 struct SpectatorFrames {
     sequence: u64,
     bytes: usize,
     frames: VecDeque<(usize, serde_json::Value)>,
+}
+
+impl SpectatorFrames {
+    /// The frames after a cursor, at least one when there is any, or the
+    /// latest one. A state with a large stack weighs megabytes: a page of a
+    /// hundred would outlast the reader's patience, and its next request would
+    /// be for the same frames again.
+    fn page(&self, after: Option<u64>) -> Vec<serde_json::Value> {
+        let Some(cursor) = after else {
+            return self
+                .frames
+                .back()
+                .map(|(_, f)| f.clone())
+                .into_iter()
+                .collect();
+        };
+        let mut bytes = 0;
+        self.frames
+            .iter()
+            .filter(|(_, f)| f["sequence"].as_u64().unwrap_or(0) > cursor)
+            .take(128)
+            .take_while(|(size, _)| {
+                let first = bytes == 0;
+                bytes += size;
+                first || bytes <= SPECTATOR_PAGE_BYTES
+            })
+            .map(|(_, f)| f.clone())
+            .collect()
+    }
 }
 
 impl SharedSession {
@@ -584,20 +617,7 @@ impl SharedSession {
             .front()
             .and_then(|(_, f)| f["sequence"].as_u64())
             .unwrap_or(0);
-        let frames: Vec<_> = match after {
-            Some(cursor) => stream
-                .frames
-                .iter()
-                .filter(|(_, f)| f["sequence"].as_u64().unwrap_or(0) > cursor)
-                .take(128)
-                .map(|(_, f)| f.clone())
-                .collect(),
-            None => stream
-                .frames
-                .back()
-                .map(|(_, f)| vec![f.clone()])
-                .unwrap_or_default(),
-        };
+        let frames = stream.page(after);
         let last = frames
             .last()
             .and_then(|f| f["sequence"].as_u64())
@@ -2749,14 +2769,36 @@ mod tests {
         assert!(!learner.record_analytics);
     }
     use super::{
-        CreateGameSessionRequest, GameSessionManager, analytics_pilot_for_ai_controller,
-        apply_sideboarding, clock_expired_player, session_run_error,
+        CreateGameSessionRequest, GameSessionManager, SPECTATOR_PAGE_BYTES, SpectatorFrames,
+        analytics_pilot_for_ai_controller, apply_sideboarding, clock_expired_player,
+        session_run_error,
     };
     use crate::engine::{
         CardDefinition, DecisionChoice, DecisionProvider, EngineDecisionRequest, EngineError,
         GameEndReason, GameEngine, GameMode, GameSetup, GameState, PlayerDeck,
     };
     use std::collections::BTreeMap;
+
+    #[test]
+    fn a_spectator_page_is_bounded_in_bytes_and_never_empty() {
+        let mut stream = SpectatorFrames::default();
+        for (sequence, size) in [(1, SPECTATOR_PAGE_BYTES * 2), (2, 10), (3, 10)] {
+            stream
+                .frames
+                .push_back((size, serde_json::json!({ "sequence": sequence })));
+        }
+        let read = |after| {
+            stream
+                .page(after)
+                .iter()
+                .map(|frame| frame["sequence"].as_u64().unwrap())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(read(Some(0)), [1]);
+        assert_eq!(read(Some(1)), [2, 3]);
+        assert!(read(Some(3)).is_empty());
+        assert_eq!(read(None), [3]);
+    }
 
     struct SideboardProvider {
         selections: Vec<Vec<String>>,
