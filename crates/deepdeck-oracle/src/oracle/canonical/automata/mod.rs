@@ -1528,9 +1528,13 @@ pub(super) enum GrantedKeyword {
     /// `All creatures able to block OBJECT do so` (CR 509.1c): every
     /// creature able to block the marked object must block it.
     AllMustBlockIfAble,
+    /// CR 702.132: another player may pay generic mana of the spell.
+    Assist,
     /// CR 702.22: attacking bands and who divides combat damage.
     Banding,
     Cascade,
+    /// CR 702.99: the resolving card may be encoded on a creature.
+    Cipher,
     CantAttack,
     CantBeBlocked,
     CantBlock,
@@ -1608,8 +1612,10 @@ impl GrantedKeyword {
             Self::CanBlockAdditionalCreature => "canBlockAdditionalCreature",
             Self::CanBlockAnyNumber => "canBlockAnyNumber",
             Self::AllMustBlockIfAble => "allMustBlockIfAble",
+            Self::Assist => "assist",
             Self::Banding => "banding",
             Self::Cascade => "cascade",
+            Self::Cipher => "cipher",
             Self::CantAttack => "cantAttack",
             Self::CantBeBlocked => "cantBeBlocked",
             Self::CantBlock => "cantBlock",

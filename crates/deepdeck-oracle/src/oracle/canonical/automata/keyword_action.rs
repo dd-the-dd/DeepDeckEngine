@@ -1087,7 +1087,7 @@ pub(in crate::oracle::canonical) fn recognize_random_result(
 /// `support N` (CR 701.41a) is defined as "Put a +1/+1 counter on each of up
 /// to N [other] target creatures", `other` only for a permanent's ability.
 /// It is composed as that ordinary counter action over the shared target list;
-/// the target cardinality must be a literal.
+/// N is a literal or the announced X.
 pub(in crate::oracle::canonical) fn recognize_support_action(
     cursor: &mut OracleTokenCursor<'_>,
     context: &EffectRecognitionContext,
@@ -1096,12 +1096,27 @@ pub(in crate::oracle::canonical) fn recognize_support_action(
     cursor.consume("support")?;
     cursor.enter("effect.support.quantity");
     let quantity = recognize_numeric_expression(cursor, None)?;
-    let maximum = match quantity {
-        NumericExpression::Atom(NumericAtom::Integer(value)) => u32::try_from(value).ok(),
+    let (cardinality, count) = match quantity {
+        NumericExpression::Atom(NumericAtom::Integer(value)) => u32::try_from(value)
+            .ok()
+            .filter(|value| *value > 0)
+            .map(|maximum| {
+                let cardinality = TargetCardinality {
+                    minimum: 0,
+                    maximum,
+                };
+                (cardinality, None)
+            }),
+        NumericExpression::Atom(NumericAtom::VariableX) => Some((
+            TargetCardinality::EXPRESSED,
+            Some(super::TargetCount {
+                minimum: NumericExpression::from(0),
+                maximum: super::TargetCountBound::Amount(quantity),
+            }),
+        )),
         _ => None,
     }
-    .filter(|value| *value > 0)
-    .ok_or_else(|| cursor.fail("a positive literal support quantity"))?;
+    .ok_or_else(|| cursor.fail("a positive literal or X support quantity"))?;
     let counter = crate::oracle::counter_name::CounterName::from_parts(["+1/+1"])
         .ok_or_else(|| cursor.fail("the +1/+1 counter name"))?;
     Ok(PutCountersOnObjectEffectNode {
@@ -1111,12 +1126,9 @@ pub(in crate::oracle::canonical) fn recognize_support_action(
                 selector: TargetSelector::Object(ObjectPredicate::CardType(
                     ObjectCardType::Creature,
                 )),
-                cardinality: TargetCardinality {
-                    minimum: 0,
-                    maximum,
-                },
+                cardinality,
                 exclude_source: permanent_source_available(context),
-                count: None,
+                count,
                 chooser: Default::default(),
                 player_restriction: None,
             }],

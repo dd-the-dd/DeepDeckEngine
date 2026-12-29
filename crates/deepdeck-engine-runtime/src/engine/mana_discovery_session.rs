@@ -45,7 +45,13 @@ impl<'a> ManaDiscoverySession<'a> {
                 true,
                 &mut |controller, spending| {
                     self.engine
-                        .checked_mana_budget_in_context(controller, spending, &self.context)
+                        .casting_mana_budget(controller, spending, &mut |player| {
+                            self.engine.checked_mana_budget_in_context(
+                                player,
+                                spending,
+                                &self.context,
+                            )
+                        })
                 },
             )
             .map_err(declaration_result::DeclarationDependencyFailure::into_engine_error)

@@ -3,6 +3,7 @@
 mod ability_declarations;
 mod activated_costs;
 mod activation;
+mod assist;
 mod card_declarations;
 mod costs;
 mod declarations;
@@ -14,6 +15,7 @@ mod staged_targets;
 
 use super::*;
 
+pub(in crate::engine) use assist::{CastManaBill, with_assist_receipt};
 pub(in crate::engine) use costs::{
     SpellCastOrigin, fixed_set_cost_supported, spell_grant_origin_admits,
     spell_grant_origin_supported,

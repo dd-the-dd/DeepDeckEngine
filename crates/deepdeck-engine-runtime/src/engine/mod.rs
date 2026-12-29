@@ -61,6 +61,7 @@ mod chance;
 mod characteristic_observation;
 mod choice_procedures;
 mod chosen_object_costs;
+mod cipher;
 mod city_blessing;
 mod combat_history;
 mod combat_requirements;
@@ -333,9 +334,10 @@ mod zones;
 pub use attractions::attach_attraction_lights;
 use card_facts::*;
 use casting::{
-    CastingDeclaration, DELVE_CARDS, STAGED_TARGETS, SpellCastOrigin, TargetStaging,
+    CastManaBill, CastingDeclaration, DELVE_CARDS, STAGED_TARGETS, SpellCastOrigin, TargetStaging,
     declared_delve_payment, declared_payment_count, has_delve, payment_count_key,
     payment_deferred_key, spell_grant_origin_admits, spell_grant_origin_supported,
+    with_assist_receipt,
 };
 use combat::*;
 use cost_reservations::CostReservations;

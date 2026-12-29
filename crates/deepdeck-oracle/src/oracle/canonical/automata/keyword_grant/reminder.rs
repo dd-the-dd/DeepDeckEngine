@@ -52,6 +52,8 @@ enum ParameterlessReminderSchema {
     Storm,
     /// CR 702.85a: the cascade trigger in its printed renderings.
     Cascade,
+    /// CR 702.132a: how much of the cost another player can pay.
+    Assist,
     /// CR 702.22: attacking bands and who divides combat damage.
     Banding,
     /// An exact sentence with one object slot: `this creature` for the
@@ -77,9 +79,11 @@ enum ParameterlessReminderSchema {
 
 fn keyword_registry_id(keyword: GrantedKeyword) -> Option<&'static str> {
     Some(match keyword {
+        GrantedKeyword::Assist => "assist",
         GrantedKeyword::Banding => "banding",
         GrantedKeyword::Cascade => "cascade",
         GrantedKeyword::Changeling => "changeling",
+        GrantedKeyword::Cipher => "cipher",
         GrantedKeyword::Convoke => "convoke",
         GrantedKeyword::Deathtouch => "deathtouch",
         GrantedKeyword::Defender => "defender",
@@ -133,8 +137,51 @@ fn catalog_registers_reminder(canonical_id: &str) -> bool {
 
 fn parameterless_reminder_schema(keyword: GrantedKeyword) -> Option<ParameterlessReminderSchema> {
     Some(match keyword {
+        GrantedKeyword::Assist => ParameterlessReminderSchema::Assist,
         GrantedKeyword::Banding => ParameterlessReminderSchema::Banding,
         GrantedKeyword::Cascade => ParameterlessReminderSchema::Cascade,
+        GrantedKeyword::Cipher => ParameterlessReminderSchema::Exact(&[
+            "Then",
+            "you",
+            "may",
+            "exile",
+            "this",
+            "spell",
+            "card",
+            "encoded",
+            "on",
+            "a",
+            "creature",
+            "you",
+            "control",
+            ".",
+            "Whenever",
+            "that",
+            "creature",
+            "deals",
+            "combat",
+            "damage",
+            "to",
+            "a",
+            "player",
+            ",",
+            "its",
+            "controller",
+            "may",
+            "cast",
+            "a",
+            "copy",
+            "of",
+            "the",
+            "encoded",
+            "card",
+            "without",
+            "paying",
+            "its",
+            "mana",
+            "cost",
+            ".",
+        ]),
         GrantedKeyword::Changeling => ParameterlessReminderSchema::Exact(&[
             "This", "card", "is", "every", "creature", "type", ".",
         ]),
@@ -880,6 +927,31 @@ fn recognize_qualified_landwalk_reminder(
     cursor.consume(".")
 }
 
+/// CR 702.132a: `Another player can pay up to {5} of this spell's cost.`, the
+/// amount being the generic mana of the printed cost; a spell with X in its
+/// cost adds `You choose the value of X.`
+fn recognize_assist_reminder(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<()> {
+    consume_exact_tokens(cursor, &["Another", "player", "can", "pay", "up", "to"])?;
+    cursor.enter("keyword.assist.reminder.amount");
+    cursor.require(
+        cursor
+            .peek_token()
+            .is_some_and(|token| token.token_type == "manaSymbol"),
+        "the generic mana another player can pay",
+    )?;
+    let variable = cursor
+        .peek()
+        .is_some_and(|symbol| symbol.eq_ignore_ascii_case("{X}"));
+    cursor.advance_to(cursor.position() + 1)?;
+    cursor.enter("keyword.assist.reminder.cost");
+    consume_exact_tokens(cursor, &["of", "this", "spell's", "cost", "."])?;
+    if variable {
+        cursor.enter("keyword.assist.reminder.x");
+        consume_exact_tokens(cursor, &["You", "choose", "the", "value", "of", "X", "."])?;
+    }
+    Ok(())
+}
+
 /// CR 702.22c, 702.22h, 702.22j-k: `Any creatures with banding, and up to one
 /// without, can attack in a band. Bands are blocked as a group. If any
 /// creatures with banding you control are blocking or being blocked by a
@@ -1565,6 +1637,13 @@ fn recognize_reminder_schema(
                 "a registered reminder predicate with a bound collection subject",
             )?;
             recognize_cascade_reminder(cursor)?;
+        }
+        ParameterlessReminderSchema::Assist => {
+            cursor.require(
+                matches!(context, KeywordReminderSubjectContext::SelfObject),
+                "a registered reminder predicate with a bound collection subject",
+            )?;
+            recognize_assist_reminder(cursor)?;
         }
         // The same text names no holder, whoever has the keyword.
         ParameterlessReminderSchema::Banding => recognize_banding_reminder(cursor)?,

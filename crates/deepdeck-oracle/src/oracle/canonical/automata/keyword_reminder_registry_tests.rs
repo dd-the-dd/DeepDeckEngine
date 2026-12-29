@@ -48,6 +48,18 @@ const PRINTED_REMINDERS: &[(&str, GrantedKeyword)] = &[
         GrantedKeyword::Banding,
     ),
     (
+        "Cipher (Then you may exile this spell card encoded on a creature you control. Whenever that creature deals combat damage to a player, its controller may cast a copy of the encoded card without paying its mana cost.)",
+        GrantedKeyword::Cipher,
+    ),
+    (
+        "Assist (Another player can pay up to {5} of this spell's cost.)",
+        GrantedKeyword::Assist,
+    ),
+    (
+        "Assist (Another player can pay up to {X} of this spell's cost. You choose the value of X.)",
+        GrantedKeyword::Assist,
+    ),
+    (
         "Undying (When this creature dies, if it had no +1/+1 counters on it, return it to the battlefield under its owner's control with a +1/+1 counter on it.)",
         GrantedKeyword::Undying,
     ),

@@ -617,8 +617,11 @@ impl GameEngine {
                 .copied()
                 .unwrap_or(false)
                 && !is_spell_copy(&stack_object.card);
+            // CR 702.99a: the encoded card is exiled as the spell resolves.
+            let encoded_creature = self.choose_encoded_creature(&stack_object, provider)?;
             let exile_on_leave_stack = stack_object.exile_on_leave_stack
                 || rebound
+                || encoded_creature.is_some()
                 || effect_exiles_resolving_spell
                 || paradigm_name.is_some()
                 || spell_exiles_after_resolution(&stack_object.card.definition)
@@ -675,6 +678,9 @@ impl GameEngine {
                 }
                 if rebound {
                     self.install_rebound_upkeep_trigger(&card, &controller);
+                }
+                if let Some(creature_id) = &encoded_creature {
+                    self.encode_card(&card, creature_id, &controller)?;
                 }
                 // CR 716.3d: bound to this exile incarnation (CR 400.7).
                 let adventure_permission = adventure_after_resolution
