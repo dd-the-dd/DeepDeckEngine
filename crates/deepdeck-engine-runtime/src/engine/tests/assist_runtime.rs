@@ -279,7 +279,12 @@ fn assist_never_pays_colored_mana() {
     engine
         .run_priority_window(&mut provider)
         .expect("the window ends");
-    assert!(provider.offers[0].is_empty(), "{:?}", provider.offers);
+    // A player who can only pass is not asked.
+    assert!(
+        provider.offers.iter().all(Vec::is_empty),
+        "{:?}",
+        provider.offers
+    );
 }
 
 /// A player who does not help leaves the cast unpaid: it is reversed.
@@ -293,7 +298,11 @@ fn a_cast_the_caster_cannot_finish_paying_is_reversed() {
     assert_eq!(provider.asked.len(), 1);
     assert_eq!(engine.state.players[0].hand.len(), 1);
     assert_eq!((untapped(&engine, 0), untapped(&engine, 1)), (3, 6));
-    assert!(provider.offers[1].is_empty(), "{:?}", provider.offers);
+    assert!(
+        provider.offers.iter().skip(1).all(Vec::is_empty),
+        "the refused cast is not offered again: {:?}",
+        provider.offers
+    );
 }
 
 /// The caster chooses X, counting on the mana of the other player.
