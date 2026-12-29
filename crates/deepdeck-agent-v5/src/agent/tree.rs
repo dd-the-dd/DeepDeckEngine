@@ -981,7 +981,13 @@ impl TreeAgent {
         let net = &seat.net;
         tree.noms.borrow_mut().clear();
         let places_of = |id: Sym| -> Vec<(Sym, Sym)> {
-            net.transitions.need(id).told("names").entries().iter().map(|(name, place)| (*name, Sym::from(place.py_str()))).collect()
+            // `dict(names)`: pairs, the last place of a name at the name's first rank
+            let mut out: Map<Sym, Sym> = Map::default();
+            for pair in net.transitions.need(id).told("names").items() {
+                let [name, place] = pair.items() else { panic!("a name and its place") };
+                out.insert(name.py_str().into(), place.py_str().into());
+            }
+            out.into_iter().collect()
         };
         let naming = |line: &Line, card: Sym, name: Sym| -> Line {
             let steps: Vec<Step> = line.steps.iter().map(|x| {

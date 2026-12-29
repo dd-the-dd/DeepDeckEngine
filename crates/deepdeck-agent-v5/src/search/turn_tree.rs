@@ -1753,7 +1753,10 @@ impl TurnTree {
         Some(self.net.settle(&self.cimetiere(m, t))) // no target any more: the spell does nothing
     }
     pub fn resout(&self, m: &Marking, obj: &Objet) -> Marking {
-        self.resout_si(m, obj).unwrap_or_else(|| panic!("{} is not enabled", obj.coup().id))
+        self.resout_si(m, obj).unwrap_or_else(|| {
+            let id = if let Objet::Effet(_, b) = obj { b.id } else { obj.coup().id };
+            panic!("{id} is not enabled")
+        })
     }
 
     pub fn cimetiere(&self, m: &Marking, t: &Transition) -> Marking {

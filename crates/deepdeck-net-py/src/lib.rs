@@ -5,13 +5,14 @@
 //! for a marking. Nothing is decided here.
 
 mod agent;
+mod memory;
 
 use deepdeck_net::build::builder::build_petri_net;
 use deepdeck_net::build::reader::marking_from_decision;
-use deepdeck_net::stop::{Breath, Stop, catching, raise};
+use deepdeck_net::stop::{Breath, Stop, catching, raise, relieve};
 use deepdeck_net::{Ir, Live, Map, Marking, PetriNet, Sym, Transition, expr, marking_key, relax, sym};
 use pyo3::create_exception;
-use pyo3::exceptions::{PyException, PyKeyError, PyValueError};
+use pyo3::exceptions::{PyException, PyKeyError, PyMemoryError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
 use std::sync::{Arc, Mutex};
@@ -32,6 +33,8 @@ fn read(text: &str) -> PyResult<Ir> {
 
 /// A `Breath` that calls `step()` now and then; what it raises ends the work and is raised again.
 fn breath(step: Option<Py<PyAny>>) -> (Breath, Arc<Mutex<Option<PyErr>>>) {
+    relieve();
+    memory::reserve();
     let raised = Arc::new(Mutex::new(None));
     let Some(step) = step else { return (Breath::default(), raised) };
     let (told, count) = (raised.clone(), std::sync::atomic::AtomicUsize::new(0));
@@ -51,6 +54,7 @@ fn stopped(stop: Stop, raised: &Mutex<Option<PyErr>>) -> PyErr {
     match stop {
         Stop::TooLarge(most) => NetTooLarge::new_err(format!("more than {most} transitions")),
         Stop::OutOfTime => OutOfTime::new_err("out of time"),
+        Stop::OutOfMemory => PyMemoryError::new_err("the net has no memory left"),
         Stop::Halted => raised.lock().expect("no panic holds it").take().unwrap_or_else(|| OutOfTime::new_err("halted")),
     }
 }
