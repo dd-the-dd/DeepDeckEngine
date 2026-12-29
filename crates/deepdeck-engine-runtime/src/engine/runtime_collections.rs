@@ -582,6 +582,15 @@ impl GameEngine {
                 {
                     continue;
                 }
+                // CR 406.3a, 708.2: a face-down exiled card has no
+                // characteristics a filter could read.
+                if !permanent_domain
+                    && value_kind(&expression["zone"]) == Some("exile")
+                    && !expression["where"].is_null()
+                    && card.flags.get("faceDown").copied().unwrap_or(false)
+                {
+                    continue;
+                }
                 if !seen.insert(card.instance_id.clone()) {
                     return Err(EngineError::new(
                         "query: ambiguous physical object identity",

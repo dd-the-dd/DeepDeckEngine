@@ -323,6 +323,11 @@ impl GameEngine {
         player_id: &str,
         card: &CardDefinition,
     ) -> bool {
+        // CR 601.3e, 202.3e: a spell with {X} may be begun when some value
+        // of X makes it legal; the announced value is checked afterwards.
+        if announced_x_prohibition::cost_has_x(card) {
+            return self.every_announced_x_prohibited(player_id, card);
+        }
         self.shared_battlefield_static_modifiers()
             .iter()
             .any(|(source, modifier)| {

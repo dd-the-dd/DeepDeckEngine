@@ -1,12 +1,13 @@
 //! Damage-event replacement and prevention frames (CR 614.1a, 615.1a, 616.1).
 //!
 //! ```text
-//! Frame      := "if" Event "," Modification "."
+//! Frame      := "if" Event ["while" Condition] "," Modification [Rider] "."
 //! Event      := Source DealClause[would, active]:
 //!                 [Threshold] [Kind] "damage" ["to" Recipients]
 //!             | DealClause[would, passive, damage subject]:
 //!                 [Kind] "damage" "would" "be" "dealt" "to" Recipients
 //!               (both are the shared clause, `clause.rs` / `damage_clause.rs`)
+//!             | Recipient "would" "be" "dealt" [Kind] "damage"
 //! Threshold  := N "or" ("more" | "less")
 //! Kind       := "combat" | "noncombat"
 //! Source     := this source | Det ["other"] (Query | Adjectives "source") [Relation]
@@ -14,6 +15,7 @@
 //! Modification := ["instead"] Anaphor DealClause[event quantity] ["to" Anaphor] ["instead"]
 //!               | "prevent" ("that damage" | Amount "of that damage"
 //!                            | "all" "but" N "of that damage")
+//! Rider := the additional effect of a prevention (`prevention_rider.rs`)
 //! ```
 //!
 //! The event pattern (source, recipients, damage kind and amount guard) and
@@ -94,10 +96,15 @@ pub(in crate::oracle::canonical) enum DamageModificationNode {
     Prevent(NumericExpression),
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug)]
 pub(in crate::oracle::canonical) struct DamageReplacementNode {
     pub event: DamageEventNode,
+    /// `while CONDITION` after the event: the state the damage must happen
+    /// in (CR 611.3a, 614.1a).
+    pub condition: Option<super::StaticConditionNode>,
     pub modification: DamageModificationNode,
+    /// What the prevention does immediately afterward (CR 615.5).
+    pub rider: Option<super::PreventionRiderNode>,
 }
 
 pub(in crate::oracle::canonical) enum DamageReplacementRecognition {
@@ -228,6 +235,8 @@ fn recognize_damage_scaling(
             NumericExpression::from(factor),
             NumericExpression::EventValue(EventNumericBinding::ReplacementQuantity),
         )),
+        condition: None,
+        rider: None,
     })
 }
 
@@ -294,17 +303,98 @@ fn recognize_damage_replacement_inner(
     committed: &mut bool,
 ) -> MachineResult<DamageReplacementNode> {
     let event = recognize_damage_event(cursor, context, committed)?;
+    let condition = recognize_damage_event_state(cursor, &event, context)?;
     cursor.enter("replacement.damage-event.separator");
     cursor.consume(",")?;
     let modification = recognize_damage_modification(cursor, &event, context)?;
-    cursor.enter("replacement.damage-event.terminator");
-    cursor.consume(".")?;
+    let rider = match modification {
+        DamageModificationNode::Prevent(_) => super::recognize_prevention_rider(
+            cursor,
+            &event,
+            attachment_role(context),
+            context.name_links,
+            context.name_failure,
+        )?,
+        DamageModificationNode::Amount(_) => None,
+    };
+    // A rider's program reads its own closing period.
+    if rider.is_none() {
+        cursor.enter("replacement.damage-event.terminator");
+        cursor.consume(".")?;
+    }
     cursor.enter("replacement.damage-event.complete");
     cursor.finish()?;
     Ok(DamageReplacementNode {
         event,
+        condition,
         modification,
+        rider,
     })
+}
+
+/// The attachment relation of the source face (CR 301.5, 303.4).
+fn attachment_role(context: &DamageReplacementContext<'_>) -> Option<super::AttachedObjectRole> {
+    match context.attachment_word? {
+        "equipped" => Some(super::AttachedObjectRole::Equipped),
+        _ => Some(super::AttachedObjectRole::Enchanted),
+    }
+}
+
+/// `while CONDITION` between the damage event and its comma: the shared
+/// static condition, checked as the damage would be dealt. `it` is the
+/// source when the event names the source as the damaged object.
+fn recognize_damage_event_state(
+    cursor: &mut OracleTokenCursor<'_>,
+    event: &DamageEventNode,
+    context: &DamageReplacementContext<'_>,
+) -> MachineResult<Option<super::StaticConditionNode>> {
+    if !peek_is(cursor, "while") {
+        return Ok(None);
+    }
+    cursor.enter("replacement.damage-event.while");
+    cursor.consume("while")?;
+    super::recognize_static_condition(
+        cursor,
+        super::StaticConditionContext {
+            source_subject: event.recipients == [DamageEventRecipient::SourceSelf],
+            name_links: context.name_links,
+            name_failure: context.name_failure,
+        },
+    )
+    .map(Some)
+}
+
+/// `RECIPIENT would be dealt [KIND] damage`: the passive whose subject is
+/// the damaged object or player, the same event as `damage would be dealt to
+/// RECIPIENT`. `None` before its verb is read, with the cursor restored.
+fn try_recipient_subject_event(
+    cursor: &mut OracleTokenCursor<'_>,
+    context: &DamageReplacementContext<'_>,
+    committed: &mut bool,
+) -> MachineResult<Option<DamageEventNode>> {
+    let checkpoint = cursor.checkpoint();
+    let recipient = recognize_damage_recipient(cursor, context, false);
+    let claimed = ["would", "be", "dealt"]
+        .iter()
+        .enumerate()
+        .all(|(at, word)| ahead_is(cursor, at, word));
+    let Some(recipient) = recipient.ok().filter(|_| claimed) else {
+        cursor.rollback(checkpoint);
+        return Ok(None);
+    };
+    *committed = true;
+    cursor.enter("replacement.damage-event.recipient-subject");
+    cursor.consume_phrase(&["would", "be", "dealt"])?;
+    let kind = super::recognize_damage_kind(cursor)?;
+    cursor.enter("replacement.damage-event.noun");
+    cursor.consume("damage")?;
+    Ok(Some(DamageEventNode {
+        source: None,
+        kind,
+        minimum: None,
+        maximum: None,
+        recipients: vec![recipient],
+    }))
 }
 
 fn recognize_damage_event(
@@ -349,6 +439,9 @@ fn recognize_damage_event(
             return Err(failure);
         }
         ClauseRecognition::NotClaimed => {}
+    }
+    if let Some(event) = try_recipient_subject_event(cursor, context, committed)? {
+        return Ok(event);
     }
     let source = recognize_damage_source(cursor, context)?;
     recognize_would_deal_event(cursor, context, source, committed)
@@ -890,6 +983,8 @@ fn recognize_created_damage_replacement(
     cursor.consume(".")?;
     Ok(DamageReplacementNode {
         event,
+        condition: None,
         modification,
+        rider: None,
     })
 }

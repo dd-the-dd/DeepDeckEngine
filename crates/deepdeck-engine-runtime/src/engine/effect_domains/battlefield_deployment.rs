@@ -24,7 +24,7 @@ fn supports_known_effect(effect: &Value) -> bool {
         }
 
         Some("moveAbilitySourceToBattlefield") => {
-            matches!(effect["from"].as_str(), Some("hand" | "graveyard"))
+            matches!(effect["from"].as_str(), Some("hand" | "graveyard" | "command"))
                 && effect["tapped"].is_boolean()
                 // CR 702.49c: entering attacking a recorded defender.
                 && effect
@@ -75,7 +75,11 @@ impl GameEngine {
             Some("moveAbilitySourceToBattlefield") => {
                 let player_index = self.player_index(&stack_object.card.owner)?;
                 let from = effect["from"].as_str().unwrap_or_default();
-                let admission_zone = if from == "hand" { "hand" } else { "graveyard" };
+                let admission_zone = match from {
+                    "hand" => "hand",
+                    "command" => "commandZone",
+                    _ => "graveyard",
+                };
                 let entry_policy = self.capture_zone_entry_policy();
                 if entry_policy
                     .admission_for_id(self, &stack_object.card.instance_id, admission_zone)

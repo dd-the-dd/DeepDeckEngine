@@ -1222,36 +1222,22 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "abilityCount": 3,
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilities": [
           {
-            "index": 0,
-            "status": "canonical",
-            "recognizer": "native",
-            "abilityType": "keywordAbility"
-          },
-          {
-            "index": 1,
-            "status": "canonical",
-            "recognizer": "native",
-            "abilityType": "triggeredAbility"
-          },
-          {
             "index": 2,
-            "status": "unsupported",
-            "recognizer": "native",
-            "abilityType": "triggeredAbility"
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 2,
-            "code": "oracle_machine_failure",
-            "automaton": "generic-trigger-program",
-            "state": "condition.cast.mana-spent.amount",
-            "found": "mana"
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "producedBySubtype"
+              },
+              {
+                "pointer": "",
+                "contains": "triggeringSpell"
+              }
+            ]
           }
         ]
       }

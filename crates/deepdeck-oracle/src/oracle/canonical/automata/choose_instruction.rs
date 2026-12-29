@@ -336,6 +336,7 @@ fn declarable_choice_slot(slot: &TargetSlot) -> bool {
             | TargetSelector::ControlledObject { predicate, .. } => {
                 predicate.is_declarable_target_in(ObjectKind::Spell)
                     || selector_guarantees_permanent(selector)
+                    || selector_names_spells_and_permanents(selector)
             }
             TargetSelector::Union(branches) => {
                 !branches.is_empty() && branches.iter().all(declarable)
@@ -343,6 +344,43 @@ fn declarable_choice_slot(slot: &TargetSlot) -> bool {
         }
     }
     !slot.exclude_source && declarable(&slot.selector)
+}
+
+/// The one slot of a `choose target ...` instruction that names an object of
+/// the stack, or of the stack or the battlefield (`target creature spell`,
+/// `target spell or permanent`): the singular object `its owner` relates to.
+/// A player, `any target` or an ability is no such object.
+pub(in crate::oracle::canonical) fn declared_object_choice_slot(
+    choice: &ChooseInstructionNode,
+) -> Option<&TargetSlot> {
+    let ChoiceDomainNode::DeclaredTargets(targets) = &choice.domain else {
+        return None;
+    };
+    let [slot] = targets.slots.as_slice() else {
+        return None;
+    };
+    (slot.cardinality.maximum == 1
+        && slot.count.is_none()
+        && matches!(
+            slot.selector,
+            TargetSelector::Object(_) | TargetSelector::ControlledObject { .. }
+        ))
+    .then_some(slot)
+}
+
+/// Whether the object noun of a declared slot names spells and permanents
+/// (`target spell or permanent that's red or green`, CR 115.1): two
+/// candidate domains of one target.
+pub(in crate::oracle::canonical) fn selector_names_spells_and_permanents(
+    selector: &TargetSelector,
+) -> bool {
+    let (TargetSelector::Object(predicate) | TargetSelector::ControlledObject { predicate, .. }) =
+        selector
+    else {
+        return false;
+    };
+    super::project_object_query_domains(predicate, &[ObjectKind::Spell, ObjectKind::Permanent])
+        .is_ok_and(|domains| domains.len() > 1)
 }
 
 /// The chosen-object binding of a program action is published under the

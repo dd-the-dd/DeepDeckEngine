@@ -185,6 +185,27 @@ fn unbounded_divided_damage_maximum(
     }
 }
 
+/// The divided quantity whose announced X (`amount`) may reach the
+/// threshold that replaces it (`divided_amount_rider.rs`): one value, read
+/// when the shares are announced (CR 601.2d).
+pub(in crate::oracle::canonical) fn replaced_divided_amount(
+    threshold: i64,
+    amount: Value,
+    replacing: Value,
+) -> Value {
+    json!({
+        "kind": "conditionalValue",
+        "condition": {
+            "kind": "compare",
+            "left": amount.clone(),
+            "operator": ">=",
+            "right": integer(threshold),
+        },
+        "ifTrue": replacing,
+        "ifFalse": amount,
+    })
+}
+
 /// `deals AMOUNT damage divided POLICY among TARGETS` (CR 601.2d): the
 /// target declaration, then for a chosen division the shares announced with
 /// the targets (`divideQuantityAmongTargets`, at least 1 each), and one
@@ -426,6 +447,7 @@ fn lower_local_effect_sequence(
         | LocalEffectNode::Earthbend(_)
         | LocalEffectNode::TransformPermanent(_)
         | LocalEffectNode::MoveSource(_)
+        | LocalEffectNode::MoveResultCard(_)
         | LocalEffectNode::MillCards(_)
         | LocalEffectNode::MoveCards(_)
         | LocalEffectNode::TargetCardZoneChange(_)
@@ -615,6 +637,7 @@ fn lower_local_effect_sequence(
             | LocalEffectNode::TargetPlayerLife(_)
             | LocalEffectNode::ZoneBatch(_)
             | LocalEffectNode::MoveSource(_)
+            | LocalEffectNode::MoveResultCard(_)
             | LocalEffectNode::ZoneChange(_)
             | LocalEffectNode::Airbend(_)
             | LocalEffectNode::CreateTokens(_)
@@ -800,6 +823,7 @@ fn lower_conditional_damage_effect(
             | LocalEffectNode::TargetPlayerLife(_)
             | LocalEffectNode::ZoneBatch(_)
             | LocalEffectNode::MoveSource(_)
+            | LocalEffectNode::MoveResultCard(_)
             | LocalEffectNode::ZoneChange(_)
             | LocalEffectNode::Airbend(_)
             | LocalEffectNode::CreateTokens(_)
@@ -926,6 +950,7 @@ fn lower_conditional_damage_effect(
                 | LocalEffectNode::TargetPlayerLife(_)
                 | LocalEffectNode::ZoneBatch(_)
                 | LocalEffectNode::MoveSource(_)
+                | LocalEffectNode::MoveResultCard(_)
                 | LocalEffectNode::ZoneChange(_)
                 | LocalEffectNode::Airbend(_)
                 | LocalEffectNode::CreateTokens(_)

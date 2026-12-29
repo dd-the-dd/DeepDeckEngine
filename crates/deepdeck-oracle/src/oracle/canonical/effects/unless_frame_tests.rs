@@ -220,7 +220,7 @@ fn unsupported_unless_shapes_stay_explicit_failures() {
     for (type_line, text, state) in [
         (
             "Enchantment",
-            "At the beginning of your upkeep, sacrifice this enchantment unless any player pays {3}.",
+            "At the beginning of your upkeep, sacrifice this enchantment unless each opponent pays {3}.",
             "sequence.unless.payer.indefinite-player",
         ),
         (
@@ -367,4 +367,30 @@ fn alternative_payments_nest_one_attempt_per_written_payment() {
     let text = erosion.to_string();
     assert!(text.contains("unlessPayment0:alternative1"), "{erosion:#}");
     assert!(text.contains("payLife"), "{erosion:#}");
+}
+
+/// `unless any player pays`, `unless an opponent pays` (CR 118.12, 101.4):
+/// the payment is offered to the population, and the guarded actions are
+/// what happens when nobody pays.
+#[test]
+fn an_indefinite_payer_is_offered_the_payment() {
+    for (payer, players) in [
+        ("any player", "eachPlayer"),
+        ("a player", "eachPlayer"),
+        ("an opponent", "opponentsOf"),
+    ] {
+        let rule = rule(
+            "Enchantment",
+            &format!(
+                "At the beginning of your upkeep, sacrifice this enchantment unless {payer} pays {{3}}."
+            ),
+        );
+        let offer = &rule["effects"][0];
+        assert_eq!(offer["kind"], "offerAction", "{rule:#}");
+        assert_eq!(offer["players"]["kind"], players);
+        assert_eq!(offer["action"]["kind"], "payCost");
+        assert_eq!(offer["action"]["cost"]["manaCost"], "{3}");
+        assert!(offer.get("onPerformed").is_none());
+        assert_eq!(offer["onDeclined"].as_array().map(Vec::len), Some(1));
+    }
 }

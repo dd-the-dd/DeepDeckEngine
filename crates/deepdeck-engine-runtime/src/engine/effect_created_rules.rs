@@ -215,6 +215,9 @@ fn once_per_caster_game_event(event: &Value) -> bool {
 /// A temporary static modifier: the battlefield static vocabulary, or the
 /// game rule that damage can't be prevented (CR 615.12).
 fn temporary_static_modifier_supported(modifier: &Value) -> bool {
+    if let Some(supported) = super::remaining_casts::remaining_cast_limit_supported(modifier) {
+        return supported;
+    }
     (value_kind(modifier) == Some("eccStaticAbility")
         && modifier["ability"].as_str() == Some("damageCannotBePrevented"))
         || (value_kind(modifier) != Some("eccStaticAbility")

@@ -122,6 +122,27 @@ fn parse_native_rule(
             },
         };
     }
+    // Static rules read whole: hexproof ignored by targeting (CR 702.11)
+    // and permanents that can't be turned face up (CR 708.7).
+    let status_rule = if claims_hexproof_target_permission(input) {
+        Some(parse_hexproof_target_permission(input))
+    } else if claims_face_up_prohibition(input) {
+        Some(parse_face_up_prohibition(input))
+    } else {
+        None
+    };
+    if let Some(parsed) = status_rule {
+        return match parsed {
+            Ok(draft) => CanonicalParseOutcome::Parsed {
+                draft,
+                recognizer: RecognizerProvenance::Native,
+            },
+            Err(failure) => CanonicalParseOutcome::Failed {
+                failure,
+                recognizer: RecognizerProvenance::Native,
+            },
+        };
+    }
     // CR 702.159: `Visit —` / `Prize —` on an Attraction face are rules
     // labels, never a rules-free ability word.
     if claims_attraction_label_family(input) {
@@ -338,7 +359,8 @@ fn try_shared_program_parents(input: &AbilityInput<'_>) -> Option<CanonicalRuleD
     }
     match try_parse_contextual_effect_program(input) {
         EffectProgramParseAttempt::Parsed(draft) => Some(draft),
-        _ => None,
+        // A program restated by a later sentence (`restated_program.rs`).
+        _ => try_parse_restated_program(input),
     }
 }
 
@@ -2257,6 +2279,24 @@ fn parse_existing_native_rule(
             };
         }
         DamageReplacementParseAttempt::NotClaimed => {}
+    }
+
+    // `As SOURCE transforms into FACE, PROGRAM` and `Spells and abilities
+    // PLAYERS control can't cause their controller to ACTION`: each prefix
+    // commits its frame.
+    if let Some(outcome) =
+        try_parse_as_transforms(input).or_else(|| try_parse_caused_action_prohibition(input))
+    {
+        return match outcome {
+            Ok(draft) => CanonicalParseOutcome::Parsed {
+                draft,
+                recognizer: RecognizerProvenance::Native,
+            },
+            Err(failure) => CanonicalParseOutcome::Failed {
+                failure,
+                recognizer: RecognizerProvenance::Native,
+            },
+        };
     }
 
     // CR 614.1a: `PLAYER would gain life` commits the life-gain replacement.

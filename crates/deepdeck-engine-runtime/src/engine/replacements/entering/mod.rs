@@ -378,6 +378,24 @@ impl GameEngine {
                             &mut decisions,
                         )?;
                     }
+                    Some("chooseEntryPlayer") => {
+                        self.choose_player_entry_decision(
+                            card,
+                            provider,
+                            decision,
+                            decision_id,
+                            &mut decisions,
+                        )?;
+                    }
+                    Some("chooseEntryNumber") => {
+                        self.choose_number_entry_decision(
+                            card,
+                            provider,
+                            decision,
+                            decision_id,
+                            &mut decisions,
+                        )?;
+                    }
                     Some("chooseOpponentHand") => {
                         self.choose_opponent_hand_entry_decision(
                             card,
@@ -456,6 +474,7 @@ impl GameEngine {
         // Granted entry abilities are evaluated after intrinsic copy/type
         // replacements have established the object that would enter.
         self.apply_granted_riot_entry_choices(card, provider)?;
+        self.apply_tribute_entry(card, provider)?;
         // CR 702.44a-b: only resolution of a cast permanent supplies its
         // mana-payment decisions. Reanimation and other non-stack entries
         // supply none. X is deliberately not used: repeated colors count once,

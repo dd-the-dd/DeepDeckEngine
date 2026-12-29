@@ -9,6 +9,7 @@ mod activated_zone_change;
 mod activation_restriction;
 mod additional_phase;
 mod amass;
+mod as_transforms;
 mod attack_tax;
 mod block_restriction;
 mod card_action;
@@ -17,6 +18,7 @@ mod card_type_partition;
 mod cast_quota;
 mod cast_spell_entry;
 mod casting_reduction;
+mod caused_action_prohibition;
 mod choice_procedure;
 mod choice_procedure_frame;
 mod choose_target_domain;
@@ -65,6 +67,7 @@ mod event_bound_payment;
 mod exile;
 mod explicit_token_creation;
 mod explore_program;
+mod fight_excess_damage;
 mod game_state_condition;
 mod graveyard_card_entry_life;
 mod graveyard_card_return;
@@ -76,6 +79,7 @@ mod mana_result_riders;
 mod member_scope;
 mod named_token_creation;
 mod player_condition;
+mod prevention_rider;
 mod program_resolution;
 mod rebound;
 mod resolution_choice;
@@ -111,6 +115,7 @@ mod loyalty_ability;
 mod land_mana_replacement;
 mod mana_lowering;
 mod mana_program_support;
+mod member_counters;
 mod mobilize;
 mod modal_color_guard;
 mod modal_spell;
@@ -139,12 +144,14 @@ mod player_permission;
 mod player_spell_tax_draw;
 mod protected_attack_trigger;
 mod quantity_replacement;
+mod restated_program;
 mod retarget;
 mod sacrifice_trigger_program;
 mod scoped_object_query;
 mod scry;
 mod selection;
 
+mod permanent_status_rule;
 mod replacement_event;
 mod resource_payment;
 mod simple_keyword;
@@ -192,6 +199,7 @@ pub(super) use activated_zone_change::*;
 pub(super) use activation_restriction::*;
 pub(super) use additional_phase::*;
 pub(super) use amass::*;
+pub(super) use as_transforms::*;
 pub(super) use attack_tax::*;
 pub(super) use block_restriction::*;
 pub(super) use card_action::*;
@@ -200,6 +208,7 @@ pub(super) use card_type_partition::*;
 pub(super) use cast_quota::*;
 pub(super) use cast_spell_entry::*;
 pub(super) use casting_reduction::*;
+pub(super) use caused_action_prohibition::*;
 pub(super) use choice_procedure::*;
 pub(super) use choice_procedure_frame::*;
 pub(super) use chosen_card_name::*;
@@ -244,6 +253,7 @@ pub(super) use event_bound_payment::*;
 pub(super) use exile::*;
 pub(super) use explicit_token_creation::*;
 pub(super) use explore_program::*;
+pub(super) use fight_excess_damage::*;
 pub(super) use graveyard_card_entry_life::*;
 pub(super) use graveyard_card_return::*;
 pub(super) use graveyard_characteristic::*;
@@ -252,6 +262,7 @@ pub(super) use keyword_action_programs::*;
 pub(super) use life_gain_replacement::*;
 pub(super) use mana_result_riders::*;
 pub(super) use named_token_creation::*;
+pub(super) use prevention_rider::*;
 pub(super) use program_resolution::*;
 pub(super) use rebound::*;
 pub(super) use sacrifice::*;
@@ -312,12 +323,14 @@ pub(super) use player_permission::*;
 pub(super) use player_spell_tax_draw::*;
 pub(super) use protected_attack_trigger::*;
 pub(super) use quantity_replacement::*;
+pub(super) use restated_program::*;
 pub(super) use retarget::*;
 pub(super) use sacrifice_trigger_program::*;
 pub(super) use scoped_object_query::*;
 pub(super) use scry::*;
 pub(super) use selection::*;
 
+pub(super) use permanent_status_rule::*;
 pub(super) use replacement_event::*;
 pub(super) use resource_payment::*;
 pub(super) use simple_keyword::*;
@@ -363,9 +376,10 @@ pub(in crate::oracle::canonical) use keyword_grant::{
     lower_keyword_grant_to_object, quoted_ability_grantable,
 };
 pub(in crate::oracle::canonical) use permanent_subject::{
-    RESOLUTION_COST_PAID_OBJECT, bind_created_token_readers, bind_resolution_cost_readers,
-    bound_permanent_reference_value, bound_player_reference_value, creates_tokens,
-    lower_bound_permanent_reference, lower_ordinary_permanent_subject, ordinary_action_targets,
+    REMOVE_AVAILABLE_COUNTERS, RESOLUTION_COST_PAID_OBJECT, bind_created_token_readers,
+    bind_resolution_cost_readers, bound_permanent_reference_value, bound_player_reference_value,
+    creates_tokens, lower_bound_permanent_reference, lower_ordinary_permanent_subject,
+    ordinary_action_targets,
 };
 
 #[cfg(test)]

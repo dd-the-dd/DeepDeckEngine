@@ -48,8 +48,8 @@ pub(in crate::oracle::canonical) fn lower_selected_permanents_effects(
             // (CR 610.3).
             SelectedPermanentAction::Exile => {
                 let mut exile = json!({"kind":"exilePermanent", "permanent":objects});
-                if let Some(ZoneChangeUntilNode::SourceLeavesBattlefield) = effect.until {
-                    exile["until"] = json!({"kind":"sourceLeavesBattlefield"});
+                if let Some(until) = effect.until {
+                    exile["until"] = lower_zone_change_until(until);
                 }
                 exile
             }
@@ -119,14 +119,9 @@ pub(in crate::oracle::canonical) fn lower_selected_permanents_effects(
             // `until SOURCE leaves the battlefield` (CR 610.3): the shared
             // permanent exile writer links each chosen permanent it exiled
             // to the source, which returns them when it leaves.
-            SelectedPermanentAction::Exile
-                if matches!(
-                    effect.until,
-                    Some(ZoneChangeUntilNode::SourceLeavesBattlefield)
-                ) =>
-            {
+            SelectedPermanentAction::Exile if effect.until.is_some() => {
                 json!({"kind":"exilePermanent", "permanent":decision_result(&id),
-                    "until":{"kind":"sourceLeavesBattlefield"}})
+                    "until":effect.until.map(lower_zone_change_until)})
             }
             // A chosen set is an object collection: the card mover exiles
             // every chosen permanent, each in its owner's exile.

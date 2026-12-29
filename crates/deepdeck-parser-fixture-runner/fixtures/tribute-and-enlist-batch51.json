@@ -1,0 +1,637 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "tribute-and-enlist-batch51",
+  "cases": [
+    {
+      "id": "oracle-of-bones",
+      "request": {
+        "cardName": "Oracle of Bones",
+        "typeLine": "Creature \u2014 Minotaur Shaman",
+        "manaCost": "{2}{R}{R}",
+        "oracleText": "Haste\nTribute 2 (As this creature enters, an opponent of your choice may put two +1/+1 counters on it.)\nWhen this creature enters, if tribute wasn't paid, you may cast an instant or sorcery spell from your hand without paying its mana cost.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "tribute"
+              }
+            ]
+          },
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "sourceFlagSet"
+              },
+              {
+                "pointer": "",
+                "contains": "\"tributePaid\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "ornitharch",
+      "request": {
+        "cardName": "Ornitharch",
+        "typeLine": "Creature \u2014 Archon",
+        "manaCost": "{3}{W}{W}",
+        "oracleText": "Flying\nTribute 2 (As this creature enters, an opponent of your choice may put two +1/+1 counters on it.)\nWhen this creature enters, if tribute wasn't paid, create two 1/1 white Bird creature tokens with flying.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "tribute"
+              }
+            ]
+          },
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "sourceFlagSet"
+              },
+              {
+                "pointer": "",
+                "contains": "\"tributePaid\""
+              },
+              {
+                "pointer": "",
+                "contains": "createTokens"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "nessian-demolok",
+      "request": {
+        "cardName": "Nessian Demolok",
+        "typeLine": "Creature \u2014 Beast",
+        "manaCost": "{3}{G}{G}",
+        "oracleText": "Tribute 3 (As this creature enters, an opponent of your choice may put three +1/+1 counters on it.)\nWhen this creature enters, if tribute wasn't paid, destroy target noncreature permanent.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "tribute"
+              }
+            ]
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "sourceFlagSet"
+              },
+              {
+                "pointer": "",
+                "contains": "\"tributePaid\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "flame-wreathed-phoenix",
+      "request": {
+        "cardName": "Flame-Wreathed Phoenix",
+        "typeLine": "Creature \u2014 Phoenix",
+        "manaCost": "{2}{R}{R}",
+        "oracleText": "Flying\nTribute 2 (As this creature enters, an opponent of your choice may put two +1/+1 counters on it.)\nWhen this creature enters, if tribute wasn't paid, it gains haste and \"When this creature dies, return it to its owner's hand.\"",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "tribute"
+              }
+            ]
+          },
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "sourceFlagSet"
+              },
+              {
+                "pointer": "",
+                "contains": "\"tributePaid\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "pharagax-giant",
+      "request": {
+        "cardName": "Pharagax Giant",
+        "typeLine": "Creature \u2014 Giant",
+        "manaCost": "{4}{R}",
+        "oracleText": "Tribute 2 (As this creature enters, an opponent of your choice may put two +1/+1 counters on it.)\nWhen this creature enters, if tribute wasn't paid, this creature deals 5 damage to each opponent.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "tribute"
+              }
+            ]
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "sourceFlagSet"
+              },
+              {
+                "pointer": "",
+                "contains": "\"tributePaid\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "shrike-harpy",
+      "request": {
+        "cardName": "Shrike Harpy",
+        "typeLine": "Creature \u2014 Harpy",
+        "manaCost": "{3}{B}{B}",
+        "oracleText": "Flying\nTribute 2 (As this creature enters, an opponent of your choice may put two +1/+1 counters on it.)\nWhen this creature enters, if tribute wasn't paid, target opponent sacrifices a creature of their choice.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "tribute"
+              }
+            ]
+          },
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "sourceFlagSet"
+              },
+              {
+                "pointer": "",
+                "contains": "\"tributePaid\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "siren-of-the-fanged-coast",
+      "request": {
+        "cardName": "Siren of the Fanged Coast",
+        "typeLine": "Creature \u2014 Siren",
+        "manaCost": "{3}{U}{U}",
+        "oracleText": "Flying\nTribute 3 (As this creature enters, an opponent of your choice may put three +1/+1 counters on it.)\nWhen this creature enters, if tribute wasn't paid, gain control of target creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "tribute"
+              }
+            ]
+          },
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "sourceFlagSet"
+              },
+              {
+                "pointer": "",
+                "contains": "\"tributePaid\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "thunder-brute",
+      "request": {
+        "cardName": "Thunder Brute",
+        "typeLine": "Creature \u2014 Cyclops",
+        "manaCost": "{4}{R}{R}",
+        "oracleText": "Trample\nTribute 3 (As this creature enters, an opponent of your choice may put three +1/+1 counters on it.)\nWhen this creature enters, if tribute wasn't paid, it gains haste until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "tribute"
+              }
+            ]
+          },
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "sourceFlagSet"
+              },
+              {
+                "pointer": "",
+                "contains": "\"tributePaid\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "snake-of-the-golden-grove",
+      "request": {
+        "cardName": "Snake of the Golden Grove",
+        "typeLine": "Creature \u2014 Snake",
+        "manaCost": "{4}{G}",
+        "oracleText": "Tribute 3 (As this creature enters, an opponent of your choice may put three +1/+1 counters on it.)\nWhen this creature enters, if tribute wasn't paid, you gain 4 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "tribute"
+              }
+            ]
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "sourceFlagSet"
+              },
+              {
+                "pointer": "",
+                "contains": "\"tributePaid\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "fanatic-of-xenagos",
+      "request": {
+        "cardName": "Fanatic of Xenagos",
+        "typeLine": "Creature \u2014 Centaur Warrior",
+        "manaCost": "{1}{R}{G}",
+        "oracleText": "Trample\nTribute 1 (As this creature enters, an opponent of your choice may put a +1/+1 counter on it.)\nWhen this creature enters, if tribute wasn't paid, it gets +1/+1 and gains haste until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "tribute"
+              }
+            ]
+          },
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "sourceFlagSet"
+              },
+              {
+                "pointer": "",
+                "contains": "\"tributePaid\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "nessian-wilds-ravager",
+      "request": {
+        "cardName": "Nessian Wilds Ravager",
+        "typeLine": "Creature \u2014 Hydra",
+        "manaCost": "{4}{G}{G}",
+        "oracleText": "Tribute 6 (As this creature enters, an opponent of your choice may put six +1/+1 counters on it.)\nWhen this creature enters, if tribute wasn't paid, you may have this creature fight another target creature. (Each deals damage equal to its power to the other.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "tribute"
+              }
+            ]
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "sourceFlagSet"
+              },
+              {
+                "pointer": "",
+                "contains": "\"tributePaid\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "benalish-faithbonder",
+      "request": {
+        "cardName": "Benalish Faithbonder",
+        "typeLine": "Creature \u2014 Human Cleric",
+        "manaCost": "{1}{W}",
+        "oracleText": "Vigilance\nEnlist (As this creature attacks, you may tap a nonattacking creature you control without summoning sickness. When you do, add its power to this creature's until end of turn.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "enlistAsAttacks"
+              },
+              {
+                "pointer": "",
+                "contains": "reflexiveTriggerCreated"
+              },
+              {
+                "pointer": "",
+                "contains": "powerOf"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "coalition-warbrute",
+      "request": {
+        "cardName": "Coalition Warbrute",
+        "typeLine": "Creature \u2014 Minotaur Berserker",
+        "manaCost": "{3}{R}",
+        "oracleText": "Enlist (As this creature attacks, you may tap a nonattacking creature you control without summoning sickness. When you do, add its power to this creature's until end of turn.)\nTrample",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "enlistAsAttacks"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "barkweave-crusher",
+      "request": {
+        "cardName": "Barkweave Crusher",
+        "typeLine": "Creature \u2014 Elemental Warrior",
+        "manaCost": "{3}{G}",
+        "oracleText": "Enlist (As this creature attacks, you may tap a nonattacking creature you control without summoning sickness. When you do, add its power to this creature's until end of turn.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "enlistAsAttacks"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "argivian-cavalier",
+      "request": {
+        "cardName": "Argivian Cavalier",
+        "typeLine": "Creature \u2014 Orc Knight",
+        "manaCost": "{2}{W}",
+        "oracleText": "Enlist (As this creature attacks, you may tap a nonattacking creature you control without summoning sickness. When you do, add its power to this creature's until end of turn.)\nWhen this creature enters, create a 1/1 white Soldier creature token.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "enlistAsAttacks"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "tribute-reminder-of-another-number",
+      "request": {
+        "cardName": "Probe",
+        "typeLine": "Creature \u2014 Giant",
+        "manaCost": "{1}",
+        "oracleText": "Tribute 2 (As this creature enters, an opponent of your choice may put three +1/+1 counters on it.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "tribute-without-a-number",
+      "request": {
+        "cardName": "Probe",
+        "typeLine": "Creature \u2014 Giant",
+        "manaCost": "{1}",
+        "oracleText": "Tribute",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "tribute-was-unknown-verb",
+      "request": {
+        "cardName": "Probe",
+        "typeLine": "Creature \u2014 Giant",
+        "manaCost": "{1}",
+        "oracleText": "Tribute 2\nWhen this creature enters, if tribute wasn't offered, you gain 4 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    }
+  ]
+}

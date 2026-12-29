@@ -24,6 +24,7 @@ mod alternative_cost;
 mod alternative_return_cost;
 mod amass;
 mod arithmetic_expression;
+mod as_transforms;
 mod attach;
 mod attack_tax;
 mod attraction;
@@ -37,6 +38,7 @@ mod card_action;
 mod card_collection_operand;
 mod card_keyword_grant;
 mod card_library_top;
+mod card_member_payment;
 mod card_move_destination;
 mod card_selection_operand;
 mod card_target_operand;
@@ -49,6 +51,7 @@ mod cast_spell_entry;
 mod casting_permission;
 mod casting_reduction;
 mod causative;
+mod caused_action_prohibition;
 mod characteristic;
 mod choice_procedure;
 mod choice_procedure_frame;
@@ -88,6 +91,7 @@ mod cost_keyword;
 mod cost_paid_object;
 mod counter_delayed_draw;
 mod counter_descriptive_token;
+mod counter_destination_rider;
 mod counter_event;
 mod counter_name;
 mod counter_named_token;
@@ -98,6 +102,7 @@ mod damage_event;
 mod damage_prevention;
 mod damage_replacement;
 mod deck_construction_keyword;
+mod declared_target_vote;
 mod definite_object_description;
 mod delayed_blink;
 mod delayed_draw;
@@ -107,6 +112,7 @@ mod delve;
 mod designation;
 mod destroy_collection;
 mod destroy_regeneration;
+mod divided_amount_rider;
 mod draw_move;
 mod dungeon_room;
 mod duration;
@@ -122,8 +128,10 @@ mod enchant;
 mod entry_counters;
 mod entry_frame;
 mod entry_or_repeat_trigger;
+mod entry_player_number;
 pub(in crate::oracle::canonical) mod entry_replacement;
 mod equip;
+mod equip_cost_reduction;
 mod event_actor;
 mod event_bound_payment;
 mod event_clause;
@@ -151,6 +159,7 @@ mod land_mana_replacement;
 mod landfall_reflexive_counter;
 mod library_search;
 mod library_search_partition;
+mod library_until_total;
 mod life_clause;
 mod life_gain_replacement;
 mod linked_exile_return;
@@ -196,6 +205,7 @@ mod permanent_died_effect_sequence;
 mod permanent_entered_effect_sequence;
 mod permanent_operand;
 mod permanent_selection;
+mod permanent_status_rule;
 mod phase_trigger_sequence;
 mod phyrexian_mana;
 mod player_action;
@@ -211,6 +221,7 @@ mod player_sacrifice;
 mod player_set;
 mod player_spell_tax_draw;
 mod power_toughness;
+mod prevention_rider;
 mod program_iteration;
 mod protected_attack_trigger;
 mod protection;
@@ -226,13 +237,16 @@ mod reference;
 mod reflexive_event;
 mod regenerate;
 mod relative_clause;
+mod remaining_casts;
 mod repetition;
+mod replaced_choice_count;
 mod replacement_event;
 mod replacing_conditional;
 mod replicate;
 mod resolution_cost;
 mod resource_payment;
 mod restated_result_subject;
+mod restated_search_process;
 mod restricted_mana;
 mod retarget_action;
 mod riot;
@@ -298,6 +312,7 @@ mod type_change;
 mod typecycling;
 mod typed_target_reference;
 mod unless_clause;
+mod unspent_mana_count;
 mod verb_lexicon;
 mod ward_cost;
 mod where_x_definition;
@@ -331,6 +346,7 @@ pub(super) use arithmetic_expression::{
     recognize_event_bound_numeric_expression, recognize_query_numeric_expression,
     recognize_variable_definition_expression,
 };
+pub(super) use as_transforms::*;
 pub(super) use attach::*;
 pub(super) use attack_tax::*;
 pub(super) use attraction::*;
@@ -343,6 +359,7 @@ pub(super) use card_action::*;
 pub(super) use card_collection_operand::*;
 pub(super) use card_keyword_grant::*;
 pub(super) use card_library_top::*;
+pub(super) use card_member_payment::*;
 pub(super) use card_move_destination::*;
 pub(super) use card_selection_operand::*;
 pub(super) use card_target_operand::*;
@@ -358,6 +375,7 @@ pub(in crate::oracle::canonical) use causative::{
     causative_action_starts, causative_performer_agreement, causative_performer_starts,
     consume_causative_introducer,
 };
+pub(super) use caused_action_prohibition::*;
 pub(super) use characteristic::*;
 pub(super) use choice_procedure::*;
 pub(super) use choice_procedure_frame::*;
@@ -396,6 +414,7 @@ pub(super) use cost_keyword::*;
 pub(super) use cost_paid_object::*;
 pub(super) use counter_delayed_draw::*;
 pub(super) use counter_descriptive_token::*;
+pub(super) use counter_destination_rider::*;
 pub(super) use counter_event::*;
 pub(super) use counter_name::*;
 pub(super) use counter_named_token::*;
@@ -413,6 +432,7 @@ pub(super) use delve::*;
 pub(super) use designation::*;
 pub(super) use destroy_collection::*;
 pub(super) use destroy_regeneration::*;
+pub(super) use divided_amount_rider::*;
 pub(super) use draw_move::*;
 pub(super) use dungeon_room::*;
 pub(super) use duration::*;
@@ -429,6 +449,7 @@ pub(super) use entry_counters::*;
 pub(super) use entry_frame::*;
 pub(super) use entry_or_repeat_trigger::*;
 pub(super) use equip::*;
+pub(super) use equip_cost_reduction::*;
 pub(super) use event_actor::*;
 pub(super) use event_bound_payment::*;
 pub(super) use event_clause::*;
@@ -454,6 +475,7 @@ pub(super) use land_mana_replacement::*;
 pub(super) use landfall_reflexive_counter::*;
 pub(super) use library_search::*;
 pub(super) use library_search_partition::*;
+pub(super) use library_until_total::*;
 pub(super) use life_clause::*;
 pub(super) use life_gain_replacement::*;
 pub(super) use linked_exile_return::*;
@@ -498,6 +520,7 @@ pub(super) use permanent_died_effect_sequence::*;
 pub(super) use permanent_entered_effect_sequence::*;
 pub(super) use permanent_operand::*;
 pub(super) use permanent_selection::*;
+pub(super) use permanent_status_rule::*;
 pub(super) use phase_trigger_sequence::*;
 pub(super) use phyrexian_mana::*;
 pub(super) use player_action::*;
@@ -512,6 +535,7 @@ pub(super) use player_sacrifice::*;
 pub(super) use player_set::*;
 pub(super) use player_spell_tax_draw::*;
 pub(super) use power_toughness::*;
+pub(super) use prevention_rider::*;
 pub(super) use program_iteration::*;
 pub(super) use protected_attack_trigger::*;
 pub(super) use protection::*;
@@ -527,13 +551,16 @@ pub(super) use reference::*;
 pub(super) use reflexive_event::*;
 pub(super) use regenerate::*;
 pub(super) use relative_clause::*;
+pub(super) use remaining_casts::*;
 pub(super) use repetition::*;
+pub(super) use replaced_choice_count::*;
 pub(super) use replacement_event::*;
 pub(super) use replacing_conditional::*;
 pub(super) use replicate::*;
 pub(super) use resolution_cost::*;
 pub(super) use resource_payment::*;
 pub(super) use restated_result_subject::*;
+pub(super) use restated_search_process::*;
 pub(super) use restricted_mana::*;
 pub(super) use retarget_action::*;
 pub(super) use riot::*;
@@ -555,7 +582,8 @@ pub(super) use source_entry_effect_sequence::*;
 pub(super) use source_event_union::*;
 pub(super) use source_exclusion::*;
 pub(super) use source_sacrifice::atomic_action::player_subject::{
-    ObjectPlayerRelation, ObjectSubjectAntecedent, defending_player_starts,
+    ObjectPlayerRelation, ObjectSubjectAntecedent, chosen_player_starts, defending_player_starts,
+    enchanted_player_starts, recognize_chosen_player,
 };
 pub(super) use source_sacrifice::*;
 pub(super) use source_state::*;
@@ -1194,6 +1222,10 @@ pub(super) enum PermanentCountMeasure {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum EventNumericBinding {
     DamageAmount,
+    /// The part of the event's damage a prevention prevented (`damage
+    /// prevented this way`, CR 615.12): `damagePreventedAmount`, where
+    /// `DamageAmount` is the damage the prevention applied to.
+    PreventedDamage,
     ReplacementQuantity,
     /// The mana value of the spell a cast record binds (`that spell's mana
     /// value`, CR 202.3), as recorded when it was cast.
@@ -1939,6 +1971,10 @@ pub(super) struct CounterEffectNode {
     /// event's stack object or an earlier declared stack-object target. The
     /// target list is then empty and `event_spell` is false.
     pub bound: Option<BoundStackObjectNode>,
+    /// `If that spell is countered this way, exile it instead ...`: where the
+    /// countered spell goes instead of its owner's graveyard
+    /// (`counter_destination_rider.rs`).
+    pub destination: Option<CounterDestinationReplacement>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1975,6 +2011,10 @@ pub(in crate::oracle::canonical) struct PutCountersOnObjectEffectNode {
     /// Further placements of the same action, or a choice among kinds
     /// (`put_counters.rs`); `Single` is exactly `count` `counter` counters.
     pub kinds: CounterKindsNode,
+    /// `each of those creatures you don't control`: the members of the
+    /// restated set the action applies to, by their controller while it is
+    /// performed (CR 109.4, 608.2c). `None` is every member.
+    pub members: Option<ObjectControllerScope>,
 }
 
 /// CR 122.5: moving counters removes them from one object and puts them on
@@ -2061,6 +2101,17 @@ pub(in crate::oracle::canonical) struct MoveSourceEffectNode {
     /// presupposed to be in `from`. Unlike a written origin it proves no
     /// zone of function; another proof (a trigger condition, a cost) must.
     pub origin_presupposed: bool,
+}
+
+/// The zone move of the one card an earlier action of the program put into
+/// the graveyard (CR 608.2c, 400.7).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) struct MoveResultCardNode {
+    /// The action that produced the moved card.
+    pub result: ActionResultReference,
+    /// The shared move frame; its `source` is the pronoun's position, not
+    /// the moved object.
+    pub movement: MoveSourceEffectNode,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -2341,6 +2392,9 @@ impl ZoneChangeEffectNode {
 pub(super) enum ZoneChangeUntilNode {
     /// `until SOURCE leaves the battlefield`.
     SourceLeavesBattlefield,
+    /// `until an opponent becomes the monarch` (CR 724.1): the event names
+    /// no object, so the source may leave without ending the duration.
+    OpponentBecomesMonarch,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -2547,6 +2601,9 @@ pub(super) enum LocalEffectNode {
     /// removal, then the placement of what was removed.
     MoveCounters(MoveCountersEffectNode),
     MoveSource(MoveSourceEffectNode),
+    /// `put it from your graveyard onto the battlefield` after `discard a
+    /// card`: the pronoun's card, not the source (CR 608.2c).
+    MoveResultCard(MoveResultCardNode),
     MoveCards(MoveCardsEffectNode),
     ZoneBatch(ZoneBatchEffectNode),
     ZoneChange(ZoneChangeEffectNode),
@@ -3018,6 +3075,7 @@ pub(super) use trigger_program::*;
 pub(super) use boolean_condition::*;
 pub(super) use companion_keyword::*;
 pub(super) use deck_construction_keyword::*;
+pub(super) use declared_target_vote::*;
 pub(super) use definite_object_description::*;
 pub(super) use token_window::*;
 pub(super) use unsupported_word::*;
@@ -3035,8 +3093,8 @@ pub(in crate::oracle::canonical) use performer::{
     controller_reference_failure, damage_source_controller_at, object_relation_declaration_starts,
     performer_description, performer_modality, permission_sentence_end,
     person_shifted_permission_tokens, person_shifted_tokens, population_permission_end,
-    recognize_declaring_performer, recognize_object_relation_declaration, recognize_performer,
-    same_controller_set_player,
+    recognize_damage_source_controller, recognize_declaring_performer,
+    recognize_object_relation_declaration, recognize_performer, same_controller_set_player,
 };
 pub(in crate::oracle::canonical) use referenced_permanent_action::{
     OwnerLibraryPlacement, PartitiveSelectionNode, ReferencedPermanentAction,

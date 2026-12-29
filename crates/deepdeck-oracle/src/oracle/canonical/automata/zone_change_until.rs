@@ -19,9 +19,22 @@ pub(in crate::oracle::canonical) fn zone_change_until_starts(
         })
 }
 
+/// `an opponent becomes the monarch` at the cursor. Lexical lookahead only.
+fn opponent_becomes_monarch_starts(cursor: &OracleTokenCursor<'_>) -> bool {
+    ["an", "opponent", "becomes", "the", "monarch"]
+        .iter()
+        .enumerate()
+        .all(|(offset, word)| {
+            cursor
+                .peek_ahead(offset)
+                .is_some_and(|raw| raw.eq_ignore_ascii_case(word))
+        })
+}
+
 /// Reads the event that ends a one-shot `until` zone change (CR 610.3):
-/// `until SOURCE leaves the battlefield`. The source child is the shared
-/// current-object reference; the parent owns the exile it modifies.
+/// `until SOURCE leaves the battlefield` or `until an opponent becomes the
+/// monarch`. The source child is the shared current-object reference; the
+/// parent owns the exile it modifies.
 pub(in crate::oracle::canonical) fn recognize_zone_change_until(
     cursor: &mut OracleTokenCursor<'_>,
     name_links: &[ResolvedNameLink],
@@ -29,6 +42,11 @@ pub(in crate::oracle::canonical) fn recognize_zone_change_until(
 ) -> MachineResult<ZoneChangeUntilNode> {
     cursor.enter("zone-change.until.boundary");
     cursor.consume("until")?;
+    if opponent_becomes_monarch_starts(cursor) {
+        cursor.enter("zone-change.until.monarch");
+        cursor.consume_phrase(&["an", "opponent", "becomes", "the", "monarch"])?;
+        return Ok(ZoneChangeUntilNode::OpponentBecomesMonarch);
+    }
     cursor.enter("zone-change.until.source");
     // `until it leaves the battlefield` (older templating): the exiled
     // objects are in exile and never leave the battlefield, so the only

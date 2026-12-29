@@ -27,9 +27,11 @@ fn supports_known_effect(effect: &Value) -> bool {
                         .is_none_or(object_expression_supported))
                 || object_relation_eval::related_collection_supported(&effect["permanent"]))
                 && effect.get("bind").is_none_or(Value::is_string)
-                && effect
-                    .get("until")
-                    .is_none_or(|until| value_kind(until) == Some("sourceLeavesBattlefield"))
+                && effect.get("until").is_none_or(|until| {
+                    value_kind(until) == Some("sourceLeavesBattlefield")
+                        || (value_kind(effect) == Some("exilePermanent")
+                            && monarch_exile_duration::until_opponent_becomes_monarch(until))
+                })
                 && effect.get("linkToSource").is_none_or(Value::is_boolean)
                 && (value_kind(effect) != Some("destroyPermanent")
                     || effect.get("cannotRegenerate").is_none_or(Value::is_boolean))
@@ -251,10 +253,14 @@ impl GameEngine {
                 // linked-return service returns it when that source leaves.
                 let until_source_leaves =
                     value_kind(&effect["until"]) == Some("sourceLeavesBattlefield");
-                // CR 610.3a/b: if the source already left after the ability
-                // was put on the stack, the object doesn't move at all.
-                let instance_ids = if until_source_leaves
-                    && !self.linked_source_is_same_battlefield_object(&stack_object.card)
+                let until_monarch =
+                    monarch_exile_duration::until_opponent_becomes_monarch(&effect["until"]);
+                // CR 610.3a/b: if the source already left (or an opponent
+                // already became the monarch) after the ability was put on
+                // the stack, the object doesn't move at all.
+                let instance_ids = if (until_source_leaves
+                    && !self.linked_source_is_same_battlefield_object(&stack_object.card))
+                    || (until_monarch && self.opponent_became_monarch_since_stacked(stack_object))
                 {
                     Vec::new()
                 } else {
@@ -289,6 +295,16 @@ impl GameEngine {
                             &stack_object.card,
                             &instance_id,
                             until_source_leaves,
+                            last_known_definition,
+                        )?;
+                    }
+                    if was_exiled
+                        && until_monarch
+                        && let Some((_, last_known_definition)) = &battlefield_object
+                    {
+                        self.register_exile_until_opponent_monarch(
+                            stack_object,
+                            &instance_id,
                             last_known_definition,
                         )?;
                     }

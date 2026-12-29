@@ -5,7 +5,9 @@
 //! opening-hand cards allow (CR 103.6): begin the game with the card on the
 //! battlefield (`openingHandBattlefield`, CR 103.6a), or reveal / exile it /
 //! begin with it on the battlefield and then run its `If you do` program
-//! (`openingHandAction`, CR 103.6b). The program is an ordinary effect
+//! (`openingHandAction`, CR 103.6b). A `condition` on the starting player
+//! decides whether the action is offered at all (CR 103.1), and `counters`
+//! are put on the permanent as it enters (CR 122.6). The program is an ordinary effect
 //! program, executed for the card's owner before the first turn; its delayed
 //! triggers wait for the steps and events they name.
 
@@ -15,15 +17,52 @@ use super::*;
 const PREGAME_ACTIONS: &[&str] = &["reveal", "exile", "beginOnBattlefield"];
 
 /// Whether an `openingHandAction` keyword names a supported pregame action
-/// and a non-empty, executable `If you do` program.
+/// and an executable `If you do` program. Only beginning the game with the
+/// card on the battlefield is complete without a program (CR 103.6a), and
+/// only it gives the permanent counters.
 pub(in crate::engine) fn opening_hand_action_supported(ability: &Value) -> bool {
+    let begins = ability["action"].as_str() == Some("beginOnBattlefield");
     value_kind(ability) == Some("openingHandAction")
         && ability["action"]
             .as_str()
             .is_some_and(|action| PREGAME_ACTIONS.contains(&action))
-        && ability["effects"]
-            .as_array()
-            .is_some_and(|effects| !effects.is_empty() && effects.iter().all(effect_supported))
+        && ability["effects"].as_array().is_some_and(|effects| {
+            (begins || !effects.is_empty()) && effects.iter().all(effect_supported)
+        })
+        && pregame_condition_supported(&ability["condition"])
+        && (ability["counters"].is_null()
+            || begins && pregame_counters(&ability["counters"]).is_some())
+}
+
+/// `null`, or `playerWasStartingPlayer` / its negation for the card's
+/// owner: the only state known before the game begins (CR 103.1).
+fn pregame_condition_supported(condition: &Value) -> bool {
+    match value_kind(condition) {
+        Some("not") => {
+            value_kind(&condition["operand"]) == Some("playerWasStartingPlayer")
+                && condition["operand"]["player"] == controller_of_self()
+        }
+        Some("playerWasStartingPlayer") => condition["player"] == controller_of_self(),
+        _ => condition.is_null(),
+    }
+}
+
+fn controller_of_self() -> Value {
+    json!({ "kind": "controllerOf", "object": { "kind": "self" } })
+}
+
+/// The written counters of the permanent, one positive count per kind.
+fn pregame_counters(counters: &Value) -> Option<Vec<(String, i32)>> {
+    let counters = counters
+        .as_array()
+        .filter(|counters| !counters.is_empty())?;
+    counters
+        .iter()
+        .map(|entry| {
+            let count = integer_value(&entry["count"]).filter(|count| *count > 0)?;
+            Some((entry["counter"].as_str()?.to_string(), count))
+        })
+        .collect()
 }
 
 /// One pregame ability of an opening-hand card.
@@ -31,7 +70,12 @@ enum PregameAbility {
     /// `begin the game with it on the battlefield` (CR 103.6a).
     BeginOnBattlefield,
     /// A pregame action followed by its `If you do` program (CR 103.6b).
-    Action { action: String, effects: Value },
+    Action {
+        action: String,
+        condition: Value,
+        counters: Vec<(String, i32)>,
+        effects: Value,
+    },
 }
 
 fn pregame_abilities(card: &CardInstance) -> Vec<PregameAbility> {
@@ -44,6 +88,8 @@ fn pregame_abilities(card: &CardInstance) -> Vec<PregameAbility> {
             Some("openingHandAction") if opening_hand_action_supported(&rule["ability"]) => {
                 Some(PregameAbility::Action {
                     action: rule["ability"]["action"].as_str()?.to_string(),
+                    condition: rule["ability"]["condition"].clone(),
+                    counters: pregame_counters(&rule["ability"]["counters"]).unwrap_or_default(),
                     effects: rule["ability"]["effects"].clone(),
                 })
             }
@@ -104,14 +150,28 @@ impl GameEngine {
                         PregameAbility::BeginOnBattlefield => {
                             self.offer_opening_hand_battlefield(provider, player_index, &card)?;
                         }
-                        PregameAbility::Action { action, effects } => {
-                            self.offer_opening_hand_action(
-                                provider,
-                                player_index,
-                                &card,
-                                &action,
-                                &effects,
-                            )?;
+                        PregameAbility::Action {
+                            action,
+                            condition,
+                            counters,
+                            effects,
+                        } => {
+                            let starts = player_index == self.starting_player;
+                            let offered = match value_kind(&condition) {
+                                Some("not") => !starts,
+                                Some(_) => starts,
+                                None => true,
+                            };
+                            if offered {
+                                self.offer_opening_hand_action(
+                                    provider,
+                                    player_index,
+                                    &card,
+                                    &action,
+                                    &counters,
+                                    &effects,
+                                )?;
+                            }
                         }
                     }
                 }
@@ -159,7 +219,7 @@ impl GameEngine {
             },
         )?;
         if choice.decisions["beginOnBattlefield"].as_bool() == Some(true) {
-            self.begin_game_on_battlefield(provider, player_index, &instance_id)?;
+            self.begin_game_on_battlefield(provider, player_index, &instance_id, &[])?;
         }
         Ok(())
     }
@@ -169,11 +229,17 @@ impl GameEngine {
         provider: &mut dyn DecisionProvider,
         player_index: usize,
         instance_id: &str,
+        counters: &[(String, i32)],
     ) -> Result<(), EngineError> {
         let player_id = self.state.players[player_index].id.clone();
         let card_index = self.hand_position(player_index, instance_id)?;
         let mut card = self.state.players[player_index].hand.remove(card_index);
         card.summoning_sick = true;
+        // The entry pipeline applies every counter replacement to them and
+        // publishes them once the permanent has entered (CR 614.16).
+        for (counter, count) in counters {
+            *card.counters.entry(counter.clone()).or_default() += count;
+        }
         self.apply_enter_replacements(&mut card, provider)?;
         self.prepare_battlefield_entry_identity(&mut card);
         let trigger_source = card.clone();
@@ -197,6 +263,7 @@ impl GameEngine {
         player_index: usize,
         card: &CardInstance,
         action: &str,
+        counters: &[(String, i32)],
         effects: &Value,
     ) -> Result<(), EngineError> {
         let player_id = self.state.players[player_index].id.clone();
@@ -254,7 +321,7 @@ impl GameEngine {
                 }
             }
             "beginOnBattlefield" => {
-                self.begin_game_on_battlefield(provider, player_index, &instance_id)?;
+                self.begin_game_on_battlefield(provider, player_index, &instance_id, counters)?;
             }
             _ => {
                 return Err(EngineError::new(format!(

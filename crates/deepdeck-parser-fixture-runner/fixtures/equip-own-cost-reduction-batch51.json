@@ -1,0 +1,219 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "equip-own-cost-reduction-batch51",
+  "cases": [
+    {
+      "id": "plate-armor",
+      "request": {
+        "cardName": "Plate Armor",
+        "typeLine": "Artifact \u2014 Equipment",
+        "manaCost": "{2}{W}",
+        "oracleText": "Equipped creature gets +3/+3 and has ward {1}. (Whenever equipped creature becomes the target of a spell or ability an opponent controls, counter it unless that player pays {1}.)\nEquip {3}. This ability costs {1} less to activate for each other Equipment you control. ({3}: Attach to target creature you control. Equip only as a sorcery.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "manaCostReduction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "arm-mounted-anchor",
+      "request": {
+        "cardName": "Arm-Mounted Anchor",
+        "typeLine": "Artifact \u2014 Equipment",
+        "manaCost": "{3}",
+        "oracleText": "Equipped creature gets +2/+2 and has menace.\nWhenever equipped creature deals combat damage to a player, draw two cards. Then discard two cards unless you discard a Pirate card.\nEquip {2}. This ability costs {2} less to activate if you have one or fewer cards in hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "activationCostModifiers"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "crown-of-gondor",
+      "request": {
+        "cardName": "Crown of Gondor",
+        "typeLine": "Legendary Artifact \u2014 Equipment",
+        "manaCost": "{3}",
+        "oracleText": "Equipped creature gets +1/+1 for each creature you control.\nWhen a legendary creature you control enters, if there is no monarch, you become the monarch.\nEquip {4}. This ability costs {3} less to activate if you're the monarch.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "activationCostModifiers"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "dragonfire-blade",
+      "request": {
+        "cardName": "Dragonfire Blade",
+        "typeLine": "Artifact \u2014 Equipment",
+        "manaCost": "{1}",
+        "oracleText": "Equipped creature gets +2/+2 and has hexproof from monocolored.\nEquip {4}. This ability costs {1} less to activate for each color of the creature it targets.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "targetCostReduction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "belt-of-giant-strength",
+      "request": {
+        "cardName": "Belt of Giant Strength",
+        "typeLine": "Artifact \u2014 Equipment",
+        "manaCost": "{1}{G}",
+        "oracleText": "Equipped creature has base power and toughness 10/10.\nEquip {10}. This ability costs {X} less to activate, where X is the power of the creature it targets.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "targetCostReduction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "warriors-blades",
+      "request": {
+        "cardName": "Warrior's Blades",
+        "typeLine": "Artifact \u2014 Equipment",
+        "manaCost": "{2}{R}{W}",
+        "oracleText": "When this Equipment enters, it deals 3 damage to any target and you gain 3 life.\nEquipped creature gets +2/+1.\nEquip {3}. This ability costs {1} less to activate for each +1/+1 counter on the creature it targets.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "targetCounterCostReduction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "a-plain-equip-has-no-reduction",
+      "request": {
+        "cardName": "Probe",
+        "typeLine": "Artifact \u2014 Equipment",
+        "manaCost": "{1}",
+        "oracleText": "Equip {3}",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "notContains": "CostReduction"
+              },
+              {
+                "pointer": "",
+                "notContains": "activationCostModifiers"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "the-toughness-of-the-target-is-refused",
+      "request": {
+        "cardName": "Probe",
+        "typeLine": "Artifact \u2014 Equipment",
+        "manaCost": "{1}",
+        "oracleText": "Equip {5}. This ability costs {X} less to activate, where X is the toughness of the creature it targets.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    }
+  ]
+}

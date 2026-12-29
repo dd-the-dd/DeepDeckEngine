@@ -588,14 +588,13 @@
     },
     {
       "canonicalId": "enlist",
-      "templateVersion": 1,
+      "templateVersion": 2,
       "lexeme": "enlist",
       "parameter": "none",
       "rulesClause": "enlist.cr-702-154a",
       "rulesSection": "702.154a",
-      "abilities": [
-        "As this creature attacks, you may tap up to one untapped creature you control that you didn't choose to attack with and that either has haste or has been under your control continuously since this turn began. When you do, this creature gets +X/+0 until end of turn, where X is the tapped creature's power."
-      ],
+      "intrinsic": "enlist",
+      "abilities": [],
       "reminders": [
         "As this creature attacks, you may tap a nonattacking creature you control without summoning sickness. When you do, add its power to this creature's until end of turn."
       ]
@@ -794,6 +793,21 @@
       ]
     },
     {
+      "canonicalId": "ninjutsu",
+      "templateVersion": 1,
+      "lexeme": "commander ninjutsu",
+      "parameter": "manaCost",
+      "costSlot": "activationCosts",
+      "rulesClause": "ninjutsu.cr-702-49d",
+      "rulesSection": "702.49d",
+      "intrinsic": "commanderNinjutsu",
+      "activationCosts": "$cost, Reveal this card from your hand or from the command zone, Return an unblocked attacking creature you control to its owner's hand",
+      "abilities": [],
+      "reminders": [
+        "$cost, Return an unblocked attacker you control to hand: Put this card onto the battlefield from your hand or the command zone tapped and attacking."
+      ]
+    },
+    {
       "canonicalId": "station",
       "templateVersion": 1,
       "lexeme": "station",
@@ -911,6 +925,20 @@
       "abilities": [],
       "reminders": [
         "If a player casts at least two spells during their own turn, it becomes day next turn."
+      ]
+    },
+    {
+      "canonicalId": "tribute",
+      "templateVersion": 1,
+      "lexeme": "tribute",
+      "parameter": "count",
+      "rulesClause": "tribute.cr-702-104a",
+      "rulesSection": "702.104a",
+      "faceKind": "permanent",
+      "intrinsic": "tribute",
+      "abilities": [],
+      "reminders": [
+        "As this creature enters, an opponent of your choice may put $N{a +1/+1 counter|$Nw +1/+1 counters} on it."
       ]
     }
   ]

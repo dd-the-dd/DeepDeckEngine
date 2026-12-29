@@ -18,8 +18,7 @@ use super::{
     recognize_optional_card_deployment_effect_with_context, recognize_optional_library_search,
     recognize_ordinary_sacrifice_effect, recognize_quantified_player_action,
     recognize_referenced_draw_effect, recognize_scry_effect, recognize_set_ability_loss_effect,
-    recognize_source_zone_move_effect, recognize_surveil_effect,
-    recognize_target_card_zone_change_effect, recognize_transform_effect,
+    recognize_surveil_effect, recognize_target_card_zone_change_effect, recognize_transform_effect,
     recognize_untap_permanent_effect, recognize_zone_change_effect_with_policy,
     recognize_zone_change_with_regeneration_amendment_with_support,
     source_or_anaphor_reference_starts_at, source_reference_starts_at,
@@ -462,6 +461,7 @@ impl SequenceMemory {
                 rule,
                 intervening,
                 whole_sentence: true,
+                rider: None,
             });
         }
     }
@@ -1011,6 +1011,22 @@ fn recognize_effect_sequence_attempt_scoped(
                                         },
                                     ),
                                     selector: None,
+                                })
+                            }
+                            // `Choose target spell. Its owner puts it ...`:
+                            // the one object the instruction declared on the
+                            // stack (CR 108.3, 115.1).
+                            Some(LocalEffectNode::Choose(choice)) => {
+                                super::declared_object_choice_slot(choice).map(|slot| {
+                                    super::ObjectSubjectAntecedent {
+                                        reference: super::PermanentEffectReference::Target(
+                                            TargetBinding {
+                                                effect_index: effect_index - 1,
+                                                slot_index: 0,
+                                            },
+                                        ),
+                                        selector: Some(slot.selector.clone()),
+                                    }
                                 })
                             }
                             _ => None,
@@ -3515,6 +3531,7 @@ fn recognize_effect_sequence_attempt_scoped(
                         rule,
                         intervening: None,
                         whole_sentence: false,
+                        rider: None,
                     });
                 }
                 if !matches!(memory.open_branch, Some(ConditionalBranch::Else(_))) {
@@ -3919,6 +3936,49 @@ fn recognize_effect_sequence_attempt_scoped(
                             if cursor.peek() == Some(".") {
                                 cursor.consume(".")?;
                             }
+                        }
+                        if super::counter_destination_rider_starts(cursor) {
+                            // CR 614.1a: the sentence replaces where the
+                            // spell the sentence just closed countered goes.
+                            attempt_frame.commit();
+                            super::recognize_counter_destination_rider(
+                                cursor,
+                                memory.effects.last_mut(),
+                            )?;
+                            cursor.enter("sequence.counter-destination-rider.terminator");
+                            if cursor.peek() == Some(".") {
+                                cursor.consume(".")?;
+                            }
+                        }
+                        if super::divided_amount_rider_starts(cursor) {
+                            // CR 601.2d, 608.2c: the sentence replaces the
+                            // amount the sentence just closed divides.
+                            attempt_frame.commit();
+                            super::recognize_divided_amount_rider(
+                                cursor,
+                                memory.effects.last_mut(),
+                                name_links,
+                                name_failure,
+                            )?;
+                            cursor.enter("sequence.divided-amount-rider.terminator");
+                            if cursor.peek() == Some(".") {
+                                cursor.consume(".")?;
+                            }
+                        }
+                        if super::created_prevention_rider_starts(
+                            cursor,
+                            memory.delayed.last(),
+                            memory.effects.len(),
+                        ) {
+                            // CR 615.5: the sentence states what the shield
+                            // the sentence just closed created does besides.
+                            attempt_frame.commit();
+                            super::recognize_created_prevention_rider(
+                                cursor,
+                                memory.delayed.last_mut(),
+                                name_links,
+                                name_failure,
+                            )?;
                         }
                         if super::damage_prevention_rider_starts(cursor) {
                             // CR 615.12: the sentence makes the damage the
@@ -4364,6 +4424,7 @@ fn recognize_effect_sequence_attempt_scoped(
                             rule: timing.into(),
                             intervening: None,
                             whole_sentence: end_effect - 1 == memory.sentence_start,
+                            rider: None,
                         });
                         SequenceState::ConnectorOrEnd
                     }
@@ -5380,13 +5441,12 @@ fn recognize_put_frame(
             .is_some_and(|noun| noun.eq_ignore_ascii_case("card")))
     {
         if super::source_card_origin_follows(cursor) {
-            return recognize_source_zone_move_effect(
+            return super::recognize_card_zone_move_effect(
                 cursor,
                 inputs.name_links,
                 inputs.name_failure,
                 inputs.context,
-            )
-            .map(LocalEffectNode::MoveSource);
+            );
         }
         return super::referenced_permanent_action::recognize_referenced_permanent_action(
             cursor,
@@ -5545,13 +5605,12 @@ fn recognize_exile_frame(
         inputs.name_links,
         inputs.name_failure,
     ) {
-        return recognize_source_zone_move_effect(
+        return super::recognize_card_zone_move_effect(
             cursor,
             inputs.name_links,
             inputs.name_failure,
             inputs.context,
-        )
-        .map(LocalEffectNode::MoveSource);
+        );
     }
     recognize_zone_change_effect_with_policy(
         cursor,
@@ -5679,13 +5738,12 @@ fn recognize_return_frame(
         inputs.name_links,
         inputs.name_failure,
     ) {
-        return recognize_source_zone_move_effect(
+        return super::recognize_card_zone_move_effect(
             cursor,
             inputs.name_links,
             inputs.name_failure,
             inputs.context,
-        )
-        .map(LocalEffectNode::MoveSource);
+        );
     }
     // A resolution choice (`a land you control`) shares the selection
     // operand with `untap`; a target head stays with the targeted frame.

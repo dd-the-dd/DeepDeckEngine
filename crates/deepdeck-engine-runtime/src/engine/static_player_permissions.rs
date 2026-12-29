@@ -37,7 +37,7 @@ pub(super) const AS_THOUGH_UNBLOCKED: &str = "asThoughUnblocked";
 pub(super) const ASSIGNS_AS_THOUGH_UNBLOCKED: &str = "assignsCombatDamageAsThoughUnblocked";
 /// The decision carrying a timing permission's cost increase.
 pub(super) const FLASH_TIMING_MANA_COST: &str = "flashTimingManaCost";
-/// The pending reflexive ability of an exerted attacker.
+/// The pending reflexive ability of an attack option (exert, enlist).
 const PENDING_EXERT_REFLEXIVE: &str = "pendingExertReflexiveTrigger";
 
 /// `you may activate ABILITIES any time you could cast an instant` (CR
@@ -70,6 +70,7 @@ pub(super) fn static_player_permission_modifier_supported(modifier: &Value) -> b
     match value_kind(modifier) {
         Some("castAsThoughFlash") => {
             names_self(modifier)
+                && super::off_timing_cast::off_timing_sacrifice_supported(modifier)
                 && modifier.get("additionalManaCost").is_none_or(|cost| {
                     cost.as_str()
                         .is_some_and(|cost| !cost.is_empty() && !cost.contains("{X}"))
@@ -111,6 +112,9 @@ pub(super) fn static_player_permission_modifier_supported(modifier: &Value) -> b
                 )
                 && integer_value(&modifier["amount"]).is_some_and(|amount| amount > 0)
                 && modifier.get("condition").is_none_or(condition_supported)
+        }
+        Some(super::enlist::ENLIST_AS_ATTACKS) => {
+            super::enlist::enlist_modifier_supported(modifier)
         }
         Some("exertAsAttacks") => {
             names_self(modifier)
@@ -168,7 +172,7 @@ pub(super) fn assigned_as_though_unblocked(assignments: Option<&BTreeMap<String,
 
 impl GameEngine {
     /// The active modifier `kind` whose object is this permanent itself.
-    fn own_static_permission(&self, permanent_id: &str, kind: &str) -> Option<Value> {
+    pub(super) fn own_static_permission(&self, permanent_id: &str, kind: &str) -> Option<Value> {
         self.battlefield_static_modifiers()
             .into_iter()
             .find(|(source, modifier)| {
@@ -294,13 +298,25 @@ impl GameEngine {
         );
         self.publish_permanent_exerted(&action.player_id, attacker_id);
         if let Some(ability) = permission.get("reflexive") {
-            self.state.rule_modifiers.push(json!({
-                "kind": PENDING_EXERT_REFLEXIVE,
-                "sourceCardInstanceId": attacker_id,
-                "ability": ability,
-            }));
+            self.defer_attack_reflexive_trigger(attacker_id, ability, json!({}));
         }
         Ok(())
+    }
+
+    /// Keeps the reflexive ability of an attack option, with the event
+    /// record its body reads, until every attacker is declared (CR 603.3).
+    pub(super) fn defer_attack_reflexive_trigger(
+        &mut self,
+        attacker_id: &str,
+        ability: &Value,
+        event_record: Value,
+    ) {
+        self.state.rule_modifiers.push(json!({
+            "kind": PENDING_EXERT_REFLEXIVE,
+            "sourceCardInstanceId": attacker_id,
+            "ability": ability,
+            "eventRecord": event_record,
+        }));
     }
 
     /// CR 603.12, 603.3: the reflexive abilities of creatures exerted while
@@ -329,7 +345,12 @@ impl GameEngine {
             self.put_triggered_ability_on_stack_with_origin(
                 &source,
                 modifier["ability"].clone(),
-                BTreeMap::new(),
+                modifier["eventRecord"]
+                    .as_object()
+                    .into_iter()
+                    .flatten()
+                    .map(|(key, value)| (key.clone(), value.clone()))
+                    .collect(),
                 trigger_multiplicity::TriggerOrigin::ObjectAbility,
             );
             if self.check_quantity_failure().is_err() {

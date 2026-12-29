@@ -236,6 +236,7 @@ fn threshold_measure(atom: &ConditionAtom) -> Option<NumericExpression> {
             NumericQuantity::ManaSpentToCast {
                 spell: *spell,
                 symbol: None,
+                produced_by: None,
             },
         ))),
         _ => None,

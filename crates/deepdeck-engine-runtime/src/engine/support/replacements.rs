@@ -194,6 +194,9 @@ pub(in crate::engine) fn replacement_rule_supported(rule: &Value) -> bool {
                                     .is_none_or(|holder| holder == "enteringController")
                         }
                         Some("chooseOpponentHand" | "chooseWhether") => true,
+                        Some("chooseEntryPlayer" | "chooseEntryNumber") => {
+                            entry_player_number::decision_supported(decision)
+                        }
                         Some("chooseOption") => {
                             decision["options"].as_array().is_some_and(|options| {
                                 options.len() >= 2 && options.iter().all(Value::is_string)

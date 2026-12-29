@@ -8,11 +8,15 @@
 //! several apply, the affected player or the affected permanent's controller
 //! chooses the order (CR 616.1); applicability is checked again after each
 //! application (CR 616.1e). When every order yields the same amount no choice
-//! is asked. Prevention programs do not apply to damage that can't be
-//! prevented (CR 615.12). No Oracle text is interpreted here.
+//! is asked, unless a prevention does something besides (CR 615.5): then the
+//! order is asked, for it decides whether that prevention applies. Prevention
+//! programs do not apply to damage that can't be prevented, except that such
+//! an additional effect still happens (CR 615.12). No Oracle text is
+//! interpreted here.
 use serde::Deserialize;
 use serde_json::Value;
 
+use super::prevention_rider::{PreventionRider, prevention_rider_supported};
 use super::quantity_replacement::{OptionalQuantityProvider, QuantityExpression};
 use super::replacement_pipeline::ReplacementChoiceOption;
 use super::{
@@ -49,8 +53,14 @@ struct DamagePattern {
 #[derive(Clone, Debug, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
 enum DamageModification {
-    ModifyAmount { quantity: QuantityExpression },
-    Prevent { amount: QuantityExpression },
+    ModifyAmount {
+        quantity: QuantityExpression,
+    },
+    Prevent {
+        amount: QuantityExpression,
+        #[serde(default)]
+        rider: Option<PreventionRider>,
+    },
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -151,7 +161,14 @@ fn parse_program(modifier: &Value) -> Option<DamageProgram> {
             !recipients.is_empty() && recipients.iter().all(recipient_selector_supported)
         })
         && event.minimum.is_none_or(|minimum| minimum >= 0)
-        && event.maximum.is_none_or(|maximum| maximum >= 0))
+        && event.maximum.is_none_or(|maximum| maximum >= 0)
+        && match &program.replacement {
+            DamageModification::Prevent {
+                rider: Some(rider), ..
+            } => prevention_rider_supported(rider),
+            DamageModification::Prevent { rider: None, .. }
+            | DamageModification::ModifyAmount { .. } => true,
+        })
     .then_some(program)
 }
 
@@ -184,7 +201,12 @@ pub(super) struct DamageEventView<'a> {
 /// One applied prevention, recorded as a prevention event by the caller.
 pub(super) struct AppliedDamagePrevention {
     pub program_id: String,
+    /// The damage the prevention applied to.
+    pub replaced: i32,
+    /// The part it prevented; zero of damage that can't be prevented.
     pub amount: i32,
+    /// The prevention's additional effect and the object it comes from.
+    pub rider: Option<(PreventionRider, CardInstance)>,
 }
 
 pub(super) struct DamageReplacementOutcome {
@@ -207,11 +229,28 @@ impl ActiveProgram {
         matches!(self.program.replacement, DamageModification::Prevent { .. })
     }
 
+    fn rider(&self) -> Option<&PreventionRider> {
+        match &self.program.replacement {
+            DamageModification::Prevent { rider, .. } => rider.as_ref(),
+            DamageModification::ModifyAmount { .. } => None,
+        }
+    }
+
+    /// Whether the program applies to damage that can't be prevented: only
+    /// for an additional effect that does not ask for prevented damage
+    /// (CR 615.12).
+    fn applies_unprevented(&self) -> bool {
+        !self.is_prevention() || self.rider().is_some_and(|rider| !rider.requires_prevention)
+    }
+
     /// The amount after this program, and the prevented part for a prevention.
-    fn apply(&self, amount: i32) -> Result<(i32, i32), EngineError> {
+    fn apply(&self, amount: i32, can_prevent: bool) -> Result<(i32, i32), EngineError> {
         Ok(match &self.program.replacement {
             DamageModification::ModifyAmount { quantity } => (quantity.evaluate(amount)?.max(0), 0),
-            DamageModification::Prevent { amount: prevented } => {
+            DamageModification::Prevent { .. } if !can_prevent => (amount, 0),
+            DamageModification::Prevent {
+                amount: prevented, ..
+            } => {
                 let prevented = prevented.evaluate(amount)?.clamp(0, amount.max(0));
                 (amount - prevented, prevented)
             }
@@ -326,7 +365,7 @@ impl GameEngine {
     ) -> bool {
         let pattern = &active.program.event;
         amount > 0
-            && (can_prevent || !active.is_prevention())
+            && (can_prevent || active.applies_unprevented())
             && match pattern.damage {
                 DamageKind::Any => true,
                 DamageKind::Combat => event.combat,
@@ -434,7 +473,7 @@ impl GameEngine {
                 continue;
             }
             any = true;
-            let (next, _) = programs[index].apply(amount)?;
+            let (next, _) = programs[index].apply(amount, can_prevent)?;
             used[index] = true;
             self.reachable_damage_amounts(programs, used, event, next, can_prevent, results)?;
             used[index] = false;
@@ -480,28 +519,36 @@ impl GameEngine {
                 break;
             };
             let index = if applicable.len() == 1
-                || (applicable.len() <= MAX_ENUMERATED_PROGRAMS && {
-                    let mut results = Vec::new();
-                    let mut trial = used.clone();
-                    self.reachable_damage_amounts(
-                        &programs,
-                        &mut trial,
-                        event,
-                        outcome.amount,
-                        can_prevent,
-                        &mut results,
-                    )?;
-                    results.len() == 1
-                }) {
+                || (applicable.len() <= MAX_ENUMERATED_PROGRAMS
+                    && applicable
+                        .iter()
+                        .all(|index| programs[*index].rider().is_none())
+                    && {
+                        let mut results = Vec::new();
+                        let mut trial = used.clone();
+                        self.reachable_damage_amounts(
+                            &programs,
+                            &mut trial,
+                            event,
+                            outcome.amount,
+                            can_prevent,
+                            &mut results,
+                        )?;
+                        results.len() == 1
+                    }) {
                 first
             } else {
                 self.choose_damage_replacement(&programs, &applicable, event, &outcome, provider)?
             };
-            let (next, prevented) = programs[index].apply(outcome.amount)?;
+            let (next, prevented) = programs[index].apply(outcome.amount, can_prevent)?;
             if programs[index].is_prevention() {
                 outcome.preventions.push(AppliedDamagePrevention {
                     program_id: programs[index].id.clone(),
+                    replaced: outcome.amount,
                     amount: prevented,
+                    rider: programs[index]
+                        .rider()
+                        .map(|rider| (rider.clone(), programs[index].source.clone())),
                 });
             } else {
                 outcome.modified |= next != outcome.amount;

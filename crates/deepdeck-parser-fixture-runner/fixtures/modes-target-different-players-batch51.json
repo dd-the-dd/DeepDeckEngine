@@ -1,0 +1,208 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "modes-target-different-players-batch51",
+  "cases": [
+    {
+      "id": "mikey-mona-mutant-sitters",
+      "request": {
+        "cardName": "Mikey & Mona, Mutant Sitters",
+        "typeLine": "Legendary Creature \u2014 Mutant Ninja Turtle Lizard",
+        "manaCost": "{2}{G}",
+        "oracleText": "When Mikey & Mona enter, choose one or both. Each mode must target a different player.\n\u2022 Target player chooses a creature they control and puts two +1/+1 counters on it.\n\u2022 Target player returns a creature or land card from their graveyard to their hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "distinctFrom"
+              },
+              {
+                "pointer": "",
+                "contains": "chooseModes"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "vindictive-lich",
+      "request": {
+        "cardName": "Vindictive Lich",
+        "typeLine": "Creature \u2014 Zombie Wizard",
+        "manaCost": "{3}{B}",
+        "oracleText": "When this creature dies, choose one or more. Each mode must target a different player.\n\u2022 Target opponent sacrifices a creature of their choice.\n\u2022 Target opponent discards two cards.\n\u2022 Target opponent loses 5 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "distinctFrom"
+              },
+              {
+                "pointer": "",
+                "contains": "chooseModes"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "balor",
+      "request": {
+        "cardName": "Balor",
+        "typeLine": "Creature \u2014 Demon",
+        "manaCost": "{3}{R}{R}",
+        "oracleText": "Flying\nWhenever this creature attacks or dies, choose one or more. Each mode must target a different player.\n\u2022 Target opponent draws three cards, then discards three cards at random.\n\u2022 Target opponent sacrifices a nontoken artifact of their choice.\n\u2022 This creature deals damage to target opponent equal to the number of cards in their hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "distinctFrom"
+              },
+              {
+                "pointer": "",
+                "contains": "chooseModes"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "donnie-april-adorkable-duo",
+      "request": {
+        "cardName": "Donnie & April, Adorkable Duo",
+        "typeLine": "Legendary Creature \u2014 Mutant Ninja Human Turtle",
+        "manaCost": "{4}{U}",
+        "oracleText": "When Donnie & April enter, choose one or both. Each mode must target a different player.\n\u2022 Target player draws two cards.\n\u2022 Target player returns an artifact, instant, or sorcery card from their graveyard to their hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "distinctFrom"
+              },
+              {
+                "pointer": "",
+                "contains": "chooseModes"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "splinter-leo-father-son",
+      "request": {
+        "cardName": "Splinter & Leo, Father & Son",
+        "typeLine": "Legendary Creature \u2014 Mutant Ninja Rat Turtle",
+        "manaCost": "{2}{W}",
+        "oracleText": "When Splinter & Leo enter, choose one or both. Each mode must target a different player.\n\u2022 Target player creates a 2/2 red Mutant creature token.\n\u2022 Put a +1/+1 counter on each other creature target player controls.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "distinctFrom"
+              },
+              {
+                "pointer": "",
+                "contains": "chooseModes"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "independent-modes-stay-independent",
+      "request": {
+        "cardName": "Probe",
+        "typeLine": "Creature \u2014 Bear",
+        "manaCost": "{1}",
+        "oracleText": "When this creature dies, choose one or more \u2014\n\u2022 Target opponent discards two cards.\n\u2022 Target opponent loses 5 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "notContains": "distinctFrom"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "a-mode-without-a-player-target-is-refused",
+      "request": {
+        "cardName": "Probe",
+        "typeLine": "Creature \u2014 Bear",
+        "manaCost": "{1}",
+        "oracleText": "When this creature dies, choose one or more. Each mode must target a different player.\n\u2022 Target opponent discards two cards.\n\u2022 You gain 5 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    }
+  ]
+}

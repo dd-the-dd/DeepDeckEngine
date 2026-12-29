@@ -36,6 +36,12 @@ pub(in crate::oracle::canonical) enum PlayerEffectSubject {
 pub(in crate::oracle::canonical) enum ObjectPlayerRelation {
     Controller,
     Owner,
+    /// The player the object stored as it entered (`As this artifact
+    /// enters, choose an opponent`, CR 614.12): `the chosen player` where
+    /// no instruction of the program chose or declared one. Card
+    /// composition binds it to the entry choice of the same face or refuses
+    /// the ability (`entry_choice_binding.rs`).
+    StoredChoice,
 }
 
 /// The singular object a parent proved as the antecedent of `its` / `that
@@ -57,7 +63,8 @@ pub(in crate::oracle::canonical) enum PlayerAnaphor {
     ThatOpponent,
     /// `the chosen player`: the player an earlier instruction of the
     /// program chose or declared (`Choose target opponent. ... Then the
-    /// chosen player loses X life`); never the event's player.
+    /// chosen player loses X life`), else the player the source stored as
+    /// it entered (CR 614.12); never the event's player.
     TheChosenPlayer,
     /// `that attacking player`: the player of an attack event (CR 506.2,
     /// 508.1), the event's own player only; never a program antecedent.
@@ -105,6 +112,87 @@ pub(in crate::oracle::canonical) fn player_anaphor_at(
     } else {
         None
     }
+}
+
+/// `the chosen player` at the cursor, or its possessive (`the chosen
+/// player's hand`). Lexical lookahead only.
+pub(in crate::oracle::canonical) fn chosen_player_starts(
+    cursor: &OracleTokenCursor<'_>,
+    possessive: bool,
+) -> bool {
+    let word = |offset: usize, expected: &str| {
+        cursor
+            .peek_ahead(offset)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case(expected))
+    };
+    word(0, "the")
+        && word(1, "chosen")
+        && if possessive {
+            word(2, "player's") || word(2, "player’s")
+        } else {
+            word(2, "player")
+        }
+}
+
+/// `enchanted player` / `enchanted opponent` at the cursor, or its
+/// possessive (CR 303.4): the player an Aura is attached to. Lexical
+/// lookahead only.
+pub(in crate::oracle::canonical) fn enchanted_player_starts(
+    cursor: &OracleTokenCursor<'_>,
+    possessive: bool,
+) -> bool {
+    let nouns: &[&str] = if possessive {
+        &["player's", "player’s", "opponent's", "opponent’s"]
+    } else {
+        &["player", "opponent"]
+    };
+    cursor
+        .peek()
+        .is_some_and(|raw| raw.eq_ignore_ascii_case("enchanted"))
+        && cursor
+            .peek_ahead(1)
+            .is_some_and(|raw| nouns.iter().any(|noun| raw.eq_ignore_ascii_case(noun)))
+}
+
+/// `the chosen player` or its possessive: the player an earlier instruction
+/// of the program chose or declared, read by the shared `that player`
+/// resolver over a view of the same tokens after the article, else the
+/// player the ability's source stored as it entered (CR 614.12).
+pub(in crate::oracle::canonical) fn recognize_chosen_player(
+    cursor: &mut OracleTokenCursor<'_>,
+    environment: &super::super::super::BindingEnvironment,
+) -> MachineResult<super::super::super::BoundPlayerReference> {
+    cursor.enter("player-subject.chosen-player");
+    cursor.consume("the")?;
+    if environment.player.is_none() && environment.player_target.is_none() {
+        cursor.enter("player-subject.chosen-player.stored");
+        cursor.consume("chosen")?;
+        cursor.require(
+            cursor.peek().is_some_and(|raw| {
+                ["player", "player's", "player’s"]
+                    .iter()
+                    .any(|noun| raw.eq_ignore_ascii_case(noun))
+            }),
+            "`player` after `the chosen`",
+        )?;
+        cursor.advance_to(cursor.position() + 1)?;
+        return Ok(super::super::super::BoundPlayerReference::ObjectRelation {
+            relation: ObjectPlayerRelation::StoredChoice,
+            object: PermanentEffectReference::Source(
+                super::super::super::LocalObjectReference::SourceSelf,
+            ),
+        });
+    }
+    let mut tokens = cursor.token_slice(0, usize::MAX).to_vec();
+    let at = cursor.position();
+    reclassify(&mut tokens[at], "that");
+    if let Some(noun) = tokens.get_mut(at + 1) {
+        reclassify(noun, "player");
+    }
+    let mut view = cursor.with_tokens(&tokens);
+    let reference = recognize_that_player(&mut view, environment)?;
+    cursor.advance_to(view.position())?;
+    Ok(reference)
 }
 
 /// The written token reclassified as `word` by the shared tokenizer.
@@ -390,24 +478,9 @@ fn recognize_player_reference_subject(
                 cursor.advance_to(view.position())?;
                 reference
             }
-            // `the chosen player` names a program antecedent only: the
-            // shared resolver reads `chosen player` as `that player` over a
-            // view of the same tokens after the article.
-            PlayerAnaphor::TheChosenPlayer => {
-                cursor.enter("player-subject.chosen-player");
-                cursor.require(
-                    environment.player.is_some() || environment.player_target.is_some(),
-                    "a player an earlier instruction chose or declared for `the chosen player`",
-                )?;
-                cursor.consume("the")?;
-                let mut tokens = cursor.token_slice(0, usize::MAX).to_vec();
-                let at = cursor.position();
-                reclassify(&mut tokens[at], "that");
-                let mut view = cursor.with_tokens(&tokens);
-                let reference = recognize_that_player(&mut view, &environment)?;
-                cursor.advance_to(view.position())?;
-                reference
-            }
+            // `the chosen player` names a program antecedent, else the
+            // player the source stored as it entered.
+            PlayerAnaphor::TheChosenPlayer => recognize_chosen_player(cursor, &environment)?,
             // `that attacking player` names the player the attack event
             // records (CR 506.2): it requires an attack trigger whose event
             // records exactly one player, and no program antecedent can

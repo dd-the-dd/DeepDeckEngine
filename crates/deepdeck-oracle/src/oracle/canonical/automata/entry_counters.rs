@@ -19,6 +19,8 @@
 //! enters with ...`: the same replacement, conditioned on the source's own
 //! escape cast record (the shared `CastChoice::Escaped` atom). Whether the
 //! face can produce that record is checked after card composition.
+//! `SOURCE enters with A on it. It escapes with B on it instead.` is one
+//! replacement with two placements: B when the source escaped, A otherwise.
 //! The sentences after the modification are the shared entry continuations
 //! (`entry_frame::recognize_entry_continuations`): `If X is 2 or less, it
 //! enters tapped.` is another entering state of the same replacement,
@@ -28,7 +30,7 @@ use crate::oracle::syntax::{NameResolutionFailure, ResolvedNameLink};
 use super::super::{MachineResult, OracleTokenCursor};
 use super::{
     LocalObjectReference, NumericAtom, NumericExpression, StaticConditionContext,
-    StaticConditionNode, for_each_count_starts, recognize_counter_name, recognize_for_each_count,
+    StaticConditionNode, for_each_count_starts, recognize_count_multiplier, recognize_counter_name,
     recognize_numeric_atom, recognize_source_reference, recognize_static_condition,
     scale_by_for_each_count,
 };
@@ -46,6 +48,9 @@ pub(in crate::oracle::canonical) struct SourceEntryCountersNode {
     /// among which the controller chooses one as the source enters; empty
     /// for a single placement.
     pub alternatives: Vec<super::CounterPlacementNode>,
+    /// `It escapes with B on it instead.`: the placement that replaces
+    /// `counter`/`count` when the source escaped (CR 702.138c).
+    pub escaped_instead: Option<super::CounterPlacementNode>,
     /// The sentences after the modification (CR 614.1c, 603.12).
     pub continuations: Vec<super::EntryContinuationNode>,
 }
@@ -84,6 +89,7 @@ pub(in crate::oracle::canonical) fn recognize_source_entry_counters(
     let mut optional = false;
     let mut alternatives = Vec::new();
     let mut escapes = false;
+    let mut escaped_instead = None;
     let mut continuations = Vec::new();
     // `a number of KIND counters on it equal to AMOUNT`: the shared deferred
     // quantity, closed after the recipient (CR 107.1).
@@ -287,7 +293,7 @@ pub(in crate::oracle::canonical) fn recognize_source_entry_counters(
                         Some(super::PermanentEffectReference::Source(
                             super::LocalObjectReference::SourceSelf,
                         )),
-                        recognize_for_each_count,
+                        recognize_count_multiplier,
                     )?;
                     count = Some(cursor.require_value(
                         scale_by_for_each_count(&base, counted),
@@ -357,6 +363,17 @@ pub(in crate::oracle::canonical) fn recognize_source_entry_counters(
                             .chain(alternatives.iter().map(|placement| &placement.counter)),
                     )?;
                 }
+                if escape_alternative_starts(cursor) {
+                    cursor.enter("replacement.entry-counters.escape-instead.base");
+                    // The sentence replaces one unconditional placement; a
+                    // choice or a condition would leave open which entries
+                    // it changes.
+                    cursor.require(
+                        condition.is_none() && !escapes && !optional && alternatives.is_empty(),
+                        "one unconditioned counter placement before `It escapes with`",
+                    )?;
+                    escaped_instead = Some(recognize_escape_alternative(cursor)?);
+                }
                 continuations = super::recognize_entry_continuations(
                     cursor,
                     super::EntryContinuationFrame {
@@ -411,11 +428,50 @@ pub(in crate::oracle::canonical) fn recognize_source_entry_counters(
                     condition,
                     optional,
                     alternatives,
+                    escaped_instead,
                     continuations,
                 });
             }
         };
     }
+}
+
+/// Lexical lookahead for `It escapes with`.
+fn escape_alternative_starts(cursor: &OracleTokenCursor<'_>) -> bool {
+    ["it", "escapes", "with"]
+        .iter()
+        .enumerate()
+        .all(|(offset, word)| {
+            cursor
+                .peek_ahead(offset)
+                .is_some_and(|raw| raw.eq_ignore_ascii_case(word))
+        })
+}
+
+/// `It escapes with COUNT KIND counter(s) on it instead.` The count is a
+/// written positive number: any other quantity stays unread.
+fn recognize_escape_alternative(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<super::CounterPlacementNode> {
+    cursor.enter("replacement.entry-counters.escape-instead");
+    cursor.consume_phrase(&["it", "escapes", "with"])?;
+    cursor.enter("replacement.entry-counters.escape-instead.quantity");
+    let atom = recognize_numeric_atom(cursor)?;
+    let singular = matches!(atom, NumericAtom::Integer(1));
+    cursor.require(
+        matches!(atom, NumericAtom::Integer(value) if value > 0),
+        "a positive written counter quantity",
+    )?;
+    cursor.enter("replacement.entry-counters.escape-instead.kind");
+    let counter = recognize_counter_name(cursor)?;
+    cursor.consume(if singular { "counter" } else { "counters" })?;
+    cursor.enter("replacement.entry-counters.escape-instead.instead");
+    cursor.consume_phrase(&["on", "it", "instead"])?;
+    cursor.consume(".")?;
+    Ok(super::CounterPlacementNode {
+        counter,
+        count: NumericExpression::Atom(atom),
+    })
 }
 
 /// The keyword a keyword counter grants its permanent (CR 122.1b).

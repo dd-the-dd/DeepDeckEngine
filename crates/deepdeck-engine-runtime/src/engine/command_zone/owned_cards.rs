@@ -72,4 +72,34 @@ impl GameEngine {
             .filter(|card| card.owner == player_id)
             .collect()
     }
+
+    /// Every card in the command zone whose activated abilities `player_id`
+    /// may activate there: the vanguards and conspiracies above, and the
+    /// commanders and other cards that player owns in the zone. An ability
+    /// functions there only when its rule states it (`activationZone`).
+    pub(in crate::engine) fn command_zone_activation_sources(
+        &self,
+        player_id: &str,
+    ) -> Vec<CardInstance> {
+        let mut sources = self.owned_command_cards_of(player_id);
+        for card in self
+            .state
+            .players
+            .iter()
+            .filter(|player| player.id == player_id && !player.has_lost)
+            .flat_map(|player| player.command_zone.iter())
+        {
+            if sources
+                .iter()
+                .all(|source| source.instance_id != card.instance_id)
+            {
+                // CR 108.4a: outside the battlefield and the stack, "you"
+                // is the owner.
+                let mut source = card.clone();
+                source.controller = source.owner.clone();
+                sources.push(source);
+            }
+        }
+        sources
+    }
 }

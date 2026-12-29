@@ -200,6 +200,9 @@ pub(in crate::oracle::canonical) enum KeywordIntrinsic {
     /// whose effect puts this card onto the battlefield tapped and attacking
     /// what the returned attacker was attacking.
     Ninjutsu,
+    /// CR 702.49d: ninjutsu that also functions while the card is in the
+    /// command zone: the same activated ability from each of the two zones.
+    CommanderNinjutsu,
     /// CR 702.26a: a rule of the untap step: the phased-in permanents with
     /// phasing the active player controls phase out (with their attached
     /// permanents, CR 702.26g) as that player's phased-out ones phase in.
@@ -218,11 +221,19 @@ pub(in crate::oracle::canonical) enum KeywordIntrinsic {
     /// by this ability; CR 702.145g: while it is neither day nor night and no
     /// permanent has daybound, controlling it makes it night.
     Nightbound,
+    /// CR 702.154a-b: an optional cost to attack (tapping a creature that
+    /// isn't attacking) and the triggered ability linked to it, which adds
+    /// that creature's power to this one's.
+    Enlist,
+    /// CR 702.104a: as the creature enters, a chosen opponent may put N
+    /// additional +1/+1 counters on it; the permanent keeps whether they did
+    /// (CR 702.104b). The runtime keyword carries N.
+    Tribute,
 }
 
 impl KeywordIntrinsic {
     /// The runtime keyword kind of a keyword-ability intrinsic, or `None`
-    /// for an intrinsic lowered to an activated ability.
+    /// for an intrinsic lowered to its own typed rule.
     pub(in crate::oracle::canonical) fn keyword_kind(self) -> Option<&'static str> {
         match self {
             Self::Ascend => Some("ascend"),
@@ -233,7 +244,7 @@ impl KeywordIntrinsic {
             Self::Compleated => Some("compleated"),
             Self::Daybound => Some("daybound"),
             Self::Nightbound => Some("nightbound"),
-            Self::Ninjutsu => None,
+            Self::Ninjutsu | Self::CommanderNinjutsu | Self::Enlist | Self::Tribute => None,
         }
     }
 }

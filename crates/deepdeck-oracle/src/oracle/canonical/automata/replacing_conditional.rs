@@ -165,6 +165,12 @@ pub(in crate::oracle::canonical) fn replacing_sentence(
         if !word_at(cursor, sentence.start, "if") {
             return None;
         }
+        // `If X is N or more, ... divided ... among them instead`: a rider
+        // of the divided damage, not a second instruction.
+        let mut rider = cursor.clone();
+        if rider.advance_to(sentence.start).is_ok() && super::divided_amount_rider_starts(&rider) {
+            return None;
+        }
         let separator = condition_separator(cursor, sentence)?;
         if (sentence.start..separator).any(|index| word_at(cursor, index, "would")) {
             return None;

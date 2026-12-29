@@ -67,7 +67,7 @@
       }
     },
     {
-      "id": "known-gap-exact-crackling-drake",
+      "id": "exact-crackling-drake",
       "request": {
         "cardName": "Crackling Drake",
         "typeLine": "Creature — Drake",
@@ -77,13 +77,9 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
-          {
-            "code": "oracle_machine_failure"
-          }
-        ]
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 3
       }
     },
     {

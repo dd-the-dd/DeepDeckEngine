@@ -455,6 +455,11 @@ fn lower_cast_fact(node: &CastFactNode, bindings: Option<&ConditionObjectBinding
             ManaSpentAmount::Total { operator, value } => {
                 compare(operator.ir_operator(), spent(None), integer(value))
             }
+            ManaSpentAmount::ProducedBy(subtype) => {
+                let mut amount = spent(None);
+                amount["producedBySubtype"] = json!(subtype);
+                compare(">=", amount, integer(1))
+            }
             // One of the five colors reached the bound (colorless is not a
             // color, CR 105.1).
             ManaSpentAmount::SameColor(count) => or(ManaSpentAmount::SYMBOLS[..5]
@@ -958,6 +963,7 @@ pub(in crate::oracle::canonical) fn lower_event_history_count(
         HistoryMeasure::Cards => count["measure"] = json!("cards"),
         HistoryMeasure::Count => count["measure"] = json!("count"),
         HistoryMeasure::Power => count["measure"] = json!("power"),
+        HistoryMeasure::ManaValue => count["measure"] = json!("manaValue"),
     }
     if scope == HistoryScope::LastTurn || aggregate == HistoryAggregate::GreatestPerPlayer {
         count["aggregate"] = json!(match aggregate {

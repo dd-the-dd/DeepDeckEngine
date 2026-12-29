@@ -183,7 +183,7 @@
       }
     },
     {
-      "id": "known-gap-irencrag-feat-spell-limit",
+      "id": "irencrag-feat-installs-a-remaining-cast-quota",
       "request": {
         "cardName": "Irencrag Feat",
         "typeLine": "Sorcery",
@@ -193,14 +193,19 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
           {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "state": "effect.start",
-            "found": "You"
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "remainingCastLimit"
+              }
+            ]
           }
         ]
       }

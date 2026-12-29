@@ -39,6 +39,9 @@ pub(in crate::oracle::canonical) enum GraveyardOwnerScopeNode {
     EachPlayer,
     Controller,
     Opponents,
+    /// `enchanted player's`: the player the source Aura is attached to (CR
+    /// 303.4).
+    EnchantedPlayer,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -562,7 +565,12 @@ pub(in crate::oracle::canonical) enum ReplacementDestinationNode {
     Exile,
     OwnerHand,
     OwnerLibraryTop,
-    OwnerLibraryBottom,
+    /// `put it on the bottom of its owner's library`; `that card is revealed
+    /// and put on the bottom of that player's library` shows it to every
+    /// player as it moves (CR 701.20a).
+    OwnerLibraryBottom {
+        revealed: bool,
+    },
     /// `[reveal it and] shuffle it into its owner's library` (CR 701.24a).
     OwnerLibraryShuffle {
         revealed: bool,
@@ -699,7 +707,7 @@ fn recognize_departure_replacement(
     cursor.enter("replacement.departure.separator");
     cursor.consume(",")?;
     let (destination, exile_counters) =
-        recognize_departure_program(cursor, &subject, name_links, name_failure)?;
+        recognize_departure_program(cursor, &subject, event, name_links, name_failure)?;
     let reflexive = match frame {
         DepartureFrame::Sentence => None,
         DepartureFrame::Ability => {
@@ -805,6 +813,11 @@ fn recognize_departure_event(
         cursor.consume("an")?;
         consume_possessive(cursor, "opponent")?;
         GraveyardOwnerScopeNode::Opponents
+    } else if super::enchanted_player_starts(cursor, true) {
+        cursor.consume("enchanted")?;
+        let raw = cursor.peek().unwrap_or_default().to_owned();
+        cursor.consume(&raw)?;
+        GraveyardOwnerScopeNode::EnchantedPlayer
     } else if (departure_word_at(cursor, 0, "its") || departure_word_at(cursor, 0, "their"))
         && possessive_at(cursor, 1, "owner")
     {
@@ -886,6 +899,7 @@ fn recognize_owner_zone(cursor: &mut OracleTokenCursor<'_>, zone: &str) -> Machi
 fn recognize_departure_program(
     cursor: &mut OracleTokenCursor<'_>,
     subject: &DepartureSubjectNode,
+    event: DepartureEventNode,
     name_links: &[ResolvedNameLink],
     name_failure: Option<&NameResolutionFailure>,
 ) -> MachineResult<(ReplacementDestinationNode, Option<EnteringCountersNode>)> {
@@ -926,8 +940,36 @@ fn recognize_departure_program(
         } else {
             cursor.consume_phrase(&["on", "the", "bottom", "of"])?;
             recognize_owner_zone(cursor, "library")?;
-            ReplacementDestinationNode::OwnerLibraryBottom
+            ReplacementDestinationNode::OwnerLibraryBottom { revealed: false }
         }
+    } else if departure_word_at(cursor, 0, "that") && departure_word_at(cursor, 2, "is") {
+        // The passive form: `that card is revealed and put on the bottom of
+        // that player's library`.
+        recognize_replaced_object(cursor, subject, name_links, name_failure)?;
+        cursor.enter("replacement.departure.action.passive");
+        cursor.consume_phrase(&["is", "revealed", "and", "put", "on", "the", "bottom", "of"])?;
+        cursor.enter("replacement.departure.action.passive.owner-zone");
+        if departure_word_at(cursor, 0, "that") && possessive_at(cursor, 1, "player") {
+            // The one player the event names: a card only ever goes to its
+            // owner's graveyard, so that player is its owner (CR 400.3).
+            cursor.require(
+                matches!(
+                    event,
+                    DepartureEventNode::PutIntoGraveyard {
+                        graveyard: GraveyardOwnerScopeNode::EnchantedPlayer
+                            | GraveyardOwnerScopeNode::Opponents,
+                        ..
+                    }
+                ),
+                "an event naming the player whose graveyard is replaced",
+            )?;
+            cursor.consume("that")?;
+            consume_possessive(cursor, "player")?;
+            cursor.consume("library")?;
+        } else {
+            recognize_owner_zone(cursor, "library")?;
+        }
+        ReplacementDestinationNode::OwnerLibraryBottom { revealed: true }
     } else if departure_word_at(cursor, 0, "reveal") || departure_word_at(cursor, 0, "shuffle") {
         let revealed = departure_word_at(cursor, 0, "reveal");
         if revealed {

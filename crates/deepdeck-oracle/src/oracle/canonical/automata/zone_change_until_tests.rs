@@ -39,3 +39,15 @@ fn turn_durations_and_other_events_are_not_claimed() {
         .expect_err("only the battlefield departure is a supported ending event");
     assert_eq!(failure.state, "zone-change.until.zone");
 }
+
+#[test]
+fn an_opponent_becoming_the_monarch_is_an_ending_event() {
+    let tokens = recognize_entities("until an opponent becomes the monarch");
+    let mut cursor = OracleTokenCursor::new("until-test", &tokens);
+    assert!(zone_change_until_starts(&cursor));
+    assert_eq!(
+        recognize_zone_change_until(&mut cursor, &[], None).expect("the monarch duration"),
+        ZoneChangeUntilNode::OpponentBecomesMonarch
+    );
+    cursor.finish().expect("the whole duration is consumed");
+}

@@ -121,6 +121,29 @@ pub(in crate::oracle::canonical) fn parse_promoted_source_entry_counters(
             .collect()
     };
     let mut replacement = replacement;
+    if let Some(escaped) = &node.escaped_instead {
+        // `It escapes with B on it instead.` (CR 702.138c): the source's own
+        // escape record selects the one placement applied.
+        let count = cursor.require_value(
+            lower_numeric_expression(&escaped.count),
+            "a counter quantity the entry replacement can evaluate",
+        )?;
+        replacement = vec![json!({
+            "kind": "conditional",
+            "condition": lower_condition(&BooleanConditionNode::Atom(
+                ConditionAtom::CastChoice(CastChoiceNode {
+                    choice: CastChoice::Escaped,
+                    negated: false,
+                }),
+            )),
+            "then": [{
+                "kind": "putEnteringCounters",
+                "counter": escaped.counter.as_str(),
+                "count": count,
+            }],
+            "else": replacement,
+        })];
+    }
     let mut conditions = Vec::new();
     let mut performed = None;
     if node.optional {

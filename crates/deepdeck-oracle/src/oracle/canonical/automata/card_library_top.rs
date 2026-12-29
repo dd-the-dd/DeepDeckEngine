@@ -46,6 +46,18 @@ pub(in crate::oracle::canonical) fn recognize_library_owner_population(
 fn recognize_elided_library_owner(
     cursor: &OracleTokenCursor<'_>,
 ) -> MachineResult<CardLibraryOwnerNode> {
+    require_sentence_library(cursor)?;
+    Ok(CardLibraryOwnerNode::Player(
+        LocalPlayerReference::Controller,
+    ))
+}
+
+/// Requires that the controller's own library is the last library the
+/// sentence named before the cursor: the antecedent of an elided library and
+/// of `it` in `the top of it`.
+pub(in crate::oracle::canonical) fn require_sentence_library(
+    cursor: &OracleTokenCursor<'_>,
+) -> MachineResult<()> {
     let earlier = cursor.token_slice(0, cursor.position());
     let sentence = &earlier[earlier
         .iter()
@@ -59,10 +71,7 @@ fn recognize_elided_library_owner(
     cursor.require(
         named == Some(true),
         "`your library` named earlier in the sentence for an elided library",
-    )?;
-    Ok(CardLibraryOwnerNode::Player(
-        LocalPlayerReference::Controller,
-    ))
+    )
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

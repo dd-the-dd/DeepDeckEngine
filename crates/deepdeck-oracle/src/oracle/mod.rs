@@ -28,7 +28,8 @@ pub use automata_trace::{
 };
 pub use card_structure::{
     CardPartRole, CardStructureFailure, CardStructureKind, CardStructurePart, CardStructurePlan,
-    CommandZoneFace, attraction_face, command_zone_face, contraption_face, plan_card_structure,
+    CommandZoneFace, attraction_face, command_zone_face, contraption_face, emblem_face,
+    plan_card_structure,
 };
 pub use model::{
     AbilitySource, OracleAuditStage, OracleCardFace, OracleCardParseRequest, OracleCardParseResult,

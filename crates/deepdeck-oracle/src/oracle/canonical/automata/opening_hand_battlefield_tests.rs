@@ -1,4 +1,6 @@
-use crate::oracle::syntax::{NameLinkKind, ResolvedNameLink, recognize_entities};
+use crate::oracle::syntax::{
+    NameLinkKind, ResolvedNameLink, recognize_entities, resolve_counter_name_spans,
+};
 
 use super::super::LocalObjectReference;
 use super::{OracleTokenCursor, PregameActionNode, recognize_opening_hand_frame};
@@ -139,15 +141,32 @@ fn a_reveal_from_the_hand_during_the_game_is_no_pregame_action() {
 }
 
 #[test]
-fn a_conjoined_opening_hand_condition_fails_at_its_separator() {
+fn the_starting_player_condition_and_the_entering_counters_are_read() {
+    let mut tokens = recognize_entities(
+        "If this card is in your opening hand and you're not the starting player, you may begin the game with it on the battlefield with a luck counter on it. If you do, exile a card from your hand.",
+    );
+    resolve_counter_name_spans(&mut tokens);
+    let mut cursor = OracleTokenCursor::new("opening-hand-battlefield-test", &tokens);
+
+    let node = recognize_opening_hand_frame(&mut cursor, &[], None).expect("the frame is read");
+
+    assert!(node.not_starting_player);
+    assert_eq!(node.action, PregameActionNode::BeginOnBattlefield);
+    let counters = node.entering_counters.expect("the counters are read");
+    assert_eq!(counters.counter.as_str(), "luck");
+    assert!(node.outcome_start.is_some());
+}
+
+#[test]
+fn another_conjoined_opening_hand_condition_fails_at_its_own_state() {
     let tokens = recognize_entities(
-        "If this card is in your opening hand and you're not the starting player, you may reveal it. If you do, you become the starting player.",
+        "If this card is in your opening hand and you're the starting player, you may reveal it. If you do, draw a card.",
     );
     let mut cursor = OracleTokenCursor::new("opening-hand-battlefield-test", &tokens);
 
     let failure = recognize_opening_hand_frame(&mut cursor, &[], None)
-        .expect_err("a conjoined condition is not approximated");
+        .expect_err("another conjoined condition is not approximated");
 
-    assert_eq!(failure.state, "pregame.opening-hand.separator");
-    assert_eq!(failure.actual.as_deref(), Some("and"));
+    assert_eq!(failure.state, "pregame.opening-hand.starting-player");
+    assert_eq!(failure.actual.as_deref(), Some("the"));
 }

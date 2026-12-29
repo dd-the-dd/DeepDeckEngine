@@ -498,6 +498,25 @@ impl GameEngine {
                             >= count
                     })
             }
+            // CR 118.3, 608.2d: a cost the payer can't pay is no option.
+            Some("payCost") => {
+                let Some(payer) = self.resolve_player(&action["player"], stack_object, bindings)
+                else {
+                    return false;
+                };
+                // An error is the payment's own to report as it is performed.
+                resolution_costs::CostProgram::decode(&action["cost"])
+                    .and_then(|program| {
+                        self.prepare_resolution_cost_payment(
+                            &payer,
+                            program,
+                            stack_object,
+                            bindings,
+                            &stack_object.decisions,
+                        )
+                    })
+                    .map_or(true, |prepared| prepared.payable())
+            }
             _ => true,
         }
     }
@@ -718,8 +737,12 @@ impl GameEngine {
             decisions,
             provider,
         );
+        let batch = self.event_batches.current_batch();
         self.end_event_batch(scope);
         self.record_bound_object_lki(effect, bound_lki, bindings, decisions);
+        // CR 615.5: what a prevention does besides happens immediately after
+        // the event it modified.
+        self.finish_prevention_riders(batch, result.is_ok(), Some(provider))?;
         result
     }
 

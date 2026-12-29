@@ -467,11 +467,21 @@ impl GameEngine {
                     Some("hand") => &self.state.players[player_index].hand,
                     Some("graveyard") => &self.state.players[player_index].graveyard,
                     Some("library") => &self.state.players[player_index].library,
+                    // The cards the player owns in exile (CR 108.3, 406.1).
+                    Some("exile") if expression["zone"].get("linkedSource").is_none() => {
+                        &self.state.players[player_index].exile
+                    }
                     _ => return None,
                 };
                 Some(
                     cards
                         .iter()
+                        // CR 406.3a, 708.2: a face-down card has no
+                        // characteristics a filter could read.
+                        .filter(|card| {
+                            expression["where"].is_null()
+                                || !card.flags.get("faceDown").copied().unwrap_or(false)
+                        })
                         .filter(|card| matches_card_filter(&card.definition, &expression["where"]))
                         .count() as i32,
                 )
@@ -564,6 +574,10 @@ impl GameEngine {
                     .players
                     .get(self.state.active_player)
                     .map(|player| player.id.clone()),
+                // CR 614.12: no player is counted while none is stored.
+                Some("storedPlayer") => {
+                    Some(expression["player"]["playerId"].as_str()?.to_string())
+                }
                 _ => numeric_evaluation::source_relative_numeric_player(
                     &expression["player"],
                     controller_id,
@@ -576,6 +590,15 @@ impl GameEngine {
             {
                 return self.numeric_expression_with_source(expression, &player_id, source);
             }
+        }
+        // `the number of cards in the chosen player's hand` (CR 614.12):
+        // the zone of the player the source stored, or none while no player
+        // is stored.
+        if value_kind(expression) == Some("countCards")
+            && value_kind(&expression["zone"]["player"]) == Some("storedPlayer")
+        {
+            let player_id = expression["zone"]["player"]["playerId"].as_str()?;
+            return self.numeric_expression(expression, player_id);
         }
         if let Some(value) = self.source_numeric_quantity(expression, source) {
             return value;
@@ -640,6 +663,7 @@ impl GameEngine {
 
         if value_kind(expression) == Some("countCards")
             && value_kind(&expression["zone"]) == Some("exile")
+            && expression["zone"].get("linkedSource").is_some()
         {
             // A linked exile zone needs its source object; without one the
             // count is undefined rather than zero.

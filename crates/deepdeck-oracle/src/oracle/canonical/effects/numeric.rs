@@ -548,6 +548,11 @@ fn lower_numeric_expression_in_context(
         NumericExpression::EventValue(EventNumericBinding::DamageAmount) => {
             Some(decision_result("damageAmount"))
         }
+        // The damage a prevention replaces and the part it prevented, given
+        // to the instructions it adds (CR 615.5).
+        NumericExpression::EventValue(EventNumericBinding::PreventedDamage) => {
+            Some(decision_result("damagePreventedAmount"))
+        }
         // The amounts the runtime records with each triggering occurrence.
         NumericExpression::EventValue(EventNumericBinding::LifeGained) => {
             Some(decision_result("lifeGainedAmount"))
@@ -863,7 +868,11 @@ fn lower_player_fact(fact: &PlayerNumericFact, player: Value) -> Value {
 /// (`NumericQuantity`); `None` when no engine evaluator reads that shape.
 fn lower_numeric_quantity(quantity: &NumericQuantity) -> Option<Value> {
     match quantity {
-        NumericQuantity::ManaSpentToCast { spell, symbol } => {
+        NumericQuantity::ManaSpentToCast {
+            spell,
+            symbol,
+            produced_by,
+        } => {
             let mut amount = json!({
                 "kind": "manaSpentToCast",
                 "spell": match spell {
@@ -876,6 +885,9 @@ fn lower_numeric_quantity(quantity: &NumericQuantity) -> Option<Value> {
             });
             if let Some(symbol) = symbol {
                 amount["symbol"] = json!(symbol);
+            }
+            if let Some(subtype) = produced_by {
+                amount["producedBySubtype"] = json!(subtype);
             }
             Some(amount)
         }
@@ -1075,16 +1087,7 @@ fn lower_numeric_quantity(quantity: &NumericQuantity) -> Option<Value> {
         // shared object count; card composition links the reader to the
         // face's exiles (`cardsExiledWithSource`, every exile of the face).
         NumericQuantity::LinkedExileCards { predicate } => {
-            let linked = json!({ "kind": "cardsExiledWithSource", "link": "face" });
-            let objects = if *predicate == ObjectPredicate::ObjectKind(ObjectKind::Card) {
-                linked
-            } else {
-                let filter = lower_card_object_predicate(predicate);
-                if filter.is_null() {
-                    return None;
-                }
-                json!({ "kind": "filterObjects", "objects": linked, "where": filter })
-            };
+            let objects = lower_linked_exile_collection(predicate)?;
             Some(json!({ "kind": "countObjects", "objects": objects }))
         }
         // One integer drawn from the inclusive range when the program binds
@@ -1093,6 +1096,22 @@ fn lower_numeric_quantity(quantity: &NumericQuantity) -> Option<Value> {
             "kind": "randomInteger",
             "minimum": minimum,
             "maximum": maximum,
+        })),
+        // CR 106.4: the engine's pool readers, whole or of one mana type.
+        NumericQuantity::UnspentMana { symbol: None } => Some(json!({
+            "kind": "manaPoolSize",
+            "player": controller(),
+        })),
+        NumericQuantity::UnspentMana {
+            symbol: Some(symbol),
+        } => Some(json!({
+            "kind": "manaPoolSymbolCount",
+            "player": controller(),
+            "symbol": symbol,
+        })),
+        NumericQuantity::EntryChosenNumber => Some(json!({
+            "kind": "chosenNumber",
+            "decisionId": crate::oracle::contextual_binding::ENTRY_NUMBER_REFERENCE,
         })),
         // Locked at announcement: no resolving action re-reads it. Only the
         // declaration binder of the defining program lowers its inner

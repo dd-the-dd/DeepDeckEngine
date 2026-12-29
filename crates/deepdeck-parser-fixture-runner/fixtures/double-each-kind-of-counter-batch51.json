@@ -1,0 +1,196 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "double-each-kind-of-counter-batch51",
+  "cases": [
+    {
+      "id": "vorel-of-the-hull-clade",
+      "request": {
+        "cardName": "Vorel of the Hull Clade",
+        "typeLine": "Legendary Creature \u2014 Human Merfolk",
+        "manaCost": "{1}{G}{U}",
+        "oracleText": "{G}{U}, {T}: Double the number of each kind of counter on target artifact, creature, or land.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "doubleEachKindOfCounter"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "zimone-paradox-sculptor",
+      "request": {
+        "cardName": "Zimone, Paradox Sculptor",
+        "typeLine": "Legendary Creature \u2014 Human Wizard",
+        "manaCost": "{2}{G}{U}",
+        "oracleText": "At the beginning of combat on your turn, put a +1/+1 counter on each of up to two target creatures you control.\n{G}{U}, {T}: Double the number of each kind of counter on up to two target creatures and/or artifacts you control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "doubleEachKindOfCounter"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "gilder-bairn",
+      "request": {
+        "cardName": "Gilder Bairn",
+        "typeLine": "Creature \u2014 Ouphe",
+        "manaCost": "{1}{G/U}{G/U}",
+        "oracleText": "{2}{G/U}, {Q}: Double the number of each kind of counter on target permanent. ({Q} is the untap symbol.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "doubleEachKindOfCounter"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "deepglow-skate",
+      "request": {
+        "cardName": "Deepglow Skate",
+        "typeLine": "Creature \u2014 Fish",
+        "manaCost": "{4}{U}",
+        "oracleText": "When this creature enters, double the number of each kind of counter on any number of target permanents.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "doubleEachKindOfCounter"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "double-each-kind-on-the-source",
+      "request": {
+        "cardName": "Probe",
+        "typeLine": "Creature \u2014 Bear",
+        "manaCost": "{1}",
+        "oracleText": "Whenever this creature attacks, double the number of each kind of counter on it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "doubleEachKindOfCounter"
+              },
+              {
+                "pointer": "",
+                "contains": "\"self\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "double-one-kind-keeps-its-placement",
+      "request": {
+        "cardName": "Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}",
+        "oracleText": "Double the number of +1/+1 counters on target creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "putCounters"
+              },
+              {
+                "pointer": "",
+                "notContains": "doubleEachKindOfCounter"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "each-kind-of-counters-is-refused",
+      "request": {
+        "cardName": "Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}",
+        "oracleText": "Double the number of each kind of permanent on target creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    }
+  ]
+}

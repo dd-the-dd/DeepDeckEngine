@@ -400,7 +400,7 @@
         "diagnostics": [
           {
             "code": "oracle_machine_failure",
-            "state": "numeric.measure-unit.participle"
+            "state": "numeric.damage-prevented.producer"
           }
         ]
       }

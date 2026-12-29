@@ -193,8 +193,11 @@ pub(in crate::oracle::canonical) fn recognize_referenced_permanent_action(
         }
     }
     cursor.enter(object_state);
-    let object = if action == ReferencedPermanentAction::ReturnToOwnerHand
-        && let Some(declared) = declared_nonpermanent_pronoun_target(cursor)
+    let object = if matches!(
+        action,
+        ReferencedPermanentAction::ReturnToOwnerHand
+            | ReferencedPermanentAction::PutOnOwnerLibrary(_)
+    ) && let Some(declared) = declared_nonpermanent_pronoun_target(cursor)
     {
         // `Copy target instant or sorcery spell, then return it to its
         // owner's hand`: `it` names the program's one declared target that

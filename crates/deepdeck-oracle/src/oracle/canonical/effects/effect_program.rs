@@ -2079,7 +2079,10 @@ fn install_reflexive_guard(
 
 /// CR 603.12: a reflexive ability created by a resolving ability chooses its
 /// own targets when it is put on the stack.
-fn reflexive_trigger(player: &Value, lowered: LoweredEffectSequence) -> Value {
+pub(in crate::oracle::canonical) fn reflexive_trigger(
+    player: &Value,
+    lowered: LoweredEffectSequence,
+) -> Value {
     let mut ability = json!({
         "kind": "triggeredAbility",
         "source": self_ref(),

@@ -136,6 +136,14 @@ fn candidates_need_binding(candidates: &Value) -> bool {
 /// Replaces each comparison amount the binder reads with a placeholder
 /// integer, once the amount itself is a supported numeric expression.
 fn placeholder_filter(filter: &mut Value) {
+    if value_kind(filter) == Some("compare")
+        && value_kind(&filter["left"]["object"]) == Some("candidate")
+        && let Some(placeholder) =
+            super::candidate_player_amounts::placeholder_amount(&filter["right"])
+    {
+        filter["right"] = placeholder;
+        return;
+    }
     match value_kind(filter) {
         Some("compare")
             if value_kind(&filter["left"]["object"]) == Some("candidate")
@@ -317,7 +325,11 @@ impl GameEngine {
 
     /// The amount relative to `controller_id`, read now. `None` when a
     /// leaf has no value (a missing player); the filter then stays unbound.
-    fn controller_relative_amount(&self, expression: &Value, controller_id: &str) -> Option<i32> {
+    pub(super) fn controller_relative_amount(
+        &self,
+        expression: &Value,
+        controller_id: &str,
+    ) -> Option<i32> {
         evaluate_checked_numeric_tree(
             expression,
             &mut |leaf| self.numeric_expression_with_source(leaf, controller_id, None),

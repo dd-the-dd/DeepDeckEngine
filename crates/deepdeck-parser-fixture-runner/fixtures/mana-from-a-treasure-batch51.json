@@ -1,0 +1,242 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "mana-from-a-treasure-batch51",
+  "cases": [
+    {
+      "id": "pirates-landing",
+      "request": {
+        "cardName": "Pirate's Landing",
+        "typeLine": "Sorcery",
+        "manaCost": "{R}",
+        "oracleText": "Draw a card. If mana from a Treasure was spent to cast this spell, seek a Pirate card instead.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "producedBySubtype"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "mastermind-plum",
+      "request": {
+        "cardName": "Mastermind Plum",
+        "typeLine": "Legendary Creature \u2014 Human Wizard",
+        "manaCost": "{2}{B}",
+        "oracleText": "Whenever Mastermind Plum attacks, exile up to one target card from a graveyard. If an artifact card was exiled this way, create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")\nWhenever you cast a spell, if mana from a Treasure was spent to cast it, you draw a card and you lose 1 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "producedBySubtype"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "marut",
+      "request": {
+        "cardName": "Marut",
+        "typeLine": "Artifact Creature \u2014 Construct",
+        "manaCost": "{8}",
+        "oracleText": "Trample\nWhen this creature enters, if mana from a Treasure was spent to cast it, create a Treasure token for each mana from a Treasure spent to cast it. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "producedBySubtype"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "alchemists-talent",
+      "request": {
+        "cardName": "Alchemist's Talent",
+        "typeLine": "Enchantment \u2014 Class",
+        "manaCost": "{3}{R}",
+        "oracleText": "(Gain the next level as a sorcery to add its ability.)\nWhen this Class enters, create two tapped Treasure tokens.\n{1}{R}: Level 2\nTreasures you control have \"{T}, Sacrifice this artifact: Add two mana of any one color.\"\n{4}{R}: Level 3\nWhenever you cast a spell, if mana from a Treasure was spent to cast it, this Class deals damage equal to that spell's mana value to each opponent.",
+        "layout": "class",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 4,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "producedBySubtype"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "devour-intellect",
+      "request": {
+        "cardName": "Devour Intellect",
+        "typeLine": "Sorcery",
+        "manaCost": "{B}",
+        "oracleText": "Target opponent discards a card. If mana from a Treasure was spent to cast this spell, instead that player reveals their hand, you choose a nonland card from it, then that player discards that card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "producedBySubtype"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "spoils-of-the-hunt",
+      "request": {
+        "cardName": "Spoils of the Hunt",
+        "typeLine": "Instant",
+        "manaCost": "{2}{G}",
+        "oracleText": "Target creature you control gets +1/+0 until end of turn for each mana from a Treasure that was spent to cast this spell. Then that creature deals damage equal to its power to target creature an opponent controls.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "producedBySubtype"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "price-of-loyalty",
+      "request": {
+        "cardName": "Price of Loyalty",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{R}",
+        "oracleText": "Gain control of target creature until end of turn. Untap that creature. It gains haste until end of turn. If mana from a Treasure was spent to cast this spell, that creature gets +2/+0 until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "producedBySubtype"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "jaded-sell-sword",
+      "request": {
+        "cardName": "Jaded Sell-Sword",
+        "typeLine": "Creature \u2014 Dragon Warrior",
+        "manaCost": "{3}{R}",
+        "oracleText": "When this creature enters, if mana from a Treasure was spent to cast it, it gains first strike and haste until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "producedBySubtype"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "mana-from-an-artifact-source-is-refused",
+      "request": {
+        "cardName": "Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}",
+        "oracleText": "If mana from an artifact source was spent to cast this spell, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    }
+  ]
+}

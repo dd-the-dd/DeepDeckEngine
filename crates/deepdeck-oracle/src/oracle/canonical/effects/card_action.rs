@@ -666,7 +666,8 @@ fn card_action_restates(action: &CardActionNode, verb: CardCollectionVerb) -> bo
         CardActionNode::GrantKeyword(grant) => operand_restates(&grant.cards),
         CardActionNode::PerpetualChange(change) => operand_restates(&change.cards),
         CardActionNode::Choose(selection) => selection.via == Some(verb),
-        CardActionNode::Look { .. }
+        CardActionNode::PayOrPlaceEach(_)
+        | CardActionNode::Look { .. }
         | CardActionNode::RevealUntil { .. }
         | CardActionNode::ChooseFromZone(_)
         | CardActionNode::ChooseTargetCards(_)
@@ -1029,6 +1030,7 @@ impl CardCollectionMemory {
             | CardActionNode::ChooseTargetCards(_)
             | CardActionNode::RevealUntil { .. }
             | CardActionNode::Choose(_)
+            | CardActionNode::PayOrPlaceEach(_)
             | CardActionNode::Shuffle { .. } => false,
         };
         changed.then_some(action)
@@ -2663,6 +2665,22 @@ impl CardCollectionMemory {
             return Ok(json!({"kind":"libraryCardsExceptEnd", "zone":zone,
                 "end":exception.end.ir_name(), "count":count}));
         }
+        // `cards in your hand drawn this turn`: the hand's cards among the
+        // turn's draws of that player, in draw order.
+        if query.drawn_this_turn {
+            let mut cursor = cursor.clone();
+            cursor.enter("lower.card-action.zone.drawn-this-turn");
+            cursor.require(
+                query.zone == CardZoneName::Hand
+                    && query.additional_zones.is_empty()
+                    && query.predicate.as_ref().is_none_or(|predicate| {
+                        *predicate == ObjectPredicate::ObjectKind(ObjectKind::Card)
+                    }),
+                "every card of one hand drawn this turn, without another filter",
+            )?;
+            let player = zone["player"].clone();
+            return Ok(json!({"kind":"cardsDrawnThisTurn", "player":player, "zone":zone}));
+        }
         let mut objects = json!({"kind":"cardsInZone","zone":zone});
         if let Some(predicate) = &query.predicate {
             validate_object_predicate_numeric_expressions(predicate, declarations)
@@ -2997,10 +3015,7 @@ impl CardCollectionMemory {
                     &self.object_bindings,
                 )
                 .ok_or_else(|| cursor.fail("the declared object whose player owns the zone"))?;
-                Ok(json!({"kind": match relation {
-                    ObjectPlayerRelation::Controller => "controllerOf",
-                    ObjectPlayerRelation::Owner => "ownerOf",
-                }, "object":object}))
+                Ok(object_player_value(*relation, object))
             }
             // `that player's graveyard` after an earlier declared player of
             // this program (`Target opponent mills three cards. Put a land
@@ -3711,6 +3726,40 @@ impl CardCollectionMemory {
                 }
                 self.last_revealed = Some((cards, maximum));
             }
+            // `exile cards from the top of your library until you exile
+            // cards with total mana value N or greater`: the same writer,
+            // stopped by the total of the cards it exiled (CR 202.3). No
+            // single card ends it, so nothing is `that card`.
+            CardActionNode::RevealUntil {
+                quantity: NumericExpression::Atom(NumericAtom::Integer(minimum)),
+                owner: LocalPlayerReference::Controller,
+                verb: CardCollectionVerb::Exiled,
+                stop: LibraryUntilStop::TotalManaValue,
+                ..
+            } => {
+                cursor.enter("lower.card-action.exile-until-total");
+                let id = fresh("exiledUntil", &mut self.next_view);
+                self.allocated_ids.insert(id.clone());
+                effects.push(json!({"kind":"exileFromTopUntil",
+                    "zone":{"kind":"library", "player":controller()},
+                    "bind":id, "faceDown":false,
+                    "stopWhen":{"kind":"compare",
+                        "left":{"kind":"sumManaValues", "objects":bound(&id),
+                            "variableManaSymbolsEqual":0},
+                        "operator":">=",
+                        "right":{"kind":"integer", "value":minimum}},
+                    "alsoStopsWhen":{"kind":"sourceZoneEmpty"}}));
+                self.observe(&id, None);
+                self.view_verb = Some(CardCollectionVerb::Exiled);
+                self.view_zone = Some(CardZoneName::Exile);
+                self.last_exiled = Some((bound(&id), None));
+            }
+            CardActionNode::RevealUntil {
+                stop: LibraryUntilStop::TotalManaValue,
+                ..
+            } => {
+                return Err(cursor.fail("an exile performed until a literal total mana value"));
+            }
             // `exile cards from the top of your library until you exile a
             // PREDICATE card`: the shared exile-until writer. Every exiled
             // card is observed in exile; the matching card is `that card`,
@@ -3757,6 +3806,7 @@ impl CardCollectionMemory {
                 predicate,
                 owner,
                 verb: CardCollectionVerb::Revealed,
+                stop: LibraryUntilStop::Matches,
             } => {
                 cursor.enter("lower.card-action.reveal-until");
                 cursor.require(
@@ -3830,9 +3880,10 @@ impl CardCollectionMemory {
                 // rest is every other card of the zone the choice read, at
                 // the time it is read (CR 608.2c). Only an unfiltered single
                 // zone has that complement.
-                let unfiltered = zone.predicate.as_ref().is_none_or(|predicate| {
-                    *predicate == ObjectPredicate::ObjectKind(ObjectKind::Card)
-                });
+                let unfiltered = !zone.drawn_this_turn
+                    && zone.predicate.as_ref().is_none_or(|predicate| {
+                        *predicate == ObjectPredicate::ObjectKind(ObjectKind::Card)
+                    });
                 let complement = if single_zone.is_some() && unfiltered {
                     let whole = CardZoneCollectionNode {
                         quantity: None,
@@ -3873,6 +3924,31 @@ impl CardCollectionMemory {
                     target_decisions,
                 )?;
                 self.observe_chosen_cards(chosen, maximum, Some(targets.zone));
+            }
+            CardActionNode::PayOrPlaceEach(node) => {
+                // One pass per card (CR 608.2c): the shared resolution
+                // payment is offered, and a card whose cost was declined or
+                // could not be paid (CR 119.4) is moved.
+                cursor.enter("lower.card-action.pay-or-place-each");
+                let (cards, _) = self.reference(cursor, node.cards)?;
+                let amount = self.lower_amount(cursor, &node.payment.amount, declarations)?;
+                let member = self.allocate_selection_id("decidedCard");
+                let paid = format!("{member}/paid");
+                let (position, _) = node.position.engine_position();
+                effects.push(
+                    json!({"kind":"forEachObject", "objects":cards, "bind":member,
+                    "effects":[
+                        {"kind":"tryPayCost", "id":paid, "player":controller(),
+                            "cost":{"kind":"payLife", "amount":amount}},
+                        {"kind":"conditional",
+                            "condition":{"kind":"costWasPaid", "decisionId":paid,
+                                "value":false, "required":true},
+                            "then":[{"kind":"moveCards", "cards":bound(&member),
+                                "to":{"kind":"library", "player":controller(),
+                                    "position":position}}],
+                            "else":[]},
+                    ]}),
+                );
             }
             CardActionNode::PerpetualChange(change) => {
                 cursor.enter("lower.card-action.perpetual-change.cards");
@@ -4690,11 +4766,13 @@ impl CardCollectionMemory {
                         !library_origin,
                         "an `until` exile of cards that did not come from a library",
                     )?;
-                    movement["until"] = match until {
-                        ZoneChangeUntilNode::SourceLeavesBattlefield => {
-                            json!({ "kind": "sourceLeavesBattlefield" })
-                        }
-                    };
+                    // The card mover returns cards only when the source
+                    // leaves; another ending event is a permanent exile's.
+                    cursor.require(
+                        until == ZoneChangeUntilNode::SourceLeavesBattlefield,
+                        "a card exile that ends when the source leaves the battlefield",
+                    )?;
+                    movement["until"] = lower_zone_change_until(until);
                 }
                 // `exile target card ... Copy it.`, `that player exiles a card
                 // from their hand. You may play that card ...`, `exile all

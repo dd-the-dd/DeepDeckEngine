@@ -348,6 +348,10 @@ impl GameEngine {
             }
 
             Some("fightPermanents") => {
+                // A fight that does not happen (CR 701.14b) deals no damage.
+                if let Some(binding) = effect["bindExcessToSecondAs"].as_str() {
+                    bindings.insert(binding.to_string(), RuntimeBinding::Integer(0));
+                }
                 let Some(TargetRef::Permanent {
                     instance_id: first_id,
                 }) = self.resolve_target(&effect["first"], stack_object, bindings)
@@ -371,23 +375,19 @@ impl GameEngine {
                     self.current_power(&self.state.players[first_player].battlefield[first_index]);
                 let second_power = self
                     .current_power(&self.state.players[second_player].battlefield[second_index]);
+                // CR 120.4a, 702.2c: any damage from a source with deathtouch
+                // is lethal, so all of it beyond 1 is excess.
+                let first_has_deathtouch = self.permanent_has_keyword(
+                    &self.state.players[first_player].battlefield[first_index],
+                    "deathtouch",
+                );
                 let second_remaining_toughness = self
                     .current_toughness(&self.state.players[second_player].battlefield[second_index])
                     .saturating_sub(
                         self.state.players[second_player].battlefield[second_index].damage_marked,
                     )
                     .max(0);
-                if let Some(binding) = effect["bindExcessToSecondAs"].as_str() {
-                    bindings.insert(
-                        binding.to_string(),
-                        RuntimeBinding::Integer(
-                            first_power
-                                .saturating_sub(second_remaining_toughness)
-                                .max(0),
-                        ),
-                    );
-                }
-                self.deal_damage_from_effect(
+                let dealt = self.deal_damage_amount_from_effect(
                     TargetRef::Permanent {
                         instance_id: second_id.clone(),
                     },
@@ -395,6 +395,18 @@ impl GameEngine {
                     &first_id,
                     provider,
                 )?;
+                // Prevented or replaced damage is not dealt (CR 615.1).
+                if let Some(binding) = effect["bindExcessToSecondAs"].as_str() {
+                    let lethal = if first_has_deathtouch {
+                        second_remaining_toughness.min(1)
+                    } else {
+                        second_remaining_toughness
+                    };
+                    bindings.insert(
+                        binding.to_string(),
+                        RuntimeBinding::Integer(dealt.saturating_sub(lethal).max(0)),
+                    );
+                }
                 self.deal_damage_from_effect(
                     TargetRef::Permanent {
                         instance_id: first_id,

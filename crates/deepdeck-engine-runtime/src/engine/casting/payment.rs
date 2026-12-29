@@ -506,6 +506,7 @@ impl GameEngine {
                 "mana-pool payment does not reference distinct available mana",
             ));
         }
+        self.publish_pool_mana_provenance(player_index, action, &pool_indices);
         for pool_index in pool_indices.into_iter().rev() {
             self.state.players[player_index]
                 .mana_pool
@@ -618,6 +619,7 @@ impl GameEngine {
                     .filter_map(Value::as_str)
                     .map(ToOwned::to_owned)
                     .collect::<Vec<_>>();
+                self.publish_produced_mana_provenance(action, &source, mana.len());
                 self.enqueue_mana_ability_activated_triggers(&source, &mana);
             }
         }

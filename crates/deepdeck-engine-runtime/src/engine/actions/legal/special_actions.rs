@@ -430,6 +430,7 @@ impl GameEngine {
     ) -> Result<(), EngineError> {
         for permanent in player.battlefield.iter().filter(|permanent| {
             permanent.flags.get("faceDown") == Some(&true)
+                && !self.face_up_prohibited(permanent)
                 && permanent
                     .printed_definition
                     .as_deref()

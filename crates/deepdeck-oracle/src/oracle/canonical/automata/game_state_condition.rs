@@ -2,7 +2,7 @@
 //!
 //! ```text
 //! GameStateAtom := PhaseAtom | DesignationAtom | NoHolderAtom
-//!                | PerformedActionAtom | RingBearerAtom
+//!                | PerformedActionAtom | RingBearerAtom | TributeAtom
 //! PhaseAtom     := ("it's" | "it is" | "it isn't") ["not"]
 //!                  ("your" | "a") Phase "phase"
 //!                | ("it's" | "it is" | "it isn't") ["not"]
@@ -20,6 +20,7 @@
 //!                | ACTIVATE "a" "loyalty" "ability" ["of" PERMANENT-QUERY]
 //! RingBearerAtom := "you" CHOOSE "a" "creature" ["other" "than" SOURCE]
 //!                   "as" "your" "Ring-bearer"
+//! TributeAtom   := "tribute" ("was" ["not"] | "wasn't") "paid"
 //! SuperlativeAtom := "you" ("have" POSSESSION | "control" PERMANENT-QUERY)
 //!                    with "the" "most" before the measure
 //!                    ["or" "are" "tied" "for" ["the"] "most" [MEASURE]]
@@ -68,6 +69,9 @@ pub(in crate::oracle::canonical) enum GameStateConditionNode {
     /// controller's latest temptation chose a Ring-bearer (CR 701.54a),
     /// other than the ability's source when `excludes_source`.
     RingBearerChosen { excludes_source: bool },
+    /// `tribute was|wasn't paid` (CR 702.104b): whether the opponent chosen
+    /// as the source entered put its tribute counters on it.
+    TributePaid { held: bool },
 }
 
 impl GameStateConditionNode {
@@ -76,7 +80,9 @@ impl GameStateConditionNode {
             Self::ControllerPhase { .. } | Self::Phase { .. } | Self::FirstTurnOfGame { .. } => {
                 ConditionFamily::TurnOwnership
             }
-            Self::RingBearerChosen { .. } => ConditionFamily::EventHistory,
+            Self::RingBearerChosen { .. } | Self::TributePaid { .. } => {
+                ConditionFamily::EventHistory
+            }
         }
     }
 }
@@ -125,6 +131,13 @@ pub(in crate::oracle::canonical) fn try_recognize_game_state_atom(
     cursor: &mut OracleTokenCursor<'_>,
     context: &ConditionContext<'_>,
 ) -> MachineResult<Option<ConditionAtom>> {
+    if let Some((width, held)) = tribute_atom_at(cursor) {
+        cursor.enter("condition.game-state.tribute");
+        consume_words(cursor, width)?;
+        return Ok(Some(ConditionAtom::GameState(
+            GameStateConditionNode::TributePaid { held },
+        )));
+    }
     if let Some(width) = phase_atom_width(cursor) {
         return recognize_phase_atom(cursor, width).map(Some);
     }
@@ -144,6 +157,24 @@ pub(in crate::oracle::canonical) fn try_recognize_game_state_atom(
         return recognize_superlative_atom(cursor).map(Some);
     }
     Ok(None)
+}
+
+/// `tribute was paid`, `tribute wasn't paid`: the words read and whether the
+/// tribute was paid.
+fn tribute_atom_at(cursor: &OracleTokenCursor<'_>) -> Option<(usize, bool)> {
+    if !word_is(cursor, 0, "tribute") {
+        return None;
+    }
+    let (verb, held) = if super::contraction_is(cursor, 1, "wasn", "t") {
+        (2, false)
+    } else if word_is(cursor, 1, "was") && word_is(cursor, 2, "not") {
+        (3, false)
+    } else if word_is(cursor, 1, "was") {
+        (2, true)
+    } else {
+        return None;
+    };
+    word_is(cursor, verb, "paid").then_some((verb + 1, held))
 }
 
 /// `you have the most ...`, `you control the most ...`.

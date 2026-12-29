@@ -326,6 +326,10 @@ fn recognize_counted_collection(
     if super::spent_mana_unit_starts(cursor) {
         return super::recognize_spent_mana_unit_count(cursor);
     }
+    // `unspent mana you have` (CR 106.4): the controller's mana pool.
+    if super::unspent_mana_count::unspent_mana_count_starts(cursor) {
+        return super::unspent_mana_count::recognize_unspent_mana_count(cursor);
+    }
     // `odd result`, `flip you win`, `coin that comes up heads`: outcomes of
     // the program's latest random action (CR 705, 706).
     if super::random_outcome_unit_starts(cursor) {
@@ -1645,6 +1649,17 @@ pub(in crate::oracle::canonical) fn recognize_aggregate_operand(
             Err(_) => {}
         }
     }
+    // `cards exiled with this creature` (CR 607.2a): the linked-exile
+    // collection the counts and conditions already read.
+    if linked_exile_cards_starts(cursor) {
+        cursor.enter("numeric.aggregate.linked-exile");
+        let predicate = recognize_linked_exile_cards(cursor)?;
+        cursor.require(
+            !predicate_needs_declaration(&predicate),
+            "a linked-exile collection independent of targets and declared variables",
+        )?;
+        return Ok(AggregateObjects::LinkedExile(predicate));
+    }
     let mut trial = cursor.clone();
     if let Ok(scoped) = recognize_scoped_object_query(&mut trial)
         && scoped.departures.is_none()
@@ -2015,6 +2030,7 @@ fn recognize_participle_collection(
 /// ```text
 /// Total := "the" "total" Property "of" Collection
 /// Collection := OBJECTS VERBed "this" "way" | "the" VERBed OBJECTS
+///             | SPELLS "you've cast this turn"   (mana value only)
 ///             | battlefield collection controlled by you
 /// ```
 ///
@@ -2062,6 +2078,22 @@ pub(in crate::oracle::canonical) fn recognize_property_total(
                 collection: PropertyTotalCollection::ActionResult { reader, reference },
             }),
         )));
+    }
+    // `the total mana value of other spells you've cast this turn`: the sum
+    // over the turn's cast records, read by the shared history collection.
+    if property == SelectorNumericProperty::ManaValue && history_count_collection_starts(cursor) {
+        cursor.enter("numeric.property-total.history");
+        let NumericExpression::EventHistoryCount(mut history) =
+            recognize_history_count_collection(cursor)?
+        else {
+            return Err(cursor.fail("a recorded history collection"));
+        };
+        cursor.require(
+            history.pattern.event == HistoryEvent::SpellCast,
+            "a cast history, whose record keeps each spell's mana value",
+        )?;
+        history.pattern.measure = HistoryMeasure::ManaValue;
+        return Ok(NumericExpression::EventHistoryCount(history));
     }
     // Any other set is the shared aggregate; the ability controller's
     // permanents keep their established total (`sumPowers`).
@@ -2112,6 +2144,8 @@ pub(in crate::oracle::canonical) fn apply_for_each_multiplier(
     // `gets +1/+1 for each ...`: each component of the signed delta is
     // scaled by the same count; a zero component stays zero (CR 613.4c).
     let affected = match effect {
+        // One count scales one change, never a choice of two.
+        LocalEffectNode::ModifyStats(node) if node.alternative.is_some() => return false,
         LocalEffectNode::ModifyStats(node) => Some(&node.targets),
         // One count scales one placement; listed or chosen kinds would keep
         // their own unscaled counts, so they are refused.

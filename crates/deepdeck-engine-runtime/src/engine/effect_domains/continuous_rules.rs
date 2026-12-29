@@ -105,6 +105,20 @@ fn supports_known_effect(effect: &Value) -> bool {
                 && value_kind(&effect["duration"]) == Some("untilEndOfCurrentTurn")
         }
         // Scoped, population and divided shields (`damage_shield_scope.rs`).
+        // What a prevention shield does besides (CR 615.5) belongs to the
+        // single-recipient shield alone.
+        Some("preventDamage")
+            if effect.get("rider").is_some()
+                && (super::super::damage_preparation::scoped_shield_effect(effect)
+                    || effect.get("divisionDecisionId").is_some()
+                    || effect.get("redirectTo").is_some()
+                    || effect.get("recipientAlsoSource").is_some()
+                    || !super::super::prevention_rider::prevention_rider_value_supported(
+                        &effect["rider"],
+                    )) =>
+        {
+            false
+        }
         Some("preventDamage")
             if super::super::damage_preparation::scoped_shield_effect(effect)
                 || effect.get("divisionDecisionId").is_some() =>
@@ -597,7 +611,7 @@ impl GameEngine {
                 let dealt_by_shield = (effect["recipientAlsoSource"].as_bool() == Some(true))
                     .then(|| recipient["permanentId"].clone())
                     .filter(Value::is_string);
-                self.state.rule_modifiers.push(json!({
+                let mut shield = json!({
                     "kind": "damagePreventionShield",
                     "shieldId": shield_id,
                     "remaining": remaining,
@@ -606,7 +620,14 @@ impl GameEngine {
                     "sourcePermanentId": source,
                     "nextTimeOnly": effect["nextTimeOnly"].as_bool().unwrap_or(false),
                     "expiresAfterTurn": self.state.turn_number,
-                }));
+                });
+                if let Some(rider) = effect.get("rider") {
+                    shield["rider"] = rider.clone();
+                    shield["riderSourceId"] = json!(stack_object.card.instance_id);
+                    shield["riderSourceCard"] = json!(stack_object.card);
+                    shield["riderControllerId"] = json!(stack_object.controller);
+                }
+                self.state.rule_modifiers.push(shield);
                 if let Some(party) = dealt_by_shield {
                     self.state.rule_modifiers.push(json!({
                         "kind": "damagePreventionShield",
@@ -791,7 +812,7 @@ impl GameEngine {
                     {
                         locked["amount"] = json!({"kind": "integer", "value": value.max(0)});
                     }
-                    locked
+                    self.anchor_remaining_cast_limit(locked)
                 })
                 .collect(),
         )

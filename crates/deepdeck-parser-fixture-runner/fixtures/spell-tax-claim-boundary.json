@@ -128,7 +128,7 @@
         "cardName": "Synthetic tax near miss",
         "typeLine": "Enchantment",
         "manaCost": "{U}",
-        "oracleText": "Whenever a player casts a spell, you may draw a card unless an opponent pays {1}.",
+        "oracleText": "Whenever a player casts a spell, you may draw a card unless your team pays {1}.",
         "layout": "normal",
         "faces": []
       },
@@ -150,6 +150,38 @@
             "abilityIndex": 0,
             "code": "oracle_candidate_machine_failure",
             "state": "reference.triggering-player.determiner"
+          }
+        ]
+      }
+    },
+    {
+      "id": "synthetic-tax-any-opponent-may-pay",
+      "request": {
+        "cardName": "Synthetic tax near miss",
+        "typeLine": "Enchantment",
+        "manaCost": "{U}",
+        "oracleText": "Whenever a player casts a spell, you may draw a card unless an opponent pays {1}.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "offerAction"
+              },
+              {
+                "pointer": "",
+                "contains": "opponentsOf"
+              }
+            ]
           }
         ]
       }

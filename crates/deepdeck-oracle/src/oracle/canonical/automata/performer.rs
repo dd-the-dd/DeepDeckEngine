@@ -876,13 +876,15 @@ fn recognize_targeting_controller(
 pub(in crate::oracle::canonical) fn damage_source_controller_at(
     cursor: &OracleTokenCursor<'_>,
 ) -> bool {
-    cursor
-        .peek()
-        .is_some_and(|raw| raw.eq_ignore_ascii_case("that"))
-        && cursor
-            .peek_ahead(1)
-            .and_then(genitive_base)
-            .is_some_and(|base| base == "source")
+    // `the source's controller` restates the one source a damage prevention
+    // names (CR 615.5); any other event is restated with `that`.
+    cursor.peek().is_some_and(|raw| {
+        raw.eq_ignore_ascii_case("that")
+            || (raw.eq_ignore_ascii_case("the") && super::prevented_damage_is_bound(cursor))
+    }) && cursor
+        .peek_ahead(1)
+        .and_then(genitive_base)
+        .is_some_and(|base| base == "source")
         && cursor
             .peek_ahead(2)
             .is_some_and(|raw| written_player_relation(raw).is_some())
@@ -895,7 +897,7 @@ pub(in crate::oracle::canonical) fn damage_source_controller_at(
 /// antecedent and the subject fails here. A source's owner is not recorded
 /// by the event (a spell source may have left every zone), so `owner` fails
 /// explicitly instead of being read as the controller.
-fn recognize_damage_source_controller(
+pub(in crate::oracle::canonical) fn recognize_damage_source_controller(
     cursor: &mut OracleTokenCursor<'_>,
 ) -> MachineResult<(PerformerNode, VerbAgreement)> {
     cursor.enter("clause.performer.damage-source-controller");

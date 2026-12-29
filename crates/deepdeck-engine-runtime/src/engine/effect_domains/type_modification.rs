@@ -181,6 +181,7 @@ impl GameEngine {
                             Some(source.instance_id.clone()),
                             json!({}),
                         );
+                        self.perform_as_transforms(&source, provider)?;
                         self.enqueue_permanent_transformed_triggers(&source);
                     }
                 }
