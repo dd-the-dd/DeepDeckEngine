@@ -626,6 +626,11 @@ pub(crate) fn expand_keyword_template_line(
     if let Some(outcome) = expand_champion_line(input, compile) {
         return Some(outcome);
     }
+    if let Some(outcome) =
+        super::alternative_activation_costs::expand_alternative_activation_costs(input, compile)
+    {
+        return Some(outcome);
+    }
     let invocation = match recognize_keyword_template_line(
         input.tokens,
         &input.source.text,
