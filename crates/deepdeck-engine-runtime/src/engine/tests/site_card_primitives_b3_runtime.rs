@@ -194,10 +194,19 @@ fn locket_counts_graveyard_cards_named_like_the_spell_being_cast() {
     let mut spell = test_definition("Lightning Probe", "Instant");
     spell.name = "Lightning Probe".to_string();
     spell.mana_cost = "{3}{R}".to_string();
-    assert_eq!(
-        total(&engine.casting_mana_costs(&spell, "player-0", &BTreeMap::new())),
-        4
-    );
+    // The spell is cast from its owner's hand: the count compares it with
+    // other cards, so the cost query needs the cast card's identity.
+    engine.state.players[0].hand = vec![test_instance("cast", spell.clone(), "player-0")];
+    let cost = |engine: &mut GameEngine| {
+        engine
+            .admit_explicit_test_fixture_objects()
+            .expect("fixture objects are admitted");
+        let cast = engine.state.players[0].hand[0].clone();
+        engine
+            .checked_casting_mana_costs(&spell, "player-0", &BTreeMap::new(), Some(&cast))
+            .expect("the costed spell's name is read")
+    };
+    assert_eq!(total(&cost(&mut engine)), 4);
     let mut other = test_definition("Other Probe", "Instant");
     other.name = "Other Probe".to_string();
     engine.state.players[0].graveyard = vec![
@@ -207,10 +216,7 @@ fn locket_counts_graveyard_cards_named_like_the_spell_being_cast() {
     ];
     engine.state.players[1].graveyard =
         vec![test_instance("opponent-copy", spell.clone(), "player-1")];
-    assert_eq!(
-        total(&engine.casting_mana_costs(&spell, "player-0", &BTreeMap::new())),
-        2
-    );
+    assert_eq!(total(&cost(&mut engine)), 2);
 }
 
 const FIRE_MAGIC: &str = "Tiered (Choose one additional cost.)\n• Fire — {0} — Fire Magic deals 1 damage to each creature.\n• Fira — {2} — Fire Magic deals 2 damage to each creature.\n• Firaga — {5} — Fire Magic deals 3 damage to each creature.";

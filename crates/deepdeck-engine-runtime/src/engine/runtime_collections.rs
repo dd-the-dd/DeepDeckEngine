@@ -506,11 +506,19 @@ impl GameEngine {
                 // resolving ability only (`prepared_card_atoms`).
                 let prepared_share = matches!(context, CollectionReadContext::Runtime(_))
                     && prepared_card_atoms::prepared_card_atom_supported(leaf);
+                // `with the same name as that spell` while a cost is being
+                // determined: `prepare_cost_query_filter` reads the costed
+                // spell's name (CR 601.2f).
+                let costed_share = matches!(context, CollectionReadContext::Casting(_))
+                    && value_kind(leaf) == Some("sharesCharacteristic")
+                    && value_kind(&leaf["object"])
+                        == Some(super::object_relation_eval::COSTED_SPELL);
                 if !object_predicate::definition_atom_supported(leaf)
                     && !value_kind(leaf).is_some_and(object_event_history::is_card_history_kind)
                     && !value_kind(leaf)
                         .is_some_and(object_predicate_eval::card_instance_status_kind)
                     && !prepared_share
+                    && !costed_share
                 {
                     return Err(EngineError::new(
                         "unsupported query predicate for a definition-only card domain",

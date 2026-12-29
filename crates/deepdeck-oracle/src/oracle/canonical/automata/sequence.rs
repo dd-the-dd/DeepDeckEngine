@@ -2998,7 +2998,21 @@ fn recognize_effect_sequence_attempt_scoped(
                     )?;
                 }
                 if let Some(duration) = &preposed_duration {
-                    let carries_duration = match &effect {
+                    // `Until your next turn, target player ... can't cast`:
+                    // the declared player performs the restriction, which
+                    // carries the duration itself.
+                    let duration_effect = match &effect {
+                        LocalEffectNode::Performed(performed)
+                            if matches!(
+                                performed.effect.as_ref(),
+                                LocalEffectNode::PlayerAction(_)
+                            ) =>
+                        {
+                            performed.effect.as_ref()
+                        }
+                        other => other,
+                    };
+                    let carries_duration = match duration_effect {
                         LocalEffectNode::ModifyStats(node) => &node.duration == duration,
                         LocalEffectNode::TemporaryKeywordGrant(node) => &node.duration == duration,
                         LocalEffectNode::BecomeTypes(node) => {
