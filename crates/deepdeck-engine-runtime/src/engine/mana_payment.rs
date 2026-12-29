@@ -1331,7 +1331,7 @@ pub(in crate::engine) struct ManaActivation {
     pub(in crate::engine) sacrifices_source: bool,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub(in crate::engine) struct ManaChoice {
     /// Intrinsic/granted base production before event transformations.
     /// Printed rule producers retain their rule-index program instead.

@@ -479,7 +479,7 @@ impl GameEngine {
         mut provider: Option<&mut dyn DecisionProvider>,
     ) -> Result<Vec<CardInstance>, EngineError> {
         if mana_postcost_ordered::is_ordered_payment(&action.decisions) {
-            return self.apply_ordered_mana_payment(player_index, action);
+            return self.apply_ordered_mana_payment(player_index, action, provider);
         }
 
         let mut pool_indices = action

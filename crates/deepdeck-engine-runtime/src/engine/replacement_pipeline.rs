@@ -48,6 +48,15 @@ pub(super) fn reborrow_chooser<'a>(
         .map(|provider| &mut **provider as &mut dyn DecisionProvider)
 }
 
+/// Prefix of the request ids of `is_graveyard_order` questions.
+const GRAVEYARD_ORDER: &str = "graveyard-destination-replacement";
+
+/// Whether `request` asks which replacement of a move to a graveyard applies
+/// (CR 616.1), and not whether an optional replacement is used.
+pub(super) fn is_graveyard_order(request: &EngineDecisionRequest) -> bool {
+    request.kind == DecisionKind::ReplacementChoice && request.id.starts_with(GRAVEYARD_ORDER)
+}
+
 /// One replacement effect proposed for one event, with a stable identity.
 #[derive(Clone, Debug)]
 pub(super) struct ReplacementProposal<P> {
@@ -805,7 +814,7 @@ impl GameEngine {
         };
         let order = ReplacementOrder::AffectedChooses {
             player_id: &chooser,
-            request_prefix: "graveyard-destination-replacement",
+            request_prefix: GRAVEYARD_ORDER,
             decision_key: "graveyardReplacementId",
         };
         // The event: whether the card still goes to a graveyard.
