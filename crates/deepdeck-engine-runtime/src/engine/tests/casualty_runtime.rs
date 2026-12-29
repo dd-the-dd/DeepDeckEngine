@@ -132,3 +132,22 @@ fn an_unpaid_casualty_casts_the_spell_alone() {
     assert_eq!(ogres(&engine), 1);
     assert_eq!(engine.state.players[0].battlefield.len(), 3);
 }
+
+/// Casualty reads the power the creature has now (CR 613.4), not the
+/// printed one.
+#[test]
+fn casualty_reads_the_current_power() {
+    let mut engine = engine_with_maestros();
+    for (index, counter) in ["-1/-1", "+1/+1"].into_iter().enumerate() {
+        engine.state.players[0].battlefield[index]
+            .counters
+            .insert(counter.to_string(), 1);
+    }
+    assert!(cast_with(&engine, json!(["citizen"])).is_none(), "power 1");
+    let cast = cast_with(&engine, json!(["small"])).expect("power 2");
+    engine
+        .apply_priority_action(&cast, &mut EmeritusDecisionProvider)
+        .expect("cast with casualty");
+    let graveyard = &engine.state.players[0].graveyard;
+    assert!(graveyard.iter().any(|card| card.instance_id == "small"));
+}

@@ -462,6 +462,12 @@ impl GameEngine {
                 }
             }
         }
+        self.enqueue_life_loss_observers(player_id, amount);
+    }
+
+    /// `Whenever ... loses life`, for life lost to an effect or to damage
+    /// (CR 119.3, 120.3a).
+    pub(super) fn enqueue_life_loss_observers(&mut self, player_id: &str, amount: i32) {
         if amount > 0 {
             // CR 702.179d: the active player's inherent speed ability
             // (`speed.rs`).

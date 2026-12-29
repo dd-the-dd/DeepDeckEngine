@@ -391,6 +391,7 @@ impl GameEngine {
                     amount,
                     combat,
                 );
+                self.enqueue_life_loss_observers(&player_id, life_lost);
                 if let Some((source_controller, _, _, _)) = &source_characteristics {
                     self.enqueue_damage_to_opponent_triggers(
                         &source_controller.clone(),

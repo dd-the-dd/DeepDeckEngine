@@ -346,6 +346,7 @@ impl GameEngine {
                     r.amount,
                     false,
                 );
+                self.enqueue_life_loss_observers(&r.player_id, r.life_lost);
             }
         }
         if let Some(gain) = batch.life_gain {
