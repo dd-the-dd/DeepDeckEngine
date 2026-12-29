@@ -192,14 +192,21 @@ impl Ahead for AtOnce {
 /// What `viewer` sees of a state.
 fn seen(state: &GameState, viewer: &str) -> Ir {
     let mut all = serde_json::to_value(state).expect("a state");
+    let stats = GameEngine::calculated_permanent_stats(state);
+    all["calculatedStats"] = serde_json::to_value(stats).expect("stats");
+    let hidden = |n: usize| -> Vec<Value> {
+        (0..n)
+            .map(|i| json!({"instanceId": format!("hidden:{i}"), "name": "Hidden card"}))
+            .collect()
+    };
     for player in all["players"].as_array_mut().expect("players") {
         let count = |zone: &Value| zone.as_array().map_or(0, Vec::len);
         let (hand, library) = (count(&player["hand"]), count(&player["library"]));
         player["handCount"] = json!(hand);
         player["libraryCount"] = json!(library);
-        player["library"] = json!([]);
+        player["library"] = json!(hidden(library));
         if player["id"] != viewer {
-            player["hand"] = json!([]);
+            player["hand"] = json!(hidden(hand));
         }
     }
     Ir::parse(&all.to_string()).expect("JSON")

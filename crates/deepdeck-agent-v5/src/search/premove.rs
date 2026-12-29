@@ -215,6 +215,11 @@ fn walk(
     };
     let mut made: Vec<Step> = vec![];
     let mut declaring: Vec<Step> = vec![];
+    let mut events: VecDeque<Event> = line
+        .base()
+        .map(|b| b.events.clone())
+        .unwrap_or_default()
+        .into();
     for step in &line.steps {
         let t = net.transitions.need(step.transition);
         if t.is("draw") {
@@ -228,6 +233,11 @@ fn walk(
             if t.id == sym!("pass:{me}:declareAttackers") {
                 points.push(point(ATTACKING, &current, &declaring));
                 current = fire(net, &current, &declaring)?;
+                // what I do before the step ends and they block
+                if let Some(answer) = take(&mut events, "answer", me, Some(DECLARED)) {
+                    points.push(point(PLAY, &current, &answer.steps));
+                    current = fire(net, &current, &answer.steps)?;
+                }
             }
             points.push(point(PASS, &current, &[*step]));
             current = fire(net, &current, &[*step])?;
@@ -251,15 +261,7 @@ fn walk(
         points.push(point(ATTACKING, &current, &declaring));
         current = fire(net, &current, &declaring)?;
     }
-    follow(
-        e,
-        line.base()
-            .map(|b| b.events.clone())
-            .unwrap_or_default()
-            .into(),
-        current,
-        points,
-    )
+    follow(e, events, current, points)
 }
 
 fn take(

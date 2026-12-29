@@ -1341,6 +1341,11 @@ impl WinShare {
         type Key = (f64, f64, (f64, f64, f64, f64));
         let mut best: Option<(Out, Key)> = None;
         let mut chosen: (Vec<Event>, Marking) = (vec![], marking.clone());
+        let others: Vec<Marking> = trick
+            .iter()
+            .flat_map(|_| &candidates)
+            .map(|c| c.1.clone())
+            .collect();
         for (steps, child) in candidates {
             let (end, start) = self.fight(attacker, &child, root);
             let (value, events, cut, taken) = self.after(attacker, &end, &start, depth, script);
@@ -1400,6 +1405,17 @@ impl WinShare {
                         taken,
                     );
                 }
+            }
+        }
+        if let Some((trick, _)) = trick.as_ref().filter(|_| best.0 > OPEN + EPS) {
+            // the defender blocks without knowing of it, but it may block otherwise: it is won for sure against every block
+            let wins = |m: &Marking| {
+                let (end, start) = self.fight(attacker, m, root);
+                self.after(attacker, &end, &start, depth, script).0 > OPEN + EPS
+            };
+            let sure = |m: &Marking| wins(m) || self.ways(trick, m).iter().any(|(_, m)| wins(m));
+            if !others.iter().all(sure) {
+                best.0 = OPEN;
             }
         }
         (best.0, best.1, best.2 || bounded, best.3)
