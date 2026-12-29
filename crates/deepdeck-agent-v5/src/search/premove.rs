@@ -245,6 +245,12 @@ fn walk(
             }
         }
     }
+    let attack = |s: &Step| net.transitions.need(s.transition).is("attack");
+    if line.steps.last().is_some_and(attack) {
+        // (its triggers still wait: `Seat::declared_attack`)
+        points.push(point(ATTACKING, &current, &declaring));
+        current = fire(net, &current, &declaring)?;
+    }
     follow(
         e,
         line.base()

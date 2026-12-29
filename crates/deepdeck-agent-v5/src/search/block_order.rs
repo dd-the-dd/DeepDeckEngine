@@ -315,7 +315,112 @@ impl Seat {
         })
     }
 
+    /// The pass that ends this player's declaration of attackers.
+    pub fn attack_pass(&self) -> Option<Arc<Transition>> {
+        self.net
+            .transitions
+            .get(sym!("pass:{}:declareAttackers", self.player))
+    }
+
+    /// The attack of `raw` once declared: the steps that end it, and the position. A deck here counters triggered
+    /// abilities and one waits: the step goes on, nothing has resolved, and what is left of it is read by
+    /// `WinShare::resolving`, each player choosing for its own (CR 508.2, 117.4). None: an attack requirement is unmet, the
+    /// declaration is not a legal one.
+    pub fn declared_attack(&self, raw: &Marking) -> Option<Moved> {
+        let passing = self.attack_pass()?;
+        if let Some(after) = self.net.try_fire(raw, &passing) {
+            return Some((vec![Step::new(passing.id)], self.net.settle(&after)));
+        }
+        let legal = passing
+            .guards
+            .iter()
+            .all(|g| g.place.starts_with("trig:") || g.holds(raw));
+        (legal && self.triggers_wait(raw)).then(|| (vec![], raw.clone()))
+    }
+
+    /// The moves that resolve a trigger the end of the declaration waits for, each with the place it waits at.
+    fn attack_triggers(&self) -> &[(Sym, Arc<Transition>)] {
+        self.attack_triggers.get_or_init(|| {
+            let waits: rustc_hash::FxHashSet<Sym> = self
+                .attack_pass()
+                .iter()
+                .flat_map(|t| &t.guards)
+                .map(|g| g.place)
+                .filter(|p| p.starts_with("trig:"))
+                .collect();
+            let mut found: Vec<(Sym, Arc<Transition>)> = vec![];
+            for t in self
+                .net
+                .transitions
+                .values()
+                .filter(|t| t.is("trigger") && !t.urgent)
+            {
+                let place = t.inputs.iter().map(|(p, _)| *p).find(|p| waits.contains(p));
+                found.extend(place.map(|p| (p, t.clone())));
+            }
+            found.sort_by_key(|(place, t)| (*place, t.id));
+            found
+        })
+    }
+
+    fn triggers_wait(&self, marking: &Marking) -> bool {
+        self.attack_pass().is_some_and(|t| {
+            t.guards
+                .iter()
+                .any(|g| g.place.starts_with("trig:") && marking.at(g.place) > 0.0)
+        })
+    }
+
+    /// Attackers are declared here and the step has not ended, in a net whose passes wait for the triggers.
+    pub fn attack_goes_on(&self, marking: &Marking) -> bool {
+        let attacker = format!("atk:{}:", self.player);
+        self.attack_pass()
+            .is_some_and(|t| t.guards.iter().any(|g| g.place.starts_with("trig:")))
+            && (self.triggers_wait(marking)
+                || marking
+                    .iter()
+                    .any(|(p, n)| n > 0.0 && p.starts_with(&attacker)))
+    }
+
+    /// The triggers that may resolve now, each with its ways, and whose they are: the defending player's first (CR 603.3b).
+    pub fn waiting_triggers(&self, marking: &Marking) -> (Sym, Vec<Vec<Arc<Transition>>>) {
+        for side in [self.opponent, self.player] {
+            let mut found: Vec<(Sym, Vec<Arc<Transition>>)> = vec![];
+            for (place, t) in self.attack_triggers() {
+                if t.side != Some(side) || !self.net.enabled(marking, t) {
+                    continue;
+                }
+                match found.last_mut() {
+                    Some((held, ways)) if held == place => ways.push(t.clone()),
+                    _ => found.push((*place, vec![t.clone()])),
+                }
+            }
+            if !found.is_empty() {
+                return (side, found.into_iter().map(|(_, ways)| ways).collect());
+            }
+        }
+        (self.player, vec![])
+    }
+
+    /// `marking` without the triggers that nothing can resolve: one with no legal target leaves the stack (CR 603.3d).
+    pub fn without_idle_triggers(&self, marking: &Marking) -> Option<Marking> {
+        let passing = self.attack_pass()?;
+        let mut left = marking.clone();
+        for g in passing
+            .guards
+            .iter()
+            .filter(|g| g.place.starts_with("trig:"))
+        {
+            left.set(g.place, 0.0);
+        }
+        self.triggers_wait(marking).then(|| self.net.settle(&left))
+    }
+
+    /// The attack with every creature that can, declared (`declared_attack`).
     pub fn all_out_attack(&self, marking: &Marking) -> Option<Moved> {
+        if self.attack_goes_on(marking) {
+            return None; // (declared already)
+        }
         let mut current = self.net.settle(marking);
         let mut steps: Vec<Step> = Vec::new();
         for t in self.attack_moves() {
@@ -330,16 +435,9 @@ impl Seat {
         if steps.is_empty() {
             return None;
         }
-        let passing = self
-            .net
-            .transitions
-            .get(sym!("pass:{}:declareAttackers", self.player))?;
-        let current = self.net.settle(&self.net.try_fire(&current, &passing)?);
-        if current.at(phase_place(&self.player, "declareBlockers")) < 1.0 {
-            return None;
-        }
-        steps.push(Step::new(passing.id));
-        Some((steps, current))
+        let (more, end) = self.declared_attack(&current)?;
+        (more.is_empty() || end.at(phase_place(&self.player, "declareBlockers")) >= 1.0)
+            .then(|| (joined(&steps, &more), end))
     }
 }
 

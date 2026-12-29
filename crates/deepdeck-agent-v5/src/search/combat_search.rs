@@ -8,7 +8,7 @@ use crate::search::scenarios::{
 };
 use crate::search::seat::Seat;
 use crate::search::step::Step;
-use crate::search::win_share::{Answer, BLOCKED, Event, NATURAL, Reading, WinShare};
+use crate::search::win_share::{ATTACKS, Answer, BLOCKED, Event, NATURAL, Reading, WinShare};
 use deepdeck_net::holdings::Holdings;
 use deepdeck_net::pynum::{first_max, pymax};
 use deepdeck_net::{Live, Map, Marking, MarkingKey, Set, Sym, Transition, marking_key, sym};
@@ -264,7 +264,7 @@ struct Attack<'a> {
     s: &'a ScenarioSearch,
     e: &'a WinShare,
     root: &'a Marking,
-    passing: Option<Arc<Transition>>,
+    seat: Rc<Seat>,
     full: i64,
     seeds: std::vec::IntoIter<Vec<Step>>,
     sets: &'a mut Vec<Declaration>,
@@ -276,17 +276,14 @@ impl Declares for Attack<'_> {
     }
     fn close(&self, raw: &Marking) -> Option<Marking> {
         // (an attack requirement unmet: the net does not let the declaration end)
-        let after = self.e.net.try_fire(raw, self.passing.as_ref()?)?;
-        Some(self.e.net.settle(&after))
+        Some(self.seat.declared_attack(raw)?.1)
     }
     fn worth(&mut self, steps: &[Step], declared: Marking) -> f64 {
-        let whole = and(
-            steps,
-            self.passing
-                .as_ref()
-                .expect("a pass that ends the declaration")
-                .id,
-        );
+        let ended = self.e.where_(&declared) != (Some(self.e.player), ATTACKS);
+        let whole = match self.seat.attack_pass().filter(|_| ended) {
+            Some(passing) => and(steps, passing.id),
+            None => steps.to_vec(),
+        };
         let label = self.e.label(&whole);
         let label = if label.is_empty() {
             "no attack".into()
@@ -636,17 +633,17 @@ impl CombatSearch {
         let everybody = seat.all_out_attack(root);
         let seeds: Vec<Vec<Step>> = everybody
             .into_iter()
-            .map(|(steps, _)| steps[..steps.len() - 1].to_vec())
+            .map(|(mut steps, _)| {
+                steps.retain(|s| e.net.transitions.need(s.transition).is("attack"));
+                steps
+            })
             .collect();
         let first = seeds.len();
         let mut on = Attack {
             s,
             e,
             root,
-            passing: e
-                .net
-                .transitions
-                .get(sym!("pass:{}:declareAttackers", e.player)),
+            seat: seat.clone(),
             full: e.block_sets.get(),
             seeds: seeds.into_iter(),
             sets,

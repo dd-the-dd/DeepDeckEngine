@@ -1,7 +1,8 @@
 //! Port of `scenarios.py`: my candidate lines, each weighed over the opponent's scenarios, probability x
 //! win share. The Python module's docstring says what a line, a scenario and the order of the work are.
 
-use crate::search::step::Step;
+use crate::search::seat::Seat;
+use crate::search::step::{Step, joined};
 use crate::search::win_share::{
     ATTACK, ATTACKS, Answer, BLOCKED, EPS, MAIN, MODEL, NATURAL, OPEN, Reading, WinShare,
 };
@@ -1011,17 +1012,13 @@ impl ScenarioSearch {
     /// declaration; holding back first.
     fn attacks(&self, marking: &Marking) -> Vec<Move> {
         let e = &*self.e;
-        let net = &e.net;
-        let passing = net
-            .transitions
-            .get(sym!("pass:{}:declareAttackers", e.player));
         let seat = e.seat(e.player);
         let attacks = seat.attack_moves();
         let mut out: Vec<Move> = vec![];
         let mut seen: Set<MarkingKey> = Set::default();
         struct Walk<'a> {
             s: &'a ScenarioSearch,
-            passing: Option<std::sync::Arc<deepdeck_net::Transition>>,
+            seat: &'a Seat,
             attacks: Vec<std::sync::Arc<deepdeck_net::Transition>>,
             out: &'a mut Vec<Move>,
             seen: &'a mut Set<MarkingKey>,
@@ -1029,20 +1026,12 @@ impl ScenarioSearch {
         impl Walk<'_> {
             fn offer(&mut self, steps: &[Step], current: &Marking) {
                 self.s.e.check();
-                let net = &self.s.e.net;
-                // (an attack requirement unmet: not a legal declaration)
-                let Some(passing) = &self.passing else { return };
-                let Some(after) = net.try_fire(current, passing) else {
+                // (none: an attack requirement unmet, not a legal declaration)
+                let Some((more, declared)) = self.seat.declared_attack(current) else {
                     return;
                 };
-                let declared = net.settle(&after);
                 if self.seen.insert(marking_key(&declared)) {
-                    let steps = steps
-                        .iter()
-                        .cloned()
-                        .chain([Step::new(passing.id)])
-                        .collect();
-                    self.out.push((steps, declared));
+                    self.out.push((joined(steps, &more), declared));
                 }
             }
             fn walk(&mut self, current: &Marking, first: usize, steps: &[Step]) {
@@ -1063,7 +1052,7 @@ impl ScenarioSearch {
         }
         Walk {
             s: self,
-            passing,
+            seat: &seat,
             attacks: attacks.to_vec(),
             out: &mut out,
             seen: &mut seen,
