@@ -1607,7 +1607,16 @@ fn protections_given<'a>(
             m.get("expiresAfterTurn").is_null() || number(m.get("expiresAfterTurn")) >= turn
         })
         .flat_map(|m| m.get("from").items())
-        .filter_map(|quality| color_word(&quality.text().to_lowercase()))
+        .filter_map(|quality| {
+            // a printed colour is a word; one chosen as the ability resolves, a test of the source
+            let chosen = quality.kind() == "colorContains";
+            let word = if chosen {
+                quality.get("value")
+            } else {
+                quality
+            };
+            color_word(&word.text().to_lowercase())
+        })
         .map(|color| protection_keyword([color]))
 }
 

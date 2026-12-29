@@ -37,7 +37,7 @@ jobs:
       - name: The same with main's net
         if: always()
         run: |
-          git fetch --depth 1 origin main
+          git fetch --depth 1 origin 7a4f05857208b63c2df9b4c1701798fa99df2337  # where the branch starts
           git checkout FETCH_HEAD -- crates/deepdeck-net/src
           cargo test --locked --release -p deepdeck-net --test rules -- size --nocapture
           cargo test --locked --release -p deepdeck-net --test engine -- --nocapture || true

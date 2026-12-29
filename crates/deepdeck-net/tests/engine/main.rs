@@ -128,7 +128,9 @@ impl Table {
         let Script { left, last, .. } = script;
         left.unwrap_or_else(|| {
             assert!(ended.is_ok(), "the game stopped: {ended:?}");
-            (engine.state().clone(), last.expect("a decision"))
+            let step = engine.state().step.clone();
+            let last = last.unwrap_or_else(|| panic!("no decision was asked: {ended:?}, {step:?}"));
+            (engine.state().clone(), last)
         })
     }
 

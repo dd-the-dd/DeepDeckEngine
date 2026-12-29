@@ -4,12 +4,13 @@ use super::combat_moves::{dies, gains_life, to_graveyard};
 use super::core::{Builder, EachDestroyed, card_of, counters_entered_with};
 use super::tools::{none_in, one, parts, some_in, tag, terms_of, text_of, tok, who};
 use crate::cards::card_fields::is_digits;
+use crate::cards::cast_profile::card_colors;
 use crate::cards::graph::other;
 use crate::cards::readers::{counted_value, is_type, kind_matches, mana_value, number, x_entering};
 use crate::expr::carried_const;
 use crate::kinds::{
     LIFE_ON_DAMAGE, PROTECTION, UNKNOWN_KINDS, lasting, lineage, made_token, owner_of, power_of,
-    present, toughness_left, toughness_of,
+    present, protected_colors, toughness_left, toughness_of,
 };
 use crate::net::{BIG_GUARD, Op};
 use crate::zones::{BATTLEFIELD_ZONES, COMBAT_SCRATCH, IDLE_ZONES, sorcery_window};
@@ -1023,11 +1024,21 @@ impl Builder {
                 .iter()
                 .copied()
                 .partition(|(p, _)| self.sweep_filters.contains_key(p));
+            let colors = match (t.side, t.card) {
+                (Some(side), Some(card)) => card_colors(&self.card_def(side, card)),
+                _ => Set::default(),
+            };
             for (place, weight) in pending {
                 let (q, where_) = (Sym::new(parts(place).1), self.sweep_filters[&place].clone());
                 for ((side, kind), info) in self.sorted_kinds() {
                     if side != q || UNKNOWN_KINDS.contains(&kind.as_str()) {
                         continue;
+                    }
+                    if protected_colors(info.keywords.iter())
+                        .iter()
+                        .any(|c| colors.contains(&Sym::from(c.to_string())))
+                    {
+                        continue; // its damage is prevented (CR 702.16e)
                     }
                     let card = card_of(&info, kind);
                     let definition = self

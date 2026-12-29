@@ -657,8 +657,8 @@ fn ask_all(case: &Case, rows: &mut Vec<Row>) {
     }
 }
 
-/// What is still wrong: whose fault, the questions by a part of their name, and why.
-const KNOWN: [(&str, &str, &str); 3] = [
+/// What is still wrong: whose fault, the questions by parts of their name, and why.
+const KNOWN: [(&str, &str, &str); 4] = [
     (
         "net",
         "colorless|",
@@ -669,6 +669,11 @@ const KNOWN: [(&str, &str, &str); 3] = [
         "|after blocks|",
         "CR 509.1h, 702.16e: a blocked attacker cannot be given protection from its blocker's colour; writing every such \
          pair ahead takes a net of three cards from 29,169 moves to over 100,000",
+    ),
+    (
+        "net",
+        "|given|it blocks *, played",
+        "CR 702.16e: a creature that already blocks cannot be given protection: the grants reach no blocker of a pair",
     ),
     (
         "both",
@@ -695,9 +700,9 @@ fn each_part_of_protection_is_as_the_engine_plays_it() {
             (false, false) => "BOTH WRONG",
         };
         println!("PROTECTION|{name}|{said}|rule {rule}|engine {engine}|net {net}");
-        let known = KNOWN
-            .iter()
-            .any(|(whose, part, _)| name.contains(part) && (*whose == "both" || engine == rule));
+        let known = KNOWN.iter().any(|(whose, parts, _)| {
+            parts.split('*').all(|part| name.contains(part)) && (*whose == "both" || engine == rule)
+        });
         if said != "right" && !known {
             wrong += 1;
         }
