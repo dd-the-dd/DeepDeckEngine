@@ -440,19 +440,44 @@ impl GameEngine {
         let payment = if unreachable || counted == Some(false) {
             Ok(None)
         } else {
-            let mut worlds = mana_postcost_ordered::OrderedWorldCache::default();
-            Self::try_plan_ordered_mana_requirement(requirement, &mut |prefix| {
-                self.project_ordered_mana_prefix(
-                    player_index,
-                    prefix,
-                    excluded_sources,
-                    spending_card,
-                    ability_source,
-                    spending_source_zone,
-                    &mut worlds,
-                    memo,
-                )
-            })
+            let search = |excluded_sources: &CostReservations| {
+                let mut worlds = mana_postcost_ordered::OrderedWorldCache::default();
+                Self::try_plan_ordered_mana_requirement(requirement, &mut |prefix| {
+                    self.project_ordered_mana_prefix(
+                        player_index,
+                        prefix,
+                        excluded_sources,
+                        spending_card,
+                        ability_source,
+                        spending_source_zone,
+                        &mut worlds,
+                        memo,
+                    )
+                })
+            };
+            let payment = search(excluded_sources);
+            if mana_payment::payment_search_exhausted(&payment) {
+                // The game goes on without this payment, unless the sources
+                // the search can bound are enough to make one.
+                let mut bounded = excluded_sources.clone();
+                bounded.extend(self.unbounded_mana_sources(player_index));
+                let payment = if bounded == *excluded_sources {
+                    Ok(None)
+                } else {
+                    search(&bounded)
+                };
+                eprintln!(
+                    "[engine-slow] mana payment search exhausted, paid with bounded sources: {}",
+                    matches!(payment, Ok(Some(_)))
+                );
+                if mana_payment::payment_search_exhausted(&payment) {
+                    Ok(None)
+                } else {
+                    payment
+                }
+            } else {
+                payment
+            }
         };
         if let (Some(memo), Some(key)) = (memo, key) {
             memo.borrow_mut().record_payment(key, payment.clone());
