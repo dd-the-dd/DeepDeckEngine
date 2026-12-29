@@ -9,6 +9,7 @@ mod loop_shortcut;
 #[cfg(test)]
 mod loop_stack_tests;
 mod proposals;
+mod refused_actions;
 mod stack_pass;
 #[cfg(test)]
 mod stack_pass_tests;

@@ -422,9 +422,10 @@ pub struct GameSessionView {
     pub playable_cards: Option<PlayableCardsView>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
-    /// The last instruction error a game that completed had recovered from,
+    /// The last instruction error a game that completed had recovered from:
     /// by playing the turn again from its checkpoint, when no decision has
-    /// shown it as its `error` since. The result stands:
+    /// shown it as its `error` since, or by refusing the action that failed
+    /// (an `actionRefused` event). The result stands:
     /// `error` is for a game the Engine could not finish.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub recovered_error: Option<String>,
@@ -483,6 +484,9 @@ struct SharedSession {
     changed: Condvar,
     history: Option<HistoryStream>,
     pending_recovery_error: Mutex<Option<String>>,
+    /// The last action the Engine failed to carry out and refused, for the
+    /// report of the match.
+    refused_action_error: Mutex<Option<String>>,
     spectator: Mutex<SpectatorFrames>,
     /// The stats table the last published decision computed, with the
     /// address of the state it read and the request's id: the spectator
@@ -669,12 +673,19 @@ impl SharedSession {
     }
 
     fn publish_completion(&self, state: &GameState, error: Option<String>) {
+        self.note_refused_actions(state);
         self.record_spectator(state, None, serde_json::Value::Null);
         let recovery_error = self
             .pending_recovery_error
             .lock()
             .expect("session recovery error lock")
-            .take();
+            .take()
+            .or_else(|| {
+                self.refused_action_error
+                    .lock()
+                    .expect("session refused action lock")
+                    .clone()
+            });
         if let Some(history) = &self.history {
             history.publish_authoritative(
                 "game.completed",
@@ -696,6 +707,29 @@ impl SharedSession {
         view.recovered_error = recovery_error;
         self.set_activity(SessionActivity::finished());
         self.changed.notify_all();
+    }
+
+    /// Keeps the last action refused in the game of `state`. Its reason is in
+    /// the history and the log; no player's decision is an error for it.
+    fn note_refused_actions(&self, state: &GameState) {
+        let mut refused = state
+            .events
+            .iter()
+            .filter(|event| event.kind == "actionRefused");
+        let Some(last) = refused.next_back() else {
+            return;
+        };
+        let text = |key: &str| last.detail[key].as_str().unwrap_or_default();
+        *self
+            .refused_action_error
+            .lock()
+            .expect("session refused action lock") = Some(format!(
+            "{}; the action \"{}\" of turn {} was refused and the game went on ({} refused in that game)",
+            text("reason"),
+            text("label"),
+            last.turn_number,
+            refused.count() + 1,
+        ));
     }
 
     fn stage_recovery_error(&self, error: String) {
@@ -2071,6 +2105,7 @@ impl GameSessionManager {
             changed: Condvar::new(),
             history: history.clone(),
             pending_recovery_error: Mutex::new(None),
+            refused_action_error: Mutex::new(None),
             spectator: Mutex::new(SpectatorFrames::default()),
             published_stats: Mutex::new(None),
             activity: Mutex::new(SessionActivity::computing()),
@@ -2362,6 +2397,7 @@ impl GameSessionManager {
                         }
                     }
 
+                    shared.note_refused_actions(engine.state());
                     let completed_without_error = error.is_none();
                     let (observations, snapshots) = provider.take_analytics();
                     let mut analytics_report = if completed_without_error && analytics.is_some() {
@@ -2998,6 +3034,43 @@ mod tests {
         shared.publish_completion(&started.state, Some("the game cannot go on".to_string()));
         let view = shared.snapshot();
         assert_eq!(view.error.as_deref(), Some("the game cannot go on"));
+    }
+
+    /// A refused action does not stop a match, but its report names it.
+    #[test]
+    fn a_completed_game_reports_the_action_the_engine_refused() {
+        let manager = GameSessionManager::new();
+        let started = manager
+            .create(automated_request())
+            .expect("automated session starts in the background");
+        let shared = &manager.handle(&started.session_id).expect("session").shared;
+        while shared.snapshot().revision == 0 {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        let mut state = started.state.clone();
+        state.events.push(
+            crate::engine::GameEvent {
+                sequence: state.events.len(),
+                turn_number: 3,
+                step: state.step.clone(),
+                kind: "actionRefused".to_string(),
+                player_id: None,
+                card_instance_id: None,
+                detail: serde_json::json!({ "label": "Cast Bear", "reason": "broken payment" }),
+            }
+            .into(),
+        );
+        shared.note_refused_actions(&state);
+        // The next game of the match refuses nothing.
+        shared.publish_completion(&started.state, None);
+        let view = shared.snapshot();
+        assert_eq!(view.error, None);
+        assert_eq!(
+            view.recovered_error.as_deref(),
+            Some(
+                "broken payment; the action \"Cast Bear\" of turn 3 was refused and the game went on (1 refused in that game)"
+            )
+        );
     }
 
     #[test]
