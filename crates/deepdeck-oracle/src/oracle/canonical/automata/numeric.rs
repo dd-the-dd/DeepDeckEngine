@@ -2664,7 +2664,7 @@ pub(in crate::oracle::canonical) fn recognize_excess_damage_result(
     excess_damage_reader(cursor)
 }
 
-/// Lexical lookahead for `the [amount of] damage dealt this way`.
+/// Lexical lookahead for `the [amount of] damage dealt|prevented this way`.
 pub(in crate::oracle::canonical) fn damage_dealt_result_starts(
     cursor: &OracleTokenCursor<'_>,
 ) -> bool {
@@ -2675,7 +2675,7 @@ pub(in crate::oracle::canonical) fn damage_dealt_result_starts(
     };
     word_is(cursor, 0, "the")
         && word_is(cursor, offset, "damage")
-        && word_is(cursor, offset + 1, "dealt")
+        && (word_is(cursor, offset + 1, "dealt") || word_is(cursor, offset + 1, "prevented"))
         && word_is(cursor, offset + 2, "this")
         && word_is(cursor, offset + 3, "way")
 }
@@ -2696,6 +2696,10 @@ pub(in crate::oracle::canonical) fn recognize_damage_dealt_result(
     if word_is(cursor, 0, "amount") {
         cursor.consume_phrase(&["amount", "of"])?;
     }
+    if word_is(cursor, 1, "prevented") {
+        cursor.consume_phrase(&["damage", "prevented", "this", "way"])?;
+        return recognize_prevented_amount(cursor);
+    }
     cursor.consume_phrase(&["damage", "dealt", "this", "way"])?;
     cursor.enter("numeric.damage-dealt.reader");
     let reader = cursor
@@ -2710,6 +2714,22 @@ pub(in crate::oracle::canonical) fn recognize_damage_dealt_result(
         reader_effect: reader,
         quantity: super::ActionResultQuantity::DamageDealt,
     })
+}
+
+/// The damage `prevented this way` (CR 615.5): the amount the enclosing
+/// prevention prevented. No other program produces that amount, so the
+/// phrase fails outside a prevention's additional effect.
+fn recognize_prevented_amount(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<NumericExpression> {
+    cursor.enter("numeric.damage-prevented.producer");
+    cursor.require(
+        super::prevented_damage_is_bound(cursor),
+        "a damage prevention whose prevented amount the phrase restates",
+    )?;
+    Ok(NumericExpression::EventValue(
+        EventNumericBinding::DamageAmount,
+    ))
 }
 
 /// Lexical lookahead for a per-point measure unit after `for each`: `1 life
@@ -2732,11 +2752,12 @@ pub(in crate::oracle::canonical) fn measure_unit_starts(cursor: &OracleTokenCurs
 /// MeasureUnit := "1" "life" "lost" "this" "way"      (actionResult lifeLost)
 ///              | "1" "damage" "dealt" "this" "way"   (actionResult damageDealt)
 ///              | "1" "damage" DamageRelation         (damage history, this turn)
+///              | "1" "damage" "prevented" "this" "way" (the prevention, CR 615.5)
 /// ```
 ///
 /// A `this way` unit needs an earlier action of the program; the first
-/// action has none and fails. Damage `prevented this way` has no producer
-/// that records the prevented amount and fails explicitly.
+/// action has none and fails. Damage `prevented this way` is the amount of
+/// the enclosing prevention, and fails in any other program.
 pub(in crate::oracle::canonical) fn recognize_measure_unit(
     cursor: &mut OracleTokenCursor<'_>,
 ) -> MachineResult<NumericExpression> {
@@ -2760,9 +2781,8 @@ pub(in crate::oracle::canonical) fn recognize_measure_unit(
         cursor.consume("damage")?;
         cursor.enter("numeric.measure-unit.participle");
         if word_is(cursor, 0, "prevented") {
-            return Err(cursor.fail(
-                "a measured amount an action records; the prevented amount has no producer",
-            ));
+            cursor.consume_phrase(&["prevented", "this", "way"])?;
+            return recognize_prevented_amount(cursor);
         }
         cursor.consume("dealt")?;
         super::ActionResultQuantity::DamageDealt

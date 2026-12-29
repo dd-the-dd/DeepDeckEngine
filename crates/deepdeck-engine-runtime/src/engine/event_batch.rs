@@ -30,6 +30,9 @@ pub(super) struct EventBatchState {
     /// The open combat damage step: one simultaneous damage event (CR
     /// 510.2), read only by dealt-damage records.
     combat_damage: Option<u64>,
+    /// The additional effects of damage preventions (CR 615.5), performed
+    /// when their simultaneous event is over (`prevention_rider.rs`).
+    prevention_riders: Vec<super::prevention_rider::QueuedPreventionRider>,
 }
 
 /// One event per child position of a player iteration, reused by every player.
@@ -198,6 +201,12 @@ impl EventBatchState {
     /// instruction, otherwise the open combat damage step.
     pub(super) fn current_damage_batch(&self) -> Option<u64> {
         self.current.or(self.combat_damage)
+    }
+
+    pub(super) fn prevention_riders_mut(
+        &mut self,
+    ) -> &mut Vec<super::prevention_rider::QueuedPreventionRider> {
+        &mut self.prevention_riders
     }
 
     /// Adds `amount` to the damage `recipient` was dealt in `batch` and

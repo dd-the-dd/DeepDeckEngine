@@ -717,8 +717,12 @@ impl GameEngine {
             decisions,
             provider,
         );
+        let batch = self.event_batches.current_batch();
         self.end_event_batch(scope);
         self.record_bound_object_lki(effect, bound_lki, bindings, decisions);
+        // CR 615.5: what a prevention does besides happens immediately after
+        // the event it modified.
+        self.finish_prevention_riders(batch, result.is_ok(), Some(provider))?;
         result
     }
 

@@ -205,6 +205,7 @@ mod player_quantifier;
 mod player_query;
 mod player_static_modifiers;
 mod prepared_card_atoms;
+mod prevention_rider;
 mod previous_turn_events;
 mod program_iteration;
 mod quantity_cost_payers;

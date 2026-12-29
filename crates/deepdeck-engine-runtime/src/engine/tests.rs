@@ -21349,3 +21349,5 @@ mod static_permissions_batch48_runtime;
 mod owned_exile_count_runtime;
 #[path = "tests/parsed_card_support.rs"]
 mod parsed_card_support;
+#[path = "tests/prevention_rider_runtime.rs"]
+mod prevention_rider_runtime;
