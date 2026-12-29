@@ -38,6 +38,16 @@ pub struct Point {
     pub steps: Vec<Step>,
 }
 
+/// The steps left once the one at `at` is done one time.
+pub fn once_less(steps: &[Step], at: usize) -> Vec<Step> {
+    let mut left = steps.to_vec();
+    left[at].times -= 1;
+    if left[at].times < 1 {
+        left.remove(at);
+    }
+    left
+}
+
 /// `premove.py:46`: a line to play without searching.
 pub struct Plan {
     pub net: Rc<Live>,
@@ -45,7 +55,7 @@ pub struct Plan {
     pub origin: Marking,
     pub label: Sym,
     pub value: f64,
-    pub points: Vec<Rc<Point>>,
+    pub points: RefCell<Vec<Rc<Point>>>,
     /// The net's and the Engine's view of the position it starts from.
     pub baseline: (View, View),
     /// The first point not played yet.
@@ -57,8 +67,8 @@ pub struct Plan {
 impl Plan {
     /// The next point of the plan that is this decision, None when the position is not one the plan expects.
     pub fn find(&self, kind: &str, observed: &View, skip: &[Sym]) -> Option<Rc<Point>> {
-        for i in self.index.get()..self.points.len() {
-            let point = &self.points[i];
+        let points = self.points.borrow();
+        for (i, point) in points.iter().enumerate().skip(self.index.get()) {
             if decisions(kind).contains(&point.kind) && self.off(point, observed, skip).is_empty() {
                 self.index.set(i);
                 return Some(point.clone());
@@ -67,10 +77,22 @@ impl Plan {
         None
     }
 
-    /// The point found last is done.
-    pub fn played(&self) {
-        if self.points.get(self.index.get()).is_some_and(|p| p.kind == PLAY) {
+    /// The point found last is done, or only the mana move `floated` its steps begin with: the rest of them is then still to do,
+    /// with that mana there.
+    pub fn played(&self, floated: Option<Sym>) {
+        let held = self.points.borrow().get(self.index.get()).cloned();
+        if let Some(point) = held.filter(|p| p.kind == PLAY) {
             self.refused.borrow_mut().clear();
+            let at = floated.and_then(|made| point.steps.iter().position(|s| s.transition == made));
+            if let Some(at) = at {
+                let made = self.net.transitions.need(point.steps[at].transition);
+                if self.net.enabled(&point.marking, &made) {
+                    let marking = self.net.settle(&self.net.fire(&point.marking, &made));
+                    self.points.borrow_mut()[self.index.get()] =
+                        Rc::new(Point { kind: PLAY, marking, steps: once_less(&point.steps, at) });
+                    return;
+                }
+            }
         }
         self.index.set(self.index.get() + 1);
     }
@@ -85,7 +107,7 @@ impl Plan {
     /// Why no point fits, from the closest one left.
     pub fn surprise(&self, kind: &str, observed: &View, skip: &[Sym]) -> &'static str {
         let mut off: Option<Vec<Divergence>> = None;
-        for point in self.points.iter().skip(self.index.get()).filter(|p| decisions(kind).contains(&p.kind)) {
+        for point in self.points.borrow().iter().skip(self.index.get()).filter(|p| decisions(kind).contains(&p.kind)) {
             let found = self.off(point, observed, skip);
             if off.as_ref().is_none_or(|o| found.len() < o.len()) {
                 off = Some(found);
@@ -129,7 +151,7 @@ pub fn make_plan(e: &WinShare, line: &Line, root: &Marking, origin: Option<&Mark
         origin: origin.unwrap_or(&marking).clone(),
         label: line.label,
         value: line.value,
-        points,
+        points: RefCell::new(points),
         baseline: (seen.clone(), observed.cloned().unwrap_or(seen)),
         index: Cell::new(0),
         refused: RefCell::default(),

@@ -228,6 +228,12 @@ impl Decision {
     pub fn bare(&self) -> Self {
         self.at(self.game.raw.with("stack", Ir::list(Vec::<Ir>::new())))
     }
+    /// The same position with nothing on the stack; `answered`: what was on it may be answered (`planner::stacked_spells`).
+    pub fn answering(&self, answered: bool) -> Self {
+        let nothing = Ir::list(Vec::<Ir>::new());
+        let stack = if answered { self.game.raw.get("stack").clone() } else { nothing.clone() };
+        self.at(self.game.raw.with("stack", nothing).with("answered", stack))
+    }
     /// The same question with these options only.
     pub fn narrowed(&self, actions: &[Action]) -> Self {
         Self {

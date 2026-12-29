@@ -8,3 +8,4 @@ description = "The v5 agent's search on the Petri net. No I/O, clock, thread or 
 deepdeck-net = { path = "../deepdeck-net" }
 indexmap = "2"
 rustc-hash = "2"
+libm = "0.2"

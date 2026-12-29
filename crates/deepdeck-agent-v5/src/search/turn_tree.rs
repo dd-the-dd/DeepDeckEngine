@@ -19,14 +19,14 @@ use deepdeck_net::pynum::{crc32, first_max, first_min, float_repr, pymax, pymin}
 use deepdeck_net::pyrandom::Random;
 use deepdeck_net::zones::{BATTLEFIELD_ZONES, STEPS, phase_place};
 use deepdeck_net::{Expr, Guard, Ir, Live, Map, Marking, MarkingKey, Set, Sym, Transition, marking_key, sym};
-use rustc_hash::FxHashMap;
+use rustc_hash::{FxHashMap, FxHashSet};
 use std::cell::{Cell, OnceCell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 
 /// What waits for a card of the library, or for a choice the steps do not say.
 pub const REQUESTS: [&str; 6] = ["drawReq:", "lookReq:", "digReq:", "exileReq:", "giveReq:", "againReq:"];
-const GIVEN: [&str; 4] = ["given:", "givenAway:", "givenKept:", "copied:"];
+const GIVEN: [&str; 5] = ["given:", "givenAway:", "givenKept:", "givenReady:", "copied:"];
 const INFINI: f64 = f64::INFINITY;
 
 type Move = Arc<Transition>;
@@ -814,6 +814,8 @@ pub struct TurnTree {
     pub coups: RefCell<Coups>,
     base: RefCell<Option<Rc<Anonymes>>>,
     dus: Vec<Move>,
+    /// Where what is owed is asked for.
+    attentes: FxHashSet<Sym>,
     tirs: Vec<Move>,
     legendes: bool,
     exils: Map<Sym, Vec<Move>>,
@@ -875,8 +877,13 @@ impl TurnTree {
         let (moi, lui) = (Sym::new("me"), Sym::new("opponent"));
         let tous = net.transitions.all();
         let dus: Vec<Move> = tous.iter().filter(|t| {
-            (matches!(t.kind.as_str(), "delve" | "discard" | "putBack") || t.told("owes").truthy()) && !t.urgent
+            (matches!(t.kind.as_str(), "delve" | "discard" | "putBack") || t.told("owes").truthy() || t.told("edict").truthy()
+                || t.is("trigger") && t.told("request").truthy()) && !t.urgent
         }).cloned().collect();
+        let attentes: FxHashSet<Sym> = dus.iter().flat_map(|t| {
+            let demande = [t.told("owes").sym(), t.told("request").sym()];
+            t.inputs.iter().map(|(p, _)| *p).filter(move |p| demande.contains(&Some(*p)))
+        }).collect();
         let tirs = tous.iter().filter(|t| t.is("draw") && !["digs", "gives", "exiles"].iter().any(|k| t.provenance.has(k))).cloned().collect();
         let mut exils: Map<Sym, Vec<Move>> = Map::default();
         let mut encore = Map::default();
@@ -967,7 +974,7 @@ impl TurnTree {
         Rc::new(Self {
             e: e.clone(), moi, lui, c: RefCell::default(), vus: RefCell::default(), compte_de: RefCell::default(),
             tient: Cell::new(false), notes: RefCell::default(), coups: RefCell::default(), base: RefCell::default(),
-            legendes: dus.iter().any(|t| t.told("legend").truthy()), dus, tirs, exils, encore, fouilles, dons, offertes,
+            legendes: dus.iter().any(|t| t.told("legend").truthy()), dus, attentes, tirs, exils, encore, fouilles, dons, offertes,
             fonce: Cell::new(false), jouees: RefCell::default(), root: RefCell::default(), noms: RefCell::default(), cartes,
             contres, coupes: RefCell::default(), rapides, lues: RefCell::default(), sources: RefCell::default(),
             valeurs: RefCell::default(), gout: RefCell::default(), bras: RefCell::default(), bras_joue: RefCell::default(),
@@ -1589,7 +1596,8 @@ impl TurnTree {
             }
             if !fait {
                 let mut choix = vec![];
-                if m.iter().any(|(p, v)| v >= 1.0 && plain(&p, &["delveReq", "discardReq", "putBackReq", "owed:", "untapOwed:"])) {
+                if m.iter().any(|(p, v)| v >= 1.0
+                    && (self.attentes.contains(&p) || plain(&p, &["delveReq", "discardReq", "putBackReq", "owed:", "untapOwed:"]))) {
                     for t in &self.dus {
                         if let Some(c) = net.try_fire(&m, t) {
                             let c = net.settle(&c);
@@ -1667,7 +1675,8 @@ impl TurnTree {
         let q = t.side.expect("a spell has its player");
         let mien = |p: Sym| {
             joueur(&p) == q.as_str() && matches!(zone(&p), "hand" | "mana" | "gy" | "window" | "storm" | "once" | "fired"
-                | "adventure" | "exile" | "landDrops" | "given" | "givenAway" | "givenKept" | "copied" | "playable" | "flash" | "offered")
+                | "adventure" | "exile" | "landDrops" | "given" | "givenAway" | "givenKept" | "givenReady" | "copied" | "playable" | "flash"
+                | "mayCast" | "offered")
         };
         let rend: Vec<Sym> = t.told("returns").items().iter().map(|c| Sym::from(c.py_str())).collect();
         let mut terre: Set<Sym> = Set::default();
@@ -1696,7 +1705,7 @@ impl TurnTree {
         let (perdue, au_tour) = (sym!("lifeLost:{q}"), sym!("lostAtTurn:{q}"));
         let autrement = t.id.contains("@alt");
         let (tete, reste): (Vec<_>, Vec<_>) = t.outputs.iter().copied().partition(|(p, _)| {
-            autrement && (*p == perdue || *p == au_tour) || p.starts_with("storm:")
+            autrement && (*p == perdue || *p == au_tour) || p.starts_with("storm:") || p.starts_with("perCast:")
                 || p.starts_with("giveReq:") && p.ends_with(":cascade") || mains.contains(p)
         });
         let cout = Transition {
@@ -1720,6 +1729,9 @@ impl TurnTree {
             m = net.fire(&m, &net.transitions.need(x.transition));
         }
         let t = net.transitions.need(last.transition);
+        if t.told("special").truthy() {
+            return None; // (a card suspended: nothing goes on the stack, nobody answers)
+        }
         let plein = net.fire(&m, &t);
         if !net.waiting(&plein).is_empty() {
             return Some((plein, Objet::Attend(t))); // the net keeps it on the stack already
@@ -1753,7 +1765,10 @@ impl TurnTree {
         Some(self.net.settle(&self.cimetiere(m, t))) // no target any more: the spell does nothing
     }
     pub fn resout(&self, m: &Marking, obj: &Objet) -> Marking {
-        self.resout_si(m, obj).unwrap_or_else(|| panic!("{} is not enabled", obj.coup().id))
+        self.resout_si(m, obj).unwrap_or_else(|| {
+            let id = if let Objet::Effet(_, b) = obj { b.id } else { obj.coup().id };
+            panic!("{id} is not enabled")
+        })
     }
 
     pub fn cimetiere(&self, m: &Marking, t: &Transition) -> Marking {
@@ -2665,6 +2680,14 @@ impl TurnTree {
             Self::sien(q, m, self.annonce(q, m, etapes, root, 0), Some(apres.at(paid) - m.at(paid)))
         };
         self.pioche(after, ordre)
+    }
+
+    /// The end of `q`'s turn from `m`, its position read afresh.
+    pub fn one_turn(&self, q: Sym, m: &Rc<Marking>, ordre: &mut Ordre) -> Marking {
+        self.compte(m);
+        *self.root.borrow_mut() = m.clone();
+        *self.base.borrow_mut() = Some(Rc::new(self.anonymes(m)));
+        self.tour(q, m, m, ordre)
     }
 
     fn tour(&self, q: Sym, m: &Marking, root: &Marking, ordre: &mut Ordre) -> Marking {

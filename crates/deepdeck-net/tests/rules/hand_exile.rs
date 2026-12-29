@@ -18,18 +18,19 @@ fn the_card_that_makes_mana_from_the_hand_is_exiled() {
     }
 }
 
-/// The card exiled for a cast has its own name, its enter triggers stopped (Torpor Orb) or not.
+/// The card exiled for a cast has its own name, its enter triggers stopped (Torpor Orb) or not. It is named for the net's
+/// player alone.
 #[test]
 fn the_exiled_card_is_named_with_its_triggers_stopped_too() {
     let net = net();
-    for (side, _) in SEATS {
-        for quiet in [true, false] {
+    for quiet in [true, false] {
+        for (side, exiled) in [("me", &["Fury", "Lightning Bolt", GUIDE][..]), ("opponent", &[])] {
             let mut named: Vec<&str> = net.transitions.values()
                 .filter(|t| t.is("cast") && t.of(side) && of_card(t, "Fury") && t.id.contains("~quiet") == quiet)
                 .map(|t| t.told("pitches").text()).filter(|name| !name.is_empty()).collect();
             named.sort_unstable();
             named.dedup();
-            assert_eq!(named, ["Fury", "Lightning Bolt", GUIDE], "{quiet}");
+            assert_eq!(named, exiled, "{side}, stopped: {quiet}");
         }
     }
 }

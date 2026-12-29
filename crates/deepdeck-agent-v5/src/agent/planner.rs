@@ -3,7 +3,7 @@
 //! `Planner` is Python's chain `NetPlannerAgent`, `AdversarialPlannerAgent`, `_TreePlanner` in one struct, as v5 uses it: it
 //! never searches. What it notes for the choices a played move asks as it resolves is `Planned`.
 
-use crate::agent::ahead::{Try, Want};
+use crate::agent::ahead::{Refused, Try, Want};
 use crate::agent::decision::{Action, Decision, Table, action_id, fold, mapping};
 use crate::agent::tree::DeckList;
 use crate::search::block_answers::block_parts;
@@ -21,11 +21,14 @@ pub const NOT_ACTIONS: [&str; 14] = ["mana", "trigger", "draw", "discard", "delv
     "attach", "putBack", "look", "offer"];
 /// Plan steps played by passing priority.
 pub const PASSES: [&str; 2] = ["pass", "resolve"];
-const GRAVEYARD_SUFFIXES: [&str; 5] = ["@flashback", "@escape", "@jumpStart", "@retrace", "@graveyardCastWithDiscard"];
+const GRAVEYARD_SUFFIXES: [&str; 6] = ["@flashback", "@escape", "@jumpStart", "@retrace", "@graveyardCastWithDiscard", "@permitted"];
 /// `AdversarialPlannerAgent`'s name in the explanations.
 pub const MODEL: &str = "net-andor/v2";
 /// The transitions a net has at most with cards that were not seen (`net_tree.LARGE`).
 pub const LARGE: usize = 14_000;
+/// The transitions a net of the cards seen has at most while it is built. Beyond, the nets of the cards at hand are played on
+/// instead (`net_tree.FULL`).
+pub const FULL: usize = 100_000;
 
 pub fn is_quiet(t: &Transition) -> bool {
     NOT_ACTIONS.iter().any(|k| t.is(k))
@@ -191,6 +194,19 @@ pub fn or_all<T: Clone>(items: Vec<T>, keep: impl Fn(&T) -> bool) -> Vec<T> {
     if kept.is_empty() { items } else { kept }
 }
 
+/// The opponent's spells I may answer: those of `answered`, the stack of a position read as if it were empty.
+pub fn stacked_spells(raw: &Ir, player_id: Sym) -> Vec<Ir> {
+    let mut found: Map<Sym, Ir> = Map::default();
+    for item in raw.get("answered").items() {
+        let definition = item.get("card").get("definition");
+        if definition.is_map() && definition.get("name").truthy() && !item.get("abilityKind").truthy()
+            && item.get("controller").py_str() != player_id.as_str() {
+            found.insert(Sym::from(definition.get("name").py_str()), definition.clone());
+        }
+    }
+    found.into_values().collect()
+}
+
 /// The key of a net: the names of what it is built from, sorted (Python's frozenset).
 pub type NetKey = Rc<Vec<Sym>>;
 
@@ -279,6 +295,8 @@ pub struct Planner {
     pub assumed: RefCell<Vec<Rc<DeckList>>>,
     /// By assumed decks: how many of them the net has room for, once it was too large with more.
     pub limits: RefCell<Map<Vec<Sym>, i64>>,
+    /// The nets that were too large.
+    pub refused: Refused,
     /// By card (`Ir::ident`; the decks keep them): 0 it was seen, else the rank of the assumed deck it is from.
     pub place: RefCell<Map<usize, i64>>,
 }
@@ -312,6 +330,7 @@ impl Planner {
             across: RefCell::default(),
             assumed: RefCell::default(),
             limits: RefCell::default(),
+            refused: Refused::default(),
             place: RefCell::default(),
         }
     }
@@ -430,6 +449,8 @@ impl Planner {
                 }
             }
         }
+        // (cast for the first time, it is in no zone yet: it is what I answer)
+        stacked_spells(raw, player_id).iter().for_each(|definition| show(&mut seen, definition));
         self.known_depth.set(self.known_depth.get().max(known_library_depth(raw) as _));
         let key = seen.keys().copied().chain(mine.keys().map(|name| sym!("token:{name}")))
             .chain([sym!("knownDepth:{}", self.known_depth.get())]).collect();
@@ -479,7 +500,8 @@ impl Planner {
 
     /// `_TreePlanner._built` as a job: the net with the cards of as many assumed decks as it had room for, then with the
     /// likeliest one only, then with the cards seen.
-    pub fn want(&self, key: Sym, deck: &[Ir], mine: &[Ir], seen: &[Ir], depth: i64, near: bool) -> Want {
+    /// `most`: the size of the last of them (`FULL`).
+    pub fn want(&self, key: Sym, deck: &[Ir], mine: &[Ir], seen: &[Ir], depth: i64, near: bool, most: Option<usize>) -> Want {
         let ids = self.assumed_ids();
         let limit = self.limits.borrow().get(&ids).copied().unwrap_or(ids.len() as i64);
         let place = self.place.borrow();
@@ -495,7 +517,7 @@ impl Planner {
             .map(|limit| {
                 let theirs: Vec<Ir> = seen.iter().filter(|c| rank(c) <= *limit).cloned().collect();
                 let guessed = *limit > 0 && theirs.iter().any(|c| rank(c) != 0);
-                Try { theirs, limit: *limit, most: guessed.then_some(2 * LARGE), fits: guessed.then_some(LARGE) }
+                Try { theirs, limit: *limit, most: if guessed { 2 * LARGE } else { most.unwrap_or(FULL) }, fits: guessed.then_some(LARGE) }
             })
             .collect();
         let own = |c: &&Ir| !c.get("isSideboard").truthy() && c.find("section").is_none_or(|s| s.py_str() != "sideboard");
@@ -506,6 +528,7 @@ impl Planner {
             ways,
             depth: depth.max(0) as usize,
             near,
+            refused: self.refused.clone(),
         }
     }
 

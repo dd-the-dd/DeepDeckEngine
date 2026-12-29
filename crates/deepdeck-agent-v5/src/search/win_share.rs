@@ -10,7 +10,7 @@ use crate::search::seat::Seat;
 use crate::search::step::{MarkingKey, Moved, Step, bits, marking_key};
 use deepdeck_net::kinds::{power_of, toughness_left};
 use deepdeck_net::pynum::{first_max, pymax, pymin, round_to};
-use deepdeck_net::stop::{Stop, raise};
+use deepdeck_net::stop::{Stop, fed, raise};
 use deepdeck_net::zones::{STEPS, phase_place, sorcery_window};
 use deepdeck_net::{Expr, Live, Map, Marking, Op, Set, Sym, Transition, sym};
 use rustc_hash::FxHashMap;
@@ -134,6 +134,7 @@ impl Clock {
     }
     /// Ends the reading (`Stop::OutOfTime`) once it is late.
     pub fn check(&self) {
+        fed();
         if self.late() {
             raise(Stop::OutOfTime);
         }

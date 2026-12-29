@@ -10,7 +10,7 @@ use deepdeck_net::stop::{Breath, Stop, catching, raise};
 use deepdeck_net::{Ir, Live, PetriNet, Sym};
 use crate::search::seat::Seat;
 use std::rc::Rc;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 /// The transitions a net with the sideboard's cards may have while it is built; beyond, it is built without them.
 pub const WISHES_FIT: usize = 28_000;
@@ -22,8 +22,8 @@ pub struct Try {
     /// How many of the assumed decks they come from.
     pub limit: i64,
     /// `NetTooLarge` beyond: the last way is taken.
-    pub most: Option<usize>,
-    /// The transitions it may have once made; beyond, the next way is taken.
+    pub most: usize,
+    /// The transitions it may have once made; beyond, the next way is taken. None: it has the cards seen alone.
     pub fits: Option<usize>,
 }
 
@@ -68,6 +68,11 @@ impl Packed {
 /// A net made with its tables, and how many assumed decks it had room for, when the first way did not do.
 pub type Brought = (Packed, Option<i64>);
 
+/// The cards of a net that was too large (each with whose it is), the known depth and the size.
+pub type TooLarge = (Vec<(&'static str, Sym)>, usize, usize);
+/// With more cards they would be too large again, whichever thread asks.
+pub type Refused = Arc<Mutex<Vec<TooLarge>>>;
+
 /// The net of two lists: what a job makes.
 #[derive(Clone, Debug)]
 pub struct Want {
@@ -81,6 +86,7 @@ pub struct Want {
     pub depth: usize,
     /// One of the nets of the cards at hand.
     pub near: bool,
+    pub refused: Refused,
 }
 
 /// A net made beside the decisions: it changes threads once, when it is taken.
@@ -100,11 +106,19 @@ impl Want {
         let mut at = 0;
         while let Some(way) = self.ways.get(at) {
             let last = at + 1 == self.ways.len();
+            let there = if way.fits.is_none() { self.cards(way) } else { vec![] };
+            if way.fits.is_none() && self.was_refused(&there, way.most) {
+                break;
+            }
             match self.with_wishes(way, breath) {
                 Some(net) if last || way.fits.is_none_or(|fits| net.transitions.len() <= fits) => {
                     return Ok((Packed::pack(Live::new(Arc::new(net))), (at > 0).then_some(way.limit)));
                 }
                 Some(_) => at += 1,
+                None if way.fits.is_none() => {
+                    self.refused.lock().unwrap_or_else(|held| held.into_inner()).push((there, self.depth, way.most));
+                    break;
+                }
                 None if last => break,
                 None => at = self.ways.len() - 1,
             }
@@ -112,20 +126,36 @@ impl Want {
         Err(Sym::new("NetTooLarge"))
     }
 
+    /// What a way makes the net from, sorted.
+    fn cards(&self, way: &Try) -> Vec<(&'static str, Sym)> {
+        let name = |c: &Ir| Sym::from(c.get("name").py_str());
+        let mine = self.mine.iter().map(|c| (if c.get("isToken").truthy() { "mine" } else { "deck" }, name(c)));
+        let mut out: Vec<(&'static str, Sym)> = mine.chain(way.theirs.iter().map(|c| ("seen", name(c)))).collect();
+        out.sort_unstable();
+        out.dedup();
+        out
+    }
+
+    /// Whether a net of some of these cards was too large already.
+    fn was_refused(&self, there: &[(&'static str, Sym)], most: usize) -> bool {
+        self.refused.lock().unwrap_or_else(|held| held.into_inner()).iter()
+            .any(|(less, known, size)| *known <= self.depth && most <= *size && less.iter().all(|c| there.binary_search(c).is_ok()))
+    }
+
     fn with_wishes(&self, way: &Try, breath: &Breath) -> Option<PetriNet> {
         if !self.wished.is_empty() {
             let mine: Vec<Ir> = self.mine.iter().chain(&self.wished).cloned().collect();
-            let most = way.most.filter(|n| *n != 0).unwrap_or(WISHES_FIT).min(WISHES_FIT);
-            if let Some(net) = self.built(&mine, way, Some(most), breath) {
+            let most = way.most.min(WISHES_FIT);
+            if let Some(net) = self.built(&mine, way, most, breath) {
                 return Some(net);
             }
         }
         self.built(&self.mine, way, way.most, breath) // without the sideboard
     }
 
-    fn built(&self, mine: &[Ir], way: &Try, most: Option<usize>, breath: &Breath) -> Option<PetriNet> {
+    fn built(&self, mine: &[Ir], way: &Try, most: usize, breath: &Breath) -> Option<PetriNet> {
         let made = catching(|| {
-            let mut net = build_petri_net(mine, &way.theirs, false, self.depth, most, breath);
+            let mut net = build_petri_net(mine, &way.theirs, false, self.depth, Some(most), breath);
             net.breath = Breath::default();
             net
         });

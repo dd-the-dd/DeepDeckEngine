@@ -9,7 +9,7 @@ use deepdeck_agent_v5::agent::decision::{Decision, Table, attempt};
 use deepdeck_agent_v5::agent::tree::{DeckList, TURNS};
 use deepdeck_agent_v5::agent::value::TreeAgent;
 use deepdeck_agent_v5::outside::Options;
-use deepdeck_net::stop::{Breath, Stop, catching, raise};
+use deepdeck_net::stop::{Breath, Stop, catching, raise, starved};
 use deepdeck_net::{Ir, Map, Sym, ir};
 use pyo3::exceptions::PyRuntimeError;
 use pyo3::prelude::*;
@@ -22,14 +22,19 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, Once};
 use std::time::{Duration, Instant};
 
+use crate::memory::reserve;
 use crate::read;
 
 /// The searches recurse deeply; what is not used of it costs nothing.
 const STACK: usize = 256 << 20;
 
 /// What broke in one agent's threads, each with its line of code: a panic, wherever it was caught (`attempt` goes on as Python's
-/// `except Exception` does, but Python would not have met it).
+/// `except Exception` does, but Python would not have met it). `PYTHON_S_OWN` is no such break.
 type Failures = Arc<Mutex<Vec<String>>>;
+
+/// The one error Python's net raises itself, on a move it cannot make (`PetriNet.fire`): the agent notes it and goes on, as in
+/// Python (`value_errors`).
+const PYTHON_S_OWN: &str = " is not enabled";
 
 thread_local! {
     static OURS: RefCell<Option<Failures>> = const { RefCell::new(None) };
@@ -45,6 +50,7 @@ fn owned_by(failures: &Failures) {
             let at = info.location().map_or_else(String::new, |l| format!(" @ {}:{}", l.file(), l.line()));
             let ours = OURS.try_with(|ours| ours.try_borrow().ok().and_then(|ours| ours.clone())).ok().flatten();
             match ours {
+                Some(_) if text.ends_with(PYTHON_S_OWN) => {}
                 Some(ours) => ours.lock().unwrap_or_else(|held| held.into_inner()).push(format!("{text}{at}")),
                 None => before(info),
             }
@@ -52,6 +58,9 @@ fn owned_by(failures: &Failures) {
     });
     OURS.with(|ours| *ours.borrow_mut() = Some(failures.clone()));
 }
+
+/// Told in `failures` once the agent has run out of memory: it is over, and what it held is given back.
+const NO_MEMORY: &str = "MemoryError: the agent has no memory left";
 
 struct Running {
     key: Sym,
@@ -147,6 +156,13 @@ impl Line {
                 work.last_ms = Some(ms);
             }
             drop(work);
+            if starved() {
+                reserve();
+                self.failures.lock().unwrap_or_else(|held| held.into_inner()).push("MemoryError: a net had no memory left".into());
+                self.lock().threaded = false;
+                self.turned.notify_all();
+                return;
+            }
             self.turned.notify_all();
         }
     }
@@ -388,7 +404,7 @@ impl Table for Caller {
     }
 }
 
-fn runs(orders: Receiver<Order>, said: Sender<Said>, make: impl FnOnce(Rc<Caller>) -> TreeAgent) {
+fn runs(orders: Receiver<Order>, said: Sender<Said>, failures: &Failures, make: impl FnOnce(Rc<Caller>) -> TreeAgent) {
     let caller = Rc::new(Caller { orders, said, instead: RefCell::default(), explanation: RefCell::new(Ir::Null) });
     let agent = make(caller.clone());
     loop {
@@ -404,6 +420,13 @@ fn runs(orders: Receiver<Order>, said: Sender<Said>, make: impl FnOnce(Rc<Caller
             Order::Run(task) => attempt(|| task(&agent)),
             Order::Reply(_) => Err("nothing was asked".into()),
         };
+        if starved() {
+            drop(agent);
+            reserve();
+            failures.lock().unwrap_or_else(|held| held.into_inner()).push(NO_MEMORY.into());
+            let _ = caller.said.send(Said::Done(Err(NO_MEMORY.into())));
+            return;
+        }
         if caller.instead.borrow().is_none() && caller.said.send(Said::Done(done)).is_err() {
             return;
         }
@@ -452,12 +475,15 @@ impl Agent {
     #[pyo3(signature = (*, seconds=10.0, knows="known", turns=TURNS, options=None, counted=None, rules=None))]
     fn new(seconds: f64, knows: &str, turns: usize, options: Option<&str>, counted: Option<&str>, rules: Option<Py<PyAny>>) -> PyResult<Self> {
         let options = options.map(read).transpose()?.unwrap_or(Ir::Null);
-        let options = Options { value: options.entries().iter().map(|(name, on)| (*name, on.truthy())).collect(), ..Options::default() };
+        let stake = options.get("stake").num().unwrap_or(0.0);
+        let value = options.entries().iter().filter(|(name, _)| *name != *"stake").map(|(name, on)| (*name, on.truthy())).collect();
+        let options = Options { value, stake, ..Options::default() };
         let budget = counted.map(read).transpose()?.map(|given| self::counted(&given));
         let knows = Sym::new(knows);
         let (orders, inbox) = channel();
         let (outbox, said) = channel();
         let failures = Failures::default();
+        reserve();
         let (ours, lines) = (failures.clone(), failures.clone());
         let make = move |caller: Rc<Caller>| {
             let beside = Beside {
@@ -472,7 +498,7 @@ impl Agent {
         };
         std::thread::Builder::new().name("net-agent".into()).stack_size(STACK).spawn(move || {
                 owned_by(&ours);
-                runs(inbox, outbox, make)
+                runs(inbox, outbox, &ours, make)
             })
             .map_err(|error| PyRuntimeError::new_err(error.to_string()))?;
         Ok(Self { orders: Mutex::new(orders), said: Mutex::new(said), failures })

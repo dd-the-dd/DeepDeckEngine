@@ -115,7 +115,8 @@ struct CostKey {
     arcs: Vec<(bool, usize, usize)>,
     guards: Vec<(usize, bool, usize)>,
     generic: Option<(Sym, Expr)>,
-    convoke: bool,
+    /// Whether it is paid with convoke, and with that alone.
+    convoke: (bool, bool),
     once: Option<Sym>,
 }
 
@@ -241,7 +242,7 @@ impl Mover {
         let listed = || net.transitions.values();
         let choices: Vec<Arc<Transition>> = listed()
             .filter(|t| {
-                !t.urgent && t.side == Some(player)
+                !t.urgent && t.side == Some(player) && !net.needs_stack.contains(&t.id) // (no target while the stack is empty)
                     && (is_choice(t) && !t.is("mana")
                         && relevant.is_none_or(|r| r.contains(&t.id) || t.is("block"))
                         && !(likely_only && t.told("unlikely").truthy())
@@ -402,6 +403,21 @@ impl Mover {
         rich
     }
 
+    /// `_all_paid`: `marking` with all the mana `t` could ask, and the creatures it needs tapped for convoke when no mana may
+    /// pay for it.
+    fn all_paid(&self, marking: &Marking, t: &Transition) -> Marking {
+        let mut rich = self.rich(marking);
+        for (p, w) in t.inputs.iter().filter(|(p, _)| p.starts_with("cvk:")) {
+            rich.set(*p, w.value(marking));
+        }
+        rich
+    }
+
+    /// Whether `t` has a mana cost.
+    fn costs_mana(&self, t: &Transition) -> bool {
+        t.generic.is_some() || t.inputs.iter().any(|(p, _)| p.starts_with("mana:") || p.starts_with("cvk:"))
+    }
+
     fn values(marking: &Marking, places: &[Sym]) -> Box<[u64]> {
         places.iter().map(|p| bits(marking.at(*p))).collect()
     }
@@ -484,7 +500,7 @@ impl Mover {
         if self.net.enabled(marking, t) {
             return true;
         }
-        if !self.net.enabled(&self.rich(marking), t) {
+        if !self.net.enabled(&self.all_paid(marking, t), t) {
             return false;
         }
         let now = self.sources_now.borrow().clone().unwrap_or_default();
@@ -563,10 +579,10 @@ impl Mover {
         if self.net.enabled(marking, t) {
             return Some(vec![]);
         }
-        if self.mana.is_empty() || t.generic.is_none() && !t.inputs.iter().any(|(p, _)| p.starts_with("mana:")) {
+        if self.mana.is_empty() || !self.costs_mana(t) {
             return None;
         }
-        if !self.net.enabled(&self.rich(marking), t) {
+        if !self.net.enabled(&self.all_paid(marking, t), t) {
             return None;
         }
         let mut current = marking.clone();
@@ -574,6 +590,11 @@ impl Mover {
         let coloured = format!("mana:{}:", self.player);
         let colours: Vec<(Sym, Expr)> = t.inputs.iter().filter(|(p, _)| p.starts_with(&coloured)).copied().collect();
         let sources: Vec<&Arc<Transition>> = self.sources_of(t).collect();
+        // what `t` takes or reads besides mana: a payment that takes it (a land with an ability tapped for its own cost)
+        // leaves `t` impossible
+        let own: Vec<(Sym, f64)> =
+            t.inputs.iter().chain(&t.reads).filter(|(p, _)| !p.starts_with("mana:")).map(|(p, w)| (*p, w.value(marking))).collect();
+        let no_mana = t.told("noMana").truthy();
         while steps.len() < 40 {
             let missing: Vec<Sym> =
                 colours.iter().filter(|(p, w)| current.at(*p) < w.value(&current)).map(|(p, _)| *p).collect();
@@ -587,8 +608,21 @@ impl Mover {
             };
             let kept: FxHashSet<Sym> = sources.iter().filter(|m| makers.contains(&m.id))
                 .flat_map(|m| &m.inputs).map(|(p, _)| *p).filter(|p| !p.starts_with("mana:")).collect();
-            let ready = sources.iter().copied().filter(|m| self.net.enabled(&current, m));
-            let m = first_min(ready, |m| {
+            let spares = |m: &Transition| {
+                !m.inputs.iter().any(|(q, taken)| own.iter().any(|(p, n)| p == q && current.at(*p) - taken.value(&current) < *n))
+            };
+            let mut ready: Vec<&Arc<Transition>> =
+                sources.iter().copied().filter(|m| self.net.enabled(&current, m) && spares(m)).collect();
+            if no_mana {
+                // each creature pays for a mana still asked, those of a colour first
+                let mut asked: Vec<Sym> = t.inputs.iter()
+                    .filter(|(p, w)| p.starts_with("cvk:") && current.at(*p) < w.value(&current)).map(|(p, _)| *p).collect();
+                asked.sort_by_key(|p| (std::cmp::Reverse(p.matches(':').count()), *p));
+                ready = asked.iter()
+                    .map(|p| ready.iter().copied().filter(|m| m.outputs.iter().any(|(q, _)| q == p)).collect::<Vec<_>>())
+                    .find(|able| !able.is_empty()).unwrap_or_default();
+            }
+            let m = first_min(ready.into_iter(), |m| {
                 let pays = m.told("pays");
                 (!makers.contains(&m.id), m.told("convoke").truthy(), !(pays.is_null() || *pays == *"generic"),
                  m.inputs.iter().any(|(p, _)| p.starts_with("mana:")), m.inputs.iter().any(|(p, _)| kept.contains(p)),
@@ -605,8 +639,11 @@ impl Mover {
     }
 
     fn sources_of(&self, t: &Transition) -> impl Iterator<Item = &Arc<Transition>> + '_ {
-        let convoke = t.told("convoke").truthy();
-        self.mana.iter().filter(move |m| convoke || !m.told("convoke").truthy())
+        let (convoke, no_mana) = (t.told("convoke").truthy(), t.told("noMana").truthy());
+        self.mana.iter().filter(move |m| {
+            let taps = m.told("convoke").truthy();
+            if no_mana { taps } else { convoke || !taps }
+        })
     }
 
     /// `sources(t)`.
@@ -623,7 +660,7 @@ impl Mover {
             mover: self,
             marking,
             t,
-            convoke: t.told("convoke").truthy(),
+            may_pay: self.sources_of(t).map(|m| m.id).collect(),
             limit: greedy.len() + PAYMENT_SLACK,
             seen: FxHashSet::from_iter([self.payment_key(&greedy)]),
             out: vec![greedy],
@@ -660,7 +697,7 @@ impl Mover {
             arcs,
             guards,
             generic: t.generic,
-            convoke: t.told("convoke").truthy(),
+            convoke: (t.told("convoke").truthy(), t.told("noMana").truthy()),
             once: t.max_fires.map(|_| t.id),
         };
         let known = self.cost_ids.borrow().get(&key).copied();
@@ -855,10 +892,10 @@ impl Mover {
         if self.net.enabled(marking, t) {
             return (Some(vec![]), false);
         }
-        if self.mana.is_empty() || t.generic.is_none() && !t.inputs.iter().any(|(p, _)| p.starts_with("mana:")) {
+        if self.mana.is_empty() || !self.costs_mana(t) {
             return (None, false);
         }
-        if !self.net.enabled(&self.rich(marking), t) {
+        if !self.net.enabled(&self.all_paid(marking, t), t) {
             return (None, false);
         }
         if self.sources_now.borrow().is_none() {
@@ -1305,7 +1342,7 @@ struct Payments<'a> {
     mover: &'a Mover,
     marking: &'a Marking,
     t: &'a Transition,
-    convoke: bool,
+    may_pay: FxHashSet<Sym>,
     limit: usize,
     seen: FxHashSet<Vec<usize>>,
     out: Vec<Vec<Step>>,
@@ -1321,7 +1358,7 @@ impl Payments<'_> {
                 return;
             }
             let m = mover.groups[group].iter()
-                .find(|m| (self.convoke || !m.told("convoke").truthy()) && mover.net.enabled(current, m));
+                .find(|m| self.may_pay.contains(&m.id) && mover.net.enabled(current, m));
             let Some(m) = m else { continue };
             let after = mover.net.fire(current, m);
             let mut chosen = taps.to_vec();

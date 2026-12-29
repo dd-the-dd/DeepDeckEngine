@@ -3,6 +3,7 @@
 //! The deep loops raise them from anywhere, as the Python does; the caller of the whole computation
 //! catches them (`catching`). No clock is read here: the caller's `Breath` says when to stop.
 
+use std::cell::Cell;
 use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
 use std::sync::Arc;
 
@@ -14,6 +15,32 @@ pub enum Stop {
     OutOfTime,
     /// The caller gave the computation up.
     Halted,
+    /// `MemoryError`: the thread has asked for memory there was not (`starve`).
+    OutOfMemory,
+}
+
+thread_local! {
+    static STARVED: Cell<bool> = const { Cell::new(false) };
+}
+
+/// This thread has run out of memory: its work ends at its next step, and at each one after it, whatever was caught. For the
+/// caller's allocator: it allocates nothing.
+pub fn starve() {
+    let _ = STARVED.try_with(|starved| starved.set(true));
+}
+/// The memory was given back: this thread may work again.
+pub fn relieve() {
+    STARVED.with(|starved| starved.set(false));
+}
+pub fn starved() -> bool {
+    STARVED.with(Cell::get)
+}
+/// One step of a long loop: ends it when there is no memory left.
+#[inline]
+pub fn fed() {
+    if starved() {
+        raise(Stop::OutOfMemory);
+    }
 }
 
 /// `raise`: ends the computation up to the `catching` around it. It runs no panic hook.
@@ -41,6 +68,7 @@ impl Breath {
     }
     #[inline]
     pub fn take(&self) {
+        fed();
         if let Some(step) = &self.0 {
             step();
         }

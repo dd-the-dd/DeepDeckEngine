@@ -50,6 +50,8 @@ pub trait Outside {
 pub struct Options {
     /// `DEEPDECK_NET_VALUE_<NAME>`, by its lower-case name.
     pub value: Vec<(Sym, bool)>,
+    /// `DEEPDECK_STOP_AT_STAKE`, in points out of a hundred.
+    pub stake: f64,
     pub turn_ms: Option<f64>,
     pub loop_acceleration: Option<bool>,
     pub loop_shortcut: Option<bool>,

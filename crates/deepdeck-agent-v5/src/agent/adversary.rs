@@ -935,6 +935,16 @@ fn tapped_card(t: &Transition) -> Option<Sym> {
     })
 }
 
+/// The Engine's name for the mana an ability used from the hand makes.
+const FROM_A_ZONE: &str = "offBattlefieldManaProduced";
+
+/// The mana an ability the Engine offers makes, one symbol each.
+pub fn mana_made(action: &Action) -> Vec<Sym> {
+    let chosen = action.decisions();
+    let made = Some(chosen.get("manaProduced")).filter(|made| made.truthy()).unwrap_or_else(|| chosen.get(FROM_A_ZONE));
+    made.items().iter().map(|c| Sym::from(c.py_str())).collect()
+}
+
 /// The Engine's mana abilities that are the net's tap `t`.
 pub fn mana_actions(decision: &Decision, t: &Transition) -> Vec<Action> {
     let source = names(tapped_card(t));
@@ -944,8 +954,9 @@ pub fn mana_actions(decision: &Decision, t: &Transition) -> Vec<Action> {
     decision.actions_of("activateAbility").into_iter()
         .filter(|action| {
             let chosen = action.decisions();
-            let made = ids_of(chosen.get("manaProduced"));
-            chosen.get("manaAbility").truthy() && colours.iter().all(|c| made.contains(c)) && meet(&source, &names(decision.name_for(action)))
+            let made = mana_made(action);
+            // (from another zone than the battlefield, a card exiled from the hand, it has a name of its own)
+            (chosen.get("manaAbility").truthy() || chosen.get(FROM_A_ZONE).truthy()) && colours.iter().all(|c| made.contains(c)) && meet(&source, &names(decision.name_for(action)))
         })
         .collect()
 }

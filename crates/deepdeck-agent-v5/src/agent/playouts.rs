@@ -1,6 +1,6 @@
 //! Port of `net_playouts.py`: what each move is worth from its playouts, however few there are and however far each one went.
 
-use deepdeck_net::pynum::{pymax, pymin};
+use deepdeck_net::pynum::{first_max, pymax, pymin};
 use deepdeck_net::{Map, Set, Sym};
 
 /// The playouts a first score counts for while nothing says how much a playout varies.
@@ -109,10 +109,53 @@ pub fn spread(got: &Map<Sym, Vec<f64>>, first: &Map<Sym, f64>) -> Option<(f64, f
     Some((chance, pymax(pymax(apart, pvariance(&firsts)), 1e-9), pymax(0.0, variance(&deal) - chance / rows.len() as f64)))
 }
 
-/// Each move's score. `ends`: by move and deal, the value read after each turn played; `over`: the deals played to the end;
-/// `prior`: the first scores; `turns`: the length of a whole playout. None when fewer than two moves were played.
+/// The scores, and how they err together: two moves tried on the same deals err alike, their gap less than each.
+pub struct Fit {
+    pub scores: Map<Sym, Score>,
+    /// The variance of one whole playout, its deal's own worth left out; 0 when nothing varied, or nothing says it.
+    pub chance: f64,
+    /// Whether two moves at least were played to the depth reached on two deals: else `chance` was not read.
+    pub varied: bool,
+    pub inverse: Vec<Vec<f64>>,
+}
+
+impl Fit {
+    /// The standard error of the gap between two moves.
+    pub fn apart(&self, one: Sym, other: Sym) -> f64 {
+        let at = |k: Sym| self.scores.get_index_of(&k).expect("a move scored") + 1;
+        let (i, j, inverse) = (at(one), at(other), &self.inverse);
+        pymax(0.0, self.chance * (inverse[i][i] + inverse[j][j] - inverse[i][j] - inverse[j][i])).sqrt()
+    }
+
+    /// What stopping here is expected to cost, on the values' scale: over the other moves, how far each may be above the best
+    /// one, times the odds of it, for the error left in their gap. 0 when more playouts cannot tell them apart, or when one is
+    /// far ahead.
+    pub fn at_stake(&self) -> f64 {
+        let (best, top) = first_max(self.scores.iter(), |(_, x)| x.mean).expect("two moves at least");
+        self.scores.iter().filter(|(k, _)| *k != best)
+            .fold(0.0, |sum, (k, x)| sum + above(top.mean - x.mean, self.apart(*best, *k)))
+    }
+}
+
+/// The mean of what a normal of mean `-gap` and this error has above 0.
+fn above(gap: f64, error: f64) -> f64 {
+    if error <= 0.0 {
+        return 0.0;
+    }
+    let z = gap / error;
+    error * ((-z * z / 2.0).exp() / (2.0 * std::f64::consts::PI).sqrt() - z * libm::erfc(z / 2.0_f64.sqrt()) / 2.0)
+}
+
+/// Each move's score (`fitted`); None when fewer than two moves were played.
 pub fn scores(ends: &Map<Sym, Map<i64, Vec<f64>>>, over: &Map<Sym, Set<i64>>, prior: &Map<Sym, f64>, turns: i64)
     -> Option<Map<Sym, Score>> {
+    fitted(ends, over, prior, turns).map(|found| found.scores)
+}
+
+/// Each move's score. `ends`: by move and deal, the value read after each turn played; `over`: the deals played to the end;
+/// `prior`: the first scores; `turns`: the length of a whole playout. None when fewer than two moves were played.
+pub fn fitted(ends: &Map<Sym, Map<i64, Vec<f64>>>, over: &Map<Sym, Set<i64>>, prior: &Map<Sym, f64>, turns: i64)
+    -> Option<Fit> {
     let mut played: Map<Sym, Map<i64, Vec<f64>>> = prior.keys()
         .map(|k| (*k, ends.get(k).into_iter().flatten().filter(|(_, v)| !v.is_empty()).map(|(n, v)| (*n, v.clone())).collect()))
         .collect();
@@ -197,7 +240,7 @@ pub fn scores(ends: &Map<Sym, Map<i64, Vec<f64>>>, over: &Map<Sym, Set<i64>>, pr
     }
     let inverse = inverse(&left);
     let fit: Vec<f64> = inverse.iter().map(|row| row.iter().zip(&right).fold(0.0, |sum, (a, b)| sum + a * b)).collect();
-    Some(keys.iter().enumerate()
+    let scores = keys.iter().enumerate()
         .map(|(at, k)| {
             let i = at + 1;
             (*k, Score {
@@ -206,7 +249,8 @@ pub fn scores(ends: &Map<Sym, Map<i64, Vec<f64>>>, over: &Map<Sym, Set<i64>>, pr
                 playouts: played[k].len() as i64,
             })
         })
-        .collect())
+        .collect();
+    Some(Fit { scores, chance, varied: varied.is_some(), inverse })
 }
 
 pub fn inverse(matrix: &[Vec<f64>]) -> Vec<Vec<f64>> {
@@ -235,3 +279,38 @@ pub fn inverse(matrix: &[Vec<f64>]) -> Vec<Vec<f64>> {
 }
 
 // Not used by v5, not ported: trust
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const TURNS: usize = 4;
+
+    fn fit(moves: &[(&str, &[f64])]) -> Fit {
+        let ends = moves.iter().map(|(k, v)| (Sym::new(k), v.iter().enumerate().map(|(n, x)| (n as i64, vec![*x; TURNS])).collect())).collect();
+        let over = moves.iter().map(|(k, v)| (Sym::new(k), (0..v.len() as i64).collect())).collect();
+        let prior = moves.iter().map(|(k, _)| (Sym::new(k), 0.0)).collect();
+        fitted(&ends, &over, &prior, TURNS as i64).expect("two moves were played")
+    }
+
+    #[test]
+    fn nothing_is_at_stake_when_every_deal_says_the_same_of_both_moves() {
+        let deals = [0.9, -0.8, 0.1, 0.4, -0.3];
+        let fit = fit(&[("a", &deals), ("b", &deals)]);
+        assert!(fit.varied && fit.at_stake().abs() < 1e-6);
+    }
+
+    #[test]
+    fn less_is_at_stake_with_a_clearer_lead() {
+        let (noise, other) = ([0.2, -0.1, 0.05, -0.2, 0.1, 0.0], [-0.1, 0.15, -0.2, 0.1, 0.0, 0.05]);
+        let drawn = |lead: f64| fit(&[("a", &noise.map(|x| x + lead)), ("b", &other)]).at_stake();
+        assert!(drawn(0.6) < drawn(0.1));
+    }
+
+    #[test]
+    fn the_gap_of_moves_tried_on_the_same_deals_errs_less_than_their_scores() {
+        let luck = [0.8, -0.8, 0.5, -0.5, 0.7, -0.7];
+        let more = [0.82, -0.8, 0.51, -0.5, 0.72, -0.69];
+        assert!(fit(&[("a", &more), ("b", &luck)]).apart(Sym::new("a"), Sym::new("b")) < 0.05);
+    }
+}
