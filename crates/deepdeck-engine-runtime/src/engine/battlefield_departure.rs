@@ -3,19 +3,44 @@
 use super::card_zone_transition::{
     ObjectTransitionReason, ObjectZone, OwnedMovementCard, reset_movement_card,
 };
-use super::replacement_pipeline::{GraveyardReplacementOrigin, ReplacedGraveyardZone};
+use super::replacement_pipeline::{
+    GraveyardReplacement, GraveyardReplacementOrigin, ReplacedGraveyardZone, ReplacementProposal,
+};
 use super::*;
 
-#[derive(Clone, Copy)]
-pub(super) enum GraveyardMoveCause {
-    Destruction,
-    Sacrifice,
+/// One replacement of a permanent's move to a graveyard: the exiles that
+/// follow the object itself, and the graveyard-destination ones
+/// (`replacement_pipeline.rs`). They compete for the same event (CR 616.1).
+#[derive(Clone)]
+pub(super) enum DepartureReplacement {
+    /// `If a creature an opponent controls would die, exile it instead`,
+    /// with the ability the replacement triggers.
+    Dying {
+        source: CardInstance,
+        on_replaced: Option<Value>,
+    },
+    /// `If it would leave the battlefield, exile it instead` (unearth).
+    LeavingBattlefield,
+    /// `If that creature would die this turn, exile it instead`.
+    DeathRule {
+        modifier_kind: String,
+    },
+    Graveyard(GraveyardReplacement),
 }
-impl GraveyardMoveCause {
-    fn diagnostic_prefix(self) -> &'static str {
+impl DepartureReplacement {
+    fn is_plain_exile(&self) -> bool {
         match self {
-            Self::Destruction => "destruction batch",
-            Self::Sacrifice => "sacrifice batch",
+            Self::Dying { on_replaced, .. } => on_replaced.is_none(),
+            Self::LeavingBattlefield | Self::DeathRule { .. } => true,
+            Self::Graveyard(replacement) => replacement.is_plain_exile(),
+        }
+    }
+
+    /// Whether applying either produces the same event.
+    pub(super) fn same_outcome(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Graveyard(left), Self::Graveyard(right)) => left.same_outcome(right),
+            _ => self.is_plain_exile() && other.is_plain_exile(),
         }
     }
 }
@@ -105,27 +130,6 @@ pub(super) fn exactly_one_or_none<T>(
     }
     Ok(values.pop())
 }
-pub(super) fn validate_zone_or_death_replacement_choice(
-    instance_id: &str,
-    has_death_replacement: bool,
-    has_leaving_replacement: bool,
-    has_one_shot_death_replacement: bool,
-    has_graveyard_replacement: bool,
-    cause: GraveyardMoveCause,
-) -> Result<(), EngineError> {
-    let context = cause.diagnostic_prefix();
-    let applicable = usize::from(has_death_replacement)
-        + usize::from(has_leaving_replacement)
-        + usize::from(has_one_shot_death_replacement)
-        + usize::from(has_graveyard_replacement);
-    if applicable > 1 {
-        return Err(EngineError::new(format!(
-            "{context} has multiple applicable zone or death replacements for {instance_id}"
-        )));
-    }
-    Ok(())
-}
-
 pub(super) use super::trigger_multiplicity::CapturedTriggerSource as DepartureTriggerSource;
 impl GameEngine {
     pub(super) fn capture_battlefield_departure_trigger_sources(
@@ -167,9 +171,106 @@ impl GameEngine {
         &self,
         permanent: &CardInstance,
         static_modifiers: &[(CardInstance, Value)],
-        cause: GraveyardMoveCause,
     ) -> Result<PlannedGraveyardDeparture, EngineError> {
-        self.plan_graveyard_departure_with(permanent, static_modifiers, cause, None)
+        self.plan_graveyard_departure_with(permanent, static_modifiers, None)
+    }
+
+    /// The exiles that follow a permanent about to go to a graveyard,
+    /// whatever graveyard-destination replacement also applies.
+    pub(super) fn propose_own_departure_replacements(
+        &self,
+        permanent: &CardInstance,
+        static_modifiers: &[(CardInstance, Value)],
+    ) -> Vec<ReplacementProposal<DepartureReplacement>> {
+        let instance_id = permanent.instance_id.as_str();
+        let mut proposals = static_modifiers
+            .iter()
+            .enumerate()
+            .filter(|(_, (source, modifier))| {
+                value_kind(modifier) == Some("exileOpponentCreatureInsteadOfDying")
+                    && source.controller != permanent.controller
+                    && modifier.get("where").map_or_else(
+                        || self.permanent_is_creature(permanent),
+                        |where_filter| {
+                            self.permanent_matches_effective_filter(permanent, where_filter)
+                        },
+                    )
+            })
+            .map(|(ordinal, (source, modifier))| ReplacementProposal {
+                id: format!("{}:dyingExile:{ordinal}", source.instance_id),
+                source_id: source.instance_id.clone(),
+                source_name: source.definition.name.clone(),
+                program: DepartureReplacement::Dying {
+                    source: source.clone(),
+                    on_replaced: modifier.get("onReplaced").cloned(),
+                },
+            })
+            .collect::<Vec<_>>();
+        // An installed exile that follows the object is offered under the
+        // object itself: its record names no source.
+        let mut own = |id: String, program: DepartureReplacement| {
+            proposals.push(ReplacementProposal {
+                id,
+                source_id: instance_id.to_string(),
+                source_name: permanent.definition.name.clone(),
+                program,
+            });
+        };
+        for (ordinal, modifier) in self.state.rule_modifiers.iter().enumerate() {
+            if value_kind(modifier) == Some("exileIfLeavesBattlefield")
+                && modifier["cardInstanceId"].as_str() == Some(instance_id)
+            {
+                own(
+                    format!("{instance_id}:leavingExile:{ordinal}"),
+                    DepartureReplacement::LeavingBattlefield,
+                );
+            }
+        }
+        for (ordinal, modifier) in self.state.rule_modifiers.iter().enumerate() {
+            let applies = match value_kind(modifier) {
+                Some("exileIfWouldDie") => modifier["cardInstanceId"].as_str() == Some(instance_id),
+                Some("exileIfDiesThisTurn") => {
+                    modifier["instanceId"].as_str() == Some(instance_id)
+                        && modifier["expiresAfterTurn"].as_u64()
+                            == Some(u64::from(self.state.turn_number))
+                }
+                _ => false,
+            };
+            if applies {
+                own(
+                    format!("{instance_id}:deathExile:{ordinal}"),
+                    DepartureReplacement::DeathRule {
+                        modifier_kind: value_kind(modifier).unwrap_or_default().to_string(),
+                    },
+                );
+            }
+        }
+        proposals
+    }
+
+    /// Every replacement of a permanent's move to its owner's graveyard, in
+    /// precedence order.
+    pub(super) fn propose_departure_replacements(
+        &self,
+        permanent: &CardInstance,
+        static_modifiers: &[(CardInstance, Value)],
+    ) -> Vec<ReplacementProposal<DepartureReplacement>> {
+        let mut proposals = self.propose_own_departure_replacements(permanent, static_modifiers);
+        proposals.extend(
+            self.propose_graveyard_destination_replacements(
+                permanent,
+                &permanent.owner,
+                static_modifiers,
+            )
+            .into_iter()
+            .map(|proposal| ReplacementProposal {
+                id: proposal.id,
+                source_id: proposal.source_id,
+                source_name: proposal.source_name,
+                program: DepartureReplacement::Graveyard(proposal.program),
+            }),
+        );
+        proposals
     }
 
     /// `plan_graveyard_departure` with the chooser of a CR 616.1 order
@@ -178,138 +279,70 @@ impl GameEngine {
         &self,
         permanent: &CardInstance,
         static_modifiers: &[(CardInstance, Value)],
-        cause: GraveyardMoveCause,
         provider: Option<&mut dyn DecisionProvider>,
     ) -> Result<PlannedGraveyardDeparture, EngineError> {
-        let instance_id = permanent.instance_id.clone();
-        let context = cause.diagnostic_prefix();
-        let death_replacement = exactly_one_or_none(
-            static_modifiers
-                .iter()
-                .filter(|(source, modifier)| {
-                    value_kind(modifier) == Some("exileOpponentCreatureInsteadOfDying")
-                        && source.controller != permanent.controller
-                        && modifier.get("where").map_or_else(
-                            || self.permanent_is_creature(&permanent),
-                            |where_filter| {
-                                self.permanent_matches_effective_filter(&permanent, where_filter)
-                            },
-                        )
-                })
-                .map(|(source, modifier)| (source.clone(), modifier.get("onReplaced").cloned()))
-                .collect::<Vec<_>>(),
-            || {
-                EngineError::new(format!(
-                    "{context} has multiple death replacements for {instance_id}"
-                ))
-            },
+        let proposals = self.propose_departure_replacements(permanent, static_modifiers);
+        let selected = self.choose_departure_outcome(
+            permanent,
+            &proposals,
+            DepartureReplacement::same_outcome,
+            provider,
         )?;
-        let leaving_replacement = self.state.rule_modifiers.iter().any(|modifier| {
-            value_kind(modifier) == Some("exileIfLeavesBattlefield")
-                && modifier["cardInstanceId"].as_str() == Some(instance_id.as_str())
-        });
-
-        let death_rule_modifier = exactly_one_or_none(
-            self.state
-                .rule_modifiers
-                .iter()
-                .filter_map(|modifier| match value_kind(modifier) {
-                    Some("exileIfWouldDie")
-                        if modifier["cardInstanceId"].as_str() == Some(instance_id.as_str()) =>
-                    {
-                        Some("exileIfWouldDie".to_string())
-                    }
-                    Some("exileIfDiesThisTurn")
-                        if modifier["instanceId"].as_str() == Some(instance_id.as_str())
-                            && modifier["expiresAfterTurn"].as_u64()
-                                == Some(u64::from(self.state.turn_number)) =>
-                    {
-                        Some("exileIfDiesThisTurn".to_string())
-                    }
-                    _ => None,
-                })
-                .collect::<Vec<_>>(),
-            || {
-                EngineError::new(format!(
-                    "{context} has multiple one-shot death replacements for {instance_id}"
-                ))
-            },
-        )?;
-        let owner_id = permanent.owner.clone();
-        // Propose -> match -> order -> apply (replacement_pipeline.rs): one
-        // graveyard-destination replacement at most may apply here; the
-        // permanent's controller orders different outcomes (CR 616.1).
-        let graveyard_replacement = self
-            .select_graveyard_destination_replacement(
-                permanent,
-                &owner_id,
-                static_modifiers,
-                provider,
-            )?
-            .map(|proposal| {
-                let consume_specific = matches!(
-                    proposal.program.origin,
-                    GraveyardReplacementOrigin::SpecificCard { .. }
-                );
-                let destination = if proposal.program.zone == ReplacedGraveyardZone::Exile
-                    && proposal.program.reflexive.is_none()
-                    && proposal.program.link_source.is_none()
-                    && proposal.program.exile_counters.is_empty()
-                {
-                    FrozenGraveyardDestination::Exile {
-                        replacement_source_id: proposal.source_id,
-                        replacement_controller_id: proposal.program.controller,
-                    }
-                } else {
-                    FrozenGraveyardDestination::Replaced {
-                        replacement_source_id: proposal.source_id,
-                        replacement_controller_id: proposal.program.controller,
-                        zone: proposal.program.zone,
-                        reflexive: proposal.program.reflexive,
-                        link_source: proposal.program.link_source,
-                        exile_counters: proposal.program.exile_counters,
-                    }
-                };
-                (destination, consume_specific)
-            });
-        validate_zone_or_death_replacement_choice(
-            &instance_id,
-            death_replacement.is_some(),
-            leaving_replacement,
-            death_rule_modifier.is_some(),
-            graveyard_replacement.is_some(),
-            cause,
-        )?;
-        let (outcome, consume_specific_graveyard_replacement) =
-            if let Some((source, on_replaced)) = death_replacement {
-                (
+        let (outcome, consume_specific_graveyard_replacement) = match selected {
+            None => (
+                PlannedGraveyardOutcome::MoveTo(FrozenGraveyardDestination::Graveyard),
+                false,
+            ),
+            Some(proposal) => match proposal.program {
+                DepartureReplacement::Dying {
+                    source,
+                    on_replaced,
+                } => (
                     PlannedGraveyardOutcome::DeathReplacedWithExile {
                         source,
                         on_replaced,
                     },
                     false,
-                )
-            } else if leaving_replacement {
-                (
+                ),
+                DepartureReplacement::LeavingBattlefield => (
                     PlannedGraveyardOutcome::LeavingBattlefieldReplacedWithExile,
                     false,
-                )
-            } else if let Some(modifier_kind) = death_rule_modifier {
-                (
+                ),
+                DepartureReplacement::DeathRule { modifier_kind } => (
                     PlannedGraveyardOutcome::DeathReplacedByRuleModifier { modifier_kind },
                     false,
-                )
-            } else if let Some((destination, consume_specific)) = graveyard_replacement {
-                (
-                    PlannedGraveyardOutcome::MoveTo(destination),
-                    consume_specific,
-                )
-            } else {
-                (
-                    PlannedGraveyardOutcome::MoveTo(FrozenGraveyardDestination::Graveyard),
-                    false,
-                )
-            };
+                ),
+                DepartureReplacement::Graveyard(replacement) => {
+                    let consume_specific = matches!(
+                        replacement.origin,
+                        GraveyardReplacementOrigin::SpecificCard { .. }
+                    );
+                    let destination = if replacement.zone == ReplacedGraveyardZone::Exile
+                        && replacement.reflexive.is_none()
+                        && replacement.link_source.is_none()
+                        && replacement.exile_counters.is_empty()
+                    {
+                        FrozenGraveyardDestination::Exile {
+                            replacement_source_id: proposal.source_id,
+                            replacement_controller_id: replacement.controller,
+                        }
+                    } else {
+                        FrozenGraveyardDestination::Replaced {
+                            replacement_source_id: proposal.source_id,
+                            replacement_controller_id: replacement.controller,
+                            zone: replacement.zone,
+                            reflexive: replacement.reflexive,
+                            link_source: replacement.link_source,
+                            exile_counters: replacement.exile_counters,
+                        }
+                    };
+                    (
+                        PlannedGraveyardOutcome::MoveTo(destination),
+                        consume_specific,
+                    )
+                }
+            },
+        };
         Ok(PlannedGraveyardDeparture {
             outcome,
             consume_specific_graveyard_replacement,
@@ -709,6 +742,24 @@ impl GameEngine {
         self.publish_installed_battlefield_departure_with_sources(&movement, reason, captured)?;
         Ok(died)
     }
+    /// Removes the one-shot death exiles of `modifier_kind` that name this
+    /// object: identical ones produced the one exile together.
+    pub(super) fn consume_death_rule_modifier(&mut self, instance_id: &str, modifier_kind: &str) {
+        let turn_number = self.state.turn_number;
+        self.state.rule_modifiers.retain(|modifier| {
+            let applies = value_kind(modifier) == Some(modifier_kind)
+                && match modifier_kind {
+                    "exileIfWouldDie" => modifier["cardInstanceId"].as_str() == Some(instance_id),
+                    "exileIfDiesThisTurn" => {
+                        modifier["instanceId"].as_str() == Some(instance_id)
+                            && modifier["expiresAfterTurn"].as_u64() == Some(u64::from(turn_number))
+                    }
+                    _ => false,
+                };
+            !applies
+        });
+    }
+
     pub(super) fn install_planned_graveyard_departure(
         &mut self,
         permanent: &CardInstance,
@@ -753,23 +804,7 @@ impl GameEngine {
                 )?
             }
             PlannedGraveyardOutcome::DeathReplacedByRuleModifier { modifier_kind } => {
-                let turn_number = self.state.turn_number;
-                self.state.rule_modifiers.retain(|modifier| {
-                    let applies = match modifier_kind.as_str() {
-                        "exileIfWouldDie" => {
-                            value_kind(modifier) == Some("exileIfWouldDie")
-                                && modifier["cardInstanceId"].as_str() == Some(instance_id.as_str())
-                        }
-                        "exileIfDiesThisTurn" => {
-                            value_kind(modifier) == Some("exileIfDiesThisTurn")
-                                && modifier["instanceId"].as_str() == Some(instance_id.as_str())
-                                && modifier["expiresAfterTurn"].as_u64()
-                                    == Some(u64::from(turn_number))
-                        }
-                        _ => false,
-                    };
-                    !applies
-                });
+                self.consume_death_rule_modifier(instance_id, modifier_kind);
                 after_event = Some(AfterDepartureEvent::DeathRuleReplacement);
                 self.install_permanent_exile_move_with_target_numeric(
                     instance_id,

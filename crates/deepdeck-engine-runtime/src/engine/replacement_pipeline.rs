@@ -9,6 +9,7 @@
 //! step; the loop, the ordering decision and the applied-identity record are
 //! shared here.
 
+use super::battlefield_departure::DepartureReplacement;
 use super::*;
 
 /// Adapter for an event family whose caller may not supply a chooser: a
@@ -322,11 +323,18 @@ impl GraveyardReplacement {
     /// Whether applying this replacement or `other` produces the same event:
     /// the same zone and the same counters (CR 122.6), with nothing tied to
     /// the replacement that applied. Two Dauthi Voidwalkers are such a pair.
-    fn same_outcome(&self, other: &Self) -> bool {
+    pub(super) fn same_outcome(&self, other: &Self) -> bool {
         !self.depends_on_its_source()
             && !other.depends_on_its_source()
             && self.zone == other.zone
             && self.exile_counters == other.exile_counters
+    }
+
+    /// Whether applying this replacement only exiles the object.
+    pub(super) fn is_plain_exile(&self) -> bool {
+        !self.depends_on_its_source()
+            && self.zone == ReplacedGraveyardZone::Exile
+            && self.exile_counters.is_empty()
     }
 }
 
@@ -806,7 +814,26 @@ impl GameEngine {
         proposals: &[ReplacementProposal<GraveyardReplacement>],
         provider: Option<&mut dyn DecisionProvider>,
     ) -> Result<Option<ReplacementProposal<GraveyardReplacement>>, EngineError> {
-        let distinct = distinct_graveyard_outcomes(proposals);
+        self.choose_departure_outcome(
+            card,
+            proposals,
+            GraveyardReplacement::same_outcome,
+            provider,
+        )
+    }
+
+    /// The one replacement that applies to `card`'s move to a graveyard:
+    /// the only outcome among `proposals`, or the one its controller (its
+    /// owner outside the battlefield) chooses between different outcomes
+    /// (CR 616.1).
+    pub(super) fn choose_departure_outcome<P: Clone>(
+        &self,
+        card: &CardInstance,
+        proposals: &[ReplacementProposal<P>],
+        same_outcome: impl Fn(&P, &P) -> bool,
+        provider: Option<&mut dyn DecisionProvider>,
+    ) -> Result<Option<ReplacementProposal<P>>, EngineError> {
+        let distinct = distinct_outcomes(proposals, same_outcome);
         let chooser = if self.permanent_position(&card.instance_id).is_some() {
             card.controller.clone()
         } else {
@@ -843,12 +870,11 @@ impl GameEngine {
         self.permanent_position(instance_id)
             .is_some_and(|(player_index, card_index)| {
                 let card = &self.state.players[player_index].battlefield[card_index];
-                let proposals = self.propose_graveyard_destination_replacements(
+                let proposals = self.propose_departure_replacements(
                     card,
-                    &card.owner,
                     &self.shared_battlefield_static_modifiers(),
                 );
-                distinct_graveyard_outcomes(&proposals).len() > 1
+                distinct_outcomes(&proposals, DepartureReplacement::same_outcome).len() > 1
             })
     }
 
@@ -971,14 +997,15 @@ impl GameEngine {
 /// event and differ only in attribution: choosing between them cannot change
 /// the event (CR 616.1), so the first in precedence stands for them all (a
 /// card-specific one-shot modifier first).
-fn distinct_graveyard_outcomes(
-    proposals: &[ReplacementProposal<GraveyardReplacement>],
-) -> Vec<ReplacementProposal<GraveyardReplacement>> {
-    let mut distinct = Vec::<ReplacementProposal<GraveyardReplacement>>::new();
+fn distinct_outcomes<P: Clone>(
+    proposals: &[ReplacementProposal<P>],
+    same_outcome: impl Fn(&P, &P) -> bool,
+) -> Vec<ReplacementProposal<P>> {
+    let mut distinct = Vec::<ReplacementProposal<P>>::new();
     for proposal in proposals {
         if !distinct
             .iter()
-            .any(|kept| kept.program.same_outcome(&proposal.program))
+            .any(|kept| same_outcome(&kept.program, &proposal.program))
         {
             distinct.push(proposal.clone());
         }
