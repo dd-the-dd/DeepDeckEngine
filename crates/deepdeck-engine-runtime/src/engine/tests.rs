@@ -21190,6 +21190,9 @@ mod player_control_runtime;
 #[path = "tests/extra_turn_runtime.rs"]
 mod extra_turn_runtime;
 
+#[path = "tests/shuffled_pile_runtime.rs"]
+mod shuffled_pile_runtime;
+
 #[path = "tests/created_turn_runtime.rs"]
 mod created_turn_runtime;
 

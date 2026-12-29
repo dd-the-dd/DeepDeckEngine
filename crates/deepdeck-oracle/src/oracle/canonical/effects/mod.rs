@@ -136,6 +136,7 @@ mod player_control;
 mod player_counter_sweep;
 mod player_designation;
 mod player_resource_lowering;
+mod shuffled_pile;
 
 mod casting_permission;
 mod damage_prevention;
@@ -315,6 +316,7 @@ pub(super) use player_control::*;
 pub(super) use player_counter_sweep::*;
 pub(super) use player_designation::*;
 pub(super) use player_resource_lowering::*;
+pub(super) use shuffled_pile::*;
 
 pub(super) use casting_permission::*;
 pub(super) use damage_prevention::*;

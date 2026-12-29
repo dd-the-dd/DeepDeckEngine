@@ -89,6 +89,7 @@ pub(in crate::oracle::canonical) fn moves_cards_to_or_from_library(
         LocalEffectNode::PlayerAction(node) => match &node.action {
             SingularPlayerAction::Draw(_)
             | SingularPlayerAction::Mill(_)
+            | SingularPlayerAction::ShuffledPile { .. }
             | SingularPlayerAction::Scry(_) => true,
             SingularPlayerAction::Life(_)
             | SingularPlayerAction::Discard(_)
