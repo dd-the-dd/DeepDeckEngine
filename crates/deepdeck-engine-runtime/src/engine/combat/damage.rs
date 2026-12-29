@@ -679,7 +679,9 @@ impl GameEngine {
     }
 
     /// CR 510.1d: a creature blocking several attackers divides its combat
-    /// damage among them.
+    /// damage among them. It is asked only when banding is involved: the
+    /// human table cannot yet divide a blocker's damage, so any other blocker
+    /// keeps the division of `blocker_damage_share`.
     fn choose_blocker_damage_divisions(
         &mut self,
         provider: &mut dyn DecisionProvider,
@@ -700,7 +702,11 @@ impl GameEngine {
             }
         }
         for (blocker_id, attacker_ids) in blocked {
-            if attacker_ids.len() < 2 {
+            let banding = self.any_has_banding(&attacker_ids);
+            let banded = attacker_ids
+                .iter()
+                .any(|attacker_id| self.attacking_band_of(attacker_id).len() > 1);
+            if attacker_ids.len() < 2 || !(banding || banded) {
                 continue;
             }
             let Some((player_index, card_index)) = self.permanent_position(&blocker_id) else {
@@ -712,7 +718,7 @@ impl GameEngine {
                 continue;
             }
             // CR 702.22k: the active player divides it instead.
-            let divider = if self.any_has_banding(&attacker_ids) {
+            let divider = if banding {
                 self.state.players[self.state.active_player].id.clone()
             } else {
                 blocker.controller.clone()

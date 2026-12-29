@@ -560,8 +560,8 @@ impl GameEngine {
     }
 
     /// The combat damage of a blocker nobody divided (CR 510.1d): all of it
-    /// goes to the first attacker it blocks in declaration order. A combat
-    /// asks for the division (`choose_combat_damage_assignments`).
+    /// goes to the first attacker it blocks in declaration order, a
+    /// legal division. Only banding asks for it (`choose_combat_damage_assignments`).
     pub(super) fn blocker_damage_share(
         &self,
         blocker_id: &str,

@@ -327,10 +327,10 @@ fn a_band_holds_at_most_one_creature_without_banding() {
     assert_eq!(engine.state.players[1].life, 16);
 }
 
-/// A creature blocking two attackers divides its damage as its controller
-/// chooses (CR 510.1d).
+/// Without banding, a creature blocking two attackers is not asked how it
+/// divides its damage: the first one it blocks receives all of it.
 #[test]
-fn a_creature_blocking_two_attackers_divides_its_damage() {
+fn a_blocker_of_two_attackers_without_banding_is_not_asked() {
     let mut engine = test_engine(2);
     creature(&mut engine, 0, "left", 1, 2, &[]);
     creature(&mut engine, 0, "right", 1, 2, &[]);
@@ -348,14 +348,10 @@ fn a_creature_blocking_two_attackers_divides_its_damage() {
             "attack:right:player:player-1",
         ],
         blocks: vec![("wide", "left"), ("wide", "right")],
-        amounts: vec![2],
         ..Default::default()
     };
     engine.run_combat(&mut script).expect("combat completes");
-    assert_eq!(
-        script.divided,
-        vec![("player-1".to_string(), "wide".to_string())]
-    );
+    assert!(script.divided.is_empty());
     assert!(!on_battlefield(&engine, "left"));
-    assert!(!on_battlefield(&engine, "right"));
+    assert!(on_battlefield(&engine, "right"));
 }
