@@ -224,6 +224,22 @@ fn a_printed_x_loyalty_is_the_x_chosen_for_the_spell() {
     assert_eq!(loyalties(&engine), [3]);
 }
 
+/// A card that transforms from a front of this type into a planeswalker whose
+/// back prints no loyalty.
+fn transforming(front_type: &str, front: Value) -> CardDefinition {
+    let mut faces = json!([
+        { "name": "front", "typeLine": front_type, "manaCost": "{3}{G}" },
+        { "name": "back", "typeLine": WALKER, "manaCost": "" },
+    ]);
+    faces[0]
+        .as_object_mut()
+        .expect("a face")
+        .extend(front.as_object().expect("printed values").clone());
+    let mut definition = test_definition("probe", front_type);
+    definition.rules = vec![json!({ "kind": "rulesMarker", "transformFaces": faces })];
+    definition
+}
+
 /// The result of starting a game with this card in the first player's deck.
 fn start(card: CardDefinition) -> Result<(), String> {
     let mut cards = (0..7)
@@ -271,6 +287,10 @@ fn a_game_refuses_a_card_without_what_its_type_prints() {
     }
     let error = start(modal_card(None)).expect_err("a back face without loyalty");
     assert!(error.contains("front (no loyalty)"), "{error}");
+    // It enters as its back face, so that face needs its loyalty.
+    let creature = transforming("Creature", json!({ "power": "0", "toughness": "3" }));
+    let error = start(creature).expect_err("a creature that comes back as a planeswalker");
+    assert!(error.contains("probe (no loyalty)"), "{error}");
 }
 
 #[test]
@@ -285,6 +305,8 @@ fn a_game_accepts_every_value_a_card_can_print() {
         walker("probe", json!({ "kind": "printedX" })),
         walker("probe", four()),
         modal_card(Some("5")),
+        // Garruk Relentless: the back prints none, the counters stay.
+        transforming(WALKER, json!({ "loyalty": "3" })),
         printed("Artifact // Planeswalker", None, None),
         battle,
         token,

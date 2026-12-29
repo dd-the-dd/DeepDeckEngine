@@ -74,12 +74,21 @@ pub(in crate::engine) fn missing_printed_characteristic(
         .collect::<Vec<_>>();
     if !faces.is_empty() {
         let counters = |value: &Value| value.as_str().and_then(printed_counter_value).is_some();
+        let is_walker = |face: &Value| {
+            type_line_contains(
+                face["typeLine"].as_str().unwrap_or_default(),
+                "Planeswalker",
+            )
+        };
+        // A planeswalker that transforms where it is (Garruk Relentless) keeps
+        // its counters: its other face prints no loyalty.
+        let front_loyalty = is_walker(faces[0]) && counters(&faces[0]["loyalty"]);
         return faces.into_iter().find_map(|face| {
             missing(
                 face["typeLine"].as_str().unwrap_or_default(),
                 stated(face["power"].as_str()),
                 stated(face["toughness"].as_str()),
-                counters(&face["loyalty"]),
+                front_loyalty || counters(&face["loyalty"]),
                 counters(&face["defense"]),
             )
         });
