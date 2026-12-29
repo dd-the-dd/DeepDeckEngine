@@ -817,3 +817,94 @@ fn different_exiles_are_chosen_by_the_affected_player_on_every_path() {
         }
     }
 }
+
+/// `If that creature would die this turn, exile it instead` and `if it would
+/// leave the battlefield, exile it instead`, installed on one creature.
+fn install_own_exiles(engine: &mut GameEngine, id: &str, dying: usize, leaving: bool) {
+    let turn = engine.state.turn_number;
+    for _ in 0..dying {
+        engine.state.rule_modifiers.push(json!({
+            "kind": "exileIfDiesThisTurn", "instanceId": id, "expiresAfterTurn": turn,
+        }));
+    }
+    if leaving {
+        engine
+            .state
+            .rule_modifiers
+            .push(json!({ "kind": "exileIfLeavesBattlefield", "cardInstanceId": id }));
+    }
+}
+
+fn die(
+    engine: &mut GameEngine,
+    id: &str,
+    together: bool,
+    chooser: Option<&mut dyn DecisionProvider>,
+) {
+    if together {
+        engine
+            .destroy_permanent_collection_from_stack_with(
+                vec![id.to_string()],
+                false,
+                &spell_stack(json!([])),
+                chooser,
+            )
+            .expect("a destruction by a spell");
+    } else {
+        engine
+            .move_permanent_to_graveyard_with(id, "destroyed", chooser)
+            .expect("a single destruction");
+    }
+}
+
+/// `If a creature an opponent controls would die, exile it instead`, as the
+/// engine's own rule on the permanent's controller, twice on the table.
+fn opponents_dying_creatures_exiled() -> Value {
+    json!({ "kind": "exileOpponentCreatureInsteadOfDying", "player": controller() })
+}
+
+/// Several effects that each only exile a dying creature lead to the same
+/// event: nothing is asked and no path refuses the move (CR 616.1).
+#[test]
+fn several_plain_exiles_of_a_dying_creature_need_no_choice() {
+    for together in [false, true] {
+        let mut engine = test_engine(2);
+        install_source(&mut engine, "leyline", every_graveyard_exiled());
+        install_source(
+            &mut engine,
+            "first-judge",
+            opponents_dying_creatures_exiled(),
+        );
+        install_source(
+            &mut engine,
+            "second-judge",
+            opponents_dying_creatures_exiled(),
+        );
+        creature(&mut engine, 1, "victim");
+        install_own_exiles(&mut engine, "victim", 2, true);
+        die(&mut engine, "victim", together, None);
+        assert_eq!(void_counters(&engine, 1, "victim"), Some(0), "{together}");
+        assert!(!died(&engine, "victim"));
+    }
+}
+
+/// An unearthed creature also under a replacement that adds a counter: its
+/// controller chooses, whichever way it is destroyed.
+#[test]
+fn an_exile_of_the_creature_itself_competes_with_a_void_exile() {
+    for together in [false, true] {
+        for (preferred, expected) in [("walker", 1), ("victim", 0)] {
+            let mut engine = test_engine(2);
+            install_source(&mut engine, "walker", void_exile());
+            creature(&mut engine, 1, "victim");
+            install_own_exiles(&mut engine, "victim", 1, true);
+            let mut chooser = OrderedOutcomes {
+                preferred,
+                asked: Vec::new(),
+            };
+            die(&mut engine, "victim", together, Some(&mut chooser));
+            assert_eq!(chooser.asked, vec![("player-1".to_string(), 2)]);
+            assert_eq!(void_counters(&engine, 1, "victim"), Some(expected));
+        }
+    }
+}

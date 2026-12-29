@@ -3,10 +3,7 @@ use super::{
     validate_destruction_replacement_choice,
 };
 use crate::engine::EngineError;
-use crate::engine::battlefield_departure::{
-    GraveyardMoveCause, PlannedGraveyardDeparture, PlannedGraveyardOutcome,
-    validate_zone_or_death_replacement_choice,
-};
+use crate::engine::battlefield_departure::{PlannedGraveyardDeparture, PlannedGraveyardOutcome};
 
 fn zone_change(outcome: PlannedGraveyardOutcome) -> PlannedDestructionOutcome {
     PlannedDestructionOutcome::ZoneChange(PlannedGraveyardDeparture {
@@ -63,52 +60,4 @@ fn competing_destruction_replacement_families_fail_before_commit() {
     assert!(validate_destruction_replacement_choice("target", true, false, true).is_err());
     assert!(validate_destruction_replacement_choice("target", false, true, true).is_err());
     assert!(validate_destruction_replacement_choice("target", true, false, false).is_ok());
-}
-
-#[test]
-fn competing_zone_and_death_replacement_families_fail_before_commit() {
-    assert!(
-        validate_zone_or_death_replacement_choice(
-            "target",
-            true,
-            false,
-            false,
-            true,
-            GraveyardMoveCause::Destruction
-        )
-        .is_err()
-    );
-    assert!(
-        validate_zone_or_death_replacement_choice(
-            "target",
-            false,
-            true,
-            false,
-            true,
-            GraveyardMoveCause::Destruction
-        )
-        .is_err()
-    );
-    assert!(
-        validate_zone_or_death_replacement_choice(
-            "target",
-            true,
-            false,
-            true,
-            false,
-            GraveyardMoveCause::Destruction
-        )
-        .is_err()
-    );
-    assert!(
-        validate_zone_or_death_replacement_choice(
-            "target",
-            false,
-            false,
-            false,
-            true,
-            GraveyardMoveCause::Destruction
-        )
-        .is_ok()
-    );
 }

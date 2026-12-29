@@ -105,6 +105,66 @@ impl GameEngine {
         Ok(true)
     }
 
+    /// Moves a permanent whose move to a graveyard is replaced by the exile
+    /// `plan` settled on, or by the graveyard-destination replacement its
+    /// controller preferred to that exile (CR 616.1).
+    fn move_under_planned_departure(
+        &mut self,
+        permanent: &CardInstance,
+        plan: &battlefield_departure::PlannedGraveyardDeparture,
+        reason: &str,
+        trigger_sources: &death_trigger_batch::DeathTriggerSourceSnapshot,
+    ) -> Result<(), EngineError> {
+        use battlefield_departure::PlannedGraveyardOutcome;
+        let instance_id = permanent.instance_id.as_str();
+        match &plan.outcome {
+            PlannedGraveyardOutcome::DeathReplacedWithExile {
+                source,
+                on_replaced,
+            } => {
+                self.record_event(
+                    "deathReplacedWithExile",
+                    None,
+                    Some(instance_id.to_string()),
+                    json!({ "reason": reason }),
+                );
+                self.exile_permanent(instance_id)?;
+                if let Some(ability) = on_replaced {
+                    self.put_triggered_ability_on_stack_with_origin(
+                        source,
+                        ability.clone(),
+                        BTreeMap::new(),
+                        trigger_multiplicity::TriggerOrigin::Unproven,
+                    );
+                    self.check_quantity_failure()?;
+                }
+            }
+            PlannedGraveyardOutcome::LeavingBattlefieldReplacedWithExile => {
+                self.replace_leaving_battlefield_with_exile(instance_id, "graveyard")?;
+            }
+            PlannedGraveyardOutcome::DeathReplacedByRuleModifier { modifier_kind } => {
+                self.consume_death_rule_modifier(instance_id, modifier_kind);
+                self.exile_permanent(instance_id)?;
+                self.record_event(
+                    "deathReplacedByExile",
+                    None,
+                    Some(instance_id.to_string()),
+                    json!({ "reason": reason }),
+                );
+            }
+            PlannedGraveyardOutcome::MoveTo(_) => {
+                let installed =
+                    self.install_planned_graveyard_departure(permanent, plan, reason)?;
+                self.publish_installed_graveyard_departure_with_sources(
+                    &installed,
+                    reason,
+                    Some(trigger_sources.sources()),
+                )?;
+            }
+        }
+        Ok(())
+    }
+
     #[cfg(test)]
     pub(in crate::engine) fn move_permanent_to_graveyard_internal(
         &mut self,
@@ -167,47 +227,6 @@ impl GameEngine {
                 return Ok(());
             }
         }
-        let opponent_death_replacement = self
-            .permanent_position(instance_id)
-            .map(|(player_index, card_index)| {
-                self.state.players[player_index].battlefield[card_index].clone()
-            })
-            .and_then(|permanent| {
-                self.battlefield_static_modifiers()
-                    .into_iter()
-                    .find(|(source, modifier)| {
-                        value_kind(modifier) == Some("exileOpponentCreatureInsteadOfDying")
-                            && source.controller != permanent.controller
-                            && modifier.get("where").map_or_else(
-                                || self.permanent_is_creature(&permanent),
-                                |where_filter| {
-                                    self.permanent_matches_effective_filter(
-                                        &permanent,
-                                        where_filter,
-                                    )
-                                },
-                            )
-                    })
-            });
-        if let Some((replacement_source, replacement)) = opponent_death_replacement {
-            self.record_event(
-                "deathReplacedWithExile",
-                None,
-                Some(instance_id.to_string()),
-                json!({ "reason": reason }),
-            );
-            self.exile_permanent(instance_id)?;
-            if replacement.get("onReplaced").is_some() {
-                self.put_triggered_ability_on_stack_with_origin(
-                    &replacement_source,
-                    replacement["onReplaced"].clone(),
-                    BTreeMap::new(),
-                    trigger_multiplicity::TriggerOrigin::Unproven,
-                );
-                self.check_quantity_failure()?;
-            }
-            return Ok(());
-        }
         if matches!(reason, "destroyed" | "lethalDamage") {
             if self.regeneration_shield_available(instance_id) {
                 self.consume_regeneration_shield(instance_id, reason);
@@ -238,26 +257,20 @@ impl GameEngine {
             );
             return Ok(());
         }
-        if self.replace_leaving_battlefield_with_exile(instance_id, "graveyard")? {
-            return Ok(());
-        }
-        if let Some(modifier_index) = self.state.rule_modifiers.iter().position(|modifier| {
-            (value_kind(modifier) == Some("exileIfWouldDie")
-                && modifier["cardInstanceId"].as_str() == Some(instance_id))
-                || (value_kind(modifier) == Some("exileIfDiesThisTurn")
-                    && modifier["instanceId"].as_str() == Some(instance_id)
-                    && modifier["expiresAfterTurn"].as_u64()
-                        == Some(u64::from(self.state.turn_number)))
-        }) {
-            self.state.rule_modifiers.remove(modifier_index);
-            self.exile_permanent(instance_id)?;
-            self.record_event(
-                "deathReplacedByExile",
-                None,
-                Some(instance_id.to_string()),
-                json!({ "reason": reason }),
-            );
-            return Ok(());
+        let modifiers = self.battlefield_static_modifiers();
+        if let Some(permanent) = self
+            .permanent_position(instance_id)
+            .map(|(player_index, card_index)| {
+                self.state.players[player_index].battlefield[card_index].clone()
+            })
+            .filter(|permanent| {
+                !self
+                    .propose_own_departure_replacements(permanent, &modifiers)
+                    .is_empty()
+            })
+        {
+            let plan = self.plan_graveyard_departure_with(&permanent, &modifiers, provider)?;
+            return self.move_under_planned_departure(&permanent, &plan, reason, trigger_sources);
         }
         let died = self.commit_permanent_graveyard_move_with_sources(
             instance_id,

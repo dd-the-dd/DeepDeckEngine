@@ -105,12 +105,8 @@ fn destination_plan_is_frozen_before_its_replacement_source_leaves() {
     let target = add(&mut e, 1, 1, "recipient", "Creature");
     e.admit_explicit_test_fixture_objects().unwrap();
     let modifiers = e.battlefield_static_modifiers();
-    let source_plan = e
-        .plan_graveyard_departure(&source, &modifiers, GraveyardMoveCause::Destruction)
-        .unwrap();
-    let target_plan = e
-        .plan_graveyard_departure(&target, &modifiers, GraveyardMoveCause::Destruction)
-        .unwrap();
+    let source_plan = e.plan_graveyard_departure(&source, &modifiers).unwrap();
+    let target_plan = e.plan_graveyard_departure(&target, &modifiers).unwrap();
     assert!(matches!(
         source_plan.outcome,
         PlannedGraveyardOutcome::MoveTo(FrozenGraveyardDestination::Graveyard)
@@ -185,11 +181,7 @@ fn sacrifice_destination_planning_has_no_destruction_prevention() {
     assert!(e.permanent_has_keyword(&card, "indestructible"));
     let before = serde_json::to_value(&e.state).unwrap();
     let plan = e
-        .plan_graveyard_departure(
-            &card,
-            &e.battlefield_static_modifiers(),
-            GraveyardMoveCause::Sacrifice,
-        )
+        .plan_graveyard_departure(&card, &e.battlefield_static_modifiers())
         .unwrap();
     assert!(matches!(
         plan.outcome,
@@ -217,11 +209,7 @@ fn equivalent_destinations_plan_without_a_choice_or_mutation() {
     }
     let before = serde_json::to_value(&e.state).unwrap();
     let plan = e
-        .plan_graveyard_departure(
-            &card,
-            &e.battlefield_static_modifiers(),
-            GraveyardMoveCause::Sacrifice,
-        )
+        .plan_graveyard_departure(&card, &e.battlefield_static_modifiers())
         .expect("equivalent replacements need no chooser");
     assert!(matches!(
         plan.outcome,
@@ -259,9 +247,7 @@ fn replacement_exile_places_its_counters_and_exiled_cards_read_them() {
     let own = add(&mut e, 0, 0, "own-creature", "Creature");
     e.admit_explicit_test_fixture_objects().unwrap();
     let modifiers = e.battlefield_static_modifiers();
-    let plan = e
-        .plan_graveyard_departure(&target, &modifiers, GraveyardMoveCause::Destruction)
-        .unwrap();
+    let plan = e.plan_graveyard_departure(&target, &modifiers).unwrap();
     // The counters keep the replaced move off the bare exile fast path.
     assert!(matches!(
         &plan.outcome,
@@ -269,9 +255,7 @@ fn replacement_exile_places_its_counters_and_exiled_cards_read_them() {
             exile_counters, ..
         }) if exile_counters == &vec![("void".to_string(), 1)]
     ));
-    let own_plan = e
-        .plan_graveyard_departure(&own, &modifiers, GraveyardMoveCause::Destruction)
-        .unwrap();
+    let own_plan = e.plan_graveyard_departure(&own, &modifiers).unwrap();
     e.install_planned_graveyard_departure(&target, &plan, "destroyed")
         .unwrap();
     e.install_planned_graveyard_departure(&own, &own_plan, "destroyed")
