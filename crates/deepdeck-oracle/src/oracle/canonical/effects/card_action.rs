@@ -2965,10 +2965,7 @@ impl CardCollectionMemory {
                     &self.object_bindings,
                 )
                 .ok_or_else(|| cursor.fail("the declared object whose player owns the zone"))?;
-                Ok(json!({"kind": match relation {
-                    ObjectPlayerRelation::Controller => "controllerOf",
-                    ObjectPlayerRelation::Owner => "ownerOf",
-                }, "object":object}))
+                Ok(object_player_value(*relation, object))
             }
             // `that player's graveyard` after an earlier declared player of
             // this program (`Target opponent mills three cards. Put a land

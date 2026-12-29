@@ -110,7 +110,8 @@ fn lower_temporary_rule_modifiers(
             let players = match subject {
                 StaticPlayerSubjectNode::You => controller(),
                 StaticPlayerSubjectNode::Players(players) => lower_player_set_reference(*players),
-                StaticPlayerSubjectNode::AttachedPermanentController => {
+                StaticPlayerSubjectNode::AttachedPermanentController
+                | StaticPlayerSubjectNode::StoredPlayer => {
                     return Err(TargetlessLoweringError::UnsupportedEffect);
                 }
             };

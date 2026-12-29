@@ -192,6 +192,30 @@ pub(in crate::oracle::canonical) fn lower_player_population_query(
     Ok(lowered)
 }
 
+/// The player the ability's source stored as it entered (CR 614.12). The
+/// decision id is symbolic until card composition binds it to the entry
+/// choice of the same face (`entry_choice_binding.rs`).
+pub(in crate::oracle::canonical) fn stored_player() -> Value {
+    json!({
+        "kind": "storedPlayer",
+        "decisionId": crate::oracle::contextual_binding::ENTRY_PLAYER_REFERENCE,
+    })
+}
+
+/// The runtime player an object relation names, for the lowered `object`:
+/// its controller, its owner (CR 108.3, 109.4), or the player the ability's
+/// source stored as it entered.
+pub(in crate::oracle::canonical) fn object_player_value(
+    relation: ObjectPlayerRelation,
+    object: Value,
+) -> Value {
+    match relation {
+        ObjectPlayerRelation::Controller => json!({ "kind": "controllerOf", "object": object }),
+        ObjectPlayerRelation::Owner => json!({ "kind": "ownerOf", "object": object }),
+        ObjectPlayerRelation::StoredChoice => stored_player(),
+    }
+}
+
 /// The holder a related zone holder names (`that player's hand`, `their
 /// graveyard`, `its controller's hand`, `target opponent's hand`), written
 /// as the query lowerings write a related player: the controller or owner
@@ -206,17 +230,14 @@ pub(in crate::oracle::canonical) fn lower_zone_holder_player(player: RelatedPlay
         RelatedPlayer::Bound(BoundPlayerReference::ObjectRelation {
             relation,
             object: PermanentEffectReference::Target(binding),
-        }) => json!({
-            "kind": match relation {
-                ObjectPlayerRelation::Controller => "controllerOf",
-                ObjectPlayerRelation::Owner => "ownerOf",
-            },
-            "object": {
+        }) => object_player_value(
+            relation,
+            json!({
                 "kind": DECLARED_TARGET_ANCHOR,
                 "effectIndex": binding.effect_index,
                 "slotIndex": binding.slot_index,
-            },
-        }),
+            }),
+        ),
         other => lower_related_player(other),
     }
 }

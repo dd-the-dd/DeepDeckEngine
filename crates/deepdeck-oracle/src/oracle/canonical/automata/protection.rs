@@ -371,6 +371,33 @@ pub(in crate::oracle::canonical) fn recognize_protection_quality_before_noun(
     recognize_quality(cursor, true)
 }
 
+/// `each mana value other than N` (CR 702.16a, 202.3): every source whose
+/// mana value is not N, a literal or the number the permanent stored as it
+/// entered (CR 614.12).
+fn recognize_other_mana_values(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<ProtectionQuality> {
+    cursor.enter("keyword.protection.quality.other-mana-values");
+    cursor.consume_phrase(&["each", "mana", "value", "other", "than"])?;
+    let excluded = if super::entry_player_number::entry_chosen_number_starts(cursor) {
+        super::entry_player_number::recognize_entry_chosen_number(cursor)?
+    } else {
+        match super::recognize_numeric_atom(cursor)? {
+            super::NumericAtom::Integer(value) => {
+                super::NumericExpression::Atom(super::NumericAtom::Integer(value))
+            }
+            _ => return Err(cursor.fail("a number or `the chosen number`")),
+        }
+    };
+    Ok(ProtectionQuality::Predicate(ObjectPredicate::Not(
+        Box::new(ObjectPredicate::NumericComparison {
+            left: SelectorNumericProperty::ManaValue,
+            operator: super::NumericComparisonOperator::Equal,
+            right: Box::new(excluded),
+        }),
+    )))
+}
+
 /// One quality of the protection keyword: a source kind (`spells that are
 /// one or more colors`), else an ordinary quality.
 fn recognize_protection_keyword_quality(
@@ -383,6 +410,9 @@ fn recognize_protection_keyword_quality(
         cursor.enter("keyword.protection.quality.chosen-player");
         cursor.consume_phrase(&["the", "chosen", "player"])?;
         return Ok(ProtectionQuality::ChosenPlayer);
+    }
+    if words_are(cursor, &["each", "mana", "value", "other", "than"]) {
+        return recognize_other_mana_values(cursor);
     }
     recognize_protection_quality(cursor)
 }

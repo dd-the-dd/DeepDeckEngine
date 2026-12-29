@@ -133,17 +133,14 @@ pub(in crate::oracle::canonical) fn lower_related_player(player: RelatedPlayer) 
         RelatedPlayer::Bound(BoundPlayerReference::ObjectRelation {
             relation,
             object: PermanentEffectReference::Target(binding),
-        }) => json!({
-            "kind": match relation {
-                ObjectPlayerRelation::Controller => "controllerOf",
-                ObjectPlayerRelation::Owner => "ownerOf",
-            },
-            "object": {
+        }) => object_player_value(
+            relation,
+            json!({
                 "kind": DECLARED_TARGET_ANCHOR,
                 "effectIndex": binding.effect_index,
                 "slotIndex": binding.slot_index,
-            },
-        }),
+            }),
+        ),
 
         // The selector admits only references with a context-free value.
         RelatedPlayer::Bound(reference) => bound_player_reference_value(reference, &[], &[])

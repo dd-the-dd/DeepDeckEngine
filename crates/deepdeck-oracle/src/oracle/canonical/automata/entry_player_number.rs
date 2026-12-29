@@ -5,6 +5,7 @@
 //! Domain := "a" "player" | "an" "opponent" | "a" "number" [Range]
 //! Range  := "between" N "and" M          (both bounds included)
 //!         | "greater" "than" N
+//! Random := N ("," N)* [","] "or" N "at" "random"
 //! Reader := "the" "chosen" "number"
 //! ```
 //!
@@ -80,6 +81,41 @@ pub(in crate::oracle::canonical) fn recognize_player_or_number(
         minimum: 0,
         maximum: None,
     }))
+}
+
+/// Whether a listed number starts the choice (`choose 2, 3, or 4 at
+/// random`), which no determiner introduces.
+pub(in crate::oracle::canonical) fn random_number_list_starts(
+    cursor: &OracleTokenCursor<'_>,
+) -> bool {
+    cursor.peek().is_some_and(|raw| raw.parse::<i64>().is_ok())
+}
+
+/// `N, N, or N at random` (CR 608.2d): the listed numbers, each as likely.
+pub(in crate::oracle::canonical) fn recognize_random_number_list(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<EntryChoiceDomain> {
+    cursor.enter("replacement.entry-choice.random-number");
+    let mut values = vec![literal_bound(cursor)?];
+    loop {
+        cursor.enter("replacement.entry-choice.random-number.separator");
+        if word_at(cursor, 0, ",") {
+            cursor.consume(",")?;
+        }
+        let last = word_at(cursor, 0, "or");
+        if last {
+            cursor.consume("or")?;
+        }
+        let value = literal_bound(cursor)?;
+        cursor.require(!values.contains(&value), "distinct listed numbers")?;
+        values.push(value);
+        if last {
+            break;
+        }
+    }
+    cursor.enter("replacement.entry-choice.random-number.at-random");
+    cursor.consume_phrase(&["at", "random"])?;
+    Ok(EntryChoiceDomain::NumberAtRandom { values })
 }
 
 /// Lexical lookahead for `the chosen number`.

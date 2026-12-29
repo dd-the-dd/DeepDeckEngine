@@ -426,6 +426,7 @@ pub(in crate::oracle::canonical) fn shared_subject_damage_starts(
 fn damage_recipient_reference_starts(cursor: &OracleTokenCursor<'_>) -> bool {
     peek_is(cursor, "itself")
         || peek_is(cursor, "them")
+        || super::chosen_player_starts(cursor, false)
         || super::this_object_nominal_at(cursor).is_some()
         || super::current_source_name_at(cursor)
         || (peek_is(cursor, "the")
@@ -448,6 +449,7 @@ fn damage_recipient_reference_starts(cursor: &OracleTokenCursor<'_>) -> bool {
 ///            | "this" NOUN | SOURCE-NAME                 -- the ability source
 ///            | "the" "player" "or" "planeswalker" ATTACKER "attacking"
 ///            | "them"                                    -- the event's player
+///            | "the" "chosen" "player"                   -- chosen, or stored on entry
 /// ATTACKER  := "it's" | "it" "is" | "that" NOUN "is"
 /// ```
 ///
@@ -490,6 +492,11 @@ fn read_damage_recipient_reference(
         return Ok(super::DamageRecipientNode::BoundPlayer(
             super::BoundPlayerReference::EventPlayer,
         ));
+    }
+    if super::chosen_player_starts(cursor, false) {
+        cursor.enter("effect.damage.recipient.chosen-player");
+        return super::recognize_chosen_player(cursor, &environment)
+            .map(super::DamageRecipientNode::BoundPlayer);
     }
     // `... deals damage equal to its power to Polukranos`: the card's own
     // name names the source object (CR 201.5), the same recipient as

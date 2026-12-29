@@ -63,7 +63,13 @@ fn recognize_branch(
         "an event subject valid in the battlefield-permanent domain",
     )?;
     cursor.require(
-        query.controller != Some(ObjectControllerScope::NotAbilityController),
+        matches!(
+            query.controller,
+            None | Some(
+                ObjectControllerScope::AbilityController
+                    | ObjectControllerScope::OpponentOfAbilityController
+            )
+        ),
         "an explicit controller or opponent-controller relation",
     )?;
     Ok(PermanentDiedEventBranchNode::Filtered {

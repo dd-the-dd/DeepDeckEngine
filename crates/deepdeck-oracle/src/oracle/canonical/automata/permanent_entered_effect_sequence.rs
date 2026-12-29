@@ -86,7 +86,13 @@ pub(in crate::oracle::canonical) fn recognize_permanent_entered_envelope(
         "an object query with a noun head valid in the battlefield-permanent domain",
     )?;
     cursor.require(
-        object.controller != Some(ObjectControllerScope::NotAbilityController),
+        matches!(
+            object.controller,
+            None | Some(
+                ObjectControllerScope::AbilityController
+                    | ObjectControllerScope::OpponentOfAbilityController
+            )
+        ),
         "a positive or omitted controller relation",
     )?;
 

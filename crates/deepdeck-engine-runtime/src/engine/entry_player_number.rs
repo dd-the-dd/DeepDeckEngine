@@ -4,34 +4,46 @@
 //! ```text
 //! { id, kind: chooseEntryPlayer, player, opponentsOnly }
 //! { id, kind: chooseEntryNumber, player, minimum, maximum? }
+//! { id, kind: chooseEntryNumber, player, selection: random, values: [N] }
 //! ```
 //!
 //! Each reader of the value is bound into the permanent's rules by
 //! `stored_choice_binding.rs`.
 use super::*;
 
-/// The largest number offered when the text states no upper bound. The rules
-/// allow any number (CR 107.1); a finite decision needs a last option, set
-/// above every printed mana value of a playable card.
-const UNBOUNDED_NUMBER_LAST_OPTION: i64 = 20;
-
-/// The largest stated range offered as one decision.
-const LARGEST_STATED_NUMBER: i64 = 100;
-
-fn number_range(decision: &Value) -> Option<std::ops::RangeInclusive<i64>> {
-    let minimum = decision["minimum"].as_i64()?;
+/// The bounds of the number, both included. A text without an upper bound
+/// admits every number (CR 107.1): its last one is the largest integer the
+/// engine compares, never a shorter list.
+fn number_range(decision: &Value) -> Option<(i32, i32)> {
+    let minimum = i32::try_from(decision["minimum"].as_i64()?).ok()?;
     let maximum = match decision.get("maximum") {
-        None => UNBOUNDED_NUMBER_LAST_OPTION.max(minimum),
-        Some(maximum) => maximum.as_i64()?,
+        None => i32::MAX,
+        Some(maximum) => i32::try_from(maximum.as_i64()?).ok()?,
     };
-    (0 <= minimum && minimum <= maximum && maximum <= LARGEST_STATED_NUMBER)
-        .then_some(minimum..=maximum)
+    (0 <= minimum && minimum <= maximum).then_some((minimum, maximum))
+}
+
+/// The numbers one of which is picked at random (`choose 2, 3, or 4 at
+/// random`, CR 608.2d).
+fn random_values(decision: &Value) -> Option<Vec<i32>> {
+    if decision["selection"].as_str() != Some("random") {
+        return None;
+    }
+    let values = decision["values"].as_array()?;
+    let values = values
+        .iter()
+        .map(|value| i32::try_from(value.as_i64()?).ok())
+        .collect::<Option<Vec<_>>>()?;
+    (!values.is_empty()).then_some(values)
 }
 
 /// Validation of the two decision nodes.
 pub(super) fn decision_supported(decision: &Value) -> bool {
     match value_kind(decision) {
         Some("chooseEntryPlayer") => decision["opponentsOnly"].is_boolean(),
+        Some("chooseEntryNumber") if decision.get("selection").is_some() => {
+            random_values(decision).is_some()
+        }
         Some("chooseEntryNumber") => number_range(decision).is_some(),
         _ => false,
     }
@@ -59,7 +71,9 @@ impl GameEngine {
         self.choose_stored_entry_value(card, provider, decision_id, values, decisions)
     }
 
-    /// Asks for a number of the stated range.
+    /// Asks for a number of the stated range, answered with the integer
+    /// itself (`DecisionChoice::NumberSelection`), not by one option per
+    /// number.
     pub(super) fn choose_number_entry_decision(
         &mut self,
         card: &mut CardInstance,
@@ -68,11 +82,29 @@ impl GameEngine {
         decision_id: &str,
         decisions: &mut BTreeMap<String, Value>,
     ) -> Result<(), EngineError> {
-        let values = number_range(decision)
-            .ok_or_else(|| EngineError::new("the chosen number needs a supported range"))?
-            .map(|value| value.to_string())
-            .collect::<Vec<_>>();
-        self.choose_stored_entry_value(card, provider, decision_id, values, decisions)
+        // The game picks the number; no player is asked (CR 608.2d).
+        if let Some(values) = random_values(decision) {
+            let index = rand::Rng::gen_range(&mut self.rng, 0..values.len());
+            decisions.insert(
+                decision_id.to_string(),
+                Value::String(values[index].to_string()),
+            );
+            return Ok(());
+        }
+        let (minimum, maximum) = number_range(decision)
+            .ok_or_else(|| EngineError::new("the chosen number needs a supported range"))?;
+        let chosen = self.choose_number(
+            provider,
+            format!("replacement:{}:{decision_id}", card.instance_id),
+            card.controller.clone(),
+            decision_id.to_string(),
+            minimum,
+            maximum,
+            "Choose a number.".to_string(),
+            Some(card.instance_id.clone()),
+        )?;
+        decisions.insert(decision_id.to_string(), Value::String(chosen.to_string()));
+        Ok(())
     }
 
     fn choose_stored_entry_value(

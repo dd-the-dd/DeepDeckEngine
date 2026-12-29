@@ -4,6 +4,7 @@
 //! ```text
 //! PlayerSubject := "you" | PlayerSet | ATTACHED NOUN "'s" "controller"
 //! PossessiveSubject := ("your" | PlayerSet "'s") -- `each opponent's`
+//!                    | "the" "chosen" "player's" -- stored as the source entered
 //! PlayerSet     := shared player population (`players`, `each player`,
 //!                  `your opponents`, `each opponent`, `each of your opponents`)
 //! Predicate     := HAVE PLAYER-KEYWORD-LIST
@@ -47,6 +48,9 @@ pub(in crate::oracle::canonical) enum StaticPlayerSubjectNode {
     /// `enchanted creature's controller` (CR 303.4, 301.5): the controller of
     /// the permanent the source is attached to.
     AttachedPermanentController,
+    /// `the chosen player`: the player the source stored as it entered (CR
+    /// 614.12).
+    StoredPlayer,
 }
 
 /// Grammatical number of a player subject, for verb agreement.
@@ -267,6 +271,9 @@ pub(in crate::oracle::canonical) fn static_player_possessive_before(
     if word_is(cursor, 0, "your") && possessed_at(1) {
         return Some((StaticPlayerSubjectNode::You, 1));
     }
+    if super::chosen_player_starts(cursor, true) && possessed_at(3) {
+        return Some((StaticPlayerSubjectNode::StoredPlayer, 3));
+    }
     if word_is(cursor, 0, "each") && possessed_at(2) {
         let population = match cursor
             .peek_ahead(1)
@@ -323,6 +330,7 @@ pub(in crate::oracle::canonical) fn recognize_static_player_subject(
 ) -> MachineResult<StaticPlayerSubjectReading> {
     cursor.enter("static.player.subject");
     let number = if word_is(cursor, 0, "each")
+        || super::chosen_player_starts(cursor, true)
         || word_is(cursor, 0, "enchanted")
         || word_is(cursor, 0, "equipped")
     {

@@ -564,6 +564,10 @@ impl GameEngine {
                     .players
                     .get(self.state.active_player)
                     .map(|player| player.id.clone()),
+                // CR 614.12: no player is counted while none is stored.
+                Some("storedPlayer") => {
+                    Some(expression["player"]["playerId"].as_str()?.to_string())
+                }
                 _ => numeric_evaluation::source_relative_numeric_player(
                     &expression["player"],
                     controller_id,
@@ -576,6 +580,15 @@ impl GameEngine {
             {
                 return self.numeric_expression_with_source(expression, &player_id, source);
             }
+        }
+        // `the number of cards in the chosen player's hand` (CR 614.12):
+        // the zone of the player the source stored, or none while no player
+        // is stored.
+        if value_kind(expression) == Some("countCards")
+            && value_kind(&expression["zone"]["player"]) == Some("storedPlayer")
+        {
+            let player_id = expression["zone"]["player"]["playerId"].as_str()?;
+            return self.numeric_expression(expression, player_id);
         }
         if let Some(value) = self.source_numeric_quantity(expression, source) {
             return value;

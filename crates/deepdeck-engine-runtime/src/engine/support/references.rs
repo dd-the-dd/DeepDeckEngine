@@ -316,6 +316,11 @@ pub(in crate::engine) fn player_reference_supported(reference: &Value) -> bool {
         Some("damageSourceController") => true,
         // The player whose turn it is (CR 102.1, 506.2).
         Some("activePlayer") => true,
+        // The player the source stored as it entered (CR 614.12): the
+        // printed reference, or the player once stored.
+        Some("storedPlayer") => {
+            reference["decisionId"].is_string() || reference["playerId"].is_string()
+        }
         _ => false,
     }
 }

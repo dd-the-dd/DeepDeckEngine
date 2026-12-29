@@ -33,7 +33,13 @@ struct ChoiceReference {
 /// `of the chosen color` reads a color; `N mana of the chosen color`
 /// produces it; `of the chosen type` reads the subtype chosen as the
 /// permanent entered, a creature type or a basic land type (CR 205.3).
-const CHOICE_REFERENCES: [ChoiceReference; 7] = [
+const CHOICE_REFERENCES: [ChoiceReference; 8] = [
+    // `the chosen player`, `the chosen player's hand`.
+    ChoiceReference {
+        reference_kind: "storedPlayer",
+        resolution_id: ENTRY_PLAYER_REFERENCE,
+        producer_kinds: &["chooseEntryPlayer"],
+    },
     // `protection from the chosen player` (CR 702.16k).
     ChoiceReference {
         reference_kind: "controlledByChosenPlayer",
@@ -292,6 +298,12 @@ pub(crate) fn bind_entry_choices(abilities: &mut [ParsedOracleAbility]) {
         // The chosen player and the chosen number have no resolution
         // producer: left unbound, they would denote nothing.
         for (reference_kind, reference_id, state, noun) in [
+            (
+                "storedPlayer",
+                ENTRY_PLAYER_REFERENCE,
+                "binding.chosen-player.entry-source",
+                "player",
+            ),
             (
                 "controlledByChosenPlayer",
                 ENTRY_PLAYER_REFERENCE,

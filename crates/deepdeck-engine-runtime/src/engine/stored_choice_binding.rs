@@ -39,6 +39,8 @@ fn bound_predicate(kind: &str, chosen: &str) -> Option<Value> {
             "kind": player_protection::CONTROLLED_BY_PLAYER,
             "playerId": chosen,
         })),
+        // CR 614.12: the player chosen as the permanent entered.
+        "storedPlayer" => Some(json!({ "kind": "storedPlayer", "playerId": chosen })),
         "chosenNumber" => chosen
             .parse::<i64>()
             .ok()

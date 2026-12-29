@@ -2912,6 +2912,23 @@ fn anaphoric_subject(cursor: &OracleTokenCursor<'_>) -> Option<AnaphoricSubject>
     };
     const THEY: &[&str] = &["they"];
     const THAT_OPPONENT: &[&str] = &["that", "opponent"];
+    if super::chosen_player_starts(cursor, false)
+        && (word(3, "controls") || word(3, "owns") || word(3, "casts"))
+    {
+        // `creatures the chosen player controls` (CR 614.12): the player
+        // the source stored as it entered, where the program chose none.
+        let environment = super::installed_binding_environment(cursor);
+        let mut view = cursor.clone();
+        let player = super::recognize_chosen_player(&mut view, &environment).ok()?;
+        return Some(AnaphoricSubject {
+            relation: AnaphoricRelation::Scope(QuerySubjectScope::Player(RelatedPlayer::Bound(
+                player,
+            ))),
+            words: &["the", "chosen", "player"],
+            third_person: true,
+            state: "selector.controller-qualifier.chosen-player",
+        });
+    }
     let (words, third_person, state) =
         if word(0, "they") && (word(1, "control") || word(1, "own") || word(1, "cast")) {
             (THEY, false, "selector.controller-qualifier.they")
@@ -4376,6 +4393,32 @@ pub(in crate::oracle::canonical) fn numeric_property_starts_at(
     })
 }
 
+/// `, PROPERTY ... , or PROPERTY` after a first property: the number of
+/// separator tokens before each further property, or `None` when the tokens
+/// do not close the list with `or`. Lexical lookahead only.
+fn numeric_property_list(cursor: &OracleTokenCursor<'_>) -> Option<Vec<usize>> {
+    let word = |offset: usize, expected: &str| {
+        cursor
+            .peek_ahead(offset)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case(expected))
+    };
+    let mut offset = 0;
+    let mut separators = Vec::new();
+    while word(offset, ",") {
+        let last = word(offset + 1, "or");
+        let width = 1 + usize::from(last);
+        if !numeric_property_starts_at(cursor, offset + width) {
+            return None;
+        }
+        separators.push(width);
+        offset += width + if word(offset + width, "mana") { 2 } else { 1 };
+        if last {
+            return Some(separators);
+        }
+    }
+    None
+}
+
 /// The comparison after an already read property: `[equal to] N [or less |
 /// or greater]`. It shares the selector qualifier's threshold grammar and its
 /// literal/declared-X right-hand-side policy.
@@ -4475,6 +4518,22 @@ fn recognize_numeric_comparison_from(
             }
             NumericComparisonState::PropertyAlternative => {
                 cursor.enter("selector.numeric-comparison.property-alternative");
+                // `mana value, power, or toughness equal to N`: the listed
+                // properties each compared with the one threshold. The list
+                // is claimed only with its final `or PROPERTY`.
+                if let Some(listed) = numeric_property_list(cursor) {
+                    for separators in listed {
+                        cursor.advance_to(cursor.position() + separators)?;
+                        let alternative = recognize_selector_numeric_property(cursor)?;
+                        cursor.require(
+                            !properties.contains(&alternative),
+                            "distinct properties compared with one threshold",
+                        )?;
+                        properties.push(alternative);
+                    }
+                    state = NumericComparisonState::Right;
+                    continue;
+                }
                 if cursor
                     .peek()
                     .is_some_and(|raw| raw.eq_ignore_ascii_case("or"))

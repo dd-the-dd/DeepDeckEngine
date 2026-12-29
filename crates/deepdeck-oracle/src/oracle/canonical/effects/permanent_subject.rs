@@ -339,13 +339,7 @@ pub(in crate::oracle::canonical) fn bound_player_reference_value(
         ),
         BoundPlayerReference::ObjectRelation { relation, object } => {
             let object = bound_permanent_reference_value(object, object_bindings)?;
-            Some(json!({
-                "kind": match relation {
-                    ObjectPlayerRelation::Controller => "controllerOf",
-                    ObjectPlayerRelation::Owner => "ownerOf",
-                },
-                "object": object,
-            }))
+            Some(object_player_value(relation, object))
         }
         // The defending player of a combat check is bound only while a
         // static combat restriction is checked, never in an effect program.
