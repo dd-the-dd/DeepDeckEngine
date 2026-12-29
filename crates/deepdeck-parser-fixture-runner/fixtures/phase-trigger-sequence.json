@@ -633,7 +633,7 @@
         "cardName": "Limited Upkeep Probe",
         "typeLine": "Enchantment",
         "manaCost": "{1}{U}",
-        "oracleText": "At the beginning of your upkeep, draw a card. This ability triggers only twice each turn.",
+        "oracleText": "At the beginning of your upkeep, draw a card. This ability triggers only if you control a land.",
         "layout": "normal",
         "faces": []
       },
