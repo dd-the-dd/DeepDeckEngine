@@ -107,7 +107,14 @@ use super::super::{
 use std::collections::BTreeMap;
 
 fn path_definition(id: &str, types: &str) -> CardDefinition {
-    serde_json::from_value(json!({"id":id,"name":id,"typeLine":types,"manaCost":"{0}"})).unwrap()
+    let mut definition: CardDefinition =
+        serde_json::from_value(json!({"id":id,"name":id,"typeLine":types,"manaCost":"{0}"}))
+            .unwrap();
+    if types.contains("Creature") {
+        definition.power = Some("2".to_string());
+        definition.toughness = Some("2".to_string());
+    }
+    definition
 }
 fn path_engine(hidden_type: &str) -> GameEngine {
     GameEngine::new(

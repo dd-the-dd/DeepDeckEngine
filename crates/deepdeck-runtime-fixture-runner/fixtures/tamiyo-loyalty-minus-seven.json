@@ -56,7 +56,7 @@
         "battlefield": [{
           "id": "tamiyo-seasoned-scholar",
           "name": "Tamiyo, Seasoned Scholar",
-          "typeLine": "Legendary Planeswalker — Tamiyo"
+          "typeLine": "Legendary Planeswalker — Tamiyo", "loyalty": "4"
         }]
       },
       { "id": "player-1", "name": "Opponent" }

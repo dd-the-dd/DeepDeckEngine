@@ -29,6 +29,7 @@
             "id": "loyal-walker",
             "name": "Loyal Walker",
             "typeLine": "Legendary Planeswalker — Test",
+            "loyalty": "4",
             "manaCost": "{3}",
             "counters": {
               "loyalty": 4

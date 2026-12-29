@@ -24,7 +24,7 @@
           "id": "battle-under-test",
           "name": "Battle Under Test",
           "typeLine": "Battle - Siege",
-          "rules": [],
+          "defense": "4", "rules": [],
           "counters": { "defense": 4 }
         }]
       },

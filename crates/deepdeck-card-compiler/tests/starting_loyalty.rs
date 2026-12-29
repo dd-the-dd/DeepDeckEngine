@@ -26,12 +26,13 @@ fn a_printed_planeswalker_loyalty_becomes_its_starting_loyalty() {
             "startingLoyalty": { "kind": "integer", "value": 4 },
         }))
     );
-    // A printed X, a missing value, or a card that is no planeswalker states
-    // no starting loyalty.
+    // A printed X is a loyalty of its own: the X chosen for the spell.
     assert_eq!(
-        starting_loyalty_marker("Legendary Planeswalker — Vela", Some("X")),
-        None
+        starting_loyalty_marker("Legendary Planeswalker — Vela", Some("X")).unwrap()["startingLoyalty"],
+        json!({ "kind": "printedX" })
     );
+    // A missing value, or a card that is no planeswalker, states no starting
+    // loyalty.
     assert_eq!(
         starting_loyalty_marker("Legendary Planeswalker — Vela", None),
         None

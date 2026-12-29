@@ -48,7 +48,7 @@
             "id": "defended-planeswalker",
             "name": "Defended Planeswalker",
             "typeLine": "Legendary Planeswalker - Test",
-            "rules": [],
+            "loyalty": "4", "rules": [],
             "counters": { "loyalty": 4 }
           }
         ]

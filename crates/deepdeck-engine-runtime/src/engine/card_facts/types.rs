@@ -45,6 +45,68 @@ pub(in crate::engine) fn has_a_card_type(card: &CardDefinition) -> bool {
     .any(|card_type| has_card_type(card, card_type))
 }
 
+/// The printed characteristic this card's type requires and its definition does
+/// not state: power and toughness (CR 208.1, 301.7a), loyalty (CR 306.5a) or
+/// defense (CR 310.4a). Without it the rules would read a silent zero. Every
+/// face the card can enter as is checked; `*` and `X` are printed values.
+pub(in crate::engine) fn missing_printed_characteristic(
+    card: &CardDefinition,
+) -> Option<&'static str> {
+    let stated = |value: Option<&str>| value.is_some_and(|value| !value.trim().is_empty());
+    let missing = |type_line: &str, power: bool, toughness: bool, loyalty: bool, defense: bool| {
+        let has = |card_type: &str| type_line_contains(type_line, card_type);
+        if (has("Creature") || has("Vehicle")) && !(power && toughness) {
+            Some("power and toughness")
+        } else if has("Planeswalker") && !loyalty {
+            Some("loyalty")
+        } else if has("Battle") && !defense {
+            Some("defense")
+        } else {
+            None
+        }
+    };
+    let faces = card
+        .printed_rules()
+        .iter()
+        .flat_map(|rule| [&rule["transformFaces"], &rule["splitFaces"]])
+        .filter_map(Value::as_array)
+        .flatten()
+        .collect::<Vec<_>>();
+    if !faces.is_empty() {
+        let counters = |value: &Value| value.as_str().and_then(printed_counter_value).is_some();
+        let is_walker = |face: &Value| {
+            type_line_contains(
+                face["typeLine"].as_str().unwrap_or_default(),
+                "Planeswalker",
+            )
+        };
+        // A planeswalker that transforms where it is (Garruk Relentless) keeps
+        // its counters: its other face prints no loyalty.
+        let front_loyalty = is_walker(faces[0]) && counters(&faces[0]["loyalty"]);
+        return faces.into_iter().find_map(|face| {
+            missing(
+                face["typeLine"].as_str().unwrap_or_default(),
+                stated(face["power"].as_str()),
+                stated(face["toughness"].as_str()),
+                front_loyalty || counters(&face["loyalty"]),
+                counters(&face["defense"]),
+            )
+        });
+    }
+    let marked = |field: &str| {
+        card.printed_rules()
+            .iter()
+            .any(|rule| !rule[field].is_null())
+    };
+    missing(
+        card.type_line.split("//").next().unwrap_or_default(),
+        stated(card.power.as_deref()),
+        stated(card.toughness.as_deref()),
+        marked("startingLoyalty"),
+        marked("startingDefense"),
+    )
+}
+
 pub(in crate::engine) fn split_type_line(type_line: &str) -> Option<(&str, &str)> {
     [" \u{2014} ", " - ", " \u{2013} "]
         .into_iter()

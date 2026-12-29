@@ -55,6 +55,8 @@ mod castable_card_runtime;
 mod graveyard_exile_payment_runtime;
 #[path = "tests/mana_prohibited_cast_runtime.rs"]
 mod mana_prohibited_cast_runtime;
+#[path = "tests/printed_characteristics_runtime.rs"]
+mod printed_characteristics_runtime;
 #[path = "tests/rebound_runtime.rs"]
 mod rebound_runtime;
 #[path = "tests/restated_result_subject_runtime.rs"]

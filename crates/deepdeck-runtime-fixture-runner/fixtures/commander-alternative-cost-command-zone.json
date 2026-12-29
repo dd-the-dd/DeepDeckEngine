@@ -28,7 +28,7 @@
         "id": "player-0",
         "name": "Command-zone pilot",
         "commandZone": [
-          { "id": "remote-leader", "name": "Remote Leader", "typeLine": "Legendary Creature", "isCommander": true }
+          { "id": "remote-leader", "name": "Remote Leader", "typeLine": "Legendary Creature", "power": "2", "toughness": "2", "isCommander": true }
         ],
         "hand": [
           {

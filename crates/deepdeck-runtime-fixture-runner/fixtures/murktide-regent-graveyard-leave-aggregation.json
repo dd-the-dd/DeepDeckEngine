@@ -60,7 +60,7 @@
         "graveyard": [
           { "id": "leaving-instant", "name": "Leaving Instant", "typeLine": "Instant", "manaCost": "{0}" },
           { "id": "leaving-sorcery", "name": "Leaving Sorcery", "typeLine": "Sorcery", "manaCost": "{0}" },
-          { "id": "remaining-creature", "name": "Remaining Creature", "typeLine": "Creature" }
+          { "id": "remaining-creature", "name": "Remaining Creature", "typeLine": "Creature", "power": "2", "toughness": "2" }
         ]
       },
       { "id": "player-1", "name": "Opponent" }

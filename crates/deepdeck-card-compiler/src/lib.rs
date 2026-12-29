@@ -13,6 +13,7 @@ use deepdeck_card_catalog::{named_card_printing, named_token_printing, spellbook
 use deepdeck_engine_runtime::engine::rule_is_executable;
 use deepdeck_engine_state::CardDefinition;
 use deepdeck_engine_state::card_source::{CardDefinitionSource, install_card_definition_source};
+use deepdeck_engine_state::printed_counter_value;
 use deepdeck_oracle::oracle::{
     CardPartRole, CardStructureKind, OracleCardParseRequest, OracleCardParseResult,
     ParsedOracleAbility, keyword_expansion_rules, parse_oracle_card, plan_card_structure,
@@ -594,11 +595,11 @@ mod tests {
 
 /// CR 306.5b, 306.5d: a planeswalker's printed loyalty is the number of
 /// loyalty counters it enters with. The engine reads it from this marker
-/// (`startingLoyalty`) as the permanent enters; a printed `X` or a missing
-/// value adds none. A transforming card states each face's loyalty with its
+/// (`startingLoyalty`) as the permanent enters, a printed `X` included. A
+/// missing value adds none, and the engine then refuses the card. A transforming card states each face's loyalty with its
 /// faces instead, so its definition gets no marker here.
 pub fn starting_loyalty_marker(type_line: &str, loyalty: Option<&str>) -> Option<Value> {
-    let loyalty = loyalty?.trim().parse::<i64>().ok()?;
+    let loyalty = printed_counter_value(loyalty?)?;
     type_line
         .to_ascii_lowercase()
         .contains("planeswalker")
@@ -606,7 +607,7 @@ pub fn starting_loyalty_marker(type_line: &str, loyalty: Option<&str>) -> Option
             json!({
                 "kind": "rulesMarker",
                 "text": "Starting loyalty",
-                "startingLoyalty": { "kind": "integer", "value": loyalty },
+                "startingLoyalty": loyalty,
             })
         })
 }

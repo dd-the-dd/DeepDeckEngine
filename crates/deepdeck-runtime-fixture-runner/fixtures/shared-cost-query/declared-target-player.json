@@ -117,6 +117,8 @@
             "id": "c1",
             "name": "c1",
             "typeLine": "Creature",
+            "power": "2",
+            "toughness": "2",
             "manaCost": "{0}",
             "rules": []
           }

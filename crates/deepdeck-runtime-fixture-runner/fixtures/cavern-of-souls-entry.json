@@ -20,7 +20,7 @@
         "library": [{
           "id": "eldrazi-drone",
           "name": "Eldrazi Drone",
-          "typeLine": "Creature — Eldrazi Drone"
+          "typeLine": "Creature — Eldrazi Drone", "power": "2", "toughness": "2"
         }],
         "hand": [{
           "id": "cavern-of-souls",

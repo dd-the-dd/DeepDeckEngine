@@ -118,7 +118,7 @@
           }
         ],
         "library": [
-          { "id": "bottom-a", "name": "Bottom A", "typeLine": "Creature" },
+          { "id": "bottom-a", "name": "Bottom A", "typeLine": "Creature", "power": "2", "toughness": "2" },
           { "id": "middle-b", "name": "Middle B", "typeLine": "Artifact" },
           { "id": "top-c", "name": "Top C", "typeLine": "Enchantment" }
         ],
