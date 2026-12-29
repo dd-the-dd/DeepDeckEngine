@@ -1894,11 +1894,13 @@ fn counted_mana_answers_as_the_ordered_search_does() {
                 ability_source: None,
                 spending_source_zone: None,
             };
-            let Some(answer) = engine.counted_mana_pays(*player, &requirement, &spending, &memo)
+            let Some(counted) =
+                engine.counted_mana_payment(*player, &requirement, &spending, &memo)
             else {
                 silent += 1;
                 continue;
             };
+            let answer = counted.is_some();
             let mut cache = mana_postcost_ordered::OrderedWorldCache::default();
             let mut worlds = 0;
             let searched =
@@ -1911,12 +1913,43 @@ fn counted_mana_answers_as_the_ordered_search_does() {
                         *player, prefix, &excluded, None, None, None, &mut cache, None,
                     )
                 });
+            // The counted payment is one the game can make, step by step.
+            let mut prefix = Vec::new();
+            let mut steps = String::new();
+            for counted in counted.iter().flat_map(|payment| &payment.activations) {
+                let world = engine
+                    .project_ordered_mana_prefix(
+                        *player, &prefix, &excluded, None, None, None, &mut cache, None,
+                    )
+                    .unwrap();
+                steps += &format!(
+                    "\npool {:?} life {} then {} {:?} among {:?}",
+                    world.available_mana,
+                    world.available_life,
+                    counted.source_id,
+                    counted.symbols,
+                    world
+                        .choices
+                        .iter()
+                        .map(|option| (&option.source_id, &option.choice.symbols))
+                        .collect::<Vec<_>>()
+                );
+                let Some(option) = world.choices.iter().find(|option| {
+                    option.source_id == counted.source_id
+                        && option.choice.symbols == counted.symbols
+                }) else {
+                    panic!("{cost} on {name}: no such activation{steps}");
+                };
+                let mut next = counted.clone();
+                next.declaration = Some(Box::new(option.declaration.clone()));
+                prefix.push(next);
+            }
             // A search over its budget proves nothing to compare with.
             let Ok(searched) = searched else { continue };
             assert_eq!(
                 answer,
                 searched.is_some(),
-                "{cost} on {name}: {:?}",
+                "{cost} on {name}: {:?}{steps}",
                 battlefield
                     .iter()
                     .map(|card| (&card.definition.name, card.tapped))

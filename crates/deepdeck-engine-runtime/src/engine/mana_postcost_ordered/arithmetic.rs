@@ -134,6 +134,19 @@ impl GameEngine {
         spending: &OrderedSpending<'_>,
         memo: &std::cell::RefCell<OrderedProjectionMemo>,
     ) -> Option<bool> {
+        self.counted_mana_payment(player_index, requirement, spending, memo)
+            .map(|payment| payment.is_some())
+    }
+
+    /// The payment counting finds (its activations carry no declaration the
+    /// game can execute), `Some(None)` when there is none.
+    pub(in crate::engine) fn counted_mana_payment(
+        &self,
+        player_index: usize,
+        requirement: &ManaRequirement,
+        spending: &OrderedSpending<'_>,
+        memo: &std::cell::RefCell<OrderedProjectionMemo>,
+    ) -> Option<Option<ManaPayment>> {
         if requirement.snow != 0 {
             return None;
         }
@@ -162,8 +175,8 @@ impl GameEngine {
                 .state_for(spending)
         });
         match payment {
-            Ok(Some(_)) => Some(true),
-            Ok(None) if !undecided.get() => Some(false),
+            Ok(Some(payment)) => Some(Some(payment)),
+            Ok(None) if !undecided.get() => Some(None),
             _ => None,
         }
     }
