@@ -105,10 +105,20 @@ impl GameEngine {
         Ok(true)
     }
 
+    #[cfg(test)]
     pub(in crate::engine) fn move_permanent_to_graveyard_internal(
         &mut self,
         instance_id: &str,
         reason: &str,
+    ) -> Result<(), EngineError> {
+        self.move_permanent_to_graveyard_internal_with(instance_id, reason, None)
+    }
+
+    pub(in crate::engine) fn move_permanent_to_graveyard_internal_with(
+        &mut self,
+        instance_id: &str,
+        reason: &str,
+        provider: Option<&mut dyn DecisionProvider>,
     ) -> Result<(), EngineError> {
         if self.permanent_position(instance_id).is_none() {
             return Ok(());
@@ -118,6 +128,7 @@ impl GameEngine {
             instance_id,
             reason,
             &trigger_sources,
+            provider,
         )
     }
 
@@ -126,6 +137,7 @@ impl GameEngine {
         instance_id: &str,
         reason: &str,
         trigger_sources: &death_trigger_batch::DeathTriggerSourceSnapshot,
+        provider: Option<&mut dyn DecisionProvider>,
     ) -> Result<(), EngineError> {
         if self.permanent_position(instance_id).is_none() {
             return Ok(());
@@ -145,7 +157,7 @@ impl GameEngine {
                 if let Some((player_index, card_index)) = self.permanent_position(instance_id) {
                     self.state.players[player_index].battlefield[card_index].damage_marked = 0;
                 }
-                self.move_permanent_to_graveyard(&umbra_armor, "destroyed")?;
+                self.move_permanent_to_graveyard_with(&umbra_armor, "destroyed", provider)?;
                 self.record_event(
                     "destructionReplacedByUmbraArmor",
                     None,
@@ -252,6 +264,7 @@ impl GameEngine {
             reason,
             destruction_batch::FrozenGraveyardDestination::EvaluateLive,
             Some(trigger_sources.sources()),
+            provider,
         )?;
         if let Some(died) = died.as_ref() {
             self.publish_committed_death_triggers(died, reason, trigger_sources);
@@ -259,17 +272,29 @@ impl GameEngine {
         Ok(())
     }
 
+    #[cfg(test)]
     pub(in crate::engine) fn destroy_permanent_from_stack(
         &mut self,
         instance_id: &str,
         stack_object: &StackObject,
+    ) -> Result<(), EngineError> {
+        self.destroy_permanent_from_stack_with(instance_id, stack_object, None)
+    }
+
+    /// Destroys one permanent; `provider` chooses between
+    /// graveyard-destination replacements with different outcomes.
+    pub(in crate::engine) fn destroy_permanent_from_stack_with(
+        &mut self,
+        instance_id: &str,
+        stack_object: &StackObject,
+        provider: Option<&mut dyn DecisionProvider>,
     ) -> Result<(), EngineError> {
         let destroyed = self
             .permanent_position(instance_id)
             .map(|(player_index, card_index)| {
                 self.state.players[player_index].battlefield[card_index].clone()
             });
-        self.move_permanent_to_graveyard(instance_id, "destroyed")?;
+        self.move_permanent_to_graveyard_with(instance_id, "destroyed", provider)?;
         let Some(destroyed) = destroyed else {
             return Ok(());
         };

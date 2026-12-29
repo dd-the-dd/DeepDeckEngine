@@ -167,7 +167,11 @@ impl GameEngine {
                     self.enqueue_permanent_tapped_triggers(&source);
                 }
             } else {
-                self.move_permanent_to_graveyard(&instance_id, "sacrificed")?;
+                self.move_permanent_to_graveyard_with(
+                    &instance_id,
+                    "sacrificed",
+                    Some(&mut *provider),
+                )?;
             }
         }
         let instance_ids = self
@@ -189,7 +193,11 @@ impl GameEngine {
                     .any(|instance_id| modifier["cardInstanceId"].as_str() == Some(instance_id))
         });
         for instance_id in instance_ids {
-            self.move_permanent_to_graveyard(&instance_id, "sacrificed")?;
+            self.move_permanent_to_graveyard_with(
+                &instance_id,
+                "sacrificed",
+                Some(&mut *provider),
+            )?;
         }
         Ok(())
     }
@@ -586,7 +594,10 @@ impl GameEngine {
         Ok(())
     }
 
-    pub(in crate::engine) fn process_end_combat_exiles(&mut self) -> Result<(), EngineError> {
+    pub(in crate::engine) fn process_end_combat_exiles(
+        &mut self,
+        mut provider: Option<&mut dyn DecisionProvider>,
+    ) -> Result<(), EngineError> {
         let sacrifice_ids = self
             .state
             .rule_modifiers
@@ -601,7 +612,11 @@ impl GameEngine {
                 })
         });
         for instance_id in sacrifice_ids {
-            self.move_permanent_to_graveyard(&instance_id, "sacrificed")?;
+            self.move_permanent_to_graveyard_with(
+                &instance_id,
+                "sacrificed",
+                replacement_pipeline::reborrow_chooser(&mut provider),
+            )?;
         }
         let destroy_ids = self
             .state
@@ -617,7 +632,11 @@ impl GameEngine {
                 })
         });
         for instance_id in destroy_ids {
-            self.move_permanent_to_graveyard(&instance_id, "destroyed")?;
+            self.move_permanent_to_graveyard_with(
+                &instance_id,
+                "destroyed",
+                replacement_pipeline::reborrow_chooser(&mut provider),
+            )?;
         }
         let instance_ids = self
             .state

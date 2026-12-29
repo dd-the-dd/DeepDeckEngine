@@ -79,7 +79,8 @@ impl GameEngine {
         let controller = moved.card.controller.clone();
         crate::engine::card_zone_transition::reset_owned_movement_card(&mut moved)?;
         let owner_index = self.player_index(&moved.card.owner)?;
-        let plan = self.prepare_graveyard_destination(owner_index, &moved.card)?;
+        let plan =
+            self.prepare_graveyard_destination_with(owner_index, &moved.card, Some(provider))?;
         let entered_graveyard =
             self.put_owned_card_into_prepared_graveyard(owner_index, moved, plan)?;
         self.record_event(

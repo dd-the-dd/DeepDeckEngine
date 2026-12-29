@@ -162,6 +162,7 @@ impl GameEngine {
             .collect()
     }
 
+    #[cfg(test)]
     pub(super) fn plan_graveyard_departure(
         &self,
         permanent: &CardInstance,
@@ -315,19 +316,24 @@ impl GameEngine {
             target_numeric_snapshot: self.prepare_target_numeric_departure(&permanent.instance_id),
         })
     }
+    #[cfg(test)]
     pub(super) fn install_permanent_graveyard_move(
         &mut self,
         instance_id: &str,
         destination: FrozenGraveyardDestination,
     ) -> Result<Option<InstalledBattlefieldDeparture>, EngineError> {
-        self.install_permanent_graveyard_move_with_target_numeric(instance_id, destination, None)
+        self.install_permanent_graveyard_move_with(instance_id, destination, None, None)
     }
 
-    pub(super) fn install_permanent_graveyard_move_with_target_numeric(
+    /// Moves a permanent to its frozen destination. `provider` chooses
+    /// between graveyard-destination replacements with different outcomes
+    /// (CR 616.1) when the destination is evaluated here.
+    pub(super) fn install_permanent_graveyard_move_with(
         &mut self,
         instance_id: &str,
         destination: FrozenGraveyardDestination,
         prepared_target_numeric: Option<super::object_lki::PreparedTargetDeparture>,
+        provider: Option<&mut dyn DecisionProvider>,
     ) -> Result<Option<InstalledBattlefieldDeparture>, EngineError> {
         if self.permanent_position(instance_id).is_none() {
             return Ok(None);
@@ -342,7 +348,7 @@ impl GameEngine {
                 .ok_or_else(|| EngineError::new("graveyard policy source disappeared"))?;
             let card = &self.state.players[player].battlefield[index];
             let owner_index = self.player_index(&card.owner)?;
-            Some(self.prepare_graveyard_destination(owner_index, card)?)
+            Some(self.prepare_graveyard_destination_with(owner_index, card, provider)?)
         } else {
             None
         };
@@ -686,23 +692,16 @@ impl GameEngine {
         self.check_quantity_failure()?;
         Ok(())
     }
-    pub(super) fn commit_permanent_graveyard_move(
-        &mut self,
-        instance_id: &str,
-        reason: &str,
-        destination: FrozenGraveyardDestination,
-    ) -> Result<Option<CardInstance>, EngineError> {
-        self.commit_permanent_graveyard_move_with_sources(instance_id, reason, destination, None)
-    }
-
     pub(super) fn commit_permanent_graveyard_move_with_sources(
         &mut self,
         instance_id: &str,
         reason: &str,
         destination: FrozenGraveyardDestination,
         captured: Option<&[DepartureTriggerSource]>,
+        provider: Option<&mut dyn DecisionProvider>,
     ) -> Result<Option<CardInstance>, EngineError> {
-        let Some(movement) = self.install_permanent_graveyard_move(instance_id, destination)?
+        let Some(movement) =
+            self.install_permanent_graveyard_move_with(instance_id, destination, None, provider)?
         else {
             return Ok(None);
         };
@@ -784,10 +783,11 @@ impl GameEngine {
                 {
                     reflexive = ability.clone();
                 }
-                self.install_permanent_graveyard_move_with_target_numeric(
+                self.install_permanent_graveyard_move_with(
                     instance_id,
                     destination.clone(),
                     plan.target_numeric_snapshot.clone(),
+                    None,
                 )?
             }
         };

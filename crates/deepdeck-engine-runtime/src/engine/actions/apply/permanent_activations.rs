@@ -261,7 +261,11 @@ impl GameEngine {
             {
                 return Err(EngineError::new("illegal equip sacrifice"));
             }
-            self.move_permanent_to_graveyard(sacrifice_id, "sacrificed")?;
+            self.move_permanent_to_graveyard_with(
+                sacrifice_id,
+                "sacrificed",
+                Some(&mut *provider),
+            )?;
         }
         // The keyword-cost payments after the mana cost: life, and chosen
         // permanents or cards declared with the activation (CR 601.2h). A

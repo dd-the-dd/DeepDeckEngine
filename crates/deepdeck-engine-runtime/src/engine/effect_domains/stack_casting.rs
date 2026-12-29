@@ -446,6 +446,7 @@ impl GameEngine {
                         &stack_object.card.instance_id,
                         &stack_object.controller,
                         exile_instead,
+                        Some(&mut *provider),
                     )?;
                     let countered = !self.state.stack.iter().any(|object| object.id == stack_id);
                     if countered && let Some(target) = target {
@@ -525,11 +526,12 @@ impl GameEngine {
                             )
                         })
                         .map(|object| object.card.instance_id.clone());
-                    self.counter_stack_object(
+                    self.counter_stack_object_with(
                         &stack_id,
                         &stack_object.card.instance_id,
                         &stack_object.controller,
                         effect["exileInstead"].as_bool().unwrap_or(false),
+                        Some(&mut *provider),
                     )?;
                     let countered = !self.state.stack.iter().any(|object| object.id == stack_id);
                     if countered
@@ -557,11 +559,12 @@ impl GameEngine {
                 let mut countered = 0;
                 for stack_id in stack_ids {
                     let was_present = self.state.stack.iter().any(|object| object.id == stack_id);
-                    self.counter_stack_object(
+                    self.counter_stack_object_with(
                         &stack_id,
                         &stack_object.card.instance_id,
                         &stack_object.controller,
                         false,
+                        Some(&mut *provider),
                     )?;
                     if was_present && !self.state.stack.iter().any(|object| object.id == stack_id) {
                         countered += 1;

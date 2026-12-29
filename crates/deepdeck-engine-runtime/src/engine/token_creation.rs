@@ -852,7 +852,10 @@ impl GameEngine {
     /// the latest timestamp is put into its owner's graveyard. A Role enters
     /// attached (CR 111.3) and a controller's permanents are kept in entry
     /// order, so the latest one of a controller is the last attached.
-    pub(super) fn put_superseded_roles_into_graveyard(&mut self) -> Result<(), EngineError> {
+    pub(super) fn put_superseded_roles_into_graveyard(
+        &mut self,
+        mut provider: Option<&mut dyn DecisionProvider>,
+    ) -> Result<(), EngineError> {
         let mut latest = BTreeMap::<(String, String), String>::new();
         let mut superseded = Vec::new();
         for permanent in self
@@ -875,7 +878,11 @@ impl GameEngine {
             }
         }
         for instance_id in superseded {
-            self.move_permanent_to_graveyard(&instance_id, "roleUniqueness")?;
+            self.move_permanent_to_graveyard_with(
+                &instance_id,
+                "roleUniqueness",
+                replacement_pipeline::reborrow_chooser(&mut provider),
+            )?;
         }
         Ok(())
     }
