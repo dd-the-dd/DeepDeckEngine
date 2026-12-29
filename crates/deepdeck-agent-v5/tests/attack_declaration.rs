@@ -42,12 +42,12 @@ fn made(names: &[&str]) -> PetriNet {
     build_petri_net(&deck, &deck, false, 0, None, &Breath::default())
 }
 
-fn live(net: PetriNet) -> Rc<Live> {
+pub(super) fn live(net: PetriNet) -> Rc<Live> {
     Rc::new(Live::new(Arc::new(net)))
 }
 
 /// `side` declares its attackers, the other player at 2 life, with these creatures on the battlefield.
-fn position(net: &Live, side: &str, other: &str, board: &[(&str, &str)]) -> Marking {
+pub(super) fn position(net: &Live, side: &str, other: &str, board: &[(&str, &str)]) -> Marking {
     let mut marking = Marking::new();
     for p in &net.players {
         for (place, value) in [
@@ -87,7 +87,7 @@ fn seat(net: &Rc<Live>, side: &str) -> Rc<Seat> {
     Rc::new(Seat::new(net.clone(), side.into(), None, None, None))
 }
 
-fn share(net: &Rc<Live>, side: &str) -> Rc<WinShare> {
+pub(super) fn share(net: &Rc<Live>, side: &str) -> Rc<WinShare> {
     Rc::new(WinShare::new(seat(net, side), None, Rc::new(|| 0.0)))
 }
 

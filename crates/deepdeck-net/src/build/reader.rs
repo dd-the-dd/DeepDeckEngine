@@ -9,8 +9,8 @@ use crate::build::tools::{parts, text_of, text_or};
 use crate::build::turn::set_phase;
 use crate::cards::readers::{PROTECTED, RETURNED_AS, definition, keywords, main_deck, number};
 use crate::kinds::{
-    ANIMATED, Body, EARTH, UNKNOWN_KIND, UNKNOWN_TOKEN, keyword_kind, land_aura_kind, lineage,
-    same_kind, toughness_left,
+    ANIMATED, Body, EARTH, UNKNOWN_KIND, UNKNOWN_TOKEN, color_word, keyword_kind, land_aura_kind,
+    lineage, protection_keyword, same_kind, toughness_left,
 };
 use crate::net::{BIG_GUARD, count};
 use crate::pynum::floor_div_f;
@@ -869,6 +869,7 @@ fn read_decision(
                 .iter()
                 .map(text_of)
                 .chain(worn.get(&instance).into_iter().flatten().copied())
+                .chain(protections_given(observation, card, instance))
                 .collect();
             if creature && !keywords_on.is_empty() && is_kind(kind) {
                 // a keyword the Engine shows on it (granted this turn), or its Equipment gives: the kind derived for it
@@ -1580,6 +1581,34 @@ pub fn known_library_depth(observation: &Ir) -> usize {
 pub fn hidden_card(card: &Ir) -> bool {
     text_of(card.get("instanceId")).starts_with("hidden:")
         || matches!(card_name(card).as_str(), "" | "Hidden card")
+}
+
+/// The protections from a colour an effect gave this creature and that last (CR 702.16): the Engine shows that it has
+/// protection among its keywords, and keeps what it is from with the effect.
+fn protections_given<'a>(
+    observation: &'a Ir,
+    card: &'a Ir,
+    instance: Sym,
+) -> impl Iterator<Item = Sym> + 'a {
+    let turn = number(observation.get("turnNumber"));
+    maps(observation, "ruleModifiers")
+        .filter(move |m| {
+            m.kind() == "temporaryProtection" && text_of(m.get("cardInstanceId")) == instance
+        })
+        // (a permanent that left and came back is a new one, CR 400.7)
+        .filter(move |m| {
+            let bound = m.get("zoneIdentity");
+            let mut held = flags(card).filter_map(|(flag, on)| {
+                on.then(|| flag.as_str().strip_prefix("trackedZoneObject:"))?
+            });
+            !m.has("zoneIdentity") || held.next().unwrap_or("") == bound.text()
+        })
+        .filter(move |m| {
+            m.get("expiresAfterTurn").is_null() || number(m.get("expiresAfterTurn")) >= turn
+        })
+        .flat_map(|m| m.get("from").items())
+        .filter_map(|quality| color_word(&quality.text().to_lowercase()))
+        .map(|color| protection_keyword([color]))
 }
 
 /// The flags of a card, set or not.

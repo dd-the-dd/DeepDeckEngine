@@ -172,6 +172,9 @@ dependencies = [
 name = "deepdeck-net"
 version = "0.1.0"
 dependencies = [
+ "deepdeck-card-compiler",
+ "deepdeck-engine-runtime",
+ "deepdeck-oracle",
  "indexmap",
  "regex",
  "rustc-hash",
