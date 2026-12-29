@@ -82,7 +82,9 @@ impl GameEngine {
             .iter()
             .filter(|effect| {
                 value_kind(effect) == Some("chooseCards")
-                    && effect["id"].as_str().is_some_and(|id| searched.contains(&id))
+                    && effect["id"]
+                        .as_str()
+                        .is_some_and(|id| searched.contains(&id))
             })
             .flat_map(|choice| {
                 let mut owners = Vec::new();
@@ -91,7 +93,9 @@ impl GameEngine {
                 owners
             })
             .any(|owner| {
-                self.resolve_player(owner, stack_object, bindings).as_deref() == Some(player_id)
+                self.resolve_player(owner, stack_object, bindings)
+                    .as_deref()
+                    == Some(player_id)
             })
     }
 

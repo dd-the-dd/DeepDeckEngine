@@ -345,6 +345,7 @@ pub(super) use arithmetic_expression::{
     recognize_event_bound_numeric_expression, recognize_query_numeric_expression,
     recognize_variable_definition_expression,
 };
+pub(super) use as_transforms::*;
 pub(super) use attach::*;
 pub(super) use attack_tax::*;
 pub(super) use attraction::*;
@@ -373,7 +374,6 @@ pub(in crate::oracle::canonical) use causative::{
     causative_action_starts, causative_performer_agreement, causative_performer_starts,
     consume_causative_introducer,
 };
-pub(super) use as_transforms::*;
 pub(super) use caused_action_prohibition::*;
 pub(super) use characteristic::*;
 pub(super) use choice_procedure::*;

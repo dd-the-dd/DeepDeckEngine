@@ -151,7 +151,10 @@ fn commander_ninjutsu_needs_an_unblocked_attacker_and_its_owner() {
     engine.state.step = GameStep::DeclareBlockers;
     assert!(activation(&engine).is_some());
     // An opponent never activates it.
-    assert!(!engine.legal_priority_actions(1).into_iter().any(|action| {
-        action.card_instance_id.as_deref() == Some("ninja")
-    }));
+    assert!(
+        !engine
+            .legal_priority_actions(1)
+            .into_iter()
+            .any(|action| { action.card_instance_id.as_deref() == Some("ninja") })
+    );
 }

@@ -51,7 +51,9 @@ struct DamagePattern {
 #[derive(Clone, Debug, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
 enum DamageModification {
-    ModifyAmount { quantity: QuantityExpression },
+    ModifyAmount {
+        quantity: QuantityExpression,
+    },
     Prevent {
         amount: QuantityExpression,
         /// The instructions the prevention adds (CR 615.5).

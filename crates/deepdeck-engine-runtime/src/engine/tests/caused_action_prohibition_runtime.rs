@@ -6,7 +6,8 @@ use super::*;
 const PROHIBITION: &str = "Spells and abilities your opponents control can't cause their controller to search their library.";
 const OWN_SEARCH: &str =
     "Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.";
-const OPPONENT_LIBRARY: &str = "Search target opponent's library for a card and exile that card. Then that player shuffles.";
+const OPPONENT_LIBRARY: &str =
+    "Search target opponent's library for a card and exile that card. Then that player shuffles.";
 
 struct TakeFirstCard;
 

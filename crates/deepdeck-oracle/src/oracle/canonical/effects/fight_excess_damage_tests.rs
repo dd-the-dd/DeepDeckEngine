@@ -15,7 +15,11 @@ fn parse(oracle: &str) -> OracleCardParseResult {
 
 fn effects(oracle: &str) -> Vec<Value> {
     let parsed = parse(oracle);
-    assert_eq!(parsed.status, "canonical", "{oracle}: {:#?}", parsed.abilities);
+    assert_eq!(
+        parsed.status, "canonical",
+        "{oracle}: {:#?}",
+        parsed.abilities
+    );
     parsed.abilities[0].rule.as_ref().expect("a rule")["effects"]
         .as_array()
         .expect("effects")
@@ -48,7 +52,8 @@ fn a_fight_records_the_excess_dealt_to_the_opponents_creature() {
 
 #[test]
 fn a_fight_without_the_reader_records_nothing() {
-    let effects = effects("Target creature you control fights target creature an opponent controls.");
+    let effects =
+        effects("Target creature you control fights target creature an opponent controls.");
     assert!(effects[0].get("bindExcessToSecondAs").is_none());
 }
 
