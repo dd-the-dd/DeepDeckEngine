@@ -2,3 +2,4 @@
 
 mod attack_declaration;
 mod payments;
+mod whole;

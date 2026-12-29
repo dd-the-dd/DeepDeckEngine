@@ -289,6 +289,16 @@ impl Decision {
             None,
         )
     }
+    /// The same question, still the Engine's own, on the position as it is to be read.
+    pub fn seen_as(&self, observation: Ir) -> Self {
+        Self {
+            game: Rc::new(Game {
+                raw: observation,
+                player_id: self.player_id,
+            }),
+            ..self.clone()
+        }
+    }
     /// The same position with nothing on the stack.
     pub fn bare(&self) -> Self {
         self.at(self.game.raw.with("stack", Ir::list(Vec::<Ir>::new())))

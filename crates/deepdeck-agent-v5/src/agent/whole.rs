@@ -1,0 +1,215 @@
+//! Whether a net has all that a position has, and which attackers the Engine offers.
+//!
+//! A decision is read on no net made for another position when that net lacks a card in play, in my hand, on the stack to answer, or
+//! of a move the Engine offers. What even the net made for the position does not read (`unread`) is told with the decision.
+
+use crate::agent::decision::{Decision, text};
+use crate::agent::planner::{acting_card, declare, is_mine, kind_name, names, stacked_spells};
+use deepdeck_net::build::reader::hidden_card;
+use deepdeck_net::{Ir, Map, PetriNet, Set, Sym};
+
+const MOVES: [(&str, &str); 3] = [
+    ("castSpell", "cast"),
+    ("playLand", "land"),
+    ("activateAbility", "activate"),
+];
+
+/// Each move the Engine offers that is no mana ability: its kind in the net, and its card with whether it is mine.
+fn offered(decision: &Decision) -> Vec<(&'static str, Sym, bool)> {
+    let mut out = vec![];
+    for (kind, what) in MOVES {
+        for action in decision.actions_of(kind) {
+            if action.decisions().get("manaAbility").truthy() {
+                continue;
+            }
+            if let Some(card) = decision.card_for(&action) {
+                let mine = card.owner().is_empty() || card.owner() == decision.player_id;
+                out.push((what, card.name(), mine));
+            }
+        }
+    }
+    out
+}
+
+/// The names of the cards of the moves the Engine offers, their faces too.
+pub fn offered_cards(decision: &Decision) -> Set<Sym> {
+    offered(decision)
+        .into_iter()
+        .flat_map(|(_, card, _)| names(Some(card)))
+        .collect()
+}
+
+/// The cards of the position that are not in the net, by the side of their owner.
+pub fn lacking(net: &PetriNet, decision: &Decision) -> Set<Sym> {
+    let mut known: [Set<Sym>; 2] = Default::default(); // the opponent's, mine
+    let mut knows =
+        |side: &str, name: Sym| known[usize::from(side == "me")].extend(names(Some(name)));
+    for key in net.cards.keys() {
+        if let Some((side, name)) = key.as_str().split_once(':') {
+            knows(side, Sym::new(name));
+        }
+    }
+    for (side, kind) in net.kinds.keys() {
+        knows(side.as_str(), *kind);
+        knows(side.as_str(), kind_name(net, *side, *kind));
+    }
+    let mut out = Set::default();
+    let mut there = |name: Sym, mine: bool| {
+        let called = names(Some(name));
+        if !called.is_empty() && !called.iter().any(|n| known[usize::from(mine)].contains(n)) {
+            out.insert(name);
+        }
+    };
+    for player in decision.game.players() {
+        let whose = text(player.get("id"));
+        let hand = (whose == decision.player_id).then_some("hand");
+        for card in ["battlefield"]
+            .into_iter()
+            .chain(hand)
+            .flat_map(|zone| player.get(zone).items())
+        {
+            if !card.is_map() || hidden_card(card) {
+                continue;
+            }
+            let owner = text(card.get("owner"));
+            let owner = if owner.is_empty() { whose } else { owner };
+            there(
+                text(card.get("definition").get("name")),
+                owner == decision.player_id,
+            );
+        }
+    }
+    for card in stacked_spells(&decision.game.raw, decision.player_id) {
+        there(text(card.get("name")), false);
+    }
+    for (_, card, mine) in offered(decision) {
+        there(card, mine);
+    }
+    out
+}
+
+/// The moves the Engine offers that the net has none for, though it has their card (`cast:Card`).
+pub fn unread(net: &PetriNet, decision: &Decision) -> Set<Sym> {
+    let offered = offered(decision);
+    let mut out = Set::default();
+    if offered.is_empty() {
+        return out;
+    }
+    let mut has: Map<Sym, Set<Sym>> = Map::default();
+    for t in net.transitions.values().filter(|t| is_mine(t)) {
+        if MOVES.iter().any(|(_, what)| t.is(what)) {
+            has.entry(t.kind).or_default().extend(acting_card(net, t));
+        }
+    }
+    let has: Map<Sym, Set<Sym>> = has
+        .into_iter()
+        .map(|(kind, cards)| {
+            (
+                kind,
+                cards.into_iter().flat_map(|c| names(Some(c))).collect(),
+            )
+        })
+        .collect();
+    for (what, card, _) in offered {
+        let read = has
+            .get(&Sym::new(what))
+            .is_some_and(|cards| names(Some(card)).iter().any(|n| cards.contains(n)));
+        if !read {
+            out.insert(Sym::from(format!("{what}:{card}")));
+        }
+    }
+    out
+}
+
+fn attacking(decision: &Decision) -> Set<Sym> {
+    let combat = decision.game.raw.get("combat").get("attackers");
+    combat
+        .items()
+        .iter()
+        .map(|a| text(a.get("attackerId")))
+        .collect()
+}
+
+/// The position, my creatures the Engine offers no attack for as if they had just come: the search attacks with none of them, and
+/// they still block. None when there is none.
+pub fn held_back(decision: &Decision) -> Option<Decision> {
+    if !decision.is("attackers") || decision.deferred() {
+        return None;
+    }
+    let mut free = attacking(decision);
+    free.extend(
+        decision
+            .actions_of("declareAttacker")
+            .iter()
+            .filter_map(|a| a.attacker_id()),
+    );
+    let raw = &decision.game.raw;
+    let mut held = false;
+    let players: Vec<Ir> = raw
+        .get("players")
+        .items()
+        .iter()
+        .map(|player| {
+            if text(player.get("id")) != decision.player_id {
+                return player.clone();
+            }
+            let cards: Vec<Ir> = player
+                .get("battlefield")
+                .items()
+                .iter()
+                .map(|card| {
+                    let id = text(card.get("instanceId"));
+                    let creature = text(card.get("definition").get("typeLine"))
+                        .contains("Creature")
+                        || raw.get("calculatedStats").get(&id).has("currentPower");
+                    if !creature || card.get("tapped").truthy() || free.contains(&id) {
+                        return card.clone();
+                    }
+                    held = true;
+                    card.with("summoningSick", true)
+                })
+                .collect();
+            player.with("battlefield", Ir::list(cards))
+        })
+        .collect();
+    held.then(|| decision.seen_as(raw.with("players", Ir::list(players))))
+}
+
+/// Whether the Engine offers an attack to each of these, one creature each.
+pub fn all_offered(decision: &Decision, cards: &[Option<Sym>], listed: &Set<Sym>) -> bool {
+    let mut left = decision.actions_of("declareAttacker");
+    cards.iter().all(|card| {
+        let one = declare(
+            &decision.narrowed(&left),
+            *card,
+            None,
+            listed,
+            &Map::default(),
+            0,
+        );
+        let Some(id) = one.and_then(|a| a.attacker_id()) else {
+            return false;
+        };
+        left.retain(|a| a.attacker_id() != Some(id));
+        true
+    })
+}
+
+/// What is left of `cards` once `done` is taken out; None when one of `done` is not among them.
+pub fn less(cards: &[Option<Sym>], done: &[Option<Sym>]) -> Option<Vec<Option<Sym>>> {
+    let mut left = cards.to_vec();
+    for card in done {
+        let at = left.iter().position(|c| c == card)?;
+        left.remove(at);
+    }
+    Some(left)
+}
+
+/// Whether the Engine offers the attacker chosen last once more, and does not have it in combat.
+pub fn ignored(decision: &Decision, last: Sym) -> bool {
+    !attacking(decision).contains(&last)
+        && decision
+            .actions_of("declareAttacker")
+            .iter()
+            .any(|a| a.attacker_id() == Some(last))
+}
