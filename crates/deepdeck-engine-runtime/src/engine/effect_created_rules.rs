@@ -54,6 +54,9 @@ const SOURCE_STATE_UNTAP_RESTRICTION: &str = "doesNotUntapWhileSourceState";
 const UNTAP_STEP_PLAYER: &str = "untapStepPlayerId";
 /// A control change lasting while its source holds a state (CR 611.2b).
 const SOURCE_STATE_CONTROL: &str = "controlWhileSourceState";
+/// The field of a source-state control change whose window is conjoined
+/// with `you control SOURCE` (CR 611.2b).
+const SOURCE_CONTROLLED_FIELD: &str = "whileSourceControlled";
 
 /// The watched source state of a `whileSource...` window.
 fn source_state_name(window: &str) -> &'static str {
@@ -828,16 +831,19 @@ impl GameEngine {
 
     /// Records a control change that lasts while its source holds a state
     /// (CR 611.2b, 613.1b); `refresh_control_effects` restores the original
-    /// controller once it lapses.
+    /// controller once it lapses. `while_controlled` conjoins the window
+    /// with `you control SOURCE` (`whileAll`): the change also lapses the
+    /// first time the source's controller is no longer `controller_id`.
     pub(super) fn record_source_state_control(
         &mut self,
         stack_object: &StackObject,
         window: &str,
+        while_controlled: bool,
         target_id: &str,
         original_controller: &str,
         controller_id: &str,
     ) {
-        self.state.rule_modifiers.push(json!({
+        let mut modifier = json!({
             "kind": SOURCE_STATE_CONTROL,
             "sourceState": source_state_name(window),
             "sourceCardInstanceId": stack_object.card.instance_id,
@@ -845,7 +851,11 @@ impl GameEngine {
             "sourceController": controller_id,
             "targetCardInstanceId": target_id,
             "originalController": original_controller,
-        }));
+        });
+        if while_controlled {
+            modifier[SOURCE_CONTROLLED_FIELD] = Value::Bool(true);
+        }
+        self.state.rule_modifiers.push(modifier);
     }
 
     /// For a source-state control change, whether it lapsed; `None` for any
@@ -857,7 +867,8 @@ impl GameEngine {
 
     /// Whether the watched state of a lasting source-state effect still
     /// holds: the same source object (CR 400.7) on the battlefield and, for
-    /// `remains tapped`, tapped.
+    /// `remains tapped`, tapped; for a window conjoined with `you control
+    /// SOURCE`, still controlled by the recorded controller.
     fn untap_restriction_source_state_holds(&self, modifier: &Value) -> bool {
         let Some((player, index)) = modifier["sourceCardInstanceId"]
             .as_str()
@@ -868,6 +879,8 @@ impl GameEngine {
         let source = &self.state.players[player].battlefield[index];
         modifier["sourceIdentity"].as_str() == Self::tracked_zone_identity(source)
             && (modifier["sourceState"].as_str() != Some("tapped") || source.tapped)
+            && (modifier[SOURCE_CONTROLLED_FIELD].as_bool() != Some(true)
+                || modifier["sourceController"].as_str() == Some(source.controller.as_str()))
     }
 
     /// Whether a lasting `for as long as SOURCE remains ...` restriction keeps

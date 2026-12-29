@@ -1534,6 +1534,38 @@ impl CardCollectionMemory {
         self.view_from_library_top = true;
     }
 
+    /// The objects a branch condition restates (`If one or more creature
+    /// cards were put into that graveyard this way`, CR 608.2c) are the
+    /// collection a plural anaphor of the branch names (`one of them`); a
+    /// singular focus of the scope is kept.
+    /// The action-result bindings the restated objects read were recorded
+    /// by an earlier action of the program (`actionResult:N`), before the
+    /// conditional that restates them: a branch observation reading them
+    /// needs no empty initializer on the other path.
+    pub(in crate::oracle::canonical) fn admit_restated_result_bindings(&mut self, objects: &Value) {
+        fn walk(value: &Value, found: &mut std::collections::BTreeSet<String>) {
+            match value {
+                Value::Object(map) => {
+                    if map.get("kind").and_then(Value::as_str) == Some("boundObjects")
+                        && let Some(binding) = map.get("binding").and_then(Value::as_str)
+                    {
+                        found.insert(binding.to_owned());
+                    }
+                    map.values().for_each(|child| walk(child, found));
+                }
+                Value::Array(items) => items.iter().for_each(|child| walk(child, found)),
+                _ => {}
+            }
+        }
+        walk(objects, &mut self.earlier_step_results);
+    }
+
+    pub(in crate::oracle::canonical) fn observe_restated_result(&mut self, objects: Value) {
+        self.view = Some(objects.clone());
+        self.view_maximum = None;
+        self.plural_focus = Some((objects, None));
+    }
+
     /// The cards a controller draw just put into hand become the observed
     /// collection (`draw three cards and reveal them`). Returns the binding
     /// the draw primitive must record.
@@ -2718,11 +2750,23 @@ impl CardCollectionMemory {
             HiddenCardSourceNode::Created(_) => {
                 return Err(cursor.fail("created cards lowered by their own creation"));
             }
-            HiddenCardSourceNode::Zone { zone, owner } => {
+            // `an exiled card an opponent owns` (CR 406.1): the same public
+            // zone of every player of the population, read as one bound
+            // collection the choice is made from.
+            HiddenCardSourceNode::Zone {
+                zone,
+                owner: CardZoneOwnerNode::Players(players),
+            } => {
                 cursor.require(
-                    !matches!(owner, CardZoneOwnerNode::Players(_)),
-                    "one player's zone to choose from",
+                    matches!(zone, CardZoneName::Graveyard | CardZoneName::Exile),
+                    "a public zone of several players to choose from",
                 )?;
+                (
+                    json!({"kind":zone.ir_name(), "players":lower_player_set_reference(*players)}),
+                    Some(*zone),
+                )
+            }
+            HiddenCardSourceNode::Zone { zone, owner } => {
                 let player = self.zone_owner_player(&cursor, owner, target_decisions)?;
                 (json!({"kind":zone.ir_name(), "player":player}), Some(*zone))
             }
@@ -2755,10 +2799,21 @@ impl CardCollectionMemory {
         }
         let id = fresh("chosenHiddenCards", &mut self.next_selection);
         self.allocated_ids.insert(id.clone());
-        let mut choose = json!({"kind":"chooseCards", "id":id, "player":controller(),
-            "candidates":{"kind":"cards", "zone":zone,
-                "where":lower_card_object_predicate(&choice.predicate)},
-            "minimum":minimum, "maximum":maximum});
+        let filter = lower_card_object_predicate(&choice.predicate);
+        let mut choose = if zone.get("players").is_some() {
+            // Several players' zones: the bound collection of the shared
+            // runtime reader, which binds each card's instance status.
+            let mut from = json!({"kind":"cardsInZone", "zone":zone});
+            if !filter.is_null() {
+                from["where"] = filter;
+            }
+            json!({"kind":"chooseCards", "id":id, "player":controller(),
+                "from":from, "minimum":minimum, "maximum":maximum})
+        } else {
+            json!({"kind":"chooseCards", "id":id, "player":controller(),
+                "candidates":{"kind":"cards", "zone":zone, "where":filter},
+                "minimum":minimum, "maximum":maximum})
+        };
         if choice.random {
             choose["selection"] = json!({"kind":"random"});
         }
@@ -3341,6 +3396,17 @@ impl CardCollectionMemory {
         }
         if let Some(increase) = &permit.cost_increase {
             cast["castCostIncrease"] = lower_cast_cost_increase(cursor, increase)?;
+        }
+        if let Some(limit) = &permit.spell_limit {
+            // `if that spell's mana value is 4 or less` (CR 601.2): only a
+            // resulting spell the limit admits is offered; a land play is
+            // no spell for it to limit.
+            cursor.enter("lower.card-action.resolution-cast.spell-limit");
+            cursor.require(!play_lands, "a limit on a cast spell, not a played land")?;
+            cast["spellWhere"] = cursor.require_value(
+                lower_spell_object_predicate(limit),
+                "a resulting-spell limit the stack filters read",
+            )?;
         }
         if matches!(
             permit.cards,
@@ -3942,6 +4008,10 @@ impl CardCollectionMemory {
                     permit.origin.is_none(),
                     "a stated origin only for a cast while the effect resolves",
                 )?;
+                cursor.require(
+                    permit.spell_limit.is_none(),
+                    "a resulting-spell limit only on a cast while the effect resolves",
+                )?;
                 // A window permission is a player's later choice to cast;
                 // a substituted cost has no runtime on it yet.
                 if matches!(
@@ -4165,6 +4235,10 @@ impl CardCollectionMemory {
                     // has priority before that upkeep (CR 502.4, 503.1).
                     (None, Some(CardPermissionWindowNode::UntilYourNextUpkeep)) => {
                         json!({"kind":"untilNextUpkeep", "player":controller()})
+                    }
+                    // `During your next turn,`: only during that turn (CR 500.1).
+                    (None, Some(CardPermissionWindowNode::DuringYourNextTurn)) => {
+                        json!({"kind":"duringNextTurn", "player":controller()})
                     }
                     _ => {
                         return Err(cursor.engine_gap(

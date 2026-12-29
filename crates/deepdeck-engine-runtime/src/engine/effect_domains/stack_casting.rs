@@ -67,6 +67,11 @@ fn supports_known_effect(effect: &Value) -> bool {
         Some("counterStackObject") => {
             target_reference_supported(&effect["object"])
                 && effect.get("exileInstead").is_none_or(Value::is_boolean)
+                // `bind` records the battlefield permanent whose activated
+                // or triggered ability the action countered (CR 113.7,
+                // 701.6a): empty for a spell or an ability it did not
+                // counter.
+                && effect.get("bind").is_none_or(Value::is_string)
         }
         Some("counterOpponentStackObjects") => effect["bindCountAs"].is_string(),
         Some("suspendStackItem") => {
@@ -163,6 +168,11 @@ fn cast_any_number_supported(effect: &Value) -> bool {
         && effect
             .get("exileInsteadOfGraveyard")
             .is_none_or(cast_graveyard_exile_supported)
+        // `if that spell's mana value is 4 or less`: a limit on the
+        // resulting spell, never on a land played instead.
+        && effect.get("spellWhere").is_none_or(|limit| {
+            bound_stack_filter_supported(limit) && effect.get("playLands").is_none()
+        })
         // CR 601.2f: an increase only on a cast that pays mana.
         && effect.get("castCostIncrease").is_none_or(|increase| {
             effect.get("alternativeCost").is_none()
@@ -497,15 +507,43 @@ impl GameEngine {
                 }
             }
             Some("counterStackObject") => {
+                let mut countered_source = Vec::new();
                 if let Some(TargetRef::StackObject { stack_id }) =
                     self.resolve_target(&effect["object"], stack_object, bindings)
                 {
+                    // The source of an activated or triggered ability (CR
+                    // 113.7) is read before the ability leaves the stack.
+                    let ability_source = self
+                        .state
+                        .stack
+                        .iter()
+                        .find(|object| object.id == stack_id)
+                        .filter(|object| {
+                            matches!(
+                                object.ability_kind.as_deref(),
+                                Some("activatedAbility" | "triggeredAbility")
+                            )
+                        })
+                        .map(|object| object.card.instance_id.clone());
                     self.counter_stack_object(
                         &stack_id,
                         &stack_object.card.instance_id,
                         &stack_object.controller,
                         effect["exileInstead"].as_bool().unwrap_or(false),
                     )?;
+                    let countered = !self.state.stack.iter().any(|object| object.id == stack_id);
+                    if countered
+                        && let Some(source) = ability_source
+                        && self.permanent_position(&source).is_some()
+                    {
+                        countered_source.push(source);
+                    }
+                }
+                if let Some(binding_id) = effect["bind"].as_str() {
+                    bindings.insert(
+                        binding_id.to_string(),
+                        RuntimeBinding::Objects(countered_source),
+                    );
                 }
             }
             Some("counterOpponentStackObjects") => {
@@ -710,7 +748,10 @@ impl GameEngine {
         let allowed = 1_i64
             .saturating_add(i64::from(self.additional_land_play_count(&player_id)))
             .max(0);
-        if i64::try_from(played).unwrap_or(i64::MAX) >= allowed {
+        if i64::try_from(played).unwrap_or(i64::MAX) >= allowed
+            // CR 400.1: a prohibition of land plays from this zone.
+            || self.land_play_from_zone_prohibited(&player_id, source_zone)
+        {
             return Vec::new();
         }
         cards
@@ -932,6 +973,15 @@ impl GameEngine {
                     admitted.push(action);
                 }
                 options = admitted;
+            }
+            // `if that spell's mana value is 4 or less` (CR 601.2): only a
+            // resulting spell the limit admits is offered.
+            if let Some(limit) = effect.get("spellWhere") {
+                options.retain(|action| {
+                    card_of(action).is_some_and(|card| {
+                        resolution_casting::cast_action_spell_matches(&card, action, limit)
+                    })
+                });
             }
             if options.is_empty() {
                 break;

@@ -1,0 +1,246 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "generic/damage-player-anaphors-source-windows",
+  "cases": [
+    {
+      "id": "exact-chain-lightning-any-target-player-or-permanent-controller",
+      "request": {
+        "cardName": "Chain Lightning",
+        "typeLine": "Sorcery",
+        "manaCost": "{R}",
+        "oracleText": "Chain Lightning deals 3 damage to any target. Then that player or that permanent's controller may pay {R}{R}. If the player does, they may copy this spell and may choose a new target for that copy.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "controllerOf"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-chain-of-plasma-any-target-player-or-permanent-controller",
+      "request": {
+        "cardName": "Chain of Plasma",
+        "typeLine": "Instant",
+        "manaCost": "{1}{R}",
+        "oracleText": "Chain of Plasma deals 3 damage to any target. Then that player or that permanent's controller may discard a card. If the player does, they may copy this spell and may choose a new target for that copy.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "sibling-no-code-any-target-controller-draws",
+      "request": {
+        "cardName": "Test Spark",
+        "typeLine": "Instant",
+        "manaCost": "{R}",
+        "oracleText": "Test Spark deals 2 damage to any target. Then that player or that permanent's controller draws a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "controllerOf"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-any-target-controller-named-by-a-narrower-nominal",
+      "request": {
+        "cardName": "Test Spark",
+        "typeLine": "Instant",
+        "manaCost": "{R}",
+        "oracleText": "Test Spark deals 2 damage to any target. Then that player or that creature's controller draws a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "player-subject.bound.disjunction.branches"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-no-code-that-player-or-planeswalker-recipient",
+      "request": {
+        "cardName": "Test Bolt",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{R}",
+        "oracleText": "Test Bolt deals 2 damage to target player or planeswalker. Then Test Bolt deals 1 damage to that player or planeswalker.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "near-miss-that-creature-or-player-after-player-or-planeswalker-target",
+      "request": {
+        "cardName": "Test Bolt",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{R}",
+        "oracleText": "Test Bolt deals 2 damage to target player or planeswalker. Then Test Bolt deals 1 damage to that creature or player.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "reference.any-target-anaphor.antecedent"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-risk-factor-performer-damage-recipient-them",
+      "request": {
+        "cardName": "Risk Factor",
+        "typeLine": "Instant",
+        "manaCost": "{2}{R}",
+        "oracleText": "Target opponent may have Risk Factor deal 4 damage to them. If that player doesn't, you draw three cards.\nJump-start (You may cast this card from your graveyard by discarding a card in addition to paying its other costs. Then exile this card.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-willow-satyr-controlled-and-remains-tapped",
+      "request": {
+        "cardName": "Willow Satyr",
+        "typeLine": "Creature — Satyr",
+        "manaCost": "{2}{G}{G}",
+        "oracleText": "You may choose not to untap this creature during your untap step.\n{T}: Gain control of target legendary creature for as long as you control this creature and this creature remains tapped.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "gainControlPermanent"
+              },
+              {
+                "pointer": "/effects/0/duration/kind",
+                "equals": "whileAll"
+              },
+              {
+                "pointer": "/effects/0/duration/windows/0/kind",
+                "equals": "whileSourceControlled"
+              },
+              {
+                "pointer": "/effects/0/duration/windows/1/kind",
+                "equals": "whileSourceTapped"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-no-code-controlled-and-remains-on-the-battlefield",
+      "request": {
+        "cardName": "Test Lure",
+        "typeLine": "Artifact",
+        "manaCost": "{3}",
+        "oracleText": "{2}, {T}: Gain control of target artifact for as long as you control this artifact and this artifact remains on the battlefield.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/duration/kind",
+                "equals": "whileAll"
+              },
+              {
+                "pointer": "/effects/0/duration/windows/1/kind",
+                "equals": "whileSourceOnBattlefield"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-controlled-and-another-source-state",
+      "request": {
+        "cardName": "Test Lure",
+        "typeLine": "Artifact",
+        "manaCost": "{3}",
+        "oracleText": "{T}: Gain control of target creature for as long as you control this artifact and this artifact remains untapped.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "duration.while-source.state"
+          }
+        ]
+      }
+    }
+  ]
+}

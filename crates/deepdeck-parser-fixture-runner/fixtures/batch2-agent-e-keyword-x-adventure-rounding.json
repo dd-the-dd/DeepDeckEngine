@@ -1,0 +1,250 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "batch2-agent-e/keyword-cost-x-adventure-deferred-rounding",
+  "cases": [
+    {
+      "id": "exact-increasing-confusion-full-input",
+      "request": {
+        "cardName": "Increasing Confusion",
+        "typeLine": "Sorcery",
+        "manaCost": "{X}{U}",
+        "oracleText": "Target player mills X cards. If this spell was cast from a graveyard, that player mills twice that many cards instead.\nFlashback {X}{U} (You may cast this card from your graveyard for its flashback cost. Then exile it.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical"
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/ability/kind",
+                "equals": "flashback"
+              },
+              {
+                "pointer": "/ability/cost/manaCost",
+                "equals": "{X}{U}"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "unseen-flashback-variable-x-with-damage",
+      "request": {
+        "cardName": "Generic Flashback Source",
+        "typeLine": "Sorcery",
+        "manaCost": "{X}{R}",
+        "oracleText": "Generic Flashback Source deals X damage to any target.\nFlashback {X}{R}{R}",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical"
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/ability/cost/manaCost",
+                "equals": "{X}{R}{R}"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-flashback-variable-x-without-spell-x",
+      "request": {
+        "cardName": "Generic Flashback Source",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}",
+        "oracleText": "Draw two cards.\nFlashback {X}{U}",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 2,
+        "diagnostics": [
+          {
+            "code": "oracle_context_binding_failure",
+            "state": "binding.keyword-cost.x-value.source"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-edgewall-inn-full-input",
+      "request": {
+        "cardName": "Edgewall Inn",
+        "typeLine": "Land",
+        "manaCost": "",
+        "oracleText": "This land enters tapped.\nAs this land enters, choose a color.\n{T}: Add one mana of the chosen color.\n{3}, {T}, Sacrifice this land: Return target card that has an Adventure from your graveyard to your hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 4,
+        "abilities": [
+          {
+            "index": 3,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "hasAdventure"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "unseen-exile-card-that-has-an-adventure-from-a-graveyard",
+      "request": {
+        "cardName": "Generic Adventure Reader",
+        "typeLine": "Instant",
+        "manaCost": "{B}",
+        "oracleText": "Exile target card that has an Adventure from a graveyard.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "hasAdventure"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-card-that-has-an-omen-is-not-an-adventure",
+      "request": {
+        "cardName": "Generic Adventure Reader",
+        "typeLine": "Instant",
+        "manaCost": "{B}",
+        "oracleText": "Exile target card that has an Omen from a graveyard.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "diagnostics": [{"code": "oracle_machine_failure", "state": "effect.zone-change.target.validation"}]
+      }
+    },
+    {
+      "id": "exact-peer-into-the-abyss-full-input",
+      "request": {
+        "cardName": "Peer into the Abyss",
+        "typeLine": "Sorcery",
+        "manaCost": "{4}{B}{B}{B}",
+        "oracleText": "Target player draws cards equal to half the number of cards in their library and loses half their life. Round up each time.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "drawCards"
+              },
+              {
+                "pointer": "",
+                "contains": "loseLife"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "unseen-deferred-rounding-down-for-life-and-mill",
+      "request": {
+        "cardName": "Generic Rounding Source",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{B}",
+        "oracleText": "Each opponent loses half their life. You gain half your life. Round down each time.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "loseLife"
+              },
+              {
+                "pointer": "",
+                "contains": "gainLife"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-half-without-any-stated-rounding",
+      "request": {
+        "cardName": "Generic Rounding Source",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{B}",
+        "oracleText": "Target player loses half their life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "diagnostics": [{"code": "oracle_machine_failure", "state": "numeric.arithmetic.half.rounding"}]
+      }
+    }
+  ]
+}

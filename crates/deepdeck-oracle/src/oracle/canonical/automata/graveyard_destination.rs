@@ -578,6 +578,9 @@ pub(in crate::oracle::canonical) struct DepartureReplacementNode {
     /// replacement (CR 611.2a); `None` for a static ability.
     pub lifetime: Option<CreatedRuleLifetime>,
     pub destination: ReplacementDestinationNode,
+    /// `instead exile it with a void counter on it` (CR 122.6): the
+    /// counters the replacing exile puts on the card; exile only.
+    pub exile_counters: Option<EnteringCountersNode>,
     /// `When you do, ...`: the reflexive ability the applied replacement
     /// creates (CR 603.12).
     pub reflexive: Option<EffectProgramNode>,
@@ -695,7 +698,8 @@ fn recognize_departure_replacement(
     let lifetime = preposed.or(postposed);
     cursor.enter("replacement.departure.separator");
     cursor.consume(",")?;
-    let destination = recognize_departure_program(cursor, &subject, name_links, name_failure)?;
+    let (destination, exile_counters) =
+        recognize_departure_program(cursor, &subject, name_links, name_failure)?;
     let reflexive = match frame {
         DepartureFrame::Sentence => None,
         DepartureFrame::Ability => {
@@ -722,6 +726,7 @@ fn recognize_departure_replacement(
         event,
         lifetime,
         destination,
+        exile_counters,
         reflexive,
     })
 }
@@ -875,13 +880,16 @@ fn recognize_owner_zone(cursor: &mut OracleTokenCursor<'_>, zone: &str) -> Machi
     cursor.consume(zone)
 }
 
-/// `[instead] DESTINATION [instead] .` with exactly one `instead`.
+/// `[instead] DESTINATION [instead] .` with exactly one `instead`. An
+/// exile may place counters on the card as it is exiled (`exile it with a
+/// void counter on it`, the shared entering-counters reader).
 fn recognize_departure_program(
     cursor: &mut OracleTokenCursor<'_>,
     subject: &DepartureSubjectNode,
     name_links: &[ResolvedNameLink],
     name_failure: Option<&NameResolutionFailure>,
-) -> MachineResult<ReplacementDestinationNode> {
+) -> MachineResult<(ReplacementDestinationNode, Option<EnteringCountersNode>)> {
+    let mut exile_counters = None;
     cursor.enter("replacement.departure.instead.leading");
     let leading = departure_word_at(cursor, 0, "instead");
     if leading {
@@ -891,6 +899,10 @@ fn recognize_departure_program(
     let destination = if departure_word_at(cursor, 0, "exile") {
         cursor.consume("exile")?;
         recognize_replaced_object(cursor, subject, name_links, name_failure)?;
+        if departure_word_at(cursor, 0, "with") {
+            cursor.enter("replacement.departure.action.exile-counters");
+            exile_counters = Some(recognize_entering_counters(cursor)?);
+        }
         ReplacementDestinationNode::Exile
     } else if departure_word_at(cursor, 0, "return") {
         cursor.consume("return")?;
@@ -943,5 +955,5 @@ fn recognize_departure_program(
     // `instead exile it and create ...`: an instruction performed with the
     // replacing move is not part of this frame and fails here explicitly.
     cursor.consume(".")?;
-    Ok(destination)
+    Ok((destination, exile_counters))
 }

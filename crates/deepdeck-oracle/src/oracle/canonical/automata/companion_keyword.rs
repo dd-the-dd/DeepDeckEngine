@@ -5,6 +5,7 @@
 //! ```text
 //! Companion := "companion" "—" CONDITION "." [ "(" REMINDER ")" ]
 //! CONDITION := "each" CARD-QUERY DECK RELATIVE-PREDICATE
+//!            | "each" CARD-QUERY DECK "has" "a" "different" "name"
 //!            | "no" CARD-QUERY DECK RELATIVE-PREDICATE
 //!            | "your" "starting" "deck" "contains" "only" CARD-QUERY
 //!            | "your" "starting" "deck" "contains" "at" "least" N "cards"
@@ -36,6 +37,10 @@ pub(in crate::oracle::canonical) enum CompanionCondition {
     },
     /// The deck has at least this many cards more than the minimum size.
     MinimumDeckSizeExtra(i64),
+    /// No two starting-deck cards matching `scope` have the same name
+    /// (`each nonland card in your starting deck has a different name`): a
+    /// relation among the deck's cards, not a predicate of one card.
+    DistinctNames { scope: ObjectPredicate },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -115,6 +120,20 @@ fn recognize_condition(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<Comp
             .ok_or_else(|| cursor.fail("`in your starting deck` after the card query"))?;
         let scope = recognize_card_query(cursor, cursor.position() + deck)?;
         consume_words(cursor, &["in", "your", "starting", "deck"])?;
+        // `has a different name`: different from every other member of the
+        // same deck population (CR 702.139a), the deck-wide distinctness
+        // relation rather than a characteristic of one card.
+        if !negated
+            && ["has", "a", "different", "name"]
+                .iter()
+                .enumerate()
+                .all(|(offset, word)| at_word(cursor, offset, word))
+            && cursor.position() + 4 == end
+        {
+            cursor.enter("keyword.companion.condition.distinct-names");
+            consume_words(cursor, &["has", "a", "different", "name"])?;
+            return Ok(CompanionCondition::DistinctNames { scope });
+        }
         cursor.enter("keyword.companion.condition.requirement");
         let requirement = cursor.bounded(end, recognize_relative_predicate)?;
         let requirement = if negated {

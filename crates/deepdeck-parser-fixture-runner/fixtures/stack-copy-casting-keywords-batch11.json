@@ -52,18 +52,37 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "state": "selector.predicate.complete"
-          }
-        ],
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
         "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "abilityType": "spellAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "moveCards"
+              },
+              {
+                "pointer": "/effects/0/cards/kind",
+                "equals": "eachPermanent"
+              },
+              {
+                "pointer": "/effects/0/to/position",
+                "equals": "bottom"
+              },
+              {
+                "pointer": "/effects/0/order/kind",
+                "equals": "ownerArranges"
+              }
+            ]
+          },
           {
             "index": 1,
             "status": "canonical",
+            "abilityType": "keywordAbility",
             "ruleAssertions": [
               {
                 "pointer": "/ability/kind",

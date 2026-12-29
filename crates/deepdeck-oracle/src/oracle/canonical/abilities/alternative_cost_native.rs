@@ -802,12 +802,43 @@ fn lower_casting_keyword(
                     .any(|word| word.eq_ignore_ascii_case("creature")),
                 "a creature face for bestow (CR 702.103a)",
             )?;
-            let mana = node
-                .cost
-                .as_ref()
-                .and_then(KeywordCostNode::single_mana)
-                .ok_or_else(|| cursor.fail("a bestow mana cost"))?;
-            json!({ "kind": "bestow", "manaCost": mana.as_oracle_cost() })
+            if let Some(mana) = node.cost.as_ref().and_then(KeywordCostNode::single_mana) {
+                return Ok(json!({ "kind": "bestow", "manaCost": mana.as_oracle_cost() }));
+            }
+            // `Bestow—MANA, Collect evidence N`: one mana payment and the
+            // keyword-action costs the bestowed cast also pays (CR 601.2h).
+            let Some(KeywordCostNode::Sequence(sequence)) = node.cost.as_ref() else {
+                return Err(cursor.fail("a bestow mana cost"));
+            };
+            let mut mana = None;
+            let mut costs = Vec::new();
+            for cost in &sequence.costs {
+                match cost {
+                    LocalActivationCostNode::PayMana(payment) if mana.is_none() => {
+                        mana = Some(payment.as_oracle_cost());
+                    }
+                    LocalActivationCostNode::KeywordAction(
+                        action @ KeywordActionPaymentNode::CollectEvidence {
+                            amount: NumericAtom::Integer(_),
+                        },
+                    ) => costs.push(
+                        super::keyword_action_cost_native::lower_keyword_action_activation_cost(
+                            action,
+                        ),
+                    ),
+                    _ => {
+                        return Err(cursor.fail(
+                            "a bestow cost of one mana payment and literal collect evidence",
+                        ));
+                    }
+                }
+            }
+            let mana = cursor.require_value(mana, "a bestow cost with a mana payment")?;
+            cursor.require(
+                !costs.is_empty(),
+                "a bestow cost sequence with a nonmana payment",
+            )?;
+            json!({ "kind": "bestow", "manaCost": mana, "costs": costs })
         }
         // The runtime owns blitz's haste, dies-draw and delayed sacrifice
         // (CR 702.152a); it pays a mana blitz cost only.

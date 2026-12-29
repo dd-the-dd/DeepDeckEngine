@@ -51,6 +51,18 @@ pub(in crate::oracle::canonical) const ACTION_RESULT_OBJECTS: &str = "pendingAct
 pub(in crate::oracle::canonical) fn lower_action_result_objects(
     reference: &ActionResultReferenceNode,
 ) -> Result<Value, &'static str> {
+    // `another NOUN` (CR 109.1): the count of the same restated objects
+    // without the ability's source, which only an identity count states.
+    if reference.exclude_source {
+        let mut with_source = reference.clone();
+        with_source.exclude_source = false;
+        let mut pending = lower_action_result_objects(&with_source)?;
+        if pending["kind"] != ACTION_RESULT_OBJECTS || pending.get(LAST_KNOWN_FIELD).is_some() {
+            return Err("another restated object counted by its identity");
+        }
+        pending[EXCLUDE_SOURCE_FIELD] = json!(true);
+        return Ok(pending);
+    }
     // An origin, a past controller or a death are slots of the producer's
     // record (`action_result_lowering.rs`). A performer alone filters
     // nothing: the noun is read as without it, and the slot is proved
@@ -79,7 +91,11 @@ pub(in crate::oracle::canonical) fn lower_action_result_objects(
     let filter = if generic {
         Value::Null
     } else if reference.verb.preserves_card_characteristics()
-        && reference.predicate.is_in_domain(ObjectKind::Card)
+        && (reference.predicate.is_in_domain(ObjectKind::Card)
+            // A bare subtype noun (`another Desert`) names cards of that
+            // subtype (CR 205.3).
+            || (reference.predicate.has_nominal_head()
+                && reference.predicate.supports_domain(ObjectKind::Card)))
     {
         lower_card_object_predicate(&reference.predicate)
     } else if reference.verb.preserves_permanents()
@@ -116,6 +132,10 @@ pub(in crate::oracle::canonical) fn lower_action_result_objects(
 /// The field of a pending restated result whose noun is tested on the
 /// permanents' last known information (they left the battlefield).
 const LAST_KNOWN_FIELD: &str = "lastKnown";
+
+/// The field of a pending restated result that leaves out the ability's
+/// source (`another Desert was returned this way`).
+const EXCLUDE_SOURCE_FIELD: &str = "excludeSource";
 
 /// The restated verbs whose action removes the permanents it affects from
 /// the battlefield and records their departure (CR 701.8, 701.21a).
@@ -261,6 +281,15 @@ fn bind_pending_action_result_objects(
             let bound = restated_producer_objects(&mut effects[*position], previous, verb)?;
             let bound = bind_restated_slots(map, bound, effects, *position)?;
             let filter = map.get("where").cloned().unwrap_or(Value::Null);
+            let exclude_source =
+                map.get(EXCLUDE_SOURCE_FIELD).and_then(Value::as_bool) == Some(true);
+            if exclude_source
+                && (map.get(ACTION_RESULT_AGGREGATE_FIELD).is_some()
+                    || map.get(ACTION_RESULT_TOTAL_FIELD).is_some()
+                    || map.get(LAST_KNOWN_FIELD).is_some())
+            {
+                return Err("another restated object counted by its identity");
+            }
             // `the greatest mana value among cards discarded this way`: the
             // shared aggregate over the bound objects (`object_predicate.rs`).
             if let Some(aggregate) = map.get(ACTION_RESULT_AGGREGATE_FIELD).cloned() {
@@ -300,12 +329,17 @@ fn bind_pending_action_result_objects(
                 });
                 return Ok(());
             }
+            let objects = if filter.is_null() {
+                bound
+            } else {
+                json!({ "kind": "filterObjects", "objects": bound, "where": filter })
+            };
             *value = json!({
                 "kind": "countObjects",
-                "objects": if filter.is_null() {
-                    bound
+                "objects": if exclude_source {
+                    json!({ "kind": "setDifference", "left": objects, "right": self_ref() })
                 } else {
-                    json!({ "kind": "filterObjects", "objects": bound, "where": filter })
+                    objects
                 },
             });
             Ok(())
@@ -495,6 +529,15 @@ fn lower_numeric_expression_in_context(
         } => Some(json!({
             "kind":"countCounters", "object":self_ref(), "counter":counter.as_str(),
         })),
+        // A granted ability's grantor has no numeric reading yet.
+        NumericExpression::ObjectProperty {
+            object: LocalObjectReference::GrantingSource,
+            ..
+        }
+        | NumericExpression::CountCounters {
+            object: LocalObjectReference::GrantingSource,
+            ..
+        } => None,
         // Bound per recipient by the enclosing action; never standalone.
         NumericExpression::CountersOnRecipient { .. } => None,
         NumericExpression::PermanentCount(count) => lower_permanent_count(count),
@@ -827,7 +870,8 @@ fn lower_numeric_quantity(quantity: &NumericQuantity) -> Option<Value> {
                     CastSpellReference::Source(LocalObjectReference::SourceSelf) => self_ref(),
                     CastSpellReference::EventSpell => json!({ "kind": "triggeringSpell" }),
                     CastSpellReference::Source(_)
-                    | CastSpellReference::ObservedPermanent { .. } => return None,
+                    | CastSpellReference::ObservedPermanent { .. }
+                    | CastSpellReference::DeclaredTarget(_) => return None,
                 },
             });
             if let Some(symbol) = symbol {

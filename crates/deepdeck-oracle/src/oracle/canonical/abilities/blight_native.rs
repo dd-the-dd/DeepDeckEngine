@@ -21,7 +21,11 @@ pub(in crate::oracle::canonical) fn parse_promoted_additional_cost_paid_followup
 ) -> MachineResult<CanonicalRuleDraft> {
     let mut cursor = OracleTokenCursor::new("additional-cost-paid-followup", input.tokens);
     let sequence = recognize_additional_cost_paid_followup(&mut cursor)?;
-    let LocalObjectReference::SourceSelf = sequence.condition.spell;
+    cursor.enter("additional-cost-paid-followup.spell");
+    cursor.require(
+        sequence.condition.spell == LocalObjectReference::SourceSelf,
+        "the spell's own additional cost",
+    )?;
     let (target_id, candidates, minimum, maximum) =
         lower_single_target(&sequence.zone_change.target);
     // The shared zone-change lowering owns the action's riders (`until`,

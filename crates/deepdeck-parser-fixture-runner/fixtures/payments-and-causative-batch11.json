@@ -919,11 +919,23 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
           {
-            "state": "effect.damage.recipient.event-player"
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "offerAction"
+              },
+              {
+                "pointer": "/effects/0/action/kind",
+                "equals": "dealDamage"
+              }
+            ]
           }
         ]
       }

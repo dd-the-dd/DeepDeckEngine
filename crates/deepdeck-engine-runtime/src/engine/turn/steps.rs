@@ -75,6 +75,8 @@ impl GameEngine {
             self.phase_in_indirect_attachments(&instance_id)?;
         }
         self.phase_out_phasing_permanents(&phasing_out);
+        // CR 502.2: day and night change after phasing, before untapping.
+        self.untap_step_day_night_check();
         let definition_restorations = self
             .state
             .rule_modifiers
@@ -119,6 +121,7 @@ impl GameEngine {
                             | "temporaryActivationProhibition"
                             | "lifeTotalCannotChange"
                             | "preventPlayerDamage"
+                            | "playerActionRestriction"
                     )
                 ) && modifier["expiresAtTurnStart"].as_str()
                     == Some(active_player_id.as_str()))

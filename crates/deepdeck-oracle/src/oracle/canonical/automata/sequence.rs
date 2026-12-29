@@ -1759,6 +1759,16 @@ fn recognize_effect_sequence_attempt_scoped(
                                 return Err(failure);
                             }
                         }
+                        // `put all|each PERMANENTS on the bottom of their
+                        // owners' libraries` (CR 400.3, 401.4).
+                        match super::try_recognize_put_selected_permanents_on_library(attempt) {
+                            Ok(Some(node)) => return Ok(LocalEffectNode::SelectedPermanents(node)),
+                            Ok(None) => {}
+                            Err(failure) => {
+                                attempt_frame.commit();
+                                return Err(failure);
+                            }
+                        }
                         // `shuffle NAME|this OBJECT into its owner's library`.
                         match super::try_recognize_shuffle_source_into_library(
                             attempt,
@@ -2988,7 +2998,21 @@ fn recognize_effect_sequence_attempt_scoped(
                     )?;
                 }
                 if let Some(duration) = &preposed_duration {
-                    let carries_duration = match &effect {
+                    // `Until your next turn, target player ... can't cast`:
+                    // the declared player performs the restriction, which
+                    // carries the duration itself.
+                    let duration_effect = match &effect {
+                        LocalEffectNode::Performed(performed)
+                            if matches!(
+                                performed.effect.as_ref(),
+                                LocalEffectNode::PlayerAction(_)
+                            ) =>
+                        {
+                            performed.effect.as_ref()
+                        }
+                        other => other,
+                    };
+                    let carries_duration = match duration_effect {
                         LocalEffectNode::ModifyStats(node) => &node.duration == duration,
                         LocalEffectNode::TemporaryKeywordGrant(node) => &node.duration == duration,
                         LocalEffectNode::BecomeTypes(node) => {
@@ -3020,11 +3044,14 @@ fn recognize_effect_sequence_attempt_scoped(
                         LocalEffectNode::PlayerAction(super::PlayerActionNode {
                             action: super::SingularPlayerAction::Prohibition(prohibition),
                             ..
-                        }) => {
-                            *duration == super::EffectDurationNode::UntilEndOfCurrentTurn
+                        }) => (*duration == super::EffectDurationNode::UntilEndOfCurrentTurn
+                            && prohibition.duration == super::PlayerProhibitionDuration::ThisTurn)
+                            || (*duration
+                                == super::EffectDurationNode::UntilNextTurn {
+                                    player: super::LocalPlayerReference::Controller,
+                                }
                                 && prohibition.duration
-                                    == super::PlayerProhibitionDuration::ThisTurn
-                        }
+                                    == super::PlayerProhibitionDuration::UntilControllerNextTurn),
                         LocalEffectNode::ControlChange(super::ControlChangeEffectNode {
                             change:
                                 super::ControlChange::Gain {
@@ -3202,7 +3229,8 @@ fn recognize_effect_sequence_attempt_scoped(
                         | super::ChoiceDomainNode::Color
                         | super::ChoiceDomainNode::CardName(_)
                         | super::ChoiceDomainNode::Number(_)
-                        | super::ChoiceDomainNode::Type(_) => {}
+                        | super::ChoiceDomainNode::Type(_)
+                        | super::ChoiceDomainNode::TypeList(_) => {}
                         // Permanents chosen on resolution are no declared
                         // target: the permanent subject scope names them.
                         super::ChoiceDomainNode::Objects(_) => memory.last_target = None,
@@ -3744,9 +3772,17 @@ fn recognize_effect_sequence_attempt_scoped(
                             cursor,
                             &condition_context,
                         )?;
+                        // An earlier action's outcome is read before the
+                        // gated action only where that action opens its
+                        // sentence: the earlier action is then the previous
+                        // sentence's, as for the preposed form (`Put the
+                        // exiled card into your hand if it wasn't cast this
+                        // way.`, CR 608.2c). After a coordinated action of
+                        // the same sentence the outcome would be ambiguous.
                         cursor.require(
-                            !condition_reads_previous_action(&condition),
-                            "a postposed condition that does not read the result of an earlier action",
+                            gated == memory.sentence_start
+                                || !condition_reads_previous_action(&condition),
+                            "a postposed condition that does not read the result of an earlier action of its own sentence",
                         )?;
                         cursor.enter("sequence.conditional.postposed-scope");
                         // `A if C1, and B if C2.` / `copy it if C1, then copy
@@ -4065,6 +4101,16 @@ fn recognize_effect_sequence_attempt_scoped(
                             cursor.enter("sequence.reminder-text");
                             skip_balanced_parenthetical(cursor)?;
                         }
+                        if !memory.effects.is_empty()
+                            && super::deferred_rounding_sentence_starts(cursor)
+                        {
+                            // `Round up each time.` (CR 107.1a): the rounding
+                            // every earlier half of the program already read
+                            // (`recognize_stated_rounding`); it adds no action.
+                            attempt_frame.commit();
+                            cursor.enter("sequence.deferred-rounding");
+                            super::recognize_deferred_rounding_sentence(cursor)?;
+                        }
                         let at_activation_reduction = stop_before_activation_reduction
                             && cursor
                                 .peek()
@@ -4184,6 +4230,14 @@ fn recognize_effect_sequence_attempt_scoped(
                         });
                         let guarded = super::UnlessGuardedActions {
                             target,
+                            target_selector: target.and_then(|binding| {
+                                memory
+                                    .effects
+                                    .get(binding.effect_index)
+                                    .and_then(super::permanent_subject::declared_target_list)
+                                    .and_then(|targets| targets.slots.get(binding.slot_index))
+                                    .map(|slot| slot.selector.clone())
+                            }),
                             player,
                             quantified_subject,
                             performed_subject,
@@ -4212,7 +4266,12 @@ fn recognize_effect_sequence_attempt_scoped(
                                     && matches!(open.domain, super::IterationDomain::Players(_))
                             }),
                         };
-                        let clause = super::recognize_guarded_unless_clause(cursor, &guarded)?;
+                        let clause = super::recognize_named_unless_clause(
+                            cursor,
+                            &guarded,
+                            name_links,
+                            name_failure,
+                        )?;
                         memory.unless.push(super::UnlessFrameNode {
                             first_effect,
                             end_effect,
@@ -5521,6 +5580,35 @@ fn zone_owner_possessive_after_quantifier(cursor: &OracleTokenCursor<'_>) -> boo
     }
 }
 
+/// `return from ZONE to DESTINATION OBJECT`: the start of the object after
+/// the fronted origin and destination, and the end of the sentence. The
+/// destination is `the battlefield [under your control]` or `your hand`.
+/// Lexical lookahead only.
+fn fronted_return_adjuncts(cursor: &OracleTokenCursor<'_>) -> Option<(usize, usize)> {
+    let word = |offset: usize, expected: &str| {
+        cursor
+            .peek_ahead(offset)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case(expected))
+    };
+    if !word(1, "from") {
+        return None;
+    }
+    let to = (2..8).find(|offset| word(*offset, "to"))?;
+    let mut object = if word(to + 1, "the") && word(to + 2, "battlefield") {
+        to + 3
+    } else if word(to + 1, "your") && word(to + 2, "hand") {
+        to + 3
+    } else {
+        return None;
+    };
+    if word(object, "under") && word(object + 1, "your") && word(object + 2, "control") {
+        object += 3;
+    }
+    let end = (object + 1..object + 40)
+        .find(|offset| cursor.peek_ahead(*offset).is_none_or(|raw| raw == "."))?;
+    Some((cursor.position() + object, cursor.position() + end))
+}
+
 /// `return ...`: a declared card target (counted heads are claimed by the
 /// card-target operand itself), the source or an anaphor, a resolution
 /// selection, or the shared zone change.
@@ -5529,6 +5617,29 @@ fn recognize_return_frame(
     inputs: &EffectFrameInputs<'_>,
     attempt_frame: &mut SequenceAttemptFrame,
 ) -> MachineResult<LocalEffectNode> {
+    if let Some((object, end)) = fronted_return_adjuncts(cursor) {
+        // `Return from your graveyard to the battlefield any number of
+        // target creature cards ...`: the heavy object follows its origin
+        // and destination. The same frame reads a view in the canonical
+        // order (`return OBJECT ADJUNCTS`), whose tokens are the same tokens
+        // reordered within the sentence; it must consume the whole sentence.
+        cursor.enter("effect.return.fronted-adjuncts");
+        let verb = cursor.position();
+        let tokens = cursor.token_slice(0, usize::MAX);
+        let mut reordered = tokens[..=verb].to_vec();
+        reordered.extend_from_slice(&tokens[object..end]);
+        reordered.extend_from_slice(&tokens[verb + 1..object]);
+        reordered.extend_from_slice(&tokens[end..]);
+        let mut view = cursor.with_tokens(&reordered);
+        attempt_frame.commit();
+        let node = recognize_return_frame(&mut view, inputs, attempt_frame)?;
+        cursor.require(
+            view.position() == end,
+            "the fronted origin and destination read with the whole object",
+        )?;
+        cursor.advance_to(end)?;
+        return Ok(node);
+    }
     if targeted_card_zone_move_starts(cursor) {
         return recognize_target_card_zone_change_effect(cursor)
             .map(LocalEffectNode::TargetCardZoneChange);

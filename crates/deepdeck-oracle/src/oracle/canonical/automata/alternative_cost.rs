@@ -665,7 +665,7 @@ mod casting_keyword;
 
 pub(in crate::oracle::canonical) use casting_keyword::{
     CastingKeyword, CastingKeywordNode, GiftInstruction, GiftTiming, KeywordCostNode,
-    casting_keyword_starts, recognize_casting_keyword,
+    casting_keyword_named_at, casting_keyword_starts, recognize_casting_keyword,
 };
 
 #[cfg(test)]

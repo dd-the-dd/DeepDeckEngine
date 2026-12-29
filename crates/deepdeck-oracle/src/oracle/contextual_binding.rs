@@ -40,6 +40,12 @@ pub(crate) const RESOLUTION_CARD_NAME_DECISION: &str = "resolutionCardName";
 pub(crate) const RESOLUTION_CARD_TYPE_DECISION: &str = "resolutionCardType";
 pub(crate) const RESOLUTION_LAND_TYPE_DECISION: &str = "resolutionLandType";
 
+/// Decision ids of the second of two coordinated type choices (`choose a
+/// land type and a basic land type`, CR 608.2d), read by `the second chosen
+/// type`. The first choice keeps the class's own id above.
+pub(crate) const RESOLUTION_SECOND_CARD_TYPE_DECISION: &str = "resolutionCardType2";
+pub(crate) const RESOLUTION_SECOND_LAND_TYPE_DECISION: &str = "resolutionLandType2";
+
 /// The cost that records a cost-paid object binding when it is paid.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum CostObjectProducer {
@@ -271,6 +277,26 @@ pub(crate) fn validate_native_contextual_bindings(
                 owner: None,
             });
             continue;
+        }
+        // CR 107.3, 601.2b: the {X} of a casting keyword's cost (`Flashback
+        // {X}{U}`) is the X the spell announces while it is cast. Only a
+        // face whose own mana cost has {X} announces it on every route; any
+        // other face has no producer of that X, which is never read as zero.
+        if keyword_cost_pays_variable_x(rule) {
+            let face_mana_cost = mana_cost_for_source(request, ability.source.face_id.as_deref());
+            if !face_mana_cost.is_some_and(|mana_cost| mana_cost.contains("{X}")) {
+                let found = face_mana_cost.unwrap_or("no mana cost").to_string();
+                reject_binding(
+                    ability,
+                    "binding.keyword-cost.x-value.source",
+                    "{X} in this spell face's mana cost, the X a casting keyword's cost pays",
+                    "A casting keyword's cost pays {X}, but this spell face announces no X: its mana cost has no {X}.",
+                );
+                if let Some(diagnostic) = ability.diagnostics.last_mut() {
+                    diagnostic.found = Some(found);
+                }
+                continue;
+            }
         }
         // CR 608.2c: a restated performance (`If you search your library
         // this way`) or an optional instruction's outcome (`If you do`) is
@@ -550,6 +576,10 @@ fn reads_own_cast_x(rule: &Value) -> bool {
             rule["activeWhile"]["zone"]["kind"].as_str() == Some("stackOrCast")
                 && rule["activeWhile"]["object"]["kind"].as_str() == Some("self")
         }
+        // A casting keyword's cost is paid while this face is cast (CR
+        // 601.2f-h, 702.34a): `Flashback—{R}{R}, Discard X cards.` reads the
+        // X of that same cast.
+        Some("keywordAbility") => keyword_cost_pays_variable_x(rule),
         Some("keywordExpansion") => rule["rules"].as_array().is_some_and(|parts| {
             parts
                 .iter()
@@ -574,6 +604,27 @@ fn mana_cost_for_source<'a>(
             .and_then(|face| face.mana_cost.as_deref()),
         None => request.mana_cost.as_deref(),
     }
+}
+
+/// Whether `rule` is a casting keyword (`Flashback`) whose cost pays {X}:
+/// its `payMana` cost, alone or a part of a composite cost.
+fn keyword_cost_pays_variable_x(rule: &Value) -> bool {
+    fn pays_x(cost: &Value) -> bool {
+        match cost["kind"].as_str() {
+            Some("payMana") => cost["manaCost"]
+                .as_str()
+                .is_some_and(|mana_cost| mana_cost.to_ascii_uppercase().contains("{X}")),
+            Some("compositeCost") => cost["costs"]
+                .as_array()
+                .is_some_and(|costs| costs.iter().any(pays_x)),
+            // `Discard X cards` (CR 107.3, 601.2h): exactly the announced X.
+            Some("discardChosenCards") => references_decision(&cost["count"], X_VALUE),
+            _ => false,
+        }
+    }
+    rule["kind"].as_str() == Some("keywordAbility")
+        && rule["ability"]["kind"].as_str() == Some("flashback")
+        && pays_x(&rule["ability"]["cost"])
 }
 
 fn binds_where_x(value: &Value) -> bool {
@@ -764,6 +815,8 @@ fn resolution_type_binding_failure(rule: &Value) -> Option<(&'static str, &'stat
     for (decision, reader) in [
         (RESOLUTION_CARD_TYPE_DECISION, "chosenCardType"),
         (RESOLUTION_LAND_TYPE_DECISION, "chosenLandType"),
+        (RESOLUTION_SECOND_CARD_TYPE_DECISION, "chosenCardType"),
+        (RESOLUTION_SECOND_LAND_TYPE_DECISION, "chosenLandType"),
     ] {
         let produced = count_decision_kind(rule, "chooseOption", "id", decision)
             + count_decision_kind(rule, "chooseBasicLandType", "id", decision);

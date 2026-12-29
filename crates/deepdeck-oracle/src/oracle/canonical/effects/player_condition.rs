@@ -71,6 +71,15 @@ pub(in crate::oracle::canonical) fn lower_player_measure(
         PlayerStateMeasure::ActionsPerformedThisTurn(actions) => {
             lower_performed_actions(actions, player)
         }
+        // CR 120.1: the amounts of this turn's damage records of the source
+        // whose damaged player is the measured player.
+        PlayerStateMeasure::DamageDealtBySourceThisTurn => json!({
+            "kind": "sumEventValuesThisTurn",
+            "player": player,
+            "eventKind": "damageDealt",
+            "detailField": "amount",
+            "sourceObject": { "kind": "self" },
+        }),
     }
 }
 

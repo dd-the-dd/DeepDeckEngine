@@ -236,6 +236,12 @@ pub(super) fn event_history_supported(expression: &Value) -> bool {
         && expression
             .get("excludeObject")
             .is_none_or(|object| matches!(value_kind(object), Some("self" | "abilitySource")))
+        // `dealt damage by SOURCE` (CR 120.2): a damage record whose source
+        // is the ability's source.
+        && expression.get("damageSource").is_none_or(|object| {
+            matches!(value_kind(object), Some("self" | "abilitySource"))
+                && event_kinds(expression).is_some_and(|kinds| kinds == ["damageDealt"])
+        })
         && expression.get("detail").is_none_or(scalar_detail_supported)
         && expression.get("since").is_none_or(|since| {
             since.is_string() && history_scope(expression) == Some(HistoryScope::ThisTurn)
@@ -600,6 +606,10 @@ impl GameEngine {
             None => None,
             Some(_) => Some(source?),
         };
+        let damage_source = match expression.get("damageSource") {
+            None => None,
+            Some(_) => Some(source?),
+        };
         let filter = expression.get("where").unwrap_or(&Value::Null);
         let detail = expression.get("detail").and_then(Value::as_object);
         let from_zone = expression.get("fromZone").and_then(Value::as_str);
@@ -639,6 +649,8 @@ impl GameEngine {
                         && source_since.is_none_or(|since| event.sequence >= since)
                 })
                 || from_zone.is_some_and(|zone| event.detail["fromZone"].as_str() != Some(zone))
+                || damage_source
+                    .is_some_and(|source| event.detail["source"].as_str() != Some(source))
                 || detail.is_some_and(|fields| {
                     fields.iter().any(|(field, expected)| {
                         recorded_detail(&event.detail, field) != Some(expected)
@@ -692,6 +704,36 @@ impl GameEngine {
         )
     }
 
+    /// Evaluation while a spell is being cast (CR 601.2f): `castingPlayer`
+    /// is the player casting it; every other player reference is relative
+    /// to the static source and its controller.
+    pub(super) fn casting_event_history_count(
+        &self,
+        expression: &Value,
+        caster_id: &str,
+        controller_id: &str,
+        source: &CardInstance,
+    ) -> Option<i32> {
+        self.count_event_history(
+            expression,
+            Some(source.instance_id.as_str()),
+            self.current_object_first_record(source),
+            None,
+            &|reference| {
+                if value_kind(reference) == Some("castingPlayer") {
+                    return Some(caster_id.to_string());
+                }
+                numeric_evaluation::source_relative_numeric_player(
+                    reference,
+                    controller_id,
+                    Some(source),
+                )
+                .map(str::to_string)
+            },
+            &|_| None,
+        )
+    }
+
     /// Evaluation during resolution: players resolved with the stack
     /// object's bindings.
     pub(super) fn runtime_event_history_count(
@@ -721,6 +763,17 @@ impl GameEngine {
             },
         )
     }
+}
+
+/// An event history read while a spell is being cast: its `player` may be
+/// the casting player (`castingPlayer`, CR 601.2f), otherwise the ordinary
+/// history pattern.
+pub(super) fn casting_event_history_supported(expression: &Value) -> bool {
+    let mut relative = expression.clone();
+    if value_kind(&expression["player"]) == Some("castingPlayer") {
+        relative["player"] = json!({ "kind": "controllerOf", "object": { "kind": "self" } });
+    }
+    event_history_supported(&relative)
 }
 
 /// `spellCastOrdinal { spell: triggeringSpell | self, ordinal, where?,

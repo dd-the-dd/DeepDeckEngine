@@ -67,6 +67,8 @@ pub(super) enum WithQualifierForm {
     ManaValueParity,
     AbilityPresence,
     KeywordAbility,
+    /// `has an Adventure` (CR 715.1), after the possession verb only.
+    Adventure,
 }
 
 /// Whether an ability class starts at `offset` after `with`: `no
@@ -117,6 +119,9 @@ pub(super) fn possession_qualifier_form(
 ) -> Option<WithQualifierForm> {
     if !(word_at(cursor, 0, "has") || word_at(cursor, 0, "have")) {
         return None;
+    }
+    if word_at(cursor, 1, "an") && word_at(cursor, 2, "adventure") {
+        return Some(WithQualifierForm::Adventure);
     }
     qualifier_form_after_preposition(cursor).filter(|form| {
         matches!(
@@ -291,6 +296,11 @@ fn recognize_qualifier_after(
         }
         WithQualifierForm::ManaValueParity => recognize_mana_value_parity(cursor)?,
         WithQualifierForm::AbilityPresence => return recognize_ability_class(cursor),
+        WithQualifierForm::Adventure => {
+            cursor.enter("selector.adventure.noun");
+            cursor.consume_phrase(&["an", "adventure"])?;
+            ObjectQualifier::HasAdventure
+        }
         WithQualifierForm::Extremum => {
             let (qualifier, inherited) = recognize_extremum(cursor)?;
             // A reader that cannot give the candidate the population's

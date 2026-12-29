@@ -39,6 +39,33 @@ fn resulting_spell_matches(
     }
 }
 
+/// Whether the spell a cast action of `card` would put on the stack matches
+/// a resulting-spell limit (`if that spell's mana value is 4 or less`, CR
+/// 601.2, 709.3): a split card is judged by the half, or the fused whole,
+/// the action casts, with the action's own declared X.
+pub(super) fn cast_action_spell_matches(
+    card: &CardInstance,
+    action: &LegalAction,
+    predicate: &Value,
+) -> bool {
+    let fused = action.decisions.get("fused").and_then(Value::as_bool) == Some(true);
+    let face = action
+        .decisions
+        .get("splitFaceIndex")
+        .and_then(Value::as_u64)
+        .and_then(|value| usize::try_from(value).ok());
+    let definition = if fused {
+        fused_split_definition(&card.definition)
+    } else {
+        face.and_then(|index| split_face_definitions(&card.definition).get(index).cloned())
+    };
+    resulting_spell_matches(
+        definition.as_ref().unwrap_or(&card.definition),
+        &action.decisions,
+        predicate,
+    )
+}
+
 /// The decision a resolution-time cast offering puts on an action whose card
 /// is one of the caster's library cards the effect observed (CR 608.2g): it
 /// is cast or played from its position in the library, not only from the top.

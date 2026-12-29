@@ -110,6 +110,11 @@ pub(in crate::oracle::canonical) enum ChoiceDomainNode {
     /// value of a type class chosen while the effect resolves (CR 608.2d,
     /// 205.2a, 205.3i, 205.3m), read later as `of the chosen type`.
     Type(TypeChoiceNode),
+    /// `choose a land type and a basic land type`: coordinated card-type or
+    /// land-type choices made in order while the effect resolves (CR
+    /// 608.2d), read later by ordinal (`the first chosen type`, `the second
+    /// chosen type`). Holds at least two choices.
+    TypeList(Vec<TypeChoiceNode>),
 }
 
 /// The class of the type a type domain chooses (CR 205.2a, 205.3).
@@ -297,7 +302,8 @@ impl ChooseInstructionNode {
             | ChoiceDomainNode::CardName(_)
             | ChoiceDomainNode::Objects(_)
             | ChoiceDomainNode::Number(_)
-            | ChoiceDomainNode::Type(_) => None,
+            | ChoiceDomainNode::Type(_)
+            | ChoiceDomainNode::TypeList(_) => None,
         }
     }
 
@@ -312,7 +318,8 @@ impl ChooseInstructionNode {
             | ChoiceDomainNode::CardName(_)
             | ChoiceDomainNode::Objects(_)
             | ChoiceDomainNode::Number(_)
-            | ChoiceDomainNode::Type(_) => None,
+            | ChoiceDomainNode::Type(_)
+            | ChoiceDomainNode::TypeList(_) => None,
         }
     }
 }
@@ -987,16 +994,65 @@ fn bare_card_type(cursor: &OracleTokenCursor<'_>, offset: usize) -> Option<Objec
         .and_then(|raw| lookup_card_type(raw, AcceptedForms::SingularOnly))
 }
 
-/// The end of a type domain: the sentence or clause boundary. A further
-/// qualifier or a coordinated second domain fails here.
+/// The end of a type domain: the sentence or clause boundary, or `and`
+/// before a coordinated card-type or land-type domain. A further qualifier
+/// or another coordinated domain fails here.
 fn require_type_domain_end(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<()> {
     cursor.enter("choose.domain.type.boundary");
     cursor.require(
         cursor
             .peek()
-            .is_none_or(|raw| matches!(raw, "." | "," | ";")),
+            .is_none_or(|raw| matches!(raw, "." | "," | ";"))
+            || coordinated_type_domain(cursor).is_some(),
         "the end of the type choice",
     )
+}
+
+/// The card-type or land-type domain coordinated by `and` at the cursor
+/// (`a land type and a basic land type`). Lexical lookahead only.
+fn coordinated_type_domain(cursor: &OracleTokenCursor<'_>) -> Option<ResolutionDomain> {
+    if !word_at(cursor, 0, "and") {
+        return None;
+    }
+    let mut next = cursor.clone();
+    next.advance_to(next.position() + 1).ok()?;
+    classify_resolution_domain(&next).filter(|domain| {
+        matches!(
+            domain,
+            ResolutionDomain::CardType | ResolutionDomain::LandType
+        )
+    })
+}
+
+/// One card-type or land-type domain.
+fn recognize_type_domain(
+    cursor: &mut OracleTokenCursor<'_>,
+    domain: ResolutionDomain,
+) -> MachineResult<TypeChoiceNode> {
+    if domain == ResolutionDomain::CardType {
+        recognize_card_type_domain(cursor)
+    } else {
+        recognize_land_type_domain(cursor)
+    }
+}
+
+/// A card-type or land-type domain, then every domain coordinated with it
+/// by `and` (CR 608.2d): the choices are made in Oracle order, and a later
+/// ordinal (`the second chosen type`) names one of them.
+fn recognize_type_domain_list(
+    cursor: &mut OracleTokenCursor<'_>,
+    domain: ResolutionDomain,
+) -> MachineResult<ChoiceDomainNode> {
+    let mut choices = vec![recognize_type_domain(cursor, domain)?];
+    while let Some(next) = coordinated_type_domain(cursor) {
+        cursor.enter("choose.domain.type.coordinated");
+        cursor.consume("and")?;
+        choices.push(recognize_type_domain(cursor, next)?);
+    }
+    Ok(match choices.len() {
+        1 => ChoiceDomainNode::Type(choices.remove(0)),
+        _ => ChoiceDomainNode::TypeList(choices),
+    })
 }
 
 /// `a card type` (CR 205.2a: every card type), `a permanent type` (CR
@@ -1293,11 +1349,8 @@ pub(in crate::oracle::canonical) fn recognize_choose_instruction(
                     recognize_characteristic_domain(&mut trial, &["a", "creature", "type"], domain)
                         .map(|()| ChoiceDomainNode::CreatureType)
                 }
-                ResolutionDomain::CardType => {
-                    recognize_card_type_domain(&mut trial).map(ChoiceDomainNode::Type)
-                }
-                ResolutionDomain::LandType => {
-                    recognize_land_type_domain(&mut trial).map(ChoiceDomainNode::Type)
+                ResolutionDomain::CardType | ResolutionDomain::LandType => {
+                    recognize_type_domain_list(&mut trial, domain)
                 }
                 ResolutionDomain::Color => {
                     recognize_characteristic_domain(&mut trial, &["a", "color"], domain)

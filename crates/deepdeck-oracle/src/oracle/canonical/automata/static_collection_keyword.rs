@@ -189,6 +189,11 @@ pub(in crate::oracle::canonical) struct StaticCardPopulationNode {
     /// `During your turn,` (CR 611.3a): the statement holds while the
     /// ability's controller is the active player.
     pub during_controller_turn: bool,
+    /// `PERMANENTS on the battlefield and POPULATION can't be the targets
+    /// ...`: a battlefield member coordinated before the card population
+    /// (CR 115.4). The same targeting prohibition applies to both; only an
+    /// untargetable statement admits it.
+    pub permanents: Option<ObjectQueryNode>,
     pub cards: CardPopulationNode,
     pub predicate: PopulationStaticPredicateNode,
 }
@@ -241,6 +246,32 @@ fn population_type_line(predicate: &ObjectPredicate) -> &'static str {
     }
 }
 
+/// Whether `on the battlefield and` follows within the subject, before its
+/// predicate (`can't`, `has`, `have`) or the sentence's end. Lexical
+/// lookahead only: an ordinary population is never re-read.
+fn battlefield_member_starts(cursor: &OracleTokenCursor<'_>) -> bool {
+    let word = |offset: usize, expected: &str| {
+        cursor
+            .peek_ahead(offset)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case(expected))
+    };
+    (1..12)
+        .take_while(|offset| {
+            cursor.peek_ahead(*offset).is_some_and(|raw| {
+                !matches!(
+                    raw.to_ascii_lowercase().as_str(),
+                    "." | "can't" | "has" | "have"
+                )
+            })
+        })
+        .any(|offset| {
+            word(offset, "on")
+                && word(offset + 1, "the")
+                && word(offset + 2, "battlefield")
+                && word(offset + 3, "and")
+        })
+}
+
 /// Reads one static statement about a card population. Nothing is claimed
 /// until a population and its `has|have` or `can't` are read; after that
 /// every failure is this frame's.
@@ -250,6 +281,7 @@ pub(in crate::oracle::canonical) fn try_recognize_static_card_population(
     let checkpoint = cursor.checkpoint();
     let mut state = PopulationStaticState::Condition;
     let mut during_controller_turn = false;
+    let mut permanents: Option<ObjectQueryNode> = None;
     let mut cards: Option<CardPopulationNode> = None;
     let mut predicate: Option<PopulationStaticPredicateNode> = None;
     macro_rules! committed {
@@ -280,6 +312,23 @@ pub(in crate::oracle::canonical) fn try_recognize_static_card_population(
                 PopulationStaticState::Cards
             }
             PopulationStaticState::Cards => {
+                // `PERMANENTS on the battlefield and`: the shared collection
+                // anchored in the battlefield, coordinated with the card
+                // population that follows.
+                if battlefield_member_starts(cursor) {
+                    permanents = cursor
+                        .attempt(|cursor| {
+                            cursor.enter("static.card-population.battlefield-member");
+                            let objects = recognize_object_collection(cursor)?;
+                            cursor.require(
+                                objects.denotes_battlefield_permanents() && !objects.exclude_source,
+                                "a battlefield collection before `on the battlefield and`",
+                            )?;
+                            cursor.consume_phrase(&["on", "the", "battlefield", "and"])?;
+                            Ok(objects)
+                        })
+                        .ok();
+                }
                 cursor.enter("static.card-population.cards");
                 match cursor.attempt(recognize_card_population) {
                     Ok(population) => cards = Some(population),
@@ -295,6 +344,10 @@ pub(in crate::oracle::canonical) fn try_recognize_static_card_population(
                 let word = cursor.peek().map(|raw| raw.replace('\u{2019}', "'"));
                 match word.as_deref().map(str::to_ascii_lowercase).as_deref() {
                     Some("has" | "have") => {
+                        committed!(cursor.require(
+                            permanents.is_none(),
+                            "a targeting prohibition for a battlefield member and a card population",
+                        ));
                         let verb = cursor.peek().unwrap_or("has").to_owned();
                         committed!(cursor.consume(&verb));
                         PopulationStaticState::Keyword
@@ -359,6 +412,7 @@ pub(in crate::oracle::canonical) fn try_recognize_static_card_population(
                 committed!(cursor.finish());
                 return StaticCardPopulationRecognition::Parsed(StaticCardPopulationNode {
                     during_controller_turn,
+                    permanents,
                     cards: cards.expect("the population was read"),
                     predicate: predicate.expect("the predicate was read"),
                 });

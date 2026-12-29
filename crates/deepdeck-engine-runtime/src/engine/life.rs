@@ -46,6 +46,21 @@ pub(super) fn prohibited_player_action_supported(action: &Value) -> bool {
     )
 }
 
+/// `sourceZones` of a `playLand` prohibition (CR 305.1, 400.1): only a land
+/// played from one of these zones is prohibited. No other action reads it.
+pub(super) fn prohibited_land_play_zones_supported(modifier: &Value, zones: &Value) -> bool {
+    modifier["action"].as_str() == Some("playLand")
+        && zones.as_array().is_some_and(|zones| {
+            !zones.is_empty()
+                && zones.iter().all(|zone| {
+                    matches!(
+                        zone.as_str(),
+                        Some("graveyard" | "exile" | "library" | "hand")
+                    )
+                })
+        })
+}
+
 /// Validates direct `gainLife` and `loseLife` IR nodes.
 ///
 /// `None` means this module does not own the effect kind.
@@ -467,6 +482,9 @@ impl GameEngine {
             .any(|(source, modifier)| {
                 value_kind(modifier) == Some("prohibitPlayerAction")
                     && modifier["action"].as_str() == Some(action)
+                    // A zone-scoped prohibition forbids only the action from
+                    // those zones (`land_play_from_zone_prohibited`).
+                    && modifier.get("sourceZones").is_none()
                     && self.event_player_reference_matches(&modifier["players"], source, player_id)
             })
             || self.state.rule_modifiers.iter().any(|modifier| {
@@ -478,6 +496,28 @@ impl GameEngine {
                     && modifier["expiresAfterTurn"]
                         .as_u64()
                         .is_none_or(|turn| turn >= u64::from(self.state.turn_number))
+            })
+    }
+}
+
+impl GameEngine {
+    /// A static `prohibitPlayerAction` of `playLand` scoped by `sourceZones`
+    /// (`can't play land cards from graveyards`, CR 305.1, 400.1) forbids
+    /// `player_id` to play a land from `source_zone`.
+    pub(super) fn land_play_from_zone_prohibited(
+        &self,
+        player_id: &str,
+        source_zone: &str,
+    ) -> bool {
+        self.shared_battlefield_static_modifiers()
+            .iter()
+            .any(|(source, modifier)| {
+                value_kind(modifier) == Some("prohibitPlayerAction")
+                    && modifier["action"].as_str() == Some("playLand")
+                    && modifier["sourceZones"].as_array().is_some_and(|zones| {
+                        zones.iter().any(|zone| zone.as_str() == Some(source_zone))
+                    })
+                    && self.event_player_reference_matches(&modifier["players"], source, player_id)
             })
     }
 }

@@ -696,7 +696,16 @@ impl GameEngine {
         requested_quantity: i32,
     ) -> Result<Vec<String>, EngineError> {
         let token = &effect["token"];
-        let copied =
+        // The permanent a sacrifice cost paid with is copied with its
+        // copiable values as it last existed (CR 608.2h, 707.2), from the
+        // record its paying cost wrote; it may have ceased to exist.
+        let recorded = super::object_condition::cost_paid_permanent_last_known(
+            &token["object"],
+            stack_object,
+        )?;
+        let copied = if let Some(card) = recorded {
+            Some((card.instance_id.clone(), Self::token_copy_definition(&card)))
+        } else {
             match self.token_copy_source_id(&token["object"], stack_object, bindings, decisions)? {
                 Some(copied_id) => self
                     .copiable_definition(&copied_id, stack_object)
@@ -707,7 +716,8 @@ impl GameEngine {
                 None => self
                     .departed_event_object_capture(&token["object"], stack_object)
                     .map(|card| (card.instance_id.clone(), Self::token_copy_definition(card))),
-            };
+            }
+        };
         let Some((copied_id, mut definition)) = copied else {
             return Ok(Vec::new());
         };

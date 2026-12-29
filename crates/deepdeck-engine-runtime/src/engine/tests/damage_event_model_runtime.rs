@@ -265,3 +265,100 @@ fn every_copy_of_an_aggregated_damage_trigger_sees_the_total() {
     resolve_stack(&mut engine);
     assert_eq!(engine.state.players[0].life, 28);
 }
+
+/// `if it has dealt 10 or more damage to that player this turn` (Vessel of
+/// the All-Consuming, CR 120.1, 603.4): the sum of this turn's damage the
+/// source dealt to the damaged player gates the trigger; another source's
+/// damage and damage to another player do not count.
+#[test]
+fn a_source_damage_history_threshold_reads_only_its_damage_to_that_player() {
+    let rules = parsed_rules(
+        "Vessel of the All-Consuming",
+        "Creature — Ogre Shaman",
+        "Whenever this creature deals damage to a player, if it has dealt 10 or more damage to that player this turn, they lose the game.",
+    );
+    let condition = rules[0]["condition"].clone();
+    assert!(
+        condition.to_string().contains("sumEventValuesThisTurn"),
+        "{condition}"
+    );
+    let mut engine = test_engine(3);
+    let vessel = permanent("vessel", "Creature — Ogre Shaman", rules, "player-0");
+    let other = permanent("other", "Creature — Ogre", Vec::new(), "player-0");
+    engine.state.players[0].battlefield = vec![vessel.clone(), other];
+    engine
+        .admit_explicit_test_fixture_objects()
+        .expect("fixture objects are admitted");
+    let decisions = BTreeMap::from([(
+        "triggeringPlayerId".to_string(),
+        Value::String("player-1".to_string()),
+    )]);
+    let holds = |engine: &GameEngine| {
+        engine.trigger_publication_condition_holds(&condition, &vessel, &decisions)
+    };
+    damage(&mut engine, player_target("player-1"), 6, "vessel", false);
+    damage(&mut engine, player_target("player-1"), 5, "other", false);
+    damage(&mut engine, player_target("player-2"), 5, "vessel", false);
+    assert!(!holds(&engine), "6 from this source to that player");
+    damage(&mut engine, player_target("player-1"), 4, "vessel", false);
+    assert!(holds(&engine), "10 from this source to that player");
+}
+
+#[test]
+fn a_damage_action_records_how_many_players_it_dealt_damage_to() {
+    // `If a player is dealt damage this way, they discard a card.`: the
+    // condition reads the producer's `bindDamagedPlayersAs` count, and the
+    // governed `they` names the damage action's one declared target.
+    let rules = parsed_rules(
+        "Sonic Shrieker",
+        "Creature — Bird Dinosaur",
+        "When this creature enters, it deals 2 damage to any target and you gain 2 life. If a player is dealt damage this way, they discard a card.",
+    );
+    let program = rules[0].to_string();
+    assert!(program.contains("bindDamagedPlayersAs"), "{program}");
+    let mut engine = setup(Vec::new());
+    engine
+        .admit_explicit_test_fixture_objects()
+        .expect("fixture objects are admitted");
+    let source = engine.state.players[0].battlefield[0].clone();
+    let effect = serde_json::json!({
+        "kind": "dealDamage",
+        "amount": { "kind": "integer", "value": 2 },
+        "recipient": { "kind": "chosenTarget", "id": "t" },
+        "source": { "kind": "self" },
+        "bindDamagedPlayersAs": "damaged",
+    });
+    assert!(effect_supported(&effect), "{effect}");
+    for (target, expected) in [
+        (player_target("player-1"), 1),
+        (creature_target("bear-a"), 0),
+    ] {
+        let stack = StackObject {
+            id: "stack:nishoba".to_string(),
+            controller: "player-0".to_string(),
+            card: source.clone(),
+            cant_be_countered: false,
+            exile_on_leave_stack: false,
+            ability_kind: Some("triggeredAbility".to_string()),
+            ability_rule: None,
+            decisions: BTreeMap::new(),
+            targets: BTreeMap::from([("t".to_string(), target)]),
+        };
+        let mut bindings = BTreeMap::new();
+        engine
+            .execute_effect(
+                &effect,
+                None,
+                &stack,
+                &mut bindings,
+                &mut BTreeMap::new(),
+                &mut EmeritusDecisionProvider,
+            )
+            .expect("the damage resolves");
+        assert!(
+            matches!(bindings.get("damaged"), Some(RuntimeBinding::Integer(count)) if *count == expected),
+            "{:?}",
+            bindings.get("damaged")
+        );
+    }
+}

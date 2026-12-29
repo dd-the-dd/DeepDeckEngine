@@ -324,6 +324,30 @@ pub(super) fn keyword_action_activation_cost_supported(cost: &Value) -> Option<b
     }
 }
 
+/// The decision naming the graveyard cards a bestow cost exiles.
+pub(super) const BESTOW_EXILE_DECISION: &str = "bestowExileCards";
+
+/// The total-mana-value exile among a bestow ability's additional `costs`
+/// (`Bestow—{R}, Collect evidence 6`, CR 702.103a, 701.59a): the only
+/// nonmana bestow payment the runtime pays.
+pub(super) fn bestow_keyword_exile_cost(ability: &Value) -> Option<&Value> {
+    rule_keyword_cost(ability, TOTAL_MANA_VALUE_EXILE_COST)
+}
+
+/// The keyword-action costs a bestow ability's `costs` may carry, besides
+/// its `manaCost`.
+pub(super) fn bestow_additional_costs_supported(ability: &Value) -> bool {
+    ability.get("costs").is_none_or(|costs| {
+        costs.as_array().is_some_and(|costs| {
+            !costs.is_empty()
+                && costs.iter().all(|cost| {
+                    value_kind(cost) == Some(TOTAL_MANA_VALUE_EXILE_COST)
+                        && keyword_action_activation_cost_supported(cost) == Some(true)
+                })
+        })
+    })
+}
+
 fn rule_keyword_cost<'a>(rule: &'a Value, kind: &str) -> Option<&'a Value> {
     rule["costs"]
         .as_array()
@@ -467,6 +491,67 @@ impl GameEngine {
         true
     }
 
+    /// Pays the total-mana-value exile of a bestowed cast (CR 601.2h) with
+    /// its declared graveyard cards, re-checked against the current state.
+    /// A cast without `useBestow` or a bestow ability without that cost pays
+    /// nothing here.
+    pub(super) fn apply_bestow_keyword_costs(
+        &mut self,
+        player_id: &str,
+        card: &CardDefinition,
+        source_instance_id: Option<&str>,
+        decisions: &BTreeMap<String, Value>,
+    ) -> Result<(), EngineError> {
+        if decisions.get("useBestow") != Some(&Value::Bool(true)) {
+            return Ok(());
+        }
+        let Some(cost) = card.printed_rules().iter().find_map(|rule| {
+            (value_kind(rule) == Some("keywordAbility")
+                && value_kind(&rule["ability"]) == Some("bestow"))
+            .then(|| bestow_keyword_exile_cost(&rule["ability"]))
+            .flatten()
+            .cloned()
+        }) else {
+            return Ok(());
+        };
+        let player_index = self.player_index(player_id)?;
+        let minimum = integer_value(&cost["minimum"])
+            .ok_or_else(|| EngineError::new("bestow exile cost has no amount"))?;
+        let selected =
+            declared_card_ids(decisions.get(BESTOW_EXILE_DECISION).unwrap_or(&Value::Null));
+        let values = self.graveyard_mana_values(player_index, cost.get("where"));
+        let mut total = 0;
+        for id in &selected {
+            if source_instance_id == Some(id.as_str()) {
+                return Err(EngineError::new(
+                    "a spell cannot exile itself to pay its cost",
+                ));
+            }
+            total += values
+                .iter()
+                .find(|(candidate, _)| candidate == id)
+                .map(|(_, value)| *value)
+                .ok_or_else(|| {
+                    EngineError::new("an exiled cost card is no longer a matching graveyard card")
+                })?;
+        }
+        if selected.is_empty() || total < minimum || has_duplicates(&selected) {
+            return Err(EngineError::new(
+                "the exiled cards do not reach the required total mana value",
+            ));
+        }
+        self.exile_graveyard_cards_as_cost(player_index, &selected)?;
+        if cost["namedAction"].as_str() == Some("collectEvidence") {
+            self.record_event(
+                "evidenceCollected",
+                Some(player_id.to_string()),
+                source_instance_id.map(ToOwned::to_owned),
+                json!({ "amount": minimum, "cards": selected, "totalManaValue": total }),
+            );
+        }
+        Ok(())
+    }
+
     /// Pays the keyword-action costs of an activation with its declared
     /// choices, re-checking each definition against the current state.
     pub(super) fn apply_keyword_action_activation_costs(
@@ -608,3 +693,7 @@ fn expand_declarations(
         .take(MAX_DECLARATION_OPTIONS)
         .collect()
 }
+
+#[cfg(test)]
+#[path = "keyword_actions_bestow_tests.rs"]
+mod bestow_tests;

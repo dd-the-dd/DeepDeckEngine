@@ -292,7 +292,7 @@ pub(in crate::oracle::canonical) fn lower_targeted_damage_effect_with_amount(
     };
     let (_, candidates, minimum, maximum) = lower_single_target(targets);
     let source = match effect.fixed_source()? {
-        LocalObjectReference::SourceSelf => self_ref(),
+        reference => local_object_ref(reference),
     };
     let mut lowered = json!({
         "kind": "dealDamage",
@@ -869,7 +869,7 @@ fn lower_conditional_damage_effect(
                     let mut lowered = json!({
                         "kind": "dealDamage",
                         "source": match effect.fixed_source()? {
-                            LocalObjectReference::SourceSelf => self_ref(),
+                            reference => local_object_ref(reference),
                         },
                         "amount": lower_numeric_expression(&effect.amount)?,
                         "recipient": chosen_target(target_id),

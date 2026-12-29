@@ -107,7 +107,25 @@ pub(super) fn permanent_state_status_kind(kind: &str) -> bool {
 /// that only a consumer knowing the card instance can answer (`suspended`,
 /// `face-up` in exile); `double-faced` is printed and needs no instance.
 pub(super) fn card_instance_status_kind(kind: &str) -> bool {
-    matches!(kind, IS_SUSPENDED | IS_FACE_UP)
+    matches!(kind, IS_SUSPENDED | IS_FACE_UP | CARD_HAS_COUNTER)
+}
+
+/// `with a void counter on it` of a card outside the battlefield (CR 122.1:
+/// a card in exile can have counters): the shared `hasCounter` atom, read
+/// from the card instance's counters. A permanent answers it itself.
+pub(super) const CARD_HAS_COUNTER: &str = "hasCounter";
+
+/// The `hasCounter` atom shape: an optional counter name and optional
+/// non-negative bounds.
+fn card_counter_presence_supported(atom: &Value) -> bool {
+    atom.as_object().is_some_and(|fields| {
+        fields.iter().all(|(key, value)| match key.as_str() {
+            "kind" => true,
+            "counter" => value.is_string(),
+            "minimum" | "maximum" => value.as_u64().is_some(),
+            _ => false,
+        })
+    })
 }
 
 /// A card filter whose leaves are definition atoms or card-instance status
@@ -116,6 +134,7 @@ pub(super) fn card_instance_status_kind(kind: &str) -> bool {
 /// (`bind_card_instance_status_leaves`).
 pub(super) fn card_filter_with_instance_status_supported(filter: &Value) -> bool {
     match value_kind(filter) {
+        Some(CARD_HAS_COUNTER) => card_counter_presence_supported(filter),
         Some(kind) if card_instance_status_kind(kind) => true,
         Some("and" | "or") => filter["operands"].as_array().is_some_and(|operands| {
             operands
@@ -238,6 +257,7 @@ fn spell_definition_atom_supported(filter: &Value) -> bool {
                 | "hasAbility"
                 | "hasManaAbility"
                 | "hasActivatedAbility"
+                | super::object_predicate::HAS_ADVENTURE
         )
     ) && super::object_predicate::definition_atom_supported(filter)
 }
@@ -1000,6 +1020,14 @@ impl GameEngine {
     ) -> std::borrow::Cow<'a, Value> {
         fn bind(engine: &GameEngine, instance_id: &str, filter: &Value) -> Value {
             match value_kind(filter) {
+                // CR 122.1: the counters on the card instance itself; a
+                // permanent keeps the atom for its own matcher.
+                Some(CARD_HAS_COUNTER) => match engine.card_outside_battlefield(instance_id) {
+                    Some(card) => {
+                        constant_predicate(super::counter_presence_matches(&card.counters, filter))
+                    }
+                    None => filter.clone(),
+                },
                 Some(kind) if card_instance_status_kind(kind) => {
                     match engine.card_instance_status_matches(instance_id, kind) {
                         Some(value) => constant_predicate(value),

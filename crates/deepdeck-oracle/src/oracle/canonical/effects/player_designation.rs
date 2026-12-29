@@ -72,6 +72,9 @@ pub(in crate::oracle::canonical) fn lower_player_prohibition(
     let duration = match prohibition.duration {
         PlayerProhibitionDuration::ThisTurn => json!({ "kind": "untilEndOfCurrentTurn" }),
         PlayerProhibitionDuration::RestOfGame => json!({ "kind": "restOfGame" }),
+        PlayerProhibitionDuration::UntilControllerNextTurn => {
+            json!({ "kind": "untilNextTurn", "player": controller() })
+        }
     };
     let mut restriction = json!({
         "kind": "restrictPlayerActions",
@@ -162,7 +165,7 @@ fn lower_player_keyword_qualities(qualities: &[ProtectionQuality]) -> Result<Val
     if qualities.iter().any(|quality| {
         matches!(
             quality,
-            ProtectionQuality::ResolutionColorChoice
+            ProtectionQuality::ResolutionColorChoice { .. }
                 | ProtectionQuality::ProtectedObjectColors
                 | ProtectionQuality::SourceInDomain { .. }
         )

@@ -127,9 +127,11 @@ fn a_total_cost_floor_reads_its_threshold_and_reminder() {
 fn population_near_misses_are_refused() {
     // A battlefield subject is not claimed by this frame.
     population("Each creature you control gets +1/+1.").expect_err("battlefield subject");
-    // A per-spell history amount (Damping Sphere) is not a fixed increase.
-    population(
+    // A per-spell history amount (Damping Sphere) scales the increase by
+    // the caster's earlier spells this turn (CR 601.2f).
+    let node = population(
         "Each spell a player casts costs {1} more to cast for each other spell that player has cast this turn.",
     )
-    .expect_err("history-scaled increase is refused explicitly");
+    .expect("history-scaled increase parses");
+    assert!(node.per_caster_spell_this_turn);
 }

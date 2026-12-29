@@ -60,7 +60,9 @@ fn lower_become_types_duration(duration: Option<&EffectDurationNode>) -> Option<
             | EffectDurationNode::UntilNextTurn { .. }
             | EffectDurationNode::UntilEndOfNextTurn { .. }
             | EffectDurationNode::Indefinite
-            | EffectDurationNode::DuringCreatedTurn,
+            | EffectDurationNode::DuringCreatedTurn
+            // Only a control change watches a conjunction of windows so far.
+            | EffectDurationNode::WhileAll(_),
         ) => None,
     }
 }
@@ -446,6 +448,19 @@ pub(in crate::oracle::canonical) fn lower_become_types_to_object_in_scope(
             "subtypeClass": "creature",
             "mode": mode,
             "subtypes": decision_result(RESOLUTION_CREATURE_TYPE_DECISION),
+            "duration": duration,
+        }));
+    } else if let Some(ChosenSubtypeClass::ProgramChoiceOrdinal(ordinal)) = node.chosen_subtype {
+        // `becomes the second chosen type`: the coordinated type choice of
+        // that rank; the effect sequence binds the class and decision.
+        effects.push(json!({
+            "kind": "modifySubtypeSet",
+            "object": object,
+            "subtypeClass": "creature",
+            "mode": mode,
+            "subtypes": decision_result(
+                &super::resolution_type_choice::ordinal_chosen_type_placeholder(ordinal),
+            ),
             "duration": duration,
         }));
     } else if let Some(chosen) = node.chosen_subtype {

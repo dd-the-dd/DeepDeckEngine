@@ -416,6 +416,15 @@ fn lower_cast_fact(node: &CastFactNode, bindings: Option<&ConditionObjectBinding
         let spell = match node.spell {
             CastSpellReference::Source(_) => self_ref(),
             CastSpellReference::EventSpell => json!({ "kind": "triggeringSpell" }),
+            CastSpellReference::DeclaredTarget(binding) => bindings
+                .and_then(|bindings| {
+                    bound_permanent_reference_value(
+                        PermanentEffectReference::Target(binding),
+                        bindings.permanent_targets,
+                    )
+                })
+                .filter(|reference| reference["kind"] == "chosenTarget")
+                .ok_or("the singular target declared earlier in this program")?,
             CastSpellReference::ObservedPermanent { .. } => {
                 unreachable!("an observed permanent's record was lowered above")
             }
@@ -452,6 +461,15 @@ fn lower_cast_fact(node: &CastFactNode, bindings: Option<&ConditionObjectBinding
                 .iter()
                 .map(|symbol| compare(">=", spent(Some(*symbol)), integer(i64::from(count))))
                 .collect()),
+            // The five colors summed (colorless is not a color, CR 105.1).
+            ManaSpentAmount::Colored { operator, value } => {
+                let colored = ManaSpentAmount::SYMBOLS[..5]
+                    .iter()
+                    .map(|symbol| spent(Some(*symbol)))
+                    .reduce(|left, right| json!({ "kind": "add", "left": left, "right": right }))
+                    .expect("five colors");
+                compare(operator.ir_operator(), colored, integer(value))
+            }
         };
         return Ok(if negated { not(fact) } else { fact });
     }
@@ -689,6 +707,14 @@ fn lower_condition_number(
             None => lower_action_result_objects(reference),
             Some(characteristic) => lower_action_result_sharing_group(reference, characteristic),
         },
+        // The tokens an earlier creation of the program created, bound by
+        // the program lowering (`bind_created_token_readers`); a creation
+        // that was not performed bound nothing and created no token.
+        ConditionNumber::CreatedTokens => Ok(json!({
+            "kind": "countBoundObjects",
+            "binding": super::CREATED_TOKENS_BINDING,
+            "absentIsZero": true,
+        })),
         ConditionNumber::Player(measure) => Ok(lower_player_measure(measure, player)),
         ConditionNumber::ControllerMeasure(measure) => {
             Ok(lower_player_measure(measure, controller()))

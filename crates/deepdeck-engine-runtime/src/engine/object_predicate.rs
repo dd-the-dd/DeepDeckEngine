@@ -192,6 +192,7 @@ pub(super) fn definition_atom_supported(predicate: &Value) -> bool {
             | "isBasic"
             | "isPermanentCard"
             | super::object_predicate_eval::IS_DOUBLE_FACED
+            | HAS_ADVENTURE
             | HAS_ABILITY
             | HAS_MANA_ABILITY
             | HAS_ACTIVATED_ABILITY
@@ -227,6 +228,18 @@ pub(in crate::engine) fn literal_parity(predicate: &Value) -> Option<bool> {
         Some("odd") => Some(false),
         _ => None,
     }
+}
+
+/// `that has an Adventure` (CR 715.1): the card is printed with an Adventure
+/// spell part, which the playable-card adapter links as its `adventureSpell`
+/// rule (`adventure.rs`). A printed fact of the card in every zone.
+pub(in crate::engine) const HAS_ADVENTURE: &str = "hasAdventure";
+
+/// Whether `card` is an adventurer card (CR 715.1).
+pub(in crate::engine) fn definition_has_adventure(card: &CardDefinition) -> bool {
+    card.printed_rules()
+        .iter()
+        .any(|rule| value_kind(rule) == Some("adventureSpell"))
 }
 
 /// `with abilities` / `with no abilities` (negated): the object has at
@@ -382,6 +395,7 @@ pub(super) fn matches_object_atom(view: DefinitionView<'_>, predicate: &Value) -
         Some(super::object_predicate_eval::IS_DOUBLE_FACED) => {
             super::object_predicate_eval::definition_is_double_faced(card)
         }
+        Some(HAS_ADVENTURE) => definition_has_adventure(card),
         Some("totalPowerAndToughnessAtMost") => {
             let maximum = integer_value(&predicate["value"]).unwrap_or(i32::MAX);
             let power = printed_stat(card.power.as_deref());

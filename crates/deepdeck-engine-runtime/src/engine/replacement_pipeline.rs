@@ -283,6 +283,9 @@ pub(super) struct GraveyardReplacement {
     /// The object the replacement's exile is linked to (CR 607.2a): a
     /// same-face ability reads `cards exiled with` it (`linkToSource`).
     pub link_source: Option<CardInstance>,
+    /// `instead exile it with a void counter on it` (CR 122.6): the
+    /// counters the replacement's exile puts on the card as it enters exile.
+    pub exile_counters: Vec<(String, i32)>,
 }
 
 impl GraveyardReplacement {
@@ -292,6 +295,7 @@ impl GraveyardReplacement {
     pub(super) fn has_consequence(&self) -> bool {
         self.reflexive.is_some()
             || self.link_source.is_some()
+            || !self.exile_counters.is_empty()
             || matches!(
                 self.origin,
                 GraveyardReplacementOrigin::LinkedKeyword { .. }
@@ -368,6 +372,40 @@ impl ReplacedGraveyardZone {
     }
 }
 
+/// The counters a replacement exile places on the card as it is exiled
+/// (`exile it with a void counter on it`, CR 122.6): literal positive
+/// counts only, since a static replacement has no resolving context.
+pub(super) fn replacement_exile_counters(to: &Value) -> Vec<(String, i32)> {
+    to["enterWithCounters"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|counter| {
+            let name = counter["counter"].as_str()?;
+            let count = integer_value(&counter["count"])?;
+            (count > 0).then(|| (name.to_string(), count))
+        })
+        .collect()
+}
+
+/// `enterWithCounters` of a replacement exile: a non-empty list of named
+/// counters with literal positive counts, on an exile destination only.
+fn replacement_exile_counters_supported(to: &Value) -> bool {
+    to.get("enterWithCounters").is_none_or(|counters| {
+        ReplacedGraveyardZone::from_ir(to) == Some(ReplacedGraveyardZone::Exile)
+            && counters.as_array().is_some_and(|counters| {
+                !counters.is_empty()
+                    && counters.iter().all(|counter| {
+                        counter["counter"]
+                            .as_str()
+                            .is_some_and(|name| !name.is_empty())
+                            && value_kind(&counter["count"]) == Some("integer")
+                            && integer_value(&counter["count"]).is_some_and(|count| count > 0)
+                    })
+            })
+    })
+}
+
 /// The static graveyard-destination modifier shape (CR 614.1a). `from`
 /// distinguishes dying (CR 700.4: from the battlefield) from a move to a
 /// graveyard from any zone; the moving object is matched by its printed
@@ -381,6 +419,7 @@ pub(super) fn graveyard_destination_modifier_supported(modifier: &Value) -> bool
         && modifier.get("where").is_none_or(card_filter_supported)
         && matches!(from, Some("anyZone" | "battlefield"))
         && ReplacedGraveyardZone::from_ir(&modifier["to"]).is_some()
+        && replacement_exile_counters_supported(&modifier["to"])
         && modifier
             .get("permanentWhere")
             .is_none_or(|filter| battlefield && permanent_filter_supported(filter))
@@ -466,6 +505,7 @@ impl GameEngine {
                     zone: ReplacedGraveyardZone::Exile,
                     reflexive: None,
                     link_source: None,
+                    exile_counters: Vec::new(),
                 },
             });
         }
@@ -489,6 +529,7 @@ impl GameEngine {
                         zone: ReplacedGraveyardZone::Exile,
                         reflexive: None,
                         link_source: None,
+                        exile_counters: Vec::new(),
                     },
                 });
             }
@@ -559,6 +600,7 @@ impl GameEngine {
                         zone: ReplacedGraveyardZone::Exile,
                         reflexive: None,
                         link_source: None,
+                        exile_counters: Vec::new(),
                     },
                 });
             }
@@ -603,6 +645,7 @@ impl GameEngine {
                 .get("onReplaced")
                 .map(|ability| (source.clone(), ability.clone())),
             link_source: (modifier["linkToSource"].as_bool() == Some(true)).then(|| source.clone()),
+            exile_counters: replacement_exile_counters(&modifier["to"]),
         })
     }
 
@@ -651,6 +694,7 @@ impl GameEngine {
             zone: ReplacedGraveyardZone::from_ir(&modifier["to"])?,
             reflexive: None,
             link_source: None,
+            exile_counters: replacement_exile_counters(&modifier["to"]),
         })
     }
 

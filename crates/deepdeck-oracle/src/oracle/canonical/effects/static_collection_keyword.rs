@@ -310,7 +310,19 @@ fn lower_static_card_population(
     let modifiers = match &node.predicate {
         PopulationStaticPredicateNode::Untargetable(prohibition) => {
             let sources = lower_targeting_prohibition_sources(cursor, prohibition)?;
-            vec![json!({"kind":"cardsCantBeTargeted", "cards":cards, "sources":sources})]
+            let mut modifiers = Vec::new();
+            if let Some(permanents) = &node.permanents {
+                // `PERMANENTS on the battlefield and CARDS ...`: the same
+                // prohibition of the battlefield member, the shared static
+                // `cantBeTargeted` over its permanents (CR 115.4).
+                cursor.enter("lower.card-population.battlefield-member");
+                let objects = lower_static_permanent_query(cursor, permanents)?;
+                modifiers.push(json!({
+                    "kind":"cantBeTargeted", "objects":objects, "sources":sources.clone(),
+                }));
+            }
+            modifiers.push(json!({"kind":"cardsCantBeTargeted", "cards":cards, "sources":sources}));
+            modifiers
         }
         PopulationStaticPredicateNode::Keyword(keyword) => {
             let rules = population_keyword_rules(cursor, keyword)?;

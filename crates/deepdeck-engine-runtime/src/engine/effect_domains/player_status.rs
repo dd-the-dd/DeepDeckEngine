@@ -65,10 +65,13 @@ fn supports_known_effect(effect: &Value) -> bool {
                 && effect
                     .get("castSpellsWhere")
                     .is_none_or(card_filter_supported)
-                && matches!(
-                    value_kind(&effect["duration"]),
-                    Some("untilEndOfCurrentTurn" | "restOfGame")
-                )
+                && match value_kind(&effect["duration"]) {
+                    Some("untilEndOfCurrentTurn" | "restOfGame") => true,
+                    Some("untilNextTurn") => {
+                        player_reference_supported(&effect["duration"]["player"])
+                    }
+                    _ => false,
+                }
         }
         _ => false,
     }
@@ -323,9 +326,25 @@ impl GameEngine {
                             restriction[field] = value.clone();
                         }
                     }
-                    // `for the rest of the game` has no end (CR 611.2a).
-                    if value_kind(&effect["duration"]) != Some("restOfGame") {
-                        restriction["expiresAfterTurn"] = Value::from(self.state.turn_number);
+                    match value_kind(&effect["duration"]) {
+                        // `for the rest of the game` has no end (CR 611.2a).
+                        Some("restOfGame") => {}
+                        // Ends as that player's next turn begins.
+                        Some("untilNextTurn") => {
+                            let Some(expiry_player_id) = self.resolve_player(
+                                &effect["duration"]["player"],
+                                stack_object,
+                                bindings,
+                            ) else {
+                                return Err(EngineError::new(
+                                    "a player restriction until a next turn requires that turn's player",
+                                ));
+                            };
+                            restriction["expiresAtTurnStart"] = Value::String(expiry_player_id);
+                        }
+                        _ => {
+                            restriction["expiresAfterTurn"] = Value::from(self.state.turn_number);
+                        }
                     }
                     self.state.rule_modifiers.push(restriction);
                 }

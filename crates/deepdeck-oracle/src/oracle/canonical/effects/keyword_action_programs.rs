@@ -305,7 +305,7 @@ pub(in crate::oracle::canonical) fn lower_permanent_keyword_action(
         // kind as the source object has, or had as it last existed.
         PermanentKeywordAction::PutCountersOf(reference) => {
             let source = match reference {
-                PermanentEffectReference::Source(LocalObjectReference::SourceSelf) => self_ref(),
+                PermanentEffectReference::Source(source) => local_object_ref(source),
                 PermanentEffectReference::Observed(TypedObservedEventObject::EventPermanent) => {
                     json!({ "kind": "triggeringPermanent" })
                 }

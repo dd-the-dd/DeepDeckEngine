@@ -96,6 +96,24 @@ impl ManaCostNode {
         Ok(total)
     }
 
+    /// [`Self::fixed_runtime_mana_value`] of the symbols other than `{X}`:
+    /// a cost whose X is the value the spell announces while it is cast
+    /// (CR 107.3, 601.2b) and whose every other symbol is a whole-mana
+    /// symbol the runtime pays. The caller proves the X producer.
+    pub(in crate::oracle::canonical) fn fixed_runtime_mana_value_except_x(
+        &self,
+    ) -> Result<i32, FixedRuntimeManaCostError> {
+        let fixed = Self {
+            symbols: self
+                .symbols
+                .iter()
+                .filter(|raw| !raw.eq_ignore_ascii_case("{x}"))
+                .cloned()
+                .collect(),
+        };
+        fixed.fixed_runtime_mana_value()
+    }
+
     pub(in crate::oracle::canonical) fn as_oracle_cost(&self) -> String {
         self.symbols.concat()
     }

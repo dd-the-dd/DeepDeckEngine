@@ -42,10 +42,12 @@ const MERGED_RULE_GRANT_KINDS: [&str; 2] = ["grantTriggeredAbility", "grantKeywo
 /// loss (layer 6 is computed from the printed layer, never from itself), and
 /// type, subtype, control or mana-production changes, whose ordered
 /// projections read the printed static layer only (`static_modifier_site.rs`).
-const GRANTED_STATIC_EXCLUDED_MODIFIERS: [&str; 24] = [
+const GRANTED_STATIC_EXCLUDED_MODIFIERS: [&str; 26] = [
     "grantTriggeredAbility",
     "grantCardRule",
     "cardsCantBeTargeted",
+    "setCardColors",
+    "addCardColors",
     "grantKeywordAbility",
     "grantStaticAbility",
     "grantActivatedAbility",
@@ -163,20 +165,40 @@ const CARD_POPULATION_ZONES: [&str; 4] = ["hand", "graveyard", "library", "exile
 /// the cards in the zones of a holder population (`cardsInZone`), their
 /// union, or the cards a player owns outside the battlefield.
 fn card_population_supported(cards: &Value) -> bool {
+    card_population_supported_in(cards, false)
+}
+
+/// A card population a colour effect reads (CR 105.2c): the populations of
+/// the card-rule grants and, since a spell's colours are read on the stack,
+/// `spellsOnStack`.
+pub(super) fn colored_card_population_supported(cards: &Value) -> bool {
+    card_population_supported_in(cards, true)
+}
+
+fn card_population_supported_in(cards: &Value, stack: bool) -> bool {
     let filter_supported = cards
         .get("where")
         .is_none_or(|filter| filter.is_null() || card_filter_supported(filter));
     match value_kind(cards) {
-        Some("union") => cards["sets"]
-            .as_array()
-            .is_some_and(|sets| !sets.is_empty() && sets.iter().all(card_population_supported)),
+        Some("union") => cards["sets"].as_array().is_some_and(|sets| {
+            !sets.is_empty()
+                && sets
+                    .iter()
+                    .all(|set| card_population_supported_in(set, stack))
+        }),
+        // CR 112.1: every spell on the stack, cards and copies alike.
+        Some("spellsOnStack") => stack && filter_supported,
         Some("cardsInZone") => {
             value_kind(&cards["zone"]).is_some_and(|zone| CARD_POPULATION_ZONES.contains(&zone))
                 && player_query::zone_holders_supported(&cards["zone"])
                 && filter_supported
         }
+        // Without an owner: the cards of every player.
         Some("cardsOutsideBattlefield") => {
-            player_query::reference_supported(&cards["owner"]) && filter_supported
+            cards
+                .get("owner")
+                .is_none_or(player_query::reference_supported)
+                && filter_supported
         }
         _ => false,
     }
@@ -915,7 +937,7 @@ impl GameEngine {
 impl GameEngine {
     /// Whether a card in `zone` of `holder` belongs to a source-relative
     /// card population.
-    fn card_population_contains(
+    pub(super) fn card_population_contains(
         &self,
         source: &CardInstance,
         cards: &Value,
@@ -940,10 +962,15 @@ impl GameEngine {
             // Every zone but the battlefield, the command zone included.
             Some("cardsOutsideBattlefield") => {
                 zone != "battlefield"
-                    && context
-                        .resolve_ref(self, &cards["owner"])
-                        .is_ok_and(|owner| owner == card.owner)
+                    // A copy of a spell is not a card (CR 707.10).
+                    && !(zone == "stack" && is_spell_copy(card))
+                    && cards.get("owner").is_none_or(|owner| {
+                        context
+                            .resolve_ref(self, owner)
+                            .is_ok_and(|owner| owner == card.owner)
+                    })
             }
+            Some("spellsOnStack") => zone == "stack",
             _ => false,
         };
         located

@@ -416,7 +416,10 @@ fn destroyed_number(effect: &LocalEffectNode) -> Option<RiderNumber> {
         LocalEffectNode::ReferencedPermanentAction(action)
             if action.action == super::ReferencedPermanentAction::Destroy =>
         {
-            Some(RiderNumber::Singular)
+            Some(match action.partitive {
+                Some(selection) if selection.count > 1 => RiderNumber::Plural,
+                _ => RiderNumber::Singular,
+            })
         }
         _ => None,
     }

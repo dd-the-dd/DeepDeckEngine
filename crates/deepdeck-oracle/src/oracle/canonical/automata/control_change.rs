@@ -144,7 +144,8 @@ pub(in crate::oracle::canonical) fn recognize_control_change_effect(
                     PermanentOperandNode::Collection { .. }
                     | PermanentOperandNode::Chosen(_)
                     | PermanentOperandNode::RestatedResult { .. }
-                    | PermanentOperandNode::CopiedCardTarget(_) => false,
+                    | PermanentOperandNode::CopiedCardTarget(_)
+                    | PermanentOperandNode::CopiedCostPaidObject(_) => false,
                 },
                 "one object as the second member of the exchanged pair",
             )?;
@@ -170,11 +171,14 @@ pub(in crate::oracle::canonical) fn recognize_control_change_effect(
         }
         (Some(duration), false) => Some(duration.clone()),
         // CR 611.2b: `for as long as you control SOURCE | SOURCE remains
-        // tapped | SOURCE remains on the battlefield`.
-        (None, true) if while_controlled => Some(
-            super::recognize_source_state_duration(cursor, name_links, name_failure)?
-                .effect_duration(),
-        ),
+        // tapped | SOURCE remains on the battlefield`, or the control state
+        // and a remains state together (`... you control SOURCE and SOURCE
+        // remains tapped`).
+        (None, true) if while_controlled => Some(super::recognize_source_state_window(
+            cursor,
+            name_links,
+            name_failure,
+        )?),
         (None, true) => Some(recognize_effect_duration(cursor)?),
         (None, false) => None,
     };

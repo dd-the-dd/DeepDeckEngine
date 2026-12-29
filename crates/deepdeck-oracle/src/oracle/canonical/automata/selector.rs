@@ -190,6 +190,10 @@ struct ReadExclusion {
 pub(in crate::oracle::canonical) struct QueryRelations {
     controller: Option<ReadRelation>,
     caster: Option<ReadRelation>,
+    /// `a player casts` (CR 601.2a): spells cast by any player. Only the
+    /// spell cast query consumes it (the cast relation of every player);
+    /// every other projection refuses it.
+    any_caster: Option<RelationSite>,
     owner: Option<ReadRelation>,
     /// `that died this turn`, `put into your graveyard from the battlefield
     /// this turn`: the objects are departures of this turn, not present
@@ -236,6 +240,7 @@ impl QueryRelations {
     pub(in crate::oracle::canonical) fn is_empty(&self) -> bool {
         self.controller.is_none()
             && self.caster.is_none()
+            && self.any_caster.is_none()
             && self.owner.is_none()
             && self.departure.is_none()
             && self.source_exclusion.is_none()
@@ -388,6 +393,11 @@ pub(in crate::oracle::canonical) struct ObjectQueryContext {
     /// who would cast one (CR 101.2): a comparison may read an amount of
     /// that prospective caster (`the number of lands that player controls`).
     casting_player: bool,
+    /// The permanents an entering object may enter as a copy of, chosen as
+    /// it enters (CR 614.1c, 707.9): a comparison may read the entering
+    /// object's own cast record (`the amount of mana spent to cast this
+    /// creature`, CR 601.2h), fixed before the replacement applies.
+    entering_source: bool,
 }
 
 impl ObjectQueryContext {
@@ -399,6 +409,7 @@ impl ObjectQueryContext {
         source_bound: false,
         card_resolution: false,
         casting_player: false,
+        entering_source: false,
     };
 
     /// The continuation of a card phrase chosen at resolution from a zone
@@ -412,6 +423,7 @@ impl ObjectQueryContext {
         source_bound: false,
         card_resolution: true,
         casting_player: false,
+        entering_source: false,
     };
 
     /// The objects of a trigger event, matched for the ability's source each
@@ -426,6 +438,7 @@ impl ObjectQueryContext {
         source_bound: true,
         card_resolution: false,
         casting_player: false,
+        entering_source: false,
     };
 
     /// The spells of a static cast prohibition (CR 101.2), matched for each
@@ -438,6 +451,20 @@ impl ObjectQueryContext {
         source_bound: false,
         card_resolution: false,
         casting_player: true,
+        entering_source: false,
+    };
+
+    /// The permanent an entering object enters as a copy of (CR 707.9),
+    /// chosen as it enters: an ordinary query whose comparisons may also
+    /// read the entering object's own cast record.
+    pub(in crate::oracle::canonical) const ENTERING_COPY: Self = Self {
+        quota: QueryQuota::ExistingQuery,
+        source_available: None,
+        stack_targets: false,
+        source_bound: false,
+        card_resolution: false,
+        casting_player: false,
+        entering_source: true,
     };
 
     /// The candidates of a declared target slot (CR 115.1): an ordinary
@@ -449,6 +476,7 @@ impl ObjectQueryContext {
         source_bound: false,
         card_resolution: false,
         casting_player: false,
+        entering_source: false,
     };
 
     /// A resolution-owned query. Source proof is distinct from implicit
@@ -461,6 +489,7 @@ impl ObjectQueryContext {
             source_bound: false,
             card_resolution: false,
             casting_player: false,
+            entering_source: false,
         }
     }
 
@@ -479,6 +508,7 @@ impl ObjectQueryContext {
             source_bound: false,
             card_resolution: false,
             casting_player: false,
+            entering_source: false,
         }
     }
 }
@@ -545,6 +575,16 @@ impl RecognizedObjectQuery {
         }
         if let Some(site) = &self.relations.source_exclusion {
             return Err(refuse_source_exclusion(cursor, site));
+        }
+        if let Some(site) = &self.relations.any_caster {
+            cursor.enter("selector.player-relation.any-caster.consumer");
+            return Err(cursor.fail_with_span(
+                "a spell cast query (the cast relation of every player)",
+                site.token_index,
+                site.span_start,
+                site.span_end,
+                site.raw.clone(),
+            ));
         }
         if let Some(origin) = &self.relations.cast_origin {
             let site = &origin.site;
@@ -625,16 +665,16 @@ impl RecognizedObjectQuery {
         match &self.relations.owner {
             None => Ok(self.excluding(self.predicate.clone())),
             Some(owner) => match owner.scope {
-                QuerySubjectScope::AbilityController | QuerySubjectScope::NotAbilityController => {
+                QuerySubjectScope::AbilityController
+                | QuerySubjectScope::NotAbilityController
+                | QuerySubjectScope::Player(_) => {
                     let owned = cursor.require_value(
                         self.owned_predicate.clone(),
                         "an ownership characteristic composed with the query",
                     )?;
                     Ok(self.excluding(owned))
                 }
-                QuerySubjectScope::OpponentOfAbilityController
-                | QuerySubjectScope::EventPlayer
-                | QuerySubjectScope::Player(_) => {
+                QuerySubjectScope::OpponentOfAbilityController | QuerySubjectScope::EventPlayer => {
                     Err(refuse_relation(cursor, owner, RelationVerb::Control))
                 }
             },
@@ -694,9 +734,12 @@ impl RecognizedObjectQuery {
     /// control consumer reads it; a parent that records the owner of the
     /// cast card splits it off. Any other owner fails at its verb.
     pub(in crate::oracle::canonical) fn into_spell_cast_query(
-        self,
+        mut self,
         cursor: &mut OracleTokenCursor<'_>,
     ) -> MachineResult<super::SpellCastQueryNode> {
+        // `a player casts`: every player is a caster, so no caster scope
+        // restricts the spells (CR 601.2a).
+        self.relations.any_caster = None;
         self.refuse_unprojected(cursor)?;
         self.refuse_past_relation(cursor)?;
         if let Some(relation) = &self.relations.controller {
@@ -738,16 +781,35 @@ impl RecognizedObjectQuery {
         if let Some(caster) = &self.relations.caster {
             return Err(refuse_relation(cursor, caster, RelationVerb::Control));
         }
+        // An ownership relative to one related player (`target player
+        // owns`) has no collection ownership scope: it stays the `ownedBy`
+        // relation of the objects' predicate (CR 108.3).
+        let related_owner = matches!(
+            self.relations.owner_scope(),
+            Some(QuerySubjectScope::Player(_))
+        );
+        let predicate = if related_owner {
+            cursor.require_value(
+                self.owned_predicate.clone(),
+                "an ownership relation composed with the query",
+            )?
+        } else {
+            self.predicate.clone()
+        };
         Ok(RelatedObjectQueryNode {
             objects: super::ObjectQueryNode {
-                predicate: self.excluding(self.predicate.clone()),
+                predicate: self.excluding(predicate),
                 controller: self
                     .relations
                     .controller_scope()
                     .map(object_controller_scope),
                 exclude_source: false,
             },
-            ownership: self.relations.owner_scope().map(object_ownership_scope),
+            ownership: if related_owner {
+                None
+            } else {
+                self.relations.owner_scope().map(object_ownership_scope)
+            },
         })
     }
 
@@ -1323,6 +1385,16 @@ fn recognize_object_query_frame_from(
                     retain_player_relation(cursor, &mut frame, first_verb, first)?;
                     retain_player_relation(cursor, &mut frame, second_verb, second)?;
                     ObjectQueryState::ReadPostnominalQualifier
+                } else if let Some(width) = any_player_cast_relation_width(cursor).filter(|_| {
+                    frame.relations.caster.is_none() && frame.relations.any_caster.is_none()
+                }) {
+                    // `a player casts`, `players cast` (CR 601.2a): every
+                    // player may be the caster. Only a spell cast query
+                    // consumes the relation.
+                    cursor.enter("selector.player-relation.any-caster");
+                    frame.relations.any_caster = Some(relation_site_at(cursor, width - 1)?);
+                    cursor.advance_to(cursor.position() + width)?;
+                    ObjectQueryState::ReadPostnominalQualifier
                 } else if player_relation_subject_starts(cursor) {
                     // `you control`, `an opponent owns`, `you cast`, `you
                     // don't own`, `defending player controls`: the verb
@@ -1492,6 +1564,39 @@ fn recognize_object_query_frame_from(
                         scope: PostnominalQualifierScope::WholeQuery,
                     });
                     ObjectQueryState::ReadPostnominalQualifier
+                } else if let Some(width) = distinct_property_relative_at(cursor) {
+                    // `that each have a different mana value X or less`: no
+                    // two members share the property (a constraint over the
+                    // chosen set), and a following comparison states the
+                    // same property of every member (CR 202.3).
+                    cursor.enter("selector.relative-clause.distinct-property");
+                    cursor.require(
+                        frame.branch_has_plural_surface.last() == Some(&true),
+                        "a plural head before a distributive `each`",
+                    )?;
+                    cursor.advance_to(cursor.position() + width)?;
+                    let (distinct, property) = recognize_singular_distinct_property(cursor)?;
+                    frame.postnominal_qualifiers.push(PostnominalQualifier {
+                        predicate: SelectorPredicate::Qualifier(
+                            super::ObjectQualifier::DistinctValues(distinct),
+                        ),
+                        scope: PostnominalQualifierScope::WholeQuery,
+                    });
+                    if let Some(property) = property
+                        && comparison_tail_starts(cursor)
+                    {
+                        cursor.enter("selector.relative-clause.distinct-property.comparison");
+                        let predicate = recognize_admitted_property_comparison_tail(
+                            cursor,
+                            property,
+                            context.comparison_admission(),
+                        )?;
+                        frame.postnominal_qualifiers.push(PostnominalQualifier {
+                            predicate,
+                            scope: PostnominalQualifierScope::WholeQuery,
+                        });
+                    }
+                    ObjectQueryState::ReadPostnominalQualifier
                 } else if let Some((width, distributive)) = possessed_property_relative_at(cursor) {
                     // `that has power 2 or less`, `that each have mana value
                     // X or less`, `that each have a basic land type`: a
@@ -1576,6 +1681,7 @@ fn recognize_object_query_frame_from(
                                     source_bound: context.source_bound,
                                     card_resolution: context.card_resolution,
                                     casting_player: context.casting_player,
+                                    entering_source: context.entering_source,
                                 },
                                 true,
                             )?
@@ -1711,6 +1817,7 @@ fn recognize_object_query_frame_from(
                             source_bound: context.source_bound,
                             card_resolution: context.card_resolution,
                             casting_player: context.casting_player,
+                            entering_source: context.entering_source,
                         },
                         true,
                     )?
@@ -1781,11 +1888,22 @@ fn recognize_object_query_frame_from(
                 // is also the `ownedBy` characteristic of the same objects.
                 // Both readings compose here, once; the parent's projection
                 // chooses the one its consumer represents.
-                let owned_predicate = match frame.relations.owner_scope() {
+                let owned_atom = match frame.relations.owner_scope() {
                     Some(
                         scope @ (QuerySubjectScope::AbilityController
                         | QuerySubjectScope::NotAbilityController),
-                    ) => {
+                    ) => Some(SelectorPredicate::OwnedByAbilityController {
+                        negated: scope == QuerySubjectScope::NotAbilityController,
+                    }),
+                    // `all artifacts target player owns` (CR 108.3): the
+                    // ownership relation to one related player.
+                    Some(QuerySubjectScope::Player(player)) => Some(SelectorPredicate::Relation(
+                        super::ObjectRelation::OwnedBy(player),
+                    )),
+                    _ => None,
+                };
+                let owned_predicate = match owned_atom {
+                    Some(atom) => {
                         let mut qualifiers = frame.postnominal_qualifiers.clone();
                         let index = frame
                             .owner_qualifier_index
@@ -1794,9 +1912,7 @@ fn recognize_object_query_frame_from(
                         qualifiers.insert(
                             index,
                             PostnominalQualifier {
-                                predicate: SelectorPredicate::OwnedByAbilityController {
-                                    negated: scope == QuerySubjectScope::NotAbilityController,
-                                },
+                                predicate: atom,
                                 scope: PostnominalQualifierScope::WholeQuery,
                             },
                         );
@@ -1886,9 +2002,10 @@ fn retain_player_relation(
     relation: ReadRelation,
 ) -> MachineResult<()> {
     // A related player (`target opponent`, `its controller`) is read for
-    // control only (CR 108.4); its ownership and casting readings have no
-    // representation yet and fail at their verb.
-    if matches!(relation.scope, QuerySubjectScope::Player(_)) && verb != RelationVerb::Control {
+    // control (CR 108.4) and ownership (CR 108.3: `all artifacts target
+    // player owns`, the `ownedBy` relation to that player); its casting
+    // reading has no representation yet and fails at its verb.
+    if matches!(relation.scope, QuerySubjectScope::Player(_)) && verb == RelationVerb::Cast {
         return Err(refuse_relation(cursor, &relation, RelationVerb::Control));
     }
     let slot = frame.relations.slot_mut(verb);
@@ -3071,7 +3188,7 @@ fn object_ownership_scope(scope: QuerySubjectScope) -> ObjectOwnershipScope {
         }
         QuerySubjectScope::EventPlayer => ObjectOwnershipScope::EventPlayer,
         QuerySubjectScope::Player(_) => {
-            unreachable!("a related player is refused for ownership when its relation is read")
+            unreachable!("a related owner stays the `ownedBy` relation of the predicate")
         }
     }
 }
@@ -3107,6 +3224,23 @@ fn bound_player_relation_starts(cursor: &OracleTokenCursor<'_>) -> bool {
         return false;
     };
     word(head, "controls") || word(head, "owns") || word(head, "casts")
+}
+
+/// The width of `a player casts` / `players cast` at the cursor: the cast
+/// relation of every player (CR 601.2a). Lexical lookahead only.
+fn any_player_cast_relation_width(cursor: &OracleTokenCursor<'_>) -> Option<usize> {
+    let word = |offset: usize, expected: &str| {
+        cursor
+            .peek_ahead(offset)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case(expected))
+    };
+    if word(0, "a") && word(1, "player") && word(2, "casts") {
+        Some(3)
+    } else if word(0, "players") && word(1, "cast") {
+        Some(2)
+    } else {
+        None
+    }
 }
 
 /// A card-origin relation (`from your starting deck`) or its negation, as
@@ -3369,6 +3503,7 @@ fn recognize_except_for_list(
                 source_bound: context.source_bound,
                 card_resolution: context.card_resolution,
                 casting_player: context.casting_player,
+                entering_source: context.entering_source,
             },
             false,
         )?;
@@ -3543,6 +3678,67 @@ fn possessed_property_relative_at(cursor: &OracleTokenCursor<'_>) -> Option<(usi
     let property = verb + 1;
     (numeric_property_starts_at(cursor, property) || basic_land_type_phrase_at(cursor, property))
         .then_some((property, distributive))
+}
+
+/// `that|which each have a different` before a singular property: the
+/// width through `different`. Lexical lookahead only.
+fn distinct_property_relative_at(cursor: &OracleTokenCursor<'_>) -> Option<usize> {
+    let word = |offset: usize, expected: &str| {
+        cursor
+            .peek_ahead(offset)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case(expected))
+    };
+    ((word(0, "that") || word(0, "which"))
+        && word(1, "each")
+        && word(2, "have")
+        && word(3, "a")
+        && word(4, "different")
+        && (word(5, "name") || numeric_property_starts_at(cursor, 5)))
+    .then_some(5)
+}
+
+/// The singular property after `a different` (`name`, `mana value`,
+/// `power`): the property no two members share, and the numeric property a
+/// following comparison reads. `toughness` has no distinct-value atom.
+fn recognize_singular_distinct_property(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<(super::DistinctProperty, Option<SelectorNumericProperty>)> {
+    let word = |cursor: &OracleTokenCursor<'_>, offset: usize, expected: &str| {
+        cursor
+            .peek_ahead(offset)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case(expected))
+    };
+    if word(cursor, 0, "name") {
+        cursor.consume("name")?;
+        return Ok((super::DistinctProperty::Name, None));
+    }
+    if word(cursor, 0, "power") {
+        cursor.consume("power")?;
+        return Ok((
+            super::DistinctProperty::Power,
+            Some(SelectorNumericProperty::Power),
+        ));
+    }
+    if word(cursor, 0, "mana") && word(cursor, 1, "value") {
+        cursor.consume_phrase(&["mana", "value"])?;
+        return Ok((
+            super::DistinctProperty::ManaValue,
+            Some(SelectorNumericProperty::ManaValue),
+        ));
+    }
+    Err(cursor.fail("`name`, `power` or `mana value` after `a different`"))
+}
+
+/// The start of a numeric comparison tail (`X or less`, `3 or greater`,
+/// `less than or equal to ...`, `equal to ...`). Lexical lookahead only.
+fn comparison_tail_starts(cursor: &OracleTokenCursor<'_>) -> bool {
+    cursor.peek().is_some_and(|raw| {
+        raw.eq_ignore_ascii_case("x")
+            || ["less", "greater", "equal"]
+                .iter()
+                .any(|word| raw.eq_ignore_ascii_case(word))
+            || super::super::parse_number_word(raw).is_some()
+    })
 }
 
 /// `and` before another relative clause of the same head (`that isn't all
@@ -3802,6 +3998,11 @@ pub(in crate::oracle::canonical) enum ComparisonRhsAdmission {
     /// only its power or toughness, which the literal consumers read too
     /// (its counters are not proved while the ability resolves, CR 608.2h).
     ResolvingObjectCondition,
+    /// The permanents an entering object may copy, chosen as it enters (CR
+    /// 614.1c, 707.9): the literal operands, and the mana spent to cast the
+    /// entering object itself (CR 601.2h), which its cast record fixed
+    /// before the replacement applies.
+    EnteringSource,
 }
 
 impl ObjectQueryContext {
@@ -3816,6 +4017,7 @@ impl ObjectQueryContext {
 
             None if self.source_bound => ComparisonRhsAdmission::SourceBound,
             None if self.casting_player => ComparisonRhsAdmission::CastingPlayer,
+            None if self.entering_source => ComparisonRhsAdmission::EnteringSource,
             None => ComparisonRhsAdmission::Literal,
         }
     }
@@ -3984,6 +4186,22 @@ fn reads_source_state(expression: &super::NumericExpression) -> bool {
     }
 }
 
+/// The mana spent to cast the ability's own source (CR 601.2h), whole or of
+/// one symbol: a fact of its cast record, fixed before it enters.
+fn source_cast_record_amount(expression: &super::NumericExpression) -> bool {
+    matches!(
+        expression,
+        super::NumericExpression::Quantity(quantity)
+            if matches!(
+                **quantity,
+                super::NumericQuantity::ManaSpentToCast {
+                    spell: super::CastSpellReference::Source(super::LocalObjectReference::SourceSelf),
+                    ..
+                }
+            )
+    )
+}
+
 /// The source's own power or toughness alone, or the number of its counters
 /// of one kind: the operands the engine's source binder reads for a target
 /// or event consumer (`source_bound_operands`).
@@ -4050,6 +4268,9 @@ impl ComparisonRhsAdmission {
             Self::ResolvingObjectCondition => {
                 Self::Literal.admits(expression) || !reads_source_state(expression)
             }
+            Self::EnteringSource => {
+                Self::Literal.admits(expression) || source_cast_record_amount(expression)
+            }
         }
     }
 
@@ -4067,7 +4288,8 @@ impl ComparisonRhsAdmission {
             | Self::SourceBound
             | Self::CardResolution
             | Self::CastingPlayer
-            | Self::ResolvingObjectCondition => true,
+            | Self::ResolvingObjectCondition
+            | Self::EnteringSource => true,
         }
     }
 
@@ -5719,6 +5941,11 @@ fn chosen_creature_type_qualifier_length(cursor: &OracleTokenCursor<'_>) -> Opti
     }
     let determiner = if word(1, "the") && word(2, "chosen") {
         3
+    } else if word(1, "the") && word(2, "first") && word(3, "chosen") {
+        // `of the first chosen type`: the first of coordinated type choices
+        // is the program's chosen type (`choose a land type and a basic
+        // land type`); the program binds it to that choice.
+        4
     } else if word(1, "that") {
         2
     } else {

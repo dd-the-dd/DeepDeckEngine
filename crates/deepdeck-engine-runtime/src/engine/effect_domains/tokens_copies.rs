@@ -181,6 +181,8 @@ fn copied_object_supported(copy: &Value) -> bool {
         value_kind(copy),
         Some("self" | "abilitySource" | "triggeringCard")
     ) || target_reference_supported(copy)
+        // `the sacrificed creature`: its paying cost's record (CR 608.2h).
+        || super::super::object_condition::cost_paid_permanent_reference(copy)
         || entry_observation::observed_object_reference_supported(copy)
 }
 
@@ -539,14 +541,25 @@ impl GameEngine {
                 self.enqueue_conjured_triggers(&stack_object.controller);
             }
             Some("becomeCopyOfPermanent") => {
-                let Some(copy_id) =
-                    self.copied_object_id(&effect["copy"], stack_object, bindings)?
-                else {
-                    return Ok(());
-                };
-                let Some(mut copied_definition) = self.copied_definition(&copy_id, stack_object)
-                else {
-                    return Ok(());
+                // The permanent a sacrifice cost paid with, by its copiable
+                // values as it last existed (CR 608.2h, 707.2).
+                let recorded = super::super::object_condition::cost_paid_permanent_last_known(
+                    &effect["copy"],
+                    stack_object,
+                )?;
+                let (copy_id, mut copied_definition) = if let Some(card) = recorded {
+                    (card.instance_id.clone(), Self::copiable_values(&card))
+                } else {
+                    let Some(copy_id) =
+                        self.copied_object_id(&effect["copy"], stack_object, bindings)?
+                    else {
+                        return Ok(());
+                    };
+                    let Some(copied_definition) = self.copied_definition(&copy_id, stack_object)
+                    else {
+                        return Ok(());
+                    };
+                    (copy_id, copied_definition)
                 };
                 // CR 707.9b: the exceptions are part of the copied values.
                 for exception in effect["except"].as_array().into_iter().flatten() {

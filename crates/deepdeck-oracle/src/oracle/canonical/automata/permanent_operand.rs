@@ -37,6 +37,12 @@ pub(in crate::oracle::canonical) enum PermanentOperandNode {
     /// values (CR 707.2): a declared card target outside the battlefield.
     /// Only a copy reader produces it; every permanent action refuses it.
     CopiedCardTarget(super::CardTargetOperandNode),
+    /// `the sacrificed creature` read only for its copiable values (CR
+    /// 707.2, 608.2h): the permanent a cost of this ability paid with, as
+    /// its paying cost recorded it on the battlefield (`bindObjectAs`).
+    /// Card composition proves exactly one producing cost
+    /// (`contextual_binding.rs`). Only a copy reader produces it.
+    CopiedCostPaidObject(super::CostPaidConditionObject),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

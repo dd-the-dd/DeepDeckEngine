@@ -89,6 +89,51 @@ impl GameEngine {
                 }
                 Some(expanded)
             }
+            // `Discard X cards` (CR 107.3, 601.2h): every selection of
+            // exactly the announced X cards of the caster's hand.
+            Some("discardChosenCards") => {
+                let player_index = self.player_index(controller_id).ok()?;
+                let mut expanded = Vec::new();
+                for assignment in assignments {
+                    let Some(count) = assignment
+                        .decisions
+                        .get("xValue")
+                        .and_then(Value::as_i64)
+                        .and_then(|count| usize::try_from(count).ok())
+                    else {
+                        continue;
+                    };
+                    let candidates = self.state.players[player_index]
+                        .hand
+                        .iter()
+                        .filter(|card| {
+                            matches_card_filter_with_decisions(
+                                &card.definition,
+                                &cost["where"],
+                                &assignment.decisions,
+                            )
+                        })
+                        .map(|card| card.instance_id.clone())
+                        .collect::<Vec<_>>();
+                    for selection in
+                        Self::resolution_selections(&candidates, count, MAX_DECLARATION_OPTIONS)
+                    {
+                        let mut next = assignment.clone();
+                        next.decisions.insert(
+                            target_id.to_string(),
+                            Value::Array(selection.into_iter().map(Value::String).collect()),
+                        );
+                        expanded.push(next);
+                        if expanded.len() >= MAX_DECLARATION_OPTIONS {
+                            break;
+                        }
+                    }
+                    if expanded.len() >= MAX_DECLARATION_OPTIONS {
+                        break;
+                    }
+                }
+                Some(expanded)
+            }
             Some("payLife") => {
                 let amount = self.numeric_expression(&cost["amount"], controller_id)?;
                 let life = self

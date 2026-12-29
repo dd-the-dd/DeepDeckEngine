@@ -108,6 +108,13 @@ pub(in crate::engine) fn cost_supported(cost: &Value) -> bool {
                 })
         }
         Some("discardCards") => cost_payment::random_discard_cost_supported(cost),
+        // `Discard X cards` of a casting keyword (CR 107.3, 601.2h): exactly
+        // the X the spell announces, chosen from the caster's hand.
+        Some("discardChosenCards") => {
+            card_filter_supported(&cost["where"])
+                && value_kind(&cost["count"]) == Some("decisionResult")
+                && cost["count"]["decisionId"].as_str() == Some("xValue")
+        }
         Some("exileGraveyardCard") => target_reference_supported(&cost["card"]),
         Some("exileHistoricManaValue") => {
             integer_value(&cost["minimum"]).is_some_and(|minimum| minimum > 0)

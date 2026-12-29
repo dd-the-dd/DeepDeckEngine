@@ -752,12 +752,40 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
           {
-            "code": "oracle_machine_failure",
-            "state": "player-subject.bound.disjunction"
+            "index": 0,
+            "status": "canonical",
+            "abilityType": "spellAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/declaration/decisions/1/candidates/controller/kind",
+                "equals": "controllerOf"
+              },
+              {
+                "pointer": "/declaration/decisions/1/candidates/controller/object/id",
+                "equals": "targetDamageable"
+              },
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "conditional"
+              },
+              {
+                "pointer": "/effects/0/condition/left/event",
+                "equals": "permanentEnteredBattlefield"
+              },
+              {
+                "pointer": "/effects/0/then/0/amount/value",
+                "equals": 3
+              },
+              {
+                "pointer": "/effects/0/else/0/amount/value",
+                "equals": 1
+              }
+            ]
           }
         ]
       }

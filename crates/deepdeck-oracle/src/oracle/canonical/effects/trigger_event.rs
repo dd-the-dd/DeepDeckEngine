@@ -700,6 +700,16 @@ fn lower_source_event_union(
                     "object": object,
                     "destination": "graveyard",
                 }),
+                // CR 400.3: `your graveyard` is the graveyard of the
+                // ability's controller, the departed source's owner.
+                SourceEventVerb::PutIntoOwnGraveyardFromBattlefield => json!({
+                    "kind": "eventPattern",
+                    "lemma": "move",
+                    "subject": {"object": object},
+                    "from": "battlefield",
+                    "to": "graveyard",
+                    "ownership": "owned",
+                }),
                 // CR 509.1h: once per combat, when the first blocker is declared.
                 SourceEventVerb::BecameBlocked => {
                     json!({"kind": "permanentBecameBlocked", "object": object})
@@ -2666,6 +2676,14 @@ fn lower_transition_branch(
                 kind
             };
             Ok(json!({"kind": kind, "object": self_ref()}))
+        }
+        // An event of the permanent that granted a quoted ability: the
+        // trigger matcher observes only its own source by `self`.
+        PermanentDiedEventBranchNode::Source(LocalObjectReference::GrantingSource) => {
+            Err(engine_gap(
+                cursor,
+                "an event of the ability's own source, not of its grantor",
+            ))
         }
         PermanentDiedEventBranchNode::Filtered {
             predicate,

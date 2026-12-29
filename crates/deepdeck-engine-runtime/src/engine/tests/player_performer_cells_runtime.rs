@@ -8,6 +8,7 @@ use super::*;
 const DESECRATION_DEMON: &str = "Flying\nAt the beginning of each combat, any opponent may sacrifice a creature of their choice. If a player does, tap this creature and put a +1/+1 counter on it.";
 const TITHE: &str = "At the beginning of your upkeep, any opponent may discard a card. If no one does, you draw a card.";
 const RAMPAGE: &str = "Destroy all artifacts and enchantments. For each permanent destroyed this way, its controller creates a 3/3 green Centaur creature token.";
+const VEXING_DEVIL: &str = "When this creature enters, any opponent may have it deal 4 damage to them. If a player does, sacrifice this creature.";
 const MANA_FLARE: &str = "Whenever a player taps a land for mana, that player adds one mana of any type that land produced.";
 
 /// Accepts (or declines) every offer; any other decision takes its first
@@ -145,6 +146,54 @@ fn an_offered_sacrifice_runs_as_the_taker_and_gates_its_outcome() {
     assert!(!engine.state.players[0].battlefield[0].tapped);
 }
 
+/// An offered damage instruction (CR 608.2c, 608.2d): the taker's `you`
+/// is the recipient, the source still deals the damage, and the outcome
+/// is the controller's.
+#[test]
+fn an_offered_damage_instruction_damages_the_taker_and_gates_its_outcome() {
+    let rule = parsed_rule("Vexing Devil", "Creature — Devil", VEXING_DEVIL, 0);
+    assert_eq!(rule["effects"][0]["kind"], "offerAction", "{rule:#}");
+    assert_eq!(
+        rule["effects"][0]["action"]["kind"], "dealDamage",
+        "{rule:#}"
+    );
+
+    // Taken: the opponent is dealt 4 damage and the devil is sacrificed.
+    let mut engine = test_engine(2);
+    let devil = card(&mut engine, "devil", "Creature — Devil", "player-0");
+    engine.state.players[0].battlefield = vec![devil.clone()];
+    let (controller_life, taker_life) =
+        (engine.state.players[0].life, engine.state.players[1].life);
+    resolve_rule(
+        &mut engine,
+        devil.clone(),
+        &rule,
+        BTreeMap::new(),
+        &mut Offer(true),
+    );
+    assert_eq!(engine.state.players[1].life, taker_life - 4, "the taker");
+    assert_eq!(engine.state.players[0].life, controller_life);
+    assert!(
+        engine.state.players[0].battlefield.is_empty(),
+        "a player did: the devil is sacrificed"
+    );
+
+    // Declined: no damage, and the devil stays.
+    let mut engine = test_engine(2);
+    let devil = card(&mut engine, "devil", "Creature — Devil", "player-0");
+    engine.state.players[0].battlefield = vec![devil.clone()];
+    let taker_life = engine.state.players[1].life;
+    resolve_rule(
+        &mut engine,
+        devil,
+        &rule,
+        BTreeMap::new(),
+        &mut Offer(false),
+    );
+    assert_eq!(engine.state.players[1].life, taker_life);
+    assert_eq!(engine.state.players[0].battlefield.len(), 1);
+}
+
 #[test]
 fn nobody_taking_an_offer_runs_the_declined_outcome() {
     let rule = parsed_rule("Synthetic Tithe", "Enchantment", TITHE, 0);
@@ -257,4 +306,82 @@ fn another_player_adds_a_type_the_tapped_land_produced() {
     ]);
     resolve_rule(&mut engine, source, &rule, decisions, &mut Offer(true));
     assert!(engine.state.players[1].mana_pool.is_empty());
+}
+
+/// `unless its controller has this creature deal 2 damage to them` (CR
+/// 118.12): the damage instruction is offered to the payer as their own;
+/// taken, the payer is dealt the damage and the guarded destruction does not
+/// happen; declined, the land is destroyed.
+#[test]
+fn a_caused_damage_unless_payment_is_offered_to_the_payer() {
+    let rule = parsed_rule(
+        "Dwarven Driller",
+        "Creature — Dwarf",
+        "{T}: Destroy target land unless its controller has this creature deal 2 damage to them.",
+        0,
+    );
+    let offer = rule["effects"]
+        .as_array()
+        .expect("effects")
+        .iter()
+        .find(|effect| effect["kind"] == "offerAction")
+        .cloned()
+        .unwrap_or_else(|| panic!("an offered damage instruction: {rule:#}"));
+    assert_eq!(offer["action"]["kind"], "dealDamage", "{rule:#}");
+    let target_id = offer["players"]["object"]["id"]
+        .as_str()
+        .unwrap_or_else(|| panic!("the controller of the declared land pays: {rule:#}"))
+        .to_string();
+    for taken in [true, false] {
+        let mut engine = test_engine(2);
+        let driller = card(&mut engine, "driller", "Creature — Dwarf", "player-0");
+        let land = card(&mut engine, "land", "Land — Mountain", "player-1");
+        engine.state.players[0].battlefield = vec![driller.clone()];
+        engine.state.players[1].battlefield = vec![land];
+        let payer_life = engine.state.players[1].life;
+        let stack_object = StackObject {
+            id: "stack:driller".to_string(),
+            controller: "player-0".to_string(),
+            card: driller,
+            cant_be_countered: false,
+            exile_on_leave_stack: false,
+            ability_kind: Some(rule["kind"].as_str().unwrap_or("").to_string()),
+            ability_rule: Some(rule.clone()),
+            decisions: BTreeMap::new(),
+            targets: BTreeMap::from([(
+                target_id.clone(),
+                TargetRef::Permanent {
+                    instance_id: "land".to_string(),
+                },
+            )]),
+        };
+        let mut bindings = BTreeMap::new();
+        let mut decisions = BTreeMap::new();
+        for effect in rule["effects"].as_array().expect("effects") {
+            engine
+                .execute_effect(
+                    effect,
+                    None,
+                    &stack_object,
+                    &mut bindings,
+                    &mut decisions,
+                    &mut Offer(taken),
+                )
+                .expect("the program resolves");
+        }
+        if taken {
+            assert_eq!(engine.state.players[1].life, payer_life - 2, "the payer");
+            assert_eq!(
+                engine.state.players[1].battlefield.len(),
+                1,
+                "the land stays"
+            );
+        } else {
+            assert_eq!(engine.state.players[1].life, payer_life);
+            assert!(
+                engine.state.players[1].battlefield.is_empty(),
+                "declined: the land is destroyed"
+            );
+        }
+    }
 }

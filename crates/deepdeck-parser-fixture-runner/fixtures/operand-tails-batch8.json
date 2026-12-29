@@ -304,12 +304,31 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
           {
-            "code": "oracle_machine_failure",
-            "state": "lower.targetless-effect"
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "returnToOwnersHand"
+              },
+              {
+                "pointer": "/effects/2/amount/kind",
+                "equals": "multiply"
+              },
+              {
+                "pointer": "/effects/2/amount/left/value",
+                "equals": 2
+              },
+              {
+                "pointer": "/effects/2/amount/right/kind",
+                "equals": "countObjects"
+              }
+            ]
           }
         ]
       }

@@ -413,3 +413,150 @@ fn a_member_relation_reads_each_member_in_turn() {
     assert_eq!(engine.state.players[0].life, own + 2);
     assert_eq!(engine.state.players[1].life, opponent + 2);
 }
+
+/// `Target opponent mills a card, then repeats this process until a creature
+/// card or X cards have been put into their graveyard this way, whichever
+/// comes first.` (CR 608.2c): the stop is read after each performance over
+/// the union of what every performance put into the graveyard; a card a
+/// replacement exiled instead was not put there, and a performance that
+/// mills nothing (an empty library) ends the process.
+fn mill_until(maximum: i64) -> Value {
+    let results = json!({"kind": "boundObjects", "binding": "repeatedProcessGraveyard"});
+    json!({
+        "kind": "repeatableProcess",
+        "process": "repeatedProcess",
+        "effects": [
+            {"kind": "mill", "player": {"kind": "controllerOf", "object": {"kind": "self"}},
+                "count": {"kind": "integer", "value": 1},
+                "bind": "repeatedProcessMilled", "bindGraveyard": "repeatedProcessGraveyard"},
+            {"kind": "repeatProcess", "process": "repeatedProcess"},
+        ],
+        "until": {"kind": "or", "operands": [
+            {"kind": "compare", "operator": ">=",
+                "left": {"kind": "countObjects", "objects": {"kind": "filterObjects",
+                    "objects": results,
+                    "where": {"kind": "cardTypeContains", "value": "Creature"}}},
+                "right": {"kind": "integer", "value": 1}},
+            {"kind": "compare", "operator": ">=",
+                "left": {"kind": "countObjects", "objects": results},
+                "right": {"kind": "integer", "value": maximum}},
+        ]},
+        "accumulate": ["repeatedProcessGraveyard", "repeatedProcessMilled"],
+        "progress": "repeatedProcessMilled",
+    })
+}
+
+fn run_mill_until(engine: &mut GameEngine, process: &Value) -> BTreeMap<String, RuntimeBinding> {
+    // The milled player is the source's controller, the opponent here.
+    // `controllerOf self` is the resolving ability's controller (CR 113.8),
+    // so the ability itself is controlled by that player.
+    let source = permanent("source", "Artifact", "player-1");
+    let rule = json!({"effects": [process.clone()]});
+    let mut ability = stack_object(&source, &rule);
+    ability.controller = "player-1".to_string();
+    let mut bindings = BTreeMap::new();
+    engine
+        .execute_effects(
+            &rule["effects"],
+            &ability,
+            &mut bindings,
+            &mut BTreeMap::new(),
+            &mut Perform,
+        )
+        .expect("the repetition resolves");
+    bindings
+}
+
+fn library_of(engine: &mut GameEngine, cards: &[(&str, &str)]) {
+    // The last card is the top of the library.
+    engine.state.players[1].library = cards
+        .iter()
+        .map(|(id, type_line)| permanent(id, type_line, "player-1"))
+        .collect();
+}
+
+#[test]
+fn a_repetition_stops_at_its_first_satisfied_stop_over_its_graveyard_results() {
+    let process = mill_until(5);
+    assert!(effect_supported(&process), "{process:#}");
+    // Near misses: a stop without its accumulated sets, a progress set that
+    // is not accumulated, and a bound beside the stop.
+    let mut partial = process.clone();
+    partial.as_object_mut().unwrap().remove("progress");
+    assert!(!effect_supported(&partial));
+    let mut foreign = process.clone();
+    foreign["progress"] = json!("elsewhere");
+    assert!(!effect_supported(&foreign));
+    let mut bounded = process.clone();
+    bounded["maxRepeats"] = json!({"kind": "integer", "value": 1});
+    assert!(!effect_supported(&bounded));
+
+    // The creature stop: three performances, the third mills the creature.
+    let mut engine = test_engine(2);
+    library_of(
+        &mut engine,
+        &[
+            ("deep", "Land"),
+            ("giant", "Creature \u{2014} Giant"),
+            ("two", "Land"),
+            ("one", "Land"),
+        ],
+    );
+    engine.admit_explicit_test_fixture_objects().unwrap();
+    let bindings = run_mill_until(&mut engine, &process);
+    assert_eq!(engine.state.players[1].graveyard.len(), 3);
+    assert_eq!(engine.state.players[1].library.len(), 1);
+    assert!(matches!(
+        bindings.get("repeatedProcessGraveyard"),
+        Some(RuntimeBinding::Objects(objects)) if objects.len() == 3
+    ));
+
+    // The count stop: X = 2 lands, no creature reached.
+    let mut engine = test_engine(2);
+    library_of(
+        &mut engine,
+        &[
+            ("giant", "Creature \u{2014} Giant"),
+            ("two", "Land"),
+            ("one", "Land"),
+        ],
+    );
+    engine.admit_explicit_test_fixture_objects().unwrap();
+    run_mill_until(&mut engine, &mill_until(2));
+    assert_eq!(engine.state.players[1].graveyard.len(), 2);
+
+    // X = 0 still performs the process once before reading its stop.
+    let mut engine = test_engine(2);
+    library_of(&mut engine, &[("two", "Land"), ("one", "Land")]);
+    engine.admit_explicit_test_fixture_objects().unwrap();
+    run_mill_until(&mut engine, &mill_until(0));
+    assert_eq!(engine.state.players[1].graveyard.len(), 1);
+
+    // A graveyard replacement exiles every milled card: none is put into
+    // the graveyard this way, so the whole library is milled and the empty
+    // library ends the process.
+    let mut engine = test_engine(2);
+    library_of(
+        &mut engine,
+        &[
+            ("giant", "Creature \u{2014} Giant"),
+            ("two", "Land"),
+            ("one", "Land"),
+        ],
+    );
+    let mut replacer = permanent("void", "Enchantment", "player-0");
+    replacer
+        .definition
+        .rules
+        .push(json!({"kind":"staticAbility","source":{"kind":"self"},
+        "activeWhile":{"kind":"inZone","object":{"kind":"self"},"zone":{"kind":"battlefield"}},
+        "modifiers":[{"kind":"replaceGraveyardDestination",
+            "graveyardOwners":{"kind":"opponentsOf","player":{"kind":"abilityController"}},
+            "from":{"kind":"anyZone"},"to":{"kind":"exile"}}]}));
+    engine.state.players[0].battlefield.push(replacer);
+    engine.admit_explicit_test_fixture_objects().unwrap();
+    run_mill_until(&mut engine, &mill_until(2));
+    assert!(engine.state.players[1].graveyard.is_empty());
+    assert!(engine.state.players[1].library.is_empty());
+    assert_eq!(engine.state.players[1].exile.len(), 3);
+}

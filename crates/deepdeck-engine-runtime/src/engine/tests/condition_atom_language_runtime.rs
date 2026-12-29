@@ -449,3 +449,145 @@ fn a_departed_target_is_read_on_the_type_line_its_departure_recorded() {
         "a keyword is not recorded by a departure"
     );
 }
+
+fn stack_object(
+    id: &str,
+    card: CardInstance,
+    ability_rule: Option<Value>,
+    decisions: BTreeMap<String, Value>,
+    targets: BTreeMap<String, TargetRef>,
+) -> StackObject {
+    StackObject {
+        id: id.to_string(),
+        controller: "player-0".to_string(),
+        card,
+        cant_be_countered: false,
+        exile_on_leave_stack: false,
+        ability_kind: ability_rule
+            .as_ref()
+            .map(|_| "triggeredAbility".to_string()),
+        ability_rule,
+        decisions,
+        targets,
+    }
+}
+
+#[test]
+fn a_declared_target_spell_keeps_the_mana_spent_to_cast_it() {
+    let mut engine = test_engine(2);
+    engine.state.stack.push(stack_object(
+        "stack:target",
+        test_instance(
+            "targeted-spell",
+            test_definition("targeted-spell", "Sorcery"),
+            "player-1",
+        ),
+        None,
+        cast_decisions(&["G", "G", "C"]),
+        BTreeMap::new(),
+    ));
+    let counterspell = stack_object(
+        "stack:counter",
+        test_instance(
+            "counterspell",
+            test_definition("counterspell", "Instant"),
+            "player-0",
+        ),
+        None,
+        BTreeMap::new(),
+        BTreeMap::from([(
+            "target-0".to_string(),
+            TargetRef::StackObject {
+                stack_id: "stack:target".to_string(),
+            },
+        )]),
+    );
+    let target = json!({ "kind": "chosenTarget", "id": "target-0" });
+    let spent = |symbol: Option<&str>| {
+        let mut amount = json!({ "kind": "manaSpentToCast", "spell": target.clone() });
+        if let Some(symbol) = symbol {
+            amount["symbol"] = json!(symbol);
+        }
+        amount
+    };
+    let read = |expression: &Value| {
+        engine.runtime_numeric_expression(
+            expression,
+            &counterspell,
+            &BTreeMap::new(),
+            &counterspell.decisions,
+        )
+    };
+    assert!(numeric_expression_supported(&spent(None)));
+    assert_eq!(read(&spent(None)), Some(3), "three mana in total");
+    assert_eq!(read(&spent(Some("G"))), Some(2));
+    // `no colored mana`: the five colors summed (colorless is not a color).
+    let colored = ["W", "U", "B", "R", "G"]
+        .into_iter()
+        .map(|symbol| spent(Some(symbol)))
+        .reduce(|left, right| json!({ "kind": "add", "left": left, "right": right }))
+        .expect("five colors");
+    assert_eq!(read(&colored), Some(2), "{{C}} is not colored mana");
+    // A target that is not a spell on the stack has no record.
+    let missing = json!({
+        "kind": "manaSpentToCast",
+        "spell": { "kind": "chosenTarget", "id": "target-1" },
+    });
+    assert_eq!(read(&missing), None);
+}
+
+#[test]
+fn a_triggered_ability_reads_the_mana_its_own_resolutions_added_this_turn() {
+    let mut engine = test_engine(2);
+    let source = test_instance(
+        "mana-trigger-source",
+        test_definition("mana-trigger-source", "Enchantment"),
+        "player-0",
+    );
+    engine.state.players[0].battlefield.push(source.clone());
+    let rule = json!({ "kind": "triggeredAbility", "effects": [{ "kind": "addMana" }] });
+    let other_rule = json!({ "kind": "triggeredAbility", "effects": [{ "kind": "drawCards" }] });
+    let ability = |rule: &Value| {
+        stack_object(
+            "pending-trigger-condition",
+            source.clone(),
+            Some(rule.clone()),
+            BTreeMap::new(),
+            BTreeMap::new(),
+        )
+    };
+    let adds = json!({ "kind": "abilityManaAddsThisTurn" });
+    assert!(numeric_expression_supported(&adds));
+    let read = |engine: &GameEngine, rule: &Value| {
+        let object = ability(rule);
+        engine.runtime_numeric_expression(&adds, &object, &BTreeMap::new(), &object.decisions)
+    };
+    assert_eq!(read(&engine, &rule), Some(0), "no mana added yet");
+    engine.record_event(
+        "manaAdded",
+        Some("player-0".to_string()),
+        Some(source.instance_id.clone()),
+        json!({
+            "mana": ["G"],
+            "abilityDigest": resolution_records::stack_ability_digest(&ability(&rule)),
+        }),
+    );
+    assert_eq!(read(&engine, &rule), Some(1), "its resolution added mana");
+    assert_eq!(
+        read(&engine, &other_rule),
+        Some(0),
+        "another ability of the same source keeps its own record"
+    );
+    // An ability without a rule (a spell) has no record.
+    let spell = stack_object(
+        "stack:spell",
+        source.clone(),
+        None,
+        BTreeMap::new(),
+        BTreeMap::new(),
+    );
+    assert_eq!(
+        engine.runtime_numeric_expression(&adds, &spell, &BTreeMap::new(), &spell.decisions),
+        None
+    );
+}

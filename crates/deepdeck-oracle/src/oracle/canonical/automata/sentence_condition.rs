@@ -370,6 +370,71 @@ fn guarded_restated_declined_width(cursor: &OracleTokenCursor<'_>) -> Option<usi
     (!counted).then_some(width)
 }
 
+/// `it|that card wasn't cast [this way]` closing a condition (preposed or
+/// postposed) after a sentence conditional whose branch offers a cast: the
+/// passive restatement of that offered cast, which did not happen, declined
+/// or never offered because the guard failed (CR 608.2c). `If this spell
+/// was bargained, you may cast the exiled card ... . Put the exiled card
+/// into your hand if it wasn't cast this way.` Lexical lookahead and
+/// lookback only; the program lowering binds the guarded cast or fails.
+fn guarded_uncast_restatement_width(cursor: &OracleTokenCursor<'_>) -> Option<usize> {
+    let subject = if word_is(cursor, 0, "it") {
+        1
+    } else if word_is(cursor, 0, "that") && word_is(cursor, 1, "card") {
+        2
+    } else {
+        return None;
+    };
+    if !(super::contraction_is(cursor, subject, "wasn", "t")
+        && word_is(cursor, subject + 1, "cast"))
+    {
+        return None;
+    }
+    let mut width = subject + 2;
+    if word_is(cursor, width, "this") && word_is(cursor, width + 1, "way") {
+        width += 2;
+    }
+    if !cursor
+        .peek_ahead(width)
+        .is_some_and(|raw| raw == "." || raw == ",")
+    {
+        return None;
+    }
+    let (start, _) = guarded_option_before_current_sentence(cursor)?;
+    cursor
+        .token_slice(start, start + 3)
+        .get(2)
+        .is_some_and(|token| token.raw.eq_ignore_ascii_case("cast"))
+        .then_some(width)
+}
+
+/// The absolute token range `[start, end)` of the optional clause of the
+/// sentence conditional before the sentence the cursor is in, wherever its
+/// `if` stands in that sentence. Lexical lookback only.
+fn guarded_option_before_current_sentence(
+    cursor: &OracleTokenCursor<'_>,
+) -> Option<(usize, usize)> {
+    let position = cursor.position();
+    let tokens = cursor.token_slice(0, position);
+    let period = tokens
+        .get(..position.checked_sub(1)?)?
+        .iter()
+        .rposition(|token| token.raw == ".")?;
+    let start = tokens[..period]
+        .iter()
+        .rposition(|token| token.raw == ".")
+        .map_or(0, |index| index + 1);
+    let sentence = &tokens[start..period];
+    let is = |index: usize, expected: &str| {
+        sentence
+            .get(index)
+            .is_some_and(|token| token.raw.eq_ignore_ascii_case(expected))
+    };
+    let comma = sentence.iter().position(|token| token.raw == ",")?;
+    (is(0, "if") && is(comma + 1, "you") && is(comma + 2, "may"))
+        .then_some((start + comma + 1, period))
+}
+
 /// True at a sentence-initial `if` whose condition this child may read, or
 /// at the head of a die-result row (`1-9 |`, CR 706.3).
 pub(in crate::oracle::canonical) fn sentence_condition_starts(
@@ -503,10 +568,31 @@ fn read_condition_atom(
     if super::cast_payment_condition_starts(cursor) {
         return super::recognize_cast_payment_condition(cursor);
     }
+    // Compare: the tokens an earlier step's creation created (`If you didn't
+    // create a token this way`), which the program inherits as its object
+    // set (`inherit_created_tokens`, CR 111.1, 608.2c). Read before the
+    // controller's history, whose `you didn't VERB` reads another record.
+    if super::created_tokens_condition_starts(cursor) {
+        let produced = context
+            .program
+            .is_some_and(|program| program.effects.frame.inherited_created_tokens.is_some());
+        return super::recognize_created_tokens_condition_atom(cursor, produced);
+    }
     // Compare: the excess damage an earlier damage action of the program
     // dealt (`If excess damage was dealt this way`, CR 120.4a).
     if super::excess_damage_condition_starts(cursor) {
         return super::recognize_excess_damage_condition_atom(cursor);
+    }
+    // Compare: the players an earlier damage action of the program dealt
+    // damage to (`If a player is dealt damage this way`, CR 120.3).
+    if super::damaged_player_condition_starts(cursor) {
+        return super::recognize_damaged_player_condition_atom(cursor);
+    }
+    // Compare: the permanents whose ability an earlier counter action of
+    // the program countered (`If a permanent's ability is countered this
+    // way`, CR 113.7, 701.6a).
+    if super::countered_permanent_ability_condition_starts(cursor) {
+        return super::recognize_countered_permanent_ability_condition_atom(cursor);
     }
     // Compare over the cards the source's linked abilities exiled: `a card
     // is exiled with this land`, `three or more cards have been exiled with
@@ -602,6 +688,7 @@ fn read_condition_atom(
     if context.payment.is_none()
         && context.program.is_some()
         && let Some(width) = guarded_restated_declined_width(cursor)
+            .or_else(|| guarded_uncast_restatement_width(cursor))
     {
         cursor.enter("condition.action-outcome.restated-declined");
         for _ in 0..width {
@@ -1935,8 +2022,22 @@ fn recognize_mana_spent_amount(
     if color.is_some() {
         consume_current(cursor)?;
     }
+    // `colored mana` totals the five colors (CR 105.1).
+    let colored = color.is_none() && word_is(cursor, 0, "colored");
+    if colored {
+        cursor.consume("colored")?;
+    }
     cursor.enter("condition.cast.mana-spent.noun");
     cursor.consume("mana")?;
+    if colored {
+        cursor.enter("condition.cast.mana-spent.colored");
+        cursor.require(
+            !word_is(cursor, 0, "of"),
+            "colored mana without a same-color restriction",
+        )?;
+        let (operator, value) = threshold_comparison(threshold);
+        return Ok(ManaSpentAmount::Colored { operator, value });
+    }
     if color.is_none() && word_is(cursor, 0, "of") {
         // `at least three mana of the same color`: some one color reaches
         // the bound; the color itself is not named.
@@ -2016,6 +2117,16 @@ fn recognize_cast_spell_reference(
             // if {C} was spent to cast it`).
             _ => resolve_cast_record_pronoun(cursor, context)?,
         };
+        // A singular target the program declared keeps its own cast record
+        // (`Counter target spell if no mana was spent to cast it`, CR
+        // 601.2h), read while the program resolves.
+        if context.program.is_some()
+            && context.scope == ConditionScope::Program
+            && let ConditionObjectReference::Permanent(PermanentEffectReference::Target(binding)) =
+                reference
+        {
+            return Ok(CastSpellReference::DeclaredTarget(binding));
+        }
         cursor.enter("condition.cast.mana-spent.source-pronoun");
         cursor.require(
             reference == ConditionObjectReference::SOURCE,
@@ -2184,6 +2295,9 @@ fn recognize_referenced_object_atom(
     if word_is(cursor, 0, "it") {
         cursor.consume("it")?;
         let anaphor = resolve_typed_object_anaphor(cursor, context)?;
+        if word_is(cursor, 0, "has") && word_is(cursor, 1, "dealt") {
+            return recognize_source_damage_history(cursor, anaphor.object);
+        }
         if let Some(death) = recognize_referenced_death(cursor, context, anaphor.object)? {
             return Ok(death);
         }
@@ -2227,6 +2341,34 @@ fn recognize_referenced_object_atom(
     let phrase = recognize_object_verb_phrase(cursor, false)?;
     refuse_live_past_possession(cursor, context, object, past_possession)?;
     finish_object_verb_phrase(cursor, context, object, phrase)
+}
+
+/// `it has dealt N or more damage to PLAYER this turn` (CR 120.1, 603.4):
+/// the damage the ability's source dealt to one player this turn, a measure
+/// of that player compared with the shared count threshold. Only the
+/// source's own history is recorded by the damage events it dealt; another
+/// object's history fails explicitly.
+fn recognize_source_damage_history(
+    cursor: &mut OracleTokenCursor<'_>,
+    object: ConditionObjectReference,
+) -> MachineResult<ConditionAtom> {
+    cursor.enter("condition.sentence.source-damage-history");
+    cursor.require(
+        object == ConditionObjectReference::SOURCE,
+        "the ability's source as the object that dealt the damage",
+    )?;
+    cursor.consume_phrase(&["has", "dealt"])?;
+    let threshold = recognize_count_threshold(cursor, false)?;
+    cursor.enter("condition.sentence.source-damage-history.recipient");
+    cursor.consume_phrase(&["damage", "to"])?;
+    let subject = recognize_condition_player_subject(cursor)?;
+    cursor.enter("condition.sentence.source-damage-history.period");
+    cursor.consume_phrase(&["this", "turn"])?;
+    Ok(ConditionAtom::Compare(ConditionComparison::measured(
+        subject,
+        PlayerStateMeasure::DamageDealtBySourceThisTurn,
+        threshold,
+    )))
 }
 
 /// `it` and an auxiliary that closes the condition (`it doesn't`, `it
@@ -4456,6 +4598,16 @@ fn recognize_participle_subject(
     let nominal = plain_nominal_at(cursor, 0)
         .ok_or_else(|| cursor.fail("a registered card type or object domain nominal"))?;
     consume_current(cursor)?;
+    // `the revealed land card`: a card type restated with the card domain
+    // noun names the same nominal (CR 205.2a); the card domain adds nothing
+    // the card type does not already state for a card result.
+    if matches!(nominal, TargetNominal::CardType(_))
+        && word_is(cursor, 0, "card")
+        && plain_nominal_at(cursor, 0).is_some()
+    {
+        cursor.enter("condition.sentence.object.participle-card-noun");
+        cursor.consume("card")?;
+    }
     cursor.enter("condition.sentence.object.participle-antecedent");
     if let Some(program) = context.program {
         let environment = condition_binding_environment(cursor, program.effects);

@@ -25,6 +25,15 @@ fn zone_lists_support_arbitrary_length_connectors_and_preserve_parent_boundary()
         vec![CardZoneName::Library]
     );
     assert_eq!(cursor.peek(), Some(","));
+    // A connector before a word that names no zone is the parent's
+    // coordinated predicate (`cards in their library and loses ...`).
+    let tokens = recognize_entities("library and loses half their life");
+    let mut cursor = OracleTokenCursor::new("zone-list", &tokens);
+    assert_eq!(
+        recognize_card_zone_list(&mut cursor).unwrap(),
+        vec![CardZoneName::Library]
+    );
+    assert_eq!(cursor.peek(), Some("and"));
 }
 #[test]
 fn zone_child_rejects_dangling_connectors_and_unregistered_locations() {

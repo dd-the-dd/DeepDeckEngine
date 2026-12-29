@@ -755,6 +755,102 @@ fn a_next_upkeep_window_ends_when_the_controllers_next_turn_begins() {
     );
 }
 
+#[test]
+fn a_during_next_turn_window_opens_and_closes_with_the_controllers_next_turn() {
+    // `During your next turn, you may play that card.` (CR 500.1).
+    let mut engine = engine(97);
+    let mut land = definition("next-turn-land", "Land");
+    land.power = None;
+    land.toughness = None;
+    engine.state.players[0]
+        .exile
+        .push(instance("next-turn-land", land));
+    engine
+        .admit_explicit_test_fixture_objects()
+        .expect("fixture objects are admitted");
+    let grant = json!({
+        "kind": "grantPermission",
+        "player": { "kind": "controllerOf", "object": { "kind": "self" } },
+        "action": {
+            "kind": "play",
+            "card": { "kind": "boundObject", "binding": "picked" },
+            "normalTimingApplies": true,
+            "normalCostsApply": true,
+        },
+        "duration": {
+            "kind": "duringNextTurn",
+            "player": { "kind": "controllerOf", "object": { "kind": "self" } },
+        },
+    });
+    assert!(effect_supported(&grant), "{grant}");
+    let stack = source_stack(&engine);
+    let turn = engine.state.turn_number;
+    let next = engine
+        .next_turn_number_for_player("player-0")
+        .expect("the controller takes another turn");
+    engine
+        .execute_effects(
+            &json!([grant]),
+            &stack,
+            &mut bound("next-turn-land"),
+            &mut BTreeMap::new(),
+            &mut FirstOption,
+        )
+        .expect("the permission is granted");
+    let permission = engine
+        .state
+        .permissions
+        .iter()
+        .find(|permission| permission["cardInstanceId"] == "next-turn-land")
+        .cloned()
+        .expect("a permission names the exiled land");
+    assert_eq!(permission["startsOnTurn"], json!(next));
+    assert_eq!(permission["expiresAfterTurn"], json!(next));
+    assert!(
+        !engine.card_permission_in_scope(&permission, "player-0", None),
+        "not during the turn the permission was granted"
+    );
+    engine.state.turn_number = next;
+    assert!(engine.card_permission_in_scope(&permission, "player-0", None));
+    engine.state.turn_number = next + 1;
+    assert!(!engine.card_permission_in_scope(&permission, "player-0", None));
+    assert!(next > turn);
+}
+
+#[test]
+fn a_bound_object_count_reads_an_absent_binding_as_zero_only_when_stated() {
+    // `If you didn't create a token this way`: an unperformed creation bound
+    // nothing (CR 608.2c).
+    let engine = engine(98);
+    let stack = source_stack(&engine);
+    let stated = json!({
+        "kind": "countBoundObjects", "binding": "createdTokens", "absentIsZero": true,
+    });
+    let unstated = json!({ "kind": "countBoundObjects", "binding": "createdTokens" });
+    assert!(numeric_expression_supported(&stated));
+    assert!(!numeric_expression_supported(
+        &json!({ "kind": "countBoundObjects", "binding": "createdTokens", "absentIsZero": 1 })
+    ));
+    let empty = BTreeMap::new();
+    let decisions = BTreeMap::new();
+    assert_eq!(
+        engine.runtime_numeric_expression(&stated, &stack, &empty, &decisions),
+        Some(0)
+    );
+    assert_eq!(
+        engine.runtime_numeric_expression(&unstated, &stack, &empty, &decisions),
+        None
+    );
+    let created = BTreeMap::from([(
+        "createdTokens".to_string(),
+        RuntimeBinding::Objects(vec!["token-a".to_string(), "token-b".to_string()]),
+    )]);
+    assert_eq!(
+        engine.runtime_numeric_expression(&stated, &stack, &created, &decisions),
+        Some(2)
+    );
+}
+
 fn attacking_move(policy: Value) -> Value {
     json!({
         "kind": "moveCards",
@@ -1024,3 +1120,57 @@ fn either_or_card_source_may_choose_nothing() {
 
 const YES: &str = "perform the optional effects";
 const NO: &str = "choose decline";
+
+/// `you may cast the exiled card without paying its mana cost if that
+/// spell's mana value is 4 or less` (CR 601.2, 709.3): the resolution-time
+/// cast carries a resulting-spell limit, judged on the half a split card is
+/// cast as; a land play has no spell for it to limit.
+#[test]
+fn resolution_cast_spell_limit_judges_the_half_that_is_cast() {
+    let at_most_four = json!({"kind":"compare", "operator":"<=",
+        "left":{"kind":"manaValueOf","object":{"kind":"candidate"}},
+        "right":{"kind":"integer","value":4}});
+    let cast = json!({"kind":"castAnyNumber", "player":{"kind":"abilityController"},
+        "where":{"kind":"canBeCastAsSpell"}, "timing":{"kind":"duringResolution"},
+        "withoutPayingManaCost":true, "alternativeCostsAllowed":false,
+        "additionalCostsApply":true, "variableManaValue":{"kind":"integer","value":0},
+        "cards":{"kind":"boundObjects","binding":"exiled"}, "sourceZone":"exile",
+        "maximum":{"kind":"integer","value":1}, "bind":"offeredCast",
+        "spellWhere":at_most_four});
+    assert!(super::cast_any_number_supported(&cast));
+    let mut with_lands = cast.clone();
+    with_lands["playLands"] = json!(true);
+    assert!(!super::cast_any_number_supported(&with_lands));
+    let split: CardDefinition = serde_json::from_value(json!({
+        "id":"split-limit", "name":"Small // Large", "typeLine":"Instant // Sorcery",
+        "manaCost":"{1}{R} // {4}{U}{U}",
+        "rules":[{"kind":"rulesMarker","splitFaces":[
+            {"name":"Small","typeLine":"Instant","manaCost":"{1}{R}","rules":[]},
+            {"name":"Large","typeLine":"Sorcery","manaCost":"{4}{U}{U}","rules":[]}]}],
+    }))
+    .unwrap();
+    let card = card_instance("player-0", &split, 1);
+    let action = |face: usize| LegalAction {
+        id: format!("cast:{face}"),
+        kind: ActionKind::CastSpell,
+        player_id: "player-0".to_string(),
+        label: String::new(),
+        card_instance_id: Some(card.instance_id.clone()),
+        payment_sources: Vec::new(),
+        decisions: BTreeMap::from([("splitFaceIndex".to_string(), json!(face))]),
+        targets: BTreeMap::new(),
+        target_order: Vec::new(),
+        attacker_id: None,
+        blocker_id: None,
+    };
+    assert!(resolution_casting::cast_action_spell_matches(
+        &card,
+        &action(0),
+        &at_most_four
+    ));
+    assert!(!resolution_casting::cast_action_spell_matches(
+        &card,
+        &action(1),
+        &at_most_four
+    ));
+}

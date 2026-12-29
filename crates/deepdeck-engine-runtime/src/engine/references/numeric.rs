@@ -189,6 +189,14 @@ impl GameEngine {
                                 || event.card_instance_id.as_deref()
                                     != Some(stack_object.card.instance_id.as_str())
                         })
+                        // `it has dealt N damage to that player this turn`
+                        // (CR 120.1): only the records whose damage source
+                        // is the ability's source.
+                        .filter(|event| {
+                            value_kind(&expression["sourceObject"]) != Some("self")
+                                || event.detail["source"].as_str()
+                                    == Some(stack_object.card.instance_id.as_str())
+                        })
                         .filter_map(|event| event.detail[detail_field].as_i64())
                         .filter_map(|value| i32::try_from(value).ok())
                         .fold(0_i32, i32::saturating_add),
@@ -242,13 +250,17 @@ impl GameEngine {
                 Some(first.abs_diff(second).min(i32::MAX as u32) as i32)
             }
             Some("countBoundObjects") => {
-                bindings
-                    .get(expression["binding"].as_str()?)
-                    .and_then(|binding| match binding {
-                        RuntimeBinding::Objects(objects) => i32::try_from(objects.len()).ok(),
-                        RuntimeBinding::Target(_) => Some(1),
-                        _ => None,
-                    })
+                match bindings.get(expression["binding"].as_str()?) {
+                    Some(RuntimeBinding::Objects(objects)) => i32::try_from(objects.len()).ok(),
+                    Some(RuntimeBinding::Target(_)) => Some(1),
+                    Some(_) => None,
+                    // CR 608.2c: an instruction that was not performed (a
+                    // declined permission, a false gate) bound nothing and
+                    // affected no object; only a reader that states it
+                    // (`absentIsZero`) counts that absence as zero.
+                    None if expression["absentIsZero"].as_bool() == Some(true) => Some(0),
+                    None => None,
+                }
             }
             Some("multiply") => self
                 .runtime_numeric_expression(

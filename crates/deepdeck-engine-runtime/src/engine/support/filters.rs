@@ -81,6 +81,8 @@ pub(in crate::engine) fn card_filter_supported(filter: &Value) -> bool {
         ) => true,
         // A printed layout fact of the card (CR 712.1).
         Some(object_predicate_eval::IS_DOUBLE_FACED) => true,
+        // An adventurer card (CR 715.1): a printed fact of the card.
+        Some(object_predicate::HAS_ADVENTURE) => true,
         Some(kind) if combat_history::is_combat_history_kind(kind) => true,
         Some("not") => card_filter_supported(&filter["operand"]),
         Some("or" | "and") => filter["operands"]

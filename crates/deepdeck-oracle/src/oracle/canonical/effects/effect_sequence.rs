@@ -91,6 +91,14 @@ fn lower_duration(duration: &EffectDurationNode) -> Option<Value> {
         EffectDurationNode::WhileSourceOnBattlefield => {
             json!({ "kind": "whileSourceOnBattlefield" })
         }
+        // CR 611.2b: every conjoined window, each lowered on its own.
+        EffectDurationNode::WhileAll(windows) => json!({
+            "kind": "whileAll",
+            "windows": windows
+                .iter()
+                .map(lower_duration)
+                .collect::<Option<Vec<_>>>()?,
+        }),
         // A counter on the affected object is watched per object; only the
         // type-change primitives record one watch per object so far.
         EffectDurationNode::WhileAffectedObjectHasCounter(_) => return None,
@@ -654,6 +662,9 @@ fn lower_local_effect_sequence_with_collections(
     // A card-type or land-type choice owns the program's chosen-type
     // references; they are rebound to it once the program is lowered.
     let mut chosen_type_reader = None;
+    // Coordinated type choices (`choose a land type and a basic land
+    // type`): the reader of each rank, for `the second chosen type`.
+    let mut ordinal_type_readers = Vec::new();
     // The same order holds for a color chosen on resolution, and every
     // player chosen on resolution is lowered as the value its choice binds.
     let mut color_chosen = false;
@@ -721,6 +732,26 @@ fn lower_local_effect_sequence_with_collections(
             return Err(EffectSequenceLoweringFailure::FailedSupport(cursor.fail(
                 "a `choose a creature type` action before the chosen-type reference",
             )));
+        }
+        // `gains protection from the color of your choice` (CR 608.2d): the
+        // grant lowers its own color choice before the rule that reads it;
+        // it is the program's one color choice.
+        if effects[unbound_creature_type_from..]
+            .iter()
+            .any(|effect| effect["kind"] == "chooseColor")
+        {
+            if effects
+                .iter()
+                .filter(|effect| effect["kind"] == "chooseColor")
+                .count()
+                > 1
+            {
+                cursor.enter("lower.choose.color");
+                return Err(EffectSequenceLoweringFailure::UnsupportedSupportLimit(
+                    cursor.fail("one color choice per effect program"),
+                ));
+            }
+            color_chosen = true;
         }
         if !color_chosen
             && effects[unbound_creature_type_from..]
@@ -2577,6 +2608,21 @@ fn lower_local_effect_sequence_with_collections(
                                 | EffectDurationNode::WhileSourceTapped
                                 | EffectDurationNode::WhileSourceOnBattlefield),
                             ) => lower_duration(duration),
+                            // `for as long as you control SOURCE and SOURCE
+                            // remains tapped` (CR 611.2b): the control state
+                            // and one remains state of the same source.
+                            Some(duration @ EffectDurationNode::WhileAll(windows))
+                                if matches!(
+                                    windows.as_slice(),
+                                    [
+                                        EffectDurationNode::WhileSourceControlled,
+                                        EffectDurationNode::WhileSourceTapped
+                                            | EffectDurationNode::WhileSourceOnBattlefield,
+                                    ]
+                                ) =>
+                            {
+                                lower_duration(duration)
+                            }
                             Some(_) => {
                                 return Err(
                                     EffectSequenceLoweringFailure::UnsupportedSupportLimit(
@@ -3059,6 +3105,29 @@ fn lower_local_effect_sequence_with_collections(
                         effects.push(choice);
                         chosen_type_reader = reader;
                     }
+                    ChoiceDomainNode::TypeList(nodes) => {
+                        // CR 608.2d: coordinated type choices made in order;
+                        // the first is the program's chosen type, a later
+                        // ordinal (`the second chosen type`) reads its rank.
+                        cursor.enter("lower.choose.type-list");
+                        if creature_type_chosen {
+                            return Err(EffectSequenceLoweringFailure::UnsupportedSupportLimit(
+                                cursor.fail("one type choice per effect program"),
+                            ));
+                        }
+                        creature_type_chosen = true;
+                        let (choices, readers) =
+                            super::resolution_type_choice::lower_type_choice_list(nodes).map_err(
+                                |expected| {
+                                    EffectSequenceLoweringFailure::UnsupportedSupportLimit(
+                                        cursor.fail(expected),
+                                    )
+                                },
+                            )?;
+                        effects.extend(choices);
+                        chosen_type_reader = readers.first().copied();
+                        ordinal_type_readers = readers;
+                    }
                     ChoiceDomainNode::Color => {
                         // CR 608.2d: one color decision per program, read
                         // later as `the chosen color`.
@@ -3169,6 +3238,61 @@ fn lower_local_effect_sequence_with_collections(
                 cursor.enter("lower.destroy-reference.permanent-binding");
                 let mut reference =
                     lower_bound_permanent_reference(cursor, destroy.object, &target_bindings)?;
+                if let Some(selection) = destroy.partitive {
+                    // `destroy one of them chosen at random` (CR 608.2c,
+                    // 608.2d): `count` members of the bound set, chosen by
+                    // the controller or picked by the game, are the objects
+                    // the zone action moves.
+                    cursor.enter("lower.destroy-reference.partitive");
+                    let id = format!(
+                        "{}:partitiveSelection",
+                        effect_resolution_scope(effect_index)
+                    );
+                    let mut choose = json!({
+                        "kind": "chooseCards",
+                        "id": id,
+                        "player": controller(),
+                        "from": reference,
+                        "count": integer(selection.count),
+                    });
+                    if selection.random {
+                        choose["selection"] = json!({"kind": "random"});
+                    }
+                    effects.push(choose);
+                    let chosen = decision_result(&id);
+                    match destroy.action {
+                        ReferencedPermanentAction::Destroy => {
+                            let mut lowered =
+                                json!({"kind": "destroyPermanent", "permanent": chosen});
+                            if destroy.cannot_regenerate {
+                                lowered["cannotRegenerate"] = json!(true);
+                            }
+                            effects.push(lowered);
+                        }
+                        ReferencedPermanentAction::Exile if destroy.until.is_some() => {
+                            effects.push(json!({
+                                "kind": "exilePermanent",
+                                "permanent": chosen,
+                                "until": {"kind": "sourceLeavesBattlefield"},
+                            }));
+                        }
+                        // The shared card mover exiles every chosen member,
+                        // each in its owner's exile (as a chosen selection).
+                        ReferencedPermanentAction::Exile => effects.push(json!({
+                            "kind": "moveCards",
+                            "cards": chosen,
+                            "to": {"kind": "exile",
+                                "player": {"kind": "ownerOf", "object": {"kind": "candidate"}},
+                                "faceDown": false},
+                        })),
+                        _ => {
+                            return Err(EffectSequenceLoweringFailure::UnsupportedSupportLimit(
+                                cursor.fail("a destroy or exile action on members of a bound set"),
+                            ));
+                        }
+                    }
+                    continue;
+                }
                 // The reference names one permanent (`it`, `that NOUN`): the
                 // one token a creation bound is read as that single object.
                 if reference["kind"] == "boundObjects" {
@@ -3253,7 +3377,7 @@ fn lower_local_effect_sequence_with_collections(
             {
                 cursor.enter("lower.damage.divided");
                 let source = match damage.fixed_source() {
-                    Some(LocalObjectReference::SourceSelf) => self_ref(),
+                    Some(reference) => local_object_ref(reference),
                     None => {
                         let sources = lower_ordinary_permanent_subject(
                             cursor,
@@ -3526,7 +3650,7 @@ fn lower_local_effect_sequence_with_collections(
                 // group or a reference the binding environment resolved.
                 cursor.enter("lower.damage.bound-recipient");
                 let source = match damage.fixed_source() {
-                    Some(LocalObjectReference::SourceSelf) => self_ref(),
+                    Some(reference) => local_object_ref(reference),
                     None => {
                         return Err(EffectSequenceLoweringFailure::FailedSupport(
                             cursor.fail("a fixed damage source for a bound recipient"),
@@ -4347,6 +4471,12 @@ fn lower_local_effect_sequence_with_collections(
             |expected| EffectSequenceLoweringFailure::FailedSupport(cursor.fail(expected)),
         )?;
     }
+    cursor.enter("lower.choose.type.ordinal-consumer");
+    super::resolution_type_choice::bind_ordinal_chosen_type_readers(
+        &mut effects,
+        &ordinal_type_readers,
+    )
+    .map_err(|expected| EffectSequenceLoweringFailure::FailedSupport(cursor.fail(expected)))?;
     cursor.enter("lower.choose.objects.consumer");
     if !super::resolution_object_choice::every_chosen_object_is_read(
         &effects,
@@ -4750,9 +4880,22 @@ impl ConditionalScopes {
                     previous.effects.as_mut_slice(),
                     &mut condition,
                 )?;
+                // `If one or more creature cards were put into that
+                // graveyard this way, ... put one of them ...` (CR 608.2c):
+                // the restated objects are the branch's plural antecedent.
+                let restated =
+                    super::program_resolution::restates_result_objects(&conditional.condition)
+                        .then(|| condition["left"]["objects"].clone())
+                        .filter(|_| condition["left"]["kind"] == "countObjects");
                 self.conditions[index] = Some(condition);
                 if conditional.replaced_first().is_none() {
+                    if let Some(objects) = restated.as_ref() {
+                        collections.admit_restated_result_bindings(objects);
+                    }
                     self.before[index] = Some(collections.clone());
+                    if let Some(objects) = restated {
+                        collections.observe_restated_result(objects);
+                    }
                 }
             }
         }
@@ -5594,11 +5737,8 @@ fn apply_unless_frames(
                 cost,
                 alternatives,
             } => lower_distributed_unless_payment(cursor, sequence, frame, cost, alternatives)?,
-            UnlessClauseNode::Payment {
-                payer,
-                cost,
-                alternatives,
-            } => {
+            clause @ (UnlessClauseNode::Payment { payer, .. }
+            | UnlessClauseNode::CausedDamage { payer, .. }) => {
                 cursor.enter("lower.unless.payer");
                 let player = match payer {
                     UnlessPayerNode::Controller => controller(),
@@ -5676,15 +5816,53 @@ fn apply_unless_frames(
                         })?
                     }
                 };
-                cursor.enter("lower.unless.cost");
-                let costs =
-                    unless_payment_lowering::lower_unless_costs(cursor, cost, alternatives)?;
-                unless_payment_lowering::unless_payment_steps(
-                    frame.first_effect,
-                    &player,
-                    costs,
-                    guarded,
-                )
+                match clause {
+                    UnlessClauseNode::Payment {
+                        cost, alternatives, ..
+                    } => {
+                        cursor.enter("lower.unless.cost");
+                        let costs = unless_payment_lowering::lower_unless_costs(
+                            cursor,
+                            cost,
+                            alternatives,
+                        )?;
+                        unless_payment_lowering::unless_payment_steps(
+                            frame.first_effect,
+                            &player,
+                            costs,
+                            guarded,
+                        )
+                    }
+                    // `unless PAYER has SOURCE deal N damage to them` (CR
+                    // 118.12): the damage instruction is offered to the
+                    // payer as their own, so `them` is the offered player
+                    // (`controller` of the offered instruction). The
+                    // guarded actions run when it is declined or not
+                    // actually performed (the shared optional-action
+                    // witness, `offered_action.rs`).
+                    UnlessClauseNode::CausedDamage { amount, .. } => {
+                        cursor.enter("lower.unless.caused-damage.amount");
+                        let amount = lower_numeric_expression(amount).ok_or_else(|| {
+                            EffectSequenceLoweringFailure::UnsupportedSupportLimit(cursor.fail(
+                                "a damage amount with a runtime lowering for the caused damage",
+                            ))
+                        })?;
+                        vec![json!({
+                            "kind": "offerAction",
+                            "players": player,
+                            "action": {
+                                "kind": "dealDamage",
+                                "source": { "kind": "self" },
+                                "amount": amount,
+                                "recipient": controller(),
+                            },
+                            "onDeclined": guarded,
+                        })]
+                    }
+                    UnlessClauseNode::Condition(_) => {
+                        unreachable!("a payer frame is a payment or a caused damage")
+                    }
+                }
             }
             UnlessClauseNode::Condition(condition) => vec![json!({
                 "kind": "conditional",
@@ -7060,7 +7238,8 @@ fn operand_on_battlefield(operand: &PermanentOperandNode, sequence: &EffectSeque
         // filtered by a permanent noun (`restated_result_subject.rs`).
         | PermanentOperandNode::RestatedResult { .. } => true,
         // A card outside the battlefield, read only for its copiable values.
-        PermanentOperandNode::CopiedCardTarget(_) => false,
+        PermanentOperandNode::CopiedCardTarget(_)
+        | PermanentOperandNode::CopiedCostPaidObject(_) => false,
         PermanentOperandNode::BoundReference(reference) => match reference {
             PermanentEffectReference::Source(_) | PermanentEffectReference::Attached(_) => true,
             // The permanent target an outcome's producing instruction

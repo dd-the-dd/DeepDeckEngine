@@ -167,6 +167,15 @@ pub(in crate::oracle::canonical) struct FrameBindings {
     /// (`resolve_nominal_antecedent`, `resolve_pronoun_antecedent`). Only the
     /// outcome parent sets it (`with_prior_step_target`). `None` otherwise.
     pub prior_step_target: Option<DeclaredTargetAntecedent>,
+    /// The kind of permanent the producing instruction of an `If you do`
+    /// outcome proved the ability's source attached to (`you may pay {1}{G}
+    /// if this permanent is attached to a creature you control. If you do,
+    /// create a token that's a copy of that creature`, CR 301.5a, 303.4a,
+    /// 608.2c): the selector of the condition's anchor query. The body's
+    /// nominal anaphor names the permanent the source is attached to when no
+    /// nearer antecedent has its nominal (`resolve_nominal_antecedent`).
+    /// Only the outcome parent sets it (`with_producer_attachment_host`).
+    pub attachment_host: Option<TargetSelector>,
     /// The event is an object becoming the target of a spell or ability
     /// (CR 115.1): its record names the targeting stack object and that
     /// object's controller (`that spell or ability's controller`). Only the
@@ -277,9 +286,10 @@ pub(in crate::oracle::canonical) const RESOLUTION_COST_PRODUCER: usize = 1 << 19
 /// The one object a resolution cost moves out of its zone when it is paid
 /// (CR 118.3, 701.21a, 701.9a): a sacrificed or returned permanent the
 /// payer chose, a discarded or exiled card. Its selector is what the
-/// payment's choice guarantees. A sequence names one only when exactly one
-/// of its parts chooses an object; a payment of mana, life, counters or a
-/// tap moves nothing (a tapped permanent stays itself, its reader is
+/// payment's choice guarantees. A blighted creature (CR 701.65a) is the one
+/// object a payment changes without moving it: it stays the same permanent.
+/// A sequence names one only when exactly one of its parts chooses an
+/// object; a payment of mana, life, other counters or a tap moves nothing (a tapped permanent stays itself, its reader is
 /// `the tapped NOUN`).
 fn resolution_cost_result(cost: &super::ResolutionCostNode) -> Option<ActionResultObject> {
     use super::ResolutionCostNode as Cost;
@@ -289,7 +299,17 @@ fn resolution_cost_result(cost: &super::ResolutionCostNode) -> Option<ActionResu
             filter.clone(),
         ]))
     };
+    let mut permanent = false;
     let (selector, verb) = match cost {
+        // `you may blight 1. If you do, ... the blighted creature`: the
+        // creature the payer put the counters on, still on the battlefield.
+        Cost::Blight { .. } => {
+            permanent = true;
+            (
+                TargetSelector::Object(ObjectPredicate::CardType(ObjectCardType::Creature)),
+                super::ActionResultVerb::Blighted,
+            )
+        }
         Cost::Sacrifice { object, .. } => (
             TargetSelector::Object(object.predicate.clone()),
             super::ActionResultVerb::Sacrificed,
@@ -310,7 +330,7 @@ fn resolution_cost_result(cost: &super::ResolutionCostNode) -> Option<ActionResu
     Some(ActionResultObject {
         reference: super::ActionResultReference {
             effect_index: PRIOR_STEP_RESULT_OFFSET + RESOLUTION_COST_PRODUCER,
-            permanent: false,
+            permanent,
         },
         selector,
         number: GrammaticalNumber::Singular,
@@ -354,6 +374,67 @@ pub(in crate::oracle::canonical) fn with_prior_step_target(
         _ => None,
     };
     context
+}
+
+/// The context of an `If you do` body whose producing sentence gated its
+/// instruction on the ability's source being attached to a permanent of a
+/// query (`you may pay {1}{G} if this permanent is attached to a creature
+/// you control. If you do, ... that creature`, CR 301.5a, 303.4a, 608.2c):
+/// the body may name that permanent by a nominal the anchor query
+/// guarantees. The runtime reads the permanent the source is attached to as
+/// the body resolves; a sentence without such a condition publishes nothing.
+pub(in crate::oracle::canonical) fn with_producer_attachment_host(
+    mut context: EffectRecognitionContext,
+    producer: &super::EffectSequenceNode,
+) -> EffectRecognitionContext {
+    context.frame.attachment_host = producer
+        .conditionals
+        .iter()
+        .find_map(|conditional| attachment_host_selector(&conditional.condition));
+    context
+}
+
+/// The anchor selector of a condition that proves the source attached to a
+/// permanent: an atom, or one conjunct of a conjunction (each conjunct
+/// holds when the instruction is performed). A disjunction or a negation
+/// proves no attachment.
+fn attachment_host_selector(condition: &super::ConditionNode) -> Option<TargetSelector> {
+    match condition {
+        super::BooleanConditionNode::Atom(super::ConditionAtom::ObjectSatisfies(node)) => {
+            match &node.object {
+                super::ConditionObjectReference::Permanent(PermanentEffectReference::Source(_)) => {
+                    attached_anchor_selector(&node.predicate)
+                }
+                _ => None,
+            }
+        }
+        super::BooleanConditionNode::And(operands) => {
+            operands.iter().find_map(attachment_host_selector)
+        }
+        _ => None,
+    }
+}
+
+/// `attached to a creature you control`: the selector of the anchor query
+/// an attachment relation of the predicate (or of one operand of its
+/// intersection) names.
+fn attached_anchor_selector(predicate: &ObjectPredicate) -> Option<TargetSelector> {
+    match predicate {
+        ObjectPredicate::Relation(super::ObjectRelation::Related(related))
+            if related.kind == super::ObjectRelationKind::AttachedTo =>
+        {
+            match &related.anchor {
+                super::RelationAnchor::Query(query) => {
+                    Some(TargetSelector::Object(query.predicate.clone()))
+                }
+                _ => None,
+            }
+        }
+        ObjectPredicate::Intersection(operands) => {
+            operands.iter().find_map(attached_anchor_selector)
+        }
+        _ => None,
+    }
 }
 
 /// The producer's declared permanent target when it names `nominals`
@@ -527,6 +608,10 @@ impl FrameBindings {
 #[derive(Clone, Debug, Default)]
 pub(in crate::oracle::canonical) struct BindingEnvironment {
     pub frame: FrameBindings,
+    /// The amount being read is that of a static cost modification of a
+    /// spell population (CR 601.2f): `that spell` names the spell whose cost
+    /// is being determined (`DescribedObject::CostedSpell`).
+    pub costed_spell: bool,
     /// A previous action opened a lexical object scope (even an exhausted
     /// one); the frame's event objects are then no longer the default.
     pub local_object_scope: bool,
@@ -602,6 +687,20 @@ pub(in crate::oracle::canonical) struct BindingEnvironment {
     /// instead` restates that recipient (CR 608.2c); the program parent
     /// publishes it (`publish_program_antecedents`).
     pub restated_damage_recipient: Option<super::DamageRecipientNode>,
+    /// The one target slot the program's latest damage action declared
+    /// when that slot may be a player (`any target`, `target player or
+    /// planeswalker`, CR 115.4). A preposed `If a player is dealt damage
+    /// this way` proves that slot is a player in the branch it governs, so
+    /// its `they` / `that player` names it (CR 608.2c). The program parent
+    /// publishes it (`publish_program_antecedents`).
+    pub damaged_target: Option<PlayerTargetAntecedent>,
+    /// The amount of the damage the program's latest action deals, when that
+    /// action is a damage action: a replacing sentence's `deals double that
+    /// damage instead` restates it (CR 608.2c). The replaced action is not
+    /// performed, so the restated amount is the same expression evaluated
+    /// when the replacing action resolves. The program parent publishes it
+    /// (`publish_program_antecedents`).
+    pub restated_damage_amount: Option<NumericExpression>,
     /// The latest singular card target a card zone change of the program
     /// declared (`exile target creature card from your graveyard`, CR
     /// 115.1). It is no permanent: only a reader of the card's
@@ -827,6 +926,11 @@ pub(in crate::oracle::canonical) fn publish_program_antecedents(
     environment.result_object = super::permanent_subject::program_action_result(effects);
     environment.declared_target = program_declared_target(effects);
     environment.restated_damage_recipient = restated_damage_recipient(effects);
+    environment.damaged_target = program_damaged_target(effects);
+    environment.restated_damage_amount = match effects.last() {
+        Some(super::LocalEffectNode::DealDamage(damage)) => Some(damage.amount.clone()),
+        _ => None,
+    };
     environment.card_target = program_card_target(effects);
     environment.verbed_targets = super::program_verbed_targets(effects);
     // The targets earlier steps declared come first (CR 601.2c); the keys
@@ -1325,7 +1429,9 @@ fn branch_proven_focus_predicate(
 /// controller is `you`, never `that player`; a population has no single
 /// payer.
 fn unless_payer_antecedent(frame: &super::UnlessFrameNode) -> Option<UnlessPayerAntecedent> {
-    let super::UnlessClauseNode::Payment { payer, .. } = &frame.clause else {
+    let (super::UnlessClauseNode::Payment { payer, .. }
+    | super::UnlessClauseNode::CausedDamage { payer, .. }) = &frame.clause
+    else {
         return None;
     };
     let payer = match payer {
@@ -1819,6 +1925,44 @@ fn restated_damage_recipient(
     }
 }
 
+/// The exactly-one target slot of the program's latest damage action when
+/// its selector may be a player (`BindingEnvironment::damaged_target`). A
+/// latest damage action with any other recipient publishes nothing, so a
+/// damaged-player condition never names an older action's target.
+fn program_damaged_target(effects: &[super::LocalEffectNode]) -> Option<PlayerTargetAntecedent> {
+    let (effect_index, damage) = effects
+        .iter()
+        .enumerate()
+        .rev()
+        .find_map(|(index, effect)| match effect {
+            super::LocalEffectNode::DealDamage(damage) => Some((index, damage)),
+            _ => None,
+        })?;
+    // A targeted damage source occupies the action's first slot.
+    if matches!(damage.source, super::PermanentOperandNode::Targets(_)) {
+        return None;
+    }
+    let super::DamageRecipientNode::Targets(targets) = &damage.recipient else {
+        return None;
+    };
+    match targets.slots.as_slice() {
+        [slot]
+            if slot.cardinality == super::TargetCardinality::EXACTLY_ONE
+                && (matches!(slot.selector, TargetSelector::Any)
+                    || selector_admits_player(&slot.selector)) =>
+        {
+            Some(PlayerTargetAntecedent {
+                binding: super::TargetBinding {
+                    effect_index,
+                    slot_index: 0,
+                },
+                selector: slot.selector.clone(),
+            })
+        }
+        _ => None,
+    }
+}
+
 fn program_declared_target(effects: &[super::LocalEffectNode]) -> Option<DeclaredTargetAntecedent> {
     for (effect_index, effect) in effects.iter().enumerate().rev() {
         let targets = match effect {
@@ -2055,6 +2199,42 @@ pub(in crate::oracle::canonical) fn publish_preposed_condition_antecedent(
     cursor: &mut OracleTokenCursor<'_>,
     condition: &super::ConditionNode,
 ) {
+    // `If a player is dealt damage this way, they ...` (CR 608.2c): the
+    // governed branch runs only when the damage action's one declared
+    // target is a player, so `they` / `that player` names that target. A
+    // damage action without such a slot publishes no player, and the
+    // pronoun reader fails explicitly.
+    // `If a permanent's ability is countered this way, activated abilities
+    // of that permanent ...` (CR 113.7, 608.2c): the governed branch runs
+    // only when the counter action recorded the ability's source, so `that
+    // permanent` names that recorded battlefield permanent.
+    if let Some(reader) = super::countered_permanent_ability_reader(condition) {
+        publish_produced_antecedent(
+            cursor,
+            ObjectSubjectAntecedent {
+                reference: PermanentEffectReference::ActionResult(super::ActionResultReference {
+                    effect_index: reader,
+                    permanent: true,
+                }),
+                selector: Some(TargetSelector::Object(ObjectPredicate::ObjectKind(
+                    ObjectKind::Permanent,
+                ))),
+            },
+            ObjectProducer::PreposedCondition,
+        );
+        return;
+    }
+    if super::is_damaged_player_condition(condition) {
+        let mut environment = installed_binding_environment(cursor);
+        if let Some(damaged) = environment.damaged_target.clone() {
+            environment.player_target = Some(PlayerTargetAntecedent {
+                binding: damaged.binding,
+                selector: TargetSelector::Player(super::PlayerPredicate::Any),
+            });
+            cursor.replace_binding_environment(Some(std::sync::Arc::new(environment)));
+        }
+        return;
+    }
     let Some(reference) = preposed_condition_subject(condition) else {
         // Two objects compete: the pronoun names neither, and a reader
         // that finds no other antecedent reports the competition.
@@ -2669,27 +2849,49 @@ fn object_event_records_member_set(node: &super::ObjectEventNode) -> bool {
     }
 }
 
-/// Lexical lookahead for the any-target union anaphor `that permanent or
-/// player` / `that player or permanent` (CR 115.4, 608.2c): its token width
-/// after `that`. It proves no binding.
-fn any_target_union_width(cursor: &OracleTokenCursor<'_>, offset: usize) -> Option<usize> {
-    let word = |index: usize| cursor.peek_ahead(offset + index);
+/// The token width of the target union anaphor after `that`: three words,
+/// `NOUN or player` / `player or NOUN`.
+const TARGET_UNION_WIDTH: usize = 3;
+
+/// Lexical lookahead for the target union anaphor `that NOUN or player` /
+/// `that player or NOUN` (`that permanent or player`, `that player or
+/// planeswalker`, `that creature or player`, CR 115.4, 608.2c), `offset`
+/// tokens after the cursor: the registered nominal of its permanent
+/// alternative. It proves no binding.
+fn target_union_nominal(cursor: &OracleTokenCursor<'_>, offset: usize) -> Option<TargetNominal> {
     let is = |index: usize, expected: &str| {
-        word(index).is_some_and(|raw| raw.eq_ignore_ascii_case(expected))
+        cursor
+            .peek_ahead(offset + index)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case(expected))
     };
-    ((is(0, "permanent") && is(1, "or") && is(2, "player"))
-        || (is(0, "player") && is(1, "or") && is(2, "permanent")))
-    .then_some(3)
+    let plain_nominal = |index: usize| {
+        let at = cursor.position() + offset + index;
+        cursor
+            .token_slice(at, at + 1)
+            .first()
+            .filter(|token| token.token_type != "possessiveTypeWord")
+            .and_then(|token| registered_nominal(&token.raw))
+    };
+    if !is(1, "or") {
+        return None;
+    }
+    if is(2, "player") {
+        plain_nominal(0)
+    } else if is(0, "player") {
+        plain_nominal(2)
+    } else {
+        None
+    }
 }
 
-/// Lexical lookahead for `that permanent or player` at the cursor.
+/// Lexical lookahead for `that NOUN or player` at the cursor.
 pub(in crate::oracle::canonical) fn any_target_union_starts(
     cursor: &OracleTokenCursor<'_>,
 ) -> bool {
     cursor
         .peek()
         .is_some_and(|raw| raw.eq_ignore_ascii_case("that"))
-        && any_target_union_width(cursor, 1).is_some()
+        && target_union_nominal(cursor, 1).is_some()
 }
 
 /// True when `selector` admits both a player and a battlefield permanent:
@@ -2712,35 +2914,61 @@ fn selector_admits_permanent_and_player(selector: &TargetSelector) -> bool {
 /// The diagnostic of an any-target union anaphor without its declaration.
 pub(in crate::oracle::canonical) const ANY_TARGET_UNION_MISSING: &str = "a singular target this program declared that may be a permanent or a player (`any target`, `target creature or player`) for `that permanent or player`";
 
-/// The one singular target the program declared whose selector admits a
-/// permanent and a player (`Choose any target. ... deals damage to that
-/// permanent or player`, `deals 2 damage to any target. ... that permanent
-/// or player`, CR 115.4, 608.2c). It is the declared slot itself: the
-/// runtime reads the declared object or player, whichever it is. A target
-/// declared only among permanents or only among players is not named by
-/// the union and keeps the diagnostic.
-pub(in crate::oracle::canonical) fn resolve_any_target_union_antecedent(
+/// True when the union anaphor `that NOUN or player` names `selector`: it
+/// admits a player and a permanent, and `NOUN` names every permanent
+/// alternative (CR 115.4). `permanent` names any such selector, `any target`
+/// included; another nominal names only a union whose object branches it
+/// names (`that player or planeswalker` after `target player or
+/// planeswalker`), never `any target`, which may be a creature or a
+/// planeswalker.
+fn target_union_names_selector(selector: &TargetSelector, nominal: TargetNominal) -> bool {
+    if nominal == TargetNominal::Domain(ObjectKind::Permanent) {
+        return selector_admits_permanent_and_player(selector);
+    }
+    match selector {
+        TargetSelector::Union(branches) => {
+            selector_admits_permanent_and_player(selector)
+                && branches.iter().all(|branch| {
+                    matches!(branch, TargetSelector::Player(_))
+                        || selector_names_nominals(branch, &[nominal])
+                })
+        }
+        _ => false,
+    }
+}
+
+/// The one singular target the program declared that the union anaphor
+/// `that NOUN or player` names (`target_union_names_selector`; `Choose any
+/// target. ... deals damage to that permanent or player`, `deals 2 damage to
+/// any target. ... that permanent or player`, CR 115.4, 608.2c): the latest
+/// declaration that does not guarantee a permanent, else the latest player
+/// target. It is the declared slot itself: the runtime reads the declared
+/// object or player, whichever it is. A target declared only among
+/// permanents or only among players is not named by the union and keeps
+/// the diagnostic.
+fn resolve_target_union_antecedent(
     environment: &BindingEnvironment,
+    nominal: TargetNominal,
 ) -> Result<PermanentEffectReference, &'static str> {
     if let Some(target) = environment
         .declared_target
         .as_ref()
-        .filter(|target| selector_admits_permanent_and_player(&target.selector))
+        .filter(|target| target_union_names_selector(&target.selector, nominal))
     {
         return Ok(PermanentEffectReference::Target(target.binding));
     }
     if let Some(target) = environment
         .player_target
         .as_ref()
-        .filter(|target| selector_admits_permanent_and_player(&target.selector))
+        .filter(|target| target_union_names_selector(&target.selector, nominal))
     {
         return Ok(PermanentEffectReference::Target(target.binding));
     }
     Err(ANY_TARGET_UNION_MISSING)
 }
 
-/// `that permanent or player` as an operand that may be a player: the
-/// declared any-target slot (`resolve_any_target_union_antecedent`). Only a
+/// `that NOUN or player` as an operand that may be a player: the declared
+/// target slot it names (`resolve_target_union_antecedent`). Only a
 /// consumer that accepts a player as well as a permanent (a damage
 /// recipient, CR 120.1) calls it; a permanent operand never does.
 pub(in crate::oracle::canonical) fn recognize_any_target_union_reference(
@@ -2749,12 +2977,12 @@ pub(in crate::oracle::canonical) fn recognize_any_target_union_reference(
 ) -> MachineResult<PermanentEffectReference> {
     cursor.enter("reference.any-target-anaphor");
     cursor.consume("that")?;
-    let width = any_target_union_width(cursor, 0)
-        .ok_or_else(|| cursor.fail("`permanent or player` after `that`"))?;
+    let nominal = target_union_nominal(cursor, 0)
+        .ok_or_else(|| cursor.fail("`NOUN or player` after `that`"))?;
     cursor.enter("reference.any-target-anaphor.antecedent");
-    let reference = resolve_any_target_union_antecedent(environment)
+    let reference = resolve_target_union_antecedent(environment, nominal)
         .map_err(|expected| cursor.fail(expected))?;
-    cursor.advance_to(cursor.position() + width)?;
+    cursor.advance_to(cursor.position() + TARGET_UNION_WIDTH)?;
     Ok(reference)
 }
 
@@ -2795,6 +3023,9 @@ impl BindingEnvironment {
             result_object: None,
             declared_target: None,
             restated_damage_recipient: None,
+            damaged_target: None,
+            restated_damage_amount: None,
+            costed_spell: false,
             card_target: None,
             verbed_targets: Vec::new(),
             unless_payer: None,
@@ -3374,6 +3605,28 @@ pub(in crate::oracle::canonical) fn recognize_that_player(
         return recognize_player_target_reference(cursor, target);
     }
     if disjunctive_controller_follows(cursor) {
+        // `deals 3 damage to any target. Then that player or that
+        // permanent's controller may ...`: the declared any-target slot
+        // (CR 115.4), unless a player declared later is nearer (CR 608.2c).
+        if let Some(target) = environment
+            .declared_target
+            .as_ref()
+            .filter(|target| {
+                target.selector == TargetSelector::Any
+                    && environment
+                        .player
+                        .is_none_or(|player| target.binding.effect_index > player.0)
+                    && environment
+                        .unless_payer
+                        .is_none_or(|payer| target.binding.effect_index >= payer.first_effect)
+            })
+            .map(|target| PlayerTargetAntecedent {
+                binding: target.binding,
+                selector: target.selector.clone(),
+            })
+        {
+            return recognize_player_target_reference(cursor, &target);
+        }
         cursor.enter("player-subject.bound.disjunction");
         return Err(cursor.fail(
             "a declared target that may be a player or a permanent for `that player or that NOUN's controller`",
@@ -3601,8 +3854,10 @@ fn disjunctive_controller_follows(cursor: &OracleTokenCursor<'_>) -> bool {
 /// `target opponent`) is named by `that player` alone; a selector that also
 /// admits permanents (`target player or planeswalker`) is named only by the
 /// disjunction `that player or that NOUN's controller` whose nominal names
-/// every permanent branch (CR 109.4). Either is the controller relation of
-/// the declared object: the player itself, or the permanent's controller.
+/// every permanent branch (CR 109.4); `any target` only by `that player or
+/// that permanent's controller` (CR 115.4). Either is the controller
+/// relation of the declared object: the player itself, or the permanent's
+/// controller.
 fn recognize_player_target_reference(
     cursor: &mut OracleTokenCursor<'_>,
     target: &PlayerTargetAntecedent,
@@ -3621,7 +3876,10 @@ fn recognize_player_target_reference(
             cursor.enter("player-subject.complete");
             return Ok(reference);
         }
-        TargetSelector::Union(branches) => branches,
+        TargetSelector::Union(branches) => Some(branches),
+        // `any target` (CR 115.4): a creature, a player, a planeswalker or a
+        // battle; only `permanent` names every permanent alternative.
+        TargetSelector::Any => None,
         _ => {
             return Err(cursor.fail("a declared target that may be a player for `that player`"));
         }
@@ -3637,11 +3895,15 @@ fn recognize_player_target_reference(
         .ok_or_else(|| cursor.fail("a registered card type or object domain nominal"))?;
     cursor.consume("controller")?;
     cursor.enter("player-subject.bound.disjunction.branches");
-    cursor.require(
-        branches.iter().all(|branch| {
+    let named = match branches {
+        Some(branches) => branches.iter().all(|branch| {
             matches!(branch, TargetSelector::Player(_))
                 || selector_names_nominals(branch, &[nominal])
         }),
+        None => nominal == TargetNominal::Domain(ObjectKind::Permanent),
+    };
+    cursor.require(
+        named,
         "a nominal naming every permanent alternative of the declared target",
     )?;
     cursor.enter("player-subject.complete");
@@ -4413,6 +4675,33 @@ fn event_spell_anaphor_starts(
             .is_some_and(|object| antecedent_names(object, &spell))
 }
 
+/// `that spell` inside the amount of a spell-population cost modification
+/// (`for each card with the same name as that spell in your graveyard`): the
+/// spell whose cost is being determined (CR 601.2f). Lexical lookahead over
+/// the environment the cost reader installed.
+fn costed_spell_anaphor_starts(
+    cursor: &OracleTokenCursor<'_>,
+    environment: &BindingEnvironment,
+) -> bool {
+    environment.costed_spell
+        && cursor
+            .peek()
+            .is_some_and(|raw| raw.eq_ignore_ascii_case("that"))
+        && nominal_disjunction_at(cursor, 1)
+            .is_some_and(|(nominals, _)| nominals == [TargetNominal::Domain(ObjectKind::Spell)])
+}
+
+/// Reads `read` with `that spell` naming the spell whose cost a static cost
+/// modification of a spell population is determining (CR 601.2f).
+pub(in crate::oracle::canonical) fn with_costed_spell<T>(
+    cursor: &mut OracleTokenCursor<'_>,
+    read: impl FnOnce(&mut OracleTokenCursor<'_>) -> T,
+) -> T {
+    let mut environment = installed_binding_environment(cursor);
+    environment.costed_spell = true;
+    with_installed_environment(cursor, environment, read)
+}
+
 /// The anchor of a relation that compares one characteristic of its anchor
 /// (`a card with the same name as that creature`, `with the same mana value
 /// as that spell`, CR 201.2, 202.3): a read of the anchor's
@@ -4440,6 +4729,13 @@ pub(in crate::oracle::canonical) fn recognize_characteristic_relation_anchor(
         cursor.advance_to(cursor.position() + 2)?;
         return Ok(Some(super::RelationAnchor::Described(
             super::DescribedObject::EventSpell,
+        )));
+    }
+    if costed_spell_anaphor_starts(cursor, &environment) {
+        cursor.enter("selector.relation.anchor.costed-spell");
+        cursor.advance_to(cursor.position() + 2)?;
+        return Ok(Some(super::RelationAnchor::Described(
+            super::DescribedObject::CostedSpell,
         )));
     }
     let reference = recognize_nominal_object_read(cursor, &environment)?;
@@ -5199,6 +5495,23 @@ pub(in crate::oracle::canonical) fn resolve_nominal_antecedent(
         .filter(|moved| moved_permanent_names(moved, nominals))
     {
         return Ok(moved.reference);
+    }
+    // `you may pay {1}{G} if this permanent is attached to a creature you
+    // control. If you do, create a token that's a copy of that creature`:
+    // the permanent the producer's condition proved the source attached to,
+    // named by a nominal its anchor query guarantees (CR 301.5a, 303.4a). It
+    // is the farthest antecedent: every nearer object of the body wins.
+    if environment
+        .frame
+        .attachment_host
+        .as_ref()
+        .is_some_and(|selector| selector_names_nominals(selector, nominals))
+    {
+        return Ok(PermanentEffectReference::Attached(
+            environment
+                .source_attachment
+                .unwrap_or(AttachedObjectRole::Enchanted),
+        ));
     }
     Err(match environment.object {
         None => "a preceding singular permanent subject in this lexical scope",

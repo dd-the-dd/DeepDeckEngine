@@ -7,6 +7,19 @@ pub(super) fn supports_effect(effect: &Value) -> Option<bool> {
     Some(supports_known_effect(effect))
 }
 
+/// The windows a control duration watches: each conjoined window of
+/// `whileAll`, else the duration itself (CR 611.2b).
+fn control_duration_windows(duration: &Value) -> Vec<&str> {
+    match value_kind(duration) {
+        Some("whileAll") => duration["windows"]
+            .as_array()
+            .map(|windows| windows.iter().filter_map(value_kind).collect())
+            .unwrap_or_default(),
+        Some(kind) => vec![kind],
+        None => Vec::new(),
+    }
+}
+
 fn supports_known_effect(effect: &Value) -> bool {
     match value_kind(effect) {
         Some("installLifeForManaPermission") => {
@@ -88,7 +101,7 @@ fn supports_known_effect(effect: &Value) -> bool {
                                 | "whileSourceTapped"
                                 | "whileSourceOnBattlefield"
                         )
-                    )
+                    ) || source_control_conjunction_supported(duration)
                 })
         }
         Some("exchangeControl") => super::control::exchanged_pair_supported(&effect["objects"]),
@@ -269,9 +282,10 @@ impl GameEngine {
                     })
                     .unwrap_or_default();
                 // CR 611.2b: `for as long as you control SOURCE` never starts
-                // unless that same source object is controlled now.
-                let while_source_controlled =
-                    value_kind(&effect["duration"]) == Some("whileSourceControlled");
+                // unless that same source object is controlled now. A
+                // conjoined window (`whileAll`) watches each of its states.
+                let windows = control_duration_windows(&effect["duration"]);
+                let while_source_controlled = windows.contains(&"whileSourceControlled");
                 if while_source_controlled
                     && !(self.linked_source_is_same_battlefield_object(&stack_object.card)
                         && self
@@ -285,9 +299,10 @@ impl GameEngine {
                 }
                 // CR 611.2b: a source-state window never starts unless the
                 // same source object holds that state now.
-                let source_state = value_kind(&effect["duration"]).filter(|kind| {
-                    matches!(*kind, "whileSourceTapped" | "whileSourceOnBattlefield")
-                });
+                let source_state = windows
+                    .iter()
+                    .copied()
+                    .find(|kind| matches!(*kind, "whileSourceTapped" | "whileSourceOnBattlefield"));
                 if let Some(window) = source_state
                     && !self.source_state_window_holds(stack_object, window)
                 {
@@ -307,7 +322,10 @@ impl GameEngine {
                     {
                         let temporary =
                             value_kind(&effect["duration"]) == Some("untilEndOfCurrentTurn");
+                        // One watch per change: a conjoined window ends the
+                        // change once, the first time any state lapses.
                         if while_source_controlled
+                            && source_state.is_none()
                             && let Some(original_controller) = original_controller.clone()
                             && original_controller != controller_id
                         {
@@ -327,6 +345,7 @@ impl GameEngine {
                             self.record_source_state_control(
                                 stack_object,
                                 window,
+                                while_source_controlled,
                                 &instance_id,
                                 &original_controller,
                                 &controller_id,

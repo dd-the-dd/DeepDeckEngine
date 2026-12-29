@@ -325,9 +325,11 @@ pub(super) use alternative_cost::*;
 pub(super) use alternative_return_cost::*;
 pub(super) use amass::*;
 pub(super) use arithmetic_expression::{
-    DevotionColors, devotion_starts, equal_to_quantity_family_starts, recognize_devotion_colors,
-    recognize_equal_to_amount_expression, recognize_event_bound_numeric_expression,
-    recognize_query_numeric_expression, recognize_variable_definition_expression,
+    DevotionColors, deferred_rounding_sentence_starts, devotion_starts,
+    equal_to_quantity_family_starts, recognize_deferred_rounding_sentence,
+    recognize_devotion_colors, recognize_equal_to_amount_expression,
+    recognize_event_bound_numeric_expression, recognize_query_numeric_expression,
+    recognize_variable_definition_expression,
 };
 pub(super) use attach::*;
 pub(super) use attack_tax::*;
@@ -606,6 +608,12 @@ mod tests;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum LocalObjectReference {
     SourceSelf,
+    /// The permanent whose ability granted the quoted ability being read,
+    /// named inside the quote by its own name (`Equipped creature has "...
+    /// Return Trusty Boomerang to its owner's hand."`, CR 113.2c, 201.5).
+    /// The runtime resolves it from the grant's recorded grantor while that
+    /// grantor is the same object on the battlefield (CR 400.7).
+    GrantingSource,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1647,6 +1655,11 @@ pub(super) enum EffectDurationNode {
     /// `for as long as SOURCE remains on the battlefield` (CR 611.2b): ends
     /// when that source object leaves the battlefield.
     WhileSourceOnBattlefield,
+    /// `for as long as STATE and STATE` (CR 611.2b): the conjunction of
+    /// watched windows; it ends the first time any of them stops holding and
+    /// never starts unless all of them hold. Produced only by
+    /// `duration::recognize_source_state_window` (two source states).
+    WhileAll(Vec<EffectDurationNode>),
     /// `for as long as it|that NOUN has a COUNTER counter on it` (CR 611.2b,
     /// 122.1): ends the first time the object the effect changes has no
     /// counter of that kind, or becomes a new object (CR 400.7). The written
@@ -3026,9 +3039,10 @@ pub(in crate::oracle::canonical) use performer::{
     same_controller_set_player,
 };
 pub(in crate::oracle::canonical) use referenced_permanent_action::{
-    OwnerLibraryPlacement, ReferencedPermanentAction, ReferencedPermanentActionAttempt,
-    ReferencedPermanentActionNode, declared_nonpermanent_pronoun_target,
-    recognize_destroy_reference_effect, recognize_referenced_permanent_zone_action,
+    OwnerLibraryPlacement, PartitiveSelectionNode, ReferencedPermanentAction,
+    ReferencedPermanentActionAttempt, ReferencedPermanentActionNode,
+    declared_nonpermanent_pronoun_target, recognize_destroy_reference_effect,
+    recognize_referenced_permanent_zone_action,
 };
 pub(in crate::oracle::canonical) use untap_restriction::{
     SubjectNumber, UntapRestrictionDuration, UntapRestrictionNode, UntapStepOwner,

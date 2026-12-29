@@ -42,10 +42,11 @@ fn recognize_spell_subject(
 /// you cast`, `other spells you control`) and the passive prohibition (CR
 /// 701.6). A determined subject (`target spell`, `that spell`, `this
 /// spell`) is a declared or referenced stack object, never a set: it is
-/// refused before any token is read.
+/// refused before any token is read. The flag is `true` when the cast
+/// relation of the subject stated the rule's lifetime (`you cast this turn`).
 pub(in crate::oracle::canonical) fn recognize_spell_set_counter_prohibition(
     cursor: &mut OracleTokenCursor<'_>,
-) -> MachineResult<CounterProhibitionSubjectNode> {
+) -> MachineResult<(CounterProhibitionSubjectNode, bool)> {
     cursor.enter("counter-prohibition.spell-set.subject");
     cursor.require(
         cursor.peek().is_some_and(|raw| {
@@ -58,6 +59,25 @@ pub(in crate::oracle::canonical) fn recognize_spell_set_counter_prohibition(
         "an undetermined spell set",
     )?;
     let subject = recognize_spell_subject(cursor)?;
+    // `Creature spells you cast this turn can't be countered`: the period of
+    // the cast relation, which the temporary-rule parent reads as the rule's
+    // lifetime (CR 611.2a). Only a cast relation states one here.
+    let period = matches!(
+        &subject,
+        CounterProhibitionSubjectNode::CastSpells(spells) if spells.caster.is_some()
+    ) && cursor
+        .peek()
+        .is_some_and(|raw| raw.eq_ignore_ascii_case("this"))
+        && cursor
+            .peek_ahead(1)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case("turn"))
+        && cursor.peek_ahead(2).is_some_and(|raw| {
+            raw.eq_ignore_ascii_case("can't") || raw.eq_ignore_ascii_case("cannot")
+        });
+    if period {
+        cursor.enter("counter-prohibition.spell-set.period");
+        cursor.consume_phrase(&["this", "turn"])?;
+    }
     cursor.enter("counter-prohibition.spell-set.negation");
     let negation = cursor
         .peek()
@@ -79,7 +99,7 @@ pub(in crate::oracle::canonical) fn recognize_spell_set_counter_prohibition(
         .ok_or_else(|| cursor.fail("`countered`"))?
         .to_string();
     cursor.consume(&participle)?;
-    Ok(subject)
+    Ok((subject, period))
 }
 
 /// The passive action a stack-object prohibition forbids.

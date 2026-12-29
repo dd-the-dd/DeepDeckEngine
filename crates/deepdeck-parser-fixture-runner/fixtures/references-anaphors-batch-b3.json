@@ -1,0 +1,593 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "references-anaphors-batch-b3",
+  "cases": [
+    {
+      "id": "cleaver-skaab-copies-of-the-sacrificed-creature",
+      "request": {
+        "cardName": "Cleaver Skaab",
+        "typeLine": "Creature — Zombie Horror",
+        "manaCost": "{3}{U}",
+        "oracleText": "{3}, {T}, Sacrifice another Zombie: Create two tokens that are copies of the sacrificed creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"sacrificedPermanentObject\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "the-ever-changing-dane-becomes-a-copy-of-the-sacrificed-creature",
+      "request": {
+        "cardName": "The Ever-Changing 'Dane",
+        "typeLine": "Creature — Shapeshifter",
+        "manaCost": "{1}{U}",
+        "oracleText": "{1}, Sacrifice another creature: The Ever-Changing 'Dane becomes a copy of the sacrificed creature, except it has this ability.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"sacrificedPermanentObject\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "probe-grub-attack-blight-copy-of-the-blighted-creature",
+      "request": {
+        "cardName": "Grub, Notorious Auntie",
+        "typeLine": "Legendary Creature — Goblin Warlock",
+        "manaCost": "{2}{B}",
+        "oracleText": "Whenever Grub attacks, you may blight 1. If you do, create a tapped and attacking token that's a copy of the blighted creature, except it has \"At the beginning of the end step, sacrifice this token.\"",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"bindPaidObject\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "unseen-sacrificed-artifact-copy-on-an-artifact",
+      "request": {
+        "cardName": "Probe Replicator Foundry",
+        "typeLine": "Artifact",
+        "manaCost": "{4}",
+        "oracleText": "{2}, {T}, Sacrifice another artifact: Create a token that's a copy of the sacrificed artifact.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"sacrificedPermanentObject\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-copy-of-the-destroyed-creature-has-no-producer",
+      "request": {
+        "cardName": "Probe Destroyed Copy",
+        "typeLine": "Artifact",
+        "manaCost": "{3}",
+        "oracleText": "{T}: Create a token that's a copy of the destroyed creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "fire-magic-tiered-modes",
+      "request": {
+        "cardName": "Fire Magic",
+        "typeLine": "Instant",
+        "manaCost": "{R}",
+        "oracleText": "Tiered (Choose one additional cost.)\n• Fire — {0} — Fire Magic deals 1 damage to each creature.\n• Fira — {2} — Fire Magic deals 2 damage to each creature.\n• Firaga — {5} — Fire Magic deals 3 damage to each creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"chosenModes\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "unseen-tiered-draw-and-gain-life",
+      "request": {
+        "cardName": "Probe Tiered Insight",
+        "typeLine": "Sorcery",
+        "manaCost": "{U}",
+        "oracleText": "Tiered\n• Glimpse — {0} — Draw a card.\n• Vision — {1}{U} — Draw two cards, then you gain 2 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"chosenModes\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-tiered-mode-without-cost",
+      "request": {
+        "cardName": "Probe Tiered Costless",
+        "typeLine": "Sorcery",
+        "manaCost": "{R}",
+        "oracleText": "Tiered (Choose one additional cost.)\n• Spark — Probe Tiered Costless deals 1 damage to any target.\n• Blaze — {2} — Probe Tiered Costless deals 3 damage to any target.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "locket-of-yesterdays-same-name-as-that-spell",
+      "request": {
+        "cardName": "Locket of Yesterdays",
+        "typeLine": "Artifact",
+        "manaCost": "{1}",
+        "oracleText": "Spells you cast cost {1} less to cast for each card with the same name as that spell in your graveyard.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"costedSpell\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "unseen-creature-spells-cost-less-per-same-name-creature-card",
+      "request": {
+        "cardName": "Probe Echo Shrine",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "Creature spells you cast cost {1} less to cast for each creature card with the same name as that spell in your graveyard.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"costedSpell\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-same-name-as-that-spell-outside-a-cost-modification",
+      "request": {
+        "cardName": "Probe Echo Reader",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "{T}: Draw a card for each card with the same name as that spell in your graveyard.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "probe-realm-of-koh-token-cant-block-or-be-blocked-by-non-spirits",
+      "request": {
+        "cardName": "Realm of Koh",
+        "typeLine": "Land",
+        "manaCost": "",
+        "oracleText": "{3}{B}, {T}: Create a 1/1 colorless Spirit creature token with \"This token can't block or be blocked by non-Spirit creatures.\"",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"blockRestriction\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "unseen-source-cant-block-or-be-blocked-by-flyers",
+      "request": {
+        "cardName": "Probe Grounded Wall",
+        "typeLine": "Creature — Wall",
+        "manaCost": "{2}{W}",
+        "oracleText": "This creature can't block or be blocked by creatures with flying.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"blockRestriction\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-cant-block-or-be-blocked-without-query",
+      "request": {
+        "cardName": "Probe Lone Wall",
+        "typeLine": "Creature — Wall",
+        "manaCost": "{2}{W}",
+        "oracleText": "This creature can't block or be blocked by.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "trusty-boomerang-granted-quote-returns-the-granting-equipment",
+      "request": {
+        "cardName": "Trusty Boomerang",
+        "typeLine": "Artifact — Equipment",
+        "manaCost": "{1}",
+        "oracleText": "Equipped creature has \"{1}, {T}: Tap target creature. Return Trusty Boomerang to its owner's hand.\"\nEquip {1}",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"grantingSource\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "unseen-aura-granted-quote-returns-the-granting-aura",
+      "request": {
+        "cardName": "Probe Halo",
+        "typeLine": "Enchantment — Aura",
+        "manaCost": "{W}",
+        "oracleText": "Enchant creature\nEnchanted creature has \"{2}: Return Probe Halo to its owner's hand.\"",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"grantingSource\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-granted-quote-naming-another-card",
+      "request": {
+        "cardName": "Probe Sling",
+        "typeLine": "Artifact — Equipment",
+        "manaCost": "{1}",
+        "oracleText": "Equipped creature has \"{1}, {T}: Return Trusty Boomerang to its owner's hand.\"\nEquip {1}",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "mockingbird-copy-bounded-by-mana-spent-to-cast-it",
+      "request": {
+        "cardName": "Mockingbird",
+        "typeLine": "Creature — Bird Bard",
+        "manaCost": "{X}{U}",
+        "oracleText": "You may have this creature enter as a copy of any creature on the battlefield with mana value less than or equal to the amount of mana spent to cast this creature, except it's a Bird in addition to its other types and it has flying.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"manaSpentToCast\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "unseen-entering-copy-bounded-by-red-mana-spent",
+      "request": {
+        "cardName": "Probe Ember Mimic",
+        "typeLine": "Creature — Shapeshifter",
+        "manaCost": "{X}{R}",
+        "oracleText": "You may have this creature enter as a copy of any creature on the battlefield with mana value less than or equal to the amount of red mana spent to cast this creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"manaSpentToCast\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-entering-copy-bounded-by-another-spells-mana",
+      "request": {
+        "cardName": "Probe Echo Mimic",
+        "typeLine": "Creature — Shapeshifter",
+        "manaCost": "{X}{U}",
+        "oracleText": "You may have this creature enter as a copy of any creature on the battlefield with mana value less than or equal to the amount of mana spent to cast that spell.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "grist-the-hunger-tide-insect-outside-the-battlefield",
+      "request": {
+        "cardName": "Grist, the Hunger Tide",
+        "typeLine": "Legendary Planeswalker — Grist",
+        "manaCost": "{1}{B}{G}",
+        "oracleText": "As long as Grist isn't on the battlefield, it's a 1/1 Insect creature in addition to its other types.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"characteristicsOutsideBattlefield\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"Insect\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "unseen-artifact-type-outside-the-battlefield",
+      "request": {
+        "cardName": "Probe Relic Wanderer",
+        "typeLine": "Creature — Golem",
+        "manaCost": "{3}",
+        "oracleText": "As long as Probe Relic Wanderer isn't on the battlefield, it's an artifact in addition to its other types.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"characteristicsOutsideBattlefield\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"Artifact\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-colour-outside-the-battlefield-is-refused",
+      "request": {
+        "cardName": "Probe Ember Grub",
+        "typeLine": "Legendary Planeswalker — Grist",
+        "manaCost": "{1}{R}{G}",
+        "oracleText": "As long as Probe Ember Grub isn't on the battlefield, it's a red 1/1 Insect creature in addition to its other types.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    }
+  ]
+}

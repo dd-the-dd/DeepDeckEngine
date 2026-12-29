@@ -61,6 +61,8 @@ fn lower_keyword_grant_duration(duration: EffectDurationNode) -> Option<Value> {
         EffectDurationNode::Perpetual => json!({ "kind": "perpetual" }),
         // No keyword grant has a created-turn lifetime so far.
         EffectDurationNode::DuringCreatedTurn => return None,
+        // Only a control change watches a conjunction of windows so far.
+        EffectDurationNode::WhileAll(_) => return None,
     })
 }
 
@@ -296,6 +298,11 @@ pub(in crate::oracle::canonical) fn lower_keyword_grant_to_object(
             if !color_chosen {
                 effects.insert(0, super::resolution_choice::lower_color_choice());
                 color_chosen = true;
+            }
+            // `colorless or from the color of your choice` (CR 105.2c): the
+            // same choice also offers colorless.
+            if resolution_color_choice_offers_colorless(&rule) {
+                effects[0]["includeColorless"] = json!(true);
             }
             bind_resolution_color_choice(&mut rule);
         }

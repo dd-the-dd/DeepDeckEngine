@@ -412,6 +412,10 @@ fn lower_unlimited_program_step<E>(
                 )
             })
             .map_err(|expected| program_failure(cursor.fail(expected)))?;
+        // `you may pay X life, where X is its power. If you do, draw X
+        // cards.`: the body's X is the one its producer sentence defined
+        // (CR 107.3), recorded once before the payment.
+        resolve_producer_where_x_readers(&action.effects, &mut body.effects);
         // `You may copy the exiled card. If you do, you may cast the copy`:
         // the body casts the copies its producer created (CR 707.12).
         cursor.enter("lower.program.outcome.card-copies");
@@ -987,8 +991,16 @@ fn lower_action_outcome(
         None => None,
     };
     let optional = player.is_some();
-    let mut lowered =
-        lower_gated_outcome(cursor, player, effects, result, outcome, body, otherwise)?;
+    let mut lowered = lower_gated_outcome(
+        cursor,
+        player,
+        effects,
+        result,
+        outcome,
+        body,
+        otherwise,
+        &declarations,
+    )?;
     if let Some((mut install, delayed)) = delayed {
         super::extend_delayed_step_trigger(
             cursor,
@@ -1026,6 +1038,7 @@ fn lower_action_outcome(
 /// that branch runs the declined outcome (CR 608.2c). A permission written
 /// inside the producing sentence (`If COND, you may ACTION.`) is the
 /// optional instruction's own.
+#[allow(clippy::too_many_arguments)]
 fn lower_gated_outcome(
     cursor: &mut OracleTokenCursor<'_>,
     player: Option<Value>,
@@ -1034,6 +1047,7 @@ fn lower_gated_outcome(
     outcome: PerformanceOutcome,
     body: LoweredEffectSequence,
     otherwise: Option<LoweredEffectSequence>,
+    declarations: &[Value],
 ) -> MachineResult<LoweredEffectSequence> {
     if player.is_none()
         && let [gate] = effects.as_slice()
@@ -1049,8 +1063,16 @@ fn lower_gated_outcome(
                 .map(|otherwise| otherwise.effects.clone()),
         };
         let mut gate = gate.clone();
-        let inner =
-            lower_gated_outcome(cursor, None, then.clone(), result, outcome, body, otherwise)?;
+        let inner = lower_gated_outcome(
+            cursor,
+            None,
+            then.clone(),
+            result,
+            outcome,
+            body,
+            otherwise,
+            declarations,
+        )?;
         gate["then"] = Value::Array(inner.effects);
         gate["else"] = Value::Array(when_false.unwrap_or_default());
         return Ok(LoweredEffectSequence {
@@ -1087,6 +1109,7 @@ fn lower_gated_outcome(
             outcome,
             body,
             otherwise,
+            declarations,
         )?;
         let mut program = prefix;
         program.extend(lowered.effects);
@@ -1116,6 +1139,7 @@ fn lower_gated_outcome(
                 inner.clone(),
                 result,
                 body,
+                declarations,
             );
         }
         // Another player's permission (`defending player may pay {U}. If
@@ -1136,7 +1160,7 @@ fn lower_gated_outcome(
         return lower_optional_action(cursor, player, inner, outcome, body, otherwise);
     }
     if let Some(result) = result {
-        return lower_reflexive_result(cursor, player, effects, result, body);
+        return lower_reflexive_result(cursor, player, effects, result, body, declarations);
     }
     // `Pay {3}{U}{U}. If you don't, ...` (CR 118.12): the controller is
     // never forced to pay mana, so the written payment instruction is the
@@ -1205,6 +1229,7 @@ fn lower_reflexive_result(
     mut effects: Vec<Value>,
     result: &ReflexiveResultNode,
     body: LoweredEffectSequence,
+    declarations: &[Value],
 ) -> MachineResult<LoweredEffectSequence> {
     cursor.enter("lower.program.reflexive-result.producer");
     // The nearest action of the instruction that runs the restated verb.
@@ -1217,6 +1242,7 @@ fn lower_reflexive_result(
     cursor.require(
         result.one_or_more
             || affects_one_object(&effects[position])
+            || moves_one_declared_target(declarations, &effects[position])
             || moves_one_bound_library_top_card(&effects[..position], &effects[position])
             || moves_one_chosen_card(&effects[..position], &effects[position]),
         "a single affected object for a singular reflexive event (`a`/`an`), or `one or more`",
@@ -1315,6 +1341,22 @@ fn affects_one_object(member: &Value) -> bool {
         }
         _ => false,
     }
+}
+
+/// True when `member` moves or exiles the cards of one target declaration
+/// of the instruction that declares at most one target (`exile target card
+/// from a graveyard`): at most one card moves (CR 115.1, 603.12).
+fn moves_one_declared_target(declarations: &[Value], member: &Value) -> bool {
+    let one = |bound: &Value| bound.as_u64() == Some(1) || bound["value"].as_u64() == Some(1);
+    matches!(
+        member["kind"].as_str(),
+        Some("exileTargetCards" | "moveCards")
+    ) && member["cards"]["kind"] == "chosenTargets"
+        && declarations.iter().any(|declaration| {
+            declaration["kind"] == "chooseTargets"
+                && declaration["id"] == member["cards"]["id"]
+                && one(&declaration["maximum"])
+        })
 }
 
 /// True when `member` moves the cards an earlier `bind` of `before` fixed
@@ -1711,6 +1753,47 @@ fn lower_optional_action(
         }
         cursor.enter("lower.program.optional-action.action");
     }
+    // `you may pay {1}{G} if this permanent is attached to a creature you
+    // control. If you do, ...` (CR 608.2c): the postposed condition gates
+    // the offer itself. Where it fails the payment is never offered, so it
+    // is not performed: the outcome of a declined payment applies.
+    if let [gated] = action.as_slice()
+        && gated["kind"] == "conditional"
+        && gated["else"].as_array().is_none_or(Vec::is_empty)
+        && let Some([payment]) = gated["then"].as_array().map(Vec::as_slice)
+        && payment["kind"] == "payCost"
+    {
+        let condition = gated["condition"].clone();
+        let declined_when_not_offered = match outcome {
+            PerformanceOutcome::Performed | PerformanceOutcome::Reflexive => otherwise
+                .as_ref()
+                .map(|otherwise| otherwise.effects.clone()),
+            PerformanceOutcome::Declined => Some(body.effects.clone()),
+        }
+        .unwrap_or_default();
+        cursor.enter("lower.program.optional-cost.gated-offer");
+        cursor.require(
+            declined_when_not_offered
+                .iter()
+                .all(|effect| effect.get("id").is_none() && effect.get("bind").is_none()),
+            "a declined outcome without local results, which the ungated branch repeats",
+        )?;
+        let mut lowered = lower_optional_action(
+            cursor,
+            player,
+            vec![payment.clone()],
+            outcome,
+            body,
+            otherwise,
+        )?;
+        lowered.effects = vec![json!({
+            "kind": "conditional",
+            "condition": condition,
+            "then": lowered.effects,
+            "else": declined_when_not_offered,
+        })];
+        return Ok(lowered);
+    }
     // A permission whose one instruction is the player's own fixed payment
     // (`that player may pay {2}. If the player doesn't, ...`) is the shared
     // optional resolution cost program: one concept, one primitive, whether
@@ -1813,14 +1896,16 @@ fn lower_offered_action(
         "an offered instruction without declarations, performed by the offered player",
     )?;
     // An offer keeps the witnesses it was proven with; the witnesses added
-    // for a performer's own instruction (damage, life loss, control, attach,
-    // a modified object) are not offered to other players yet.
+    // for a performer's own instruction (life loss, control, attach, a
+    // modified object) are not offered to other players yet. Damage is: its
+    // witness reads the damage records the offered run dealt (CR 120.1),
+    // whoever controls it, and its recipient `you` is the offered player
+    // (`any opponent may have it deal 4 damage to them`, CR 608.2c).
     if !optional_action_measured(instruction)
         || matches!(
             instruction["kind"].as_str(),
             Some(
-                "dealDamage"
-                    | "loseLife"
+                "loseLife"
                     | "gainControlPermanent"
                     | "attachPermanent"
                     | "modifyPowerToughness"
@@ -2699,4 +2784,55 @@ pub(in crate::oracle::canonical) fn lower_resolution_cost(
                 .ok_or("a scaled mana amount the shared numeric lowering represents")?
         }
     })
+}
+
+/// The id of the last `where X is ...` definition a lowered producer binds
+/// at any depth (`bind` with a where-X id), if any.
+fn producer_where_x_binding(effects: &[Value]) -> Option<String> {
+    fn visit(value: &Value, found: &mut Option<String>) {
+        match value {
+            Value::Object(map) => {
+                if map.get("kind").and_then(Value::as_str) == Some("bind")
+                    && let Some(id) = map.get("id").and_then(Value::as_str)
+                    && id.starts_with(crate::oracle::contextual_binding::WHERE_X_BINDING_ID)
+                {
+                    *found = Some(id.to_owned());
+                }
+                map.values().for_each(|child| visit(child, found));
+            }
+            Value::Array(items) => items.iter().for_each(|child| visit(child, found)),
+            _ => {}
+        }
+    }
+    let mut found = None;
+    effects.iter().for_each(|effect| visit(effect, &mut found));
+    found
+}
+
+/// Names the producer's defined X in an outcome body that reads X and
+/// defines none of its own (CR 107.3, 608.2c): the body is a later sentence
+/// of the same ability, and the definition's recorded value is read, not
+/// evaluated again. A body without a producer definition keeps its X for
+/// the card-context binding pass to prove or refuse.
+fn resolve_producer_where_x_readers(producer: &[Value], body: &mut [Value]) {
+    fn replace(value: &mut Value, id: &str) {
+        if value.get("kind").and_then(Value::as_str) == Some("decisionResult")
+            && value.get("decisionId").and_then(Value::as_str) == Some("xValue")
+        {
+            *value = json!({ "kind": "boundValue", "id": id });
+            return;
+        }
+        match value {
+            Value::Object(map) => map.values_mut().for_each(|child| replace(child, id)),
+            Value::Array(items) => items.iter_mut().for_each(|child| replace(child, id)),
+            _ => {}
+        }
+    }
+    if producer_where_x_binding(body).is_some() {
+        return;
+    }
+    let Some(id) = producer_where_x_binding(producer) else {
+        return;
+    };
+    body.iter_mut().for_each(|effect| replace(effect, &id));
 }

@@ -117,6 +117,29 @@ pub(in crate::oracle::canonical) fn recognize_draw_action_fragment(
         })
 }
 
+/// Reads the draw count of a third-person subject (`Target player draws
+/// cards equal to half the number of cards in their library`) with the
+/// drawing player as the antecedent of `they`/`their` when the program
+/// offers no other player antecedent (CR 608.2c): the count's pronoun names
+/// the player of the action being read, whose player slot the lowering
+/// substitutes (`bind_pending_acting_players`). An existing antecedent (a
+/// declared player, the event's player) keeps its own reading, and the base
+/// form (`you draw`) reads the controller's own counts.
+fn read_with_unbound_acting_player<T>(
+    cursor: &mut OracleTokenCursor<'_>,
+    form: super::VerbAgreement,
+    read: impl FnOnce(&mut OracleTokenCursor<'_>) -> T,
+) -> T {
+    let unbound = form == super::VerbAgreement::ThirdPersonSingular
+        && super::resolve_player_anaphor(&super::installed_binding_environment(cursor))
+            == super::PlayerAnaphorAntecedent::Absent;
+    if unbound {
+        super::read_with_acting_player(cursor, read)
+    } else {
+        read(cursor)
+    }
+}
+
 fn recognize_draw_action_attempt(
     cursor: &mut OracleTokenCursor<'_>,
     form: super::VerbAgreement,
@@ -143,9 +166,9 @@ fn recognize_draw_action_attempt(
             .ok_or_else(|| cursor.fail("the deferred `a number of` determiner"))?;
         cursor.enter("effect.draw-cards.deferred-quantity.cards");
         cursor.consume("cards")?;
-        let count = opened
-            .close(cursor, None)
-            .map_err(DrawCardsEffectParseFailure::UnsupportedGrammar)?;
+        let count =
+            read_with_unbound_acting_player(cursor, form, |cursor| opened.close(cursor, None))
+                .map_err(DrawCardsEffectParseFailure::UnsupportedGrammar)?;
         cursor.enter("effect.draw-cards.equal-expression.complete");
         return Ok(DrawCardsEffectNode {
             player: LocalPlayerReference::Controller,
@@ -166,14 +189,16 @@ fn recognize_draw_action_attempt(
         let half = cursor
             .peek()
             .is_some_and(|raw| raw.eq_ignore_ascii_case("half"));
-        let count =
-            super::recognize_equal_to_amount_expression(cursor, None).map_err(|failure| {
-                if half {
-                    DrawCardsEffectParseFailure::Malformed(failure)
-                } else {
-                    DrawCardsEffectParseFailure::UnsupportedGrammar(failure)
-                }
-            })?;
+        let count = read_with_unbound_acting_player(cursor, form, |cursor| {
+            super::recognize_equal_to_amount_expression(cursor, None)
+        })
+        .map_err(|failure| {
+            if half {
+                DrawCardsEffectParseFailure::Malformed(failure)
+            } else {
+                DrawCardsEffectParseFailure::UnsupportedGrammar(failure)
+            }
+        })?;
         cursor.enter("effect.draw-cards.equal-expression.complete");
         return Ok(DrawCardsEffectNode {
             player: LocalPlayerReference::Controller,

@@ -259,6 +259,24 @@ fn recognize_zone_owner_population(
     Ok(Some(population))
 }
 
+/// `that player's graveyard`, `defending player's graveyard`, `its
+/// controller's|owner's graveyard`: a whole public zone whose holder the
+/// binding environment names (CR 400.1, 404.2). Pure lookahead; the owner
+/// itself is read by the shared bound-possessive resolver below.
+fn bound_owner_graveyard_starts(cursor: &OracleTokenCursor<'_>) -> bool {
+    let word = |offset: usize| {
+        cursor
+            .peek_ahead(offset)
+            .map(|raw| raw.replace('\u{2019}', "'").to_ascii_lowercase())
+    };
+    let owner = match (word(0).as_deref(), word(1).as_deref()) {
+        (Some("that" | "defending"), Some("player's")) => true,
+        (Some("its"), Some("controller's" | "owner's")) => true,
+        _ => false,
+    };
+    owner && word(2).as_deref() == Some("graveyard")
+}
+
 pub(in crate::oracle::canonical) fn try_recognize_card_zone_collection(
     cursor: &mut OracleTokenCursor<'_>,
 ) -> CollectionOperandAttempt<CardZoneCollectionNode> {
@@ -282,7 +300,8 @@ pub(in crate::oracle::canonical) fn try_recognize_card_zone_collection(
         || each_zone_card_starts(&trial);
     let direct_owner = trial
         .peek()
-        .is_some_and(|v| v.eq_ignore_ascii_case("your") || v.eq_ignore_ascii_case("target"));
+        .is_some_and(|v| v.eq_ignore_ascii_case("your") || v.eq_ignore_ascii_case("target"))
+        || bound_owner_graveyard_starts(&trial);
     let chosen_cards = !explicit_cards && !direct_owner && chosen_zone_cards_start(&trial);
     if !explicit_cards && !direct_owner && !chosen_cards {
         return CollectionOperandAttempt::NotClaimed;

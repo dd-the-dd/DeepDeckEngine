@@ -17,6 +17,19 @@ pub(in crate::oracle::canonical) struct ReferencedPermanentActionNode {
     /// event that returns the exiled permanent, set by the sequence that
     /// reads the adjunct after an exile only.
     pub until: Option<super::ZoneChangeUntilNode>,
+    /// `one of them [chosen at random]` (CR 608.2c, 608.2d): the action
+    /// applies to members chosen among the bound set `object` names, not to
+    /// every member. `None` acts on the reference itself.
+    pub partitive: Option<PartitiveSelectionNode>,
+}
+
+/// `N of REFERENCE [chosen at random]`: `count` members of a bound object
+/// set, chosen by the acting player on resolution (CR 608.2d), or picked by
+/// the game when `random`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) struct PartitiveSelectionNode {
+    pub count: i64,
+    pub random: bool,
 }
 
 /// What happens to one bound permanent reference.
@@ -256,6 +269,7 @@ pub(in crate::oracle::canonical) fn recognize_referenced_permanent_action(
         cannot_regenerate,
         action,
         until: None,
+        partitive: None,
     })
 }
 

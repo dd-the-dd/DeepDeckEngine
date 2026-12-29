@@ -21338,3 +21338,17 @@ mod pregame_opening_hand_b28_runtime;
 
 #[path = "tests/trigger_ordering_runtime.rs"]
 mod trigger_ordering_runtime;
+
+#[path = "tests/day_night_runtime.rs"]
+mod day_night_runtime;
+
+#[path = "tests/site_card_primitives_b3_runtime.rs"]
+mod site_card_primitives_b3_runtime;
+
+#[path = "tests/site_card_primitives_runtime.rs"]
+mod site_card_primitives_runtime;
+
+#[path = "tests/ordinal_types_partitive_runtime.rs"]
+mod ordinal_types_partitive_runtime;
+#[path = "tests/static_permissions_batch48_runtime.rs"]
+mod static_permissions_batch48_runtime;

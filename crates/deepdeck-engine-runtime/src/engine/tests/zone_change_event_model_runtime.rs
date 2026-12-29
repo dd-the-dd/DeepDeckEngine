@@ -505,3 +505,48 @@ fn a_source_put_into_exile_from_the_battlefield_looks_back() {
     engine.exile_permanent("god").expect("exiled");
     assert_eq!(stack_sources(&engine), ["god"]);
 }
+
+/// `this creature is put into your graveyard from the battlefield` (CR
+/// 400.3, 603.10a): the source's own departure, read with the ownership
+/// relation of the move pattern; a stolen source goes to its owner's
+/// graveyard, not its controller's, and does not trigger.
+#[test]
+fn a_source_put_into_your_graveyard_reads_its_owner_against_its_last_controller() {
+    let rules = parsed_rules(
+        "Owned Departure Probe",
+        "Creature — Dragon",
+        "When this creature is put into your graveyard from the battlefield, you gain 3 life.",
+    );
+    assert_eq!(
+        rules[0]["event"]["ownership"], "owned",
+        "{}",
+        rules[0]["event"]
+    );
+    assert_eq!(rules[0]["event"]["subject"]["object"]["kind"], "self");
+
+    let mut engine = test_engine(2);
+    engine.state.players[0].battlefield = vec![object(
+        "dragon",
+        "Creature — Dragon",
+        rules.clone(),
+        "player-0",
+    )];
+    admit(&mut engine);
+    engine
+        .move_permanent_to_graveyard("dragon", "destroyed")
+        .expect("the owned source dies");
+    assert_eq!(stack_sources(&engine), ["dragon"]);
+
+    let mut engine = test_engine(2);
+    let mut stolen = object("stolen", "Creature — Dragon", rules, "player-1");
+    stolen.controller = "player-0".to_string();
+    engine.state.players[0].battlefield = vec![stolen];
+    admit(&mut engine);
+    engine
+        .move_permanent_to_graveyard("stolen", "destroyed")
+        .expect("the stolen source dies");
+    assert!(
+        engine.state.stack.is_empty(),
+        "its owner's graveyard is not its controller's"
+    );
+}

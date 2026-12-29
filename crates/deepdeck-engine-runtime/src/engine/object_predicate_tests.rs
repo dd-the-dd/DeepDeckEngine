@@ -34,3 +34,31 @@ fn commander_predicate_uses_the_designation_not_the_legendary_supertype() {
         &predicate,
     ));
 }
+
+/// `card that has an Adventure` (CR 715.1): the printed adventure spell part
+/// the card compiler links as an `adventureSpell` rule, not the creature or
+/// card type of the primary part. An Omen part is not an Adventure.
+#[test]
+fn has_adventure_predicate_reads_the_linked_adventure_spell_part() {
+    let mut adventurer = definition("adventurer", "Creature", false);
+    adventurer
+        .rules
+        .push(json!({ "kind": "adventureSpell", "spell": {} }));
+    let mut omen = definition("omen-card", "Creature", false);
+    omen.rules.push(json!({ "kind": "omenSpell", "spell": {} }));
+    let plain = definition("plain-creature", "Creature", false);
+    let predicate = json!({ "kind": "hasAdventure" });
+
+    assert!(matches_object_predicate(
+        DefinitionView::new(&adventurer),
+        &predicate,
+    ));
+    assert!(!matches_object_predicate(
+        DefinitionView::new(&omen),
+        &predicate
+    ));
+    assert!(!matches_object_predicate(
+        DefinitionView::new(&plain),
+        &predicate
+    ));
+}

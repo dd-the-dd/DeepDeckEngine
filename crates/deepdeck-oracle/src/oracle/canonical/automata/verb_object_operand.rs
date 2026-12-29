@@ -40,6 +40,13 @@ pub(in crate::oracle::canonical) enum VerbObjectOperandNode {
     },
     /// A position in a library (CR 401.2).
     LibraryTop(CardLibraryTopNode),
+    /// `one of them [chosen at random]`, `two of those creatures`: members
+    /// chosen among an object set the program declared or chose earlier
+    /// (CR 608.2c, 608.2d).
+    Partitive {
+        reference: PermanentEffectReference,
+        selection: PartitiveSelectionNode,
+    },
 }
 
 impl VerbObjectOperandNode {
@@ -61,6 +68,7 @@ impl VerbObjectOperandNode {
             }
             Self::Selection(selection) => selection.is_plural(),
             Self::Collection { .. } | Self::LibraryTop(_) => true,
+            Self::Partitive { selection, .. } => selection.count > 1,
         }
     }
 }
@@ -96,6 +104,12 @@ pub(in crate::oracle::canonical) fn recognize_verb_object_operand(
         cursor.enter("verb-operand.definite-superlative");
         return recognize_definite_superlative_selection(cursor)
             .map(VerbObjectOperandNode::Selection);
+    }
+    // (0b) `one of them [chosen at random]`: a count of members of a set
+    // the program declared or chose earlier (CR 608.2c, 608.2d).
+    if partitive_operand_starts(cursor) {
+        cursor.enter("verb-operand.partitive");
+        return recognize_partitive_operand(cursor);
     }
     // (1) A determined or anaphoric reference, through the shared binding
     // environment the enclosing program installed.
@@ -341,3 +355,93 @@ fn recognize_quantified_permanent_operand(
 #[cfg(test)]
 #[path = "verb_object_operand_tests.rs"]
 mod tests;
+
+/// Lexical lookahead for `N of` before an object-set reference (`one of
+/// them`, `two of those creatures`). It proves no binding.
+fn partitive_operand_starts(cursor: &OracleTokenCursor<'_>) -> bool {
+    let counted = cursor
+        .peek()
+        .and_then(super::super::super::parse_number_word)
+        .is_some_and(|count| count >= 1);
+    if !counted
+        || !cursor
+            .peek_ahead(1)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case("of"))
+    {
+        return false;
+    }
+    let mut set = cursor.clone();
+    set.advance_to(set.position() + 2).is_ok() && object_set_reference_starts(&set)
+}
+
+/// Whether `N of REFERENCE` at the cursor names members of an object set the
+/// program declared or chose (`exile two of them` after `choose a creature
+/// that player controls`): the partitive operand, never a card collection
+/// the program observed. Pure lookahead through the installed environment.
+pub(in crate::oracle::canonical) fn partitive_names_chosen_set(
+    cursor: &OracleTokenCursor<'_>,
+) -> bool {
+    if !partitive_operand_starts(cursor) {
+        return false;
+    }
+    let mut probe = cursor.clone();
+    if probe.advance_to(probe.position() + 2).is_err() {
+        return false;
+    }
+    let environment = installed_binding_environment(&probe);
+    matches!(
+        recognize_object_set_reference(&mut probe, &environment),
+        Ok(PermanentOperandNode::BoundReference(
+            PermanentEffectReference::TargetSet(_)
+        ))
+    )
+}
+
+/// `N of REFERENCE [chosen] [at random]`: the reference is resolved by the
+/// shared object-set reader against the binding environment, and must name
+/// a set the program declared or chose (`TargetSet`); the count is a
+/// positive literal.
+fn recognize_partitive_operand(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<VerbObjectOperandNode> {
+    let count = cursor
+        .peek()
+        .and_then(super::super::super::parse_number_word)
+        .filter(|count| *count >= 1);
+    let count = cursor.require_value(count, "a positive number of members")?;
+    cursor.advance_to(cursor.position() + 1)?;
+    cursor.consume("of")?;
+    cursor.enter("verb-operand.partitive.set");
+    let environment = installed_binding_environment(cursor);
+    let reference = match recognize_object_set_reference(cursor, &environment)? {
+        PermanentOperandNode::BoundReference(
+            reference @ PermanentEffectReference::TargetSet(_),
+        ) => reference,
+        _ => {
+            return Err(cursor.fail(
+                "an object set the program declared or chose for `N of` (a chosen or declared set)",
+            ));
+        }
+    };
+    cursor.enter("verb-operand.partitive.selection");
+    let chosen = cursor
+        .peek()
+        .is_some_and(|raw| raw.eq_ignore_ascii_case("chosen"));
+    if chosen {
+        cursor.consume("chosen")?;
+    }
+    let random = cursor
+        .peek()
+        .is_some_and(|raw| raw.eq_ignore_ascii_case("at"))
+        && cursor
+            .peek_ahead(1)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case("random"));
+    cursor.require(random || !chosen, "`at random` after `chosen`")?;
+    if random {
+        cursor.consume_phrase(&["at", "random"])?;
+    }
+    Ok(VerbObjectOperandNode::Partitive {
+        reference,
+        selection: PartitiveSelectionNode { count, random },
+    })
+}

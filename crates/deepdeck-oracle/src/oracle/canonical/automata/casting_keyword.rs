@@ -38,8 +38,8 @@
 //! parameter shape a row does not register fails explicitly.
 use super::super::super::{MachineResult, OracleTokenCursor};
 use super::super::{
-    ActivationCostSequenceNode, FixedRuntimeManaCostError, KeywordTemplateArguments,
-    LocalActivationCostNode, ManaCostNode, NumericAtom, instantiate,
+    ActivationCostSequenceNode, FixedRuntimeManaCostError, KeywordActionPaymentNode,
+    KeywordTemplateArguments, LocalActivationCostNode, ManaCostNode, NumericAtom, instantiate,
     recognize_activation_cost_sequence, recognize_mana_cost, recognize_numeric_atom,
 };
 use crate::oracle::model::RecognizedEntity;
@@ -177,7 +177,8 @@ const DEFINITIONS: &[Definition] = &[
         keyword: CastingKeyword::Bestow,
         lexeme: "bestow",
         rules_section: "702.103a",
-        parameter: Parameter::Mana,
+        // `Bestow {1}{G}` or `Bestow—{R}, Collect evidence 6` (CR 702.103a).
+        parameter: Parameter::ManaOrCostSequence,
         reminders: &[
             "If you cast this card for its bestow cost, it's an Aura spell with enchant creature. It becomes a creature again if it's not attached.",
         ],
@@ -664,6 +665,23 @@ pub(in crate::oracle::canonical) fn casting_keyword_starts(
         .map(|(definition, _)| definition.keyword)
 }
 
+/// A casting keyword named as a noun (`its bestow ability`): the registered
+/// lexeme at the cursor, with its token width. Pure lookahead.
+pub(in crate::oracle::canonical) fn casting_keyword_named_at(
+    cursor: &OracleTokenCursor<'_>,
+) -> Option<(CastingKeyword, usize)> {
+    lexemes()
+        .iter()
+        .find(|(_, lexeme)| {
+            lexeme.iter().enumerate().all(|(offset, word)| {
+                cursor
+                    .peek_ahead(offset)
+                    .is_some_and(|raw| raw.eq_ignore_ascii_case(word))
+            })
+        })
+        .map(|(definition, lexeme)| (definition.keyword, lexeme.len()))
+}
+
 fn read_count(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<i64> {
     cursor.enter("keyword.casting.parameter.count");
     match recognize_numeric_atom(cursor)? {
@@ -779,6 +797,17 @@ fn read_reminder(
     }
     cursor.enter("keyword.casting.reminder.body");
     let printed = cursor.token_slice(body_start, body_end);
+    if let Some(renderings) = composite_bestow_reminders(definition, node) {
+        cursor.require(
+            renderings
+                .iter()
+                .any(|rendering| rendering_matches(printed, rendering)),
+            "the bestow reminder restating its mana and collect evidence payment",
+        )?;
+        cursor.advance_to(body_end)?;
+        cursor.enter("keyword.casting.reminder.close");
+        return cursor.consume(")");
+    }
     let arguments = KeywordTemplateArguments {
         count: node.count,
         cost: node
@@ -801,6 +830,49 @@ fn read_reminder(
     cursor.advance_to(body_end)?;
     cursor.enter("keyword.casting.reminder.close");
     cursor.consume(")")
+}
+
+/// The accepted reminders of `Bestow—MANA, Collect evidence N` (CR 702.103a,
+/// 701.59a): the bestow reminder, optionally after the sentence restating
+/// the composite payment. `None` for any other row or parameter shape.
+fn composite_bestow_reminders(
+    definition: &Definition,
+    node: &CastingKeywordNode,
+) -> Option<Vec<String>> {
+    if definition.keyword != CastingKeyword::Bestow {
+        return None;
+    }
+    let Some(KeywordCostNode::Sequence(sequence)) = node.cost.as_ref() else {
+        return None;
+    };
+    let [
+        LocalActivationCostNode::PayMana(mana),
+        LocalActivationCostNode::KeywordAction(KeywordActionPaymentNode::CollectEvidence {
+            amount: NumericAtom::Integer(amount),
+        }),
+    ] = sequence.costs.as_slice()
+    else {
+        return None;
+    };
+    let payment = format!(
+        "To pay this bestow cost, pay {} and exile cards with total mana value {amount} or greater from your graveyard.",
+        mana.as_oracle_cost()
+    );
+    Some(
+        definition
+            .reminders
+            .iter()
+            .flat_map(|reminder| {
+                [
+                    (*reminder).to_string(),
+                    format!("{payment} {reminder}"),
+                    format!("{reminder} {payment}"),
+                ]
+            })
+            // The printed card states only how to pay the cost.
+            .chain(std::iter::once(payment.clone()))
+            .collect(),
+    )
 }
 
 /// The words that open a prowl reminder, before the creature types.

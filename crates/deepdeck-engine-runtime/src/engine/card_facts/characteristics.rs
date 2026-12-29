@@ -33,6 +33,9 @@ pub(in crate::engine) fn reset_after_leaving_battlefield(card: &mut CardInstance
     card.battle_protector = None;
     card.attached_to = None;
     apply_card_face(card, 0);
+    // A characteristic-defining ability of the card outside the battlefield
+    // functions again in its new zone (CR 604.3).
+    crate::engine::off_battlefield_characteristics::apply_off_battlefield_characteristics(card);
 }
 
 pub(in crate::engine) fn card_color_symbols(card: &CardDefinition) -> BTreeSet<String> {

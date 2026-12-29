@@ -1213,6 +1213,7 @@ impl GameEngine {
                 zone: ReplacedGraveyardZone::Exile,
                 reflexive: None,
                 link_source: None,
+                exile_counters: Vec::new(),
             },
         });
         self.prepare_graveyard_destination_among(

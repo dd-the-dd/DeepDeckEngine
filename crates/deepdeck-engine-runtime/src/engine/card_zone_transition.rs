@@ -614,6 +614,8 @@ pub(super) enum PreparedGraveyardDestination {
         reflexive: Option<(CardInstance, serde_json::Value)>,
         /// The source a replacement exile is linked to (CR 607.2a).
         link_source: Option<CardInstance>,
+        /// Counters the replacement exile puts on the card (CR 122.6).
+        exile_counters: Vec<(String, i32)>,
     },
 }
 
@@ -714,7 +716,8 @@ impl GameEngine {
                 GraveyardReplacementOrigin::Static | GraveyardReplacementOrigin::Temporary
                     if proposal.program.zone == ReplacedGraveyardZone::Exile
                         && proposal.program.reflexive.is_none()
-                        && proposal.program.link_source.is_none() =>
+                        && proposal.program.link_source.is_none()
+                        && proposal.program.exile_counters.is_empty() =>
                 {
                     PreparedGraveyardDestination::Exile {
                         source_card_id: card.instance_id.clone(),
@@ -737,6 +740,7 @@ impl GameEngine {
                         ),
                         reflexive: proposal.program.reflexive,
                         link_source: proposal.program.link_source,
+                        exile_counters: proposal.program.exile_counters,
                     }
                 }
             },
@@ -817,8 +821,16 @@ impl GameEngine {
                 detail,
                 reflexive,
                 link_source,
+                exile_counters,
                 ..
             } => {
+                let mut card = card;
+                // CR 122.6: the card enters exile with the counters.
+                if zone == super::replacement_pipeline::ReplacedGraveyardZone::Exile {
+                    for (counter, count) in exile_counters {
+                        *card.counters.entry(counter).or_insert(0) += count;
+                    }
+                }
                 let card_id = card.instance_id.clone();
                 let owner = self.state.players[player_index].id.clone();
                 self.place_replaced_graveyard_card(player_index, card, zone);

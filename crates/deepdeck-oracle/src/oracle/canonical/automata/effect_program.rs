@@ -1384,8 +1384,13 @@ fn recognize_optional_action_block(
             )),
             PerformanceOutcome::Performed => super::with_prior_step_amount(with_prior_step_target(
                 with_prior_step_result(
-                    inherit_sequence_antecedents(
-                        &inherit_producer_player_antecedent(context, &action),
+                    // `you may pay {1}{G} if this permanent is attached to a
+                    // creature you control. If you do, ... that creature`.
+                    super::with_producer_attachment_host(
+                        inherit_sequence_antecedents(
+                            &inherit_producer_player_antecedent(context, &action),
+                            &action,
+                        ),
                         &action,
                     ),
                     &action,
@@ -1666,8 +1671,11 @@ fn recognize_instruction_outcome_block(
                 PerformanceOutcome::Performed => {
                     super::with_prior_step_amount(with_prior_step_target(
                         with_prior_step_result(
-                            inherit_sequence_antecedents(
-                                &inherit_producer_player_antecedent(context, &action),
+                            super::with_producer_attachment_host(
+                                inherit_sequence_antecedents(
+                                    &inherit_producer_player_antecedent(context, &action),
+                                    &action,
+                                ),
                                 &action,
                             ),
                             &action,
@@ -1769,25 +1777,54 @@ pub(in crate::oracle::canonical) fn with_prior_step_performer(
             object: *object,
         }),
         // The one permanent target the producer declared, as the body names
-        // it in the outcome index space.
+        // it in the outcome index space; else its one target of any kind
+        // (`that player or that permanent's controller` of `any target`,
+        // CR 115.4), whose controller is the player itself when it is one.
         PlayerEffectSubject::ObjectRelation {
             relation,
             object: PermanentEffectReference::Target(binding),
         } => with_prior_step_target(EffectRecognitionContext::default(), producer)
             .frame
             .prior_step_target
+            .map(|target| target.binding)
+            .or_else(|| {
+                sole_declared_target(producer).map(|mut binding| {
+                    binding.effect_index += PRIOR_STEP_RESULT_OFFSET;
+                    binding
+                })
+            })
             .filter(|target| {
-                target.binding.slot_index == binding.slot_index
-                    && target.binding.effect_index
-                        == binding.effect_index + PRIOR_STEP_RESULT_OFFSET
+                target.slot_index == binding.slot_index
+                    && target.effect_index == binding.effect_index + PRIOR_STEP_RESULT_OFFSET
             })
             .map(|target| PlayerEffectSubject::ObjectRelation {
                 relation: *relation,
-                object: PermanentEffectReference::Target(target.binding),
+                object: PermanentEffectReference::Target(target),
             }),
         _ => None,
     };
     context
+}
+
+/// The one singular target slot the producer's actions declared, of any
+/// kind; `None` when it declared none or several.
+fn sole_declared_target(producer: &EffectSequenceNode) -> Option<super::TargetBinding> {
+    let mut found = None;
+    for (effect_index, effect) in producer.effects.iter().enumerate() {
+        let Some(targets) = super::permanent_subject::declared_target_list(effect) else {
+            continue;
+        };
+        for (slot_index, slot) in targets.slots.iter().enumerate() {
+            if found.is_some() || slot.cardinality.maximum != 1 {
+                return None;
+            }
+            found = Some(super::TargetBinding {
+                effect_index,
+                slot_index,
+            });
+        }
+    }
+    found
 }
 
 /// An `If you do` / `If you don't` outcome governs its own sentence (and its

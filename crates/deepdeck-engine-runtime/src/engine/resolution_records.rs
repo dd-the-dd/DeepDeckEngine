@@ -5,6 +5,8 @@
 //! ```text
 //! { kind: abilityResolutionsThisTurn }      CR 113.3, 603.1 the resolving
 //! { kind: abilityActivationsThisTurn }      CR 602.1 ability's own record
+//! { kind: abilityManaAddsThisTurn }         CR 106.4 the mana its own
+//!                                           resolutions added
 //! { kind: sumBoundObjectProperty, binding, property, where? }  CR 608.2c,h
 //! { kind: sumPermanentProperty, player, where, property }      CR 107.1
 //!   property: power | toughness | manaValue
@@ -14,6 +16,9 @@
 //! or `activatedAbilityPutOnStack` (activations) events of this turn whose
 //! source is the same object and whose `abilityDigest` names the same rule.
 //! The current resolution or activation is already recorded, so it counts.
+//! The mana record counts the `manaAdded` events a resolution of that rule
+//! wrote; a trigger being published reads it with its own rule (CR 603.4:
+//! `if you haven't added mana with this ability this turn`).
 //! A permanent that left and returned is a new object (CR 400.7): only the
 //! events after its latest entry count. An ability without a recorded rule,
 //! or a resolution that is not an ability's, has no record: the value is
@@ -42,6 +47,7 @@ use super::*;
 
 pub(super) const ABILITY_RESOLUTIONS: &str = "abilityResolutionsThisTurn";
 pub(super) const ABILITY_ACTIVATIONS: &str = "abilityActivationsThisTurn";
+pub(super) const ABILITY_MANA_ADDS: &str = "abilityManaAddsThisTurn";
 const SUM_BOUND_OBJECTS: &str = "sumBoundObjectProperty";
 const COUNT_LAST_KNOWN: &str = "countBoundObjectsLastKnown";
 /// The separator of a part of a recorded result (`BINDING#from:ZONE`); the
@@ -127,6 +133,8 @@ fn compared_population_supported(players: &Value) -> bool {
 const RESOLUTION_EVENT: &str = "stackObjectStartedResolving";
 /// The event that records one activation of a non-mana ability.
 const ACTIVATION_EVENT: &str = "activatedAbilityPutOnStack";
+/// The event a resolving ability writes each time it adds mana.
+const MANA_ADDED_EVENT: &str = "manaAdded";
 /// The event that starts a new battlefield object (CR 400.7).
 const ENTRY_EVENT: &str = "permanentEnteredBattlefield";
 /// The event detail naming the rule of the ability an event records.
@@ -230,7 +238,7 @@ pub(super) fn record_origin_partition(
 /// `Some(valid)` for a kind this module owns, `None` otherwise.
 pub(super) fn resolution_record_supported(expression: &Value) -> Option<bool> {
     Some(match value_kind(expression)? {
-        ABILITY_RESOLUTIONS | ABILITY_ACTIVATIONS => expression
+        ABILITY_RESOLUTIONS | ABILITY_ACTIVATIONS | ABILITY_MANA_ADDS => expression
             .as_object()
             .is_some_and(|fields| fields.len() == 1),
         SUM_BOUND_OBJECTS => {
@@ -319,6 +327,7 @@ impl GameEngine {
         match value_kind(expression)? {
             ABILITY_RESOLUTIONS => Some(self.ability_record_count(stack_object, RESOLUTION_EVENT)),
             ABILITY_ACTIVATIONS => Some(self.ability_record_count(stack_object, ACTIVATION_EVENT)),
+            ABILITY_MANA_ADDS => Some(self.ability_record_count(stack_object, MANA_ADDED_EVENT)),
             SUM_BOUND_OBJECTS => {
                 if resolution_record_supported(expression) != Some(true) {
                     return Some(None);

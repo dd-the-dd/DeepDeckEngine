@@ -1001,11 +1001,13 @@ impl ObjectAggregateNode {
 }
 
 /// The per-turn record of the resolving ability itself (CR 113.3, 602.1,
-/// 603.1): its resolutions or its activations this turn.
+/// 603.1): its resolutions or its activations this turn, or the times its
+/// resolutions added mana (CR 106.4).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate::oracle::canonical) enum AbilityHistoryMeasure {
     ResolutionsThisTurn,
     ActivationsThisTurn,
+    ManaAddsThisTurn,
 }
 
 impl AbilityHistoryMeasure {
@@ -1014,7 +1016,16 @@ impl AbilityHistoryMeasure {
         match self {
             Self::ResolutionsThisTurn => "abilityResolutionsThisTurn",
             Self::ActivationsThisTurn => "abilityActivationsThisTurn",
+            Self::ManaAddsThisTurn => "abilityManaAddsThisTurn",
         }
+    }
+
+    /// Whether a triggered ability being put on the stack already reads the
+    /// record (CR 603.4): the mana its earlier resolutions added does not
+    /// include the pending one, whereas a resolution or activation count
+    /// includes the current resolution and exists only while it resolves.
+    pub(in crate::oracle::canonical) const fn readable_as_trigger_guard(self) -> bool {
+        matches!(self, Self::ManaAddsThisTurn)
     }
 }
 

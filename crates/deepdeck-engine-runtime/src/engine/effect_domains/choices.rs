@@ -124,9 +124,13 @@ fn supports_known_effect(effect: &Value) -> bool {
                     .is_none_or(|selection| value_kind(selection) == Some("random"))
                 && effect.get("bindAs").is_none_or(Value::is_string)
         }
-        // CR 608.2d: one of the five colors, chosen while the effect resolves.
+        // CR 608.2d: one of the five colors, chosen while the effect resolves;
+        // `includeColorless` also offers colorless (`colorless or from the
+        // color of your choice`, CR 105.2c).
         Some("chooseColor") => {
-            effect["id"].is_string() && player_reference_supported(&effect["player"])
+            effect["id"].is_string()
+                && player_reference_supported(&effect["player"])
+                && effect.get("includeColorless").is_none_or(Value::is_boolean)
         }
         // `the color or colors of your choice`: between `minimum` and
         // `maximum` distinct colors among the five (CR 105.1, 608.2d).
@@ -353,8 +357,10 @@ impl GameEngine {
                 else {
                     return Ok(());
                 };
+                let include_colorless = effect["includeColorless"].as_bool() == Some(true);
                 let colors = RESOLUTION_COLOR_NAMES
                     .iter()
+                    .chain(include_colorless.then_some(&RESOLUTION_COLORLESS))
                     .map(|color| (*color).to_string())
                     .collect::<Vec<_>>();
                 let values = colors.iter().map(|color| vec![color.clone()]).collect();
@@ -1123,6 +1129,9 @@ impl GameEngine {
 /// shared color predicate (`colorContains`) reads.
 const RESOLUTION_COLOR_NAMES: [&str; 5] = ["white", "blue", "black", "red", "green"];
 
+/// The extra option of a `chooseColor` with `includeColorless` (CR 105.2c).
+const RESOLUTION_COLORLESS: &str = "colorless";
+
 /// The color symbols in WUBRG order, aligned with [`RESOLUTION_COLOR_NAMES`].
 const COLOR_SYMBOLS: [&str; 5] = ["W", "U", "B", "R", "G"];
 
@@ -1226,9 +1235,21 @@ impl GameEngine {
             }
             let durable = durable || value.get("duration").is_some();
             if value_kind(value) == Some("chosenColor") {
-                let color = value["decisionId"]
+                let chosen = value["decisionId"]
                     .as_str()
-                    .and_then(|id| resolution_choice_text(decisions.get(id)))
+                    .and_then(|id| resolution_choice_text(decisions.get(id)));
+                // A choice that also offered colorless (CR 105.2c) reads as
+                // the shared color-count predicate: the object has no color.
+                if chosen == Some(RESOLUTION_COLORLESS) {
+                    *value = json!({
+                        "kind": "compare",
+                        "operator": "==",
+                        "left": { "kind": "colorCountOf", "object": { "kind": "candidate" } },
+                        "right": { "kind": "integer", "value": 0 },
+                    });
+                    return;
+                }
+                let color = chosen
                     .filter(|color| RESOLUTION_COLOR_NAMES.contains(color))
                     .map(str::to_owned);
                 if let Some(color) = color {

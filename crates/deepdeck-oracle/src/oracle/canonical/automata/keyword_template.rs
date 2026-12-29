@@ -136,6 +136,23 @@ pub(in crate::oracle::canonical) struct KeywordTemplate {
     pub abilities: Vec<String>,
     /// Accepted reminder renderings, without their parentheses.
     pub reminders: Vec<String>,
+    /// The definition of the keyword written with `X` when the rules give
+    /// that variant its own meaning (`Bloodthirst X`, CR 702.54c): its
+    /// abilities and reminders replace the counted ones, and its reminder
+    /// states the definition of X.
+    #[serde(default)]
+    pub variable: Option<KeywordVariableDefinition>,
+}
+
+/// The `X` variant of a counted keyword (CR 702.54c): its own rules
+/// section, abilities written with `$N` read as `X`, and the reminders that
+/// restate the definition of X.
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(in crate::oracle::canonical) struct KeywordVariableDefinition {
+    pub rules_section: String,
+    pub abilities: Vec<String>,
+    pub reminders: Vec<String>,
 }
 
 /// A keyword's named action: its lemma and the engine action performing it.
@@ -191,6 +208,16 @@ pub(in crate::oracle::canonical) enum KeywordIntrinsic {
     /// symbols of its cost enters with two fewer loyalty counters for each
     /// of those symbols.
     Compleated,
+    /// CR 702.145b: a front face that enters transformed at night, transforms
+    /// as it becomes night and transforms only by this ability; CR 702.145d:
+    /// while it is neither day nor night, controlling it makes it day. The
+    /// game's day/night designation and its untap-step change (CR 502.2) are
+    /// engine rules that read the keyword.
+    Daybound,
+    /// CR 702.145e: the back face that transforms as it becomes day and only
+    /// by this ability; CR 702.145g: while it is neither day nor night and no
+    /// permanent has daybound, controlling it makes it night.
+    Nightbound,
 }
 
 impl KeywordIntrinsic {
@@ -204,6 +231,8 @@ impl KeywordIntrinsic {
             Self::StartYourEngines => Some("startYourEngines"),
             Self::Phasing => Some("phasing"),
             Self::Compleated => Some("compleated"),
+            Self::Daybound => Some("daybound"),
+            Self::Nightbound => Some("nightbound"),
             Self::Ninjutsu => None,
         }
     }
@@ -326,6 +355,17 @@ pub(in crate::oracle::canonical) struct KeywordTemplateInvocation {
     pub trace: String,
 }
 
+impl KeywordTemplateInvocation {
+    /// The CR section the instantiated definition quotes: the X variant's
+    /// own section when the line read that variant (CR 702.54c).
+    pub(in crate::oracle::canonical) fn rules_section(&self) -> &str {
+        match (&self.template.variable, &self.variable_count) {
+            (Some(variable), Some(_)) => &variable.rules_section,
+            _ => &self.template.rules_section,
+        }
+    }
+}
+
 fn is_numeral(raw: &str) -> bool {
     raw.eq_ignore_ascii_case("x") || (!raw.is_empty() && raw.bytes().all(|b| b.is_ascii_digit()))
 }
@@ -426,9 +466,16 @@ enum TemplateCount {
 fn read_count_or_variable(
     cursor: &mut OracleTokenCursor<'_>,
     text: &str,
+    reminder_defines_x: bool,
 ) -> MachineResult<TemplateCount> {
     match recognize_numeric_atom(cursor)? {
         NumericAtom::Integer(value) if value > 0 => Ok(TemplateCount::Literal(value)),
+        // `Bloodthirst X (... where X is the damage dealt to your opponents
+        // this turn.)` (CR 702.54c): the keyword's own X is defined by its
+        // rule, which the reminder restates; no printed clause follows.
+        NumericAtom::VariableX if reminder_defines_x && cursor.peek() == Some("(") => {
+            reminder_where_x(cursor, text).map(TemplateCount::Variable)
+        }
         NumericAtom::VariableX => read_where_x(cursor, text).map(TemplateCount::Variable),
         NumericAtom::Integer(_) => Err(cursor.fail("a positive literal keyword count")),
     }
@@ -437,6 +484,45 @@ fn read_count_or_variable(
 /// Reads `, where X is DEFINITION [.]` up to the reminder or the end of the
 /// line. The definition itself is compiled later, inside each instantiated
 /// ability, by the shared where-X grammar.
+/// The definition of a keyword's X its reminder restates (`Bloodthirst X
+/// (This creature enters with X +1/+1 counters on it, where X is the damage
+/// dealt to your opponents this turn.)`, CR 702.54c), without consuming the
+/// reminder, which the template reader validates against the keyword's
+/// variable definition. Only a keyword whose rules define the X variant
+/// (`KeywordTemplate::variable`) accepts it.
+fn reminder_where_x(cursor: &mut OracleTokenCursor<'_>, text: &str) -> MachineResult<String> {
+    cursor.enter("keyword.template.parameter.reminder-where-x");
+    let reminder = cursor.token_slice(cursor.position(), usize::MAX);
+    let close = reminder
+        .iter()
+        .position(|token| token.raw == ")")
+        .ok_or_else(|| cursor.fail("a reminder closing the keyword's X definition"))?;
+    let body = &reminder[1..close];
+    let start = body
+        .windows(3)
+        .position(|words| {
+            words[0].raw.eq_ignore_ascii_case("where")
+                && words[1].raw.eq_ignore_ascii_case("x")
+                && words[2].raw.eq_ignore_ascii_case("is")
+        })
+        // The definition keeps its `where X is` introducer, as a printed
+        // `, where X is ...` clause does (`read_where_x`): the template
+        // substitutes the whole clause.
+        .filter(|index| body.len() > index + 3)
+        .ok_or_else(|| cursor.fail("`where X is ...` in the keyword's reminder"))?;
+    let mut end = body.len();
+    if end > start && body[end - 1].raw == "." {
+        end -= 1;
+    }
+    let printed = &body[start..end];
+    let (Some(first), Some(last)) = (printed.first(), printed.last()) else {
+        return Err(cursor.fail("the definition of the keyword's X"));
+    };
+    text.get(first.span_start..last.span_end)
+        .map(str::to_string)
+        .ok_or_else(|| cursor.fail("a where-X definition inside the ability text"))
+}
+
 fn read_where_x(cursor: &mut OracleTokenCursor<'_>, text: &str) -> MachineResult<String> {
     cursor.enter("keyword.template.parameter.where-x");
     cursor.consume(",")?;
@@ -562,10 +648,12 @@ fn read_line(
     let mut variable_count = None;
     match template.parameter {
         KeywordTemplateParameter::None => {}
-        KeywordTemplateParameter::Count => match read_count_or_variable(cursor, text)? {
-            TemplateCount::Literal(count) => arguments.count = Some(count),
-            TemplateCount::Variable(definition) => variable_count = Some(definition),
-        },
+        KeywordTemplateParameter::Count => {
+            match read_count_or_variable(cursor, text, template.variable.is_some())? {
+                TemplateCount::Literal(count) => arguments.count = Some(count),
+                TemplateCount::Variable(definition) => variable_count = Some(definition),
+            }
+        }
         KeywordTemplateParameter::ManaCost if cursor.peek() == Some("\u{2014}") => {
             arguments.cost = Some(read_cost_sequence(cursor, template, text)?);
         }
@@ -638,8 +726,7 @@ fn read_line(
         None => {}
     }
     cursor.enter("keyword.template.instantiate");
-    let abilities = template
-        .abilities
+    let abilities = variable_definition_abilities(template, variable_count.is_some())
         .iter()
         .map(|ability| match &variable_count {
             None => instantiate(ability, &arguments),
@@ -749,7 +836,11 @@ fn read_reminder(
                 .map(move |phyrexian| (*threshold, phyrexian.clone()))
         })
         .collect::<Vec<_>>();
-    let matched = template.reminders.iter().find_map(|reminder| {
+    let reminders = match (&template.variable, variable_count) {
+        (Some(variable), true) => &variable.reminders,
+        _ => &template.reminders,
+    };
+    let matched = reminders.iter().find_map(|reminder| {
         candidates.iter().find(|(threshold, phyrexian)| {
             let candidate = KeywordTemplateArguments {
                 threshold: *threshold,
@@ -1041,3 +1132,13 @@ fn render(
 #[cfg(test)]
 #[path = "keyword_template_tests.rs"]
 mod tests;
+
+/// The abilities a keyword line instantiates: the X variant's own
+/// definition when the rules give it one (CR 702.54c), else the counted
+/// definition.
+fn variable_definition_abilities(template: &KeywordTemplate, variable: bool) -> &[String] {
+    match (&template.variable, variable) {
+        (Some(definition), true) => &definition.abilities,
+        _ => &template.abilities,
+    }
+}

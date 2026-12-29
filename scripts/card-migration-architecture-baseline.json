@@ -46,7 +46,6 @@
     "copyTargetPlayersCreaturesWithConditionalSacrifice",
     "createDinoDnaToken",
     "dampingSphereMana",
-    "dampingSphereSpellTax",
     "dealDamageToEachOpponentAndCreaturesTheyControl",
     "dealDamageToEachOpponentAndPlaneswalker",
     "destroyUpToOneForEachOpponent",

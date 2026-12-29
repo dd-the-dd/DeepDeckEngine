@@ -52,10 +52,20 @@ fn face_down_abilities_supported(destination: &Value) -> bool {
     })
 }
 
+/// `order: ownerArranges` (CR 401.4): cards put at one end of their owners'
+/// libraries at once, each owner arranging the cards their library gets.
+fn owner_arranged_order_supported(effect: &Value) -> bool {
+    value_kind(&effect["order"]) != Some("ownerArranges")
+        || (value_kind(&effect["to"]) == Some("library")
+            && matches!(effect["to"]["position"].as_str(), Some("top" | "bottom"))
+            && effect["to"].get("cardsAbove").is_none())
+}
+
 fn supports_known_effect(effect: &Value) -> bool {
     match value_kind(effect) {
         Some("moveCards") => {
             object_expression_supported(&effect["cards"])
+                && owner_arranged_order_supported(effect)
                 && effect.get("bind").is_none_or(Value::is_string)
                 // CR 607.2a: an exile, or an entry onto the battlefield by
                 // the source's own ability, links its cards to the source.
@@ -379,6 +389,46 @@ impl GameEngine {
                 let mut exiled_parts = Vec::<(String, &'static str)>::new();
                 let mut moved = Vec::new();
                 let mut moved_ids = Vec::new();
+                // CR 401.4: permanents put at one end of their owners'
+                // libraries at once are arranged by each owner; each then
+                // moves through its own lifecycle in that order.
+                let objects = if destination == "library"
+                    && value_kind(&effect["order"]) == Some("ownerArranges")
+                    && source_constraint.is_none()
+                {
+                    let bottom = effect["to"]["position"].as_str() == Some("bottom");
+                    let (permanents, others): (Vec<_>, Vec<_>) = objects
+                        .iter()
+                        .cloned()
+                        .partition(|object| self.permanent_position(object).is_some());
+                    let permanents = permanents
+                        .iter()
+                        .filter_map(|object| {
+                            self.permanent_position(object).map(|(player, index)| {
+                                Box::new(self.state.players[player].battlefield[index].clone())
+                            })
+                        })
+                        .collect::<Vec<_>>();
+                    let arranged = self.owner_arranged_library_cards(
+                        permanents,
+                        bottom,
+                        stack_object,
+                        provider,
+                    )?;
+                    // Each move to the bottom goes under the cards already
+                    // moved, so the bottommost card moves last.
+                    let mut ordered = arranged
+                        .into_iter()
+                        .map(|card| card.instance_id.clone())
+                        .collect::<Vec<_>>();
+                    if bottom {
+                        ordered.reverse();
+                    }
+                    ordered.extend(others);
+                    ordered
+                } else {
+                    objects
+                };
                 for object in &objects {
                     if source_constraint.is_none()
                         && destination == "exile"
@@ -573,6 +623,17 @@ impl GameEngine {
                             && value_kind(&effect["order"]) == Some("random")
                         {
                             moved.shuffle(&mut self.rng);
+                        }
+                        if destination == "library"
+                            && value_kind(&effect["order"]) == Some("ownerArranges")
+                        {
+                            let bottom = effect["to"]["position"].as_str() == Some("bottom");
+                            moved = self.owner_arranged_library_cards(
+                                moved,
+                                bottom,
+                                stack_object,
+                                provider,
+                            )?;
                         }
                         // `on your choice of the top or bottom of LIBRARY`:
                         // the controller picks while the effect resolves
@@ -1255,5 +1316,84 @@ impl GameEngine {
                 *card.counters.entry(counter).or_default() += count;
             }
         }
+    }
+}
+
+impl GameEngine {
+    /// CR 401.4: cards put at the same end of a library at once are arranged
+    /// by that library's owner, who need not reveal the order. Each owner
+    /// receiving two or more cards places them one at a time, nearest the
+    /// library's end first: one choice among the remaining cards per card,
+    /// never an enumeration of every order. The result lists the bottom
+    /// cards bottommost first, the top cards topmost last.
+    fn owner_arranged_library_cards<T: std::ops::Deref<Target = CardInstance>>(
+        &mut self,
+        moved: Vec<T>,
+        bottom: bool,
+        stack_object: &StackObject,
+        provider: &mut dyn DecisionProvider,
+    ) -> Result<Vec<T>, EngineError> {
+        let mut owners: Vec<(String, Vec<T>)> = Vec::new();
+        for card in moved {
+            match owners.iter_mut().find(|(owner, _)| *owner == card.owner) {
+                Some((_, cards)) => cards.push(card),
+                None => owners.push((card.owner.clone(), vec![card])),
+            }
+        }
+        let mut arranged = Vec::new();
+        for (owner, mut remaining) in owners {
+            let mut placed = Vec::with_capacity(remaining.len());
+            while remaining.len() > 1 {
+                let labels = remaining
+                    .iter()
+                    .map(|card| format!("{} ({})", card.definition.name, card.instance_id))
+                    .collect::<Vec<_>>();
+                let decision_id = format!(
+                    "arrangeLibrary:{}:{}:{}:{}",
+                    stack_object.id,
+                    owner,
+                    placed.len(),
+                    self.state.events.len()
+                );
+                let mut chosen = BTreeMap::new();
+                self.make_resolution_decision(
+                    &decision_id,
+                    &owner,
+                    stack_object,
+                    DecisionChoice::OptionSelection {
+                        decision_id: decision_id.clone(),
+                        options: labels.clone(),
+                        prompt: if bottom {
+                            "Choose the next card to put on the bottom of your library."
+                        } else {
+                            "Choose the next card to put on top of your library."
+                        }
+                        .to_string(),
+                    },
+                    labels.iter().cloned().map(|label| vec![label]).collect(),
+                    &mut chosen,
+                    provider,
+                )?;
+                let label = chosen
+                    .get(&decision_id)
+                    .and_then(Value::as_array)
+                    .and_then(|values| values.first())
+                    .and_then(Value::as_str)
+                    .ok_or_else(|| EngineError::new("a library arrangement needs a chosen card"))?;
+                let index = labels
+                    .iter()
+                    .position(|candidate| candidate == label)
+                    .ok_or_else(|| EngineError::new("the arranged card is not offered"))?;
+                placed.push(remaining.remove(index));
+            }
+            placed.extend(remaining);
+            // Bottom: the first placed is bottommost. Top: the first placed
+            // is topmost, so it goes last.
+            if !bottom {
+                placed.reverse();
+            }
+            arranged.extend(placed);
+        }
+        Ok(arranged)
     }
 }

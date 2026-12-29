@@ -783,6 +783,20 @@ pub(in crate::oracle::canonical) fn recognize_combat_clause(
                 cursor.enter("combat-clause.alone");
                 cursor.consume("alone")?;
                 clauses.push(CombatClause::CantBlockAlone);
+            } else if word_at(cursor, 0, "or")
+                && word_at(cursor, 1, "be")
+                && word_at(cursor, 2, "blocked")
+                && word_at(cursor, 3, "by")
+            {
+                // `can't block or be blocked by QUERY` (CR 509.1b): both
+                // coordinated actions share the trailing object query. The
+                // subject can't block those objects, and those objects can't
+                // block it: two independent restrictions over one query.
+                cursor.enter("static.combat-restriction.block-or-be-blocked");
+                cursor.consume_phrase(&["or", "be", "blocked", "by"])?;
+                let query = recognize_blocker_query(cursor)?;
+                clauses.push(CombatClause::CantBlockObjects(query.clone()));
+                clauses.push(CombatClause::CantBeBlockedBy(query));
             } else if bare_block_prohibition_ends(cursor) {
                 clauses.push(CombatClause::Prohibit(GrantedKeyword::CantBlock));
             } else if context == CombatClauseContext::Static

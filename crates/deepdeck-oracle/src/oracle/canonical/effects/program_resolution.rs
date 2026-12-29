@@ -392,6 +392,22 @@ impl CollectionScope {
     }
 }
 
+/// `one or more NOUNS were VERBed this way`: a lower bound of at least one
+/// on the cards an earlier card move affected (`ActionResultVerb::restates_cards`).
+pub(in crate::oracle::canonical) fn restates_result_objects(
+    condition: &SentenceConditionNode,
+) -> bool {
+    matches!(
+        condition,
+        BooleanConditionNode::Atom(ConditionAtom::Compare(ConditionComparison {
+            left: ConditionNumber::ActionResultObjects(reference),
+            operator: NumericComparisonOperator::GreaterThanOrEqual,
+            right: ConditionNumber::Integer(minimum),
+            ..
+        })) if *minimum >= 1 && reference.verb.restates_cards()
+    )
+}
+
 fn literal(amount: &NumericExpression) -> Option<i64> {
     match amount {
         NumericExpression::Atom(NumericAtom::Integer(value)) => Some(*value),
@@ -404,7 +420,19 @@ fn resolve_sequence(
     collections: &mut CollectionScope,
 ) -> Result<(), ProgramResolutionError> {
     let mut players = std::collections::BTreeSet::<usize>::new();
-    for effect in &sequence.effects {
+    for (effect_index, effect) in sequence.effects.iter().enumerate() {
+        // `If one or more creature cards were put into that graveyard this
+        // way, ... put one of them ...` (CR 608.2c): the branch of a
+        // condition that restates an earlier action's objects reads them
+        // as its observed collection.
+        if sequence.conditionals.iter().any(|conditional| {
+            conditional.then_first == effect_index
+                && conditional.replaced_first().is_none()
+                && restates_result_objects(&conditional.condition)
+        }) {
+            collections.observation = true;
+            collections.plural = Some(None);
+        }
         match effect {
             LocalEffectNode::PlayerAction(action) => {
                 match &action.player {
@@ -504,10 +532,30 @@ fn resolve_sequence(
             LocalEffectNode::OptionalCardDeployment(_) => {
                 *collections = CollectionScope::default();
             }
-            LocalEffectNode::DrawCards(_)
-            | LocalEffectNode::Scry(_)
-            | LocalEffectNode::Surveil(_) => {
+            LocalEffectNode::DrawCards(_) => {
                 *collections = CollectionScope::default();
+            }
+            // The cards a controller's scry or surveil looked at are the
+            // observed collection of a later reader, wherever each was put
+            // (CR 701.18a, 701.25a); the lowering binds the same partition
+            // (`observe_library_partition`).
+            LocalEffectNode::Scry(node) => {
+                let count = literal(&node.count);
+                *collections = CollectionScope {
+                    observation: true,
+                    singular: None,
+                    plural: Some(count),
+                };
+                collections.mention(count);
+            }
+            LocalEffectNode::Surveil(node) => {
+                let count = literal(&node.count);
+                *collections = CollectionScope {
+                    observation: true,
+                    singular: None,
+                    plural: Some(count),
+                };
+                collections.mention(count);
             }
             LocalEffectNode::GainLife(_) | LocalEffectNode::LoseLife(_) => {}
             // Closed structural classification has already excluded these.
@@ -719,6 +767,16 @@ fn producer_plan(lowered: &mut [Value], effect_index: usize) -> Option<ActionRes
         [] => {}
         _ => return None,
     }
+    // `Surveil 1` (CR 701.25a): the one card the library partition looked
+    // at, whichever part its performer put it in.
+    if let Some(looked) = lowered.iter().find_map(|effect| {
+        (effect.get("kind").and_then(Value::as_str) == Some("lookAtTopCards")
+            && effect["count"] == json!({"kind":"integer", "value":1}))
+        .then(|| effect.get("bind").and_then(Value::as_str))
+        .flatten()
+    }) {
+        return Some(ActionResultObjectPlan::Bound(looked.to_owned()));
+    }
     if let Some(stop) = lowered
         .iter()
         .find_map(|effect| effect.get("stopCardBind").and_then(Value::as_str))
@@ -841,6 +899,22 @@ pub(in crate::oracle::canonical) fn plan_action_result_objects(
         }
     }
     plans
+}
+
+/// Whether a `counterStackObject` under `effects` records `binding`.
+fn records_countered_source(effects: &[Value], binding: &str) -> bool {
+    fn visit(value: &Value, binding: &str) -> bool {
+        match value {
+            Value::Object(map) => {
+                (map.get("kind").and_then(Value::as_str) == Some("counterStackObject")
+                    && map.get("bind").and_then(Value::as_str) == Some(binding))
+                    || map.values().any(|child| visit(child, binding))
+            }
+            Value::Array(items) => items.iter().any(|child| visit(child, binding)),
+            _ => false,
+        }
+    }
+    effects.iter().any(|effect| visit(effect, binding))
 }
 
 /// The producing action of every action-result reader under `value`.
@@ -974,6 +1048,29 @@ pub(in crate::oracle::canonical) fn resolve_action_result_objects(
         .iter()
         .for_each(|effect| collect_action_result_readers(effect, &mut readers));
     for effect_index in readers {
+        // A counter action whose `bind` a countered-ability condition
+        // installed records at most one permanent, the countered ability's
+        // source (CR 113.7): its reader names that binding as it is.
+        // The condition names its branch's position as the reader; the
+        // nearest earlier counter action whose `bind` it installed is the
+        // producer (`bind_condition_action_result_quantities`).
+        if !plans.contains_key(&effect_index)
+            && let Some(producer) = (0..=effect_index)
+                .rev()
+                .find(|index| records_countered_source(effects, &action_result_binding(*index)))
+        {
+            if producer != effect_index {
+                let pending = action_result_binding(effect_index);
+                let recorded = json!({
+                    "kind": "singleBoundObject",
+                    "binding": action_result_binding(producer),
+                });
+                effects.iter_mut().for_each(|effect| {
+                    rewrite_action_result_reader(effect, &pending, &recorded, &recorded)
+                });
+            }
+            continue;
+        }
         let plan = plans.get(&effect_index).ok_or(
             "an earlier action of this program whose lowering records the one object it selected or moved",
         )?;
@@ -1186,16 +1283,25 @@ pub(in crate::oracle::canonical) fn resolve_prior_step_target_readers(
     if !body_effects.iter().any(reads_prior_step_target) {
         return Ok(());
     }
-    let declarations = producer_decisions
-        .iter()
-        .filter(|decision| {
-            decision.get("kind").and_then(Value::as_str) == Some("chooseTargets")
-                && decision["candidates"]["kind"].as_str() == Some("permanents")
-        })
-        .filter_map(|decision| decision.get("id").and_then(Value::as_str))
-        .collect::<Vec<_>>();
-    let [id] = declarations.as_slice() else {
-        return Err("exactly one permanent target the producing instruction declared");
+    let declared = |permanent_only: bool| {
+        producer_decisions
+            .iter()
+            .filter(|decision| {
+                decision.get("kind").and_then(Value::as_str) == Some("chooseTargets")
+                    && (!permanent_only
+                        || decision["candidates"]["kind"].as_str() == Some("permanents"))
+            })
+            .filter_map(|decision| decision.get("id").and_then(Value::as_str))
+            .collect::<Vec<_>>()
+    };
+    // The one permanent target; else the one target of any kind (`any
+    // target`), whose controller relation names the player itself when it
+    // is a player (CR 109.4, 115.4).
+    let permanents = declared(true);
+    let targets = declared(false);
+    let id = match (permanents.as_slice(), targets.as_slice()) {
+        ([id], _) | ([], [id]) => *id,
+        _ => return Err("exactly one target the producing instruction declared"),
     };
     body_effects
         .iter_mut()

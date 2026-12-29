@@ -319,6 +319,10 @@ pub(in crate::oracle::canonical) struct PlayerEventCardObject {
     /// opponent controls causes you to discard this card`, CR 701.9): an
     /// attribute of the occurrence the observer matches. `None` is any cause.
     pub cause: Option<super::TargetingStackSelectorNode>,
+    /// The written zone of the object (`an ability of a creature on the
+    /// battlefield`, CR 602.2): an attribute the observer matches on the
+    /// zone the object was in. `None` names no zone.
+    pub zone: Option<super::CardZoneName>,
 }
 
 impl PlayerEventCardObject {
@@ -430,6 +434,7 @@ fn recognize_card_object(
         let names = cursor.source_names().to_vec();
         super::recognize_source_reference(cursor, &names, None)?;
         return Ok(PlayerEventCardObject {
+            zone: None,
             query: ObjectQueryNode {
                 predicate: super::ObjectPredicate::ObjectKind(ObjectKind::Card),
                 controller: None,
@@ -453,6 +458,7 @@ fn recognize_card_object(
         )?;
         let exclude_source = query.exclude_source;
         return Ok(PlayerEventCardObject {
+            zone: None,
             query,
             exclude_source,
             selection: PlayerEventCardSelection::OneOrMore,
@@ -477,6 +483,7 @@ fn recognize_card_object(
         "a card query with a nominal head and no controller relation",
     )?;
     Ok(PlayerEventCardObject {
+        zone: None,
         query,
         exclude_source: head == "another",
         selection: PlayerEventCardSelection::One,
@@ -816,6 +823,7 @@ pub(in crate::oracle::canonical) fn recognize_stack_object_counter_event(
         actions: vec![PlayerEventAction::CounterSpell],
         one_or_more: false,
         card: Some(PlayerEventCardObject {
+            zone: None,
             query,
             exclude_source: false,
             selection: PlayerEventCardSelection::One,
@@ -985,6 +993,7 @@ fn recognize_player_action_frame(
             let names = cursor.source_names().to_vec();
             super::recognize_source_reference(cursor, &names, None)?;
             PlayerEventCardObject {
+                zone: None,
                 query: ObjectQueryNode {
                     predicate: super::ObjectPredicate::ObjectKind(ObjectKind::Permanent),
                     controller: None,
@@ -1002,6 +1011,7 @@ fn recognize_player_action_frame(
                 "event.player.tap-for-mana.object-controller",
             )?;
             PlayerEventCardObject {
+                zone: None,
                 query,
                 exclude_source,
                 selection: PlayerEventCardSelection::One,
@@ -1058,6 +1068,7 @@ fn recognize_player_action_frame(
         return Ok(Some(event(
             vec![PlayerEventAction::Exert],
             Some(PlayerEventCardObject {
+                zone: None,
                 query,
                 exclude_source,
                 selection: PlayerEventCardSelection::One,
@@ -1231,6 +1242,7 @@ fn recognize_lexicon_player_action(
             Ok(Some(event(
                 PlayerEventAction::CopySpell,
                 Some(PlayerEventCardObject {
+                    zone: None,
                     query,
                     exclude_source: false,
                     selection: PlayerEventCardSelection::One,
@@ -1484,16 +1496,21 @@ fn non_mana_relative_at(cursor: &OracleTokenCursor<'_>, offset: usize) -> bool {
 /// intervening condition on the activated ability the event observes,
 /// closed by the comma the enclosing envelope owns. A lexical probe.
 fn intervening_non_mana_at(cursor: &OracleTokenCursor<'_>) -> bool {
-    cursor.peek() == Some(",")
-        && word_at(cursor, 1, "if")
-        && word_at(cursor, 2, "it")
-        && cursor.peek_ahead(3).is_some_and(|raw| {
+    intervening_non_mana_at_offset(cursor, 0)
+}
+
+/// `intervening_non_mana_at` at a lookahead offset. A lexical probe.
+fn intervening_non_mana_at_offset(cursor: &OracleTokenCursor<'_>, offset: usize) -> bool {
+    cursor.peek_ahead(offset) == Some(",")
+        && word_at(cursor, offset + 1, "if")
+        && word_at(cursor, offset + 2, "it")
+        && cursor.peek_ahead(offset + 3).is_some_and(|raw| {
             raw.eq_ignore_ascii_case("isn't") || raw.eq_ignore_ascii_case("isn’t")
         })
-        && word_at(cursor, 4, "a")
-        && word_at(cursor, 5, "mana")
-        && word_at(cursor, 6, "ability")
-        && cursor.peek_ahead(7) == Some(",")
+        && word_at(cursor, offset + 4, "a")
+        && word_at(cursor, offset + 5, "mana")
+        && word_at(cursor, offset + 6, "ability")
+        && cursor.peek_ahead(offset + 7) == Some(",")
 }
 
 /// The activated ability an activation event names (CR 602.2):
@@ -1557,10 +1574,11 @@ fn recognize_activated_ability_query(
             .filter(|raw| raw == "a" || raw == "an")
             .ok_or_else(|| cursor.fail("`a` or `an` before the ability's source object"))?;
         cursor.consume(&article)?;
-        // The relative clause qualifies the ability: the object query ends
-        // before it, so a comma-separated source list (`an artifact,
-        // creature, or land that isn't a mana ability`) stays one query.
-        // Without the clause it ends at the event's punctuation.
+        // The relative clause or the intervening `, if it isn't a mana
+        // ability,` qualifies the ability: the object query ends before
+        // it, so a comma-separated source list (`an artifact, creature, or
+        // land that isn't a mana ability`) stays one query. Without either
+        // it ends at the event's punctuation.
         let sentence = (0..)
             .map_while(|offset| cursor.peek_ahead(offset).map(|raw| (offset, raw)))
             .take_while(|(_, raw)| !matches!(*raw, "." | ";"))
@@ -1569,7 +1587,10 @@ fn recognize_activated_ability_query(
         let end = sentence
             .iter()
             .copied()
-            .find(|offset| non_mana_relative_at(cursor, *offset))
+            .find(|offset| {
+                non_mana_relative_at(cursor, *offset)
+                    || intervening_non_mana_at_offset(cursor, *offset)
+            })
             .or_else(|| {
                 sentence
                     .iter()
@@ -1577,9 +1598,22 @@ fn recognize_activated_ability_query(
                     .find(|offset| cursor.peek_ahead(*offset) == Some(","))
             })
             .unwrap_or(sentence.len());
-        let end = cursor.position() + end;
+        // `on the battlefield` closes the source query: the zone the object
+        // is in, an attribute of the activation (CR 602.2), not a predicate.
+        let on_battlefield = end >= 3
+            && word_at(cursor, end - 3, "on")
+            && word_at(cursor, end - 2, "the")
+            && word_at(cursor, end - 1, "battlefield");
+        let query_end = cursor.position() + if on_battlefield { end - 3 } else { end };
         cursor.enter("event.player.ability-query.source-query");
-        let query = cursor.bounded(end, recognize_object_query)?;
+        let query = cursor.bounded(query_end, recognize_object_query)?;
+        let zone = if on_battlefield {
+            cursor.enter("event.player.ability-query.source-zone");
+            cursor.consume_phrase(&["on", "the", "battlefield"])?;
+            Some(super::CardZoneName::Battlefield)
+        } else {
+            None
+        };
         cursor.enter("event.player.ability-query.source-domain");
         cursor.require(
             query.predicate.supports_domain(ObjectKind::Card) && query.predicate.has_nominal_head(),
@@ -1587,6 +1621,7 @@ fn recognize_activated_ability_query(
         )?;
         let exclude_source = query.exclude_source;
         Some(PlayerEventCardObject {
+            zone,
             query,
             exclude_source,
             selection: PlayerEventCardSelection::One,

@@ -149,9 +149,11 @@ pub(in crate::oracle::canonical) fn lower_spell_set_grant(
         let SpellGrantedKeyword::Parameterless(granted) = keyword else {
             return Err(cursor.fail("a parameterless keyword of the spells you control"));
         };
+        // CR 702.61a: split second applies while the spell is on the stack,
+        // which the engine reads from the controller of each stack spell.
         cursor.require(
-            damage_keyword_for_spells(*granted),
-            "a damage keyword the engine reads from a resolving spell (lifelink, deathtouch, wither, infect)",
+            damage_keyword_for_spells(*granted) || matches!(granted, GrantedKeyword::SplitSecond),
+            "a damage keyword the engine reads from a resolving spell (lifelink, deathtouch, wither, infect) or split second",
         )?;
         let mut modifier = json!({
             "kind": "grantKeywordToSpells",

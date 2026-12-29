@@ -98,10 +98,39 @@ pub(in crate::oracle::canonical) enum ActionResultVerb {
     /// destination is the battlefield produces it; a token creation or any
     /// other entry fails at lowering instead of being counted.
     PutOntoBattlefield,
+    /// The creature a blight put its -1/-1 counters on (CR 701.65a): `the
+    /// blighted creature`. It stays the same permanent. Only a paid blight
+    /// resolution cost names it (`resolution_cost_result`); no instruction
+    /// records it yet, so a `blighted this way` restatement fails at
+    /// lowering instead of being counted.
+    Blighted,
+    /// `put into your hand this way`: the cards a card move put into the
+    /// ability controller's hand (CR 400.3). Only a move whose destination
+    /// is that hand produces it.
+    PutIntoYourHand,
 }
 
 impl ActionResultVerb {
-    pub(in crate::oracle::canonical) const ALL: [Self; 14] = [
+    /// Whether the restated objects are cards a card move put into a hidden
+    /// or graveyard zone (or revealed in place), which a later card action
+    /// of the same branch can name as its plural antecedent (`put one of
+    /// them into your hand`, CR 608.2c). Permanents that stay on the
+    /// battlefield or left it are not such a card collection.
+    pub(in crate::oracle::canonical) fn restates_cards(self) -> bool {
+        matches!(
+            self,
+            Self::Milled
+                | Self::Discarded
+                | Self::Revealed
+                | Self::Exiled
+                | Self::Drawn
+                | Self::PutIntoGraveyard
+                | Self::PutIntoYourGraveyard
+                | Self::PutIntoYourHand
+        )
+    }
+
+    pub(in crate::oracle::canonical) const ALL: [Self; 16] = [
         Self::Destroyed,
         Self::Milled,
         Self::Discarded,
@@ -116,6 +145,8 @@ impl ActionResultVerb {
         Self::PutIntoYourGraveyard,
         Self::Died,
         Self::PutOntoBattlefield,
+        Self::Blighted,
+        Self::PutIntoYourHand,
     ];
 
     pub(in crate::oracle::canonical) fn from_word(word: &str) -> Option<Self> {
@@ -129,6 +160,7 @@ impl ActionResultVerb {
             "tapped" => Some(Self::Tapped),
             "returned" => Some(Self::Returned),
             "drawn" => Some(Self::Drawn),
+            "blighted" => Some(Self::Blighted),
             _ => None,
         }
     }
@@ -166,6 +198,8 @@ impl ActionResultVerb {
             Self::PutIntoYourGraveyard => "putIntoYourGraveyard",
             Self::Died => "died",
             Self::PutOntoBattlefield => "putOntoBattlefield",
+            Self::Blighted => "blighted",
+            Self::PutIntoYourHand => "putIntoYourHand",
         }
     }
 
@@ -204,8 +238,11 @@ impl ActionResultVerb {
                 "sacrificePermanents",
                 "sacrificePermanent",
             ],
-            // A card move onto the battlefield (`records_result`).
-            Self::PutOntoBattlefield => &[],
+            // A card move onto the battlefield or into the controller's
+            // hand (`records_result`).
+            Self::PutOntoBattlefield | Self::PutIntoYourHand => &[],
+            // A paid blight cost (`bindPaidObject`), never a runtime action.
+            Self::Blighted => &[],
         }
     }
 
@@ -228,6 +265,18 @@ impl ActionResultVerb {
                 // `bind` records the cards the move put onto the battlefield,
                 // which are the permanents they became (CR 110.2).
                 Self::PutOntoBattlefield => effect["to"]["kind"] == "battlefield",
+                // A surveil's move of its chosen cards (CR 701.25a) puts
+                // them into its performer's graveyard; `your` restates only
+                // the controller's own graveyard.
+                Self::PutIntoGraveyard => effect["to"]["kind"] == "graveyard",
+                Self::PutIntoYourGraveyard => {
+                    effect["to"]["kind"] == "graveyard"
+                        && effect["to"]["player"] == controller_reference()
+                }
+                Self::PutIntoYourHand => {
+                    effect["to"]["kind"] == "hand"
+                        && effect["to"]["player"] == controller_reference()
+                }
                 _ => false,
             },
             _ => false,
@@ -249,6 +298,7 @@ impl ActionResultVerb {
                 | Self::Drawn
                 | Self::PutIntoGraveyard
                 | Self::PutIntoYourGraveyard
+                | Self::PutIntoYourHand
         )
     }
 
@@ -258,9 +308,14 @@ impl ActionResultVerb {
     pub(in crate::oracle::canonical) const fn preserves_permanents(self) -> bool {
         matches!(
             self,
-            Self::Tapped | Self::DealtDamage | Self::PutOntoBattlefield
+            Self::Tapped | Self::DealtDamage | Self::PutOntoBattlefield | Self::Blighted
         )
     }
+}
+
+/// The ability controller as the lowered player reference.
+fn controller_reference() -> serde_json::Value {
+    serde_json::json!({ "kind": "controllerOf", "object": { "kind": "self" } })
 }
 
 /// The past participle of a restated action at `offset` (`destroyed`,
@@ -319,7 +374,16 @@ fn graveyard_holder_at(cursor: &OracleTokenCursor<'_>, offset: usize) -> Option<
     {
         return Some((2, false));
     }
-    (word_is(cursor, offset, "a") || word_is(cursor, offset, "their")).then_some((1, false))
+    // `that graveyard`: the demonstrative restates the graveyard the
+    // producer named (`... put into their graveyard this way. If one or
+    // more creature cards were put into that graveyard this way`); the
+    // restated producer's own destination is the filter.
+    (word_is(cursor, offset, "a")
+        || word_is(cursor, offset, "their")
+        || word_is(cursor, offset, "that")
+            && (word_is(cursor, offset + 1, "graveyard")
+                || word_is(cursor, offset + 1, "graveyards")))
+    .then_some((1, false))
 }
 
 /// `into HOLDER graveyard(s)` / `into exile` after `put` at `offset`: the
@@ -340,6 +404,10 @@ fn put_destination_at(
     }
     if word_is(cursor, offset + 1, "exile") {
         return Some((ActionResultVerb::Exiled, 2));
+    }
+    // `into your hand`: the controller's own hand (CR 400.3).
+    if word_is(cursor, offset + 1, "your") && word_is(cursor, offset + 2, "hand") {
+        return Some((ActionResultVerb::PutIntoYourHand, 3));
     }
     let (holder, yours) = graveyard_holder_at(cursor, offset + 1)?;
     let zone = offset + 1 + holder;
@@ -459,6 +527,10 @@ pub(in crate::oracle::canonical) struct ActionResultReferenceNode {
     /// Only the action-result condition states it; every other consumer
     /// receives `None`.
     pub sharing: Option<super::SharedCharacteristic>,
+    /// `if another Desert was returned this way`: the ability's source is
+    /// not one of the counted objects (CR 109.1). Only the action-result
+    /// condition states it.
+    pub exclude_source: bool,
 }
 
 impl ActionResultReferenceNode {
@@ -472,6 +544,7 @@ impl ActionResultReferenceNode {
             verb,
             adjuncts: ActionResultAdjuncts::default(),
             sharing: None,
+            exclude_source: false,
         }
     }
 }
@@ -625,6 +698,7 @@ pub(in crate::oracle::canonical) fn recognize_action_result_reference(
         verb: tail.verb,
         adjuncts: tail.adjuncts,
         sharing: None,
+        exclude_source: false,
     })
 }
 
@@ -701,6 +775,14 @@ pub(in crate::oracle::canonical) enum ActionResultQuantity {
     /// `the damage dealt this way` (CR 120.3, 608.2c): the total damage the
     /// nearest earlier damage action actually dealt to all its recipients.
     DamageDealt,
+    /// `a player is dealt damage this way` (CR 120.3, 608.2c): the number of
+    /// distinct players the nearest earlier damage action actually dealt
+    /// damage to (prevented damage is not dealt, CR 615.1).
+    DamagedPlayers,
+    /// `a permanent's ability is countered this way` (CR 113.7, 701.6a):
+    /// the battlefield permanents whose activated or triggered ability the
+    /// nearest earlier counter action countered (at most one).
+    CounteredPermanentSources,
     /// `the result`, `the flip`, `you win` (a clash): a quantity of the
     /// latest random or contested outcome (`keyword_action.rs`), read from
     /// that outcome's definite binding rather than a producer search.
@@ -725,6 +807,9 @@ pub(in crate::oracle::canonical) enum ActionResultField {
     Excess,
     /// `bindDealtAs` records the total damage the action dealt.
     Dealt,
+    /// `bindDamagedPlayersAs` records how many distinct players the action
+    /// dealt damage to.
+    DamagedPlayers,
 }
 
 impl ActionResultField {
@@ -735,6 +820,7 @@ impl ActionResultField {
             Self::Count => "bindCountAs",
             Self::Excess => "bindExcessAs",
             Self::Dealt => "bindDealtAs",
+            Self::DamagedPlayers => "bindDamagedPlayersAs",
         }
     }
 
@@ -745,7 +831,7 @@ impl ActionResultField {
                 "kind": "countObjects",
                 "objects": { "kind": "boundObjects", "binding": binding },
             }),
-            Self::Integer | Self::Count | Self::Excess | Self::Dealt => {
+            Self::Integer | Self::Count | Self::Excess | Self::Dealt | Self::DamagedPlayers => {
                 serde_json::json!({ "kind": "boundValue", "id": binding })
             }
         }
@@ -753,12 +839,14 @@ impl ActionResultField {
 }
 
 impl ActionResultQuantity {
-    pub(in crate::oracle::canonical) const ALL: [Self; 5] = [
+    pub(in crate::oracle::canonical) const ALL: [Self; 7] = [
         Self::LifeLost,
         Self::ObjectCount,
         Self::Amount,
         Self::ExcessDamage,
         Self::DamageDealt,
+        Self::DamagedPlayers,
+        Self::CounteredPermanentSources,
     ];
 
     pub(in crate::oracle::canonical) const fn ir_name(&self) -> &'static str {
@@ -769,6 +857,8 @@ impl ActionResultQuantity {
             Self::Objects(_) => "objects",
             Self::ExcessDamage => "excessDamage",
             Self::DamageDealt => "damageDealt",
+            Self::DamagedPlayers => "damagedPlayers",
+            Self::CounteredPermanentSources => "counteredPermanentSources",
             Self::RandomResult(_) => "randomResult",
             Self::GreatestPerPlayer(_) => "greatestPerPlayer",
         }
@@ -838,6 +928,12 @@ impl ActionResultQuantity {
             (Self::ObjectCount | Self::Amount, "removeCounters") => Some(ActionResultField::Count),
             (Self::ExcessDamage, "dealDamage") => Some(ActionResultField::Excess),
             (Self::DamageDealt, "dealDamage") => Some(ActionResultField::Dealt),
+            (Self::DamagedPlayers, "dealDamage") => Some(ActionResultField::DamagedPlayers),
+            // `counterStackObject.bind` records the battlefield permanent
+            // whose ability it countered, none for a spell.
+            (Self::CounteredPermanentSources, "counterStackObject") => {
+                Some(ActionResultField::Objects)
+            }
             _ => None,
         }
     }
@@ -1263,9 +1359,19 @@ pub(in crate::oracle::canonical) fn action_result_verb_produced_by(
         // `put into a graveyard` restates a mill's destination; `put into
         // your graveyard` too, the lowering proving the mill is the
         // controller's own (`records_result`).
+        // A surveil puts its chosen cards into its performer's graveyard
+        // (CR 701.25a).
         ActionResultVerb::PutIntoGraveyard | ActionResultVerb::PutIntoYourGraveyard => {
             action_result_verb_produced_by(ActionResultVerb::Milled, effect)
+                || matches!(effect, LocalEffectNode::Surveil(_))
         }
+        // `You may put a land card from among them into your hand`: a card
+        // move whose destination is a hand.
+        ActionResultVerb::PutIntoYourHand => matches!(
+            effect,
+            LocalEffectNode::CardAction(super::CardActionNode::Move { destination, .. })
+                if destination.zone == super::CardZoneName::Hand
+        ),
         // A death restates an action that removed permanents to a graveyard
         // (CR 700.4); which of them died is read from their departures.
         ActionResultVerb::Died => {
@@ -1279,6 +1385,8 @@ pub(in crate::oracle::canonical) fn action_result_verb_produced_by(
             LocalEffectNode::CardAction(super::CardActionNode::Move { destination, .. })
                 if destination.zone == super::CardZoneName::Battlefield
         ),
+        // Only a paid blight resolution cost names its creature.
+        ActionResultVerb::Blighted => false,
     }
 }
 
@@ -1355,6 +1463,11 @@ pub(in crate::oracle::canonical) fn resolve_action_result_antecedent(
                 player: super::PlayerEffectSubject::Controller,
                 action: SingularPlayerAction::Mill(_),
             })
+        )
+        && !matches!(
+            effect,
+            LocalEffectNode::Surveil(surveil)
+                if surveil.player == super::LocalPlayerReference::Controller
         )
     {
         return None;
@@ -1466,7 +1579,8 @@ fn antecedent_noun(
         | LocalEffectNode::OptionalDrawCards(_)
         | LocalEffectNode::CardAction(_)
         | LocalEffectNode::ControllerLibrarySearch(_)
-        | LocalEffectNode::OptionalLibrarySearch(_) => card_noun(),
+        | LocalEffectNode::OptionalLibrarySearch(_)
+        | LocalEffectNode::Surveil(_) => card_noun(),
         _ => None,
     }
 }
@@ -1566,11 +1680,46 @@ pub(in crate::oracle::canonical) fn active_action_result_condition_starts(
             .is_some_and(|raw| raw.eq_ignore_ascii_case(expected))
     };
     word(0, "you")
-        && cursor
+        && ((cursor
             .peek_ahead(1)
             .and_then(ActionResultVerb::from_active_word)
             .is_some()
-        && active_result_end(cursor).is_some()
+            && active_result_end(cursor).is_some())
+            || active_put_destination(cursor).is_some())
+}
+
+/// `you put QUANTITY NOUN DESTINATION this way` (`If you put a card into
+/// your graveyard this way`, `If you put an artifact onto the battlefield
+/// this way`): the offset of the destination after the noun, the verb it
+/// restates and its width. The destination is the shared restated `put`
+/// destination (`put_destination_at`), immediately followed by `this way`;
+/// the noun may be long (`a card with mana value less than or equal to the
+/// amount of life you gained this turn`), so the clause, not a fixed
+/// window, bounds the scan. Lexical lookahead only.
+fn active_put_destination(
+    cursor: &OracleTokenCursor<'_>,
+) -> Option<(usize, ActionResultVerb, usize)> {
+    let word = |offset: usize, expected: &str| {
+        cursor
+            .peek_ahead(offset)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case(expected))
+    };
+    if !(word(0, "you") && word(1, "put")) {
+        return None;
+    }
+    (3..40)
+        .take_while(|offset| {
+            cursor
+                .peek_ahead(offset - 1)
+                .is_some_and(|raw| !matches!(raw, "." | ";" | ":"))
+                && (!word(offset - 1, ",")
+                    || super::coordinated_characteristic_comma(cursor, offset - 1))
+        })
+        .find_map(|offset| {
+            let (verb, width) = put_destination_at(cursor, offset)?;
+            (word(offset + width, "this") && word(offset + width + 1, "way"))
+                .then_some((offset, verb, width))
+        })
 }
 
 /// Offset of `this` in `... this way` before the end of the clause.
@@ -1598,6 +1747,9 @@ fn active_result_end(cursor: &OracleTokenCursor<'_>) -> Option<usize> {
 pub(in crate::oracle::canonical) fn recognize_active_action_result_condition_atom(
     cursor: &mut OracleTokenCursor<'_>,
 ) -> MachineResult<ConditionAtom> {
+    if let Some((destination, verb, width)) = active_put_destination(cursor) {
+        return recognize_active_put_result_atom(cursor, destination, verb, width);
+    }
     cursor.enter("condition.action-result.active.subject");
     let end = active_result_end(cursor)
         .map(|offset| cursor.position() + offset)
@@ -1624,6 +1776,59 @@ pub(in crate::oracle::canonical) fn recognize_active_action_result_condition_ato
     let (operator, value) = threshold_comparison(threshold);
     // `you` restates the producer's performer: a population loop's union of
     // every member's result is not the controller's own (`performed_by`).
+    let mut reference = ActionResultReferenceNode::new(query.predicate, verb);
+    reference.adjuncts.performer = Some(ResultPlayer::Controller);
+    Ok(ConditionAtom::Compare(ConditionComparison {
+        subject: ConditionPlayerSubject::Controller,
+        left: ConditionNumber::ActionResultObjects(reference),
+        operator,
+        right: ConditionNumber::Integer(value),
+    }))
+}
+
+/// `you put QUANTITY NOUN DESTINATION this way` (CR 608.2c): the restated
+/// cards a move to that destination put there, compared like the other
+/// active restatements. The noun is the shared object collection bounded
+/// before the destination; the destination is the restated verb itself and
+/// filters nothing beyond what its producer proves (`records_result`).
+fn recognize_active_put_result_atom(
+    cursor: &mut OracleTokenCursor<'_>,
+    destination: usize,
+    verb: ActionResultVerb,
+    width: usize,
+) -> MachineResult<ConditionAtom> {
+    cursor.enter("condition.action-result.active-put.subject");
+    let destination = cursor.position() + destination;
+    cursor.consume_phrase(&["you", "put"])?;
+    cursor.enter("condition.action-result.active-put.quantity");
+    let threshold = recognize_count_threshold(cursor, true)?;
+    cursor.enter("condition.action-result.active-put.objects");
+    // The restated cards are filtered as the resolving ability checks the
+    // condition (CR 608.2c): a comparison may read any amount with a value
+    // by then (`a card with mana value less than or equal to the amount of
+    // life you gained this turn`), not the source's own state.
+    let query = cursor.bounded(destination, |cursor| {
+        super::recognize_object_collection_in_context(
+            cursor,
+            super::ObjectQueryContext::resolution(false),
+        )
+    })?;
+    cursor.enter("condition.action-result.active-put.objects");
+    cursor.require(
+        !query.exclude_source && query.controller.is_none() && query.predicate.has_nominal_head(),
+        "a nominal object phrase without a controller relation",
+    )?;
+    cursor.require(
+        cursor.position() == destination,
+        "the restated destination right after the noun",
+    )?;
+    cursor.enter("condition.action-result.active-put.destination");
+    for _ in 0..width {
+        let raw = cursor.peek().unwrap_or_default().to_owned();
+        cursor.consume(&raw)?;
+    }
+    cursor.consume_phrase(&["this", "way"])?;
+    let (operator, value) = threshold_comparison(threshold);
     let mut reference = ActionResultReferenceNode::new(query.predicate, verb);
     reference.adjuncts.performer = Some(ResultPlayer::Controller);
     Ok(ConditionAtom::Compare(ConditionComparison {
@@ -1747,6 +1952,83 @@ pub(in crate::oracle::canonical) fn recognize_reflexive_result_connector(
     })
 }
 
+/// The width of a restated token creation at the cursor, and whether it is
+/// denied: `you created a|an|one or more token(s) this way`, `you didn't|did
+/// not create a|an|any token(s) this way` (CR 111.1, 608.2c). Lexical only.
+fn created_tokens_condition_width(cursor: &OracleTokenCursor<'_>) -> Option<(usize, bool)> {
+    let word = |offset: usize| {
+        cursor
+            .peek_ahead(offset)
+            .map(|raw| raw.replace('\u{2019}', "'").to_ascii_lowercase())
+    };
+    if word(0).as_deref() != Some("you") {
+        return None;
+    }
+    let (negated, mut offset) = match (word(1).as_deref(), word(2).as_deref(), word(3).as_deref()) {
+        (Some("created"), _, _) => (false, 2),
+        (Some("didn't"), Some("create"), _) => (true, 3),
+        (Some("did"), Some("not"), Some("create")) => (true, 4),
+        _ => return None,
+    };
+    match (
+        word(offset).as_deref(),
+        word(offset + 1).as_deref(),
+        word(offset + 2).as_deref(),
+    ) {
+        (Some("a" | "an"), _, _) => offset += 1,
+        (Some("any"), _, _) if negated => offset += 1,
+        (Some("one"), Some("or"), Some("more")) => offset += 3,
+        _ => return None,
+    }
+    if !matches!(word(offset).as_deref(), Some("token" | "tokens")) {
+        return None;
+    }
+    offset += 1;
+    (word(offset).as_deref() == Some("this") && word(offset + 1).as_deref() == Some("way"))
+        .then_some((offset + 2, negated))
+}
+
+/// Lexical lookahead for a restated token creation
+/// (`created_tokens_condition_width`).
+pub(in crate::oracle::canonical) fn created_tokens_condition_starts(
+    cursor: &OracleTokenCursor<'_>,
+) -> bool {
+    created_tokens_condition_width(cursor).is_some()
+}
+
+/// `you created a token this way` / `you didn't create a token this way`
+/// (CR 111.1, 608.2c): whether the creation an earlier step of the program
+/// wrote created any token. A creation that was not performed (a declined
+/// permission, a false gate) created none. `produced` is the parent's proof
+/// that an earlier step of the program created tokens; without it the
+/// restatement names no action and fails here.
+pub(in crate::oracle::canonical) fn recognize_created_tokens_condition_atom(
+    cursor: &mut OracleTokenCursor<'_>,
+    produced: bool,
+) -> MachineResult<ConditionAtom> {
+    cursor.enter("condition.action-result.created-tokens");
+    let (width, negated) = created_tokens_condition_width(cursor).ok_or_else(|| {
+        cursor.fail("`you created a token this way` or `you didn't create a token this way`")
+    })?;
+    cursor.enter("condition.action-result.created-tokens.producer");
+    cursor.require(
+        produced,
+        "an earlier step of this program whose last action created tokens",
+    )?;
+    cursor.advance_to(cursor.position() + width)?;
+    let (operator, value) = if negated {
+        (super::NumericComparisonOperator::Equal, 0)
+    } else {
+        (super::NumericComparisonOperator::GreaterThanOrEqual, 1)
+    };
+    Ok(ConditionAtom::Compare(ConditionComparison {
+        subject: ConditionPlayerSubject::Controller,
+        left: ConditionNumber::CreatedTokens,
+        operator,
+        right: ConditionNumber::Integer(value),
+    }))
+}
+
 /// Lexical lookahead for `excess damage was|is dealt ... this way`.
 pub(in crate::oracle::canonical) fn excess_damage_condition_starts(
     cursor: &OracleTokenCursor<'_>,
@@ -1823,6 +2105,175 @@ pub(in crate::oracle::canonical) fn recognize_excess_damage_condition_atom(
         operator: super::NumericComparisonOperator::GreaterThan,
         right: ConditionNumber::Integer(0),
     }))
+}
+
+/// Lexical lookahead for `a player is|was dealt damage this way` and `one
+/// or more players are|were dealt damage this way`.
+pub(in crate::oracle::canonical) fn damaged_player_condition_starts(
+    cursor: &OracleTokenCursor<'_>,
+) -> bool {
+    damaged_player_subject_width(cursor).is_some_and(|width| {
+        let copula = matches!(
+            cursor
+                .peek_ahead(width)
+                .map(str::to_ascii_lowercase)
+                .as_deref(),
+            Some("is" | "was" | "are" | "were")
+        );
+        copula && word_is(cursor, width + 1, "dealt") && word_is(cursor, width + 2, "damage")
+    })
+}
+
+/// The width of the counted player subject of a damaged-player condition:
+/// `a player` (2) or `one or more players` (4). Any other player noun (`an
+/// opponent`, `target player`) is not this subject: the recorded count does
+/// not test it.
+fn damaged_player_subject_width(cursor: &OracleTokenCursor<'_>) -> Option<usize> {
+    if word_is(cursor, 0, "a") && word_is(cursor, 1, "player") {
+        return Some(2);
+    }
+    (word_is(cursor, 0, "one")
+        && word_is(cursor, 1, "or")
+        && word_is(cursor, 2, "more")
+        && word_is(cursor, 3, "players"))
+    .then_some(4)
+}
+
+/// `a player is dealt damage this way`, `one or more players were dealt
+/// damage this way` (CR 120.3, 608.2c): the number of distinct players the
+/// nearest earlier damage action of the program actually dealt damage to is
+/// at least one. The program lowering binds that action's
+/// `bindDamagedPlayersAs` or fails; the first action of a program has none.
+/// The governed branch may name the damaged player (`they`) only through the
+/// singular target slot the damage action declared
+/// (`publish_preposed_condition_antecedent`).
+pub(in crate::oracle::canonical) fn recognize_damaged_player_condition_atom(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<ConditionAtom> {
+    cursor.enter("condition.damaged-player.subject");
+    let width = damaged_player_subject_width(cursor)
+        .ok_or_else(|| cursor.fail("`a player` or `one or more players`"))?;
+    for _ in 0..width {
+        let raw = cursor.peek().unwrap_or_default().to_owned();
+        cursor.consume(&raw)?;
+    }
+    cursor.enter("condition.damaged-player.verb");
+    let copula = cursor.peek().unwrap_or_default().to_ascii_lowercase();
+    cursor.require(
+        matches!(copula.as_str(), "is" | "was" | "are" | "were"),
+        "`is|was|are|were dealt damage`",
+    )?;
+    let raw = cursor.peek().unwrap_or_default().to_owned();
+    cursor.consume(&raw)?;
+    cursor.consume_phrase(&["dealt", "damage"])?;
+    cursor.enter("condition.damaged-player.scope");
+    cursor.consume_phrase(&["this", "way"])?;
+    cursor.enter("condition.damaged-player.reader");
+    let reader = cursor
+        .binding_environment()
+        .and_then(|environment| environment.effect_index)
+        .filter(|index| *index > 0);
+    let reader = cursor.require_value(
+        reader,
+        "an earlier damage action of this program whose damaged players the condition counts",
+    )?;
+    Ok(ConditionAtom::Compare(ConditionComparison {
+        subject: ConditionPlayerSubject::Controller,
+        left: ConditionNumber::Expression(super::NumericExpression::ActionResultQuantity {
+            reader_effect: reader,
+            quantity: ActionResultQuantity::DamagedPlayers,
+        }),
+        operator: super::NumericComparisonOperator::GreaterThan,
+        right: ConditionNumber::Integer(0),
+    }))
+}
+
+/// Lexical lookahead for `a permanent's ability is|was countered this way`.
+pub(in crate::oracle::canonical) fn countered_permanent_ability_condition_starts(
+    cursor: &OracleTokenCursor<'_>,
+) -> bool {
+    word_is(cursor, 0, "a")
+        && (word_is(cursor, 1, "permanent's") || word_is(cursor, 1, "permanent\u{2019}s"))
+        && word_is(cursor, 2, "ability")
+        && (word_is(cursor, 3, "is") || word_is(cursor, 3, "was"))
+        && word_is(cursor, 4, "countered")
+}
+
+/// `a permanent's ability is countered this way` (CR 113.7, 701.6a): the
+/// nearest earlier counter action of the program countered an activated or
+/// triggered ability whose source is still a battlefield permanent. The
+/// program lowering binds that action's `bind` or fails; the first action
+/// of a program has none. The governed branch names that permanent (`that
+/// permanent`) through `publish_preposed_condition_antecedent`.
+pub(in crate::oracle::canonical) fn recognize_countered_permanent_ability_condition_atom(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<ConditionAtom> {
+    cursor.enter("condition.countered-ability.subject");
+    cursor.require(
+        countered_permanent_ability_condition_starts(cursor),
+        "`a permanent's ability is countered`",
+    )?;
+    for _ in 0..5 {
+        let raw = cursor.peek().unwrap_or_default().to_owned();
+        cursor.consume(&raw)?;
+    }
+    cursor.enter("condition.countered-ability.scope");
+    cursor.consume_phrase(&["this", "way"])?;
+    cursor.enter("condition.countered-ability.reader");
+    let reader = cursor
+        .binding_environment()
+        .and_then(|environment| environment.effect_index)
+        .filter(|index| *index > 0);
+    let reader = cursor.require_value(
+        reader,
+        "an earlier counter action of this program whose countered ability the condition reads",
+    )?;
+    Ok(ConditionAtom::Compare(ConditionComparison {
+        subject: ConditionPlayerSubject::Controller,
+        left: ConditionNumber::Expression(super::NumericExpression::ActionResultQuantity {
+            reader_effect: reader,
+            quantity: ActionResultQuantity::CounteredPermanentSources,
+        }),
+        operator: super::NumericComparisonOperator::GreaterThan,
+        right: ConditionNumber::Integer(0),
+    }))
+}
+
+/// The reader effect of a countered-permanent-ability condition
+/// (`recognize_countered_permanent_ability_condition_atom`), when
+/// `condition` is exactly that atom.
+pub(in crate::oracle::canonical) fn countered_permanent_ability_reader(
+    condition: &super::ConditionNode,
+) -> Option<usize> {
+    match condition {
+        super::BooleanConditionNode::Atom(ConditionAtom::Compare(ConditionComparison {
+            left:
+                ConditionNumber::Expression(super::NumericExpression::ActionResultQuantity {
+                    reader_effect,
+                    quantity: ActionResultQuantity::CounteredPermanentSources,
+                }),
+            ..
+        })) => Some(*reader_effect),
+        _ => None,
+    }
+}
+
+/// Whether `condition` is exactly one damaged-player count
+/// (`recognize_damaged_player_condition_atom`): its governed branch proves
+/// that the damage action's one declared target is a player (CR 608.2c).
+pub(in crate::oracle::canonical) fn is_damaged_player_condition(
+    condition: &super::ConditionNode,
+) -> bool {
+    matches!(
+        condition,
+        super::BooleanConditionNode::Atom(ConditionAtom::Compare(ConditionComparison {
+            left: ConditionNumber::Expression(super::NumericExpression::ActionResultQuantity {
+                quantity: ActionResultQuantity::DamagedPlayers,
+                ..
+            }),
+            ..
+        }))
+    )
 }
 
 /// Words a restated object may use in place of the producer's own words:

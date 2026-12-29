@@ -325,6 +325,32 @@ struct DamageMemory {
     /// `half AMOUNT damage, rounded up|down`: the amount is read before the
     /// noun and its rounding (CR 107.1a) follows the noun.
     rounding_follows: bool,
+    /// `double that damage`: the amount phrase already read the noun.
+    noun_read: bool,
+}
+
+/// `double|twice|triple that damage` written right before the `instead` of
+/// a replacing sentence (`replacing_instead_at`): the scale of the restated
+/// amount. Anywhere else the phrase is not this amount and the shared
+/// arithmetic reader keeps it.
+fn restated_damage_scale(cursor: &OracleTokenCursor<'_>) -> Option<i64> {
+    let scale = match cursor.peek()?.to_ascii_lowercase().as_str() {
+        "double" | "twice" => 2,
+        "triple" | "thrice" => 3,
+        _ => return None,
+    };
+    let word = |offset: usize, expected: &str| {
+        cursor
+            .peek_ahead(offset)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case(expected))
+    };
+    (word(1, "that")
+        && word(2, "damage")
+        && super::installed_binding_environment(cursor)
+            .frame
+            .replacing_instead_at
+            == Some(cursor.position() + 3))
+    .then_some(scale)
 }
 
 /// `equal to EXPR` after `damage`, either before or after the recipient
@@ -540,6 +566,26 @@ fn recognize_damage_frame_with(
                         rounding: super::NumericRounding::Down,
                     });
                     memory.rounding_follows = true;
+                } else if let Some(scale) = restated_damage_scale(cursor) {
+                    // `If COND, NAME deals double that damage instead.` (CR
+                    // 608.2c): the replacing sentence scales the amount of
+                    // the damage action it replaces, which is not performed.
+                    cursor.enter("effect.damage.amount.restated");
+                    let restated = super::installed_binding_environment(cursor)
+                        .restated_damage_amount
+                        .ok_or_else(|| {
+                            cursor.fail(
+                                "a replaced damage action whose amount `that damage` restates",
+                            )
+                        })?;
+                    let word = cursor.peek().unwrap_or_default().to_owned();
+                    cursor.consume(&word)?;
+                    cursor.consume_phrase(&["that", "damage"])?;
+                    memory.amount = Some(NumericExpression::Multiply {
+                        left: Box::new(NumericExpression::from(scale)),
+                        right: Box::new(restated),
+                    });
+                    memory.noun_read = true;
                 } else if !cursor
                     .peek()
                     .is_some_and(|raw| raw.eq_ignore_ascii_case("damage"))
@@ -560,7 +606,9 @@ fn recognize_damage_frame_with(
                 {
                     cursor.consume("additional")?;
                 }
-                cursor.consume("damage")?;
+                if !std::mem::take(&mut memory.noun_read) {
+                    cursor.consume("damage")?;
+                }
                 if std::mem::take(&mut memory.rounding_follows) {
                     cursor.enter("effect.damage.amount.rounding");
                     cursor.consume_phrase(&[",", "rounded"])?;
@@ -1376,6 +1424,7 @@ fn recognize_untargeted_zone_change(
                     cannot_regenerate,
                     action: Referenced::Destroy,
                     until: None,
+                    partitive: None,
                 },
             ))
         }
@@ -1393,6 +1442,7 @@ fn recognize_untargeted_zone_change(
                     cannot_regenerate: false,
                     action: Referenced::ReturnToOwnerHand,
                     until: None,
+                    partitive: None,
                 },
             ))
         }
@@ -1404,6 +1454,38 @@ fn recognize_untargeted_zone_change(
                     cannot_regenerate: false,
                     action: Referenced::Exile,
                     until: None,
+                    partitive: None,
+                },
+            ))
+        }
+        // `destroy one of them chosen at random`, `exile two of those
+        // creatures` (CR 608.2c, 608.2d): members chosen among the bound set
+        // on resolution, then the zone action on the chosen members.
+        (
+            ZoneChangeAction::Destroy | ZoneChangeAction::Exile,
+            VerbObjectOperandNode::Partitive {
+                reference,
+                selection,
+            },
+        ) => {
+            cursor.enter("effect.zone-change.partitive");
+            let destroy = action == ZoneChangeAction::Destroy;
+            let cannot_regenerate = match (destroy, selection.count == 1) {
+                (false, _) => false,
+                (true, true) => super::recognize_scalar_regeneration_amendment(cursor)?,
+                (true, false) => super::recognize_plural_regeneration_amendment(cursor)?,
+            };
+            Ok(LocalEffectNode::ReferencedPermanentAction(
+                super::ReferencedPermanentActionNode {
+                    object: reference,
+                    cannot_regenerate,
+                    action: if destroy {
+                        Referenced::Destroy
+                    } else {
+                        Referenced::Exile
+                    },
+                    until: None,
+                    partitive: Some(selection),
                 },
             ))
         }
@@ -1607,6 +1689,21 @@ fn recognize_owner_hand_destination(
             .is_some_and(|raw| raw.eq_ignore_ascii_case("hand"))
     {
         cursor.consume("your")?;
+        cursor.enter("effect.zone-change.destination.zone");
+        return cursor.consume("hand");
+    }
+    // `return all artifacts target player owns to their hand`: `their`
+    // names one player, and every returned permanent still goes to its own
+    // owner's hand whatever possessive is written (CR 400.3).
+    if plural
+        && cursor
+            .peek()
+            .is_some_and(|raw| raw.eq_ignore_ascii_case("their"))
+        && cursor
+            .peek_ahead(1)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case("hand"))
+    {
+        cursor.consume("their")?;
         cursor.enter("effect.zone-change.destination.zone");
         return cursor.consume("hand");
     }

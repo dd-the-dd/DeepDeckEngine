@@ -15,6 +15,7 @@ pub(in crate::engine) fn keyword_kind_supported(value: &Value) -> bool {
                 | "attackEachCombatIfAble"
                 | "blockEachCombatIfAble"
                 | "changeling"
+                | "daybound"
                 | "deathtouch"
                 | "devoid"
                 | "defender"
@@ -36,6 +37,7 @@ pub(in crate::engine) fn keyword_kind_supported(value: &Value) -> bool {
                 | "lifelink"
                 | "menace"
                 | "myriad"
+                | "nightbound"
                 | "mustBeBlockedIfAble"
                 | "assignsNoCombatDamage"
                 | "assignsCombatDamageAsThoughUnblocked"
@@ -146,6 +148,12 @@ pub(in crate::engine) fn companion_ability_supported(value: &Value) -> bool {
                 integer_value(&value["deckCondition"]["count"]).is_some_and(|count| count >= 0)
             }
             Some("noRepeatedManaSymbol") => true,
+            // CR 702.139a: the names of the starting-deck cards in `where`
+            // are pairwise different; `where` is a static card filter.
+            Some("distinctCardNames") => {
+                value["deckCondition"]["where"].is_null()
+                    || card_filter_supported(&value["deckCondition"]["where"])
+            }
             // CR 702.139a-b: every starting-deck card in `where` matches
             // `satisfies`; both are static card filters.
             Some("everyStartingDeckCard") => {
@@ -467,7 +475,8 @@ pub(in crate::engine) fn keyword_rule_supported(rule: &Value) -> bool {
                 || (value_kind(&rule["ability"]) == Some("bestow")
                     && rule["ability"]["manaCost"]
                         .as_str()
-                        .is_some_and(|cost| parse_mana_requirement(cost).is_some()))
+                        .is_some_and(|cost| parse_mana_requirement(cost).is_some())
+                    && keyword_actions::bestow_additional_costs_supported(&rule["ability"]))
                 || matches!(
                     value_kind(&rule["ability"]),
                     Some(

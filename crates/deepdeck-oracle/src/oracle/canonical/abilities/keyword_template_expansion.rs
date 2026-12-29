@@ -54,7 +54,7 @@ fn parameters(invocation: &KeywordTemplateInvocation) -> Value {
 fn definition(invocation: &KeywordTemplateInvocation) -> Value {
     let document = keyword_template_document();
     json!({
-        "rulesSection": invocation.template.rules_section,
+        "rulesSection": invocation.rules_section(),
         "rulesClause": invocation.template.rules_clause,
         "templateVersion": invocation.template.template_version,
         "catalogVersion": document.catalog_version,
@@ -154,7 +154,9 @@ fn lower_intrinsic_definition(
         | KeywordIntrinsic::ReadAhead
         | KeywordIntrinsic::StartYourEngines
         | KeywordIntrinsic::Phasing
-        | KeywordIntrinsic::Compleated => Err(intrinsic_failure(
+        | KeywordIntrinsic::Compleated
+        | KeywordIntrinsic::Daybound
+        | KeywordIntrinsic::Nightbound => Err(intrinsic_failure(
             input,
             "keyword.template.intrinsic",
             "a keyword-ability intrinsic with a runtime keyword kind",

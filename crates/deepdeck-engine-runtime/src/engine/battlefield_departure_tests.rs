@@ -1,5 +1,5 @@
 use super::*;
-use serde_json::json;
+use serde_json::{Value, json};
 
 fn definition(id: &str, type_line: &str) -> CardDefinition {
     CardDefinition {
@@ -231,4 +231,72 @@ fn equivalent_destinations_plan_without_a_choice_or_mutation() {
         }) if replacement_source_id == "first"
     ));
     assert_eq!(serde_json::to_value(&e.state).unwrap(), before);
+}
+
+#[test]
+fn replacement_exile_places_its_counters_and_exiled_cards_read_them() {
+    let mut e = engine();
+    let mut source = add(&mut e, 0, 0, "void-source", "Creature");
+    let counted = |counters: Value| {
+        json!({"kind":"staticAbility","source":{"kind":"self"},
+            "activeWhile":{"kind":"inZone","object":{"kind":"self"},"zone":{"kind":"battlefield"}},
+            "modifiers":[{"kind":"replaceGraveyardDestination",
+                "graveyardOwners":{"kind":"opponentsOf","player":{"kind":"abilityController"}},
+                "from":{"kind":"anyZone"},
+                "to":{"kind":"exile","enterWithCounters":counters}}]})
+    };
+    let replacement = counted(json!([{"counter":"void","count":{"kind":"integer","value":1}}]));
+    assert!(rule_is_executable(&replacement));
+    // Near misses: a counter on a non-exile destination, a computed count.
+    let mut graveyard_counter = replacement.clone();
+    graveyard_counter["modifiers"][0]["to"]["kind"] = json!("ownerHand");
+    assert!(!rule_is_executable(&graveyard_counter));
+    assert!(!rule_is_executable(&counted(json!([{"counter":"void",
+        "count":{"kind":"decisionResult","decisionId":"x"}}]))));
+    source.definition.rules.push(replacement);
+    e.state.players[0].battlefield[0] = source;
+    let target = add(&mut e, 1, 1, "opponent-creature", "Creature");
+    let own = add(&mut e, 0, 0, "own-creature", "Creature");
+    e.admit_explicit_test_fixture_objects().unwrap();
+    let modifiers = e.battlefield_static_modifiers();
+    let plan = e
+        .plan_graveyard_departure(&target, &modifiers, GraveyardMoveCause::Destruction)
+        .unwrap();
+    // The counters keep the replaced move off the bare exile fast path.
+    assert!(matches!(
+        &plan.outcome,
+        PlannedGraveyardOutcome::MoveTo(FrozenGraveyardDestination::Replaced {
+            exile_counters, ..
+        }) if exile_counters == &vec![("void".to_string(), 1)]
+    ));
+    let own_plan = e
+        .plan_graveyard_departure(&own, &modifiers, GraveyardMoveCause::Destruction)
+        .unwrap();
+    e.install_planned_graveyard_departure(&target, &plan, "destroyed")
+        .unwrap();
+    e.install_planned_graveyard_departure(&own, &own_plan, "destroyed")
+        .unwrap();
+    let exiled = &e.state.players[1].exile[0];
+    assert_eq!(exiled.instance_id, target.instance_id);
+    assert_eq!(exiled.counters.get("void"), Some(&1));
+    assert_eq!(e.state.players[0].graveyard[0].instance_id, own.instance_id);
+    // `an exiled card ... with a void counter on it`: the shared counter
+    // atom is bound on the card instance outside the battlefield.
+    let void = json!({"kind":"hasCounter","counter":"void"});
+    let time = json!({"kind":"hasCounter","counter":"time"});
+    assert_eq!(
+        e.bind_card_instance_status_leaves(&target.instance_id, &void)
+            .into_owned(),
+        json!({"kind":"and","operands":[]})
+    );
+    assert_eq!(
+        e.bind_card_instance_status_leaves(&target.instance_id, &time)
+            .into_owned(),
+        json!({"kind":"or","operands":[]})
+    );
+    assert_eq!(
+        e.bind_card_instance_status_leaves(&own.instance_id, &void)
+            .into_owned(),
+        json!({"kind":"or","operands":[]})
+    );
 }

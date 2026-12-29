@@ -81,7 +81,9 @@ impl CostObjectAction {
             | super::ActionResultVerb::PutIntoGraveyard
             | super::ActionResultVerb::PutIntoYourGraveyard
             | super::ActionResultVerb::Died
-            | super::ActionResultVerb::PutOntoBattlefield => None,
+            | super::ActionResultVerb::PutOntoBattlefield
+            | super::ActionResultVerb::Blighted
+            | super::ActionResultVerb::PutIntoYourHand => None,
         }
     }
 

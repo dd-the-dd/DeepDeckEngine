@@ -97,6 +97,9 @@ pub(in crate::oracle::canonical) enum ProhibitedPlayerActionNode {
     DrawCards,
     /// CR 305.1.
     PlayLands,
+    /// `play lands|land cards from graveyards` (CR 305.1, 400.1): only a
+    /// land played from that zone is prohibited.
+    PlayLandsFrom(super::CardZoneName),
     /// CR 701.23: `search libraries` (any library).
     SearchLibraries,
     /// `cast SPELLS [during …]`; a bare `spells` has no qualifier.
@@ -667,8 +670,27 @@ fn recognize_prohibited_player_action(
         consume_current(cursor)?;
         return Ok(ProhibitedPlayerActionNode::SearchLibraries);
     }
-    if word_is(cursor, 0, "play") && word_is(cursor, 1, "lands") {
-        cursor.consume_phrase(&["play", "lands"])?;
+    let land_cards = word_is(cursor, 1, "land") && word_is(cursor, 2, "cards");
+    if word_is(cursor, 0, "play") && (word_is(cursor, 1, "lands") || land_cards) {
+        cursor.consume("play")?;
+        if land_cards {
+            cursor.consume_phrase(&["land", "cards"])?;
+        } else {
+            cursor.consume("lands")?;
+        }
+        if word_is(cursor, 0, "from") {
+            // CR 400.1: the zone the land would be played from.
+            cursor.enter("static.player.prohibition.play-lands.zone");
+            cursor.consume("from")?;
+            cursor.require(
+                word_is(cursor, 0, "graveyards"),
+                "the zone lands are played from (`graveyards`)",
+            )?;
+            consume_current(cursor)?;
+            return Ok(ProhibitedPlayerActionNode::PlayLandsFrom(
+                super::CardZoneName::Graveyard,
+            ));
+        }
         return Ok(ProhibitedPlayerActionNode::PlayLands);
     }
     if word_is(cursor, 0, "cast") {

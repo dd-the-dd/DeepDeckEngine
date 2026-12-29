@@ -122,9 +122,10 @@ impl ObjectEventNode {
     /// carries a relation only a permanent has: a controller (`a creature an
     /// opponent controls`), a head that is no card (`a permanent`, CR
     /// 110.1), or the exclusion of the observing permanent from a written
-    /// battlefield departure (`another creature`). A card subject without
-    /// them is the arrival read where the card arrives, from any zone. The
-    /// lowering and the frame bindings read this one decision.
+    /// battlefield departure (`another creature`), or a counter on it. A
+    /// card subject without them is the arrival read where the card
+    /// arrives, from any zone. The lowering and the frame bindings read
+    /// this one decision.
     pub(in crate::oracle::canonical) fn arrival_departs_battlefield(&self) -> bool {
         let origin = match self.verb {
             ObjectEventVerb::PutIntoGraveyard(_, origin)
@@ -136,7 +137,23 @@ impl ObjectEventNode {
             && predicate.supports_domain(super::ObjectKind::Permanent)
             && (self.subject.query.controller.is_some()
                 || !predicate.supports_domain(super::ObjectKind::Card)
+                || requires_counter(predicate)
                 || (origin == Some("battlefield") && self.subject.exclude_source))
+    }
+}
+
+/// Whether every object the predicate admits has a counter on it (`a
+/// creature with a coin counter on it`). Counters do not follow a card to
+/// its new zone (CR 122.2), so a card put into a graveyard or exile that
+/// has one is the permanent that left the battlefield with it.
+fn requires_counter(predicate: &super::ObjectPredicate) -> bool {
+    match predicate {
+        super::ObjectPredicate::HasCounter(_) => true,
+        super::ObjectPredicate::Intersection(operands) => operands.iter().any(requires_counter),
+        super::ObjectPredicate::Union(operands) => {
+            !operands.is_empty() && operands.iter().all(requires_counter)
+        }
+        _ => false,
     }
 }
 
@@ -413,13 +430,21 @@ fn recognize_put_into_destination(
         // `a player's graveyard`: any player's, the owner of the card
         // (CR 400.3), the relation of `a graveyard`.
         let possessive = cursor.peek_ahead(1).unwrap_or_default().to_string();
-        cursor.consume_phrase(&["a", possessive.as_str()])?;
+        cursor.consume_phrase(&["a", possessive.as_str(), "graveyard"])?;
+        GraveyardOwner::Any
+    } else if peek_word(cursor, 0, "graveyards") {
+        // `put into graveyards`: the bare plural names every graveyard,
+        // each card its owner's (CR 400.3), the relation of `a graveyard`.
+        cursor.consume("graveyards")?;
         GraveyardOwner::Any
     } else {
         cursor.consume("a")?;
+        cursor.consume("graveyard")?;
         GraveyardOwner::Any
     };
-    cursor.consume("graveyard")?;
+    if owner != GraveyardOwner::Any {
+        cursor.consume("graveyard")?;
+    }
     cursor.enter("event.object.graveyard-origin");
     if owner == GraveyardOwner::Any && peek_word(cursor, 0, "from") && peek_word(cursor, 1, "the") {
         cursor.consume_phrase(&["from", "the", "battlefield"])?;

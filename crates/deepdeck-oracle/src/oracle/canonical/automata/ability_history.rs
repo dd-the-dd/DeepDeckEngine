@@ -7,6 +7,8 @@
 //! Threshold := "this" "ability" "has" ("been" "activated" | "resolved")
 //!              THRESHOLD ("time" | "times") "this" "turn"
 //! Count     := "the" "number" "of" "times" Record
+//! ManaAdded := "you" ("haven't" | "have") | "you've"
+//!              "added" "mana" "with" "this" "ability" "this" "turn"
 //! Record    := "this" "ability" "has" ("resolved" | "been" "activated")
 //!              "this" "turn"
 //! Payment   := PaymentSubject ("was" | "were") ("spent" | "sacrificed" |
@@ -91,6 +93,31 @@ fn ordinal_list_at(cursor: &OracleTokenCursor<'_>, offset: usize) -> Option<(Vec
     word_is(cursor, at, "time").then_some((ordinals, at + 1 - offset))
 }
 
+/// The words of the mana record after its subject (CR 106.4).
+const MANA_ADDED_RECORD: [&str; 7] = ["added", "mana", "with", "this", "ability", "this", "turn"];
+
+/// `you haven't|have added mana with this ability this turn`, `you've added
+/// mana with this ability this turn` at `offset`: whether it is negated and
+/// its width.
+fn mana_added_record_at(cursor: &OracleTokenCursor<'_>, offset: usize) -> Option<(bool, usize)> {
+    let (negated, subject) = if word_is(cursor, offset, "you've") {
+        (false, 1)
+    } else if !word_is(cursor, offset, "you") {
+        return None;
+    } else if word_is(cursor, offset + 1, "haven't") {
+        (true, 2)
+    } else if word_is(cursor, offset + 1, "have") {
+        (false, 2)
+    } else {
+        return None;
+    };
+    MANA_ADDED_RECORD
+        .iter()
+        .enumerate()
+        .all(|(index, word)| word_is(cursor, offset + subject + index, word))
+        .then_some((negated, subject + MANA_ADDED_RECORD.len()))
+}
+
 /// Whether an earlier sentence of the same ability states the resolution
 /// record an elided `it's the ORD time` restores.
 fn earlier_resolution_record(cursor: &OracleTokenCursor<'_>) -> bool {
@@ -119,6 +146,10 @@ pub(in crate::oracle::canonical) fn ability_history_condition_starts(
             record_at(cursor, 1 + width).is_some() || earlier_resolution_record(cursor)
         });
     }
+    // `you haven't added mana with this ability this turn`
+    if mana_added_record_at(cursor, 0).is_some() {
+        return true;
+    }
     // `this ability has resolved|been activated THRESHOLD times this turn`
     record_at(cursor, 0).is_some()
 }
@@ -129,6 +160,24 @@ pub(in crate::oracle::canonical) fn recognize_ability_history_condition(
     cursor: &mut OracleTokenCursor<'_>,
 ) -> MachineResult<ConditionAtom> {
     cursor.enter("condition.ability-history.subject");
+    // The mana this ability's earlier resolutions added this turn (CR
+    // 106.4): `haven't` is none, `have` at least once.
+    if let Some((negated, width)) = mana_added_record_at(cursor, 0) {
+        cursor.enter("condition.ability-history.mana-added");
+        for _ in 0..width {
+            consume_current(cursor)?;
+        }
+        let (operator, value) = if negated {
+            (NumericComparisonOperator::Equal, 0)
+        } else {
+            (NumericComparisonOperator::GreaterThanOrEqual, 1)
+        };
+        return Ok(history_comparison(
+            AbilityHistoryMeasure::ManaAddsThisTurn,
+            operator,
+            value,
+        ));
+    }
     if word_is(cursor, 0, "this") && word_is(cursor, 1, "is") {
         consume_current(cursor)?;
         consume_current(cursor)?;
@@ -255,6 +304,22 @@ pub(in crate::oracle::canonical) fn reads_ability_history(expression: &NumericEx
         }
         _ => false,
     }
+}
+
+/// Whether `expression` is a record of the ability that a triggered ability
+/// being put on the stack already reads (`AbilityHistoryMeasure::
+/// readable_as_trigger_guard`).
+pub(in crate::oracle::canonical) fn reads_trigger_guard_ability_history(
+    expression: &NumericExpression,
+) -> bool {
+    matches!(
+        expression,
+        NumericExpression::Quantity(quantity)
+            if matches!(
+                quantity.as_ref(),
+                NumericQuantity::AbilityHistory(measure) if measure.readable_as_trigger_guard()
+            )
+    )
 }
 
 /// Lexical lookahead for `the number of times RECORD`.

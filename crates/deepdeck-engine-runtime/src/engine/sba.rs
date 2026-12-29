@@ -14,10 +14,12 @@ impl GameEngine {
         // All state-based actions of one pass happen simultaneously (CR 704.3).
         // CR 113.6: card-population grants follow their populations.
         self.refresh_card_rule_grants();
+        self.refresh_card_color_effects();
         let scope = self.begin_event_batch();
         let result = self.check_state_based_actions_pass_in_batch(provider);
         self.end_event_batch(scope);
         self.refresh_card_rule_grants();
+        self.refresh_card_color_effects();
         result
     }
 
@@ -28,6 +30,9 @@ impl GameEngine {
         self.check_quantity_failure()?;
         self.expire_watched_durations();
         self.remove_ineligible_permanents_from_combat();
+        // CR 702.145c-d, 702.145f-g: immediate checks, not state-based
+        // actions, performed whenever those are checked.
+        self.apply_day_night_keywords();
         let enduring_story_players = self
             .state
             .players

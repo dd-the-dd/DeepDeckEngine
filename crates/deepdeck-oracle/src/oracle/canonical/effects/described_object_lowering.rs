@@ -24,5 +24,8 @@ pub(in crate::oracle::canonical) fn lower_described_object(object: &DescribedObj
         // The cast event's spell, as the triggered ability's record names
         // it (`triggeringStackId`, CR 601.2i).
         DescribedObject::EventSpell => json!({ "kind": "triggeringStackObject" }),
+        // The spell a cost determination is for (CR 601.2f), read by the
+        // casting-cost query that evaluates the amount.
+        DescribedObject::CostedSpell => json!({ "kind": "costedSpell" }),
     }
 }

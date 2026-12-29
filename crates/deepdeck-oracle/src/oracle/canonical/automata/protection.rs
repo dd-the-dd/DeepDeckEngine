@@ -2,6 +2,7 @@
 //!
 //! ```text
 //! Protection := "protection" "from" Quality (("," | ["," ] "and") "from" Quality)*
+//!             | "protection" "from" "colorless" "or" "from" "the" "color" "of" "your" "choice"
 //! Quality    := "everything" | "each" "color" | "all" "colors"
 //!             | "the" "color" "of" "your" "choice"        (resolution choice)
 //!             | "the" "chosen" "color"                    (bound choice)
@@ -31,6 +32,10 @@
 //!   the resolving keyword-grant lowering turns it into the ordinary
 //!   `chooseColor` step and the chosen-color predicate. Every other consumer
 //!   leaves the marker, which the engine refuses explicitly;
+//! - `colorless or from the color of your choice` is one disjunctive
+//!   resolution choice (CR 608.2d, 105.2c): the same choice among the five
+//!   colors and colorless. `or from` joins only that pair: a disjunction of
+//!   any other qualities is an explicit failure of the separator;
 //! - `each of its colors` relates the source to the protected object itself:
 //!   the source shares a color with it ([`PROTECTED_OBJECT_COLORS`]);
 //! - `mana value N or greater` is the shared numeric property comparison of
@@ -48,8 +53,8 @@ use super::{
     recognize_object_predicate_atom, recognize_object_query, recognize_selector_numeric_property,
 };
 use crate::oracle::characteristic_vocabulary::{
-    AcceptedForms, CardColor, CardType, ObjectDomain, lookup_card_color, lookup_card_type,
-    lookup_object_domain,
+    AcceptedForms, CardColor, CardType, ColorQuantity, ObjectDomain, lookup_card_color,
+    lookup_card_type, lookup_object_domain,
 };
 use serde_json::{Value, json};
 
@@ -79,7 +84,11 @@ pub(in crate::oracle::canonical) enum ProtectionQuality {
     /// color`).
     Predicate(ObjectPredicate),
     /// `the color of your choice`: one color chosen as the grant resolves.
-    ResolutionColorChoice,
+    /// `colorless` is true for `colorless or from the color of your choice`,
+    /// whose choice also offers colorless (CR 105.2c).
+    ResolutionColorChoice {
+        colorless: bool,
+    },
     /// `each of its colors`: the colors of the protected object.
     ProtectedObjectColors,
     /// `spells that are one or more colors`: a source of one kind (`Spell`
@@ -288,7 +297,7 @@ fn recognize_quality(
     if words_are(cursor, &["the", "color", "of", "your", "choice"]) {
         cursor.enter("keyword.protection.quality.resolution-choice");
         cursor.consume_phrase(&["the", "color", "of", "your", "choice"])?;
-        return Ok(ProtectionQuality::ResolutionColorChoice);
+        return Ok(ProtectionQuality::ResolutionColorChoice { colorless: false });
     }
     if words_are(cursor, &["the", "chosen", "color"]) {
         cursor.enter("keyword.protection.quality.chosen");
@@ -382,6 +391,25 @@ pub(in crate::oracle::canonical) fn recognize_protection_keyword(
             2
         } else if cursor.peek() == Some(",") && word_is(cursor, 1, "from") {
             1
+        } else if word_is(cursor, 0, "or") && word_is(cursor, 1, "from") {
+            // `colorless or from the color of your choice` (CR 608.2d,
+            // 105.2c): one choice among colorless and the five colors.
+            cursor.enter("keyword.protection.choice-disjunction");
+            cursor.require(
+                qualities
+                    == [ProtectionQuality::Predicate(
+                        ObjectPredicate::ColorQuantity(ColorQuantity::Colorless),
+                    )],
+                "`colorless` as the only quality before `or from the color of your choice`",
+            )?;
+            cursor.consume_phrase(&["or", "from"])?;
+            let alternative = recognize_protection_quality(cursor)?;
+            cursor.require(
+                alternative == ProtectionQuality::ResolutionColorChoice { colorless: false },
+                "`the color of your choice` after `colorless or from`",
+            )?;
+            qualities = vec![ProtectionQuality::ResolutionColorChoice { colorless: true }];
+            break;
         } else {
             break;
         };
@@ -423,8 +451,11 @@ pub(in crate::oracle::canonical) fn lower_protection_qualities(
             ProtectionQuality::Predicate(predicate) => {
                 push(super::super::lower_card_object_predicate(predicate))
             }
-            ProtectionQuality::ResolutionColorChoice => {
+            ProtectionQuality::ResolutionColorChoice { colorless: false } => {
                 push(json!({ "kind": RESOLUTION_COLOR_CHOICE }))
+            }
+            ProtectionQuality::ResolutionColorChoice { colorless: true } => {
+                push(json!({ "kind": RESOLUTION_COLOR_CHOICE, "colorless": true }))
             }
             ProtectionQuality::ProtectedObjectColors => {
                 push(json!({ "kind": PROTECTED_OBJECT_COLORS }))
@@ -460,6 +491,23 @@ pub(in crate::oracle::canonical) fn contains_resolution_color_choice(value: &Val
     match value {
         Value::Object(values) => values.values().any(contains_resolution_color_choice),
         Value::Array(values) => values.iter().any(contains_resolution_color_choice),
+        _ => false,
+    }
+}
+
+/// Whether a lowered value holds a `colorless or from the color of your
+/// choice` marker: its resolution choice also offers colorless.
+pub(in crate::oracle::canonical) fn resolution_color_choice_offers_colorless(
+    value: &Value,
+) -> bool {
+    if value["kind"].as_str() == Some(RESOLUTION_COLOR_CHOICE) {
+        return value["colorless"] == json!(true);
+    }
+    match value {
+        Value::Object(values) => values
+            .values()
+            .any(resolution_color_choice_offers_colorless),
+        Value::Array(values) => values.iter().any(resolution_color_choice_offers_colorless),
         _ => false,
     }
 }

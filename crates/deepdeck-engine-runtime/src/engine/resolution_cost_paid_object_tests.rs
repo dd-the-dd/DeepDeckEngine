@@ -169,3 +169,42 @@ fn a_card_target_outside_the_battlefield_reads_its_printed_power() {
         None
     );
 }
+
+/// `you may blight 1. If you do, ... the blighted creature`: the payment
+/// moves nothing, so the one creature whose -1/-1 counters increased is the
+/// paid object (CR 701.65a); a bystander is never bound.
+#[test]
+fn a_blight_payment_binds_the_creature_that_received_the_counters() {
+    let mut engine = engine();
+    for id in ["blighted", "bystander"] {
+        let mut creature = card_instance(
+            "player-0",
+            &definition(id, "Creature — Goblin", "3", "3"),
+            0,
+        );
+        creature.instance_id = id.to_string();
+        engine.state.players[0].battlefield.push(creature);
+    }
+    engine.state.players[0].battlefield[1]
+        .counters
+        .insert("-1/-1".to_string(), 1);
+    let snapshot = engine.resolution_cost_paid_snapshot("player-0");
+    // The payment puts one -1/-1 counter on the first creature.
+    *engine.state.players[0].battlefield[0]
+        .counters
+        .entry("-1/-1".to_string())
+        .or_insert(0) += 1;
+    let mut bindings = BTreeMap::new();
+    let mut decisions = BTreeMap::new();
+    engine.record_resolution_cost_paid_object(
+        PAID,
+        snapshot,
+        "player-0",
+        &mut bindings,
+        &mut decisions,
+    );
+    assert!(matches!(
+        bindings.get(PAID),
+        Some(RuntimeBinding::Objects(objects)) if objects == &vec!["blighted".to_string()]
+    ));
+}

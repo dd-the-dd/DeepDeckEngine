@@ -9,11 +9,13 @@ pub(in crate::oracle::canonical) fn lower_nontargeted_permanent_operand(
         PermanentOperandNode::Targets(_) | PermanentOperandNode::BoundReference(_) => {
             Err(TargetlessLoweringError::RequiresTarget)
         }
-        PermanentOperandNode::Reference(LocalObjectReference::SourceSelf) => Ok(self_ref()),
+        PermanentOperandNode::Reference(reference) => Ok(local_object_ref(*reference)),
         // A resolution choice is emitted by the program lowering before its
         // action (`chosen_operand.rs`); a single-effect lowering has no step
         // to put it in.
-        PermanentOperandNode::Chosen(_) | PermanentOperandNode::CopiedCardTarget(_) => {
+        PermanentOperandNode::Chosen(_)
+        | PermanentOperandNode::CopiedCardTarget(_)
+        | PermanentOperandNode::CopiedCostPaidObject(_) => {
             Err(TargetlessLoweringError::UnsupportedEffect)
         }
         // The objects the producer recorded (its `bind`, installed by

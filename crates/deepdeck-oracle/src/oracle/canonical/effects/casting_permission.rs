@@ -123,22 +123,47 @@ fn lower_player_permission(
         PlayerPermissionNode::Conjoined(nodes) => lower_conjoined_permissions(cursor, nodes),
         // CR 609.4b: the allowance applies to each matching spell the
         // source's controller casts while the static ability applies.
-        PlayerPermissionNode::SpendManaAsThough { allowance, spells } => {
-            let filter = require_spell_predicate(
-                cursor,
-                &SpellCastQueryNode {
-                    predicate: spells,
-                    caster: None,
-                },
-            )?;
+        // `players may`: every player holds it; an allowance without a
+        // scope rewrites every mana payment, `to activate abilities of
+        // PERMANENTS` only the activation costs of those permanents.
+        PlayerPermissionNode::SpendManaAsThough {
+            holder,
+            allowance,
+            scope,
+        } => {
+            let player = match holder {
+                SpendAllowanceHolder::Controller => controller(),
+                SpendAllowanceHolder::EachPlayer => json!({ "kind": "eachPlayer" }),
+            };
+            let mut modifier = json!({
+                "kind": "spendManaAsThough",
+                "player": player,
+                "allowance": lower_mana_spend_allowance(&allowance),
+            });
+            match scope {
+                SpendAllowanceScope::Spells(spells) => {
+                    modifier["where"] = require_spell_predicate(
+                        cursor,
+                        &SpellCastQueryNode {
+                            predicate: spells,
+                            caster: None,
+                        },
+                    )?;
+                }
+                SpendAllowanceScope::Activations(objects) => {
+                    cursor.enter("permission.spending.ability-sources-capability");
+                    modifier["payments"] = json!("activations");
+                    modifier["abilitySources"] = lower_static_permanent_query(cursor, &objects)?;
+                }
+                SpendAllowanceScope::EveryPayment => {
+                    modifier["payments"] = json!("all");
+                }
+            }
             Ok(static_permission(
-                vec![json!({
-                    "kind":"spendManaAsThough", "player":controller(), "where":filter,
-                    "allowance":lower_mana_spend_allowance(&allowance),
-                })],
+                vec![modifier],
                 &[
-                    "Read the shared spending allowance and the shared spell query of its scope",
-                    "Rewrite the payment of each matching cast; abilities keep their costs",
+                    "Read the holder, the shared spending allowance and its payment scope",
+                    "Rewrite the mana costs of each payment the scope covers",
                 ],
             ))
         }
@@ -646,6 +671,16 @@ fn lower_self_cast_permission(
             (CardZoneName::Hand.ir_name(), modifier)
         }
     };
+    let mut modifier = modifier;
+    if let Some(keyword) = node.using_keyword {
+        // `using its bestow ability` (CR 702.103a): only bestowed casts.
+        cursor.enter("permission.self-cast.using-keyword");
+        cursor.require(
+            keyword == CastingKeyword::Bestow && node.origin.is_some(),
+            "a self cast from a zone using its bestow ability (no other keyword route has a runtime)",
+        )?;
+        modifier["usingKeyword"] = json!("bestow");
+    }
     let mut rule = json!({
         "kind":"staticAbility", "source":self_ref(),
         "activeWhile":{"kind":"inZone", "object":self_ref(), "zone":{"kind":zone}},
