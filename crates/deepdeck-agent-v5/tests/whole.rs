@@ -164,7 +164,7 @@ fn counted(agent: &TreeAgent, what: &str) -> i64 {
     agent
         .value_counters
         .borrow()
-        .get(what)
+        .get(&Sym::new(what))
         .copied()
         .unwrap_or(0)
 }
