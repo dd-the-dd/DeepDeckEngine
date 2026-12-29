@@ -343,21 +343,28 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilityCount": 1,
         "abilities": [
           {
             "index": 0,
-            "status": "unsupported",
-            "abilityType": "staticAbility"
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "state": "permission.spending.scope"
+            "status": "canonical",
+            "abilityType": "staticAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "spendManaAsThough"
+              },
+              {
+                "pointer": "/modifiers/0/allowance/asThough",
+                "equals": "anyColor"
+              },
+              {
+                "pointer": "/modifiers/0/payments",
+                "equals": "all"
+              }
+            ]
           }
         ]
       }

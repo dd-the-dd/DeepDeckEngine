@@ -350,18 +350,31 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
         "abilities": [
           {
             "index": 1,
-            "status": "unsupported"
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 1,
-            "expectedContains": "integer, number word, or X"
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "replacementEffect"
+              },
+              {
+                "pointer": "/replacement/0/kind",
+                "equals": "copyEnteringPermanent"
+              },
+              {
+                "pointer": "/decisions/0/where/operands/1/right/kind",
+                "equals": "manaSpentToCast"
+              },
+              {
+                "pointer": "/replacement/0/except/0/subtypes/0",
+                "equals": "Bird"
+              }
+            ]
           }
         ]
       }

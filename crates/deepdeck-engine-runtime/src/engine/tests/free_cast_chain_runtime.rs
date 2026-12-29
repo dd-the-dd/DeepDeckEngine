@@ -296,3 +296,131 @@ fn a_cascaded_counterspell_can_counter_its_cascading_spell_for_another_free_cast
     }
     assert_eq!(lengths, BTreeSet::from([1, 2, 3]));
 }
+
+const BESEECH_THE_MIRROR: &str = "Bargain (You may sacrifice an artifact, enchantment, or token as you cast this spell.)\nSearch your library for a card, exile it face down, then shuffle. If this spell was bargained, you may cast the exiled card without paying its mana cost if that spell's mana value is 4 or less. Put the exiled card into your hand if it wasn't cast this way.";
+
+/// Casts the offered card when `cast` is set and declines the offer
+/// otherwise; records every card a request offers to cast.
+struct OfferedCast {
+    cast: bool,
+    offers: Vec<String>,
+}
+
+impl DecisionProvider for OfferedCast {
+    fn choose(
+        &mut self,
+        _state: &GameState,
+        request: &EngineDecisionRequest,
+    ) -> Result<usize, EngineError> {
+        let is_cast = |action: &LegalAction| action.kind == ActionKind::CastSpell;
+        let offered = request
+            .options
+            .iter()
+            .filter(|action| is_cast(action))
+            .filter_map(|action| action.card_instance_id.clone())
+            .collect::<Vec<_>>();
+        if offered.is_empty() {
+            return Ok(0);
+        }
+        self.offers.extend(offered);
+        let chosen = request
+            .options
+            .iter()
+            .position(|action| is_cast(action) == self.cast);
+        Ok(chosen.unwrap_or(0))
+    }
+}
+
+/// `If this spell was bargained, you may cast the exiled card without
+/// paying its mana cost if that spell's mana value is 4 or less. Put the
+/// exiled card into your hand if it wasn't cast this way.` (CR 702.166b,
+/// 608.2c, 608.2g): the free cast is offered only for a bargained spell and
+/// a card of mana value 4 or less; the card goes to its owner's hand
+/// whenever it was not cast, whether the offer was declined, refused by the
+/// mana value limit, or never made.
+#[test]
+fn beseech_the_mirror_casts_a_bargained_find_or_puts_it_into_hand() {
+    // The playable-card compiler keeps the bargain keyword, whose cost the
+    // casting declaration announces (CR 702.166a, 601.2b).
+    let compilation = compile_playable_card(PlayableCardInput {
+        id: "beseech".to_string(),
+        face_id: None,
+        is_token: false,
+        is_game_piece: false,
+        is_sideboard: false,
+        power: None,
+        toughness: None,
+        oracle: OracleCardParseRequest {
+            card_name: "Beseech the Mirror".to_string(),
+            type_line: "Sorcery".to_string(),
+            mana_cost: Some("{1}{B}{B}{B}".to_string()),
+            oracle_text: Some(BESEECH_THE_MIRROR.to_string()),
+            layout: Some("normal".to_string()),
+            faces: Vec::new(),
+        },
+    })
+    .expect("Beseech the Mirror compiles");
+    assert_eq!(
+        compilation.engine_status, "executable",
+        "{:#?}",
+        compilation.parser_result.diagnostics
+    );
+    let beseech = compilation.card;
+    // (bargained, found card mana cost, accept the offer, cast expected)
+    for (bargained, mana, accept, cast) in [
+        (true, "{2}{G}{G}", true, true),
+        (true, "{2}{G}{G}", false, false),
+        (true, "{3}{G}{G}", true, false),
+        (false, "{2}{G}{G}", true, false),
+    ] {
+        let label = format!("bargained={bargained} mana={mana} accept={accept}");
+        let mut engine = test_engine(2);
+        engine.state.step = GameStep::PrecombatMain;
+        engine.state.players[0].hand.clear();
+        let (found, definition) = creature("found", mana);
+        engine.state.players[0].library = vec![test_instance(found, definition, "player-0")];
+        let mut decisions = BTreeMap::new();
+        if bargained {
+            decisions.insert("additionalCostMode".to_string(), json!(["pay"]));
+        }
+        engine.state.stack.push(StackObject {
+            id: "stack:beseech".to_string(),
+            controller: "player-0".to_string(),
+            card: test_instance("beseech", beseech.clone(), "player-0"),
+            cant_be_countered: false,
+            exile_on_leave_stack: false,
+            // A spell resolves its own spell ability and reads its own
+            // cast decisions (the bargain announcement).
+            ability_kind: None,
+            ability_rule: None,
+            decisions,
+            targets: BTreeMap::new(),
+        });
+        engine
+            .admit_explicit_test_fixture_objects()
+            .expect("fixture objects are admitted");
+        let mut provider = OfferedCast {
+            cast: accept,
+            offers: Vec::new(),
+        };
+        engine
+            .resolve_top_stack(&mut provider)
+            .expect("Beseech the Mirror resolves");
+        // The offer exists only for a bargained spell within the limit.
+        let offered = bargained && mana == "{2}{G}{G}";
+        assert_eq!(
+            provider.offers.iter().any(|card| card == "found"),
+            offered,
+            "{label}: {:?}",
+            provider.offers
+        );
+        let in_hand = engine.state.players[0]
+            .hand
+            .iter()
+            .any(|card| card.instance_id == "found");
+        assert_eq!(stack_ids(&engine).contains(&"found"), cast, "{label}");
+        assert_eq!(in_hand, !cast, "{label}");
+        assert!(engine.state.players[0].exile.is_empty(), "{label}");
+        assert!(engine.state.players[0].library.is_empty(), "{label}");
+    }
+}

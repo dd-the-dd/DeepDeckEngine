@@ -118,24 +118,28 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilityCount": 1,
         "abilities": [
           {
             "index": 0,
-            "status": "unsupported",
-            "recognizer": "native",
-            "abilityType": "staticAbility"
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "automaton": "static-continuous-effect",
-            "state": "keyword-list.item",
-            "found": "all"
+            "status": "canonical",
+            "abilityType": "staticAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "grantActivatedAbilitiesFromZone"
+              },
+              {
+                "pointer": "/modifiers/0/cards/where/value",
+                "equals": "Elf"
+              },
+              {
+                "pointer": "/modifiers/0/cards/zone/kind",
+                "equals": "graveyard"
+              }
+            ]
           }
         ]
       }

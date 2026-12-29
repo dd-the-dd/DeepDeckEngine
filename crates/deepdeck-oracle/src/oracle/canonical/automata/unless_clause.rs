@@ -198,6 +198,9 @@ fn shift_bound_player(reference: BoundPlayerReference, offset: usize) -> BoundPl
 pub(in crate::oracle::canonical) struct UnlessGuardedActions {
     /// The singular object target the guarded actions declared.
     pub target: Option<TargetBinding>,
+    /// The selector that declared `target`, whose nominals a possessive
+    /// payer names (`that creature's controller`).
+    pub target_selector: Option<TargetSelector>,
     /// The player target the guarded actions declared.
     pub player: Option<PlayerTargetBinding>,
     /// The guarded action is one quantified player action whose population
@@ -734,7 +737,7 @@ fn recognize_performed_payer(
             .target
             .map(|binding| ObjectSubjectAntecedent {
                 reference: PermanentEffectReference::Target(binding),
-                selector: None,
+                selector: guarded.target_selector.clone(),
             })
             .or_else(|| guarded.event_object.clone()),
         object_player_antecedent: None,

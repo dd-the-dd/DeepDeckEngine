@@ -162,9 +162,7 @@
         "outcome": "failure",
         "cardStatus": "unsupported",
         "abilityCount": 1,
-        "diagnostics": [
-          {}
-        ]
+        "diagnostics": [{"code": "oracle_machine_failure", "state": "effect.zone-change.target.validation"}]
       }
     },
     {
@@ -245,9 +243,7 @@
         "outcome": "failure",
         "cardStatus": "unsupported",
         "abilityCount": 1,
-        "diagnostics": [
-          {}
-        ]
+        "diagnostics": [{"code": "oracle_machine_failure", "state": "numeric.arithmetic.half.rounding"}]
       }
     }
   ]

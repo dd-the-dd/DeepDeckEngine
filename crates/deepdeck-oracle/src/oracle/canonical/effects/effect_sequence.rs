@@ -733,6 +733,26 @@ fn lower_local_effect_sequence_with_collections(
                 "a `choose a creature type` action before the chosen-type reference",
             )));
         }
+        // `gains protection from the color of your choice` (CR 608.2d): the
+        // grant lowers its own color choice before the rule that reads it;
+        // it is the program's one color choice.
+        if effects[unbound_creature_type_from..]
+            .iter()
+            .any(|effect| effect["kind"] == "chooseColor")
+        {
+            if effects
+                .iter()
+                .filter(|effect| effect["kind"] == "chooseColor")
+                .count()
+                > 1
+            {
+                cursor.enter("lower.choose.color");
+                return Err(EffectSequenceLoweringFailure::UnsupportedSupportLimit(
+                    cursor.fail("one color choice per effect program"),
+                ));
+            }
+            color_chosen = true;
+        }
         if !color_chosen
             && effects[unbound_creature_type_from..]
                 .iter()
@@ -4860,9 +4880,22 @@ impl ConditionalScopes {
                     previous.effects.as_mut_slice(),
                     &mut condition,
                 )?;
+                // `If one or more creature cards were put into that
+                // graveyard this way, ... put one of them ...` (CR 608.2c):
+                // the restated objects are the branch's plural antecedent.
+                let restated =
+                    super::program_resolution::restates_result_objects(&conditional.condition)
+                        .then(|| condition["left"]["objects"].clone())
+                        .filter(|_| condition["left"]["kind"] == "countObjects");
                 self.conditions[index] = Some(condition);
                 if conditional.replaced_first().is_none() {
+                    if let Some(objects) = restated.as_ref() {
+                        collections.admit_restated_result_bindings(objects);
+                    }
                     self.before[index] = Some(collections.clone());
+                    if let Some(objects) = restated {
+                        collections.observe_restated_result(objects);
+                    }
                 }
             }
         }

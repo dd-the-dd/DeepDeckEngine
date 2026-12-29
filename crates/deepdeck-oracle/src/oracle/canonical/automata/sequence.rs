@@ -3772,9 +3772,17 @@ fn recognize_effect_sequence_attempt_scoped(
                             cursor,
                             &condition_context,
                         )?;
+                        // An earlier action's outcome is read before the
+                        // gated action only where that action opens its
+                        // sentence: the earlier action is then the previous
+                        // sentence's, as for the preposed form (`Put the
+                        // exiled card into your hand if it wasn't cast this
+                        // way.`, CR 608.2c). After a coordinated action of
+                        // the same sentence the outcome would be ambiguous.
                         cursor.require(
-                            !condition_reads_previous_action(&condition),
-                            "a postposed condition that does not read the result of an earlier action",
+                            gated == memory.sentence_start
+                                || !condition_reads_previous_action(&condition),
+                            "a postposed condition that does not read the result of an earlier action of its own sentence",
                         )?;
                         cursor.enter("sequence.conditional.postposed-scope");
                         // `A if C1, and B if C2.` / `copy it if C1, then copy
@@ -4222,6 +4230,14 @@ fn recognize_effect_sequence_attempt_scoped(
                         });
                         let guarded = super::UnlessGuardedActions {
                             target,
+                            target_selector: target.and_then(|binding| {
+                                memory
+                                    .effects
+                                    .get(binding.effect_index)
+                                    .and_then(super::permanent_subject::declared_target_list)
+                                    .and_then(|targets| targets.slots.get(binding.slot_index))
+                                    .map(|slot| slot.selector.clone())
+                            }),
                             player,
                             quantified_subject,
                             performed_subject,

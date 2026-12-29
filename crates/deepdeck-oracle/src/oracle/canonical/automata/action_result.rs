@@ -111,6 +111,25 @@ pub(in crate::oracle::canonical) enum ActionResultVerb {
 }
 
 impl ActionResultVerb {
+    /// Whether the restated objects are cards a card move put into a hidden
+    /// or graveyard zone (or revealed in place), which a later card action
+    /// of the same branch can name as its plural antecedent (`put one of
+    /// them into your hand`, CR 608.2c). Permanents that stay on the
+    /// battlefield or left it are not such a card collection.
+    pub(in crate::oracle::canonical) fn restates_cards(self) -> bool {
+        matches!(
+            self,
+            Self::Milled
+                | Self::Discarded
+                | Self::Revealed
+                | Self::Exiled
+                | Self::Drawn
+                | Self::PutIntoGraveyard
+                | Self::PutIntoYourGraveyard
+                | Self::PutIntoYourHand
+        )
+    }
+
     pub(in crate::oracle::canonical) const ALL: [Self; 16] = [
         Self::Destroyed,
         Self::Milled,
@@ -355,7 +374,16 @@ fn graveyard_holder_at(cursor: &OracleTokenCursor<'_>, offset: usize) -> Option<
     {
         return Some((2, false));
     }
-    (word_is(cursor, offset, "a") || word_is(cursor, offset, "their")).then_some((1, false))
+    // `that graveyard`: the demonstrative restates the graveyard the
+    // producer named (`... put into their graveyard this way. If one or
+    // more creature cards were put into that graveyard this way`); the
+    // restated producer's own destination is the filter.
+    (word_is(cursor, offset, "a")
+        || word_is(cursor, offset, "their")
+        || word_is(cursor, offset, "that")
+            && (word_is(cursor, offset + 1, "graveyard")
+                || word_is(cursor, offset + 1, "graveyards")))
+    .then_some((1, false))
 }
 
 /// `into HOLDER graveyard(s)` / `into exile` after `put` at `offset`: the
@@ -1775,7 +1803,17 @@ fn recognize_active_put_result_atom(
     cursor.enter("condition.action-result.active-put.quantity");
     let threshold = recognize_count_threshold(cursor, true)?;
     cursor.enter("condition.action-result.active-put.objects");
-    let query = cursor.bounded(destination, recognize_object_collection)?;
+    // The restated cards are filtered as the resolving ability checks the
+    // condition (CR 608.2c): a comparison may read any amount with a value
+    // by then (`a card with mana value less than or equal to the amount of
+    // life you gained this turn`), not the source's own state.
+    let query = cursor.bounded(destination, |cursor| {
+        super::recognize_object_collection_in_context(
+            cursor,
+            super::ObjectQueryContext::resolution(false),
+        )
+    })?;
+    cursor.enter("condition.action-result.active-put.objects");
     cursor.require(
         !query.exclude_source && query.controller.is_none() && query.predicate.has_nominal_head(),
         "a nominal object phrase without a controller relation",
