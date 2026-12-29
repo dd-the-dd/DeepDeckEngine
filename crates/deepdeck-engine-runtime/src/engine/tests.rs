@@ -21344,3 +21344,13 @@ mod site_card_primitives_runtime;
 mod ordinal_types_partitive_runtime;
 #[path = "tests/static_permissions_batch48_runtime.rs"]
 mod static_permissions_batch48_runtime;
+#[path = "tests/as_transforms_runtime.rs"]
+mod as_transforms_runtime;
+#[path = "tests/caused_action_prohibition_runtime.rs"]
+mod caused_action_prohibition_runtime;
+#[path = "tests/command_zone_ninjutsu_runtime.rs"]
+mod command_zone_ninjutsu_runtime;
+#[path = "tests/fight_excess_damage_runtime.rs"]
+mod fight_excess_damage_runtime;
+#[path = "tests/prevention_follow_up_runtime.rs"]
+mod prevention_follow_up_runtime;

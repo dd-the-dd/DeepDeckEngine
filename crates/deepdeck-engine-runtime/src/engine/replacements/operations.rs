@@ -415,10 +415,13 @@ impl GameEngine {
                     self.create_entry_reflexive_trigger(card, operation, decisions)?;
                 }
                 Some("conditional") => {
-                    let branch = if self.condition_value(
+                    // The entering object is the source its own condition
+                    // reads (`castChoiceMade { spell: self }`).
+                    let branch = if self.condition_value_with_source(
                         &operation["condition"],
                         &card.controller,
                         decisions,
+                        Some(&*card),
                     ) {
                         &operation["then"]
                     } else {

@@ -544,6 +544,14 @@ fn lower_numeric_expression_in_context(
         NumericExpression::EventValue(EventNumericBinding::DamageAmount) => {
             Some(decision_result("damageAmount"))
         }
+        // The damage a prevention replaces and the part it prevented, given
+        // to the instructions it adds (CR 615.5).
+        NumericExpression::EventValue(EventNumericBinding::ReplacedDamage) => {
+            Some(decision_result("damageAmount"))
+        }
+        NumericExpression::EventValue(EventNumericBinding::PreventedDamage) => {
+            Some(decision_result("damagePreventedAmount"))
+        }
         // The amounts the runtime records with each triggering occurrence.
         NumericExpression::EventValue(EventNumericBinding::LifeGained) => {
             Some(decision_result("lifeGainedAmount"))

@@ -24,6 +24,7 @@ mod alternative_cost;
 mod alternative_return_cost;
 mod amass;
 mod arithmetic_expression;
+mod as_transforms;
 mod attach;
 mod attack_tax;
 mod attraction;
@@ -49,6 +50,7 @@ mod cast_spell_entry;
 mod casting_permission;
 mod casting_reduction;
 mod causative;
+mod caused_action_prohibition;
 mod characteristic;
 mod choice_procedure;
 mod choice_procedure_frame;
@@ -211,6 +213,7 @@ mod player_sacrifice;
 mod player_set;
 mod player_spell_tax_draw;
 mod power_toughness;
+mod prevention_follow_up;
 mod program_iteration;
 mod protected_attack_trigger;
 mod protection;
@@ -358,6 +361,8 @@ pub(in crate::oracle::canonical) use causative::{
     causative_action_starts, causative_performer_agreement, causative_performer_starts,
     consume_causative_introducer,
 };
+pub(super) use as_transforms::*;
+pub(super) use caused_action_prohibition::*;
 pub(super) use characteristic::*;
 pub(super) use choice_procedure::*;
 pub(super) use choice_procedure_frame::*;
@@ -512,6 +517,7 @@ pub(super) use player_sacrifice::*;
 pub(super) use player_set::*;
 pub(super) use player_spell_tax_draw::*;
 pub(super) use power_toughness::*;
+pub(super) use prevention_follow_up::*;
 pub(super) use program_iteration::*;
 pub(super) use protected_attack_trigger::*;
 pub(super) use protection::*;
@@ -1194,6 +1200,12 @@ pub(super) enum PermanentCountMeasure {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum EventNumericBinding {
     DamageAmount,
+    /// The damage a prevention replaces, read by the instructions that
+    /// prevention adds (CR 615.5): the runtime's `damageAmount`.
+    ReplacedDamage,
+    /// The part of that damage the prevention prevented (`damage prevented
+    /// this way`): the runtime's `damagePreventedAmount`.
+    PreventedDamage,
     ReplacementQuantity,
     /// The mana value of the spell a cast record binds (`that spell's mana
     /// value`, CR 202.3), as recorded when it was cast.

@@ -201,15 +201,10 @@ fn near_misses_fail_inside_the_committed_frame() {
             "If damage would be dealt to this creature, put that many +1/+1 counters on it instead.",
             "replacement.damage-modification.subject",
         ),
-        // A second action after the prevention is not this modification.
+        // The prevention adds instructions, never a target of its own.
         (
-            "If a source would deal damage to you, prevent that damage and put an incarnation counter on this enchantment.",
-            "replacement.damage-event.terminator",
-        ),
-        // A trailing state condition is not part of the event pattern.
-        (
-            "If damage would be dealt to this creature while it has a +1/+1 counter on it, prevent that damage.",
-            "replacement.damage-event.separator",
+            "If a source would deal damage to you, prevent that damage and tap target creature.",
+            "replacement.damage-prevention.follow-up.lowering",
         ),
         // The restated recipient must be one the event admits.
         (

@@ -196,6 +196,7 @@ fn recorded_bindings(effects: &[Value]) -> Vec<String> {
                     "bind",
                     "bindCountAs",
                     "bindExcessAs",
+                    "bindExcessToSecondAs",
                     "bindDealtAs",
                     "bindDamagedPlayersAs",
                 ] {

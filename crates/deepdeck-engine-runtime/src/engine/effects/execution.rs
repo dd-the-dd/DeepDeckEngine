@@ -719,7 +719,9 @@ impl GameEngine {
         );
         self.end_event_batch(scope);
         self.record_bound_object_lki(effect, bound_lki, bindings, decisions);
-        result
+        result?;
+        // The damage event of this instruction ended (CR 615.5).
+        self.perform_prevention_follow_ups(Some(provider))
     }
 
     pub(in crate::engine) fn execute_effect_in_batch(

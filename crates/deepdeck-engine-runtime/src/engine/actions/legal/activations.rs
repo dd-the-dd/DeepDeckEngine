@@ -126,8 +126,9 @@ impl GameEngine {
         Ok(())
     }
 
-    /// Activates abilities of cards in hand or graveyard, and of the
-    /// player's vanguards and conspiracies in the command zone (CR 902.6).
+    /// Activates abilities of cards in hand or graveyard, of the player's
+    /// vanguards and conspiracies in the command zone (CR 902.6), and of the
+    /// other cards there whose ability functions in it (CR 702.49d).
     pub(super) fn push_off_battlefield_activation_actions(
         &self,
         session: &mana_discovery_session::ManaDiscoverySession<'_>,
@@ -135,7 +136,7 @@ impl GameEngine {
         player: &EnginePlayer,
         actions: &mut Vec<LegalAction>,
     ) -> Result<(), EngineError> {
-        let command_cards = self.owned_command_cards_of(&player.id);
+        let command_cards = self.command_zone_activation_sources(&player.id);
         for (zone_name, cards) in [
             ("hand", player.hand.as_slice()),
             ("graveyard", player.graveyard.as_slice()),

@@ -396,11 +396,20 @@ impl GameEngine {
         });
         usize::try_from(mill).is_ok_and(|mill| player.library.len() >= mill)
             && (!reveals_source
-                || player
-                    .hand
-                    .iter()
-                    .any(|card| card.instance_id == source_instance_id))
+                || Self::reveals_from_own_zone(rule, player, source_instance_id))
             && self.attached_costs_are_payable(rule, controller_id, source_instance_id)
+    }
+
+    /// Whether the source a cost reveals is in the zone its ability is
+    /// activated from: the command zone when the rule states it (CR
+    /// 702.49d), its owner's hand otherwise.
+    fn reveals_from_own_zone(rule: &Value, player: &EnginePlayer, source_id: &str) -> bool {
+        let zone = if rule["activationZone"].as_str() == Some("command") {
+            &player.command_zone
+        } else {
+            &player.hand
+        };
+        zone.iter().any(|card| card.instance_id == source_id)
     }
 
     /// The permanent the source is attached to (CR 301.5a, 303.4a), if any.
@@ -684,13 +693,13 @@ impl GameEngine {
             match value_kind(cost) {
                 Some("revealCard") if value_kind(&cost["card"]) == Some("self") => {
                     let player_index = self.player_index(&action.player_id)?;
-                    if !self.state.players[player_index]
-                        .hand
-                        .iter()
-                        .any(|card| card.instance_id == source_id)
-                    {
+                    if !Self::reveals_from_own_zone(
+                        rule,
+                        &self.state.players[player_index],
+                        &source_id,
+                    ) {
                         return Err(EngineError::new(
-                            "a revealed source is no longer in its controller's hand",
+                            "a revealed source is no longer in the zone it is activated from",
                         ));
                     }
                     revealed.push(source_id.clone());
@@ -743,7 +752,16 @@ impl GameEngine {
             ));
         }
         for instance_id in &revealed {
-            self.reveal_hand_card_as_cost(&action.player_id, instance_id);
+            if *instance_id == source_id && rule["activationZone"].as_str() == Some("command") {
+                self.record_event(
+                    "cardRevealed",
+                    Some(action.player_id.clone()),
+                    Some(source_id.clone()),
+                    json!({ "reason": "cost", "zone": "commandZone" }),
+                );
+            } else {
+                self.reveal_hand_card_as_cost(&action.player_id, instance_id);
+            }
         }
         for cost in costs
             .iter()

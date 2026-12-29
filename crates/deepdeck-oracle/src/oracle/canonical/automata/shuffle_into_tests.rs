@@ -123,3 +123,42 @@ fn a_claimed_shuffle_fails_explicitly_on_an_unread_zone_or_destination() {
         assert_eq!(failure.state, state, "{text}");
     }
 }
+
+fn ability_effects(oracle: &str) -> Option<Vec<serde_json::Value>> {
+    let parsed = crate::oracle::parse_oracle_card(crate::oracle::OracleCardParseRequest {
+        card_name: "Quiet Swimmer".to_string(),
+        type_line: "Creature \u{2014} Merfolk".to_string(),
+        mana_cost: Some("{1}{U}".to_string()),
+        oracle_text: Some(oracle.to_string()),
+        layout: Some("normal".to_string()),
+        faces: Vec::new(),
+    });
+    (parsed.status == "canonical")
+        .then(|| parsed.abilities[0].rule.clone())
+        .flatten()
+        .and_then(|rule| rule["effects"].as_array().cloned())
+}
+
+/// `into their owners' libraries` written once after the coordinated
+/// operands: the source and the target each go to their own owner's library.
+#[test]
+fn the_source_and_a_target_share_one_written_destination() {
+    let effects = ability_effects(
+        "{1}{U}, {T}: Shuffle this creature and target creature with a stun counter on it into their owners' libraries.",
+    )
+    .expect("the activated ability is read");
+    let written = serde_json::Value::Array(effects).to_string();
+    assert!(written.contains("\"library\""), "{written}");
+    assert!(written.contains("\"chosenTarget\""), "{written}");
+    assert!(
+        written.contains("{\"kind\":\"self\"}"),
+        "the source moves too: {written}"
+    );
+    // Without a library of their own the operands have no destination.
+    for oracle in [
+        "{T}: Shuffle this creature and target creature.",
+        "{T}: Shuffle this creature and target creature into your library.",
+    ] {
+        assert!(ability_effects(oracle).is_none(), "{oracle}");
+    }
+}
