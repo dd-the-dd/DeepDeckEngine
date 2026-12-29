@@ -1810,6 +1810,174 @@ fn the_pruned_payment_search_finds_what_the_exhaustive_search_finds() {
     );
 }
 
+fn planar_nexus() -> CardDefinition {
+    compiled(
+        "Planar Nexus",
+        "Land",
+        "",
+        "This land is every nonbasic land type. (Nonbasic land types include Cave, Desert, Gate, Lair, Locus, Mine, Power-Plant, Sphere, Tower, and Urza's.)\n{T}: Add {C}.\n{1}, {T}: Add one mana of any color.",
+        None,
+    )
+}
+
+fn eldrazi_scion() -> CardDefinition {
+    compiled(
+        "Eldrazi Scion Token",
+        "Creature — Eldrazi Scion",
+        "",
+        "Sacrifice this token: Add {C}.",
+        Some("1/1"),
+    )
+}
+
+/// What counting tells of a cost is what the ordered search finds on real
+/// worlds, over many boards, tapped and excluded sources included; and it
+/// tells most of them.
+#[test]
+fn counted_mana_answers_as_the_ordered_search_does() {
+    let mut producers = payment_search_producers();
+    producers.extend([planar_nexus(), eldrazi_scion(), eldrazi_scion()]);
+    let costs = [
+        "{U}",
+        "{U}{U}",
+        "{1}{U}{U}",
+        "{R}{G}",
+        "{2}{G}{G}",
+        "{3}",
+        "{5}",
+        "{7}",
+        "{W/U}{2}",
+        "{G/P}{2}{R}",
+    ];
+    let many = std::env::var_os("DEEPDECK_PERF_BENCH").is_some();
+    let mut pick = 11_usize;
+    let mut boards = (0..if many { 400 } else { 40 })
+        .map(|board| {
+            let mut engine = empty_engine();
+            let mut cards = Vec::new();
+            for slot in 0..3 + board % 3 {
+                pick = (pick * 1_103 + 12_289) % 65_537;
+                let mut card = card_instance(
+                    "player-0",
+                    &producers[pick % producers.len()],
+                    8_000 + board * 10 + slot,
+                );
+                card.summoning_sick = pick / 7 % 5 == 0;
+                card.tapped = pick / 11 % 6 == 0;
+                if card.definition.name == "Hickory Woodlot" {
+                    card.counters
+                        .insert("depletion".to_string(), 1 + (pick / 11 % 2) as i32);
+                }
+                cards.push(card);
+            }
+            engine.state.players[0].battlefield = cards;
+            engine.state.players[0].life = [20, 2, 1][board % 3];
+            engine.admit_explicit_test_fixture_objects().unwrap();
+            (format!("board {board}"), engine, 0)
+        })
+        .collect::<Vec<_>>();
+    boards.extend(recorded_states());
+    let (mut told, mut silent, mut payable) = (0, 0, 0);
+    for (index, (name, engine, player)) in boards.iter().enumerate() {
+        let battlefield = &engine.state.players[*player].battlefield;
+        let excluded = battlefield
+            .iter()
+            .take(index % 2)
+            .map(|card| card.instance_id.clone())
+            .collect::<BTreeSet<_>>();
+        let memo = std::cell::RefCell::default();
+        for cost in costs {
+            let requirement = parse_mana_requirement(cost).unwrap();
+            let spending = mana_postcost_ordered::OrderedSpending {
+                excluded_sources: &excluded,
+                spending_card: None,
+                ability_source: None,
+                spending_source_zone: None,
+            };
+            let Some(answer) = engine.counted_mana_pays(*player, &requirement, &spending, &memo)
+            else {
+                silent += 1;
+                continue;
+            };
+            let mut cache = mana_postcost_ordered::OrderedWorldCache::default();
+            let mut worlds = 0;
+            let searched =
+                GameEngine::try_plan_ordered_mana_requirement(&requirement, &mut |prefix| {
+                    worlds += 1;
+                    if worlds > 400 {
+                        return Err(EngineError::new("the test's search budget"));
+                    }
+                    engine.project_ordered_mana_prefix(
+                        *player, prefix, &excluded, None, None, None, &mut cache, None,
+                    )
+                });
+            // A search over its budget proves nothing to compare with.
+            let Ok(searched) = searched else { continue };
+            assert_eq!(
+                answer,
+                searched.is_some(),
+                "{cost} on {name}: {:?}",
+                battlefield
+                    .iter()
+                    .map(|card| (&card.definition.name, card.tapped))
+                    .collect::<Vec<_>>()
+            );
+            told += 1;
+            payable += usize::from(answer);
+        }
+    }
+    eprintln!("[counted] {told} told, {payable} payable, {silent} left to the search");
+    assert!(
+        payable * 5 > told && payable < told && told > silent,
+        "{payable} payable of {told} told, {silent} left to the search"
+    );
+}
+
+/// Three Eldrazi Scions and two Planar Nexus pay {1}{U}{U} only in one order:
+/// that it is playable is known without playing any of them (turn 19 of a
+/// recorded game: 18 worlds, one second).
+#[test]
+fn a_spell_is_known_playable_without_simulating_its_payment() {
+    let mut engine = empty_engine();
+    let insight = compiled("Insight", "Instant", "{1}{U}{U}", "Draw a card.", None);
+    let dream = compiled("Dream", "Instant", "{U}{U}{U}", "Draw a card.", None);
+    let mut serial = 9_000;
+    let mut put = |definition: &CardDefinition| {
+        serial += 1;
+        let mut card = card_instance("player-0", definition, serial);
+        card.summoning_sick = false;
+        card
+    };
+    let (nexus, scion) = (planar_nexus(), eldrazi_scion());
+    engine.state.players[0].battlefield = [&nexus, &nexus, &scion, &scion, &scion]
+        .into_iter()
+        .map(&mut put)
+        .collect();
+    engine.state.players[0].hand = vec![put(&insight), put(&dream)];
+    engine.admit_explicit_test_fixture_objects().unwrap();
+    let hand = engine.state.players[0]
+        .hand
+        .iter()
+        .map(|card| card.instance_id.clone())
+        .collect::<Vec<_>>();
+    let before = mana_postcost_ordered::projected_mana_worlds();
+    let (cards, _) = engine.playable_cards(&engine.discovery(), 0).unwrap();
+    let in_hand = cards
+        .iter()
+        .map(|card| &card.card_instance_id)
+        .filter(|id| hand.contains(id))
+        .collect::<Vec<_>>();
+    assert_eq!(in_hand, [&hand[0]]);
+    assert_eq!(mana_postcost_ordered::projected_mana_worlds(), before);
+    // Opened, the payment is really made.
+    let list = engine.try_legal_priority_actions(0).unwrap();
+    let cast = list
+        .iter()
+        .find(|action| action.card_instance_id.as_ref() == Some(&hand[0]))
+        .expect("the full list has it");
+    assert_eq!(cast.payment_sources.len(), 5);
+}
+
 /// Two Ancient Tombs, Dwarven Ruins, Hickory Woodlot and a Petrified Hamlet
 /// whose chosen name grants a mana ability, with a green spell in hand and
 /// {10}{G/P} on a permanent (batch-65 game, turn 10): twelve seconds for each

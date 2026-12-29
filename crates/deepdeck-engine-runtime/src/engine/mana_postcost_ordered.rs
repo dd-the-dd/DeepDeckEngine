@@ -3,6 +3,8 @@
 //! activations. Gross preview output is not treated as spendable net mana.
 use super::*;
 
+mod arithmetic;
+
 pub(super) struct OrderedManaChoice {
     pub source_id: String,
     pub choice: ManaChoice,
@@ -765,28 +767,7 @@ impl GameEngine {
             // An unsupported producer is the search's to report. A plan
             // admits every spend restriction, so it does not depend on the
             // payment and one discovery frame reads it once per source.
-            let cached = memo.and_then(|memo| {
-                memo.borrow()
-                    .root_plans
-                    .get(&(player_index, permanent.instance_id.clone()))
-                    .cloned()
-            });
-            let plan = match cached {
-                Some(plan) => plan,
-                None => {
-                    let plan = self
-                        .ordered_mana_activation_plan(permanent, None, &context)
-                        .ok()
-                        .map(mana_checked_discovery::CheckedManaActivationPlan::into_activation_choices);
-                    if let Some(memo) = memo {
-                        memo.borrow_mut()
-                            .root_plans
-                            .insert((player_index, permanent.instance_id.clone()), plan.clone());
-                    }
-                    plan
-                }
-            };
-            let Some(plan) = plan else {
+            let Some(plan) = self.root_mana_plan(player_index, permanent, &context, memo) else {
                 return false;
             };
             for choice in plan {
@@ -839,6 +820,29 @@ impl GameEngine {
                 (*source, symbols.as_slice(), spent)
             }),
         )
+    }
+
+    /// The producer plan of one source in the state itself, `None` when it
+    /// fails.
+    fn root_mana_plan(
+        &self,
+        player_index: usize,
+        permanent: &CardInstance,
+        context: &mana_projection_context::ManaProjectionContext<'_>,
+        memo: Option<&std::cell::RefCell<OrderedProjectionMemo>>,
+    ) -> Option<Vec<ManaChoice>> {
+        let key = (player_index, permanent.instance_id.clone());
+        let cached = memo.and_then(|memo| memo.borrow().root_plans.get(&key).cloned());
+        cached.unwrap_or_else(|| {
+            let plan = self
+                .ordered_mana_activation_plan(permanent, None, context)
+                .ok()
+                .map(mana_checked_discovery::CheckedManaActivationPlan::into_activation_choices);
+            if let Some(memo) = memo {
+                memo.borrow_mut().root_plans.insert(key, plan.clone());
+            }
+            plan
+        })
     }
 
     pub(super) fn project_ordered_mana_prefix(
@@ -1507,10 +1511,10 @@ struct PlannedOutput {
 
 /// The payment an ordered projection is read for.
 pub(super) struct OrderedSpending<'s> {
-    excluded_sources: &'s BTreeSet<String>,
-    spending_card: Option<&'s CardDefinition>,
-    ability_source: Option<&'s CardDefinition>,
-    spending_source_zone: Option<&'s str>,
+    pub(super) excluded_sources: &'s BTreeSet<String>,
+    pub(super) spending_card: Option<&'s CardDefinition>,
+    pub(super) ability_source: Option<&'s CardDefinition>,
+    pub(super) spending_source_zone: Option<&'s str>,
 }
 
 /// How many projected worlds one discovery frame keeps.
@@ -1525,6 +1529,9 @@ pub(super) struct OrderedProjectionMemo {
     /// Each source's producer plan in the state itself (`None` when it
     /// fails), keyed by player and source.
     root_plans: BTreeMap<(usize, String), Option<Vec<ManaChoice>>>,
+    /// The producers of the state itself, by player, as counted without a copy
+    /// of the game (`None`: they cannot be).
+    counted: BTreeMap<usize, Option<std::rc::Rc<arithmetic::CountedMana>>>,
     /// Each payment (ordered or not) searched in the state itself.
     payments: BTreeMap<OrderedPaymentKey, Result<Option<ManaPayment>, EngineError>>,
 }
