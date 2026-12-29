@@ -19,15 +19,15 @@ fn double(engine: &mut GameEngine, text: &str, targets: &[(&str, &str)]) {
             )
         })
         .collect();
-    engine
-        .execute_effects(
-            &rules[0]["effects"],
-            &stack_object,
-            &mut BTreeMap::new(),
-            &mut BTreeMap::new(),
-            &mut Wanted::default(),
-        )
-        .expect("the doubling runs");
+    execute_effects_at_resolution_start(
+        engine,
+        &rules[0]["effects"],
+        &stack_object,
+        &mut BTreeMap::new(),
+        &mut BTreeMap::new(),
+        &mut Wanted::default(),
+    )
+    .expect("the doubling runs");
 }
 
 fn board() -> GameEngine {

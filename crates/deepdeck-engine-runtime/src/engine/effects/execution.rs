@@ -498,6 +498,25 @@ impl GameEngine {
                             >= count
                     })
             }
+            // CR 118.3, 608.2d: a cost the payer can't pay is no option.
+            Some("payCost") => {
+                let Some(payer) = self.resolve_player(&action["player"], stack_object, bindings)
+                else {
+                    return false;
+                };
+                // An error is the payment's own to report as it is performed.
+                resolution_costs::CostProgram::decode(&action["cost"])
+                    .and_then(|program| {
+                        self.prepare_resolution_cost_payment(
+                            &payer,
+                            program,
+                            stack_object,
+                            bindings,
+                            &stack_object.decisions,
+                        )
+                    })
+                    .map_or(true, |prepared| prepared.payable())
+            }
             _ => true,
         }
     }

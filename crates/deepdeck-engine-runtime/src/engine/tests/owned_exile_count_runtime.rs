@@ -17,7 +17,7 @@ fn damage_after(prepare: impl FnOnce(&mut GameEngine)) -> i32 {
         .expect("fixture admission");
     let spell = test_instance("bolt", test_definition("bolt", "Sorcery"), "player-0");
     let mut stack = stack_for(spell, "spellAbility");
-    let target_id = rules[0]["targets"][0]["id"]
+    let target_id = rules[0]["declaration"]["decisions"][0]["id"]
         .as_str()
         .expect("one declared target")
         .to_string();
@@ -27,16 +27,15 @@ fn damage_after(prepare: impl FnOnce(&mut GameEngine)) -> i32 {
             instance_id: "wall".to_string(),
         },
     );
-    designate_fixture_targets(&engine, &mut stack);
-    engine
-        .execute_effects(
-            &rules[0]["effects"],
-            &stack,
-            &mut BTreeMap::new(),
-            &mut BTreeMap::new(),
-            &mut Wanted::default(),
-        )
-        .expect("the lowered program executes");
+    execute_effects_at_resolution_start(
+        &mut engine,
+        &rules[0]["effects"],
+        &stack,
+        &mut BTreeMap::new(),
+        &mut BTreeMap::new(),
+        &mut Wanted::default(),
+    )
+    .expect("the lowered program executes");
     engine.state.players[1].battlefield[0].damage_marked
 }
 

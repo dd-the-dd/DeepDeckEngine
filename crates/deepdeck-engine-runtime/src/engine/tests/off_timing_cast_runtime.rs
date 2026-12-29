@@ -74,6 +74,20 @@ fn its_controller_at_that_time_sacrifices_it() {
 }
 
 #[test]
+fn a_permanent_that_left_and_returned_is_another_object() {
+    let mut engine = parapet(true);
+    let mut card = engine.state.players[0].battlefield.remove(0);
+    // The returned card is a new object (CR 400.7), cast by nobody.
+    card.flags.clear();
+    GameEngine::assign_tracked_zone_identity(&mut card, "returned-parapet");
+    engine.state.players[0].battlefield.push(card);
+    engine
+        .run_cleanup_steps(&mut PassPriority)
+        .expect("the cleanup steps run");
+    assert!(permanent(&engine, "parapet").is_some());
+}
+
+#[test]
 fn sorcery_timing_is_the_active_main_phase_with_an_empty_stack() {
     let mut engine = test_engine(2);
     engine.state.active_player = 0;

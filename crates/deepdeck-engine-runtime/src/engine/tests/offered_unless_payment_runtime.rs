@@ -28,12 +28,13 @@ fn the_guarded_effect_happens_when_every_player_declines() {
 
 #[test]
 fn the_first_payment_ends_the_offer_and_the_guarded_effect() {
-    let (engine, asked) = resolve(ANY_PLAYER, vec![1]);
-    assert_eq!(asked, ["player-0"]);
+    // The payer accepts, then confirms the one way to pay.
+    let (engine, asked) = resolve(ANY_PLAYER, vec![1, 0]);
+    assert_eq!(asked, ["player-0", "player-0"]);
     assert_eq!(engine.state.players[0].life, 15);
     assert_eq!(engine.state.players[1].life, 20);
-    let (engine, asked) = resolve(ANY_PLAYER, vec![0, 1]);
-    assert_eq!(asked, ["player-0", "player-1"]);
+    let (engine, asked) = resolve(ANY_PLAYER, vec![0, 1, 0]);
+    assert_eq!(asked, ["player-0", "player-1", "player-1"]);
     assert_eq!(engine.state.players[0].life, 20);
     assert_eq!(engine.state.players[1].life, 15);
 }

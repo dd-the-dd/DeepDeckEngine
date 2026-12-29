@@ -32,6 +32,14 @@ pub(super) fn parsed_rules(
         .abilities
         .into_iter()
         .filter_map(|ability| ability.rule)
+        // The card's rules hold a keyword's expanded rules, as composed.
+        .flat_map(|rule| {
+            if value_kind(&rule) == Some("keywordExpansion") {
+                rule["rules"].as_array().cloned().unwrap_or_default()
+            } else {
+                vec![rule]
+            }
+        })
         .collect::<Vec<_>>();
     for rule in &rules {
         assert!(rule_is_executable(rule), "{rule:#}");

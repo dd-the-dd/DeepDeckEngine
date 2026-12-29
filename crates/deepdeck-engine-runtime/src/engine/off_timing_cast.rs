@@ -53,19 +53,26 @@ impl GameEngine {
         if !sacrificed {
             return;
         }
-        let source = json!({ "kind": "self" });
+        // The permanent the spell became, as the object it is now (CR 400.7),
+        // sacrificed by whoever controls it in that cleanup step.
+        let mut tracked = BTreeMap::from([(
+            "triggeringPermanentId".to_string(),
+            Value::String(permanent.instance_id.clone()),
+        )]);
+        self.capture_event_object(&mut tracked);
+        let object = json!({ "kind": "triggeringPermanent" });
         let modifier = json!({
             "kind": "delayedStepTrigger",
             "step": CLEANUP_STEP,
             "controllerId": permanent.controller,
             "effects": [{
                 "kind": "sacrificePermanent",
-                "permanent": source,
-                "player": { "kind": "controllerOf", "object": source },
+                "permanent": object,
+                "player": { "kind": "controllerOf", "object": object },
             }],
             "sourceCard": permanent,
-            "trackedObjectId": null,
-            "capturedBindings": {},
+            "trackedObjectId": permanent.instance_id,
+            "capturedBindings": tracked,
         });
         self.state.rule_modifiers.push(modifier.clone());
         self.record_event(
