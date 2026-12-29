@@ -15,7 +15,7 @@
 use super::super::{MachineResult, OracleTokenCursor};
 use super::{
     EffectRecognitionContext, NumericAtom, PlayerActionNode, PlayerEffectSubject,
-    SingularPlayerAction, recognize_numeric_atom, source_pronoun_antecedent,
+    SingularPlayerAction, recognize_numeric_atom,
 };
 
 fn phrase_at(cursor: &OracleTokenCursor<'_>, offset: usize, phrase: &[&str]) -> bool {
@@ -73,7 +73,7 @@ pub(in crate::oracle::canonical) fn recognize_shuffled_pile(
         .ok_or_else(|| cursor.fail("`it` or `this NOUN` as the ability's source"))?;
     if width == 1 {
         cursor.require(
-            source_pronoun_antecedent(context).is_some(),
+            super::permanent_subject::source_pronoun_antecedent(context).is_some(),
             "`it` naming the ability's source",
         )?;
     }
