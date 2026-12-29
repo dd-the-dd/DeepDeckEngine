@@ -48,6 +48,8 @@ fn inert_commander_deck(player_id: &str) -> PlayerDeck {
         "{1}",
     );
     commander.is_commander = true;
+    commander.power = Some("1".to_string());
+    commander.toughness = Some("1".to_string());
     deck.cards.push(commander);
     deck
 }
@@ -1887,12 +1889,10 @@ fn untap_step_readies_only_the_active_players_permanents() {
 #[test]
 fn token_definitions_are_excluded_from_deck_zones() {
     let mut player_one = inert_deck("player-one", 7);
-    player_one.cards.push(card(
-        "soldier-token",
-        "Soldier",
-        "Token Creature - Soldier",
-        "",
-    ));
+    let mut soldier = card("soldier-token", "Soldier", "Token Creature - Soldier", "");
+    soldier.power = Some("1".to_string());
+    soldier.toughness = Some("1".to_string());
+    player_one.cards.push(soldier);
     let mut helper_card = card("initiative-helper", "The Initiative", "Card", "");
     helper_card.is_game_piece = true;
     player_one.cards.push(helper_card);

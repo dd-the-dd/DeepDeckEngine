@@ -37,8 +37,10 @@ impl GameEngine {
         let mut manual_actions = 0_usize;
         let mut replay_options = ReplayOptionCache::default();
         // Actions the current decision was refused (their repeats are used
-        // up): the player is asked again without them.
+        // up, or the Engine failed them): the player is asked again without
+        // them.
         let mut refused_actions = BTreeSet::<String>::new();
+        let mut failed_actions = 0_usize;
         // The kinds of stack object each proposing player already answered
         // above without a list of its actions.
         let mut proposed_above = BTreeSet::<(usize, String)>::new();
@@ -118,7 +120,8 @@ impl GameEngine {
             };
             let action = if replayed.is_none()
                 && !provider.replay_active()
-                && passes.answers(&self.state, priority_player)
+                && (failed_actions >= super::refused_actions::MAX_REFUSED_ACTIONS
+                    || passes.answers(&self.state, priority_player))
             {
                 self.pass_priority_action(priority_player)
             } else if let Some(action) = replayed {
@@ -492,9 +495,10 @@ impl GameEngine {
                 };
                 action
             };
-            refused_actions.clear();
 
             if action.kind == ActionKind::PassPriority {
+                refused_actions.clear();
+                failed_actions = 0;
                 passes.note_pass(&self.state, priority_player);
                 consecutive_passes += 1;
                 self.record_event("priorityPassed", Some(action.player_id), None, json!({}));
@@ -523,7 +527,22 @@ impl GameEngine {
 
             passes.end();
             self.flush_stack_passes(passes);
-            self.apply_checked_priority_action(&action, provider)?;
+            if !self.carry_out_priority_action(&action, provider)? {
+                failed_actions += 1;
+                if let Some(history) =
+                    loop_resource_history.get_mut(&(action.player_id.clone(), action.id.clone()))
+                {
+                    history.pop();
+                }
+                for chosen in actions_chosen_by_state.values_mut() {
+                    chosen.remove(&action.id);
+                }
+                refused_actions.insert(loop_action_key(&action));
+                refused_actions.insert(action.id);
+                continue;
+            }
+            refused_actions.clear();
+            failed_actions = 0;
             automatic_resolution_states.clear();
             let action_count = action_occurrences.entry(action.id.clone()).or_default();
             *action_count += 1;
