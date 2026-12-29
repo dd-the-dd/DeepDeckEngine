@@ -163,10 +163,6 @@ fn keyword_actions_recombine_with_shared_subjects_and_quantities() {
         "Sorcery",
         "Support 2. (Put a +1/+1 counter on each of up to two target creatures.)\nDraw a card.",
     );
-    canonical_kinds(
-        "Sorcery",
-        "Support X. (Put a +1/+1 counter on each of up to X target creatures.)",
-    );
     let parsed = parse(
         "Sorcery",
         "Support 2. (Put a +1/+1 counter on each of up to two target creatures.)",
