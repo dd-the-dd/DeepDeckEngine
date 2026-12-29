@@ -41,8 +41,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
-      # The Python the port equals; it moves only when the whole port has caught up with a later one.
-      REFERENCE: 72f6521a
+      # feat/net-rust equals the frozen Python; the branches over it catch up with the last Python.
+      REFERENCE: ${{ github.ref_name == 'feat/net-rust' && '72f6521a' || '64de9d71' }}
       PYTHONUTF8: "1"
     steps:
       - uses: actions/checkout@v4
@@ -70,13 +70,18 @@ jobs:
       - name: Compare
         run: |
           kernel=$(ls "$RUNNER_TEMP"/reference/src/deepdeck_examples/effect_graph/_netkernel*.so)
-          python crates/deepdeck-net/compare/ci/expand.py crates/deepdeck-net/compare/ci/lists.json "$RUNNER_TEMP/lists"
+          python crates/deepdeck-net/compare/ci/expand.py crates/deepdeck-net/compare/ci/lists.json "$RUNNER_TEMP/lists" "$RUNNER_TEMP/reference"
           python crates/deepdeck-net/compare/pairs.py "$RUNNER_TEMP/data" "$RUNNER_TEMP/lists/lists.json" --plan "$RUNNER_TEMP/lists/plan.json" \
             --reference "$RUNNER_TEMP/reference" --python "$(which python)" --kernel "$kernel"
           failed=0
-          for pair in red-blue white-storm green-saga; do
+          while read -r pair; do
             echo "::group::$pair"
-            python crates/deepdeck-net/compare/run.py "$RUNNER_TEMP/data" "$pair" --twice --levels cards,graph,net,walk,readers || failed=1
+            if python crates/deepdeck-net/compare/run.py "$RUNNER_TEMP/data" "$pair" --twice --levels cards,graph,net,walk,readers </dev/null; then
+              echo "$pair: the same" >> "$RUNNER_TEMP/verdicts.txt"
+            else
+              echo "$pair: NOT the same" >> "$RUNNER_TEMP/verdicts.txt"; failed=1
+            fi
             echo "::endgroup::"
-          done
+          done < "$RUNNER_TEMP/lists/pairs.txt"
+          cat "$RUNNER_TEMP/verdicts.txt"
           exit $failed
