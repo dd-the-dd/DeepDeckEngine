@@ -89,3 +89,90 @@ fn a_face_down_exiled_card_has_no_type_to_count() {
     });
     assert_eq!(damage, 1);
 }
+
+/// `Return all artifacts target player owns to their hand` (CR 108.3):
+/// ownership decides, whoever controls the artifact.
+#[test]
+fn a_return_of_all_artifacts_a_player_owns_ignores_who_controls_them() {
+    let recall = compile_playable_card(PlayableCardInput {
+        id: "recall".to_string(),
+        face_id: None,
+        is_token: false,
+        is_game_piece: false,
+        is_sideboard: false,
+        power: None,
+        toughness: None,
+        oracle: OracleCardParseRequest {
+            card_name: "Hurkyl's Recall".to_string(),
+            type_line: "Instant".to_string(),
+            mana_cost: Some("{1}{U}".to_string()),
+            oracle_text: Some("Return all artifacts target player owns to their hand.".to_string()),
+            layout: None,
+            faces: Vec::new(),
+        },
+    })
+    .expect("the card compiles");
+    assert_eq!(recall.engine_status, "executable");
+
+    let mut engine = test_engine(2);
+    // Under the first player's control: their own artifact and a stolen one.
+    let mut stolen = card("stolen", "Artifact", "player-1");
+    stolen.controller = "player-0".to_string();
+    engine.state.players[0].battlefield = vec![card("mine", "Artifact", "player-0"), stolen];
+    // Under the second player's: a lent artifact, their own and a creature.
+    let mut lent = card("lent", "Artifact", "player-0");
+    lent.controller = "player-1".to_string();
+    let mut bear = card("bear", "Creature — Bear", "player-1");
+    bear.definition.power = Some("2".to_string());
+    bear.definition.toughness = Some("2".to_string());
+    engine.state.players[1].battlefield = vec![lent, card("theirs", "Artifact", "player-1"), bear];
+    engine.state.players[0].hand = vec![test_instance("recall", recall.card, "player-0")];
+    engine.state.players[1].hand.clear();
+    engine.state.players[0].mana_pool = (0..2)
+        .map(|_| FloatingMana {
+            symbol: "U".to_string(),
+            spend_restriction: None,
+        })
+        .collect();
+    engine.state.active_player = 0;
+    engine.state.priority_player = Some(0);
+    engine.state.step = GameStep::PrecombatMain;
+    engine
+        .admit_explicit_test_fixture_objects()
+        .expect("fixture admission");
+
+    let cast = engine
+        .legal_priority_actions(0)
+        .into_iter()
+        .find(|action| {
+            action.kind == ActionKind::CastSpell
+                && action.targets.values().any(|target| {
+                    matches!(target, TargetRef::Player { player_id } if player_id == "player-1")
+                })
+        })
+        .expect("the spell targets the second player");
+    engine
+        .apply_priority_action(&cast, &mut RandomAi::seeded(1))
+        .expect("the spell is cast");
+    engine
+        .resolve_top_stack(&mut RandomAi::seeded(1))
+        .expect("the spell resolves");
+
+    let ids = |cards: &[CardInstance]| {
+        cards
+            .iter()
+            .map(|card| card.definition.id.clone())
+            .collect::<BTreeSet<_>>()
+    };
+    let set = |names: &[&str]| {
+        names
+            .iter()
+            .map(|name| name.to_string())
+            .collect::<BTreeSet<_>>()
+    };
+    let [first, second] = [0, 1].map(|player: usize| &engine.state.players[player]);
+    assert_eq!(ids(&first.battlefield), set(&["mine"]));
+    assert_eq!(ids(&second.battlefield), set(&["lent", "bear"]));
+    assert!(first.hand.is_empty());
+    assert_eq!(ids(&second.hand), set(&["stolen", "theirs"]));
+}
