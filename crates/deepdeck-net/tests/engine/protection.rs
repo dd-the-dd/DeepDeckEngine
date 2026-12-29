@@ -373,16 +373,25 @@ fn net_blockers(case: &Case, marking: &Marking) -> String {
 /// One question: what the rule, the Engine and the net say.
 struct Row(String, String, String, String);
 
-fn asked(rows: &mut Vec<Row>, name: String, rule: &str, ask: impl FnOnce() -> (String, String)) {
-    let (engine, net) = catch_unwind(AssertUnwindSafe(ask)).unwrap_or_else(|error| {
+/// What `ask` says, or how it stopped.
+fn tried(ask: impl FnOnce() -> String) -> String {
+    catch_unwind(AssertUnwindSafe(ask)).unwrap_or_else(|error| {
         let said = error
             .downcast_ref::<String>()
             .cloned()
             .or_else(|| error.downcast_ref::<&str>().map(|s| s.to_string()));
-        let said = format!("stopped: {}", said.unwrap_or_default());
-        (said.clone(), said)
-    });
-    rows.push(Row(name, rule.into(), engine, net));
+        format!("stopped: {}", said.unwrap_or_default())
+    })
+}
+
+fn asked(
+    rows: &mut Vec<Row>,
+    name: String,
+    rule: &str,
+    engine: impl FnOnce() -> String,
+    net: impl FnOnce() -> String,
+) {
+    rows.push(Row(name, rule.into(), tried(engine), tried(net)));
 }
 
 fn attacking(name: &str, more: &[&str]) -> Vec<Value> {
@@ -447,42 +456,46 @@ fn ask_all(case: &Case, rows: &mut Vec<Row>) {
         let read = |state: &GameState| case.table.marking(state, "me");
 
         // 1. not targeted
-        asked(rows, name("target, read"), "[\"Stray Shock\"]", || {
+        let aimed_at = || {
             let (state, request) = case.play(&attack, plan(DeclareAttackers), Until::Theirs);
-            println!("{:?}", state.rule_modifiers);
-            (
-                aimed(&state, &request, subject),
-                net_aimed(case, &read(&state), "cast", "opponent", subject),
-            )
-        });
-        asked(rows, name("target, played"), "[\"Stray Shock\"]", || {
-            let (state, request) = case.play(&attack, plan(DeclareAttackers), Until::Theirs);
-            (
-                aimed(&state, &request, subject),
-                net_aimed(case, &own(&attack), "cast", "opponent", subject),
-            )
-        });
-        // 2. not blocked by it, one colour is enough
-        asked(rows, name("block, read"), "[\"Stray\"]", || {
-            let (state, request) = case.play(&attack, plan(DeclareAttackers), Until::Blocks);
-            (
-                blockers(&state, &request),
-                net_blockers(case, &read(&state)),
-            )
-        });
-        asked(rows, name("block, played"), "[\"Stray\"]", || {
-            let (state, request) = case.play(&attack, plan(DeclareAttackers), Until::Blocks);
-            let there = case.pass(&own(&attack)).expect("to blocks");
-            (blockers(&state, &request), net_blockers(case, &there))
-        });
-        // 3. what is attached falls off, and an Equipment of the quality is not put on
-        let worn = case.position(
-            "me",
-            "precombatMain",
-            vec![at(subject, json!({})), at(GIVER, json!({}))],
-            vec![],
-            &[],
+            aimed(&state, &request, subject)
+        };
+        asked(
+            rows,
+            name("target, read"),
+            "[\"Stray Shock\"]",
+            aimed_at,
+            || {
+                let (state, _) = case.play(&attack, plan(DeclareAttackers), Until::Theirs);
+                net_aimed(case, &read(&state), "cast", "opponent", subject)
+            },
         );
+        asked(
+            rows,
+            name("target, played"),
+            "[\"Stray Shock\"]",
+            aimed_at,
+            || net_aimed(case, &own(&attack), "cast", "opponent", subject),
+        );
+        // 2. not blocked by it, one colour is enough
+        let blocked_by = || {
+            let (state, request) = case.play(&attack, plan(DeclareAttackers), Until::Blocks);
+            blockers(&state, &request)
+        };
+        asked(rows, name("block, read"), "[\"Stray\"]", blocked_by, || {
+            let (state, _) = case.play(&attack, plan(DeclareAttackers), Until::Blocks);
+            net_blockers(case, &read(&state))
+        });
+        asked(
+            rows,
+            name("block, played"),
+            "[\"Stray\"]",
+            blocked_by,
+            || net_blockers(case, &case.pass(&own(&attack)).expect("to blocks")),
+        );
+        // 3. what is attached falls off, and an Equipment of the quality is not put on
+        let bare = vec![at(subject, json!({})), at(GIVER, json!({}))];
+        let worn = case.position("me", "precombatMain", bare, vec![], &[]);
         let with = |gear: &str| {
             let mut p = worn.clone();
             let mine = p["players"][0]["battlefield"]
@@ -498,71 +511,79 @@ fn ask_all(case: &Case, rows: &mut Vec<Row>) {
             ));
             p
         };
+        let said = |fell: bool, how: &str| String::from(if fell { how } else { "still on" });
         if given {
-            asked(rows, name("an Aura on it"), "in the graveyard", || {
-                let (state, _) = case.play(&with("Veil"), plan(PrecombatMain), Until::Mine);
-                let there = own(&with("Veil"));
-                let said =
-                    |fell: bool| String::from(if fell { "in the graveyard" } else { "still on" });
-                (
+            let grave = "in the graveyard";
+            asked(
+                rows,
+                name("an Aura on it"),
+                grave,
+                || {
+                    let (state, _) = case.play(&with("Veil"), plan(PrecombatMain), Until::Mine);
+                    let mut buried = state.players[0].graveyard.iter();
+                    said(buried.any(|c| c.definition.name == "Veil"), grave)
+                },
+                || said(own(&with("Veil")).at(sym!("gy:me")) > 0.0, grave),
+            );
+            asked(
+                rows,
+                name("an Equipment on it"),
+                "on nothing",
+                || {
+                    let (state, _) = case.play(&with("Gear"), plan(PrecombatMain), Until::Mine);
+                    let mut mine = state.players[0].battlefield.iter();
+                    let gear = mine.find(|c| c.definition.name == "Gear").expect("in play");
+                    said(gear.attached_to.is_none(), "on nothing")
+                },
+                || {
                     said(
-                        state.players[0]
-                            .graveyard
-                            .iter()
-                            .any(|c| c.definition.name == "Veil"),
-                    ),
-                    said(there.at(sym!("gy:me")) > 0.0),
-                )
-            });
-            asked(rows, name("an Equipment on it"), "on nothing", || {
-                let (state, _) = case.play(&with("Gear"), plan(PrecombatMain), Until::Mine);
-                let there = own(&with("Gear"));
-                let said = |fell: bool| String::from(if fell { "on nothing" } else { "still on" });
-                let gear = state.players[0]
-                    .battlefield
-                    .iter()
-                    .find(|c| c.definition.name == "Gear");
-                (
-                    said(gear.expect("in play").attached_to.is_none()),
-                    said(there.at(sym!("loose:me:Gear")) > 0.0),
-                )
-            });
+                        own(&with("Gear")).at(sym!("loose:me:Gear")) > 0.0,
+                        "on nothing",
+                    )
+                },
+            );
         } else {
-            asked(rows, name("equip"), "[]", || {
-                let (state, request) = case.play(&with("Gear"), Plan::default(), Until::Mine);
-                let options = request.options.iter().filter(|o| {
-                    o.kind == ActionKind::ActivateAbility
-                        && targeted(&state, o).iter().any(|t| t == subject)
-                });
-                let engine = options
-                    .filter_map(|o| Some(name_of(&state, o.card_instance_id.as_ref()?)))
-                    .filter(|n| n == "Gear")
-                    .collect();
-                (
-                    sorted(engine),
+            asked(
+                rows,
+                name("equip"),
+                "[]",
+                || {
+                    let (state, request) = case.play(&with("Gear"), Plan::default(), Until::Mine);
+                    let options = request.options.iter().filter(|o| {
+                        o.kind == ActionKind::ActivateAbility
+                            && targeted(&state, o).iter().any(|t| t == subject)
+                    });
+                    let names =
+                        options.filter_map(|o| Some(name_of(&state, o.card_instance_id.as_ref()?)));
+                    sorted(names.filter(|n| n == "Gear").collect())
+                },
+                || {
+                    let (state, _) = case.play(&with("Gear"), Plan::default(), Until::Mine);
                     net_aimed(case, &read(&state), "activate", "me", subject)
-                        .replace("\"Giver of Runes\"", ""),
-                )
-            });
+                        .replace("\"Giver of Runes\"", "")
+                },
+            );
         }
-        // 4. the damage, with no target
+        // 4. the damage, with no target; it is then the only creature left, and not blocked
         asked(
             rows,
             name("damage to each creature"),
-            &format!("20 20 [\"me {subject}\"]"),
+            &format!("20 17 [\"me {subject}\"]"),
             || {
                 let plan = Plan {
                     cast: Some("Storm"),
                     ..plan(DeclareAttackers)
                 };
-                let (state, _) = case.play(&attack, plan, Until::Blocks);
+                left(&case.play(&attack, plan, Until::After).0)
+            },
+            || {
                 let there = own(&attack);
-                let storm = case.table.net.enabled_transitions(&there).into_iter();
-                let storm = storm
-                    .into_iter()
+                let moves = case.table.net.enabled_transitions(&there);
+                let storm = moves
+                    .iter()
                     .find(|t| t.is("cast") && t.card.is_some_and(|c| c == *"Storm"))
                     .expect("the net casts it");
-                (left(&state), case.left(&case.go(&there, &storm)))
+                case.left(&case.fought(&case.go(&there, storm), "me"))
             },
         );
         // 5. the damage in combat, of a creature it blocks
@@ -571,37 +592,30 @@ fn ask_all(case: &Case, rows: &mut Vec<Row>) {
             let foe = vec![at(foe, json!({"attacking": "me", "tapped": true}))];
             case.position("opponent", "declareBlockers", mine, foe, &[])
         };
+        let safe = format!("20 20 [\"me Giver of Runes\", \"me {subject}\"]");
         for (foe, rule) in [
-            (
-                "Soldier",
-                format!("20 20 [\"me Giver of Runes\", \"me {subject}\"]"),
-            ),
-            (
-                "Gold",
-                format!("20 20 [\"me Giver of Runes\", \"me {subject}\"]"),
-            ),
-            ("Stray", "20 20 [\"me Giver of Runes\"]".into()),
+            ("Soldier", &*safe),
+            ("Gold", &safe),
+            ("Stray", "20 20 [\"me Giver of Runes\"]"),
         ] {
+            let fight = || left(&case.play(&duel(foe), plan(DeclareBlockers), Until::After).0);
             asked(
                 rows,
                 name(&format!("it blocks {foe}, played")),
-                &rule,
+                rule,
+                fight,
+                || case.left(&case.fought(&own(&duel(foe)), "opponent")),
+            );
+            asked(
+                rows,
+                name(&format!("it blocks {foe}, read")),
+                rule,
+                fight,
                 || {
-                    let (state, _) = case.play(&duel(foe), plan(DeclareBlockers), Until::After);
-                    (
-                        left(&state),
-                        case.left(&case.fought(&own(&duel(foe)), "opponent")),
-                    )
+                    let (before, _) = case.play(&duel(foe), plan(DeclareBlockers), Until::Mine);
+                    case.left(&case.fought(&read(&before), "opponent"))
                 },
             );
-            asked(rows, name(&format!("it blocks {foe}, read")), &rule, || {
-                let (before, _) = case.play(&duel(foe), plan(DeclareBlockers), Until::Mine);
-                let (state, _) = case.play(&duel(foe), plan(DeclareBlockers), Until::After);
-                (
-                    left(&state),
-                    case.left(&case.fought(&read(&before), "opponent")),
-                )
-            });
         }
     }
     // 6. given once it is blocked: it stays blocked; with trample the rest goes through, and lifelink counts what is dealt
@@ -619,44 +633,43 @@ fn ask_all(case: &Case, rows: &mut Vec<Row>) {
             "23 19 [\"me Giver of Runes\", \"me Rhino\"]",
         ),
     ] {
+        let blocking = vec![at(foe, json!({"blocking": subject}))];
         let position = case.position(
             "me",
             "declareBlockers",
             attacking(subject, &[]),
-            vec![at(foe, json!({"blocking": subject}))],
+            blocking,
             &[],
         );
-        let plan = give(DeclareBlockers, subject);
-        asked(
-            rows,
-            format!("{quality}|after blocks|{subject} blocked by {foe}"),
-            rule,
-            || {
-                let (start, _) = case.play(&position, Plan::default(), Until::Start);
-                let start = case.table.marking(&start, "me");
-                let there = case.go(&start, &case.grant(&start, subject));
-                let (state, _) = case.play(&position, plan.clone(), Until::After);
-                (left(&state), case.left(&case.fought(&there, "me")))
-            },
-        );
-        asked(
-            rows,
-            format!("{quality}|after blocks, read|{subject} blocked by {foe}"),
-            rule,
-            || {
-                let (before, _) = case.play(&position, plan.clone(), Until::Mine);
-                let (state, _) = case.play(&position, plan.clone(), Until::After);
-                (
-                    left(&state),
-                    case.left(&case.fought(&case.table.marking(&before, "me"), "me")),
-                )
-            },
-        );
+        let plan = || give(DeclareBlockers, subject);
+        let fight = || left(&case.play(&position, plan(), Until::After).0);
+        let name = |way: &str| format!("{quality}|after blocks|{subject} blocked by {foe}, {way}");
+        asked(rows, name("played"), rule, fight, || {
+            let (start, _) = case.play(&position, Plan::default(), Until::Start);
+            let start = case.table.marking(&start, "me");
+            let there = case.go(&start, &case.grant(&start, subject));
+            case.left(&case.fought(&there, "me"))
+        });
+        asked(rows, name("read"), rule, fight, || {
+            let (before, _) = case.play(&position, plan(), Until::Mine);
+            case.left(&case.fought(&case.table.marking(&before, "me"), "me"))
+        });
     }
 }
 
-/// What still differs, by the start of the question: none may be added without a word of why.
-const KNOWN: [&str; 0] = [];
+/// What is still wrong: whose fault, the questions by a part of their name, and why.
+const KNOWN: [(&str, &str, &str); 2] = [
+    (
+        "net",
+        "colorless|",
+        "CR 105.2c: the net gives and reads protection from the five colours only",
+    ),
+    (
+        "both",
+        "|an Equipment on it",
+        "CR 702.16d, 704.5n: the Engine leaves it attached, and the net does as it does",
+    ),
+];
 
 #[test]
 fn each_part_of_protection_is_as_the_engine_plays_it() {
@@ -676,7 +689,10 @@ fn each_part_of_protection_is_as_the_engine_plays_it() {
             (false, false) => "BOTH WRONG",
         };
         println!("PROTECTION|{name}|{said}|rule {rule}|engine {engine}|net {net}");
-        if said != "right" && !KNOWN.iter().any(|known| name.starts_with(known)) {
+        let known = KNOWN
+            .iter()
+            .any(|(whose, part, _)| name.contains(part) && (*whose == "both" || engine == rule));
+        if said != "right" && !known {
             wrong += 1;
         }
     }

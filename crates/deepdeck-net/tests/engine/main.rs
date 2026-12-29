@@ -95,7 +95,7 @@ impl Table {
     }
 
     /// Plays a position in the Engine, `pick` naming the option taken at each decision, until it names none: the state then,
-    /// and the decision left open.
+    /// and the decision left open. When the turn ends before, the state at its end and the last decision.
     pub fn play(
         &self,
         position: &Value,
@@ -119,11 +119,17 @@ impl Table {
         engine
             .configure_game_position(&position)
             .expect("a legal position");
-        let mut script = Script { pick, left: None };
+        let mut script = Script {
+            pick,
+            left: None,
+            last: None,
+        };
         let ended = engine.run_next_turn_dyn(&mut script, position.turn_number);
-        script
-            .left
-            .unwrap_or_else(|| panic!("the turn ended before the script did: {ended:?}"))
+        let Script { left, last, .. } = script;
+        left.unwrap_or_else(|| {
+            assert!(ended.is_ok(), "the game stopped: {ended:?}");
+            (engine.state.clone(), last.expect("a decision"))
+        })
     }
 
     /// The marking the net reads of a decision of the Engine's.
@@ -141,6 +147,7 @@ impl Table {
 struct Script<F> {
     pick: F,
     left: Option<(GameState, EngineDecisionRequest)>,
+    last: Option<EngineDecisionRequest>,
 }
 impl<F: FnMut(&GameState, &EngineDecisionRequest) -> Option<usize>> DecisionProvider for Script<F> {
     fn choose(
@@ -148,6 +155,7 @@ impl<F: FnMut(&GameState, &EngineDecisionRequest) -> Option<usize>> DecisionProv
         state: &GameState,
         request: &EngineDecisionRequest,
     ) -> Result<usize, EngineError> {
+        self.last = Some(request.clone());
         (self.pick)(state, request).ok_or_else(|| {
             self.left = Some((state.clone(), request.clone()));
             EngineError::new("the script is over")
