@@ -662,7 +662,7 @@
       }
     },
     {
-      "id": "known-gap-exact-hired-hexblade-mana-from-a-treasure",
+      "id": "exact-hired-hexblade-mana-from-a-treasure",
       "request": {
         "cardName": "Hired Hexblade",
         "typeLine": "Creature — Elf Warlock",
@@ -672,13 +672,18 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
           {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "state": "condition.cast.mana-spent.amount"
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "producedBySubtype"
+              }
+            ]
           }
         ]
       }

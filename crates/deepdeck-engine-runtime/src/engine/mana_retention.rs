@@ -44,6 +44,7 @@ pub(super) fn unit_attributes_supported(restriction: &Value) -> bool {
                             RETAINED_UNTIL_END_OF_TURN
                                 | RETAINED_UNTIL_END_OF_COMBAT
                                 | "producedBySnowSource"
+                                | super::mana_provenance::PRODUCED_BY_SUBTYPES
                                 | "cantBeCountered"
                                 | CANT_BE_COUNTERED_SPELLS
                                 | SPENT_ON_SPELL_GAINS

@@ -859,7 +859,11 @@ fn lower_player_fact(fact: &PlayerNumericFact, player: Value) -> Value {
 /// (`NumericQuantity`); `None` when no engine evaluator reads that shape.
 fn lower_numeric_quantity(quantity: &NumericQuantity) -> Option<Value> {
     match quantity {
-        NumericQuantity::ManaSpentToCast { spell, symbol } => {
+        NumericQuantity::ManaSpentToCast {
+            spell,
+            symbol,
+            produced_by,
+        } => {
             let mut amount = json!({
                 "kind": "manaSpentToCast",
                 "spell": match spell {
@@ -872,6 +876,9 @@ fn lower_numeric_quantity(quantity: &NumericQuantity) -> Option<Value> {
             });
             if let Some(symbol) = symbol {
                 amount["symbol"] = json!(symbol);
+            }
+            if let Some(subtype) = produced_by {
+                amount["producedBySubtype"] = json!(subtype);
             }
             Some(amount)
         }

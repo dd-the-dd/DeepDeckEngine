@@ -162,6 +162,7 @@ mod mana_production;
 mod mana_projection_context;
 mod mana_projection_contract;
 mod mana_projection_fixed_point;
+mod mana_provenance;
 #[cfg(test)]
 mod mana_public_path_tests;
 mod mana_retention;

@@ -1056,6 +1056,14 @@ pub(super) fn record_mana_spent_flags(
             flags.insert(format!("manaSpent:{symbol}:{threshold}"), true);
         }
     }
+    for key in mana_provenance::RECORDED_SUBTYPES
+        .into_iter()
+        .filter_map(mana_provenance::record_key)
+    {
+        for threshold in 1..=counted_from_cast_decisions(decisions, Some(key)) {
+            flags.insert(format!("manaSpent:{key}:{threshold}"), true);
+        }
+    }
     let total = usize::try_from(mana_spent_from_cast_decisions(decisions)).unwrap_or(0);
     for threshold in 1..=total {
         flags.insert(format!("manaSpent:total:{threshold}"), true);
@@ -1063,8 +1071,17 @@ pub(super) fn record_mana_spent_flags(
     flags.insert("manaSpentRecorded".to_string(), true);
 }
 
-/// `manaSpentToCast { spell, symbol? }`: the mana of one symbol, or all the
-/// mana, spent to cast a spell. `spell` is the ability's own source, the
+/// The part of a cast record `manaSpentToCast` reads: one symbol, the mana of
+/// one recorded producer subtype, or (`None`) the total.
+fn spent_record_key(expression: &Value) -> Option<&str> {
+    expression["producedBySubtype"]
+        .as_str()
+        .and_then(mana_provenance::record_key)
+        .or_else(|| expression["symbol"].as_str())
+}
+
+/// `manaSpentToCast { spell, symbol? | producedBySubtype? }`: the mana of one
+/// symbol or producer subtype, or all the mana, spent to cast a spell. `spell` is the ability's own source, the
 /// spell a cast trigger observed, or a declared target (read only while the
 /// targeting spell or ability resolves).
 pub(super) fn mana_spent_to_cast_supported(expression: &Value) -> bool {
@@ -1074,6 +1091,12 @@ pub(super) fn mana_spent_to_cast_supported(expression: &Value) -> bool {
         _ => false,
     };
     spell_supported
+        && expression.get("producedBySubtype").is_none_or(|subtype| {
+            expression.get("symbol").is_none()
+                && subtype
+                    .as_str()
+                    .is_some_and(|subtype| mana_provenance::record_key(subtype).is_some())
+        })
         && expression.get("symbol").is_none_or(|symbol| {
             symbol
                 .as_str()
@@ -1084,6 +1107,9 @@ pub(super) fn mana_spent_to_cast_supported(expression: &Value) -> bool {
 /// The amount a cast record answers: one symbol's count, or the total.
 fn counted_from_cast_decisions(decisions: &BTreeMap<String, Value>, symbol: Option<&str>) -> i32 {
     match symbol {
+        Some(key) if key.starts_with("from:") => {
+            mana_provenance::counted_from_decisions(decisions, key).unwrap_or(0)
+        }
         Some(symbol) => {
             i32::try_from(mana_symbol_spent_count(decisions, symbol)).unwrap_or(i32::MAX)
         }
@@ -1131,6 +1157,15 @@ pub(super) fn triggering_spell_mana_spent_record(
             Value::from(counted_from_cast_decisions(cast_decisions, Some(symbol))),
         );
     }
+    for key in mana_provenance::RECORDED_SUBTYPES
+        .into_iter()
+        .filter_map(mana_provenance::record_key)
+    {
+        let count = counted_from_cast_decisions(cast_decisions, Some(key));
+        if count > 0 {
+            record.insert(key.to_string(), Value::from(count));
+        }
+    }
     record.insert(
         "total".to_string(),
         Value::from(mana_spent_from_cast_decisions(cast_decisions)),
@@ -1166,7 +1201,7 @@ impl GameEngine {
         source: Option<&CardInstance>,
         decisions: &BTreeMap<String, Value>,
     ) -> Option<i32> {
-        let symbol = expression["symbol"].as_str();
+        let symbol = spent_record_key(expression);
         match value_kind(&expression["spell"]) {
             Some("self") => self.source_mana_spent(source?, None, symbol),
             Some("triggeringSpell") => triggering_spell_mana_spent(decisions, symbol),
@@ -1181,7 +1216,7 @@ impl GameEngine {
         expression: &Value,
         stack_object: &StackObject,
     ) -> Option<i32> {
-        let symbol = expression["symbol"].as_str();
+        let symbol = spent_record_key(expression);
         match value_kind(&expression["spell"]) {
             Some("self") => self.source_mana_spent(
                 &stack_object.card,
@@ -1232,9 +1267,14 @@ fn triggering_spell_mana_spent(
     decisions: &BTreeMap<String, Value>,
     symbol: Option<&str>,
 ) -> Option<i32> {
-    decisions
-        .get("triggeringSpellManaSpentBySymbol")?
-        .get(symbol.unwrap_or("total"))?
+    let record = decisions.get("triggeringSpellManaSpentBySymbol")?;
+    let key = symbol.unwrap_or("total");
+    if key.starts_with("from:") && record.get(key).is_none() {
+        // Only spent mana of a recorded subtype is written.
+        return Some(0);
+    }
+    record
+        .get(key)?
         .as_i64()
         .and_then(|value| i32::try_from(value).ok())
 }

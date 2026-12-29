@@ -1978,8 +1978,8 @@ fn mana_symbol_at(cursor: &OracleTokenCursor<'_>) -> Option<String> {
 
 /// `{R}`, `{U}{U}`, `{R}{G}` (each symbol at least its count), `at least
 /// three red mana`, `five or more mana`, `no mana`: the amount subject of a
-/// mana-spent fact. The source of spent mana (`mana from a Treasure`) and
-/// snow or hybrid symbols are not recorded and fail here.
+/// mana-spent fact. `mana from a Treasure|Cave` is recorded; another source
+/// of spent mana and snow or hybrid symbols are not, and fail here.
 fn recognize_mana_spent_amount(
     cursor: &mut OracleTokenCursor<'_>,
 ) -> MachineResult<ManaSpentAmount> {
@@ -2001,9 +2001,14 @@ fn recognize_mana_spent_amount(
         }
         return Ok(ManaSpentAmount::Symbols(counts));
     }
+    if let Some((subtype, width)) = super::numeric::produced_by_unit(cursor) {
+        cursor.enter("condition.cast.mana-spent.produced-by");
+        cursor.advance_to(cursor.position() + width)?;
+        return Ok(ManaSpentAmount::ProducedBy(subtype));
+    }
     cursor.require(
         !(word_is(cursor, 0, "mana") && word_is(cursor, 1, "from")),
-        "an amount of spent mana (the source that produced spent mana is not recorded)",
+        "an amount of spent mana (this source of spent mana is not recorded)",
     )?;
     if word_is(cursor, 0, "no") && word_is(cursor, 1, "mana") {
         cursor.consume_phrase(&["no", "mana"])?;

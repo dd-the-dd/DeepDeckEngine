@@ -1725,6 +1725,7 @@ impl GameEngine {
                 "ordered final phyrexian life payment is no longer affordable",
             ));
         }
+        self.publish_pool_mana_provenance(player_index, action, &indices);
         let mut removal = indices;
         removal.sort_unstable();
         for index in removal.into_iter().rev() {

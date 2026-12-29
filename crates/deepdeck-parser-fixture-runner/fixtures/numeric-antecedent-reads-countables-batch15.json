@@ -386,7 +386,7 @@
       }
     },
     {
-      "id": "exact-bat-colony-mana-from-a-cave-is-not-recorded",
+      "id": "exact-bat-colony-mana-from-a-cave",
       "request": {
         "cardName": "Bat Colony",
         "typeLine": "Enchantment",
@@ -396,16 +396,24 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
           {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "state": "numeric.mana-spent.provenance"
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "producedBySubtype"
+              },
+              {
+                "pointer": "",
+                "contains": "Cave"
+              }
+            ]
           }
-        ],
-        "abilityCount": 2
+        ]
       }
     },
     {

@@ -744,7 +744,7 @@
       }
     },
     {
-      "id": "near-miss-mana-from-a-treasure-provenance",
+      "id": "exact-mana-from-a-treasure-provenance",
       "request": {
         "cardName": "Mana Probe",
         "typeLine": "Sorcery",
@@ -754,19 +754,18 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilities": [
           {
             "index": 0,
-            "status": "unsupported"
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "state": "condition.cast.mana-spent.amount"
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "producedBySubtype"
+              }
+            ]
           }
         ]
       }

@@ -159,6 +159,7 @@ impl GameEngine {
                 metadata.insert("producedBySnowSource".to_string(), Value::Bool(true));
             }
         }
+        mana_provenance::mark_unit_attributes(&mut floating_restriction, source);
         let mut produced_symbols = choice.symbols.clone();
         if has_tap_cost && !produced_symbols.is_empty() {
             produced_symbols.extend(

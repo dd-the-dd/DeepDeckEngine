@@ -186,7 +186,10 @@ impl GameEngine {
             return Err(EngineError::new("mana can't be spent to cast this spell"));
         }
         self.validate_teamwork_payment(action, &source_definition)?;
+        let first_payment_event = self.state.events.len();
         let mut tapped_sources = self.apply_payment(player_index, action)?;
+        let mut mana_provenance = BTreeMap::new();
+        self.record_cast_mana_provenance(first_payment_event, action, &mut mana_provenance);
         tapped_sources.extend(self.apply_teamwork_costs(action, &source_definition)?);
         let life_payment = action
             .decisions
@@ -571,6 +574,7 @@ impl GameEngine {
             })
             .collect::<Vec<_>>();
         let mut stack_decisions = action.decisions.clone();
+        stack_decisions.extend(mana_provenance.clone());
         if let Some(value) = sacrificed_mana_values.first() {
             stack_decisions.insert(
                 "sacrificedPermanentManaValue".to_string(),
@@ -941,6 +945,7 @@ impl GameEngine {
         self.enqueue_spell_cast_triggers(&action.player_id, &spell_definition, &{
             let mut decisions = action.decisions.clone();
             decisions.insert("conjured".to_string(), Value::Bool(card_was_conjured));
+            decisions.extend(mana_provenance);
             decisions
         });
         self.enqueue_mana_expended_triggers(&action.player_id, &action.decisions);

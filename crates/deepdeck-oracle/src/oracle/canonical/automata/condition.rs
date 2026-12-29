@@ -654,6 +654,9 @@ pub(in crate::oracle::canonical) enum ManaSpentAmount {
     /// At least this much mana of one color, whichever color it is (`at
     /// least three mana of the same color`, CR 105.1, 601.2h).
     SameColor(u8),
+    /// At least one mana a permanent of this subtype produced (`mana from a
+    /// Treasure`, CR 106.3).
+    ProducedBy(&'static str),
     /// The colored mana spent, all five colors together, compared with a
     /// fixed value (`no colored mana`, `two or more colored mana`; colorless
     /// is not a color, CR 105.1).
