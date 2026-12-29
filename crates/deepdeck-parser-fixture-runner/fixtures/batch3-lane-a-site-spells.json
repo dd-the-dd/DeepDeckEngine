@@ -1,0 +1,645 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "batch3-lane-a-site-spells",
+  "cases": [
+    {
+      "id": "exact-creative-technique",
+      "request": {
+        "cardName": "Creative Technique",
+        "typeLine": "Sorcery",
+        "manaCost": "{4}{R}",
+        "oracleText": "Demonstrate (When you cast this spell, you may copy it. If you do, choose an opponent to also copy it.)\nShuffle your library, then reveal cards from the top of it until you reveal a nonland card. Exile that card and put the rest on the bottom of your library in a random order. You may cast the exiled card without paying its mana cost.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "triggeredAbility"
+              },
+              {
+                "pointer": "/event/kind",
+                "equals": "spellCast"
+              },
+              {
+                "pointer": "/event/sourceIsSelf",
+                "equals": true
+              },
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "optionalEffects"
+              },
+              {
+                "pointer": "/effects/0/effects/0/kind",
+                "equals": "copyStackItem"
+              },
+              {
+                "pointer": "/effects/0/effects/1/kind",
+                "equals": "choosePlayers"
+              },
+              {
+                "pointer": "/effects/0/effects/2/performer/kind",
+                "equals": "boundValue"
+              }
+            ]
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "shuffleZone"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-transforming-flourish",
+      "request": {
+        "cardName": "Transforming Flourish",
+        "typeLine": "Instant",
+        "manaCost": "{2}{R}",
+        "oracleText": "Demonstrate (When you cast this spell, you may copy it. If you do, choose an opponent to also copy it. Players may choose new targets for their copies.)\nDestroy target artifact or creature you don't control. If that permanent is destroyed this way, its controller exiles cards from the top of their library until they exile a nonland card, then they may cast that card without paying its mana cost.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "triggeredAbility"
+              },
+              {
+                "pointer": "/event/kind",
+                "equals": "spellCast"
+              },
+              {
+                "pointer": "/event/sourceIsSelf",
+                "equals": true
+              },
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "optionalEffects"
+              },
+              {
+                "pointer": "/effects/0/effects/0/kind",
+                "equals": "copyStackItem"
+              },
+              {
+                "pointer": "/effects/0/effects/1/kind",
+                "equals": "choosePlayers"
+              },
+              {
+                "pointer": "/effects/0/effects/2/performer/kind",
+                "equals": "boundValue"
+              }
+            ]
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "destroyPermanent"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-incarnation-technique",
+      "request": {
+        "cardName": "Incarnation Technique",
+        "typeLine": "Sorcery",
+        "manaCost": "{4}{B}",
+        "oracleText": "Demonstrate (When you cast this spell, you may copy it. If you do, choose an opponent to also copy it.)\nMill five cards, then return a creature card from your graveyard to the battlefield.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "triggeredAbility"
+              },
+              {
+                "pointer": "/event/kind",
+                "equals": "spellCast"
+              },
+              {
+                "pointer": "/event/sourceIsSelf",
+                "equals": true
+              },
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "optionalEffects"
+              },
+              {
+                "pointer": "/effects/0/effects/0/kind",
+                "equals": "copyStackItem"
+              },
+              {
+                "pointer": "/effects/0/effects/1/kind",
+                "equals": "choosePlayers"
+              },
+              {
+                "pointer": "/effects/0/effects/2/performer/kind",
+                "equals": "boundValue"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-replication-technique",
+      "request": {
+        "cardName": "Replication Technique",
+        "typeLine": "Sorcery",
+        "manaCost": "{4}{U}",
+        "oracleText": "Demonstrate (When you cast this spell, you may copy it. If you do, choose an opponent to also copy it. Players may choose new targets for their copies.)\nCreate a token that's a copy of target permanent you control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "triggeredAbility"
+              },
+              {
+                "pointer": "/event/kind",
+                "equals": "spellCast"
+              },
+              {
+                "pointer": "/event/sourceIsSelf",
+                "equals": true
+              },
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "optionalEffects"
+              },
+              {
+                "pointer": "/effects/0/effects/0/kind",
+                "equals": "copyStackItem"
+              },
+              {
+                "pointer": "/effects/0/effects/1/kind",
+                "equals": "choosePlayers"
+              },
+              {
+                "pointer": "/effects/0/effects/2/performer/kind",
+                "equals": "boundValue"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-healing-technique",
+      "request": {
+        "cardName": "Healing Technique",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}{G}",
+        "oracleText": "Demonstrate (When you cast this spell, you may copy it. If you do, choose an opponent to also copy it. Players may choose new targets for their copies.)\nReturn target card from your graveyard to your hand. You gain life equal to that card's mana value. Exile Healing Technique.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "triggeredAbility"
+              },
+              {
+                "pointer": "/event/kind",
+                "equals": "spellCast"
+              },
+              {
+                "pointer": "/event/sourceIsSelf",
+                "equals": true
+              },
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "optionalEffects"
+              },
+              {
+                "pointer": "/effects/0/effects/0/kind",
+                "equals": "copyStackItem"
+              },
+              {
+                "pointer": "/effects/0/effects/1/kind",
+                "equals": "choosePlayers"
+              },
+              {
+                "pointer": "/effects/0/effects/2/performer/kind",
+                "equals": "boundValue"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-excavation-technique",
+      "request": {
+        "cardName": "Excavation Technique",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}{W}",
+        "oracleText": "Demonstrate (When you cast this spell, you may copy it. If you do, choose an opponent to also copy it. Players may choose new targets for their copies.)\nDestroy target nonland permanent. Its controller creates two Treasure tokens.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "triggeredAbility"
+              },
+              {
+                "pointer": "/event/kind",
+                "equals": "spellCast"
+              },
+              {
+                "pointer": "/event/sourceIsSelf",
+                "equals": true
+              },
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "optionalEffects"
+              },
+              {
+                "pointer": "/effects/0/effects/0/kind",
+                "equals": "copyStackItem"
+              },
+              {
+                "pointer": "/effects/0/effects/1/kind",
+                "equals": "choosePlayers"
+              },
+              {
+                "pointer": "/effects/0/effects/2/performer/kind",
+                "equals": "boundValue"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-call-forth-the-tempest",
+      "request": {
+        "cardName": "Call Forth the Tempest",
+        "typeLine": "Sorcery",
+        "manaCost": "{5}{R}{R}{R}",
+        "oracleText": "Cascade, cascade (When you cast this spell, exile cards from the top of your library until you exile a nonland card that costs less. You may cast it without paying its mana cost. Put the exiled cards on the bottom of your library in a random order. Then do it again.)\nCall Forth the Tempest deals damage to each creature your opponents control equal to the total mana value of other spells you've cast this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "dealDamage"
+              },
+              {
+                "pointer": "/effects/0/amount/kind",
+                "equals": "countEventsThisTurn"
+              },
+              {
+                "pointer": "/effects/0/amount/event",
+                "equals": "spellCast"
+              },
+              {
+                "pointer": "/effects/0/amount/measure",
+                "equals": "manaValue"
+              },
+              {
+                "pointer": "/effects/0/amount/excludeObject/kind",
+                "equals": "self"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-improvisation-capstone",
+      "request": {
+        "cardName": "Improvisation Capstone",
+        "typeLine": "Sorcery — Lesson",
+        "manaCost": "{5}{R}{R}",
+        "oracleText": "Exile cards from the top of your library until you exile cards with total mana value 4 or greater. You may cast any number of spells from among them without paying their mana costs.\nParadigm (Then exile this spell. After you first resolve a spell with this name, you may cast a copy of it from exile without paying its mana cost at the beginning of each of your first main phases.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-tashas-hideous-laughter",
+      "request": {
+        "cardName": "Tasha's Hideous Laughter",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}{U}",
+        "oracleText": "Each opponent exiles cards from the top of their library until that player has exiled cards with total mana value 20 or greater.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-dream-harvest",
+      "request": {
+        "cardName": "Dream Harvest",
+        "typeLine": "Sorcery",
+        "manaCost": "{5}{U/B}{U/B}",
+        "oracleText": "Each opponent exiles cards from the top of their library until they have exiled cards with total mana value 5 or greater this way. Until end of turn, you may cast cards exiled this way without paying their mana costs.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-drown-in-the-loch",
+      "request": {
+        "cardName": "Drown in the Loch",
+        "typeLine": "Instant",
+        "manaCost": "{U}{B}",
+        "oracleText": "Choose one —\n• Counter target spell with mana value less than or equal to the number of cards in its controller's graveyard.\n• Destroy target creature with mana value less than or equal to the number of cards in its controller's graveyard.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-defabricate",
+      "request": {
+        "cardName": "Defabricate",
+        "typeLine": "Instant",
+        "manaCost": "{1}{U}",
+        "oracleText": "Choose one —\n• Counter target artifact or enchantment spell. If that spell is countered this way, exile it instead of putting it into its owner's graveyard.\n• Counter target activated or triggered ability.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-syncopate",
+      "request": {
+        "cardName": "Syncopate",
+        "typeLine": "Instant",
+        "manaCost": "{X}{U}",
+        "oracleText": "Counter target spell unless its controller pays {X}. If that spell is countered this way, exile it instead of putting it into its owner's graveyard.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-reject",
+      "request": {
+        "cardName": "Reject",
+        "typeLine": "Instant",
+        "manaCost": "{1}{U}",
+        "oracleText": "Counter target creature or planeswalker spell unless its controller pays {3}. If that spell is countered this way, exile it instead of putting it into its owner's graveyard.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-spell-shrivel",
+      "request": {
+        "cardName": "Spell Shrivel",
+        "typeLine": "Instant",
+        "manaCost": "{2}{U}",
+        "oracleText": "Devoid (This card has no color.)\nCounter target spell unless its controller pays {4}. If that spell is countered this way, exile it instead of putting it into its owner's graveyard.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-devious-cover-up",
+      "request": {
+        "cardName": "Devious Cover-Up",
+        "typeLine": "Instant",
+        "manaCost": "{2}{U}{U}",
+        "oracleText": "Counter target spell. If that spell is countered this way, exile it instead of putting it into its owner's graveyard. You may shuffle up to four target cards from your graveyard into your library.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-lost-in-the-maze",
+      "request": {
+        "cardName": "Lost in the Maze",
+        "typeLine": "Enchantment",
+        "manaCost": "{X}{U}{U}",
+        "oracleText": "Flash\nWhen this enchantment enters, tap X target creatures. Put a stun counter on each of those creatures you don't control. (If a permanent with a stun counter would become untapped, remove one from it instead.)\nTapped creatures you control have hexproof.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "near-miss-demonstrate-reminder-of-another-player",
+      "request": {
+        "cardName": "Demonstrate Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{R}",
+        "oracleText": "Demonstrate (When you cast this spell, you may copy it. If you do, target opponent also copies it.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-demonstrate-on-a-permanent-spell",
+      "request": {
+        "cardName": "Demonstrate Probe",
+        "typeLine": "Creature — Bear",
+        "manaCost": "{2}{R}",
+        "oracleText": "Demonstrate",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-top-of-it-without-a-named-library",
+      "request": {
+        "cardName": "Antecedent Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{R}",
+        "oracleText": "Reveal cards from the top of it until you reveal a nonland card. Exile that card and put the rest on the bottom of your library in a random order.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-that-permanent-destroyed-without-a-destruction",
+      "request": {
+        "cardName": "Antecedent Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{R}",
+        "oracleText": "Tap target creature. If that permanent is destroyed this way, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-total-mana-value-of-drawn-cards",
+      "request": {
+        "cardName": "History Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{R}",
+        "oracleText": "History Probe deals damage to each creature your opponents control equal to the total mana value of cards you've drawn this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-exile-until-an-upper-bound",
+      "request": {
+        "cardName": "Exile Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{R}",
+        "oracleText": "Exile cards from the top of your library until you exile cards with total mana value 4 or less.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    }
+  ]
+}

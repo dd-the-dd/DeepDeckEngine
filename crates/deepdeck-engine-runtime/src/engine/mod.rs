@@ -112,6 +112,7 @@ mod miracle;
 mod myriad;
 mod observed_state_events;
 mod regeneration;
+mod remaining_casts;
 mod replacement_pipeline;
 mod trigger_multiplicity;
 mod trigger_observer_presence;
@@ -241,6 +242,7 @@ mod suspend_keyword;
 mod target_incarnation;
 
 mod candidate_numeric_operands;
+mod candidate_player_amounts;
 mod echo_upkeep;
 mod entering_attacking;
 mod entering_keywords;

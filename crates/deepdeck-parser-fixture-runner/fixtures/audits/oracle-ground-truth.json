@@ -1953,9 +1953,7 @@
           {
             "abilityIndex": 1,
             "code": "oracle_machine_failure",
-            "automaton": "generic-trigger-program",
-            "state": "selector.predicate.start",
-            "found": "countered"
+            "automaton": "generic-trigger-program"
           }
         ]
       }
@@ -11110,24 +11108,15 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilityCount": 1,
         "abilities": [
           {
             "index": 0,
-            "status": "unsupported",
+            "status": "canonical",
             "recognizer": "native",
             "abilityType": "spellAbility"
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "automaton": "counter-destination-replacement",
-            "state": "sequence.counter-replacement.sentence-boundary",
-            "found": "unless"
           }
         ]
       }
@@ -16548,13 +16537,13 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilityCount": 2,
         "abilities": [
           {
             "index": 0,
-            "status": "unsupported",
+            "status": "canonical",
             "recognizer": "native",
             "abilityType": "spellAbility"
           },
@@ -16563,15 +16552,6 @@
             "status": "canonical",
             "recognizer": "native",
             "abilityType": "keywordAbility"
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "automaton": "contextual-effect-program",
-            "state": "verb-operand.query.domain",
-            "found": "from"
           }
         ]
       }

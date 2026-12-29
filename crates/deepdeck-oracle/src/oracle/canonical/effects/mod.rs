@@ -111,6 +111,7 @@ mod loyalty_ability;
 mod land_mana_replacement;
 mod mana_lowering;
 mod mana_program_support;
+mod member_counters;
 mod mobilize;
 mod modal_color_guard;
 mod modal_spell;

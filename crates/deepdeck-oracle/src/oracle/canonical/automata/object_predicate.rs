@@ -623,6 +623,14 @@ pub(in crate::oracle::canonical) enum ObjectQualifier {
         operator: NumericComparisonOperator,
         right: SelectorNumericProperty,
     },
+    /// `with mana value less than or equal to the number of cards in its
+    /// controller's graveyard`: one property of the candidate compared with
+    /// the cards its own controller has in one zone (CR 109.4, 400.1).
+    CandidateControllerCardsComparison {
+        left: SelectorNumericProperty,
+        operator: NumericComparisonOperator,
+        zone: super::CardZoneName,
+    },
 }
 
 impl ObjectQualifier {
@@ -641,6 +649,10 @@ impl ObjectQualifier {
             | Self::TotalAtLeast { .. }
             | Self::SharedValue(_)
             | Self::CandidatePropertyComparison { .. } => true,
+            // An object with a controller: a permanent or a spell.
+            Self::CandidateControllerCardsComparison { .. } => {
+                matches!(domain, ObjectKind::Permanent | ObjectKind::Spell)
+            }
             Self::DamagedBySourceThisTurn
             | Self::Extremum { .. }
             | Self::DistinctControllers
@@ -807,7 +819,10 @@ impl ObjectPredicate {
             // A comparison of two candidate properties is a numeric
             // comparison too: a consumer without that contract refuses it.
             Self::NumericComparison { .. }
-            | Self::Qualifier(ObjectQualifier::CandidatePropertyComparison { .. }) => true,
+            | Self::Qualifier(
+                ObjectQualifier::CandidatePropertyComparison { .. }
+                | ObjectQualifier::CandidateControllerCardsComparison { .. },
+            ) => true,
             Self::Not(operand) => operand.contains_numeric_comparison(),
             Self::Intersection(operands) | Self::Union(operands) => {
                 operands.iter().any(Self::contains_numeric_comparison)

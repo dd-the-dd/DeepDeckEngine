@@ -59,6 +59,12 @@ pub(in crate::oracle::canonical) fn claims_promoted_counter_replacement_family(
 ) -> bool {
     let tokens = input.tokens;
     tokens.len() >= 9
+        // A guarded counter (`unless its controller pays`) and a program
+        // that goes on after the replacement belong to the shared sequence.
+        && tokens.iter().filter(|token| token.raw == ".").count() == 2
+        && !tokens
+            .iter()
+            .any(|token| token.raw.eq_ignore_ascii_case("unless"))
         && tokens
             .first()
             .is_some_and(|token| token.raw.eq_ignore_ascii_case("counter"))
@@ -449,6 +455,7 @@ fn parse_promoted_counter(
         "a single effect without a sequence connector",
     )?;
     cursor.enter("lower.counter.target");
-    lower_counter_effect(effect, cursor.transitions(), false)
+    let exile_instead = effect.destination.is_some();
+    lower_counter_effect(effect, cursor.transitions(), exile_instead)
         .ok_or_else(|| cursor.fail("a counter target slot the stack-object IR represents"))
 }

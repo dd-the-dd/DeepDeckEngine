@@ -440,7 +440,9 @@ pub(in crate::oracle::canonical) fn lower_targetless_local_effect(
         }
         // Listed or chosen counter kinds are lowered by the effect sequence.
         LocalEffectNode::PutCounters(effect)
-            if effect.direction == CounterChangeDirection::Divided || !effect.kinds.is_single() =>
+            if effect.direction == CounterChangeDirection::Divided
+                || !effect.kinds.is_single()
+                || effect.members.is_some() =>
         {
             Err(TargetlessLoweringError::UnsupportedEffect)
         }

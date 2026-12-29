@@ -25,14 +25,15 @@
 //!                                         FIELD starting with `/` is a JSON
 //!                                         pointer into the detail
 //!   relatedPlayers?: { FIELD: PlayerRelation }  detail fields naming players
-//!   measure?: events | amount | count | cards | power
+//!   measure?: events | amount | count | cards | power | manaValue
 //!   aggregate?: total | greatestPerPlayer
 //!   since?:   KIND                        this turn's records after the
 //!                                         latest record of KIND (`this
 //!                                         combat`: `combatPhaseStarted`) }
 //! ```
 //!
-//! `measure: power` sums the power an attacker had as it was declared.
+//! `measure: power` sums the power an attacker had as it was declared;
+//! `measure: manaValue` sums the mana value each spell had as it was cast.
 //!
 //! `spellCastOrdinal { spell: triggeringSpell | self, ordinal, where?,
 //! period? }` is the position of the observed spell (or the source's own
@@ -89,6 +90,8 @@ enum HistoryMeasure {
     Cards,
     /// The power an attacker had as it was declared (CR 508.1).
     Power,
+    /// The mana value a spell had as it was cast (CR 202.3e).
+    ManaValue,
 }
 
 fn history_measure(expression: &Value) -> Option<HistoryMeasure> {
@@ -100,6 +103,7 @@ fn history_measure(expression: &Value) -> Option<HistoryMeasure> {
             "count" => Some(HistoryMeasure::Count),
             "cards" => Some(HistoryMeasure::Cards),
             "power" => Some(HistoryMeasure::Power),
+            "manaValue" => Some(HistoryMeasure::ManaValue),
             _ => None,
         },
     }
@@ -266,6 +270,8 @@ fn measure_recorded(measure: HistoryMeasure, kinds: &[&str]) -> bool {
         HistoryMeasure::Power => kinds
             .iter()
             .all(|kind| POWER_RECORDING_EVENTS.contains(kind)),
+        // CR 601.2i: only a cast records the mana value the spell had.
+        HistoryMeasure::ManaValue => kinds.iter().all(|kind| *kind == "spellCast"),
         _ => true,
     }
 }
@@ -549,6 +555,9 @@ impl GameEngine {
                 .and_then(|cards| i32::try_from(cards.len()).ok()),
             HistoryMeasure::Power => {
                 integer_value(&event.detail["power"]).map(|value| value.max(0))
+            }
+            HistoryMeasure::ManaValue => {
+                integer_value(&event.detail["manaValue"]).map(|value| value.max(0))
             }
         }
     }

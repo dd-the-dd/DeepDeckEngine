@@ -791,7 +791,7 @@ impl GameEngine {
                     {
                         locked["amount"] = json!({"kind": "integer", "value": value.max(0)});
                     }
-                    locked
+                    self.anchor_remaining_cast_limit(locked)
                 })
                 .collect(),
         )

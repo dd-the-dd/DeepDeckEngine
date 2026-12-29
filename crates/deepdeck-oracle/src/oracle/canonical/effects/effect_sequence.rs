@@ -1664,7 +1664,8 @@ fn lower_local_effect_sequence_with_collections(
                         cursor.fail("one stack-object target slot for the counter action"),
                     ));
                 };
-                let Some((target_id, candidates, action)) = lower_counter_action(slot, false)
+                let Some((target_id, candidates, action)) =
+                    lower_counter_action(slot, counter.destination.is_some())
                 else {
                     return Err(EffectSequenceLoweringFailure::UnsupportedSupportLimit(
                         cursor.fail("a counter target slot the stack-object IR represents"),
@@ -1977,6 +1978,26 @@ fn lower_local_effect_sequence_with_collections(
                             .collect::<Result<Vec<_>, _>>()?
                     }
                 };
+                let mut objects = objects;
+                if let Some(scope) = node.members {
+                    cursor.enter("lower.put-counters.member-controller");
+                    for object in std::mem::take(&mut objects) {
+                        effects.push(
+                            super::member_counters::lower_member_controller_counters(
+                                node,
+                                scope,
+                                object,
+                                &amount,
+                                &format!("effect{effect_index}:counterMember"),
+                            )
+                            .ok_or_else(|| {
+                                EffectSequenceLoweringFailure::UnsupportedSupportLimit(cursor.fail(
+                                    "one counter kind put on the members of a declared or bound set by their controller",
+                                ))
+                            })?,
+                        );
+                    }
+                }
                 for object in objects {
                     let count = match recipient_count {
                         Some(counter) => json!({

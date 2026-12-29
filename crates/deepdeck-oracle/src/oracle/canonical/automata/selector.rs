@@ -4542,6 +4542,21 @@ fn recognize_numeric_comparison_from(
                         "an operand independent of the candidate (`its PROPERTY` names the candidate under test)",
                     ));
                 }
+                if let Some(zone) = candidate_controller_cards_zone(cursor)
+                    && admission == ComparisonRhsAdmission::DeclaredTarget
+                {
+                    cursor.enter("selector.numeric-comparison.candidate-controller-cards");
+                    cursor.require(properties.len() == 1, "one compared candidate property")?;
+                    let end = cursor.position() + CANDIDATE_CONTROLLER_CARDS_WIDTH;
+                    cursor.advance_to(end)?;
+                    return Ok(SelectorPredicate::Qualifier(
+                        super::ObjectQualifier::CandidateControllerCardsComparison {
+                            left: properties[0],
+                            operator,
+                            zone,
+                        },
+                    ));
+                }
                 let operand_start = cursor.position();
                 let expression =
                     super::arithmetic_expression::recognize_comparison_rhs_expression(cursor)?;
@@ -4629,6 +4644,35 @@ fn recognize_numeric_comparison_from(
             }
         };
     }
+}
+
+/// The words of `the number of cards in its controller's ZONE`.
+const CANDIDATE_CONTROLLER_CARDS_WIDTH: usize = 8;
+
+/// The zone of `the number of cards in its controller's ZONE` as a
+/// comparison operand: inside a candidate filter `its` is the candidate
+/// under test, so the count is of its own controller (CR 109.4). Pure
+/// lookahead.
+fn candidate_controller_cards_zone(cursor: &OracleTokenCursor<'_>) -> Option<super::CardZoneName> {
+    let word = |offset: usize, expected: &str| {
+        cursor
+            .peek_ahead(offset)
+            .is_some_and(|raw| raw.replace('\u{2019}', "'").eq_ignore_ascii_case(expected))
+    };
+    ["the", "number", "of", "cards", "in", "its", "controller's"]
+        .iter()
+        .enumerate()
+        .all(|(offset, expected)| word(offset, expected))
+        .then(|| {
+            [
+                super::CardZoneName::Graveyard,
+                super::CardZoneName::Hand,
+                super::CardZoneName::Library,
+            ]
+            .into_iter()
+            .find(|zone| word(CANDIDATE_CONTROLLER_CARDS_WIDTH - 1, zone.ir_name()))
+        })
+        .flatten()
 }
 
 /// `less than` / `greater than` before a comparison's right operand, and

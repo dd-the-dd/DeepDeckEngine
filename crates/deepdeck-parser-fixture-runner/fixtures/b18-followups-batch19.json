@@ -361,7 +361,7 @@
         "diagnostics": [
           {
             "code": "oracle_machine_failure",
-            "state": "permanent.subject.nominal-anaphor.antecedent"
+            "state": "sequence.counter-destination-rider.antecedent"
           }
         ]
       }

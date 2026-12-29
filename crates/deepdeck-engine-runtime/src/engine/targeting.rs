@@ -364,6 +364,7 @@ impl GameEngine {
             self.bind_candidate_amounts(candidates, controller_id),
             stored_decisions,
         )?;
+        let candidates = self.split_by_candidate_controller(candidates, controller_id);
         let candidates: &Value = &candidates;
         // The permanents a decision-free slot admits depend only on the
         // state, the controller and the bound slot: one legal-priority

@@ -106,6 +106,27 @@ fn lower_temporary_rule_modifiers(
                 .map(|modifier| vec![modifier])
                 .map_err(|_| TargetlessLoweringError::UnsupportedEffect)
         }
+        // CR 101.2: the quota's origin is fixed as the rule is installed.
+        TemporaryRuleNode::RemainingCasts { subject, node } => {
+            let players = match subject {
+                StaticPlayerSubjectNode::You => controller(),
+                StaticPlayerSubjectNode::Players(players) => lower_player_set_reference(*players),
+                StaticPlayerSubjectNode::AttachedPermanentController => {
+                    return Err(TargetlessLoweringError::UnsupportedEffect);
+                }
+            };
+            let filter =
+                lower_spell_object_predicate(&node.spells.predicate).unwrap_or(Value::Null);
+            if !quota_history_filter_supported(&filter) {
+                return Err(TargetlessLoweringError::UnsupportedEffect);
+            }
+            Ok(vec![json!({
+                "kind": "remainingCastLimit",
+                "players": players,
+                "where": filter,
+                "maximum": integer(node.maximum),
+            })])
+        }
         TemporaryRuleNode::Players { subject, predicate } => {
             let players = match subject {
                 StaticPlayerSubjectNode::You => controller(),

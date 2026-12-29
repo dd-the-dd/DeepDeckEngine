@@ -958,6 +958,7 @@ pub(in crate::oracle::canonical) fn lower_event_history_count(
         HistoryMeasure::Cards => count["measure"] = json!("cards"),
         HistoryMeasure::Count => count["measure"] = json!("count"),
         HistoryMeasure::Power => count["measure"] = json!("power"),
+        HistoryMeasure::ManaValue => count["measure"] = json!("manaValue"),
     }
     if scope == HistoryScope::LastTurn || aggregate == HistoryAggregate::GreatestPerPlayer {
         count["aggregate"] = json!(match aggregate {

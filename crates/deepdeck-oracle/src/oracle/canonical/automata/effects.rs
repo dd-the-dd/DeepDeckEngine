@@ -69,6 +69,7 @@ fn recognize_counter_effect_with_cardinality(
                         target: super::TargetListNode { slots: Vec::new() },
                         event_spell: true,
                         bound: None,
+                        destination: None,
                     }));
                 }
                 // `that spell` / `that spell or ability`: a stack object a
@@ -83,11 +84,13 @@ fn recognize_counter_effect_with_cardinality(
                             target: super::TargetListNode { slots: Vec::new() },
                             event_spell: true,
                             bound: None,
+                            destination: None,
                         },
                         BoundStackOperand::Bound(bound) => CounterEffectNode {
                             target: super::TargetListNode { slots: Vec::new() },
                             event_spell: false,
                             bound: Some(bound),
+                            destination: None,
                         },
                     }));
                 }
@@ -116,6 +119,7 @@ fn recognize_counter_effect_with_cardinality(
                     target: cursor.require_value(target, "a populated counter target")?,
                     event_spell: false,
                     bound: None,
+                    destination: None,
                 }));
             }
         };

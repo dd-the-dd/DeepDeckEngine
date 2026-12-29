@@ -426,6 +426,24 @@ fn lower_object_qualifier(qualifier: &ObjectQualifier, domain: ObjectPredicateDo
             candidate_property(*left),
             candidate_property(*right),
         ),
+        // The engine reads the amount for each candidate's controller each
+        // time the candidates are enumerated (`candidate_player_amounts`).
+        ObjectQualifier::CandidateControllerCardsComparison {
+            left,
+            operator,
+            zone,
+        } => compare(
+            operator.ir_operator(),
+            candidate_property(*left),
+            json!({
+                "kind": "countCards",
+                "where": null,
+                "zone": {
+                    "kind": zone.ir_name(),
+                    "player": { "kind": "controllerOf", "object": { "kind": "candidate" } },
+                },
+            }),
+        ),
         ObjectQualifier::Extremum {
             property,
             extreme,
