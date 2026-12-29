@@ -19,3 +19,14 @@ jobs:
       - run: rustup show
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: cargo test --release -p deepdeck-agent-v5 --test duel -- --nocapture --test-threads 1
+      - name: The same with main's search
+        if: always()
+        run: |
+          git fetch --depth 1 origin main
+          git checkout FETCH_HEAD -- crates/deepdeck-agent-v5/src
+          cargo test --release -p deepdeck-agent-v5 --test duel -- --nocapture --test-threads 1 || true
+      - name: The search's own tests
+        if: always()
+        run: |
+          git checkout HEAD -- crates/deepdeck-agent-v5/src
+          cargo test --release -p deepdeck-agent-v5 --test search --test memory

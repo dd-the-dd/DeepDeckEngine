@@ -8,8 +8,8 @@ use deepdeck_agent_v5::agent::value::TreeAgent;
 use deepdeck_agent_v5::outside::Options;
 use deepdeck_card_compiler::{PlayableCardInput, compile_playable_card};
 use deepdeck_engine_runtime::engine::{
-    CardDefinition, DecisionProvider, EngineDecisionRequest, EngineError, GameEngine, GameSetup,
-    GameState, PlayerDeck,
+    ActionKind, CardDefinition, DecisionProvider, EngineDecisionRequest, EngineError, GameEngine,
+    GameSetup, GameState, LegalAction, PlayerDeck,
 };
 use deepdeck_net::stop::Breath;
 use deepdeck_net::{Ir, Map, Sym, ir};
@@ -72,6 +72,22 @@ const GROWTH: Printed = (
     "{G}",
     "",
     "Target creature gets +3/+3 until end of turn.",
+);
+const SWAMP: Printed = ("Swamp", "Basic Land — Swamp", "", "", "({T}: Add {B}.)");
+const BOWMASTERS: Printed = (
+    "Orcish Bowmasters",
+    "Creature — Orc Archer",
+    "{1}{B}",
+    "1/1",
+    "Flash\nWhen this creature enters and whenever an opponent draws a card except the first one they draw in each of their draw steps, this creature deals 1 damage to any target. Then amass Orcs 1.",
+);
+const BEAST: Printed = ("Beast", "Creature — Beast", "{2}{G}", "3/3", "");
+const LANCER: Printed = (
+    "Lancer",
+    "Creature — Knight",
+    "{2}{W}",
+    "3/3",
+    "First strike",
 );
 const PEGASUS: Printed = (
     "Pegasus",
@@ -193,6 +209,8 @@ fn seen(state: &GameState, viewer: &str) -> Ir {
 struct Seats<'a> {
     agent: &'a TreeAgent,
     path: &'a [usize],
+    /// It is the opponent's turn: it attacks with everything.
+    attacks: bool,
     /// The options of each decision the opponent had.
     open: Vec<usize>,
     said: Vec<String>,
@@ -206,6 +224,23 @@ impl DecisionProvider for Seats<'_> {
     ) -> Result<usize, EngineError> {
         if request.player_id != "me" {
             let taken = self.path.get(self.open.len()).copied().unwrap_or(0);
+            if self.attacks {
+                // (it attacks with everything, and does nothing else)
+                let attack = |o: &&LegalAction| o.kind == ActionKind::DeclareAttacker;
+                let idle = |o: &&LegalAction| {
+                    let id = o.id.to_lowercase();
+                    ["pass", "finish", "done"].iter().any(|w| id.contains(w))
+                };
+                let options = &request.options;
+                let wanted = options.iter().find(attack);
+                let taken = wanted.or(options.iter().find(idle)).unwrap_or(&options[0]);
+                if options.len() > 1 {
+                    let said = format!("  them {:?}: {}", request.kind, taken.id);
+                    self.said.push(said);
+                }
+                let at = options.iter().position(|o| o.id == taken.id);
+                return Ok(at.expect("an option"));
+            }
             if request.options.len() > 1 {
                 self.open.push(request.options.len());
                 let said = format!("  them {:?}: {}", request.kind, request.options[taken].id);
@@ -236,6 +271,7 @@ impl DecisionProvider for Seats<'_> {
 
 struct Turn {
     name: &'static str,
+    active: &'static str,
     life: i32,
     mine: Vec<Printed>,
     hand: Vec<Printed>,
@@ -245,6 +281,11 @@ struct Turn {
 impl Turn {
     /// The opponent's answers that my turn does not win against, each with what was played.
     fn lost(&self) -> Vec<String> {
+        self.failed(&|state| state.players[1].life <= 0 && state.players[0].life > 0)
+    }
+
+    /// The same, for the ends that are not `good`.
+    fn failed(&self, good: &dyn Fn(&GameState) -> bool) -> Vec<String> {
         const LIBRARY: usize = 12;
         let deck = |cards: Vec<Printed>, land: Printed| -> Vec<CardDefinition> {
             cards
@@ -265,7 +306,7 @@ impl Turn {
             names.iter().map(|c| json!({"definitionId": c.0})).collect()
         };
         let library = |land: Printed| cards(&vec![land; LIBRARY]);
-        let position = json!({"turnNumber": 5, "activePlayerId": "me", "step": "precombatMain", "players": [
+        let position = json!({"turnNumber": 5, "activePlayerId": self.active, "step": "precombatMain", "players": [
             {"playerId": "me", "life": 20, "battlefield": cards(&self.mine), "hand": cards(&self.hand), "library": library(PLAINS)},
             {"playerId": "opponent", "life": self.life, "battlefield": cards(&self.theirs), "library": library(FOREST)}]});
         let position = serde_json::from_value(position).expect("a position");
@@ -281,7 +322,7 @@ impl Turn {
             let setup = GameSetup {
                 players: vec![player("me", &mine), player("opponent", &theirs)],
                 opening_hand_size: 0,
-                starting_player: 0,
+                starting_player: usize::from(self.active != "me"),
             };
             let mut engine = GameEngine::new(setup, 1).expect("a setup");
             engine
@@ -314,12 +355,12 @@ impl Turn {
             let mut seats = Seats {
                 agent: &agent,
                 path: &path,
+                attacks: self.active != "me",
                 open: vec![],
                 said: vec![],
             };
             let ended = engine.run_next_turn_dyn(&mut seats, 5);
-            let life = |i: usize| engine.state.players[i].life;
-            let won = life(1) <= 0 && life(0) > 0;
+            let won = good(engine.state());
             let Seats { open, mut said, .. } = seats;
             said.extend(table.0.borrow().iter().map(|a| format!("  v2 {a}")));
             println!(
@@ -366,6 +407,7 @@ fn turn(
     let [mine, hand, theirs] = [mine, hand, theirs].map(<[Printed]>::to_vec);
     Turn {
         name,
+        active: "me",
         life,
         mine,
         hand,
@@ -417,4 +459,56 @@ fn everything_attacks_when_that_wins() {
         turn("all", 3, &[BEAR, GIVER], &[], &[]),
         turn("all but one blocked", 1, &[BEAR, GIVER], &[], &[OGRE]),
     ]);
+}
+
+/// The opponent's turn: it attacks with everything, and I hold Orcish Bowmasters and two lands.
+fn attacked(name: &'static str, theirs: &[Printed]) -> Turn {
+    Turn {
+        active: "opponent",
+        ..turn(name, 20, &[SWAMP, SWAMP], &[BOWMASTERS], theirs)
+    }
+}
+
+fn there(state: &GameState, player: usize, name: &str) -> bool {
+    let mut cards = state.players[player].battlefield.iter();
+    cards.any(|c| c.definition.name == name)
+}
+
+/// 1 damage as it enters, then it and its Orc Army both block: the attacker of toughness 3 dies.
+#[test]
+fn bowmasters_waits_for_the_attack_and_blocks() {
+    let thread = std::thread::Builder::new().stack_size(256 << 20);
+    let play = || {
+        let dies = |state: &GameState| !there(state, 1, "Beast");
+        let mut out = attacked("bowmasters", &[BEAST]).failed(&dies);
+        // its first strike kills one blocker first, and it lives: they do not both block it
+        let lives = |state: &GameState| {
+            there(state, 0, "Orcish Bowmasters") || !state.players[0].hand.is_empty()
+        };
+        out.extend(attacked("first strike", &[LANCER]).failed(&lives));
+        out
+    };
+    let lost = thread
+        .spawn(play)
+        .expect("a thread")
+        .join()
+        .expect("played");
+    assert!(lost.is_empty(), "\n{}", lost.join("\n"));
+}
+
+/// My main phase, two lands and Orcish Bowmasters: what casting it now and holding it are worth (printed).
+#[test]
+fn bowmasters_now_or_later() {
+    let thread = std::thread::Builder::new().stack_size(256 << 20);
+    let play = || {
+        let hold = turn("hold", 20, &[SWAMP, SWAMP], &[BOWMASTERS], &[BEAST]);
+        let held = |state: &GameState| !state.players[0].hand.is_empty();
+        hold.failed(&held)
+    };
+    let lost = thread
+        .spawn(play)
+        .expect("a thread")
+        .join()
+        .expect("played");
+    println!("HOLD|{}", lost.join("\n"));
 }

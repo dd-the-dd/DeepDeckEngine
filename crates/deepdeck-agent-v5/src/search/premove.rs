@@ -3,7 +3,7 @@
 use crate::search::comparator::{Divergence, View, compare, favourable, view};
 use crate::search::scenarios::{Line, PLAYS};
 use crate::search::step::Step;
-use crate::search::win_share::{ATTACK, ATTACKS, BLOCKED, Event, MAIN, WinShare};
+use crate::search::win_share::{ATTACK, ATTACKS, BLOCKED, DECLARED, Event, MAIN, WinShare};
 use deepdeck_net::zones::STEPS;
 use deepdeck_net::{Live, Marking, Set, Sym, sym};
 use std::cell::{Cell, RefCell};
@@ -321,6 +321,13 @@ fn follow(
                     points.push(point(ATTACKING, &current, &steps));
                 }
                 current = fire(net, &current, &steps)?;
+                // what I do once my attackers are declared, unless it waits for the other player's answer
+                if owner == me
+                    && let Some(answer) = take(&mut events, "answer", me, Some(DECLARED))
+                {
+                    points.push(point(PLAY, &current, &answer.steps));
+                    current = fire(net, &current, &answer.steps)?;
+                }
                 // my answer to an attack is made while I have priority there, before the blocks
                 if owner != me {
                     if let Some(answer) = take(&mut events, "answer", me, Some(ATTACK)) {
@@ -334,6 +341,13 @@ fn follow(
                 }
             } else if index == blocks {
                 if let Some(answer) = take(&mut events, "answer", other, Some(ATTACK)) {
+                    current = fire(net, &current, &answer.steps)?;
+                }
+                if let Some(answer) = take(&mut events, "answer", owner, Some(DECLARED)) {
+                    if owner == me {
+                        points.push(point(END, &current, &[]));
+                        return Some(()); // (it is weighed again once they have answered)
+                    }
                     current = fire(net, &current, &answer.steps)?;
                 }
                 let steps = take(&mut events, "block", other, None)

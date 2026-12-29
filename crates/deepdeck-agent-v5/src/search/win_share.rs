@@ -31,6 +31,8 @@ pub const LATER: f64 = 0.001;
 pub const OPEN: f64 = 1.0 - 10.0 * LATER;
 pub const ATTACK: &str = "attack";
 pub const MAIN: &str = "main";
+/// The attacker's own: once its attackers are declared, before the blocks.
+pub const DECLARED: &str = "declared";
 pub const BLOCKED: &str = "blocked";
 pub const NATURAL: i64 = 2;
 pub const MEMO: usize = 20_000;
@@ -1001,12 +1003,34 @@ impl WinShare {
         if self.owed_sacrifice(marking).is_some() {
             return self.resolving(attacker, marking, root, depth, script);
         }
-        if let Some((answer, rest)) = answer_at(script, self.other(attacker), ATTACK) {
-            return self.answered(&answer, marking, false, &|m| {
+        let goes_on = match answer_at(script, self.other(attacker), ATTACK) {
+            Some((answer, rest)) => self.answered(&answer, marking, false, &|m| {
                 self.declared(attacker, m, root, depth, &rest, blocked)
-            });
+            }),
+            None => self.blocks(attacker, marking, root, depth, script, blocked),
+        };
+        // the attacker may act first, or once the other player has (there: this is read again after its answer)
+        let own = answer_at(script, attacker, DECLARED)
+            .filter(|_| !blocked && Self::attacks_now(marking, attacker));
+        let Some((answer, rest)) = own else {
+            return goes_on;
+        };
+        let acted = self.answered(&answer, marking, true, &|m| {
+            self.declared(attacker, m, root, depth, &rest, blocked)
+        });
+        if acted.0 > goes_on.0 + EPS {
+            acted
+        } else {
+            goes_on
         }
-        self.blocks(attacker, marking, root, depth, script, blocked)
+    }
+
+    /// Whether a creature of `side` attacks.
+    fn attacks_now(marking: &Marking, side: Sym) -> bool {
+        let of = format!("atk:{side}:");
+        marking
+            .iter()
+            .any(|(place, count)| count > 0.0 && place.starts_with(&of))
     }
 
     /// The attackers are declared and the step has not ended: what triggered resolves, each player choosing for its own

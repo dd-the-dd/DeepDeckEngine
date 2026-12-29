@@ -4,7 +4,7 @@
 use crate::search::seat::Seat;
 use crate::search::step::{Step, joined};
 use crate::search::win_share::{
-    ATTACK, ATTACKS, Answer, BLOCKED, EPS, MAIN, MODEL, NATURAL, OPEN, Reading, WinShare,
+    ATTACK, ATTACKS, Answer, BLOCKED, DECLARED, EPS, MAIN, MODEL, NATURAL, OPEN, Reading, WinShare,
 };
 use deepdeck_net::holdings::Holdings;
 use deepdeck_net::kinds::toughness_of;
@@ -21,8 +21,8 @@ pub const PLAYS: [&str; 3] = ["cast", "land", "activate"];
 pub const ANSWERS: [&str; 2] = ["cast", "activate"];
 /// When the opponent may answer a line of my turn.
 pub const THEIRS: [&str; 2] = [ATTACK, MAIN];
-/// When I may: to its attack, and in my own combat once its blocks are declared.
-pub const OWN: [&str; 2] = [ATTACK, BLOCKED];
+/// When I may: to its attack, and in my own combat before the blocks and once they are declared.
+pub const OWN: [&str; 3] = [ATTACK, DECLARED, BLOCKED];
 /// The caps more time may raise (`ScenarioSearch::widen`), as `Choice::limits` names them.
 pub const CAPS: [&str; 3] = ["answers", "lines", "attacks"];
 /// The share of the time that listing the lines may take: the rest is for reading them.
@@ -318,7 +318,7 @@ impl ScenarioSearch {
         investment: bool,
     ) -> Self {
         Self {
-            own: RefCell::new(vec![ATTACK]),
+            own: RefCell::new(OWN.to_vec()),
             e: evaluator,
             moves: Cell::new(moves),
             max_lines: Cell::new(max_lines),
