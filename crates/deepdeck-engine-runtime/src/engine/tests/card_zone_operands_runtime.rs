@@ -21,7 +21,17 @@ fn parsed_rules(type_line: &str, oracle: &str) -> Vec<Value> {
         .expect("parser thread starts")
         .join()
         .expect("parser thread completes");
-    assert_eq!(parsed.status, "canonical", "{oracle}");
+    assert_eq!(
+        parsed.status,
+        "canonical",
+        "{oracle}: {:?}",
+        parsed
+            .abilities
+            .iter()
+            .flat_map(|ability| &ability.diagnostics)
+            .map(|diagnostic| &diagnostic.message)
+            .collect::<Vec<_>>()
+    );
     parsed
         .abilities
         .into_iter()
