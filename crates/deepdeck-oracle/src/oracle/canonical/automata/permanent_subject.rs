@@ -1278,6 +1278,7 @@ pub(in crate::oracle::canonical) fn action_result_object(
             quantity,
             predicate,
             verb: CardCollectionVerb::Exiled,
+            stop: super::LibraryUntilStop::Matches,
             ..
         }) if *quantity == one => Some(result(predicate.clone(), Some(ActionResultVerb::Exiled))),
         // `reveal cards from the top of your library until you reveal a

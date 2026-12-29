@@ -2015,6 +2015,7 @@ fn recognize_participle_collection(
 /// ```text
 /// Total := "the" "total" Property "of" Collection
 /// Collection := OBJECTS VERBed "this" "way" | "the" VERBed OBJECTS
+///             | SPELLS "you've cast this turn"   (mana value only)
 ///             | battlefield collection controlled by you
 /// ```
 ///
@@ -2062,6 +2063,22 @@ pub(in crate::oracle::canonical) fn recognize_property_total(
                 collection: PropertyTotalCollection::ActionResult { reader, reference },
             }),
         )));
+    }
+    // `the total mana value of other spells you've cast this turn`: the sum
+    // over the turn's cast records, read by the shared history collection.
+    if property == SelectorNumericProperty::ManaValue && history_count_collection_starts(cursor) {
+        cursor.enter("numeric.property-total.history");
+        let NumericExpression::EventHistoryCount(mut history) =
+            recognize_history_count_collection(cursor)?
+        else {
+            return Err(cursor.fail("a recorded history collection"));
+        };
+        cursor.require(
+            history.pattern.event == HistoryEvent::SpellCast,
+            "a cast history, whose record keeps each spell's mana value",
+        )?;
+        history.pattern.measure = HistoryMeasure::ManaValue;
+        return Ok(NumericExpression::EventHistoryCount(history));
     }
     // Any other set is the shared aggregate; the ability controller's
     // permanents keep their established total (`sumPowers`).

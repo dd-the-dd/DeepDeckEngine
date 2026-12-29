@@ -6,6 +6,8 @@
 //! TemporaryRule := Allowance Duration
 //!                | PlayerSubject PlayerPredicate TemporaryDuration
 //!                | "damage" PROHIBITION "be" "prevented" TemporaryDuration
+//!                | PlayerSubject RemainingCasts TemporaryDuration
+//!                                             (`remaining_casts.rs`)
 //!                | LegendRuleWaiver TemporaryDuration           (CR 704.5j)
 //!                | PERMANENTS "enter" "tapped" TemporaryDuration (CR 614.1c)
 //!                | SPELLS "cost" COST "less" "to" "cast" TemporaryDuration
@@ -56,6 +58,12 @@ pub(in crate::oracle::canonical) enum TemporaryRuleNode {
     Players {
         subject: StaticPlayerSubjectNode,
         predicate: StaticPlayerPredicateNode,
+    },
+    /// `you can cast only one more spell` (CR 101.2): a cast quota counted
+    /// from the resolution of this effect.
+    RemainingCasts {
+        subject: StaticPlayerSubjectNode,
+        node: super::RemainingCastsNode,
     },
     /// `you have no maximum hand size` (CR 402.2).
     NoMaximumHandSize,
@@ -764,7 +772,8 @@ fn try_recognize_temporary_player_rule(
     };
     let mut probe = cursor.clone();
     if probe.advance_to(cursor.position() + width).is_err()
-        || !super::static_player_predicate_starts(&probe)
+        || !(super::static_player_predicate_starts(&probe)
+            || super::remaining_casts_predicate_starts(&probe))
     {
         return TemporaryPlayerPermissionParseAttempt::NotClaimed;
     }
@@ -802,6 +811,20 @@ fn try_recognize_temporary_player_rule(
             TemporaryRuleNode::NoMaximumHandSize,
             supplied,
         );
+    }
+    if !reading.possessive && super::remaining_casts_predicate_starts(cursor) {
+        return match super::recognize_remaining_casts_predicate(cursor) {
+            Ok(node) => close_temporary_rule(
+                cursor,
+                checkpoint,
+                TemporaryRuleNode::RemainingCasts {
+                    subject: reading.subject,
+                    node,
+                },
+                supplied,
+            ),
+            Err(failure) => TemporaryPlayerPermissionParseAttempt::FailedCommitted(failure),
+        };
     }
     let predicate = match super::recognize_static_player_predicate(cursor, reading) {
         Ok(predicate) => predicate,

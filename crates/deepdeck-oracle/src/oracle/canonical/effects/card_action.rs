@@ -3679,6 +3679,40 @@ impl CardCollectionMemory {
                 }
                 self.last_revealed = Some((cards, maximum));
             }
+            // `exile cards from the top of your library until you exile
+            // cards with total mana value N or greater`: the same writer,
+            // stopped by the total of the cards it exiled (CR 202.3). No
+            // single card ends it, so nothing is `that card`.
+            CardActionNode::RevealUntil {
+                quantity: NumericExpression::Atom(NumericAtom::Integer(minimum)),
+                owner: LocalPlayerReference::Controller,
+                verb: CardCollectionVerb::Exiled,
+                stop: LibraryUntilStop::TotalManaValue,
+                ..
+            } => {
+                cursor.enter("lower.card-action.exile-until-total");
+                let id = fresh("exiledUntil", &mut self.next_view);
+                self.allocated_ids.insert(id.clone());
+                effects.push(json!({"kind":"exileFromTopUntil",
+                    "zone":{"kind":"library", "player":controller()},
+                    "bind":id, "faceDown":false,
+                    "stopWhen":{"kind":"compare",
+                        "left":{"kind":"sumManaValues", "objects":bound(&id),
+                            "variableManaSymbolsEqual":0},
+                        "operator":">=",
+                        "right":{"kind":"integer", "value":minimum}},
+                    "alsoStopsWhen":{"kind":"sourceZoneEmpty"}}));
+                self.observe(&id, None);
+                self.view_verb = Some(CardCollectionVerb::Exiled);
+                self.view_zone = Some(CardZoneName::Exile);
+                self.last_exiled = Some((bound(&id), None));
+            }
+            CardActionNode::RevealUntil {
+                stop: LibraryUntilStop::TotalManaValue,
+                ..
+            } => {
+                return Err(cursor.fail("an exile performed until a literal total mana value"));
+            }
             // `exile cards from the top of your library until you exile a
             // PREDICATE card`: the shared exile-until writer. Every exiled
             // card is observed in exile; the matching card is `that card`,
@@ -3725,6 +3759,7 @@ impl CardCollectionMemory {
                 predicate,
                 owner,
                 verb: CardCollectionVerb::Revealed,
+                stop: LibraryUntilStop::Matches,
             } => {
                 cursor.enter("lower.card-action.reveal-until");
                 cursor.require(

@@ -21336,6 +21336,9 @@ mod trigger_ordering_runtime;
 #[path = "tests/day_night_runtime.rs"]
 mod day_night_runtime;
 
+#[path = "tests/batch3_lane_a_runtime.rs"]
+mod batch3_lane_a_runtime;
+
 #[path = "tests/site_card_primitives_b3_runtime.rs"]
 mod site_card_primitives_b3_runtime;
 

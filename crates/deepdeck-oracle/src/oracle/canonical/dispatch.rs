@@ -338,7 +338,8 @@ fn try_shared_program_parents(input: &AbilityInput<'_>) -> Option<CanonicalRuleD
     }
     match try_parse_contextual_effect_program(input) {
         EffectProgramParseAttempt::Parsed(draft) => Some(draft),
-        _ => None,
+        // A program restated by a later sentence (`restated_program.rs`).
+        _ => try_parse_restated_program(input),
     }
 }
 

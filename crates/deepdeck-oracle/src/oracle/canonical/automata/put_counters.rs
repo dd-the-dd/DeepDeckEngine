@@ -24,6 +24,7 @@ struct PutCountersMemory {
     counter: Option<crate::oracle::counter_name::CounterName>,
     count: Option<NumericExpression>,
     kinds: CounterKindsNode,
+    members: Option<super::ObjectControllerScope>,
     /// `a number of KIND counters ... equal to AMOUNT`: the count is the
     /// shared `equal to` amount, written after the noun or the object.
     equal_amount: bool,
@@ -361,6 +362,37 @@ fn recognize_counter_recipient(
     super::recognize_contextual_permanent_operand(cursor, name_links, name_failure, context)
 }
 
+/// `you control` / `you don't control` right after a restated set (`each of
+/// those creatures you don't control`): the members the action applies to.
+/// Only a bound reference is restated; any other operand owns its controller
+/// clause itself.
+fn recognize_member_controller(
+    cursor: &mut OracleTokenCursor<'_>,
+    permanent: Option<&super::PermanentOperandNode>,
+) -> MachineResult<Option<super::ObjectControllerScope>> {
+    if !matches!(
+        permanent,
+        Some(super::PermanentOperandNode::BoundReference(_))
+    ) {
+        return Ok(None);
+    }
+    let word = |offset: usize, expected: &str| {
+        cursor
+            .peek_ahead(offset)
+            .is_some_and(|raw| raw.replace('\u{2019}', "'").eq_ignore_ascii_case(expected))
+    };
+    let (scope, width) = if word(0, "you") && word(1, "don't") && word(2, "control") {
+        (super::ObjectControllerScope::NotAbilityController, 3)
+    } else if word(0, "you") && word(1, "control") {
+        (super::ObjectControllerScope::AbilityController, 2)
+    } else {
+        return Ok(None);
+    };
+    cursor.enter("effect.put-counters.member-controller");
+    cursor.advance_to(cursor.position() + width)?;
+    Ok(Some(scope))
+}
+
 /// Recognizes one independent `put COUNT COUNTER counters on PERMANENT-OPERAND` effect
 /// with exactly one counter kind: the contract of parents whose own lowering
 /// reads one `counter`/`count` pair. A listed or chosen kind fails here,
@@ -376,6 +408,10 @@ pub(in crate::oracle::canonical) fn recognize_put_counters_effect(
     cursor.require(
         node.kinds.is_single(),
         "one counter kind for this parent (listed or chosen kinds are read by the effect sequence)",
+    )?;
+    cursor.require(
+        node.members.is_none(),
+        "every member of the set for this parent (a member controller is read by the effect sequence)",
     )?;
     Ok(node)
 }
@@ -486,6 +522,7 @@ pub(in crate::oracle::canonical) fn recognize_put_counter_placements_effect(
                     name_failure,
                     context,
                 )?);
+                memory.members = recognize_member_controller(cursor, memory.permanent.as_ref())?;
                 if memory.equal_amount && memory.count.is_none() {
                     // `a number of KIND counters on X equal to AMOUNT`.
                     memory.count = Some(super::recognize_postposed_equal_amount(cursor, None)?);
@@ -501,6 +538,7 @@ pub(in crate::oracle::canonical) fn recognize_put_counter_placements_effect(
                     count: cursor.require_value(memory.count, "a counter count")?,
                     direction: CounterChangeDirection::Put,
                     kinds: memory.kinds,
+                    members: memory.members,
                 });
             }
         };
@@ -548,6 +586,7 @@ pub(in crate::oracle::canonical) fn recognize_double_counters_effect(
         counter,
         direction: CounterChangeDirection::Put,
         kinds: CounterKindsNode::Single,
+        members: None,
     })
 }
 
@@ -842,6 +881,7 @@ fn recognize_restated_counter_removal(
         counter: set.counter,
         direction: CounterChangeDirection::Remove,
         kinds: CounterKindsNode::Single,
+        members: None,
     })
 }
 
@@ -995,6 +1035,7 @@ fn recognize_counters_from(
         count,
         direction: CounterChangeDirection::Remove,
         kinds: CounterKindsNode::Single,
+        members: None,
     })
 }
 
@@ -1126,6 +1167,7 @@ pub(in crate::oracle::canonical) fn recognize_distribute_counters_effect(
         count,
         direction: CounterChangeDirection::Divided,
         kinds: CounterKindsNode::Single,
+        members: None,
     })
 }
 

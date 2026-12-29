@@ -90,6 +90,7 @@ mod cost_keyword;
 mod cost_paid_object;
 mod counter_delayed_draw;
 mod counter_descriptive_token;
+mod counter_destination_rider;
 mod counter_event;
 mod counter_name;
 mod counter_named_token;
@@ -100,6 +101,7 @@ mod damage_event;
 mod damage_prevention;
 mod damage_replacement;
 mod deck_construction_keyword;
+mod declared_target_vote;
 mod definite_object_description;
 mod delayed_blink;
 mod delayed_draw;
@@ -109,6 +111,7 @@ mod delve;
 mod designation;
 mod destroy_collection;
 mod destroy_regeneration;
+mod divided_amount_rider;
 mod draw_move;
 mod dungeon_room;
 mod duration;
@@ -153,6 +156,7 @@ mod land_mana_replacement;
 mod landfall_reflexive_counter;
 mod library_search;
 mod library_search_partition;
+mod library_until_total;
 mod life_clause;
 mod life_gain_replacement;
 mod linked_exile_return;
@@ -229,13 +233,16 @@ mod reference;
 mod reflexive_event;
 mod regenerate;
 mod relative_clause;
+mod remaining_casts;
 mod repetition;
+mod replaced_choice_count;
 mod replacement_event;
 mod replacing_conditional;
 mod replicate;
 mod resolution_cost;
 mod resource_payment;
 mod restated_result_subject;
+mod restated_search_process;
 mod restricted_mana;
 mod retarget_action;
 mod riot;
@@ -401,6 +408,7 @@ pub(super) use cost_keyword::*;
 pub(super) use cost_paid_object::*;
 pub(super) use counter_delayed_draw::*;
 pub(super) use counter_descriptive_token::*;
+pub(super) use counter_destination_rider::*;
 pub(super) use counter_event::*;
 pub(super) use counter_name::*;
 pub(super) use counter_named_token::*;
@@ -418,6 +426,7 @@ pub(super) use delve::*;
 pub(super) use designation::*;
 pub(super) use destroy_collection::*;
 pub(super) use destroy_regeneration::*;
+pub(super) use divided_amount_rider::*;
 pub(super) use draw_move::*;
 pub(super) use dungeon_room::*;
 pub(super) use duration::*;
@@ -459,6 +468,7 @@ pub(super) use land_mana_replacement::*;
 pub(super) use landfall_reflexive_counter::*;
 pub(super) use library_search::*;
 pub(super) use library_search_partition::*;
+pub(super) use library_until_total::*;
 pub(super) use life_clause::*;
 pub(super) use life_gain_replacement::*;
 pub(super) use linked_exile_return::*;
@@ -533,13 +543,16 @@ pub(super) use reference::*;
 pub(super) use reflexive_event::*;
 pub(super) use regenerate::*;
 pub(super) use relative_clause::*;
+pub(super) use remaining_casts::*;
 pub(super) use repetition::*;
+pub(super) use replaced_choice_count::*;
 pub(super) use replacement_event::*;
 pub(super) use replacing_conditional::*;
 pub(super) use replicate::*;
 pub(super) use resolution_cost::*;
 pub(super) use resource_payment::*;
 pub(super) use restated_result_subject::*;
+pub(super) use restated_search_process::*;
 pub(super) use restricted_mana::*;
 pub(super) use retarget_action::*;
 pub(super) use riot::*;
@@ -1951,6 +1964,10 @@ pub(super) struct CounterEffectNode {
     /// event's stack object or an earlier declared stack-object target. The
     /// target list is then empty and `event_spell` is false.
     pub bound: Option<BoundStackObjectNode>,
+    /// `If that spell is countered this way, exile it instead ...`: where the
+    /// countered spell goes instead of its owner's graveyard
+    /// (`counter_destination_rider.rs`).
+    pub destination: Option<CounterDestinationReplacement>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1987,6 +2004,10 @@ pub(in crate::oracle::canonical) struct PutCountersOnObjectEffectNode {
     /// Further placements of the same action, or a choice among kinds
     /// (`put_counters.rs`); `Single` is exactly `count` `counter` counters.
     pub kinds: CounterKindsNode,
+    /// `each of those creatures you don't control`: the members of the
+    /// restated set the action applies to, by their controller while it is
+    /// performed (CR 109.4, 608.2c). `None` is every member.
+    pub members: Option<ObjectControllerScope>,
 }
 
 /// CR 122.5: moving counters removes them from one object and puts them on
@@ -3030,6 +3051,7 @@ pub(super) use trigger_program::*;
 pub(super) use boolean_condition::*;
 pub(super) use companion_keyword::*;
 pub(super) use deck_construction_keyword::*;
+pub(super) use declared_target_vote::*;
 pub(super) use definite_object_description::*;
 pub(super) use token_window::*;
 pub(super) use unsupported_word::*;

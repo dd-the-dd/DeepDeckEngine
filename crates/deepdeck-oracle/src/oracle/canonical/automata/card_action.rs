@@ -344,6 +344,7 @@ pub(in crate::oracle::canonical) enum CardActionNode {
         predicate: ObjectPredicate,
         owner: LocalPlayerReference,
         verb: CardCollectionVerb,
+        stop: super::LibraryUntilStop,
     },
     Move {
         cards: CardOperandNode,
@@ -3199,9 +3200,27 @@ fn recognize_reveal_until(
     frame: CardActionReadContext<'_>,
 ) -> MachineResult<CardActionNode> {
     cursor.enter("card-action.reveal-until.source");
-    cursor.consume_phrase(&["cards", "from", "the", "top", "of", "your", "library"])?;
+    cursor.consume_phrase(&["cards", "from", "the", "top", "of"])?;
+    if peek_word(cursor, 0, "it") {
+        // `Shuffle your library, then reveal cards from the top of it`: the
+        // library the same sentence named last (CR 608.2c).
+        cursor.enter("card-action.reveal-until.source-anaphor");
+        super::require_sentence_library(cursor)?;
+        cursor.consume("it")?;
+    } else {
+        cursor.consume_phrase(&["your", "library"])?;
+    }
     cursor.enter("card-action.reveal-until.condition");
     cursor.consume("until")?;
+    if let Some(minimum) = super::recognize_exiled_total_stop(cursor, verb)? {
+        return Ok(CardActionNode::RevealUntil {
+            quantity: minimum,
+            predicate: ObjectPredicate::ObjectKind(ObjectKind::Card),
+            owner: LocalPlayerReference::Controller,
+            verb,
+            stop: super::LibraryUntilStop::TotalManaValue,
+        });
+    }
     // The acting player restated (`until you reveal a land card`, or `they`
     // after a player performer's person shift), or the passive stop
     // condition with the same count and query (`until four land cards are
@@ -3273,6 +3292,7 @@ fn recognize_reveal_until(
         predicate,
         owner: LocalPlayerReference::Controller,
         verb,
+        stop: super::LibraryUntilStop::Matches,
     })
 }
 
