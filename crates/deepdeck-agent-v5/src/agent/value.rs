@@ -1,0 +1,1148 @@
+//! Port of `net_value.py`: the budget of a decision, the nets it is read on, the plan it follows, the combat, and what is
+//! said of it. What `net_tree.py` overrides is in `tree.rs`, and only there.
+
+use crate::agent::ahead::{Ahead, Brought, Counted, Made, Tables};
+use crate::agent::decision::{Action, Decision, Table, action_id, attempt, mapping, text};
+use crate::agent::playbook_readers::sacrificed_as_cost;
+use crate::agent::loop_shortcut::LoopMeter;
+use crate::agent::mulligan::OpeningHands;
+use crate::agent::planner::{self, Combat, NetKey, PLANNED, Planner, net_id, net_key, shared, tally};
+use crate::agent::tree::{DeckList, Played, Tried};
+use crate::deck::deck_lines::{DeckLines, MAX_LINES, Potential, SEARCH_SECONDS};
+use crate::outside::Options;
+use crate::search::comparator::{View, hidden_keys};
+use crate::search::premove::{END, PASS, Plan, Point, make_plan};
+use crate::search::scenarios::{Choice, Line, OWN, ScenarioSearch};
+use crate::search::step::Step;
+use crate::search::turn_tree::TurnTree;
+use crate::search::win_share::{Clock, WinShare};
+use deepdeck_net::cards::readers::mana_value;
+use deepdeck_net::pynum::{first_max, round_to};
+use deepdeck_net::stop::{Stop, catching, raise};
+use deepdeck_net::{Ir, Live, Map, Marking, PetriNet, Set, Sym, ir, sym};
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+
+pub const MODEL: &str = "net-value/v1";
+/// The share of the budget kept for what follows the search.
+pub const RESERVE: f64 = 0.1;
+/// The share of the time left that a decision waits for a net being built, before it does without.
+pub const WAITING: f64 = 0.5;
+/// A reading has this long (a quarter of the budget at most) whatever was spent before it.
+pub const EARLY_MS: f64 = 100.0;
+/// The answer is ready this long before the Engine stops waiting for it.
+pub const DEADLINE_MARGIN_MS: f64 = 100.0;
+/// In the key of a net of the cards that are there only (`at_hand`): no other position's net.
+pub const AT_HAND: &str = "atHand";
+const PERMANENTS: [&str; 6] = ["Creature", "Artifact", "Enchantment", "Land", "Planeswalker", "Battle"];
+const MY_ZONES: [&str; 5] = ["hand", "battlefield", "graveyard", "exile", "command"];
+const BASIC_LAND_TYPES: [&str; 5] = ["Plains", "Island", "Swamp", "Mountain", "Forest"];
+
+/// The decision's net is still being made, and there is no other to read it on (`_NoNet`).
+#[derive(Debug)]
+pub struct NoNet;
+
+pub type Found<T> = Result<T, NoNet>;
+
+pub fn me() -> Sym {
+    Sym::new("me")
+}
+
+/// `f"{x:.0%}"`, `f"{x:+.0%}"`
+pub fn percent(x: f64) -> String {
+    format!("{:.0}%", 100.0 * x)
+}
+pub fn signed(x: f64) -> String {
+    format!("{:+.0}%", 100.0 * x)
+}
+
+/// The sizes of a net of the cards at hand (`there`).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Size {
+    Now,
+    Near,
+    Wide,
+}
+
+/// The cards of a net of the cards at hand.
+#[derive(Clone)]
+pub struct There {
+    pub key: NetKey,
+    /// The part of the key that names my cards.
+    pub cards: NetKey,
+    pub deck: Vec<Ir>,
+    pub mine: Vec<Ir>,
+    pub seen: Vec<Ir>,
+    pub depth: i64,
+}
+
+/// A decision's position on the net.
+#[derive(Clone)]
+pub struct Seat {
+    pub net: Rc<Live>,
+    pub andor: Rc<crate::search::seat::Seat>,
+    pub marking: Marking,
+    pub observed: View,
+    /// The view quantities this decision does not show.
+    pub skip: Vec<Sym>,
+}
+
+/// A net asked for beside the decisions: what it was asked with.
+struct Job {
+    deck: Rc<Vec<Ir>>,
+    key: NetKey,
+    ids: Vec<Sym>,
+    near: bool,
+}
+
+/// The agent's switches.
+#[derive(Clone, Copy, Debug)]
+pub struct Switches {
+    /// Play the plan's next move while nothing unexpected shows; off: weigh at every decision.
+    pub premove: bool,
+    /// Count what each side still has coming (`Potential`); off: damage alone.
+    pub line_values: bool,
+    /// My own payments are not the opponent's progress, and a land that finds a land counts as its mana.
+    pub investment: bool,
+    /// What is coming is read against the life left at the end of the line.
+    pub clock: bool,
+    /// Weigh the lines on another net while the position's is being made; off: Playbook v2 decides.
+    pub stale: bool,
+    /// Read the simplest lines before all are listed, and always leave a reading `EARLY_MS`.
+    pub early: bool,
+}
+
+impl Switches {
+    /// `_option`: as `DEEPDECK_NET_VALUE_<NAME>` said, else on.
+    pub fn of(options: &Options) -> Self {
+        let said = |name: &str| options.value.iter().find(|(key, _)| *key == *name).is_none_or(|(_, on)| *on);
+        Self {
+            premove: said("premove"),
+            line_values: said("line_values"),
+            investment: said("investment"),
+            clock: said("clock"),
+            stale: said("stale"),
+            early: said("early"),
+        }
+    }
+}
+
+/// Puts a deadline away when it goes out of scope (Python's `finally: e.deadline = None`).
+pub struct Timed<'a>(pub &'a Clock);
+
+impl Drop for Timed<'_> {
+    fn drop(&mut self) {
+        self.0.deadline.set(None);
+        *self.0.halted.borrow_mut() = None;
+    }
+}
+
+/// Gives a cell its value back when it goes out of scope.
+pub struct Back<'a, T: Copy>(pub &'a Cell<T>, pub T);
+
+impl<T: Copy> Drop for Back<'_, T> {
+    fn drop(&mut self) {
+        self.0.set(self.1);
+    }
+}
+
+struct Held<'a>(&'a dyn Ahead);
+
+impl Drop for Held<'_> {
+    fn drop(&mut self) {
+        self.0.hold(false);
+    }
+}
+
+/// Playbook v5: `NetValueAgent` and `TurnTreeAgent` in one, around a caller that answers for Playbook v2 (`Table`).
+pub struct TreeAgent {
+    /// The bridge to the Engine.
+    pub planner: Planner,
+    pub ahead: Rc<dyn Ahead>,
+    pub on: Switches,
+    /// A budget in work done: the agent's clock stands still. None: in time.
+    pub counted: Option<Counted>,
+    /// The time of one decision.
+    pub max_ms: Cell<f64>,
+    pub full_ms: f64,
+    /// Plays of mine a line may make before its attack (`ScenarioSearch::moves`).
+    pub moves: i64,
+    /// The turns a playout goes on for.
+    pub turns: usize,
+    /// "known", "discover" or anything else.
+    pub knows: Sym,
+    /// Whether a decision with no net made yet reads the net of the cards there (`at_hand`).
+    pub parts: Cell<bool>,
+
+    // the decision
+    pub started: Cell<f64>,
+    /// When the Engine stops waiting for the decision to come.
+    pub answer_by: Cell<Option<f64>>,
+    /// The milliseconds the decision has from `started`.
+    pub budget: Cell<f64>,
+    pub explanation: RefCell<Option<Ir>>,
+    pub choice: RefCell<Option<Rc<Choice>>>,
+    pub recorded: RefCell<Option<Ir>>,
+    before: RefCell<Map<Sym, i64>>,
+    pub plan: RefCell<Option<Rc<Plan>>>,
+    pub value_counters: RefCell<Map<Sym, i64>>,
+    pub value_errors: RefCell<Vec<Sym>>,
+
+    // the nets
+    jobs: RefCell<Map<Sym, Job>>,
+    named: Cell<u64>,
+    made: RefCell<Vec<Made>>,
+    made_near: RefCell<Vec<Made>>,
+    /// The last job asked of the near line, when it was one of the larger nets.
+    near_wide: RefCell<Option<Sym>>,
+    pub near_failed: RefCell<Set<NetKey>>,
+    pub failed: RefCell<Set<NetKey>>,
+    pub lines: RefCell<Option<Rc<DeckLines>>>,
+    /// The lines of the decks played, by their list.
+    lines_of: RefCell<Map<Sym, Rc<DeckLines>>>,
+    pub searches: RefCell<Map<usize, (Rc<Live>, Rc<ScenarioSearch>)>>,
+
+    // `TurnTreeAgent`
+    /// Each seat's list, by player id.
+    pub decks: RefCell<Map<Sym, Rc<DeckList>>>,
+    pub library: RefCell<Vec<Rc<DeckList>>>,
+    pub guess: RefCell<Vec<(f64, Rc<DeckList>)>>,
+    /// The opponent's cards seen in this game: by front name, the most copies at once and the card.
+    pub game: RefCell<Map<Sym, (i64, Ir)>>,
+    /// The same for the earlier games against this opponent ("discover").
+    pub earlier: RefCell<Map<Sym, (i64, Ir)>>,
+    /// What one cycle of the loop I play brings.
+    pub meter: RefCell<LoopMeter>,
+    /// What the last decision's playouts said.
+    pub tree: RefCell<Option<Ir>>,
+    /// The last main phase weighed: its turn and step.
+    pub looked: RefCell<Option<(i64, Sym)>>,
+    /// The seconds of a playout, from the last decision's.
+    pub cost: Cell<f64>,
+    pub tried: RefCell<Option<Tried>>,
+    pub gone: Cell<(usize, i64)>,
+    pub went: RefCell<Vec<Played>>,
+    /// The turns played to their end from the turn's last decision (`all_in`).
+    pub deal: Cell<usize>,
+    /// The ids of the cards each seat brought.
+    pub ids: RefCell<Map<Sym, Set<Sym>>>,
+    /// The net the decision was read on.
+    pub at: RefCell<Option<Rc<Live>>>,
+    pub trees: RefCell<Map<usize, (Rc<Live>, Rc<TurnTree>)>>,
+    pub hands: RefCell<Option<Rc<OpeningHands>>>,
+    /// The same when I play first: no draw on my first turn.
+    pub hands_first: RefCell<Option<Rc<OpeningHands>>>,
+    /// The deck `hands` was made for.
+    pub hands_of: RefCell<Map<Sym, i64>>,
+    /// The cards to put on the bottom of the hand just kept.
+    pub bottom: RefCell<Vec<Sym>>,
+    /// The card of mine last weighed that chooses a name as it enters, and its best name.
+    pub naming: RefCell<Option<(Sym, Sym)>>,
+}
+
+impl TreeAgent {
+    /// `TurnTreeAgent(fallback, seconds=, knows=, turns=)`
+    pub fn new(table: Rc<dyn Table>, ahead: Rc<dyn Ahead>, options: &Options, seconds: f64, knows: Sym, turns: usize,
+               counted: Option<Counted>) -> Self {
+        Self {
+            planner: Planner::new(table),
+            ahead,
+            on: Switches::of(options),
+            counted,
+            max_ms: Cell::new(1000.0 * seconds),
+            full_ms: 1000.0 * seconds,
+            moves: 2,
+            turns,
+            knows,
+            parts: Cell::new(true),
+            started: Cell::new(0.0),
+            answer_by: Cell::new(None),
+            budget: Cell::new(1000.0 * seconds),
+            explanation: RefCell::default(),
+            choice: RefCell::default(),
+            recorded: RefCell::default(),
+            before: RefCell::default(),
+            plan: RefCell::default(),
+            value_counters: RefCell::default(),
+            value_errors: RefCell::default(),
+            jobs: RefCell::default(),
+            named: Cell::new(0),
+            made: RefCell::default(),
+            made_near: RefCell::default(),
+            near_wide: RefCell::default(),
+            near_failed: RefCell::default(),
+            failed: RefCell::default(),
+            lines: RefCell::default(),
+            lines_of: RefCell::default(),
+            searches: RefCell::default(),
+            decks: RefCell::default(),
+            library: RefCell::default(),
+            guess: RefCell::default(),
+            game: RefCell::default(),
+            earlier: RefCell::default(),
+            meter: RefCell::new(LoopMeter::new()),
+            tree: RefCell::default(),
+            looked: RefCell::default(),
+            cost: Cell::new(0.15),
+            tried: RefCell::default(),
+            gone: Cell::new((0, 0)),
+            went: RefCell::default(),
+            deal: Cell::new(0),
+            ids: RefCell::default(),
+            at: RefCell::default(),
+            trees: RefCell::default(),
+            hands: RefCell::default(),
+            hands_first: RefCell::default(),
+            hands_of: RefCell::default(),
+            bottom: RefCell::default(),
+            naming: RefCell::default(),
+        }
+    }
+
+    pub fn count(&self, what: &str) {
+        tally(&self.value_counters, what, 1);
+    }
+
+    /// `time.perf_counter()`; it stands still with a budget in work done.
+    pub fn now(&self) -> f64 {
+        if self.counted.is_some() { 0.0 } else { self.ahead.now() }
+    }
+
+    /// The same, as a value.
+    pub fn ticking(&self) -> Rc<dyn Fn() -> f64> {
+        if self.counted.is_some() {
+            return Rc::new(|| 0.0);
+        }
+        let ahead = self.ahead.clone();
+        Rc::new(move || ahead.now())
+    }
+
+    // -- the game
+
+    /// `NetValueAgent.on_game_start`, without the word to Playbook v2: the caller has it.
+    pub fn starts(&self, raw: &Ir, player_id: Sym, known_deck: &[Ir]) {
+        *self.plan.borrow_mut() = None;
+        let deck = self.planner.my_deck();
+        self.planner.start_game(known_deck);
+        if !Rc::ptr_eq(&self.planner.my_deck(), &deck) {
+            self.forget_ahead();
+        }
+        self.find_lines();
+        self.foresee(raw, player_id);
+    }
+
+    /// `use_deck`, without Playbook v2's part.
+    pub fn use_deck(&self, cards: &[Ir]) {
+        self.forget_ahead();
+        self.planner.set_deck(cards);
+        self.find_lines();
+        self.foresee(&Ir::empty(), Sym::new(""));
+    }
+
+    /// Another deck: nothing made or being made beside the decisions is of use.
+    pub fn forget_ahead(&self) {
+        self.ahead.forget();
+        self.jobs.borrow_mut().clear();
+        self.made.borrow_mut().clear();
+        self.made_near.borrow_mut().clear();
+        self.failed.borrow_mut().clear();
+        self.near_failed.borrow_mut().clear();
+    }
+
+    /// My deck's lines, found before the game (never on a decision's time).
+    pub fn find_lines(&self) {
+        let deck = self.planner.my_deck();
+        if !self.on.line_values || deck.is_empty() {
+            return;
+        }
+        let lines = attempt(|| self.read_lines(&deck)).unwrap_or_else(|error| {
+            self.count("linesFailed");
+            self.note(error);
+            Rc::new(DeckLines::none())
+        });
+        if !self.lines.borrow().as_ref().is_some_and(|held| Rc::ptr_eq(held, &lines)) {
+            *self.lines.borrow_mut() = Some(lines);
+            self.searches.borrow_mut().clear();
+        }
+    }
+
+    /// `_lines_of`
+    fn read_lines(&self, deck: &[Ir]) -> Rc<DeckLines> {
+        let key = Sym::from(Ir::list(deck.iter().cloned()).json(true));
+        if let Some(found) = self.lines_of.borrow().get(&key) {
+            return found.clone();
+        }
+        let clock = || self.now(); // (with a budget in work done, `MAX_NODES` and `MAX_LINES` alone end it)
+        let found = DeckLines::of_deck(deck, MAX_LINES, SEARCH_SECONDS, &clock);
+        self.lines_of.borrow_mut().insert(key, found.clone());
+        found
+    }
+
+    pub fn last_decision_explanation(&self) -> Ir {
+        self.explanation.borrow().clone().unwrap_or_else(|| self.planner.explanation.borrow().clone())
+    }
+
+    /// What the last planned decision weighed (`Choice::explain`); None when Playbook v2 decided alone.
+    pub fn explain(&self) -> Option<Ir> {
+        self.choice.borrow().as_ref().map(|choice| choice.explain(6))
+    }
+
+    pub fn note(&self, error: String) {
+        let mut held = self.value_errors.borrow_mut();
+        if held.len() < 5 {
+            held.push(Sym::from(error));
+        }
+    }
+
+    pub fn say(&self, decision: &Decision, choice: impl Into<Ir>, reason: String, plan: Ir) {
+        *self.explanation.borrow_mut() =
+            Some(ir!({"kind": decision.kind(), "choice": choice, "reason": reason, "netPlan": plan}));
+    }
+
+    // -- a decision
+
+    /// `NetValueAgent.make_decision`
+    pub fn decide_in_time(&self, decision: &Decision) -> Ir {
+        *self.explanation.borrow_mut() = None;
+        *self.choice.borrow_mut() = None;
+        *self.recorded.borrow_mut() = None;
+        let answered = attempt(|| {
+            self.ahead.hold(true);
+            let _held = Held(&*self.ahead);
+            self.answer(decision)
+        });
+        self.answer_by.set(None);
+        self.foresee(&decision.game.raw, decision.player_id);
+        answered.unwrap_or_else(|error| std::panic::resume_unwind(Box::new(error))) // (it was told where it happened)
+    }
+
+    /// `NetValueAgent._answer`
+    pub fn answer_planned(&self, decision: &Decision) -> Ir {
+        if !PLANNED.contains(&decision.kind().as_str()) || self.planner.my_deck().is_empty() {
+            // a choice a played step asks as it resolves, or anything Playbook v2 owns
+            return self.planner.make_decision(decision);
+        }
+        self.started.set(self.now());
+        self.budget.set(self.allowed());
+        *self.before.borrow_mut() = self.value_counters.borrow().clone();
+        self.count("decisions");
+        let answered = attempt(|| -> Result<Ir, &'static str> {
+            if self.budget.get() <= 0.0 {
+                return Err("late");
+            }
+            let found = if decision.is("priority") { self.priority(decision) } else { self.combat(decision) };
+            found.map_err(|NoNet| "noNet")
+        });
+        let out = match answered {
+            Ok(Ok(response)) => response,
+            Ok(Err(why)) => {
+                *self.plan.borrow_mut() = None;
+                self.fall_back(decision, why)
+            }
+            Err(error) => {
+                self.note(error);
+                *self.planner.combat.borrow_mut() = None;
+                *self.plan.borrow_mut() = None;
+                self.fall_back(decision, "error")
+            }
+        };
+        let ms = 1000.0 * (self.now() - self.started.get());
+        if ms > self.budget.get() {
+            self.count("overBudget");
+        }
+        *self.recorded.borrow_mut() = Some(ir!({
+            "turn": decision.game.turn(), "step": decision.game.step(), "kind": decision.kind(),
+            "ms": round_to(ms, 1), "budget": round_to(self.budget.get(), 1)
+        }));
+        out
+    }
+
+    /// `decision_record`: what the last decision did (None when it was not this agent's to weigh), without the time by phase.
+    pub fn decision_record(&self) -> Option<Ir> {
+        let mut out = self.recorded.borrow().clone()?;
+        let before = self.before.borrow();
+        let mut did: Vec<Sym> = self.value_counters.borrow().iter()
+            .filter(|(k, n)| **n > before.get(*k).copied().unwrap_or(0) && **k != *"decisions").map(|(k, _)| *k).collect();
+        did.sort();
+        out = out.with("did", Ir::list(did));
+        if let Some(choice) = self.choice.borrow().as_ref() {
+            let mut ranked: Vec<&Line> = choice.lines.iter().collect();
+            ranked.sort_by(|a, b| Choice::rank(b).partial_cmp(&Choice::rank(a)).expect("a value"));
+            let mut limits: Vec<Sym> = choice.limits.iter().map(|l| Sym::new(l)).collect();
+            limits.sort();
+            let best = ranked.iter().take(2).map(|l| Ir::list([Ir::Str(l.label), round_to(l.value, 4).into()]));
+            out = out.merged(&ir!({
+                "best": Ir::list(best), "lines": ranked.len() as i64, "readings": choice.readings, "width": choice.width,
+                "standing": round_to(choice.standing, 4), "moves": self.moves, "limits": Ir::list(limits),
+                "passes": choice.passes, "reach": Ir::map(choice.reach.clone())
+            }));
+        }
+        if let Some(tree) = self.tree.borrow().as_ref() {
+            out = out.with("tree", tree.clone());
+        }
+        Some(out)
+    }
+
+    /// Playbook v2 decides alone (the planner's plain fallback: no search, no veto).
+    pub fn fall_back(&self, decision: &Decision, reason: &str) -> Ir {
+        self.count(&format!("fallback.{reason}"));
+        let response = self.planner.fall_back(decision, Some(reason));
+        let base = self.planner.explanation.borrow().clone();
+        let base = if base.is_map() { base } else { Ir::empty() };
+        *self.explanation.borrow_mut() = Some(base.with("netPlan", ir!({"model": MODEL, "fallback": reason})));
+        response
+    }
+
+    /// The decision's position on the net.
+    pub fn seat(&self, decision: &Decision) -> Found<Seat> {
+        let net = self.net_of(decision)?;
+        let andor = self.planner.searcher(&net);
+        if self.on.early {
+            self.search(&net, &andor).e.warm(); // (nothing in it can be stopped: not in a reading's time)
+        }
+        let marking = self.planner.marking(&net, decision);
+        let observed = self.planner.observed(&net, decision, &marking);
+        let mut skip: Set<Sym> = hidden_keys(&decision.game.raw, &decision.player_id);
+        skip.insert(Sym::new("triggers:"));
+        Ok(Seat { net, andor, marking, observed, skip: skip.into_iter().collect() })
+    }
+
+    /// The lines of the decision's position, weighed in the time that is left; None when none could be. `going_on`: the
+    /// plan the position (`marking`, its own) is still on, whose values and tree carry on.
+    pub fn weigh(&self, decision: &Decision, seat: &Seat, going_on: Option<&Plan>, marking: Option<&Marking>) -> Option<Rc<Choice>> {
+        *self.at.borrow_mut() = Some(seat.net.clone());
+        self.count("planned");
+        let mut left = self.left();
+        if self.on.early {
+            left = left.max((EARLY_MS / 1000.0).min(self.budget.get() / 4000.0).min(self.remaining()));
+        }
+        let priority = decision.is("priority");
+        let root = marking.unwrap_or(&seat.marking);
+        let search = self.search(&seat.net, &seat.andor);
+        let holdings = self.holdings(decision, &seat.net, root);
+        if left <= 0.0 {
+            self.count("noTime"); // (the net took it all; the next decision has it)
+            return None;
+        }
+        let read = |seconds: f64| {
+            let _timed = self.counting(&search.e);
+            search.choose(root, holdings.as_ref(), priority, Some(if priority { self.moves } else { 0 }), priority, seconds,
+                          going_on.map(|plan| &plan.origin), None, decision.is("blockers"), self.on.early, false)
+        };
+        let choice = Rc::new(self.read_on(&read, left, decision, seat));
+        *self.choice.borrow_mut() = Some(choice.clone());
+        if choice.truncated() {
+            self.count("truncated");
+        }
+        if choice.out_of_time() {
+            self.count("outOfTime");
+        }
+        if choice.at_cap() {
+            self.count("atCap");
+        }
+        if choice.best.is_none() && !choice.lines.is_empty() {
+            self.count("lone"); // (one line read, its rivals not: no choice was made)
+        }
+        choice.best.is_some().then_some(choice)
+    }
+
+    /// With a budget in work done, the reading that begins stops after so many positions.
+    pub fn counting<'a>(&self, e: &'a Rc<WinShare>) -> Option<Timed<'a>> {
+        let until = e.readings.get() + self.counted?.readings;
+        let read = e.clone();
+        *e.halted.borrow_mut() = Some(Rc::new(move || read.readings.get() >= until)); // (`Timed` lets go of it)
+        Some(Timed(e))
+    }
+
+    pub fn search(&self, net: &Rc<Live>, andor: &Rc<crate::search::seat::Seat>) -> Rc<ScenarioSearch> {
+        let id = net_id(net);
+        if let Some((held, search)) = self.searches.borrow().get(&id) {
+            if Rc::ptr_eq(held, net) {
+                return search.clone();
+            }
+        }
+        if self.searches.borrow().len() > 16 {
+            self.searches.borrow_mut().clear();
+        }
+        let made = Rc::new(self.scenarios_on(net, andor));
+        self.searches.borrow_mut().insert(id, (net.clone(), made.clone()));
+        made
+    }
+
+    /// `_scenarios_on`, both of them.
+    fn scenarios_on(&self, net: &Rc<Live>, andor: &Rc<crate::search::seat::Seat>) -> ScenarioSearch {
+        let potential = self.on.line_values.then(|| {
+            Rc::new(Potential::new(net.clone(), self.lines.borrow().clone(), me(), 0.5, self.on.investment, self.on.clock, true))
+        });
+        let e = Rc::new(WinShare::new(andor.clone(), potential, self.ticking()));
+        e.divides.set(true);
+        if let Some(theirs) = self.planner.across.borrow().get(&net_id(net)) {
+            e.seats.borrow_mut().insert(theirs.player, theirs.clone());
+        }
+        let found = ScenarioSearch::new(e, self.moves, 64, 32, 6, self.on.investment);
+        *found.own.borrow_mut() = OWN.to_vec();
+        found
+    }
+
+    /// The seconds the decision still has for its search.
+    pub fn left(&self) -> f64 {
+        self.remaining() - self.budget.get().min(self.max_ms.get()) * RESERVE / 1000.0
+    }
+
+    /// The seconds until the answer must be ready.
+    pub fn remaining(&self) -> f64 {
+        self.budget.get() / 1000.0 - (self.now() - self.started.get())
+    }
+
+    /// The decision's milliseconds: `max_ms`, or what is left until `DEADLINE_MARGIN_MS` before the Engine's deadline when
+    /// that is less.
+    pub fn allowed(&self) -> f64 {
+        let most = self.max_ms.get();
+        match self.answer_by.get().filter(|_| self.counted.is_none()) {
+            None => most,
+            Some(by) => most.min(1000.0 * (by - self.started.get()) - DEADLINE_MARGIN_MS).max(0.0),
+        }
+    }
+
+    // -- beside the decisions
+
+    fn has_net(&self, key: &NetKey) -> bool {
+        self.planner.nets.borrow().contains_key(key)
+    }
+
+    /// The full net to read the decision on: its own, made ahead or waited for; the last one while its own is being made
+    /// (`stale`).
+    pub fn net_of(&self, decision: &Decision) -> Found<Rc<Live>> {
+        self.collect();
+        let (raw, player_id) = (&decision.game.raw, decision.player_id);
+        let key = self.planner.listed(raw, player_id).key;
+        let closest = || if self.on.stale { self.closest(&key) } else { None };
+        if let Some(job) = self.asked(raw, player_id) {
+            let left = WAITING * self.left();
+            let mut known = closest();
+            // (one that has taken longer than that already is no closer to its end: the cards at hand are read)
+            let wait = if known.is_some() { self.ahead.remaining(job) <= left } else { self.ahead.spent(job) <= left || !self.on.stale };
+            if wait {
+                self.ahead.wait(job, left);
+                self.count("net.waited");
+                self.collect();
+                known = closest();
+            }
+            if !self.has_net(&key) && !self.failed.borrow().contains(&key) {
+                if known.is_none() && self.on.stale {
+                    known = self.at_hand(decision);
+                }
+                let known = known.ok_or(NoNet)?;
+                self.count("net.stale");
+                return Ok(known);
+            }
+        }
+        if let Some(net) = self.planner.nets.borrow().get(&key) {
+            return Ok(net.clone());
+        }
+        // (it could not be made: failing again here would only take time)
+        closest().or_else(|| if self.on.stale { self.at_hand(decision) } else { None }).ok_or(NoNet)
+    }
+
+    /// While no net of my deck is made yet: a net of cards that are there, of three sizes (`There`), each kept once made. The
+    /// two larger ones are made beside the decisions, by a thread of their own. The smallest, what I could play now, is made
+    /// here when no net made so far has all of it, however long it takes. None only when they cannot be read.
+    pub fn at_hand(&self, decision: &Decision) -> Option<Rc<Live>> {
+        if !self.parts.get() {
+            return None;
+        }
+        let (raw, player_id) = (&decision.game.raw, decision.player_id);
+        let [now, near, wide] = [Size::Now, Size::Near, Size::Wide].map(|size| self.there(raw, player_id, size));
+        if !self.has_net(&wide.key) {
+            if let Some(job) = self.ask_near(&near, &wide) {
+                if !self.has_net(&near.key) {
+                    let left = WAITING * self.left();
+                    if self.ahead.spent(job) <= left {
+                        self.ahead.wait(job, left);
+                    }
+                }
+            }
+            self.collect_near();
+        }
+        let mut key = [&wide, &near].into_iter().find(|size| self.has_net(&size.key)).map(|size| size.key.clone());
+        if key.is_none() {
+            let made: Vec<NetKey> =
+                self.planner.nets.borrow().keys().filter(|k| k.contains(&Sym::new(AT_HAND))).cloned().collect();
+            key = first_max(made, |k| {
+                let known = shared(k, &near.key);
+                (shared(k, &now.cards), known, -((k.len() - known) as i64))
+            });
+            if key.as_ref().is_none_or(|k| shared(&now.cards, k) < now.cards.len()) {
+                key = self.made_now(&now, key);
+            }
+        }
+        let key = key?;
+        self.count("net.atHand");
+        self.planner.nets.borrow().get(&key).cloned()
+    }
+
+    /// The key of the net of `there`, made on the decision's time; `other`, one that lacks some of its cards, when there is
+    /// one and that time runs out. What it takes over its share is given back to the reading.
+    fn made_now(&self, there: &There, other: Option<NetKey>) -> Option<NetKey> {
+        let (began, left) = (self.now(), WAITING * self.left());
+        let last = self.answer_by.get().map(|by| by - DEADLINE_MARGIN_MS / 1000.0);
+        let until = if other.is_some() { Some(began + left.max(0.0)) } else { last }.filter(|_| self.counted.is_none());
+        let want = self.planner.want(Sym::new(AT_HAND), &there.deck, &there.mine, &there.seen, there.depth, true);
+        let ids = self.planner.deck_ids();
+        let out = match attempt(|| catching(|| self.ahead.make_now(&want, until))) {
+            Ok(Ok(Ok(brought))) => {
+                self.adopt(&there.key, brought, ids);
+                Some(there.key.clone())
+            }
+            Ok(Err(Stop::OutOfTime)) => {
+                self.count("net.atHandLate");
+                other
+            }
+            Ok(Err(stop)) => {
+                self.note(format!("{stop:?}"));
+                other
+            }
+            Ok(Ok(Err(name))) => {
+                self.note(name.to_string());
+                other
+            }
+            Err(error) => {
+                self.note(error);
+                other
+            }
+        };
+        let over = self.now() - began - left.max(0.0);
+        if over > 0.0 {
+            let most = last.map_or(f64::INFINITY, |last| 1000.0 * (last - self.started.get()));
+            let budget = self.budget.get();
+            self.budget.set(budget.max((budget + 1000.0 * over).min(most)));
+        }
+        out
+    }
+
+    /// The cards that are there, by `size`. `Now`: mine in play, and in hand the lands and what the mana in sight could cast.
+    /// `Near`: all my hand, the opponent's cards in play, and my deck's lands of a basic land type (what a fetch finds).
+    /// `Wide`: every zone I see, and all my deck's lands.
+    fn there(&self, raw: &Ir, player_id: Sym, size: Size) -> There {
+        let players = || raw.get("players").items().iter().filter(|p| p.is_map());
+        let none = Ir::Null;
+        let mine = players().find(|p| p.get("id").py_str() == player_id.as_str()).unwrap_or(&none);
+        let names = |player: &Ir, zones: &[&str], out: &mut Set<Sym>| {
+            for card in zones.iter().flat_map(|zone| player.get(zone).items()) {
+                out.extend(faces(card.get("definition")));
+            }
+        };
+        let types = |card: &Ir| text(card.get("typeLine"));
+        let land = |card: &Ir| types(card).contains("Land");
+        let (mut there, mut shown): (Set<Sym>, Set<Sym>) = Default::default();
+        if size == Size::Now {
+            let rows: Vec<&Ir> = mine.get("hand").items().iter().map(|c| mapping(c.get("definition"))).collect();
+            let free = rows.iter().filter(|c| !land(c) && mana_value(c) == 0.0).count();
+            let mana = (1 + mine.get("battlefield").items().len() + free) as f64;
+            names(mine, &["battlefield", "command"], &mut there);
+            for card in rows.iter().filter(|c| land(c) || mana_value(c) <= mana) {
+                there.extend(faces(card));
+            }
+        } else {
+            let zones: &[&str] = if size == Size::Wide { &MY_ZONES } else { &["hand", "battlefield", "command"] };
+            names(mine, zones, &mut there);
+            let open: Vec<&str> = zones.iter().copied().filter(|zone| *zone != "hand").collect();
+            players().for_each(|p| names(p, &open, &mut shown));
+        }
+        let among = |names: &Set<Sym>, card: &Ir| faces(card).iter().any(|face| names.contains(face));
+        let deck: Vec<Ir> = self.planner.my_deck().iter()
+            .filter(|c| among(&there, c) || size == Size::Wide && land(c)
+                || size == Size::Near && land(c) && BASIC_LAND_TYPES.iter().any(|kind| types(c).contains(kind)))
+            .cloned().collect();
+        let listed = self.planner.listed(raw, player_id);
+        let seen: Vec<Ir> = listed.seen.iter().filter(|c| among(&shown, c)).cloned().collect();
+        let depth = self.planner.known_depth.get();
+        let name = |c: &Ir| c.get("name").py_str();
+        let cards = net_key(deck.iter().map(|c| Sym::from(name(c))).chain(listed.mine.iter().map(|c| sym!("token:{}", name(c)))));
+        let key = net_key(cards.iter().copied().chain([Sym::new(AT_HAND)]).chain(seen.iter().map(|c| sym!("seen:{}", name(c))))
+            .chain([sym!("knownDepth:{depth}")]).chain((size == Size::Now).then(|| sym!("{AT_HAND}:now"))));
+        There { key, cards, deck, mine: listed.mine, seen, depth }
+    }
+
+    /// The name of the job of this net, for the deck I have.
+    fn job(&self, key: &NetKey, near: bool) -> Sym {
+        let deck = self.planner.my_deck();
+        let mut jobs = self.jobs.borrow_mut();
+        if let Some((name, _)) = jobs.iter().find(|(_, j)| j.near == near && j.key == *key && Rc::ptr_eq(&j.deck, &deck)) {
+            return *name;
+        }
+        self.named.set(self.named.get() + 1);
+        let name = sym!("net:{}", self.named.get());
+        jobs.insert(name, Job { deck, key: key.clone(), ids: self.planner.deck_ids(), near });
+        name
+    }
+
+    /// The job of the smaller of the two nets that is not made yet. The larger never makes the smaller wait.
+    fn ask_near(&self, near: &There, wide: &There) -> Option<Sym> {
+        self.collect_near();
+        for (there, now) in [(near, true), (wide, false)] {
+            if self.has_net(&there.key) || self.near_failed.borrow().contains(&there.key) {
+                continue;
+            }
+            let name = self.job(&there.key, true);
+            let cut = now && self.near_wide.borrow().is_some() && self.ahead.busy(name, true);
+            *self.near_wide.borrow_mut() = (!now).then_some(name);
+            self.ahead.ask(self.planner.want(name, &there.deck, &there.mine, &there.seen, there.depth, true), cut);
+            return Some(name);
+        }
+        None
+    }
+
+    /// The nets done, each to its line.
+    fn receive(&self) {
+        for made in self.ahead.finished() {
+            if made.near { &self.made_near } else { &self.made }.borrow_mut().push(made);
+        }
+    }
+
+    fn collect_near(&self) {
+        self.receive();
+        for made in self.made_near.take() {
+            let Some(job) = self.taken(&made) else { continue };
+            match made.net {
+                Ok(brought) => self.adopt(&job.key, brought, job.ids),
+                Err(error) => {
+                    self.near_failed.borrow_mut().insert(job.key);
+                    self.note(error.to_string());
+                }
+            }
+        }
+    }
+
+    /// What a net was asked with, if it is still of use.
+    fn taken(&self, made: &Made) -> Option<Job> {
+        let job = self.jobs.borrow_mut().shift_remove(&made.key)?;
+        Rc::ptr_eq(&job.deck, &self.planner.my_deck()).then_some(job)
+    }
+
+    /// The net made so far that knows the most of what `key` names, and the least besides.
+    fn closest(&self, key: &NetKey) -> Option<Rc<Live>> {
+        let nets = self.planner.nets.borrow();
+        let whole = nets.iter().filter(|(k, _)| !k.contains(&Sym::new(AT_HAND)));
+        first_max(whole, |(k, _)| {
+            let known = shared(k, key) as i64;
+            known - (k.len() as i64 - known)
+        }).map(|(_, net)| net.clone())
+    }
+
+    /// `TurnTreeAgent._asked`: the job that makes the net of an observation (None: the net is known already).
+    pub fn asked(&self, raw: &Ir, player_id: Sym) -> Option<Sym> {
+        let listed = self.planner.listed(raw, player_id);
+        if self.has_net(&listed.key) || self.failed.borrow().contains(&listed.key) {
+            return None;
+        }
+        let name = self.job(&listed.key, false);
+        let deck = self.planner.my_deck();
+        self.ahead.ask(self.planner.want(name, &deck, &listed.mine, &listed.seen, self.planner.known_depth.get(), false), false);
+        Some(name)
+    }
+
+    /// Takes every net made since the last decision, the ones whose position is past too: they may stand in for the next.
+    pub fn collect(&self) {
+        self.receive();
+        for made in self.made.take() {
+            let Some(job) = self.taken(&made) else { continue };
+            match made.net {
+                Ok(brought) => self.adopt(&job.key, brought, job.ids),
+                Err(error) => {
+                    if !self.has_net(&job.key) {
+                        self.failed.borrow_mut().insert(job.key);
+                    }
+                    self.count("net.failed");
+                    self.note(error.to_string());
+                }
+            }
+        }
+    }
+
+    /// Puts what a thread made where the decisions look for it.
+    fn adopt(&self, key: &NetKey, (packed, limit): Brought, ids: Vec<Sym>) {
+        self.count("net.ahead");
+        self.planner.made_with(ids, limit);
+        let Tables { net, seats } = packed.open();
+        self.planner.seats_made(&net, seats);
+        self.planner.nets.borrow_mut().insert(key.clone(), net);
+    }
+
+    /// Has the net made that the next decisions will need: the position's, with the opponent's cards still on the stack where
+    /// they are going.
+    pub fn foresee(&self, raw: &Ir, player_id: Sym) {
+        if self.planner.my_deck().is_empty() {
+            return;
+        }
+        let done = attempt(|| {
+            let coming = resolved(raw, player_id);
+            let whole = || self.planner.nets.borrow().keys().any(|k| !k.contains(&Sym::new(AT_HAND)));
+            if self.asked(&coming, player_id).is_some() && self.on.stale && self.parts.get() && raw.get("players").truthy() && !whole() {
+                self.ask_near(&self.there(&coming, player_id, Size::Near), &self.there(&coming, player_id, Size::Wide));
+            }
+        });
+        if let Err(error) = done {
+            self.note(error); // the decision that needs it makes it
+        }
+    }
+
+    // -- the plan
+
+    pub fn has_plan(&self) -> bool {
+        self.plan.borrow().is_some()
+    }
+
+    /// The point of the plan this decision is; None (the plan dropped, the reason counted) when there is none.
+    pub fn found_planned(&self, decision: &Decision, seat: &Seat) -> Option<Rc<Point>> {
+        if !self.on.premove {
+            return None;
+        }
+        let Some(plan) = self.plan.borrow().clone() else {
+            self.lost("noPlan");
+            return None;
+        };
+        if !Rc::ptr_eq(&plan.net, &seat.net) {
+            self.lost("net");
+            return None;
+        }
+        let kind = decision.kind();
+        let found = plan.find(&kind, &seat.observed, &seat.skip);
+        if found.is_none() {
+            self.lost(plan.surprise(&kind, &seat.observed, &seat.skip));
+        }
+        found
+    }
+
+    /// The plan no longer stands.
+    pub fn lost(&self, reason: &str) {
+        *self.plan.borrow_mut() = None;
+        self.count(&format!("replan.{reason}"));
+    }
+
+    /// `line` is the plan from here on: its first move is the one being played.
+    pub fn keep(&self, seat: &Seat, choice: &Choice, line: &Line, origin: Option<&Marking>, refused: Option<Set<Sym>>) {
+        *self.plan.borrow_mut() = None;
+        if !self.on.premove || line.base().is_none() && line.plays == 0 {
+            return; // (a line of plays not read further is followed to its last play)
+        }
+        let search = self.search(&seat.net, &seat.andor);
+        let e = &*search.e;
+        let _timed = Timed(e);
+        e.deadline.set(Some(self.started.get() + self.budget.get() / 1000.0));
+        let cap = if line.base().is_some() { self.moves } else { line.plays };
+        let made = catching(|| make_plan(e, line, &choice.root, line.start.as_ref().or(origin), Some(cap), Some(&seat.observed)));
+        let plan = match made {
+            Ok(plan) => plan,
+            Err(Stop::OutOfTime) => return, // (the next decision is weighed)
+            Err(stop) => raise(stop),
+        };
+        plan.refused.borrow_mut().extend(refused.into_iter().flatten());
+        plan.played();
+        *self.plan.borrow_mut() = Some(Rc::new(plan));
+    }
+
+    fn premoved(&self, decision: &Decision, plan: &Plan, response: Ir, base: Ir) -> Ir {
+        plan.played();
+        self.count("premoved");
+        let id = action_id(&response);
+        let label = decision.actions().iter().find(|a| Some(a.id()) == id).map(Action::label).or(id);
+        let said = label.map_or_else(|| "None".to_owned(), |l| l.to_string());
+        let told = ir!({
+            "kind": decision.kind(), "choice": said.clone(),
+            "reason": format!("{said}: the next move of the plan ({}, {}); nothing unexpected.", plan.label, signed(plan.value)),
+            "netPlan": ir!({"model": MODEL, "premoved": true, "line": plan.label, "value": round_to(plan.value, 4)})
+        });
+        *self.explanation.borrow_mut() = Some(if base.is_map() { base.merged(&told) } else { told });
+        response
+    }
+
+    /// `NetValueAgent._priority`
+    pub fn priority_planned(&self, decision: &Decision) -> Found<Ir> {
+        let passing = decision.first("passPriority");
+        let stack = decision.game.raw.get("stack");
+        if stack.truthy() {
+            if let Some(passing) = passing.as_ref().filter(|_| self.has_plan()
+                && stack.items().iter().all(|o| o.get("controller").py_str() == decision.player_id.as_str())) {
+                self.count("resolving");
+                self.say(decision, passing.label(), format!("{}: the plan's move resolves.", passing.label()),
+                         ir!({"model": MODEL, "resolving": true}));
+                return Ok(decision.choose(passing));
+            }
+            if self.has_plan() {
+                self.lost("stack");
+            }
+            return Ok(self.fall_back(decision, "stack")); // the net has no stack
+        }
+        if let Some(passing) = passing.as_ref().filter(|_| others(decision).is_empty() && !decision.deferred()) {
+            self.count("forced");
+            self.say(decision, passing.label(), format!("{}: nothing else to play.", passing.label()),
+                     ir!({"model": MODEL, "forced": true}));
+            return Ok(decision.choose(passing));
+        }
+        let seat = self.seat(decision)?;
+        let point = self.found(decision, &seat);
+        let mut plan = point.as_ref().and_then(|_| self.plan.borrow().clone());
+        if let (Some(held), Some(point)) = (plan.clone(), point.as_ref()) {
+            if point.kind == END {
+                self.lost("horizon");
+            } else if let Some(passing) = passing.as_ref().filter(|_| point.kind == PASS) {
+                // (what else there was to do was weighed with the plan)
+                return Ok(self.premoved(decision, &held, decision.choose(passing), Ir::Null));
+            } else {
+                let actions = self.offered(decision, &seat.net, &point.steps).unwrap_or_default();
+                if let Some(first) = actions.first() {
+                    let (mut played, mut base) = (decision.choose(first), Ir::Null);
+                    if actions.len() > 1 {
+                        played = self.planner.ask_fallback(&decision.narrowed(&actions));
+                        base = self.planner.table.fallback_said();
+                    }
+                    return Ok(self.premoved(decision, &held, played, base));
+                }
+                self.lost("unmapped");
+                plan = None; // the Engine is not where the plan thinks
+            }
+        }
+        let point = point.filter(|_| plan.is_some());
+        Ok(self.decide(decision, &seat, plan.as_deref(), point.as_deref()))
+    }
+
+    /// What the permanents an action sacrifices as its cost are worth to my plan, their mana included
+    /// (`Potential::pieces_value`); 0 when it pays none.
+    pub fn paid_loss(&self, decision: &Decision, seat: &Seat, chosen: &Action, marking: &Marking) -> f64 {
+        let paid: Vec<Sym> = sacrificed_as_cost(decision, chosen).iter().map(|card| card.name()).collect();
+        let search = self.search(&seat.net, &seat.andor);
+        match &search.e.potential {
+            Some(potential) if !paid.is_empty() => potential.pieces_value(marking, marking, &paid),
+            _ => 0.0,
+        }
+    }
+
+    /// The best line's declaration, settled at the combat's first decision and declared one creature at a time by the planner
+    /// (`Planner::combat_step`).
+    fn combat(&self, decision: &Decision) -> Found<Ir> {
+        let key = sym!("{}:{}", decision.kind(), decision.game.turn());
+        if self.planner.combat.borrow().as_ref().is_none_or(|combat| combat.key != key) {
+            let seat = self.seat(decision)?;
+            self.found(decision, &seat); // (never a point: the plan does not choose who attacks and who blocks)
+            let Some(choice) = self.weigh(decision, &seat, None, None) else {
+                *self.plan.borrow_mut() = None;
+                return Ok(self.fall_back(decision, "noLine"));
+            };
+            let best = choice.best.as_ref().expect("a choice was made");
+            let steps = declaration(decision, &seat.net, best);
+            self.keep(&seat, &choice, best, None, None);
+            let reason = format!("the best line is {}. {}", said(best), scenarios(best));
+            let combat = declarations(key, &seat.net, &steps, choice.clone(), reason);
+            *self.planner.combat.borrow_mut() = Some(combat);
+            self.count("combat");
+        }
+        let (response, label) = self.planner.combat_step(decision);
+        let (choice, reason) = {
+            let held = self.planner.combat.borrow();
+            let combat = held.as_ref().expect("the combat was planned");
+            (combat.choice.clone(), combat.reason.clone())
+        };
+        let label = label.or_else(|| action_id(&response)).map_or_else(|| "None".to_owned(), |l| l.to_string());
+        *self.choice.borrow_mut() = choice.clone();
+        let plan = match choice {
+            Some(choice) => ir!({"model": MODEL, "winShare": choice.explain(6), "override": false}),
+            None => ir!({"model": MODEL, "premoved": true}),
+        };
+        self.say(decision, label.clone(), format!("{label}: {reason}"), plan);
+        Ok(response)
+    }
+}
+
+/// What I may do besides passing and making mana.
+pub fn others(decision: &Decision) -> Vec<Action> {
+    decision.actions().into_iter().filter(|a| !a.is("passPriority") && !a.decisions().get("manaAbility").truthy()).collect()
+}
+
+/// The combat the planner declares, from the net's attack or block steps.
+fn declarations(key: Sym, net: &Live, steps: &[Step], choice: Rc<Choice>, reason: String) -> Combat {
+    let mut todo = vec![];
+    let mut blocks = vec![];
+    for step in steps {
+        let t = net.transitions.need(step.transition);
+        if t.is("attack") {
+            let card = planner::kind_card(net, me(), Sym::new(t.id.as_str().splitn(3, ':').nth(2).expect("a kind attacks")));
+            todo.extend((0..step.times).map(|_| (card, None, 0)));
+        } else if t.is("block") {
+            blocks.push(*step);
+        }
+    }
+    todo.extend(Planner::block_declarations(net, &blocks, &|id| net.transitions.need(id)));
+    let listed = net.kinds.values().filter(|kind| kind.card_copy).flat_map(|kind| planner::names(Some(planner::said(kind.card)))).collect();
+    Combat { key, todo, listed, taken: Map::default(), choice: Some(choice), reason }
+}
+
+/// The steps of the best line that this decision declares: my attacks before the pass, or my blocks in the line's reading
+/// with no intervention.
+fn declaration(decision: &Decision, net: &PetriNet, best: &Line) -> Vec<Step> {
+    if decision.is("attackers") {
+        return best.steps.iter().filter(|s| net.transitions.need(s.transition).is("attack")).copied().collect();
+    }
+    best.base().and_then(|reading| reading.events.iter().find(|e| e.what == *"block")).filter(|block| block.side == *"me")
+        .map(|block| block.steps.clone()).unwrap_or_default()
+}
+
+/// Whether the line has a step the Engine plays as an action (a pass is one); a line with none is the pass.
+pub fn acts(net: &PetriNet, line: &Line) -> bool {
+    Planner::action_step(net, &line.steps).is_some()
+}
+
+// -- what a decision says
+
+pub fn said(line: &Line) -> String {
+    format!("{} ({}{})", line.label, signed(line.value), if line.sure { ", sure" } else { "" })
+}
+
+pub fn scenarios(line: &Line) -> String {
+    let told: Vec<String> = line.scenarios.iter()
+        .map(|s| {
+            let answer = s.answer.filter(|a| !a.is_empty()).map_or_else(String::new, |a| format!(" ({a})"));
+            format!("{}{answer}: {} x {}", s.to_dict().get("name").py_str(), percent(s.probability), signed(s.value))
+        })
+        .collect();
+    format!("Scenarios: {}.", told.join("; "))
+}
+
+/// `_faces`: the names of a card, a face each.
+pub fn faces(card: &Ir) -> Vec<Sym> {
+    text(card.get("name")).as_str().split(" // ").filter(|name| !name.is_empty()).map(crate::agent::decision::fold).collect()
+}
+
+/// The observation once the stack resolves, as far as the cards in play go: each card of the opponent's on it, last in its
+/// player's battlefield or graveyard (what it does as it resolves is not guessed).
+pub fn resolved(raw: &Ir, player_id: Sym) -> Ir {
+    let coming: Vec<(String, &Ir)> = raw.get("stack").items().iter().rev().filter(|o| o.is_map())
+        .map(|o| (o.get("controller").py_str(), o.get("card")))
+        .filter(|(owner, card)| owner != player_id.as_str() && card.is_map() && card.get("definition").is_map()).collect();
+    if coming.is_empty() {
+        return raw.clone();
+    }
+    let players = raw.get("players").items().iter().map(|player| {
+        if !player.is_map() {
+            return player.clone();
+        }
+        let shown: Set<String> = ["battlefield", "graveyard", "exile"].iter().flat_map(|zone| player.get(zone).items())
+            .filter(|c| c.is_map()).map(|c| c.get("instanceId").py_str()).collect();
+        let mut player = player.clone();
+        for (owner, card) in &coming {
+            if *owner == player.get("id").py_str() && !shown.contains(&card.get("instanceId").py_str()) {
+                let kinds = text(card.get("definition").get("typeLine"));
+                let zone = if PERMANENTS.iter().any(|kind| kinds.contains(kind)) { "battlefield" } else { "graveyard" };
+                let cards = Ir::list(player.get(zone).items().iter().chain([*card]).cloned());
+                player = player.with(zone, cards);
+            }
+        }
+        player
+    });
+    let players = Ir::list(players.collect::<Vec<Ir>>());
+    raw.with("players", players).with("stack", Ir::list(Vec::<Ir>::new()))
+}
+
+// Not used by v5, not ported: `_decide`, `_starts`, `_casts`, `_outcome`, `_plan_passes`, `_read_on`, `_asked` and `_there`'s
+// position (`tree.rs` has the live ones), the arbiter, `_refit`, `_fitted`, `_strangers` (nothing is pruned), `_think_on` and `_Rest`
+// (`ponder` off), `turn_ms`, `_share`, `_quick`, `summary`, `FirstToWinAgent`; `background` and `fast` are always on

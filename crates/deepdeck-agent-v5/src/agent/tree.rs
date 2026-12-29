@@ -1,0 +1,2381 @@
+//! Port of `net_tree.py`: the turn searched as a whole, its moves played out over the next turns, what the opponent is
+//! taken to play, and the choices asked as a card resolves. The struct is in `value.rs`.
+
+use crate::agent::adversary::card_name;
+use crate::agent::ahead::Ahead;
+use crate::agent::decision::{Action, Card, Decision, action_id, attempt, mapping, played, text, whole};
+use crate::agent::loop_shortcut::{LOOP_SHORTCUT_ITERATIONS, PROPOSE_LOOP_SHORTCUT, loop_shortcut_response};
+use crate::agent::mulligan::{HAND, OpeningHands, PLAYOUTS, SMALLEST, clearly_worse, combinations};
+use crate::agent::naming::{self, LOOKED, NONE, STATED, among, applied, entering, meets, nameable, target_of, what_it_does, with_name};
+use crate::agent::pending_stack::until_resolved;
+use crate::agent::planner::{PASSES, Planner, acting_card, meet, names, net_id, or_all, tally};
+use crate::agent::playouts::{PRIOR, exact, scores};
+use crate::agent::stack::{Act, LEAST_GAIN, nothing_new, play_out, read_stack, seen_on, weigh};
+use crate::agent::value::{Back, Found, NoNet, Seat, Timed, TreeAgent, acts, me, others, percent, said, scenarios, signed};
+use crate::deck::card_sets::admits;
+use crate::search::combat_search::CombatSearch;
+use crate::search::premove::{Plan, Point};
+use crate::search::relevant::postponed;
+use crate::search::scenarios::{Choice, Line, PLAYS};
+use crate::search::step::Step;
+use crate::search::turn_tree::{Bras, Objet, Ordre, Ouvre, Partie, Tirage, TurnTree};
+use crate::search::win_share::EPS;
+use deepdeck_net::cards::readers::dig;
+use deepdeck_net::holdings::Holdings;
+use deepdeck_net::marking::MarkingKey;
+use deepdeck_net::net::NAMING;
+use deepdeck_net::pynum::{first_max, first_min, pymax, round_to};
+use deepdeck_net::pyrandom::Random;
+use deepdeck_net::stop::{Stop, catching, raise};
+use deepdeck_net::{Ir, Live, Map, Marking, PetriNet, Set, Sym, Transition, ir, sym};
+use std::cell::RefCell;
+use std::cmp::Ordering;
+use std::collections::BinaryHeap;
+use std::rc::Rc;
+use std::sync::Arc;
+
+pub const V5: &str = "turn-tree-v5";
+pub const CANDIDATES: usize = 8;
+pub const TURNS: usize = 4;
+/// The playouts per move aimed at before the most promising ones have the rest.
+pub const LEAST: i64 = 3;
+/// The part of the time left that searches my turn as a whole; the playouts have the rest.
+pub const TURN_SHARE: f64 = 1.0 / 3.0;
+/// The games what a move is worth otherwise counts for, beside the turns played to their end from it.
+pub const ALL_IN_PRIOR: f64 = 8.0;
+/// The part of the time left that plays this turn to its end, for the odds of winning in it.
+pub const ALL_IN_SHARE: f64 = 1.0 / 3.0;
+/// What a land played adds to a score when the moves are ranked: enough to break a tie, no more.
+pub const LAND_DROP: f64 = 0.005;
+pub const FIRST_SHARE: f64 = 0.3;
+pub const FIRST_SECONDS: f64 = 3.0;
+pub const ELSEWHERE_MS: f64 = 1000.0;
+pub const DEALS: usize = 400;
+/// The chance given to a card seen that a deck's list does not have.
+pub const UNSEEN: f64 = 1e-3;
+pub const PREPARE_SECONDS: f64 = 100.0;
+/// Before the first game, for what a mulligan of my deck is worth.
+pub const MULLIGAN_SECONDS: f64 = 15.0;
+/// Formats whose first mulligan costs no card: Playbook v2 decides there.
+const FREE_MULLIGANS: [&str; 2] = ["commander", "duelcommander"];
+/// The last nets kept, fewer when they are large; the last one and the one in use always are.
+pub const KEPT_NETS: usize = 3;
+pub const KEPT_TRANSITIONS: usize = 15_000;
+pub const GUESSES: usize = 2;
+/// A deck is guessed from this probability on (the decks that share its list counted with it).
+pub const SURE: f64 = 0.25;
+/// The part of the time left that finds the best name of a card about to be played.
+pub const NAMING_SHARE: f64 = 1.0 / 3.0;
+const ZONES: [(&str, &str); 3] = [("hand", "hand"), ("gy", "graveyard"), ("exile", "exile")];
+const OPEN_STEPS: [&str; 6] = ["upkeep", "draw", "precombatMain", "postcombatMain", "end", "endStep"];
+/// On how many deals of the cards not seen passing and acting are compared before their playouts.
+pub const STACK_DEALS: usize = 6;
+/// `petri_marking.ONCE_PER_TURN_FLAGS`
+const ONCE_PER_TURN_FLAGS: [&str; 2] = ["activationRestriction", "loyaltyAbility"];
+
+type Move = Arc<Transition>;
+/// The playouts of a move, by number: its deal and how it was played.
+pub type Games = Map<usize, (Rc<Tirage>, Rc<Partie>)>;
+/// A move played on a deal.
+type Play<'a> = &'a dyn Fn(Sym, &Rc<Tirage>) -> Rc<Partie>;
+
+/// The playouts of the last decision, for the next one if the game went as they had it.
+pub struct Tried {
+    pub net: Rc<Live>,
+    pub root: Marking,
+    /// By move: its line, and its playouts.
+    pub moves: Map<Sym, (Vec<Step>, Games)>,
+}
+
+pub fn front(name: &str) -> &str {
+    name.split(" // ").next().unwrap_or(name)
+}
+
+pub fn names_of(cards: &[Ir]) -> Map<Sym, i64> {
+    let mut out: Map<Sym, i64> = Map::default();
+    for card in cards.iter().filter(|c| c.is_map()) {
+        *out.entry(Sym::from(card.get("name").py_str())).or_insert(0) += 1;
+    }
+    out
+}
+
+/// Whether two counts are equal, whatever their order.
+pub fn same_counts(a: &Map<Sym, i64>, b: &Map<Sym, i64>) -> bool {
+    a.len() == b.len() && a.iter().all(|(name, n)| b.get(name) == Some(n))
+}
+
+fn definition(card: &Ir) -> &Ir {
+    let found = card.get("definition");
+    if found.is_map() { found } else { card }
+}
+
+/// One list: how many copies of each card (main deck), and the cards with their rules once they are read.
+#[derive(Debug)]
+pub struct DeckList {
+    pub id: Sym,
+    pub copies: Map<Sym, i64>,
+    cards: RefCell<Option<Rc<Vec<Ir>>>>,
+    /// Only the cards seen in the earlier games of a match, not a whole list.
+    pub partial: bool,
+}
+
+impl DeckList {
+    /// `deck_list`. `counted`: each entry has its `quantity`; off, there is an entry per copy. `whole`: the entries have their
+    /// rules; off, the caller reads them (`Ahead::rules`).
+    pub fn of(id: Sym, cards: &[Ir], counted: bool, whole_: bool) -> Self {
+        let main = cards.iter().filter(|c| {
+            let section = c.find("section").map_or_else(|| Sym::new("main"), text);
+            !c.get("isSideboard").truthy() && (section == *"main" || section == *"commander") && !c.get("isToken").truthy()
+                && c.get("name").truthy()
+        });
+        let (mut copies, mut single): (Map<Sym, i64>, Map<Sym, Ir>) = Default::default();
+        for card in main {
+            let name = Sym::from(card.get("name").py_str());
+            let n = if counted { whole(card.get("quantity")).filter(|n| *n != 0).unwrap_or(1) } else { 1 };
+            *copies.entry(name).or_insert(0) += n;
+            single.insert(name, card.clone());
+        }
+        let cards = whole_.then(|| Rc::new(single.into_values().collect()));
+        Self { id, copies, cards: RefCell::new(cards), partial: false }
+    }
+
+    /// The cards, once each, with their rules; None until they are read.
+    pub fn listed(&self) -> Option<Rc<Vec<Ir>>> {
+        self.cards.borrow().clone()
+    }
+
+    /// Whether the cards are here; asks for them, beside the decisions unless `wait`.
+    pub fn ready(&self, ahead: &dyn Ahead, wait: bool) -> bool {
+        if self.cards.borrow().is_none() {
+            *self.cards.borrow_mut() = ahead.rules(self.id, wait).map(Rc::new);
+        }
+        self.cards.borrow().is_some()
+    }
+}
+
+/// The opponent's cards an observation shows, those on the stack among them.
+pub fn definitions_seen(raw: &Ir, player_id: Sym) -> Vec<Ir> {
+    let zones = raw.get("players").items().iter()
+        .flat_map(|p| ["battlefield", "graveyard", "exile", "hand"].into_iter().flat_map(|z| p.get(z).items()));
+    let stack = raw.get("stack").items().iter().filter(|o| o.get("card").is_map() && !o.get("abilityKind").truthy()).map(|o| o.get("card"));
+    zones.chain(stack)
+        .filter(|card| {
+            let definition = definition(card);
+            let name = text(definition.get("name"));
+            card.get("owner").py_str() != player_id.as_str() && !name.is_empty() && name != *"Hidden card"
+                && !definition.get("isToken").truthy() && !card.get("isToken").truthy()
+        })
+        .map(|card| definition(card).clone()).collect()
+}
+
+fn front_of(card: &Ir) -> Sym {
+    Sym::new(front(&card.get("name").py_str()))
+}
+
+/// How many of each the opponent's cards an observation shows are (front names).
+pub fn cards_seen(raw: &Ir, player_id: Sym) -> Map<Sym, i64> {
+    let mut out: Map<Sym, i64> = Map::default();
+    definitions_seen(raw, player_id).iter().for_each(|c| *out.entry(front_of(c)).or_insert(0) += 1);
+    out
+}
+
+/// `math.comb`, as the float Python makes of it.
+fn comb(n: i64, k: i64) -> f64 {
+    if k < 0 || k > n {
+        return 0.0;
+    }
+    let (n, k) = (n as u128, k.min(n - k) as u128);
+    let mut out: u128 = 1;
+    for i in 0..k {
+        match out.checked_mul(n - i) {
+            Some(more) => out = more / (i + 1),
+            None => return (i..k).fold(out as f64, |out, j| out * (n - j) as f64 / (j + 1) as f64),
+        }
+    }
+    out as f64
+}
+
+/// P(deck | the cards seen), every deck as likely before: the ways each list has to show those cards.
+pub fn likely(seen: &Map<Sym, i64>, decks: &[Rc<DeckList>]) -> Vec<(f64, Rc<DeckList>)> {
+    let drawn: i64 = seen.values().sum();
+    let mut weights: Vec<(f64, Rc<DeckList>)> = vec![];
+    for deck in decks {
+        let mut fronts: Map<Sym, i64> = Map::default();
+        deck.copies.iter().for_each(|(name, n)| *fronts.entry(Sym::new(front(name))).or_insert(0) += n);
+        let size: i64 = fronts.values().sum();
+        let mut p = 1.0;
+        for (name, n) in seen {
+            let held = fronts.get(name).copied().unwrap_or(0);
+            p *= if held >= *n { comb(held, *n) } else { UNSEEN };
+        }
+        weights.push((if size != 0 { p / comb(size, drawn.min(size)) } else { 0.0 }, deck.clone()));
+    }
+    let total: f64 = weights.iter().fold(0.0, |sum, (w, _)| sum + w);
+    if total == 0.0 {
+        return vec![];
+    }
+    let mut out: Vec<(f64, Rc<DeckList>)> = weights.into_iter().filter(|(w, _)| *w > 0.0).map(|(w, d)| (w / total, d)).collect();
+    out.sort_by(|a, b| b.0.partial_cmp(&a.0).expect("a chance").then_with(|| a.1.id.cmp(&b.1.id)));
+    out
+}
+
+/// What sets a permanent apart from another copy of its card.
+pub fn state_of(card: &Ir, raw: &Ir) -> String {
+    let mut parts = vec![if card.get("tapped").truthy() { "tapped" } else { "untapped" }.to_owned()];
+    if card.get("summoningSick").truthy() {
+        parts.push("summoning sick".into());
+    }
+    let mut counters: Vec<&(Sym, Ir)> = card.get("counters").entries().iter().collect();
+    counters.sort_by_key(|(name, _)| *name);
+    parts.extend(counters.into_iter().filter(|(_, n)| n.truthy()).map(|(name, n)| format!("{} {name}", n.py_str())));
+    if card.get("damageMarked").truthy() {
+        parts.push(format!("{} damage", card.get("damageMarked").py_str()));
+    }
+    for c in raw.get("players").items().iter().flat_map(|p| p.get("battlefield").items()) {
+        if c.get("attachedTo").truthy() && c.get("attachedTo") == card.get("instanceId") {
+            parts.push(format!("with {}", front(&c.get("name").or(definition(c).get("name")).py_str())));
+        }
+    }
+    let turn = raw.get("turnNumber").py_str();
+    if ONCE_PER_TURN_FLAGS.iter().any(|kind| card.get("flags").items().iter().any(|f| *f == *format!("{kind}:turn:{turn}").as_str())) {
+        parts.push("used this turn".into());
+    }
+    parts.join(", ")
+}
+
+/// A turn of mine played to its end.
+#[derive(Clone)]
+pub struct Played {
+    /// The hidden cards of its deal.
+    pub dealt: Marking,
+    /// Each of its moves: the position it was made at, its transition, and the steps before it.
+    pub path: Vec<(MarkingKey, Sym, usize)>,
+    /// Where it ended, and where nothing more came (the last spells still in hand), if it did.
+    pub ends: Vec<Marking>,
+    pub won: bool,
+    /// The way to play it followed.
+    pub way: Rc<Bras>,
+    /// All it did, when nothing in it was drawn: the same for any library.
+    pub steps: Option<Vec<Step>>,
+}
+
+/// By way to play them, the score of each game and whether it was won.
+#[derive(Clone, Default)]
+pub struct Ways(Vec<(Rc<Bras>, Vec<(f64, bool)>)>);
+
+impl Ways {
+    fn add(&mut self, way: &Rc<Bras>, game: (f64, bool)) {
+        match self.0.iter_mut().find(|(held, _)| Rc::ptr_eq(held, way)) {
+            Some((_, games)) => games.push(game),
+            None => self.0.push((way.clone(), vec![game])),
+        }
+    }
+    fn games(&self) -> impl Iterator<Item = (f64, bool)> + '_ {
+        self.0.iter().flat_map(|(_, games)| games.iter().copied())
+    }
+}
+
+/// Turns of mine played to their end (`TreeAgent::all_in`), this one and my next. A first move is worth its best way: the ways
+/// tried are not a sample of what will be played.
+pub struct AllIn {
+    pub now: Map<Sym, Ways>,
+    pub later: Ways,
+    pub firsts: Map<Sym, (Vec<Step>, Marking)>,
+    /// A game won with nothing drawn, whose steps can be read as a line.
+    pub sure: Option<Played>,
+}
+
+impl AllIn {
+    /// (score, odds, games) of its best way. `value`: what the move is worth otherwise.
+    pub fn this_turn(&self, first: Sym, value: f64) -> (f64, f64, usize) {
+        Self::best(&self.now[&first], &self.now.values().flat_map(Ways::games).collect::<Vec<_>>(), value)
+    }
+    pub fn next_turn(&self, value: f64) -> (f64, f64, usize) {
+        if self.later.0.is_empty() {
+            return (0.0, 0.0, 0);
+        }
+        Self::best(&self.later, &self.later.games().collect::<Vec<_>>(), value)
+    }
+    /// A way with few games is read with the games of the others, and those with `value`: `ALL_IN_PRIOR` games each.
+    fn best(ways: &Ways, every: &[(f64, bool)], value: f64) -> (f64, f64, usize) {
+        let sum = |games: &[(f64, bool)]| games.iter().fold(0.0, |sum, (s, _)| sum + s);
+        let mean = (sum(every) + ALL_IN_PRIOR * value) / (every.len() as f64 + ALL_IN_PRIOR);
+        let scored = ways.0.iter().map(|(_, games)| {
+            let n = games.len() as f64;
+            ((sum(games) + ALL_IN_PRIOR * mean) / (n + ALL_IN_PRIOR), games.iter().filter(|(_, w)| *w).count() as f64 / n, games.len())
+        });
+        first_max(scored, |x| *x).expect("a way was played")
+    }
+}
+
+/// `s[:at]` of a list that long.
+fn cut(len: usize, at: i64) -> usize {
+    if at < 0 { len.saturating_sub(at.unsigned_abs() as usize) } else { len.min(at as usize) }
+}
+
+/// The n-th deal: the opponent's hidden hand and both libraries' order, among the cards not seen.
+pub struct Deals {
+    hidden: i64,
+    size: i64,
+    mine: Vec<Sym>,
+    pools: Vec<Vec<Sym>>,
+    weights: Vec<f64>,
+    rng: RefCell<Random>,
+    dealt: RefCell<Vec<Rc<Tirage>>>,
+}
+
+impl Deals {
+    pub fn get(&self, n: usize) -> Rc<Tirage> {
+        while self.dealt.borrow().len() <= n {
+            let mut rng = self.rng.borrow_mut();
+            let mut pool = if self.pools.is_empty() { vec![] } else { self.pools[rng.weighted(&self.weights)].clone() };
+            rng.shuffle(&mut pool);
+            let mut own = self.mine.clone();
+            rng.shuffle(&mut own);
+            let hand = cut(pool.len(), self.hidden);
+            let rest = cut(pool.len(), self.hidden + self.size).max(hand);
+            let library = pool[hand..rest].to_vec();
+            let mut cards = Marking::new();
+            pool[..hand].iter().for_each(|c| cards.add(sym!("hand:opponent:{c}"), 1.0));
+            library.iter().for_each(|c| cards.add(sym!("lib:opponent:{c}"), 1.0));
+            let order: Ordre = [(me(), own), (Sym::new("opponent"), library)].into_iter().collect();
+            self.dealt.borrow_mut().push(Rc::new((cards, order)));
+        }
+        self.dealt.borrow()[n].clone()
+    }
+}
+
+/// A position to go on from, the most promising first.
+struct Next {
+    hope: f64,
+    order: usize,
+    line: Line,
+    worth: f64,
+}
+
+impl PartialEq for Next {
+    fn eq(&self, other: &Self) -> bool {
+        self.cmp(other) == Ordering::Equal
+    }
+}
+impl Eq for Next {}
+impl PartialOrd for Next {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+impl Ord for Next {
+    fn cmp(&self, other: &Self) -> Ordering {
+        self.hope.partial_cmp(&other.hope).expect("a hope").then_with(|| other.order.cmp(&self.order))
+    }
+}
+
+/// The turn is played to its end no more.
+struct Hurried<'a>(&'a TurnTree);
+
+impl Drop for Hurried<'_> {
+    fn drop(&mut self) {
+        self.0.fonce.set(false);
+        self.0.presse.set(false);
+    }
+}
+
+fn is_line(a: &Line, b: &Line) -> bool {
+    a.steps == b.steps && a.label == b.label && a.value == b.value && a.weighed == b.weighed && a.plays == b.plays
+        && a.settled == b.settled
+}
+
+/// Where `best` is among `lines` (it is a copy of one).
+fn index_of(lines: &[Line], best: Option<&Line>) -> Option<usize> {
+    best.and_then(|best| lines.iter().position(|line| is_line(line, best)))
+}
+
+fn weigh_key(line: &Line) -> (bool, (f64, f64)) {
+    (line.weighed, Choice::rank(line))
+}
+
+/// `line.position or root`
+fn or_root<'a>(position: &'a Marking, root: &'a Marking) -> &'a Marking {
+    if position.is_empty() { root } else { position }
+}
+
+/// `sorted(found, key=lambda k: -found[k])`
+fn ranked(found: &Map<Sym, f64>) -> Vec<(Sym, f64)> {
+    let mut out: Vec<(Sym, f64)> = found.iter().map(|(k, v)| (*k, *v)).collect();
+    out.sort_by(|a, b| b.1.partial_cmp(&a.1).expect("a score"));
+    out
+}
+
+fn py_name(value: Option<Sym>) -> Sym {
+    value.unwrap_or_else(|| Sym::new("None"))
+}
+
+fn zeros(keys: impl IntoIterator<Item = Sym>) -> Map<Sym, f64> {
+    keys.into_iter().map(|k| (k, 0.0)).collect()
+}
+
+impl Planner {
+    /// `_TreePlanner._holdings`: the copies the decks it is taken to play have left.
+    pub fn holdings_assumed(&self, decision: &Decision, net: &PetriNet, marking: &Marking) -> Option<Holdings> {
+        let mut holdings = self.holdings(decision, net, marking)?;
+        let assumed = self.assumed.borrow();
+        let lists: Vec<&Map<Sym, i64>> = assumed.iter().filter(|d| !d.partial).map(|d| &d.copies).collect();
+        if lists.is_empty() {
+            return Some(holdings); // (how many copies the deck has of the cards seen earlier is not known)
+        }
+        let seen = cards_seen(&decision.game.raw, decision.player_id);
+        for (name, n) in &mut holdings.copies {
+            let sum: i64 = lists.iter().map(|c| c.get(name).copied().unwrap_or(0)).sum();
+            let mean = deepdeck_net::pynum::round_int(sum as f64 / lists.len() as f64);
+            *n = (mean - seen.get(&Sym::new(front(name))).copied().unwrap_or(0)).max(0) as f64;
+        }
+        Some(holdings)
+    }
+}
+
+impl TreeAgent {
+    pub fn holdings(&self, decision: &Decision, net: &PetriNet, marking: &Marking) -> Option<Holdings> {
+        self.planner.holdings_assumed(decision, net, marking)
+    }
+
+    // -- the game
+
+    /// The lists at the table, before a game, and the decks to guess from. In "discover" the list at the table is never read;
+    /// what the last game showed is kept when it was against the same deck (`again`: the next game of a series).
+    pub fn face(&self, decks: &Map<Sym, Vec<Ir>>, library: Vec<Rc<DeckList>>, again: bool) {
+        *self.ids.borrow_mut() =
+            decks.iter().map(|(p, cards)| (*p, cards.iter().map(|c| Sym::from(c.get("id").py_str())).collect())).collect();
+        *self.decks.borrow_mut() = if self.knows == *"known" {
+            decks.iter().map(|(p, cards)| (*p, Rc::new(DeckList::of(*p, cards, false, true)))).collect()
+        } else {
+            Map::default()
+        };
+        *self.library.borrow_mut() = if self.knows == *"discover" { library } else { vec![] };
+        if again {
+            self.game_over();
+            return;
+        }
+        self.game.borrow_mut().clear();
+        self.earlier.borrow_mut().clear();
+        self.guess.borrow_mut().clear();
+        self.assume(vec![]);
+    }
+
+    /// The cards this game showed are known in the next ones.
+    fn game_over(&self) {
+        let mut earlier = self.earlier.borrow_mut();
+        for (name, (n, card)) in self.game.take() {
+            let most = n.max(earlier.get(&name).map_or(0, |held| held.0));
+            earlier.insert(name, (most, card));
+        }
+    }
+
+    /// The cards of the earlier games, for a deck that looks like none of the library's.
+    fn seen_earlier(&self) -> Vec<Rc<DeckList>> {
+        let earlier = self.earlier.borrow();
+        if earlier.is_empty() {
+            return vec![];
+        }
+        let mut names: Vec<&str> = earlier.keys().map(|k| k.as_str()).collect();
+        names.sort_unstable();
+        let id = sym!("seen:{}", names.join("|"));
+        let held = self.planner.assumed.borrow().iter().find(|d| d.id == id).cloned();
+        vec![held.unwrap_or_else(|| {
+            let copies = earlier.values().map(|(n, card)| (Sym::from(card.get("name").py_str()), *n)).collect();
+            let cards = Rc::new(earlier.values().map(|(_, card)| card.clone()).collect());
+            Rc::new(DeckList { id, copies, cards: RefCell::new(Some(cards)), partial: true })
+        })]
+    }
+
+    fn assume(&self, decks: Vec<Rc<DeckList>>) {
+        let same = decks.iter().map(|d| d.id).eq(self.planner.deck_ids());
+        if !same {
+            *self.planner.assumed.borrow_mut() = decks;
+        }
+    }
+
+    /// What the opponent plays, as far as I may know.
+    fn learn(&self, raw: &Ir, player_id: Sym) {
+        if self.knows == *"known" {
+            let other = self.decks.borrow().iter().find(|(p, _)| **p != player_id).map(|(_, d)| d.clone());
+            if let Some(other) = other.filter(|d| d.ready(&*self.ahead, true)) {
+                *self.guess.borrow_mut() = vec![(1.0, other.clone())];
+                self.assume(vec![other]);
+            }
+            return;
+        }
+        let shown: Map<Sym, Ir> = definitions_seen(raw, player_id).into_iter().map(|c| (front_of(&c), c)).collect();
+        let mut seen = cards_seen(raw, player_id);
+        for (name, n) in &seen {
+            let mut game = self.game.borrow_mut();
+            let most = (*n).max(game.get(name).map_or(0, |held| held.0));
+            game.insert(*name, (most, shown[name].clone()));
+        }
+        if seen.is_empty() && !self.guess.borrow().is_empty() {
+            return; // (the next game of a match: it faces the deck it saw in the last one)
+        }
+        for (name, (n, _)) in self.earlier.borrow().iter() {
+            let held = seen.entry(*name).or_insert(0);
+            *held = (*held).max(*n);
+        }
+        let found = if seen.is_empty() { vec![] } else { likely(&seen, &self.library.borrow()) };
+        let mut best: Vec<(f64, Rc<DeckList>)> = found.iter().take(GUESSES).cloned().collect();
+        let sure = best.first().is_some_and(|(_, first)| {
+            found.iter().filter(|(_, d)| same_list(d, first)).fold(0.0, |sum, (w, _)| sum + w) >= SURE
+        });
+        if !sure {
+            best.clear();
+        }
+        if let Some(least) = best.first().map(|(w, _)| w / 5.0) {
+            best.retain(|(w, _)| *w >= least);
+        }
+        let ready: Vec<bool> = best.iter().map(|(_, d)| d.ready(&*self.ahead, false)).collect(); // (every one asked for)
+        if ready.into_iter().all(|r| r) {
+            let total = best.iter().fold(0.0, |sum, (w, _)| sum + w);
+            *self.guess.borrow_mut() = best.iter().map(|(w, d)| (w / total, d.clone())).collect();
+            let decks: Vec<Rc<DeckList>> = best.into_iter().map(|(_, d)| d).collect();
+            self.assume(if decks.is_empty() { self.seen_earlier() } else { decks });
+        }
+    }
+
+    /// `analyze_starting_situation`: the net of both decks, made before the game, and what a mulligan of my deck is worth.
+    /// Playbook v2 is told by the caller.
+    pub fn prepare(&self, observation: &Ir, known_deck: &[Ir]) {
+        if known_deck.iter().any(|c| c.get("rules").truthy()) {
+            let deck = self.planner.my_deck();
+            self.planner.set_deck(known_deck);
+            if !Rc::ptr_eq(&self.planner.my_deck(), &deck) {
+                self.forget_ahead();
+            }
+            self.find_lines();
+        }
+        let ids: Set<Sym> = known_deck.iter().map(|c| Sym::from(c.get("id").py_str())).collect();
+        let mine = self.ids.borrow().iter().find(|(_, cards)| !ids.is_empty() && ids.iter().all(|id| cards.contains(id)))
+            .map_or_else(|| Sym::new(""), |(p, _)| *p);
+        self.learn(observation, mine);
+        if let Some(job) = self.asked(observation, mine) {
+            self.ahead.wait(job, PREPARE_SECONDS);
+        }
+        self.collect();
+        if let Err(error) = attempt(|| self.open_hands()) {
+            self.note(error); // Playbook v2 takes the mulligans then
+        }
+    }
+
+    /// `on_game_start`
+    pub fn game_starts(&self, raw: &Ir, player_id: Sym, known_deck: &[Ir]) {
+        self.trees.borrow_mut().clear();
+        *self.tried.borrow_mut() = None;
+        self.game_over();
+        self.learn(raw, player_id);
+        self.starts(raw, player_id, known_deck);
+    }
+
+    /// What a mulligan of my deck is worth, once per deck.
+    fn open_hands(&self) {
+        let cards = self.planner.my_deck();
+        let deck = names_of(&cards);
+        let size: i64 = deck.values().sum();
+        if same_counts(&deck, &self.hands_of.borrow()) || size < 2 * HAND as i64 {
+            return;
+        }
+        *self.hands.borrow_mut() = None;
+        *self.hands_first.borrow_mut() = None;
+        *self.hands_of.borrow_mut() = deck.clone();
+        let rules: Map<Sym, Ir> = cards.iter().map(|c| (Sym::from(c.get("name").py_str()), c.clone())).collect();
+        let hidden = |id: String| ir!({"name": "Hidden card", "typeLine": "", "instanceId": id});
+        let first: Vec<Sym> = deck.iter().flat_map(|(name, n)| (0..*n).map(|_| *name)).take(HAND).collect();
+        let mine = first.iter().enumerate()
+            .map(|(i, n)| ir!({"instanceId": format!("h{i}"), "owner": "me", "controller": "me", "definition": rules[n].clone()}));
+        let nothing = || Ir::list(Vec::<Ir>::new());
+        let left = size - HAND as i64;
+        let player = |id: &str, hand: Vec<Ir>| {
+            ir!({"id": id, "life": 20_i64, "hand": Ir::list(hand), "handCount": HAND as i64, "libraryCount": left,
+                 "library": Ir::list((0..left).map(|i| hidden(format!("{id}{i}"))).collect::<Vec<Ir>>()),
+                 "battlefield": nothing(), "graveyard": nothing(), "exile": nothing(), "manaPool": Ir::empty(), "landPlaysRemaining": 1_i64})
+        };
+        let seats = vec![player("me", mine.collect()), player("them", (0..HAND).map(|i| hidden(format!("o{i}"))).collect())];
+        let raw = ir!({"turnNumber": 1_i64, "activePlayer": 0_i64, "step": "untap", "stack": nothing(), "players": Ir::list(seats),
+                       "combat": ir!({"attackers": nothing(), "blockers": nothing()})});
+        let question = ir!({"id": "opening", "kind": "priority", "playerId": "me", "options": nothing()});
+        let asked = Decision::new(Sym::new("opening"), me(), question, raw, None);
+        self.started.set(self.now());
+        self.budget.set(1000.0 * MULLIGAN_SECONDS);
+        let assumed = self.planner.assumed.take(); // (the net of my deck alone)
+        let read = attempt(|| {
+            let _parts = Back(&self.parts, true);
+            self.parts.set(false); // (and all of it: the draws are weighed)
+            self.ahead.hold(true);
+            let Ok(seat) = self.seat(&asked) else {
+                self.count("mulligan.noNet");
+                return;
+            };
+            let mine: Vec<Ir> = cards.iter().filter(|c| c.get("name").truthy()).cloned().collect();
+            let tree = TurnTree::new(&self.search(&seat.net, &seat.andor).e, &mine, &[]);
+            tree.combats.set(0);
+            let [second, starter] = [false, true].map(|starts| {
+                let hands = OpeningHands::new(tree.clone(), &seat.marking, &deck, 11, starts);
+                if let Some(counted) = self.counted {
+                    hands.most.set(counted.hands.max(0) as usize);
+                }
+                Rc::new(hands)
+            });
+            for weighed in [&second, &starter] {
+                weighed.prepare(MULLIGAN_SECONDS / 2.0, &|| self.now());
+            }
+            *self.hands.borrow_mut() = Some(second);
+            *self.hands_first.borrow_mut() = Some(starter);
+        });
+        self.ahead.hold(false);
+        *self.planner.assumed.borrow_mut() = assumed;
+        if let Err(error) = read {
+            self.note(error);
+        }
+    }
+
+    // -- a decision
+
+    /// `TurnTreeAgent.make_decision`
+    pub fn make_decision(&self, decision: &Decision) -> Ir {
+        *self.tree.borrow_mut() = None;
+        *self.at.borrow_mut() = None;
+        self.meter.borrow_mut().observe(decision);
+        if let Err(error) = attempt(|| self.learn(&decision.game.raw, decision.player_id)) {
+            self.note(error); // the cards seen are enough to play
+        }
+        let mine = seat_names(decision).contains(&Sym::from(decision.game.raw.get("activePlayer").py_str()));
+        let main = decision.is("priority") && decision.game.step().contains("Main");
+        let long = decision.is("mulligan")
+            || decision.is("priority") && (mine && main || decision.game.raw.get("stack").truthy());
+        self.max_ms.set(if long { self.full_ms } else { self.full_ms.min(ELSEWHERE_MS) });
+        let response = self.decide_in_time(decision);
+        if let Some(tree) = self.tree.borrow().clone() {
+            let base = self.explanation.borrow().clone().unwrap_or_else(Ir::empty);
+            let plan = if base.get("netPlan").is_map() { base.get("netPlan").clone() } else { Ir::empty() };
+            *self.explanation.borrow_mut() = Some(base.with("netPlan", plan.with("tree", tree)));
+        }
+        self.forget();
+        response
+    }
+
+    /// `TurnTreeAgent._answer`
+    pub fn answer(&self, decision: &Decision) -> Ir {
+        if decision.deferred() && self.planner.my_deck().is_empty() {
+            decision.list_all(); // (Playbook v2 decides)
+        }
+        if *decision.choice().get("decisionId") == LOOP_SHORTCUT_ITERATIONS {
+            if let Some(counted) = loop_shortcut_response(decision, Some(&mut *self.meter.borrow_mut())) {
+                return counted;
+            }
+        }
+        let response = self.answer_planned(decision);
+        // Playbook v2's choice stands when one of these cannot be read
+        let or_note = |work: &dyn Fn() -> Found<Option<Ir>>| match attempt(work) {
+            Ok(Ok(found)) => found,
+            Ok(Err(NoNet)) => {
+                self.note("_NoNet".into());
+                None
+            }
+            Err(error) => {
+                self.note(error);
+                None
+            }
+        };
+        if decision.choice().kind() == "cardSelection" {
+            return or_note(&|| self.dug(decision)).unwrap_or(response);
+        }
+        let entering = decision.is("replacementChoice");
+        if entering || decision.is("resolutionChoice") {
+            let named = or_note(&|| match self.legend_kept(decision)? {
+                Some(kept) => Ok(Some(kept)),
+                None => self.name_chosen(decision),
+            });
+            if named.is_some() {
+                return named.unwrap_or(response);
+            }
+            if !entering {
+                return or_note(&|| self.mana_chosen(decision)).unwrap_or(response);
+            }
+            return self.entered(decision).unwrap_or(response);
+        }
+        let hands = self.hands.borrow().clone();
+        match hands {
+            // (Playbook v2 is asked first all the same: it follows the games)
+            Some(hands) if decision.is("mulligan") => or_note(&|| Ok(self.opening(decision, &hands))).unwrap_or(response),
+            Some(_) if decision.is("mulliganBottom") => or_note(&|| Ok(self.sent_down(decision))).unwrap_or(response),
+            _ => response,
+        }
+    }
+
+    /// The clock of a choice asked as a card resolves.
+    fn begins(&self) {
+        self.started.set(self.now());
+        self.budget.set(self.allowed());
+    }
+
+    /// "You may pay 2 life. If you don't, it enters tapped": as the line that put the land into play has it.
+    fn entered(&self, decision: &Decision) -> Option<Ir> {
+        let (land, pays) = self.planner.planned.borrow().entry?;
+        let actions = decision.actions();
+        let pay = actions.iter().find(|a| a.is("payLife"))?;
+        let keep = actions.iter().find(|a| !a.is("payLife"))?;
+        let name = card_name(decision, pay.card_instance_id().unwrap_or_else(|| Sym::new("None")));
+        if front(&py_name(name)) != front(&land) {
+            return None;
+        }
+        self.planner.planned.borrow_mut().entry = None;
+        self.count(if pays { "entry.paid" } else { "entry.tapped" });
+        let how = if pays { "untapped, its life paid" } else { "tapped" };
+        self.say(decision, if pays { "pay" } else { "tapped" }, format!("{land} enters {how}: the line played has it so."), ir!({"model": V5}));
+        Some(decision.choose(if pays { pay } else { keep }))
+    }
+
+    /// Keep, or take a mulligan; None to leave it to Playbook v2.
+    fn opening(&self, decision: &Decision, hands: &Rc<OpeningHands>) -> Option<Ir> {
+        let first = self.hands_first.borrow().clone()
+            .filter(|_| seat_names(decision).contains(&Sym::from(decision.game.raw.get("activePlayer").py_str())));
+        let hands = first.as_ref().unwrap_or(hands);
+        self.bottom.borrow_mut().clear();
+        let cards: Vec<Sym> = decision.game.my_zone("hand").iter().map(Card::name).collect();
+        let taken = decision.request_id.as_str().rsplit(':').next().unwrap_or("");
+        let digits = !taken.is_empty() && taken.bytes().all(|b| b.is_ascii_digit());
+        let size = if digits { HAND as i64 - taken.parse::<i64>().unwrap_or(i64::MAX / 2) } else { 0 };
+        let (keep, again) = (decision.first("keepHand"), decision.first("takeMulligan"));
+        let mut counts: Map<Sym, i64> = Map::default();
+        cards.iter().for_each(|c| *counts.entry(*c).or_insert(0) += 1);
+        let strange = counts.iter().any(|(c, n)| *n > hands.deck.get(c).copied().unwrap_or(0));
+        let mode = decision.game.raw.find("gameMode").map_or_else(String::new, Ir::py_str).to_lowercase();
+        let keep = keep.filter(|_| size >= 1 && cards.len() == HAND && !strange && !FREE_MULLIGANS.contains(&mode.as_str()))?;
+        let size = size as usize;
+        self.begins();
+        let playouts = self.counted.map_or(PLAYOUTS, |c| c.hands.max(0) as usize);
+        let Some((worth, bottom)) = hands.weigh(&cards, size, self.left(), playouts, &|| self.now()) else {
+            self.count("mulligan.short");
+            return None;
+        };
+        let after = hands.after.borrow();
+        let other = after.get(&(size - 1));
+        let kept = again.is_none() || size <= SMALLEST || other.is_none_or(|other| !clearly_worse(&worth, other));
+        self.count(if kept { "mulligan.kept" } else { "mulligan.taken" });
+        *self.bottom.borrow_mut() = if kept { bottom } else { vec![] };
+        let against = other.map_or_else(String::new, |o| {
+            format!("; a mulligan to {} is worth {} (±{})", size - 1, signed(o.mean), percent(o.error))
+        });
+        let told = format!("{}: these cards are worth {} (±{}, {} playouts){against}.", if kept { "Keep" } else { "Mulligan" },
+                           signed(worth.mean), percent(worth.error), worth.playouts);
+        let mulligan: Ir = other.map_or(Ir::Null, |o| round_to(o.mean, 3).into());
+        let plan = ir!({"model": V5, "hand": round_to(worth.mean, 3), "playouts": worth.playouts as i64, "mulligan": mulligan,
+                        "bottom": Ir::list(self.bottom.borrow().iter().copied())});
+        self.say(decision, if kept { "keepHand" } else { "takeMulligan" }, told, plan);
+        Some(decision.choose(if kept { &keep } else { again.as_ref().unwrap_or(&keep) }))
+    }
+
+    /// A game of `turns` turns that opens so.
+    fn game_of(&self, tree: &Rc<TurnTree>, root: &Rc<Marking>, opens: impl Fn() -> (Marking, Ordre) + 'static) -> Rc<Partie> {
+        let opens: Ouvre = Rc::new(opens);
+        Rc::new(Partie::new(tree, root.clone(), opens, self.turns, false))
+    }
+
+    /// The mana a spell of mine adds, in the colours its controller chooses as it resolves: each choice played out from the
+    /// position with that mana.
+    fn mana_chosen(&self, decision: &Decision) -> Found<Option<Ir>> {
+        let actions = decision.actions();
+        let offered: Map<Sym, Action> = actions.iter()
+            .filter(|a| a.decisions().get("manaChoice").is_list())
+            .map(|a| (Sym::from(a.decisions().get("manaChoice").items().iter().map(Ir::py_str).collect::<String>()), a.clone())).collect();
+        if offered.len() < 2 || offered.len() != actions.len() {
+            return Ok(None);
+        }
+        self.begins();
+        let bare = decision.bare();
+        let seat = self.seat(&bare)?;
+        let (tree, root) = (self.turn_tree(&seat, decision), Rc::new(seat.marking.clone()));
+        fn holding(made: Sym, m: &Marking) -> Marking {
+            let mut out = m.clone();
+            out.set(Sym::new("mana:me"), m.of("mana:me") + made.chars().count() as f64);
+            made.chars().for_each(|colour| out.add(sym!("mana:me:{colour}"), 1.0));
+            out
+        }
+        let play = |made: Sym, deal: &Rc<Tirage>| {
+            let (t, r, d) = (tree.clone(), root.clone(), deal.clone());
+            self.game_of(&tree, &root, move || {
+                let (m, order) = t.melange(&r, &d);
+                (t.net.settle(&holding(made, &m)), order)
+            })
+        };
+        let prior: Map<Sym, f64> = offered.keys().map(|made| (*made, tree.note(&root, &holding(*made, &root), me()))).collect();
+        self.count("mana.weighed");
+        let names = offered.keys().map(|k| (*k, sym!("Add {k}"))).collect();
+        let found = self.explore(&tree, &prior, &play, &bare, &root, &names, None, None).unwrap_or(prior);
+        let best = *first_max(found.keys(), |k| found[*k]).expect("something is offered");
+        let shown: Vec<String> = ranked(&found).iter().take(4).map(|(k, v)| format!("{v:+.3} ({k})")).collect();
+        self.say(decision, offered[&best].label(), format!("Add {best}: {}.", shown.join(", ")), ir!({"model": V5}));
+        Ok(Some(decision.choose(&offered[&best])))
+    }
+
+    /// The copy of a legendary permanent to keep (CR 704.5j): each one played out over the next turns, the others in their
+    /// owners' graveyards. None for another choice.
+    fn legend_kept(&self, decision: &Decision) -> Found<Option<Ir>> {
+        let offered: Map<Sym, Action> = decision.actions().into_iter()
+            .filter(|a| !a.decisions().get("legendRuleKeep").is_null())
+            .map(|a| (Sym::from(a.decisions().get("legendRuleKeep").py_str()), a)).collect();
+        if offered.len() < 2 {
+            return Ok(None);
+        }
+        self.max_ms.set(self.full_ms); // (as much as a play: what stays may be the reason of the play)
+        self.begins();
+        let raw = &decision.game.raw;
+        let (mut left, mut told): (Map<Sym, Decision>, Map<Sym, String>) = Default::default();
+        let id_of = |c: &Ir| Sym::from(c.get("instanceId").py_str());
+        for kept in offered.keys() {
+            let mut players: Vec<(Ir, Vec<Ir>, Vec<Ir>)> = raw.get("players").items().iter()
+                .map(|p| (p.clone(), p.get("battlefield").items().to_vec(), p.get("graveyard").items().to_vec())).collect();
+            for at in 0..players.len() {
+                let there: Vec<Ir> = players[at].1.iter().filter(|c| offered.contains_key(&id_of(c))).cloned().collect();
+                for card in there {
+                    if id_of(&card) == *kept {
+                        told.insert(*kept, state_of(&card, raw));
+                        continue;
+                    }
+                    let place = players[at].1.iter().position(|c| *c == card).expect("the card is there");
+                    players[at].1.remove(place);
+                    if !definition(&card).get("isToken").truthy() {
+                        let owner = card.get("owner").or(card.get("ownerId")).py_str();
+                        let to = players.iter().rposition(|(p, ..)| p.get("id").py_str() == owner).unwrap_or(at);
+                        players[to].2.push(card);
+                    }
+                }
+            }
+            let players: Vec<Ir> = players.into_iter()
+                .map(|(p, there, buried)| p.with("battlefield", Ir::list(there)).with("graveyard", Ir::list(buried))).collect();
+            left.insert(*kept, decision.at(raw.with("players", Ir::list(players)).with("stack", Ir::list(Vec::<Ir>::new()))));
+        }
+        let alike: Map<String, Sym> = told.iter().rev().map(|(kept, state)| (state.clone(), *kept)).collect(); // (one of each state)
+        if alike.len() < 2 {
+            return Ok(None);
+        }
+        let first = alike[0];
+        let seat = self.seat(&left[&first])?;
+        let (tree, root) = (self.turn_tree(&seat, &left[&first]), Rc::new(seat.marking.clone()));
+        let roots: Map<Sym, Rc<Marking>> = alike.values()
+            .map(|kept| (*kept, if *kept == first { root.clone() } else { Rc::new(self.planner.marking(&seat.net, &left[kept])) })).collect();
+        let play = |key: Sym, deal: &Rc<Tirage>| {
+            let (t, r, d) = (tree.clone(), roots[&key].clone(), deal.clone());
+            self.game_of(&tree, &root, move || t.melange(&r, &d))
+        };
+        self.count("legend.weighed");
+        let names = told.iter().map(|(k, state)| (*k, Sym::from(state.clone()))).collect();
+        let Some(means) = self.explore(&tree, &zeros(roots.keys().copied()), &play, &left[&first], &root, &names, None, None) else {
+            return Ok(None);
+        };
+        // (alike so far: the one ready to act)
+        let best = *first_max(means.keys(), |k| (round_to(means[*k], 6), !told[*k].starts_with("tapped"))).expect("a copy is kept");
+        let shown: Vec<String> = ranked(&means).iter().map(|(k, v)| format!("{v:+.2} ({})", told[k])).collect();
+        self.say(decision, best, format!("Keep the copy that is {}: {} over the next turns.", told[&best], shown.join(", ")), ir!({"model": V5}));
+        Ok(Some(decision.choose(&offered[&best])))
+    }
+
+    /// The card name (or the creature type) a card of mine asks for: the one that adds the most to the net's score
+    /// (`naming`). None for another choice.
+    fn name_chosen(&self, decision: &Decision) -> Found<Option<Ir>> {
+        let ids = ["chosenCreatureType", "chosenCardName", "resolutionCardName"];
+        let mut offered: Map<Sym, Action> = Map::default();
+        for action in decision.actions() {
+            let named = ids.iter().map(|i| action.decisions().get(i)).find(|v| !v.is_null()).filter(|v| v.truthy());
+            if let Some(named) = named {
+                let name = if named.is_list() { named.items()[0].py_str() } else { named.py_str() };
+                offered.insert(Sym::from(name), action.clone());
+            }
+        }
+        let raw = decision.raw();
+        let card = mapping(raw.get("sourceCard"));
+        let source = definition(card).clone();
+        let Some(does) = (!offered.is_empty()).then(|| what_it_does(&source)).flatten() else { return Ok(None) };
+        self.max_ms.set(self.full_ms); // (as much as a play: it lasts as long as the card)
+        self.begins();
+        let bare = decision.bare();
+        let seat = self.seat(&bare)?;
+        let (tree, name) = (self.turn_tree(&seat, decision), Sym::from(source.get("name").py_str()));
+        tree.noms.borrow_mut().clear();
+        let mut answers: Map<Sym, Ir> = offered.iter().map(|(k, a)| (*k, decision.choose(a))).collect();
+        if matches!(raw.get("statedCardNames"), Ir::Bool(true)) && does != "shrinks" {
+            // any other card I know they may have (or, of my library, I): the Engine offers the names in sight only
+            let mut cards = tree.cartes[&me()].clone();
+            cards.extend(tree.cartes[&Sym::new("opponent")].iter().map(|(k, c)| (*k, c.clone())));
+            for k in nameable(&source, &cards) {
+                answers.entry(k).or_insert_with(|| played(sym!("{STATED}{k}")));
+            }
+        }
+        let root = Rc::new(if decision.is("replacementChoice") { entering(&seat.net, name, &seat.marking) } else { seat.marking.clone() });
+        let target = target_of(&decision.game.raw, decision.player_id, Sym::from(card.get("instanceId").py_str()));
+        let deals = self.deals(&bare, &root);
+        let play = |key: Sym, deal: &Rc<Tirage>| {
+            let (t, r, d, source) = (tree.clone(), root.clone(), deal.clone(), source.clone());
+            self.game_of(&tree, &root, move || {
+                let (m, order) = t.melange(&r, &d);
+                let (m, order) = applied(&t, &m, &order, does, name, &key, target, &source);
+                (t.net.settle(&m), order)
+            })
+        };
+        let met = |key: Sym, deal: &Rc<Tirage>| meets(&tree, &root, does, name, &key, target, deal, self.turns);
+        let names: Vec<Sym> = answers.keys().copied().collect();
+        let found = self.gains(&tree, &root, &names, &deals, &play, &met, &bare, (does == "keeps").then_some(name));
+        let planned = self.naming.borrow_mut().take();
+        let theirs: Set<Sym> = self.guess.borrow().iter().flat_map(|(_, deck)| deck.copies.keys().copied().collect::<Vec<Sym>>())
+            .flat_map(|c| naming::faces(c.as_str()).into_iter().map(Sym::new).collect::<Vec<Sym>>()).collect();
+        let score = |k: &Sym| found.get(k).copied().unwrap_or(0.0);
+        let (best, told) = match planned.filter(|(card, held)| found.is_empty() && *card == name && answers.contains_key(held)) {
+            Some((_, held)) => (held, format!("{held}: the name the play of {name} was made for.")),
+            None => {
+                // between names the score does not tell apart, the opponent's card met the most often
+                let best = *first_max(answers.keys(), |k| {
+                    let often = (0..LOOKED).filter(|i| met(**k, &deals.get(*i))).count();
+                    (round_to(score(k), 6), planned == Some((name, **k)), theirs.contains(*k) || does == "shrinks", often, **k)
+                }).expect("a name is offered");
+                let shown: Vec<String> = ranked(&found).iter().take(4).map(|(k, v)| format!("{k} {v:+.3}")).collect();
+                (best, format!("{best}: {:+.3} against no name. {}", score(&best), shown.join(", ")))
+            }
+        };
+        self.count("name.weighed");
+        self.say(decision, best, told, ir!({"model": V5}));
+        Ok(Some(answers[&best].clone()))
+    }
+
+    /// What each name adds to the net's score, over what no name leaves, on the same deals; nothing when the time was too
+    /// short to play them. In a deal with no card a name reaches, its game is the one with no name. `kept`: the card of mine
+    /// that keeps the name, which then changes nothing until the card it names is played (`Partie::suivie`).
+    #[expect(clippy::too_many_arguments)]
+    fn gains(&self, tree: &Rc<TurnTree>, root: &Rc<Marking>, names: &[Sym], deals: &Rc<Deals>, play: Play,
+             met: &dyn Fn(Sym, &Rc<Tirage>) -> bool, decision: &Decision, kept: Option<Sym>) -> Map<Sym, f64> {
+        let none = Sym::new(NONE);
+        let plain: RefCell<Map<usize, Rc<Partie>>> = RefCell::default();
+        let game = |key: Sym, deal: &Rc<Tirage>| {
+            let id = Rc::as_ptr(deal) as usize;
+            let held = plain.borrow().get(&id).cloned();
+            let simple = held.unwrap_or_else(|| {
+                let made = play(none, deal);
+                plain.borrow_mut().insert(id, made.clone());
+                made
+            });
+            if key == none || !met(key, deal) {
+                return simple;
+            }
+            let Some(card) = kept else { return play(key, deal) };
+            let net = tree.net.clone();
+            Rc::new(Partie::suivie(&simple, Rc::new(move |cards| among(&key, cards)), Rc::new(move |m| with_name(&net, card, &key, m)),
+                                   play(key, deal).ouvre.clone()))
+        };
+        let reached: Vec<Sym> = names.iter().copied().filter(|n| (0..LOOKED).any(|i| met(*n, &deals.get(i)))).collect();
+        if reached.is_empty() {
+            return zeros(names.iter().copied());
+        }
+        let prior = zeros([none].into_iter().chain(reached));
+        let said = [(none, Sym::new("no name"))].into_iter().collect();
+        let Some(means) = self.explore(tree, &prior, &game, decision, root, &said, None, Some(deals)) else { return Map::default() };
+        names.iter().map(|n| (*n, means.get(n).copied().unwrap_or(means[&none]) - means[&none])).collect()
+    }
+
+    /// The moves, a card of mine that chooses a name as it enters choosing its best one: the card is worth what that name makes
+    /// it worth, played now or later (`TurnTree::noms`).
+    fn best_naming(&self, tree: &Rc<TurnTree>, seat: &Seat, decision: &Decision, root: &Rc<Marking>, mut moves: Map<Sym, Line>) -> Map<Sym, Line> {
+        let net = &seat.net;
+        tree.noms.borrow_mut().clear();
+        let places_of = |id: Sym| -> Vec<(Sym, Sym)> {
+            net.transitions.need(id).told("names").entries().iter().map(|(name, place)| (*name, Sym::from(place.py_str()))).collect()
+        };
+        let naming = |line: &Line, card: Sym, name: Sym| -> Line {
+            let steps: Vec<Step> = line.steps.iter().map(|x| {
+                let named = net.transitions.need(x.transition).card == Some(card) && places_of(x.transition).iter().any(|(n, _)| *n == name);
+                if named { Step { transition: sym!("{}{NAMING}{name}", x.transition), ..*x } } else { *x }
+            }).collect();
+            if steps == line.steps {
+                return line.clone();
+            }
+            let place = sym!("named:me:{card}:{name}");
+            Line { steps, position: line.position.with(place, line.position.at(place) + 1.0), ..line.clone() }
+        };
+        let mut asked: Map<Sym, (Line, Vec<(Sym, Sym)>)> = Map::default();
+        for line in moves.values().rev() {
+            for x in &line.steps {
+                let places = places_of(x.transition);
+                if !places.is_empty() {
+                    asked.insert(py_name(net.transitions.need(x.transition).card), (line.clone(), places));
+                }
+            }
+        }
+        let stated = matches!(decision.raw().get("statedCardNames"), Ir::Bool(true));
+        for (card, (line, places)) in asked {
+            let names: Vec<Sym> = places.iter().map(|(n, _)| *n).filter(|n| stated || in_sight(root, *n)).collect();
+            let followed = |name: Sym, deal: &Rc<Tirage>| {
+                let line = if name.is_empty() { line.clone() } else { naming(&line, card, name) };
+                Rc::new(tree.suite(&line, root, deal, self.turns, false))
+            };
+            let met = |name: Sym, deal: &Rc<Tirage>| meets(tree, root, "keeps", card, &name, Sym::new("opponent"), deal, self.turns);
+            let found = {
+                let _budget = Back(&self.budget, self.budget.get());
+                self.budget.set(self.budget.get() - 1000.0 * (1.0 - NAMING_SHARE) * self.left().max(0.0));
+                self.gains(tree, root, &names, &self.deals(decision, root), &followed, &met, decision, Some(card))
+            };
+            let Some((best, _)) = first_max(found.iter(), |(_, v)| **v).filter(|(_, v)| **v > 0.0) else { continue };
+            *self.naming.borrow_mut() = Some((card, *best));
+            let place = places.iter().rfind(|(n, _)| n == best).expect("a name has its place").1;
+            tree.noms.borrow_mut().insert((me(), card), place);
+            moves = moves.iter().map(|(k, li)| (*k, naming(li, card, *best))).collect();
+        }
+        moves
+    }
+
+    /// The cards to take among those a dig shows ("look at the top five cards, put two of them into your hand"): each choice
+    /// played out over the next turns, the others gone from the top of my library. None for another choice.
+    fn dug(&self, decision: &Decision) -> Found<Option<Ir>> {
+        let (choice, raw) = (decision.choice(), decision.raw());
+        let source = mapping(mapping(raw.get("sourceCard")).get("definition")).clone();
+        let asked = text(choice.get("decisionId"));
+        let found = source.get("rules").items().iter().enumerate().find_map(|(index, rule)| {
+            let takes = dig(rule)?.takes;
+            let j = takes.iter().position(|take| asked == take.id || asked.ends_with(&format!(":{}", take.id)))?;
+            Some((index, j as i64))
+        });
+        let shown: Vec<Sym> = choice.get("candidateCardInstanceIds").items().iter().map(|i| Sym::from(i.py_str())).collect();
+        let Some((index, j)) = found.filter(|_| decision.is("resolutionChoice") && shown.len() >= 2) else { return Ok(None) };
+        self.max_ms.set(self.full_ms); // (as much as a play: what is taken is the play)
+        self.begins();
+        let bare = decision.bare();
+        let seat = self.seat(&bare)?;
+        let (tree, root) = (self.turn_tree(&seat, decision), Rc::new(seat.marking.clone()));
+        let dug = sym!("me:{}:{index}", source.get("name").py_str());
+        let named: Map<Sym, Sym> = shown.iter().map(|i| (*i, Sym::new(front(&py_name(card_name(decision, *i)))))).collect();
+        let most = choice.find("maximum").map_or(1, |n| whole(n).expect("a count"));
+        let count = most.min(shown.len() as i64);
+        let known = tree.fouilles.get(&dug).and_then(|by| by.get(&j));
+        let Some(moves) = known.filter(|moves| count >= 1 && shown.iter().all(|i| moves.contains_key(&Some(named[i])))) else {
+            return Ok(None);
+        };
+        let moves: Rc<Map<Sym, Move>> = Rc::new(named.values().map(|n| (*n, moves[&Some(*n)].clone())).collect());
+        let mut options: Map<Sym, Vec<Sym>> = Map::default();
+        for at in combinations(shown.len(), count as usize) {
+            let ids: Vec<Sym> = at.iter().map(|i| shown[*i]).collect();
+            if admits(&choice, &ids) {
+                let mut names: Vec<&str> = ids.iter().map(|i| named[i].as_str()).collect();
+                names.sort_unstable();
+                options.insert(Sym::from(names.join(" + ")), ids);
+            }
+        }
+        if options.len() < 2 {
+            return Ok(None);
+        }
+        let all: Rc<Vec<Sym>> = Rc::new(named.values().copied().collect());
+        let play = |key: Sym, deal: &Rc<Tirage>| {
+            let (t, r, d, moves, all) = (tree.clone(), root.clone(), deal.clone(), moves.clone(), all.clone());
+            let took: Vec<Sym> = options[&key].iter().map(|i| named[i]).collect();
+            self.game_of(&tree, &root, move || {
+                let (m, mut order) = t.melange(&r, &d);
+                // the cards shown are no longer the top ones: taken, or put away
+                let mut m: Marking = m.iter().filter(|(p, _)| *p != *"known:me" && !p.starts_with("top:me:")).collect();
+                m.set(sym!("digReq:{dug}:{j}"), count as f64);
+                m.set(sym!("digLeft:{dug}"), count as f64);
+                if moves[&took[0]].told("milled").truthy() {
+                    // milled already: the net takes them from the library as it mills
+                    for name in &took {
+                        for (place, step) in [(sym!("lib:me:{name}"), 1.0), (Sym::new("lib:me"), 1.0), (sym!("gy:me:{name}"), -1.0),
+                                              (Sym::new("gy:me"), -1.0)] {
+                            m.set(place, pymax(0.0, m.at(place) + step));
+                        }
+                    }
+                }
+                for name in &took {
+                    m = t.net.fire(&m, &moves[name]);
+                }
+                let mine = &mut order[&me()];
+                for name in all.iter() {
+                    if let Some(at) = mine.iter().position(|c| c == name) {
+                        mine.remove(at);
+                    }
+                }
+                let mut left: Map<Sym, i64> = Map::default();
+                all.iter().for_each(|n| *left.entry(*n).or_insert(0) += 1);
+                took.iter().for_each(|n| *left.entry(*n).or_insert(0) -= 1);
+                mine.extend(left.iter().flat_map(|(n, k)| (0..*k).map(|_| *n)));
+                (t.net.settle(&m), order)
+            })
+        };
+        self.count("dig.weighed");
+        let names = options.keys().map(|k| (*k, sym!("Take {k}"))).collect();
+        let Some(means) = self.explore(&tree, &zeros(options.keys().copied()), &play, &bare, &root, &names, None, None) else {
+            return Ok(None);
+        };
+        let best = *first_max(means.keys(), |k| means[*k]).expect("there are options");
+        let shown: Vec<String> = ranked(&means).iter().map(|(k, v)| format!("{v:+.2} ({k})")).collect();
+        self.say(decision, best, format!("Take {best}: {} over the next turns.", shown.join(", ")), ir!({"model": V5}));
+        Ok(Some(decision.choose_cards(&options[&best])))
+    }
+
+    /// The next card the hand was kept without.
+    fn sent_down(&self, decision: &Decision) -> Option<Ir> {
+        let bottom = self.bottom.borrow().clone();
+        for (at, name) in bottom.iter().enumerate() {
+            let action = decision.actions_of("bottomCard").into_iter().find(|a| decision.name_for(a) == Some(*name));
+            if let Some(action) = action {
+                self.bottom.borrow_mut().remove(at);
+                self.say(decision, action.name(), format!("{name} goes to the bottom: the hand was kept without it."), ir!({"model": V5}));
+                return Some(decision.choose(&action));
+            }
+        }
+        None
+    }
+
+    /// Drops the nets of the cards seen earlier, and their tables: each new card seen makes a net, and a long game kept them
+    /// all, gigabytes. The last ones stay, and the one the decision was read on.
+    fn forget(&self) {
+        let used = self.at.borrow().clone();
+        let mut size = 0;
+        let nets: Vec<_> = self.planner.nets.borrow().iter().rev().map(|(k, net)| (k.clone(), net.clone())).collect();
+        for (back, (key, net)) in nets.into_iter().enumerate() {
+            size += net.transitions.len();
+            if back == 0 || back < KEPT_NETS && size <= KEPT_TRANSITIONS || used.as_ref().is_some_and(|used| Rc::ptr_eq(used, &net)) {
+                continue;
+            }
+            self.planner.nets.borrow_mut().shift_remove(&key);
+            if self.tried.borrow().as_ref().is_some_and(|tried| Rc::ptr_eq(&tried.net, &net)) {
+                *self.tried.borrow_mut() = None;
+            }
+            let id = net_id(&net);
+            self.planner.andor.borrow_mut().shift_remove(&id);
+            self.planner.across.borrow_mut().shift_remove(&id);
+            self.searches.borrow_mut().shift_remove(&id);
+            self.trees.borrow_mut().shift_remove(&id);
+        }
+    }
+
+    // -- the Engine checks what is stated (`Decision::deferred`)
+
+    /// The Engine's actions for a line's first move: its card is opened first when nothing is listed.
+    pub fn offered(&self, decision: &Decision, net: &Rc<Live>, steps: &[Step]) -> Option<Vec<Action>> {
+        let listed = || self.planner.action_for(decision, net, steps);
+        let step = if decision.deferred() { Planner::action_step(net, steps) } else { None };
+        let Some(move_) = step.map(|i| net.transitions.need(steps[i].transition)).filter(|t| !PASSES.iter().any(|k| t.is(k))) else {
+            return listed();
+        };
+        for card in sources(decision, net, &move_) {
+            self.count("stated");
+            if decision.open(card.id(), Some(&stated(&move_, card.raw()))) {
+                if let Some(actions) = listed().filter(|a| !a.is_empty()) {
+                    return Some(actions);
+                }
+                self.count("stated.otherwise");
+            } else {
+                self.count(&format!("stated.{}", py_name(decision.refusal())));
+            }
+            if !decision.deferred() {
+                return listed();
+            }
+        }
+        None
+    }
+
+    /// What the line's first move is to the Engine (a key: lines with the same one are one move) and its name; None when the
+    /// Engine does not offer it. With nothing listed, the net's own move.
+    fn move_of(&self, decision: &Decision, net: &Rc<Live>, line: &Line) -> Option<(Sym, Sym)> {
+        let Some(at) = Planner::action_step(net, &line.steps) else { return Some((Sym::new("pass"), Sym::new("Pass"))) };
+        if decision.deferred() {
+            let t = net.transitions.need(line.steps[at].transition);
+            let base = Sym::new(t.id.as_str().split('~').next().unwrap_or(""));
+            return Some((base, if t.label.is_empty() { t.id } else { t.label }));
+        }
+        let actions = self.planner.action_for(decision, net, &line.steps)?;
+        actions.first().map(|a| (a.id(), a.name()))
+    }
+
+    /// The cards of my hand that stay in play (with their kind) and that no line starts with, each name once; a card with an X
+    /// the net pays is left to its lines.
+    fn unlined(&self, decision: &Decision, seat: &Seat, lines: &[Line]) -> Vec<(Card, Sym)> {
+        let net = &seat.net;
+        let mut known: Set<Sym> = Set::default();
+        for line in lines {
+            if let Some(at) = Planner::action_step(net, &line.steps) {
+                known.extend(names(acting_card(net, &net.transitions.need(line.steps[at].transition))));
+            }
+        }
+        for t in net.transitions.values().filter(|t| t.of("me") && t.provenance.has("x")) {
+            known.extend(names(acting_card(net, t)));
+        }
+        let mut out: Map<Sym, (Card, Sym)> = Map::default();
+        for card in decision.game.my_zone("hand") {
+            let name = card.name();
+            if let Some(kind) = kind_of(net, &name).filter(|_| !meet(&names(Some(name)), &known)) {
+                out.entry(name).or_insert((card, kind));
+            }
+        }
+        out.into_values().collect()
+    }
+
+    /// `unread` when nothing is listed: only the cards that may be worth more than `floor` are opened.
+    fn unread_offered(&self, decision: &Decision, seat: &Seat, marking: &Marking, lines: &[Line], idle: f64, floor: f64)
+        -> Option<(f64, Vec<Action>)> {
+        let mut bounds: Vec<(f64, Card)> = self.unlined(decision, seat, lines).into_iter()
+            .map(|(card, kind)| (idle + self.worth(seat, marking, kind), card)).collect();
+        bounds.sort_by(|a, b| b.0.partial_cmp(&a.0).expect("a value"));
+        let mut best: Option<(f64, Sym, Sym)> = None;
+        let least = |best: &Option<(f64, Sym, Sym)>| best.map_or(floor, |b| b.0);
+        for (bound, card) in bounds {
+            if bound <= least(&best) || !decision.deferred() {
+                break;
+            }
+            if !decision.open(card.id(), None) {
+                continue;
+            }
+            for action in decision.actions().iter().filter(|a| a.is("castSpell") || a.is("playLand")) {
+                let value = bound - self.paid_loss(decision, seat, action, marking);
+                if value > least(&best) {
+                    best = Some((value, card.id(), action.name()));
+                }
+            }
+        }
+        let (value, card, label) = best?;
+        decision.open(card, None);
+        Some((value, decision.actions().into_iter().filter(|a| a.name() == label).collect()))
+    }
+
+    // -- my moves
+
+    /// `_found`: the plan's point, but in a main phase of mine that was not weighed yet: a plan made at upkeep, at the draw or
+    /// in their turn was read before the card drawn and in little time, so it does not choose what I play. Nor does it choose
+    /// who attacks and who blocks.
+    pub fn found(&self, decision: &Decision, seat: &Seat) -> Option<Rc<Point>> {
+        let here = (decision.game.turn(), decision.game.step());
+        if decision.is("attackers") || decision.is("blockers") {
+            if self.has_plan() {
+                self.lost("combat");
+            }
+            return None;
+        }
+        if decision.is("priority") && here.1.contains("Main") && decision.game.is_my_turn() && *self.looked.borrow() != Some(here) {
+            if self.has_plan() {
+                self.lost("main");
+            }
+            return None;
+        }
+        self.found_planned(decision, seat)
+    }
+
+    /// `_read_on`: `read` weighs the lines for so many seconds.
+    pub fn read_on(&self, read: &dyn Fn(f64) -> Choice, seconds: f64, decision: &Decision, seat: &Seat) -> Choice {
+        let marking = &seat.marking;
+        if decision.is("attackers") || decision.is("blockers") {
+            let holdings = self.holdings(decision, &seat.net, marking);
+            let search = self.search(&seat.net, &seat.andor);
+            let _timed = self.counting(&search.e);
+            return CombatSearch::new(search.clone()).choose(marking, holdings.as_ref(), decision.is("blockers"), seconds);
+        }
+        let main = decision.game.step().contains("Main");
+        if main {
+            *self.looked.borrow_mut() = Some((decision.game.turn(), decision.game.step()));
+        }
+        if self.max_ms.get() < self.full_ms || !decision.is("priority") || !main {
+            return self.perished(read(seconds), decision, seat, marking);
+        }
+        let choice = self.perished(read((FIRST_SHARE * seconds).min(FIRST_SECONDS)), decision, seat, marking);
+        if choice.best.as_ref().is_some_and(|best| best.sure && best.value >= 1.0 - EPS) {
+            return choice; // (won this turn whatever they may hold: nothing is better)
+        }
+        let again = |left: f64| {
+            if left > 0.0 {
+                let more = read(left);
+                if more.best.is_some() && more.passes >= choice.passes {
+                    return more;
+                }
+            }
+            choice.clone()
+        };
+        attempt(|| self.followed(&choice, decision, seat, marking, &again)).unwrap_or_else(|error| {
+            self.note(error); // the two-turn values stand
+            self.count("tree.error");
+            choice.clone()
+        })
+    }
+
+    /// `choice` with the moves that leave nothing but cards spent, once this step is over, valued as the pass they are otherwise
+    /// the same as: what they would have paid for later is lost, what the graveyard gains counts. In a main phase of mine what
+    /// they make may still be used: the turn's own search and the playouts tell.
+    fn perished(&self, choice: Choice, decision: &Decision, seat: &Seat, marking: &Marking) -> Choice {
+        let mine = decision.game.is_my_turn() && decision.game.step().contains("Main");
+        if !decision.is("priority") || mine || choice.lines.is_empty() {
+            return choice;
+        }
+        let read = catching(|| {
+            let tree = self.turn_tree(seat, decision);
+            tree.compte(marking);
+            let held: Vec<&Line> = choice.lines.iter().filter(|li| waits(&seat.net, li)).collect();
+            let mut changed = false;
+            let lines: Vec<Line> = choice.lines.iter().map(|line| {
+                if waits(&seat.net, line) || attacks(&seat.net, line) {
+                    return line.clone();
+                }
+                let lost = held.iter().find_map(|idle| {
+                    tree.pour_rien(marking, &line.position, or_root(&idle.position, marking)).map(|lost| (idle, lost))
+                });
+                let Some((idle, lost)) = lost else { return line.clone() };
+                self.count("perished");
+                let new = Line { value: idle.value + lost, weighed: idle.weighed, sure: idle.sure, ..line.clone() };
+                changed |= new.value != line.value || new.weighed != line.weighed || new.sure != line.sure;
+                new
+            }).collect();
+            changed.then_some(lines)
+        });
+        match read {
+            Ok(Some(lines)) => {
+                let best = Some(first_line(&lines, marking, &Set::default()));
+                Choice { lines, best, ..choice }
+            }
+            Ok(None) | Err(Stop::OutOfTime) => choice,
+            Err(stop) => raise(stop),
+        }
+    }
+
+    fn followed(&self, choice: &Choice, decision: &Decision, seat: &Seat, marking: &Marking, again: &dyn Fn(f64) -> Choice) -> Choice {
+        let net = &seat.net;
+        let tree = self.turn_tree(seat, decision);
+        let root = Rc::new(marking.clone());
+        let all_in = self.all_in(&tree, decision, &root);
+        let mut choice = self.every_move(choice, &tree, seat, &root);
+        if let Some(game) = all_in.as_ref().and_then(|a| a.sure.as_ref()) {
+            // what wins with nothing drawn is a line like another, its answers read by the playouts
+            let steps = game.steps.clone().unwrap_or_default();
+            let end: Marking = game.ends[0].iter().map(|(p, v)| (p, v - game.dealt.at(p))).filter(|(_, v)| *v > 0.0).collect();
+            let label = tree.e.label(&steps);
+            choice.lines.push(Line { value: 1.0, plays: game.path.len() as i64, weighed: true, ..Line::new(steps, end, label) });
+        }
+        let mut moves: Map<Sym, Line> = Map::default();
+        let mut called: Map<Sym, Sym> = Map::default();
+        // v3.2 stops at the moves two turns cannot make better than its best one: over four turns they may be
+        let at_best = index_of(&choice.lines, choice.best.as_ref());
+        let mut ordered: Vec<(bool, (f64, f64), &Line)> = choice.lines.iter().enumerate()
+            .map(|(i, li)| (li.weighed || at_best == Some(i), Choice::rank(li), li)).collect();
+        ordered.sort_by(|a, b| (b.0, b.1).partial_cmp(&(a.0, a.1)).expect("a value"));
+        for (_, _, line) in ordered {
+            let Some((key, name)) = self.move_of(decision, net, line) else { continue }; // (the Engine does not offer it)
+            moves.entry(key).or_insert_with(|| line.clone());
+            called.entry(key).or_insert(name);
+        }
+        let moves = self.best_naming(&tree, seat, decision, &root, moves);
+        // of a move's numbers (an X), those that change nothing in kind come after every other move
+        let held: Vec<Line> = moves.values().cloned().collect();
+        let later = self.put_off(&tree, seat, &held, &root);
+        let (first, last): (Vec<_>, Vec<_>) = moves.into_iter().enumerate().partition(|(i, _)| !later.contains(i));
+        let moves: Rc<Map<Sym, Line>> = Rc::new(first.into_iter().chain(last).map(|(_, held)| held).collect());
+        let most = ((self.left() / self.cost.get() / LEAST as f64).trunc() as i64).min(CANDIDATES as i64).max(2) as usize;
+        let kept: Vec<Sym> = moves.keys().copied().take(most).collect();
+        if kept.len() < 2 {
+            return if choice.cut { again(self.left()) } else { choice };
+        }
+        let idle: RefCell<Map<usize, Rc<Partie>>> = RefCell::default(); // by deal, the game where nothing is played this turn
+        let pass = Sym::new("pass");
+        let passes = kept.contains(&pass);
+        let play = |key: Sym, deal: &Rc<Tirage>| {
+            // (a pass is followed to the end of the turn: its cards are kept for a later one)
+            if !passes {
+                return Rc::new(tree.suite(&moves[&key], &root, deal, self.turns, false));
+            }
+            let id = Rc::as_ptr(deal) as usize;
+            let held = idle.borrow().get(&id).cloned();
+            let still = held.unwrap_or_else(|| {
+                let made = Rc::new(tree.suite(&moves[&pass], &root, deal, self.turns, true));
+                idle.borrow_mut().insert(id, made.clone());
+                made
+            });
+            if key == pass {
+                return still;
+            }
+            let game = tree.suite(&moves[&key], &root, deal, self.turns, false);
+            Rc::new(Partie::depense(&still, game.ouvre.clone()))
+        };
+        let prior: Map<Sym, f64> = kept.iter().map(|k| (*k, moves[k].value)).collect();
+        let steps: Map<Sym, Vec<Step>> = kept.iter().map(|k| (*k, moves[k].steps.clone())).collect();
+        let means = self.explore(&tree, &prior, &play, decision, &root, &called, Some(&steps), None);
+        let Some(means) = means else {
+            self.count("tree.short");
+            let best = Some(first_line(&choice.lines, &root, &drops(net, &choice.lines)));
+            let lines = moves.values().cloned().collect();
+            return self.gone_for(Choice { best, ..choice }, lines, all_in.as_ref(), &tree, &root, decision); // (the scores so far)
+        };
+        // a move that was not followed keeps its first score, on the playouts' scale
+        let values = |of: Vec<f64>| exact::mean(&of);
+        let moved = values(means.values().copied().collect()) - values(prior.values().copied().collect());
+        let lines: Vec<Line> = moves.iter().map(|(k, li)| match means.get(k) {
+            Some(mean) => Line { value: *mean, weighed: true, ..li.clone() },
+            None => Line { value: li.value + moved, ..li.clone() },
+        }).collect();
+        let best = Some(first_line(&lines, &root, &drops(net, &lines)));
+        self.gone_for(Choice { lines: lines.clone(), best, ..choice }, lines, all_in.as_ref(), &tree, &root, decision)
+    }
+
+    /// `choice` with the moves worth more as the first of a turn played to its end (`all_in`) than for what they do: only that
+    /// move is planned, the turn is weighed again after it. Passing is worth going for it next turn, when more.
+    fn gone_for(&self, choice: Choice, mut lines: Vec<Line>, all_in: Option<&AllIn>, tree: &Rc<TurnTree>, root: &Marking,
+                decision: &Decision) -> Choice {
+        let Some(all_in) = all_in.filter(|_| !lines.is_empty()) else { return choice };
+        let net = &tree.net;
+        let begins = |line: &Line| line.steps.iter().map(|s| s.transition).find(|id| is_play(net, *id));
+        let begun: Set<Sym> = lines.iter().filter_map(begins).collect();
+        let waiting = lines.iter().find(|line| waits(net, line)).map(|line| line.value)
+            .unwrap_or_else(|| first_min(lines.iter().map(|line| line.value), |v| *v).expect("there are lines"));
+        // (a first move no line starts with: worth no more than waiting, but for the turn it starts)
+        for (first, (steps, after)) in &all_in.firsts {
+            if !begun.contains(first) {
+                let line = Line { value: waiting, plays: 1, weighed: true, ..Line::new(steps.clone(), after.clone(), tree.e.label(steps)) };
+                if self.move_of(decision, net, &line).is_some() {
+                    lines.push(line);
+                }
+            }
+        }
+        let mut any = false;
+        let new: Vec<Line> = lines.iter().map(|line| {
+            let first = begins(line);
+            let ((value, odds, games), steps, position) = if waits(net, line) {
+                (all_in.next_turn(line.value), &line.steps, &line.position)
+            } else if let Some((first, (steps, after))) = first.and_then(|first| all_in.firsts.get_key_value(&first)) {
+                (all_in.this_turn(*first, line.value), steps, after)
+            } else {
+                return line.clone();
+            };
+            if games == 0 || value <= line.value {
+                return line.clone();
+            }
+            any = true;
+            let (what, when) = if first.is_some() { (tree.e.label(steps), "this") } else { (Sym::new("nothing now"), "next") };
+            let told = sym!("{what}, then everything {when} turn: won {} of {games} games", percent(odds));
+            Line { value, plays: i64::from(first.is_some()), weighed: true, ..Line::new(steps.clone(), position.clone(), told) }
+        }).collect();
+        if !any {
+            return choice;
+        }
+        self.count("allIn.scored");
+        let best = Some(first_line(&new, root, &drops(net, &new)));
+        Choice { lines: new, best, ..choice }
+    }
+
+    /// This turn played to its end, everything played: the mana first, then what draws (`TurnTree::fougue`), each game on its own
+    /// deal; and the same of my next turn, when nothing is played in this one. What a game won or lost teaches of the way to
+    /// play it serves the next ones, and the next decisions of the turn. None when no game of this turn was won: the turn is
+    /// worth what its moves are. A game of the last decision that came through this very position is one of this one's: only what
+    /// it did from here counts.
+    fn all_in(&self, tree: &Rc<TurnTree>, decision: &Decision, root: &Rc<Marking>) -> Option<AllIn> {
+        if tree.e.where_(root).0 != Some(me()) || !decision.game.is_my_turn() {
+            return None;
+        }
+        let turn = (Rc::as_ptr(tree) as usize, decision.game.turn());
+        if self.gone.get() != turn {
+            self.gone.set(turn);
+            *tree.bras.borrow_mut() = Default::default();
+            self.deal.set(0);
+            self.went.borrow_mut().clear();
+        }
+        let deals = self.deals(decision, root);
+        let mut now: Map<Sym, Ways> = Map::default();
+        let mut later = Ways::default();
+        let (began, left) = (self.now(), self.left().max(0.0));
+        let before = self.deal.get(); // (other deals than those of the turn's last decisions)
+        let mut spent = [0.0_f64, 0.0]; // (next turn's, this one's)
+        tree.compte(root);
+        let (mut played, mut won, mut near) = (0_usize, 0_i64, 0.0_f64);
+        tree.presse.set(true);
+        let _hurried = Hurried(tree);
+        let mut went = self.through(root);
+        // (a way to play is judged on what it did from here)
+        for ways in tree.bras.borrow_mut().iter_mut() {
+            for way in ways.iter() {
+                let of = || went.iter().filter(|game| Rc::ptr_eq(&game.way, way));
+                way.parties.set(of().count() as i64);
+                way.gagnees.set(of().filter(|game| game.won).count() as i64);
+            }
+            ways.retain(|way| way.parties.get() != 0);
+        }
+        for game in &went {
+            now.entry(game.path[0].1).or_default().add(&game.way, (ended(tree, root, game), game.won));
+            won += i64::from(game.won);
+            near = if game.won { 1.0 } else { pymax(near, tree.pres(&game.ends[0])) };
+        }
+        tally(&self.value_counters, "allIn.kept", went.len() as i64);
+        let e = &*tree.e;
+        let timed = Timed(e);
+        let read = catching(|| {
+            while self.counted.is_none_or(|c| (played as i64) < c.all_in) {
+                let here = won == 0 || spent[1] <= spent[0]; // (nothing to wait for as long as nothing wins)
+                e.deadline.set(Some(began + left * ALL_IN_SHARE * 2.0 * pymax(near, 1.0 / (went.len() + 2) as f64)));
+                let start = self.now();
+                let deal = deals.get(before + played);
+                let (t, r, d) = (tree.clone(), root.clone(), deal.clone());
+                let opens: Ouvre = Rc::new(move || t.melange(&r, &d));
+                let turns = Partie::new(tree, root.clone(), opens, if here { 1 } else { 3 }, !here);
+                turns.fonce.set(Some(if here { 0 } else { 2 }));
+                while turns.avance() {}
+                played += 1;
+                spent[usize::from(here)] += if self.counted.is_some() { 1.0 } else { self.now() - start };
+                let end = turns.bouts.borrow().last().cloned().expect("a turn was played");
+                let win = e.result(&end, me()) == Some(1.0);
+                let game = Played {
+                    dealt: deal.0.clone(),
+                    path: tree.chemin.borrow().clone(),
+                    ends: [Some(end.clone()), tree.arret.borrow().clone()].into_iter().flatten().collect(),
+                    won: win,
+                    way: tree.bras_joue.borrow().clone().unwrap_or_default(),
+                    steps: (win && !tree.hasard.get()).then(|| tree.suite_jouee.borrow().clone()),
+                };
+                let score = ended(tree, root, &game);
+                if !here {
+                    later.add(&game.way, (score, win));
+                } else if game.path.is_empty() {
+                    break;
+                } else {
+                    now.entry(game.path[0].1).or_default().add(&game.way, (score, win));
+                    went.push(game);
+                    won += i64::from(win);
+                    near = if win { 1.0 } else { pymax(near, tree.pres(&end)) };
+                }
+            }
+        });
+        drop(timed);
+        match read {
+            Ok(()) | Err(Stop::OutOfTime) => {}
+            Err(stop) => raise(stop),
+        }
+        self.deal.set(before + played);
+        tally(&self.value_counters, "allIn.played", played as i64);
+        tally(&self.value_counters, "allIn.won", won);
+        let sure = first_min(went.iter().filter_map(|game| game.steps.as_ref().filter(|s| !s.is_empty()).map(|s| (s.len(), game))), |x| x.0)
+            .map(|(_, game)| game.clone());
+        *self.went.borrow_mut() = went;
+        if won == 0 {
+            return None;
+        }
+        drop(_hurried); // (what follows is read as the rest of the turn is)
+        let firsts = tree.elans(&e.seat(me()), root, me()).iter().filter(|elan| now.contains_key(&elan.id))
+            .map(|elan| (elan.id, (elan.etapes.clone(), elan.apres.clone()))).collect();
+        Some(AllIn { now, later, firsts, sure })
+    }
+
+    /// The last decision's turns that came through this position, from here on.
+    fn through(&self, root: &Marking) -> Vec<Played> {
+        let mut out = vec![];
+        for game in self.went.borrow().iter() {
+            let here = with(root, &game.dealt).key();
+            if let Some(at) = game.path.iter().position(|(key, ..)| *key == here) {
+                let skip = game.path[at].2;
+                out.push(Played {
+                    path: game.path[at..].iter().map(|(key, id, n)| (key.clone(), *id, n - skip)).collect(),
+                    steps: game.steps.as_ref().filter(|s| !s.is_empty()).map(|s| s[skip.min(s.len())..].to_vec()),
+                    ..game.clone()
+                });
+            }
+        }
+        out
+    }
+
+    /// `_postponed`: the lines whose chosen number only sits between two that matter (`relevant`).
+    fn put_off(&self, tree: &Rc<TurnTree>, seat: &Seat, lines: &[Line], root: &Marking) -> Set<usize> {
+        let mine = tree.e.seat(me());
+        let taxes = tree.demandes(&mine, root);
+        let plays: Vec<(Vec<Sym>, Marking)> = lines.iter().map(|li| (plays_of(&seat.net, &li.steps), li.position.clone())).collect();
+        let values: Vec<f64> = lines.iter().map(|li| li.value).collect();
+        let found = postponed(&mine.all_my_moves, &plays, &taxes, Some(&values));
+        tally(&self.value_counters, "tree.postponed", found.len() as i64);
+        found
+    }
+
+    /// `choice` with the best way found to go on from each of my first moves: the turn is searched as a whole (a land, then the
+    /// creature it pays for), the most promising position first, until its share of the clock is spent. A position is worth what
+    /// it is once my turn is over: a land kept in hand and mana not spent are lost. The moves are scored one by one, so whatever
+    /// is read when the time is up counts: one way to play each card first, however little time is left, then the others. The
+    /// playouts refine the scores.
+    fn every_move(&self, choice: &Choice, tree: &Rc<TurnTree>, seat: &Seat, root: &Marking) -> Choice {
+        let (net, e) = (&seat.net, &*tree.e);
+        let held = choice.lines.iter().filter(|li| waits(net, li)).map(|li| li.value);
+        let until = self.now() + self.left() * TURN_SHARE;
+        tree.compte(root);
+        let over = tree.acquis(root, root, me());
+        let idle = first_max(held, |v| *v);
+        // a line of plays read already keeps its value; a longer one is worth it, and what its other moves add
+        let mut known: Vec<&Line> = choice.lines.iter().collect();
+        known.sort_by(|a, b| (a.weighed, a.value).partial_cmp(&(b.weighed, b.value)).expect("a value"));
+        let read: Map<Vec<Sym>, &Line> =
+            known.into_iter().filter(|li| li.plays != 0 && !attacks(net, li)).map(|li| (plays_of(net, &li.steps), li)).collect();
+        let mut found: Map<Sym, Line> = Map::default(); // by first move
+        let mut seen: Set<MarkingKey> = [root.key()].into_iter().collect();
+        let mut count = 1;
+        let start = Line { value: idle.unwrap_or(over), ..Line::new(vec![], root.clone(), Sym::new("")) };
+        let mut ahead = BinaryHeap::from([Next { hope: 0.0, order: 0, line: start, worth: over }]);
+        let mine = e.seat(me());
+        let timed = Timed(e);
+        let searched = catching(|| {
+            let mut positions = 0;
+            while let Some(Next { line, worth, .. }) = ahead.pop() {
+                if self.counted.is_some_and(|c| positions >= c.positions) {
+                    break;
+                }
+                positions += 1;
+                for (reached, new) in tree.au_fur(&mine, &line.position, me(), root, false) {
+                    e.deadline.set((!new || !line.steps.is_empty()).then_some(until));
+                    for coup in reached {
+                        let moves: Vec<Step> = line.steps.iter().chain(&coup.etapes).copied().collect();
+                        let names = plays_of(net, &moves);
+                        let known = read.get(&names);
+                        let longer = Line {
+                            value: known.map_or(line.value + coup.acquise - worth, |k| k.value),
+                            plays: line.plays + 1,
+                            weighed: known.map_or(line.weighed, |k| k.weighed),
+                            ..Line::new(moves.clone(), coup.apres.clone(), e.label(&moves))
+                        };
+                        let best = found.get(&names[0]).or_else(|| read.get(&names[..1]).copied());
+                        if known.is_none() && best.is_none_or(|best| longer.value > best.value + EPS) {
+                            found.insert(names[0], longer.clone());
+                        }
+                        // (else what follows depends on the draw)
+                        if coup.apres.of("drawReq:me") < 1.0 && seen.insert(coup.apres.key()) {
+                            ahead.push(Next { hope: coup.note, order: count, line: longer, worth: coup.acquise });
+                            count += 1;
+                        }
+                    }
+                    e.check();
+                }
+                e.deadline.set(Some(until));
+            }
+        });
+        drop(timed);
+        match searched {
+            Ok(()) | Err(Stop::OutOfTime) => {} // (what is read stands)
+            Err(stop) => raise(stop),
+        }
+        if found.is_empty() {
+            return choice.clone();
+        }
+        tally(&self.value_counters, "turn.searched", seen.len() as i64);
+        let mut lines: Vec<Line> = choice.lines.iter().cloned().chain(found.into_values()).collect();
+        if idle.is_none() {
+            lines.push(Line { value: over, settled: true, ..Line::new(vec![], root.clone(), Sym::new("no attack")) });
+        }
+        let best = first_max(lines.iter(), |li| Choice::rank(li)).cloned();
+        Choice { lines, best, ..choice.clone() }
+    }
+
+    /// Each move's score, refined by its playouts until the clock stops them (`playouts::scores`); None when fewer than two moves
+    /// were played at all. The moves go through the same deals, a turn each in turn, until each has `LEAST` whole playouts; then
+    /// the most promising has the next one. `lines`: the moves' steps, for the playouts to count at the next decision too.
+    #[expect(clippy::too_many_arguments)]
+    fn explore(&self, tree: &Rc<TurnTree>, prior: &Map<Sym, f64>, play: Play, decision: &Decision, root: &Rc<Marking>,
+               names: &Map<Sym, Sym>, lines: Option<&Map<Sym, Vec<Step>>>, deals: Option<&Rc<Deals>>) -> Option<Map<Sym, f64>> {
+        let began = self.now();
+        let deals = deals.cloned().unwrap_or_else(|| self.deals(decision, root));
+        tree.compte(root);
+        tree.c.borrow_mut().clear();
+        let mut on = lines.map(|lines| self.followed_on(tree, root, lines, &deals)).unwrap_or_default();
+        let mut games: Map<Sym, Games> = prior.keys().map(|k| (*k, on.shift_remove(k).unwrap_or_default())).collect();
+        let again: usize = games.values().map(Map::len).sum();
+        tally(&self.value_counters, "tree.reused", again as i64);
+        let centre = exact::mean(&prior.values().copied().collect::<Vec<f64>>());
+        let turns = self.turns as i64;
+        let mut played = 0_i64;
+        let mut ends: Map<Sym, Map<i64, Vec<f64>>> = prior.keys().map(|k| (*k, Map::default())).collect();
+        let mut over: Map<Sym, Set<i64>> = prior.keys().map(|k| (*k, Set::default())).collect();
+        let mut got: Map<Sym, Vec<f64>> = prior.keys().map(|k| (*k, vec![])).collect();
+        let mut far: Map<Sym, i64> = prior.keys().map(|k| (*k, 0)).collect();
+        let timed = Timed(&*tree.e);
+        tree.e.deadline.set(Some(began + self.left().max(0.0)));
+        let read = catching(|| {
+            let mut read = |key: Sym, n: usize, game: &Partie, over: &mut Map<Sym, Set<i64>>, got: &mut Map<Sym, Vec<f64>>, far: &mut Map<Sym, i64>| {
+                let (ends, values) = (&mut ends[&key], game.valeurs());
+                let had = ends.get(&(n as i64)).map_or(0, |v| v.len() as i64);
+                let has = values.len() as i64;
+                far[&key] += has - had;
+                if game.finie.get() {
+                    far[&key] += turns - has; // (over before the last turn: as good as played)
+                    over[&key].insert(n as i64);
+                    got[&key].push(*values.last().expect("a game that is over was played"));
+                }
+                ends.insert(n as i64, values);
+            };
+            for (key, held) in &games {
+                for (n, (_, game)) in held {
+                    read(*key, *n, game, &mut over, &mut got, &mut far);
+                }
+            }
+            while self.counted.is_none_or(|c| played < c.turns) {
+                let every: Vec<f64> = got.values().flatten().copied().collect();
+                let about = if every.is_empty() { centre } else { exact::mean(&every) };
+                let n = (every.len() + 1) as f64;
+                let interest = |k: &Sym| {
+                    let tried = got[k].len() as f64;
+                    let sum = got[k].iter().fold(0.0, |sum, x| sum + x);
+                    (sum + PRIOR * (prior[k] - centre + about)) / (tried + PRIOR) + 0.35 * ((n + 1.0).ln() / (tried + 1.0)).sqrt()
+                };
+                let behind = *first_min(far.keys(), |k| (far[*k], -prior[*k])).expect("there are moves");
+                let key = if far[&behind] < LEAST * turns { behind } else { *first_max(got.keys(), |k| interest(k)).expect("there are moves") };
+                if got[&key].len() >= DEALS || settled(&got) {
+                    break;
+                }
+                let n = (0..).find(|i| !over[&key].contains(&(*i as i64))).expect("there is a next one");
+                if !games[&key].contains_key(&n) {
+                    let deal = deals.get(n);
+                    let game = play(key, &deal);
+                    games[&key].insert(n, (deal, game));
+                }
+                let game = games[&key][&n].1.clone();
+                game.avance();
+                played += 1;
+                read(key, n, &game, &mut over, &mut got, &mut far);
+            }
+        });
+        drop(timed);
+        match read {
+            Ok(()) | Err(Stop::OutOfTime) => {}
+            Err(stop) => raise(stop),
+        }
+        let count: usize = ends.values().map(Map::len).sum();
+        let whole: usize = over.values().map(Set::len).sum();
+        let seconds = self.now() - began;
+        let mut told = ir!({
+            "playouts": count as i64, "cut": count as i64 - whole as i64, "kept": again as i64,
+            "turns": ends.values().flat_map(|held| held.values()).map(Vec::len).max().unwrap_or(0) as i64,
+            "ms": round_to(1000.0 * seconds, 0) as i64,
+            "opponent": Ir::list(self.guess.borrow().iter().map(|(w, d)| Ir::list([Ir::Str(d.id), round_to(*w, 2).into()])).collect::<Vec<Ir>>()),
+            "counts": Ir::map(tree.c.borrow().clone())
+        });
+        tally(&self.value_counters, "tree.playouts", count as i64);
+        if played != 0 && self.counted.is_none() {
+            self.cost.set(pymax(0.01, seconds * self.turns as f64 / played as f64));
+        }
+        if let Some(lines) = lines {
+            let moves = prior.keys().filter_map(|k| Some((*k, (lines.get(k)?.clone(), games.shift_remove(k)?)))).collect();
+            *self.tried.borrow_mut() = Some(Tried { net: tree.net.clone(), root: (**root).clone(), moves });
+        }
+        let Some(found) = scores(&ends, &over, prior, turns) else {
+            *self.tree.borrow_mut() = Some(told);
+            return None;
+        };
+        self.count("tree.weighed");
+        let means: Map<Sym, f64> = found.iter().map(|(k, x)| (*k, x.mean)).collect();
+        let order = ranked(&means);
+        let shown = order.iter().map(|(k, mean)| {
+            Ir::list([Ir::Str(names.get(k).copied().unwrap_or(*k)), round_to(*mean, 3).into(), (found[k].playouts as i64).into()])
+        });
+        told = told.with("moves", Ir::list(shown.collect::<Vec<Ir>>()));
+        told = told.with("errors", Ir::list(order.iter().map(|(k, _)| round_to(found[k].error, 3)).collect::<Vec<f64>>()));
+        *self.tree.borrow_mut() = Some(told);
+        Some(means)
+    }
+
+    /// The last decision's playouts that are playouts of this one's moves: from this very position, or from one before it that
+    /// they led to by the moves that were made, on the same deal of the cards not seen; what is left of their line is the move.
+    /// Their values are counted from here.
+    fn followed_on(&self, tree: &Rc<TurnTree>, root: &Rc<Marking>, lines: &Map<Sym, Vec<Step>>, deals: &Rc<Deals>) -> Map<Sym, Games> {
+        let mut out: Map<Sym, Games> = Map::default();
+        let Some(before) = self.tried.borrow_mut().take().filter(|before| Rc::ptr_eq(&before.net, &tree.net)) else { return out };
+        let same = before.root.key() == root.key();
+        let pass = Sym::new("pass");
+        for (steps, played) in before.moves.values() {
+            let acts: Vec<usize> = (0..steps.len()).filter(|i| {
+                let t = tree.net.transitions.need(steps[*i].transition);
+                !["draw", "trigger", "mana"].iter().any(|k| t.is(k))
+            }).collect();
+            // (a line that goes on: where each of its moves left the game, `Partie::etapes`)
+            for done in 0..=acts.len() {
+                let rest = if done > 0 { &steps[acts[done - 1] + 1..] } else { &steps[..] };
+                let Some(key) = lines.iter().rfind(|(_, line)| line.as_slice() == rest).map(|(key, _)| *key) else { continue };
+                if done == 0 && !same || done > 0 && key == pass {
+                    continue; // (a pass keeps my cards for later, which those playouts did not)
+                }
+                let kept = out.entry(key).or_default();
+                for (deal, game) in played.values() {
+                    let n = kept.len();
+                    if *deals.get(n) != **deal {
+                        break;
+                    }
+                    if done > 0 {
+                        let stood = game.etapes.borrow().get(done - 1).map(Marking::key);
+                        if stood.is_none_or(|stood| stood != with(root, &deal.0).key()) {
+                            break;
+                        }
+                        *game.root.borrow_mut() = root.clone();
+                        game.etapes.borrow_mut().drain(..done);
+                    }
+                    if game.bouts.borrow().is_empty() {
+                        break;
+                    }
+                    kept.insert(n, (deal.clone(), game.clone()));
+                }
+            }
+        }
+        out
+    }
+
+    /// `_tree`: the tree of a position's net.
+    pub fn turn_tree(&self, seat: &Seat, decision: &Decision) -> Rc<TurnTree> {
+        let id = net_id(&seat.net);
+        if let Some((net, tree)) = self.trees.borrow().get(&id) {
+            if Rc::ptr_eq(net, &seat.net) {
+                return tree.clone();
+            }
+        }
+        let seen = self.planner.listed(&decision.game.raw, decision.player_id).seen;
+        let theirs: Map<Sym, Ir> = seen.into_iter().map(|c| (Sym::from(c.get("name").py_str()), c)).collect();
+        let mine: Vec<Ir> = self.planner.my_deck().iter().filter(|c| c.get("name").truthy()).cloned().collect();
+        if self.trees.borrow().len() > 8 {
+            self.trees.borrow_mut().clear();
+        }
+        let tree = TurnTree::new(&self.search(&seat.net, &seat.andor).e, &mine, &theirs.into_values().collect::<Vec<Ir>>());
+        tree.combats.set(0);
+        self.trees.borrow_mut().insert(id, (seat.net.clone(), tree.clone()));
+        tree
+    }
+
+    pub fn deals(&self, decision: &Decision, marking: &Marking) -> Rc<Deals> {
+        let seen = cards_seen(&decision.game.raw, decision.player_id);
+        let named = marking.iter().filter(|(p, _)| p.starts_with("hand:opponent:")).fold(0.0, |sum, (_, v)| sum + v);
+        let mine = marking.iter().filter_map(|(p, v)| Some((p.as_str().strip_prefix("lib:me:")?, v)))
+            .flat_map(|(name, v)| (0..v as i64).map(move |_| Sym::new(name))).collect();
+        let mut pools = vec![];
+        for (_, deck) in self.guess.borrow().iter() {
+            let mut left = seen.clone();
+            let mut pool = vec![];
+            for (name, n) in &deck.copies {
+                let held = left.entry(Sym::new(front(name))).or_insert(0);
+                let out = (*n).min(*held);
+                *held -= out;
+                pool.extend((0..n - out).map(|_| *name));
+            }
+            pools.push(pool);
+        }
+        Rc::new(Deals {
+            hidden: (marking.of("hand:opponent") - named) as i64,
+            size: marking.of("lib:opponent") as i64,
+            mine,
+            pools,
+            weights: self.guess.borrow().iter().map(|(w, _)| *w).collect(),
+            rng: RefCell::new(Random::new(5)),
+            dealt: RefCell::default(),
+        })
+    }
+
+    // -- an opponent's spell on the stack
+
+    /// `TurnTreeAgent._priority`
+    pub fn priority(&self, decision: &Decision) -> Found<Ir> {
+        let stack = decision.game.raw.get("stack");
+        let items = stack.items();
+        let offer = decision.first(PROPOSE_LOOP_SHORTCUT).filter(|_| items.is_empty());
+        if let Some((offer, cycles)) = offer.and_then(|o| Some((o, self.meter.borrow().lethal(decision).filter(|n| *n != 0)?))) {
+            // the cycles just played, played on, take their last life: nothing is left to search
+            *self.plan.borrow_mut() = None;
+            self.count("loop.lethal");
+            self.say(decision, offer.label(), format!("{}: {cycles} more cycles win.", offer.label()), ir!({"model": V5}));
+            return Ok(decision.choose(&offer));
+        }
+        let mine = |o: &Ir| o.get("controller").py_str() == decision.player_id.as_str();
+        if items.last().is_some_and(|top| !mine(top)) {
+            if let Some(answer) = self.answered(decision, items)? {
+                *self.plan.borrow_mut() = None;
+                return Ok(answer);
+            }
+        }
+        if let Some(passing) = decision.first("passPriority").filter(|_| !items.is_empty()) {
+            if let Some(answer) = self.resolving(decision, &passing) {
+                return Ok(answer);
+            }
+            if !(self.has_plan() && items.iter().all(mine)) {
+                if self.has_plan() {
+                    self.lost("stack");
+                }
+                self.count("stack.resolves");
+                self.say(decision, passing.label(), format!("{}: nothing is worth more before the stack resolves.", passing.label()),
+                         ir!({"model": V5, "resolving": true}));
+                return Ok(decision.choose(&passing));
+            }
+        }
+        self.priority_planned(decision)
+    }
+
+    /// The move with the best score when the time is up.
+    pub fn decide(&self, decision: &Decision, seat: &Seat, going_on: Option<&Plan>, point: Option<&Point>) -> Ir {
+        let net = &seat.net;
+        let marking = point.map_or(&seat.marking, |p| &p.marking);
+        let choice = self.weigh(decision, seat, going_on, point.map(|p| &p.marking)).or_else(|| self.choice.borrow().clone());
+        let best = choice.as_ref().and_then(|c| c.best.clone());
+        let mut lines: Vec<&Line> = choice.iter().flat_map(|c| c.lines.iter()).collect();
+        let at_best = choice.as_ref().and_then(|c| index_of(&c.lines, best.as_ref())).map(|i| &choice.as_ref().expect("it is there").lines[i]);
+        lines.sort_by(|a, b| weigh_key(b).partial_cmp(&weigh_key(a)).expect("a value"));
+        let ranked: Vec<&Line> = best.iter()
+            .chain(lines.iter().copied().filter(|li| !at_best.is_some_and(|b| std::ptr::eq(*li, b)))).collect();
+        let passing = decision.first("passPriority");
+        let idle = first_max(lines.iter().filter(|li| waits(net, li)).map(|li| li.value), |v| *v)
+            .unwrap_or_else(|| choice.as_ref().map_or(0.0, |c| c.standing));
+        let own: Vec<Line> = lines.iter().map(|li| (*li).clone()).collect();
+        let mut unread = if decision.deferred() { vec![] } else { self.unread(decision, seat, marking, &own, idle) };
+        let mut actions: Vec<Action> = vec![];
+        let mut played: Option<&Line> = None;
+        for line in ranked {
+            if best.is_none() && line.value < idle {
+                break; // (one line read alone: it is only better than nothing done)
+            }
+            let found = if acts(net, line) { self.offered(decision, net, &line.steps) } else { passing.clone().map(|p| vec![p]) };
+            if let Some(found) = found.filter(|f| !f.is_empty()) {
+                (played, actions) = (Some(line), found);
+                break;
+            }
+            self.count("score.unmapped");
+        }
+        let floor = |played: Option<&Line>| played.map_or(idle, |line| line.value);
+        if decision.deferred() {
+            let opened = decision.raw().ident();
+            let other = self.unread_offered(decision, seat, marking, &own, idle, floor(played)).filter(|(_, a)| !a.is_empty());
+            if let Some(other) = other {
+                unread = vec![other];
+            } else if let Some(line) = played.filter(|line| decision.raw().ident() != opened && acts(net, line)) {
+                actions = self.offered(decision, net, &line.steps).unwrap_or_default(); // (another card was opened since)
+            }
+        }
+        let mut top = first_max(unread.iter(), |u| u.0);
+        if let Some((_, theirs)) = top.filter(|top| top.0 > floor(played)) {
+            (played, actions) = (None, theirs.clone());
+            self.count("score.unread");
+        }
+        if actions.is_empty() {
+            let Some(passing) = passing else { return self.fall_back(decision, "noScore") };
+            actions = vec![passing];
+            top = None;
+        }
+        match (played, &choice) {
+            (Some(line), Some(choice)) => self.keep(seat, choice, line, going_on.map(|plan| &plan.origin), going_on.map(|plan| plan.refused.borrow().clone())),
+            _ => *self.plan.borrow_mut() = None,
+        }
+        let out = if actions.len() == 1 { decision.choose(&actions[0]) } else { self.planner.ask_fallback(&decision.narrowed(&actions)) };
+        let id = action_id(&out);
+        let label = py_name(actions.iter().find(|a| Some(a.id()) == id).map(Action::label).or(id));
+        let why = match (played, top) {
+            (Some(line), _) => format!("the best score is {}. {}", said(line), scenarios(line)),
+            (None, Some(top)) => format!("no line of the net plays it; worth {} for what it adds in play", signed(top.0)),
+            (None, None) => "nothing has a better score".to_owned(),
+        };
+        let mut plan = ir!({"model": V5});
+        if let Some(choice) = &choice {
+            plan = plan.with("winShare", choice.explain(6));
+        }
+        let shown: Vec<Ir> = unread.iter().map(|(v, a)| Ir::list([round_to(*v, 4).into(), Ir::Str(a[0].label())])).collect();
+        self.say(decision, label, format!("{label}: {why}"), plan.with("unread", Ir::list(shown)));
+        out
+    }
+
+    /// The Engine's moves no line starts with, scored: what my position is worth once the card is in play, less the permanents it
+    /// pays. An ability, or a spell that stays nowhere, adds nothing the net can say.
+    fn unread(&self, decision: &Decision, seat: &Seat, marking: &Marking, lines: &[Line], idle: f64) -> Vec<(f64, Vec<Action>)> {
+        let net = &seat.net;
+        let mut out: Map<Sym, (f64, Vec<Action>)> = Map::default();
+        for action in decision.actions().into_iter().filter(|a| a.is("castSpell") || a.is("playLand")) {
+            if lines.iter().any(|li| acts(net, li) && self.planner.same(net, &li.steps, decision, &action)) {
+                continue;
+            }
+            let kind = kind_of(net, &decision.name_for(&action).unwrap_or_else(|| Sym::new("")));
+            let Some(kind) = kind.filter(|_| self.on.line_values) else {
+                self.count("score.unknownCard");
+                continue;
+            };
+            let value = idle + self.worth(seat, marking, kind) - self.paid_loss(decision, seat, &action, marking);
+            out.entry(action.name()).or_insert((value, vec![])).1.push(action);
+        }
+        out.into_values().collect()
+    }
+
+    /// What one more permanent of this kind adds to my position.
+    fn worth(&self, seat: &Seat, marking: &Marking, kind: Sym) -> f64 {
+        let search = self.search(&seat.net, &seat.andor);
+        let Some(potential) = &search.e.potential else { return f64::NEG_INFINITY };
+        let place = sym!("new:me:{kind}");
+        let added = marking.with(place, marking.at(place) + 1.0);
+        potential.share(&added, marking, potential.player) - potential.share(marking, marking, potential.player)
+    }
+
+    /// What to do while the stack waits: pass, and be where its objects leave the game one by one, or act before that
+    /// (`stack::weigh`). None when nothing is worth more than passing, and nothing is to be said of it.
+    fn resolving(&self, decision: &Decision, passing: &Action) -> Option<Ir> {
+        if others(decision).is_empty() && !decision.deferred() {
+            return None;
+        }
+        let bare = decision.bare();
+        let seat = self.seat(&bare).ok()?;
+        let tree = self.turn_tree(&seat, decision);
+        let root = Rc::new(seat.marking.clone());
+        let raw = &decision.game.raw;
+        let top = raw.get("stack").items().last()?;
+        let turn = tree.e.where_(&root).0;
+        tree.compte(&root);
+        tree.c.borrow_mut().clear();
+        let read = attempt(|| catching(|| {
+            let _timed = Timed(&*tree.e);
+            tree.e.deadline.set(Some(self.now() + self.left().max(0.0) / 2.0));
+            let Some(objects) = read_stack(&tree, &root, raw, decision.player_id) else {
+                self.count("stack.unread");
+                return None;
+            };
+            let mut found: Vec<Act> = tree.coups_rapides(me(), &root).iter().map(|(steps, _)| {
+                let last = steps.last().expect("a move has steps").transition;
+                Act { key: last, name: seat.net.transitions.need(last).label, steps: steps.clone(), counter: None, times: 1 }
+            }).collect();
+            if !decision.deferred() {
+                found.retain(|a| self.offered(decision, &seat.net, &a.steps).is_some_and(|f| !f.is_empty()));
+            }
+            if objects[0].side != me() && !top.get("cantBeCountered").truthy() {
+                let counters = tree.contres[&me()].keys()
+                    .filter(|c| tree.vise(me(), **c, objects[0].obj.coup()) && tree.facon(&root, me(), **c, turn).is_some());
+                found.extend(counters.map(|c| Act {
+                    key: sym!("counter:{c}"), name: sym!("Counter it with {c}"), steps: vec![], counter: Some(*c), times: 1,
+                }));
+            }
+            if found.is_empty() {
+                return None;
+            }
+            let deals = self.deals(decision, &seat.marking);
+            let dealt: Vec<Rc<Tirage>> = (0..STACK_DEALS).map(|n| deals.get(n)).collect();
+            Some((weigh(&tree, &root, &objects, &found, &dealt), objects))
+        }));
+        let (found, objects) = match read {
+            Ok(Ok(found)) => found?,
+            Ok(Err(_)) => {
+                self.count("stack.late");
+                return None;
+            }
+            Err(_) => {
+                self.count("stack.failed");
+                return None;
+            }
+        };
+        self.count("stack.read");
+        let what = seen_on(&objects);
+        if found.wins || found.acts.is_empty() {
+            if self.has_plan() && !found.wins {
+                return None; // (the plan's own words)
+            }
+            let why = if found.wins {
+                format!("the stack wins as it resolves ({what})")
+            } else {
+                format!("nothing is worth more than what resolves ({what}, {})", signed(found.passing))
+            };
+            self.count(if found.wins { "stack.wins" } else { "stack.resolves" });
+            self.say(decision, passing.label(), format!("{}: {why}.", passing.label()), ir!({"model": V5, "resolving": true}));
+            let whole = if found.wins || found.after.is_none() && nothing_new(&objects) { until_resolved(decision) } else { None };
+            return Some(decision.choose(whole.as_ref().unwrap_or(passing)));
+        }
+        let choices: Map<Sym, Act> = found.acts.iter().take(3).map(|(_, a)| (a.key, a.clone())).collect();
+        let pass = Sym::new("pass");
+        let objects = Rc::new(objects);
+        let play = |key: Sym, deal: &Rc<Tirage>| {
+            let (act, later) = if key != pass { (Some(choices[&key].clone()), 0) } else {
+                found.after.clone().map_or((None, 0), |(act, later)| (Some(act), later))
+            };
+            let (t, r, d, objects) = (tree.clone(), root.clone(), deal.clone(), objects.clone());
+            self.game_of(&tree, &root, move || {
+                play_out(&t, &r, &d, &objects, act.as_ref(), later).or_else(|| play_out(&t, &r, &d, &objects, None, 0))
+                    .expect("passing is always possible")
+            })
+        };
+        let prior: Map<Sym, f64> = [(pass, found.passing)].into_iter().chain(found.acts.iter().take(3).map(|(v, a)| (a.key, *v))).collect();
+        let called: Map<Sym, Sym> =
+            [(pass, sym!("Let {what} resolve"))].into_iter().chain(choices.iter().map(|(k, a)| (*k, a.name))).collect();
+        let means = self.explore(&tree, &prior, &play, &bare, &root, &called, None, None).unwrap_or(prior);
+        let worth = |k: &Sym| means.get(k).copied().unwrap_or(-2.0);
+        let mut order: Vec<Sym> = choices.keys().copied().collect();
+        order.sort_by(|a, b| worth(b).partial_cmp(&worth(a)).expect("a score"));
+        for key in order {
+            let act = &choices[&key];
+            if worth(&key) <= means[&pass] + LEAST_GAIN {
+                break;
+            }
+            let actions = match act.counter {
+                Some(card) => self.counters(decision, &tree, &root, turn, card, top),
+                None => self.offered(decision, &seat.net, &act.steps).unwrap_or_default(),
+            };
+            if actions.is_empty() {
+                self.count("stack.unmapped");
+                continue;
+            }
+            *self.plan.borrow_mut() = None;
+            self.count("stack.acted");
+            let often = if act.times > 1 { format!(", {} times in a row,", act.times) } else { String::new() };
+            self.say(decision, called[&key], format!("{}{often} before {what} resolves: {:+.2} against {:+.2}.", called[&key], means[&key], means[&pass]),
+                     ir!({"model": V5}));
+            return Some(self.one_of(decision, &actions));
+        }
+        None
+    }
+
+    /// The action, or Playbook v2's choice of how among several.
+    fn one_of(&self, decision: &Decision, actions: &[Action]) -> Ir {
+        if actions.len() == 1 { decision.choose(&actions[0]) } else { self.planner.ask_fallback(&decision.narrowed(actions)) }
+    }
+
+    /// The Engine's casts of this counterspell on the stack's top object, for the X the search announces.
+    fn counters(&self, decision: &Decision, tree: &TurnTree, root: &Marking, turn: Option<Sym>, card: Sym, top: &Ir) -> Vec<Action> {
+        let (paid, _, cast) = tree.contrer(root, me(), card, turn);
+        let said = cast.map(|cast| announced(&cast)).unwrap_or_default();
+        if decision.deferred() {
+            let held = decision.game.my_zone("hand").into_iter().find(|c| front(&c.name()) == front(&card)).filter(|_| paid.is_some());
+            let Some(held) = held else { return vec![] };
+            let mut choices = ir!({"targetIds": Ir::list([top.get("id").py_str()])});
+            if !said.is_empty() {
+                choices = choices.with("decisions", Ir::map(said.clone()));
+            }
+            if !decision.open(held.id(), Some(&choices)) {
+                return vec![];
+            }
+        }
+        let begins = format!("Cast {} from hand", front(&card));
+        let found: Vec<Action> =
+            decision.actions().into_iter().filter(|a| a.is("castSpell") && a.label().starts_with(&begins) && aims(a, top)).collect();
+        if said.is_empty() {
+            return found;
+        }
+        or_all(found, |a| said.iter().all(|(k, n)| a.decisions().find(k).map_or(*n == 0, |v| v.num() == Some(*n as f64))))
+    }
+
+    /// Counter the spell on top, or not, by playouts; None when that is not the question (Playbook v2 has it).
+    fn answered(&self, decision: &Decision, stack: &[Ir]) -> Found<Option<Ir>> {
+        let top = stack.last().expect("something waits");
+        let below = stack.len().checked_sub(2).map(|i| &stack[i]);
+        let Some(passing) = decision.first("passPriority") else { return Ok(None) };
+        if stack.len() > 2 || top.get("abilityKind").truthy() || !OPEN_STEPS.contains(&decision.game.step().as_str())
+            || below.is_some_and(|b| b.get("controller").py_str() != decision.player_id.as_str() || b.get("abilityKind").truthy()) {
+            return Ok(None);
+        }
+        let bare = decision.bare();
+        let seat = self.seat(&bare)?;
+        let tree = self.turn_tree(&seat, decision);
+        let root = Rc::new(seat.marking.clone());
+        let turn = tree.e.where_(&root).0;
+        let (mine_, theirs) = (me(), Sym::new("opponent"));
+        let mut options: Map<Sym, Vec<Action>> = tree.contres[&mine_].keys()
+            .map(|card| (*card, self.counters(decision, &tree, &root, turn, *card, top))).filter(|(_, a)| !a.is_empty()).collect();
+        if options.is_empty() {
+            return Ok(None);
+        }
+        let Some(spell) = spell_of(&tree, &root, top, theirs) else { return Ok(None) };
+        let mine = below.map(|below| spell_of(&tree, &root, below, mine_));
+        if matches!(mine, Some(None)) {
+            return Ok(None);
+        }
+        let mine: Option<Rc<Objet>> = mine.flatten();
+        options.retain(|c, _| tree.vise(mine_, *c, spell.coup()) && tree.facon(&root, mine_, *c, turn).is_some());
+        if options.is_empty() {
+            return Ok(None);
+        }
+        if !decision.deferred() {
+            let policy = action_id(&self.planner.ask_fallback(decision));
+            let wanted = decision.actions().into_iter().find(|a| Some(a.id()) == policy);
+            if wanted.is_some_and(|w| !w.is("passPriority") && !options.values().any(|a| a.contains(&w))) {
+                return Ok(None); // another answer than a counterspell: Playbook v2's own
+            }
+        }
+        let pass = Sym::new("pass");
+        let play = |key: Sym, deal: &Rc<Tirage>| {
+            let (t, r, d, mine, spell) = (tree.clone(), root.clone(), deal.clone(), mine.clone(), spell.clone());
+            self.game_of(&tree, &root, move || {
+                let (m, order) = t.melange(&r, &d);
+                let goes_on = |m: &Marking| mine.as_ref().map_or_else(|| t.resout(m, &spell), |mine| t.contre(m, mine));
+                if key == pass {
+                    return (goes_on(&m), order);
+                }
+                let (paid, tax, _) = t.contrer(&m, mine_, key, turn);
+                let paid = paid.expect("the counterspell is paid for");
+                let payer = tax.and_then(|tax| t.taxe(&paid, theirs, tax));
+                let m = match (payer, &mine) {
+                    (Some(payer), _) => goes_on(&payer),
+                    (None, Some(mine)) => t.resout(&t.cimetiere(&paid, spell.coup()), mine),
+                    (None, None) => t.parole_contre(theirs, &paid, &t.lance[&(mine_, key)], &spell, &r, 1),
+                };
+                (m, order)
+            })
+        };
+        let prior = zeros([pass].into_iter().chain(options.keys().copied()));
+        let name = top.get("card").get("definition").get("name").py_str();
+        let names: Map<Sym, Sym> = [(pass, sym!("Let {name} resolve"))].into_iter()
+            .chain(options.keys().map(|c| (*c, sym!("Counter it with {c}")))).collect();
+        self.count("stack.weighed");
+        let Some(means) = self.explore(&tree, &prior, &play, &bare, &root, &names, None, None) else { return Ok(None) };
+        let best = *first_max(means.keys(), |k| means[*k]).expect("there are answers");
+        let rest: Vec<String> = means.iter().filter(|(k, _)| **k != best).map(|(k, v)| format!("{v:+.2} ({})", names[k])).collect();
+        let told = format!("{}: {:+.2} over the next turns, against {}.", names[&best], means[&best], rest.join(", "));
+        let response = if best == pass {
+            decision.choose(&passing)
+        } else {
+            if decision.deferred() {
+                let again = self.counters(decision, &tree, &root, turn, best, top);
+                if !again.is_empty() {
+                    options.insert(best, again);
+                }
+            }
+            self.planner.ask_fallback(&decision.narrowed(&options[&best]))
+        };
+        if best != pass {
+            self.count("stack.countered");
+        }
+        self.say(decision, names[&best], told, ir!({"model": V5}));
+        Ok(Some(response))
+    }
+}
+
+/// The spell of a stack item, as what is left to do when it resolves; the way its controller likes best.
+fn spell_of(tree: &TurnTree, root: &Rc<Marking>, item: &Ir, side: Sym) -> Option<Rc<Objet>> {
+    let card = mapping(item.get("card"));
+    let name = text(definition(card).get("name"));
+    let mut ways: Vec<Move> = tree.net.transitions.values()
+        .filter(|t| t.is("cast") && t.side == Some(side) && front(t.card.as_ref().map_or("", |c| c.as_str())) == front(&name)).cloned().collect();
+    for ((player, card), t) in &tree.lance {
+        if *player == side && *card == name && !ways.iter().any(|way| way.id == t.id) {
+            ways.push(t.clone());
+        }
+    }
+    *tree.root.borrow_mut() = root.clone();
+    let found = ways.into_iter().filter_map(|way| {
+        let obj = Objet::Effet(way.clone(), tree.coupe(&way).1.clone());
+        let after = tree.resout_si(root, &obj)?;
+        Some((tree.note(root, &after, side), way.id, Rc::new(obj)))
+    });
+    first_max(found, |x| (x.0, x.1)).map(|x| x.2)
+}
+
+fn seat_names(decision: &Decision) -> Set<Sym> {
+    let players = decision.game.raw.get("players").items();
+    let at = players.iter().position(|p| p.get("id").py_str() == decision.player_id.as_str()).unwrap_or(0);
+    [sym!("{at}"), decision.player_id].into_iter().collect()
+}
+
+fn is_play(net: &PetriNet, id: Sym) -> bool {
+    PLAYS.contains(&net.transitions.need(id).kind.as_str())
+}
+
+/// The plays of these steps.
+fn plays_of(net: &PetriNet, steps: &[Step]) -> Vec<Sym> {
+    steps.iter().map(|s| s.transition).filter(|id| is_play(net, *id)).collect()
+}
+
+fn attacks(net: &PetriNet, line: &Line) -> bool {
+    line.steps.iter().any(|s| net.transitions.need(s.transition).is("attack"))
+}
+
+/// Whether the line plays nothing and does not attack.
+pub fn waits(net: &PetriNet, line: &Line) -> bool {
+    !attacks(net, line) && !line.steps.iter().any(|s| is_play(net, s.transition))
+}
+
+/// `_first`: the line with the best score. Between equal ones the land is played: its drop is lost with the turn. And a card that
+/// changes nothing is kept: it may still be of use later.
+fn first_line(lines: &[Line], root: &Marking, drops: &Set<usize>) -> Line {
+    let key = |(i, li): &(usize, &Line)| {
+        let drop = if drops.contains(i) { LAND_DROP } else { 0.0 };
+        (round_to(li.value + drop, 9), Choice::rank(li), or_root(&li.position, root).of("hand:me"))
+    };
+    first_max(lines.iter().enumerate(), key).expect("there are lines").1.clone()
+}
+
+/// The lines that play a land.
+fn drops(net: &PetriNet, lines: &[Line]) -> Set<usize> {
+    lines.iter().enumerate().filter(|(_, li)| li.steps.iter().any(|x| net.transitions.need(x.transition).is("land"))).map(|(i, _)| i).collect()
+}
+
+fn ended(tree: &TurnTree, root: &Marking, game: &Played) -> f64 {
+    if game.won {
+        return 1.0;
+    }
+    first_max(game.ends.iter().map(|m| tree.acquis(root, m, me())), |v| *v).expect("the turn ended somewhere")
+}
+
+/// `_kind`: the kind of permanent a card of mine is in the net.
+fn kind_of(net: &PetriNet, name: &str) -> Option<Sym> {
+    net.kinds.iter().find(|((side, k), info)| {
+        *side == *"me" && !k.contains("+") && front(info.card.filter(|c| !c.is_empty()).unwrap_or(*k).as_str()) == front(name)
+    }).map(|((_, k), _)| *k)
+}
+
+/// `_sources`: my objects that may be what this move is played from, the likeliest first: in the zone the net takes the card from
+/// (else the battlefield for an ability, the hand for the rest), an untapped one before a tapped one. Copies in another zone than
+/// the battlefield are one.
+fn sources(decision: &Decision, net: &PetriNet, move_: &Transition) -> Vec<Card> {
+    let wanted = names(acting_card(net, move_));
+    let taken = move_.inputs.iter().filter_map(|(place, _)| {
+        let parts: Vec<&str> = place.as_str().splitn(3, ':').collect();
+        let zone = ZONES.iter().find(|(z, _)| parts.len() == 3 && *z == parts[0])?.1;
+        (parts[1] == "me" && meet(&names(Some(Sym::new(parts[2]))), &wanted)).then_some(zone)
+    });
+    let first = if move_.is("activate") || move_.is("mana") { "battlefield" } else { "hand" };
+    let zones: Set<&str> = taken.chain([first, "hand", "battlefield", "graveyard", "exile", "commandZone"]).collect();
+    let mut found: Map<Sym, Card> = Map::default();
+    for zone in zones {
+        let mut cards = decision.game.my_zone(zone);
+        cards.sort_by_key(Card::tapped);
+        for card in cards.into_iter().filter(|c| meet(&names(Some(c.name())), &wanted)) {
+            found.entry(if zone == "battlefield" { card.id() } else { Sym::new(zone) }).or_insert(card);
+        }
+    }
+    found.into_values().collect()
+}
+
+/// `_stated`: what the net chose for this move, as the Engine names it: the X it pays and the modes.
+fn stated(move_: &Transition, card: &Ir) -> Ir {
+    let (definition, x, modes) = (definition(card), move_.told("x"), move_.told("modes"));
+    let index = if let Ir::Int(n) = move_.told("ability") { Some(*n) } else { None };
+    let rules = definition.get("rules").items();
+    // (Python's negative index counts from the end)
+    let rule = index.and_then(|n| rules.get(if n < 0 { rules.len().checked_sub(n.unsigned_abs() as usize)? } else { n as usize }));
+    let paid = if move_.is("cast") { definition.get("manaCost") } else { rule.map_or(&Ir::Null, |r| r.get("costs")) }.py_str();
+    let mut out = Ir::empty();
+    if let Some(n) = x.num().filter(|n| n.fract() == 0.0 && (paid.contains("{X}") || paid.contains("xValue"))) {
+        out = out.with("decisions", ir!({"xValue": n as i64}));
+    }
+    if move_.is("cast") && modes.is_list() && modes.truthy() {
+        out = out.with("modes", Ir::list(modes.items().iter().map(Ir::py_str).collect::<Vec<String>>()));
+    }
+    out
+}
+
+/// `_announced`: the numbers this cast of a counterspell was read with, as the Engine names them: X, the copies replicate pays for.
+fn announced(cast: &Transition) -> Map<Sym, i64> {
+    [("xValue", cast.told("x")), ("replicateCount:0", cast.told("replicate"))].into_iter()
+        .filter_map(|(name, n)| Some((Sym::new(name), n.num()? as i64))).collect()
+}
+
+/// Whether a card of the position bears this name: an Engine without `statedCardNames` takes no other name.
+fn in_sight(marking: &Marking, name: Sym) -> bool {
+    let end = format!(":{name}");
+    marking.iter().any(|(p, v)| v > 0.0 && p.ends_with(&end) && !p.starts_with("lib:") && !p.starts_with("named:"))
+}
+
+/// The position with the hidden cards of a deal.
+fn with(marking: &Marking, cards: &Marking) -> Marking {
+    let mut out = marking.clone();
+    cards.iter().for_each(|(place, n)| out.add(place, n));
+    out
+}
+
+/// Whether the option targets that stack item, when it names one.
+fn aims(action: &Action, item: &Ir) -> bool {
+    let said = |value: &Ir| if value.truthy() { value.py_str() } else { String::new() };
+    let said = said(action.targets()) + &said(action.decisions());
+    !said.contains("stackId") || said.contains(&format!("'{}'", item.get("id").py_str()))
+}
+
+/// `_same`: three quarters of the smaller list in common, 45 cards at most (a draft deck has 40 in all).
+fn same_list(a: &DeckList, b: &DeckList) -> bool {
+    let size = a.copies.values().sum::<i64>().min(b.copies.values().sum());
+    let shared: i64 = a.copies.iter().filter_map(|(c, n)| b.copies.get(c).map(|m| *n.min(m))).filter(|n| *n > 0).sum();
+    size > 0 && shared as f64 >= (0.75 * size as f64).min(45.0)
+}
+
+/// `_settled`: one move is ahead of each other by three standard errors, with eight playouts each at least.
+fn settled(got: &Map<Sym, Vec<f64>>) -> bool {
+    if got.values().any(|v| v.len() < 8) {
+        return false;
+    }
+    let mut stats: Vec<(f64, f64)> = got.values().map(|v| (exact::mean(v), exact::variance(v) / v.len() as f64)).collect();
+    stats.sort_by(|a, b| b.partial_cmp(a).expect("a score"));
+    let (best, spread) = stats[0];
+    stats[1..].iter().all(|(mean, other)| best - mean > 3.0 * (spread + other).sqrt() + 1e-6)
+}
+
+// Not used by v5, not ported: `_plan_passes` (always None), `prefer` (the live `_decide` gives none), `submits`, `store` and `_trace`
+// (the caller's), `_named`

@@ -1,0 +1,54 @@
+//! Python's exceptions that end a long computation (`NetTooLarge`, `OutOfTime`), as an unwinding.
+//!
+//! The deep loops raise them from anywhere, as the Python does; the caller of the whole computation
+//! catches them (`catching`). No clock is read here: the caller's `Breath` says when to stop.
+
+use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
+use std::sync::Arc;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Stop {
+    /// `NetTooLarge`: the net being built has more transitions than this.
+    TooLarge(usize),
+    /// `OutOfTime`: the caller's budget is over.
+    OutOfTime,
+    /// The caller gave the computation up.
+    Halted,
+}
+
+/// `raise`: ends the computation up to the `catching` around it. It runs no panic hook.
+pub fn raise(stop: Stop) -> ! {
+    resume_unwind(Box::new(stop))
+}
+
+/// `try: work() except Stop`. A real panic goes on. As in Python, what the work changed before it
+/// stopped stays changed: write a table once its value is whole.
+pub fn catching<T>(work: impl FnOnce() -> T) -> Result<T, Stop> {
+    catch_unwind(AssertUnwindSafe(work)).map_err(|held| match held.downcast::<Stop>() {
+        Ok(stop) => *stop,
+        Err(other) => resume_unwind(other),
+    })
+}
+
+/// What a long loop calls once per step (`pace.breathe`, `check`): the caller's function may wait,
+/// count, or `raise`.
+#[derive(Clone, Default)]
+pub struct Breath(Option<Arc<dyn Fn() + Send + Sync>>);
+
+impl Breath {
+    pub fn new(step: impl Fn() + Send + Sync + 'static) -> Self {
+        Self(Some(Arc::new(step)))
+    }
+    #[inline]
+    pub fn take(&self) {
+        if let Some(step) = &self.0 {
+            step();
+        }
+    }
+}
+
+impl std::fmt::Debug for Breath {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(if self.0.is_some() { "Breath(set)" } else { "Breath" })
+    }
+}
