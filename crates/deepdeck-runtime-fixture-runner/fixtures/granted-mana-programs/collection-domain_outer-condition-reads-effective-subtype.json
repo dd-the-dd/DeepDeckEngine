@@ -1,6 +1,6 @@
 {
   "schemaVersion": "deepdeck-runtime-fixture/v1",
-  "id": "collection-domain/cap-outer-condition-before-truth",
+  "id": "collection-domain/outer-condition-reads-effective-subtype",
   "seed": 492532,
   "rule": {
     "kind": "staticAbility",
@@ -214,29 +214,27 @@
       }
     },
     {
-      "kind": "probeFailure",
-      "action": {
-        "kind": "activateManaAbility",
-        "controllerId": "p0",
-        "sourceDefinitionId": "holder",
-        "manaSymbols": [
-          "U"
-        ]
-      },
-      "expectedErrorContains": "outer static-rule condition context"
+      "kind": "activateManaAbility",
+      "controllerId": "p0",
+      "sourceDefinitionId": "holder",
+      "manaSymbols": [
+        "U"
+      ]
     }
   ],
   "assertions": [
     {
       "kind": "manaPoolEquals",
       "playerId": "p0",
-      "symbols": []
+      "symbols": [
+        "U"
+      ]
     },
     {
       "kind": "permanentTapped",
       "playerId": "p0",
       "definitionId": "holder",
-      "equals": false
+      "equals": true
     },
     {
       "kind": "lifeTotal",
@@ -247,7 +245,7 @@
       "kind": "eventCount",
       "eventKind": "manaAbilityActivated",
       "playerId": "p0",
-      "equals": 0
+      "equals": 1
     },
     {
       "kind": "stackDepth",
