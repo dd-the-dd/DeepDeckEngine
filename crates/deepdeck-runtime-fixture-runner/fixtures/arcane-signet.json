@@ -42,6 +42,8 @@
             "id": "red-blue-commander",
             "name": "Red-Blue Commander",
             "typeLine": "Legendary Creature",
+            "power": "2",
+            "toughness": "2",
             "manaCost": "{U}{R}",
             "isCommander": true,
             "rules": [

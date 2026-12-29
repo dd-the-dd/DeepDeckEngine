@@ -23,7 +23,7 @@
           {
             "id": "own-target",
             "name": "Own Target",
-            "typeLine": "Creature"
+            "typeLine": "Creature", "power": "2", "toughness": "2"
           },
           {
             "id": "own-survivor",

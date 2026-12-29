@@ -66,6 +66,8 @@
             "id": "wrong-creature-three",
             "name": "wrong-creature-three",
             "typeLine": "Creature",
+            "power": "2",
+            "toughness": "2",
             "manaCost": "{3}",
             "rules": []
           }

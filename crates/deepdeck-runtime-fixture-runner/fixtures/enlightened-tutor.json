@@ -76,7 +76,7 @@
         ],
         "library": [
           { "id": "chosen-artifact", "name": "Chosen Artifact", "typeLine": "Artifact" },
-          { "id": "ineligible-creature", "name": "Ineligible Creature", "typeLine": "Creature" },
+          { "id": "ineligible-creature", "name": "Ineligible Creature", "typeLine": "Creature", "power": "2", "toughness": "2" },
           { "id": "remaining-enchantment", "name": "Remaining Enchantment", "typeLine": "Enchantment" }
         ]
       },

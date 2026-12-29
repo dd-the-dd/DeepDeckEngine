@@ -135,6 +135,7 @@
             "id": "executor",
             "name": "executor",
             "typeLine": "Planeswalker",
+            "loyalty": "4",
             "counters": {
               "loyalty": 2
             }
