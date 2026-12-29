@@ -1520,6 +1520,20 @@ fn lower_local_effect_sequence_with_collections(
                     "to": recipient,
                 }));
             }
+            // `discard a card. ... put it from your graveyard onto the
+            // battlefield`: the card that action recorded, moved only while
+            // it is in that graveyard (CR 400.7, 608.2c).
+            LocalEffectNode::MoveResultCard(node) => {
+                cursor.enter("lower.move-result-card");
+                effects.push(lower_source_move_effect(
+                    &node.movement,
+                    json!({
+                        "kind": "boundObjects",
+                        "binding": action_result_binding(node.result.effect_index),
+                    }),
+                    None,
+                ));
+            }
             LocalEffectNode::OptionalSequence(body) => {
                 // The `you may` sentence is its own sequence: it names this
                 // sequence's player targets under their inherited bindings.
@@ -7119,9 +7133,14 @@ fn bind_returned_source_when_read(
             _ => false,
         }
     }
-    fn is_source_return(effect: &Value) -> bool {
+    // The source, or the one card an earlier action of the program put into
+    // the graveyard (`MoveResultCard`).
+    fn is_graveyard_return(effect: &Value) -> bool {
         effect.get("kind").and_then(Value::as_str) == Some("moveCards")
-            && effect["cards"] == self_ref()
+            && (effect["cards"] == self_ref()
+                || effect["cards"]
+                    .as_object()
+                    .is_some_and(|cards| restated_reader_index(cards).is_some()))
             && effect["from"]["kind"].as_str() == Some("graveyard")
             && effect["to"]["kind"].as_str() == Some("battlefield")
     }
@@ -7134,7 +7153,7 @@ fn bind_returned_source_when_read(
     }
     let returns = effects
         .iter()
-        .filter(|effect| is_source_return(effect) && effect.get("bind").is_none())
+        .filter(|effect| is_graveyard_return(effect) && effect.get("bind").is_none())
         .count();
     if returns == 0 {
         return Ok(());
@@ -7147,7 +7166,7 @@ fn bind_returned_source_when_read(
     }
     if let Some(effect) = effects
         .iter_mut()
-        .find(|effect| is_source_return(effect) && effect.get("bind").is_none())
+        .find(|effect| is_graveyard_return(effect) && effect.get("bind").is_none())
     {
         effect["bind"] = json!(MOVED_ONTO_BATTLEFIELD_BINDING);
     }

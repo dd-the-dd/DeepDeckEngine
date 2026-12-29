@@ -538,6 +538,7 @@ pub(in crate::oracle::canonical) fn lower_targetless_local_effect(
             lower_investigate(effect).ok_or(TargetlessLoweringError::RequiresTarget)
         }
         LocalEffectNode::MoveSource(_)
+        | LocalEffectNode::MoveResultCard(_)
         | LocalEffectNode::LoseAbilities(_)
         | LocalEffectNode::DestroyReferencedSet(_) => {
             Err(TargetlessLoweringError::UnsupportedEffect)

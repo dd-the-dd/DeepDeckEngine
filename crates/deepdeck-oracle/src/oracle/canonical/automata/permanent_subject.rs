@@ -151,6 +151,11 @@ pub(in crate::oracle::canonical) fn moved_onto_battlefield_selector(
         {
             Some(None)
         }
+        // `put it from your graveyard onto the battlefield`: likewise the
+        // permanent the earlier action's card became.
+        LocalEffectNode::MoveResultCard(node) if node.movement.to == SourceZone::Battlefield => {
+            Some(None)
+        }
         _ => None,
     }
 }
@@ -546,6 +551,7 @@ pub(in crate::oracle::canonical) fn permanent_subject_after_effect(
         | LocalEffectNode::ControllerKeywordAction(_)
         | LocalEffectNode::Earthbend(_)
         | LocalEffectNode::MoveSource(_)
+        | LocalEffectNode::MoveResultCard(_)
         | LocalEffectNode::MoveCards(_)
         | LocalEffectNode::ZoneBatch(_)
         | LocalEffectNode::TargetCardZoneChange(_)

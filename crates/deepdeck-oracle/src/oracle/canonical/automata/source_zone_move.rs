@@ -33,12 +33,36 @@ pub(in crate::oracle::canonical) fn source_card_origin_follows(
     false
 }
 
-/// `discard a card. If you discard a creature card this way, return it from
-/// your graveyard to the battlefield`: a pronoun moved from the graveyard
-/// after an instruction or a payment that put one object there names that
-/// object, not the source (CR 608.2c). This frame moves only the source, so
-/// it refuses the pronoun instead of moving another card.
-fn require_source_pronoun(
+/// The one card an earlier instruction of this program put into the
+/// graveyard, when a bare pronoun moved from there names it (CR 608.2c):
+/// `discard a card. If you discard a land card this way, put it from your
+/// graveyard onto the battlefield`.
+fn pronoun_result_card(
+    cursor: &OracleTokenCursor<'_>,
+    pronoun: bool,
+) -> Option<super::ActionResultReference> {
+    let environment = cursor.binding_environment()?;
+    environment
+        .result_object
+        .as_ref()
+        .filter(|result| {
+            pronoun
+                && result.number == super::GrammaticalNumber::Singular
+                && !result.reference.permanent
+                && result.reference.effect_index < super::PRIOR_STEP_RESULT_OFFSET
+                && matches!(
+                    result.verb,
+                    Some(super::ActionResultVerb::Discarded | super::ActionResultVerb::Milled)
+                )
+        })
+        .map(|result| result.reference)
+}
+
+/// A pronoun moved from the graveyard after an instruction or a payment
+/// that put one object there names that object, not the source (CR 608.2c).
+/// A result this frame cannot bind (`pronoun_result_card`) is refused
+/// instead of moving the source.
+fn require_bound_pronoun(
     cursor: &OracleTokenCursor<'_>,
     pronoun: bool,
     context: &EffectRecognitionContext,
@@ -63,9 +87,35 @@ fn require_source_pronoun(
     .flatten()
     .any(put_into_graveyard);
     cursor.require(
-        !(pronoun && nearer),
+        !(pronoun && nearer) || pronoun_result_card(cursor, pronoun).is_some(),
         "the source card; the pronoun names the card an earlier action put into the graveyard",
     )
+}
+
+/// The object-to-zone frame of `put` and `return` over the source card or,
+/// for a pronoun, over the one card an earlier instruction put into the
+/// graveyard. Both share one frame; only the moved object differs.
+pub(in crate::oracle::canonical) fn recognize_card_zone_move_effect(
+    cursor: &mut OracleTokenCursor<'_>,
+    name_links: &[ResolvedNameLink],
+    name_failure: Option<&NameResolutionFailure>,
+    context: &EffectRecognitionContext,
+) -> MachineResult<super::LocalEffectNode> {
+    let result = pronoun_result_card(cursor, pronoun_object_follows_verb(cursor));
+    let movement = recognize_source_zone_move_effect(cursor, name_links, name_failure, context)?;
+    let Some(result) =
+        result.filter(|_| movement.from == SourceZone::Graveyard && !movement.origin_presupposed)
+    else {
+        return Ok(super::LocalEffectNode::MoveSource(movement));
+    };
+    cursor.enter("effect.move-result-card.entry-support");
+    cursor.require(
+        movement.attached_to.is_none(),
+        "an entry of the earlier action's card without an attachment",
+    )?;
+    Ok(super::LocalEffectNode::MoveResultCard(
+        super::MoveResultCardNode { result, movement },
+    ))
 }
 
 /// The object after the verb is written as a bare singular pronoun.
@@ -166,7 +216,7 @@ pub(in crate::oracle::canonical) fn recognize_source_zone_move_effect(
                 cursor.consume("your")?;
                 cursor.consume("graveyard")?;
                 cursor.enter("effect.move-source.return.origin.antecedent");
-                require_source_pronoun(cursor, pronoun, context)?;
+                require_bound_pronoun(cursor, pronoun, context)?;
                 Some(SourceZone::Graveyard)
             } else {
                 None
@@ -412,7 +462,7 @@ pub(in crate::oracle::canonical) fn recognize_source_zone_move_effect(
                 Some("graveyard") => {
                     cursor.consume("graveyard")?;
                     cursor.enter("effect.move-source.put.origin.antecedent");
-                    require_source_pronoun(cursor, pronoun, context)?;
+                    require_bound_pronoun(cursor, pronoun, context)?;
                     SourceZone::Graveyard
                 }
                 _ => return Err(cursor.fail("`hand` or `graveyard` after `from your`")),

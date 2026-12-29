@@ -42,7 +42,7 @@
       }
     },
     {
-      "id": "known-gap-aether-rift-returns-the-discarded-card",
+      "id": "aether-rift",
       "request": {
         "cardName": "Aether Rift",
         "typeLine": "Enchantment",
@@ -52,18 +52,44 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
           {
-            "abilityIndex": 0,
-            "state": "effect.move-source.return.origin.antecedent"
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"offerAction\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"onDeclined\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"payCost\""
+              },
+              {
+                "pointer": "",
+                "contains": "eachPlayer"
+              },
+              {
+                "pointer": "",
+                "contains": "\"binding\":\"actionResult:0\""
+              },
+              {
+                "pointer": "",
+                "notContains": "\"cards\":{\"kind\":\"self\"}"
+              }
+            ]
           }
         ]
       }
     },
     {
-      "id": "known-gap-put-the-discarded-land-onto-the-battlefield",
+      "id": "put-the-discarded-land-onto-the-battlefield",
       "request": {
         "cardName": "Silvan Reveler",
         "typeLine": "Creature \u2014 Elf Druid",
@@ -73,12 +99,68 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
           {
-            "abilityIndex": 0,
-            "state": "effect.move-source.put.origin.antecedent"
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/1/bind",
+                "equals": "actionResult:1"
+              },
+              {
+                "pointer": "/effects/2/then/0/kind",
+                "equals": "moveCards"
+              },
+              {
+                "pointer": "/effects/2/then/0/cards",
+                "equals": {
+                  "kind": "boundObjects",
+                  "binding": "actionResult:1"
+                }
+              },
+              {
+                "pointer": "/effects/2/then/0/from/kind",
+                "equals": "graveyard"
+              },
+              {
+                "pointer": "/effects/2/then/0/to/kind",
+                "equals": "battlefield"
+              },
+              {
+                "pointer": "/effects/2/then/0/to/tapped",
+                "equals": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "the-returned-discarded-card-is-the-later-pronoun",
+      "request": {
+        "cardName": "Returned Discard Probe",
+        "typeLine": "Creature \u2014 Elf Druid",
+        "manaCost": "{1}{G}{U}",
+        "oracleText": "When this creature enters, discard a card. Return it from your graveyard to the battlefield. It gains haste until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"bind\":\"movedOntoBattlefield\""
+              }
+            ]
           }
         ]
       }

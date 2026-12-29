@@ -18,8 +18,7 @@ use super::{
     recognize_optional_card_deployment_effect_with_context, recognize_optional_library_search,
     recognize_ordinary_sacrifice_effect, recognize_quantified_player_action,
     recognize_referenced_draw_effect, recognize_scry_effect, recognize_set_ability_loss_effect,
-    recognize_source_zone_move_effect, recognize_surveil_effect,
-    recognize_target_card_zone_change_effect, recognize_transform_effect,
+    recognize_surveil_effect, recognize_target_card_zone_change_effect, recognize_transform_effect,
     recognize_untap_permanent_effect, recognize_zone_change_effect_with_policy,
     recognize_zone_change_with_regeneration_amendment_with_support,
     source_or_anaphor_reference_starts_at, source_reference_starts_at,
@@ -5442,13 +5441,12 @@ fn recognize_put_frame(
             .is_some_and(|noun| noun.eq_ignore_ascii_case("card")))
     {
         if super::source_card_origin_follows(cursor) {
-            return recognize_source_zone_move_effect(
+            return super::recognize_card_zone_move_effect(
                 cursor,
                 inputs.name_links,
                 inputs.name_failure,
                 inputs.context,
-            )
-            .map(LocalEffectNode::MoveSource);
+            );
         }
         return super::referenced_permanent_action::recognize_referenced_permanent_action(
             cursor,
@@ -5607,13 +5605,12 @@ fn recognize_exile_frame(
         inputs.name_links,
         inputs.name_failure,
     ) {
-        return recognize_source_zone_move_effect(
+        return super::recognize_card_zone_move_effect(
             cursor,
             inputs.name_links,
             inputs.name_failure,
             inputs.context,
-        )
-        .map(LocalEffectNode::MoveSource);
+        );
     }
     recognize_zone_change_effect_with_policy(
         cursor,
@@ -5741,13 +5738,12 @@ fn recognize_return_frame(
         inputs.name_links,
         inputs.name_failure,
     ) {
-        return recognize_source_zone_move_effect(
+        return super::recognize_card_zone_move_effect(
             cursor,
             inputs.name_links,
             inputs.name_failure,
             inputs.context,
-        )
-        .map(LocalEffectNode::MoveSource);
+        );
     }
     // A resolution choice (`a land you control`) shares the selection
     // operand with `untap`; a target head stays with the targeted frame.

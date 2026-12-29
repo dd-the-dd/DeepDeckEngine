@@ -232,3 +232,70 @@ fn the_cards_exiled_with_the_creature_enter_when_it_dies() {
     assert!(engine.permanent_position("stranger").is_none());
     assert!(holds(&engine.state.players[0].graveyard, "keeper"));
 }
+
+const REVELER: &str = "When this creature enters, draw a card, then discard a card. If you discard a land card this way, put it from your graveyard onto the battlefield tapped.";
+const EXILER: &str = "If a card would be put into a graveyard from anywhere, exile it instead.";
+
+/// The creature enters with an empty hand: the drawn card is the discarded
+/// one, and the entry trigger resolves.
+fn enters_and_discards(type_line: &str, graveyards_exile: bool) -> GameEngine {
+    let mut engine = test_engine(2);
+    engine.state.players[0].hand.clear();
+    engine.state.players[0].battlefield = vec![permanent("reveler", REVELER)];
+    if graveyards_exile {
+        engine.state.players[1].battlefield = vec![permanent("exiler", EXILER)];
+    }
+    engine.state.players[0].library = vec![test_instance(
+        "drawn",
+        test_definition("drawn", type_line),
+        "player-0",
+    )];
+    engine
+        .admit_explicit_test_fixture_objects()
+        .expect("fixture objects are admitted");
+    let (player, index) = engine.permanent_position("reveler").expect("it entered");
+    let reveler = engine.state.players[player].battlefield[index].clone();
+    let mut provider = Chooses {
+        target: false,
+        last: false,
+    };
+    engine.enqueue_enter_battlefield_triggers(&reveler);
+    engine
+        .check_state_based_actions_with_provider(Some(&mut provider))
+        .expect("the trigger is placed");
+    engine
+        .resolve_top_stack(&mut provider)
+        .expect("the entry trigger resolves");
+    engine
+}
+
+#[test]
+fn the_pronoun_after_a_discard_moves_the_discarded_card() {
+    // CR 608.2c: `it` is the land discarded this way, not the source.
+    let engine = enters_and_discards("Land", false);
+    let (player, index) = engine
+        .permanent_position("drawn")
+        .expect("the discarded land entered");
+    assert_eq!(player, 0);
+    assert!(engine.state.players[player].battlefield[index].tapped);
+    assert!(!holds(&engine.state.players[0].graveyard, "drawn"));
+    assert!(engine.permanent_position("reveler").is_some());
+}
+
+#[test]
+fn a_discarded_card_of_another_type_stays_in_the_graveyard() {
+    let engine = enters_and_discards("Creature - Bear", false);
+    assert!(holds(&engine.state.players[0].graveyard, "drawn"));
+    assert!(engine.permanent_position("drawn").is_none());
+    assert!(engine.permanent_position("reveler").is_some());
+}
+
+#[test]
+fn a_discarded_land_exiled_instead_is_not_put_from_the_graveyard() {
+    // CR 400.7, 614.6: the card never reached the graveyard it would be
+    // moved from.
+    let engine = enters_and_discards("Land", true);
+    assert!(holds(&engine.state.players[0].exile, "drawn"));
+    assert!(engine.permanent_position("drawn").is_none());
+    assert!(engine.permanent_position("reveler").is_some());
+}

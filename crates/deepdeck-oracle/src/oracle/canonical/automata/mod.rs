@@ -2103,6 +2103,17 @@ pub(in crate::oracle::canonical) struct MoveSourceEffectNode {
     pub origin_presupposed: bool,
 }
 
+/// The zone move of the one card an earlier action of the program put into
+/// the graveyard (CR 608.2c, 400.7).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) struct MoveResultCardNode {
+    /// The action that produced the moved card.
+    pub result: ActionResultReference,
+    /// The shared move frame; its `source` is the pronoun's position, not
+    /// the moved object.
+    pub movement: MoveSourceEffectNode,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct LoseLifeEffectNode {
     pub player: LocalPlayerReference,
@@ -2590,6 +2601,9 @@ pub(super) enum LocalEffectNode {
     /// removal, then the placement of what was removed.
     MoveCounters(MoveCountersEffectNode),
     MoveSource(MoveSourceEffectNode),
+    /// `put it from your graveyard onto the battlefield` after `discard a
+    /// card`: the pronoun's card, not the source (CR 608.2c).
+    MoveResultCard(MoveResultCardNode),
     MoveCards(MoveCardsEffectNode),
     ZoneBatch(ZoneBatchEffectNode),
     ZoneChange(ZoneChangeEffectNode),
