@@ -162,7 +162,7 @@ impl GameEngine {
                 },
             )?;
             if choice.id.starts_with("ashlingPay:") {
-                let sources = self.apply_payment(player_index, &choice)?;
+                let sources = self.apply_payment(player_index, &choice, Some(&mut *provider))?;
                 for source in sources {
                     self.enqueue_permanent_tapped_triggers(&source);
                 }

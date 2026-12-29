@@ -469,6 +469,7 @@ impl GameEngine {
     pub(super) fn commit_activated_cost_payment(
         &mut self,
         payment: &PreparedActivatedCostPayment,
+        mut provider: Option<&mut dyn DecisionProvider>,
     ) -> Result<CommittedActivatedCostPayment, EngineError> {
         if payment.costs.is_empty() {
             return Ok(CommittedActivatedCostPayment {
@@ -555,7 +556,7 @@ impl GameEngine {
                         events.push(engine.commit_sacrifice_permanent(
                             instance_id,
                             Some(payment.source_id.clone()),
-                            None,
+                            replacement_pipeline::reborrow_chooser(&mut provider),
                         )?);
                     }
                     PreparedActivatedCost::PayPlayerCounters { counter, count } => {
@@ -567,6 +568,7 @@ impl GameEngine {
                             &payment.source_id,
                             *count,
                             filter,
+                            replacement_pipeline::reborrow_chooser(&mut provider),
                         )?;
                     }
                 }
@@ -609,7 +611,7 @@ impl GameEngine {
             source_id: source_id.to_string(),
             costs: vec![PreparedActivatedCost::PayLife { amount }],
         };
-        let committed = self.commit_activated_cost_payment(&payment)?;
+        let committed = self.commit_activated_cost_payment(&payment, None)?;
         self.state.stack.extend(committed.deferred_stack_objects);
         self.publish_cost_domain_events_at_boundary(committed.events, false);
         Ok(())
@@ -620,6 +622,7 @@ impl GameEngine {
         player_id: &str,
         source_id: &str,
         instance_id: &str,
+        mut provider: Option<&mut dyn DecisionProvider>,
     ) -> Result<(), EngineError> {
         let payment = PreparedActivatedCostPayment {
             player_id: player_id.to_string(),
@@ -628,7 +631,10 @@ impl GameEngine {
                 instance_id: instance_id.to_string(),
             }],
         };
-        let committed = self.commit_activated_cost_payment(&payment)?;
+        let committed = self.commit_activated_cost_payment(
+            &payment,
+            replacement_pipeline::reborrow_chooser(&mut provider),
+        )?;
         self.state.stack.extend(committed.deferred_stack_objects);
         self.publish_cost_domain_events_at_boundary(committed.events, false);
         Ok(())
@@ -643,6 +649,7 @@ impl GameEngine {
         player_id: &str,
         source_id: &str,
         instance_ids: &[String],
+        mut provider: Option<&mut dyn DecisionProvider>,
     ) -> Result<(), EngineError> {
         if instance_ids.is_empty() {
             return Ok(());
@@ -657,7 +664,10 @@ impl GameEngine {
                 })
                 .collect(),
         };
-        let committed = self.commit_activated_cost_payment(&payment)?;
+        let committed = self.commit_activated_cost_payment(
+            &payment,
+            replacement_pipeline::reborrow_chooser(&mut provider),
+        )?;
         self.state.stack.extend(committed.deferred_stack_objects);
         self.publish_cost_domain_events_at_boundary(committed.events, false);
         Ok(())
@@ -732,6 +742,7 @@ impl GameEngine {
         source_id: &str,
         count: usize,
         filter: &Value,
+        mut provider: Option<&mut dyn DecisionProvider>,
     ) -> Result<(), EngineError> {
         let player_index = self.player_index(player_id)?;
         let mut selected = self.state.players[player_index]
@@ -760,11 +771,16 @@ impl GameEngine {
             }),
         );
         for instance_id in &selected {
-            self.discard_card_as_cost(player_id, instance_id)?;
+            self.discard_card_as_cost_with(
+                player_id,
+                instance_id,
+                replacement_pipeline::reborrow_chooser(&mut provider),
+            )?;
         }
         Ok(())
     }
 
+    #[cfg(test)]
     pub(super) fn discard_card_as_cost(
         &mut self,
         player_id: &str,
@@ -794,15 +810,7 @@ impl GameEngine {
     /// Moves a card discarded as a cost into its owner's graveyard without
     /// publishing the discard: a cycling cost publishes it together with
     /// the cycle once the ability is on the stack (CR 702.29a).
-    pub(super) fn discard_card_as_cost_unpublished(
-        &mut self,
-        player_id: &str,
-        instance_id: &str,
-    ) -> Result<(), EngineError> {
-        self.discard_card_as_cost_unpublished_with(player_id, instance_id, None)
-    }
-
-    fn discard_card_as_cost_unpublished_with(
+    pub(super) fn discard_card_as_cost_unpublished_with(
         &mut self,
         player_id: &str,
         instance_id: &str,

@@ -300,7 +300,8 @@ impl GameEngine {
                         provider,
                     )?;
                 } else {
-                    let tapped_sources = self.apply_payment(player_index, &payment)?;
+                    let tapped_sources =
+                        self.apply_payment(player_index, &payment, Some(&mut *provider))?;
                     for source in tapped_sources {
                         self.enqueue_permanent_tapped_triggers(&source);
                     }

@@ -103,6 +103,7 @@ impl GameEngine {
         allowed
     }
 
+    #[cfg(test)]
     pub(super) fn sacrifice_effect_collection(
         &mut self,
         objects: Vec<String>,

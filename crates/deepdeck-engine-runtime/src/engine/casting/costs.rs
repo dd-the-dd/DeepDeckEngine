@@ -801,6 +801,7 @@ impl GameEngine {
         &mut self,
         action: &LegalAction,
         card: &CardDefinition,
+        mut provider: Option<&mut dyn DecisionProvider>,
     ) -> Result<(), EngineError> {
         let target_ids =
             self.casting_sacrifice_cost_targets(card, &action.player_id, &action.decisions);
@@ -825,9 +826,16 @@ impl GameEngine {
                     "sacrifice cost permanent is not controlled by the caster",
                 ));
             }
-            self.move_permanent_to_graveyard(&instance_id, "sacrificed")?;
+            self.move_permanent_to_graveyard_with(
+                &instance_id,
+                "sacrificed",
+                replacement_pipeline::reborrow_chooser(&mut provider),
+            )?;
         }
-        self.apply_static_casting_sacrifice_choice(action)?;
+        self.apply_static_casting_sacrifice_choice(
+            action,
+            replacement_pipeline::reborrow_chooser(&mut provider),
+        )?;
         if let Some(payments) = action
             .decisions
             .get("staticCastingCounterRemoval")
@@ -955,6 +963,7 @@ impl GameEngine {
         &mut self,
         action: &LegalAction,
         card: &CardDefinition,
+        mut provider: Option<&mut dyn DecisionProvider>,
     ) -> Result<(), EngineError> {
         let target_ids =
             self.casting_discard_cost_targets(card, &action.player_id, &action.decisions);
@@ -973,8 +982,11 @@ impl GameEngine {
                 .iter()
                 .position(|candidate| candidate.instance_id == instance_id)
                 .ok_or_else(|| EngineError::new("discard cost card is no longer in hand"))?;
-            let (discarded, graveyard_destination) =
-                self.take_hand_card_for_discard(player_index, card_index)?;
+            let (discarded, graveyard_destination) = self.take_hand_card_for_discard_with(
+                player_index,
+                card_index,
+                replacement_pipeline::reborrow_chooser(&mut provider),
+            )?;
             self.put_owned_card_into_prepared_graveyard(
                 player_index,
                 discarded,
@@ -1494,6 +1506,7 @@ impl GameEngine {
         action: &LegalAction,
         card: &CardDefinition,
         stack_id: &str,
+        mut provider: Option<&mut dyn DecisionProvider>,
     ) -> Result<(), EngineError> {
         let costs = self.selected_additional_costs_of_kind(
             card,
@@ -1524,14 +1537,22 @@ impl GameEngine {
             }
             for instance_id in &objects {
                 match cost["action"].as_str().unwrap_or_default() {
-                    "sacrifice" => self.move_permanent_to_graveyard(instance_id, "sacrificed")?,
+                    "sacrifice" => self.move_permanent_to_graveyard_with(
+                        instance_id,
+                        "sacrificed",
+                        replacement_pipeline::reborrow_chooser(&mut provider),
+                    )?,
                     "tap" => {
                         if let Some(tapped) = self.tap_permanent(instance_id)? {
                             self.enqueue_permanent_tapped_triggers(&tapped);
                         }
                     }
                     "returnToOwnersHand" => self.return_permanent_to_hand(instance_id)?,
-                    "discard" => self.discard_card_as_cost(&action.player_id, instance_id)?,
+                    "discard" => self.discard_card_as_cost_with(
+                        &action.player_id,
+                        instance_id,
+                        replacement_pipeline::reborrow_chooser(&mut provider),
+                    )?,
                     _ => self.exile_chosen_card_as_cost(&action.player_id, instance_id)?,
                 }
             }

@@ -256,7 +256,7 @@ fn real_world_planner_backtracks_to_query_before_sacrifice_and_receipt_replays_t
     payment_action
         .decisions
         .insert("manaPoolPayment".into(), json!(plan.pool_indices));
-    e.apply_payment(0, &payment_action).unwrap();
+    e.apply_payment(0, &payment_action, None).unwrap();
     assert!(e.state.players[0].mana_pool.is_empty());
     assert_eq!(
         e.state

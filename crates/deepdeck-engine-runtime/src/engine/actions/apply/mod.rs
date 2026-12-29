@@ -47,10 +47,10 @@ impl GameEngine {
             .and_then(Value::as_bool)
             .unwrap_or(false)
         {
-            return self.apply_companion_to_hand(action, player_index);
+            return self.apply_companion_to_hand(action, player_index, Some(&mut *provider));
         }
         if Self::is_planar_die_action(action) {
-            return self.apply_planar_die_action(action, player_index);
+            return self.apply_planar_die_action(action, player_index, Some(&mut *provider));
         }
         if action
             .decisions

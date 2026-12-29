@@ -483,6 +483,7 @@ impl GameEngine {
         action: &LegalAction,
         costs: &[Value],
         source_id: &str,
+        mut provider: Option<&mut dyn DecisionProvider>,
     ) -> Result<(), EngineError> {
         let player_index = self.player_index(&action.player_id)?;
         for cost in costs {
@@ -495,7 +496,11 @@ impl GameEngine {
                         .map(|card| card.instance_id.clone())
                         .collect::<Vec<_>>();
                     for instance_id in hand {
-                        self.discard_card_as_cost(&action.player_id, &instance_id)?;
+                        self.discard_card_as_cost_with(
+                            &action.player_id,
+                            &instance_id,
+                            replacement_pipeline::reborrow_chooser(&mut provider),
+                        )?;
                     }
                 }
                 Some("exileTopLibraryCards") => {
@@ -542,7 +547,11 @@ impl GameEngine {
                         })?;
                         self.enqueue_permanent_tapped_triggers(&tapped);
                     } else {
-                        self.move_permanent_to_graveyard(&attached, "sacrificed")?;
+                        self.move_permanent_to_graveyard_with(
+                            &attached,
+                            "sacrificed",
+                            replacement_pipeline::reborrow_chooser(&mut provider),
+                        )?;
                     }
                 }
                 _ => {}
@@ -612,6 +621,7 @@ impl GameEngine {
         &mut self,
         action: &LegalAction,
         cost: &Value,
+        mut provider: Option<&mut dyn DecisionProvider>,
     ) -> Result<(), EngineError> {
         let choice = cost["choice"]
             .as_str()
@@ -651,7 +661,11 @@ impl GameEngine {
         }
         for instance_id in permanents {
             match kind {
-                "sacrifice" => self.move_permanent_to_graveyard(&instance_id, "sacrificed")?,
+                "sacrifice" => self.move_permanent_to_graveyard_with(
+                    &instance_id,
+                    "sacrificed",
+                    replacement_pipeline::reborrow_chooser(&mut provider),
+                )?,
                 "tap" => {
                     let tapped = self.tap_permanent(&instance_id)?.ok_or_else(|| {
                         EngineError::new("a tapped permanent cannot pay a tap cost")
@@ -664,7 +678,11 @@ impl GameEngine {
         }
         for instance_id in cards {
             match kind {
-                "discard" => self.discard_card_as_cost(&action.player_id, &instance_id)?,
+                "discard" => self.discard_card_as_cost_with(
+                    &action.player_id,
+                    &instance_id,
+                    replacement_pipeline::reborrow_chooser(&mut provider),
+                )?,
                 "exile" => self.exile_chosen_card_as_cost(&action.player_id, &instance_id)?,
                 "putOnLibraryTop" | "putOnLibraryBottom" => self.put_cost_card_in_library(
                     &action.player_id,
@@ -692,6 +710,7 @@ impl GameEngine {
         &mut self,
         action: &LegalAction,
         rule: &Value,
+        mut provider: Option<&mut dyn DecisionProvider>,
     ) -> Result<(), EngineError> {
         let costs = rule["costs"]
             .as_array()
@@ -792,11 +811,25 @@ impl GameEngine {
             .iter()
             .filter(|cost| value_kind(cost) == Some("chosenObjectsCost"))
         {
-            self.pay_chosen_objects_cost(action, cost)?;
+            self.pay_chosen_objects_cost(
+                action,
+                cost,
+                replacement_pipeline::reborrow_chooser(&mut provider),
+            )?;
         }
-        self.pay_designated_object_costs(action, &costs, &source_id)?;
+        self.pay_designated_object_costs(
+            action,
+            &costs,
+            &source_id,
+            replacement_pipeline::reborrow_chooser(&mut provider),
+        )?;
         if mill > 0 {
-            self.mill_cards(&action.player_id, mill, Some(&action.player_id))?;
+            self.mill_cards_with(
+                &action.player_id,
+                mill,
+                Some(&action.player_id),
+                replacement_pipeline::reborrow_chooser(&mut provider),
+            )?;
         }
         Ok(())
     }

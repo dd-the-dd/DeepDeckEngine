@@ -351,6 +351,7 @@ impl GameEngine {
         payment: &LegalAction,
         source: &StackObject,
         decisions: &BTreeMap<String, Value>,
+        mut provider: Option<&mut dyn DecisionProvider>,
     ) -> Result<bool, EngineError> {
         if zone_card_cost_supported(cost) != Some(true) {
             return Ok(false);
@@ -423,7 +424,12 @@ impl GameEngine {
                         ));
                     }
                     let food = food.to_string();
-                    self.sacrifice_permanent_as_cost(&player_id, &source.card.instance_id, &food)?;
+                    self.sacrifice_permanent_as_cost(
+                        &player_id,
+                        &source.card.instance_id,
+                        &food,
+                        replacement_pipeline::reborrow_chooser(&mut provider),
+                    )?;
                 } else {
                     let selected = declared_ids(&choice["exile"]);
                     let graveyard = &self.state.players[player_index].graveyard;
@@ -463,7 +469,12 @@ impl GameEngine {
                         "the payer's library can no longer pay the mill cost",
                     ));
                 }
-                self.mill_cards(&player_id, count, Some(&player_id))?;
+                self.mill_cards_with(
+                    &player_id,
+                    count,
+                    Some(&player_id),
+                    replacement_pipeline::reborrow_chooser(&mut provider),
+                )?;
             }
             Some("exileTopMatchingGraveyardCard") => {
                 let chosen = payment

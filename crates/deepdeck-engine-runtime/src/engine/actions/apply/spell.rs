@@ -187,7 +187,7 @@ impl GameEngine {
         }
         self.validate_teamwork_payment(action, &source_definition)?;
         let first_payment_event = self.state.events.len();
-        let mut tapped_sources = self.apply_payment(player_index, action)?;
+        let mut tapped_sources = self.apply_payment(player_index, action, Some(&mut *provider))?;
         let mut mana_provenance = BTreeMap::new();
         self.record_cast_mana_provenance(first_payment_event, action, &mut mana_provenance);
         tapped_sources.extend(self.apply_teamwork_costs(action, &source_definition)?);
@@ -243,8 +243,12 @@ impl GameEngine {
                         )
                 })
                 .ok_or_else(|| EngineError::new("additional discard card left the hand"))?;
-            let (discarded, graveyard_destination) =
-                self.take_zone_card_for_graveyard(player_index, "hand", discard_index)?;
+            let (discarded, graveyard_destination) = self.take_zone_card_for_graveyard_with(
+                player_index,
+                "hand",
+                discard_index,
+                Some(&mut *provider),
+            )?;
             let discarded_id = discarded.instance_id.clone();
             self.put_owned_card_into_prepared_graveyard(
                 player_index,
@@ -666,13 +670,23 @@ impl GameEngine {
             self.commander_last_zones
                 .insert(card_id.clone(), "stack".to_string());
         }
-        self.apply_casting_sacrifice_costs(action, &spell_definition)?;
-        self.apply_casting_discard_costs(action, &spell_definition)?;
+        self.apply_casting_sacrifice_costs(action, &spell_definition, Some(&mut *provider))?;
+        self.apply_casting_discard_costs(action, &spell_definition, Some(&mut *provider))?;
         self.apply_casting_exile_costs(action, &spell_definition)?;
         self.apply_casting_chosen_object_costs(action, &spell_definition)?;
-        self.apply_casting_chosen_objects_costs(action, &spell_definition)?;
-        self.apply_casting_fixed_set_costs(action, &spell_definition, &stack_id)?;
-        self.apply_casting_random_discard_costs(action, &spell_definition, &card_id)?;
+        self.apply_casting_chosen_objects_costs(action, &spell_definition, Some(&mut *provider))?;
+        self.apply_casting_fixed_set_costs(
+            action,
+            &spell_definition,
+            &stack_id,
+            Some(&mut *provider),
+        )?;
+        self.apply_casting_random_discard_costs(
+            action,
+            &spell_definition,
+            &card_id,
+            Some(&mut *provider),
+        )?;
         self.apply_casting_put_counter_costs(action, &spell_definition, provider)?;
         self.apply_escalate_costs_with_provider(action, &spell_definition, provider)?;
         self.apply_kicker_keyword_cost(action, &spell_definition, provider)?;
@@ -687,12 +701,14 @@ impl GameEngine {
             &action.decisions,
         )?;
         self.apply_splice_costs(action, provider)?;
-        self.apply_alternative_sacrifice_cost(action, &spell_definition)?;
-        self.apply_nonmana_alternative_cost(action, &spell_definition)?;
-        let optional_sacrifice_count = self.apply_optional_casting_sacrifices(action)?;
-        self.apply_casting_land_sacrifices(action)?;
+        self.apply_alternative_sacrifice_cost(action, &spell_definition, Some(&mut *provider))?;
+        self.apply_nonmana_alternative_cost(action, &spell_definition, Some(&mut *provider))?;
+        let optional_sacrifice_count =
+            self.apply_optional_casting_sacrifices(action, Some(&mut *provider))?;
+        self.apply_casting_land_sacrifices(action, Some(&mut *provider))?;
         let conspire_count = self.apply_conspire_costs(action, &spell_definition)?;
-        let casualty_count = self.apply_casualty_costs(action, &spell_definition)?;
+        let casualty_count =
+            self.apply_casualty_costs(action, &spell_definition, Some(&mut *provider))?;
         let gravestorm_copy_count = if has_gravestorm {
             self.state
                 .events

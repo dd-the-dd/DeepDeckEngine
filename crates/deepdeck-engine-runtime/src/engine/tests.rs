@@ -9014,7 +9014,7 @@ fn casting_discard_cost_moves_the_declared_hand_card_to_graveyard() {
         .admit_explicit_test_fixture_objects()
         .expect("fixture objects are admitted");
     engine
-        .apply_casting_discard_costs(&action, &spell_definition)
+        .apply_casting_discard_costs(&action, &spell_definition, None)
         .expect("additional discard cost is paid");
 
     assert!(

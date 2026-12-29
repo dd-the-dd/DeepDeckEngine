@@ -311,7 +311,12 @@ impl GameEngine {
                 {
                     return Err(EngineError::new("prepared sacrifice is no longer payable"));
                 }
-                self.sacrifice_permanent_as_cost(player_id, &source.card.instance_id, id)?;
+                self.sacrifice_permanent_as_cost(
+                    player_id,
+                    &source.card.instance_id,
+                    id,
+                    Some(&mut *provider),
+                )?;
             }
             Some("discardCard") => {
                 let id = payment.decisions["costDiscardCard"]

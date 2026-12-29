@@ -31,7 +31,7 @@ impl GameEngine {
                 "the selected room door cannot be unlocked",
             ));
         }
-        let tapped_sources = self.apply_payment(player_index, action)?;
+        let tapped_sources = self.apply_payment(player_index, action, Some(&mut *provider))?;
         let Some((source_player, source_index)) = self.permanent_position(instance_id) else {
             return Err(EngineError::new(
                 "room left the battlefield while paying to unlock it",
@@ -159,7 +159,7 @@ impl GameEngine {
                 self.pay_face_up_cost_program(&permanent, &cost, provider)?;
                 Vec::new()
             }
-            None => self.apply_payment(player_index, action)?,
+            None => self.apply_payment(player_index, action, Some(&mut *provider))?,
         };
         // Paying the cost may have moved other permanents.
         let Some((controller_index, card_index)) = self.permanent_position(instance_id) else {
@@ -242,7 +242,7 @@ impl GameEngine {
             })
             .map(|rule| rule["ability"].clone())
             .ok_or_else(|| EngineError::new("equip rule is not executable"))?;
-        let tapped_sources = self.apply_payment(player_index, action)?;
+        let tapped_sources = self.apply_payment(player_index, action, Some(&mut *provider))?;
         if let Some(sacrifice_id) = action
             .decisions
             .get("equipSacrifice")
@@ -406,7 +406,7 @@ impl GameEngine {
         let cost_trigger_start = self.state.stack.len();
         let prepared_cost_payment = self.prepare_activated_cost_payment(action, &rule)?;
         self.validate_total_power_tap_costs(action, &rule, instance_id)?;
-        let mut tapped_sources = self.apply_payment(player_index, action)?;
+        let mut tapped_sources = self.apply_payment(player_index, action, Some(&mut *provider))?;
         // The payment may have moved permanents, the source included: from
         // here on it is found again by its id, never by an earlier position.
         // A source that is gone has no uses left to count.
@@ -627,7 +627,7 @@ impl GameEngine {
                 self.put_owned_card_into_exile(player_index, card)?;
             }
         }
-        self.apply_keyword_action_activation_costs(action, &rule)?;
+        self.apply_keyword_action_activation_costs(action, &rule, Some(&mut *provider))?;
         self.apply_activated_move_costs(action, &rule)?;
         for cost in rule["costs"]
             .as_array()
@@ -804,9 +804,9 @@ impl GameEngine {
             decisions: stack_decisions,
             targets: stack_targets.clone(),
         };
-        let (committed_cost_payment, pending_activation) = self
-            .with_pending_activation_source(pending_activation, |engine| {
-                engine.commit_activated_cost_payment(&prepared_cost_payment)
+        let (committed_cost_payment, pending_activation) =
+            self.with_pending_activation_source(pending_activation, |engine| {
+                engine.commit_activated_cost_payment(&prepared_cost_payment, Some(&mut *provider))
             })?;
         let pending_counter_cost_triggers = self.state.stack.split_off(cost_trigger_start);
         self.state.stack.push(pending_activation);
@@ -814,9 +814,9 @@ impl GameEngine {
         self.record_random_discard_cost_object(&rule);
         self.apply_activated_exile_source_costs(action, &rule)?;
         self.apply_activated_exile_object_costs(action, &rule)?;
-        self.apply_activated_discard_costs(action, &rule)?;
+        self.apply_activated_discard_costs(action, &rule, Some(&mut *provider))?;
         self.apply_activated_return_costs(action, &rule)?;
-        self.apply_activated_chosen_object_costs(action, &rule)?;
+        self.apply_activated_chosen_object_costs(action, &rule, Some(&mut *provider))?;
         self.state.stack.extend(pending_counter_cost_triggers);
         self.publish_activated_cost_payment(committed_cost_payment);
         for source in tapped_sources {

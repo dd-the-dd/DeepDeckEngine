@@ -173,6 +173,7 @@ impl GameEngine {
         &mut self,
         action: &LegalAction,
         card: &CardDefinition,
+        mut provider: Option<&mut dyn DecisionProvider>,
     ) -> Result<(), EngineError> {
         let costs = self.selected_casting_additional_costs(
             card,
@@ -200,7 +201,11 @@ impl GameEngine {
                     "a chosen-objects cost's declared objects are incomplete",
                 ));
             }
-            self.pay_chosen_objects_cost(action, cost)?;
+            self.pay_chosen_objects_cost(
+                action,
+                cost,
+                replacement_pipeline::reborrow_chooser(&mut provider),
+            )?;
         }
         Ok(())
     }
@@ -307,6 +312,7 @@ impl GameEngine {
         action: &LegalAction,
         card: &CardDefinition,
         spell_instance_id: &str,
+        mut provider: Option<&mut dyn DecisionProvider>,
     ) -> Result<(), EngineError> {
         for (count, filter) in
             self.casting_random_discards(card, &action.player_id, &action.decisions)?
@@ -316,6 +322,7 @@ impl GameEngine {
                 spell_instance_id,
                 count,
                 &filter,
+                replacement_pipeline::reborrow_chooser(&mut provider),
             )?;
         }
         Ok(())

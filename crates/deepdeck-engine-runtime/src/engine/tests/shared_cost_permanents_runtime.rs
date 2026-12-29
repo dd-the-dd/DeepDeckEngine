@@ -461,3 +461,142 @@ fn a_land_exiles_a_creature_for_a_storage_counter() {
     let alone = board(vec![city], vec![], "", vec![elves()]);
     assert!(offers(&alone, "p-0").is_empty());
 }
+
+/// Chooses the graveyard replacement of `preferred`; any other question gets
+/// its first answer.
+struct GraveyardOrder {
+    preferred: &'static str,
+    asked: Vec<String>,
+}
+impl DecisionProvider for GraveyardOrder {
+    fn choose(
+        &mut self,
+        _: &GameState,
+        request: &EngineDecisionRequest,
+    ) -> Result<usize, EngineError> {
+        if request.kind != DecisionKind::ReplacementChoice {
+            return Ok(0);
+        }
+        self.asked.push(request.player_id.clone());
+        request
+            .options
+            .iter()
+            .position(|option| option.card_instance_id.as_deref() == Some(self.preferred))
+            .ok_or_else(|| EngineError::new("preferred replacement is not offered"))
+    }
+}
+
+/// Leyline of the Void (`o-0`) and Dauthi Voidwalker (`o-1`) both replace the
+/// opponent's cards going to the graveyard, one with a counter and one
+/// without.
+fn leyline_and_voidwalker() -> Vec<CardDefinition> {
+    vec![
+        compiled(
+            "Leyline of the Void",
+            "Enchantment",
+            "{2}{B}{B}",
+            "If a card would be put into an opponent's graveyard from anywhere, exile it instead.",
+        ),
+        compiled(
+            "Void Walker",
+            "Creature — Rogue",
+            "{B}{B}",
+            "If a card would be put into an opponent's graveyard from anywhere, instead exile it with a void counter on it.",
+        ),
+    ]
+}
+
+fn void_counters(engine: &GameEngine, id: &str) -> Option<i32> {
+    engine.state.players[0]
+        .exile
+        .iter()
+        .find(|card| card.instance_id == id)
+        .map(|card| card.counters.get("void").copied().unwrap_or(0))
+}
+
+/// A card sacrificed, discarded or spent for mana as a cost under two
+/// different replacements: the payer, whose card it is, chooses (CR 616.1)
+/// and the payment goes on.
+#[test]
+fn a_payer_chooses_between_two_replacements_of_a_paid_card() {
+    let fetch = || {
+        compiled(
+            "Polluted Delta",
+            "Land",
+            "",
+            "{T}, Pay 1 life, Sacrifice this land: Search your library for an Island or Swamp card, put it onto the battlefield, then shuffle.",
+        )
+    };
+    let spark = || compiled("Spark", "Instant", "{R}", "You gain 1 life.");
+    let rite = || {
+        compiled(
+            "Costly Rite",
+            "Sorcery",
+            "{R}",
+            "As an additional cost to cast this spell, discard a card.\nYou gain 1 life.",
+        )
+    };
+    let boards: [(
+        fn() -> CardDefinition,
+        Vec<CardDefinition>,
+        &str,
+        &str,
+        &str,
+    ); 3] = [
+        (fetch, vec![], "", "p-0", "p-0"),
+        (petal, vec![spark()], "", "h-0", "p-0"),
+        (swamp, vec![rite(), spark()], "R", "h-0", "h-1"),
+    ];
+    for (permanent, hand, pool, source, paid) in boards {
+        for (preferred, expected) in [("o-0", 0), ("o-1", 1)] {
+            let mut engine = board(
+                vec![permanent()],
+                hand.clone(),
+                pool,
+                leyline_and_voidwalker(),
+            );
+            let action = engine
+                .try_legal_priority_actions(0)
+                .unwrap()
+                .into_iter()
+                .find(|action| action.card_instance_id.as_deref() == Some(source))
+                .expect("the action is offered");
+            let mut chooser = GraveyardOrder {
+                preferred,
+                asked: Vec::new(),
+            };
+            engine
+                .apply_checked_priority_action(&action, &mut chooser)
+                .expect("the payment goes on");
+            assert_eq!(chooser.asked, vec!["player-0".to_string()], "{paid}");
+            assert_eq!(void_counters(&engine, paid), Some(expected), "{paid}");
+        }
+    }
+}
+
+/// An Aura left attached to nothing waits for the state-based action that
+/// puts it into a graveyard (CR 704.5m), where its controller chooses.
+#[test]
+fn an_aura_left_alone_is_moved_by_a_state_based_action_that_asks() {
+    let aura = compiled(
+        "Plain Mantle",
+        "Enchantment — Aura",
+        "{G}",
+        "Enchant creature\nEnchanted creature gets +1/+1.",
+    );
+    let mut engine = board(vec![elves(), aura], vec![], "", leyline_and_voidwalker());
+    engine.state.players[0].battlefield[1].attached_to = Some("p-0".to_string());
+    let mut chooser = GraveyardOrder {
+        preferred: "o-1",
+        asked: Vec::new(),
+    };
+    engine
+        .move_permanent_to_graveyard_with("p-0", "destroyed", Some(&mut chooser))
+        .unwrap();
+    engine
+        .check_state_based_actions_with_provider(Some(&mut chooser))
+        .unwrap();
+    assert_eq!(chooser.asked.len(), 2);
+    assert_eq!(void_counters(&engine, "p-0"), Some(1));
+    assert_eq!(void_counters(&engine, "p-1"), Some(1));
+}

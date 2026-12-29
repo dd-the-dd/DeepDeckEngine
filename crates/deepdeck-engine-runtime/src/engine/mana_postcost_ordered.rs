@@ -1980,7 +1980,9 @@ impl GameEngine {
         &mut self,
         player_index: usize,
         action: &LegalAction,
+        provider: Option<&mut dyn DecisionProvider>,
     ) -> Result<Vec<CardInstance>, EngineError> {
+        let mut chooser = mana_postcost_preview::ReceiptPaymentChooser(provider);
         let entries = action
             .decisions
             .get("manaPayment")
@@ -2011,11 +2013,7 @@ impl GameEngine {
                         entry,
                         &action.player_id,
                     )?;
-                    self.apply_mana_ability_action(
-                        player_index,
-                        &declaration,
-                        &mut mana_postcost_preview::UndeclaredPreviewChoice::default(),
-                    )?;
+                    self.apply_mana_ability_action(player_index, &declaration, &mut chooser)?;
                 }
             }
         }
