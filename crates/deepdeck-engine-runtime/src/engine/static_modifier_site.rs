@@ -46,6 +46,19 @@ fn characteristic_producer(modifier: &Value) -> bool {
     )
 }
 
+/// Whether a static ability grants a mana ability, or an ordinary ability
+/// that could produce mana (CR 106.7).
+fn grants_mana(modifier: &Value) -> bool {
+    value_kind(modifier) == Some("grantActivatedAbility")
+        && (!activated_rule_supported(&modifier["ability"]) || ordinary_granted_producer(modifier))
+}
+
+/// Whether a filter reads only card types, subtypes, supertypes, names,
+/// token status and counters.
+fn reads_only_named_traits(filter: &Value) -> bool {
+    granted_mana_program::filter_reads(filter, &mut BTreeSet::new())
+}
+
 #[cfg(test)]
 thread_local! {
     static BATTLEFIELD_SITE_SCANS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
@@ -180,13 +193,105 @@ impl GameEngine {
             })
     }
 
+    /// Whether a mana grant's own condition holds. The shared evaluator counts
+    /// permanents by their printed card types; `as long as you control six or
+    /// more lands` counts what each permanent is now (CR 613.1d, 611.3a).
+    fn granted_mana_condition_holds(&self, condition: &Value, source: &CardInstance) -> bool {
+        let counted = |filter: &Value, exclude_source: bool| {
+            self.state
+                .players
+                .iter()
+                .flat_map(|player| &player.battlefield)
+                .filter(|permanent| {
+                    permanent.controller == source.controller
+                        && !permanent.flags.get("phasedOut").copied().unwrap_or(false)
+                        && !(exclude_source && permanent.instance_id == source.instance_id)
+                        && self.permanent_matches_effective_filter(permanent, filter)
+                })
+                .count()
+        };
+        let only = |value: &Value, keys: &[&str]| {
+            value
+                .as_object()
+                .is_some_and(|fields| fields.keys().all(|key| keys.contains(&key.as_str())))
+        };
+        let operands = || condition["operands"].as_array();
+        match value_kind(condition) {
+            Some("and") => operands().is_some_and(|operands| {
+                operands
+                    .iter()
+                    .all(|operand| self.granted_mana_condition_holds(operand, source))
+            }),
+            Some("or") => operands().is_some_and(|operands| {
+                operands
+                    .iter()
+                    .any(|operand| self.granted_mana_condition_holds(operand, source))
+            }),
+            Some("not") => !self.granted_mana_condition_holds(&condition["operand"], source),
+            Some("controlsPermanent")
+                if only(condition, &["kind", "where", "excludeSource"])
+                    && reads_only_named_traits(&condition["where"]) =>
+            {
+                counted(
+                    &condition["where"],
+                    condition["excludeSource"].as_bool() == Some(true),
+                ) > 0
+            }
+            Some("compare")
+                if value_kind(&condition["left"]) == Some("countPermanents")
+                    && only(
+                        &condition["left"],
+                        &["kind", "where", "player", "excludeSource"],
+                    )
+                    && value_kind(&condition["left"]["player"]) == Some("controllerOf")
+                    && value_kind(&condition["left"]["player"]["object"]) == Some("self")
+                    && reads_only_named_traits(&condition["left"]["where"])
+                    && integer_value(&condition["right"]).is_some() =>
+            {
+                let count = counted(
+                    &condition["left"]["where"],
+                    condition["left"]["excludeSource"].as_bool() == Some(true),
+                );
+                integer_value(&condition["right"])
+                    .zip(i32::try_from(count).ok())
+                    .is_some_and(|(right, count)| {
+                        object_predicate::compare_integers(
+                            count,
+                            condition["operator"].as_str(),
+                            right,
+                        )
+                    })
+            }
+            _ => self.condition_value_with_source(
+                condition,
+                &source.controller,
+                &BTreeMap::new(),
+                Some(source),
+            ),
+        }
+    }
+
+    /// Whether a site applies, for a reader of the granted mana abilities.
+    fn granted_mana_site_is_active(&self, site: &BattlefieldStaticModifierSite) -> bool {
+        match &site.outer_condition {
+            Some(condition) if site.outer_rule_supported && grants_mana(&site.modifier) => {
+                self.granted_mana_condition_holds(condition, &site.source)
+            }
+            _ => self.static_modifier_site_is_active(site),
+        }
+    }
+
+    /// The conditions of the relevant sites are evaluated, never refused: a
+    /// supported condition has one answer now (CR 604.1), whether it reads a
+    /// turn, a counter or what other permanents are. A type-changing static
+    /// ability is read with the answer every other reader of types has.
     fn validate_granted_mana_sites(
         &self,
         sites: &[BattlefieldStaticModifierSite],
         role: GrantedManaStaticRole,
     ) -> Result<(), EngineError> {
-        // Inspect raw relevant sites BEFORE the historical condition reader can
-        // erase a grant or a characteristic producer using printed facts.
+        // Inspect raw relevant sites BEFORE a condition that does not hold can
+        // hide a grant or a characteristic producer the engine cannot read.
         if !sites
             .iter()
             .any(|site| potential_mana_grant(&site.modifier, role))
@@ -201,17 +306,13 @@ impl GameEngine {
                     "unsupported granted mana static producer envelope",
                 ));
             }
-            if site.outer_condition.as_ref().is_some_and(|condition|
-                !super::static_condition_capability::condition_is_closed_without_characteristic_reads(condition,0)) {
-                return Err(EngineError::new("unsupported granted mana outer static-rule condition context"));
-            }
             // CR106.7 concerns any ability that could resolve to produce mana,
             // not only mana abilities. Direct discovery must keep ordinary
             // targeted abilities separate, but projection cannot erase them.
-            // Only a proved closed outer condition may establish real absence.
+            // Only an outer condition that does not hold is a real absence.
             if role == GrantedManaStaticRole::Projection
                 && ordinary_granted_producer(&site.modifier)
-                && self.static_modifier_site_is_active(site)
+                && self.granted_mana_site_is_active(site)
             {
                 return Err(EngineError::new(
                     "unsupported granted mana counterfactual ordinary activated producer",
@@ -244,7 +345,7 @@ impl GameEngine {
         self.validate_granted_mana_sites(&sites, GrantedManaStaticRole::Activation)?;
         Ok(sites
             .into_iter()
-            .filter(|site| self.static_modifier_site_is_active(site))
+            .filter(|site| self.granted_mana_site_is_active(site))
             .collect())
     }
 }

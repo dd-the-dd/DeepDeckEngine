@@ -581,11 +581,14 @@ impl GameEngine {
     /// Whether no payment out of fixed-output producers can give a permanent
     /// a card type or subtype it does not have now, nor make one lose it by
     /// tapping. Such a payment only taps permanents and sacrifices some of
-    /// its producers, so a static ability writing types may not be
-    /// conditional, and one that replaces or removes types may not belong to
+    /// its producers, so a static ability writing types may only have a
+    /// condition such a payment cannot change, and one that replaces or removes types may not belong to
     /// a producer that sacrifices itself. Read from the printed rules, since
     /// a condition that is false now could become true.
     pub(super) fn permanent_types_are_fixed(&self) -> bool {
+        let may_change = |condition: &Value| {
+            !super::static_condition_capability::condition_is_fixed_during_payment(condition)
+        };
         let removes_while = |modifier: &Value| value_kind(modifier) == Some("removeCardTypeWhile");
         let replaces_types = |modifier: &Value| {
             matches!(
@@ -630,8 +633,8 @@ impl GameEngine {
                         .all(|rule| {
                             let conditional = |modifier: &Value| {
                                 removes_while(modifier)
-                                    || rule.get("condition").is_some()
-                                    || modifier.get("condition").is_some()
+                                    || rule.get("condition").is_some_and(may_change)
+                                    || modifier.get("condition").is_some_and(may_change)
                                     || rule
                                         .get("activeWhile")
                                         .is_some_and(|active| value_kind(active) != Some("inZone"))
