@@ -432,6 +432,7 @@ fn a_vote_counters_or_copies_the_spell_declared_before_it() {
         let mut engine = test_engine(2);
         let mut voted_on = resolving("voted-on", "Sorcery");
         voted_on.controller = "player-1".to_string();
+        voted_on.ability_kind = None;
         voted_on.card = test_instance(
             "voted-on",
             test_definition("voted-on", "Sorcery"),
