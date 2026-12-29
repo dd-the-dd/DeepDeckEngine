@@ -559,6 +559,28 @@ impl GameEngine {
                 }
                 Some(members)
             }
+            // `cards exiled with SOURCE` (CR 607.2a): the source object is
+            // the link; without one the collection is unresolved.
+            Some("cardsExiledWithSource") => Some(
+                self.cards_exiled_with(source?)
+                    .into_iter()
+                    .map(Member::Card)
+                    .collect(),
+            ),
+            Some("filterObjects")
+                if value_kind(&objects["objects"]) == Some("cardsExiledWithSource") =>
+            {
+                let filter = &objects["where"];
+                Some(
+                    self.cards_exiled_with(source?)
+                        .into_iter()
+                        .filter(|card| {
+                            filter.is_null() || matches_card_filter(&card.definition, filter)
+                        })
+                        .map(Member::Card)
+                        .collect(),
+                )
+            }
             Some("union") => {
                 let mut members: Vec<Member<'_>> = Vec::new();
                 for set in objects["sets"].as_array()? {

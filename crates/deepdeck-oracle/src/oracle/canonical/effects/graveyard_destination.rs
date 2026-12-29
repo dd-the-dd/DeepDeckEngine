@@ -147,6 +147,7 @@ fn lower_graveyard_owners(scope: GraveyardOwnerScopeNode) -> Value {
     match scope {
         GraveyardOwnerScopeNode::EachPlayer => json!({ "kind": "eachPlayer" }),
         GraveyardOwnerScopeNode::Controller => controller(),
+        GraveyardOwnerScopeNode::EnchantedPlayer => super::enchanted_player(),
         GraveyardOwnerScopeNode::Opponents => json!({
             "kind": "opponentsOf",
             "player": controller(),
@@ -317,8 +318,11 @@ fn lower_replacement_destination(destination: ReplacementDestinationNode) -> Val
         ReplacementDestinationNode::OwnerLibraryTop => {
             json!({ "kind": "ownerLibrary", "position": "top" })
         }
-        ReplacementDestinationNode::OwnerLibraryBottom => {
+        ReplacementDestinationNode::OwnerLibraryBottom { revealed: false } => {
             json!({ "kind": "ownerLibrary", "position": "bottom" })
+        }
+        ReplacementDestinationNode::OwnerLibraryBottom { revealed: true } => {
+            json!({ "kind": "ownerLibrary", "position": "bottom", "revealed": true })
         }
         ReplacementDestinationNode::OwnerLibraryShuffle { revealed } => {
             json!({ "kind": "ownerLibrary", "position": "shuffle", "revealed": revealed })

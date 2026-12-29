@@ -90,18 +90,22 @@ pub(in crate::oracle::canonical) fn recognize_enchant_keyword(
                     // The keyword's domain is the battlefield, so a bare
                     // subtype (`Forest`) is a permanent query; card-domain
                     // predicates are not.
+                    // `player` / `opponent` (CR 303.4, 702.5d): the Aura
+                    // targets and is attached to a player.
                     cursor.require(
-                        matches!(
-                            selector,
-                            TargetSelector::Object(predicate)
-                                | TargetSelector::ControlledObject { predicate, .. }
-                                if predicate.supports_domain(ObjectKind::Permanent)
-                        ),
+                        matches!(selector, TargetSelector::Player(_))
+                            || matches!(
+                                selector,
+                                TargetSelector::Object(predicate)
+                                    | TargetSelector::ControlledObject { predicate, .. }
+                                    if predicate.supports_domain(ObjectKind::Permanent)
+                            ),
                         "a permanent object restriction, or a card restriction in a named zone",
                     )?;
-                    if cursor
-                        .peek()
-                        .is_some_and(|raw| raw.eq_ignore_ascii_case("put"))
+                    if !matches!(selector, TargetSelector::Player(_))
+                        && cursor
+                            .peek()
+                            .is_some_and(|raw| raw.eq_ignore_ascii_case("put"))
                     {
                         // `creature put onto the battlefield with this Aura`:
                         // the object the source's linked ability moved

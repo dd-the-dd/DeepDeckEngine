@@ -80,6 +80,22 @@ pub(in crate::oracle::canonical) fn parse_promoted_opening_hand_battlefield(
             node.action == PregameActionNode::BeginOnBattlefield,
             "an `If you do` program after a pregame action that has no rules effect of its own (CR 103.6b)",
         )?;
+        if node.not_starting_player || node.entering_counters.is_some() {
+            let ability = opening_hand_action(&mut cursor, &node, Vec::new())?;
+            let trace = frame_trace(&cursor);
+            return Ok(draft(
+                json!({
+                    "kind": "keywordAbility",
+                    "source": self_ref(),
+                    "ability": ability,
+                }),
+                &[
+                    "Resolve the opening-hand object through the shared source-reference machine",
+                    "Bind the action's condition and the permanent's counters (CR 103.6a, 122.6)",
+                    &trace,
+                ],
+            ));
+        }
         let trace = frame_trace(&cursor);
         return Ok(draft(
             json!({
@@ -127,16 +143,13 @@ pub(in crate::oracle::canonical) fn parse_promoted_opening_hand_battlefield(
         !lowered.effects.is_empty(),
         "at least one executable action in the `If you do` program",
     )?;
+    let ability = opening_hand_action(&mut cursor, &node, lowered.effects)?;
     let trace = frame_trace(&cursor);
     Ok(draft(
         json!({
             "kind": "keywordAbility",
             "source": self_ref(),
-            "ability": {
-                "kind": "openingHandAction",
-                "action": node.action.runtime_name(),
-                "effects": lowered.effects,
-            },
+            "ability": ability,
         }),
         &[
             "Resolve the opening-hand object through the shared source-reference machine",
@@ -146,6 +159,42 @@ pub(in crate::oracle::canonical) fn parse_promoted_opening_hand_battlefield(
             &trace,
         ],
     ))
+}
+
+/// `{ kind: openingHandAction, action, condition?, counters?, effects }`:
+/// the condition under which the action is offered (CR 103.6) and the
+/// counters the permanent begins the game with (CR 122.6).
+fn opening_hand_action(
+    cursor: &mut OracleTokenCursor<'_>,
+    node: &OpeningHandFrameNode,
+    effects: Vec<Value>,
+) -> MachineResult<Value> {
+    let mut ability = json!({
+        "kind": "openingHandAction",
+        "action": node.action.runtime_name(),
+        "effects": effects,
+    });
+    if node.not_starting_player {
+        ability["condition"] = json!({
+            "kind": "not",
+            "operand": { "kind": "playerWasStartingPlayer", "player": controller() },
+        });
+    }
+    if let Some(counters) = &node.entering_counters {
+        cursor.enter("pregame.opening-hand.entering-counter-count");
+        // No object has a value before the game: only a written number of
+        // counters exists there (CR 107.1).
+        let count = match &counters.count {
+            NumericExpression::Atom(NumericAtom::Integer(count)) => Some(json!(count)),
+            _ => None,
+        };
+        let count = cursor.require_value(count, "a written number of counters")?;
+        ability["counters"] = json!([{
+            "counter": counters.counter.as_str(),
+            "count": { "kind": "integer", "value": count },
+        }]);
+    }
+    Ok(ability)
 }
 
 fn frame_trace(cursor: &OracleTokenCursor<'_>) -> String {

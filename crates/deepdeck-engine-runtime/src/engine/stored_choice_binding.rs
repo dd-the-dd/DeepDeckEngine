@@ -34,6 +34,17 @@ fn bound_predicate(kind: &str, chosen: &str) -> Option<Value> {
         "chosenCardType" => Some(json!({ "kind": "cardTypeContains", "value": chosen })),
         // CR 201.2: the object's name is the name stored as it entered.
         "chosenCardName" => Some(json!({ "kind": "nameEquals", "value": chosen })),
+        // CR 702.16k: the objects the stored player controls.
+        player_protection::CHOSEN_PLAYER => Some(json!({
+            "kind": player_protection::CONTROLLED_BY_PLAYER,
+            "playerId": chosen,
+        })),
+        // CR 614.12: the player chosen as the permanent entered.
+        "storedPlayer" => Some(json!({ "kind": "storedPlayer", "playerId": chosen })),
+        "chosenNumber" => chosen
+            .parse::<i64>()
+            .ok()
+            .map(|value| json!({ "kind": "integer", "value": value })),
         _ => None,
     }
 }

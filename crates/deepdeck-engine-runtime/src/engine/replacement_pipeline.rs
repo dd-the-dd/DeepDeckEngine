@@ -311,7 +311,10 @@ pub(super) enum ReplacedGraveyardZone {
     Exile,
     Hand,
     LibraryTop,
-    LibraryBottom,
+    /// `revealed and put on the bottom`: shown to every player as it moves.
+    LibraryBottom {
+        revealed: bool,
+    },
     /// `[reveal it and] shuffle it into its owner's library`: a revealed
     /// object is shown to every player as it moves (CR 701.20a).
     LibraryShuffle {
@@ -327,7 +330,12 @@ impl ReplacedGraveyardZone {
             "ownerHand" => Some(Self::Hand),
             "ownerLibrary" => match to["position"].as_str()? {
                 "top" => Some(Self::LibraryTop),
-                "bottom" => Some(Self::LibraryBottom),
+                "bottom" => Some(Self::LibraryBottom {
+                    revealed: match to.get("revealed") {
+                        None => false,
+                        Some(revealed) => revealed.as_bool()?,
+                    },
+                }),
                 "shuffle" => Some(Self::LibraryShuffle {
                     revealed: match to.get("revealed") {
                         None => false,
@@ -345,7 +353,9 @@ impl ReplacedGraveyardZone {
         match self {
             Self::Exile => "exile",
             Self::Hand => "hand",
-            Self::LibraryTop | Self::LibraryBottom | Self::LibraryShuffle { .. } => "library",
+            Self::LibraryTop | Self::LibraryBottom { .. } | Self::LibraryShuffle { .. } => {
+                "library"
+            }
         }
     }
 
@@ -355,7 +365,7 @@ impl ReplacedGraveyardZone {
         match self {
             Self::Exile => ObjectZone::Exile,
             Self::Hand => ObjectZone::Hand(owner.to_string()),
-            Self::LibraryTop | Self::LibraryBottom | Self::LibraryShuffle { .. } => {
+            Self::LibraryTop | Self::LibraryBottom { .. } | Self::LibraryShuffle { .. } => {
                 ObjectZone::Library(owner.to_string())
             }
         }
@@ -365,7 +375,7 @@ impl ReplacedGraveyardZone {
     fn detail_position(self) -> Option<&'static str> {
         match self {
             Self::LibraryTop => Some("top"),
-            Self::LibraryBottom => Some("bottom"),
+            Self::LibraryBottom { .. } => Some("bottom"),
             Self::LibraryShuffle { .. } => Some("shuffle"),
             Self::Exile | Self::Hand => None,
         }
@@ -830,7 +840,7 @@ impl GameEngine {
             ReplacedGraveyardZone::Exile => player.exile.push(card),
             ReplacedGraveyardZone::Hand => player.hand.push(card),
             ReplacedGraveyardZone::LibraryTop => player.library.push(card),
-            ReplacedGraveyardZone::LibraryBottom => player.library.insert(0, card),
+            ReplacedGraveyardZone::LibraryBottom { .. } => player.library.insert(0, card),
             ReplacedGraveyardZone::LibraryShuffle { .. } => {
                 player.library.push(card);
                 player.library.shuffle(&mut self.rng);
@@ -942,7 +952,11 @@ pub(super) fn graveyard_replacement_detail(
     if let Some(position) = zone.detail_position() {
         detail["position"] = json!(position);
     }
-    if zone == (ReplacedGraveyardZone::LibraryShuffle { revealed: true }) {
+    if matches!(
+        zone,
+        ReplacedGraveyardZone::LibraryShuffle { revealed: true }
+            | ReplacedGraveyardZone::LibraryBottom { revealed: true }
+    ) {
         detail["revealed"] = json!(true);
     }
     if let Some(controller_id) = controller_id {

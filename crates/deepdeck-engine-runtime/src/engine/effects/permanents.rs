@@ -464,6 +464,7 @@ impl GameEngine {
             None,
             json!({}),
         );
+        self.queue_exiles_ended_by_new_monarch(player_id);
         self.publish_became_monarch(player_id);
     }
 

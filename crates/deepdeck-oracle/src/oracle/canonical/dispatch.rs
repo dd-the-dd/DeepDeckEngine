@@ -122,6 +122,27 @@ fn parse_native_rule(
             },
         };
     }
+    // Static rules read whole: hexproof ignored by targeting (CR 702.11)
+    // and permanents that can't be turned face up (CR 708.7).
+    let status_rule = if claims_hexproof_target_permission(input) {
+        Some(parse_hexproof_target_permission(input))
+    } else if claims_face_up_prohibition(input) {
+        Some(parse_face_up_prohibition(input))
+    } else {
+        None
+    };
+    if let Some(parsed) = status_rule {
+        return match parsed {
+            Ok(draft) => CanonicalParseOutcome::Parsed {
+                draft,
+                recognizer: RecognizerProvenance::Native,
+            },
+            Err(failure) => CanonicalParseOutcome::Failed {
+                failure,
+                recognizer: RecognizerProvenance::Native,
+            },
+        };
+    }
     // CR 702.159: `Visit —` / `Prize —` on an Attraction face are rules
     // labels, never a rules-free ability word.
     if claims_attraction_label_family(input) {

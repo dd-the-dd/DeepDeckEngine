@@ -1291,6 +1291,21 @@ fn lower_aggregate_reference(
     }
 }
 
+/// `[QUERY] cards exiled with SOURCE` (CR 607.2a) as a runtime collection:
+/// every linked exile of the face, filtered by the counted noun when it
+/// says more than `cards`.
+pub(in crate::oracle::canonical) fn lower_linked_exile_collection(
+    predicate: &ObjectPredicate,
+) -> Option<Value> {
+    let linked = json!({ "kind": "cardsExiledWithSource", "link": "face" });
+    if *predicate == ObjectPredicate::ObjectKind(ObjectKind::Card) {
+        return Some(linked);
+    }
+    let filter = lower_card_object_predicate(predicate);
+    (!filter.is_null())
+        .then(|| json!({ "kind": "filterObjects", "objects": linked, "where": filter }))
+}
+
 /// The runtime collection of an aggregate's set.
 fn lower_aggregate_collection(
     objects: &AggregateObjects,
@@ -1309,6 +1324,7 @@ fn lower_aggregate_collection(
             Some(collection)
         }
         AggregateObjects::Cards(cards) => lower_aggregate_card_zone(cards),
+        AggregateObjects::LinkedExile(predicate) => lower_linked_exile_collection(predicate),
         AggregateObjects::Union(parts) => Some(json!({
             "kind": "union",
             "sets": parts

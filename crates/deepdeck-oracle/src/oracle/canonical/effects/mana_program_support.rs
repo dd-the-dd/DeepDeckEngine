@@ -121,6 +121,7 @@ pub(in crate::oracle::canonical) fn moves_cards_to_or_from_library(
             | CardActionNode::ChooseHidden(_)
             | CardActionNode::GrantKeyword(_)
             | CardActionNode::PerpetualChange(_)
+            | CardActionNode::PayOrPlaceEach(_)
             | CardActionNode::ChooseTargetCards(_)
             | CardActionNode::Copy { .. }
             | CardActionNode::Permit(_) => false,

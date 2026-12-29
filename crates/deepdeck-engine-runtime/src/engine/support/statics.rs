@@ -647,6 +647,10 @@ pub(in crate::engine) fn battlefield_static_modifier_supported(modifier: &Value)
         }
         Some("ignoreHexproof" | "suppressWard") => {
             static_object_selector_supported(&modifier["objects"])
+                && modifier.get("anyPlayer").is_none_or(Value::is_boolean)
+        }
+        Some(face_up_prohibition::PROHIBIT_TURN_FACE_UP) => {
+            face_up_prohibition::modifier_supported(modifier)
         }
         Some("increaseDrawReplacementCount") => {
             player_reference_supported(&modifier["player"])

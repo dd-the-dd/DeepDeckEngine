@@ -326,6 +326,10 @@ fn recognize_counted_collection(
     if super::spent_mana_unit_starts(cursor) {
         return super::recognize_spent_mana_unit_count(cursor);
     }
+    // `unspent mana you have` (CR 106.4): the controller's mana pool.
+    if super::unspent_mana_count::unspent_mana_count_starts(cursor) {
+        return super::unspent_mana_count::recognize_unspent_mana_count(cursor);
+    }
     // `odd result`, `flip you win`, `coin that comes up heads`: outcomes of
     // the program's latest random action (CR 705, 706).
     if super::random_outcome_unit_starts(cursor) {
@@ -1644,6 +1648,17 @@ pub(in crate::oracle::canonical) fn recognize_aggregate_operand(
             Err(error) if !word_at(cursor, 0, "the") => return Err(error),
             Err(_) => {}
         }
+    }
+    // `cards exiled with this creature` (CR 607.2a): the linked-exile
+    // collection the counts and conditions already read.
+    if linked_exile_cards_starts(cursor) {
+        cursor.enter("numeric.aggregate.linked-exile");
+        let predicate = recognize_linked_exile_cards(cursor)?;
+        cursor.require(
+            !predicate_needs_declaration(&predicate),
+            "a linked-exile collection independent of targets and declared variables",
+        )?;
+        return Ok(AggregateObjects::LinkedExile(predicate));
     }
     let mut trial = cursor.clone();
     if let Ok(scoped) = recognize_scoped_object_query(&mut trial)

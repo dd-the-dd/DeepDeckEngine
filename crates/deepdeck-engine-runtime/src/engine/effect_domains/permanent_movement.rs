@@ -345,18 +345,27 @@ impl GameEngine {
                 }
             }
             Some("putPermanentOnOwnerLibrary") => {
+                // `choose target creature spell. Its owner puts it on ...`:
+                // the declared object is a spell on the stack (CR 400.3).
+                let mut stack_target = None;
                 let instance_id = match value_kind(&effect["permanent"]) {
                     // The ability's source permanent (`put this creature on
                     // top of its owner's library`).
                     Some("self" | "abilitySource") => stack_object.card.instance_id.clone(),
-                    _ => {
-                        let Some(TargetRef::Permanent { instance_id }) =
-                            self.resolve_target(&effect["permanent"], stack_object, bindings)
-                        else {
-                            return Ok(());
-                        };
-                        instance_id
-                    }
+                    _ => match self.resolve_target(&effect["permanent"], stack_object, bindings) {
+                        Some(TargetRef::Permanent { instance_id }) => instance_id,
+                        Some(TargetRef::StackObject { stack_id }) => {
+                            let Some(spell) = self.state.stack.iter().find(|object| {
+                                object.id == stack_id && stack_object_is_spell(object)
+                            }) else {
+                                return Ok(());
+                            };
+                            let instance_id = spell.card.instance_id.clone();
+                            stack_target = Some((stack_id, spell.card.owner.clone()));
+                            instance_id
+                        }
+                        _ => return Ok(()),
+                    },
                 };
                 // CR 608.2n: the resolving spell itself (`put NAME into its
                 // owner's library seventh from the top`) is on the stack, not
@@ -372,6 +381,8 @@ impl GameEngine {
                         return Ok(());
                     }
                     stack_object.card.owner.clone()
+                } else if let Some((_, owner)) = &stack_target {
+                    owner.clone()
                 } else {
                     let Some((player_index, card_index)) = self.permanent_position(&instance_id)
                     else {
@@ -458,7 +469,12 @@ impl GameEngine {
                     return Ok(());
                 }
                 let owner_index = self.player_index(&owner_id)?;
-                self.put_permanent_on_owner_library(&instance_id, &position)?;
+                match &stack_target {
+                    Some((stack_id, _)) => {
+                        self.put_stack_object_on_owner_library(stack_id, &position)?;
+                    }
+                    None => self.put_permanent_on_owner_library(&instance_id, &position)?,
+                }
                 // `ORDINAL from the top`: the card put on top is moved below
                 // that many cards (CR 401.2). A replacement that sent it
                 // elsewhere leaves nothing to move.

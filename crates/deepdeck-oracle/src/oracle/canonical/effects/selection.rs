@@ -164,7 +164,9 @@ pub(in crate::oracle::canonical) fn lower_spell_target_candidates(
     candidates
 }
 
-fn lower_projected_return_selector(selector: &TargetSelector) -> Option<(&'static str, Value)> {
+pub(in crate::oracle::canonical) fn lower_projected_return_selector(
+    selector: &TargetSelector,
+) -> Option<(&'static str, Value)> {
     match selector {
         TargetSelector::Union(branches) => {
             if branches.is_empty() {

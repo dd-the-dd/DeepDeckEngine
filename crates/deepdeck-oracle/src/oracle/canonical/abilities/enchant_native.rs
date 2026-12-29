@@ -30,6 +30,22 @@ pub(in crate::oracle::canonical) fn parse_promoted_enchant(
     }
     let (_, candidates) = lower_target_selector_candidates(&enchant.object)
         .ok_or_else(|| cursor.fail("a lowerable permanent object restriction"))?;
+    if matches!(enchant.object, TargetSelector::Player(_)) {
+        // CR 702.5d: the player candidates the Aura spell targets and the
+        // Aura may stay attached to.
+        return Ok(draft(
+            json!({
+                "kind": "keywordAbility",
+                "source": self_ref(),
+                "ability": { "kind": "enchant", "players": candidates },
+            }),
+            &[
+                "Recognize the Enchant keyword independently of any card name",
+                "Delegate the restriction to the shared target-slot player query",
+                "Lower to the player candidate shape the engine reads for Aura targets",
+            ],
+        ));
+    }
     // A null restriction is only the bare `permanent` head; any other
     // predicate that failed to lower must not become an unrestricted Aura.
     if candidates["where"].is_null() {

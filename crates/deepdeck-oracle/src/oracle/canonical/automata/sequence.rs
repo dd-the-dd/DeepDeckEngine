@@ -1013,6 +1013,22 @@ fn recognize_effect_sequence_attempt_scoped(
                                     selector: None,
                                 })
                             }
+                            // `Choose target spell. Its owner puts it ...`:
+                            // the one object the instruction declared on the
+                            // stack (CR 108.3, 115.1).
+                            Some(LocalEffectNode::Choose(choice)) => {
+                                super::declared_object_choice_slot(choice).map(|slot| {
+                                    super::ObjectSubjectAntecedent {
+                                        reference: super::PermanentEffectReference::Target(
+                                            TargetBinding {
+                                                effect_index: effect_index - 1,
+                                                slot_index: 0,
+                                            },
+                                        ),
+                                        selector: Some(slot.selector.clone()),
+                                    }
+                                })
+                            }
                             _ => None,
                         });
                 // One environment for every reference child of this action:

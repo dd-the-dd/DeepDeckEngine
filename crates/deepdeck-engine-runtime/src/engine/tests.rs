@@ -21359,3 +21359,9 @@ mod command_zone_ninjutsu_runtime;
 mod fight_excess_damage_runtime;
 #[path = "tests/prevention_follow_up_runtime.rs"]
 mod prevention_follow_up_runtime;
+
+#[path = "tests/batch3_lane_b_runtime.rs"]
+mod batch3_lane_b_runtime;
+
+#[path = "tests/batch3_lane_b_chosen_and_enchanted_players_runtime.rs"]
+mod batch3_lane_b_chosen_and_enchanted_players_runtime;

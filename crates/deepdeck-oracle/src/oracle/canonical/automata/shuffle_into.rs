@@ -79,6 +79,7 @@ pub(in crate::oracle::canonical) fn try_recognize_shuffle_zones_into_library(
                 predicate: None,
                 quantity: None,
                 additional_zones: Vec::new(),
+                drawn_this_turn: false,
                 except_end: None,
             }),
             // The library is shuffled next: the placement order is not

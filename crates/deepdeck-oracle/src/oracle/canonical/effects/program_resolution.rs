@@ -186,6 +186,7 @@ fn in_slice(sequence: &EffectSequenceNode, nested: bool) -> bool {
             | CardActionNode::ChooseHidden(_)
             | CardActionNode::GrantKeyword(_)
             | CardActionNode::PerpetualChange(_)
+            | CardActionNode::PayOrPlaceEach(_)
             | CardActionNode::ChooseTargetCards(_)
             | CardActionNode::Shuffle { .. } => false,
             CardActionNode::Move { cards, destination } => {
@@ -493,6 +494,7 @@ fn resolve_sequence(
                 | CardActionNode::ChooseHidden(_)
                 | CardActionNode::GrantKeyword(_)
                 | CardActionNode::PerpetualChange(_)
+                | CardActionNode::PayOrPlaceEach(_)
                 | CardActionNode::ChooseTargetCards(_)
                 | CardActionNode::Shuffle { .. } => {
                     unreachable!("a permission window is outside the checked scope slice")

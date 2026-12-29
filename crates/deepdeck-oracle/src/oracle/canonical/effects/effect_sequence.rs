@@ -880,13 +880,7 @@ fn lower_local_effect_sequence_with_collections(
                         &[target_bindings.as_slice(), card_target_bindings.as_slice()].concat(),
                     )?;
                     LoweredPlayerSubject {
-                        player: json!({
-                            "kind": match relation {
-                                ObjectPlayerRelation::Controller => "controllerOf",
-                                ObjectPlayerRelation::Owner => "ownerOf",
-                            },
-                            "object": object,
-                        }),
+                        player: object_player_value(*relation, object),
                         decisions: Vec::new(),
                         declared_player: None,
                     }
@@ -3275,7 +3269,7 @@ fn lower_local_effect_sequence_with_collections(
                             effects.push(json!({
                                 "kind": "exilePermanent",
                                 "permanent": chosen,
-                                "until": {"kind": "sourceLeavesBattlefield"},
+                                "until": destroy.until.map(lower_zone_change_until),
                             }));
                         }
                         // The shared card mover exiles every chosen member,
@@ -3362,13 +3356,13 @@ fn lower_local_effect_sequence_with_collections(
                 }
                 // CR 610.3: the shared permanent exile links the exiled
                 // object to the source and returns it when the source leaves.
-                if let Some(ZoneChangeUntilNode::SourceLeavesBattlefield) = destroy.until {
+                if let Some(until) = destroy.until {
                     cursor.enter("lower.destroy-reference.until");
                     cursor.require(
                         destroy.action == ReferencedPermanentAction::Exile,
                         "an `until` duration only on an exile action",
                     )?;
-                    lowered["until"] = json!({ "kind": "sourceLeavesBattlefield" });
+                    lowered["until"] = lower_zone_change_until(until);
                 }
                 effects.push(lowered);
             }
@@ -6572,14 +6566,11 @@ fn apply_performer(
             // is the instruction's `you`, CR 608.2c), which differ once
             // control of the object changes before the instruction resolves.
             let source = matches!(object["kind"].as_str(), Some("self" | "abilitySource"));
-            json!({
-                "kind": match relation {
-                    ObjectPlayerRelation::Controller if source => "controllerOfObject",
-                    ObjectPlayerRelation::Controller => "controllerOf",
-                    ObjectPlayerRelation::Owner => "ownerOf",
-                },
-                "object": object,
-            })
+            if source && *relation == ObjectPlayerRelation::Controller {
+                json!({ "kind": "controllerOfObject", "object": object })
+            } else {
+                object_player_value(*relation, object)
+            }
         }
         PerformerNode::Player(PlayerEffectSubject::Bound(binding)) => {
             let id = declared_player_targets
@@ -6699,13 +6690,7 @@ fn apply_performer(
                 .ok_or_else(|| {
                     cursor.fail("affected objects readable as objects, not only as departures")
                 })?;
-            let player = json!({
-                "kind": match relation {
-                    ObjectPlayerRelation::Controller => "controllerOf",
-                    ObjectPlayerRelation::Owner => "ownerOf",
-                },
-                "object": {"kind": "boundValue", "id": bind},
-            });
+            let player = object_player_value(*relation, json!({"kind": "boundValue", "id": bind}));
             let body = effects
                 .drain(start..)
                 .map(|mut effect| {
@@ -6815,13 +6800,10 @@ fn lower_bound_player_subject(
     cursor.enter("lower.bound-player");
     match subject {
         PlayerEffectSubject::EventPlayer => Ok(json!({"kind": "triggeringPlayer"})),
-        PlayerEffectSubject::ObjectRelation { relation, object } => Ok(json!({
-            "kind": match relation {
-                ObjectPlayerRelation::Controller => "controllerOf",
-                ObjectPlayerRelation::Owner => "ownerOf",
-            },
-            "object": lower_bound_permanent_reference(cursor, *object, target_bindings)?,
-        })),
+        PlayerEffectSubject::ObjectRelation { relation, object } => Ok(object_player_value(
+            *relation,
+            lower_bound_permanent_reference(cursor, *object, target_bindings)?,
+        )),
         PlayerEffectSubject::Bound(binding) => declared_player_targets
             .iter()
             .find_map(|(key, id)| (key.effect_index == binding.0).then(|| chosen_target(id)))

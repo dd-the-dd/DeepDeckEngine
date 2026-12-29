@@ -90,6 +90,9 @@ impl GameEngine {
         let Some((player_index, card_index)) = self.permanent_position(instance_id) else {
             return;
         };
+        if self.face_up_prohibited(&self.state.players[player_index].battlefield[card_index]) {
+            return;
+        }
         let permanent = &mut self.state.players[player_index].battlefield[card_index];
         if permanent.flags.get("faceDown") != Some(&true) {
             return;

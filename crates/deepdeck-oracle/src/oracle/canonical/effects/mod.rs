@@ -150,6 +150,7 @@ mod scoped_object_query;
 mod scry;
 mod selection;
 
+mod permanent_status_rule;
 mod replacement_event;
 mod resource_payment;
 mod simple_keyword;
@@ -327,6 +328,7 @@ pub(super) use scoped_object_query::*;
 pub(super) use scry::*;
 pub(super) use selection::*;
 
+pub(super) use permanent_status_rule::*;
 pub(super) use replacement_event::*;
 pub(super) use resource_payment::*;
 pub(super) use simple_keyword::*;

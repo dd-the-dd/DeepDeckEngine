@@ -306,6 +306,8 @@ impl GameEngine {
                         TargetRef::Permanent { instance_id } | TargetRef::Card { instance_id } => {
                             Some(instance_id.clone())
                         }
+                        // `Enchant player` (CR 303.4, 702.5d).
+                        TargetRef::Player { player_id } => Some(player_id.clone()),
                         _ => None,
                     });
             }
@@ -758,6 +760,29 @@ impl GameEngine {
         &mut self,
         stack_id: &str,
     ) -> Result<(), EngineError> {
+        self.move_stack_object_to_owner_zone(stack_id, None)
+    }
+
+    /// Puts a spell from the stack on the top or the bottom of its owner's
+    /// library (CR 400.3, 401.7). The spell is not countered: it leaves the
+    /// stack and never resolves.
+    pub(in crate::engine) fn put_stack_object_on_owner_library(
+        &mut self,
+        stack_id: &str,
+        position: &str,
+    ) -> Result<(), EngineError> {
+        self.move_stack_object_to_owner_zone(stack_id, Some(position))
+    }
+
+    /// Moves a spell from the stack to its owner's hand, or to `library`
+    /// (`top` or `bottom`) of its owner. A copy of a spell ceases to exist
+    /// (CR 707.10a), and a spell exiled whenever it would leave the stack is
+    /// exiled instead.
+    fn move_stack_object_to_owner_zone(
+        &mut self,
+        stack_id: &str,
+        library: Option<&str>,
+    ) -> Result<(), EngineError> {
         let Some(index) = self
             .state
             .stack
@@ -768,7 +793,7 @@ impl GameEngine {
         };
         if !stack_object_is_spell(&self.state.stack[index]) {
             return Err(EngineError::new(
-                "returning a stack ability as a physical card is unsupported",
+                "moving a stack ability as a physical card is unsupported",
             ));
         }
         let movement_source =
@@ -804,7 +829,11 @@ impl GameEngine {
             self.state.players[owner_index].exile.push(card);
             "exile"
         } else {
-            let destination = card_zone_transition::ObjectZone::Hand(card.owner.clone());
+            let destination = if library.is_some() {
+                card_zone_transition::ObjectZone::Library(card.owner.clone())
+            } else {
+                card_zone_transition::ObjectZone::Hand(card.owner.clone())
+            };
             let source = movement_source.as_ref().ok_or_else(|| {
                 EngineError::new("physical stack departure lacks source identity")
             })?;
@@ -814,14 +843,31 @@ impl GameEngine {
                 &destination,
                 card_zone_transition::ObjectTransitionReason::Move,
             )?;
-            self.state.players[owner_index].hand.push(card);
-            "hand"
+            let owner = &mut self.state.players[owner_index];
+            match library {
+                Some("bottom") => {
+                    owner.library.insert(0, card);
+                    "library"
+                }
+                Some(_) => {
+                    owner.library.push(card);
+                    "library"
+                }
+                None => {
+                    owner.hand.push(card);
+                    "hand"
+                }
+            }
         };
+        let mut detail = json!({ "destination": destination, "stackId": stack_id });
+        if destination == "library" {
+            detail["position"] = json!(library);
+        }
         self.record_event(
             "spellReturned",
             Some(controller.clone()),
             Some(card_id.clone()),
-            json!({ "destination": destination, "stackId": stack_id }),
+            detail,
         );
         if spell_copy {
             self.record_event(

@@ -38,6 +38,7 @@ mod card_action;
 mod card_collection_operand;
 mod card_keyword_grant;
 mod card_library_top;
+mod card_member_payment;
 mod card_move_destination;
 mod card_selection_operand;
 mod card_target_operand;
@@ -127,6 +128,7 @@ mod enchant;
 mod entry_counters;
 mod entry_frame;
 mod entry_or_repeat_trigger;
+mod entry_player_number;
 pub(in crate::oracle::canonical) mod entry_replacement;
 mod equip;
 mod event_actor;
@@ -202,6 +204,7 @@ mod permanent_died_effect_sequence;
 mod permanent_entered_effect_sequence;
 mod permanent_operand;
 mod permanent_selection;
+mod permanent_status_rule;
 mod phase_trigger_sequence;
 mod phyrexian_mana;
 mod player_action;
@@ -308,6 +311,7 @@ mod type_change;
 mod typecycling;
 mod typed_target_reference;
 mod unless_clause;
+mod unspent_mana_count;
 mod verb_lexicon;
 mod ward_cost;
 mod where_x_definition;
@@ -353,6 +357,7 @@ pub(super) use card_action::*;
 pub(super) use card_collection_operand::*;
 pub(super) use card_keyword_grant::*;
 pub(super) use card_library_top::*;
+pub(super) use card_member_payment::*;
 pub(super) use card_move_destination::*;
 pub(super) use card_selection_operand::*;
 pub(super) use card_target_operand::*;
@@ -513,6 +518,7 @@ pub(super) use permanent_died_effect_sequence::*;
 pub(super) use permanent_entered_effect_sequence::*;
 pub(super) use permanent_operand::*;
 pub(super) use permanent_selection::*;
+pub(super) use permanent_status_rule::*;
 pub(super) use phase_trigger_sequence::*;
 pub(super) use phyrexian_mana::*;
 pub(super) use player_action::*;
@@ -574,7 +580,8 @@ pub(super) use source_entry_effect_sequence::*;
 pub(super) use source_event_union::*;
 pub(super) use source_exclusion::*;
 pub(super) use source_sacrifice::atomic_action::player_subject::{
-    ObjectPlayerRelation, ObjectSubjectAntecedent, defending_player_starts,
+    ObjectPlayerRelation, ObjectSubjectAntecedent, chosen_player_starts, defending_player_starts,
+    enchanted_player_starts, recognize_chosen_player,
 };
 pub(super) use source_sacrifice::*;
 pub(super) use source_state::*;
@@ -2374,6 +2381,9 @@ impl ZoneChangeEffectNode {
 pub(super) enum ZoneChangeUntilNode {
     /// `until SOURCE leaves the battlefield`.
     SourceLeavesBattlefield,
+    /// `until an opponent becomes the monarch` (CR 724.1): the event names
+    /// no object, so the source may leave without ending the duration.
+    OpponentBecomesMonarch,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

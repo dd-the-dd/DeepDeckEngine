@@ -16,6 +16,7 @@ pub(in crate::oracle::canonical) fn lower_static_player_subject(
     Ok(match subject {
         StaticPlayerSubjectNode::You => controller(),
         StaticPlayerSubjectNode::Players(players) => lower_player_set_reference(players),
+        StaticPlayerSubjectNode::StoredPlayer => stored_player(),
         StaticPlayerSubjectNode::AttachedPermanentController => {
             cursor.require(
                 face_type_line

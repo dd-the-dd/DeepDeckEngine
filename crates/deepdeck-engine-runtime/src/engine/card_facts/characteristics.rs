@@ -210,6 +210,9 @@ pub(in crate::engine) fn protection_quality_supported(quality: &Value) -> bool {
     match quality {
         Value::String(quality) => !quality.trim().is_empty(),
         _ if value_kind(quality) == Some(PROTECTED_OBJECT_COLORS) => true,
+        _ if player_protection::is_player_quality(quality) => {
+            player_protection::player_quality_supported(quality)
+        }
         _ if value_kind(quality) == Some(SOURCE_IN_DOMAIN) => {
             source_domain_quality_supported(quality)
         }
@@ -229,9 +232,10 @@ pub(in crate::engine) fn protection_qualities_supported(qualities: &Value) -> bo
 pub(in crate::engine) fn hexproof_qualities_supported(qualities: &Value) -> bool {
     protection_qualities_supported(qualities)
         && qualities.as_array().is_some_and(|qualities| {
-            qualities
-                .iter()
-                .all(|quality| value_kind(quality) != Some(SOURCE_IN_DOMAIN))
+            qualities.iter().all(|quality| {
+                value_kind(quality) != Some(SOURCE_IN_DOMAIN)
+                    && !player_protection::is_player_quality(quality)
+            })
         })
 }
 
