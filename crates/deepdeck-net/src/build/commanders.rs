@@ -300,6 +300,7 @@ impl Builder {
                 };
                 own && to == "exile"
             });
+            let left = left || self.exiled_as_another_enters(t, side, name);
             let from = ["gy", "hand", "lib"].into_iter().any(|z| takes(named(z)))
                 && !["gy", "hand", "lib", "bf", "tapped", "new"]
                     .into_iter()
@@ -325,6 +326,26 @@ impl Builder {
             out.push(("exile", tok(named("gy")), vec![]));
         }
         out
+    }
+
+    /// A permanent enters and exiles the commander in one move (Oblivion Ring): as many permanents as before, which
+    /// `leaving` reads only when the card has a named zone to go to.
+    fn exiled_as_another_enters(&self, t: &Transition, side: Sym, name: Sym) -> bool {
+        let is_it = |place: Sym| {
+            let (q, kind) = self.in_combat(place).unwrap_or_else(|| {
+                let (_, q, kind) = parts(place);
+                (q.into(), kind.into())
+            });
+            let info = self.net.kinds.get(&(q, kind));
+            info.is_some_and(|info| self.commander_of(q, kind, info) == Some((side, name)))
+        };
+        let on = |place: Sym| place.on_battlefield() || self.in_combat(place).is_some();
+        let taken = |(p, w): &(Sym, Expr)| w.constant().unwrap_or(0.0) > 0.0 && on(*p) && is_it(*p);
+        let elsewhere = |p: Sym| {
+            let mut named = ["gy", "hand", "lib"].into_iter();
+            is_it(p) || named.any(|z| p == sym!("{z}:{side}:{name}"))
+        };
+        t.inputs.iter().any(taken) && !t.outputs.iter().any(|(p, _)| elsewhere(*p))
     }
 
     /// The abilities of a commander that work in the command zone, which no move of the net plays, said unread.
