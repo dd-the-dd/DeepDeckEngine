@@ -1,0 +1,27 @@
+# Temporary: games of v5 against itself, by which net is made first. Never merged.
+name: Net lines
+on:
+  push:
+    branches: ["feat/net-one-line-measure"]
+permissions:
+  contents: read
+jobs:
+  games:
+    runs-on: windows-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        first: [both, whole, near]
+        pair: ["white creatures|blue tempo", "green toolbox|locus ramp"]
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup show
+      - run: cargo build --locked --release -p deepdeck-agent-v5 --example match_nets
+      - shell: bash
+        run: |
+          IFS='|' read -r A B <<< "${{ matrix.pair }}"
+          for knows in discover known; do for seed in 1 2 3 4; do
+            timeout 700 target/release/examples/match_nets "$A" "$B" ${{ matrix.first }} $knows $seed 480 || echo "MATCH|failed $?"
+          done; done

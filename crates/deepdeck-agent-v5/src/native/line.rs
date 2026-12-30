@@ -64,11 +64,15 @@ pub struct Running {
 #[derive(Default)]
 pub struct Work {
     pub next: Option<Want>,
+    asked: Option<Instant>,
     pub running: Option<Running>,
     pub done: Vec<Made>,
     pub last_ms: Option<f64>,
     thread: Option<JoinHandle<()>>,
 }
+
+/// Temporary: each net made: its line, the ms since it was asked, the ms of work.
+pub static TOLD: Mutex<Vec<(usize, f64, f64)>> = Mutex::new(vec![]);
 
 /// Which of an agent's two lines works when both have a job.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -196,6 +200,7 @@ impl Line {
             self.cut(&work);
         }
         work.next = Some(want);
+        work.asked = Some(Instant::now());
         if work.thread.is_none() {
             let line = self.clone();
             let made = std::thread::Builder::new()
@@ -216,7 +221,7 @@ impl Line {
 
     fn work(self: Arc<Self>) {
         loop {
-            let (want, cut) = {
+            let (want, cut, asked) = {
                 let mut work = self.lock();
                 let Some(want) = work.next.take() else {
                     work.thread = None;
@@ -237,7 +242,7 @@ impl Line {
                     held: 0.0,
                     cut: cut.clone(),
                 });
-                (want, cut)
+                (want, cut, work.asked)
             };
             let (line, stop) = (self.clone(), cut.clone());
             let breath = Breath::new(move || line.stands(&stop));
@@ -267,6 +272,8 @@ impl Line {
                     near: want.near,
                 });
                 work.last_ms = Some(ms);
+                let since = asked.map_or(0.0, |asked| 1000.0 * asked.elapsed().as_secs_f64());
+                TOLD.lock().expect("told").push((self.side, since, ms));
             }
             drop(work);
             if starved() {
