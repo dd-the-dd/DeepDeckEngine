@@ -37,7 +37,7 @@ use crate::search::relevant::postponed;
 use crate::search::scenarios::{Choice, Line, PLAYS};
 use crate::search::step::Step;
 use crate::search::turn_tree::{Bras, Objet, Ordre, Ouvre, Partie, Tirage, TurnTree};
-use crate::search::win_share::{EPS, OPEN, WinShare};
+use crate::search::win_share::{EPS, WinShare};
 use deepdeck_net::build::reader::marking_from_decision;
 use deepdeck_net::cards::readers::{dig, mana_value};
 use deepdeck_net::holdings::Holdings;
@@ -53,7 +53,10 @@ use std::collections::BinaryHeap;
 use std::rc::Rc;
 use std::sync::Arc;
 
+mod discards;
+mod looks;
 mod optional;
+mod picks;
 mod targets;
 pub use optional::Performed;
 
@@ -1019,12 +1022,16 @@ impl TreeAgent {
                 return counted;
             }
         }
+        if let Some(own) = self.discards(decision) {
+            return own;
+        }
         if decision.is("resolutionChoice") {
             // (never Playbook v2's: what is not read is answered by a stated rule, and counted)
             if let Some(own) = self
                 .paid_or_lost(decision)
                 .or_else(|| self.trigger_targets(decision))
                 .or_else(|| self.optional(decision))
+                .or_else(|| self.looked(decision))
             {
                 return own;
             }
@@ -1048,7 +1055,7 @@ impl TreeAgent {
             }
         };
         if decision.choice().kind() == "cardSelection" {
-            return or_v2(or_note(&|| self.dug(decision)));
+            return or_v2(or_note(&|| self.dug(decision)).or_else(|| self.picked(decision)));
         }
         let entering = decision.is("replacementChoice");
         if entering || decision.is("resolutionChoice") {
@@ -1060,7 +1067,9 @@ impl TreeAgent {
                 return or_v2(named);
             }
             if !entering {
-                return or_v2(or_note(&|| self.mana_chosen(decision)));
+                return or_v2(
+                    or_note(&|| self.mana_chosen(decision)).or_else(|| self.picked(decision)),
+                );
             }
             return or_v2(self.entered(decision));
         }
@@ -3661,21 +3670,6 @@ impl TreeAgent {
             missed.push(ir!({"line": line.label, "value": round_to(line.value, 4), "why": Ir::from(self.refused.get())}));
         }
         let floor = |played: Option<&Line>| played.map_or(idle, |line| line.value);
-        // a line that wins for sure, with no move of the Engine's for it, and nothing as good played: a fault to look for
-        let wins = |value: f64| value > OPEN + 1e-6;
-        let lost_win = missed
-            .iter()
-            .find(|lost| lost.get("value").num().is_some_and(wins))
-            .filter(|_| !played.is_some_and(|line| wins(line.value)))
-            .cloned();
-        if let Some(lost) = &lost_win {
-            self.count("score.winUnmapped");
-            self.note(format!(
-                "a winning line was not offered: {} ({})",
-                lost.get("line").py_str(),
-                lost.get("why").py_str()
-            ));
-        }
         if decision.deferred() {
             let opened = decision.replaced();
             let other = self
@@ -3754,9 +3748,6 @@ impl TreeAgent {
         plan = plan.with("unread", Ir::list(shown));
         if !missed.is_empty() {
             plan = plan.with("notOffered", Ir::list(missed));
-        }
-        if let Some(lost) = lost_win {
-            plan = plan.with("winNotOffered", lost);
         }
         self.say(decision, label, format!("{label}: {why}"), plan);
         out
