@@ -1,0 +1,29 @@
+# While the draft lasts: its tests alone. Removed before the merge.
+name: Pacts draft
+
+on:
+  push:
+    branches: [fix/v5-pacts]
+
+permissions:
+  contents: read
+
+env:
+  RUST_MIN_STACK: 67108864
+  RUST_BACKTRACE: 1
+
+jobs:
+  pacts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup show
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: false
+      - run: cargo fmt --all -- --check
+        continue-on-error: true
+      - run: cargo test --locked -p deepdeck-agent-v5 --test pacts -- --nocapture --test-threads 2
+      - if: always()
+        run: cargo test --locked -p deepdeck-agent-v5 -p deepdeck-net
