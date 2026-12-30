@@ -54,6 +54,9 @@ impl GameEngine {
         if has_tap_cost && let Some(source) = self.tap_permanent(instance_id)? {
             tapped_sources.push(source);
         }
+        if let Some(rule) = rule {
+            tapped_sources.extend(self.tap_chosen_permanents_as_cost(action, rule)?);
+        }
         self.pay_life(
             player_index,
             choice.life_cost,

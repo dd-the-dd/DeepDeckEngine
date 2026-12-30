@@ -93,13 +93,9 @@ impl GameEngine {
             choices
                 .into_iter()
                 .flat_map(|choice| {
-                    let taps_permanent = choice.program(permanent).is_none_or(|rule| {
-                        rule["costs"]
-                            .as_array()
-                            .into_iter()
-                            .flatten()
-                            .any(|cost| value_kind(cost) == Some("tap"))
-                    });
+                    let taps_permanent = choice
+                        .program(permanent)
+                        .is_none_or(|rule| rule_taps_its_source(rule));
                     // `tapped for N or more mana`: a smaller production is
                     // not replaced.
                     let below_minimum = modifier["minimumAmount"]

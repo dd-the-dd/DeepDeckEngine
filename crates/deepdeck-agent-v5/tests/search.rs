@@ -5,4 +5,5 @@ mod offers;
 mod optional;
 mod payments;
 mod protection;
+mod trigger_targets;
 mod whole;

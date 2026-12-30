@@ -608,13 +608,9 @@ impl GameEngine {
         };
         if production_factor > 1 {
             for choice in &mut choices {
-                let taps_permanent = choice.program(permanent).map_or(true, |rule| {
-                    rule["costs"]
-                        .as_array()
-                        .into_iter()
-                        .flatten()
-                        .any(|cost| value_kind(cost) == Some("tap"))
-                });
+                let taps_permanent = choice
+                    .program(permanent)
+                    .map_or(true, |rule| rule_taps_its_source(rule));
                 if taps_permanent {
                     let produced = choice.symbols.clone();
                     choice.symbols = (0..production_factor)

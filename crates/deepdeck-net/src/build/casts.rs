@@ -515,8 +515,6 @@ impl Asking {
     }
 }
 
-/// The largest life payment written out for "any amount of life": the life a game starts with.
-const LIFE_WRITTEN: i64 = 20;
 impl Builder {
     /// The cards of a side that are cast or played as themselves: no token, no face.
     fn own_cards(&self, side: Sym) -> Vec<(Sym, Ir)> {
@@ -2544,6 +2542,7 @@ impl Builder {
     ) -> Vec<(Transition, Map<Sym, f64>)> {
         let mut choices: Vec<(Sym, i64, i64, Option<(Sym, f64)>)> = vec![];
         let mut x_cost: Option<(i64, Option<Sym>)> = None;
+        let mut from_life = false;
         let all = Ir::list(rules.iter().cloned());
         for rule in rules {
             let effects: Vec<&Ir> = rule
@@ -2592,8 +2591,9 @@ impl Builder {
                 if high.kind() == "integer" {
                     choices.push((bind, least, number(high.get("value")) as i64, None));
                 } else if high.kind() == "lifeTotal" && controller_of_self(high.get("player")) {
-                    // (paying more life than there is loses the game in the net as at the table: no way to a higher score)
-                    choices.push((bind, least, LIFE_WRITTEN, None));
+                    // (no maximum but the life there is: `life_payable`)
+                    from_life = choices.is_empty(); // (only the first choice is written)
+                    choices.push((bind, least, self.written(&all), None));
                 } else if high.kind() == "countPlayerCounters"
                     && controller_of_self(high.get("player"))
                 {
@@ -2636,7 +2636,7 @@ impl Builder {
             return vec![(base.clone(), Map::default())];
         };
         // no maximum but what pays for it (`moves`)
-        let free = x_cost.is_some_and(|(per_x, _)| per_x != 0) || offset.is_some();
+        let free = x_cost.is_some_and(|(per_x, _)| per_x != 0) || offset.is_some() || from_life;
         let placeholder = sym!("bound:chosen:{binding}");
         let is_x = binding == X_DECISION && x_cost.is_some();
         // the choices that take and make nothing (X = 0 of an ability with no other cost): left out, unless every
@@ -2695,6 +2695,9 @@ impl Builder {
                 .iter()
                 .map(|g| Guard::new(g.place, g.op, g.rhs.bound_to(&stats), g.family))
                 .collect();
+            if from_life {
+                t.guards.extend(life_payable(side, &[constant(n as f64)]));
+            }
             let noop = t.generic.is_none()
                 && base.resets.is_empty()
                 && base.transfers.is_empty()

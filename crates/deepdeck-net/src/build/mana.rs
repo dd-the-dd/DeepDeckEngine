@@ -1979,6 +1979,9 @@ impl Builder {
                 self.said(sym!("mana:only:{}", restriction.get("kind").py_str()));
                 continue;
             }
+            if restriction.get("chosenCreatureTypeFromSource").truthy() {
+                self.said("mana:only:chosenType"); // (any creature: the type chosen is not known here)
+            }
             let known = filters
                 .iter()
                 .find(|(_, (q, r))| {
