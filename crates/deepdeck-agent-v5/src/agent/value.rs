@@ -224,6 +224,8 @@ pub struct TreeAgent {
     pub floated: Cell<Option<Sym>>,
     pub value_counters: RefCell<Map<Sym, i64>>,
     pub value_errors: RefCell<Vec<Sym>>,
+    /// The milliseconds this decision spent making a net itself (`made_now`).
+    made_here: Cell<f64>,
 
     // the nets
     jobs: RefCell<Map<Sym, Job>>,
@@ -334,6 +336,7 @@ impl TreeAgent {
             floated: Cell::new(None),
             value_counters: RefCell::default(),
             value_errors: RefCell::default(),
+            made_here: Cell::new(0.0),
             jobs: RefCell::default(),
             named: Cell::new(0),
             made: RefCell::default(),
@@ -520,6 +523,7 @@ impl TreeAgent {
             *self.planner.combat.borrow_mut() = None; // (nobody has priority while attackers or blockers are declared)
         }
         self.unweighed.set(None);
+        self.made_here.set(0.0);
         *self.had.borrow_mut() = self.plan.borrow().clone();
         self.started.set(self.now());
         self.budget.set(self.allowed());
@@ -575,7 +579,11 @@ impl TreeAgent {
         if !set_aside.is_empty() {
             self.count("reads.setAside");
         }
+        let (waited, opened) = decision.asked_for();
+        let waited = if self.counted.is_some() { 0.0 } else { waited }; // (the same on any PC)
         *self.recorded.borrow_mut() = Some(ir!({
+            // of `ms`: what the Engine took to say what cards offer, how many times, and what a net made on the spot took
+            "engineMs": round_to(1000.0 * waited, 1), "opened": opened as i64, "netMs": round_to(self.made_here.get(), 1),
             "net": Ir::list(read_as), "lacks": Ir::list(lacks), "unread": Ir::list(unread), "setAside": Ir::list(set_aside),
             "turn": decision.game.turn(), "step": decision.game.step(), "kind": decision.kind(),
             "ms": round_to(ms, 1), "budget": round_to(self.budget.get(), 1),
@@ -1086,6 +1094,8 @@ impl TreeAgent {
             }
         };
         self.made_in(1000.0 * (self.now() - began));
+        self.made_here
+            .set(self.made_here.get() + 1000.0 * (self.now() - began));
         let over = self.now() - began - left.max(0.0);
         if over > 0.0 {
             let most = last.map_or(f64::INFINITY, |last| 1000.0 * (last - self.started.get()));
