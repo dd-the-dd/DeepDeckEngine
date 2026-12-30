@@ -20,6 +20,8 @@ use std::sync::Arc;
 
 /// The share of the time kept, at its end, for following the best blocks grown before.
 pub const FOLLOWED: f64 = 0.5;
+/// The set that leads is read again against this many times the blocks it was read against.
+pub const WIDER: i64 = 4;
 
 /// A declaration: its moves, the position it leaves, and what is known of its worth.
 #[derive(Clone, Debug)]
@@ -27,6 +29,8 @@ pub struct Declaration {
     pub steps: Vec<Step>,
     pub position: Marking,
     pub bound: f64,
+    /// The most blocks its line was read against (an attack's).
+    pub width: i64,
     pub line: Line,
     /// The position its combat ends in, and the one the shares count from then.
     pub end: Option<(Marking, Marking)>,
@@ -292,7 +296,8 @@ impl Declares for Attack<'_> {
         };
         let mut line = Line::new(whole, declared.clone(), label);
         // (`choose` puts `block_sets` back whatever stops this)
-        self.e.block_sets.set(self.full.min(NATURAL));
+        let width = self.full.min(NATURAL);
+        self.e.block_sets.set(width);
         self.s.read_alone(&mut line, self.root, &[]);
         self.e.block_sets.set(self.full);
         let value = line.value;
@@ -300,6 +305,7 @@ impl Declares for Attack<'_> {
             steps: steps.to_vec(),
             position: declared,
             bound: value,
+            width,
             line,
             end: None,
         });
@@ -380,7 +386,7 @@ impl Block<'_> {
                     weight(&raw, t),
                     -(blockers.len() as i64),
                     -blockers.iter().map(|b| stops[b]).sum::<i64>(),
-                    self.seat.block_trade(t),
+                    self.seat.block_trade(&raw, t),
                     t.id,
                 )
             })
@@ -527,6 +533,7 @@ impl Declares for Block<'_> {
                     steps: steps.to_vec(),
                     position: declared,
                     bound: value,
+                    width: e.block_sets.get(),
                     line,
                     end: Some((end, start)),
                 });
@@ -652,11 +659,13 @@ impl CombatSearch {
         while grown.turn(e, &mut on) {
             if on.sets.len() > first {
                 e.deadline.set(self.end.get());
-                self.stands(on.sets, root, &theirs, &mine);
+                // (once one is read against more blocks than any other, sets are grown again: a clock that stops this
+                // stops it with several attacks read, and the best of them read the most)
+                self.stands(on.sets, root, &theirs, &mine, true);
             }
         }
         let sets = on.sets;
-        self.stands(sets, root, &theirs, &mine);
+        self.stands(sets, root, &theirs, &mine, false);
         let mut left: Vec<usize> = (0..sets.len())
             .filter(|i| !mine.is_empty() && !sets[*i].line.weighed)
             .collect();
@@ -677,18 +686,43 @@ impl CombatSearch {
         one.line = fresh;
     }
 
-    /// Read whole the sets that may be the best, until the best one read whole is above every bound.
-    fn stands(&self, sets: &mut [Declaration], root: &Marking, theirs: &[Group], mine: &[Group]) {
+    /// Read the set that may be the best against more blocks, then whole, until it is and stays above every bound. The value
+    /// of an attack read against few blocks is a bound: the defender may have better ones. `once`: until the best one is
+    /// read against more blocks than any was, or whole.
+    fn stands(
+        &self,
+        sets: &mut [Declaration],
+        root: &Marking,
+        theirs: &[Group],
+        mine: &[Group],
+        once: bool,
+    ) {
+        let e = &*self.e;
+        let full = e.block_sets.get();
+        let widest = |sets: &[Declaration]| sets.iter().map(|x| x.width).max().unwrap_or(full);
+        let before = widest(sets);
         loop {
             // (no set at all: Python's `max` of nothing raises too)
             let top = first_max(0..sets.len(), |i| {
                 (Choice::rank(&sets[*i].line), sets[*i].line.weighed)
             })
             .expect("combat_search.py:213: no legal attack declaration was read");
-            if sets[top].line.weighed {
+            let one = &mut sets[top];
+            if one.line.weighed || once && one.width > before {
                 return;
             }
-            self.whole(&mut sets[top], root, theirs, mine);
+            let wider = one.width.max(1).saturating_mul(WIDER);
+            if !one.line.bounded || wider >= full {
+                self.whole(one, root, theirs, mine);
+                one.width = full;
+                continue;
+            }
+            let mut fresh = Line::new(one.line.steps.clone(), one.position.clone(), one.line.label);
+            // (`choose` puts `block_sets` back whatever stops this)
+            e.block_sets.set(wider);
+            self.s.read_alone(&mut fresh, root, &[]);
+            e.block_sets.set(full);
+            (one.line, one.width) = (fresh, wider);
         }
     }
 

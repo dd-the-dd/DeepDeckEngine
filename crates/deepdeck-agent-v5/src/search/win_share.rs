@@ -1346,18 +1346,22 @@ impl WinShare {
         };
         let bounded = sets.is_none();
         let sets = sets.unwrap_or_else(|| {
-            // too many to play out: the best-first order's first ones (it orders, the net values)
+            // too many to play out: the ones a defender thinks of, then the best-first order's first ones (it orders, the
+            // net values)
+            let mut sets = seat.natural_block_sets(marking, &no_landmarks(), &seat.blocks);
             if width <= NATURAL {
-                return seat.natural_block_sets(marking, &no_landmarks(), &seat.blocks);
+                return sets;
             }
-            let mut sets: Vec<Moved> = Vec::new();
+            let known: Vec<MarkingKey> = sets.iter().map(|(_, m)| marking_key(m)).collect();
             let mut walk = seat.best_walk(marking);
             while (sets.len() as i64) < width {
                 let Some(found) = seat.next_best_block_set(&mut walk) else {
                     break;
                 };
                 self.check();
-                sets.push(found);
+                if !known.contains(&marking_key(&found.1)) {
+                    sets.push(found);
+                }
             }
             sets
         });

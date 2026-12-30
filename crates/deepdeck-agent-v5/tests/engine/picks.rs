@@ -1,11 +1,12 @@
 //! What a spell takes from the library is chosen by the agent, whoever cast it: here the script did.
 
-use crate::{Match, Printed, asked, at, nothing};
+use crate::{Match, Printed, asked, at, nothing, read};
 use deepdeck_agent_v5::agent::value::TreeAgent;
 use deepdeck_engine_runtime::engine::{
     DecisionKind, DecisionProvider, EngineDecisionRequest, EngineError, GameState,
 };
 use serde_json::{Value, json};
+use std::time::{Duration, Instant};
 
 const ORDER: Printed = (
     "Call of the Wild Ones",
@@ -26,8 +27,33 @@ const FOREST: Printed = ("Forest", "Basic Land — Forest", "", "", "{T}: Add {G
 
 struct Caster {
     agent: TreeAgent,
+    spell: &'static str,
     cast: bool,
     taken: Vec<String>,
+    /// The time of the last answer.
+    spent: Duration,
+}
+
+impl Caster {
+    fn new(agent: TreeAgent, spell: &'static str) -> Self {
+        Self {
+            agent,
+            spell,
+            cast: false,
+            taken: vec![],
+            spent: Duration::ZERO,
+        }
+    }
+
+    /// The turn of a position, once the spell is cast; the counters of the agent.
+    fn plays(&mut self, cards: &Match, there: &Value) -> String {
+        let mut engine = cards.engine(there);
+        let last = engine.state().turn_number + 1;
+        let ended = engine.run_next_turn_dyn(self, last);
+        assert!(ended.is_ok(), "the game stopped: {:?}", ended.err());
+        self.taken.sort();
+        format!("{:?}", self.agent.value_counters.borrow())
+    }
 }
 
 impl DecisionProvider for Caster {
@@ -39,7 +65,7 @@ impl DecisionProvider for Caster {
         // (the agent sees the stack at each question, as in a match)
         self.agent.remember_stack(&asked(state, request));
         if request.kind == DecisionKind::Priority && request.player_id == "me" && !self.cast {
-            let call = |o: &str| o.contains("Call of the Wild Ones");
+            let call = |o: &str| o.contains(self.spell);
             if let Some(cast) = request.options.iter().position(|o| call(&o.label)) {
                 self.cast = true;
                 return Ok(cast);
@@ -53,7 +79,28 @@ impl DecisionProvider for Caster {
         state: &GameState,
         request: &EngineDecisionRequest,
     ) -> Result<Vec<String>, EngineError> {
+        let choice = read(&request.choice);
+        let ids = |key: &str| -> Vec<String> {
+            choice
+                .get(key)
+                .items()
+                .iter()
+                .map(|id| id.py_str())
+                .collect()
+        };
+        if choice.kind() == "cardOrder" {
+            return Ok(ids("cardInstanceIds"));
+        }
+        if request.player_id != "me" {
+            let mut some = ids("candidateCardInstanceIds");
+            some.truncate(choice.get("minimum").num().map_or(1, |n| n as usize));
+            return Ok(some);
+        }
+        // (the first answer makes the net, the second is timed)
+        self.agent.make_decision(&asked(state, request));
+        let began = Instant::now();
         let answer = self.agent.make_decision(&asked(state, request));
+        self.spent = began.elapsed();
         let ids: Vec<String> = answer
             .get("cardInstanceIds")
             .items()
@@ -89,19 +136,79 @@ fn the_greatest_creature_is_fetched() {
             {"playerId": "opponent", "life": 20, "library": named(&["Forest"; 12])},
         ],
     });
-    let mut engine = cards.engine(&there);
-    let last = engine.state().turn_number + 1;
-    let mut caster = Caster {
-        agent: cards.agent(),
-        cast: false,
-        taken: vec![],
-    };
-    let ended = engine.run_next_turn_dyn(&mut caster, last);
-    assert!(ended.is_ok(), "the game stopped: {:?}", ended.err());
+    let mut caster = Caster::new(cards.agent(), "Call of the Wild Ones");
+    let counters = caster.plays(&cards, &there);
     assert_eq!(caster.taken, ["Great Wurm"]);
-    let counters = caster.agent.value_counters.borrow().clone();
-    assert!(
-        counters.keys().any(|k| *k == *"picks.weighed"),
-        "{counters:?}"
-    );
+    assert!(counters.contains("picks.weighed"), "{counters}");
+}
+
+const DOOMSDAY: Printed = (
+    "Doomsday",
+    "Sorcery",
+    "{B}{B}{B}",
+    "",
+    "Search your library and graveyard for five cards and exile the rest. Put the chosen cards on top of your library in any order. You lose half your life, rounded up.",
+);
+const INTUITION: Printed = (
+    "Intuition",
+    "Instant",
+    "{2}{U}",
+    "",
+    "Search your library for three cards and reveal them. Target opponent chooses one. Put that card into your hand and the rest into your graveyard. Then shuffle.",
+);
+const SWAMP: Printed = ("Swamp", "Basic Land — Swamp", "", "", "{T}: Add {B}.");
+const ISLAND: Printed = ("Island", "Basic Land — Island", "", "", "{T}: Add {U}.");
+
+/// Five of thirty-five different cards make 324 632 sets.
+#[test]
+fn five_cards_of_a_library_are_chosen_in_time() {
+    let bears: Vec<Printed> = (0..33)
+        .map(|i| -> Printed {
+            let name: &'static str = Box::leak(format!("Bear Number {i}").into_boxed_str());
+            (name, "Creature — Bear", "{1}{B}", "2/2", "")
+        })
+        .collect();
+    let mut mine = vec![DOOMSDAY, SWAMP, WURM];
+    mine.extend(&bears);
+    let cards = Match::new(&mine, &[FOREST]);
+    let mut library = vec![at("Swamp", json!({})), at("Great Wurm", json!({}))];
+    library.extend(bears.iter().map(|bear| at(bear.0, json!({}))));
+    let there = json!({
+        "turnNumber": 5, "activePlayerId": "me", "step": "precombatMain",
+        "players": [
+            {"playerId": "me", "life": 20, "hand": [at("Doomsday", json!({}))],
+             "battlefield": vec![at("Swamp", json!({})); 3], "library": library},
+            {"playerId": "opponent", "life": 20, "library": vec![at("Forest", json!({})); 12]},
+        ],
+    });
+    let mut caster = Caster::new(cards.timed_agent(2.0), "Doomsday");
+    let counters = caster.plays(&cards, &there);
+    println!("{:?} in {:?}: {counters}", caster.taken, caster.spent);
+    assert_eq!(caster.taken.len(), 5);
+    assert!(counters.contains("picks.sets"), "{counters}");
+    assert!(!counters.contains("picks.unread"), "{counters}");
+    assert!(caster.spent < Duration::from_secs(4), "{:?}", caster.spent);
+}
+
+/// The opponent leaves me the worst of the three: three of the best card is the choice.
+#[test]
+fn the_opponent_chooses_among_the_cards_found() {
+    let cards = Match::new(&[INTUITION, ELF, WURM, FOREST, ISLAND], &[FOREST]);
+    let named = |names: &[&str]| -> Vec<Value> { names.iter().map(|n| at(n, json!({}))).collect() };
+    let mut library = named(&["Forest"; 6]);
+    library.extend(named(&["Small Elf"; 4]));
+    library.extend(named(&["Great Wurm"; 4]));
+    let mut lands = named(&["Forest"; 8]);
+    lands.extend(named(&["Island"; 3]));
+    let there = json!({
+        "turnNumber": 5, "activePlayerId": "me", "step": "precombatMain",
+        "players": [
+            {"playerId": "me", "life": 20, "hand": named(&["Intuition"]), "battlefield": lands, "library": library},
+            {"playerId": "opponent", "life": 20, "library": named(&["Forest"; 12])},
+        ],
+    });
+    let mut caster = Caster::new(cards.agent(), "Intuition");
+    let counters = caster.plays(&cards, &there);
+    assert!(counters.contains("picks.sets"), "{counters}");
+    assert_eq!(caster.taken, ["Great Wurm"; 3], "{counters}");
 }
