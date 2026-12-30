@@ -16,6 +16,7 @@ mod naming;
 mod nomads;
 mod now;
 mod order;
+mod payments;
 mod picks;
 mod repeats;
 mod repeats_win;
