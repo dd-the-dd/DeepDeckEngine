@@ -1009,6 +1009,10 @@ fn read_decision(
                 marking.add(loyalty, number(counters.get("loyalty")));
                 marking.set(sym!("loyaltyKnown:{side}:{name}"), 1.0); // `walkers_die`
             }
+            let bare = sym!("lock:{side}:{name}:0");
+            if counters.entries().is_empty() && net.has(bare) {
+                marking.add(bare, 1.0); // (without a counter, it counters what costs nothing)
+            }
             for (counter, amount) in counters.entries() {
                 let amount = number(amount);
                 let lock = sym!("lock:{side}:{name}:{}", amount as i64);
