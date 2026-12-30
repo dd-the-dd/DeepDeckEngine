@@ -1064,6 +1064,91 @@ fn spectator_frames_carry_the_engine_calculated_stats_of_the_battlefield() {
     }
 }
 
+/// Feature: a local table and its spectator stream show the top card a player
+/// may look at any time (CR 401.5), and no other library card.
+#[test]
+fn spectator_frames_keep_the_library_top_a_player_may_look_at() {
+    let manager = GameSessionManager::new();
+    let lookout = |index: usize| {
+        let mut definition = card(&format!("lookout-{index}"), "Lookout", "Land", "");
+        definition.rules = vec![json!({
+            "kind": "staticAbility",
+            "source": { "kind": "self" },
+            "activeWhile": {
+                "kind": "inZone",
+                "object": { "kind": "self" },
+                "zone": { "kind": "battlefield" },
+            },
+            "modifiers": [{
+                "kind": "lookAtTopLibrary",
+                "player": { "kind": "controllerOf", "object": { "kind": "self" } },
+            }],
+        })];
+        definition
+    };
+    let deck = |id: &str, cards| PlayerDeck {
+        cards,
+        id: id.to_string(),
+        name: id.to_string(),
+        starting_life: 20,
+    };
+    let forests = (0..10)
+        .map(|index| {
+            card(
+                &format!("forest-{index}"),
+                "Forest",
+                "Basic Land - Forest",
+                "",
+            )
+        })
+        .collect();
+    let view = manager
+        .create(human_request(
+            setup(
+                vec![
+                    deck("one", (0..10).map(lookout).collect()),
+                    deck("two", forests),
+                ],
+                7,
+            ),
+            47,
+        ))
+        .expect("session starts");
+    assert!(view.library_tops.is_empty());
+    let land = action(&view, |action| action.kind == ActionKind::PlayLand);
+    let played = submit(&manager, &view, &land);
+    assert_eq!(json!(played.library_tops), json!({ "one": "owner" }));
+    let top = played.state.players[0]
+        .library
+        .last()
+        .expect("a library")
+        .instance_id
+        .clone();
+
+    let pass = action(&played, |action| action.kind == ActionKind::PassPriority);
+    submit(&manager, &played, &pass);
+    let frames = manager
+        .spectator_frames(&view.session_id, Some(0))
+        .expect("spectator frames are readable");
+    let frame = frames["frames"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|frame| frame["libraryTops"] == json!({ "one": "owner" }))
+        .expect("a frame says who sees a library top");
+    let library = |player: usize| {
+        frame["state"]["players"][player]["library"]
+            .as_array()
+            .expect("a library")
+            .clone()
+    };
+    let mine = library(0);
+    let (last, below) = mine.split_last().expect("cards left");
+    assert_eq!(last["instanceId"], top.as_str());
+    assert!(below.iter().all(serde_json::Value::is_null));
+    assert!(library(1).iter().all(serde_json::Value::is_null));
+}
+
 /// Feature: a wish played in a session offers its owner's sideboard (the
 /// cards they own from outside the game, CR 400.11b) and fetches the chosen
 /// card, with both seats human.
