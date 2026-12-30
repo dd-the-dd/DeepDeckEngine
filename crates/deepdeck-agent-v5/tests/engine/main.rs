@@ -15,6 +15,7 @@ mod now;
 mod picks;
 mod repeats;
 mod repeats_win;
+mod returned;
 mod wide;
 
 use deepdeck_agent_v5::agent::ahead::{Ahead, Brought, Counted, Made, Want};
@@ -104,6 +105,11 @@ impl Match {
 
     /// The v5 agent with my deck, its work counted: the same answer on any machine.
     pub fn agent(&self) -> TreeAgent {
+        self.counted_agent(false)
+    }
+
+    /// The same; `at_hand`: the nets of whole decks are never made, as when they are too large.
+    pub fn counted_agent(&self, at_hand: bool) -> TreeAgent {
         let work = Counted {
             readings: 200,
             turns: 40,
@@ -111,7 +117,11 @@ impl Match {
             positions: 20,
             hands: 6,
         };
-        self.agent_with(AtOnce::default(), 10.0, Some(work))
+        let nets = AtOnce {
+            at_hand,
+            ..AtOnce::default()
+        };
+        self.agent_with(nets, 10.0, Some(work))
     }
 
     /// The same with so many seconds for a decision, on a real clock.
@@ -175,16 +185,28 @@ impl Match {
     pub fn outcome(
         &self,
         position: &Value,
+        pick: impl FnMut(&GameState, &EngineDecisionRequest) -> usize,
+    ) -> Option<String> {
+        self.outcome_in(position, 1, pick)
+    }
+
+    /// The same, over several turns.
+    pub fn outcome_in(
+        &self,
+        position: &Value,
+        turns: u32,
         mut pick: impl FnMut(&GameState, &EngineDecisionRequest) -> usize,
     ) -> Option<String> {
         let mut engine = self.engine(position);
-        let last = engine.state().turn_number + 1;
+        let last = engine.state().turn_number + turns;
         let mut script = Script {
             pick: |state: &GameState, request: &EngineDecisionRequest| Some(pick(state, request)),
             over: false,
         };
-        let ended = engine.run_next_turn_dyn(&mut script, last);
-        assert!(ended.is_ok(), "the game stopped: {:?}", ended.err());
+        for _ in 0..turns {
+            let ended = engine.run_next_turn_dyn(&mut script, last);
+            assert!(ended.is_ok(), "the game stopped: {:?}", ended.err());
+        }
         engine
             .state()
             .outcome
@@ -302,10 +324,12 @@ impl Table for Quiet {
     }
 }
 
-/// Every net is made when it is asked. Without `began`, no time goes by.
+/// Every net is made when it is asked, but for those of whole decks when only the cards `at_hand` are read. Without `began`, no
+/// time goes by.
 #[derive(Default)]
 struct AtOnce {
     began: Option<Instant>,
+    at_hand: bool,
     done: RefCell<Vec<Made>>,
 }
 
@@ -315,6 +339,9 @@ impl Ahead for AtOnce {
             .map_or(0.0, |began| began.elapsed().as_secs_f64())
     }
     fn ask(&self, want: Want, _: bool) {
+        if self.at_hand && !want.near {
+            return;
+        }
         let net = want.make(&Breath::default());
         self.done.borrow_mut().push(Made {
             key: want.key,
