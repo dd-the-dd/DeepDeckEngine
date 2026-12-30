@@ -90,7 +90,7 @@ fn a_card_is_searched_for_within_the_time() {
     // (a clock ten times slower, then one that leaves no time after the first look)
     for step in [0.0001, 0.001, 0.01, 0.1] {
         let (taken, longest, counters) = taken(ORDER, &library, &[], step);
-        println!("step {step}: {taken:?} in {longest:.3} s");
+        println!("BENCH search, step {step}: {taken:?} in {longest:.3} s");
         assert_eq!(taken, ["Great Wurm"], "step {step}: {counters}");
         assert!(
             longest <= SECONDS + 10.0 * step,
@@ -105,7 +105,7 @@ fn cards_are_discarded_within_the_time() {
     let hand: Vec<&str> = bears[..5].iter().map(|bear| bear.0).collect();
     for step in [0.001, 0.05] {
         let (_, longest, counters) = taken(LOOT, &["Forest"; 8], &hand, step);
-        println!("step {step}: {longest:.3} s, {counters}");
+        println!("BENCH discard, step {step}: {longest:.3} s, {counters}");
         assert!(counters.contains("discard.weighed"), "{counters}");
         assert!(
             longest <= SECONDS + 10.0 * step,
