@@ -29,11 +29,32 @@ const NARCOMOEBA: Printed = (
 );
 
 /// The place where the process of this card waits to start over on `q`'s library.
-fn request(net: &Live, card: &str, q: &str) -> deepdeck_net::Sym {
+fn request(table: &Table, card: &str, q: &str) -> deepdeck_net::Sym {
+    let net = &table.net;
     let places = net.places_from(&format!("againReq:me:{card}:"));
     let of = |p: &&deepdeck_net::Sym| p.as_str().ends_with(&format!(":{q}"));
     let found: Vec<_> = places.iter().filter(of).copied().collect();
-    assert_eq!(found.len(), 1, "{card} {q}: {places:?}");
+    let moves: Vec<String> = net
+        .transitions
+        .values()
+        .filter(|t| t.card.is_some_and(|c| c.as_str() == card) && !t.is("cast"))
+        .map(|t| {
+            format!(
+                "{} {} {:?} -> {:?}",
+                t.id,
+                t.provenance.repr(),
+                t.inputs,
+                t.outputs
+            )
+        })
+        .collect();
+    let rules = table.decks[0].iter().find(|c| c.name == card);
+    let rules = serde_json::to_string(&rules.map(|c| &c.rules)).expect("rules");
+    assert_eq!(
+        found.len(),
+        1,
+        "{card} {q}: {places:?}\n{rules}\n{moves:#?}"
+    );
     found[0]
 }
 
@@ -42,7 +63,7 @@ fn a_library_without_a_land_is_milled_whole() {
     for card in [SPY, INFORMER] {
         let table = Table::new(&[card, NARCOMOEBA, BEARS], &[SWAMP, BEARS]);
         let net = &table.net;
-        let asked = request(net, card.0, "me");
+        let asked = request(&table, card.0, "me");
         let mut m = Marking::new();
         for (place, n) in [
             (asked, 1.0),
@@ -75,7 +96,7 @@ fn a_library_without_a_land_is_milled_whole() {
 fn a_library_with_a_land_stops_there() {
     let table = Table::new(&[SPY, NARCOMOEBA, BEARS], &[SWAMP, BEARS]);
     let net = &table.net;
-    let asked = request(net, "Balustrade Spy", "opponent");
+    let asked = request(&table, "Balustrade Spy", "opponent");
     let again: Vec<_> = net
         .transitions
         .values()
