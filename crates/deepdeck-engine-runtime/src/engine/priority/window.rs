@@ -201,6 +201,16 @@ impl GameEngine {
                 if asked_to_propose {
                     sourceless.extend(standing_pass.clone());
                 }
+                // A player told its cards repeats an answer only while they
+                // are the same; one that only submits is asked each time.
+                provider.tell_unlisted_actions(told.then(|| {
+                    playable
+                        .iter()
+                        .filter(|card| !card.mana_only)
+                        .map(|card| format!("{card:?}"))
+                        .chain(sourceless.iter().filter_map(loop_option_identity))
+                        .collect()
+                }));
                 let reused = match provider.reused_priority_action(&self.state, &player_id) {
                     Some(reused) if submits && !nothing_to_play => {
                         self.reused_priority_options(&discovery, priority_player, reused)?

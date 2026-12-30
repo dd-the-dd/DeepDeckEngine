@@ -242,8 +242,15 @@ from the proposal to game over.
 At an action's second repetition from a position with at least the same
 resources, the older `loopIterations` prompt asks how many more times it may be
 repeated (0 to 100). The player may then have the engine reuse its other
-answers inside an iteration (`loopChoicePolicy`), but repeating the action is
-its own decision each time: only an accepted shortcut plays it without asking.
+answers inside an iteration (`loopChoicePolicy`: `repeat` or `step`), but
+repeating the action is its own decision each time: only an accepted shortcut
+plays it without asking. An answer said to `repeat` is reused only for the same
+decision: the same player, kind, source and choice, the same height of the
+stack and object on top of it, and nothing on offer that was not there. With a
+new dungeon room, or a response it did not hold, the player is asked again. A
+player that submits its actions without being told its cards is asked for
+priority in every iteration, since the engine does not know what it could do.
+A provider that does not answer `loopChoicePolicy` repeats nothing.
 Damage shields count as a resource there, not as a new position.
 
 Once the named repeats are used up, the player must choose differently (as in
