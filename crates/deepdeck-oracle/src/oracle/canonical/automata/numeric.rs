@@ -1367,6 +1367,11 @@ pub(in crate::oracle::canonical) fn recognize_mana_spent_to_cast_amount(
 /// or `it` after a cast event (the observed spell), else the ability's own
 /// source by `this NOUN`, its name, or a pronoun whose antecedent is the
 /// source. A pronoun never mints another object.
+///
+/// `her`, `him` and a singular `them` name a character, which only the
+/// object that has the ability is (CR 201.5): a target an earlier
+/// instruction declared never takes them. `it` skips a declared land, for a
+/// land is never cast (CR 305.9).
 pub(in crate::oracle::canonical) fn recognize_cast_record_spell(
     cursor: &mut OracleTokenCursor<'_>,
 ) -> MachineResult<super::CastSpellReference> {
@@ -1387,7 +1392,7 @@ pub(in crate::oracle::canonical) fn recognize_cast_record_spell(
             super::LocalObjectReference::SourceSelf,
         ));
     }
-    if ["it", "her", "him"]
+    if ["it", "her", "him", "them"]
         .iter()
         .any(|pronoun| word_is(cursor, 0, pronoun))
     {
@@ -1397,6 +1402,31 @@ pub(in crate::oracle::canonical) fn recognize_cast_record_spell(
             return Ok(super::CastSpellReference::EventSpell);
         }
         cursor.enter("numeric.cast-record.source-pronoun");
+        let personal = !pronoun.eq_ignore_ascii_case("it");
+        let declares_a_land = environment
+            .object
+            .as_ref()
+            .and_then(|object| object.selector.as_ref())
+            .is_some_and(|selector| {
+                matches!(
+                    selector,
+                    super::TargetSelector::ControlledObject {
+                        predicate: super::ObjectPredicate::CardType(super::ObjectCardType::Land),
+                        ..
+                    }
+                )
+            });
+        // Another object the event is about is nearer than the source.
+        let own_event = environment.frame.event_object.as_ref().is_none_or(|slot| {
+            slot.reference
+                == super::PermanentEffectReference::Source(super::LocalObjectReference::SourceSelf)
+        });
+        if personal || declares_a_land && own_event {
+            cursor.consume(&pronoun)?;
+            return Ok(super::CastSpellReference::Source(
+                super::LocalObjectReference::SourceSelf,
+            ));
+        }
         let antecedent = super::resolve_possessive_antecedent(&environment)
             .map_err(|expected| cursor.fail(expected))?;
         cursor.require(
