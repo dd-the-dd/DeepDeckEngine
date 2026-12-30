@@ -2,6 +2,7 @@
 //! The cards are compiled from their Oracle text, as for a match.
 
 mod copies;
+mod wide;
 mod nomads;
 
 use deepdeck_agent_v5::agent::ahead::{Ahead, Brought, Counted, Made, Want};
