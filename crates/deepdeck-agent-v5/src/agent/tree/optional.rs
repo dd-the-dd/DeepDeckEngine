@@ -543,7 +543,7 @@ impl TreeAgent {
 }
 
 /// The damage the event that triggered it told: a creature deals its power (CR 510.1a).
-fn damage(rule: &Ir, card: &Ir, raw: &Ir) -> Option<f64> {
+pub(super) fn damage(rule: &Ir, card: &Ir, raw: &Ir) -> Option<f64> {
     if !rule.get("event").kind().starts_with("combatDamage") {
         return None;
     }
