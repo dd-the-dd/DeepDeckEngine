@@ -1,0 +1,14 @@
+# Temporary: one group of tests on the unchanged net. Never merged.
+name: Net new object
+on:
+  push:
+    branches: ["feat/net-new-object-proof"]
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo test --locked -p deepdeck-net --test engine new_object -- --nocapture
