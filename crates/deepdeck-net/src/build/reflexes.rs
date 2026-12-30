@@ -200,6 +200,12 @@ impl Builder {
                 }
             }
         }
+        let mut made = std::mem::take(&mut self.once_paid);
+        made.sort();
+        made.dedup();
+        for (place, side, name) in made {
+            self.no_target(sym!("{place}~none"), place, side, name);
+        }
         let mut reflexes = std::mem::take(&mut self.reflexes);
         reflexes.sort();
         reflexes.dedup();

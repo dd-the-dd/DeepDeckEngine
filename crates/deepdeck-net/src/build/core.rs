@@ -599,6 +599,8 @@ pub struct Builder {
     pub attack_triggers: Vec<(Sym, Sym, Ir)>,
     /// The triggers a payment makes, each with the place of what is paid and has not left yet (`toll_paid`).
     pub paid_first: Vec<(Sym, Sym)>,
+    /// The triggers a payment makes: where each waits, whose it is, the card.
+    pub once_paid: Vec<(Sym, Sym, Sym)>,
     pub later: Map<Sym, (Sym, Sym, i64, Sym, Sym, bool)>,
     pub delayed_how: Map<(Sym, Sym, Sym), Sym>,
     pub combat_triggers: Vec<(Sym, Sym, Sym, Sym)>,

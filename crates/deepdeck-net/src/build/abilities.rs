@@ -2131,6 +2131,7 @@ impl Builder {
                 ONCE_PAID,
                 true,
             );
+            self.once_paid.push((made, side, name));
             let mut paid = variant(&t, sym!("{}:paid", t.id), sym!("{name} trigger (paid)"));
             paid.tell("paid", true);
             if self.pays(
