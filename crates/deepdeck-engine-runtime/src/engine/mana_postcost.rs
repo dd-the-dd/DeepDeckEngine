@@ -186,6 +186,7 @@ impl GameEngine {
             .map(|symbols| {
                 let mut choice = declared.clone();
                 choice.symbols = symbols;
+                choice.triggered = Vec::new();
                 choice
             })
             .collect();

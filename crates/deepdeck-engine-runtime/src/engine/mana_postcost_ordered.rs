@@ -572,7 +572,7 @@ impl GameEngine {
     /// Dynamic values or costs capable of changing the world require ordered
     /// evaluation, even when an initial snapshot happens to look sufficient.
     pub(super) fn requires_ordered_mana_payment(&self, player_index: usize) -> bool {
-        if self.mana_production_requires_postcost(None) {
+        if self.mana_production_requires_postcost(None) || self.has_triggered_mana_abilities() {
             return true;
         }
         // A producer whose only followup harms its controller (Ancient
@@ -1857,7 +1857,11 @@ impl OrderedWorldProjection {
                     );
                     choices.push(OrderedManaChoice {
                         source_id: source_id.clone(),
-                        spendable_symbols: if spendable { choice.symbols.len() } else { 0 },
+                        spendable_symbols: if spendable {
+                            choice.symbols.len()
+                        } else {
+                            choice.triggered.len()
+                        },
                         cost_tier: *cost_tier,
                         // A twin no other cost needs may leave.
                         symmetry: symmetry.clone().filter(|_| !kept),

@@ -21296,6 +21296,8 @@ mod stack_and_damage_cells_runtime;
 mod static_frame_runtime;
 #[path = "tests/trigger_count_limit_runtime.rs"]
 mod trigger_count_limit_runtime;
+#[path = "tests/triggered_mana_runtime.rs"]
+mod triggered_mana_runtime;
 #[path = "tests/where_x_declaration_runtime.rs"]
 mod where_x_declaration_runtime;
 
