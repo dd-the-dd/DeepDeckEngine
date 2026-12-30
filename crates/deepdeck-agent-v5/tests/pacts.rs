@@ -554,16 +554,3 @@ fn a_counterspell_to_pay_for_later_is_weighed_with_its_price() {
     let lost = axe(5, 0);
     assert_eq!(lost.winner.as_deref(), Some("opponent"), "{}", lost.told());
 }
-
-#[test]
-fn probe() {
-    for lands in [4, 6] {
-        Game {
-            lands,
-            mine: vec![FOREST, SUMMONER, WURM, BEAR],
-            next: vec!["Bear", "Bear"],
-            ..Game::default()
-        }
-        .play();
-    }
-}
