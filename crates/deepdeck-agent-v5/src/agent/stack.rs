@@ -459,6 +459,11 @@ pub fn target_unread(card: Sym) -> String {
     format!("stack.targetUnread.{card}")
 }
 
+/// The counter of such an object when nothing like its target is there either (`between`): it is not weighed.
+pub fn target_unweighed(card: Sym) -> String {
+    format!("stack.targetUnweighed.{card}")
+}
+
 /// The places of a trigger for the player who set it off (CR 603.2): the net may keep one of its own for the other player
 /// (`trig:side:card:index:player`), where "that player" is known. None when it does and the object does not name the
 /// player, or no place is that player's: the controller's is never taken for it.
@@ -836,6 +841,7 @@ fn read(
                 read: false,
             });
         }
+        count(&target_unweighed(name));
     }
     let kept = kept.unwrap_or_default();
     // a card found in a library: which one is chosen as it resolves, and only then is the library known

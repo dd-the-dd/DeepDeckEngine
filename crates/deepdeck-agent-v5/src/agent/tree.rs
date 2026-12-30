@@ -26,7 +26,7 @@ use crate::agent::planner::{
 use crate::agent::playouts::{PRIOR, exact, fitted, scores};
 use crate::agent::stack::{
     Act, LEAST_GAIN, Pending, between, ends, nothing_new, on_targets, play_out, read_stack, seen,
-    seen_on, target_unread, ways, weigh,
+    seen_on, target_unread, target_unweighed, ways, weigh,
 };
 use crate::agent::value::{
     AT_HAND, Back, Found, NoNet, Seat, Timed, TreeAgent, acts, me, others, percent, said,
@@ -4763,8 +4763,11 @@ fn spell_of(
     let Some(found) = on_targets(tree, root, moves.clone(), item, &cards) else {
         let name = item.get("card").get("definition").get("name");
         count(&target_unread(text(name)));
-        let (most, least) = between(tree, root, moves, item, &cards, side)?;
-        return Some((most, Some(least)));
+        let ends = between(tree, root, moves, item, &cards, side);
+        if ends.is_none() {
+            count(&target_unweighed(text(name)));
+        }
+        return ends.map(|(most, least)| (most, Some(least)));
     };
     let found = found.into_iter().filter_map(|(way, effect)| {
         let id = way.id;
