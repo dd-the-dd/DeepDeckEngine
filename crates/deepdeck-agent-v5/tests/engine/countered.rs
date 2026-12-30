@@ -172,6 +172,23 @@ fn owned(net: &Live, m: &Marking, player: &str) -> Vec<(Sym, f64)> {
     all
 }
 
+/// The cards the cost asks to exile are chosen.
+fn asked_done(net: &Live, mut m: Marking) -> Vec<(Sym, f64)> {
+    while m.at(Sym::new("delveReq:me")) > 0.0 {
+        let moves = net.transitions.values();
+        m = moves
+            .filter(|t| t.is("delve") && t.of("me"))
+            .find_map(|t| net.try_fire(&m, t))
+            .expect("a card is there to exile");
+    }
+    owned(net, &m, "me")
+}
+
+fn unnamed(mut all: Vec<(Sym, f64)>) -> Vec<(Sym, f64)> {
+    all.retain(|(p, _)| !p.starts_with("gy:me:"));
+    all
+}
+
 struct Seen {
     net: Rc<Live>,
     agent: TreeAgent,
@@ -293,9 +310,14 @@ fn a_countered_ability_has_paid_its_cost() {
                 read += 1;
                 assert!(t.paid.is_some(), "{} says its cost", t.id);
                 let (paid, object) = tree.paye(&before, &[Step::new(t.id)])?;
-                Some(owned(&here.net, &tree.contre(&paid, &object), "me"))
+                Some(asked_done(&here.net, tree.contre(&paid, &object)))
             })
             .collect();
+        // (a card of a graveyard that nothing reads by its name keeps it there: how many there are is what counts)
+        let asks = here.net.places.contains_key(&Sym::new("delveReq:me"));
+        let kept = |all: Vec<(Sym, f64)>| if asks { unnamed(all) } else { all };
+        let (wanted, ways) = (kept(wanted), ways.into_iter().map(kept));
+        let ways: Vec<_> = ways.collect();
         assert!(read > 0, "{}: the net has the ability", card.0);
         assert_eq!(ways.len(), read, "{}: each way is paid", card.0);
         if let Some(way) = ways.iter().find(|way| **way != wanted) {

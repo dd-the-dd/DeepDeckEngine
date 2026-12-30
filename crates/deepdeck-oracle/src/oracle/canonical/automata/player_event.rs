@@ -51,7 +51,9 @@
 //! Actor, verbs and the card object are independent attributes. A union
 //! selects one event occurrence; it shares the actor and the object. Every
 //! verb is a lexicon lemma read in the actor's agreement.
-use crate::oracle::ability_catalog::{AbilitySignalPolicy, lookup_exact_lexeme, lookup_registry};
+use crate::oracle::ability_catalog::{
+    AbilityCategory, AbilitySignalPolicy, lookup_exact_lexeme, lookup_registry,
+};
 
 use super::super::{MachineResult, OracleTokenCursor};
 use super::{
@@ -369,7 +371,13 @@ fn named_action_at(cursor: &OracleTokenCursor<'_>, third_person: bool) -> Option
         return None;
     }
     let action_id = registration.semantics.signal.action_id.as_deref()?;
-    let base = entry.canonical_id.as_str();
+    // A keyword ability named by a gerund publishes the verb it derives from
+    // (`firebending`: `whenever you firebend`, CR 702.189b).
+    let canonical = entry.canonical_id.as_str();
+    let base = match registration.category {
+        AbilityCategory::KeywordAbility => canonical.strip_suffix("ing").unwrap_or(canonical),
+        _ => canonical,
+    };
     let expected = if third_person {
         third_person_form(base)
     } else {
@@ -407,6 +415,26 @@ fn recognize_union_verb(
     let raw = cursor.peek()?.to_string();
     cursor.consume(&raw).ok()?;
     Some(action)
+}
+
+/// The width of the separator before another verb of a union: `or`, `, or`,
+/// or the comma of a serial list (`you waterbend, earthbend, firebend, or
+/// airbend`). A comma belongs to the list only when a union verb and another
+/// list separator follow it: the comma that ends the event never does.
+fn union_separator_width(cursor: &OracleTokenCursor<'_>, third_person: bool) -> Option<usize> {
+    if word_at(cursor, 0, "or") {
+        return Some(1);
+    }
+    if !word_at(cursor, 0, ",") {
+        return None;
+    }
+    let width = 1 + usize::from(word_at(cursor, 1, "or"));
+    let mut trial = cursor.clone();
+    for _ in 0..width {
+        consume_verb_word(&mut trial).ok()?;
+    }
+    recognize_union_verb(&mut trial, third_person)?;
+    (width == 2 || union_separator_width(&trial, third_person).is_some()).then_some(width)
 }
 
 /// `this card` or the source's printed name at the cursor (a lexical probe).
@@ -705,12 +733,11 @@ pub(in crate::oracle::canonical) fn recognize_player_event_predicate(
         cursor.fail("a player-event frame of this verb agreeing with its actor")
     })?;
     let mut actions = vec![first];
-    while cursor
-        .peek()
-        .is_some_and(|raw| raw.eq_ignore_ascii_case("or"))
-    {
+    while let Some(separators) = union_separator_width(cursor, third_person) {
         cursor.enter("event.player.union");
-        cursor.consume("or")?;
+        for _ in 0..separators {
+            consume_verb_word(cursor)?;
+        }
         let next = recognize_union_verb(cursor, third_person).ok_or_else(|| {
             cursor.fail("another player-event verb sharing the actor and its object")
         })?;

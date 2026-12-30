@@ -27,6 +27,30 @@ pub(in crate::oracle::canonical) struct EarthbendActivationNode {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(in crate::oracle::canonical) struct EarthbendActionNode {
     pub quantity: NumericAtom,
+    /// The target the keyword action declares (CR 701.66a): one land its
+    /// performer controls. A later `that land` names it.
+    pub target: TargetListNode,
+}
+
+impl EarthbendActionNode {
+    pub(in crate::oracle::canonical) fn new(quantity: NumericAtom) -> Self {
+        Self {
+            quantity,
+            target: TargetListNode {
+                slots: vec![super::TargetSlot {
+                    selector: TargetSelector::ControlledObject {
+                        predicate: super::ObjectPredicate::CardType(super::ObjectCardType::Land),
+                        controller: super::ObjectControllerScope::AbilityController,
+                    },
+                    cardinality: TargetCardinality::EXACTLY_ONE,
+                    exclude_source: false,
+                    count: None,
+                    chooser: Default::default(),
+                    player_restriction: None,
+                }],
+            },
+        }
+    }
 }
 
 /// Recognizes the reusable keyword-action core. Ability envelopes own costs,
@@ -38,7 +62,7 @@ pub(in crate::oracle::canonical) fn recognize_earthbend_action(
     cursor.consume("earthbend")?;
     cursor.enter("earthbend.action.quantity");
     let quantity = recognize_numeric_atom(cursor)?;
-    Ok(EarthbendActionNode { quantity })
+    Ok(EarthbendActionNode::new(quantity))
 }
 
 fn recognize_earthbend_target(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<TargetListNode> {

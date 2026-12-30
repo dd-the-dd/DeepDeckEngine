@@ -34,7 +34,7 @@ fn historical_zone_change_wrappers_keep_battlefield_domain_caps() {
 }
 
 #[test]
-fn permanent_nodes_stay_identical_and_destroy_exile_never_expand_domains() {
+fn permanent_nodes_stay_identical_and_destroy_never_expands_domains() {
     let tokens =
         recognize_entities("Return target creature an opponent controls to its owner's hand.");
     let mut old = OracleTokenCursor::new("old-permanent-return", &tokens);
@@ -48,19 +48,23 @@ fn permanent_nodes_stay_identical_and_destroy_exile_never_expand_domains() {
         )
         .unwrap()
     );
-    for text in [
-        "Destroy target spell or creature.",
-        "Exile target spell or creature.",
+    // CR 701.8a: only a permanent is destroyed. A spell is exiled from the
+    // stack like a permanent from the battlefield (CR 701.13a).
+    for (text, read) in [
+        ("Destroy target spell or creature.", false),
+        ("Exile target spell or creature.", true),
     ] {
         let tokens = recognize_entities(text);
         let mut cursor = OracleTokenCursor::new("destroy-exile-domain-cap", &tokens);
-        assert!(
+        assert_eq!(
             recognize_zone_change_effect_with_policy(
                 &mut cursor,
                 ZoneChangeTargetSupport::TargetCollection,
                 ZoneChangeDomains::SpellOrBattlefield
             )
-            .is_err()
+            .is_ok(),
+            read,
+            "{text}"
         );
     }
 }

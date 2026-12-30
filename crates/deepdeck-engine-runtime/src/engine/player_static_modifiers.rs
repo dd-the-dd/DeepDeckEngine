@@ -265,13 +265,7 @@ impl GameEngine {
             return false;
         }
         let active_player_id = &self.state.players[self.state.active_player].id;
-        let in_combat = matches!(
-            self.state.step,
-            GameStep::BeginningOfCombat
-                | GameStep::DeclareAttackers
-                | GameStep::DeclareBlockers
-                | GameStep::CombatDamage
-        );
+        let in_combat = super::condition_durations::in_combat_phase(&self.state.step);
         self.static_population_includes(source, &modifier["players"], player_id)
             && modifier.get("duringTurnOf").is_none_or(|turn| {
                 self.event_player_reference_matches(turn, source, active_player_id)

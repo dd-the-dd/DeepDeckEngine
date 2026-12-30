@@ -982,13 +982,13 @@
       "expect": {
         "outcome": "failure",
         "cardStatus": "unsupported",
-        "abilityCount": 3,
+        "abilityCount": 4,
         "diagnostics": [
           {
-            "abilityIndex": 1,
+            "abilityIndex": 2,
             "code": "oracle_machine_failure",
-            "state": "keyword.template.complete",
-            "found": ","
+            "state": "keyword.template.reminder.body",
+            "found": "When"
           }
         ]
       }

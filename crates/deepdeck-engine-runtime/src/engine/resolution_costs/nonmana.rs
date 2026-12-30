@@ -541,7 +541,7 @@ impl GameEngine {
         }
 
         if value_kind(cost) == Some("payWaterbend") {
-            self.mark_bending_performed(
+            self.publish_ability_signal(
                 &player_id,
                 "waterbend",
                 Some(stack_object.card.instance_id.clone()),

@@ -20,13 +20,13 @@ mod x_value_sentence;
 
 pub(crate) use abilities::keyword_template_expansion::{
     compile_class_level_up_line, expand_keyword_template_line, keyword_expansion_rules,
+    template_keyword_line_items,
 };
 use abilities::*;
 use automata::*;
 pub(crate) use card_composition::{compose_card_rules_for_request, relink_linked_exile_readers};
 pub(crate) use cleave_paragraph::*;
 pub(crate) use context::CanonicalRuleDraft;
-
 #[cfg(test)]
 pub(crate) use dispatch::parse_canonical_rule;
 pub(crate) use dispatch::{CanonicalParseOutcome, parse_canonical_rule_native};

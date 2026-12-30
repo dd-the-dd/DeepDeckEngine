@@ -40,6 +40,9 @@ const UNSHOWN: [&str; 5] = [
     DESTROYS_DAMAGED,
 ];
 pub const PROTECTION: &str = "protection:";
+/// The qualities a protection keyword of the net names, by letter: the five colours, then having none ("C").
+pub const PROTECTIONS: &str = "WUBRGC";
+pub const COLORLESS: char = 'C';
 pub const UNTARGETABLE: [&str; 2] = ["hexproof", "shroud"];
 pub const UNKNOWN_KIND: &str = "unlisted";
 pub const UNKNOWN_TOKEN: &str = "unlistedToken";
@@ -142,11 +145,16 @@ pub struct Kind {
     pub base: Option<Sym>,
     pub blank: bool,
     pub animated: bool,
+    /// The player whose next turn ends it, for a permanent an ability made a creature until then (`targets_animated`).
+    pub until: Option<Sym>,
+    /// Whose abilities make it one: (player, card).
+    pub animators: Vec<(Sym, Sym)>,
     pub counted: Option<i64>,
     pub uncounted: Option<Sym>,
     /// The colour letters an effect gave it.
     pub colors_set: Option<Keywords>,
-    /// Its colour letters, for protection in blocks (`Builder::kind_colors`; None before it ran).
+    /// Its colour letters, for protection in blocks (`Builder::kind_colors`): none for a colourless creature, None where the
+    /// net does not know them (and before it ran).
     pub colors: Option<Keywords>,
     pub may_attack: Option<bool>,
     /// None: not said; `Some(None)`: said to be nobody's.
@@ -156,6 +164,12 @@ pub struct Kind {
 }
 
 impl Kind {
+    /// What this kind is once the turn is over: its base, or itself when it lasts longer (`until`).
+    pub fn ends_as(&self, kind: Sym) -> Sym {
+        self.base
+            .filter(|b| !b.is_empty() && self.until.is_none())
+            .unwrap_or(kind)
+    }
     pub fn to_ir(&self, side: Sym, kind: Sym) -> Ir {
         let mut out = Ir::map([
             ("side", Ir::Str(side)),
@@ -172,6 +186,15 @@ impl Kind {
             ("pumped", self.pumped.into()),
             ("blank", self.blank.into()),
             ("animated", self.animated.into()),
+            ("until", self.until.into()),
+            (
+                "animators",
+                Ir::list(
+                    self.animators
+                        .iter()
+                        .map(|(q, c)| Ir::from(sym!("{q}:{c}"))),
+                ),
+            ),
             ("counted", self.counted.into()),
             ("uncounted", self.uncounted.into()),
             (
@@ -195,19 +218,32 @@ impl Kind {
 pub fn is_combat_keyword(keyword: &str) -> bool {
     in_combat_keywords(keyword) || keyword.starts_with(PROTECTION)
 }
-/// `protection_keyword`: these colour letters, in WUBRG order.
+/// `protection_keyword`: the letters of these qualities (`PROTECTIONS`), in their order.
 pub fn protection_keyword(colors: impl IntoIterator<Item = char>) -> Sym {
     let held: Vec<char> = colors.into_iter().collect();
-    let letters: String = WUBRG.chars().filter(|c| held.contains(c)).collect();
+    let letters: String = PROTECTIONS.chars().filter(|c| held.contains(c)).collect();
     sym!("{PROTECTION}{letters}")
 }
-/// `protected_colors`, in WUBRG order.
+/// `protected_colors`, in the order of `PROTECTIONS`.
 pub fn protected_colors(keywords: impl IntoIterator<Item = Sym>) -> Vec<char> {
     let held: String = keywords
         .into_iter()
         .filter_map(|k| k.as_str().strip_prefix(PROTECTION))
         .collect();
-    WUBRG.chars().filter(|c| held.contains(*c)).collect()
+    PROTECTIONS.chars().filter(|c| held.contains(*c)).collect()
+}
+/// Whether these keywords protect from a source of these colours: one of them is a quality held, or it has none and
+/// protection from colourless is held (CR 702.16a, 105.2c).
+pub fn protects<'a>(keywords: &Keywords, colors: impl IntoIterator<Item = &'a str>) -> bool {
+    let held = protected_colors(keywords.iter());
+    if held.is_empty() {
+        return false;
+    }
+    let mut colors = colors.into_iter().peekable();
+    match colors.peek() {
+        None => held.contains(&COLORLESS),
+        Some(_) => colors.any(|color| held.iter().any(|c| color.starts_with(*c))),
+    }
 }
 /// `merged_keywords`: the protections from colours as one keyword.
 pub fn merged_keywords(keywords: impl IntoIterator<Item = Sym>) -> Keywords {
@@ -235,26 +271,28 @@ pub fn protection_choices(ability: &Ir, effects: &[Ir]) -> Option<Vec<Sym>> {
     if ability.kind() != "protection" || !matches!(from, Ir::List(_)) || !from.truthy() {
         return None;
     }
-    let ids: Vec<String> = effects
+    let choices: Map<String, bool> = effects
         .iter()
         .filter(|e| e.kind() == "chooseColor")
-        .map(|e| e.get("id").py_str())
+        .map(|e| (e.get("id").py_str(), e.get("includeColorless").truthy()))
         .collect();
-    let (mut fixed, mut chosen) = (Vec::new(), false);
+    let (mut fixed, mut chosen) = (Vec::new(), None);
     for quality in from.items() {
         if let Some(color) = quality.sym().and_then(|q| color_word(&q.to_lowercase())) {
             fixed.push(color);
-        } else if quality.kind() == "chosenColor"
-            && ids.contains(&quality.get("decisionId").py_str())
+        } else if let Some(colorless) = choices
+            .get(&quality.get("decisionId").py_str())
+            .filter(|_| quality.kind() == "chosenColor")
         {
-            chosen = true;
+            chosen = Some(*colorless);
         } else {
             return None;
         }
     }
-    let options: Set<Sym> = if chosen {
+    let options: Set<Sym> = if let Some(colorless) = chosen {
         WUBRG
             .chars()
+            .chain(colorless.then_some(COLORLESS))
             .map(|c| protection_keyword(fixed.iter().copied().chain([c])))
             .collect()
     } else {
@@ -306,6 +344,16 @@ pub fn register_kind(
         );
     }
     kind
+}
+
+/// The kinds a noncreature permanent is while it is a creature: one until end of turn, one per player whose next turn ends it
+/// (`targets_animated`).
+pub fn animated_kinds(net: &PetriNet, side: Sym, card: Sym) -> Vec<Sym> {
+    let own = sym!("{card}{ANIMATED}");
+    std::iter::once(own)
+        .chain(net.players.iter().map(|q| sym!("{own} (until {q})")))
+        .filter(|kind| net.kinds.contains_key(&(side, *kind)))
+        .collect()
 }
 
 /// `in_play_places`: the places a creature of the kind is in while it is on the battlefield.
@@ -458,7 +506,7 @@ pub fn pumped_kind(net: &mut PetriNet, side: Sym, kind: Sym, pump: (f64, f64)) -
         if let Some(held) = net.kinds_mut().get_mut(&(side, name)) {
             (held.card_copy, held.token, held.pumped) = (info.card_copy, info.token, true);
             held.parents = lineage(kind, &info);
-            held.base = Some(info.base.unwrap_or(kind));
+            held.base = Some(info.ends_as(kind));
         }
     }
     name

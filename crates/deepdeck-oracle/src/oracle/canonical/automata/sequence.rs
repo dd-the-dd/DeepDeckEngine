@@ -4275,12 +4275,24 @@ fn recognize_effect_sequence_attempt_scoped(
                         let single = (end_effect == first_effect + 1)
                             .then(|| memory.effects.get(first_effect))
                             .flatten();
-                        let event_object = super::permanent_subject::object_antecedent_after(
+                        let object_antecedent = super::permanent_subject::object_antecedent_after(
                             &memory.effects,
                             memory.permanent_subject_scope,
                             context,
-                        )
-                        .filter(|antecedent| {
+                        );
+                        let event_source =
+                            matches!(
+                                context.source_anaphor_binding,
+                                super::SourceAnaphorBinding::EventSubject(_)
+                            ) && object_antecedent.as_ref().is_none_or(|antecedent| {
+                                matches!(
+                                    antecedent.reference,
+                                    super::PermanentEffectReference::Source(_)
+                                )
+                            }) && memory.effects.iter().all(|effect| {
+                                super::permanent_subject::declared_target_list(effect).is_none()
+                            });
+                        let event_object = object_antecedent.filter(|antecedent| {
                             end_effect > first_effect
                                 && matches!(
                                     antecedent.reference,
@@ -4320,6 +4332,7 @@ fn recognize_effect_sequence_attempt_scoped(
                                 matches!(single, Some(LocalEffectNode::CounterSpell(_)))
                             }),
                             event_stack_object,
+                            event_source,
                             // The frame guards the body of an open `For each
                             // PLAYER` iteration: its member is the payer.
                             iterated_player: memory.open_iteration.as_ref().is_some_and(|open| {
