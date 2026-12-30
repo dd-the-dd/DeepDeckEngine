@@ -4,7 +4,7 @@
 use super::{V5, front, ranked};
 use crate::agent::decision::{Action, Decision, text, whole};
 use crate::agent::planner::{meet, names};
-use crate::agent::stack::{Pending, read_stack, ways};
+use crate::agent::stack::{Pending, aimed, read_stack, seen, ways};
 use crate::agent::value::{Found, TreeAgent, me, signed};
 use crate::search::turn_tree::{Objet, Ordre, Tirage, TurnTree};
 use deepdeck_net::build::effects::pay_or_lose;
@@ -361,7 +361,14 @@ impl TreeAgent {
                 "controller": decision.player_id, "targets": item.get("targets").clone()
             });
             let at = holding(&root);
-            for (way, effect) in ways(&tree, &at, &item, me()) {
+            let found = ways(&tree, &at, &item, me());
+            let moves: Vec<_> = found.iter().map(|(way, _)| way.clone()).collect();
+            // (its target is chosen already)
+            let kept: Vec<Sym> = aimed(&moves, &item, &seen(raw))
+                .iter()
+                .map(|t| t.id)
+                .collect();
+            for (way, effect) in found.into_iter().filter(|(way, _)| kept.contains(&way.id)) {
                 let turned = way.inputs.iter().any(|(p, _)| p.starts_with("won:"));
                 if way.told("declined").truthy() || turned != won {
                     continue;
