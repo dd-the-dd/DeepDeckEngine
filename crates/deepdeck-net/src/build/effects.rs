@@ -1513,6 +1513,9 @@ impl Builder {
         let done = node_at(&r.rules, at);
         let all = q.kind() == "all";
         let same = owner == owner_to;
+        if done.kind() == "playLandsFromGraveyard" {
+            return; // a permission, no land put onto the battlefield (`land_play`)
+        }
         if source == "exile" && read_in_flicker(&r.card, at) {
             return; // the exiled target comes back: read on each of its variants (`expand_targets`)
         }

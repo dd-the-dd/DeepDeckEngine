@@ -323,7 +323,14 @@ pub fn step_pass(
         t.resets.extend(starting(net, &["team:", "indestEot:"]));
         t.resets.extend(starting(
             net,
-            &["untapLands:", "granted:", "equipped:", "installed:"],
+            &[
+                "untapLands:",
+                "granted:",
+                "equipped:",
+                "installed:",
+                "gyExileEot:",
+                "stays:",
+            ],
         ));
         let lasting = starting(net, &["lasting:"]); // "this turn" (`lasting_statics`)
         t.resets

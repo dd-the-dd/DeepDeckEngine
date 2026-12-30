@@ -1439,6 +1439,34 @@ fn read_decision(
             );
         }
     }
+    // a graveyard replaced by exile for the turn (`graveyard_stays`): the cards there now were there before
+    for (q, player) in &sides {
+        let mark = sym!("gyExileEot:{q}");
+        if !net.has(mark) {
+            continue;
+        }
+        let owner = text_of(player.get("id"));
+        let turn = number(observation.get("turnNumber"));
+        let installed = maps(observation, "ruleModifiers").filter(|m| {
+            let (replacement, by) = (m.get("replacement"), text_of(m.get("controllerId")));
+            m.kind() == "createdGraveyardDestinationReplacement"
+                && !m.has("objectIds")
+                && number(m.get("expiresAfterTurn")) >= turn
+                && replacement.get("to").kind() == "exile"
+                && match replacement.get("graveyardOwners").kind() {
+                    "controllerOf" => by == owner,
+                    "opponentsOf" => by != owner,
+                    _ => true,
+                }
+        });
+        let installed = installed.count() as f64;
+        marking.set(mark, installed);
+        let front = format!("stays:{q}:");
+        for place in net.places.keys().filter(|p| p.starts_with(&front)) {
+            let there = marking.at(sym!("gy:{q}:{}", &place.as_str()[front.len()..]));
+            marking.set(*place, if installed >= 1.0 { there } else { 0.0 });
+        }
+    }
     for (product, (casts, there)) in &net.per_cast {
         let copies: f64 = there.iter().fold(0.0, |sum, p| sum + marking.at(*p));
         marking.set(*product, marking.at(*casts) * copies);
