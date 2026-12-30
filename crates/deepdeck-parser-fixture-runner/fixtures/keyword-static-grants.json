@@ -320,7 +320,7 @@
         "cardName": "Partial Grant Witness",
         "typeLine": "Enchantment — Aura",
         "manaCost": "{1}{G}",
-        "oracleText": "Enchanted creature has flying and \"Whenever this creature becomes tapped for the first time each turn, put a +1/+1 counter on it.\"",
+        "oracleText": "Enchanted creature has flying and \"Whenever this creature becomes untapped for the first time each turn, put a +1/+1 counter on it.\"",
         "layout": "normal",
         "faces": []
       },

@@ -1,0 +1,370 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "counted-attachment-and-attack-statics",
+  "cases": [
+    {
+      "id": "timber-paladin",
+      "request": {
+        "cardName": "Timber Paladin",
+        "typeLine": "Artifact Creature — Knight",
+        "manaCost": "{1}{G}",
+        "oracleText": "As long as this creature is enchanted by exactly one Aura, it has base power and toughness 3/3.\nAs long as this creature is enchanted by exactly two Auras, it has base power and toughness 5/5 and vigilance.\nAs long as this creature is enchanted by three or more Auras, it has base power and toughness 10/10, vigilance, and trample.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"compare\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"Aura\""
+              }
+            ]
+          },
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"trample\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "yuan-ti-malison",
+      "request": {
+        "cardName": "Yuan-Ti Malison",
+        "typeLine": "Creature — Snake Rogue",
+        "manaCost": "{1}{U}",
+        "oracleText": "This creature can't be blocked as long as it's attacking alone.\nWhenever this creature deals combat damage to a player, venture into the dungeon. (Enter the first room or advance to the next room.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"isAttackingAlone\""
+              }
+            ]
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"ventureDungeon\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "errantry",
+      "request": {
+        "cardName": "Errantry",
+        "typeLine": "Enchantment — Aura",
+        "manaCost": "{1}{R}",
+        "oracleText": "Enchant creature\nEnchanted creature gets +3/+0 and can only attack alone.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"attackAlone\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "traxos-scourge-of-kroog",
+      "request": {
+        "cardName": "Traxos, Scourge of Kroog",
+        "typeLine": "Legendary Artifact Creature — Dragon Construct",
+        "manaCost": "{4}",
+        "oracleText": "Trample\nTraxos enters tapped and doesn't untap during your untap step.\nWhenever you cast a historic spell, untap Traxos. (Artifacts, legendaries, and Sagas are historic.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"permanentsEnterTapped\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"doesNotUntap\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "elturel-survivors",
+      "request": {
+        "cardName": "Elturel Survivors",
+        "typeLine": "Creature — Tiefling Peasant",
+        "manaCost": "{3}{R}",
+        "oracleText": "Trample, myriad (Whenever this creature attacks, for each opponent other than defending player, you may create a token copy that's tapped and attacking that player or a planeswalker they control. Exile the tokens at end of combat.)\nAs long as this creature is attacking, it gets +X/+0, where X is the number of lands defending player controls.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"countDefendingPlayerPermanents\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "aeve-token-is-not-legendary",
+      "request": {
+        "cardName": "Aeve, Progenitor Ooze",
+        "typeLine": "Legendary Creature — Ooze",
+        "manaCost": "{2}{G}{G}{G}",
+        "oracleText": "Aeve isn't legendary if it's a token.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"removeSupertype\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"Legendary\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "delney-additional-trigger",
+      "request": {
+        "cardName": "Delney, Streetwise Lookout",
+        "typeLine": "Legendary Creature — Human Scout",
+        "manaCost": "{2}{W}",
+        "oracleText": "If a triggered ability of a creature you control with power 2 or less triggers, that ability triggers an additional time.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"multiplyTriggeredAbility\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "tajuru-preserver",
+      "request": {
+        "cardName": "Tajuru Preserver",
+        "typeLine": "Creature — Elf Shaman",
+        "manaCost": "{1}{G}",
+        "oracleText": "Spells and abilities your opponents control can't cause you to sacrifice permanents.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"preventOpponentForcedSacrifice\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "ozai-unspent-mana",
+      "request": {
+        "cardName": "Ozai, the Phoenix King",
+        "typeLine": "Legendary Creature — Human Noble",
+        "manaCost": "{2}{B}{B}{R}{R}",
+        "oracleText": "Ozai has flying and indestructible as long as you have six or more unspent mana.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"manaPoolSize\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"indestructible\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-attached-count",
+      "request": {
+        "cardName": "Quiet Oak",
+        "typeLine": "Creature — Treefolk",
+        "manaCost": "{2}",
+        "oracleText": "As long as this creature is enchanted by exactly two Auras, it has base power and toughness 4/4.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"compare\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"Aura\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-additional-trigger-power",
+      "request": {
+        "cardName": "Quiet Echo",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}",
+        "oracleText": "If a triggered ability of a creature you control with power 4 or greater triggers, that ability triggers an additional time.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"multiplyTriggeredAbility\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-unspent-mana",
+      "request": {
+        "cardName": "Quiet Ember",
+        "typeLine": "Creature — Elemental",
+        "manaCost": "{2}",
+        "oracleText": "This creature has haste as long as you have three or more unspent mana.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"manaPoolSize\""
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

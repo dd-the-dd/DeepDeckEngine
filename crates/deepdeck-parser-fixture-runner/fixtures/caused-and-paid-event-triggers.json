@@ -1,0 +1,273 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "caused-and-paid-event-triggers",
+  "cases": [
+    {
+      "id": "karmic-justice",
+      "request": {
+        "cardName": "Karmic Justice",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{W}",
+        "oracleText": "Whenever a spell or ability an opponent controls destroys a noncreature permanent you control, you may destroy target permanent that opponent controls.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"opponentDestroyedControlledPermanent\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "treasure-nabber",
+      "request": {
+        "cardName": "Treasure Nabber",
+        "typeLine": "Creature — Goblin Rogue",
+        "manaCost": "{2}{R}",
+        "oracleText": "Whenever an opponent taps an artifact for mana, gain control of that artifact until the end of your next turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"gainControlPermanent\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"untilEndOfNextTurn\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "ainok-attack-event",
+      "request": {
+        "cardName": "Ainok Strike Leader",
+        "typeLine": "Creature — Dog Warrior",
+        "manaCost": "{1}{W}",
+        "oracleText": "Whenever you attack with this creature and/or your commander, for each opponent, create a 1/1 red Goblin creature token that's tapped and attacking that player.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"controlledCreaturesAttacked\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"includesSource\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "font-pay-life",
+      "request": {
+        "cardName": "Font of Agonies",
+        "typeLine": "Enchantment",
+        "manaCost": "{B}",
+        "oracleText": "Whenever you pay life, put that many blood counters on this enchantment.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"lifeLost\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"paidOnly\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "tale-of-katara-and-toph",
+      "request": {
+        "cardName": "Tale of Katara and Toph",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{G}",
+        "oracleText": "Creatures you control have \"Whenever this creature becomes tapped for the first time during each of your turns, put a +1/+1 counter on it.\"",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"permanentTapped\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"firstTimeEachTurn\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "norin-the-wary",
+      "request": {
+        "cardName": "Norin the Wary",
+        "typeLine": "Legendary Creature — Human Warrior",
+        "manaCost": "{R}",
+        "oracleText": "When a player casts a spell or a creature attacks, exile Norin. Return it to the battlefield under its owner's control at the beginning of the next end step.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"oneOf\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "komainu-damage",
+      "request": {
+        "cardName": "Komainu Battle Armor",
+        "typeLine": "Artifact Creature — Equipment Dog",
+        "manaCost": "{2}{R}",
+        "oracleText": "Whenever this creature or equipped creature deals combat damage to a player, goad each creature that player controls.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"oneOf\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"goadPermanents\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-destroyed-permanent",
+      "request": {
+        "cardName": "Quiet Verdict",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}",
+        "oracleText": "Whenever a spell or ability an opponent controls destroys a noncreature permanent you control, you gain 2 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"opponentDestroyedControlledPermanent\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-paid-life",
+      "request": {
+        "cardName": "Quiet Ledger",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}",
+        "oracleText": "Whenever you pay life, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"lifeLost\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"paidOnly\""
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

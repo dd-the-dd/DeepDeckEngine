@@ -1,0 +1,132 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "casting-origins-and-attachment-costs",
+  "cases": [
+    {
+      "id": "squee-the-immortal",
+      "request": {
+        "cardName": "Squee, the Immortal",
+        "typeLine": "Legendary Creature — Goblin",
+        "manaCost": "{1}{R}{R}",
+        "oracleText": "You may cast this card from your graveyard or from exile.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"castingPermission\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "strong-back",
+      "request": {
+        "cardName": "Strong Back",
+        "typeLine": "Enchantment — Aura",
+        "manaCost": "{2}{G}",
+        "oracleText": "Enchant creature\nEquip abilities you activate that target enchanted creature cost {3} less to activate.\nAura spells you cast that target enchanted creature cost {3} less to cast.\nEnchanted creature gets +2/+2 for each Aura and Equipment attached to it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"modifyActivationCost\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"attachedPermanent\""
+              }
+            ]
+          },
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"reduceCastingCost\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"attachedPermanent\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "tectonic-split",
+      "request": {
+        "cardName": "Tectonic Split",
+        "typeLine": "Enchantment",
+        "manaCost": "{4}{G}{G}",
+        "oracleText": "As an additional cost to cast this spell, sacrifice half the lands you control, rounded up.\nHexproof\nLands you control have \"{T}: Add three mana of any one color.\"",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"sacrificeHalfControlledLands\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "watery-grasp",
+      "request": {
+        "cardName": "Watery Grasp",
+        "typeLine": "Enchantment — Aura",
+        "manaCost": "{U}",
+        "oracleText": "Enchant creature\nEnchanted creature doesn't untap during its controller's untap step.\nWaterbend {5}: Enchanted creature's owner shuffles it into their library. (While paying a waterbend cost, you can tap your artifacts and creatures to help. Each one pays for {1}.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"doesNotUntap\""
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}
