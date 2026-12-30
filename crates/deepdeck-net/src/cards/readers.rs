@@ -461,6 +461,25 @@ pub fn animation(definition: &Ir) -> Option<(i64, f64, f64, Set<Sym>)> {
     None
 }
 
+/// The colours the ability `animation` reads gives ("becomes a 2/1 blue Faerie creature"), with the path of the effect. None
+/// when it gives none, or some that are not stated: the creature keeps those of its card.
+pub fn animation_colors(definition: &Ir) -> Option<(Sym, Keywords)> {
+    let (index, ..) = animation(definition)?;
+    let effects = definition.get("rules").items()[index as usize].get("effects");
+    let mut given = effects.items().iter().enumerate().filter(|(_, e)| {
+        e.kind() == "setColors"
+            && e.get("object").kind() == "self"
+            && e.get("duration").kind() == "untilEndOfCurrentTurn"
+            && e.get("colors").is_list()
+    });
+    let (at, effect) = given.next()?;
+    let colors = effect.get("colors").items().iter().filter_map(Ir::sym);
+    given
+        .next()
+        .is_none()
+        .then(|| (sym!("rules[{index}].effects[{at}]"), colors.collect()))
+}
+
 /// What a permanent an ability chooses becomes (`animates_target`).
 #[derive(Clone, Debug)]
 pub struct Animated {
