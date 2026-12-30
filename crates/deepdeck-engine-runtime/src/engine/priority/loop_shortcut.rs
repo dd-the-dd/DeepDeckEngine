@@ -1,4 +1,7 @@
 use super::super::*;
+use super::loop_protocol::{
+    bare_priority_request, option_identities, request_signature, stack_size,
+};
 
 #[derive(Clone)]
 pub(in crate::engine) struct ReusedLoopChoice {
@@ -12,10 +15,35 @@ pub(in crate::engine) enum LoopChoicePolicy {
     AskEachTime,
 }
 
+/// What an answer was given to. The same answer repeats only while all of it
+/// stands (CR 732.2a: a shortcut states choices whose results are known).
+struct AnsweredDecision {
+    /// Player, kind, source and choice, without the ids a repeat renews.
+    signature: String,
+    /// What the player could do: its options, or the cards it was told of.
+    offered: BTreeSet<String>,
+    /// The height of the stack above the start of the iteration.
+    stack: i64,
+    /// The object that resolves next if nobody responds.
+    top: String,
+}
+
+impl AnsweredDecision {
+    /// Whether an answer to `self` answers `now`: the player has nothing new
+    /// to consider. An option that is gone changes nothing for the one taken.
+    fn stands_for(&self, now: &Self) -> bool {
+        self.signature == now.signature
+            && self.stack == now.stack
+            && self.top == now.top
+            && now.offered.is_subset(&self.offered)
+    }
+}
+
 pub(in crate::engine) struct LoopChoiceSlot {
     player_id: String,
     kind: DecisionKind,
     choice: Option<DecisionChoice>,
+    answered: AnsweredDecision,
     policy: LoopChoicePolicy,
     selected: ReusedLoopChoice,
 }
@@ -25,12 +53,17 @@ pub(in crate::engine) struct ActiveLoopShortcut {
     action_id: String,
     remaining_iterations: usize,
     decision_cursor: usize,
+    /// The stack as the iteration's first decision found it.
+    stack_base: Option<i64>,
     slots: Vec<LoopChoiceSlot>,
 }
 
 pub(in crate::engine) struct LoopShortcutDecisionProvider<'a> {
     inner: &'a mut dyn DecisionProvider,
     active: Option<ActiveLoopShortcut>,
+    /// What the player whose priority decision comes next can do, when its
+    /// request does not list it.
+    unlisted: Option<BTreeSet<String>>,
 }
 
 impl<'a> LoopShortcutDecisionProvider<'a> {
@@ -38,6 +71,7 @@ impl<'a> LoopShortcutDecisionProvider<'a> {
         Self {
             inner,
             active: None,
+            unlisted: None,
         }
     }
 
@@ -67,21 +101,57 @@ impl<'a> LoopShortcutDecisionProvider<'a> {
         })
     }
 
+    /// Names what the player whose priority decision comes next can do now,
+    /// for a request that lists only the pass and its own action.
+    pub(in crate::engine) fn tell_unlisted_actions(&mut self, actions: Option<BTreeSet<String>>) {
+        self.unlisted = actions;
+    }
+
+    /// The decision `request` asks now, as an answer to it is remembered.
+    fn asked_decision(
+        &self,
+        state: &GameState,
+        request: &EngineDecisionRequest,
+        base: i64,
+    ) -> AnsweredDecision {
+        let priority = request.kind == DecisionKind::Priority;
+        let mut offered = if priority {
+            option_identities(request)
+        } else {
+            request.options.iter().map(loop_action_key).collect()
+        };
+        if priority {
+            offered.extend(self.unlisted.iter().flatten().cloned());
+        }
+        AnsweredDecision {
+            signature: format!("{}|{}", request.player_id, request_signature(request)),
+            offered,
+            stack: stack_size(state) - base,
+            top: stack_top_identity(state),
+        }
+    }
+
     /// The answer reused for `player_id`'s priority decision now, when it
-    /// asked for the same one in every iteration.
+    /// asked for the same one in every iteration and can do nothing new.
+    /// Without knowing what it can do (`tell_unlisted_actions`), the player
+    /// is asked.
     pub(in crate::engine) fn reused_priority_action(
         &self,
         state: &GameState,
         player_id: &str,
     ) -> Option<&LegalAction> {
+        self.unlisted.as_ref()?;
         let active = self.active.as_ref()?;
         if player_id == active.player_id && state.stack.is_empty() {
             return None;
         }
         let slot = active.slots.get(active.decision_cursor)?;
+        let base = active.stack_base.unwrap_or_else(|| stack_size(state));
+        let now = self.asked_decision(state, &bare_priority_request(player_id), base);
         (slot.player_id == player_id
             && slot.kind == DecisionKind::Priority
-            && matches!(slot.policy, LoopChoicePolicy::Repeat))
+            && matches!(slot.policy, LoopChoicePolicy::Repeat)
+            && slot.answered.stands_for(&now))
         .then_some(&slot.selected.action)
     }
 
@@ -208,9 +278,15 @@ impl DecisionProvider for LoopShortcutDecisionProvider<'_> {
         request: &EngineDecisionRequest,
     ) -> Result<usize, EngineError> {
         if !self.manages(state, request) {
+            self.unlisted = None;
             return self.inner.choose(state, request);
         }
 
+        let base = self.active.as_mut().map_or(0, |active| {
+            *active.stack_base.get_or_insert_with(|| stack_size(state))
+        });
+        let answered = self.asked_decision(state, request, base);
+        self.unlisted = None;
         let slot_index = self
             .active
             .as_ref()
@@ -225,9 +301,10 @@ impl DecisionProvider for LoopShortcutDecisionProvider<'_> {
         });
         let reusable = self.active.as_ref().and_then(|active| {
             active.slots.get(slot_index).and_then(|slot| {
-                matches!(existing_policy, Some(LoopChoicePolicy::Repeat))
-                    .then(|| Self::reusable_option_index(request, &slot.selected))
-                    .flatten()
+                (matches!(existing_policy, Some(LoopChoicePolicy::Repeat))
+                    && slot.answered.stands_for(&answered))
+                .then(|| Self::reusable_option_index(request, &slot.selected))
+                .flatten()
             })
         });
         if let Some(active) = self.active.as_mut() {
@@ -263,6 +340,7 @@ impl DecisionProvider for LoopShortcutDecisionProvider<'_> {
             player_id: request.player_id.clone(),
             kind: request.kind.clone(),
             choice: request.choice.clone(),
+            answered,
             policy,
             selected: ReusedLoopChoice {
                 option_index,
@@ -354,6 +432,7 @@ impl DecisionProvider for LoopShortcutDecisionProvider<'_> {
             action_id: action_id.to_string(),
             remaining_iterations: additional_iterations,
             decision_cursor: 0,
+            stack_base: None,
             slots: Vec::new(),
         });
     }
@@ -366,6 +445,7 @@ impl DecisionProvider for LoopShortcutDecisionProvider<'_> {
             return;
         }
         active.decision_cursor = 0;
+        active.stack_base = None;
         active.remaining_iterations = active.remaining_iterations.saturating_sub(1);
     }
 
