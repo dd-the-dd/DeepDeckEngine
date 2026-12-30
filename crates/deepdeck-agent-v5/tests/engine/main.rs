@@ -177,11 +177,12 @@ impl Match {
         self.agent_with(Rc::new(nets), seconds, None)
     }
 
-    /// The same, whose nets never come.
-    pub fn netless_agent(&self, seconds: f64, clock: Rc<Cell<f64>>) -> TreeAgent {
+    /// The same, whose nets of whole decks never come: it waits for them, then reads those of the cards at hand.
+    pub fn waiting_agent(&self, seconds: f64, clock: Rc<Cell<f64>>, step: f64) -> TreeAgent {
         let nets = AtOnce {
             clock: Some(clock),
-            never: true,
+            step,
+            at_hand: true,
             ..AtOnce::default()
         };
         self.agent_with(Rc::new(nets), seconds, None)
@@ -462,8 +463,6 @@ struct AtOnce {
     /// The clock is this one, and goes on by `step` each time it is read.
     clock: Option<Rc<Cell<f64>>>,
     step: f64,
-    /// No net is ever made; waiting for one takes all the time it is given.
-    never: bool,
     at_hand: bool,
     done: RefCell<Vec<Made>>,
 }
@@ -478,7 +477,7 @@ impl Ahead for AtOnce {
             .map_or(0.0, |began| began.elapsed().as_secs_f64())
     }
     fn ask(&self, want: Want, _: bool) {
-        if self.never || self.at_hand && !want.near {
+        if self.at_hand && !want.near {
             return;
         }
         let net = want.make(&Breath::default());
@@ -490,10 +489,11 @@ impl Ahead for AtOnce {
         });
     }
     fn wait(&self, key: Sym, seconds: f64) -> bool {
-        if let Some(clock) = self.clock.as_ref().filter(|_| self.never) {
+        let made = self.done.borrow().iter().any(|made| made.key == key);
+        if let Some(clock) = self.clock.as_ref().filter(|_| !made) {
             clock.set(clock.get() + seconds);
         }
-        self.done.borrow().iter().any(|made| made.key == key)
+        made
     }
     fn finished(&self) -> Vec<Made> {
         self.done.take()
@@ -512,9 +512,6 @@ impl Ahead for AtOnce {
         self.done.borrow_mut().clear();
     }
     fn make_now(&self, want: &Want, _: Option<f64>) -> Result<Brought, Sym> {
-        if self.never {
-            return Err("no net is made".into());
-        }
         want.make(&Breath::default())
     }
     fn rules(&self, _: Sym, _: bool) -> Option<Vec<Ir>> {

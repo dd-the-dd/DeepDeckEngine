@@ -125,22 +125,25 @@ fn slow(step: f64) -> impl Fn(&Match, Rc<Cell<f64>>) -> TreeAgent {
     move |cards, clock| cards.clocked_agent(SECONDS, clock, step)
 }
 
-/// Each reading waits for a net, one after the other: together they have one decision's time.
+/// The time spent waiting for a net is taken from the search.
 #[test]
-fn the_readings_of_a_question_do_not_each_wait_for_a_net() {
+fn a_net_that_does_not_come_is_waited_for_within_the_time() {
     let bears = bears();
     let mut library = vec!["Forest"; 6];
     library.extend(bears.iter().map(|bear| bear.0));
     library.push("Great Wurm");
     let hand: Vec<&str> = bears[..5].iter().map(|bear| bear.0).collect();
     for (spell, library, hand) in [(ORDER, library, vec![]), (LOOT, vec!["Forest"; 8], hand)] {
-        let (_, longest, counters) = taken(spell, &library, &hand, |cards, clock| {
-            cards.netless_agent(SECONDS, clock)
+        let (cards, longest, counters) = taken(spell, &library, &hand, |cards, clock| {
+            cards.waiting_agent(SECONDS, clock, 0.001)
         });
-        println!("BENCH no net, {}: {longest:.3} s, {counters}", spell.0);
-        assert!(
-            longest > 0.0 && longest <= SECONDS,
-            "{longest} s, {counters}"
+        println!(
+            "BENCH net late, {}: {cards:?} in {longest:.3} s, {counters}",
+            spell.0
         );
+        assert!(longest <= SECONDS, "{longest} s, {counters}");
+        if spell.0 == ORDER.0 {
+            assert_eq!(cards, ["Great Wurm"], "{counters}");
+        }
     }
 }

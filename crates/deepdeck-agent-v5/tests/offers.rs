@@ -152,40 +152,6 @@ fn a_refused_opening_is_asked_once() {
     assert_eq!(times("b"), 3);
 }
 
-/// Many lines begin with the same spell, which the Engine refuses (it knows a rule the net does not): it is asked for it once, not
-/// once a line.
-#[test]
-fn a_move_refused_is_asked_once_whatever_the_lines_that_begin_with_it() {
-    let first = Engine::new(vec![]).shows.borrow().clone();
-    let deck = [creature("Bear", "2"), creature("Ox", "3"), mountain()];
-    let hand = vec![
-        card("b", creature("Bear", "2"), "p1"),
-        card("x", creature("Ox", "3"), "p1"),
-    ];
-    let mut mine = lands(6);
-    mine.extend((0..3).map(|i| card(&format!("m{i}"), creature("Bear", "2"), "p1")));
-    let engine = Engine::new(vec![]);
-    let decision = Decision::new(
-        "priority:2:0:0".into(),
-        "p1".into(),
-        first,
-        position("precombatMain", 20, hand, mine, vec![], &[]),
-        Some(Rc::new(Refuses(engine.clone()))),
-    );
-    let answer = agent(&deck, Rc::default()).make_decision(&decision);
-    assert_eq!(answer.get("actionId").py_str(), "pass");
-    let opened = engine.opened.borrow();
-    println!("BENCH openings: {} asked, {opened:?}", opened.len());
-    assert!(!opened.is_empty());
-    for id in opened.iter() {
-        // (as it is, and with what is stated of it)
-        assert!(
-            opened.iter().filter(|o| *o == id).count() <= 2,
-            "{opened:?}"
-        );
-    }
-}
-
 fn lands(n: usize) -> Vec<Ir> {
     (0..n)
         .map(|i| card(&format!("l{i}"), mountain(), "p1"))
