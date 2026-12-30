@@ -260,6 +260,8 @@ pub struct TreeAgent {
     pub tree: RefCell<Option<Ir>>,
     /// The last main phase weighed: its turn and step.
     pub looked: RefCell<Option<(i64, Sym)>>,
+    /// The decision weighed last had a move that may be repeated until it wins.
+    pub repeats: Cell<bool>,
     /// The seconds of a playout, from the last decision's.
     pub cost: Cell<f64>,
     pub tried: RefCell<Option<Tried>>,
@@ -374,6 +376,7 @@ impl TreeAgent {
             meter: RefCell::new(LoopMeter::new()),
             tree: RefCell::default(),
             looked: RefCell::default(),
+            repeats: Cell::new(false),
             cost: Cell::new(0.15),
             tried: RefCell::default(),
             gone: Cell::new((0, 0)),

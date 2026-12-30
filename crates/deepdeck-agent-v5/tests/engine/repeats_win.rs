@@ -49,3 +49,29 @@ fn what_would_kill_me_first_is_no_win() {
     let (said, found, why) = first(4);
     assert!(!found, "{said}: {why}");
 }
+
+/// With a land in hand, which may be played on the way: the whole turn, until they have lost.
+#[test]
+fn a_land_played_on_the_way_does_not_end_it() {
+    let cards = Match::new(&[PACT, SWAMP], &[SWAMP]);
+    let spare = vec![at("Swamp", json!({})); 12];
+    let there = json!({"turnNumber": 5, "activePlayerId": "me", "step": "precombatMain", "players": [
+        {"playerId": "me", "life": 20, "hand": [at("Swamp", json!({}))], "battlefield": [at("Even Trade", json!({}))],
+         "library": spare.clone()},
+        {"playerId": "opponent", "life": 9, "library": spare},
+    ]});
+    let agent = cards.agent();
+    let mut done: Vec<String> = vec![];
+    let won = cards.outcome(&there, |state, request| {
+        if request.player_id != "me"
+            || request.kind != DecisionKind::Priority
+            || !state.stack.is_empty()
+        {
+            return nothing(request);
+        }
+        let taken = answer(&agent, state, request);
+        done.push(request.options[taken].label.clone());
+        taken
+    });
+    assert_eq!(won.as_deref(), Some("me"), "{done:?}");
+}

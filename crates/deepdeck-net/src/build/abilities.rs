@@ -1178,6 +1178,9 @@ impl Builder {
     /// `_trigger`: an enter trigger folds into what brings the permanent in; any other gets its place, what feeds it and
     /// what resolves it.
     pub fn trigger_abilities(&mut self, side: Sym, name: Sym, index: i64, rule: &Ir) {
+        if self.mana_each_main_phase(side, name, index, rule) {
+            return;
+        }
         let foe = other(side);
         let events = events_of(rule);
         let definition = self.card_def(side, name);

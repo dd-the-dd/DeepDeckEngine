@@ -415,6 +415,7 @@ impl Builder {
         self.graveyard_types();
         self.turn_draws();
         super::turn::add_control_net(&mut self.net);
+        self.second_main_phases();
         self.time_counters();
         self.later_triggers();
         self.target_mana_values();
