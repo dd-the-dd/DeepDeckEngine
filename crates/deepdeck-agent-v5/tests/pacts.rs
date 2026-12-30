@@ -2,7 +2,7 @@
 //! is cast. The agent plays for one player in the Engine, which says who loses.
 
 use deepdeck_agent_v5::agent::ahead::{Ahead, Brought, Counted, Made, Want};
-use deepdeck_agent_v5::agent::decision::{Decision, Table};
+use deepdeck_agent_v5::agent::decision::{Action, Decision, Table};
 use deepdeck_agent_v5::agent::tree::TURNS;
 use deepdeck_agent_v5::agent::value::TreeAgent;
 use deepdeck_agent_v5::outside::Options;
@@ -40,6 +40,27 @@ const NEGATION: Printed = (
     "{0}",
     "",
     "Counter target spell.\nAt the beginning of your next upkeep, pay {3}{U}{U}. If you don't, you lose the game.",
+);
+const SLAUGHTER: Printed = (
+    "Slaughter Pact",
+    "Instant",
+    "{0}",
+    "",
+    "Destroy target nonblack creature.\nAt the beginning of your next upkeep, pay {2}{B}. If you don't, you lose the game.",
+);
+const INTERVENTION: Printed = (
+    "Intervention Pact",
+    "Instant",
+    "{0}",
+    "",
+    "The next time a source of your choice would deal damage to you this turn, prevent that damage. You gain life equal to the damage prevented this way.\nAt the beginning of your next upkeep, pay {1}{W}{W}. If you don't, you lose the game.",
+);
+const TITAN: Printed = (
+    "Pact of the Titan",
+    "Instant",
+    "{0}",
+    "",
+    "Create a 4/4 red Giant creature token.\nAt the beginning of your next upkeep, pay {4}{R}. If you don't, you lose the game.",
 );
 const FOREST: Printed = ("Forest", "Basic Land — Forest", "", "", "({T}: Add {G}.)");
 const ISLAND: Printed = ("Island", "Basic Land — Island", "", "", "({T}: Add {U}.)");
@@ -97,14 +118,12 @@ struct Pays;
 impl Table for Pays {
     fn fallback(&self, decision: &Decision) -> Ir {
         let actions = decision.actions();
-        let refuses = |id: String| id.contains("decline");
+        let refuses =
+            |a: &Action| a.id().contains("decline") || a.label().as_str() == "Choose no cards";
         let taken = if decision.kind() == "priority" {
             decision.first("passPriority")
         } else {
-            actions
-                .iter()
-                .find(|a| !refuses(a.id().to_string()))
-                .cloned()
+            actions.iter().find(|a| !refuses(a)).cloned()
         };
         ir!({"actionId": taken.unwrap_or_else(|| actions[0].clone()).id()})
     }
@@ -174,6 +193,7 @@ struct Game {
     their_life: i32,
     their_hand: Vec<&'static str>,
     their_lands: usize,
+    their_board: Vec<&'static str>,
     turns: u32,
 }
 
@@ -194,7 +214,8 @@ impl Default for Game {
             their_life: 20,
             their_hand: vec![],
             their_lands: 1,
-            turns: 1,
+            their_board: vec![],
+            turns: 2,
         }
     }
 }
@@ -227,6 +248,19 @@ struct Seats<'a> {
     out: Played,
 }
 
+impl Seats<'_> {
+    fn asked(&self, state: &GameState, request: &EngineDecisionRequest) -> Ir {
+        let decision = Decision::new(
+            Sym::new(&request.id),
+            "me".into(),
+            read(request),
+            read(state),
+            None,
+        );
+        self.agent.make_decision(&decision)
+    }
+}
+
 impl DecisionProvider for Seats<'_> {
     fn choose(
         &mut self,
@@ -248,16 +282,10 @@ impl DecisionProvider for Seats<'_> {
             });
             return Ok(cast.or(idle).unwrap_or(0));
         }
-        let decision = Decision::new(
-            Sym::new(&request.id),
-            "me".into(),
-            read(request),
-            read(state),
-            None,
-        );
-        let taken = self.agent.make_decision(&decision).get("actionId").py_str();
+        let answer = self.asked(state, request);
+        let taken = answer.get("actionId").py_str();
         let at = request.options.iter().position(|o| o.id == taken);
-        let at = at.unwrap_or_else(|| panic!("{taken} is not offered"));
+        let at = at.unwrap_or_else(|| panic!("{} is not offered", answer.json(false)));
         let label = &request.options[at].label;
         if request.options.len() > 1 {
             let said = format!("{} {step} {:?}: {label}", state.turn_number, request.kind);
@@ -272,6 +300,27 @@ impl DecisionProvider for Seats<'_> {
                 .push((state.turn_number, step, label.clone()));
         }
         Ok(at)
+    }
+    fn choose_card_instance_ids(
+        &mut self,
+        state: &GameState,
+        request: &EngineDecisionRequest,
+    ) -> Result<Vec<String>, EngineError> {
+        let ids = if request.player_id == "me" {
+            self.asked(state, request)
+        } else {
+            Ir::Null
+        };
+        if ids.get("cardInstanceIds").is_list() {
+            let ids = ids.get("cardInstanceIds").items().iter();
+            let ids: Vec<String> = ids.map(|id| id.py_str().to_string()).collect();
+            self.out.said.push(format!("took {ids:?}"));
+            return Ok(ids);
+        }
+        let at = self.choose(state, request)?;
+        let decisions = request.options[at].decisions.values();
+        let ids = decisions.filter_map(Value::as_array).flatten();
+        Ok(ids.filter_map(Value::as_str).map(str::to_owned).collect())
     }
     fn requests_explicit_priority_pass(&self, _: &str) -> bool {
         true
@@ -318,7 +367,7 @@ impl Game {
             "players": [
                 {"playerId": "me", "life": self.life, "battlefield": cards(&vec![land; self.lands]),
                  "hand": cards(&self.hand), "library": library(&self.next, land)},
-                {"playerId": "opponent", "life": self.their_life, "battlefield": cards(&vec![theirs_land; self.their_lands]),
+                {"playerId": "opponent", "life": self.their_life, "battlefield": cards(&[&vec![theirs_land; self.their_lands][..], &self.their_board].concat()),
                  "hand": cards(&self.their_hand), "library": library(&[], theirs_land)},
             ],
         });
@@ -375,6 +424,7 @@ fn a_pact_is_not_cast_when_no_mana_can_pay_for_it() {
         }
         .play();
         assert!(!played.cast("Summoner's Pact"), "{}", played.told());
+        assert_eq!(played.winner, None, "{}", played.told());
     }
     // three lands are one too few
     let short = Game {
@@ -383,6 +433,22 @@ fn a_pact_is_not_cast_when_no_mana_can_pay_for_it() {
     }
     .play();
     assert!(!short.cast("Summoner's Pact"), "{}", short.told());
+}
+
+#[test]
+fn no_pact_of_the_cycle_is_cast_for_nothing_when_it_cannot_be_paid() {
+    for pact in [SLAUGHTER, INTERVENTION, TITAN] {
+        let played = Game {
+            mine: vec![FOREST, pact, BEAR],
+            theirs: vec![MOUNTAIN, AXE, BEAR],
+            hand: vec![pact.0],
+            their_board: vec!["Bear"],
+            ..Game::default()
+        }
+        .play();
+        assert!(!played.cast(pact.0), "{}", played.told());
+        assert_eq!(played.winner, None, "{}", played.told());
+    }
 }
 
 #[test]
@@ -416,6 +482,7 @@ fn a_pact_that_wins_this_turn_is_cast_whatever_it_costs_later() {
         next: vec!["Forest", "Boar"],
         lands: 2,
         their_life: 3,
+        turns: 1,
         ..Game::default()
     }
     .play();

@@ -24,6 +24,6 @@ jobs:
           save-if: false
       - run: cargo fmt --all -- --check
         continue-on-error: true
-      - run: cargo test --locked -p deepdeck-agent-v5 --test pacts -- --nocapture --test-threads 2
+      - run: cargo test --locked -p deepdeck-agent-v5 --test pacts -- --nocapture --test-threads 1
       - if: always()
         run: cargo test --locked -p deepdeck-agent-v5 -p deepdeck-net
