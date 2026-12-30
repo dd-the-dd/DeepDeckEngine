@@ -162,13 +162,13 @@ fn numbers(card: &CardDefinition, back: bool) -> Result<[Set<i64>; 2], String> {
         Some(front_face(&whole))
     };
     let face = face.ok_or("no such face")?;
+    // (read before it is played: nobody is asked anything when nothing can be done)
+    let engine = cards.engine(&position);
+    let mut mine = engine.state().players[0].battlefield.iter();
+    let there = mine.find(|c| c.definition.id == card.id).expect("the card");
+    let shown = read(&there.definition);
     let mut offered = Set::default();
-    let mut shown = Ir::Null;
-    cards.play(&position, |state, request| {
-        let mut mine = state.players[0].battlefield.iter();
-        // (not always the last one: a token may have come)
-        let there = mine.find(|c| c.definition.id == card.id).expect("the card");
-        shown = read(&there.definition);
+    cards.play(&position, |_, request| {
         for option in &request.options {
             let option = read(option);
             let decisions = option.get("decisions");
