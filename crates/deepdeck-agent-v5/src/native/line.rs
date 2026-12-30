@@ -190,6 +190,9 @@ impl Line {
             || work.next.as_ref().is_some_and(|w| w.key == want.key)
             || work.done.iter().any(|m| m.key == want.key)
         {
+            if !want.wide {
+                self.not_wide(&mut work, runs);
+            }
             return;
         }
         if now {
@@ -212,6 +215,17 @@ impl Line {
         }
         drop(work);
         self.turned.notify_all();
+    }
+
+    /// The job under way was asked as the wider net, and is now the one a decision needs first: it no longer goes after the
+    /// whole decks' net.
+    fn not_wide(&self, work: &mut Work, runs: bool) {
+        if runs {
+            self.share.set(|sides| sides[self.side].wide = false);
+        }
+        if let Some(next) = work.next.as_mut().filter(|_| !runs) {
+            next.wide = false;
+        }
     }
 
     fn work(self: Arc<Self>) {
@@ -395,5 +409,42 @@ mod tests {
                 assert_eq!(go(first, whole_held), [false, true]);
             }
         }
+    }
+
+    /// The wider net is under way or next, behind the whole decks' net; then a decision asks for the same one as the net it
+    /// needs first.
+    #[test]
+    fn a_wider_net_a_decision_needs_first_goes_first() {
+        let want = |wide| Want {
+            key: "net:1".into(),
+            mine: vec![],
+            wished: vec![],
+            ways: vec![],
+            depth: 0,
+            near: true,
+            wide,
+            refused: Arc::default(),
+        };
+        let [_, line] = Line::pair(&Failures::default(), || true, First::Near);
+        line.share
+            .set(|now| *now = [side(true, false, false), side(true, false, true)]);
+        line.lock().running = Some(Running {
+            key: "net:1".into(),
+            began: Instant::now(),
+            held: 0.0,
+            cut: Arc::default(),
+        });
+        let goes = |i: usize| line.share.go[i].load(Ordering::SeqCst);
+        line.ask(want(true), false);
+        assert_eq!([goes(0), goes(1)], [true, false]);
+        line.ask(want(false), false);
+        assert_eq!([goes(0), goes(1)], [false, true]);
+
+        let mut work = line.lock();
+        (work.running, work.next) = (None, Some(want(true)));
+        drop(work);
+        line.ask(want(false), false);
+        let next = line.lock().next.take();
+        assert!(next.is_some_and(|next| !next.wide));
     }
 }
