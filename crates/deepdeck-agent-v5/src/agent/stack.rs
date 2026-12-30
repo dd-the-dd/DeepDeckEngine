@@ -129,8 +129,49 @@ fn delayed(mine: &[Move], item: &Ir) -> Vec<(Move, Move)> {
     out
 }
 
-/// The net's moves that may be this object, each with what it has left to do.
-pub fn ways(tree: &TurnTree, marking: &Marking, item: &Ir, side: Sym) -> Vec<(Move, Move)> {
+/// The net's moves that may be an object of the stack, each with what it has left to do.
+#[derive(Default)]
+pub struct Ways {
+    pub moves: Vec<(Move, Move)>,
+    /// What is to be counted when the object does not say what the net tells its moves apart by.
+    pub unread: Option<String>,
+}
+
+impl From<Vec<(Move, Move)>> for Ways {
+    fn from(moves: Vec<(Move, Move)>) -> Self {
+        Self {
+            moves,
+            unread: None,
+        }
+    }
+}
+
+/// The counter of a trigger that does not say which player set it off.
+pub fn player_unread(card: Sym) -> String {
+    format!("stack.triggerPlayerUnread.{card}")
+}
+
+/// The places of a trigger for the player who set it off (CR 603.2): the net may keep one of its own for the other player
+/// (`trig:side:card:index:player`), where "that player" is known. None when it does and the object does not name the player.
+fn set_off(tree: &TurnTree, item: &Ir, side: Sym, places: Set<Sym>) -> Option<Set<Sym>> {
+    let other = if side == me() { opponent() } else { me() };
+    let theirs = |place: &Sym| Some(sym!("{place}:{other}")).filter(|p| tree.net.has(*p));
+    if !places.iter().any(|place| theirs(place).is_some()) {
+        return Some(places);
+    }
+    let player = item.get("decisions").get("triggeringPlayerId");
+    if !player.truthy() {
+        return None;
+    }
+    if player.py_str() == item.get("controller").py_str() {
+        return Some(places);
+    }
+    let those = places.iter().map(|place| theirs(place).unwrap_or(*place));
+    Some(those.collect())
+}
+
+/// The moves that may be this object. A trigger is read for the player who set it off (`set_off`).
+pub fn ways(tree: &TurnTree, marking: &Marking, item: &Ir, side: Sym) -> Ways {
     let own = names(Some(text(item.get("card").get("definition").get("name"))));
     let mine: Vec<Move> = tree
         .net
@@ -156,10 +197,11 @@ pub fn ways(tree: &TurnTree, marking: &Marking, item: &Ir, side: Sym) -> Vec<(Mo
                 let effect = tree.coupe(&t).1.clone();
                 (t, effect)
             })
-            .collect();
+            .collect::<Vec<_>>()
+            .into();
     }
     let Some(index) = rule_index(item) else {
-        return delayed(&mine, item);
+        return delayed(&mine, item).into();
     };
     if *kind == "activatedAbility" {
         return mine
@@ -169,7 +211,8 @@ pub fn ways(tree: &TurnTree, marking: &Marking, item: &Ir, side: Sym) -> Vec<(Mo
                 let effect = tree.coupe(&t).1.clone(); // (its cost is paid already)
                 (t, effect)
             })
-            .collect();
+            .collect::<Vec<_>>()
+            .into();
     }
     // (what waits for "enters untapped" or "enters from a graveyard" has its place among the enter triggers)
     let places: Set<Sym> = mine
@@ -179,6 +222,13 @@ pub fn ways(tree: &TurnTree, marking: &Marking, item: &Ir, side: Sym) -> Vec<(Mo
             ["", "enterready", "entergy"].map(|when| sym!("trig:{side}:{card}:{when}{index}"))
         })
         .collect();
+    let Some(places) = set_off(tree, item, side, places) else {
+        let card = text(item.get("card").get("definition").get("name"));
+        return Ways {
+            moves: vec![],
+            unread: Some(player_unread(card)),
+        };
+    };
     let mut out = vec![];
     let numbers = tree.net.transitions.numbers.clone();
     for t in mine.iter().filter(|t| t.is("trigger")) {
@@ -218,7 +268,7 @@ pub fn ways(tree: &TurnTree, marking: &Marking, item: &Ir, side: Sym) -> Vec<(Mo
     if out.is_empty() {
         out = entered(tree, marking, &mine, item, index);
     }
-    out
+    out.into()
 }
 
 /// The targets of an "as it enters" trigger. The net takes them with the spell that brings the permanent, so the trigger alone is
@@ -299,18 +349,20 @@ pub fn seen(raw: &Ir) -> Map<Sym, Sym> {
     cards
 }
 
-/// The objects of the stack, the next to resolve first; None when one of the opponent's says nothing that is read.
+/// The objects of the stack, the next to resolve first; None when one of the opponent's says nothing that is read. `count`
+/// is told what is to be counted.
 pub fn read_stack(
     tree: &TurnTree,
     marking: &Rc<Marking>,
     raw: &Ir,
     player: Sym,
+    count: &dyn Fn(&str),
 ) -> Option<Vec<Pending>> {
     let players = || raw.get("players").items().iter().filter(|p| p.is_map());
     let seats: Vec<Sym> = players().map(|p| Sym::from(p.get("id").py_str())).collect();
     let cards = seen(raw);
     *tree.root.borrow_mut() = marking.clone();
-    let mut known: Vec<([&Ir; 3], Sym, Sym, Option<Pending>)> = vec![];
+    let mut known: Vec<([&Ir; 4], Sym, Sym, Option<Pending>)> = vec![];
     let mut out = vec![];
     for item in raw.get("stack").items().iter().rev() {
         let side = if item.get("controller").py_str() == player.as_str() {
@@ -320,14 +372,18 @@ pub fn read_stack(
         };
         let name = text(item.get("card").get("definition").get("name"));
         let name = if name.is_empty() { Sym::new("?") } else { name };
-        let key = ["abilityKind", "abilityRule", "targets"].map(|k| item.get(k));
+        let [kind, rule, targets] = ["abilityKind", "abilityRule", "targets"].map(|k| item.get(k));
+        let set_off_by = item.get("decisions").get("triggeringPlayerId");
+        let key = [kind, rule, targets, set_off_by];
         let found = match known
             .iter()
             .find(|(k, s, n, _)| *k == key && *s == side && *n == name)
         {
             Some((.., found)) => found.clone(),
             None => {
-                let found = read(tree, marking, item, side, name, &seats, player, &cards);
+                let found = read(
+                    tree, marking, item, side, name, &seats, player, &cards, count,
+                );
                 known.push((key, side, name, found.clone()));
                 found
             }
@@ -346,13 +402,20 @@ fn read(
     seats: &[Sym],
     player: Sym,
     cards: &Map<Sym, Sym>,
+    count: &dyn Fn(&str),
 ) -> Option<Pending> {
     let kind = match text(item.get("abilityKind")).as_str() {
         "triggeredAbility" => "trigger",
         "activatedAbility" => "activate",
         _ => "cast",
     };
-    let ways = ways(tree, marking, item, side);
+    let Ways {
+        moves: ways,
+        unread,
+    } = ways(tree, marking, item, side);
+    if let Some(what) = unread {
+        count(&what);
+    }
     let kept = aimed(
         &ways.iter().map(|(t, _)| t.clone()).collect::<Vec<Move>>(),
         item,

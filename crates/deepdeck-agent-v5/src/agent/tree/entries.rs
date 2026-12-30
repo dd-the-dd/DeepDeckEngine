@@ -96,7 +96,13 @@ impl TreeAgent {
         let tree = self.turn_tree(&seat, decision);
         let root = Rc::new(seat.marking.clone());
         // (what it entered with has left the stack: all that is there is still to resolve)
-        let under = read_stack(&tree, &root, &decision.game.raw, decision.player_id);
+        let under = read_stack(
+            &tree,
+            &root,
+            &decision.game.raw,
+            decision.player_id,
+            &|what| self.count(what),
+        );
         if under.is_none() {
             self.count("entry.stackUnread");
         }

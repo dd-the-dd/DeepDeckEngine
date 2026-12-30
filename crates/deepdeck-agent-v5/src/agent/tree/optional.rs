@@ -360,7 +360,9 @@ impl TreeAgent {
         } else {
             root.clone()
         };
-        let beneath = read_stack(&tree, &root, raw, decision.player_id);
+        let beneath = read_stack(&tree, &root, raw, decision.player_id, &|what| {
+            self.count(what)
+        });
         // what the net's transitions of this ability take beside the hand and the board
         let own = names(Some(text(card.get("definition").get("name"))));
         let mut there: Vec<(Sym, f64)> = vec![];
@@ -415,10 +417,15 @@ impl TreeAgent {
             }
             let item = ir!({
                 "abilityKind": rule.get("kind").clone(), "abilityRule": rule.clone(), "card": card.clone(),
-                "controller": decision.player_id, "targets": item.get("targets").clone()
+                "controller": decision.player_id, "targets": item.get("targets").clone(),
+                "decisions": item.get("decisions").clone()
             });
             let at = holding(&paid);
             let found = ways(&tree, &at, &item, me());
+            if let Some(what) = &found.unread {
+                self.count(what);
+            }
+            let found = found.moves;
             let moves: Vec<_> = found.iter().map(|(way, _)| way.clone()).collect();
             // (its target is chosen already)
             let kept: Vec<Sym> = aimed(&moves, &item, &seen(raw))

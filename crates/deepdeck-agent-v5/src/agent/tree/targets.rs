@@ -233,7 +233,11 @@ impl TreeAgent {
         };
         let at = holding(&root);
         // the net's moves of this trigger, and those that take the targets of each option
-        let moves = ways(&tree, &at, item, side);
+        let found = ways(&tree, &at, item, side);
+        if let Some(what) = &found.unread {
+            self.count(what);
+        }
+        let moves = found.moves;
         let mut read: Map<Sym, (Done, usize)> = Map::default();
         let mut unread = 0;
         // (for half the time at most: the options not reached are told as not read)
@@ -302,6 +306,7 @@ impl TreeAgent {
             &root,
             &raw.with("stack", Ir::list(others)),
             decision.player_id,
+            &|what| self.count(what),
         );
         if others.is_none() {
             self.count(&format!("{kind}.stackUnread"));
