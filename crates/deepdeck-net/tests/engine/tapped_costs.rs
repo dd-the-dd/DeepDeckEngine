@@ -32,9 +32,11 @@ const EARTHCRAFT: Printed = (
     "Tap an untapped creature you control: Untap target basic land.",
 );
 const FOREST: Printed = ("Forest", "Basic Land — Forest", "", "", "");
+/// Always castable: a player with nothing to do is asked nothing.
+const MEMNITE: Printed = ("Memnite", "Artifact Creature — Construct", "{0}", "1/1", "");
 
 fn table() -> Table {
-    let deck = [DRUID, LLANOWAR, DRUM, EARTHCRAFT, FOREST].repeat(8);
+    let deck = [DRUID, LLANOWAR, DRUM, EARTHCRAFT, FOREST, MEMNITE].repeat(8);
     Table::new(&deck, &deck)
 }
 
@@ -55,7 +57,7 @@ fn position(mut board: Vec<Value>) -> Value {
     }
     let library = vec![json!({"definitionId": "Forest"}); 5];
     json!({"turnNumber": 3, "activePlayerId": "me", "step": "precombatMain", "players": [
-        {"playerId": "me", "life": 20, "battlefield": board, "library": library},
+        {"playerId": "me", "life": 20, "battlefield": board, "library": library, "hand": [{"definitionId": "Memnite"}]},
         {"playerId": "opponent", "life": 20, "library": library}]})
 }
 
