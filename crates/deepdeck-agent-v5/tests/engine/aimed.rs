@@ -298,6 +298,9 @@ fn check(case: &str, casts: &[(Printed, &[On])], copy: &[On], mine: Value, their
             after = Some(marking());
             return None;
         }
+        if done == 0 && !state.stack.is_empty() {
+            return Some(nothing(request)); // (what the permanents placed there triggered as they entered)
+        }
         if request.player_id == "opponent" && done < casts.len() {
             let (card, on) = casts[done];
             done += 1;
@@ -606,7 +609,9 @@ fn an_equip_is_on_the_creature_it_targets() {
             ]});
             let on = On::Card("opponent", "battlefield", name, tapped);
             let case = format!("{} on {name}, tapped: {tapped}", gear.0);
-            check(&case, &[(gear, &[on])], &[], json!({}), theirs);
+            // (the one placed there taps a permanent of mine)
+            let mine = json!({"battlefield": [at(ISLAND.0, json!({}))]});
+            check(&case, &[(gear, &[on])], &[], mine, theirs);
         }
     }
 }
