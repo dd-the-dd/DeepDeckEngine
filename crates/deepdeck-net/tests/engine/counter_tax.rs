@@ -11,7 +11,7 @@ const STUBBORN: Printed = (
     "Creature — Elk",
     "{1}{G}{G}",
     "3/3",
-    "This spell can't be countered.\\nProtection from blue and from black",
+    "This spell can't be countered.\nProtection from blue and from black",
 );
 const CHANCELLOR: Printed = (
     "Chancellor of the Annex",

@@ -47,7 +47,8 @@ const ZURGO: Printed = (
     "Mobilize 1 (Whenever this creature attacks, create a tapped and attacking 1/1 red Warrior creature token. Sacrifice it at the beginning of the next end step.)\nWhenever a creature token you control leaves the battlefield, draw a card if it was attacking. Otherwise, each opponent loses 1 life.",
 );
 
-/// It attacks; my second main and my end step, as the Engine plays them and as the net does from the first.
+/// It attacks; my second main and my end step, as the Engine plays them and as the net does from the first. (With a land
+/// beside it: the Engine gives no priority to a player who can do nothing.)
 fn attacks(card: Printed, tokens: usize, places: &[&str]) {
     let name = card.0;
     let table = Table::new(
@@ -55,7 +56,7 @@ fn attacks(card: Printed, tokens: usize, places: &[&str]) {
         &[("Island", "Basic Land — Island", "", "", ""); 24],
     );
     let position = json!({"turnNumber": 3, "activePlayerId": "me", "step": "beginningOfCombat", "players": [
-        {"playerId": "me", "life": 20, "battlefield": [at(name, json!({}))],
+        {"playerId": "me", "life": 20, "battlefield": [at(name, json!({})), at("Swamp", json!({}))],
          "library": vec![json!({"definitionId": "Swamp"}); 15]},
         {"playerId": "opponent", "life": 20, "library": vec![json!({"definitionId": "Island"}); 15]},
     ]});
@@ -70,7 +71,10 @@ fn attacks(card: Printed, tokens: usize, places: &[&str]) {
             return request.options.iter().position(|o| o.attacker_id.is_some());
         }
         if request.kind == DecisionKind::Priority && state.stack.is_empty() {
-            let creatures = state.players[0].battlefield.len();
+            let field = state.players[0].battlefield.iter();
+            let creatures = field
+                .filter(|c| c.definition.type_line.contains("Creature"))
+                .count();
             match state.step {
                 GameStep::PostcombatMain => {
                     assert_eq!(creatures, 1 + tokens, "{name}, after combat");

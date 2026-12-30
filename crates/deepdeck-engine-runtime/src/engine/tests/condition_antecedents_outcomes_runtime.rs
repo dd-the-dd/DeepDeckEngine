@@ -173,3 +173,53 @@ fn a_counter_put_on_the_source_this_turn_is_read_from_the_placement_record() {
     );
     assert!(holds(&engine));
 }
+
+#[test]
+fn a_token_that_left_is_read_as_it_last_existed() {
+    // The token has ceased to exist when the trigger resolves (CR 111.7):
+    // whether it was attacking is read from its last-known record (CR
+    // 603.10a), however it left.
+    let rules = parsed_rules(
+        "Token Mourner",
+        "Creature — Orc Warrior",
+        "Whenever a creature token you control leaves the battlefield, draw a card if it was attacking. Otherwise, each opponent loses 1 life.",
+    );
+    for (attacking, exiled) in [(true, false), (true, true), (false, false), (false, true)] {
+        let mut engine = test_engine(2);
+        let mut definition = test_definition("warrior", "Token Creature — Warrior");
+        definition.is_token = true;
+        let mut token = test_instance("warrior", definition, "player-0");
+        if attacking {
+            token.flags.insert("attacking".to_string(), true);
+        }
+        engine.state.players[0].battlefield = vec![
+            object(
+                "mourner",
+                "Creature — Orc Warrior",
+                rules.clone(),
+                "player-0",
+            ),
+            token,
+        ];
+        admit(&mut engine);
+        let hand = engine.state.players[0].hand.len();
+        if exiled {
+            engine.exile_permanent("warrior").expect("it is exiled");
+        } else {
+            engine
+                .move_permanent_to_graveyard("warrior", "sacrificed")
+                .expect("it is sacrificed");
+        }
+        assert_eq!(stack_sources(&engine), ["mourner"]);
+        engine
+            .resolve_top_stack(&mut RandomAi::seeded(7))
+            .expect("the trigger resolves");
+        let drawn = engine.state.players[0].hand.len() - hand;
+        let lost = 20 - engine.state.players[1].life;
+        assert_eq!(
+            (drawn, lost),
+            if attacking { (1, 0) } else { (0, 1) },
+            "attacking: {attacking}, exiled: {exiled}"
+        );
+    }
+}

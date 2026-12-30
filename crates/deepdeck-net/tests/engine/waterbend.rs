@@ -128,8 +128,9 @@ fn red_mana_stays_after_the_last_agni_kai() {
     let position = Scene {
         pool: &["R", "R", "R", "G"],
         hand: &[AGNI_KAI.0],
-        mine: vec![at(BEARS.0, json!({}))],
-        foes: vec![at(BEARS.0, json!({}))],
+        // (a land: the Engine gives no priority to a player who can do nothing)
+        mine: vec![at(BEARS.0, json!({})), at("Swamp", json!({}))],
+        foes: vec![at(BEARS.0, json!({"localId": "their bears"}))],
         ..Scene::default()
     }
     .position();

@@ -11,6 +11,9 @@ const BEARS: Printed = ("Grizzly Bears", "Creature — Bear", "{1}{G}", "2/2", "
 /// From the blocks (none) to my second main: what I have there, by what I chose.
 fn agrees(cards: &[Printed], mine: Vec<Value>, hand: &[&str], places: &[&str], expected: usize) {
     let table = Table::new(&deck(cards), &[BEARS; 24]);
+    // (a land: the Engine gives no priority to a player who can do nothing)
+    let mut mine = mine;
+    mine.push(at("Swamp", json!({})));
     let hand: Vec<Value> = hand.iter().map(|c| json!({"definitionId": c})).collect();
     let position = json!({"turnNumber": 3, "activePlayerId": "me", "step": "declareBlockers", "players": [
         {"playerId": "me", "life": 20, "hand": hand, "battlefield": mine,

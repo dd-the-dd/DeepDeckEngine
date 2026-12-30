@@ -224,7 +224,7 @@ fn a_prohibition_for_the_turn_stops_the_other_player_alone() {
     ));
 }
 
-const KARN: Printed = (
+pub const KARN: Printed = (
     "Karn, the Great Creator",
     "Legendary Planeswalker — Karn",
     "{4}",

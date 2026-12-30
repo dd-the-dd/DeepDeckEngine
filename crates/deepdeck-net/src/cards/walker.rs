@@ -2648,6 +2648,10 @@ impl<'a> CardWalker<'a> {
                     x! {"effect": kind, "cardTypes": types},
                 );
             }
+            // "That land becomes an Island in addition to its other types" (CR 305.7): the mana it can now make is not read
+            "modifySubtypeSet" if effect.get("subtypeClass").text() == "land" => {
+                self.missing(kind, path)
+            }
             _ if STRUCTURAL.contains(&kind) => {}
             _ => self.missing(kind, path),
         }

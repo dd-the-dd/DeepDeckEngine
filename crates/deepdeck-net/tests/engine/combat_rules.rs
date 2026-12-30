@@ -15,7 +15,10 @@ fn deck(cards: &[Printed]) -> Vec<Printed> {
     deck.extend([PLAINS; 24]);
     deck
 }
-fn position(step: &str, hand: usize, mine: Vec<Value>, foes: Vec<Value>) -> Value {
+/// Each player has a land: the Engine gives no priority to one who can do nothing.
+fn position(step: &str, hand: usize, mut mine: Vec<Value>, mut foes: Vec<Value>) -> Value {
+    mine.push(at(PLAINS.0, json!({})));
+    foes.push(at(PLAINS.0, json!({"localId": "their Plains"})));
     let library = vec![json!({"definitionId": "Plains"}); 15];
     json!({"turnNumber": 3, "activePlayerId": "me", "step": step, "players": [
         {"playerId": "me", "life": 20, "hand": vec![json!({"definitionId": "Plains"}); hand],
@@ -119,7 +122,7 @@ fn blockers(attacker: Printed, beside: &[Printed]) -> BTreeSet<String> {
     )];
     mine.extend(beside.iter().map(|c| at(c.0, json!({}))));
     let foes = [BEARS.0, GIANT.0, DRAKE.0].map(|c| at(c, json!({})));
-    let position = position("declareBlockers", 0, mine, foes.to_vec());
+    let position = position("declareAttackers", 0, mine, foes.to_vec());
     let (state, request) = table.play(&position, |_, request| {
         (request.kind != DecisionKind::Blockers).then(|| super::lasting::idle(request))
     });
