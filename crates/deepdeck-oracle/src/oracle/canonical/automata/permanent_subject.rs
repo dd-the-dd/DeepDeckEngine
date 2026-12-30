@@ -461,6 +461,10 @@ pub(in crate::oracle::canonical) fn permanent_subject_after_effect(
         LocalEffectNode::ZoneChange(node) | LocalEffectNode::Airbend(node) => {
             Local(singular_permanent_target(&node.target, effect_index))
         }
+        // `Earthbend 1. ... on that land`: the land the action targets.
+        LocalEffectNode::Earthbend(node) => {
+            Local(singular_permanent_target(&node.target, effect_index))
+        }
         LocalEffectNode::TransformPermanent(node) => {
             Local(subject_after_operand(&node.permanent, effect_index))
         }
@@ -551,7 +555,6 @@ pub(in crate::oracle::canonical) fn permanent_subject_after_effect(
         | LocalEffectNode::EmpowerJace(_)
         | LocalEffectNode::Investigate(_)
         | LocalEffectNode::ControllerKeywordAction(_)
-        | LocalEffectNode::Earthbend(_)
         | LocalEffectNode::MoveSource(_)
         | LocalEffectNode::MoveResultCard(_)
         | LocalEffectNode::MoveCards(_)
@@ -1579,7 +1582,10 @@ pub(in crate::oracle::canonical) fn declared_target_list(
                 _ => None,
             };
         }
-        LocalEffectNode::ZoneChange(node) => return Some(&node.target),
+        LocalEffectNode::ZoneChange(node) | LocalEffectNode::Airbend(node) => {
+            return Some(&node.target);
+        }
+        LocalEffectNode::Earthbend(node) => return Some(&node.target),
         LocalEffectNode::PreventDamage(node) => return prevention_declared_party(node),
         _ => return None,
     };
@@ -1640,7 +1646,10 @@ pub(in crate::oracle::canonical) fn target_slot_selector(
             }
             .map(|slot| &slot.selector);
         }
-        LocalEffectNode::ZoneChange(node) => {
+        LocalEffectNode::ZoneChange(node) | LocalEffectNode::Airbend(node) => {
+            return node.target.slots.get(slot_index).map(|slot| &slot.selector);
+        }
+        LocalEffectNode::Earthbend(node) => {
             return node.target.slots.get(slot_index).map(|slot| &slot.selector);
         }
         LocalEffectNode::CounterSpell(node) => {

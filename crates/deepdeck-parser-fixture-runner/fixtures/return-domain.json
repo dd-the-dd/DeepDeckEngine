@@ -195,7 +195,7 @@
       }
     },
     {
-      "id": "unsupported-1",
+      "id": "exile-target-spell-or-creature",
       "request": {
         "cardName": "Synthetic Return Probe",
         "typeLine": "Instant",
@@ -205,13 +205,8 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
-          {
-            "code": "oracle_machine_failure"
-          }
-        ]
+        "outcome": "success",
+        "cardStatus": "canonical"
       }
     },
     {

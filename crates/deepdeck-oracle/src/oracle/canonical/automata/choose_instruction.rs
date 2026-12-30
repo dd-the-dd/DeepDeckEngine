@@ -196,6 +196,10 @@ pub(in crate::oracle::canonical) struct ObjectChoiceNode {
     /// as the bound. Only the permanent-choice lowering, which reads this
     /// flag, admits it.
     pub unbounded: bool,
+    /// `from among permanents your opponents control`: the candidates are
+    /// one pool named by the ability's controller, whoever chooses (CR
+    /// 109.5, 608.2d). Only the permanent-choice lowering admits it.
+    pub controllers_pool: bool,
 }
 
 impl ObjectChoiceNode {
@@ -717,6 +721,11 @@ fn recognize_object_domain(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<
         Some((heads, query)) => (query, Some(ChoicePartition::Heads(heads))),
         None => (recognize_single_choice_query(cursor)?, None),
     };
+    let (query, controllers_pool) = if head_partition.is_none() {
+        recognize_choice_pool(cursor, query)?
+    } else {
+        (query, false)
+    };
     cursor.enter("choose.domain.object.zone");
     if !query.denotes_battlefield_permanents()
         && query.predicate.is_in_domain(ObjectKind::Card)
@@ -790,6 +799,7 @@ fn recognize_object_domain(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<
         random,
         partition,
         unbounded,
+        controllers_pool,
     })
 }
 
@@ -1499,6 +1509,61 @@ fn recognize_single_choice_query(
         "one counted query; one object of each coordinated head is a choice per head",
     )?;
     Ok(query)
+}
+
+/// `QUERY from among [the] POOL` (CR 608.2d): the chosen objects match the
+/// counted query and belong to the pool, whose noun phrase owns the
+/// controller (`permanents your opponents control`). A bound collection
+/// (`from among them`) is no pool query and keeps the boundary's failure.
+/// The flag marks a pool of `your opponents`: the ability's controller names
+/// it, also when another player chooses.
+fn recognize_choice_pool(
+    cursor: &mut OracleTokenCursor<'_>,
+    query: ObjectQueryNode,
+) -> MachineResult<(ObjectQueryNode, bool)> {
+    if !(word_at(cursor, 0, "from") && word_at(cursor, 1, "among"))
+        || word_at(cursor, 2, "them")
+        || word_at(cursor, 2, "those")
+    {
+        return Ok((query, false));
+    }
+    cursor.enter("choose.domain.object.pool");
+    cursor.require(
+        query.controller.is_none() && !query.exclude_source,
+        "a counted query without a controller; the pool after `from among` names it",
+    )?;
+    cursor.consume_phrase(&["from", "among"])?;
+    if word_at(cursor, 0, "the") {
+        cursor.consume("the")?;
+    }
+    let pool_start = cursor.position();
+    let pool = recognize_object_query(cursor)?;
+    let controllers_pool = cursor
+        .token_slice(pool_start, cursor.position())
+        .windows(2)
+        .any(|words| {
+            words[0].raw.eq_ignore_ascii_case("your")
+                && words[1].raw.eq_ignore_ascii_case("opponents")
+        });
+    cursor.require(
+        pool.denotes_battlefield_permanents(),
+        "a pool of permanents on the battlefield",
+    )?;
+    let predicate = if pool.predicate == query.predicate
+        || pool.predicate == ObjectPredicate::ObjectKind(ObjectKind::Permanent)
+    {
+        query.predicate
+    } else {
+        ObjectPredicate::Intersection(vec![query.predicate, pool.predicate])
+    };
+    Ok((
+        ObjectQueryNode {
+            predicate,
+            controller: pool.controller,
+            exclude_source: pool.exclude_source,
+        },
+        controllers_pool,
+    ))
 }
 
 /// Whether the clause from the cursor lists articled heads (`, a|an HEAD`

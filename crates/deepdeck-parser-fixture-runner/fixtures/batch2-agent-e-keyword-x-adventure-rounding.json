@@ -162,7 +162,12 @@
         "outcome": "failure",
         "cardStatus": "unsupported",
         "abilityCount": 1,
-        "diagnostics": [{"code": "oracle_machine_failure", "state": "effect.zone-change.target.validation"}]
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "effect.zone-change.target.domain-support"
+          }
+        ]
       }
     },
     {

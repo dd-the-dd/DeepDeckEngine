@@ -10,10 +10,10 @@ use crate::cards::game_pieces::in_order;
 use crate::cards::graph::other;
 use crate::cards::readers::{
     GIVEN, GRAVEYARD_CASTS, WAS_CAST, X_DECISION, cascade, controller_of_self, counter_lock,
-    entry_discard, event_cost, exiled_to_play, gives_free_casts, graveyard_cast, is_type,
-    keyword_abilities, keywords, kicker, mana_value, mentions_x, modal_effects, number,
-    of_opponent, own_graveyard_casts, selection_mode, sends_itself, spell_x, split_faces,
-    toughness, walk_effects, x_counters, x_entering, x_in_costs,
+    entry_discard, event_cost, exiled_to_play, gives_free_casts, graveyard_cast, impending,
+    impending_name, is_type, keyword_abilities, keywords, kicker, mana_value, mentions_x,
+    modal_effects, number, of_opponent, own_graveyard_casts, selection_mode, sends_itself, spell_x,
+    split_faces, toughness, walk_effects, x_counters, x_entering, x_in_costs,
 };
 use crate::cards::walker::types_in;
 use crate::expr::Node;
@@ -622,16 +622,19 @@ impl Builder {
         }
         let abilities = keyword_abilities(definition);
         self.suspend(side, name, definition, window);
+        self.impending(side, name, definition, window);
         if payable && !instant {
             let flash = self
                 .flash
                 .get(&side)
                 .into_iter()
                 .flatten()
-                .find(|(source, _)| self.matches(definition, source));
-            if let Some((_, place)) = flash {
+                .filter(|(source, _)| self.matches(definition, source));
+            for (n, (_, place)) in flash.enumerate() {
+                // each of them may be the only one there
+                let again = if n == 0 { String::new() } else { n.to_string() };
                 variants.push((
-                    "@flash".into(),
+                    sym!("@flash{again}"),
                     vec![(instant_window(&side), one()), (*place, one())],
                     vec![],
                     printed.clone(),
@@ -781,7 +784,7 @@ impl Builder {
             }
             if let Some((mana, sacrifices, where_)) = paid
                 .as_ref()
-                .filter(|_| suffix.is_empty() || suffix == "@flash")
+                .filter(|_| suffix.is_empty() || suffix.starts_with("@flash"))
             {
                 // its kicker paid too: its mana with the spell's, the permanent it sacrifices (`cast`), the kicked
                 // branch of its effects (CR 702.33d)
@@ -1317,8 +1320,77 @@ impl Builder {
         }
     }
 
+    /// Impending (CR 702.176): the card cast for that cost, a creature spell still, enters with its time counters.
+    fn impending(&mut self, side: Sym, name: Sym, definition: &Ir, window: Sym) {
+        let Some((cost, counters)) = impending(definition) else {
+            let mut abilities = keyword_abilities(definition).into_iter();
+            if abilities.any(|a| a.kind() == "impending") {
+                self.said("keyword:impending");
+            }
+            return;
+        };
+        let waiting = impending_name(name, counters);
+        self.cast(
+            side,
+            waiting,
+            &self.card_def(side, waiting),
+            "".into(),
+            &[(window, one())],
+            &[],
+            &cost,
+            "hand".into(),
+            "graveyard".into(),
+            Some(name),
+            &[],
+            None,
+        );
+    }
+
+    /// At the beginning of its controller's end step, a permanent cast for its impending cost loses a time counter; with the
+    /// last, it is the creature, tapped or not as it was.
+    fn impending_counters(&mut self) {
+        for side in self.net.players.clone() {
+            let end = phase_place(&side, "end");
+            for (name, definition) in self.own_cards(side) {
+                let Some((_, counters)) = impending(&definition) else {
+                    continue;
+                };
+                let shown = |b: &Self, name: Sym| {
+                    let held = b.net.cards.get(&sym!("{side}:{name}"));
+                    held.map_or(0, |c| c.presence.len())
+                };
+                if shown(self, name) != shown(self, impending_name(name, counters)) {
+                    self.said("impending:statics"); // what it does as a creature only
+                }
+                for t in self.net.transitions.all() {
+                    if !t.is("pass") || !t.outputs.iter().any(|(p, _)| *p == end) {
+                        continue;
+                    }
+                    for zone in ["bf", "tapped", "new"] {
+                        let place = |name: Sym| sym!("{zone}:{side}:{name}");
+                        let last = place(impending_name(name, 1));
+                        if !self.net.has(last) {
+                            continue;
+                        }
+                        self.net.place(place(name), "card", Some(side));
+                        let t = self.at(t.id);
+                        t.outputs.push((sym!("creatures:{side}"), tok(last)));
+                        t.transfers.push((last, place(name)));
+                        t.transfers.extend((2..=counters).map(|n| {
+                            (
+                                place(impending_name(name, n)),
+                                place(impending_name(name, n - 1)),
+                            )
+                        }));
+                    }
+                }
+            }
+        }
+    }
+
     /// Each suspended card loses a time counter as its owner's upkeep begins. Run once the passes are built.
     pub fn time_counters(&mut self) {
+        self.impending_counters();
         let mut suspended: Vec<((Sym, Sym), i64)> =
             self.suspended.iter().map(|(key, n)| (*key, *n)).collect();
         suspended.sort();
@@ -2177,7 +2249,14 @@ impl Builder {
             );
             self.quiet = false;
         }
-        let reducers = self.reducers_of(side, definition);
+        // a card cast for its impending cost is a creature spell until it enters
+        let as_cast = definition.get("castAs");
+        let spell = if as_cast.truthy() {
+            definition.with("typeLine", as_cast.clone())
+        } else {
+            definition.clone()
+        };
+        let reducers = self.reducers_of(side, &spell);
         let abilities = keyword_abilities(definition);
         let convoke = abilities.iter().any(|a| a.kind() == "convoke");
         let (mana_arcs, generic) = self.mana_cost_arcs(side, mana_cost, &reducers, convoke);
@@ -2367,7 +2446,7 @@ impl Builder {
                 _ => put(&[("gy", true), ("gy", false)]),
             }
         }
-        t.outputs.extend(self.cast_signal(side, definition));
+        t.outputs.extend(self.cast_signal(side, &spell));
         for _ in abilities.iter().filter(|a| a.kind() == "cascade") {
             let request = self.rule_place(sym!("giveReq:{side}:{name}:cascade"), side);
             self.gives

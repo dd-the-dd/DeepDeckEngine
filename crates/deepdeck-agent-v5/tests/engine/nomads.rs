@@ -1,6 +1,7 @@
 //! A free ability that targets, aimed again and again at a creature that mills when it is targeted: the loop is played as far
 //! as it is worth something, and not when it brings nothing.
 
+use crate::flashbacks::RETURN;
 use crate::{Match, Printed, answer, asked, at, nothing};
 use deepdeck_agent_v5::agent::value::TreeAgent;
 use deepdeck_engine_runtime::engine::{
@@ -8,28 +9,28 @@ use deepdeck_engine_runtime::engine::{
 };
 use serde_json::{Value, json};
 
-const NOMADS: Printed = (
+pub const NOMADS: Printed = (
     "Nomads en-Kor",
     "Creature — Kor Nomad Soldier",
     "{W}",
     "1/1",
     "{0}: The next 1 damage that would be dealt to this creature this turn is dealt to target creature you control instead.",
 );
-const ILLUSIONIST: Printed = (
+pub const ILLUSIONIST: Printed = (
     "Cephalid Illusionist",
     "Creature — Octopus Wizard",
     "{1}{U}",
     "1/1",
     "Whenever this creature becomes the target of a spell or ability, mill three cards.",
 );
-const NARCOMOEBA: Printed = (
+pub const NARCOMOEBA: Printed = (
     "Narcomoeba",
     "Creature — Illusion",
     "{1}{U}",
     "1/1",
     "Flying\nWhen this creature is put into your graveyard from your library, you may put it onto the battlefield.",
 );
-const ORACLE: Printed = (
+pub const ORACLE: Printed = (
     "Thassa's Oracle",
     "Creature — Merfolk Wizard",
     "{U}{U}",
@@ -37,8 +38,8 @@ const ORACLE: Printed = (
     "When this creature enters, look at the top X cards of your library, where X is your devotion to blue. Put up to one of them on top of your library and the rest on the bottom of your library in a random order. If X is greater than or equal to the number of cards in your library, you win the game.",
 );
 const MEMNITE: Printed = ("Memnite", "Artifact Creature — Construct", "{0}", "1/1", "");
-const ISLAND: Printed = ("Island", "Basic Land — Island", "", "", "{T}: Add {U}.");
-const GIANT: Printed = ("Hill Giant", "Creature — Giant", "{3}{R}", "3/3", "");
+pub const ISLAND: Printed = ("Island", "Basic Land — Island", "", "", "{T}: Add {U}.");
+pub const GIANT: Printed = ("Hill Giant", "Creature — Giant", "{3}{R}", "3/3", "");
 
 /// The agent for me, an opponent that does nothing: each activation of the Nomads, with the cards left in my library.
 struct Turn {
@@ -149,6 +150,33 @@ fn the_loop_mills_the_library_then_the_oracle_wins() {
 #[test]
 fn the_loop_mills_the_library_in_their_turn_then_the_oracle_wins() {
     mills_then_wins("opponent", 2);
+}
+
+#[test]
+fn the_loop_mills_the_spell_that_returns_the_oracle() {
+    let cards = Match::new(
+        &[NOMADS, ILLUSIONIST, NARCOMOEBA, ORACLE, ISLAND, RETURN],
+        &[GIANT],
+    );
+    let library = [
+        "Island",
+        "Narcomoeba",
+        "Island",
+        "Dread Return",
+        "Narcomoeba",
+        "Island",
+        "Thassa's Oracle",
+        "Island",
+        "Narcomoeba",
+        "Island",
+        "Island",
+        "Island",
+        "Island",
+    ];
+    let mine = ["Nomads en-Kor", "Cephalid Illusionist"];
+    let (aimed, after) = play(&cards, "me", 1, &mine, &[], &library);
+    let won = after.outcome.and_then(|outcome| outcome.winner);
+    assert_eq!(won.as_deref(), Some("me"), "{aimed:?}");
 }
 
 #[test]

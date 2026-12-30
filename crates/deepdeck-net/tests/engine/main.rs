@@ -1,7 +1,10 @@
 //! The same moves played by the Engine and by the net, from the same position: what each allows and what each gives.
 //! The cards are compiled from their Oracle text, as for a match.
 
+mod equipment;
 mod graveyard_pick;
+mod impending;
+mod lasting;
 mod offers;
 mod protection;
 
@@ -13,7 +16,7 @@ use deepdeck_engine_runtime::engine::{
 use deepdeck_net::build::builder::build_petri_net;
 use deepdeck_net::build::reader::marking_from_decision;
 use deepdeck_net::stop::Breath;
-use deepdeck_net::{Ir, Live, Marking, ir};
+use deepdeck_net::{Ir, Live, Marking, Sym, ir};
 use deepdeck_oracle::oracle::OracleCardParseRequest;
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
@@ -231,6 +234,37 @@ fn allowed_now(net: &Live, marking: &Marking) -> BTreeSet<String> {
         })
         .collect()
 }
+/// The moves whose name starts so, and what each lacks in this marking: for a test that finds none.
+pub fn lacking(net: &Live, marking: &Marking, front: &str) -> Vec<String> {
+    let moves = net.transitions.all().into_iter();
+    let named = moves.filter(|t| t.id.starts_with(front));
+    named
+        .map(|t| {
+            let short = t.inputs.iter().chain(&t.reads);
+            let arcs: Vec<String> = short
+                .filter(|(p, w)| marking.at(*p) < w.value(marking))
+                .map(|(p, w)| format!("{p}: {} of {}", marking.at(*p), w.value(marking)))
+                .collect();
+            let guards: Vec<String> = t
+                .guards
+                .iter()
+                .filter(|g| !g.holds(marking))
+                .map(|g| format!("{g:?}"))
+                .collect();
+            format!("{} lacks {arcs:?}, {guards:?}", t.id)
+        })
+        .collect()
+}
+/// `marking` with mana of every colour in my pool: what the lands of the position could give.
+pub fn with_mana(marking: &Marking) -> Marking {
+    let mut rich = marking.clone();
+    for colour in ["W", "U", "B", "R", "G", "C"] {
+        rich.add(Sym::from(format!("mana:me:{colour}")), 9.0);
+        rich.add("mana:me".into(), 9.0);
+    }
+    rich
+}
+
 struct Script<F> {
     pick: F,
     left: Option<(GameState, EngineDecisionRequest)>,
