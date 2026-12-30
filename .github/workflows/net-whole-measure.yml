@@ -46,7 +46,7 @@ jobs:
       fail-fast: false
       max-parallel: 3
       matrix:
-        pair: ["few few"]
+        pair: ["taxes green", "breakfast green"]
     steps:
       - uses: actions/download-artifact@v4
         with:
