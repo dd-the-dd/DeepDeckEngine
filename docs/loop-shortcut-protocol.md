@@ -282,4 +282,6 @@ an action's: the turn is still restored from its checkpoint.
 - A cycle above a stack that is not empty is detected up to 4 priority
   decisions of the looping player, passes included.
 - A priority window still ends, with the turn, after 512 decisions the players
-  made themselves (`decisionLoopTurnEndRequested`); replayed ones do not count.
+  made themselves (`decisionLoopTurnEndRequested`). Replayed ones do not count,
+  nor do the repeats a player named with `loopIterations`: each one gives back
+  the decisions of the one before, so the named count is their only bound.
