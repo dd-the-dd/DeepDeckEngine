@@ -1,0 +1,26 @@
+name: Mill study
+on:
+  push:
+    branches: ['study/mill-return']
+permissions:
+  contents: read
+env:
+  CARGO_BUILD_JOBS: 4
+  RUST_MIN_STACK: 16777216
+  CARGO_PROFILE_DEV_OPT_LEVEL: 1
+jobs:
+  rust:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup show
+      - run: for i in 1 2 3 4 5; do python3 study_fetch.py && exit 0; sleep 45; done; exit 1
+      - shell: bash {0}
+        run: |
+          export TWO_FACED=$PWD/two_faced.json
+          cargo test --locked -p deepdeck-agent-v5 --test engine -- bulk_modal study_pay --nocapture --test-threads 1 > out.txt 2>&1; code=$?
+          tail -c 2500 out.txt; exit $code
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: {name: out, path: out.txt}

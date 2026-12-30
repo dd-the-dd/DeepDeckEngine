@@ -201,7 +201,7 @@ fn numbers(card: &CardDefinition, back: bool) -> Result<[Set<i64>; 2], String> {
     let made = made
         .filter_map(|t| {
             t.id.as_str()
-                .split_once(&format!(":{name}:"))
+                .split_once(&format!(":{name}:")).or_else(|| t.id.as_str().split_once(&format!(":{full}:")).filter(|_| index == 0))
                 .map(|(_, rest)| rest)
         })
         .filter_map(|rest| rest.split([':', '@']).next()?.parse().ok())
@@ -251,5 +251,127 @@ fn a_card_that_shows_its_back_is_found_in_the_deck() {
         let record = agent.decision_record().expect("it was weighed");
         assert_eq!(record.get("net").py_str(), "['atHand']", "{}", card.id);
         assert_eq!(record.get("unread").py_str(), "[]", "{}", card.id);
+    }
+}
+/// A transforming card, from what each of its faces prints.
+fn modal_two_faced(faces: [Printed; 2]) -> CardDefinition {
+    let [front, back] = faces;
+    let both = |of: fn(Printed) -> &'static str| format!("{} // {}", of(front), of(back));
+    let name = both(|face| face.0);
+    let size = |size: &str| -> [Option<String>; 2] {
+        match size.split_once('/') {
+            Some((power, toughness)) => [Some(power.into()), Some(toughness.into())],
+            None => [None, None],
+        }
+    };
+    let face = |id: &str, (name, type_line, cost, printed, text): Printed| {
+        let [power, toughness] = size(printed);
+        let loyalty = (power.is_none() && !printed.is_empty()).then(|| printed.to_owned());
+        OracleCardFace {
+            id: id.into(),
+            name: name.into(),
+            type_line: type_line.into(),
+            mana_cost: Some(cost.into()),
+            oracle_text: text.into(),
+            power,
+            toughness,
+            loyalty,
+        }
+    };
+    let [power, toughness] = size(front.3);
+    let made = compile_playable_card(PlayableCardInput {
+        id: name.clone(),
+        face_id: Some("t:0".into()),
+        is_token: false,
+        is_game_piece: false,
+        is_sideboard: false,
+        power,
+        toughness,
+        oracle: OracleCardParseRequest {
+            card_name: name.clone(),
+            type_line: both(|face| face.1),
+            mana_cost: Some(front.2.into()),
+            oracle_text: None,
+            layout: Some("modal_dfc".into()),
+            faces: vec![face("t:0", front), face("t:1", back)],
+        },
+    });
+    made.unwrap_or_else(|error| panic!("{name}: {error}")).card
+}
+
+#[test]
+fn bulk_modal() {
+    let big = std::thread::Builder::new().stack_size(1 << 30);
+    big.spawn(modal_bulk).expect("a thread").join().expect("the cards");
+}
+
+fn modal_face(printed: [Printed; 2], index: usize) -> String {
+    const PLAINS_: Printed = ("Plains", "Basic Land — Plains", "", "", "{T}: Add {W}.");
+    const SWAMP_: Printed = ("Swamp", "Basic Land — Swamp", "", "", "{T}: Add {B}.");
+    const ISLAND_: Printed = ("Island", "Basic Land — Island", "", "", "{T}: Add {U}.");
+    const MOUNTAIN_: Printed = ("Mountain", "Basic Land — Mountain", "", "", "{T}: Add {R}.");
+    const FOREST_: Printed = ("Forest", "Basic Land — Forest", "", "", "{T}: Add {G}.");
+    let card = modal_two_faced(printed);
+    let mut cards = Match::new(&[BRAINSTORM, PLAINS_, ISLAND_, SWAMP_, MOUNTAIN_, FOREST_, BEAR], &[BEAR]);
+    cards.decks[0].push(card.clone());
+    let mut mine: Vec<Value> = vec![];
+    for land in ["Plains", "Island", "Swamp", "Mountain", "Forest"] { for _ in 0..3 { mine.push(at(land, json!({}))); } }
+    mine.push(at("Bear", json!({})));
+    let many = |n: &str, k: usize| vec![at(n, json!({})); k];
+    let position = json!({"turnNumber": 5, "activePlayerId": "me", "step": "precombatMain", "players": [
+        {"playerId": "me", "life": 20, "battlefield": mine, "graveyard": many("Bear", 2), "hand": [at(&card.id, json!({})), at("Island", json!({}))], "library": many("Island", 12)},
+        {"playerId": "opponent", "life": 20, "battlefield": many("Bear", 2), "graveyard": many("Bear", 1), "library": many("Bear", 12)}
+    ]});
+    let name = printed[index].0;
+    let (mut done, mut seen, mut offered, mut labels) = (false, false, Set::<i64>::default(), vec![]);
+    cards.play_turns(&position, 3, |state, request| {
+        if request.player_id != "me" { return Some(nothing(request)); }
+        let there = state.players[0].battlefield.iter().find(|c| c.definition.name == name || c.definition.id == card.id);
+        if there.is_some() { seen = true; }
+        for (i, option) in request.options.iter().enumerate() {
+            let o = read(option); let d = o.get("decisions");
+            if !done && request.kind == DecisionKind::Priority {
+                let said = o.py_str();
+                if said.contains(name) && !option.label.to_lowercase().contains("activate") && (*d.get("splitFaceIndex") == Ir::Int(index as i64) || option.label.contains(name) && !option.label.contains(printed[1 - index].0)) {
+                    done = true; return Some(i);
+                }
+                if labels.len() < 60 && !option.label.contains("Island") { labels.push(option.label.clone()); }
+            }
+            if let Some(there) = there && o.get("cardInstanceId").py_str() == there.instance_id && !d.get("manaAbility").truthy() && let Ir::Int(n) = d.get("abilityRuleIndex") { offered.insert(*n); }
+        }
+        Some(nothing(request))
+    });
+    let net = cards.net();
+    let full = format!("{} // {}", printed[0].0, printed[1].0); let of = |t: &str| t == name || index == 0 && t == full;
+    let plays: Vec<String> = net.transitions.values().filter(|t| t.of("me") && (t.is("cast") || t.is("land")) && t.card.is_some_and(|c| of(c.as_str()))).map(|t| t.id.to_string()).collect();
+    let made: Set<i64> = net.transitions.values().filter(|t| t.of("me") && t.is("activate"))
+        .filter_map(|t| t.id.as_str().split_once(&format!(":{name}:")).or_else(|| t.id.as_str().split_once(&format!(":{full}:")).filter(|_| index == 0)).and_then(|(_, r)| r.split([':', '@']).next()?.parse().ok())).collect();
+    let missing: Vec<i64> = offered.difference(&made).copied().collect();
+    let unread: Vec<String> = net.unread.iter().filter(|(n, _)| n.as_str().contains(name)).map(|(n, p)| format!("{n}: {p:?}")).collect();
+    let verdict = if !done { "ENGINE DOES NOT OFFER IT" } else if plays.is_empty() { "NOT ON THE NET" } else if !missing.is_empty() { "ABILITY NOT ON THE NET" } else { "GOOD" };
+    format!("{verdict} | {} | in play {seen} offered {offered:?} net {made:?} | unread {unread:?}{}", printed[index].1, if done { String::new() } else { format!(" | labels {:?}", labels.iter().take(8).collect::<Vec<_>>()) })
+}
+
+fn modal_bulk() {
+    let text = std::fs::read_to_string(std::env::var("TWO_FACED").expect("a list")).expect("the list");
+    let cards: Vec<Value> = serde_json::from_str(&text).expect("plain data");
+    let leak = |v: &Value| -> &'static str { Box::leak(v.as_str().unwrap_or("").to_owned().into_boxed_str()) };
+    std::panic::set_hook(Box::new(|_| {}));
+    for card in &cards {
+        let faces = card["card_faces"].as_array().unwrap();
+        let one = |f: &Value| -> Printed {
+            let size = match (f["power"].as_str(), f["toughness"].as_str(), f["loyalty"].as_str()) {
+                (Some(p), Some(t), _) => format!("{p}/{t}"), (_, _, Some(l)) => l.to_owned(), _ => String::new() };
+            (leak(&f["name"]), leak(&f["type_line"]), leak(&f["mana_cost"]), Box::leak(size.into_boxed_str()), leak(&f["oracle_text"]))
+        };
+        let printed = [one(&faces[0]), one(&faces[1])];
+        for index in [0, 1] {
+            eprintln!("TRY {}", printed[index].0);
+            let said = std::panic::catch_unwind(|| modal_face(printed, index)).unwrap_or_else(|e| {
+                let why = e.downcast_ref::<String>().cloned().or_else(|| e.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default();
+                format!("PANIC {}", why.chars().take(300).collect::<String>())
+            });
+            println!("FACE {index} {} | {said}", printed[index].0);
+        }
     }
 }
