@@ -193,7 +193,7 @@ pub fn main_deck(deck: &[Ir]) -> Vec<Ir> {
     let mut out = Vec::new();
     for card in deck.iter().filter(|c| in_main(c)) {
         let read = with_chapter_abilities(&paid_as_it_resolves(&separate_modes(
-            &with_own_subtypes(&definition(card)),
+            &one_spell_ability(&with_own_subtypes(&definition(card))),
         )));
         out.extend(std::iter::repeat_n(read, copies(card) as usize));
     }
