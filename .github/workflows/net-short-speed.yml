@@ -1,0 +1,33 @@
+# MEASURE ONLY, never merged: the net v5 reads against the compact one, searched on the same positions.
+name: Net short speed
+on:
+  push:
+    branches: ["feat/net-short-speed"]
+permissions:
+  contents: read
+env:
+  RUST_MIN_STACK: 67108864
+  RUN: cargo test --locked --release -p deepdeck-agent-v5 --test search -- --nocapture --exact
+jobs:
+  speed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup show
+      - run: cargo test --locked --release -p deepdeck-agent-v5 --test search --no-run
+      - name: One machine, both nets, one after the other
+        shell: bash
+        run: |
+          for pair in "post green" "elves green" "breakfast green" "taxes green"; do
+            for form in own short; do
+              MEASURE="$pair $form" timeout 700 $RUN compact_speed::a_measure_of_the_two_nets 2>&1 | grep -E "^(BUILT|SEARCH)|panicked|^error|FAILED" || echo "STOPPED|$pair $form"
+            done
+          done
+      - name: Along games
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          for pair in "taxes green" "taxes breakfast" "elves green"; do
+            GAMES="$pair" timeout 600 $RUN compact_speed::a_measure_along_games 2>&1 | grep -E "^(START|TURN)|panicked|^error|FAILED" || echo "STOPPED|$pair"
+          done
