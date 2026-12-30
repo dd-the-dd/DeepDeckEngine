@@ -35,9 +35,13 @@ fn instance(
 /// The rules the Oracle compiler produces for a printed line; each must also
 /// be accepted by the engine's own support predicate.
 fn compiled_rules(oracle: &str) -> Vec<Value> {
+    compiled_rules_of("Creature - Human", oracle)
+}
+
+fn compiled_rules_of(type_line: &str, oracle: &str) -> Vec<Value> {
     let parsed = parse_oracle_card(OracleCardParseRequest {
         card_name: "Restricted".to_string(),
-        type_line: "Creature - Human".to_string(),
+        type_line: type_line.to_string(),
         mana_cost: Some("{2}".to_string()),
         oracle_text: Some(oracle.to_string()),
         layout: Some("normal".to_string()),
@@ -293,13 +297,111 @@ fn attacks_each_combat_if_able_is_required_only_while_its_condition_holds() {
     assert!(engine.permanent_has_self_static_modifier(&plain, "attackEachCombatIfAble"));
 }
 
+/// CR 613.4: the power compared is the one the creature has now, whatever
+/// made it larger, for an attack, a block and an untap step.
+#[test]
+fn a_restriction_by_power_reads_the_power_a_creature_has_now() {
+    let table = || {
+        let mut engine = test_engine(2);
+        let restriction = |id: &str, oracle: &str| {
+            instance(
+                id,
+                "Artifact",
+                "0",
+                compiled_rules_of("Artifact", oracle),
+                "player-0",
+            )
+        };
+        let evasive = instance(
+            "evasive",
+            "Creature - Human",
+            "1",
+            compiled_rules("This creature can't be blocked by creatures with power 2 or less."),
+            "player-0",
+        );
+        engine.state.players[0].battlefield = vec![
+            restriction(
+                "bridge",
+                "Creatures with power greater than the number of cards in your hand can't attack.",
+            ),
+            restriction(
+                "stone",
+                "Creatures with power 3 or greater don't untap during their controllers' untap steps.",
+            ),
+            restriction("wall", "Creatures with power 3 or greater can't block."),
+            evasive.clone(),
+        ];
+        engine.state.players[1].battlefield = vec![blocker("soldier", "2", Vec::new())];
+        engine.state.players[0].hand = ["first", "second"]
+            .map(|id| instance(id, "Artifact", "0", Vec::new(), "player-0"))
+            .to_vec();
+        attacking(&mut engine, &evasive);
+        engine
+    };
+    // may it attack, block at all, untap; and is it kept from this attacker
+    let told = |engine: &GameEngine| {
+        let soldier = &engine.state.players[1].battlefield[0];
+        (
+            engine.permanent_has_keyword(soldier, "cantAttack"),
+            engine.permanent_has_keyword(soldier, "cantBlock"),
+            engine.static_modifier_applies_to("doesNotUntap", soldier),
+        )
+    };
+    let engine = table();
+    assert_eq!(told(&engine), (false, false, false));
+    let evasive = &engine.state.players[0].battlefield[3];
+    assert!(!engine.can_block(&engine.state.players[1].battlefield[0], evasive));
+
+    let bonus = |type_line: &str, oracle: &str, attached: bool| {
+        let rules = compiled_rules_of(type_line, oracle);
+        let mut source = instance("bonus", type_line, "0", rules, "player-1");
+        source.attached_to = attached.then(|| "soldier".to_string());
+        source
+    };
+    let sources = [
+        bonus("Enchantment", "Creatures you control get +1/+1.", false),
+        bonus(
+            "Artifact - Equipment",
+            "Equipped creature gets +1/+0.\nEquip {3}",
+            true,
+        ),
+        bonus(
+            "Enchantment - Aura",
+            "Enchant creature\nEnchanted creature gets +1/+1.",
+            true,
+        ),
+    ];
+    for source in sources {
+        let mut engine = table();
+        let what = source.definition.type_line.clone();
+        engine.state.players[1].battlefield.push(source);
+        assert_eq!(told(&engine), (true, true, true), "{what}");
+    }
+    // until end of turn, and a counter
+    let mut engine = table();
+    engine.state.players[1].battlefield[0].power_modifier = 1;
+    assert_eq!(told(&engine), (true, true, true));
+    let mut engine = table();
+    let counters = &mut engine.state.players[1].battlefield[0].counters;
+    counters.insert("+1/+1".to_string(), 1);
+    assert_eq!(told(&engine), (true, true, true));
+
+    // with a bonus it may block the attacker that smaller creatures can't
+    let mut engine = table();
+    engine.state.players[0]
+        .battlefield
+        .retain(|card| card.instance_id != "wall");
+    let anthem = bonus("Enchantment", "Creatures you control get +1/+1.", false);
+    engine.state.players[1].battlefield.push(anthem);
+    let evasive = &engine.state.players[0].battlefield[2];
+    assert!(engine.can_block(&engine.state.players[1].battlefield[0], evasive));
+}
+
 #[test]
 fn unrepresentable_neighbours_stay_explicitly_unsupported() {
     for oracle in [
-        // A fixed block capacity and `can't attack alone` now compile; a
-        // scaled capacity and an evasion conditioned on attacking alone do not.
+        // A fixed block capacity compiles; a scaled capacity does not.
         "This creature can block an additional creature for each Forest you control.",
-        "This creature can't be blocked as long as it's attacking alone.",
         // A minimum blocker count names creatures, never a qualified noun.
         "This creature can't be blocked except by three or more Walls.",
     ] {

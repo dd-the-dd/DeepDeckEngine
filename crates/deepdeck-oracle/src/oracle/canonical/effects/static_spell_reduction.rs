@@ -15,8 +15,13 @@ pub(in crate::oracle::canonical) fn try_parse_promoted_static_spell_reduction(
     if !static_ability_source_face(input.face_type_line) {
         return StaticSpellReductionParseAttempt::NotClaimed;
     }
+    let attachment = source_attachment_role(input.face_type_line);
     let mut cursor = OracleTokenCursor::new("static-spell-reduction", input.tokens);
-    match try_recognize_casting_cost_reduction(&mut cursor) {
+    match with_attached_source(
+        &mut cursor,
+        attachment,
+        try_recognize_casting_cost_reduction,
+    ) {
         CastingReductionReadAttempt::NotClaimed => {
             // The increase and floor directions of the same frame over a
             // spell population (`Each spell costs {3} more ...`).
@@ -31,11 +36,13 @@ pub(in crate::oracle::canonical) fn try_parse_promoted_static_spell_reduction(
             }
             // The activated-ability subject of the same cost-adjustment frame.
             let mut cursor = OracleTokenCursor::new("static-activation-cost", input.tokens);
-            match try_recognize_activation_cost_modification(
-                &mut cursor,
-                input.name_links,
-                input.name_resolution_failure,
-            ) {
+            match with_attached_source(&mut cursor, attachment, |cursor| {
+                try_recognize_activation_cost_modification(
+                    cursor,
+                    input.name_links,
+                    input.name_resolution_failure,
+                )
+            }) {
                 ActivationCostModificationAttempt::NotClaimed => {
                     StaticSpellReductionParseAttempt::NotClaimed
                 }
@@ -199,10 +206,7 @@ pub(in crate::oracle::canonical) fn lower_activation_population(
     }
     if let Some(target) = &abilities.target {
         cursor.enter("activation-cost.lower.target");
-        population["target"] = match target {
-            AbilityTargetCondition::Source => self_ref(),
-            AbilityTargetCondition::Query(query) => lower_static_permanent_query(cursor, query)?,
-        };
+        population["target"] = lower_spell_target(cursor, target)?;
     }
     Ok(population)
 }

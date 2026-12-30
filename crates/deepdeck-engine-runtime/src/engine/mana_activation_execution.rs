@@ -69,7 +69,11 @@ impl GameEngine {
             })
             .ok_or_else(|| EngineError::new("mana ability choice is no longer legal"))?;
         if rule.as_ref().is_some_and(|rule| {
-            !self.sacrificed_permanent_mana_symbols_match(rule, &action.targets, &choice.symbols)
+            !self.sacrificed_permanent_mana_symbols_match(
+                rule,
+                &action.targets,
+                choice.own_symbols(),
+            )
         }) {
             return Err(EngineError::new(
                 "sacrificed permanent cannot produce the selected mana type",
@@ -148,7 +152,8 @@ impl GameEngine {
         } else {
             declared.clone()
         };
-        choice.symbols = self.asked_activation_mana(action, source, choice.symbols, provider)?;
+        let own = choice.own_symbols().to_vec();
+        choice.symbols = self.asked_activation_mana(action, source, own, provider)?;
         let mut floating_restriction = choice.spend_restriction.clone();
         if choice.snow {
             let metadata = floating_restriction.get_or_insert_with(|| json!({}));
@@ -191,18 +196,32 @@ impl GameEngine {
                     spend_restriction: floating_restriction.clone(),
                 });
         }
+        // CR 605.4a: what the triggered mana abilities add, at once. It is
+        // theirs: no restriction of this ability follows it.
+        for symbol in &choice.triggered {
+            self.state.players[player_index]
+                .mana_pool
+                .push(FloatingMana {
+                    symbol: symbol.clone(),
+                    spend_restriction: None,
+                });
+        }
         if let Some(rule) = rule {
             self.execute_mana_followups_in_source_context(rule, action, &runtime_source, provider)?;
+        }
+        let mut detail = json!({
+            "lifePaid": choice.life_cost,
+            "mana": produced_symbols.clone(),
+            "spendRestriction": choice.spend_restriction,
+        });
+        if !choice.triggered.is_empty() {
+            detail["triggeredMana"] = json!(choice.triggered);
         }
         self.record_event(
             "manaAbilityActivated",
             Some(action.player_id.clone()),
             Some(source.instance_id.clone()),
-            json!({
-                "lifePaid": choice.life_cost,
-                "mana": produced_symbols.clone(),
-                "spendRestriction": choice.spend_restriction,
-            }),
+            detail,
         );
         self.enqueue_mana_ability_activated_triggers(source, &produced_symbols);
         self.check_quantity_failure()?;

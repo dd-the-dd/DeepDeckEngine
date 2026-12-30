@@ -68,6 +68,13 @@ pub fn str_or(value: &Ir) -> String {
         String::new()
     }
 }
+/// A card's definition with the colours an effect set on its kind, for `card_colors`.
+pub fn colored(definition: &Ir, info: &Kind) -> Ir {
+    match &info.colors_set {
+        Some(colors) => definition.with("colorsSet", Ir::list(colors.iter())),
+        None => definition.clone(),
+    }
+}
 /// `str(info.get("card") or kind)`.
 pub fn card_of(info: &Kind, kind: Sym) -> Sym {
     info.card.filter(|c| !c.is_empty()).unwrap_or(kind)
@@ -505,6 +512,10 @@ pub struct Builder {
     pub sweep_filters: Map<Sym, Ir>,
     pub swept_kinds: Vec<(Sym, Sym)>,
     pub smaller_cant_block: Set<(Sym, Sym)>,
+    /// `side:symbol`: the `lasting:` places that keep that player's unspent mana of this symbol while they hold (`mana_kept`).
+    pub mana_keepers: Map<Sym, Vec<Sym>>,
+    /// What creatures can't attack, or can't block which others, while a permanent is there (`combat_rules`).
+    pub combat_rules: Vec<super::statics::CombatRule>,
     pub shrunk: Set<(Sym, Sym)>,
     pub own_shrinks: Set<(Sym, Sym)>,
     pub zero_dies_done: Set<(Sym, Sym)>,
@@ -542,6 +553,8 @@ pub struct Builder {
     pub lent: Map<Sym, Map<Sym, Vec<Sym>>>,
     pub lent_by: Map<(Sym, Sym), Sym>,
     pub aura_lent: Map<(Sym, Sym), Vec<(Sym, Sym)>>,
+    /// The mana abilities static abilities give to permanents (`granted_mana`).
+    pub mana_grants: Vec<crate::build::granted_mana::ManaGrant>,
     pub enchanted_lands: Map<(Sym, Sym), Sym>,
     pub borrowed: Map<Sym, Set<Sym>>,
     pub returned_as: Map<Sym, Map<Sym, Sym>>,
@@ -588,8 +601,6 @@ pub struct Builder {
     pub delayed_flickers: Map<Sym, (Sym, Sym, Sym, Option<Sym>, f64)>,
     pub graveyard_type_counts: Set<Sym>,
     pub type_thresholds: Set<(Sym, i64)>,
-    /// The card whose statics or casts are being read, for what is said of it (`said`); that of an effect is `scope`.
-    pub about: Option<Sym>,
     pub entering: Option<(Sym, Sym)>,
     pub dying: Option<(Sym, Sym)>,
     pub leaving_triggers: Vec<(Sym, Sym, Sym)>,
@@ -603,10 +614,17 @@ pub struct Builder {
     /// The triggers a payment makes, each with the place of what is paid and has not left yet (`toll_paid`).
     pub paid_first: Vec<(Sym, Sym)>,
     /// The triggers a payment makes: where each waits, whose it is, the card.
+    /// The keywords the target of the counters being read gains, for a move that gives them to no creature
+    /// (`counters_on_kinds`).
+    pub ungranted: Vec<Sym>,
+    /// Where the creature is that such a move gives them to.
+    pub granted: Option<Sym>,
     pub once_paid: Vec<(Sym, Sym, Sym)>,
     pub later: Map<Sym, (Sym, Sym, i64, Sym, Sym, bool)>,
     pub delayed_how: Map<(Sym, Sym, Sym), Sym>,
     pub combat_triggers: Vec<(Sym, Sym, Sym, Sym)>,
+    /// "Whenever a Ninja you control deals combat damage to a player": (its trigger place, side, card, which creatures).
+    pub combat_watchers: Vec<(Sym, Sym, Sym, Ir)>,
     pub block_triggers: Vec<(Sym, Sym, Sym, (Sym, Ir, bool))>,
     pub statics: Vec<(Sym, Sym, Ir)>,
     pub scope: Option<(Sym, Sym)>,
@@ -623,6 +641,8 @@ pub struct Builder {
     pub grant_pump: bool,
     pub bare_pumps: Set<Sym>,
     pub convoke_colors: Map<Sym, Set<Sym>>,
+    /// The sides with a waterbend cost (`waterbend_taps`).
+    pub waterbends: Set<Sym>,
     pub spent_counters: Set<Sym>,
     pub unless_escaped: Set<(Sym, Sym, i64)>,
     pub player_arcs: Map<Sym, Map<Sym, Map<Sym, Vec<(Sym, Expr)>>>>,
@@ -696,6 +716,10 @@ pub struct Builder {
     // lot B
     /// `_attach_payoff`, once read.
     pub payoff: Map<Sym, bool>,
+    /// The card being read, and the rule of it (-1: the whole card), for what is said unread meanwhile (`said`).
+    pub reading: Option<(Sym, i64)>,
+    /// What was said unread of a card, `key@rules[i]`: `PetriNet.unread`.
+    pub unread_parts: Vec<(Sym, Sym)>,
 }
 
 impl Builder {
@@ -992,6 +1016,13 @@ impl Builder {
                     }
                 }
             }
+        }
+        // a mana ability a static ability gives to permanents (CR 604.1): a piece of the player whose permanents have it
+        let cards = sides.map(|side| (side, b.sorted_definitions(side)));
+        let (grants, given) = crate::build::granted_mana::mana_grants(&cards);
+        b.mana_grants = grants;
+        for (holder, name, ability) in given {
+            b.piece(holder, name, piece(name, ability));
         }
         b.graph = match graph {
             Some(graph) => graph.clone(), // (an earlier pass's: the same lists)
@@ -1930,6 +1961,7 @@ impl Builder {
             power: info.power,
             toughness: info.toughness,
             pumped: false,
+            colors_set: info.colors_set.clone(),
         };
         if let Some(equal) = same_kind(&self.net, side, &body) {
             return equal;
@@ -1960,13 +1992,13 @@ impl Builder {
         let made = &mut self.net.kinds_mut()[&(side, name)];
         made.token = info.token;
         made.card_copy = info.card_copy;
+        made.colors_set = info.colors_set;
         if !parents.is_empty() {
             made.parents = parents;
         }
         if base.is_some() {
             made.blank = true;
             made.base = base;
-            made.colors_set = info.colors_set;
             made.may_attack = info.may_attack;
             made.turn_of = info.turn_of;
         }
@@ -2360,7 +2392,7 @@ impl Builder {
         self.defined(side, card)
             .filter(|d| d.truthy())
             .or_else(|| self.defined(owner_of(side, kind), card))
-            .cloned()
+            .map(|d| colored(d, info))
             .unwrap_or_default()
     }
     pub fn kind_accepts(&self, definition: Option<&Ir>, info: &Kind, where_: &Ir) -> bool {
@@ -2368,7 +2400,7 @@ impl Builder {
             .filter(|d| !d.is_null())
             .is_some_and(|definition| {
                 read::kind_matches(
-                    &definition.with("isToken", info.token),
+                    &colored(definition, info).with("isToken", info.token),
                     &info.keywords,
                     where_,
                     &|d, w| self.matches(d, w),

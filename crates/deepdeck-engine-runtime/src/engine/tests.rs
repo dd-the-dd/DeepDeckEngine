@@ -21296,6 +21296,8 @@ mod stack_and_damage_cells_runtime;
 mod static_frame_runtime;
 #[path = "tests/trigger_count_limit_runtime.rs"]
 mod trigger_count_limit_runtime;
+#[path = "tests/triggered_mana_runtime.rs"]
+mod triggered_mana_runtime;
 #[path = "tests/where_x_declaration_runtime.rs"]
 mod where_x_declaration_runtime;
 
@@ -21412,6 +21414,33 @@ mod batch3_lane_b_chosen_and_enchanted_players_runtime;
 #[path = "tests/batch3_objects_and_zones_runtime.rs"]
 mod batch3_objects_and_zones_runtime;
 
+#[path = "tests/caused_and_paid_event_triggers_runtime.rs"]
+mod caused_and_paid_event_triggers_runtime;
+#[path = "tests/earlier_object_anaphora_runtime.rs"]
+mod earlier_object_anaphora_runtime;
+
+#[path = "tests/counted_statics_and_cost_changes_runtime.rs"]
+mod counted_statics_and_cost_changes_runtime;
+
+#[path = "tests/entry_choices_and_copy_exceptions_runtime.rs"]
+mod entry_choices_and_copy_exceptions_runtime;
+#[path = "tests/lot1c_choices_and_casts_runtime.rs"]
+mod lot1c_choices_and_casts_runtime;
+#[path = "tests/lot1c_costs_and_colors_runtime.rs"]
+mod lot1c_costs_and_colors_runtime;
+#[path = "tests/lot1c_counts_and_graveyards_runtime.rs"]
+mod lot1c_counts_and_graveyards_runtime;
+#[path = "tests/lot1c_linked_exile_permissions_runtime.rs"]
+mod lot1c_linked_exile_permissions_runtime;
+#[path = "tests/lot1c_other_players_and_wands_runtime.rs"]
+mod lot1c_other_players_and_wands_runtime;
+#[path = "tests/lot1c_owned_entries_and_exhaust_runtime.rs"]
+mod lot1c_owned_entries_and_exhaust_runtime;
+#[path = "tests/lot1c_play_support.rs"]
+mod lot1c_play_support;
+#[path = "tests/lot1c_spell_limits_and_chosen_types_runtime.rs"]
+mod lot1c_spell_limits_and_chosen_types_runtime;
+
 #[path = "tests/alternative_activation_costs_runtime.rs"]
 mod alternative_activation_costs_runtime;
 #[path = "tests/alternative_stat_change_runtime.rs"]
@@ -21422,6 +21451,8 @@ mod counter_kinds_runtime;
 mod distinct_mode_players_runtime;
 #[path = "tests/equip_cost_runtime.rs"]
 mod equip_cost_runtime;
+#[path = "tests/granted_mana_holders_runtime.rs"]
+mod granted_mana_holders_runtime;
 #[path = "tests/mana_provenance_runtime.rs"]
 mod mana_provenance_runtime;
 #[path = "tests/minimal_payment_runtime.rs"]
@@ -21442,5 +21473,7 @@ mod pay_by_hand_runtime;
 mod prevention_rider_runtime;
 #[path = "tests/repeated_loop_choices_runtime.rs"]
 mod repeated_loop_choices_runtime;
+#[path = "tests/tapped_others_payment_runtime.rs"]
+mod tapped_others_payment_runtime;
 #[path = "tests/tribute_and_enlist_runtime.rs"]
 mod tribute_and_enlist_runtime;

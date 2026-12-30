@@ -329,7 +329,6 @@ impl GameEngine {
             .iter()
             .filter(|(decision_id, _)| {
                 decision_id.as_str() == "castingSacrifices"
-                    || decision_id.as_str() == "castingLandSacrifices"
                     || decision_id.starts_with("conspireCreatures:")
                     || decision_id.starts_with("teamworkCreatures:")
             })

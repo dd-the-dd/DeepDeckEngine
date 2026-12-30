@@ -14,12 +14,13 @@ pub(in crate::oracle::canonical) enum ResourcePaymentNode {
     PlayerCounters(PlayerCounterPaymentNode),
 }
 
-/// `pay {E}{E}` / `pay eight {E}`: N counters of one kind removed from the
-/// payer. A payer without N such counters cannot pay (CR 118.3).
+/// `pay {E}{E}` / `pay eight {E}` / `pay X {E}`: N counters of one kind
+/// removed from the payer. A payer without N such counters cannot pay (CR
+/// 118.3). X is the number the activation announces (CR 107.3a, 602.2b).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(in crate::oracle::canonical) struct PlayerCounterPaymentNode {
     pub counter: CounterName,
-    pub count: i64,
+    pub count: NumericAtom,
 }
 
 impl ResourcePaymentNode {
@@ -73,10 +74,11 @@ pub(in crate::oracle::canonical) fn recognize_player_counter_payment(
         .peek_token()
         .is_some_and(|token| token.token_type == "quantity")
     {
-        let NumericAtom::Integer(count) = recognize_numeric_atom(cursor)? else {
-            return Err(cursor.fail("a literal quantity of counter symbols"));
-        };
-        cursor.require(count > 0, "a positive quantity of counter symbols")?;
+        let count = recognize_numeric_atom(cursor)?;
+        cursor.require(
+            !matches!(count, NumericAtom::Integer(count) if count <= 0),
+            "a positive quantity of counter symbols",
+        )?;
         Some(count)
     } else {
         None
@@ -107,7 +109,7 @@ pub(in crate::oracle::canonical) fn recognize_player_counter_payment(
             cursor.require(symbols == 1, "one counter symbol after a written quantity")?;
             count
         }
-        None => symbols,
+        None => NumericAtom::Integer(symbols),
     };
     cursor.enter("cost.player-counters.complete");
     Ok(PlayerCounterPaymentNode {

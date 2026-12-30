@@ -9,6 +9,7 @@ mod memory;
 
 use deepdeck_net::build::builder::build_petri_net;
 use deepdeck_net::build::reader::marking_from_decision;
+use deepdeck_net::build::unread;
 use deepdeck_net::stop::{Breath, Stop, catching, raise, relieve};
 use deepdeck_net::{
     Ir, Live, Map, Marking, PetriNet, Sym, Transition, expr, marking_key, relax, sym,
@@ -236,6 +237,27 @@ fn kept() -> (usize, usize, usize) {
     (names, bytes, expr::kept())
 }
 
+/// The parts of a card its net neither plays nor tells of (`build::unread::silent_parts`): the card and the cards around it,
+/// as JSON with their Engine `rules`.
+#[pyfunction]
+#[pyo3(signature = (card, around, *, step=None))]
+fn silent_parts(
+    py: Python<'_>,
+    card: &str,
+    around: &str,
+    step: Option<Py<PyAny>>,
+) -> PyResult<Vec<String>> {
+    let (card, around) = (read(card)?, read(around)?);
+    let (breath, raised) = breath(step)?;
+    py.detach(|| {
+        catching(|| {
+            let parts = unread::silent_parts(&card, around.items(), &breath);
+            parts.iter().map(ToString::to_string).collect()
+        })
+    })
+    .map_err(|stop| stopped(stop, &raised))
+}
+
 /// A marking's key, for the comparison: two markings are one position when it is the same.
 #[pyfunction]
 fn key(m: &Bound<'_, PyDict>) -> PyResult<Vec<(&'static str, f64)>> {
@@ -247,7 +269,8 @@ fn key(m: &Bound<'_, PyDict>) -> PyResult<Vec<(&'static str, f64)>> {
 
 /// What a caller may count on in `Agent`, one more each time that changes. 1: an answer is always one the Engine offers.
 /// 2: no decision is weighed on a net that lacks a card of the position; `record` says `lacks`, `unread` and `setAside` by name.
-const AGENT_REVISION: i64 = 2;
+/// 3: `effects_ignored` says what the nets of the game leave out of the cards.
+const AGENT_REVISION: i64 = 3;
 
 #[pymodule]
 fn deepdeck_net_rs(m: &Bound<'_, PyModule>) -> PyResult<()> {
@@ -258,5 +281,6 @@ fn deepdeck_net_rs(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("NetTooLarge", m.py().get_type::<NetTooLarge>())?;
     m.add("OutOfTime", m.py().get_type::<OutOfTime>())?;
     m.add_function(wrap_pyfunction!(kept, m)?)?;
+    m.add_function(wrap_pyfunction!(silent_parts, m)?)?;
     m.add_function(wrap_pyfunction!(key, m)?)
 }

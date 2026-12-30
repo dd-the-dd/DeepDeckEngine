@@ -250,7 +250,7 @@
       }
     },
     {
-      "id": "known-gap-haunting-voyage-chosen-type-consumer-in-instead-branch",
+      "id": "haunting-voyage-chosen-type-in-instead-branch",
       "request": {
         "cardName": "Haunting Voyage",
         "typeLine": "Sorcery",
@@ -260,13 +260,12 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
           {
-            "abilityIndex": 0,
-            "code": "oracle_context_binding_failure",
-            "state": "binding.chosen-creature-type.consumer"
+            "index": 0,
+            "status": "canonical"
           }
         ]
       }

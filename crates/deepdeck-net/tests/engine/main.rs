@@ -1,24 +1,38 @@
 //! The same moves played by the Engine and by the net, from the same position: what each allows and what each gives.
 //! The cards are compiled from their Oracle text, as for a match.
 
+mod attack_limits;
 mod cast_facts;
+mod combat_rules;
 mod compact;
+mod counter_tax;
+mod damage_watchers;
+mod declared;
 mod equipment;
 mod face_down;
 mod falls_and_shroud;
+mod granted_mana;
 mod graveyard_pick;
 mod impending;
 mod lasting;
 mod mill_until;
+mod mobilize;
 mod names;
 mod new_object;
 mod offers;
+mod once_a_turn;
 mod payments;
 mod protection;
 #[path = "../shared/same_moves.rs"]
 mod same_moves;
+mod searches;
 mod speed;
+mod tapped_costs;
 mod tolls;
+mod trap_costs;
+mod unread;
+mod waterbend;
+mod whole_cards;
 
 use deepdeck_card_compiler::{PlayableCardInput, compile_playable_card};
 use deepdeck_engine_runtime::engine::{
@@ -28,7 +42,7 @@ use deepdeck_engine_runtime::engine::{
 use deepdeck_net::build::builder::{build_petri_net, build_short_net};
 use deepdeck_net::build::reader::marking_from_decision;
 use deepdeck_net::stop::{Breath, Stop, catching, raise};
-use deepdeck_net::{Ir, Live, Marking, Sym, ir};
+use deepdeck_net::{Ir, Live, Marking, Sym, ir, sym};
 use deepdeck_oracle::oracle::OracleCardParseRequest;
 use serde_json::{Value, json};
 use std::cell::Cell;
@@ -67,6 +81,8 @@ pub fn compiled((name, type_line, cost, size, text): Printed) -> CardDefinition 
     })
     .unwrap_or_else(|error| panic!("{name}: {error}"));
     assert_eq!(compilation.unexecutable_rule_count, 0, "{name}");
+    // (an ability the parser refuses gives no rule at all: a card with one would play without a word)
+    assert_eq!(compilation.unsupported_ability_count, 0, "{name}");
     compilation.card
 }
 
@@ -261,7 +277,7 @@ pub fn offered(state: &GameState, request: &EngineDecisionRequest) -> BTreeSet<S
     });
     cards.collect()
 }
-/// Those the net lets me cast or activate, my creatures tapped for convoke or not.
+/// Those the net lets me cast or activate, my creatures tapped for convoke or to waterbend, or not.
 pub fn allowed(net: &Live, marking: &Marking) -> BTreeSet<String> {
     let mut found = BTreeSet::new();
     let mut waiting = vec![marking.clone()];
@@ -269,7 +285,10 @@ pub fn allowed(net: &Live, marking: &Marking) -> BTreeSet<String> {
     while let Some(marking) = waiting.pop() {
         found.extend(allowed_now(net, &marking));
         for t in net.enabled_transitions(&marking) {
-            if t.id.starts_with("convoke:me:") {
+            if ["convoke:me:", "waterbend:me:"]
+                .iter()
+                .any(|tap| t.id.starts_with(tap))
+            {
                 let after = net.fire(&marking, &t);
                 if seen.insert(format!("{:?}", deepdeck_net::marking::marking_key(&after))) {
                     waiting.push(after);
@@ -320,6 +339,53 @@ pub fn with_mana(marking: &Marking) -> Marking {
         rich.add("mana:me".into(), 9.0);
     }
     rich
+}
+
+/// What `read` says of each position the net may come to once `until` is marked, nobody casting nor activating anything:
+/// every choice of what happens by itself is followed.
+pub fn outcomes(
+    net: &Live,
+    start: &Marking,
+    until: &str,
+    read: impl Fn(&Marking) -> Vec<String>,
+) -> BTreeSet<Vec<String>> {
+    let mut found = BTreeSet::new();
+    let mut waiting = vec![start.clone()];
+    let mut seen = BTreeSet::new();
+    while let Some(marking) = waiting.pop() {
+        assert!(seen.len() < 20_000, "the net does not come to {until}");
+        let played = ["cast", "activate", "mana", "land", "attack", "block"];
+        let there = marking.of(until) > 0.0;
+        let next: Vec<_> = net
+            .enabled_transitions(&marking)
+            .into_iter()
+            .filter(|t| !played.iter().any(|kind| t.is(kind)) && !(there && t.is("pass")))
+            .collect();
+        // (what triggered as the step began resolves first)
+        if there && next.is_empty() {
+            found.insert(read(&marking));
+        }
+        for t in next {
+            let after = net.resolve_held(&net.fire(&marking, &t));
+            if seen.insert(format!("{:?}", deepdeck_net::marking::marking_key(&after))) {
+                waiting.push(after);
+            }
+        }
+    }
+    found
+}
+/// What these places hold; `life:<player>` is a player's life.
+pub fn held(marking: &Marking, places: &[&str]) -> Vec<String> {
+    let value = |p: &str| {
+        p.strip_prefix("life:")
+            .map_or_else(|| marking.of(p), |player| life(marking, player))
+    };
+    places.iter().map(|p| format!("{p}={}", value(p))).collect()
+}
+/// A player's life: the Engine gives it whole, the net counts what was lost and gained since.
+pub fn life(marking: &Marking, player: &str) -> f64 {
+    marking.at(sym!("startLife:{player}")) + marking.at(sym!("lifeGained:{player}"))
+        - marking.at(sym!("lifeLost:{player}"))
 }
 
 struct Script<F> {

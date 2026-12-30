@@ -1,6 +1,6 @@
 //! Port of `net_stack.py`: the stack as the net plays it. What is worth passing, or acting, while objects wait on it.
 
-use crate::agent::pending_stack::told;
+use crate::agent::pending_stack::{rules_of, told};
 use crate::agent::planner::{meet, names};
 use crate::search::step::Step;
 use crate::search::turn_tree::{Objet, Ordre, Tirage, TurnTree};
@@ -125,8 +125,58 @@ fn delayed(mine: &[Move], item: &Ir) -> Vec<(Move, Move)> {
     out
 }
 
-/// The net's moves that may be this object, each with what it has left to do.
-pub fn ways(tree: &TurnTree, marking: &Marking, item: &Ir, side: Sym) -> Vec<(Move, Move)> {
+/// The net's moves that may be an object of the stack, each with what it has left to do.
+#[derive(Default)]
+pub struct Ways {
+    pub moves: Vec<(Move, Move)>,
+    /// What is to be counted when the object does not say what the net tells its moves apart by.
+    pub unread: Option<String>,
+}
+
+impl From<Vec<(Move, Move)>> for Ways {
+    fn from(moves: Vec<(Move, Move)>) -> Self {
+        Self {
+            moves,
+            unread: None,
+        }
+    }
+}
+
+/// The counter of a trigger that does not say which player set it off.
+pub fn player_unread(card: Sym) -> String {
+    format!("stack.triggerPlayerUnread.{card}")
+}
+
+/// The places of a trigger for the player who set it off (CR 603.2): the net may keep one of its own for the other player
+/// (`trig:side:card:index:player`), where "that player" is known. None when it does and the object does not name the
+/// player, or no place is that player's: the controller's is never taken for it.
+fn set_off(tree: &TurnTree, item: &Ir, side: Sym, places: Set<Sym>) -> Option<Set<Sym>> {
+    let other = if side == me() { opponent() } else { me() };
+    let theirs = |place: &Sym| Some(sym!("{place}:{other}")).filter(|p| tree.net.has(*p));
+    if !places.iter().any(|place| theirs(place).is_some()) {
+        return Some(places);
+    }
+    let player = item.get("decisions").get("triggeringPlayerId");
+    if !player.truthy() {
+        return None;
+    }
+    if player.py_str() == item.get("controller").py_str() {
+        return Some(places);
+    }
+    let those: Set<Sym> = places.iter().filter_map(theirs).collect();
+    (!those.is_empty()).then_some(those)
+}
+
+/// Where a trigger finds the amount its event told (`{place}:amount`), at the place of the player who set it off. None when the
+/// object does not name that player.
+pub fn amounts(tree: &TurnTree, item: &Ir, side: Sym, place: Sym) -> Option<Vec<Sym>> {
+    let places = set_off(tree, item, side, Set::from_iter([place]))?;
+    let amounts = places.iter().map(|place| sym!("{place}:amount"));
+    Some(amounts.filter(|p| tree.net.has(*p)).collect())
+}
+
+/// The moves that may be this object. A trigger is read for the player who set it off (`set_off`).
+pub fn ways(tree: &TurnTree, marking: &Marking, item: &Ir, side: Sym) -> Ways {
     let own = names(Some(text(item.get("card").get("definition").get("name"))));
     let mine: Vec<Move> = tree
         .net
@@ -152,10 +202,11 @@ pub fn ways(tree: &TurnTree, marking: &Marking, item: &Ir, side: Sym) -> Vec<(Mo
                 let effect = tree.coupe(&t).1.clone();
                 (t, effect)
             })
-            .collect();
+            .collect::<Vec<_>>()
+            .into();
     }
     let Some(index) = rule_index(item) else {
-        return delayed(&mine, item);
+        return delayed(&mine, item).into();
     };
     if *kind == "activatedAbility" {
         return mine
@@ -165,7 +216,8 @@ pub fn ways(tree: &TurnTree, marking: &Marking, item: &Ir, side: Sym) -> Vec<(Mo
                 let effect = tree.coupe(&t).1.clone(); // (its cost is paid already)
                 (t, effect)
             })
-            .collect();
+            .collect::<Vec<_>>()
+            .into();
     }
     // (what waits for "enters untapped" or "enters from a graveyard" has its place among the enter triggers)
     let places: Set<Sym> = mine
@@ -175,6 +227,13 @@ pub fn ways(tree: &TurnTree, marking: &Marking, item: &Ir, side: Sym) -> Vec<(Mo
             ["", "enterready", "entergy"].map(|when| sym!("trig:{side}:{card}:{when}{index}"))
         })
         .collect();
+    let Some(places) = set_off(tree, item, side, places) else {
+        let card = text(item.get("card").get("definition").get("name"));
+        return Ways {
+            moves: vec![],
+            unread: Some(player_unread(card)),
+        };
+    };
     let mut out = vec![];
     let numbers = tree.net.transitions.numbers.clone();
     for t in mine.iter().filter(|t| t.is("trigger")) {
@@ -214,7 +273,7 @@ pub fn ways(tree: &TurnTree, marking: &Marking, item: &Ir, side: Sym) -> Vec<(Mo
     if out.is_empty() {
         out = entered(tree, marking, &mine, item, index);
     }
-    out
+    out.into()
 }
 
 /// The targets of an "as it enters" trigger. The net takes them with the spell that brings the permanent, so the trigger alone is
@@ -295,18 +354,20 @@ pub fn seen(raw: &Ir) -> Map<Sym, Sym> {
     cards
 }
 
-/// The objects of the stack, the next to resolve first; None when one of the opponent's says nothing that is read.
+/// The objects of the stack, the next to resolve first; None when one of the opponent's says nothing that is read. `count`
+/// is told what is to be counted.
 pub fn read_stack(
     tree: &TurnTree,
     marking: &Rc<Marking>,
     raw: &Ir,
     player: Sym,
+    count: &dyn Fn(&str),
 ) -> Option<Vec<Pending>> {
     let players = || raw.get("players").items().iter().filter(|p| p.is_map());
     let seats: Vec<Sym> = players().map(|p| Sym::from(p.get("id").py_str())).collect();
     let cards = seen(raw);
     *tree.root.borrow_mut() = marking.clone();
-    let mut known: Vec<([&Ir; 3], Sym, Sym, Option<Pending>)> = vec![];
+    let mut known: Vec<([&Ir; 4], Sym, Sym, Option<Pending>)> = vec![];
     let mut out = vec![];
     for item in raw.get("stack").items().iter().rev() {
         let side = if item.get("controller").py_str() == player.as_str() {
@@ -316,21 +377,70 @@ pub fn read_stack(
         };
         let name = text(item.get("card").get("definition").get("name"));
         let name = if name.is_empty() { Sym::new("?") } else { name };
-        let key = ["abilityKind", "abilityRule", "targets"].map(|k| item.get(k));
+        let [kind, rule, targets] = ["abilityKind", "abilityRule", "targets"].map(|k| item.get(k));
+        let set_off_by = item.get("decisions").get("triggeringPlayerId");
+        let key = [kind, rule, targets, set_off_by];
         let found = match known
             .iter()
             .find(|(k, s, n, _)| *k == key && *s == side && *n == name)
         {
             Some((.., found)) => found.clone(),
             None => {
-                let found = read(tree, marking, item, side, name, &seats, player, &cards);
+                let found = read(
+                    tree, marking, item, side, name, &seats, player, &cards, count,
+                );
                 known.push((key, side, name, found.clone()));
                 found
             }
         };
         out.push(found?);
     }
-    Some(out)
+    stops_read(tree, raw, &out).then_some(out)
+}
+
+/// The identities of the stack a value names, at any depth.
+fn aimed_at(value: &Ir, out: &mut Set<String>) {
+    if value.is_map() {
+        for (key, inner) in value.entries() {
+            if key.as_str() == "stackId" {
+                out.insert(inner.py_str());
+            } else {
+                aimed_at(inner, out);
+            }
+        }
+    } else if value.is_list() {
+        value.items().iter().for_each(|inner| aimed_at(inner, out));
+    }
+}
+
+/// Whether each object that counters another is a counterspell the tree reads, on the object the tree takes it to be on
+/// (`TurnTree::cibles`). An ability that counters is not read.
+fn stops_read(tree: &TurnTree, raw: &Ir, objects: &[Pending]) -> bool {
+    let items: Vec<&Ir> = raw.get("stack").items().iter().rev().collect();
+    let on = tree.cibles(&objects.iter().map(|p| &*p.obj).collect::<Vec<&Objet>>());
+    items.iter().zip(objects).enumerate().all(|(i, (item, p))| {
+        let says = rules_of(item).is_some_and(|rules| {
+            rules.iter().any(|rule| {
+                let rule = rule.repr();
+                ["counterSpell", "counterStackObject"]
+                    .iter()
+                    .any(|kind| rule.contains(kind))
+            })
+        });
+        if !says {
+            return on[i].is_none();
+        }
+        let mut aims: Set<String> = Set::default();
+        aimed_at(item.get("targets"), &mut aims);
+        match on[i] {
+            Some(j) => aims.len() == 1 && aims.contains(&items[j].get("id").py_str()),
+            // (what it was on is gone, or its mode counters nothing)
+            None => {
+                tree.est_contresort(&p.obj)
+                    && !items.iter().any(|o| aims.contains(&o.get("id").py_str()))
+            }
+        }
+    })
 }
 
 fn read(
@@ -342,13 +452,20 @@ fn read(
     seats: &[Sym],
     player: Sym,
     cards: &Map<Sym, Sym>,
+    count: &dyn Fn(&str),
 ) -> Option<Pending> {
     let kind = match text(item.get("abilityKind")).as_str() {
         "triggeredAbility" => "trigger",
         "activatedAbility" => "activate",
         _ => "cast",
     };
-    let ways = ways(tree, marking, item, side);
+    let Ways {
+        moves: ways,
+        unread,
+    } = ways(tree, marking, item, side);
+    if let Some(what) = unread {
+        count(&what);
+    }
     let kept = aimed(
         &ways.iter().map(|(t, _)| t.clone()).collect::<Vec<Move>>(),
         item,
@@ -449,23 +566,34 @@ pub fn play_out(
     let (mut m, mut order) = tree.melange(root, deal);
     let turn = tree.e.where_(root).0;
     *tree.root.borrow_mut() = root.clone();
-    let (mut rest, mut first) = (objects, 0);
+    let (mut rest, mut first): (Vec<&Pending>, usize) = (objects.iter().collect(), 0);
     if objects
         .first()
         .is_some_and(|o| (act.is_none() || later > 0) && o.side != me())
     {
         // passing is letting this one resolve: I may still answer the next ones
-        m = tree.pioche(tree.resout(&m, &objects[0].obj), &mut order);
-        (rest, first) = (&objects[1..], 1);
+        let all: Vec<&Objet> = objects.iter().map(|p| &*p.obj).collect();
+        let (after, gone) = tree.premier(&m, &all);
+        m = tree.pioche(after, &mut order);
+        if let Some(gone) = gone {
+            rest.remove(gone);
+        }
+        rest.remove(0);
+        first = 1;
     }
-    let (done, left) = rest.split_at(later.saturating_sub(first).min(rest.len()));
-    m = tree.pile(m, done.iter().map(|p| &*p.obj), root, &mut order);
-    let mut rest = left;
+    let mut before = later.saturating_sub(first).min(rest.len());
+    // (a counterspell and the object it is on are read together)
+    let on = tree.cibles(&rest.iter().map(|p| &*p.obj).collect::<Vec<&Objet>>());
+    while let Some(i) = (0..before).find(|i| on[*i].is_some_and(|j| j >= before)) {
+        before = i;
+    }
+    let mut left = rest.split_off(before);
+    m = tree.pile(m, rest.iter().map(|p| &*p.obj), root, &mut order);
     let mut mine: Vec<Objet> = vec![];
     if let Some(act) = act.filter(|_| tree.e.result(&m, me()).is_none()) {
         if let Some(card) = act.counter {
-            m = countered(tree, root, &m, card, &rest.first()?.obj, turn)?;
-            rest = &rest[1..];
+            m = countered(tree, root, &m, card, &left.first()?.obj, turn)?;
+            left.remove(0);
         } else {
             for _ in 0..act.times {
                 match again(tree, &m, act) {
@@ -481,7 +609,7 @@ pub fn play_out(
     }
     let m = tree.pile(
         m,
-        mine.iter().rev().chain(rest.iter().map(|p| &*p.obj)),
+        mine.iter().rev().chain(left.iter().map(|p| &*p.obj)),
         root,
         &mut order,
     );
@@ -497,7 +625,7 @@ fn countered(
     turn: Option<Sym>,
 ) -> Option<Marking> {
     let (paid, tax, _) = tree.contrer(m, me(), card, turn);
-    let paid = paid.filter(|_| tree.vise(me(), card, obj.coup()))?;
+    let paid = paid.filter(|_| tree.vise(m, me(), card, obj.coup()))?;
     if let Some(payer) = tax.and_then(|k| tree.taxe(&paid, opponent(), k)) {
         return Some(tree.resout(&payer, obj));
     }
@@ -520,9 +648,8 @@ fn enough(tree: &TurnTree, root: &Marking, objects: &[Pending], act: &Act) -> i6
             .iter()
             .rev()
             .fold(m.clone(), |m, obj| tree.resout(&m, obj));
-        let end = objects
-            .iter()
-            .fold(own.clone(), |m, p| tree.resout(&m, &p.obj));
+        let all: Vec<&Objet> = objects.iter().map(|p| &*p.obj).collect();
+        let end = tree.tous(&own, &all);
         if tree.e.result(&end, me()).unwrap_or(0.0) > 0.0 {
             return mine.len() as i64;
         }
@@ -563,7 +690,7 @@ pub fn weigh(
         passing,
         after: None,
         acts: vec![],
-        wins,
+        wins: wins && objects.iter().all(|p| p.read), // (what is not read may stop it)
     };
     if out.wins {
         return out;

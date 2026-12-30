@@ -2612,6 +2612,7 @@ pub(in crate::oracle::canonical) fn lower_resolution_cost(
         }
         ResolutionCostNode::Payment(ResourcePaymentNode::PlayerCounters(counters)) => {
             lower_resource_player_counter_payment(counters, None)
+                .ok_or("a fixed number of player counters")?
         }
         ResolutionCostNode::Sacrifice {
             object,
@@ -2657,6 +2658,7 @@ pub(in crate::oracle::canonical) fn lower_resolution_cost(
             value
         }
         // The unrestricted card selector lowers to `null` (any card).
+        ResolutionCostNode::DiscardHand => json!({ "kind": "discardHand" }),
         ResolutionCostNode::DiscardCard { filter } => json!({
             "kind": "discardCard",
             "where": lower_card_object_predicate(filter),

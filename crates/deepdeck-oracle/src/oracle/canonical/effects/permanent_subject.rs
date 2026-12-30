@@ -350,6 +350,7 @@ pub(in crate::oracle::canonical) fn bound_player_reference_value(
         BoundPlayerReference::DamageSourceController => {
             Some(super::damage_source_controller_performer())
         }
+        BoundPlayerReference::EnchantedPlayer => Some(super::enchanted_player()),
     }
 }
 

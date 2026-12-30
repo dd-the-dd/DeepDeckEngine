@@ -215,7 +215,30 @@ pub(in crate::engine) fn activated_cost_supported(cost: &Value) -> bool {
     // battlefield activation path; `cost_supported` keeps them out of
     // additional and resolution costs, where they would be free.
     crate::engine::keyword_actions::keyword_action_activation_cost_supported(cost)
-        .unwrap_or_else(|| cost_supported(cost))
+        .unwrap_or_else(|| cost_supported(cost) || announced_player_counter_cost_supported(cost))
+}
+
+/// `Pay X {E}` of an activation: the X it announces (CR 107.3a, 602.2b).
+fn announced_player_counter_cost_supported(cost: &Value) -> bool {
+    value_kind(cost) == Some("payPlayerCounters")
+        && cost.get("player").is_none_or(player_reference_supported)
+        && cost["counter"].is_string()
+        && value_kind(&cost["count"]) == Some("decisionResult")
+        && cost["count"]["decisionId"].as_str() == Some("xValue")
+}
+
+/// A mana ability announces no X, so it can't pay X player counters.
+pub(in crate::engine) fn announced_player_counters_buy_no_mana(rule: &Value) -> bool {
+    !rule["costs"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .any(announced_player_counter_cost_supported)
+        || !rule["effects"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .any(|effect| value_kind(effect) == Some("addMana"))
 }
 
 /// Hand and graveyard activations pay their costs through a path without

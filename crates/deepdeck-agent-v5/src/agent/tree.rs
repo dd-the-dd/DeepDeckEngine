@@ -15,8 +15,8 @@ use crate::agent::mulligan::{
     combinations, prepare_at_hand,
 };
 use crate::agent::naming::{
-    self, LOOKED, NONE, Reach, STATED, among, applied, entering, meets, nameable, stated_as,
-    target_of, what_it_does, with_name,
+    self, LOOKED, NONE, Reach, STATED, among, applied, entering, left_to_cast, listed_of_type,
+    meets, nameable, stated_as, target_of, what_it_does, with_name,
 };
 use crate::agent::pending_stack::until_resolved;
 use crate::agent::planner::{
@@ -45,7 +45,7 @@ use deepdeck_net::build::reader::marking_from_decision;
 use deepdeck_net::cards::readers::{dig, mana_value};
 use deepdeck_net::holdings::Holdings;
 use deepdeck_net::marking::MarkingKey;
-use deepdeck_net::net::NAMING;
+use deepdeck_net::net::{NAMING, Uncounterable};
 use deepdeck_net::pynum::{first_max, first_min, pymax, round_int, round_to};
 use deepdeck_net::pyrandom::Random;
 use deepdeck_net::stop::{Stop, catching, raise};
@@ -1170,9 +1170,39 @@ impl TreeAgent {
                         .or_else(|| self.picked(decision)),
                 );
             }
-            return or_v2(self.entered(decision).or_else(|| self.entry_paid(decision)));
+            return or_v2(
+                self.entered(decision)
+                    .or_else(|| self.entry_paid(decision))
+                    .or_else(|| self.type_by_count(decision)),
+            );
         }
         or_v2(None)
+    }
+
+    /// A creature type nothing here reads the use of: the one of the most creatures of my deck (the stated rule), and counted.
+    fn type_by_count(&self, decision: &Decision) -> Option<Ir> {
+        let actions = decision.actions();
+        let named = |action: &Action| action.decisions().get("chosenCreatureType").sym();
+        if actions.is_empty() || !actions.iter().all(|action| named(action).is_some()) {
+            return None;
+        }
+        let deck = self.planner.my_deck();
+        let taken = first_max(actions.iter(), |action| {
+            named(action).map_or(0.0, |kind| listed_of_type(&deck, &kind))
+        })?;
+        let card = decision.raw().get("sourceCard").get("definition").clone();
+        let name = Sym::from(card.get("name").py_str());
+        self.count(&format!("type.unread.{name}"));
+        self.say(
+            decision,
+            taken.label(),
+            format!(
+                "{}: what {name} does with it is not read; it is the type of the most creatures of my deck.",
+                taken.label()
+            ),
+            ir!({"model": V5, "unread": name}),
+        );
+        Some(decision.choose(taken))
     }
 
     /// Keep or not, and the cards for the bottom: never Playbook v2's. What the net cannot weigh is answered by a stated rule
@@ -1724,7 +1754,9 @@ impl TreeAgent {
             .iter()
             .map(|(k, a)| (*k, decision.choose(a)))
             .collect();
-        if matches!(raw.get("statedCardNames"), Ir::Bool(true)) && does != "shrinks" {
+        if matches!(raw.get("statedCardNames"), Ir::Bool(true))
+            && !["shrinks", "pays"].contains(&does)
+        {
             // any other card I know they may have (or, of my library, I): the Engine offers the names in sight only
             let mut cards = tree.cartes[&me()].clone();
             cards.extend(
@@ -1793,6 +1825,7 @@ impl TreeAgent {
             .map(|k| {
                 let n = match &reach {
                     Some(reach) => self.reached(reach, *k, &root, &deals),
+                    None if does == "pays" => left_to_cast(&tree, &root, k),
                     None => (0..LOOKED).filter(|i| met(*k, &deals.get(*i))).count() as f64,
                 };
                 (*k, n)
@@ -1811,7 +1844,7 @@ impl TreeAgent {
             None => {
                 // between names the score does not tell apart, the one that changes the most cards of the opponent's
                 let best = *first_max(answers.keys(), |k| {
-                    let whose = theirs.contains(*k) || does == "shrinks";
+                    let whose = theirs.contains(*k) || ["shrinks", "pays"].contains(&does);
                     (
                         round_to(score(k), 6),
                         planned == Some((name, **k)),
@@ -1836,6 +1869,10 @@ impl TreeAgent {
                 } else if planned == Some((name, best)) {
                     format!(
                         "{best}: every name has the same score here; it is the one the play of {name} was made for."
+                    )
+                } else if does == "pays" {
+                    format!(
+                        "{best}: every type has the same score here; it is the one of the most creatures left to cast."
                     )
                 } else if does != "keeps" {
                     format!(
@@ -3868,16 +3905,22 @@ impl TreeAgent {
 
     /// `_tree`: the tree of a position's net.
     pub fn turn_tree(&self, seat: &Seat, decision: &Decision) -> Rc<TurnTree> {
+        // (a spell cast for the first time is in no zone: the tree plays it all the same, a counterspell above all)
+        let answering = decision
+            .game
+            .raw
+            .get("stack")
+            .truthy()
+            .then(|| decision.answering(true));
+        let raw = &answering.as_ref().unwrap_or(decision).game.raw;
+        let stacked = stacked_spells(raw, decision.player_id);
         let id = net_id(&seat.net);
         if let Some((net, tree)) = self.trees.borrow().get(&id) {
-            if Rc::ptr_eq(net, &seat.net) {
+            if Rc::ptr_eq(net, &seat.net) && stacked.iter().all(|c| tree.knows(c)) {
                 return tree.clone();
             }
         }
-        let seen = self
-            .planner
-            .listed(&decision.game.raw, decision.player_id)
-            .seen;
+        let seen = self.planner.listed(raw, decision.player_id).seen;
         let theirs: Map<Sym, Ir> = seen
             .into_iter()
             .map(|c| (Sym::from(c.get("name").py_str()), c))
@@ -4286,7 +4329,9 @@ impl TreeAgent {
                 tree.e
                     .deadline
                     .set(Some(self.now() + self.left().max(0.0) / 2.0));
-                let Some(objects) = read_stack(&tree, &root, raw, decision.player_id) else {
+                let Some(objects) = read_stack(&tree, &root, raw, decision.player_id, &|what| {
+                    self.count(what)
+                }) else {
                     self.count("stack.unread");
                     return None;
                 };
@@ -4312,7 +4357,7 @@ impl TreeAgent {
                 }
                 if objects[0].side != me() && !top.get("cantBeCountered").truthy() {
                     let counters = tree.contres[&me()].keys().filter(|c| {
-                        tree.vise(me(), **c, objects[0].obj.coup())
+                        tree.vise(&root, me(), **c, objects[0].obj.coup())
                             && tree.facon(&root, me(), **c, turn).is_some()
                     });
                     found.extend(counters.map(|c| Act {
@@ -4528,7 +4573,9 @@ impl TreeAgent {
             })
             .filter(|(_, a)| !a.is_empty())
             .collect();
-        if options.is_empty() {
+        let own = |u: &Uncounterable| u.side == mine_ && u.place.is_some();
+        let saving = below.is_some() && tree.net.uncounterable.iter().any(own);
+        if options.is_empty() && !saving {
             return Ok(None);
         }
         let Some(spell) = spell_of(&tree, &root, top, theirs) else {
@@ -4540,8 +4587,24 @@ impl TreeAgent {
         }
         let mine: Option<Rc<Objet>> = mine.flatten();
         options.retain(|c, _| {
-            tree.vise(mine_, *c, spell.coup()) && tree.facon(&root, mine_, *c, turn).is_some()
+            tree.vise(&root, mine_, *c, spell.coup())
+                && tree.facon(&root, mine_, *c, turn).is_some()
         });
+        // what keeps my spell from being countered (Veil of Summer)
+        let mut saves: Map<Sym, Vec<Step>> = Map::default();
+        if let Some(mine) = mine.as_ref().filter(|_| saving) {
+            for (steps, _) in tree.coups_rapides(mine_, &root).iter() {
+                if tree.protege(&root, steps, spell.coup(), mine).is_none() {
+                    continue;
+                }
+                let actions = self.offered(decision, &seat.net, steps).unwrap_or_default();
+                if decision.deferred() || !actions.is_empty() {
+                    let last = steps.last().expect("a move has steps").transition;
+                    options.insert(last, actions);
+                    saves.insert(last, steps.clone());
+                }
+            }
+        }
         if options.is_empty() {
             return Ok(None);
         }
@@ -4554,14 +4617,22 @@ impl TreeAgent {
                 mine.clone(),
                 spell.clone(),
             );
+            let save = saves.get(&key).cloned();
             self.game_of(&tree, &root, move || {
-                let (m, order) = t.melange(&r, &d);
+                let (m, mut order) = t.melange(&r, &d);
                 let goes_on = |m: &Marking| {
-                    mine.as_ref()
-                        .map_or_else(|| t.resout(m, &spell), |mine| t.contre(m, mine))
+                    mine.as_ref().map_or_else(
+                        || t.resout(m, &spell),
+                        |mine| t.apres_contre(m, spell.coup(), mine),
+                    )
                 };
                 if key == pass {
                     return (goes_on(&m), order);
+                }
+                if let (Some(steps), Some(mine)) = (&save, &mine) {
+                    let after = t.sauve_par(mine_, &m, steps, spell.coup(), mine, &r, 1);
+                    let after = after.unwrap_or_else(|| goes_on(&m));
+                    return (t.pioche(after, &mut order), order);
                 }
                 let (paid, tax, _) = t.contrer(&m, mine_, key, turn);
                 let paid = paid.expect("the counterspell is paid for");
@@ -4580,7 +4651,14 @@ impl TreeAgent {
         let name = top.get("card").get("definition").get("name").py_str();
         let names: Map<Sym, Sym> = [(pass, sym!("Let {name} resolve"))]
             .into_iter()
-            .chain(options.keys().map(|c| (*c, sym!("Counter it with {c}"))))
+            .chain(options.keys().map(|c| {
+                let called = if saves.contains_key(c) {
+                    seat.net.transitions.need(*c).label
+                } else {
+                    sym!("Counter it with {c}")
+                };
+                (*c, called)
+            }))
             .collect();
         self.count("stack.weighed");
         let Some(means) = self.explore(&tree, &prior, &play, &bare, &root, &names, None, None)
@@ -4607,14 +4685,23 @@ impl TreeAgent {
             decision.choose(&passing)
         } else {
             if decision.deferred() {
-                let again = self.counters(decision, &tree, &root, turn, best, top);
+                let again = match saves.get(&best) {
+                    Some(steps) => self.offered(decision, &seat.net, steps).unwrap_or_default(),
+                    None => self.counters(decision, &tree, &root, turn, best, top),
+                };
                 if !again.is_empty() {
                     options.insert(best, again);
                 }
             }
+            if options[&best].is_empty() {
+                self.count("stack.unmapped");
+                return Ok(None);
+            }
             self.planner.one_of(decision, &options[&best])
         };
-        if best != pass {
+        if saves.contains_key(&best) {
+            self.count("stack.saved");
+        } else if best != pass {
             self.count("stack.countered");
         }
         self.say(decision, names[&best], told, ir!({"model": V5}));

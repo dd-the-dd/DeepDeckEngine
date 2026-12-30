@@ -100,6 +100,7 @@ impl GameEngine {
                     intrinsic_symbols: Some(symbols.clone()),
                     origin: None,
                     symbols,
+                    triggered: Vec::new(),
                     snow: false,
                     life_cost: 0,
                     spend_restriction: modifier.get("spendRestriction").cloned(),
@@ -130,6 +131,7 @@ impl GameEngine {
                     intrinsic_symbols: Some(vec!["C".to_string(), "C".to_string()]),
                     origin: None,
                     symbols: vec!["C".to_string(), "C".to_string()],
+                    triggered: Vec::new(),
                     snow: false,
                     life_cost: 0,
                     spend_restriction: None,
@@ -500,6 +502,7 @@ impl GameEngine {
                             intrinsic_symbols: None,
                             origin: Some(candidate.origin.clone()),
                             symbols,
+                            triggered: Vec::new(),
                             snow: false,
                             life_cost,
                             spend_restriction: spend_restriction.clone(),
@@ -526,6 +529,7 @@ impl GameEngine {
                         intrinsic_symbols: Some(symbols.clone()),
                         origin: None,
                         symbols,
+                        triggered: Vec::new(),
                         snow: false,
                         life_cost: 0,
                         spend_restriction: None,
@@ -552,6 +556,7 @@ impl GameEngine {
                 intrinsic_symbols: Some(vec!["C".to_string()]),
                 origin: None,
                 symbols: vec!["C".to_string()],
+                triggered: Vec::new(),
                 snow: false,
                 life_cost: 0,
                 spend_restriction: None,
@@ -642,7 +647,10 @@ impl GameEngine {
         for choice in &mut choices {
             choice.snow = produced_by_snow_source;
         }
-        Ok(choices)
+        if counterfactual {
+            return Ok(choices);
+        }
+        Ok(self.with_triggered_mana(permanent, choices))
     }
     pub(super) fn mana_options_for_value(
         &self,
@@ -745,9 +753,15 @@ impl GameEngine {
             let Ok(player_index) = self.player_index(controller_id) else {
                 return Vec::new();
             };
+            // The layer-5 colors of each permanent when every color effect
+            // is closed; the printed colors otherwise.
+            let checked = self.checked_color_set_query(value, controller_id).ok();
             let colors = ["W", "U", "B", "R", "G"]
                 .iter()
                 .filter(|symbol| {
+                    if let Some(checked) = checked {
+                        return checked.symbols().iter().any(|color| color == **symbol);
+                    }
                     self.state.players[player_index]
                         .battlefield
                         .iter()

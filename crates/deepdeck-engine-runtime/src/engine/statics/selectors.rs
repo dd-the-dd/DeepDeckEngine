@@ -149,7 +149,7 @@ impl GameEngine {
         controller_matches
             && !(selector["excludeSource"].as_bool().unwrap_or(false)
                 && source.instance_id == permanent.instance_id)
-            && self.permanent_matches_effective_filter(permanent, &selector["where"])
+            && self.combat_filter_matches(permanent, &selector["where"])
     }
 
     pub(in crate::engine) fn static_keyword_selector_matches(

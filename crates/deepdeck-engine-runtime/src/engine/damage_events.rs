@@ -931,6 +931,8 @@ impl GameEngine {
             }
         }
         for (observer, rule, mode) in triggers {
+            let mut decisions = decisions.clone();
+            bind_dealer_to_own_object(&mut decisions, &rule, record);
             let decisions = if let DamageTriggerMode::PerRecipientEvent { minimum } = mode {
                 // The total crossed the minimum earlier in this event: the
                 // published trigger sees the new total instead.
@@ -990,13 +992,39 @@ impl GameEngine {
                 }
                 decisions
             } else {
-                decisions.clone()
+                decisions
             };
             self.put_triggered_ability_on_stack_with_decisions(&observer, rule, decisions);
             if self.check_quantity_failure().is_err() {
                 return;
             }
         }
+    }
+}
+
+/// `Whenever a creature deals damage to NAME, destroy that creature`: the
+/// damaged permanent is the ability's own object, so the one object the
+/// event leaves to name is the permanent that dealt the damage (CR 120.1,
+/// 608.2c). Every other pattern keeps the binding of its record.
+pub(super) fn bind_dealer_to_own_object(
+    decisions: &mut BTreeMap<String, Value>,
+    rule: &Value,
+    record: &DamageEventRecord,
+) {
+    let events = triggered_event_variants(&rule["event"]);
+    if !events.is_empty()
+        && events.iter().all(|event| {
+            value_kind(event) == Some("damageDealtBySource")
+                && matches!(
+                    value_kind(&event["recipient"]),
+                    Some("self" | "abilitySource")
+                )
+        })
+    {
+        decisions.insert(
+            "triggeringPermanentId".to_string(),
+            Value::String(record.source.clone()),
+        );
     }
 }
 

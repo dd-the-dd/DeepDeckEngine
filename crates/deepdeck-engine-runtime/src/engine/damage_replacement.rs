@@ -175,18 +175,50 @@ fn parse_program(modifier: &Value) -> Option<DamageProgram> {
     .then_some(program)
 }
 
+/// A static program whose amount counts the counters on its own source
+/// (`that much damage plus an amount of damage equal to the number of fire
+/// counters on this enchantment`, CR 614.1a): each count becomes the number
+/// the source has as the damage would be dealt.
+fn bind_source_counter_counts(amount: &mut Value, source: Option<&CardInstance>) {
+    if value_kind(amount) == Some("countCounters")
+        && value_kind(&amount["object"]) == Some("self")
+        && let Some(counter) = amount["counter"].as_str()
+    {
+        let count = source
+            .and_then(|source| source.counters.get(counter).copied())
+            .unwrap_or(0);
+        *amount = json!({ "kind": "integer", "value": count });
+        return;
+    }
+    if matches!(
+        value_kind(amount),
+        Some("add" | "subtract" | "multiply" | "divide")
+    ) {
+        bind_source_counter_counts(&mut amount["left"], source);
+        bind_source_counter_counts(&mut amount["right"], source);
+    }
+}
+
+fn parse_static_program(modifier: &Value, source: Option<&CardInstance>) -> Option<DamageProgram> {
+    let mut modifier = modifier.clone();
+    if modifier["replacement"].get("quantity").is_some() {
+        bind_source_counter_counts(&mut modifier["replacement"]["quantity"], source);
+    }
+    parse_program(&modifier)
+}
+
 /// Engine coverage of one `replaceDamage` modifier.
 /// `If a source you control would deal damage to an opponent this turn,
 /// it deals double that damage instead.`: an effect-created damage
 /// replacement (CR 611.2a) whose program is the static one's, through this
 /// turn.
 pub(super) fn created_damage_replacement_supported(effect: &Value) -> bool {
-    damage_replacement_modifier_supported(&effect["program"])
+    parse_program(&effect["program"]).is_some()
         && value_kind(&effect["duration"]) == Some("untilEndOfCurrentTurn")
 }
 
 pub(super) fn damage_replacement_modifier_supported(modifier: &Value) -> bool {
-    parse_program(modifier).is_some()
+    parse_static_program(modifier, None).is_some()
 }
 
 /// The damage event as the replacement programs observe it.
@@ -522,7 +554,7 @@ impl GameEngine {
                 if value_kind(&modifier) != Some("replaceDamage") {
                     return None;
                 }
-                let program = parse_program(&modifier)?;
+                let program = parse_static_program(&modifier, Some(&source))?;
                 Some(ActiveProgram {
                     id: format!("{}:damage:{ordinal}", source.instance_id),
                     source,

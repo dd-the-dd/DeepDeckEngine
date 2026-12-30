@@ -1577,8 +1577,62 @@ fn recognize_source_condition_atom(
         )
         .map(ConditionAtom::ObjectSatisfies);
     }
+    if spell == LocalObjectReference::SourceSelf && counted_attachment_starts(cursor) {
+        return recognize_counted_attachment_atom(cursor);
+    }
     let phrase = recognize_object_verb_phrase(cursor, false)?;
     finish_object_verb_phrase(cursor, context, ConditionObjectReference::SOURCE, phrase)
+}
+
+/// Lexical lookahead: `is|isn't enchanted by QUANTITY`, `is equipped by
+/// QUANTITY`.
+fn counted_attachment_starts(cursor: &OracleTokenCursor<'_>) -> bool {
+    word_is(cursor, 0, "is")
+        && (word_is(cursor, 1, "enchanted") || word_is(cursor, 1, "equipped"))
+        && word_is(cursor, 2, "by")
+}
+
+/// `is enchanted by exactly one Aura`, `is equipped by two or more
+/// Equipment` after the ability's source (CR 301.5, 303.4): the number of
+/// battlefield permanents of the query attached to the source, compared with
+/// the stated threshold.
+fn recognize_counted_attachment_atom(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<ConditionAtom> {
+    cursor.enter("condition.source.counted-attachment.verb");
+    cursor.consume("is")?;
+    let subtype = if word_is(cursor, 0, "enchanted") {
+        "Aura"
+    } else {
+        "Equipment"
+    };
+    consume_current(cursor)?;
+    cursor.consume("by")?;
+    cursor.enter("condition.source.counted-attachment.threshold");
+    let threshold = super::recognize_count_threshold(cursor, true)?;
+    cursor.enter("condition.source.counted-attachment.objects");
+    let query = recognize_object_query(cursor)?;
+    cursor.require(
+        !query.exclude_source
+            && crate::oracle::canonical::effects::lower_permanent_object_predicate(
+                &query.predicate,
+            )["value"]
+                == subtype,
+        "the attachments the verb names (`enchanted by Auras`, `equipped by Equipment`)",
+    )?;
+    super::battlefield_permanent_count_atom(
+        cursor,
+        query,
+        Some(ObjectPredicate::Relation(super::ObjectRelation::Related(
+            super::RelatedObject {
+                kind: super::ObjectRelationKind::AttachedTo,
+                anchor: super::RelationAnchor::Object(PermanentEffectReference::Source(
+                    LocalObjectReference::SourceSelf,
+                )),
+            },
+        ))),
+        threshold,
+    )
 }
 
 /// `escaped`, `didn't escape`, `did not escape` at `offset`: its width and
@@ -2169,7 +2223,7 @@ fn recognize_mana_spent_atom(
 }
 
 /// The origin of a cast: a zone noun phrase, or `anywhere other than` one.
-fn recognize_cast_zone(
+pub(in crate::oracle::canonical) fn recognize_cast_zone(
     cursor: &mut OracleTokenCursor<'_>,
 ) -> MachineResult<(SourceCastZone, bool)> {
     cursor.enter("condition.source.cast-zone");
@@ -4178,6 +4232,12 @@ fn recognize_status_list(
             .peek_ahead(offset)
             .and_then(super::lookup_status_predicate)
     };
+    // `attacking alone` (CR 506.5) is one status of two words.
+    if word_is(cursor, 0, "attacking") && word_is(cursor, 1, "alone") {
+        cursor.enter("condition.sentence.object.attacking-alone");
+        cursor.consume_phrase(&["attacking", "alone"])?;
+        return Ok(Some(ObjectPredicate::Status(ObjectStatus::AttackingAlone)));
+    }
     let Some(first) = status_at(cursor, 0) else {
         return Ok(None);
     };

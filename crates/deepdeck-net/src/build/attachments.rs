@@ -2097,6 +2097,7 @@ impl Builder {
                                     power: info.power,
                                     toughness: info.toughness,
                                     pumped: false,
+                                    colors_set: info.colors_set.clone(),
                                 },
                             )
                         };

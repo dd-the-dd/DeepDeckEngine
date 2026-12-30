@@ -41,7 +41,8 @@ fn is_affected_object(reference: &Value) -> bool {
 }
 
 /// Whether every affected-object read of an expression is one the evaluator
-/// below computes: a battlefield permanent count without a source exclusion,
+/// below computes: a battlefield permanent count without a source exclusion, a
+/// count of the permanents attached to the affected object,
 /// or one counter, mana value or color count of the affected object, nested
 /// only in arithmetic.
 pub(in crate::engine) fn affected_object_amount_supported(expression: &Value) -> bool {
@@ -64,6 +65,7 @@ pub(in crate::engine) fn affected_object_amount_supported(expression: &Value) ->
                 && affected_object_amount_supported(&expression["right"])
                 && matches!(expression["round"].as_str(), Some("up" | "down"))
         }
+        Some("countPermanents") if attachments_of_affected_object(expression).is_some() => true,
         Some("countPermanents") => {
             expression[EXCLUDE_AFFECTED_OBJECT].as_bool() == Some(true)
                 && expression.get("excludeSource").is_none()
@@ -90,6 +92,37 @@ fn affected_object_color_count(expression: &Value) -> bool {
         && expression["function"].as_str() == Some("distinct")
         && expression["property"].as_str() == Some("colors")
         && expression.get("requireMembers").is_none()
+}
+
+/// `for each Aura and Equipment attached to it` (CR 301.5, 303.4): a count of
+/// every player's permanents attached to the affected object. The returned
+/// filter is what the count asks of them besides the attachment, `Null` when
+/// it asks nothing. `None` for every other count.
+fn attachments_of_affected_object(expression: &Value) -> Option<Value> {
+    let fields = expression.as_object()?;
+    if expression["allPlayers"].as_bool() != Some(true)
+        || !fields
+            .keys()
+            .all(|key| matches!(key.as_str(), "kind" | "allPlayers" | "where"))
+    {
+        return None;
+    }
+    let attached = |atom: &Value| {
+        value_kind(atom) == Some("attachedTo") && is_affected_object(&atom["object"])
+    };
+    let mut rest = match value_kind(&expression["where"]) {
+        Some("and") => expression["where"]["operands"].as_array()?.clone(),
+        _ => vec![expression["where"].clone()],
+    };
+    let position = rest.iter().position(attached)?;
+    rest.remove(position);
+    let filter = match rest.len() {
+        0 => Value::Null,
+        1 => rest.remove(0),
+        _ => json!({ "kind": "and", "operands": rest }),
+    };
+    (!reads_affected_object(&filter) && (filter.is_null() || permanent_filter_supported(&filter)))
+        .then_some(filter)
 }
 
 fn without_affected_object(expression: &Value) -> Value {
@@ -134,6 +167,20 @@ impl GameEngine {
                 i32::try_from(self.permanent_color_symbols(object).len()).unwrap_or(i32::MAX)
             }
             Some("countPermanents") => {
+                if let Some(filter) = attachments_of_affected_object(expression) {
+                    let count = self
+                        .state
+                        .players
+                        .iter()
+                        .flat_map(|player| player.battlefield.iter())
+                        .filter(|permanent| {
+                            permanent.attached_to.as_deref() == Some(object.instance_id.as_str())
+                                && (filter.is_null()
+                                    || self.permanent_state_matches(permanent, &filter))
+                        })
+                        .count();
+                    return i32::try_from(count).unwrap_or(i32::MAX);
+                }
                 let count =
                     self.static_numeric_expression(source, &without_affected_object(expression));
                 if self.affected_object_counted(source, expression, object) {

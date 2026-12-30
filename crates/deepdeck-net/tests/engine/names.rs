@@ -33,7 +33,7 @@ const FLUTE: Printed = (
 const ISLAND: Printed = ("Island", "Basic Land — Island", "", "", "{T}: Add {U}.");
 
 /// A transforming card, by its two faces as printed.
-fn transforming(name: &str, faces: [Printed; 2]) -> CardDefinition {
+pub fn transforming(name: &str, faces: [Printed; 2]) -> CardDefinition {
     let size = |size: &str| -> (Option<String>, Option<String>) {
         size.split_once('/')
             .map_or((None, None), |(p, t)| (Some(p.into()), Some(t.into())))

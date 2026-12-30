@@ -399,6 +399,12 @@ impl Agent {
         Ir::list(held.iter().map(|text| Sym::from(text.as_str()))).json(false)
     }
 
+    /// What the nets of this game do not read, once it is over: `{"mine": {card: [effects]}, "theirs": {card: [effects]}, "net":
+    /// [effects]}`, of my deck, of the other player's cards seen, and of no card in particular.
+    fn effects_ignored(&self, py: Python<'_>) -> PyResult<String> {
+        Ok(self.run(py, TreeAgent::effects_ignored)?.json(false))
+    }
+
     /// `{"explanation", "weighed", "record", "counters", "errors", "planner"}` of the last decision.
     fn told(&self, py: Python<'_>) -> PyResult<String> {
         let out = self.run(py, |agent| {

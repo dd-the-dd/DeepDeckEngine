@@ -274,6 +274,7 @@ fn energy_cost_refuses_an_unaffordable_activation_and_pays_an_affordable_one() {
         "player-0",
         "energy-source",
         &BTreeMap::new(),
+        &BTreeMap::new(),
     ));
     assert!(
         engine
@@ -289,6 +290,7 @@ fn energy_cost_refuses_an_unaffordable_activation_and_pays_an_affordable_one() {
         &rule,
         "player-0",
         "energy-source",
+        &BTreeMap::new(),
         &BTreeMap::new(),
     ));
     let payment = engine
@@ -418,6 +420,7 @@ fn random_discard_cost_discards_exactly_its_count_from_the_hand() {
         &rule,
         "player-0",
         "anarch",
+        &BTreeMap::new(),
         &BTreeMap::new(),
     ));
     assert!(

@@ -252,6 +252,12 @@ pub(in crate::oracle::canonical) fn triggered_modal_body_context(
 /// as the triggering player: the player dealt combat damage, or the player
 /// whose turn step began when the step owner is not fixed to the controller.
 fn event_names_player(event: &GenericTriggerEventNode) -> bool {
+    // A union names the player only when each of its occurrences does
+    // (CR 603.2): `this creature or equipped creature deals combat damage
+    // to a player`.
+    if let GenericTriggerEventNode::Compound(members) = event {
+        return !members.is_empty() && members.iter().all(event_names_player);
+    }
     matches!(
         event,
         GenericTriggerEventNode::Local(
@@ -692,13 +698,14 @@ fn event_object_slot(event: &GenericTriggerEventNode) -> Option<EventObjectSlot>
                     DamageRecipient::Permanent(recipient) => {
                         permanent(recipient.predicate.clone(), false, false)
                     }
-                    DamageRecipient::Player(_) | DamageRecipient::PlayerBatch(_) => {
-                        subject_slot(false)
-                    }
-                    // A batch of damaged permanents names no one object; the
-                    // damaged source is the ability's own object, and the
-                    // record binds no dealing permanent to name instead.
-                    DamageRecipient::PermanentBatch(_) | DamageRecipient::Source(_) => None,
+                    // The damaged source is the ability's own object, named
+                    // as such: `that creature` is the dealing permanent, as
+                    // it is when a player is damaged (CR 120.1, 608.2c).
+                    DamageRecipient::Player(_)
+                    | DamageRecipient::PlayerBatch(_)
+                    | DamageRecipient::Source(_) => subject_slot(false),
+                    // A batch of damaged permanents names no one object.
+                    DamageRecipient::PermanentBatch(_) => None,
                 },
                 _ => None,
             }
@@ -1003,6 +1010,7 @@ pub(in crate::oracle::canonical) fn event_frame(
         event_card: event_card_zone(event),
         event_named_actions: controller_named_actions(event),
         combat_defending_player: false,
+        attacked_player_amount: false,
         inherited_moved_selector: None,
         inherited_created_tokens: None,
         inherited_step_targets: Vec::new(),
