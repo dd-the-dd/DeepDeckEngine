@@ -6,6 +6,7 @@ use deepdeck_agent_v5::agent::value::TreeAgent;
 use deepdeck_engine_runtime::engine::{
     DecisionKind, EngineDecisionRequest, GameEngine, GameSetup, GameState, PlayerDeck,
 };
+use deepdeck_net::Ir;
 
 const ISLAND: Printed = ("Island", "Basic Land — Island", "", "", "{T}: Add {U}.");
 const BEAR: Printed = ("Bear", "Creature — Bear", "{1}{G}", "2/2", "");
@@ -45,6 +46,12 @@ fn weighed(agent: &TreeAgent, state: &GameState, request: &EngineDecisionRequest
 fn a_hand_with_a_two_faced_card_is_weighed() {
     let mut cards = Match::new(&[ISLAND], &[BEAR]);
     cards.decks[0].push(two_faced(TAMIYO));
+    // (as a match gives it: one entry for each copy)
+    let deck: Vec<Ir> = read(&cards.decks[0])
+        .items()
+        .iter()
+        .flat_map(|c| vec![c.with("section", "main"); crate::COPIES])
+        .collect();
     for at_hand in [false, true] {
         let agent = cards.counted_agent(at_hand);
         let (mut hands, mut bottoms) = (0, 0);
@@ -72,7 +79,7 @@ fn a_hand_with_a_two_faced_card_is_weighed() {
                 over: false,
             };
             let mut game = begun(&cards, seed);
-            agent.prepare(&read(game.state()), &[]);
+            agent.prepare(&read(game.state()), &deck);
             game.run_mulligans_dyn(&mut script, 0, None)
                 .expect("the hands are kept");
         }
