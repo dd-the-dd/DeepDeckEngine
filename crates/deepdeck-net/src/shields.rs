@@ -1132,10 +1132,13 @@ impl Writer<'_> {
         }
         // no damage to each creature reaches one protected from every source of it: nothing becomes of it
         if t.id.starts_with("swept:")
-            && let Some((_, spot)) = t.inputs.iter().find_map(|(p, _)| {
-                let spot = self.models.spots(*p).first()?;
-                (zone(*p) == "swept").then_some((p, spot))
-            })
+            && let Some(spot) = t
+                .inputs
+                .iter()
+                .map(|(p, _)| *p)
+                .chain(t.guards.iter().map(|g| g.place))
+                .filter(|p| zone(*p) == "swept")
+                .find_map(|p| self.models.spots(p).first())
             && let Some(mask) = self.mask(&env, spot.key)
         {
             let has = self.whole(spot.key, mask);

@@ -172,7 +172,8 @@ impl Builder {
         // The cost is what `t` says it is: what is sacrificed goes as the ability resolves. With another cost to choose, the
         // two are not told apart.
         let alone = self.paid_variants(&none, side, name, &without, false);
-        if alone.len() != 1 || move_key(&alone[0]) != move_key(&none) {
+        let as_said = |t: &Transition| t.inputs == none.inputs && t.outputs == none.outputs;
+        if !alone.iter().all(as_said) {
             first.paid = None;
         }
         let mut paid = self.paid_variants(&first, side, name, rule, false);
