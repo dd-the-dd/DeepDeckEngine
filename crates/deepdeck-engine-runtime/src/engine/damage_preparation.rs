@@ -449,8 +449,28 @@ impl GameEngine {
             .and_then(|amount| amount.checked_mul(damage_multiplier))
             .ok_or_else(|| EngineError::new("modified damage amount overflow"))?;
         // CR 614.1a, 615.1a, 616.1: static damage replacements and preventions
-        // in the affected player's order. The fixed-order amount effects above
-        // and the finite preventions below cannot be interleaved with them.
+        // in the affected player's order, with the prevention shields of
+        // resolved effects (CR 615.7). The fixed-order amount effects above and
+        // the fixed prevention below cannot be interleaved with them.
+        let shields = if damage_cannot_be_prevented {
+            Vec::new()
+        } else {
+            self.state
+                .rule_modifiers
+                .iter()
+                .filter(|modifier| {
+                    value_kind(modifier) == Some("damagePreventionShield")
+                        && self.damage_prevention_shield_applies(
+                            modifier,
+                            &target,
+                            source,
+                            source_snapshot,
+                            combat,
+                        )
+                })
+                .cloned()
+                .collect()
+        };
         let replaced = self.apply_damage_replacements(
             &super::damage_replacement::DamageEventView {
                 target: &target,
@@ -465,14 +485,30 @@ impl GameEngine {
             },
             amount,
             !damage_cannot_be_prevented,
+            shields,
             replacement_order,
         )?;
-        if !replaced.applied.is_empty() && (damage_bonus != 0 || damage_multiplier != 1) {
+        if replaced.programs_applied && (damage_bonus != 0 || damage_multiplier != 1) {
             return Err(EngineError::new(
                 "damage has competing replacements requiring affected-player ordering choices",
             ));
         }
         for prevention in &replaced.preventions {
+            if let Some(shield) = &prevention.shield {
+                events.records.push(
+                    self.shield_prevention_event(
+                        shield,
+                        prevention.amount,
+                        &target,
+                        source,
+                        source_characteristics
+                            .as_ref()
+                            .map(|(controller, _, _, _)| controller.as_str()),
+                        combat,
+                    )?,
+                );
+                continue;
+            }
             let rider = prevention.rider.as_ref().and_then(|(rider, card)| {
                 super::prevention_rider::QueuedPreventionRider::new(
                     &prevention.program_id,
@@ -553,74 +589,6 @@ impl GameEngine {
                     Some(source.to_string()),
                     json!({ "amount": prevented, "reason": "opponentSourceDamageReduction" }),
                 );
-            }
-        }
-        if !damage_cannot_be_prevented {
-            // CR 615.1, 615.7: each applicable prevention shield prevents
-            // damage in turn; a finite shield is reduced by what it prevented.
-            for shield in self.state.rule_modifiers.iter().filter(|modifier| {
-                value_kind(modifier) == Some("damagePreventionShield")
-                    && self.damage_prevention_shield_applies(
-                        modifier,
-                        &target,
-                        source,
-                        source_snapshot,
-                        combat,
-                    )
-            }) {
-                if amount <= 0 {
-                    break;
-                }
-                if replacement_modified {
-                    return Err(EngineError::new(
-                        "damage has competing replacements requiring affected-player ordering choices",
-                    ));
-                }
-                let remaining = shield["remaining"].as_i64();
-                let prevented = remaining
-                    .map(|remaining| i32::try_from(remaining).unwrap_or(i32::MAX).min(amount))
-                    .unwrap_or(amount);
-                if prevented <= 0 {
-                    continue;
-                }
-                amount -= prevented;
-                let (player_id, card_id) = match &target {
-                    TargetRef::Player { player_id } => {
-                        (Some(player_id.clone()), Some(source.to_string()))
-                    }
-                    TargetRef::Permanent { instance_id } | TargetRef::Card { instance_id } => {
-                        (None, Some(instance_id.clone()))
-                    }
-                    TargetRef::StackObject { .. } => (None, None),
-                };
-                events.records.push(DeferredDamageEvent {
-                    kind: "damagePrevented",
-                    player_id,
-                    card_id,
-                    detail: json!({
-                        "amount": prevented,
-                        "source": source,
-                        "combat": combat,
-                        "reason": "preventionShield",
-                    }),
-                    // A finite shield is reduced and a `next time` shield is
-                    // used up once the event is dealt (CR 615.7).
-                    shield: shield["shieldId"]
-                        .as_u64()
-                        .filter(|_| {
-                            remaining.is_some() || shield["nextTimeOnly"].as_bool() == Some(true)
-                        })
-                        .map(|id| (id, prevented)),
-                    rider: self.shield_prevention_rider(
-                        shield,
-                        &target,
-                        source,
-                        source_characteristics
-                            .as_ref()
-                            .map(|(controller, _, _, _)| controller.as_str()),
-                        prevented,
-                    )?,
-                });
             }
         }
         if amount <= 0 {
@@ -731,6 +699,51 @@ impl GameEngine {
             events: events.records,
             counter_removals,
         }))
+    }
+    /// The event of a prevention shield that prevents `prevented` damage.
+    fn shield_prevention_event(
+        &self,
+        shield: &Value,
+        prevented: i32,
+        target: &TargetRef,
+        source: &str,
+        source_controller: Option<&str>,
+        combat: bool,
+    ) -> Result<DeferredDamageEvent, EngineError> {
+        let (player_id, card_id) = match target {
+            TargetRef::Player { player_id } => (Some(player_id.clone()), Some(source.to_string())),
+            TargetRef::Permanent { instance_id } | TargetRef::Card { instance_id } => {
+                (None, Some(instance_id.clone()))
+            }
+            TargetRef::StackObject { .. } => (None, None),
+        };
+        Ok(DeferredDamageEvent {
+            kind: "damagePrevented",
+            player_id,
+            card_id,
+            detail: json!({
+                "amount": prevented,
+                "source": source,
+                "combat": combat,
+                "reason": "preventionShield",
+            }),
+            // A finite shield is reduced and a `next time` shield is
+            // used up once the event is dealt (CR 615.7).
+            shield: shield["shieldId"]
+                .as_u64()
+                .filter(|_| {
+                    shield["remaining"].as_i64().is_some()
+                        || shield["nextTimeOnly"].as_bool() == Some(true)
+                })
+                .map(|id| (id, prevented)),
+            rider: self.shield_prevention_rider(
+                shield,
+                target,
+                source,
+                source_controller,
+                prevented,
+            )?,
+        })
     }
     /// Installs a redirection shield (CR 614.9) over the same scope as a
     /// prevention shield: amount (`None` is all), combat-only, recipient and

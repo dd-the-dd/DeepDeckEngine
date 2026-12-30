@@ -10,6 +10,7 @@
 //! `undecided`: a payment found without it is still one, but its absence
 //! proves nothing, and the ordered search on real worlds decides.
 
+use super::mana_payment_flow::{ReadPayment, read_payment};
 use super::*;
 
 /// One producer of the state itself, legal to activate now or as soon as mana
@@ -169,11 +170,34 @@ impl GameEngine {
                 // Life could pay these: here only mana does.
                 || requirement.phyrexian.values().any(|amount| *amount > 0),
         );
-        let payment = Self::try_plan_ordered_mana_requirement(requirement, &mut |prefix| {
+        let whole = !undecided.get();
+        let mut project = |prefix: &[ManaActivation]| {
             counted
                 .world_after(prefix, spending, &undecided)
                 .state_for(spending)
-        });
+        };
+        let payment = Self::try_plan_ordered_mana_requirement_within(
+            requirement,
+            mana_payment::PROJECTIONS_BEFORE_READING,
+            &mut project,
+        );
+        if mana_payment::payment_search_exhausted(&payment) {
+            // Only the world as it stands is read: it is whole unless it says
+            // so itself or a source can be used twice.
+            undecided.set(!whole);
+            let mut state = project(&[]).ok()?;
+            let whole = !undecided.get() && !counted.producers.iter().any(|one| one.leaves_another);
+            // This model tells its life only when there is none left.
+            state.available_life = counted.life;
+            return match read_payment(requirement, &state) {
+                // What leaves can only lower the outputs read here.
+                ReadPayment::Unpayable if whole => Some(None),
+                ReadPayment::Payable(plan) => {
+                    Self::played_payment(requirement, plan, &mut project).map(Some)
+                }
+                ReadPayment::Unpayable | ReadPayment::Undecided => None,
+            };
+        }
         match payment {
             Ok(Some(payment)) => Some(Some(payment)),
             Ok(None) if !undecided.get() => Some(None),
@@ -443,8 +467,7 @@ impl CountedMana {
             }
             planned_outputs.push(PlannedOutput {
                 source_id: producer.source_id.clone(),
-                symbols: choice.symbols.clone(),
-                spend_restriction: None,
+                choice: choice.clone(),
                 spent: mana_payment::mana_units_spent(&choice.activation_requirement),
                 pays_life: choice.life_cost > 0,
                 pays_mana,

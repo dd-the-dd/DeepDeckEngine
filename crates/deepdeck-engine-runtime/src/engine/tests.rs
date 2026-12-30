@@ -18104,7 +18104,7 @@ fn generic_affinity_and_conditional_power_bonus_execute_from_canonical_rules() {
         1
     );
     engine
-        .gain_life("player-0", 1)
+        .gain_life("player-0", 1, None)
         .expect("life gain records the condition event");
     assert_eq!(
         engine.current_power(&engine.state.players[0].battlefield[infusion_index]),
