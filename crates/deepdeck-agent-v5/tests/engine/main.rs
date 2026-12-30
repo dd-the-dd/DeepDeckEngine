@@ -16,6 +16,7 @@ mod drained;
 mod dredged;
 mod elves;
 mod entries;
+mod entry_discards;
 mod exile_costs;
 mod exiled;
 mod faces;
