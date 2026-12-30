@@ -2510,13 +2510,50 @@ impl TurnTree {
         Some(self.net.settle(&self.cimetiere(m, t))) // no target any more: the spell does nothing
     }
     pub fn resout(&self, m: &Marking, obj: &Objet) -> Marking {
-        self.resout_si(m, obj).unwrap_or_else(|| {
-            let id = if let Objet::Effet(_, b) = obj {
-                b.id
-            } else {
-                obj.coup().id
-            };
-            panic!("{id} is not enabled")
+        self.resout_si(m, obj)
+            .or_else(|| self.autrement(m, obj))
+            .unwrap_or_else(|| {
+                let id = if let Objet::Effet(_, b) = obj {
+                    b.id
+                } else {
+                    obj.coup().id
+                };
+                panic!("{id} is not enabled")
+            })
+    }
+
+    /// A trigger on the stack that no longer does what it did when it was read (what resolved before it changed the position):
+    /// what the same trigger does now to the same target, or nothing (CR 608.2b). None for any other object.
+    fn autrement(&self, m: &Marking, obj: &Objet) -> Option<Marking> {
+        let Objet::Effet(t, _) = obj else {
+            return None;
+        };
+        if !t.is("trigger") {
+            return None;
+        }
+        let mut attend = t
+            .inputs
+            .iter()
+            .map(|(p, _)| *p)
+            .filter(|p| p.starts_with("trig:"));
+        let waits = attend.next()?;
+        let there = m.with(waits, m.at(waits) + 1.0);
+        let same = |x: &Transition| {
+            x.is("trigger")
+                && x.takes(waits)
+                && ["target", "mode"].iter().all(|k| x.told(k) == t.told(k))
+        };
+        let mut now: Vec<Arc<Transition>> = self
+            .net
+            .transitions
+            .values()
+            .filter(|x| same(x) && self.net.enabled(&there, x))
+            .cloned()
+            .collect();
+        now.sort_by_key(|x| x.id);
+        Some(match now.first() {
+            Some(x) => self.net.settle(&self.net.fire(&there, x)),
+            None => self.net.settle(m),
         })
     }
 

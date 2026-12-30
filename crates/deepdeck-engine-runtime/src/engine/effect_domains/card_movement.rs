@@ -406,7 +406,10 @@ impl GameEngine {
                         {
                             graveyard_destinations.insert(
                                 object.clone(),
-                                self.prepare_card_graveyard_destination(object)?,
+                                self.prepare_card_graveyard_destination_with(
+                                    object,
+                                    Some(&mut *provider),
+                                )?,
                             );
                         }
                     }
