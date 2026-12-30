@@ -128,8 +128,11 @@ impl Want {
             if way.fits.is_none() && self.was_refused(&there, way.most) {
                 break;
             }
+            let began = std::time::Instant::now();
             match self.with_wishes(way, breath) {
                 Some(net) if last || way.fits.is_none_or(|fits| net.transitions.len() <= fits) => {
+                    let ms = 1000.0 * began.elapsed().as_secs_f64();
+                    self.tell_growth(&net, self.cards(way), ms);
                     return Ok((
                         Packed::pack(Live::new(Arc::new(net))),
                         (at > 0).then_some(way.limit),
@@ -148,6 +151,54 @@ impl Want {
             }
         }
         Err(Sym::new("NetTooLarge"))
+    }
+
+    /// Temporary: of the nets made just before, by any player, the one that shares the most moves with this one: how many
+    /// of its moves are here unchanged.
+    fn tell_growth(&self, net: &deepdeck_net::PetriNet, cards: Vec<(&'static str, Sym)>, ms: f64) {
+        use std::collections::HashMap;
+        use std::hash::{DefaultHasher, Hash, Hasher};
+        type Seen = (Vec<(&'static str, Sym)>, HashMap<Sym, u64>);
+        static BEFORE: std::sync::Mutex<Vec<Seen>> = std::sync::Mutex::new(vec![]);
+        let moves: HashMap<Sym, u64> = net
+            .transitions
+            .iter()
+            .map(|(id, t)| {
+                let mut hash = DefaultHasher::new();
+                t.to_ir().json(false).hash(&mut hash);
+                (*id, hash.finish())
+            })
+            .collect();
+        let mut before = BEFORE.lock().expect("told");
+        let near = before
+            .iter()
+            .map(|(held, old)| {
+                let kept = moves
+                    .iter()
+                    .filter(|(id, h)| old.get(id) == Some(h))
+                    .count();
+                let changed = moves
+                    .iter()
+                    .filter(|(id, h)| old.get(id).is_some_and(|o| o != *h));
+                let gone = old.keys().filter(|id| !moves.contains_key(id)).count();
+                let added = cards.iter().filter(|c| !held.contains(c)).count();
+                let left = held.iter().filter(|c| !cards.contains(c)).count();
+                (kept, changed.count(), gone, added, left, old.len())
+            })
+            .max();
+        println!(
+            "GREW|{{\"near\":{},\"ms\":{ms:.0},\"cards\":{},\"moves\":{},\"old\":{}}}",
+            self.near,
+            cards.len(),
+            moves.len(),
+            near.map_or("null".into(), |(k, c, g, a, l, n)| format!(
+                "{{\"kept\":{k},\"changed\":{c},\"gone\":{g},\"cardsAdded\":{a},\"cardsLeft\":{l},\"moves\":{n}}}"
+            ))
+        );
+        if before.len() == 8 {
+            before.remove(0);
+        }
+        before.push((cards, moves));
     }
 
     /// What a way makes the net from, sorted.
