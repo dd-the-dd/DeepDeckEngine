@@ -5,18 +5,25 @@ use deepdeck_agent_v5::agent::ahead::{Ahead, Brought, Counted, Made, Want};
 use deepdeck_agent_v5::agent::decision::{Decision, Table};
 use deepdeck_agent_v5::agent::tree::TURNS;
 use deepdeck_agent_v5::agent::value::TreeAgent;
+use deepdeck_agent_v5::deck::deck_lines::Potential;
 use deepdeck_agent_v5::outside::Options;
+use deepdeck_agent_v5::search::scenarios::ScenarioSearch;
+use deepdeck_agent_v5::search::seat::Seat;
+use deepdeck_agent_v5::search::win_share::{ATTACK, Answer, WinShare};
 use deepdeck_card_compiler::{PlayableCardInput, compile_playable_card};
 use deepdeck_engine_runtime::engine::{
     ActionKind, CardDefinition, DecisionProvider, EngineDecisionRequest, EngineError, GameEngine,
     GameSetup, GameState, LegalAction, PlayerDeck,
 };
+use deepdeck_net::build::builder::build_petri_net;
+use deepdeck_net::build::turn::set_phase;
 use deepdeck_net::stop::Breath;
-use deepdeck_net::{Ir, Map, Sym, ir};
+use deepdeck_net::{Ir, Live, Map, Marking, Sym, ir, sym};
 use deepdeck_oracle::oracle::OracleCardParseRequest;
 use serde_json::{Value, json};
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::sync::Arc;
 
 /// Name, type line, mana cost, power and toughness ("" for none), Oracle text.
 type Printed = (
@@ -29,6 +36,21 @@ type Printed = (
 
 const PLAINS: Printed = ("Plains", "Basic Land — Plains", "", "", "({T}: Add {W}.)");
 const FOREST: Printed = ("Forest", "Basic Land — Forest", "", "", "({T}: Add {G}.)");
+const ISLAND: Printed = ("Island", "Basic Land — Island", "", "", "({T}: Add {U}.)");
+const HEATH: Printed = (
+    "Windswept Heath",
+    "Land",
+    "",
+    "",
+    "{T}, Pay 1 life, Sacrifice this land: Search your library for a Forest or Plains card, put it onto the battlefield, then shuffle.",
+);
+const STIFLE: Printed = (
+    "Stifle",
+    "Instant",
+    "{U}",
+    "",
+    "Counter target activated or triggered ability. (Mana abilities can't be targeted.)",
+);
 const BEAR: Printed = ("Bear", "Creature — Bear", "{1}{G}", "2/2", "");
 const OGRE: Printed = ("Ogre", "Creature — Ogre", "{1}{R}", "2/2", "");
 const GIVER: Printed = (
@@ -240,7 +262,9 @@ impl DecisionProvider for Seats<'_> {
                     ["pass", "finish", "done"].iter().any(|w| id.contains(w))
                 };
                 let options = &request.options;
-                let wanted = options.iter().find(attack);
+                let cracks =
+                    |o: &&LegalAction| o.id.starts_with("activate") && !o.id.contains("mana");
+                let wanted = options.iter().find(cracks).or(options.iter().find(attack));
                 let taken = wanted.or(options.iter().find(idle)).unwrap_or(&options[0]);
                 if options.len() > 1 {
                     let said = format!("  them {:?}: {}", request.kind, taken.id);
@@ -284,6 +308,8 @@ struct Turn {
     mine: Vec<Printed>,
     hand: Vec<Printed>,
     theirs: Vec<Printed>,
+    /// The cards of the opponent's hand.
+    held: Vec<Printed>,
 }
 
 impl Turn {
@@ -303,7 +329,7 @@ impl Turn {
                 .collect()
         };
         let mine = deck([&self.mine[..], &self.hand[..]].concat(), PLAINS);
-        let theirs = deck(self.theirs.clone(), FOREST);
+        let theirs = deck([&self.theirs[..], &self.held[..]].concat(), FOREST);
         let list = |cards: &[CardDefinition]| -> Vec<Ir> {
             let text = serde_json::to_string(cards).expect("definitions");
             let cards = Ir::parse(&text).expect("JSON").items().to_vec();
@@ -316,7 +342,7 @@ impl Turn {
         let library = |land: Printed| cards(&vec![land; LIBRARY]);
         let position = json!({"turnNumber": 5, "activePlayerId": self.active, "step": "precombatMain", "players": [
             {"playerId": "me", "life": 20, "battlefield": cards(&self.mine), "hand": cards(&self.hand), "library": library(PLAINS)},
-            {"playerId": "opponent", "life": self.life, "battlefield": cards(&self.theirs), "library": library(FOREST)}]});
+            {"playerId": "opponent", "life": self.life, "battlefield": cards(&self.theirs), "hand": cards(&self.held), "library": library(FOREST)}]});
         let position = serde_json::from_value(position).expect("a position");
         let mut path: Vec<usize> = vec![];
         let mut out = vec![];
@@ -420,6 +446,7 @@ fn turn(
         mine,
         hand,
         theirs,
+        held: vec![],
     }
 }
 
@@ -502,4 +529,193 @@ fn bowmasters_waits_for_the_attack_and_blocks() {
         .join()
         .expect("played");
     assert!(lost.is_empty(), "\n{}", lost.join("\n"));
+}
+
+/// The opponent's main phase, a 3/3 of its own on the battlefield, and I hold Orcish Bowmasters with its mana: what casting it
+/// now is worth, and what holding it is, by what the opponent knows of my hand (printed).
+#[test]
+fn what_a_card_unseen_is_worth() {
+    let mine = [SWAMP, SWAMP, BOWMASTERS].map(compiled);
+    let theirs = [BEAST, FOREST].map(compiled);
+    let list = |cards: &[CardDefinition]| {
+        let text = serde_json::to_string(cards).expect("definitions");
+        Ir::parse(&text).expect("JSON").items().to_vec()
+    };
+    let (mine, theirs) = (list(&mine), list(&theirs));
+    let net = build_petri_net(&mine, &theirs, false, 0, None, &Breath::default());
+    let net = Rc::new(Live::new(Arc::new(net)));
+    for step in ["main1", "declareAttackers"] {
+        let mut at = Marking::new();
+        for p in &net.players {
+            let places = [
+                ("Alive", 1.0),
+                ("startLife", 20.0),
+                ("libSize", 12.0),
+                ("lib", 12.0),
+                ("handLimit", 7.0),
+            ];
+            for (place, n) in places {
+                at.set(sym!("{place}:{p}"), n);
+            }
+            if net.has(sym!("startTotal:{p}")) {
+                at.set(sym!("startTotal:{p}"), 20.0);
+            }
+        }
+        at.set(sym!("lib:me:Swamp"), 12.0);
+        at.set(sym!("lib:opponent:Forest"), 12.0);
+        for (place, n) in [
+            ("bf:me:Swamp", 2.0),
+            ("lands:me", 2.0),
+            ("perms:me", 2.0),
+            ("hand:me", 1.0),
+            ("hand:me:Orcish Bowmasters", 1.0),
+            ("bf:opponent:Beast", 1.0),
+            ("creatures:opponent", 1.0),
+            ("perms:opponent", 1.0),
+            ("attacks:opponent", 1.0),
+        ] {
+            at.set(Sym::new(place), n);
+        }
+        set_phase(&mut at, &net.players, "opponent".into(), step.into());
+        let at = net.settle(&at);
+        let seat = |side: &str| Rc::new(Seat::new(net.clone(), side.into(), None, None, None));
+        for whole in [false, true] {
+            let worth = |net: &Rc<Live>| {
+                Rc::new(Potential::new(
+                    net.clone(),
+                    None,
+                    "me".into(),
+                    0.5,
+                    true,
+                    true,
+                    true,
+                ))
+            };
+            let e = Rc::new(WinShare::new(
+                seat("me"),
+                whole.then(|| worth(&net)),
+                Rc::new(|| 0.0),
+            ));
+            e.divides.set(true);
+            let head = format!(
+                "SURPRISE|{step}|{}",
+                if whole { "whole" } else { "damage only" }
+            );
+            let says = |what: &str, marking: &Marking, script: &[Answer]| {
+                let r = e.read(marking, Some(&at), script, false);
+                let line: Vec<String> = r.line().iter().map(|l| format!("{l:?}")).collect();
+                println!("{head}|{what}|{:.4}|{line:?}", r.value);
+            };
+            let ends = |what: &str, marking: &Marking| {
+                let (end, start) = e.stable(marking, &at);
+                let kept = |(p, n): &(Sym, f64)| {
+                    let p = p.as_str();
+                    *n > 0.0
+                        && ["bf:", "tapped:", "new:", "hand:", "gy:", "lifeLost:"]
+                            .iter()
+                            .any(|z| p.starts_with(z))
+                };
+                let there: Vec<String> = end
+                    .iter()
+                    .filter(kept)
+                    .map(|(p, n)| format!("{p}={n}"))
+                    .collect();
+                let p = worth(&net);
+                println!(
+                    "{head}|END {what}|now {:.4}|mine {:.4} theirs {:.4}|{there:?}|{:?}|{:?}",
+                    e.signed(&start, &end, "me".into()),
+                    e.side_share(&start, &end, "me".into()),
+                    e.side_share(&start, &end, "opponent".into()),
+                    p.worths(&end, &start, "me".into()),
+                    p.worths(&end, &start, "opponent".into()),
+                );
+            };
+            says("I do nothing", &at, &[]);
+            let lines = ScenarioSearch::new(e.clone(), 2, 64, 32, 6, true);
+            let answers: Vec<Answer> = lines
+                .answers("me".into(), &at, None, &[ATTACK])
+                .iter()
+                .flat_map(|g| g.answers.to_vec())
+                .collect();
+            for answer in &answers {
+                says("held, it knows", &at, std::slice::from_ref(answer));
+                for (steps, child) in e.ways(answer, &at) {
+                    let how = e.label(&steps);
+                    says(&format!("now {how}"), &child, &[]);
+                    ends(&format!("now {how}"), &child);
+                }
+                if step != "declareAttackers" {
+                    continue;
+                }
+                let (_, all) = seat("opponent").all_out_attack(&at).expect("an attack");
+                says("held, it attacks", &all, std::slice::from_ref(answer));
+                for (steps, child) in e.ways(answer, &all) {
+                    let how = e.label(&steps);
+                    says(&format!("held, it attacks, {how}"), &child, &[]);
+                    let mut child = child;
+                    while child.at(sym!("phase:opponent:declareBlockers")) < 1.0 {
+                        let Some(next) = e.advanced(&child) else {
+                            break;
+                        };
+                        child = next.1.clone();
+                    }
+                    let child = e.blockers_ready("me".into(), &child);
+                    let them = seat("opponent");
+                    let mut sets = vec![(vec![], child.clone())];
+                    sets.extend(
+                        them.every_block_set(&child, &them.blocks, Some(64))
+                            .expect("few"),
+                    );
+                    for (block, m) in sets {
+                        let (end, start) = e.fight("opponent".into(), &m, &at);
+                        let after = e.after("opponent".into(), &end, &start, 2, &[]);
+                        let block = e.label(&block);
+                        println!("{head}|BLOCK {how} / {block}|{:.4}", -after.0);
+                        ends(&format!("{how} / {block}"), &end);
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// My main phase, two lands and Orcish Bowmasters: the agent's choice (printed).
+#[test]
+fn bowmasters_now_or_later() {
+    let thread = std::thread::Builder::new().stack_size(256 << 20);
+    let play = || {
+        let hold = turn("hold", 20, &[SWAMP, SWAMP], &[BOWMASTERS], &[BEAST]);
+        hold.failed(&|_| false)
+    };
+    let said = thread
+        .spawn(play)
+        .expect("a thread")
+        .join()
+        .expect("played");
+    println!("HOLD|{}", said.join("\n"));
+}
+
+/// The opponent cracks a fetch land, and I hold Stifle with an Island (printed).
+#[test]
+fn stifle_on_a_fetch_land() {
+    let thread = std::thread::Builder::new().stack_size(256 << 20);
+    let play = || {
+        let lands = [HEATH, FOREST, FOREST, FOREST, FOREST, FOREST];
+        [("only land", 1), ("second land", 2), ("sixth land", 6)].map(|(name, n)| {
+            let turn = Turn {
+                active: "opponent",
+                held: vec![BEAR, BEAR, BEAST],
+                ..turn(name, 20, &[ISLAND], &[STIFLE], &lands[..n])
+            };
+            turn.failed(&|_| false)
+        })
+    };
+    let said = thread
+        .spawn(play)
+        .expect("a thread")
+        .join()
+        .expect("played");
+    said.iter()
+        .flatten()
+        .for_each(|said| println!("STIFLE|{said}"));
 }
