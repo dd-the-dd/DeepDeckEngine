@@ -20,7 +20,7 @@ use crate::agent::naming::{
 use crate::agent::pending_stack::until_resolved;
 use crate::agent::planner::{
     PASSES, Planner, acting_card, kind_name, meet, names, net_id, or_all, permanent_state,
-    source_state, stacked_spells, tally,
+    played_from, source_state, stacked_spells, tally,
 };
 use crate::agent::playouts::{PRIOR, exact, fitted, scores};
 use crate::agent::stack::{Act, LEAST_GAIN, nothing_new, play_out, read_stack, seen_on, weigh};
@@ -90,7 +90,6 @@ pub const GUESSES: usize = 2;
 pub const SURE: f64 = 0.25;
 /// The part of the time left that finds the best name of a card about to be played.
 pub const NAMING_SHARE: f64 = 1.0 / 3.0;
-const ZONES: [(&str, &str); 3] = [("hand", "hand"), ("gy", "graveyard"), ("exile", "exile")];
 const OPEN_STEPS: [&str; 6] = [
     "upkeep",
     "draw",
@@ -2543,6 +2542,7 @@ impl TreeAgent {
             moves.entry(key).or_insert_with(|| line.clone());
             called.entry(key).or_insert(name);
         }
+        let moves = self.from_exile(decision, &tree, &root, moves, &mut called);
         let moves = self.best_naming(&tree, seat, decision, &root, moves);
         // of a move's numbers (an X), those that change nothing in kind come after every other move
         let held: Vec<Line> = moves.values().cloned().collect();
@@ -2649,6 +2649,32 @@ impl TreeAgent {
             &root,
             decision,
         )
+    }
+
+    /// The moves, and beside each one that casts a card from my hand the same with its copy in exile that I may play: that one
+    /// is lost if it waits, the other is not. What follows is the same, so their playouts tell the copies apart, not how far
+    /// each line was searched.
+    fn from_exile(
+        &self,
+        decision: &Decision,
+        tree: &Rc<TurnTree>,
+        root: &Marking,
+        moves: Map<Sym, Line>,
+        called: &mut Map<Sym, Sym>,
+    ) -> Map<Sym, Line> {
+        let mut out: Map<Sym, Line> = Map::default();
+        for (key, line) in &moves {
+            if let Some(twin) = exiled_twin(tree, root, line)
+                && let Some((other, name)) = self.move_of(decision, &tree.net, &twin)
+                && other != *key
+                && moves.get(&other).is_none_or(|own| twin.value > own.value)
+            {
+                called.entry(other).or_insert(name);
+                out.entry(other).or_insert(twin);
+            }
+            out.entry(*key).or_insert_with(|| line.clone());
+        }
+        out
     }
 
     /// Notes the position of this decision among those of the turn.
@@ -4218,6 +4244,44 @@ fn after_first(net: &Rc<Live>, root: &Marking, steps: &[Step]) -> Option<(Markin
     Some((m, at + aims + 1))
 }
 
+/// The line whose first play casts, from exile, the copy of the card it casts from my hand. None when there is no such copy.
+fn exiled_twin(tree: &TurnTree, root: &Marking, line: &Line) -> Option<Line> {
+    let net = &tree.net;
+    let at = line.steps.iter().position(|s| is_play(net, s.transition))?;
+    let t = net.transitions.need(line.steps[at].transition);
+    let card = t.card.filter(|_| t.is("cast"))?;
+    let [held, playable, next] =
+        ["hand", "playable", "playableNext"].map(|zone| sym!("{zone}:me:{card}"));
+    if !t.takes(held) || root.at(playable) < 1.0 {
+        return None;
+    }
+    let way = t.id.as_str().strip_prefix(&format!("cast:me:{card}"))?;
+    let twin = net
+        .transitions
+        .get(sym!("cast:me:{card}@exiled{way}"))
+        .filter(|twin| twin.takes(playable))?;
+    let mut steps = line.steps.clone();
+    steps[at].transition = twin.id;
+    let mut position = line.position.clone();
+    for (place, n) in [
+        (held, 1.0),
+        (sym!("hand:me"), 1.0),
+        (playable, -1.0),
+        (sym!("exile:me"), -1.0),
+    ] {
+        position.set(place, pymax(position.at(place) + n, 0.0));
+    }
+    if position.at(next) > position.at(playable) {
+        position.set(next, position.at(playable));
+    }
+    Some(Line {
+        label: tree.e.label(&steps),
+        steps,
+        position,
+        ..line.clone()
+    })
+}
+
 /// `_first`: the line with the best score. Between equal ones the land is played: its drop is lost with the turn. And a card that
 /// changes nothing is kept: it may still be of use later. Then the one that plays less: a play worth nothing is not made.
 fn first_line(lines: &[Line], root: &Marking, drops: &Set<usize>) -> Line {
@@ -4477,14 +4541,7 @@ fn may_answer(decision: &Decision) -> bool {
 /// the battlefield are one, but for those an effect lets me play.
 fn sources(decision: &Decision, net: &PetriNet, move_: &Transition) -> Vec<Card> {
     let wanted = names(acting_card(net, move_));
-    let taken = move_.inputs.iter().filter_map(|(place, _)| {
-        let parts: Vec<&str> = place.as_str().splitn(3, ':').collect();
-        let zone = ZONES
-            .iter()
-            .find(|(z, _)| parts.len() == 3 && *z == parts[0])?
-            .1;
-        (parts[1] == "me" && meet(&names(Some(Sym::new(parts[2]))), &wanted)).then_some(zone)
-    });
+    let taken = played_from(net, move_).into_iter();
     let first = if move_.is("activate") || move_.is("mana") {
         "battlefield"
     } else {
@@ -4508,6 +4565,13 @@ fn sources(decision: &Decision, net: &PetriNet, move_: &Transition) -> Vec<Card>
         .items()
         .iter()
         .filter(|p| p.is_map() && matches!(p.get("action").py_str().as_str(), "play" | "cast"))
+        .filter(|p| {
+            // (mine, begun, and not over)
+            let turn = decision.game.turn();
+            p.get("playerId").py_str() == decision.player_id.as_str()
+                && whole(p.get("expiresAfterTurn")).is_none_or(|last| last >= turn)
+                && whole(p.get("startsOnTurn")).is_none_or(|first| first <= turn)
+        })
         .map(|p| {
             (
                 Sym::from(p.get("cardInstanceId").py_str()),
