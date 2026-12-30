@@ -2850,6 +2850,11 @@ impl TurnTree {
         Some(n.compact())
     }
 
+    /// What may be done with a card given to cast that waits at this place: its casts, and to leave it.
+    pub fn offerts(&self, place: Sym) -> &[Move] {
+        self.offertes.get(&place).map_or(&[], Vec::as_slice)
+    }
+
     /// May the counterspell `nom` of q aim at this spell, or this ability?
     pub fn vise(&self, q: Sym, nom: Sym, t: &Transition) -> bool {
         let x = &self.contres[&q][&nom];
