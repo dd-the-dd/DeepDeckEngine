@@ -11,7 +11,7 @@ use crate::search::block_answers::block_parts;
 use crate::search::seat::Seat;
 use crate::search::step::Step;
 use deepdeck_net::build::reader::known_library_depth;
-use deepdeck_net::cards::readers::wished;
+use deepdeck_net::cards::readers::{IMPENDING, card_called, wished};
 use deepdeck_net::kinds::protected_colors;
 use deepdeck_net::{Ir, Live, Map, PetriNet, Set, Sym, Transition, sym};
 use std::cell::{Cell, RefCell};
@@ -220,6 +220,14 @@ pub fn alternative_cost(t: &Transition, actions: Vec<Action>) -> Vec<Action> {
             .cloned()
             .collect::<Vec<_>>()
     };
+    // for its impending cost, a card is cast as the permanent that cost makes it
+    let impending = |a: &Action| a.decisions().get("useImpending").truthy();
+    if t.card.is_some_and(|card| card.contains(IMPENDING)) {
+        return only(&impending);
+    }
+    if actions.iter().any(impending) {
+        return alternative_cost(t, only(&|a| !impending(a)));
+    }
     if t.told("free").truthy() {
         return only(&free);
     }
@@ -251,9 +259,10 @@ pub fn alternative_cost(t: &Transition, actions: Vec<Action>) -> Vec<Action> {
     })
 }
 
-/// A card's name and its faces' names. A token the Engine names `X Token` is `X` in the net: both names are its.
+/// A card's name and its faces' names. What the net adds to the name of a permanent that is no creature now is no part of it
+/// (`card_called`). A token the Engine names `X Token` is `X` in the net: both names are its.
 pub fn names(name: Option<Sym>) -> Set<Sym> {
-    let folded = name.map_or_else(|| Sym::new(""), |n| fold(&n));
+    let folded = name.map_or_else(|| Sym::new(""), |n| fold(card_called(&n)));
     if folded.is_empty() {
         return Set::default();
     }

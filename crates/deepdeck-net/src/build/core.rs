@@ -584,6 +584,9 @@ pub struct Builder {
     pub locked: Option<bool>,
     pub highest: Option<i64>,
     pub chosen: Map<Sym, f64>,
+    /// Per ability (side, card, rule) that makes a chosen permanent a creature: per permanent card it may choose (side, card)
+    /// the kind it becomes, None when it has no toughness (`targets_animated`).
+    pub animating: Map<(Sym, Sym, i64), Map<(Sym, Sym), Option<Sym>>>,
     pub grant_pump: bool,
     pub bare_pumps: Set<Sym>,
     pub convoke_colors: Map<Sym, Set<Sym>>,
@@ -601,6 +604,8 @@ pub struct Builder {
     pub taxed_per_cast: Map<Sym, (Sym, Sym)>,
     pub holds: Vec<(Sym, Sym, Sym, Sym, i64, Ir)>,
     pub flash: Map<Sym, Vec<(Ir, Sym)>>,
+    /// Per side and card, what its effects let happen, or forbid, for a time: (path of the effect, the place it fills).
+    pub lasting: Map<(Sym, Sym), Vec<(Sym, Sym)>>,
     pub prohibited: Map<Sym, Vec<Sym>>,
     pub attached_prohibitions: Vec<(Sym, Sym)>,
     pub attack_filters: Map<Sym, Ir>,
@@ -908,6 +913,27 @@ impl Builder {
                         .with("rules", kept),
                 );
                 b.returned_as[side].insert(back, name);
+            }
+        }
+        // a card cast for its impending cost (CR 702.176): a permanent of its own for each number of time counters left
+        for (side, deck) in &decks {
+            for definition in deck {
+                let name = name_of(definition);
+                let Some((_, counters)) = read::impending(definition) else {
+                    continue;
+                };
+                for n in 1..=counters {
+                    let waiting = read::impending_name(name, n);
+                    if !b.defines(*side, waiting) {
+                        let whole = n == counters;
+                        b.piece(
+                            *side,
+                            waiting,
+                            read::impending_definition(definition, n, whole),
+                        );
+                        b.returned_as[side].insert(waiting, name);
+                    }
+                }
             }
         }
         b.graph = match graph {
@@ -1640,7 +1666,7 @@ impl Builder {
         power: Option<f64>,
         toughness: Option<f64>,
     ) -> Sym {
-        let root = info.base.filter(|b| !b.is_empty()).unwrap_or(kind);
+        let root = info.ends_as(kind);
         let (p, t) = (
             power.unwrap_or(info.power),
             toughness.unwrap_or(info.toughness),
@@ -1691,7 +1717,7 @@ impl Builder {
         );
         self.net.kinds_mut()[&(q, derived)]
             .base
-            .get_or_insert(info.base.filter(|b| !b.is_empty()).unwrap_or(kind));
+            .get_or_insert(info.ends_as(kind));
         derived
     }
     pub fn count_guard(&mut self, side: Sym, kind: Sym, op: Op, n: f64) -> Guard {
