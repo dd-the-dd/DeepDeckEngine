@@ -57,6 +57,9 @@ use std::sync::Arc;
 
 mod discards;
 mod optional;
+mod picks;
+mod sets;
+mod taken;
 mod targets;
 pub use optional::Performed;
 
@@ -1064,7 +1067,7 @@ impl TreeAgent {
             }
         };
         if decision.choice().kind() == "cardSelection" {
-            return or_v2(or_note(&|| self.dug(decision)));
+            return or_v2(or_note(&|| self.dug(decision)).or_else(|| self.picked(decision)));
         }
         let entering = decision.is("replacementChoice");
         if entering || decision.is("resolutionChoice") {
@@ -1076,7 +1079,9 @@ impl TreeAgent {
                 return or_v2(named);
             }
             if !entering {
-                return or_v2(or_note(&|| self.mana_chosen(decision)));
+                return or_v2(
+                    or_note(&|| self.mana_chosen(decision)).or_else(|| self.picked(decision)),
+                );
             }
             return or_v2(self.entered(decision));
         }
