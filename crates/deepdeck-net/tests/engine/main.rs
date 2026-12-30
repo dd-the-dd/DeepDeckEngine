@@ -11,6 +11,7 @@ mod lasting;
 mod like_creatures;
 mod mill_until;
 mod names;
+mod new_object;
 mod offers;
 mod protection;
 #[path = "../shared/same_moves.rs"]
