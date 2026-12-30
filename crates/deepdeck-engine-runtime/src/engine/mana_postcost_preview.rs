@@ -211,13 +211,7 @@ impl GameEngine {
             return Ok(PostcostManaPreview::Complete(vec![declared.clone()]));
         }
         let player_index = self.player_index(&action.player_id)?;
-        let has_tap_cost = rule.is_none_or(|rule| {
-            rule["costs"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .any(|cost| value_kind(cost) == Some("tap"))
-        });
+        let has_tap_cost = rule.is_none_or(|rule| rule_taps_its_source(rule));
         let source_history = rule.is_some_and(mana_postcost::source_history_required);
         let declaration = (!source_history).then(|| PaidActivation::declaration(action));
         if let Some(declaration) = &declaration

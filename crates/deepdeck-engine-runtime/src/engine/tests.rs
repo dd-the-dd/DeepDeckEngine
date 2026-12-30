@@ -427,6 +427,9 @@ mod tap_objects_cost_runtime;
 #[path = "tests/payment_cost_contexts_runtime.rs"]
 mod payment_cost_contexts_runtime;
 
+#[path = "tests/chosen_tap_cost_runtime.rs"]
+mod chosen_tap_cost_runtime;
+
 #[path = "tests/cost_activation_frame_runtime.rs"]
 mod cost_activation_frame_runtime;
 
