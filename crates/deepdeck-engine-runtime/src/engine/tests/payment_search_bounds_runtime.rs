@@ -122,39 +122,96 @@ fn a_mana_ability_of_the_hand_does_not_open_the_search_on_the_battlefield() {
     assert!(with <= without + 5, "{with} worlds, {without} without");
 }
 
-/// A source whose output counts its own counters has no bound here, so an
-/// unpayable cost beside five Lotus Petals exhausts the search.
-#[test]
-fn an_exhausted_search_leaves_the_other_actions() {
-    let chalice = compiled(
+/// The board of `petals` Lotus Petals then an Everflowing Chalice with one
+/// counter, with the angels of these costs in hand. With `counts_all` the
+/// Chalice counts its counters of every kind, an output the engine does not
+/// bound.
+fn chalice_board(petals: usize, counts_all: bool, costs: &[&str]) -> GameEngine {
+    fn count_all(value: &mut Value) {
+        if value["kind"] == "countCounters" {
+            value.as_object_mut().unwrap().remove("counter");
+        }
+        match value {
+            Value::Array(values) => values.iter_mut().for_each(count_all),
+            Value::Object(fields) => fields.values_mut().for_each(count_all),
+            _ => {}
+        }
+    }
+    let mut chalice = compiled(
         "Everflowing Chalice",
         "Artifact",
         "{0}",
         "Multikicker {2} (You may pay an additional {2} any number of times as you cast this spell.)\nThis artifact enters with a charge counter on it for each time it was kicked.\n{T}: Add {C} for each charge counter on this artifact.",
     );
-    let mut battlefield = vec![chalice];
-    battlefield.extend((0..5).map(|_| petal()));
-    let mut engine = board(
-        battlefield,
-        vec![
-            creature("Unpayable Angel", "{7}{W}{W}"),
-            creature("Payable Angel", "{3}{W}{W}"),
-        ],
-    );
-    engine.state.players[0].battlefield[0]
+    if counts_all {
+        chalice.rules.iter_mut().for_each(count_all);
+    }
+    let mut battlefield = (0..petals).map(|_| petal()).collect::<Vec<_>>();
+    battlefield.push(chalice);
+    let hand = costs
+        .iter()
+        .map(|cost| creature(&format!("Angel {cost}"), cost))
+        .collect();
+    let mut engine = board(battlefield, hand);
+    engine.state.players[0].battlefield[petals]
         .counters
         .insert("charge".to_string(), 1);
     engine.admit_explicit_test_fixture_objects().unwrap();
-    assert_eq!(
-        engine.unbounded_mana_sources(0),
-        BTreeSet::from(["p-0".to_string()])
-    );
-    let requirement = parse_mana_requirement("{7}{W}{W}").unwrap();
+    engine
+}
+
+/// The ordered search alone on the root state, and the worlds it projected.
+fn searched(engine: &GameEngine, cost: &str) -> (bool, usize) {
+    let requirement = parse_mana_requirement(cost).unwrap();
     let mut worlds = mana_postcost_ordered::OrderedWorldCache::default();
     let free = CostReservations::new();
+    let before = mana_postcost_ordered::projected_mana_worlds();
     let search = GameEngine::try_plan_ordered_mana_requirement(&requirement, &mut |prefix| {
         engine.project_ordered_mana_prefix(0, prefix, &free, None, None, None, &mut worlds, None)
     });
-    assert!(mana_payment::payment_search_exhausted(&search));
+    (
+        mana_payment::payment_search_exhausted(&search),
+        mana_postcost_ordered::projected_mana_worlds() - before,
+    )
+}
+
+/// No producer puts a counter on the Chalice while a cost is paid: its output
+/// is known, and a cost beyond it is refused at once.
+#[test]
+fn a_source_that_counts_its_own_counters_is_bounded() {
+    let engine = chalice_board(5, false, &["{7}{W}{W}", "{3}{W}{W}"]);
+    assert_eq!(engine.unbounded_mana_sources(0), BTreeSet::new());
+    let (exhausted, worlds) = searched(&engine, "{7}{W}{W}");
+    assert!(!exhausted);
+    assert!(worlds <= 3, "{worlds} worlds");
     assert_eq!(castable(&engine), BTreeSet::from(["h-1".to_string()]));
+}
+
+/// Beside a source without a bound, an unpayable cost exhausts the search:
+/// the other actions stay.
+#[test]
+fn an_exhausted_search_leaves_the_other_actions() {
+    let engine = chalice_board(5, true, &["{7}{W}{W}", "{3}{W}{W}"]);
+    assert_eq!(
+        engine.unbounded_mana_sources(0),
+        BTreeSet::from(["p-5".to_string()])
+    );
+    assert!(searched(&engine, "{7}{W}{W}").0);
+    assert_eq!(castable(&engine), BTreeSet::from(["h-1".to_string()]));
+}
+
+/// The search tries the Petals before the Chalice, whose output it cannot
+/// bound: it gives up on a payment that needs each Petal for its own color, and the Petals it can bound are not enough: this spell was
+/// refused though its needs, read once, tell how to pay it.
+#[test]
+fn a_payable_spell_is_castable_when_the_search_gives_up() {
+    let cost = "{1}{W}{U}{B}{R}{G}{G}{G}";
+    let engine = chalice_board(7, true, &[cost]);
+    let (exhausted, search_worlds) = searched(&engine, cost);
+    assert!(exhausted);
+    assert!(search_worlds >= 4096, "{search_worlds} worlds");
+    let before = mana_postcost_ordered::projected_mana_worlds();
+    assert_eq!(castable(&engine), BTreeSet::from(["h-0".to_string()]));
+    let worlds = mana_postcost_ordered::projected_mana_worlds() - before;
+    assert!(worlds * 4 < search_worlds, "{worlds} worlds");
 }

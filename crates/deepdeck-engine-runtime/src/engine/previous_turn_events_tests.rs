@@ -79,12 +79,14 @@ fn triggered_count(engine: &GameEngine) -> usize {
 fn the_first_life_gain_of_the_turn_triggers_once() {
     let mut engine = engine();
     add_observer(&mut engine, vec![first_life_gain_rule(1)]);
-    engine.gain_life("player-0", 2).expect("first gain");
+    engine.gain_life("player-0", 2, None).expect("first gain");
     assert_eq!(triggered_count(&engine), 1);
-    engine.gain_life("player-0", 3).expect("second gain");
+    engine.gain_life("player-0", 3, None).expect("second gain");
     assert_eq!(triggered_count(&engine), 1, "only the first time each turn");
     // Another player's gain is not `you gain life`.
-    engine.gain_life("player-1", 1).expect("opponent gain");
+    engine
+        .gain_life("player-1", 1, None)
+        .expect("opponent gain");
     assert_eq!(triggered_count(&engine), 1);
 }
 
@@ -92,10 +94,10 @@ fn the_first_life_gain_of_the_turn_triggers_once() {
 fn a_gain_before_the_observer_arrived_was_the_first_one() {
     let mut engine = engine();
     engine
-        .gain_life("player-0", 2)
+        .gain_life("player-0", 2, None)
         .expect("gain without observer");
     add_observer(&mut engine, vec![first_life_gain_rule(1)]);
-    engine.gain_life("player-0", 2).expect("second gain");
+    engine.gain_life("player-0", 2, None).expect("second gain");
     assert_eq!(triggered_count(&engine), 0);
 }
 
@@ -107,8 +109,8 @@ fn two_rules_with_the_same_event_each_trigger_once() {
         &mut engine,
         vec![first_life_gain_rule(1), first_life_gain_rule(2)],
     );
-    engine.gain_life("player-0", 1).expect("first gain");
+    engine.gain_life("player-0", 1, None).expect("first gain");
     assert_eq!(triggered_count(&engine), 2);
-    engine.gain_life("player-0", 1).expect("second gain");
+    engine.gain_life("player-0", 1, None).expect("second gain");
     assert_eq!(triggered_count(&engine), 2);
 }

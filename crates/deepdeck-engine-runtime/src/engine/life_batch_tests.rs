@@ -1,6 +1,18 @@
 use super::super::*;
 use rand::RngCore;
 
+struct NoChoices;
+
+impl DecisionProvider for NoChoices {
+    fn choose(
+        &mut self,
+        _state: &GameState,
+        _request: &EngineDecisionRequest,
+    ) -> Result<usize, EngineError> {
+        Err(EngineError::new("this life effect asks nothing"))
+    }
+}
+
 fn definition(id: &str, rules: Vec<Value>) -> CardDefinition {
     serde_json::from_value(
         json!({"id":id,"name":id,"typeLine":"Enchantment","manaCost":"{0}","rules":rules}),
@@ -102,6 +114,7 @@ fn run(engine: &mut GameEngine, object: &StackObject, amount: Value) -> Result<b
         object,
         &mut BTreeMap::new(),
         &BTreeMap::new(),
+        &mut NoChoices,
     )
 }
 fn watcher(engine: &mut GameEngine, condition: Option<Value>) {
@@ -323,7 +336,7 @@ fn direct_loss_defers_elimination_until_the_complete_effect_sequence_boundary() 
     assert_eq!(engine.state.players[1].life, -1);
     assert!(!engine.state.players[1].has_lost);
     assert!(engine.state.outcome.is_none());
-    engine.gain_life("p1", 3).unwrap();
+    engine.gain_life("p1", 3, None).unwrap();
     engine.check_life_totals();
     assert_eq!(engine.state.players[1].life, 2);
     assert!(!engine.state.players[1].has_lost);

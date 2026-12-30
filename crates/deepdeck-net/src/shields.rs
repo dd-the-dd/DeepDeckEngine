@@ -139,6 +139,10 @@ struct Model {
     swept: Vec<u8>,
 }
 
+/// Where a written move stands among the others: the row of the move it is written from, then the letters of each creature
+/// it takes. It depends on nothing else, so a state written later puts its moves between those there and moves none.
+pub type Rank = (u32, Box<[u8]>);
+
 /// What a move of the net is for the states.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Row {
@@ -553,14 +557,14 @@ impl Models {
     }
 
     /// `t`, a move of the net, once per choice of states for the model kinds it takes; once, the states counted, when it
-    /// takes none.
+    /// takes none. Each with its letters (`Rank`), in their order.
     pub fn write(
         &self,
         net: &PetriNet,
         t: &Transition,
         states: &[State],
         memo: &Memo,
-        out: &mut Vec<Transition>,
+        out: &mut Vec<(Box<[u8]>, Transition)>,
     ) {
         let bound = self.bound(t);
         let mut colors = None;
@@ -584,18 +588,41 @@ impl Models {
                 picks = next;
             }
         }
-        for pick in picks {
-            let mut env = Vec::with_capacity(slots.len());
-            let mut rest = &pick[..];
-            for (key, roles) in &slots {
+        let bind = |pick: &[u8]| -> Vec<Bound> {
+            let mut rest = pick;
+            let mut of = |(key, roles): &(Key, Vec<Role>)| {
                 let (own, more) = rest.split_at(roles.len());
-                env.push(Bound {
+                rest = more;
+                Bound {
                     key: *key,
                     roles: roles.clone(),
                     masks: own.to_vec(),
-                });
-                rest = more;
-            }
+                }
+            };
+            slots.iter().map(&mut of).collect()
+        };
+        // which creatures its name says nothing of: asked with other letters for each
+        let several: usize = slots.iter().map(|(_, roles)| roles.len()).sum();
+        let hidden = if several == 0 {
+            vec![]
+        } else {
+            let each: Vec<u8> = (1..=several as u8).collect();
+            let bound = bind(&each);
+            let probe = Writer {
+                models: self,
+                net,
+                t,
+                states,
+                single: false,
+                bound,
+                hidden: &[],
+                colors: 0,
+                memo,
+            };
+            probe.unsaid()
+        };
+        for pick in picks {
+            let env = bind(&pick);
             let mut writer = Writer {
                 models: self,
                 net,
@@ -603,13 +630,20 @@ impl Models {
                 states,
                 single: env.iter().all(|b| b.masks.len() == 1),
                 bound: env,
+                hidden: &hidden,
                 colors: 0,
                 memo,
             };
             if t.is("strike") {
                 writer.colors = *colors.get_or_insert_with(|| writer.striker());
             }
-            writer.write(out);
+            let mut written = Vec::with_capacity(1);
+            writer.write(&mut written);
+            for (n, new) in written.into_iter().enumerate() {
+                // (two of one choice: each of two alike strikes in turn)
+                let last = (n > 0).then_some(n as u8);
+                out.push((pick.iter().copied().chain(last).collect(), new));
+            }
         }
     }
 
@@ -750,6 +784,8 @@ struct Writer<'a> {
     t: &'a Transition,
     states: &'a [State],
     bound: Vec<Bound>,
+    /// Of each creature of `bound`, in order: whether the move's name says nothing of its letters.
+    hidden: &'a [bool],
     /// At most one creature of each model kind is taken: the letters say everything.
     single: bool,
     /// The letters of the creature whose strike this is.
@@ -1511,20 +1547,14 @@ impl Writer<'_> {
         let spots = self.id_spots();
         let written = Self::named(&t.id, &spots, |s| self.named_mask(env, s, &t.id));
         new.id = written;
-        // (a move that names no state of the one it asks for)
-        let unnamed: Vec<String> = self
-            .bound
-            .iter()
-            .filter(|b| !t.id.contains(self.model(b.key).kind.as_str()))
-            .filter(|b| {
-                t.guards.iter().any(|g| {
-                    asks_one(g) && self.models.spots(g.place).iter().any(|s| s.key == b.key)
-                })
-            })
-            .map(|b| format!("#{}", text_of(b.target())))
+        // (the letters its name does not say: never a number, which would depend on the states written before)
+        let masks = self.bound.iter().flat_map(|b| &b.masks);
+        let unsaid = masks.zip(self.hidden).filter(|(_, hidden)| **hidden);
+        let unsaid: String = unsaid
+            .map(|(mask, _)| format!("#{}", text_of(*mask)))
             .collect();
-        if !unnamed.is_empty() {
-            new.id = sym!("{}{}", new.id, unnamed.concat());
+        if !unsaid.is_empty() {
+            new.id = sym!("{}{unsaid}", new.id);
         }
         new.label = self.label(env, &spots);
         new.provenance = self.renamed(&t.provenance, env);
@@ -1585,6 +1615,16 @@ impl Writer<'_> {
             }
         }
         spots
+    }
+
+    /// Of each creature taken, whether the move's name says nothing of its letters. Each has other letters here.
+    fn unsaid(&self) -> Vec<bool> {
+        let env: Env = self.bound.iter().map(|b| (b.key, b.target())).collect();
+        let spots = self.id_spots();
+        let named = |s: &Spot| self.named_mask(&env, s, &self.t.id);
+        let said: Vec<u8> = spots.iter().filter_map(named).collect();
+        let masks = self.bound.iter().flat_map(|b| &b.masks);
+        masks.map(|mask| !said.contains(mask)).collect()
     }
 
     /// What a weight reads of a kind: the letters it had before the move.
@@ -1816,6 +1856,8 @@ pub struct States {
     pub models: Arc<Models>,
     /// In order.
     pub held: Vec<State>,
+    /// Where each move of this net stands, in its order.
+    pub ranks: Vec<Rank>,
     /// Those a position held that are not among them: `Stop::Unwritten` was raised for them.
     missed: Mutex<Vec<State>>,
 }
@@ -1894,7 +1936,8 @@ pub fn state_named(net: &PetriNet, side: Sym, kind: Sym, given: &str) -> Option<
 }
 
 /// The net with the model kinds of `base` replaced by these states: their kinds, their places and their moves; the moves that
-/// name no model kind are shared. It is what the whole net (`build_written_net`) is while no other state is reached, and a
+/// name no model kind are shared. The order the states are given in changes nothing, and a net with more states keeps the
+/// name and the order of what this one has (`Rank`). It is what the whole net (`build_written_net`) is while no other state is reached, and a
 /// position that holds another ends the computation (`States::miss`).
 pub fn written_for(base: &Arc<PetriNet>, models: &Arc<Models>, states: &[State]) -> PetriNet {
     let mut states = states.to_vec();
@@ -1954,12 +1997,14 @@ pub fn written_for(base: &Arc<PetriNet>, models: &Arc<Models>, states: &[State])
     let mut moves = Moves::default();
     let mut became: FxHashMap<Sym, Vec<Sym>> = FxHashMap::default();
     let mut written = Vec::new();
+    let mut ranks: Vec<Rank> = Vec::with_capacity(base.transitions.len());
     let memo = Memo::default();
     for (row, t) in base.transitions.values().enumerate() {
         match models.rows[row] {
             Row::Plain => {
                 assert!(moves.listed(t.id).is_none(), "two moves named {}", t.id);
                 moves.push(t.clone());
+                ranks.push((row as u32, Box::default()));
                 continue;
             }
             Row::Of(key) if !keys.contains(&key) => {
@@ -1968,14 +2013,11 @@ pub fn written_for(base: &Arc<PetriNet>, models: &Arc<Models>, states: &[State])
             }
             _ => models.write(base, t, states, &memo, &mut written),
         }
-        let ids = written.drain(..).map(|mut t| {
-            let (stem, mut n) = (t.id, 1);
-            while moves.listed(t.id).is_some() {
-                n += 1;
-                t.id = sym!("{stem}#{n}");
-            }
+        let ids = written.drain(..).map(|(letters, t)| {
             let id = t.id;
+            assert!(moves.listed(id).is_none(), "two moves named {id}");
             moves.push(Arc::new(t));
+            ranks.push((row as u32, letters));
             id
         });
         let ids = ids.collect();
@@ -2015,6 +2057,7 @@ pub fn written_for(base: &Arc<PetriNet>, models: &Arc<Models>, states: &[State])
         t: &nothing,
         states,
         bound: vec![],
+        hidden: &[],
         single: true,
         colors: 0,
         memo: &memo,
@@ -2074,6 +2117,7 @@ pub fn written_for(base: &Arc<PetriNet>, models: &Arc<Models>, states: &[State])
         base: base.clone(),
         models: models.clone(),
         held: states.to_vec(),
+        ranks,
         missed: Mutex::default(),
     }));
     out

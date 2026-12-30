@@ -255,19 +255,28 @@ impl GameEngine {
         let mut selected = Vec::new();
         let mut phyrexian_life_paid = 0;
         let mut failed_states = BTreeSet::new();
-        let found = search_payment(
-            &pool_options,
-            &sources,
-            &requirement,
-            &mut used_pool,
-            &mut used,
-            &mut pool_indices,
-            &mut selected,
-            &mut mana,
-            self.state.players[player_index].life,
-            &mut phyrexian_life_paid,
-            &mut failed_states,
-        );
+        // A hybrid symbol names no color to look for: with none that fits, the
+        // search would read every set of sources.
+        let found = (requirement.hybrid.is_empty()
+            || !super::mana_payment_flow::sources_cannot_pay(
+                &requirement,
+                &pool_options,
+                self.state.players[player_index].life,
+                &sources,
+            ))
+            && search_payment(
+                &pool_options,
+                &sources,
+                &requirement,
+                &mut used_pool,
+                &mut used,
+                &mut pool_indices,
+                &mut selected,
+                &mut mana,
+                self.state.players[player_index].life,
+                &mut phyrexian_life_paid,
+                &mut failed_states,
+            );
         if found {
             keep_only_needed_mana(
                 &pool_options,
@@ -639,6 +648,12 @@ fn search_payment(
 
 const PAYMENT_SEARCH_EXHAUSTED: &str = "ordered mana payment search exceeded its projection budget";
 
+/// How many worlds one pass of the ordered search projects.
+const MAX_PROJECTIONS: usize = 4096;
+/// How many it projects before the needs of the cost are read instead
+/// (`mana_payment_flow`): boards of a usual size are settled within them.
+pub(super) const PROJECTIONS_BEFORE_READING: usize = 256;
+
 /// Whether the search stopped before it read every world: it neither found
 /// nor excluded a payment.
 pub(super) fn payment_search_exhausted(payment: &Result<Option<ManaPayment>, EngineError>) -> bool {
@@ -651,6 +666,18 @@ impl GameEngine {
     /// Pool indices in the result refer to that final projected pool.
     pub(super) fn try_plan_ordered_mana_requirement<P>(
         requirement: &ManaRequirement,
+        project: &mut P,
+    ) -> Result<Option<ManaPayment>, EngineError>
+    where
+        P: FnMut(&[ManaActivation]) -> Result<OrderedManaState, EngineError>,
+    {
+        Self::try_plan_ordered_mana_requirement_within(requirement, MAX_PROJECTIONS, project)
+    }
+
+    /// The same, each pass projecting at most `most` worlds.
+    pub(super) fn try_plan_ordered_mana_requirement_within<P>(
+        requirement: &ManaRequirement,
+        most: usize,
         project: &mut P,
     ) -> Result<Option<ManaPayment>, EngineError>
     where
@@ -698,6 +725,7 @@ impl GameEngine {
             prefix: &mut Vec<ManaActivation>,
             ranks: &mut Vec<Option<usize>>,
             projections: &mut usize,
+            most: usize,
             failed: &mut FailedWorlds,
             max_tier: u8,
             skipped: &mut bool,
@@ -707,13 +735,12 @@ impl GameEngine {
         {
             // Exhaustion is an explicit unsupported search, never a proof that
             // no legal payment exists. The pure production path has no such DFS.
-            const MAX_PROJECTIONS: usize = 4096;
             const MAX_ACTIVATIONS: usize = 128;
             let activations = activation_set(prefix)?;
             if failed.order_free && failed.by_activations.contains(&activations) {
                 return Ok(None);
             }
-            if *projections >= MAX_PROJECTIONS {
+            if *projections >= most {
                 return Err(EngineError::new(PAYMENT_SEARCH_EXHAUSTED));
             }
             *projections += 1;
@@ -880,6 +907,7 @@ impl GameEngine {
                     prefix,
                     ranks,
                     projections,
+                    most,
                     failed,
                     max_tier,
                     skipped,
@@ -892,7 +920,7 @@ impl GameEngine {
                     Err(error) => {
                         // Other complete branches can still prove a payment.
                         // An unexamined/unsupported branch precludes Ok(None).
-                        let exhausted = *projections >= MAX_PROJECTIONS;
+                        let exhausted = *projections >= most;
                         if exhausted {
                             unresolved_branch = Some(EngineError::new(PAYMENT_SEARCH_EXHAUSTED));
                             break;
@@ -926,6 +954,7 @@ impl GameEngine {
                 &mut Vec::new(),
                 &mut Vec::new(),
                 &mut 0,
+                most,
                 &mut FailedWorlds::default(),
                 max_tier,
                 &mut skipped,
@@ -946,11 +975,18 @@ impl GameEngine {
 /// ordinary allocator, given no hypothetical source, reads hybrid, snow and
 /// Phyrexian requirements from the actual final pool and remaining life; the
 /// activation costs are already paid.
-fn payment_from_world(
+pub(super) fn payment_from_world(
     requirement: &ManaRequirement,
     prefix: &[ManaActivation],
     state: &OrderedManaState,
 ) -> Option<ManaPayment> {
+    // What the whole pool cannot pay no part of it can.
+    let units = state
+        .available_mana
+        .iter()
+        .map(|(_, symbol, snow)| (symbol.clone(), *snow))
+        .collect::<Vec<_>>();
+    phyrexian_life_payment(&units, requirement, state.available_life)?;
     let mut selected_pool = Vec::new();
     let mut selected_sources = Vec::new();
     let mut phyrexian_life_paid = 0;
@@ -1806,98 +1842,5 @@ pub(in crate::engine) fn phyrexian_life_payment(
     requirement: &ManaRequirement,
     remaining_life: i32,
 ) -> Option<i32> {
-    #[derive(Clone)]
-    enum Obligation {
-        Symbol(String),
-        Hybrid(Vec<String>),
-        Snow,
-        Any,
-        Phyrexian(String),
-    }
-
-    let mut obligations = Vec::new();
-    for (symbol, required) in &requirement.colored {
-        for _ in 0..(*required).max(0) {
-            obligations.push(Obligation::Symbol(symbol.clone()));
-        }
-    }
-    for _ in 0..requirement.snow.max(0) {
-        obligations.push(Obligation::Snow);
-    }
-    obligations.extend(requirement.hybrid.iter().cloned().map(Obligation::Hybrid));
-    for _ in 0..requirement.generic.max(0) {
-        obligations.push(Obligation::Any);
-    }
-    for (symbol, required) in &requirement.phyrexian {
-        for _ in 0..(*required).max(0) {
-            obligations.push(Obligation::Phyrexian(symbol.clone()));
-        }
-    }
-
-    fn search(
-        obligations: &[Obligation],
-        obligation_index: usize,
-        mana: &[(String, bool)],
-        used: &mut [bool],
-        life_paid: i32,
-        remaining_life: i32,
-    ) -> Option<i32> {
-        if life_paid > remaining_life {
-            return None;
-        }
-        let Some(obligation) = obligations.get(obligation_index) else {
-            return Some(life_paid);
-        };
-        let mut best = None;
-        let mut examined = BTreeSet::new();
-        for (index, (symbol, snow)) in mana.iter().enumerate() {
-            if used[index] || !examined.insert((symbol.clone(), *snow)) {
-                continue;
-            }
-            let matches = match obligation {
-                Obligation::Symbol(required) => symbol == required,
-                Obligation::Hybrid(options) => options.contains(symbol),
-                Obligation::Snow => *snow,
-                Obligation::Any => true,
-                Obligation::Phyrexian(required) => symbol == required,
-            };
-            if !matches {
-                continue;
-            }
-            used[index] = true;
-            if let Some(payment) = search(
-                obligations,
-                obligation_index + 1,
-                mana,
-                used,
-                life_paid,
-                remaining_life,
-            ) {
-                best = Some(best.map_or(payment, |current: i32| current.min(payment)));
-            }
-            used[index] = false;
-        }
-        if matches!(obligation, Obligation::Phyrexian(_))
-            && let Some(payment) = search(
-                obligations,
-                obligation_index + 1,
-                mana,
-                used,
-                life_paid.saturating_add(2),
-                remaining_life,
-            )
-        {
-            best = Some(best.map_or(payment, |current| current.min(payment)));
-        }
-        best
-    }
-
-    search(
-        &obligations,
-        0,
-        mana,
-        &mut vec![false; mana.len()],
-        0,
-        remaining_life,
-    )
+    super::mana_payment_flow::least_life_payment(mana, requirement, remaining_life)
 }
