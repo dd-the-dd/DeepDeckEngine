@@ -105,14 +105,29 @@ fn text(t: &Transition) -> String {
     )
 }
 
+/// The end of a name that tells apart moves named alike: a number in the whole net, letters on demand.
+static TAIL: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?:#(?:[0-9]+|[WUBRGC]+))+$").expect("a pattern"));
+
+fn stem(id: &str) -> String {
+    name(&TAIL.replace(id, ""))
+}
+
 fn by_name<'a>(moves: impl Iterator<Item = &'a Transition>) -> BTreeMap<String, String> {
+    let moves: Vec<&Transition> = moves.collect();
+    let mut alike: BTreeMap<String, usize> = BTreeMap::new();
+    for t in &moves {
+        *alike.entry(stem(&t.id)).or_insert(0) += 1;
+    }
     // the pieces that keep a new legend from leaving are only numbered: such a move is known by what it does
     moves
+        .into_iter()
         .map(|t| match t.id.split_once('!') {
             Some((stem, _)) if t.id.starts_with("legend:") => {
                 (format!("{} !{}", name(stem), text(t)), text(t))
             }
-            _ => (name(&t.id), text(t)),
+            _ if alike[&stem(&t.id)] > 1 => (format!("{} #{}", stem(&t.id), text(t)), text(t)),
+            _ => (stem(&t.id), text(t)),
         })
         .collect()
 }
@@ -143,7 +158,7 @@ fn tables(made: &PetriNet, full: &PetriNet, most: usize) -> Vec<String> {
     };
     let steps = |net: &PetriNet| -> BTreeMap<String, String> {
         let of = |(mark, ids): (&Sym, &Vec<Sym>)| {
-            let mut ids: Vec<String> = ids.iter().map(|id| name(id)).collect();
+            let mut ids: Vec<String> = ids.iter().map(|id| stem(id)).collect();
             ids.sort();
             (name(mark), ids.join(" | "))
         };

@@ -593,12 +593,19 @@ fn feeding_order(
 }
 
 fn units_of(choice: &ManaChoice) -> Vec<Unit> {
+<<<<<<< HEAD
     let own = choice.own_symbols().len();
     choice
         .symbols
         .iter()
         .enumerate()
         .map(|(index, symbol)| (symbol.clone(), choice.snow && index < own))
+=======
+    choice
+        .symbols
+        .iter()
+        .map(|symbol| (symbol.clone(), choice.snow))
+>>>>>>> origin/main
         .collect()
 }
 
