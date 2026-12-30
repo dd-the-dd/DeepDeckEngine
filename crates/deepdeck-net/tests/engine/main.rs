@@ -12,6 +12,7 @@ mod offers;
 mod protection;
 #[path = "../shared/same_moves.rs"]
 mod same_moves;
+mod tolls;
 
 use deepdeck_card_compiler::{PlayableCardInput, compile_playable_card};
 use deepdeck_engine_runtime::engine::{

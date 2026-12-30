@@ -481,6 +481,8 @@ impl Builder {
         self.net.breath.stage("earthbends", &self.net);
         self.tapped_creature_mana();
         self.net.breath.stage("tapped_creature_mana", &self.net);
+        self.tolls_paid();
+        self.net.breath.stage("tolls_paid", &self.net);
         self.sacrifices_asked();
         self.net.breath.stage("sacrifices_asked", &self.net);
         self.edicts();

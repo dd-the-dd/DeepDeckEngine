@@ -63,9 +63,10 @@ mod looks;
 mod optional;
 mod order;
 mod picks;
-mod sets;
+pub(crate) mod sets;
 mod taken;
 mod targets;
+mod tolls;
 mod unless;
 mod ways;
 pub use optional::Performed;
@@ -1016,6 +1017,19 @@ impl TreeAgent {
             } else {
                 Ir::empty()
             };
+            let base = match tree.find("payments") {
+                Some(paid) => {
+                    let number = |key: &str| paid.get(key).num().unwrap_or(0.0);
+                    let reason = format!(
+                        "{} Payments in the turns played out: {} sets of objects looked at, {} played on.",
+                        base.get("reason").text(),
+                        number("looked"),
+                        number("played")
+                    );
+                    base.with("reason", reason)
+                }
+                None => base,
+            };
             *self.explanation.borrow_mut() = Some(base.with("netPlan", plan.with("tree", tree)));
         }
         self.forget();
@@ -1055,6 +1069,7 @@ impl TreeAgent {
             // (never Playbook v2's: what is not read is answered by a stated rule, and counted)
             if let Some(own) = self
                 .paid_or_lost(decision)
+                .or_else(|| self.toll(decision))
                 .or_else(|| self.unless_paid(decision))
                 .or_else(|| self.trigger_targets(decision))
                 .or_else(|| self.copy_target(decision))
@@ -3100,6 +3115,7 @@ impl TreeAgent {
         tally(&self.value_counters, "allIn.kept", went.len() as i64);
         let e = &*tree.e;
         let timed = Timed(e);
+        e.sides.begins(self.counted.is_none());
         let read = catching(|| {
             while self.counted.is_none_or(|c| (played as i64) < c.all_in) {
                 let here = won == 0 || spent[1] <= spent[0]; // (nothing to wait for as long as nothing wins)
@@ -3286,6 +3302,7 @@ impl TreeAgent {
         }]);
         let mine = e.seat(me());
         let timed = Timed(e);
+        e.sides.begins(self.counted.is_none());
         let searched = catching(|| {
             let mut positions = 0;
             while let Some(Next { line, worth, .. }) = ahead.pop() {
@@ -3415,6 +3432,7 @@ impl TreeAgent {
             LEAST
         };
         let timed = Timed(&*tree.e);
+        tree.e.sides.begins(self.counted.is_none());
         tree.e.deadline.set(Some(began + self.left().max(0.0)));
         let read = catching(|| {
             let read = |key: Sym,
@@ -3507,6 +3525,13 @@ impl TreeAgent {
             "opponent": Ir::list(self.guess.borrow().iter().map(|(w, d)| Ir::list([Ir::Str(d.id), round_to(*w, 2).into()])).collect::<Vec<Ir>>()),
             "counts": Ir::map(tree.c.borrow().clone())
         });
+        let sides = &tree.e.sides;
+        if sides.looked.get() > 0 {
+            told = told.with(
+                "payments",
+                ir!({"looked": sides.looked.get(), "played": sides.played.get()}),
+            );
+        }
         tally(&self.value_counters, "tree.playouts", count as i64);
         if played != 0 && self.counted.is_none() {
             self.cost
@@ -4027,6 +4052,7 @@ impl TreeAgent {
         let read = attempt(|| {
             catching(|| {
                 let _timed = Timed(&*tree.e);
+                tree.e.sides.begins(self.counted.is_none());
                 tree.e
                     .deadline
                     .set(Some(self.now() + self.left().max(0.0) / 2.0));
