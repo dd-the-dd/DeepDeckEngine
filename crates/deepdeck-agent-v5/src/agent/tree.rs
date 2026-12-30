@@ -58,6 +58,7 @@ use std::sync::Arc;
 
 mod copy_targets;
 mod discards;
+mod draws;
 mod entries;
 mod looks;
 mod optional;
@@ -1066,6 +1067,11 @@ impl TreeAgent {
             }
         }
         if let Some(own) = self.discards(decision) {
+            return own;
+        }
+        if decision.is("replacementChoice")
+            && let Some(own) = self.draw_replaced(decision)
+        {
             return own;
         }
         if decision.is("resolutionChoice") {
