@@ -582,6 +582,7 @@ impl CombatSearch {
         // (the clock starts to count once there is something to choose between: `attack`, `block`)
         e.deadline.set(None);
         self.end.set(Some(began + max_seconds));
+        e.sides.again();
         let mut sets: Vec<Declaration> = vec![];
         let mut root = marking.clone();
         let mut standing = 0.0;
