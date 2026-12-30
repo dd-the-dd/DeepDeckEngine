@@ -541,8 +541,9 @@ pub(in crate::oracle::canonical) fn recognize_player_comparative_atom(
 /// `ControllerMeasure` whatever that subject.
 ///
 /// Some opponent exceeds a value iff the greatest opponent value does;
-/// every opponent does iff the least one does. `each other player` would
-/// need an extremum over every player but one and fails explicitly.
+/// every opponent does iff the least one does. `each other player` than the
+/// triggering event's player names that player's opponents; after any other
+/// subject it fails explicitly.
 pub(in crate::oracle::canonical) fn recognize_comparison_against(
     cursor: &mut OracleTokenCursor<'_>,
     subject: ConditionPlayerSubject,
@@ -630,6 +631,18 @@ pub(in crate::oracle::canonical) fn recognize_comparison_against(
                 ConditionPlayerSubject::Controller,
                 opponent,
                 controller(),
+            ))
+        }
+        // `that player has more life than each other player` (CR 102.2):
+        // every player but that one is one of its opponents, so its measure
+        // is compared with their extreme value.
+        ConditionPlayerSubject::EventPlayer if word_is(cursor, 0, "each") => {
+            cursor.consume_phrase(&["each", "other", "player"])?;
+            let others = if more { greatest() } else { least() };
+            Ok(compared(
+                ConditionPlayerSubject::EventPlayer,
+                player(),
+                others,
             ))
         }
         bound @ (ConditionPlayerSubject::EventPlayer
@@ -2162,6 +2175,9 @@ pub(in crate::oracle::canonical) fn try_recognize_history_static_atom(
         if life_beyond_starting_atom_starts(cursor) {
             return recognize_life_beyond_starting_atom(cursor).map(Some);
         }
+        if let Some(outcome) = recognize_unspent_mana_atom(cursor) {
+            return outcome.map(Some);
+        }
     }
     if word_is(cursor, 0, "you")
         && word_is(cursor, 1, "control")
@@ -2796,6 +2812,34 @@ fn recognize_max_speed_atom(cursor: &mut OracleTokenCursor<'_>) -> MachineResult
         PlayerStateMeasure::PlayerCounters(speed),
         CountThreshold::at_least(4),
     )))
+}
+
+/// `you have six or more unspent [COLOR] mana` (CR 106.4): the mana in the
+/// controller's pool compared with a fixed threshold. `None` when the
+/// counted noun is not unspent mana.
+fn recognize_unspent_mana_atom(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> Option<MachineResult<ConditionAtom>> {
+    let mut trial = cursor.clone();
+    trial.consume_phrase(&["you", "have"]).ok()?;
+    let threshold = recognize_count_threshold(&mut trial, false).ok()?;
+    if !super::unspent_mana_count::unspent_mana_count_starts(&trial) {
+        return None;
+    }
+    let symbol = match super::unspent_mana_count::recognize_unspent_mana_pool(&mut trial) {
+        Ok(symbol) => symbol,
+        Err(failure) => return Some(Err(failure)),
+    };
+    *cursor = trial;
+    let (operator, value) = threshold_comparison(threshold);
+    Some(Ok(ConditionAtom::Compare(ConditionComparison {
+        subject: ConditionPlayerSubject::Controller,
+        left: ConditionNumber::Expression(super::NumericExpression::Quantity(Box::new(
+            super::NumericQuantity::UnspentMana { symbol },
+        ))),
+        operator,
+        right: ConditionNumber::Integer(value),
+    })))
 }
 
 /// Lexical lookahead for `you have at least N life more than your starting

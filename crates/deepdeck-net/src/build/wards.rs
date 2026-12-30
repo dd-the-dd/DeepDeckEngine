@@ -182,7 +182,9 @@ impl Builder {
     ) {
         let q = other(side);
         if self.ward_arcs(q, cost, times).is_none() {
+            self.now_reading(side, name, -1);
             self.said(sym!("ward:{}", cost.get("kind").py_str()));
+            self.reading = None;
         }
         for t in self.net.transitions.all() {
             let Some(aimed) = Self::aimed_at(&t).into_iter().find(|k| kinds.contains(k)) else {

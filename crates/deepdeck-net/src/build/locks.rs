@@ -440,6 +440,7 @@ impl Builder {
             if !matches!(t.kind.as_str(), "activate" | "mana")
                 || t.card.is_none()
                 || t.told("convoke").truthy()
+                || t.told("waterbend").truthy()
                 || matches!(whose, "opponentsOf" | "opponent") && own
                 || whose == "controllerOf" && !own
                 || t.is("mana") && abilities.get("where").repr().contains("isManaAbility")

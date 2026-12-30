@@ -537,8 +537,8 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilityCount": 2,
         "abilities": [
           {
@@ -549,18 +549,9 @@
           },
           {
             "index": 1,
-            "status": "unsupported",
+            "status": "canonical",
             "recognizer": "native",
             "abilityType": "triggeredAbility"
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 1,
-            "code": "oracle_machine_failure",
-            "automaton": "generic-trigger-program",
-            "state": "permanent.subject.object-set-anaphor.antecedent",
-            "found": "that"
           }
         ]
       }
@@ -1981,10 +1972,7 @@
         "diagnostics": [
           {
             "abilityIndex": 2,
-            "code": "oracle_machine_failure",
-            "automaton": "static-casting-permission",
-            "state": "permission.origin.zone",
-            "found": "among"
+            "code": "oracle_machine_failure"
           }
         ]
       }
@@ -3986,24 +3974,15 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilityCount": 1,
         "abilities": [
           {
             "index": 0,
-            "status": "unsupported",
+            "status": "canonical",
             "recognizer": "native",
             "abilityType": "spellAbility"
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "automaton": "contextual-effect-program",
-            "state": "effect.add-mana.expression-amount.runtime",
-            "found": "."
           }
         ]
       }

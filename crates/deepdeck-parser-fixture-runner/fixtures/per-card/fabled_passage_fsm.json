@@ -252,7 +252,7 @@
       }
     },
     {
-      "id": "fabled-passage-followup-near-misses-fail-in-the-responsible-local-state-3",
+      "id": "fabled-passage-followup-untaps-a-land-chosen-on-resolution",
       "request": {
         "cardName": "Test Search Land",
         "typeLine": "Land",
@@ -261,41 +261,56 @@
         "layout": "normal"
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilityCount": 1,
         "abilities": [
           {
             "index": 0,
-            "status": "unsupported",
+            "status": "canonical",
             "recognizer": "native",
             "abilityType": "activatedAbility",
-            "noUnknownTokens": true
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "automaton": "activated-library-search",
-            "state": "effect.untap-bound-collection.determiner",
-            "expected": "that",
-            "found": "a",
-            "tokenIndex": 35
-          },
-          {
-            "code": "oracle_machine_failure",
-            "automaton": "activated-library-search",
-            "state": "effect.untap-bound-collection.determiner",
-            "expected": "that",
-            "found": "a",
-            "tokenIndex": 35
-          }
-        ],
-        "resultAssertions": [
-          {
-            "pointer": "/abilities/0/rule",
-            "absent": true
+            "noUnknownTokens": true,
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/4/condition/right/value",
+                "equals": 4
+              },
+              {
+                "pointer": "/effects/4/then/0/kind",
+                "equals": "choosePermanents"
+              },
+              {
+                "pointer": "/effects/4/then/0/candidates",
+                "equals": {
+                  "kind": "permanents",
+                  "where": {
+                    "kind": "cardTypeContains",
+                    "value": "Land"
+                  }
+                }
+              },
+              {
+                "pointer": "/effects/4/then/0/minimum/value",
+                "equals": 1
+              },
+              {
+                "pointer": "/effects/4/then/0/maximum/value",
+                "equals": 1
+              },
+              {
+                "pointer": "/effects/4/then/2/kind",
+                "equals": "untapPermanent"
+              },
+              {
+                "pointer": "/effects/4/then/2/permanent/kind",
+                "equals": "singleBoundObject"
+              },
+              {
+                "pointer": "",
+                "notContains": "chooseTargets"
+              }
+            ]
           }
         ]
       }

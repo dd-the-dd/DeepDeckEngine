@@ -751,7 +751,7 @@
         "diagnostics": [
           {
             "abilityIndex": 1,
-            "state": "reference.source.start",
+            "state": "reference.attached-object.role",
             "found": "enchanted"
           }
         ]

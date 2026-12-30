@@ -417,6 +417,11 @@ impl GameEngine {
             .chain(player.graveyard.iter().map(|card| (card, "graveyard")))
             .chain(player.exile.iter().map(|card| (card, "exile")))
             .chain(player.library.last().map(|card| (card, "library")))
+            .chain(
+                self.linked_exile_permission_cards(&player.id)
+                    .into_iter()
+                    .map(|card| (card, "exile")),
+            )
             .chain(outside_game)
             .chain(permission_named)
             .filter(|(card, _)| admitted(card))

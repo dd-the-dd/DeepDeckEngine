@@ -317,6 +317,45 @@ fn recognize_spell_origin(
     })
 }
 
+/// The offset of the `or` that starts another occurrence with its own
+/// subject after a cast (`casts a spell or a creature attacks`, CR 603.2):
+/// an indefinite subject whose first finite word is an object event verb.
+/// The noun query of the cast ends before it; any other `or` belongs to
+/// the query (`an instant or a sorcery spell`).
+fn next_occurrence_offset(cursor: &OracleTokenCursor<'_>) -> Option<usize> {
+    const EVENT_VERBS: [&str; 7] = [
+        "attacks", "becomes", "blocks", "deals", "dies", "enters", "leaves",
+    ];
+    let clause_end = |raw: &str| matches!(raw, "," | "." | "\"") || raw.eq_ignore_ascii_case("or");
+    let mut offset = 0;
+    while let Some(raw) = cursor.peek_ahead(offset) {
+        if matches!(raw, "," | ".") || peek_word(cursor, offset, "that") {
+            return None;
+        }
+        if raw.eq_ignore_ascii_case("or")
+            && ["a", "an", "another"]
+                .iter()
+                .any(|article| peek_word(cursor, offset + 1, article))
+        {
+            let mut next = offset + 2;
+            while let Some(word) = cursor.peek_ahead(next).filter(|word| !clause_end(word)) {
+                if peek_word(cursor, next, "that") {
+                    break;
+                }
+                if EVENT_VERBS
+                    .iter()
+                    .any(|verb| word.eq_ignore_ascii_case(verb))
+                {
+                    return Some(offset);
+                }
+                next += 1;
+            }
+        }
+        offset += 1;
+    }
+    None
+}
+
 fn peek_word(cursor: &OracleTokenCursor<'_>, offset: usize, word: &str) -> bool {
     cursor
         .peek_ahead(offset)
@@ -615,10 +654,21 @@ fn read_spell_cast_event_atom(
             SpellCastEventState::Query => {
                 // The engine binds a source-relative comparison amount each
                 // time the event is matched (`bind_source_relative_filter`).
-                let mut recognized = super::recognize_object_noun_query(
-                    cursor,
-                    super::ObjectQueryContext::SOURCE_BOUND_EVENT,
-                )?;
+                let mut recognized = match next_occurrence_offset(cursor) {
+                    Some(offset) => {
+                        let end = cursor.position() + offset;
+                        cursor.limited(end, |cursor| {
+                            super::recognize_object_noun_query(
+                                cursor,
+                                super::ObjectQueryContext::SOURCE_BOUND_EVENT,
+                            )
+                        })?
+                    }
+                    None => super::recognize_object_noun_query(
+                        cursor,
+                        super::ObjectQueryContext::SOURCE_BOUND_EVENT,
+                    )?,
+                };
                 // `that isn't from your starting deck`: the shared card-origin
                 // relation, which the cast record evaluates for the ability
                 // controller's own starting deck only.

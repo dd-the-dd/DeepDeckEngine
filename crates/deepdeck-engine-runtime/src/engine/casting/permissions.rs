@@ -377,10 +377,7 @@ impl GameEngine {
             && !self.state.players.iter().any(|player| {
                 player.battlefield.iter().any(|permanent| {
                     permanent.controller == player_id
-                        && self.permanent_matches_effective_filter(
-                            permanent,
-                            &json!({ "kind": "isLegendary" }),
-                        )
+                        && self.permanent_is_legendary(permanent)
                         && (self.permanent_is_creature(permanent)
                             || has_card_type(&permanent.definition, "Planeswalker"))
                 })
@@ -472,6 +469,23 @@ impl GameEngine {
             })
     }
 
+    /// CR 702.8a: the permission over the cards exiled with its source that
+    /// admits this exiled card casts it as though it had flash.
+    pub(in crate::engine) fn linked_exile_cast_has_flash(
+        &self,
+        player_id: &str,
+        card: &CardInstance,
+        source_zone: &str,
+    ) -> bool {
+        source_zone == "exile"
+            && self
+                .battlefield_casting_permission(player_id, card, source_zone)
+                .is_some_and(|(_, modifier)| {
+                    casting_permission_modes::linked_exile_permission(&modifier)
+                        && modifier["asThoughFlash"].as_bool() == Some(true)
+                })
+    }
+
     pub(in crate::engine) fn card_casts_with_static_flash(
         &self,
         player_id: &str,
@@ -519,7 +533,7 @@ impl GameEngine {
         }) && self.state.players.iter().any(|player| {
             player.battlefield.iter().any(|permanent| {
                 permanent.controller == player_id
-                    && permanent.definition.type_line.starts_with("Legendary ")
+                    && self.permanent_is_legendary(permanent)
                     && permanent.flags.get("attacking").copied().unwrap_or(false)
             })
         });
@@ -563,6 +577,9 @@ impl GameEngine {
                     value_kind(modifier) == Some("castingPermission")
                         && modifier["asThoughFlash"].as_bool() == Some(true)
                         && modifier["sourceZone"].as_str() == Some(source_zone)
+                        // A linked set admits instances, not definitions:
+                        // `linked_exile_cast_has_flash` reads it.
+                        && !casting_permission_modes::linked_exile_permission(modifier)
                         && match value_kind(&modifier["players"]) {
                             Some("eachPlayer") => true,
                             Some("opponentsOf") => source.controller != player_id,

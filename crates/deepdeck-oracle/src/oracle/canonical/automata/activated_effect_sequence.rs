@@ -361,6 +361,12 @@ fn recognize_activation_trailer(
                     ));
                 }
             }
+        } else if let Some((keyword, sentence)) = keyword
+            .filter(|_| !keyword_reminder_read)
+            .zip(joined_restriction_sentence(cursor))
+        {
+            keyword_reminder_read = true;
+            recognize_joined_reminders(cursor, effects, keyword, sentence)?;
         } else if super::recognize_keyword_action_cost_reminder(cursor, cost_actions()).is_none() {
             super::recognize_owned_ability_reminder(cursor, effects)?;
         }
@@ -406,6 +412,77 @@ fn recognize_activation_trailer(
         restrictions,
         reduction,
     })
+}
+
+/// The tokens of one parenthetical that restates a mechanic of the body and
+/// then the restrictions of the labeling keyword (`(Target land you control
+/// becomes ... . Activate each exhaust ability only once.)`).
+#[derive(Clone, Copy)]
+struct JoinedReminders {
+    /// The first token of the restriction sentence.
+    sentence: usize,
+    /// The closing parenthesis.
+    close: usize,
+}
+
+/// The joined reminders of the parenthetical at the cursor, when its last
+/// sentence, and not its first, is `Activate ...`. Lexical lookahead only.
+fn joined_restriction_sentence(cursor: &OracleTokenCursor<'_>) -> Option<JoinedReminders> {
+    let open = cursor.position();
+    let length = (1..).find(|offset| cursor.peek_ahead(*offset).is_none_or(|raw| raw == ")"))?;
+    cursor.peek_ahead(length)?;
+    let sentence = (2..length).rev().find(|offset| {
+        cursor.peek_ahead(offset - 1) == Some(".")
+            && cursor
+                .peek_ahead(*offset)
+                .is_some_and(|raw| raw.eq_ignore_ascii_case("activate"))
+    })?;
+    Some(JoinedReminders {
+        sentence: open + sentence,
+        close: open + length,
+    })
+}
+
+/// Whether the parenthetical at the cursor joins the reminder of a mechanic
+/// with a final `Activate ...` sentence: only the activation trailer, which
+/// knows the labeling keyword, reads both halves. Lexical lookahead only.
+pub(in crate::oracle::canonical) fn joined_restriction_reminder_starts(
+    cursor: &OracleTokenCursor<'_>,
+) -> bool {
+    cursor.peek() == Some("(") && joined_restriction_sentence(cursor).is_some()
+}
+
+/// Reads both halves of joined reminders, each as the parenthetical it is
+/// when printed alone (CR 207.2): the mechanic's typed reminder, then the
+/// keyword's restated restrictions, which must equal its definition.
+fn recognize_joined_reminders(
+    cursor: &mut OracleTokenCursor<'_>,
+    effects: &EffectSequenceNode,
+    keyword: super::ActivationKeyword,
+    joined: JoinedReminders,
+) -> MachineResult<()> {
+    let open = cursor.position();
+    let tokens = cursor.token_slice(0, usize::MAX);
+    let mut mechanic = tokens[..joined.sentence].to_vec();
+    mechanic.push(tokens[joined.close].clone());
+    let mut reminder = cursor.with_tokens(&mechanic);
+    super::recognize_owned_ability_reminder(&mut reminder, effects)?;
+    cursor.enter("activation.joined-reminder.mechanic");
+    cursor.require(
+        reminder.position() == mechanic.len(),
+        "the whole reminder of a mechanic before the keyword's restriction",
+    )?;
+    let mut restriction = tokens.to_vec();
+    restriction[joined.sentence - 1] = tokens[open].clone();
+    let mut reminder = cursor.with_tokens(&restriction);
+    reminder.advance_to(joined.sentence - 1)?;
+    super::recognize_activation_keyword_reminder(&mut reminder, keyword)?;
+    cursor.enter("activation.joined-reminder.restriction");
+    cursor.require(
+        reminder.position() == joined.close + 1,
+        "the keyword's restriction as the last sentence of the parenthetical",
+    )?;
+    cursor.advance_to(joined.close + 1)
 }
 
 /// The activation envelope over the shared effect program (CR 608.2c,

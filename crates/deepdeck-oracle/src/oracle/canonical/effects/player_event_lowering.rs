@@ -423,6 +423,9 @@ fn lower_card_selection(
     if actions == [PlayerEventAction::CounterSpell] {
         return lower_spell_countered_event(cursor, actor, card);
     }
+    if actions == [PlayerEventAction::DestroyPermanent] {
+        return lower_permanent_destroyed_event(cursor, card);
+    }
     cursor.require(
         actions == [PlayerEventAction::DiscardCard] && !one_or_more,
         "one discard event of one player (no other action or player batch on this card object)",
@@ -505,6 +508,31 @@ fn lower_spell_countered_event(
     Ok(lowered)
 }
 
+/// `a spell or ability an opponent controls destroys a PERMANENT you
+/// control` (CR 701.8): the runtime publishes one occurrence per destroyed
+/// permanent, whose triggering player controls the destroying object.
+fn lower_permanent_destroyed_event(
+    cursor: &mut OracleTokenCursor<'_>,
+    card: &PlayerEventCardObject,
+) -> MachineResult<Value> {
+    cursor.enter("trigger.player-event.destroy-support");
+    let cause = card
+        .cause
+        .as_ref()
+        .ok_or_else(|| cursor.fail("the destroying spell or ability"))?;
+    lower_action_cause(cursor, cause)?;
+    let predicate = &card.query.predicate;
+    cursor.require(
+        !predicate.contains_numeric_comparison() && domain_filter_is_representable(predicate),
+        "a representable destroyed-permanent predicate without numeric characteristics",
+    )?;
+    Ok(json!({
+        "kind": "opponentDestroyedControlledPermanent",
+        "player": controller(),
+        "where": lower_permanent_object_predicate(predicate),
+    }))
+}
+
 /// `PLAYER is dealt [KIND] damage` (CR 120.3): one received-damage record
 /// per damaged player and source, or one event for a `one or more` batch.
 /// The established opponent observer keeps its kind; any other player
@@ -566,7 +594,11 @@ pub(in crate::oracle::canonical) fn apply_first_time_each_turn(
     // The history records the acting player and the event's objects, not
     // the characteristics a filter reads: an earlier unmatched occurrence
     // could not be told apart.
-    if lowered.get("where").is_some() || lowered.get("excludeSource").is_some() {
+    // Nor does it tell a payment of life from another loss (CR 119.4).
+    if lowered.get("where").is_some()
+        || lowered.get("excludeSource").is_some()
+        || lowered.get("paidOnly").is_some()
+    {
         return Err(outcome_engine_gap(
             cursor,
             "a first-occurrence history that evaluates the event's object filter",
