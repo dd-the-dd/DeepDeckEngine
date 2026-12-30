@@ -278,7 +278,9 @@ fn of_two_that_give_red_one_leaves() {
 /// A creature with the Blade does what it did without: its own ability is still there.
 #[test]
 fn its_wearer_keeps_its_own_ability() {
-    let table = Table::new(&[ELF, BLADE, SWAMP], &[SWAMP]);
+    let mut mine = vec![ELF, BLADE];
+    mine.extend([SWAMP; 10]);
+    let table = Table::new(&mine, &[SWAMP; 10]);
     let field = [
         at(ELF.0, json!({})),
         at(BLADE.0, json!({"attachedTo": ELF.0})),
