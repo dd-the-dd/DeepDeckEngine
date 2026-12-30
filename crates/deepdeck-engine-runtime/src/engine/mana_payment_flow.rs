@@ -36,6 +36,15 @@ enum Slot {
     /// Life pays what mana does not (CR 107.4f).
     Phyrexian(String),
     Any,
+    /// A permanent tapped for the cost of a mana ability (`Crew`): the
+    /// `usize` is the group it is chosen among.
+    Seat(usize),
+}
+
+/// What a permanent tapped for a group gives: no mana, and nothing else
+/// takes it.
+fn seat(group: usize) -> Unit {
+    (format!("seat:{group}"), false)
 }
 
 impl Slot {
@@ -44,7 +53,8 @@ impl Slot {
             Self::Symbol(needed) | Self::Phyrexian(needed) => needed == symbol,
             Self::Hybrid(options) => options.contains(symbol),
             Self::Snow => *snow,
-            Self::Any => true,
+            Self::Any => !symbol.starts_with("seat:"),
+            Self::Seat(group) => *symbol == seat(*group).0,
         }
     }
 }
@@ -78,6 +88,20 @@ impl Slots {
         counted.extend(some(cost.snow).map(|amount| (Slot::Snow, amount)));
         counted.extend(some(cost.generic).map(|amount| (Slot::Any, amount)));
         counted
+    }
+
+    /// `needs`, and what activating `output` costs.
+    fn with_cost(&self, needs: &Needs, output: &Output) -> Needs {
+        let mut needs = needs
+            .iter()
+            .zip(self.needs(&output.choice.activation_requirement))
+            .map(|(needs, cost)| needs + cost)
+            .collect::<Needs>();
+        if let Some((group, count)) = output.seats {
+            let index = self.0.binary_search(&Slot::Seat(group));
+            needs[index.expect("a slot of the groups")] += count;
+        }
+        needs
     }
 
     fn needs(&self, cost: &ManaRequirement) -> Needs {
@@ -185,11 +209,36 @@ pub(in crate::engine) fn least_life_payment(
 struct Output {
     choice: ManaChoice,
     units: Vec<Unit>,
-    /// See `mana_payment::mana_cost_tier`.
-    tier: u8,
+    /// What activating it uses up (see `Label::price`).
+    price: u64,
+    /// The permanents its cost taps besides its source, and their group.
+    seats: Option<(usize, u32)>,
+    /// It makes no mana: its source is tapped for the cost of another.
+    fills: Option<usize>,
+}
+
+/// One permanent tapped.
+const ONE_TAP: u64 = 100;
+
+impl Output {
+    /// `tier`: see `mana_payment::mana_cost_tier`.
+    fn of(choice: &ManaChoice, tier: u8) -> Self {
+        Self {
+            choice: choice.clone(),
+            units: units_of(choice),
+            price: match tier {
+                0 => ONE_TAP,
+                1 => 1_000 * ONE_TAP,
+                _ => 1_000_000 * ONE_TAP,
+            },
+            seats: None,
+            fills: None,
+        }
+    }
 }
 
 /// A source, activated at most once.
+#[derive(Clone)]
 struct Source {
     id: String,
     outputs: Vec<Output>,
@@ -198,8 +247,10 @@ struct Source {
 /// One activation of a payment found.
 #[derive(Clone, Debug)]
 pub(super) struct Step {
-    source_id: String,
-    choice: ManaChoice,
+    pub(super) source_id: String,
+    pub(super) choice: ManaChoice,
+    /// The permanents tapped for its cost, its source aside.
+    pub(super) taps: Vec<String>,
 }
 
 enum Solved {
@@ -216,7 +267,7 @@ struct Label {
     life: i32,
     /// What it uses up: sources that sacrifice themselves or cost mana, then
     /// life and side effects, then activations.
-    price: u32,
+    price: u64,
     /// Its last step in `Solver::steps`.
     step: usize,
 }
@@ -259,11 +310,7 @@ impl Solver {
         output: &Output,
     ) {
         let life = from.life.saturating_add(output.choice.life_cost.max(0));
-        let price = from.price.saturating_add(match output.tier {
-            0 => 1,
-            1 => 1_000,
-            _ => 1_000_000,
-        });
+        let price = from.price.saturating_add(output.price);
         let labels = reached.entry(needs).or_default();
         if life > self.life
             || labels
@@ -334,9 +381,10 @@ fn solve(
     life: i32,
     sources: &[Source],
     free_filters: bool,
+    begun: Option<&Output>,
 ) -> Solved {
-    let filter = |output: &Output| !free_filters && pays_mana(output);
-    let slots = Slots::of(
+    let filter = |output: &Output| !free_filters && (pays_mana(output) || output.seats.is_some());
+    let mut slots = Slots::of(
         std::iter::once(cost).chain(
             sources
                 .iter()
@@ -345,7 +393,26 @@ fn solve(
                 .map(|output| &output.choice.activation_requirement),
         ),
     );
+    let groups = sources
+        .iter()
+        .flat_map(|source| &source.outputs)
+        .chain(begun)
+        .filter_map(|output| output.seats)
+        .map(|(group, _)| Slot::Seat(group))
+        .collect::<BTreeSet<_>>();
+    slots.0.extend(groups);
+    slots.0.sort();
     let first = slots.needs(cost);
+    // With an activation already chosen, what it leaves to pay.
+    let first = match begun {
+        None => BTreeSet::from([first]),
+        Some(output) => slots
+            .serve_all(&first, &output.units)
+            .into_iter()
+            .filter(|left| *left != first)
+            .map(|left| slots.with_cost(&left, output))
+            .collect(),
+    };
     let mut solver = Solver {
         slots,
         life,
@@ -375,7 +442,10 @@ fn solve(
     // filters of each class.
     let mut level = BTreeMap::from([(
         vec![0_usize; classes.len()],
-        Reached::from([(first, vec![nothing])]),
+        first
+            .into_iter()
+            .map(|first| (first, vec![nothing]))
+            .collect::<Reached>(),
     )]);
     let mut joined = Reached::new();
     while !level.is_empty() {
@@ -391,12 +461,13 @@ fn solve(
                     if !filter(output) {
                         continue;
                     }
-                    let spent = solver.slots.needs(&output.choice.activation_requirement);
+                    let no_need = vec![0; solver.slots.0.len()];
+                    let spent = solver.slots.with_cost(&no_need, output);
                     // (life can pay the Phyrexian ones: they are no unit less)
                     let units = spent
                         .iter()
                         .zip(&solver.slots.0)
-                        .filter(|(_, slot)| !matches!(slot, Slot::Phyrexian(_)))
+                        .filter(|(_, slot)| !matches!(slot, Slot::Phyrexian(_) | Slot::Seat(_)))
                         .map(|(amount, _)| amount)
                         .sum::<u32>();
                     for (needs, labels) in &reached {
@@ -480,17 +551,35 @@ fn solve(
     // The chain runs from the last step read, the earliest in time.
     let mut members = classes;
     let mut plan = Vec::new();
+    let mut seated = BTreeMap::<usize, Vec<String>>::new();
+    let mut costs = Vec::new();
     let mut at = label.step;
     while let Some((before, maker, output)) = solver.steps[at] {
         let index = match maker {
             Maker::Source(index) => index,
             Maker::Class(class) => members[class].pop().expect("a filter of the class is left"),
         };
-        plan.push(Step {
-            source_id: sources[index].id.clone(),
-            choice: sources[index].outputs[output].choice.clone(),
-        });
+        let output = &sources[index].outputs[output];
+        let source_id = sources[index].id.clone();
+        match output.fills {
+            Some(group) => seated.entry(group).or_default().push(source_id),
+            None => {
+                costs.push(output.seats);
+                plan.push(Step {
+                    source_id,
+                    choice: output.choice.clone(),
+                    taps: Vec::new(),
+                });
+            }
+        }
         at = before;
+    }
+    // Any permanent of a group pays for any activation of it.
+    for (step, seats) in plan.iter_mut().zip(costs) {
+        if let Some((group, count)) = seats {
+            let seated = seated.entry(group).or_default();
+            step.taps = seated.split_off(seated.len() - count as usize);
+        }
     }
     Solved::Payable(plan)
 }
@@ -593,10 +682,12 @@ fn feeding_order(
 }
 
 fn units_of(choice: &ManaChoice) -> Vec<Unit> {
+    let own = choice.own_symbols().len();
     choice
         .symbols
         .iter()
-        .map(|symbol| (symbol.clone(), choice.snow))
+        .enumerate()
+        .map(|(index, symbol)| (symbol.clone(), choice.snow && index < own))
         .collect()
 }
 
@@ -614,11 +705,7 @@ fn sources_of(state: &OrderedManaState) -> Vec<Source> {
         .map(|output| (&output.source_id, &output.choice, output.cost_tier));
     let mut sources = Vec::<Source>::new();
     for (id, choice, tier) in now.chain(later) {
-        let output = Output {
-            choice: choice.clone(),
-            units: units_of(choice),
-            tier,
-        };
+        let output = Output::of(choice, tier);
         match sources.iter_mut().find(|source| source.id == *id) {
             Some(source) if source.outputs.contains(&output) => {}
             Some(source) => source.outputs.push(output),
@@ -647,17 +734,13 @@ pub(super) fn sources_cannot_pay(
         .iter()
         .map(|(id, choices)| Source {
             id: id.clone(),
-            outputs: choices
-                .iter()
-                .map(|choice| Output {
-                    choice: choice.clone(),
-                    units: units_of(choice),
-                    tier: 0,
-                })
-                .collect(),
+            outputs: choices.iter().map(|choice| Output::of(choice, 0)).collect(),
         })
         .collect::<Vec<_>>();
-    matches!(solve(cost, &pool, life, &sources, true), Solved::Unpayable)
+    matches!(
+        solve(cost, &pool, life, &sources, true, None),
+        Solved::Unpayable
+    )
 }
 
 /// What reading the needs of a cost in one world tells of it.
@@ -678,7 +761,7 @@ pub(super) fn read_payment(requirement: &ManaRequirement, state: &OrderedManaSta
         .map(|(_, symbol, snow)| (symbol.clone(), *snow))
         .collect::<Vec<_>>();
     let life = state.available_life;
-    match solve(requirement, &pool, life, &sources, false) {
+    match solve(requirement, &pool, life, &sources, false, None) {
         Solved::Payable(plan) => {
             ReadPayment::Payable(feeding_order(plan, &pool, requirement, life))
         }
@@ -687,7 +770,7 @@ pub(super) fn read_payment(requirement: &ManaRequirement, state: &OrderedManaSta
             if state.closed_production
                 && (state.every_unit_spendable
                     || matches!(
-                        solve(requirement, &pool, life, &sources, true),
+                        solve(requirement, &pool, life, &sources, true, None),
                         Solved::Unpayable
                     )) =>
         {
@@ -697,12 +780,201 @@ pub(super) fn read_payment(requirement: &ManaRequirement, state: &OrderedManaSta
     }
 }
 
+/// A mana ability whose cost taps permanents its controller chooses:
+/// `Tap three untapped Elves you control: Add {G}{G}{G}`.
+#[derive(Clone, Debug)]
+pub(super) struct Crew {
+    pub(super) source_id: String,
+    /// Its outputs this payment may spend, by their index in the ability's.
+    pub(super) choices: Vec<(usize, ManaChoice)>,
+    pub(super) count: usize,
+    /// The untapped permanents it may tap.
+    pub(super) among: BTreeSet<String>,
+    /// Its cost taps the source too: it is activated once.
+    pub(super) taps_source: bool,
+}
+
+/// See `crewed_sources`.
+struct Crewed {
+    /// Each permanent once, with all it can be used for.
+    sources: Vec<Source>,
+    /// The abilities that do not tap their source, as many times as there are
+    /// permanents to tap.
+    again: Vec<Source>,
+    groups: Vec<BTreeSet<String>>,
+}
+
+/// The sources of a world whose permanents can also be tapped for the costs
+/// of `crews`. Who is tapped is no choice to list: a permanent makes its own
+/// mana or fills one place of a group, once.
+fn crewed_sources(
+    state: &OrderedManaState,
+    crews: &[Crew],
+    ready: &dyn Fn(&str) -> bool,
+) -> Crewed {
+    let mut sources = sources_of(state);
+    let mut groups = Vec::<BTreeSet<String>>::new();
+    let mut again = Vec::new();
+    for crew in crews {
+        let group = groups.iter().position(|group| *group == crew.among);
+        let group = group.unwrap_or_else(|| {
+            groups.push(crew.among.clone());
+            groups.len() - 1
+        });
+        let outputs = crew
+            .choices
+            .iter()
+            .map(|(_, choice)| crew_output(crew, group, choice))
+            .collect::<Vec<_>>();
+        if crew.taps_source {
+            match sources
+                .iter_mut()
+                .find(|source| source.id == crew.source_id)
+            {
+                Some(source) => source.outputs.extend(outputs),
+                None => sources.push(Source {
+                    id: crew.source_id.clone(),
+                    outputs,
+                }),
+            }
+        } else {
+            let source = Source {
+                id: crew.source_id.clone(),
+                outputs,
+            };
+            again.extend(vec![source; crew.among.len() / crew.count]);
+        }
+    }
+    for (group, among) in groups.iter().enumerate() {
+        for id in among {
+            let known = sources.iter().position(|source| source.id == *id);
+            let known = known.unwrap_or_else(|| {
+                sources.push(Source {
+                    id: id.clone(),
+                    outputs: Vec::new(),
+                });
+                sources.len() - 1
+            });
+            let source = &mut sources[known];
+            // As many permanents tapped cost the same: rather those that make
+            // no mana, then those that could not attack.
+            let makes_mana = source.outputs.iter().any(|output| output.fills.is_none());
+            source.outputs.push(Output {
+                choice: ManaChoice {
+                    intrinsic_symbols: None,
+                    origin: None,
+                    symbols: Vec::new(),
+                    snow: false,
+                    life_cost: 0,
+                    spend_restriction: None,
+                    activation_requirement: ManaRequirement::default(),
+                    sacrifices_source: false,
+                    triggered: Vec::new(),
+                },
+                units: vec![seat(group)],
+                price: ONE_TAP + 2 * u64::from(makes_mana) + u64::from(ready(id)),
+                seats: None,
+                fills: Some(group),
+            });
+        }
+    }
+    Crewed {
+        sources,
+        again,
+        groups,
+    }
+}
+
+fn crew_output(crew: &Crew, group: usize, choice: &ManaChoice) -> Output {
+    Output {
+        seats: Some((group, u32::try_from(crew.count).unwrap_or(u32::MAX))),
+        // The permanents tapped are counted one by one.
+        price: if crew.taps_source { ONE_TAP } else { 0 },
+        ..Output::of(choice, 0)
+    }
+}
+
+fn pool_units(state: &OrderedManaState) -> Vec<Unit> {
+    state
+        .available_mana
+        .iter()
+        .map(|(_, symbol, snow)| (symbol.clone(), *snow))
+        .collect()
+}
+
+/// The payment of `requirement` that taps the fewest permanents, those tapped
+/// for the costs of `crews` included. `None` when none was found.
+pub(super) fn read_crewed_payment(
+    requirement: &ManaRequirement,
+    state: &OrderedManaState,
+    crews: &[Crew],
+    ready: &dyn Fn(&str) -> bool,
+) -> Option<Vec<Step>> {
+    let Crewed {
+        mut sources, again, ..
+    } = crewed_sources(state, crews, ready);
+    sources.extend(again);
+    let pool = pool_units(state);
+    let life = state.available_life;
+    match solve(requirement, &pool, life, &sources, false, None) {
+        Solved::Payable(plan) => Some(feeding_order(plan, &pool, requirement, life)),
+        Solved::Unpayable => None,
+        Solved::TooMany => {
+            eprintln!("[engine-slow] a payment that taps other permanents was not decided");
+            None
+        }
+    }
+}
+
+/// The permanents of `crews[at]` that can be tapped to make `choice` as part
+/// of a payment of `requirement`.
+pub(super) fn useful_crew(
+    requirement: &ManaRequirement,
+    state: &OrderedManaState,
+    crews: &[Crew],
+    at: usize,
+    choice: &ManaChoice,
+) -> Vec<String> {
+    let crew = &crews[at];
+    let crewed = crewed_sources(state, crews, &|_| false);
+    let group = crewed.groups.iter().position(|group| *group == crew.among);
+    let mut begun = crew_output(crew, group.expect("the group of a crew"), choice);
+    // One of its places is taken by the permanent asked about.
+    begun.seats = begun.seats.map(|(group, count)| (group, count - 1));
+    let pool = pool_units(state);
+    let pays_with = |tapped: &str| {
+        let used = |id: &str| id == tapped || crew.taps_source && id == crew.source_id.as_str();
+        let left = crewed
+            .sources
+            .iter()
+            .filter(|source| !used(&source.id))
+            .chain(&crewed.again)
+            .cloned()
+            .collect::<Vec<_>>();
+        matches!(
+            solve(
+                requirement,
+                &pool,
+                state.available_life,
+                &left,
+                false,
+                Some(&begun)
+            ),
+            Solved::Payable(_)
+        )
+    };
+    let among = crew.among.iter().filter(|id| pays_with(id));
+    among.cloned().collect()
+}
+
 impl GameEngine {
     /// The payment `plan` makes when every activation of it is offered by the
-    /// real world before it and the last one pays.
+    /// real world before it and the last one pays. `tapping` makes the
+    /// activations whose cost taps chosen permanents.
     pub(super) fn played_payment<P>(
         requirement: &ManaRequirement,
         plan: Vec<Step>,
+        tapping: &dyn Fn(&Step) -> Option<ManaActivation>,
         project: &mut P,
     ) -> Option<ManaPayment>
     where
@@ -710,6 +982,10 @@ impl GameEngine {
     {
         let mut prefix = Vec::new();
         for step in plan {
+            if !step.taps.is_empty() {
+                prefix.push(tapping(&step)?);
+                continue;
+            }
             let offered = project(&prefix).ok()?.choices.into_iter().find(|option| {
                 option.source_id == step.source_id
                     && option.choice.origin == step.choice.origin

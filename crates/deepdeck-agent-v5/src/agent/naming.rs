@@ -3,6 +3,7 @@
 use crate::agent::tree::front;
 use crate::search::turn_tree::{Ordre, Tirage, TurnTree};
 use deepdeck_net::build::core::back_face;
+use deepdeck_net::build::mana::typed_place;
 use deepdeck_net::build::names::{is_chosen_name, naming, nodes};
 use deepdeck_net::cards::cast_profile::matches;
 use deepdeck_net::pynum::pymax;
@@ -16,7 +17,8 @@ pub const NONE: &str = "";
 pub const LOOKED: usize = 12;
 const SHOWN: [&str; 7] = ["bf", "tapped", "new", "atk", "blocking", "hand", "gy"];
 
-/// How a card uses the name it asks: "keeps", "discards", "exiles", "reveals", "shrinks"; None when it is not read.
+/// How a card uses the name (or the type) it asks: "keeps", "discards", "exiles", "reveals", "shrinks", "pays" (mana for
+/// creatures of that type only); None when it is not read.
 pub fn what_it_does(definition: &Ir) -> Option<&'static str> {
     if naming(definition).is_some() {
         return Some("keeps");
@@ -40,6 +42,8 @@ pub fn what_it_does(definition: &Ir) -> Option<&'static str> {
             Some("exiles")
         } else if kind == "modifyPowerToughness" && shrink(node).is_some() {
             Some("shrinks")
+        } else if node.get("chosenCreatureTypeFromSource").truthy() {
+            Some("pays")
         } else {
             None
         }
@@ -239,6 +243,15 @@ pub fn applied(
     definition: &Ir,
 ) -> Tirage {
     let (mut m, mut order, net) = (marking.clone(), order.clone(), &tree.net);
+    if does == "pays" {
+        // (it entered with the type still to choose, which pays for any creature)
+        let open = typed_place(Sym::new("me"), card, Sym::new("any"));
+        m.set(open, pymax(0.0, m.at(open) - 1.0));
+        let told = typed_place(Sym::new("me"), card, Sym::new(name));
+        if name != NONE && net.places.contains_key(&told) {
+            m.add(told, 1.0);
+        }
+    }
     if name == NONE {
         return (m, order);
     }
@@ -344,6 +357,42 @@ fn kinds_of(tree: &TurnTree, creature_type: &str) -> Vec<Sym> {
         .collect()
 }
 
+/// Whether this card is a creature of this type, by one of its faces.
+fn is_creature_of(card: &Ir, creature_type: &str) -> bool {
+    let line = card.get("typeLine").py_str();
+    line.split(" // ").any(|face| {
+        face.split_once('—').is_some_and(|(types, own)| {
+            types.contains("Creature") && own.split_whitespace().any(|word| word == creature_type)
+        })
+    })
+}
+
+/// My cards that are creatures of this type.
+fn my_creatures(tree: &TurnTree, creature_type: &str) -> Vec<Sym> {
+    let mine = tree.cartes[&Sym::new("me")].iter();
+    mine.filter(|(_, card)| is_creature_of(card, creature_type))
+        .map(|(name, _)| *name)
+        .collect()
+}
+
+/// How many creatures of this type I have left to cast: in hand, and in my library.
+pub fn left_to_cast(tree: &TurnTree, marking: &Marking, creature_type: &str) -> f64 {
+    let names = my_creatures(tree, creature_type).into_iter();
+    names
+        .map(|name| marking.at(sym!("hand:me:{name}")) + marking.at(sym!("lib:me:{name}")))
+        .sum()
+}
+
+/// How many creatures of this type are in a deck list.
+pub fn listed_of_type(deck: &[Ir], creature_type: &str) -> f64 {
+    let of_type = deck
+        .iter()
+        .filter(|card| is_creature_of(card, creature_type));
+    of_type
+        .map(|card| card.get("quantity").num().unwrap_or(1.0))
+        .sum()
+}
+
 /// Whether a card this name changes something for is there in this deal: in play, in a hand, a graveyard, or drawn soon.
 pub fn meets(
     tree: &TurnTree,
@@ -379,6 +428,13 @@ pub fn meets(
                 .iter()
                 .any(|k| known.at(sym!("{zone}:opponent:{k}")) > 0.0)
         }) || soon(&opponent).iter().any(|c| kinds.contains(c));
+    }
+    if does == "pays" {
+        let names = my_creatures(tree, name);
+        return names.iter().any(|c| {
+            let there = ["hand", "gy"].map(|zone| known.at(sym!("{zone}:me:{c}")));
+            there.iter().any(|n| *n > 0.0)
+        }) || soon(&me).iter().any(|c| names.contains(c));
     }
     if does == "discards" {
         return !held(&known, "hand", target, |c| bears(tree, target, c, name)).is_empty();

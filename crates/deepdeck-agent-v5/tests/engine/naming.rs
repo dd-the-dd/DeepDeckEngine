@@ -161,3 +161,82 @@ fn a_needle_names_a_card_with_an_ability_to_stop() {
     let name = chosen(NEEDLE, theirs, &board, &[]);
     assert_eq!(name, "Choose Frozen Shade");
 }
+
+const CAVERN: Printed = (
+    "Cavern of Souls",
+    "Land",
+    "",
+    "",
+    "As this land enters, choose a creature type.\n{T}: Add {C}.\n{T}: Add one mana of any color. Spend this mana only to cast a creature spell of the chosen type, and that spell can't be countered.",
+);
+const FISH: Printed = ("Small Fish", "Creature — Merfolk", "{U}", "2/1", "");
+const SOLDIER: Printed = ("Old Soldier", "Creature — Human Soldier", "{W}", "2/1", "");
+const SQUIRE: Printed = ("Young Squire", "Creature — Human", "{W}", "2/1", "");
+/// Creatures get a bonus: no move of the net reads the type it asks.
+const BANNER: Printed = (
+    "Old Banner",
+    "Artifact",
+    "{1}",
+    "",
+    "As this artifact enters, choose a creature type.\nCreatures you control of the chosen type get +1/+1.",
+);
+
+const BRUTE: Printed = (
+    "Blind Brute",
+    "Creature — Giant",
+    "{3}{R}",
+    "3/3",
+    "This creature can't block.",
+);
+
+/// The type the agent chooses as this card enters, twice as many Humans in my deck as Merfolk; and its counters. The Brute
+/// kills me in two of their turns: only a creature cast now attacks before that, and it wins.
+fn chosen_type(card: Printed, hand: &str) -> (String, String) {
+    let cards = Match::new(&[card, FISH, SOLDIER, SQUIRE, SWAMP], &[BRUTE, SWAMP]);
+    let agent = cards.agent();
+    let position = json!({"turnNumber": 5, "activePlayerId": "me", "step": "precombatMain", "players": [
+        {"playerId": "me", "life": 6, "hand": [at(card.0, json!({})), at(hand, json!({}))],
+         "battlefield": [at("Swamp", json!({}))], "library": vec![at("Swamp", json!({})); 12]},
+        {"playerId": "opponent", "life": 2, "battlefield": [at("Blind Brute", json!({}))], "library": vec![at("Swamp", json!({})); 12]},
+    ]});
+    let (mut named, mut read) = (None, String::new());
+    cards.play(&position, |state, request| {
+        let typed = |o: &deepdeck_engine_runtime::engine::LegalAction| {
+            o.decisions.contains_key("chosenCreatureType")
+        };
+        if request.options.iter().any(typed) {
+            named = Some(
+                request.options[answer(&agent, state, request)]
+                    .label
+                    .clone(),
+            );
+            read = format!("{:?}", agent.explanation.borrow());
+            return None;
+        }
+        let plays = |o: &deepdeck_engine_runtime::engine::LegalAction| {
+            request.player_id == "me"
+                && [ActionKind::CastSpell, ActionKind::PlayLand].contains(&o.kind)
+                && o.label.contains(card.0)
+        };
+        let found = request.options.iter().position(plays);
+        Some(found.unwrap_or_else(|| nothing(request)))
+    });
+    let told = format!("{:?} {read}", agent.value_counters.borrow());
+    (named.expect("a type is asked"), told)
+}
+
+#[test]
+fn a_land_names_the_type_of_the_creature_it_can_pay_for() {
+    let (named, told) = chosen_type(CAVERN, "Small Fish");
+    assert_eq!(named, "Choose Merfolk", "{told}");
+    assert!(told.contains("name.weighed"), "{told}");
+    let (named, told) = chosen_type(CAVERN, "Young Squire"); // (Soldier would not pay for it)
+    assert_eq!(named, "Choose Human", "{told}");
+}
+
+#[test]
+fn a_type_whose_use_is_not_read_is_the_one_of_my_deck_and_counted() {
+    let (named, told) = chosen_type(BANNER, "Small Fish");
+    assert_eq!(named, "Choose Human", "{told}");
+    assert!(told.contains("type.unread.Old Banner"), "{told}");
+}

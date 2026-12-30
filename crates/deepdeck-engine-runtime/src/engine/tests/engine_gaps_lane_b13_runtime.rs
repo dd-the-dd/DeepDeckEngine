@@ -369,12 +369,19 @@ fn high_tide_adds_blue_to_the_player_who_tapped_an_island_only() {
     // An opponent's Island: the opponent gets the additional {U}.
     let island = land("their-island", "player-1", "Basic Land \u{2014} Island");
     engine.state.players[1].battlefield.push(island.clone());
-    engine.enqueue_mana_ability_activated_triggers(&island, &["U".to_string()]);
-    assert_eq!(engine.state.stack.len(), 1);
-    let (trigger, effect) = top_trigger_effect(&engine);
-    assert_eq!(trigger.decisions["triggeringPlayerId"], "player-1");
-    engine.state.stack.clear();
-    run_effect(&mut engine, &effect, &trigger);
+    engine.state.active_player = 1;
+    engine.state.priority_player = Some(1);
+    engine.state.step = GameStep::PrecombatMain;
+    let tap = engine
+        .legal_priority_actions(1)
+        .into_iter()
+        .find(|action| action.card_instance_id.as_deref() == Some("their-island"))
+        .expect("the Island is tapped for mana");
+    engine
+        .apply_priority_action(&tap, &mut EmeritusDecisionProvider)
+        .expect("the Island is tapped");
+    // CR 605.4a: at once, never on the stack.
+    assert!(engine.state.stack.is_empty());
     let blue = |engine: &GameEngine, index: usize| {
         engine.state.players[index]
             .mana_pool
@@ -382,7 +389,7 @@ fn high_tide_adds_blue_to_the_player_who_tapped_an_island_only() {
             .filter(|mana| mana.symbol == "U")
             .count()
     };
-    assert_eq!(blue(&engine, 1), 1, "that player adds the {{U}}");
+    assert_eq!(blue(&engine, 1), 2, "that player adds the {{U}}");
     assert_eq!(blue(&engine, 0), 0, "the caster adds nothing");
 }
 
@@ -400,13 +407,19 @@ fn bubbling_muck_reuses_the_tapped_for_mana_site_for_swamps() {
     install(&mut engine, &installer, &muck, "player-0");
     let swamp = land("my-swamp", "player-0", "Basic Land \u{2014} Swamp");
     engine.state.players[0].battlefield.push(swamp.clone());
-    engine.enqueue_mana_ability_activated_triggers(&swamp, &["B".to_string()]);
-    assert_eq!(engine.state.stack.len(), 1);
+    let outputs = |engine: &GameEngine| {
+        engine
+            .try_checked_mana_activation_plan(&swamp, None, true, true)
+            .expect("a plan")
+            .into_activation_choices()
+            .into_iter()
+            .map(|choice| choice.symbols.len())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(outputs(&engine), [2]);
     // The created rule lasts until end of turn (CR 514.2).
-    engine.state.stack.clear();
     engine.state.turn_number += 1;
-    engine.enqueue_mana_ability_activated_triggers(&swamp, &["B".to_string()]);
-    assert!(engine.state.stack.is_empty(), "the created trigger expired");
+    assert_eq!(outputs(&engine), [1], "the created trigger expired");
 }
 
 #[test]

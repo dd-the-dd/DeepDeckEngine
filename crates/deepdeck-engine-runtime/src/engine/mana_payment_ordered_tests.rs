@@ -51,6 +51,7 @@ fn option(source: &str, declared_output: &[&str]) -> OrderedManaChoice {
             intrinsic_symbols: None,
             origin: Some(ManaProgramOrigin::Native { rule_index: 0 }),
             symbols: declared_output.iter().map(|s| (*s).into()).collect(),
+            triggered: Vec::new(),
             snow: false,
             life_cost: 0,
             spend_restriction: None,
@@ -692,7 +693,7 @@ fn read_model(sources: &[ModelSource], cost: &str, closed: bool) -> (Option<bool
         ReadPayment::Undecided => (None, 1),
         ReadPayment::Payable(plan) => {
             let mut worlds = 1;
-            let played = GameEngine::played_payment(&requirement, plan, &mut |prefix| {
+            let played = GameEngine::played_payment(&requirement, plan, &|_| None, &mut |prefix| {
                 worlds += 1;
                 Ok(model_world(sources, prefix, closed))
             });
