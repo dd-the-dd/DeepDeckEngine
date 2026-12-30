@@ -104,10 +104,14 @@ checksum = "4583a4551df46e2792f82ceeac45e850d2e2d5debba0b91f102385cda5b11f06"
 name = "deepdeck-agent-v5"
 version = "0.1.0"
 dependencies = [
+ "deepdeck-card-compiler",
+ "deepdeck-engine-runtime",
  "deepdeck-net",
+ "deepdeck-oracle",
  "indexmap",
  "libm",
  "rustc-hash",
+ "serde_json",
 ]
 
 [[package]]

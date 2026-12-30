@@ -728,6 +728,15 @@ impl Planner {
                 return vec![];
             }
         }
+        let blocked = t.told("blocked").truthy();
+        if narrowed.len() > 1 && (blocked || t.inputs.iter().any(|(p, _)| p.starts_with("atk:"))) {
+            // attackers of one name, some blocked: the move is on one of them, or on one nobody blocks
+            narrowed = or_all(narrowed, |a| {
+                aims(a)
+                    .iter()
+                    .any(|i| aimed_at(*i) && attacks_as(decision, *i, blocked))
+            });
+        }
         if narrowed.len() > 1 && *t.told("enchants") == *kind {
             // copies of the card, some tapped: the Aura goes on one in the state the plan's variant names
             let wanted = t.told("enchantsTapped").truthy();
@@ -2043,6 +2052,16 @@ pub fn in_state(decision: &Decision, net: &PetriNet, t: &Transition, ids: &Set<S
             });
             hit.map(|k| left.remove(k)).is_some()
         })
+}
+
+/// Whether this permanent is an attacker, blocked or not as asked.
+pub fn attacks_as(decision: &Decision, id: Sym, blocked: bool) -> bool {
+    let combat = decision.game.raw.get("combat");
+    let names = |key: &str| {
+        let mut entries = combat.get(key).items().iter();
+        entries.any(|e| e.is_map() && *e.get("attackerId") == *id)
+    };
+    names("attackers") && names("blockers") == blocked
 }
 
 pub fn card_name(decision: &Decision, id: Sym) -> Option<Sym> {
