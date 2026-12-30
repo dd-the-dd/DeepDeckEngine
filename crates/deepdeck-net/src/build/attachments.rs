@@ -4,6 +4,7 @@
 use super::core::{Builder, card_of};
 use super::tools::{none_in, one, parts, tag, text_of, text_or, tok, type_line, variant, who};
 use crate::cards::cast_profile::card_colors;
+use crate::cards::face_down::gone_to;
 use crate::cards::graph::other;
 use crate::cards::readers::{
     animates_target, is_type, mana_value, number, permanent_types, raises, sacrifices_linked,
@@ -1377,7 +1378,11 @@ impl Builder {
                 .map(|g| g.place)
                 .collect(); // (entering is not equipping)
             for t in self.net.transitions.all() {
-                if !t.outputs.iter().any(|(p, _)| *p == loose) || t.takes(loose) {
+                if !t.outputs.iter().any(|(p, _)| *p == loose)
+                    || t.takes(loose)
+                    || t.told("noLibrary").truthy()
+                // (nothing is brought: it stays where it enters)
+                {
                     continue;
                 }
                 let there: Set<&str> = t
@@ -1547,14 +1552,7 @@ impl Builder {
                         // its own trigger on becoming unattached sacrifices the creature it leaves (CR 603.2)
                         let info = &self.net.kinds[&(side, source)];
                         let (card, owner) = (card_of(info, source), owner_of(side, source));
-                        let gone: Arcs = if info.token {
-                            vec![]
-                        } else {
-                            vec![
-                                (sym!("gy:{owner}"), one()),
-                                (sym!("gy:{owner}:{card}"), one()),
-                            ]
-                        };
+                        let gone = gone_to("gy", owner, card, info.token);
                         left = IDLE_ZONES
                             .iter()
                             .map(|zone| {

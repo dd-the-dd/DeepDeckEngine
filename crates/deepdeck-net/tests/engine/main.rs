@@ -2,6 +2,7 @@
 //! The cards are compiled from their Oracle text, as for a match.
 
 mod equipment;
+mod face_down;
 mod graveyard_pick;
 mod impending;
 mod lasting;

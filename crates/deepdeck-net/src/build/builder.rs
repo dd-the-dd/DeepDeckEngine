@@ -7,6 +7,7 @@ use super::core::{Builder, counters_entered_with};
 use super::tools::{parts, text_of, type_line};
 use super::unread::{answers, text_gaps, unmapped};
 use crate::cards::cast_profile::{TURNS_AHEAD, entering_options};
+use crate::cards::face_down::FACE_DOWN;
 use crate::cards::graph::other;
 use crate::cards::readers::{
     animation, counter_lock, damage_lifegain, earthbent, effect_paths, free_lock, is_type,
@@ -172,6 +173,8 @@ impl Builder {
             );
             if definition.get("transformedFrom").truthy() {
                 self.kind_mut(side, name).card = Some(text_of(definition.get("transformedFrom"))); // dies as its card
+            } else if name == *FACE_DOWN {
+                self.kind_mut(side, name).card_copy = false; // a card, but which one is not known (`gone_to`)
             } else if self.is_piece(side, name)
                 || definition.get("isToken").truthy()
                 || type_line(definition)
@@ -480,6 +483,7 @@ impl Builder {
         self.damage_dealt();
         self.own_entries();
         self.counted_entries();
+        self.arrivals_from_no_library();
         self.enters_attached();
         self.owed_picks_first();
         self.player_protection();
