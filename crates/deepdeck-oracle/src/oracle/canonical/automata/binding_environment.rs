@@ -750,6 +750,12 @@ pub(in crate::oracle::canonical) struct BindingEnvironment {
     /// operands only (`player_subject::with_acting_player`); the lowering
     /// binds it to the action's player slot.
     pub acting_player: bool,
+    /// The one player other than the event's player and a declared player
+    /// who performed the sentence a postposed definition closes (`enchanted
+    /// player mills X cards, where X is the number of cards in their
+    /// graveyard`): the nearest antecedent of `their` (CR 608.2c).
+    /// Installed by the sentence parent around that definition only.
+    pub sentence_player: Option<BoundPlayerReference>,
     /// A structural producer of the clause being read published `object`
     /// (a preposed condition's subject, a created trigger's event subject,
     /// the possessor of a performer subject): it is the nearest antecedent
@@ -3289,6 +3295,9 @@ pub(in crate::oracle::canonical) enum BoundPlayerReference {
     /// `that source's controller` (CR 120.1, 603.2): the player who
     /// controlled the source of the damage the event records.
     DamageSourceController,
+    /// `their` after `enchanted player VERBs` (CR 303.4): the player the
+    /// source Aura is attached to.
+    EnchantedPlayer,
 }
 
 impl BoundPlayerReference {
@@ -3304,7 +3313,8 @@ impl BoundPlayerReference {
             Self::EventSpellController
             | Self::DefendingPlayer
             | Self::ActingPlayer
-            | Self::DamageSourceController => None,
+            | Self::DamageSourceController
+            | Self::EnchantedPlayer => None,
         }
     }
 }

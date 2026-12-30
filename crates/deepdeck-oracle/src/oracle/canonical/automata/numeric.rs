@@ -715,6 +715,22 @@ pub(in crate::oracle::canonical) enum NumericQuantity {
     /// of cards discarded this way`, CR 601.2h, 608.2h): card composition
     /// binds it to the same face's paying cost (`for_each_count.rs`).
     CostPaidSet(super::CostPaidSetNode),
+    /// The events of this turn whose player is one player named by its own
+    /// identity (`the number of cards target opponent discarded this turn`,
+    /// `cards put into their graveyard from anywhere this turn`, CR 404.2,
+    /// 701.9), read by `for_each_count.rs`.
+    PlayerHistory(PlayerHistoryCountNode),
+    /// `the number of colors in your commanders' color identity` (CR 903.4):
+    /// zero without a commander.
+    CommanderIdentityColors,
+}
+
+/// The history of this turn of one player named by its own identity. The
+/// pattern's own relative player is unused (`HistoryPlayer::Any`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) struct PlayerHistoryCountNode {
+    pub player: super::RelatedPlayer,
+    pub pattern: super::EventHistoryPattern,
 }
 
 /// `the PROPERTY of target SLOT` / `target NOUN's PROPERTY`: one object
@@ -1131,6 +1147,11 @@ impl NumericQuantity {
             Self::Announced(inner) => inner.uses_x(),
             Self::DeclaredTargetProperty(node) => node.uses_x(),
             Self::CostPaidSet(node) => super::object_predicate_uses_x(&node.reference.predicate),
+            Self::PlayerHistory(node) => node
+                .pattern
+                .object
+                .as_ref()
+                .is_some_and(super::object_predicate_uses_x),
             Self::RandomInteger { .. }
             | Self::EntryChosenNumber
             | Self::UnspentMana { .. }
@@ -1148,6 +1169,7 @@ impl NumericQuantity {
             | Self::PlayerMeasureExtremum { .. }
             | Self::ControllerMeasure(_)
             | Self::HighestCommanderTax
+            | Self::CommanderIdentityColors
             | Self::CostChosenAmount
             | Self::KickCount { .. }
             | Self::AdditionalCostPaymentCount
@@ -1205,6 +1227,7 @@ impl NumericQuantity {
             | Self::UnspentMana { .. }
             | Self::Vote(_)
             | Self::CostPaidSet(_)
+            | Self::PlayerHistory(_)
             | Self::OpponentCounters(_) => false,
             Self::ManaSpentToCast { .. }
             | Self::CommanderCastsFromCommandZone
@@ -1217,6 +1240,7 @@ impl NumericQuantity {
             | Self::PlayerMeasureExtremum { .. }
             | Self::ControllerMeasure(_)
             | Self::HighestCommanderTax
+            | Self::CommanderIdentityColors
             | Self::CostChosenAmount
             | Self::KickCount { .. }
             | Self::AdditionalCostPaymentCount
@@ -1247,6 +1271,7 @@ impl NumericQuantity {
             | Self::Vote(_)
             | Self::DeclaredTargetProperty(_)
             | Self::CostPaidSet(_)
+            | Self::PlayerHistory(_)
             | Self::DamageReceivedThisTurn(_) => false,
             Self::ManaSpentToCast { .. }
             | Self::CommanderCastsFromCommandZone
@@ -1270,6 +1295,7 @@ impl NumericQuantity {
             | Self::PlayerMeasureExtremum { .. }
             | Self::ControllerMeasure(_)
             | Self::HighestCommanderTax
+            | Self::CommanderIdentityColors
             | Self::KickCount { .. }
             | Self::AdditionalCostPaymentCount
             | Self::LinkedExileCards { .. }

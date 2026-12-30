@@ -115,7 +115,8 @@ impl GameEngine {
                         &player.id,
                         &card.definition,
                         source_zone,
-                    ));
+                    )
+                    || self.linked_exile_cast_has_flash(&player.id, card, source_zone));
             let commander_conditional_flash = plotted_permission.is_none()
                 && has_keyword(&card.definition, "flashIfTargetsCommander");
             let timing_cost = (plotted_permission.is_none() && !unconditional_instant_timing)
@@ -631,10 +632,16 @@ impl GameEngine {
                         .map(|cost| mana_cost_as_generic(cost))
                         .collect();
                 }
+                // CR 609.4b: a static permission over an exiled card carries
+                // the allowance of the casts it admits.
+                let static_permission = (permission.is_none() && *source_zone == "exile")
+                    .then(|| self.battlefield_casting_permission(&player.id, card, source_zone))
+                    .flatten()
+                    .map(|(_, modifier)| modifier);
                 mana_costs = self.apply_mana_spending_allowances(
                     &player.id,
                     &card.definition,
-                    permission,
+                    permission.or(static_permission.as_ref()),
                     mana_costs,
                 );
                 let mut reserved = self.casting_reservations(

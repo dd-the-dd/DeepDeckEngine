@@ -6757,6 +6757,8 @@ fn apply_performer(
         // event's record keeps for its source (`performer_lowering.rs`).
         PerformerNode::DamageSourceController => super::damage_source_controller_performer(),
         PerformerNode::TurnPlayer => super::turn_player_performer(),
+        // CR 303.4: the player the source Aura is attached to.
+        PerformerNode::EnchantedPlayer => super::enchanted_player(),
         // CR 608.2d: the controller chooses one player of the population on
         // resolution; every primitive of the action (and of the verbs that
         // continue it) names the same choice. The choice is the shared

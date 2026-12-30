@@ -1725,6 +1725,12 @@ impl CardCollectionMemory {
                     None,
                 ));
             }
+            CardCollectionReferenceNode::LinkedOwned => {
+                return Ok((
+                    json!({"kind":"cardsExiledWithSource", "link": "face", "owner": controller()}),
+                    None,
+                ));
+            }
             CardCollectionReferenceNode::Exiled
                 if self.view.is_none() || self.view_verb != Some(CardCollectionVerb::Exiled) =>
             {
@@ -1805,6 +1811,7 @@ impl CardCollectionMemory {
                 .ok_or_else(|| cursor.fail("a singular card antecedent in the current scope")),
             CardCollectionReferenceNode::Exiled
             | CardCollectionReferenceNode::Linked
+            | CardCollectionReferenceNode::LinkedOwned
             | CardCollectionReferenceNode::Revealed => {
                 unreachable!("linked, exiled and revealed references are resolved above")
             }
@@ -3064,6 +3071,7 @@ impl CardCollectionMemory {
         reference: CardCollectionReferenceNode,
     ) -> MachineResult<CardZoneName> {
         let linked_exile = reference == CardCollectionReferenceNode::Linked
+            || reference == CardCollectionReferenceNode::LinkedOwned
             || (reference == CardCollectionReferenceNode::Exiled
                 && (self.last_exiled.is_some()
                     || self.view.is_none()
@@ -5189,6 +5197,10 @@ pub(in crate::oracle::canonical) fn card_target_declaration(
         CardTargetZoneOwner::AnyPlayer
         | CardTargetZoneOwner::OnePlayer
         | CardTargetZoneOwner::Opponent => json!({"kind":"anyGraveyard"}),
+        // The declared player: the program's declaration pass replaces the
+        // placeholder and orders the player before these cards
+        // (`declare_embedded_player_targets`).
+        CardTargetZoneOwner::TargetPlayer(player) => graveyard(super::lower_related_player(player)),
         _ => return Err(cursor.fail("a bound target-card zone owner")),
     };
     let mut decision = json!({"id":id,"kind":"chooseTargets",

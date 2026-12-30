@@ -302,7 +302,10 @@ fn lower_casting_permission(
     cursor.enter("permission.window-capability");
     cursor.require(
         node.window == PermissionTurnWindowNode::Always
-            || matches!(node.origin, PermissionOriginNode::Zone(_)),
+            || matches!(
+                node.origin,
+                PermissionOriginNode::Zone(_) | PermissionOriginNode::LinkedExile { .. }
+            ),
         "a turn window over a permission to cast from a graveyard or exile",
     )?;
     match node.origin {
@@ -318,7 +321,83 @@ fn lower_casting_permission(
         }
         PermissionOriginNode::UsualZone => lower_zone_permission(cursor, node, CardZoneName::Hand),
         PermissionOriginNode::Zone(zone) => lower_zone_permission(cursor, node, zone),
+        PermissionOriginNode::LinkedExile { owned } => {
+            lower_linked_exile_permission(cursor, node, owned)
+        }
     }
+}
+
+/// The cards a linked ability of the source exiled (CR 607.2a), whoever owns
+/// them: spells are cast for their costs (CR 601.2a), lands use a land play
+/// (CR 305.1). The card composition pairs the reader with the exiling
+/// ability of its face.
+fn lower_linked_exile_permission(
+    cursor: &mut OracleTokenCursor<'_>,
+    node: CastingPermissionNode,
+    owned: bool,
+) -> MachineResult<CanonicalRuleDraft> {
+    require_controller_actor(cursor, node.actor)?;
+    cursor.enter("permission.linked-exile.policy-capability");
+    cursor.require(
+        node.base_cost == CastingBaseCostPolicyNode::Printed && node.additional_cost.is_none(),
+        "the printed costs of the cards exiled with the source",
+    )?;
+    let mut cards = json!({"kind":"cardsExiledWithSource", "link":"pair"});
+    if owned {
+        cards["owner"] = controller();
+    }
+    let mut modifiers = Vec::new();
+    for action in &node.actions {
+        let mut modifier = json!({
+            "kind":"castingPermission", "players":controller(),
+            "sourceZone":CardZoneName::Exile.ir_name(), "cards":cards,
+            "where":Value::Null, "withoutPayingManaCost":false, "asThoughFlash":false
+        });
+        match action {
+            PermittedActionNode::Cast { spells, scope } => {
+                cursor.enter("permission.linked-exile.cast-scope");
+                cursor.require(
+                    spells.caster.is_none()
+                        && match scope {
+                            PermittedSpellScopeNode::Each => true,
+                            PermittedSpellScopeNode::One => node.window.once_each_turn(),
+                            PermittedSpellScopeNode::FirstEachTurn => false,
+                        },
+                    "the permission actor without a second caster relation",
+                )?;
+                modifier["where"] = require_spell_predicate(cursor, spells)?;
+                modifier["asThoughFlash"] = json!(node.as_though_flash);
+                if let Some(allowance) = &node.spending {
+                    modifier["spendManaAsThough"] = lower_mana_spend_allowance(allowance);
+                }
+            }
+            PermittedActionNode::Play { cards } => {
+                cursor.enter("permission.linked-exile.play-capability");
+                cursor.require(
+                    *cards == ObjectPredicate::CardType(ObjectCardType::Land)
+                        && !node.as_though_flash
+                        && !node.window.once_each_turn(),
+                    "land plays with printed timing, not counted by a once-each-turn window",
+                )?;
+                modifier["action"] = json!("playLand");
+            }
+        }
+        if node.window.controller_turns_only() {
+            modifier["duringControllerTurnOnly"] = json!(true);
+        }
+        if node.window.once_each_turn() {
+            modifier["onceEachTurn"] = json!(true);
+        }
+        modifiers.push(modifier);
+    }
+    Ok(static_permission(
+        modifiers,
+        &[
+            "Read the permitted actions and the linked exile of the source",
+            "Pair the reader with the ability of its face that exiles",
+            "Allow each exiled card, whoever owns it, for its printed costs",
+        ],
+    ))
 }
 
 /// Spells cast from their usual zone keep every other casting rule; only the

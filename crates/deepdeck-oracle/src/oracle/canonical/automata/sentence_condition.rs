@@ -2169,7 +2169,7 @@ fn recognize_mana_spent_atom(
 }
 
 /// The origin of a cast: a zone noun phrase, or `anywhere other than` one.
-fn recognize_cast_zone(
+pub(in crate::oracle::canonical) fn recognize_cast_zone(
     cursor: &mut OracleTokenCursor<'_>,
 ) -> MachineResult<(SourceCastZone, bool)> {
     cursor.enter("condition.source.cast-zone");

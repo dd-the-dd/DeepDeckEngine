@@ -16,7 +16,10 @@
 //! CONDITION  := ("if" | "as" "long" "as") STATIC-CONDITION          CR 611.3a
 //! ADDITIONAL := "by" GERUND-COST "in" "addition" "to" ["paying"]
 //!               ("their" | "its") "other" "costs"             CR 601.2f, 118.8
-//! FOLLOW-UP  := "If" "you" "cast" "a" "spell" "this" "way" ","
+//! ORIGIN     += "from" "among" "cards" ["you" "own"] "exiled" "with" SOURCE
+//!                                                               CR 607.2a
+//! FOLLOW-UP  := ALLOWANCE "to" "cast" "those" "spells" "."          CR 609.4b
+//!             | "If" "you" "cast" "a" "spell" "this" "way" ","
 //!               "you" "may" "cast" "it" "as" "though" "it" "had" "flash" "."
 //! ```
 //!
@@ -103,6 +106,12 @@ pub(in crate::oracle::canonical) enum PermissionOriginNode {
     Zone(CardZoneName),
     /// `from the top of your library`: only the top card (CR 401.2).
     LibraryTop,
+    /// `[from among] cards [you own] exiled with SOURCE` (CR 607.2a): the
+    /// cards a linked ability of the source exiled, in any player's exile;
+    /// `owned` keeps only those the permission's holder owns (CR 108.3).
+    LinkedExile {
+        owned: bool,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -118,6 +127,9 @@ pub(in crate::oracle::canonical) struct CastingPermissionNode {
     /// `by GERUND COST in addition to paying their other costs` (CR 601.2f,
     /// 118.8): one more cost of each spell cast through the permission.
     pub additional_cost: Option<PaymentActionNode>,
+    /// `Mana of any type can be spent to cast those spells.` (CR 609.4b):
+    /// the spending allowance of the casts this permission allows.
+    pub spending: Option<ManaSpendAllowanceNode>,
 }
 
 /// A static permission: an action allowance, the hidden-zone look
@@ -384,6 +396,16 @@ fn recognize_permission_origin(
         cursor.require(zone == CardZoneName::Library, "the top of a library")?;
         return Ok(PermissionOriginNode::LibraryTop);
     }
+    if peek_is(cursor, 0, "among") {
+        cursor.enter("permission.origin.linked-exile");
+        cursor.require(
+            actor == CastingPermissionActorNode::Controller,
+            "the controller of the exiling source as the holder of the permission",
+        )?;
+        cursor.consume("among")?;
+        let owned = recognize_linked_exile_card_set(cursor)?;
+        return Ok(PermissionOriginNode::LinkedExile { owned });
+    }
     cursor.enter("permission.origin.zone");
     if !peek_is(cursor, 0, "exile") {
         cursor.consume(possessive)?;
@@ -487,6 +509,16 @@ pub(in crate::oracle::canonical) fn try_recognize_casting_permission(
     // one belongs to this frame.
     let mut nodes = vec![first];
     while permission_conjunction_follows(&trial) {
+        // `..., and you may cast them as though they had flash` (CR 702.8a):
+        // the timing manner of the spells the preceding clause allows.
+        if let Some(PlayerPermissionNode::Act(node)) = nodes.last_mut()
+            && conjoined_flash_manner_follows(&trial)
+        {
+            if let Err(failure) = recognize_conjoined_flash_manner(&mut trial, node) {
+                return CastingPermissionRecognition::FailedCommitted(failure);
+            }
+            continue;
+        }
         trial.enter("permission.conjunction");
         if peek_is(&trial, 0, ",") {
             if let Err(failure) = trial.consume(",") {
@@ -534,6 +566,41 @@ pub(in crate::oracle::canonical) fn recognize_casting_permission_clause(
     }
 }
 
+/// `[,] and you may cast them as though they had flash`. Pure lookahead.
+fn conjoined_flash_manner_follows(cursor: &OracleTokenCursor<'_>) -> bool {
+    let offset = usize::from(peek_is(cursor, 0, ","));
+    CONJOINED_FLASH_MANNER
+        .iter()
+        .enumerate()
+        .all(|(at, word)| peek_is(cursor, offset + at, word))
+}
+
+const CONJOINED_FLASH_MANNER: [&str; 10] = [
+    "and", "you", "may", "cast", "them", "as", "though", "they", "had", "flash",
+];
+
+/// The manner restates the spells of one collection allowance, once.
+fn recognize_conjoined_flash_manner(
+    cursor: &mut OracleTokenCursor<'_>,
+    permission: &mut CastingPermissionNode,
+) -> MachineResult<()> {
+    cursor.enter("permission.conjunction.flash-manner");
+    cursor.require(
+        !permission.as_though_flash
+            && permission
+                .actions
+                .iter()
+                .all(|action| matches!(action, PermittedActionNode::Cast { .. })),
+        "a flash manner stated once, for spells the permission casts",
+    )?;
+    if peek_is(cursor, 0, ",") {
+        cursor.consume(",")?;
+    }
+    consume_words(cursor, &CONJOINED_FLASH_MANNER)?;
+    permission.as_though_flash = true;
+    Ok(())
+}
+
 /// `[,] and you may` / `[,] and PLAYERS may` after a complete clause.
 fn permission_conjunction_follows(cursor: &OracleTokenCursor<'_>) -> bool {
     let offset = usize::from(peek_is(cursor, 0, ","));
@@ -557,9 +624,41 @@ fn recognize_permission_clause(
         *committed = true;
         return recognize_look_permission(trial, actor);
     }
-    let actions = recognize_permitted_actions(trial, actor)?;
+    // `cast|play cards exiled with SOURCE` (CR 607.2a, 116.2a): the cards
+    // themselves are the operand. Playing one is casting it or, for a land
+    // card, playing it as a land.
+    let linked = (peek_is(trial, 0, "cast") || peek_is(trial, 0, "play"))
+        && linked_exile_card_set_starts(trial, 1);
+    let (actions, linked) = if linked {
+        *committed = true;
+        trial.enter("permission.linked-exile.action");
+        trial.require(
+            actor == CastingPermissionActorNode::Controller,
+            "the controller of the exiling source as the holder of the permission",
+        )?;
+        let play = peek_is(trial, 0, "play");
+        trial.advance_to(trial.position() + 1)?;
+        let owned = recognize_linked_exile_card_set(trial)?;
+        let mut actions = vec![PermittedActionNode::Cast {
+            spells: SpellCastQueryNode {
+                predicate: ObjectPredicate::ObjectKind(ObjectKind::Spell),
+                caster: None,
+            },
+            scope: PermittedSpellScopeNode::Each,
+        }];
+        if play {
+            actions.push(PermittedActionNode::Play {
+                cards: ObjectPredicate::CardType(ObjectCardType::Land),
+            });
+        }
+        (actions, Some(PermissionOriginNode::LinkedExile { owned }))
+    } else {
+        (recognize_permitted_actions(trial, actor)?, None)
+    };
     trial.enter("permission.origin");
-    let origin = if peek_is(trial, 0, "from") {
+    let origin = if let Some(origin) = linked {
+        origin
+    } else if peek_is(trial, 0, "from") {
         // A stated origin is explicit semantic selection of this frame,
         // not cursor progress or a diagnostic-state naming convention.
         *committed = true;
@@ -613,6 +712,7 @@ fn recognize_permission_clause(
         base_cost,
         as_though_flash,
         additional_cost,
+        spending: None,
     }))
 }
 
@@ -704,6 +804,24 @@ fn recognize_permission_follow_ups(
     let PlayerPermissionNode::Act(permission) = node else {
         return Ok(());
     };
+    // `Mana of any type can be spent to cast those spells.` / `You may
+    // spend mana as though it were mana of any color to cast those spells.`
+    // (CR 609.4b): the shared spending clause over this permission's casts.
+    let active_spending =
+        peek_is(cursor, 0, "you") && peek_is(cursor, 1, "may") && peek_is(cursor, 2, "spend");
+    if active_spending || mana_spend_allowance_starts(cursor) {
+        cursor.enter("permission.follow-up.spending");
+        cursor.require(
+            matches!(permission.origin, PermissionOriginNode::LinkedExile { .. })
+                && permission
+                    .actions
+                    .iter()
+                    .any(|action| matches!(action, PermittedActionNode::Cast { .. })),
+            "a spending allowance of the spells cast from the linked exile",
+        )?;
+        permission.spending = Some(recognize_spending_clause(cursor)?);
+        return cursor.consume(".");
+    }
     if !flash_follow_up_starts(cursor) {
         return Ok(());
     }
@@ -1793,9 +1911,27 @@ fn permission_turn_window(
         Some((PermissionTurnWindowNode::OnceEachTurn, 4))
     } else if during(0) {
         Some((PermissionTurnWindowNode::DuringYourTurns, 6))
+    } else if ["during", "your", "turn", ",", "you", "may"]
+        .iter()
+        .enumerate()
+        .all(|(at, word)| peek_is(cursor, at, word))
+        && linked_exile_cast_follows(cursor, 6)
+    {
+        // `During your turn, you may cast cards exiled with SOURCE`: the
+        // same window; other clauses keep the readers they have.
+        Some((PermissionTurnWindowNode::DuringYourTurns, 4))
     } else {
         None
     }
+}
+
+/// `cast|play [SPELLS from among] cards [you own] exiled with` at `offset`,
+/// within the sentence. Lexical lookahead only.
+fn linked_exile_cast_follows(cursor: &OracleTokenCursor<'_>, offset: usize) -> bool {
+    (peek_is(cursor, offset, "cast") || peek_is(cursor, offset, "play"))
+        && (offset + 1..offset + 14)
+            .take_while(|at| cursor.peek_ahead(*at).is_some_and(|raw| raw != "."))
+            .any(|at| linked_exile_card_set_starts(cursor, at))
 }
 
 /// A turn window governs the collection allowance after it. The window

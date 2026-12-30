@@ -626,7 +626,8 @@ fn performer_copier(performer: &super::PerformerNode) -> CopyingPlayer {
         | super::PerformerNode::Chosen { .. }
         | super::PerformerNode::LinkedExileOwner
         | super::PerformerNode::DamageSourceController
-        | super::PerformerNode::TurnPlayer => CopyingPlayer::OnePerformer,
+        | super::PerformerNode::TurnPlayer
+        | super::PerformerNode::EnchantedPlayer => CopyingPlayer::OnePerformer,
     }
 }
 

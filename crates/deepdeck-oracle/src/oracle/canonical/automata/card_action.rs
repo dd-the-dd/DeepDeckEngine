@@ -776,6 +776,7 @@ fn card_pronoun_object_antecedent(
         | CardCollectionReferenceNode::Zone
         | CardCollectionReferenceNode::Exiled
         | CardCollectionReferenceNode::Linked
+        | CardCollectionReferenceNode::LinkedOwned
         | CardCollectionReferenceNode::Revealed => None,
     }
 }
@@ -2348,7 +2349,7 @@ fn recognize_permitted_spells_anaphor(cursor: &mut OracleTokenCursor<'_>) -> Mac
 /// player's (`you may spend`), the passive one has no actor (`mana of any
 /// type can be spent`). The scope restates the permitted casts; a
 /// scope-less allowance is not this permission's.
-fn recognize_spending_clause(
+pub(in crate::oracle::canonical) fn recognize_spending_clause(
     cursor: &mut OracleTokenCursor<'_>,
 ) -> MachineResult<ManaSpendAllowanceNode> {
     cursor.enter("card-action.permit.spending.actor");
@@ -2549,6 +2550,7 @@ fn recognize_permitted_card_origin(
                 CardCollectionReferenceNode::Antecedent
                     | CardCollectionReferenceNode::Exiled
                     | CardCollectionReferenceNode::Linked
+                    | CardCollectionReferenceNode::LinkedOwned
             ),
             "them, those cards, the exiled cards or cards exiled with the source",
         )?;

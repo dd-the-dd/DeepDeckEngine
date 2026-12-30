@@ -317,7 +317,10 @@ impl CollectionScope {
     ) -> Result<Option<i64>, ProgramResolutionError> {
         const STATE: &str = "lower.card-action.bindings";
         // A linked set is not an observation of this program (CR 607.2a).
-        if reference == CardCollectionReferenceNode::Linked {
+        if matches!(
+            reference,
+            CardCollectionReferenceNode::Linked | CardCollectionReferenceNode::LinkedOwned
+        ) {
             return Ok(None);
         }
         if !self.observation {
@@ -341,6 +344,7 @@ impl CollectionScope {
             | CardCollectionReferenceNode::Zone
             | CardCollectionReferenceNode::Exiled
             | CardCollectionReferenceNode::Linked
+            | CardCollectionReferenceNode::LinkedOwned
             | CardCollectionReferenceNode::Revealed => {
                 unreachable!("structurally outside the checked scope slice")
             }

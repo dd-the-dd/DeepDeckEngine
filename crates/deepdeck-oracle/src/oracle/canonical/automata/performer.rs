@@ -81,6 +81,9 @@ pub(in crate::oracle::canonical) enum PerformerNode {
     /// player`: the one player whose turn it is when the action resolves
     /// (CR 102.1); the attacking player is the active player (CR 506.2).
     TurnPlayer,
+    /// `enchanted player` (CR 303.4): the player the source Aura is attached
+    /// to, or was as it last existed on the battlefield (CR 113.7a).
+    EnchantedPlayer,
 }
 
 /// A direction of the seating order (CR 101.4: turn order passes to the
@@ -117,6 +120,7 @@ impl PerformerNode {
                 | Self::LinkedExileOwner
                 | Self::DamageSourceController
                 | Self::TurnPlayer
+                | Self::EnchantedPlayer
         )
     }
 
@@ -465,6 +469,21 @@ pub(in crate::oracle::canonical) fn recognize_declaring_performer(
         return Some(cursor.advance_to(cursor.position() + width).map(|()| {
             (
                 PerformerNode::TurnPlayer,
+                VerbAgreement::ThirdPersonSingular,
+            )
+        }));
+    }
+    // `enchanted player VERBs` (CR 303.4): the player the source Aura is
+    // attached to. Only an Aura source names it.
+    if is(0, "enchanted")
+        && is(1, "player")
+        && super::installed_binding_environment(cursor).source_attachment
+            == Some(super::AttachedObjectRole::Enchanted)
+    {
+        cursor.enter("clause.performer.enchanted-player");
+        return Some(cursor.advance_to(cursor.position() + 2).map(|()| {
+            (
+                PerformerNode::EnchantedPlayer,
                 VerbAgreement::ThirdPersonSingular,
             )
         }));
@@ -1652,6 +1671,7 @@ pub(in crate::oracle::canonical) fn performer_description(
             "the controller of the damage source (`that source's controller`)"
         }
         PerformerNode::TurnPlayer => "the active player (`the player whose turn it is`)",
+        PerformerNode::EnchantedPlayer => "the player the source Aura enchants",
     }
 }
 

@@ -9,7 +9,8 @@ pub(in crate::engine) fn object_expression_supported(expression: &Value) -> bool
                 && value_kind(&expression["zone"]) == Some("hand")
                 && player_reference_supported(&expression["zone"]["player"])
         }
-        Some("cardsExiledWithSource" | "triggeringCard") => true,
+        Some("cardsExiledWithSource") => linked_exile_owner_supported(expression),
+        Some("triggeringCard") => true,
         Some("cardsInZone") => {
             matches!(
                 value_kind(&expression["zone"]),
@@ -107,6 +108,14 @@ pub(in crate::engine) fn object_collection_expression_supported(expression: &Val
                 | "union"
         )
     ) && object_expression_supported(expression)
+}
+
+/// `cards you own exiled with SOURCE` (CR 607.2a, 108.3): the linked set,
+/// optionally only the cards the ability's controller owns.
+pub(in crate::engine) fn linked_exile_owner_supported(cards: &Value) -> bool {
+    cards.get("owner").is_none_or(|owner| {
+        value_kind(owner) == Some("controllerOf") && value_kind(&owner["object"]) == Some("self")
+    })
 }
 
 pub(in crate::engine) fn library_zone_supported(zone: &Value) -> bool {

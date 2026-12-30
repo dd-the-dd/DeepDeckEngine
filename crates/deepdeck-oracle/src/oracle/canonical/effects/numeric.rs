@@ -989,6 +989,25 @@ fn lower_numeric_quantity(quantity: &NumericQuantity) -> Option<Value> {
             "kind": "highestCommanderTax",
             "player": controller(),
         })),
+        // CR 903.4: the colors of the commanders the controller owns.
+        NumericQuantity::CommanderIdentityColors => Some(json!({
+            "kind": "commanderColorIdentityCount",
+            "player": controller(),
+        })),
+        // One named player's records of the turn.
+        NumericQuantity::PlayerHistory(node) => {
+            let player = super::lower_related_player(node.player);
+            if player["kind"].as_str() == Some("unresolvedRelatedPlayer") {
+                return None;
+            }
+            let mut count = lower_event_history_count(
+                &node.pattern,
+                HistoryScope::ThisTurn,
+                HistoryAggregate::Total,
+            );
+            count["player"] = player;
+            Some(count)
+        }
         // One measure of the ability's controller.
         NumericQuantity::ControllerMeasure(measure) => {
             Some(lower_player_measure(measure, controller()))
