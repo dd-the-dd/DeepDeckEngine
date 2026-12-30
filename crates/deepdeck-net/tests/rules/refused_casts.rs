@@ -64,7 +64,9 @@ fn a_mode_with_a_target_takes_one_its_x_reaches() {
         assert!(!exiling.is_empty(), "{side}");
         for t in &exiling {
             let x = t.told("x").num().expect("an X");
-            let left = |c: &str| go(&net, &start, t).at(sym!("bf:{foe}:{c}"));
+            // (a target the other player can still save: the spell waits on the stack)
+            let after = net.settle(&net.resolve_held(&go(&net, &start, t)));
+            let left = |c: &str| after.at(sym!("bf:{foe}:{c}"));
             let (raider, ogre) = (left("Raider"), left("Ogre"));
             assert_eq!(raider + ogre, 1.0, "{}: one of them is its target", t.id);
             assert!(if raider == 0.0 { x >= 1.0 } else { x >= 2.0 }, "{}", t.id);
