@@ -147,7 +147,7 @@ impl Match {
             positions: 20,
             hands: 6,
         };
-        self.agent_with(AtOnce::default(), 10.0, Some(work))
+        self.agent_with(Rc::new(AtOnce::default()), 10.0, Some(work))
     }
 
     /// The same with so many seconds for a decision, on a real clock.
