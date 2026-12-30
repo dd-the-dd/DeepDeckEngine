@@ -3053,6 +3053,8 @@ impl BindingEnvironment {
             subject_declaration: None,
             effect_index: context.current_effect_index,
             action_result: None,
+            performance_producer: None,
+            sentence_player: None,
             number: None,
             objects: None,
             players: None,
