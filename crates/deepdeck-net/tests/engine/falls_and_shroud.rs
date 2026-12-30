@@ -270,7 +270,11 @@ fn an_aura_that_falls_takes_what_it_gave() {
             ] {
                 let mut mine = vec![there(GIVER), there(BEAR), there(OGRE)];
                 mine.extend(flies.then(|| on(FLIGHT, BEAR)));
-                let mut theirs = vec![on(PACIFISM, BEAR); pacified];
+                let aura = |n: usize| {
+                    let id = format!("Pacifism {n}");
+                    at(PACIFISM.0, json!({"localId": id, "attachedTo": BEAR.0}))
+                };
+                let mut theirs: Vec<Value> = (1..=pacified).map(aura).collect();
                 let place = if kind == "attack" {
                     position("me", "precombatMain", &[], &[], mine, theirs)
                 } else {
@@ -586,13 +590,25 @@ fn a_creature_an_aura_falls_off_keeps_its_damage_and_its_counters() {
 /// The protection ends with the turn: the creature Pacifism fell off keeps the flying of its other Aura, no more no less.
 #[test]
 fn what_another_aura_gives_stays_after_the_turn() {
+    let read = |cards: &[Printed]| -> Vec<Ir> {
+        let cards = cards.iter().map(|card| {
+            let json = serde_json::to_string(&compiled(*card)).expect("a definition");
+            Ir::parse(&json).expect("a definition")
+        });
+        cards.collect()
+    };
+    let (mine, theirs) = (
+        read(&four(&[GIVER, BEAR, FLIGHT])),
+        read(&four(&[PACIFISM, OGRE])),
+    );
     for form in [Form::Agent, Form::Compact] {
-        let table = Table::formed(
-            form,
-            &four(&[GIVER, BEAR, FLIGHT]),
-            &four(&[PACIFISM, OGRE]),
-        );
-        let kinds = &table.net().kinds;
+        // (the net as it is built: a compact one names its states once a position needs them)
+        let build = match form {
+            Form::Agent => build_petri_net,
+            Form::Compact => build_short_net,
+        };
+        let net = build(&mine, &theirs, false, 0, None, &Breath::default());
+        let kinds = &net.kinds;
         let bears = |k: &Sym| k.contains(BEAR.0);
         let mut seen = 0;
         for ((_, kind), info) in kinds.iter().filter(|((q, k), _)| *q == *"me" && bears(k)) {

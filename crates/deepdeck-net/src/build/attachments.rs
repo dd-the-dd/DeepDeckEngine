@@ -18,8 +18,7 @@ use crate::kinds::{
 use crate::net::{Family, Paid, renamed_arcs};
 use crate::zones::{BATTLEFIELD_ZONES, BONUS_ZONES, IDLE_ZONES, IN_PLAY_ZONES, sorcery_window};
 use crate::{
-    Arcs, Guard, Ir, Map, Set, Sym, Transition, constant, expr::carried, expr::carried_const, ir,
-    least, lin, sym,
+    Arcs, Guard, Ir, Map, Set, Sym, Transition, constant, expr::carried_const, ir, least, lin, sym,
 };
 use std::sync::Arc;
 
@@ -1053,7 +1052,7 @@ impl Builder {
                     continue;
                 }
                 let mut t = shed.clone();
-                t.outputs.extend(kept.iter().copied());
+                t.transfers.extend(kept.iter().copied());
                 t.id = sym!("{}{}", t.id, tag(zone));
                 t.guards = rivals.iter().map(|p| none_in(*p)).collect();
                 t.inputs.push((here, one()));
@@ -1138,7 +1137,7 @@ impl Builder {
 
     /// What a creature that goes from `kind` to `bare` takes along of its bonuses (its counters', a pump's, another Aura's):
     /// each is held on the kind the creature was in when it got it, and `bare` reads only those of its own lineage.
-    fn bonus_moved(&self, q: Sym, kind: Sym, bare: Sym) -> Arcs {
+    fn bonus_moved(&mut self, q: Sym, kind: Sym, bare: Sym) -> Vec<(Sym, Sym)> {
         let line = |k: Sym| lineage(k, &self.net.kinds[&(q, k)]);
         let read = line(bare);
         let left: Vec<Sym> = line(kind)
@@ -1150,8 +1149,8 @@ impl Builder {
             let to = sym!("{zone}:{q}:{bare}");
             for held in left.iter().map(|k| sym!("{zone}:{q}:{k}")) {
                 if self.net.has(held) {
-                    out.push((to, carried(held)));
-                    out.push((held, lin(0.0, [(-1.0, held, false)], -1e9)));
+                    self.rule_place(to, q);
+                    out.push((held, to));
                 }
             }
         }
