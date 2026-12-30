@@ -260,50 +260,6 @@ const BREAKFAST: [Printed; 17] = [
     ("Island", "Basic Land — Island", "", "", "({T}: Add {U}.)"),
 ];
 
-/// These cards as the net reads them, whatever lines the Engine does not play yet.
-fn read((name, type_line, cost, size, text): Printed, more: &str) -> Ir {
-    let (power, toughness) = size
-        .split_once('/')
-        .map_or((None, None), |(p, t)| (Some(p.into()), Some(t.into())));
-    let card = PlayableCardInput {
-        id: name.into(),
-        face_id: None,
-        is_token: false,
-        is_game_piece: false,
-        is_sideboard: false,
-        power,
-        toughness,
-        oracle: OracleCardParseRequest {
-            card_name: name.into(),
-            type_line: type_line.into(),
-            mana_cost: Some(cost.into()),
-            oracle_text: Some(format!("{text}{more}")),
-            layout: None,
-            faces: vec![],
-        },
-    };
-    let made = compile_playable_card(card).unwrap_or_else(|error| panic!("{name}: {error}"));
-    Ir::parse(&serde_json::to_string(&made.card).expect("a card")).expect("a card")
-}
-/// Four copies of each, `gears` of an Equipment. `told`: an Equipment that gives no keyword gives one, so that its wearer is told
-/// apart from the others of its kind.
-fn deck(cards: &[Printed], told: bool, gears: usize) -> Vec<Ir> {
-    let mut deck = vec![];
-    for card in cards {
-        let gear = card.1.contains("Equipment");
-        if gear && gears == 0 {
-            continue;
-        }
-        let plain = ["Shuko", "Umezawa's Jitte"].contains(&card.0);
-        let more = if told && plain {
-            "\nEquipped creature has menace."
-        } else {
-            ""
-        };
-        deck.extend(vec![read(*card, more); if gear { gears } else { 4 }]);
-    }
-    deck
-}
 const GREEN: [Printed; 3] = [
     ("Grizzly Bears", "Creature — Bear", "{1}{G}", "2/2", ""),
     (
