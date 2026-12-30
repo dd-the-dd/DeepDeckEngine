@@ -158,6 +158,10 @@ impl GameEngine {
                         }
                     }
                     if zone == "battlefield" {
+                        // What an ability makes of the card outside the battlefield stops there (CR 604.3).
+                        super::off_battlefield_characteristics::restore_battlefield_characteristics(
+                            &mut card,
+                        );
                         self.apply_position_permanent_state(&mut card, entry)?;
                         if from_deck {
                             // A deck card changes zone: it becomes a new object.

@@ -60,11 +60,20 @@ fn ability(t: &Transition, side: &str, card: Printed) -> bool {
         && told.iter().any(|key| t.told(key).truthy())
 }
 
+/// Four copies of each.
+fn four(cards: &[Printed]) -> Vec<Printed> {
+    cards.iter().flat_map(|card| [*card; 4]).collect()
+}
+
 /// `active` has the card and these creatures, the other player those.
 fn position(active: &str, card: Printed, mine: &[Value], theirs: &[Value]) -> Value {
     let other = if active == "me" { "opponent" } else { "me" };
     let mut there = vec![at(card.0, json!({"counters": {"loyalty": 3}}))];
     there.extend_from_slice(mine);
+    let mut theirs = theirs.to_vec();
+    for (n, card) in there.iter_mut().chain(&mut theirs).enumerate() {
+        card["localId"] = json!(format!("permanent {n}"));
+    }
     json!({
         "turnNumber": 5, "activePlayerId": active, "step": "precombatMain",
         "players": [
@@ -124,7 +133,7 @@ fn the_agents_net_reaches_in_two_moves_what_the_pairs_of_choices_do() {
         ),
     ];
     for card in [GRIST, HURLER] {
-        let deck = [card, BEAR, ELK, OGRE];
+        let deck = four(&[card, BEAR, ELK, OGRE]);
         let two = Table::new(&deck, &deck);
         let pairs = Table::formed(Form::Together, &deck, &deck);
         let sizes = [&two, &pairs].map(|t| t.net.transitions.len());
@@ -152,7 +161,7 @@ fn the_agents_net_reaches_in_two_moves_what_the_pairs_of_choices_do() {
 #[test]
 fn nothing_to_sacrifice_leaves_nothing_owed() {
     for card in [GRIST, HURLER] {
-        let deck = [card, BEAR, OGRE];
+        let deck = four(&[card, BEAR, OGRE]);
         let table = Table::new(&deck, &deck);
         let there = position("me", card, &[], &[at(OGRE.0, json!({}))]);
         let start = table.marking(&table.placed(&there), "me");
@@ -169,7 +178,7 @@ fn nothing_to_sacrifice_leaves_nothing_owed() {
 
 #[test]
 fn an_ability_of_instant_speed_stays_in_one_move() {
-    let deck = [BUTCHER, BEAR, OGRE];
+    let deck = four(&[BUTCHER, BEAR, OGRE]);
     let net = Table::new(&deck, &deck).net;
     let own: Vec<_> = net
         .transitions
@@ -178,4 +187,16 @@ fn an_ability_of_instant_speed_stays_in_one_move() {
         .collect();
     assert!(!own.is_empty(), "it has the ability");
     assert!(own.iter().all(|t| !t.told("reflex").truthy()));
+}
+
+/// A position that has Grist on the battlefield has a planeswalker there, no creature (CR 604.3).
+#[test]
+fn grist_on_the_battlefield_is_no_creature() {
+    let table = Table::new(&four(&[GRIST, BEAR]), &[BEAR]);
+    let mut there = position("me", GRIST, &[], &[]);
+    there["players"][0]["hand"] = json!([at(GRIST.0, json!({}))]);
+    let me = &table.placed(&there).players[0];
+    let is_creature = |types: &str| types.contains("Creature");
+    assert!(!is_creature(&me.battlefield[0].definition.type_line));
+    assert!(is_creature(&me.hand[0].definition.type_line));
 }
