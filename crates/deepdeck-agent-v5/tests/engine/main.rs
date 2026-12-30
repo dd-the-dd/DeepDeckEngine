@@ -16,6 +16,7 @@ mod now;
 mod picks;
 mod repeats;
 mod repeats_win;
+mod returned;
 mod storm;
 mod wide;
 

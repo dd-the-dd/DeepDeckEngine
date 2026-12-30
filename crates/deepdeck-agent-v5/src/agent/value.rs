@@ -1037,7 +1037,9 @@ impl TreeAgent {
             return None;
         }
         let (raw, player_id) = (&decision.game.raw, decision.player_id);
-        let also = whole::offered_cards(decision);
+        // (a net without the cards that can come back does not see what they do)
+        let mut also = whole::offered_cards(decision);
+        also.extend(whole::brought_back(raw, player_id));
         let needed = whole::needed(decision);
         let [now, near] =
             [Size::Now, Size::Near].map(|size| self.there(raw, player_id, size, &also, &needed));
@@ -1442,9 +1444,10 @@ impl TreeAgent {
                 && raw.get("players").truthy()
                 && !whole()
             {
+                let also = whole::brought_back(&coming, player_id);
                 self.ask_near(
-                    &self.there(&coming, player_id, Size::Near, &Set::default(), &there),
-                    &self.there(&coming, player_id, Size::Wide, &Set::default(), &there),
+                    &self.there(&coming, player_id, Size::Near, &also, &there),
+                    &self.there(&coming, player_id, Size::Wide, &also, &there),
                 );
             }
         });

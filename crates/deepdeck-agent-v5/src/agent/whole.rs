@@ -7,6 +7,7 @@ use crate::agent::decision::{Card, Decision, text};
 use crate::agent::planner::{acting_card, declare, is_mine, kind_name, names, stacked_spells};
 use deepdeck_net::build::names::naming;
 use deepdeck_net::build::reader::hidden_card;
+use deepdeck_net::cards::cast_profile::matches;
 use deepdeck_net::{Ir, Map, PetriNet, Set, Sym};
 
 const MOVES: [(&str, &str); 3] = [
@@ -37,6 +38,60 @@ pub fn offered_cards(decision: &Decision) -> Set<Sym> {
     offered(decision)
         .into_iter()
         .flat_map(|(_, card, _)| names(Some(card.name())))
+        .collect()
+}
+
+/// The names of the cards in graveyards that a card of mine, in hand or in play, can bring back: to a hand, to a library, onto the
+/// battlefield, or by an ability it gives them. Read in the rules, for the Engine may not list its moves (`Decision::deferred`).
+pub fn brought_back(raw: &Ir, player_id: Sym) -> Set<Sym> {
+    let players = || raw.get("players").items().iter().filter(|p| p.is_map());
+    let mine = |p: &&Ir| text(p.get("id")) == player_id;
+    let sources = players()
+        .filter(mine)
+        .flat_map(|p| ["hand", "battlefield"].map(|zone| p.get(zone)))
+        .flat_map(Ir::items);
+    let mut out = Set::default();
+    for rule in sources.flat_map(|card| card.get("definition").get("rules").items()) {
+        for (from, wanted) in returns(rule) {
+            let any = from.kind() == "anyGraveyard";
+            for card in players()
+                .filter(|p| any || mine(p))
+                .flat_map(|p| p.get("graveyard").items())
+            {
+                let card = card.get("definition");
+                if matches(card, wanted) {
+                    out.extend(names(Some(text(card.get("name")))));
+                }
+            }
+        }
+    }
+    out
+}
+
+/// The graveyards this rule chooses cards in to bring them back, with what it asks of them.
+fn returns(rule: &Ir) -> Vec<(&Ir, &Ir)> {
+    let nodes = rule.walk();
+    let brings = |id: &Ir| {
+        nodes.iter().any(|node| {
+            let what = match node.kind() {
+                "moveCards"
+                    if ["hand", "library", "battlefield"].contains(&node.get("to").kind()) =>
+                {
+                    node.get("cards")
+                }
+                "grantAbility" => node.get("object"),
+                _ => return false,
+            };
+            id.truthy() && (what.get("id") == id || what.get("decisionId") == id)
+        })
+    };
+    nodes
+        .iter()
+        .filter(|node| ["chooseTargets", "chooseCards"].contains(&node.kind()))
+        .filter(|node| brings(node.get("id")))
+        .map(|node| node.get("candidates").or(node.get("from")))
+        .map(|cards| (cards.get("zone"), cards.get("where")))
+        .filter(|(zone, _)| ["graveyard", "anyGraveyard"].contains(&zone.kind()))
         .collect()
 }
 
