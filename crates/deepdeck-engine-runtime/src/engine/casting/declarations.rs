@@ -316,10 +316,12 @@ impl GameEngine {
                     .then_some((card, ability))
             })
             .collect::<Vec<_>>();
+        // Splicing is optional (CR 702.47a): the spell is cast as it is when a
+        // card cannot be spliced onto it.
         for (splice_card, ability) in splice_cards {
             let splice_rules = scoped_splice_spell_rules(splice_card);
             if splice_rules.is_empty() {
-                return Err(Failure::GrammarRejected);
+                continue;
             }
             let mut splice_definition = splice_card.definition.clone();
             splice_definition.mana_cost.clear();
@@ -328,7 +330,7 @@ impl GameEngine {
                 .declarations_for_card(&splice_definition, controller_id)
                 .map_err(Failure::Dependency)?
             else {
-                return Err(Failure::GrammarRejected);
+                continue;
             };
             let splice_cost = &ability["cost"];
             let splice_cost_target_id = format!("spliceCost:{}", splice_card.instance_id);
@@ -336,33 +338,18 @@ impl GameEngine {
             for assignment in assignments {
                 expanded.push(assignment.clone());
                 for splice_declaration in &splice_declarations {
-                    let mut spliced = assignment.clone();
-                    if splice_declaration
-                        .decisions
-                        .keys()
-                        .any(|id| spliced.decisions.contains_key(id))
-                        || splice_declaration
-                            .targets
-                            .keys()
-                            .any(|id| spliced.targets.contains_key(id))
-                    {
-                        return Err(Failure::GrammarRejected);
-                    }
-                    spliced
-                        .decisions
-                        .extend(splice_declaration.decisions.clone());
-                    spliced.targets.extend(splice_declaration.targets.clone());
-                    spliced
-                        .target_order
-                        .extend(splice_declaration.target_order.clone());
-                    let payment_options = self
-                        .declarations_for_keyword_cost(
-                            vec![spliced],
-                            splice_cost,
-                            controller_id,
-                            &splice_cost_target_id,
-                        )
-                        .ok_or(Failure::GrammarRejected)?;
+                    let Some(spliced) = Self::joined_declaration(&assignment, splice_declaration)
+                    else {
+                        continue;
+                    };
+                    let Some(payment_options) = self.declarations_for_keyword_cost(
+                        vec![spliced],
+                        splice_cost,
+                        controller_id,
+                        &splice_cost_target_id,
+                    ) else {
+                        continue;
+                    };
                     for mut spliced in payment_options {
                         let mut selected = spliced
                             .decisions
