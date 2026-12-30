@@ -2232,15 +2232,15 @@ impl TurnTree {
                     self.compter("cartes revelees", 1);
                     break;
                 }
-                if let Some(b) = self.departage(&root, q, choix) {
-                    m = b;
+                if let Some(b) = first_max(choix, |x| (x.0, x.1)) {
+                    m = b.2;
                     fait = true;
                     self.compter("capacites", 1);
                     break;
                 }
             }
             if !fait {
-                let (mut choix, mut qui) = (vec![], None);
+                let mut choix = vec![];
                 if m.iter().any(|(p, v)| {
                     v >= 1.0
                         && (self.attentes.contains(&p)
@@ -2258,15 +2258,13 @@ impl TurnTree {
                     for t in &self.dus {
                         if let Some(c) = net.try_fire(&m, t) {
                             let c = net.settle(&c);
-                            let q = t.side.unwrap_or(self.moi);
-                            qui.get_or_insert(q);
-                            choix.push((self.note(&root, &c, q), t.id, c));
+                            choix.push((self.note(&root, &c, t.side.unwrap_or(self.moi)), t.id, c));
                         }
                     }
                 }
-                match self.departage(&root, qui.unwrap_or(self.moi), choix) {
+                match first_max(choix, |x| (x.0, x.1)) {
                     None => return m,
-                    Some(b) => m = b,
+                    Some(b) => m = b.2,
                 }
             }
         }
@@ -3383,20 +3381,13 @@ impl TurnTree {
                 .expect("a score")
                 .then(a.id.cmp(&b.id))
         });
-        let (mut paires, rend) = (vec![], format!("putBackReq:{q}:"));
+        let mut paires = vec![];
         for x in rang.into_iter().take(self.paires.get()) {
-            let mut apres = x.apres.clone();
-            let pige = sym!("drawReq:{q}");
-            if apres.at(pige) >= 1.0 || apres.iter().any(|(p, n)| n >= 1.0 && p.starts_with(&rend))
-            {
-                let (tirees, sures) = self.sures(m, &apres, q);
-                if sures.is_empty() {
-                    continue; // what follows depends on the cards drawn
-                }
-                apres = self.sans_attendre(&tirees, q, pige);
+            if x.apres.at(sym!("drawReq:{q}")) >= 1.0 {
+                continue; // what follows depends on the cards drawn
             }
             let y = self
-                .liste(seat, &apres, q, root)
+                .liste(seat, &x.apres, q, root)
                 .iter()
                 .map(|y| y.acquise)
                 .reduce(pymax);
@@ -3408,86 +3399,6 @@ impl TurnTree {
         let best = first_max(paires, |p| p.0);
         self.coups.borrow_mut().paires.insert(k, best.clone());
         best
-    }
-
-    /// `c`, reached from `m`, once q has drawn the cards it knows on top of its library, among those it is to draw; and the
-    /// names of the cards this gave it.
-    fn sures(&self, m: &Marking, c: &Marking, q: Sym) -> (Marking, Vec<Sym>) {
-        let (pige, connues) = (sym!("drawReq:{q}"), sym!("known:{q}"));
-        let mut c = c.clone();
-        while c.at(pige) >= 1.0 && c.at(connues) >= 1.0 {
-            let mut tirs = self.tirs.iter().filter(|d| d.side == Some(q));
-            let Some(d) = tirs.find(|d| d.told("knownTop").truthy() && self.net.enabled(&c, d))
-            else {
-                break;
-            };
-            c = self.fire_settled(&c, d);
-            c.add(sym!("drew:{q}"), 1.0);
-        }
-        // (the net may have drawn some of them already)
-        let main = format!("hand:{q}:");
-        let noms = c
-            .iter()
-            .filter(|(p, n)| p.starts_with(&main) && *n > m.at(*p))
-            .map(|(p, _)| Sym::new(&p[main.len()..]))
-            .collect();
-        (c, noms)
-    }
-
-    /// `c` with what q waits for in `r` taken as cards it does not know, and nothing left to look at or to put back.
-    fn sans_attendre(&self, c: &Marking, q: Sym, r: Sym) -> Marking {
-        let (remis, vus) = (format!("putBackReq:{q}"), format!("lookReq:{q}"));
-        let n = pymin(c.at(r), c.at(sym!("lib:{q}")));
-        let mut rend = 0.0;
-        for (_, v) in c.iter().filter(|(p, _)| p.starts_with(&remis)) {
-            rend += v;
-        }
-        let mut base: Marking = c
-            .iter()
-            .filter(|(p, _)| *p != r && !p.starts_with(&vus) && !p.starts_with(&remis))
-            .collect();
-        base.add(sym!("lib:{q}"), -n);
-        let zone = if r == sym!("drawReq:{q}") {
-            sym!("hand:{q}")
-        } else {
-            sym!("exile:{q}")
-        };
-        base.set(zone, pymax(0.0, base.at(zone) + n - rend));
-        base.compact()
-    }
-
-    /// The best q can come to from `m` with its next moves.
-    fn ensuite(&self, seat: &Seat, m: &Marking, q: Sym, root: &Marking) -> f64 {
-        let v0 = self.acquis(root, m, q);
-        let coups = self.liste(seat, m, q, root);
-        let un = coups.iter().map(|x| x.acquise).fold(v0, pymax);
-        self.deux_temps(seat, m, q, root, &coups, v0)
-            .map_or(un, |(deux, _)| pymax(un, deux))
-    }
-
-    /// The best of the ways q may choose, each with its score; of equals in its main phase, the one the most can follow (a card
-    /// put on top of its library changes no score, and may be drawn right after).
-    fn departage(
-        &self,
-        root: &Marking,
-        q: Sym,
-        choix: Vec<(f64, Sym, Marking)>,
-    ) -> Option<Marking> {
-        let mieux = first_max(choix.iter(), |x| (x.0, x.1))?;
-        let (o, i) = self.e.where_(&mieux.2);
-        let principale = matches!(STEPS[i as usize], "main1" | "main2");
-        let egaux: Vec<&(f64, Sym, Marking)> =
-            choix.iter().filter(|x| x.0 >= mieux.0 - 0.001).collect();
-        if o != Some(q) || !principale || egaux.len() < 2 {
-            return Some(mieux.2.clone());
-        }
-        self.compter("choix departages", 1);
-        let (seat, pige) = (self.e.seat(q), sym!("drawReq:{q}"));
-        first_max(egaux, |x| {
-            let libre = self.sans_attendre(&x.2, q, pige);
-            (self.ensuite(&seat, &libre, q, root), x.0, x.1)
-        })
-        .map(|x| x.2.clone())
     }
 
     /// What a mana of each colour ("WUBRGC") is worth in q's deck: the part of what its cards cost that it may pay.
@@ -3858,13 +3769,6 @@ impl TurnTree {
         if let Some(known) = self.coups.borrow().esperes.get(&k) {
             return Some(*known);
         }
-        // the cards it knows on top are drawn for sure, the chance is over the others
-        let (tirees, sures) = if r == pige {
-            self.sures(m, c, q)
-        } else {
-            (c.clone(), vec![])
-        };
-        let c = &tirees;
         let prefixe = format!("lib:{q}:");
         let noms: Vec<(Sym, i64)> = c
             .iter()
@@ -3873,36 +3777,27 @@ impl TurnTree {
             .collect();
         let total: i64 = noms.iter().map(|(_, n)| n).sum();
         let n = pymin(c.at(r), total as f64) as i64;
-        if n == 0 && sures.is_empty() {
+        if n == 0 {
             return None;
         }
-        let base = self.sans_attendre(c, q, r);
-        let de_main = r == pige;
-        let mover = &seat.all_my_moves;
-        // the best q comes to with this card from there
-        let avec = |y: &Marking, ici: Sym| {
-            let suites: Vec<Move> = mover
-                .choices
-                .iter()
-                .filter(|t| {
-                    PLAYS.contains(&t.kind.as_str())
-                        && !self.net.aimless.contains(&t.id)
-                        && t.takes(ici)
-                })
-                .cloned()
-                .collect();
-            let mut best = self.acquis(root, y, q);
-            if !suites.is_empty() {
-                for (_, z) in mover.moves(y, Some(&suites), false, None, true, false) {
-                    best = pymax(best, self.acquis(root, &Self::sien(q, y, z, None), q));
-                }
-            }
-            best
-        };
-        let sure = sures
+        let (remis, vus) = (format!("putBackReq:{q}"), format!("lookReq:{q}"));
+        let mut rend = 0.0;
+        for (_, v) in c.iter().filter(|(p, _)| p.starts_with(&remis)) {
+            rend += v;
+        }
+        let mut base: Marking = c
             .iter()
-            .map(|nom| avec(&base, sym!("hand:{q}:{nom}")))
-            .reduce(pymax);
+            .filter(|(p, _)| *p != r && !p.starts_with(&vus) && !p.starts_with(&remis))
+            .collect();
+        base.add(sym!("lib:{q}"), -(n as f64));
+        let de_main = r == pige;
+        let zone = if de_main {
+            sym!("hand:{q}")
+        } else {
+            sym!("exile:{q}")
+        };
+        base.set(zone, pymax(0.0, base.at(zone) + n as f64 - rend));
+        let mover = &seat.all_my_moves;
         let mut valeurs: Vec<(f64, Sym, i64)> = vec![];
         for (nom, combien) in noms {
             self.e.check();
@@ -3917,8 +3812,24 @@ impl TurnTree {
             if !de_main && r.ends_with(":next") {
                 y.add(sym!("playableNext:{q}:{nom}"), 1.0);
             }
-            let best = avec(&y.compact(), ici);
-            valeurs.push((sure.map_or(best, |sure| pymax(best, sure)), nom, combien));
+            let y = y.compact();
+            let suites: Vec<Move> = mover
+                .choices
+                .iter()
+                .filter(|t| {
+                    PLAYS.contains(&t.kind.as_str())
+                        && !self.net.aimless.contains(&t.id)
+                        && t.takes(ici)
+                })
+                .cloned()
+                .collect();
+            let mut best = self.acquis(root, &y, q);
+            if !suites.is_empty() {
+                for (_, z) in mover.moves(&y, Some(&suites), false, None, true, false) {
+                    best = pymax(best, self.acquis(root, &Self::sien(q, &y, z, None), q));
+                }
+            }
+            valeurs.push((best, nom, combien));
         }
         valeurs.sort_by(|a, b| b.0.partial_cmp(&a.0).expect("a score").then(a.1.cmp(&b.1)));
         let (mut v, mut mieux) = (0.0, 0);
@@ -3926,9 +3837,6 @@ impl TurnTree {
             v += note * (comb(total - mieux, n) - comb(total - mieux - combien, n)) as f64
                 / comb(total, n) as f64;
             mieux += combien;
-        }
-        if n == 0 {
-            v = sure?;
         }
         self.coups.borrow_mut().esperes.insert(k, v);
         self.compter("pioches esperees", 1);
