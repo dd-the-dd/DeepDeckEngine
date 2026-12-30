@@ -835,7 +835,7 @@ fn two_vengeances(mana: &[&str]) -> GameEngine {
         .map(|id| {
             test_instance(
                 id,
-                test_definition("angel", "Legendary Creature - Angel"),
+                test_definition(id, "Legendary Creature - Angel"),
                 "player-0",
             )
         })
