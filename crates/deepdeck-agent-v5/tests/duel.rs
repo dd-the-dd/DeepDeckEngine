@@ -6,23 +6,17 @@ use deepdeck_agent_v5::agent::decision::{Decision, Table};
 use deepdeck_agent_v5::agent::tree::TURNS;
 use deepdeck_agent_v5::agent::value::TreeAgent;
 use deepdeck_agent_v5::outside::Options;
-use deepdeck_agent_v5::search::scenarios::ScenarioSearch;
-use deepdeck_agent_v5::search::seat::Seat;
-use deepdeck_agent_v5::search::win_share::{ATTACK, Answer, WinShare};
 use deepdeck_card_compiler::{PlayableCardInput, compile_playable_card};
 use deepdeck_engine_runtime::engine::{
     ActionKind, CardDefinition, DecisionProvider, EngineDecisionRequest, EngineError, GameEngine,
     GameSetup, GameState, LegalAction, PlayerDeck,
 };
-use deepdeck_net::build::builder::build_petri_net;
-use deepdeck_net::build::turn::set_phase;
 use deepdeck_net::stop::Breath;
-use deepdeck_net::{Ir, Live, Map, Marking, Sym, ir, sym};
+use deepdeck_net::{Ir, Map, Sym, ir};
 use deepdeck_oracle::oracle::OracleCardParseRequest;
 use serde_json::{Value, json};
 use std::cell::RefCell;
 use std::rc::Rc;
-use std::sync::Arc;
 
 /// Name, type line, mana cost, power and toughness ("" for none), Oracle text.
 type Printed = (
@@ -508,101 +502,4 @@ fn bowmasters_waits_for_the_attack_and_blocks() {
         .join()
         .expect("played");
     assert!(lost.is_empty(), "\n{}", lost.join("\n"));
-}
-
-/// The opponent's main phase, a 3/3 of its own on the battlefield, and I hold Orcish Bowmasters with its mana: what casting it
-/// now is worth, and what holding it is, by what the opponent knows of my hand (printed).
-#[test]
-#[ignore = "a measure: it prints, and checks nothing"]
-fn what_a_card_unseen_is_worth() {
-    let mine = [SWAMP, SWAMP, BOWMASTERS].map(compiled);
-    let theirs = [BEAST, FOREST].map(compiled);
-    let list = |cards: &[CardDefinition]| {
-        let text = serde_json::to_string(cards).expect("definitions");
-        Ir::parse(&text).expect("JSON").items().to_vec()
-    };
-    let (mine, theirs) = (list(&mine), list(&theirs));
-    let net = build_petri_net(&mine, &theirs, false, 0, None, &Breath::default());
-    let net = Rc::new(Live::new(Arc::new(net)));
-    for step in ["main1", "declareAttackers"] {
-        let mut at = Marking::new();
-        for p in &net.players {
-            let places = [
-                ("Alive", 1.0),
-                ("startLife", 20.0),
-                ("libSize", 12.0),
-                ("lib", 12.0),
-                ("handLimit", 7.0),
-            ];
-            for (place, n) in places {
-                at.set(sym!("{place}:{p}"), n);
-            }
-            if net.has(sym!("startTotal:{p}")) {
-                at.set(sym!("startTotal:{p}"), 20.0);
-            }
-        }
-        at.set(sym!("lib:me:Swamp"), 12.0);
-        at.set(sym!("lib:opponent:Forest"), 12.0);
-        for (place, n) in [
-            ("bf:me:Swamp", 2.0),
-            ("lands:me", 2.0),
-            ("perms:me", 2.0),
-            ("hand:me", 1.0),
-            ("hand:me:Orcish Bowmasters", 1.0),
-            ("bf:opponent:Beast", 1.0),
-            ("creatures:opponent", 1.0),
-            ("perms:opponent", 1.0),
-            ("attacks:opponent", 1.0),
-        ] {
-            at.set(Sym::new(place), n);
-        }
-        set_phase(&mut at, &net.players, "opponent".into(), step.into());
-        let at = net.settle(&at);
-        let seat = |side: &str| Rc::new(Seat::new(net.clone(), side.into(), None, None, None));
-        let e = Rc::new(WinShare::new(seat("me"), None, Rc::new(|| 0.0)));
-        let lines = ScenarioSearch::new(e.clone(), 2, 64, 32, 6, false);
-        let says = |what: &str, marking: &Marking, script: &[Answer]| {
-            let r = e.read(marking, Some(&at), script, false);
-            println!(
-                "SURPRISE|{step}|{what}|{:.4}|{}",
-                r.value,
-                format!("{:?}", r.line())
-            );
-        };
-        says("I do nothing", &at, &[]);
-        for group in lines.answers("me".into(), &at, None, &[ATTACK]) {
-            for answer in &group.answers {
-                says("it knows my card", &at, std::slice::from_ref(answer));
-                for (steps, child) in e.ways(answer, &at) {
-                    says(&format!("cast now {}", e.label(&steps)), &child, &[]);
-                }
-                if step == "declareAttackers" {
-                    let (_, all) = seat("opponent").all_out_attack(&at).expect("an attack");
-                    says(
-                        "it attacks not knowing it",
-                        &all,
-                        std::slice::from_ref(answer),
-                    );
-                    says("it attacks, I do nothing", &all, &[]);
-                }
-            }
-        }
-    }
-}
-
-/// My main phase, two lands and Orcish Bowmasters: the agent's choice (printed).
-#[test]
-#[ignore = "a measure: it prints, and checks nothing"]
-fn bowmasters_now_or_later() {
-    let thread = std::thread::Builder::new().stack_size(256 << 20);
-    let play = || {
-        let hold = turn("hold", 20, &[SWAMP, SWAMP], &[BOWMASTERS], &[BEAST]);
-        hold.failed(&|_| false)
-    };
-    let said = thread
-        .spawn(play)
-        .expect("a thread")
-        .join()
-        .expect("played");
-    println!("HOLD|{}", said.join("\n"));
 }
