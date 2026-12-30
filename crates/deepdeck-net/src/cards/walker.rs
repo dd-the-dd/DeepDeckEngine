@@ -712,6 +712,10 @@ impl<'a> CardWalker<'a> {
             // (CR 103.6: before the first turn, where no marking of the net starts)
             return self.missing("keyword:openingHandAction", path);
         }
+        if kind == "foretell" {
+            // (CR 702.143: exiled face down for {2}, cast from there on a later turn: no move of the net does it)
+            return self.missing("keyword:foretell", path);
+        }
         if !KEYWORD_EDGES.contains(&kind) {
             return;
         }

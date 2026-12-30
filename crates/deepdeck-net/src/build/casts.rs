@@ -495,6 +495,12 @@ impl Asking {
                         times: self.times,
                     });
                 }
+                // another cost than mana (its hand discarded): no number says it, and it is asked all the same
+                "tryPayCost" => self.out.push(Ask {
+                    under: under.clone(),
+                    amount: None,
+                    times: self.times,
+                }),
                 "conditional" => {
                     let condition = effect.get("condition");
                     if condition.kind() == "costWasPaid" {

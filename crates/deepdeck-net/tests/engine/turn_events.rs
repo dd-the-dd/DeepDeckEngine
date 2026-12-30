@@ -42,7 +42,7 @@ const TWICE: Printed = (
     "",
     "Draw a card.\nFlashback {2}{U} (You may cast this card from your graveyard for its flashback cost. Then exile it.)",
 );
-const SURGE: Printed = (
+pub const SURGE: Printed = (
     "Surge of Brilliance",
     "Instant",
     "{1}{U}",
@@ -91,6 +91,13 @@ const DISENCHANT: Printed = (
     "",
     "Destroy target artifact or enchantment.",
 );
+const STORM: Printed = (
+    "Shatterstorm",
+    "Sorcery",
+    "{2}{R}{R}",
+    "",
+    "Destroy all artifacts. They can't be regenerated.",
+);
 const MURDER: Printed = (
     "Murder",
     "Instant",
@@ -112,6 +119,18 @@ pub fn position(step: &str, pool: &[&str], [mine, foes]: [Value; 2]) -> Value {
 }
 pub fn card(name: &str) -> Value {
     json!({"definitionId": name})
+}
+
+/// `held`, and the life a player is at under `life:side`.
+pub fn shown(marking: &Marking, places: &[&str]) -> Vec<String> {
+    let of = |place: &str| match place.strip_prefix("life:") {
+        Some(side) => {
+            let at = |what: &str| marking.of(&format!("{what}:{side}"));
+            at("startLife") + at("lifeGained") - at("lifeLost")
+        }
+        None => marking.of(place),
+    };
+    places.iter().map(|p| format!("{p}={}", of(p))).collect()
 }
 
 /// Every position a move leaves once all it brought is done: nobody casts, activates, attacks nor ends the step.
@@ -136,21 +155,26 @@ pub fn ends(net: &Live, start: &Marking, places: &[&str]) -> BTreeSet<Vec<String
             }
         }
         if last {
-            found.insert(held(&marking, places));
+            found.insert(shown(&marking, places));
         }
     }
     found
 }
 
+/// The net the agent reads, and the compact one.
+pub fn tables(mine: &[Printed], theirs: &[Printed]) -> [Table; 2] {
+    [Form::Agent, Form::Compact].map(|form| Table::formed(form, &deck(mine), &deck(theirs)))
+}
+
 /// The spells or abilities `names` played one after the other from this position, `target` naming what the last one aims at:
-/// what the Engine comes to is among what the net does, read just before the last one. What these places hold then.
-pub fn agrees(
+/// what these places hold then in the Engine, and all they may hold in the net, read just before the last one.
+pub fn compared(
     table: &Table,
     position: &Value,
     names: &[&str],
     target: Option<&str>,
     places: &[&str],
-) -> Vec<String> {
+) -> (Vec<String>, BTreeSet<Vec<String>>) {
     let mut left = names.iter().copied().peekable();
     let mut before = None;
     let (state, _) = table.play(position, |state, request| {
@@ -164,7 +188,7 @@ pub fn agrees(
         if left.peek().is_some() {
             return Some(option_of(state, request, name).expect("it may be played"));
         }
-        before = Some(table.marking(state, "me"));
+        before = Some(state.clone());
         let mut options = request.options.iter();
         let chosen = options.position(|o| {
             let own = matches!(o.kind, ActionKind::CastSpell | ActionKind::ActivateAbility)
@@ -177,55 +201,72 @@ pub fn agrees(
     });
     let last = names[names.len() - 1];
     let before = before.expect("my priority");
-    let after = held(&table.marking(&state, "me"), places);
-    let mut found = BTreeSet::new();
-    for t in table.net.enabled_transitions(&before) {
-        if (t.is("cast") || t.is("activate"))
-            && t.side == Some("me".into())
-            && t.card.is_some_and(|c| c == last)
-        {
-            found.extend(ends(table.net, &table.net.fire(&before, &t), places));
+    let found = table.whole(|| {
+        let (net, start) = (table.net(), table.marking(&before, "me"));
+        let mut found = BTreeSet::new();
+        for t in net.enabled_transitions(&start) {
+            if (t.is("cast") || t.is("activate"))
+                && t.side == Some("me".into())
+                && t.card.is_some_and(|c| c == last)
+            {
+                found.extend(ends(net, &net.fire(&start, &t), places));
+            }
         }
-    }
-    assert!(found.contains(&after), "{last}: {after:?} in {found:?}");
+        found
+    });
+    let after = table.whole(|| shown(&table.marking(&state, "me"), places));
+    (after, found)
+}
+/// What the Engine comes to is among what the net does. What these places hold then.
+pub fn agrees(
+    table: &Table,
+    position: &Value,
+    names: &[&str],
+    target: Option<&str>,
+    places: &[&str],
+) -> Vec<String> {
+    let (after, found) = compared(table, position, names, target, places);
+    assert!(found.contains(&after), "{names:?}: {after:?} in {found:?}");
     after
 }
 
 #[test]
 fn cards_an_opponent_discarded_this_turn() {
-    let table = Table::new(&deck(&[ROT, SALVAGE]), &deck(&[BEARS]));
-    let zones = || {
-        [
-            json!({"hand": [card("Mind Rot"), card("Dream Salvage")]}),
-            json!({"hand": [card("Grizzly Bears"), card("Grizzly Bears"), card("Swamp")]}),
-        ]
-    };
-    let place = position("precombatMain", &["B", "B", "B", "B"], zones());
-    let drawn = |names: &[&str]| agrees(&table, &place, names, None, &["hand:me"]);
-    assert_eq!(drawn(&["Mind Rot", "Dream Salvage"]), ["hand:me=2"]);
-    // (nothing discarded: nothing drawn, and Mind Rot is still in hand)
-    assert_eq!(drawn(&["Dream Salvage"]), ["hand:me=1"]);
+    for table in tables(&[ROT, SALVAGE], &[BEARS]) {
+        let zones = || {
+            [
+                json!({"hand": [card("Mind Rot"), card("Dream Salvage")]}),
+                json!({"hand": [card("Grizzly Bears"), card("Grizzly Bears"), card("Swamp")]}),
+            ]
+        };
+        let place = position("precombatMain", &["B", "B", "B", "B"], zones());
+        let drawn = |names: &[&str]| agrees(&table, &place, names, None, &["hand:me"]);
+        assert_eq!(drawn(&["Mind Rot", "Dream Salvage"]), ["hand:me=2"]);
+        // (nothing discarded: nothing drawn, and Mind Rot is still in hand)
+        assert_eq!(drawn(&["Dream Salvage"]), ["hand:me=1"]);
+    }
 }
 
 #[test]
 fn spells_cast_from_elsewhere_than_the_hand() {
-    let table = Table::new(&deck(&[TWICE, SURGE]), &deck(&[BEARS]));
-    let place = position(
-        "precombatMain",
-        &["U", "U", "U", "U", "U", "U"],
-        [
-            json!({"hand": [card("Surge of Brilliance")], "graveyard": [card("Think Twice")]}),
-            json!({}),
-        ],
-    );
-    let drawn = |names: &[&str]| agrees(&table, &place, names, None, &["hand:me"]);
-    // (one card of Think Twice, one of the Surge)
-    assert_eq!(
-        drawn(&["Think Twice", "Surge of Brilliance"]),
-        ["hand:me=2"]
-    );
-    // (itself cast from the hand: it does not count)
-    assert_eq!(drawn(&["Surge of Brilliance"]), ["hand:me=0"]);
+    for table in tables(&[TWICE, SURGE], &[BEARS]) {
+        let place = position(
+            "precombatMain",
+            &["U", "U", "U", "U", "U", "U"],
+            [
+                json!({"hand": [card("Surge of Brilliance")], "graveyard": [card("Think Twice")]}),
+                json!({}),
+            ],
+        );
+        let drawn = |names: &[&str]| agrees(&table, &place, names, None, &["hand:me"]);
+        // (one card of Think Twice, one of the Surge)
+        assert_eq!(
+            drawn(&["Think Twice", "Surge of Brilliance"]),
+            ["hand:me=2"]
+        );
+        // (itself cast from the hand: it does not count)
+        assert_eq!(drawn(&["Surge of Brilliance"]), ["hand:me=0"]);
+    }
 }
 
 /// My creatures of these names attack: what these places hold in my second main phase in the Engine, and in the net once the
@@ -238,7 +279,7 @@ fn attack(table: &Table, position: &Value, names: &[&str], place: &str) -> (f64,
             return Some(idle(request));
         }
         if request.kind == DecisionKind::Attackers {
-            before.get_or_insert_with(|| table.marking(state, "me"));
+            before.get_or_insert_with(|| state.clone());
             let next = left.first().copied();
             let found = request.options.iter().position(|o| {
                 let id = o.attacker_id.as_ref();
@@ -250,20 +291,23 @@ fn attack(table: &Table, position: &Value, names: &[&str], place: &str) -> (f64,
             }
         }
         if request.kind == DecisionKind::Priority && state.step == GameStep::PostcombatMain {
-            after.get_or_insert_with(|| table.marking(state, "me").of(place));
+            after.get_or_insert_with(|| table.whole(|| table.marking(state, "me").of(place)));
         }
         Some(idle(request))
     });
     assert!(left.is_empty(), "{left:?} did not attack");
-    let mut marking = before.expect("my attackers");
-    for name in names {
-        let moves = table.net.enabled_transitions(&marking);
-        let mut moves = moves.iter();
-        let declared = moves.find(|t| t.is("attack") && t.card.is_some_and(|c| c == *name));
-        let declared = declared.unwrap_or_else(|| panic!("{name} attacks in the net"));
-        marking = table.net.fire(&marking, declared);
-    }
-    let found = ends(table.net, &marking, &[place]);
+    let before = before.expect("my attackers");
+    let found = table.whole(|| {
+        let (net, mut marking) = (table.net(), table.marking(&before, "me"));
+        for name in names {
+            let moves = net.enabled_transitions(&marking);
+            let mut moves = moves.iter();
+            let declared = moves.find(|t| t.is("attack") && t.card.is_some_and(|c| c == *name));
+            let declared = declared.unwrap_or_else(|| panic!("{name} attacks in the net"));
+            marking = net.fire(&marking, declared);
+        }
+        ends(net, &marking, &[place])
+    });
     assert_eq!(found.len(), 1, "{found:?}");
     let said = found
         .first()
@@ -277,26 +321,27 @@ fn attack(table: &Table, position: &Value, names: &[&str], place: &str) -> (f64,
 
 #[test]
 fn a_declaration_with_great_power_draws_once() {
-    let table = Table::new(&deck(&[WORK, WURM, BEARS]), &deck(&[BEARS]));
-    let field = |names: &[&str]| {
-        let mut held = vec![at("Bitter Work", json!({})), at("Swamp", json!({}))];
-        for (n, name) in names.iter().enumerate() {
-            held.push(at(name, json!({"localId": format!("{name}{n}")})));
+    for table in tables(&[WORK, WURM, BEARS], &[BEARS]) {
+        let field = |names: &[&str]| {
+            let mut held = vec![at("Bitter Work", json!({})), at("Swamp", json!({}))];
+            for (n, name) in names.iter().enumerate() {
+                held.push(at(name, json!({"localId": format!("{name}{n}")})));
+            }
+            position(
+                "beginningOfCombat",
+                &[],
+                [json!({"battlefield": held}), json!({})],
+            )
+        };
+        for (names, cards) in [
+            (vec!["Craw Wurm"], 1.0),
+            (vec!["Craw Wurm", "Craw Wurm"], 1.0),
+            (vec!["Grizzly Bears", "Craw Wurm"], 1.0),
+            (vec!["Grizzly Bears"], 0.0),
+        ] {
+            let seen = attack(&table, &field(&names), &names, "hand:me");
+            assert_eq!(seen, (cards, cards), "{names:?}");
         }
-        position(
-            "beginningOfCombat",
-            &[],
-            [json!({"battlefield": held}), json!({})],
-        )
-    };
-    for (names, cards) in [
-        (vec!["Craw Wurm"], 1.0),
-        (vec!["Craw Wurm", "Craw Wurm"], 1.0),
-        (vec!["Grizzly Bears", "Craw Wurm"], 1.0),
-        (vec!["Grizzly Bears"], 0.0),
-    ] {
-        let seen = attack(&table, &field(&names), &names, "hand:me");
-        assert_eq!(seen, (cards, cards), "{names:?}");
     }
 }
 
@@ -329,20 +374,21 @@ fn a_goblin_for_this_creature_or_the_commander() {
 
 #[test]
 fn life_paid_is_counted_and_life_lost_is_not() {
-    let table = Table::new(&deck(&[FONT, GREED, WHISPER]), &deck(&[BEARS]));
-    let place = position(
-        "precombatMain",
-        &["B", "B", "B"],
-        [
-            json!({"hand": [card("Night's Whisper")],
+    for table in tables(&[FONT, GREED, WHISPER], &[BEARS]) {
+        let place = position(
+            "precombatMain",
+            &["B", "B", "B"],
+            [
+                json!({"hand": [card("Night's Whisper")],
                    "battlefield": [at("Font of Agonies", json!({})), at("Greed", json!({}))]}),
-            json!({}),
-        ],
-    );
-    let blood = "pctr:me:Font of Agonies:blood";
-    let counters = |name: &str| agrees(&table, &place, &[name], None, &[blood]);
-    assert_eq!(counters("Greed"), [format!("{blood}=2")]);
-    assert_eq!(counters("Night's Whisper"), [format!("{blood}=0")]);
+                json!({}),
+            ],
+        );
+        let blood = "pctr:me:Font of Agonies:blood";
+        let counters = |name: &str| agrees(&table, &place, &[name], None, &[blood]);
+        assert_eq!(counters("Greed"), [format!("{blood}=2")]);
+        assert_eq!(counters("Night's Whisper"), [format!("{blood}=0")]);
+    }
 }
 
 #[test]
@@ -368,4 +414,60 @@ fn a_noncreature_permanent_destroyed_is_avenged() {
     // (a creature destroyed: nothing triggers)
     let quiet = after("Murder", "Grizzly Bears");
     assert_eq!(quiet, ["perms:me=1", "perms:opponent=2"]);
+}
+
+/// Two artifacts destroyed at once: one trigger each (CR 603.2c), so up to two of my three lands. With no artifact there: none.
+#[test]
+fn each_permanent_a_sweep_destroys_is_avenged() {
+    for table in tables(&[STORM], &[JUSTICE, CRYPT, BEARS]) {
+        for artifacts in [2, 1, 0] {
+            let mut foes = vec![
+                at("Karmic Justice", json!({})),
+                at("Grizzly Bears", json!({})),
+            ];
+            foes.extend(
+                (0..artifacts)
+                    .map(|n| at("Tormod's Crypt", json!({"localId": format!("crypt {n}")}))),
+            );
+            let lands: Vec<Value> = (0..3)
+                .map(|n| at("Swamp", json!({"localId": format!("land {n}")})))
+                .collect();
+            let place = position(
+                "precombatMain",
+                &["R", "R", "R", "R"],
+                [
+                    json!({"hand": [card("Shatterstorm")], "battlefield": lands}),
+                    json!({"battlefield": foes}),
+                ],
+            );
+            let mut most = 0;
+            let mut cast = false;
+            table.play(&place, |state, request| {
+                let triggers = state
+                    .stack
+                    .iter()
+                    .filter(|o| o.controller == "opponent")
+                    .count();
+                most = most.max(triggers);
+                let free = request.player_id == "me" && request.kind == DecisionKind::Priority;
+                if free && !cast {
+                    cast = true;
+                    return option_of(state, request, "Shatterstorm");
+                }
+                if free && state.stack.is_empty() {
+                    return None;
+                }
+                Some(idle(request))
+            });
+            assert_eq!(most, artifacts, "the Engine's triggers");
+            let places = ["perms:me", "perms:opponent"];
+            let (after, found) = compared(&table, &place, &["Shatterstorm"], None, &places);
+            assert!(found.contains(&after), "{after:?} in {found:?}");
+            // (each may be declined: from none to one land per artifact, and never one more)
+            let all: BTreeSet<Vec<String>> = (0..=artifacts)
+                .map(|n| vec![format!("perms:me={}", 3 - n), "perms:opponent=2".into()])
+                .collect();
+            assert_eq!(found, all);
+        }
+    }
 }

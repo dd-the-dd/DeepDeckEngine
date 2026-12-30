@@ -7,7 +7,7 @@
 //! unread (`delayed:`).
 
 use super::core::Builder;
-use super::tools::{one, some_in, text_of, tok};
+use super::tools::{one, some_in, text_of, tok, waits_for};
 use crate::cards::readers::{controller_of_self, number};
 use crate::zones::{COLORS, SORCERY_STEPS, engine_step, phase_place};
 use crate::{Ir, Marking, PetriNet, Sym, Transition, ir, sym};
@@ -55,13 +55,55 @@ fn drains(rule: &Ir) -> Option<(Vec<&'static str>, Ir)> {
     .then(|| (steps, mana.clone()))
 }
 
+/// What a spell that answers another one does and no move of the net plays: a cost other than mana its caster may pay to
+/// save it (CR 118.12), new targets (CR 115.7), a copy of a spell of the other player's (CR 707.10).
+fn unanswered(rule: &Ir) -> Vec<Sym> {
+    if rule.kind() != "spellAbility" {
+        return vec![];
+    }
+    let nodes = rule.get("effects").walk();
+    let counters = nodes
+        .iter()
+        .any(|n| matches!(n.kind(), "counterSpell" | "counterStackObject"));
+    let decisions = rule.get("declaration").get("decisions").items();
+    let theirs = |copied: &Ir| {
+        let object = copied.get("object");
+        let mut choices = decisions.iter().filter(|d| d.get("id") == object.get("id"));
+        object.kind() == "chosenTarget"
+            && choices.any(|d| {
+                let whose = d.get("candidates").get("controller");
+                !(controller_of_self(whose) || whose.kind() == "you")
+            })
+    };
+    let mut found: Vec<Sym> = nodes
+        .iter()
+        .filter_map(|node| match node.kind() {
+            "tryPayCost" if counters && node.get("cost").kind() != "payMana" => {
+                Some(sym!("tryPayCost:{}", node.get("cost").kind()))
+            }
+            "changeTargets" => Some("changeTargets".into()),
+            "copyStackItem" if theirs(node) => Some("copyStackItem:theirSpell".into()),
+            _ => None,
+        })
+        .collect();
+    found.dedup();
+    found
+}
+
 impl Builder {
     /// The place, the pass that wakes it and the trigger: all the mana in its colour, or each mana in a colour chosen for it.
-    /// Run once the passes are built (beside `later_triggers`), before the triggers a player must resolve are told apart.
+    /// What such spells do that is not played is said too (`unanswered`). Run once the passes are built (beside
+    /// `later_triggers`), before `forced_triggers`: mana of one colour is no choice, its move is urgent there.
     pub fn mana_of_the_countered(&mut self) {
         for side in self.net.players.clone() {
             for (name, definition) in self.sorted_definitions(side) {
                 for (index, rule) in definition.get("rules").items().iter().enumerate() {
+                    let unread = unanswered(rule);
+                    if !unread.is_empty() {
+                        self.now_reading(side, name, index as i64);
+                        unread.into_iter().for_each(|part| self.said(part));
+                        self.reading = None;
+                    }
                     let Some((steps, mana)) = drains(rule) else {
                         continue;
                     };
@@ -90,11 +132,22 @@ impl Builder {
             &format!("{name}: its mana"),
             true,
         );
+        if !self.ability_counters.is_empty() {
+            // (a spell that counters the trigger takes one token, of an amount that is several)
+            self.now_reading(side, name, index);
+            self.said("drained:countered");
+            self.reading = None;
+        }
         let phases: Vec<Sym> = steps.iter().map(|step| phase_place(&side, step)).collect();
-        for t in self.net.transitions.all() {
-            if t.is("pass") && t.outputs.iter().any(|(p, _)| phases.contains(p)) {
-                self.at(t.id).transfers.push((owed, pending));
+        for id in self.net.transitions.ids() {
+            let t = self.at(id);
+            if !t.is("pass") {
+                continue;
             }
+            if t.outputs.iter().any(|(p, _)| phases.contains(p)) {
+                t.transfers.push((owed, pending));
+            }
+            t.guards.push(waits_for(pending)); // no step ends before it resolves (CR 117.4, 500.2)
         }
         let whole = colors.len() == 1;
         for color in colors {
