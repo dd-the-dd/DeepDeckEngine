@@ -3353,39 +3353,27 @@ impl Builder {
                     && t.told("card").sym() == Some(name)
                     && *t.told("ability") == Ir::Int(index)
             };
-            let listed: Vec<Sym> = self
-                .net
-                .transitions
-                .all()
-                .into_iter()
-                .filter(|t| asked(t))
-                .map(|t| t.id)
-                .collect();
-            let bases: Vec<Sym> = self
-                .target_bases
-                .iter()
-                .filter(|(_, base)| asked(base))
-                .map(|(made, _)| *made)
-                .collect();
-            // (Python holds one object in both tables, and one for the moves made of the same base)
-            for id in listed {
-                self.guard_base(id, None, &guards);
-            }
-            for made in bases {
-                self.guard_base(self.target_bases[&made].id, Some(made), &guards);
-            }
+            let listed = self.net.transitions.values().filter(|t| asked(t));
+            let listed: Vec<Sym> = listed.map(|t| t.id).collect();
+            let mut held: Set<(Sym, Option<u32>)> = listed.iter().map(|id| (*id, None)).collect();
+            let of = |made: &Sym| self.own_bases.get(made).copied();
+            let bases = self.target_bases.iter().filter(|(_, base)| asked(base));
+            held.extend(bases.map(|(made, base)| (base.id, of(made))));
+            self.guard_bases(&held, &guards);
         }
         self.reading = None;
     }
 
-    /// These guards on the move listed under `id`, or, when `made` has a base of its own, on that one.
-    fn guard_base(&mut self, id: Sym, made: Option<Sym>, guards: &[Guard]) {
-        let own = made.and_then(|made| self.own_bases.get(&made).copied());
-        if own.is_none() && self.net.transitions.contains(id) {
-            self.at(id).guards.extend(guards.iter().copied());
+    /// These guards, once, on each of these moves: the net's own move of that id and the bases that are that one, or, with a
+    /// number, the bases that are an object of their own (`own_bases`).
+    fn guard_bases(&mut self, held: &Set<(Sym, Option<u32>)>, guards: &[Guard]) {
+        for (id, _) in held.iter().filter(|(_, own)| own.is_none()) {
+            if self.net.transitions.listed(*id).is_some() {
+                self.at(*id).guards.extend(guards.iter().copied());
+            }
         }
         for (made, base) in &mut self.target_bases {
-            if base.id == id && self.own_bases.get(made).copied() == own {
+            if held.contains(&(base.id, self.own_bases.get(made).copied())) {
                 Arc::make_mut(base).guards.extend(guards.iter().copied());
             }
         }
