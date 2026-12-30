@@ -9,9 +9,9 @@ use crate::cards::readers::{
     animates_target, is_type, mana_value, number, permanent_types, raises, sacrifices_linked,
 };
 use crate::kinds::{
-    ANIMATED, Body, Keywords, Kind, LIFE_ON_DAMAGE, RESTRICTIONS, UNKNOWN_KINDS, animated_kinds,
-    derive_kind, in_play_places, land_aura_kind, lineage, owner_of, present, protects,
-    register_kind, same_kind,
+    ANIMATED, Body, Keywords, Kind, LIFE_ON_DAMAGE, PROTECTION, RESTRICTIONS, UNKNOWN_KINDS,
+    animated_kinds, derive_kind, has_keyword, in_play_places, land_aura_kind, lineage, owner_of,
+    present, protected_colors, protection_keyword, protects, register_kind, same_kind,
 };
 use crate::net::{Family, Paid, renamed_arcs};
 use crate::zones::{BATTLEFIELD_ZONES, IDLE_ZONES, IN_PLAY_ZONES, sorcery_window};
@@ -1042,9 +1042,9 @@ impl Builder {
                     .keywords
                     .iter()
                     .copied()
-                    .filter(|k| !own.keywords.has(k))
+                    .filter(|k| !has_keyword(&own.keywords, k))
                     .collect();
-                if !extra.iter().all(|k| info.keywords.has(k)) {
+                if !extra.iter().all(|k| has_keyword(&info.keywords, k)) {
                     continue; // it does not wear it
                 }
                 if sacrifices_when_unattached(&definition) {
@@ -1065,10 +1065,17 @@ impl Builder {
                     self.said("protection:equipmentOnOneOfSeveral");
                     kind
                 } else {
+                    // (a kind holds its protections as one keyword: each colour is kept or lost on its own)
+                    let gone = protected_colors(extra.iter().copied().chain(own.keywords.iter()));
+                    let colors = protected_colors(info.keywords.iter());
+                    let colors = colors.into_iter().filter(|c| !gone.contains(c));
                     let kept: Vec<Sym> = info
                         .keywords
                         .iter()
-                        .filter(|k| !extra.contains(k) && !own.keywords.has(k))
+                        .filter(|k| {
+                            !k.starts_with(PROTECTION) && !extra.contains(k) && !own.keywords.has(k)
+                        })
+                        .chain(colors.map(|c| protection_keyword([c])))
                         .collect();
                     let bare = derive_kind(
                         &mut self.net,
