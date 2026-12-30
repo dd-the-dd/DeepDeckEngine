@@ -14,13 +14,14 @@ use crate::cards::cast_profile::walk;
 use crate::cards::face_down::{FACE_DOWN, gone_to};
 use crate::cards::graph::other;
 use crate::cards::readers::{
-    self, Swap, X_DECISION, castable_from_exile, counted_value, counters_put_before, flicker,
-    is_type, mana_value, mentions_x, node_at, number, permanent_types, shrink, target_controllers,
-    target_decision, target_pump, walk_effects,
+    self, Swap, X_DECISION, castable_from_exile, counted_value, counters_put_before, effect_paths,
+    flicker, is_type, mana_value, mentions_x, node_at, number, permanent_types, shrink,
+    target_controllers, target_decision, target_pump, walk_effects,
 };
 use crate::kinds::{
-    PROTECTION, RESTRICTIONS, SELF_PUMP_COPIES, UNKNOWN_KINDS, derive_kind, has_keyword, owner_of,
-    power_of, present, protected_colors, pumped_kind, register_kind, toughness_left, toughness_of,
+    PROTECTION, RESTRICTIONS, SELF_PUMP_COPIES, UNKNOWN_KINDS, derive_kind, has_keyword,
+    in_play_places, owner_of, power_of, present, protected_colors, pumped_kind, register_kind,
+    toughness_left, toughness_of,
 };
 use crate::net::{BIG_GUARD, arc_difference, renamed_arcs, summed};
 use crate::zones::{BATTLEFIELD_ZONES, IDLE_ZONES, engine_step, zone_of};
@@ -3291,6 +3292,70 @@ impl Builder {
                 (sym!("toughEot:{side}:{name}"), toughness),
             ]);
             t.tell("selfPump", holder);
+        }
+    }
+
+    /// `copies_aimed`: a spell or an ability that makes a token copy of a target cannot be used with nothing to target (CR 601.2c,
+    /// 602.2b). The copy is not made (`declared`), so its move names no creature: it asks that one it may target is there.
+    /// Only for a filter that creatures alone pass: a permanent of another type is of no kind.
+    pub fn copies_aimed(&mut self) {
+        let copies =
+            |node: &Ir| node.kind() == "copyOf" && node.get("object").kind() == "chosenTarget";
+        if !self.any_card(|card| card.get("rules").walk().into_iter().any(copies)) {
+            return;
+        }
+        for t in self.net.transitions.all() {
+            let Some(side) = t.side.filter(|_| t.is("activate") || t.is("cast")) else {
+                continue;
+            };
+            let definition = self.card_of_move(&t);
+            let rules = self.rules_of_move(&t);
+            for (path, made) in effect_paths(definition.get("rules"), "rules".into()) {
+                let rule = path.as_str().split('.').next().unwrap_or_default();
+                if !copies(&made) || !rules.contains(&node(&definition, rule)) {
+                    continue;
+                }
+                let Some(decision) = target_decision(&definition, path, &["object".into()]) else {
+                    continue;
+                };
+                let candidates = decision.get("candidates");
+                let accepted = candidates.get("where");
+                let least_of = decision.find("minimum").map_or(1.0, number);
+                let others =
+                    ir!({"name": "", "typeLine": "Artifact Enchantment Land Planeswalker Battle"});
+                if decision.get("condition").truthy()
+                    || least_of != 1.0
+                    || candidates.kind() != "permanents"
+                    || !accepted.truthy()
+                    || self.matches(&others, accepted)
+                {
+                    continue;
+                }
+                let whose = target_controllers(&definition, path);
+                let mut there: Vec<Sym> = vec![];
+                for ((q, kind), info) in self.sorted_kinds() {
+                    let own = q == side;
+                    let named = !UNKNOWN_KINDS.contains(&kind.as_str());
+                    let shown = self.definition_of(q, kind, &info);
+                    if !whose.contains(&Sym::from(if own { "own" } else { "foe" }))
+                        || named && !self.kind_accepts(Some(&shown), &info, accepted)
+                        || own && candidates.get("excludeSource").truthy() && info.card == t.card
+                        || info.keywords.has("shroud")
+                        || !own && info.keywords.has("hexproof")
+                    {
+                        continue;
+                    }
+                    there.extend(in_play_places(&self.net, q, kind)); // (in combat too, blocked or not)
+                }
+                let asked = match there.split_first() {
+                    Some((first, rest)) => {
+                        let rest = rest.iter().map(|p| (-1.0, *p, false));
+                        Guard::ge(*first, lin(1.0, rest, -BIG_GUARD))
+                    }
+                    None => Guard::ge(sym!("perms:{side}"), constant(BIG_GUARD)),
+                };
+                self.at(t.id).guards.push(asked);
+            }
         }
     }
 
