@@ -357,9 +357,19 @@ pub fn order(
     let mut more: Map<Sym, Vec<Arc<Transition>>> = Map::default();
     let mut doubts: Map<Sym, Doubt> = Map::default();
     mover.forget_sources();
+    let mut rich = marking.clone();
+    mover.mana_places.iter().for_each(|p| rich.set(*p, PLENTY));
     for moves in families.values() {
         // (more of a number costs more: those below one that is paid for are; `bisect_left`, probe for probe)
-        let mut numbers: Vec<i64> = moves.keys().copied().collect();
+        // One that no mana would allow (0, with a permanent that counters the spells of mana value 0) says nothing of the others
+        let mut numbers: Vec<i64> = moves
+            .iter()
+            .filter(|(_, t)| mover.net.enabled(&rich, t))
+            .map(|(n, _)| *n)
+            .collect();
+        if numbers.is_empty() {
+            continue;
+        }
         numbers.sort_unstable();
         let (mut low, mut high) = (0, numbers.len());
         while low < high {
