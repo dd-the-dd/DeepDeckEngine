@@ -119,7 +119,7 @@ fn foreseen(library: &[&str], creatures: usize) -> (Marking, usize) {
     let agent = cards.agent();
     let mine: Vec<(&str, usize)> = library.iter().map(|card| (*card, 1)).collect();
     let there = position(
-        json!({"playerId": "me", "life": 20, "hand": [], "battlefield": row(&[("Swamp", 1)]), "graveyard": row(&[("Small Thug", 1)]), "library": row(&mine)}),
+        json!({"playerId": "me", "life": 20, "hand": row(&[("Swamp", 1)]), "battlefield": row(&[("Swamp", 1)]), "graveyard": row(&[("Small Thug", 1)]), "library": row(&mine)}),
         json!({"playerId": "opponent", "life": 2, "battlefield": row(&[("Hill Giant", creatures)]), "library": row(&[("Swamp", 12)])}),
     );
     let found = RefCell::new(None);
