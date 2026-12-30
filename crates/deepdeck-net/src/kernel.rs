@@ -97,6 +97,23 @@ impl Program {
         at
     }
 
+    /// The places a weight reads.
+    fn places(&self, e: u32, out: &mut Vec<u32>) {
+        match self.nodes[e as usize] {
+            Weight::Lin { from, to, .. } => {
+                out.extend(&self.place[from as usize..to as usize]);
+            }
+            Weight::Unless { place, inner } => {
+                out.push(place);
+                self.places(inner, out);
+            }
+            Weight::Least { a, b } => {
+                self.places(a, out);
+                self.places(b, out);
+            }
+        }
+    }
+
     pub fn node(&self, e: u32) -> Weight {
         self.nodes[e as usize]
     }
@@ -250,6 +267,10 @@ pub struct NetKernel {
     /// Every transition, by the place it needs a token from (`anchor`), and those that need none.
     by_place: Rows<u32>,
     unanchored: Vec<u32>,
+    /// Every transition by each place `enabled` reads, whatever it asks of it (a token, none, at most some, an amount); the
+    /// urgent ones again, by their rank among them.
+    readers: Rows<u32>,
+    urgent_readers: Rows<u32>,
     top: i32,
     /// The places that name a creature state no move was written for (`shields::States`).
     unwritten: Vec<bool>,
@@ -389,6 +410,57 @@ impl NetKernel {
                 .collect();
         }
         out.program = program;
+        out.write_readers();
+        out
+    }
+
+    fn write_readers(&mut self) {
+        let known = self.program.names.len();
+        let mut readers: Vec<Vec<u32>> = vec![vec![]; known];
+        let mut urgent: Vec<Vec<u32>> = vec![vec![]; known];
+        let own: Vec<Vec<u32>> = (0..self.len()).map(|t| self.read_by(t)).collect();
+        let mut rank = 0;
+        for t in 0..self.len() {
+            let mut places = own[t].clone();
+            for other in self.others.row(t) {
+                places.extend(&own[*other as usize]);
+            }
+            places.sort_unstable();
+            places.dedup();
+            for p in places {
+                readers[p as usize].push(t as u32);
+                if self.urgent[t] {
+                    urgent[p as usize].push(rank);
+                }
+            }
+            rank += u32::from(self.urgent[t]);
+        }
+        readers.into_iter().for_each(|row| self.readers.push(row));
+        urgent
+            .into_iter()
+            .for_each(|row| self.urgent_readers.push(row));
+    }
+    /// The places `enabled` reads for this move, but for those of the moves it is the last resort of.
+    fn read_by(&self, t: usize) -> Vec<u32> {
+        let mut out = vec![];
+        let program = &self.program;
+        for a in self.inputs.row(t).iter().chain(self.reads.row(t)) {
+            out.push(a.place);
+            program.places(a.weight, &mut out);
+        }
+        for g in self.guards.row(t) {
+            out.push(g.place);
+            program.places(g.weight, &mut out);
+        }
+        let (side, amount) = self.generic[t];
+        if side != NONE {
+            out.push(self.pools[side as usize].0);
+            program.places(amount, &mut out);
+        }
+        let (most, fired) = self.limit[t];
+        if most >= 0.0 {
+            out.push(fired);
+        }
         out
     }
 
@@ -438,15 +510,108 @@ pub struct Scratch {
     values: Vec<f64>,
     saved: Vec<(u32, f64)>,
     candidates: Vec<(i32, u32)>,
+    /// Markings whose enabled moves are known, and markings no urgent move is enabled in.
+    asked: Bases,
+    rests: Bases,
+    /// The moves met since `turn` last grew.
+    met: Vec<u32>,
+    turn: u32,
     /// A place met that names a state with no moves.
     missed: Option<Sym>,
 }
 
+/// A marking, and the moves enabled in it.
+#[derive(Debug, Default)]
+struct Base {
+    m: Vec<f64>,
+    keys: Vec<u32>,
+    found: Vec<usize>,
+}
+impl Base {
+    /// The places that hold another number now.
+    fn changed(&self, m: &[f64], held: &[bool], keys: &[u32], out: &mut Vec<u32>) {
+        let known = self.m.len();
+        out.clear();
+        for i in keys.iter().filter(|i| (**i as usize) < known) {
+            if m[*i as usize].to_bits() != self.m[*i as usize].to_bits() {
+                out.push(*i);
+            }
+        }
+        for i in &self.keys {
+            if !held[*i as usize] && self.m[*i as usize].to_bits() != 0 {
+                out.push(*i);
+            }
+        }
+    }
+    fn hold(&mut self, known: usize, m: &[f64], keys: &[u32], found: Vec<usize>) {
+        self.m.resize(known, 0.0);
+        for i in self.keys.drain(..) {
+            self.m[i as usize] = 0.0;
+        }
+        self.keys
+            .extend(keys.iter().filter(|i| (**i as usize) < known));
+        for i in &self.keys {
+            self.m[*i as usize] = m[*i as usize];
+        }
+        self.found = found;
+    }
+}
+#[derive(Debug, Default)]
+struct Bases {
+    held: Vec<Base>,
+    next: usize,
+}
+impl Bases {
+    /// The one the fewest moves read a change from: which, how many, and the places.
+    fn nearest(
+        &self,
+        readers: &Rows<u32>,
+        m: &[f64],
+        held: &[bool],
+        keys: &[u32],
+    ) -> Option<(usize, usize, Vec<u32>)> {
+        let mut best: Option<(usize, usize, Vec<u32>)> = None;
+        let mut changed = vec![];
+        for (n, base) in self.held.iter().enumerate() {
+            base.changed(m, held, keys, &mut changed);
+            let cost: usize = changed
+                .iter()
+                .map(|p| readers.span(*p as usize).len())
+                .sum();
+            if best.as_ref().is_none_or(|(_, least, _)| cost < *least) {
+                best = Some((n, cost, std::mem::take(&mut changed)));
+            }
+        }
+        best
+    }
+    /// One more, in place of the oldest.
+    fn hold(&mut self, most: usize, known: usize, m: &[f64], keys: &[u32], found: Vec<usize>) {
+        if self.held.len() < most {
+            self.next = self.held.len();
+            self.held.push(Base::default());
+        } else {
+            self.held.truncate(most);
+            self.next = (self.next + 1) % most;
+        }
+        self.held[self.next].hold(known, m, keys, found);
+    }
+}
+
+/// MEASURE ONLY: 3 tests only the moves that read a place that changed since a marking whose moves are known, 4 since the
+/// nearest of eight such markings. How many are kept, for a way (2 compares them too).
+fn kept(way: u8) -> usize {
+    match way {
+        3 => 1,
+        2 | 4 => 8,
+        _ => 0,
+    }
+}
 /// MEASURE ONLY: 0 sorts the candidates before they are tested, 1 does not, 2 does both, compares them and counts.
 pub static WAY: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
-/// Settles, their steps, urgent candidates, those tested sorted, tested unsorted; readies, moves asked, moves enabled.
-pub static SEEN: [std::sync::atomic::AtomicU64; 8] =
-    [const { std::sync::atomic::AtomicU64::new(0) }; 8];
+/// Settles, their steps, urgent candidates, those tested sorted, tested unsorted; readies, moves asked, moves enabled;
+/// readies from a known marking, moves tested there, steps from a known marking, urgent moves tested there.
+pub static SEEN: [std::sync::atomic::AtomicU64; 12] =
+    [const { std::sync::atomic::AtomicU64::new(0) }; 12];
 fn way() -> u8 {
     WAY.load(std::sync::atomic::Ordering::Relaxed)
 }
@@ -679,8 +844,99 @@ impl Work<'_> {
         }
     }
 
-    /// The enabled transitions, in order: only those of the held places are asked.
+    /// Which of the readers of these places were not met yet, once each.
+    fn each_once(&mut self, readers: &Rows<u32>, changed: &[u32], most: usize) -> Vec<u32> {
+        let s = &mut *self.s;
+        if s.met.len() < most {
+            s.met.resize(most, 0);
+        }
+        s.turn = s.turn.wrapping_add(1);
+        if s.turn == 0 {
+            s.met.fill(0);
+            s.turn = 1;
+        }
+        let mut out = vec![];
+        for p in changed {
+            for t in readers.row(*p as usize) {
+                if s.met[*t as usize] != s.turn {
+                    s.met[*t as usize] = s.turn;
+                    out.push(*t);
+                }
+            }
+        }
+        out
+    }
+    /// How many moves are asked when none is known: those of the held places.
+    fn asks(&self, rows: &Rows<u32>, always: usize) -> usize {
+        let held = self
+            .s
+            .keys
+            .iter()
+            .filter(|i| self.s.m[**i as usize] > 0.0 && (**i as usize) < rows.len());
+        always + held.map(|i| rows.span(*i as usize).len()).sum::<usize>()
+    }
+    /// `ready`, from a marking whose moves are known: the moves that read no changed place are as they were.
+    fn ready_since(&mut self, way: u8) -> Option<Vec<usize>> {
+        let k = self.k;
+        let s = &*self.s;
+        let near = s.asked.nearest(&k.readers, &s.m, &s.held, &s.keys);
+        let (n, cost, changed) = near?;
+        if cost >= self.asks(&k.by_place, k.unanchored.len()) {
+            return None;
+        }
+        let again = self.each_once(&k.readers, &changed, k.len());
+        let s = &*self.s;
+        let mut found: Vec<usize> = s.asked.held[n]
+            .found
+            .iter()
+            .copied()
+            .filter(|t| s.met[*t] != s.turn)
+            .collect();
+        if way == 2 {
+            saw(8, 1);
+            saw(9, again.len());
+        }
+        for t in again {
+            if self.enabled(t as usize) {
+                found.push(t as usize);
+            }
+        }
+        found.sort_unstable();
+        Some(found)
+    }
+
+    /// The enabled transitions, in order.
     fn ready(&mut self) -> Vec<usize> {
+        let way = way();
+        let most = kept(way);
+        let since = if most > 0 {
+            self.ready_since(way)
+        } else {
+            None
+        };
+        let found = match since {
+            Some(found) if way > 2 => found,
+            since => {
+                let found = self.ready_of_all();
+                if let Some(since) = since {
+                    assert_eq!(
+                        found, since,
+                        "the moves that are ready, from a known marking"
+                    );
+                }
+                found
+            }
+        };
+        if most > 0 {
+            let s = &mut *self.s;
+            let known = self.k.readers.len();
+            s.asked.hold(most, known, &s.m, &s.keys, found.clone());
+        }
+        found
+    }
+
+    /// The enabled transitions, in order: only those of the held places are asked.
+    fn ready_of_all(&mut self) -> Vec<usize> {
         let k = self.k;
         let mut asked = k.unanchored.clone();
         for i in &self.s.keys {
@@ -700,7 +956,7 @@ impl Work<'_> {
             found
         });
         let found: Vec<usize> = match unsorted {
-            Some(found) if way == 1 => found,
+            Some(found) if way != 2 => found,
             other => {
                 asked.sort_unstable();
                 let found: Vec<usize> = asked
@@ -726,6 +982,44 @@ impl Work<'_> {
         found
     }
 
+    /// Nothing urgent is enabled here.
+    fn rest(&mut self, most: usize) {
+        if most > 0 {
+            let s = &mut *self.s;
+            let known = self.k.readers.len();
+            s.rests.hold(most, known, &s.m, &s.keys, vec![]);
+        }
+    }
+    /// The next urgent move (or that there is none), from a marking that had none: only one that reads a changed place can be
+    /// enabled now. `None` when no such marking is near.
+    fn urgent_since(&mut self, way: u8) -> Option<Option<usize>> {
+        let k = self.k;
+        let s = &*self.s;
+        let near = s.rests.nearest(&k.urgent_readers, &s.m, &s.held, &s.keys);
+        let (_, cost, changed) = near?;
+        if cost >= self.asks(&k.anchored, k.always.len()) {
+            return None;
+        }
+        let again = self.each_once(&k.urgent_readers, &changed, k.len());
+        let mut best: Option<(i32, u32)> = None;
+        let mut tested = 0;
+        for u in again {
+            let t = k.urgents[u as usize] as usize;
+            let one = (k.top - k.priority[t], u);
+            if best.is_none_or(|best| one < best) {
+                tested += 1;
+                if self.enabled(t) {
+                    best = Some(one);
+                }
+            }
+        }
+        if way == 2 {
+            saw(10, 1);
+            saw(11, tested);
+        }
+        Some(best.map(|(_, u)| k.urgents[u as usize] as usize))
+    }
+
     /// Fires urgent transitions until none is enabled: whether any fired.
     fn settle(&mut self) -> bool {
         let k = self.k;
@@ -734,7 +1028,27 @@ impl Work<'_> {
         if way == 2 {
             saw(0, 1);
         }
+        let most = kept(way);
         for step in 0..100_000 {
+            let since = if most > 0 {
+                self.urgent_since(way)
+            } else {
+                None
+            };
+            if let Some(pick) = since
+                && way > 2
+            {
+                let Some(t) = pick else {
+                    self.rest(most);
+                    return step > 0;
+                };
+                self.fire(t);
+                self.compact();
+                if self.s.missed.is_some() {
+                    return true;
+                }
+                continue;
+            }
             let mut found = std::mem::take(&mut self.s.candidates);
             found.clear();
             found.extend(k.always.iter().map(|u| rank(*u)));
@@ -757,7 +1071,7 @@ impl Work<'_> {
                 }
             }
             let best = best.map(|(_, u)| k.urgents[u as usize] as usize);
-            let pick = if way == 1 {
+            let pick = if way != 0 && way != 2 {
                 best
             } else {
                 found.sort_unstable();
@@ -779,7 +1093,13 @@ impl Work<'_> {
                 pick
             };
             self.s.candidates = found;
-            let Some(t) = pick else { return step > 0 };
+            if let Some(since) = since {
+                assert_eq!(pick, since, "the urgent move, from a known marking");
+            }
+            let Some(t) = pick else {
+                self.rest(most);
+                return step > 0;
+            };
             self.fire(t);
             self.compact();
             if self.s.missed.is_some() {

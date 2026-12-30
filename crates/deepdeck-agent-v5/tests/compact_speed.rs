@@ -795,14 +795,29 @@ fn a_measure_of_the_two_nets() {
         let net = search(&format!("{what}, compared"), &net, &places, 900.0);
         let seen: Vec<u64> = SEEN.iter().map(|n| n.load(Relaxed)).collect();
         println!(
-            "SEEN|{what}|settles {}, steps {}, candidates {}, tested sorted {}, unsorted {}|readies {}, asked {}, enabled {}",
-            seen[0], seen[1], seen[2], seen[3], seen[4], seen[5], seen[6], seen[7]
+            "SEEN|{what}|settles {}, steps {}, candidates {}, tested sorted {}, unsorted {}|readies {}, asked {}, enabled {}|since a known marking: readies {}, tested {}, steps {}, tested {}",
+            seen[0],
+            seen[1],
+            seen[2],
+            seen[3],
+            seen[4],
+            seen[5],
+            seen[6],
+            seen[7],
+            seen[8],
+            seen[9],
+            seen[10],
+            seen[11]
         );
         for (way, name) in [
             (0, "sorted"),
             (1, "unsorted"),
+            (3, "since one"),
+            (4, "since eight"),
             (0, "sorted"),
             (1, "unsorted"),
+            (3, "since one"),
+            (4, "since eight"),
         ] {
             WAY.store(way, Relaxed);
             search(&format!("{what}, {name}"), &net, &places, 600.0);
