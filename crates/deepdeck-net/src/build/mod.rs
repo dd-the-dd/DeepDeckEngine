@@ -28,6 +28,7 @@ pub mod life_payments;
 pub mod lines;
 pub mod locks;
 pub mod mana;
+pub mod mana_colors;
 pub mod mana_multiplied;
 pub mod mass_returns;
 pub mod names;

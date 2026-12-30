@@ -19,6 +19,7 @@ mod granted_mana;
 mod graveyard_pick;
 mod impending;
 mod lasting;
+mod mana_colors;
 mod mana_multiplied;
 mod mass_returns;
 mod mill_until;

@@ -419,7 +419,7 @@ fn reincarnation_returns_nothing_before_the_creature_dies() {
 #[test]
 fn what_is_not_played_of_the_others() {
     tells(FIREPOWER, "modifier:replaceDamage@rules[2]");
-    tells(VISTA, "addMana:storedColor@rules[1]");
-    tells(VISTA, "addMana:eachColorAmongPermanents@rules[2]");
+    // four copies may keep four colours
+    tells(VISTA, "manaColors:chosen:copies@rules[1]");
     tells(REVELATIONS, "filter:countPermanents@rules[0]");
 }
