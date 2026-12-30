@@ -441,6 +441,8 @@ fn a_deck_without_them_has_nothing_of_theirs() {
             let moves = net.transitions.ids();
             assert!(!moves.iter().any(|id| id.starts_with(front)), "{front}");
         }
-        assert!(net.unread.is_empty(), "{:?}", net.unread);
+        // (what is said of the two decks, and of no card, is in brackets)
+        let mut unread = net.unread.keys();
+        assert!(unread.all(|name| name.starts_with('(')), "{:?}", net.unread);
     }
 }

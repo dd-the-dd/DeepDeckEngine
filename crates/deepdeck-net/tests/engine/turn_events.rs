@@ -184,32 +184,45 @@ pub fn compared(
 ) -> (Vec<String>, BTreeSet<Vec<String>>) {
     let mut left = names.iter().copied().peekable();
     let mut before = None;
+    let mut aimed = target.is_none();
     let (state, _) = table.play(position, |state, request| {
         let free = request.player_id == "me"
             && request.kind == DecisionKind::Priority
             && state.stack.is_empty();
         if !free {
-            return Some(idle(request));
+            // (a spell of several targets is asked for them as it is cast)
+            let wanted = target.map(|target| format!("Target {target}"));
+            let wanted = wanted.filter(|_| request.player_id == "me" && before.is_some());
+            let named = wanted.and_then(|w| request.options.iter().position(|o| o.label == w));
+            aimed |= named.is_some();
+            return Some(named.unwrap_or_else(|| idle(request)));
         }
         let name = left.next()?;
         let target = target.filter(|_| left.peek().is_none());
         if left.peek().is_none() {
             before = Some(state.clone());
         }
-        let chosen = request.options.iter().position(|o| {
-            let own = matches!(o.kind, ActionKind::CastSpell | ActionKind::ActivateAbility)
+        let own = |o: &LegalAction| {
+            matches!(o.kind, ActionKind::CastSpell | ActionKind::ActivateAbility)
+                && spares_me(o)
                 && o.card_instance_id
                     .as_ref()
-                    .is_some_and(|id| name_of(state, id) == name);
-            own && spares_me(o)
-                && target.is_none_or(|target| targeted(state, o).iter().any(|t| t == target))
+                    .is_some_and(|id| name_of(state, id) == name)
+        };
+        let named = target.and_then(|target| {
+            let mut options = request.options.iter();
+            options.position(|o| own(o) && targeted(state, o).iter().any(|t| t == target))
         });
+        aimed |= named.is_some();
+        let open = |o: &LegalAction| own(o) && (target.is_none() || o.targets.is_empty());
+        let chosen = named.or_else(|| request.options.iter().position(open));
         Some(chosen.unwrap_or_else(|| {
             let options = request.options.iter();
             let listed: Vec<_> = options.map(|o| (&o.label, targeted(state, o))).collect();
             panic!("{name} may be played: {listed:?}")
         }))
     });
+    assert!(aimed, "{names:?} aimed at {target:?}");
     let last = names[names.len() - 1];
     let before = before.expect("my priority");
     let found = table.whole(|| {
