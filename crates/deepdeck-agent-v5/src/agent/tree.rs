@@ -25,8 +25,8 @@ use crate::agent::planner::{
 };
 use crate::agent::playouts::{PRIOR, exact, fitted, scores};
 use crate::agent::stack::{
-    Act, LEAST_GAIN, nothing_new, on_targets, play_out, read_stack, seen, seen_on, target_unread,
-    ways, weigh,
+    Act, LEAST_GAIN, Pending, between, ends, nothing_new, on_targets, play_out, read_stack, seen,
+    seen_on, target_unread, ways, weigh,
 };
 use crate::agent::value::{
     AT_HAND, Back, Found, NoNet, Seat, Timed, TreeAgent, acts, me, others, percent, said,
@@ -4404,8 +4404,13 @@ impl TreeAgent {
             .map(|(_, a)| (a.key, a.clone()))
             .collect();
         let pass = Sym::new("pass");
-        let objects = Rc::new(objects);
+        let both: Vec<Rc<Vec<Pending>>> = ends(&objects).into_iter().map(Rc::new).collect();
+        let unsure = both.len() > 1;
         let play = |key: Sym, deal: &Rc<Tirage>| {
+            let (key, objects) = match key.as_str().strip_suffix(OTHER_END) {
+                Some(key) => (Sym::new(key), &both[1]),
+                None => (key, &both[0]),
+            };
             let (act, later) = if key != pass {
                 (Some(choices[&key].clone()), 0)
             } else {
@@ -4429,9 +4434,14 @@ impl TreeAgent {
             .into_iter()
             .chain(choices.iter().map(|(k, a)| (*k, a.name)))
             .collect();
+        let (asked, names) = (
+            at_ends(prior.clone(), unsure),
+            at_ends(called.clone(), unsure),
+        );
         let means = self
-            .explore(&tree, &prior, &play, &bare, &root, &called, None, None)
+            .explore(&tree, &asked, &play, &bare, &root, &names, None, None)
             .unwrap_or(prior);
+        let (means, range) = between_ends(&means, pass);
         let worth = |k: &Sym| means.get(k).copied().unwrap_or(-2.0);
         let mut order: Vec<Sym> = choices.keys().copied().collect();
         order.sort_by(|a, b| worth(b).partial_cmp(&worth(a)).expect("a score"));
@@ -4461,8 +4471,11 @@ impl TreeAgent {
                 decision,
                 called[&key],
                 format!(
-                    "{}{often} before {what} resolves: {:+.2} against {:+.2}.",
-                    called[&key], means[&key], means[&pass]
+                    "{}{often} before {what} resolves: {:+.2} against {:+.2}.{}",
+                    called[&key],
+                    means[&key],
+                    means[&pass],
+                    unsure_of(range)
                 ),
                 ir!({"model": V5}),
             );
@@ -4563,7 +4576,14 @@ impl TreeAgent {
         if matches!(mine, Some(None)) {
             return Ok(None);
         }
-        let mine: Option<Rc<Objet>> = mine.flatten();
+        let mine = mine.flatten();
+        let unsure = spell.1.is_some() || mine.as_ref().is_some_and(|m| m.1.is_some());
+        // (the worst for me, then the best)
+        let other = (
+            spell.1.clone().unwrap_or_else(|| spell.0.clone()),
+            mine.as_ref().map(|m| m.0.clone()),
+        );
+        let (spell, mine) = (spell.0, mine.map(|(most, least)| least.unwrap_or(most)));
         options.retain(|c, _| {
             tree.vise(&root, mine_, *c, spell.coup())
                 && tree.facon(&root, mine_, *c, turn).is_some()
@@ -4588,6 +4608,10 @@ impl TreeAgent {
         }
         let pass = Sym::new("pass");
         let play = |key: Sym, deal: &Rc<Tirage>| {
+            let (key, spell, mine) = match key.as_str().strip_suffix(OTHER_END) {
+                Some(key) => (Sym::new(key), &other.0, &other.1),
+                None => (key, &spell, &mine),
+            };
             let (t, r, d, mine, spell) = (
                 tree.clone(),
                 root.clone(),
@@ -4626,6 +4650,7 @@ impl TreeAgent {
             })
         };
         let prior = zeros([pass].into_iter().chain(options.keys().copied()));
+        let prior = at_ends(prior, unsure);
         let name = top.get("card").get("definition").get("name").py_str();
         let names: Map<Sym, Sym> = [(pass, sym!("Let {name} resolve"))]
             .into_iter()
@@ -4638,11 +4663,13 @@ impl TreeAgent {
                 (*c, called)
             }))
             .collect();
+        let names = at_ends(names, unsure);
         self.count("stack.weighed");
         let Some(means) = self.explore(&tree, &prior, &play, &bare, &root, &names, None, None)
         else {
             return Ok(None);
         };
+        let (means, range) = between_ends(&means, pass);
         let best = *first_max(means.keys(), |k| means[*k]).expect("there are answers");
         let rest: Vec<String> = means
             .iter()
@@ -4650,10 +4677,11 @@ impl TreeAgent {
             .map(|(k, v)| format!("{v:+.2} ({})", names[k]))
             .collect();
         let told = format!(
-            "{}: {:+.2} over the next turns, against {}.",
+            "{}: {:+.2} over the next turns, against {}.{}",
             names[&best],
             means[&best],
-            rest.join(", ")
+            rest.join(", "),
+            unsure_of(range)
         );
         let response = if best == pass {
             let countering = |a: &Action| options.values().any(|own| own.contains(a));
@@ -4687,7 +4715,40 @@ impl TreeAgent {
     }
 }
 
-/// The spell of a stack item, as what is left to do when it resolves; the way its controller likes best.
+/// The other end of a move's worth, when what an object of the stack is on is not read (`stack::ends`): a move of its own for
+/// the search, which gives both the same place.
+const OTHER_END: &str = "~otherEnd";
+
+/// Each move at each end.
+fn at_ends<T: Clone>(of: Map<Sym, T>, unsure: bool) -> Map<Sym, T> {
+    let mut out = of.clone();
+    if unsure {
+        let other = of.into_iter().map(|(k, v)| (sym!("{k}{OTHER_END}"), v));
+        out.extend(other);
+    }
+    out
+}
+
+/// What each move is worth, half way between its two ends; and the two ends of passing, when there are two.
+fn between_ends(means: &Map<Sym, f64>, pass: Sym) -> (Map<Sym, f64>, Option<(f64, f64)>) {
+    let other = |k: Sym| means.get(&sym!("{k}{OTHER_END}")).copied();
+    let own = means.iter().filter(|(k, _)| !k.ends_with(OTHER_END));
+    let worth = own.map(|(k, v)| (*k, other(*k).map_or(*v, |o| (v + o) / 2.0)));
+    let range = means.get(&pass).copied().zip(other(pass));
+    (worth.collect(), range.map(|(a, b)| (a.min(b), a.max(b))))
+}
+
+/// The range, in words.
+fn unsure_of(range: Option<(f64, f64)>) -> String {
+    range.map_or_else(String::new, |(low, high)| {
+        format!(
+            " Its target is not read: letting it resolve is worth between {low:+.2} and {high:+.2}."
+        )
+    })
+}
+
+/// The spell of a stack item, as what is left to do when it resolves; the way its controller likes best. And the way it likes
+/// least, when the net has none on its real target (`stack::between`).
 fn spell_of(
     tree: &TurnTree,
     root: &Rc<Marking>,
@@ -4695,22 +4756,23 @@ fn spell_of(
     item: &Ir,
     side: Sym,
     count: &dyn Fn(&str),
-) -> Option<Rc<Objet>> {
+) -> Option<(Rc<Objet>, Option<Rc<Objet>>)> {
     *tree.root.borrow_mut() = root.clone();
     let cards = seen(&decision.game.raw, decision.player_id);
-    let found = on_targets(tree, root, ways(tree, root, item, side).moves, item, &cards);
-    if found.is_none() {
+    let moves = ways(tree, root, item, side).moves;
+    let Some(found) = on_targets(tree, root, moves.clone(), item, &cards) else {
         let name = item.get("card").get("definition").get("name");
         count(&target_unread(text(name)));
-    }
-    let found = found?;
+        let (most, least) = between(tree, root, moves, item, &cards, side)?;
+        return Some((most, Some(least)));
+    };
     let found = found.into_iter().filter_map(|(way, effect)| {
         let id = way.id;
         let obj = Objet::Effet(way, effect);
         let after = tree.resout_si(root, &obj)?;
         Some((tree.note(root, &after, side), id, Rc::new(obj)))
     });
-    first_max(found, |x| (x.0, x.1)).map(|x| x.2)
+    first_max(found, |x| (x.0, x.1)).map(|x| (x.2, None))
 }
 
 fn seat_names(decision: &Decision) -> Set<Sym> {

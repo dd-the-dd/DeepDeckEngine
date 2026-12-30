@@ -25,6 +25,9 @@ pub struct Pending {
     pub name: Sym,
     /// Shared by like objects.
     pub obj: Rc<Objet>,
+    /// When the net has no way on its real target: `obj` is what its player would like best of the ways like it, this what it
+    /// would like least (`near`). What it does lies between the two.
+    pub least: Option<Rc<Objet>>,
     pub read: bool,
 }
 
@@ -98,6 +101,27 @@ fn told_on(tree: &TurnTree, t: &Transition, cards_only: bool) -> Vec<Sym> {
     said.into_iter().collect()
 }
 
+/// The places of a target the move takes or looks at: its zone, its side and the place (`zone:side:kind`).
+fn places_of(t: &Transition, kind: Sym) -> Vec<(&'static str, &'static str, Sym)> {
+    let mut places: Vec<(&str, &str, Sym)> = vec![];
+    for (place, _) in t.inputs.iter().chain(&t.reads) {
+        let mut parts = place.as_str().splitn(3, ':');
+        let (Some(zone), Some(side), Some(rest)) = (parts.next(), parts.next(), parts.next())
+        else {
+            continue;
+        };
+        let its = rest == kind.as_str()
+            || zone == "pair"
+                && rest
+                    .strip_prefix(kind.as_str())
+                    .is_some_and(|r| r.starts_with(':'));
+        if its && WHERE.contains(&zone) {
+            places.push((zone, side, *place));
+        }
+    }
+    places
+}
+
 /// How well a move is on this card, None when it is not: by its name, whose it is, then where it is.
 fn is_on(
     tree: &TurnTree,
@@ -118,23 +142,7 @@ fn is_on(
     if !asked.into_iter().all(|g| g.holds(marking)) {
         return None;
     }
-    // the places of it the move takes or looks at: `zone:side:kind`
-    let mut places: Vec<(&str, &str, Sym)> = vec![];
-    for (place, _) in t.inputs.iter().chain(&t.reads) {
-        let mut parts = place.as_str().splitn(3, ':');
-        let (Some(zone), Some(side), Some(rest)) = (parts.next(), parts.next(), parts.next())
-        else {
-            continue;
-        };
-        let its = rest == kind.as_str()
-            || zone == "pair"
-                && rest
-                    .strip_prefix(kind.as_str())
-                    .is_some_and(|r| r.starts_with(':'));
-        if its && WHERE.contains(&zone) {
-            places.push((zone, side, *place));
-        }
-    }
+    let places = places_of(t, kind);
     if places.is_empty() {
         let side = t.told("targetSide").sym();
         return side.is_none_or(|side| side == card.side).then_some(0);
@@ -245,6 +253,84 @@ pub fn on_targets(
     let best = found.iter().map(|(rank, _)| *rank).max()?;
     found.retain(|(rank, _)| *rank == best);
     Some(found.into_iter().map(|(_, way)| way).collect())
+}
+
+/// The ways like an object whose real targets the net has no way for: on something else that is there, of the same player.
+fn near(
+    tree: &TurnTree,
+    marking: &Marking,
+    ways: Vec<(Move, Move)>,
+    item: &Ir,
+    cards: &Map<Sym, Seen>,
+) -> Vec<(Move, Move)> {
+    let targets = item.get("targets").entries().iter();
+    let sides: Set<Sym> = targets
+        .filter_map(|(_, given)| match target(given)? {
+            Target::Permanent(id) | Target::Card(id) => Some(cards.get(&id)?.side),
+            _ => None,
+        })
+        .collect();
+    let cards_only = item
+        .get("targets")
+        .entries()
+        .iter()
+        .all(|(_, given)| matches!(target(given), Some(Target::Card(_))));
+    let like = |way: &Move| {
+        let on = told_on(tree, way, cards_only);
+        !on.is_empty()
+            && on.iter().all(|kind| {
+                let places = places_of(way, *kind);
+                if places.is_empty() {
+                    let side = way.told("targetSide").sym();
+                    return side.is_some_and(|side| sides.contains(&side));
+                }
+                let mut places = places.iter();
+                places.any(|(_, side, place)| {
+                    sides.contains(&Sym::new(side)) && marking.at(*place) >= 1.0
+                })
+            })
+    };
+    ways.into_iter().filter(|(way, _)| like(way)).collect()
+}
+
+/// What an object does when its real target is not read, from what its player likes best to what it likes least.
+pub fn between(
+    tree: &TurnTree,
+    marking: &Marking,
+    ways: Vec<(Move, Move)>,
+    item: &Ir,
+    cards: &Map<Sym, Seen>,
+    side: Sym,
+) -> Option<(Rc<Objet>, Rc<Objet>)> {
+    let ways = near(tree, marking, ways, item, cards).into_iter();
+    let mut found: Vec<(f64, Sym, Rc<Objet>)> = ways
+        .filter_map(|(way, effect)| {
+            let id = way.id;
+            let obj = Objet::Effet(way, effect);
+            let after = tree.resout_si(marking, &obj)?;
+            Some((tree.note(marking, &after, side), id, Rc::new(obj)))
+        })
+        .collect();
+    found.sort_by(|a, b| (a.0, a.1).partial_cmp(&(b.0, b.1)).expect("a value"));
+    Some((found.last()?.2.clone(), found.first()?.2.clone()))
+}
+
+/// The stack at both ends of what is not read: the worst for me, then the best. One stack when all is read.
+pub fn ends(objects: &[Pending]) -> Vec<Vec<Pending>> {
+    if objects.iter().all(|p| p.least.is_none()) {
+        return vec![objects.to_vec()];
+    }
+    let at = |best: bool| {
+        let end = |p: &Pending| Pending {
+            obj: match &p.least {
+                Some(least) if (p.side == me()) != best => least.clone(),
+                _ => p.obj.clone(),
+            },
+            ..p.clone()
+        };
+        objects.iter().map(end).collect()
+    };
+    vec![at(false), at(true)]
 }
 
 /// What is left to do, with the targets the net counted as paid when the spell was cast: a card of its player's own graveyard,
@@ -737,10 +823,19 @@ fn read(
     if let Some(what) = unread {
         count(&what);
     }
-    let kept = on_targets(tree, marking, moves, item, cards);
-    // (on a target the net has no way for: said unread below, never read as on another one)
+    let kept = on_targets(tree, marking, moves.clone(), item, cards);
     if kept.is_none() {
+        // (on a target the net has no way for: never read as on another one)
         count(&target_unread(name));
+        if let Some((obj, least)) = between(tree, marking, moves, item, cards, side) {
+            return Some(Pending {
+                side,
+                name,
+                obj,
+                least: Some(least),
+                read: false,
+            });
+        }
     }
     let kept = kept.unwrap_or_default();
     // a card found in a library: which one is chosen as it resolves, and only then is the library known
@@ -753,6 +848,7 @@ fn read(
             side,
             name,
             obj: Rc::new(Objet::Choix(kept)),
+            least: None,
             read: true,
         });
     }
@@ -769,6 +865,7 @@ fn read(
             side,
             name,
             obj: Rc::new(obj),
+            least: None,
             read: true,
         });
     }
@@ -806,6 +903,7 @@ fn read(
         side,
         name,
         obj: Rc::new(Objet::Effet(moved.clone(), moved)),
+        least: None,
         read: says.whole,
     })
 }
@@ -943,14 +1041,16 @@ pub fn weigh(
     acts: &[Act],
     deals: &[Rc<Tirage>],
 ) -> Weighed {
+    // (what is not read counts for as much at each end)
+    let ends = ends(objects);
     let worth = |act: Option<&Act>, later: usize| -> Option<(f64, bool)> {
         let (mut total, mut won) = (0.0, true);
-        for deal in deals {
+        for (objects, deal) in ends.iter().flat_map(|o| deals.iter().map(move |d| (o, d))) {
             let (end, _) = play_out(tree, root, deal, objects, act, later)?;
             total += tree.loin(root, &end, me());
             won = won && tree.e.result(&end, me()).unwrap_or(0.0) > 0.0;
         }
-        Some((total / deals.len() as f64, won))
+        Some((total / (ends.len() * deals.len()) as f64, won))
     };
     let (passing, wins) = worth(None, 0).expect("passing is always possible");
     let mut out = Weighed {
