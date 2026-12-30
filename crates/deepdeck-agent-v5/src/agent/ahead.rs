@@ -187,8 +187,16 @@ impl Want {
             })
             .max();
         println!(
-            "GREW|{{\"near\":{},\"ms\":{ms:.0},\"cards\":{},\"moves\":{},\"old\":{}}}",
+            "GREW|{{\"near\":{},\"job\":\"{}\",\"depth\":{},\"thread\":\"{}\",\"list\":{},\"ms\":{ms:.0},\"cards\":{},\"moves\":{},\"old\":{}}}",
             self.near,
+            self.key,
+            self.depth,
+            std::thread::current().name().unwrap_or("?"),
+            {
+                let mut hash = DefaultHasher::new();
+                cards.iter().for_each(|(whose, name)| (whose, name.as_str()).hash(&mut hash));
+                hash.finish() >> 12
+            },
             cards.len(),
             moves.len(),
             near.map_or("null".into(), |(k, c, g, a, l, n)| format!(

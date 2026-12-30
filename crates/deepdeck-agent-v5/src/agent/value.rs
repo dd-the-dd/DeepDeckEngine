@@ -1241,8 +1241,7 @@ impl TreeAgent {
                 .copied()
                 .chain([Sym::new(AT_HAND)])
                 .chain(seen.iter().map(|c| sym!("seen:{}", name(c))))
-                .chain([sym!("knownDepth:{depth}")])
-                .chain((size == Size::Now).then(|| sym!("{AT_HAND}:now"))),
+                .chain([sym!("knownDepth:{depth}")]),
         );
         There {
             key,
