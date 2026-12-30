@@ -152,7 +152,8 @@ pub fn player_unread(card: Sym) -> String {
 }
 
 /// The places of a trigger for the player who set it off (CR 603.2): the net may keep one of its own for the other player
-/// (`trig:side:card:index:player`), where "that player" is known. None when it does and the object does not name the player.
+/// (`trig:side:card:index:player`), where "that player" is known. None when it does and the object does not name the
+/// player, or no place is that player's: the controller's is never taken for it.
 fn set_off(tree: &TurnTree, item: &Ir, side: Sym, places: Set<Sym>) -> Option<Set<Sym>> {
     let other = if side == me() { opponent() } else { me() };
     let theirs = |place: &Sym| Some(sym!("{place}:{other}")).filter(|p| tree.net.has(*p));
@@ -166,8 +167,16 @@ fn set_off(tree: &TurnTree, item: &Ir, side: Sym, places: Set<Sym>) -> Option<Se
     if player.py_str() == item.get("controller").py_str() {
         return Some(places);
     }
-    let those = places.iter().map(|place| theirs(place).unwrap_or(*place));
-    Some(those.collect())
+    let those: Set<Sym> = places.iter().filter_map(theirs).collect();
+    (!those.is_empty()).then_some(those)
+}
+
+/// Where a trigger finds the amount its event told (`{place}:amount`), at the place of the player who set it off. None when the
+/// object does not name that player.
+pub fn amounts(tree: &TurnTree, item: &Ir, side: Sym, place: Sym) -> Option<Vec<Sym>> {
+    let places = set_off(tree, item, side, Set::from_iter([place]))?;
+    let amounts = places.iter().map(|place| sym!("{place}:amount"));
+    Some(amounts.filter(|p| tree.net.has(*p)).collect())
 }
 
 /// The moves that may be this object. A trigger is read for the player who set it off (`set_off`).
