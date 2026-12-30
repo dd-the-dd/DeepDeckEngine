@@ -984,8 +984,15 @@ fn built(
     }
     net.most = None;
     let cards: Vec<Ir> = deck_a.iter().chain(deck_b).cloned().collect();
-    net.unread = text_gaps(&cards);
-    for told in [unmapped(&graph), answers(&cards, None).0] {
+    // what the build said of each card, but what it took back since, and a search no card of the deck answers: that is read
+    let mut said = std::mem::replace(&mut net.unread, text_gaps(&cards));
+    for parts in said.values_mut() {
+        parts.retain(|key| {
+            !key.ends_with(":noMatch") && net.unclassified.get(key).is_some_and(|n| *n > 0)
+        });
+    }
+    said.retain(|_, parts| !parts.is_empty());
+    for told in [unmapped(&graph), answers(&cards, None).0, said] {
         for (name, parts) in told {
             let held = net.unread.entry(name).or_default();
             let new: Vec<Sym> = parts

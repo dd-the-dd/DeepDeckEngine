@@ -1306,6 +1306,7 @@ impl Builder {
         self.gated_grants.clear();
         self.counter_plus.clear();
         for (at, (side, name, rule)) in self.statics.clone().into_iter().enumerate() {
+            self.about = Some(name);
             let gate = self.static_gate(side, rule.get("condition"));
             // what the source gives while it is there (Python fills the card's own list without a condition)
             let mut presence = Presence::new();
@@ -1375,6 +1376,7 @@ impl Builder {
             }
         }
         self.lasting_statics();
+        self.about = None;
     }
 
     /// What an effect lets a player do, or forbids, for a time ("you may cast spells this turn as though they had flash",
@@ -1385,6 +1387,7 @@ impl Builder {
     fn lasting_statics(&mut self) {
         for side in self.net.players.clone() {
             for (name, definition) in self.sorted_definitions(side) {
+                self.about = Some(name);
                 for (path, effect) in effect_paths(definition.get("rules"), "rules".into()) {
                     if effect.kind() != "installTemporaryStaticModifiers"
                         || path.contains("splitFaces")

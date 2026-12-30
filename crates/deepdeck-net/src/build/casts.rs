@@ -594,8 +594,10 @@ impl Builder {
         for side in [Sym::from("me"), Sym::from("opponent")] {
             // a predefined token is made, never cast; a face is cast as its card
             for (name, definition) in self.own_cards(side) {
+                self.about = Some(name);
                 self.card_casts(side, name, &definition);
             }
+            self.about = None;
             let by_name = |held: &Map<Sym, Map<Sym, Sym>>| {
                 let mut out: Vec<(Sym, Sym)> = held
                     .get(&side)
