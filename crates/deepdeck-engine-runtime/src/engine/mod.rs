@@ -343,6 +343,7 @@ use casting::{
 };
 use combat::*;
 use cost_reservations::CostReservations;
+use decisions::{ObjectChoice, ObjectSets, SetOrder};
 pub use decisions::{
     DecisionProvider, RandomAi, decision_number_bounds, stated_card_name,
     validate_decision_card_instance_ids,

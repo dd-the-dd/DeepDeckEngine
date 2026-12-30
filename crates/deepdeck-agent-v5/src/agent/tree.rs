@@ -59,6 +59,7 @@ use std::sync::Arc;
 mod copy_targets;
 mod discards;
 mod entries;
+mod given;
 mod looks;
 mod optional;
 mod order;
@@ -1061,6 +1062,9 @@ impl TreeAgent {
             {
                 return counted;
             }
+        }
+        if let Some(own) = self.given_up(decision) {
+            return own;
         }
         if let Some(own) = self.discards(decision) {
             return own;

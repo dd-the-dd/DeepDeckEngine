@@ -1,7 +1,7 @@
 //! "Sacrifice it unless you sacrifice any number of creatures with total power 12 or greater": when the creature is played, and
 //! what is given up for it.
 
-use crate::{Match, Printed, answer, at, nothing};
+use crate::{Match, Printed, answer, asked, at, nothing};
 use deepdeck_engine_runtime::engine::{ActionKind, DecisionKind};
 use serde_json::{Value, json};
 use std::time::{Duration, Instant};
@@ -137,19 +137,25 @@ fn many_different_creatures_are_weighed_in_time() {
             taken
         };
         if request.kind == DecisionKind::ResolutionChoice {
-            assert!(request.options.len() > 1000, "{}", request.options.len());
-            let taken = &request.options[timed()];
+            // (too many sets to list: one option asks for the set, once it is taken)
+            assert_eq!(request.options.len(), 2);
+            let index = timed();
+            let taken = &request.options[index];
             let creature = state.players[0]
                 .battlefield
                 .iter()
                 .find(|c| c.definition.name == "Phyrexian Dreadnought");
             let creature = &creature.expect("it entered").instance_id;
-            let given = serde_json::to_string(&taken.decisions).expect("a choice");
-            // (it pays for itself, and goes as when nothing is given up)
-            let itself = given.contains(&format!("\"{creature}\""));
+            if let Some((_, given)) = &*agent.owed.borrow() {
+                // (it pays for itself, and goes as when nothing is given up)
+                assert!(
+                    !given.iter().any(|id| *id == *creature.as_str()),
+                    "{given:?}"
+                );
+            }
             assert!(
-                taken.kind == ActionKind::DeclinePayment || !itself,
-                "{given}"
+                taken.kind == ActionKind::DeclinePayment || agent.owed.borrow().is_some(),
+                "nothing is to be given up"
             );
             let said = format!("{:?}", agent.explanation.borrow());
             assert!(said.contains("give up Bear"), "{said}");
@@ -171,4 +177,53 @@ fn many_different_creatures_are_weighed_in_time() {
     assert!(!counters.contains("toll.unread"), "{counters}");
     let most = spent.iter().max().expect("two answers");
     assert!(*most < Duration::from_secs(4), "{spent:?}");
+}
+
+/// Thirteen walls that do nothing, each enough by itself: too many sets to list. The one weighed is the one given up, when the
+/// Engine asks for it.
+#[test]
+fn the_set_weighed_answers_the_question_that_follows() {
+    let walls: Vec<Printed> = (0..13)
+        .map(|i| -> Printed {
+            let name: &'static str = Box::leak(format!("Wall Number {i}").into_boxed_str());
+            (name, WALL.1, WALL.2, WALL.3, WALL.4)
+        })
+        .collect();
+    let mut mine = vec![DREADNOUGHT, MOUNTAIN];
+    mine.extend(&walls);
+    let cards = Match::new(&mine, &[MOUNTAIN]);
+    let agent = cards.agent();
+    let mut board = vec!["Mountain"];
+    board.extend(walls.iter().map(|wall| wall.0));
+    let (mut cast, mut given) = (false, None);
+    cards.play_turns(&position(&board), 1, |state, request| {
+        if request.kind != DecisionKind::ResolutionChoice {
+            if cast {
+                return Some(nothing(request));
+            }
+            cast = true;
+            let options = &request.options;
+            return options.iter().position(|o| o.kind == ActionKind::CastSpell);
+        }
+        if request.choice.is_none() {
+            return Some(answer(&agent, state, request));
+        }
+        let ids = agent.make_decision(&asked(state, request));
+        let ids = ids.get("cardInstanceIds").items().iter();
+        let names = ids.map(|id| {
+            let mut there = state.players[0].battlefield.iter();
+            let card = there.find(|c| c.instance_id == id.py_str());
+            card.expect("a permanent of mine").definition.name.clone()
+        });
+        given = Some(names.collect::<Vec<_>>());
+        None
+    });
+    let given =
+        given.unwrap_or_else(|| panic!("nothing is given: {:?}", agent.explanation.borrow()));
+    assert!(
+        matches!(&given[..], [wall] if wall.starts_with("Wall")),
+        "{given:?}"
+    );
+    let counters = format!("{:?}", agent.value_counters.borrow());
+    assert!(counters.contains("given.planned"), "{counters}");
 }
