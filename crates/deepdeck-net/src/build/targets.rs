@@ -369,7 +369,7 @@ impl Builder {
                 out.extend(more);
             }
         }
-        for (effect, _, keyword) in grants {
+        for (n, (effect, _, keyword)) in grants.iter().enumerate() {
             if effect.get("choices").truthy() {
                 // one keyword chosen as it resolves (a colour): a variant per choice, the moves every choice shares
                 // (the base kept) once. On its own source, again on each kind the choices made, until no new kind
@@ -390,10 +390,33 @@ impl Builder {
                 out = chosen.into_values().collect();
                 continue;
             }
-            out = out
+            // the keywords this same target gains before this one: one creature gets them all
+            let object = effect.get("object");
+            let before: Vec<Sym> = grants[..n]
                 .iter()
-                .flat_map(|t| self.expand_grant(t, effect, *keyword))
+                .filter(|(e, _, _)| object.kind() == "chosenTarget" && e.get("object") == object)
+                .map(|(_, _, keyword)| *keyword)
                 .collect();
+            let mut all: Vec<Transition> = Vec::new();
+            for t in &out {
+                if let Some(at) = self.granted_at(t).filter(|_| !before.is_empty()) {
+                    all.push(self.grant_beside(t, at, *keyword));
+                    continue;
+                }
+                // (else it had the first ones already, or none is the target)
+                let made = self.expand_grant(t, effect, *keyword);
+                all.extend(made.into_iter().filter(|made| {
+                    let to = (
+                        made.side.unwrap_or(Sym::new("")),
+                        text_of(made.told("kind")),
+                    );
+                    made.id == t.id
+                        || self.net.kinds.get(&to).is_none_or(|info| {
+                            before.iter().all(|k| has_keyword(&info.keywords, k))
+                        })
+                }));
+            }
+            out = all;
         }
         let bare = std::mem::take(&mut self.bare_pumps);
         self.grant_pump = false;
@@ -648,12 +671,6 @@ impl Builder {
         {
             return self.grant_on_target(base, keyword);
         }
-        if target.kind() == "chosenTarget"
-            && target.get("id").truthy()
-            && base.told("grantsTarget").sym() == Some(text_of(target.get("id")))
-        {
-            return vec![self.grant_beside(base, keyword)];
-        }
         let side = base
             .side
             .unwrap_or_else(|| part(text_of(effect.get("from")), 1));
@@ -681,7 +698,6 @@ impl Builder {
             t.tell("kind", kind);
             if target.kind() == "chosenTarget" {
                 t.tell(crate::shields::AIMS, true);
-                t.tell("grantsTarget", text_of(target.get("id")));
             }
             t
         };
@@ -738,7 +754,6 @@ impl Builder {
             let mut t = granting(sym!("{}+{keyword}@{kind}", base.id), label, kind);
             t.inputs.push((input, one()));
             t.outputs = moved.iter().copied().chain([(output, one())]).collect();
-            t.tell("grantsAt", output);
             out.push(t);
             if keyword != "cantBlock" && keyword != "haste" {
                 // the creature of mine it goes on may be tapped, just arrived, or attacking and not blocked yet
@@ -750,7 +765,6 @@ impl Builder {
                         .copied()
                         .chain([(sym!("{zone}:{q}:{derived}"), one())])
                         .collect();
-                    t.tell("grantsAt", sym!("{zone}:{q}:{derived}"));
                     out.push(t);
                 }
             }
@@ -1043,9 +1057,24 @@ impl Builder {
         t
     }
 
+    /// Where the target is that this move gave a keyword (`expand_grant`), in the kind made for it.
+    pub fn granted_at(&self, t: &Transition) -> Option<Sym> {
+        if !t.told(crate::shields::AIMS).truthy() {
+            return None;
+        }
+        let from = text_of(t.told("kind"));
+        t.outputs.iter().map(|(p, _)| *p).find(|p| {
+            let (zone, q, kind) = parts(*p);
+            BATTLEFIELD_ZONES.contains(&zone)
+                && kind != from.as_str()
+                && t.inputs
+                    .iter()
+                    .any(|(held, _)| parts(*held) == (zone, q, from.as_str()))
+        })
+    }
+
     /// One more keyword for the creature that got one from this move (`expand_grant`), the same target.
-    fn grant_beside(&mut self, base: &Transition, keyword: Sym) -> Transition {
-        let at = text_of(base.told("grantsAt"));
+    fn grant_beside(&mut self, base: &Transition, at: Sym, keyword: Sym) -> Transition {
         let (zone, q, kind) = parts(at);
         let (q, kind) = (Sym::new(q), Sym::new(kind));
         let info = self.net.kinds[&(q, kind)].clone();
@@ -1065,7 +1094,6 @@ impl Builder {
         );
         t.outputs = renamed_arcs(&t.outputs, &Map::from_iter([(at, there)]));
         crate::shields::grant(&mut t, keyword);
-        t.tell("grantsAt", there);
         t
     }
 

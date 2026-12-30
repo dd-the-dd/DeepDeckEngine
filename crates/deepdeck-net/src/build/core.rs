@@ -605,6 +605,8 @@ pub struct Builder {
     /// The keywords the target of the counters being read gains, for a move that gives them to no creature
     /// (`counters_on_kinds`).
     pub ungranted: Vec<Sym>,
+    /// Where the creature is that such a move gives them to.
+    pub granted: Option<Sym>,
     pub once_paid: Vec<(Sym, Sym, Sym)>,
     pub later: Map<Sym, (Sym, Sym, i64, Sym, Sym, bool)>,
     pub delayed_how: Map<(Sym, Sym, Sym), Sym>,

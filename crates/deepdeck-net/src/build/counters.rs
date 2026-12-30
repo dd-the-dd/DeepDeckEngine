@@ -506,8 +506,11 @@ impl Builder {
             let condition = aimed.and_then(|_| conditions.get(&effect.ident()));
             let mut variants: Vec<Transition> = Vec::new();
             for t in &out {
-                let same = aimed.is_some() && t.told("grantsTarget").sym() == aimed;
-                self.ungranted = if same { vec![] } else { gains.clone() };
+                self.granted = self.granted_at(t).filter(|_| !gains.is_empty());
+                self.ungranted = match self.granted {
+                    Some(_) => vec![],
+                    None => gains.clone(),
+                };
                 let kept = if sized {
                     uncounted(&t.outputs)
                 } else {
@@ -545,6 +548,7 @@ impl Builder {
                 }
             }
             self.ungranted.clear();
+            self.granted = None;
             if !variants.is_empty() {
                 out = variants;
             }
@@ -584,11 +588,7 @@ impl Builder {
             })
             .collect();
         // where the creature is that this move gives a keyword, when it is the same target (`expand_grant`)
-        let at = t
-            .told("grantsAt")
-            .sym()
-            .filter(|_| aimed.is_some() && t.told("grantsTarget").sym() == aimed);
-        let granted = at.as_ref().map(|at| parts(*at));
+        let granted = self.granted.map(parts);
         let zones = match granted {
             Some((zone, _, _))
                 if fighting
