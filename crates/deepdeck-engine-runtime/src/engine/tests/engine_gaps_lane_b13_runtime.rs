@@ -363,7 +363,7 @@ fn high_tide_adds_blue_to_the_player_who_tapped_an_island_only() {
     // Another land type triggers nothing.
     let swamp = land("their-swamp", "player-1", "Basic Land \u{2014} Swamp");
     engine.state.players[1].battlefield.push(swamp.clone());
-    engine.enqueue_mana_ability_activated_triggers(&swamp, &["B".to_string()]);
+    engine.enqueue_mana_ability_activated_triggers(&swamp, &["B".to_string()], true);
     assert!(engine.state.stack.is_empty(), "a Swamp is not an Island");
 
     // An opponent's Island: the opponent gets the additional {U}.

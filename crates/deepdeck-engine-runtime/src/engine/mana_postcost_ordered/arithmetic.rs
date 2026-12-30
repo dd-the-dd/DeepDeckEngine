@@ -193,7 +193,7 @@ impl GameEngine {
                 // What leaves can only lower the outputs read here.
                 ReadPayment::Unpayable if whole => Some(None),
                 ReadPayment::Payable(plan) => {
-                    Self::played_payment(requirement, plan, &mut project).map(Some)
+                    Self::played_payment(requirement, plan, &|_| None, &mut project).map(Some)
                 }
                 ReadPayment::Unpayable | ReadPayment::Undecided => None,
             };

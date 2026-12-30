@@ -176,6 +176,13 @@ fn supports_known_effect(effect: &Value) -> bool {
                                 effect["to"]["faceDown"].as_bool() == Some(false)
                                     && exile_counters_supported(counters)
                             })
+                            // `... and it gains suspend` (CR 702.62b), with
+                            // the time counters it is exiled with.
+                            && effect["to"].get("gainsSuspend").is_none_or(|granted| {
+                                granted.as_bool() == Some(true)
+                                    && effect["to"].get("enterWithCounters").is_some()
+                                    && value_kind(&effect["cards"]) == Some("triggeringCard")
+                            })
                     }
                     _ => false,
                 }
@@ -800,6 +807,9 @@ impl GameEngine {
                             )?;
                             for (counter, count) in exile_counter_amounts(&resolved_to) {
                                 *card.card.counters.entry(counter).or_default() += count;
+                            }
+                            if effect["to"]["gainsSuspend"].as_bool() == Some(true) {
+                                card.card.flags.insert("suspended".to_string(), true);
                             }
                             self.state.players[destination_index].exile.push(card.card);
                             if face_down && origin.zone == "library" {

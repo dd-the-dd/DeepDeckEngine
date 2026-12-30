@@ -308,6 +308,14 @@ impl GameEngine {
             .map(|(player_index, card_index)| {
                 self.state.players[player_index].battlefield[card_index].clone()
             });
+        // CR 603.10a: a destruction trigger looks back to the board before
+        // the permanent left, so an observer destroyed by the same event
+        // still triggers, and the permanent is read as it was.
+        let sources = destroyed
+            .as_ref()
+            .filter(|destroyed| destroyed.controller != stack_object.controller)
+            .map(|destroyed| self.controlled_destruction_observers(destroyed))
+            .unwrap_or_default();
         self.move_permanent_to_graveyard_with(instance_id, "destroyed", provider)?;
         let Some(destroyed) = destroyed else {
             return Ok(());
@@ -321,11 +329,27 @@ impl GameEngine {
             Some(instance_id.to_string()),
             json!({ "destroyedControllerId": destroyed.controller }),
         );
-        if destroyed.controller == stack_object.controller {
-            return Ok(());
+        for (source, rule) in sources {
+            self.put_triggered_ability_on_stack_with_decisions(
+                &source,
+                rule,
+                BTreeMap::from([(
+                    "triggeringPlayerId".to_string(),
+                    Value::String(stack_object.controller.clone()),
+                )]),
+            );
+            self.check_quantity_failure()?;
         }
-        let sources = self
-            .state
+        Ok(())
+    }
+
+    /// The triggered rules that observe a spell or ability of an opponent
+    /// destroying `destroyed`, a permanent still on the battlefield.
+    fn controlled_destruction_observers(
+        &self,
+        destroyed: &CardInstance,
+    ) -> Vec<(CardInstance, Value)> {
+        self.state
             .players
             .iter()
             .flat_map(|player| player.battlefield.iter())
@@ -339,25 +363,16 @@ impl GameEngine {
                         triggered_rule_supported(rule)
                             && value_kind(&rule["event"])
                                 == Some("opponentDestroyedControlledPermanent")
-                            && matches_card_filter(&destroyed.definition, &rule["event"]["where"])
+                            && self.permanent_matches_effective_filter(
+                                destroyed,
+                                &rule["event"]["where"],
+                            )
                     })
                     .cloned()
                     .map(|rule| (source.clone(), rule))
                     .collect::<Vec<_>>()
             })
-            .collect::<Vec<_>>();
-        for (source, rule) in sources {
-            self.put_triggered_ability_on_stack_with_decisions(
-                &source,
-                rule,
-                BTreeMap::from([(
-                    "triggeringPlayerId".to_string(),
-                    Value::String(stack_object.controller.clone()),
-                )]),
-            );
-            self.check_quantity_failure()?;
-        }
-        Ok(())
+            .collect()
     }
 
     pub(in crate::engine) fn return_earthbent_card(

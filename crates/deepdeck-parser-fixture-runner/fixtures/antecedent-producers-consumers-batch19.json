@@ -329,7 +329,7 @@
       }
     },
     {
-      "id": "known-gap-vraska-the-unseen-created-damage-source-participant",
+      "id": "exact-vraska-the-unseen-created-damage-source-participant",
       "request": {
         "cardName": "Vraska the Unseen",
         "typeLine": "Legendary Planeswalker — Vraska",
@@ -339,13 +339,18 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
           {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "state": "permanent.subject.nominal-anaphor.antecedent"
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"triggeringPermanent\""
+              }
+            ]
           }
         ]
       }

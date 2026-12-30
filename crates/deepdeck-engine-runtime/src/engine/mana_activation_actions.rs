@@ -264,6 +264,7 @@ impl GameEngine {
                             &player.id,
                             &permanent.instance_id,
                             &declaration.targets,
+                            &declaration.decisions,
                         ) || !self.chosen_tap_costs_are_payable(
                             rule,
                             &declaration.targets,

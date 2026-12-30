@@ -234,6 +234,9 @@ pub(in crate::oracle::canonical) enum AbilityActivatorScope {
 pub(in crate::oracle::canonical) enum AbilityTargetCondition {
     /// `that target this creature`: the static ability's own source.
     Source,
+    /// `that target enchanted|equipped creature`: the permanent the source
+    /// is attached to (CR 301.5a, 303.4a).
+    Attached(super::AttachedObjectRole),
     /// `that target a Merfolk you control`.
     Query(ObjectQueryNode),
 }
@@ -462,6 +465,11 @@ fn recognize_ability_target(
             "a targeted permanent",
         )?;
         return Ok(AbilityTargetCondition::Query(query));
+    }
+    if super::attached_object_reference_starts(cursor) {
+        let role = super::installed_binding_environment(cursor).source_attachment;
+        return super::recognize_attached_object_reference(cursor, role)
+            .map(AbilityTargetCondition::Attached);
     }
     recognize_source_reference(cursor, name_links, name_failure)?;
     Ok(AbilityTargetCondition::Source)

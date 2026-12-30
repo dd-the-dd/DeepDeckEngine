@@ -161,6 +161,34 @@ fn supports_known_effect(effect: &Value) -> bool {
     }
 }
 
+/// The effects of a created next-spell trigger with the X announced for the
+/// spell or ability that creates it fixed (`copy that spell X times`, CR
+/// 107.3, 603.7c). Every other quantity is read from the cast record that
+/// wakes the trigger, whose own X is another decision.
+fn fix_announced_x(effects: &Value, decisions: &BTreeMap<String, Value>) -> Value {
+    if value_kind(effects) == Some("decisionResult")
+        && effects["decisionId"].as_str() == Some("xValue")
+        && let Some(x) = decisions.get("xValue").and_then(Value::as_i64)
+    {
+        return json!({ "kind": "integer", "value": x });
+    }
+    match effects {
+        Value::Array(items) => Value::Array(
+            items
+                .iter()
+                .map(|item| fix_announced_x(item, decisions))
+                .collect(),
+        ),
+        Value::Object(object) => Value::Object(
+            object
+                .iter()
+                .map(|(key, child)| (key.clone(), fix_announced_x(child, decisions)))
+                .collect(),
+        ),
+        _ => effects.clone(),
+    }
+}
+
 impl GameEngine {
     pub(super) fn execute_triggers_domain(
         &mut self,
@@ -555,7 +583,7 @@ impl GameEngine {
                     "kind": "delayedSpellCastTrigger",
                     "playerId": player_id,
                     "where": effect["where"].clone(),
-                    "effects": effect["effects"].clone(),
+                    "effects": fix_announced_x(&effect["effects"], decisions),
                     "sourceCard": stack_object.card.clone(),
                     "expiresAfterTurn": self.state.turn_number,
                 });
@@ -612,6 +640,9 @@ impl GameEngine {
                         // performed (CR 608.2c): the delayed action names no
                         // object and does nothing for it.
                         None => Value::Array(Vec::new()),
+                        // A number measured before the trigger was created
+                        // is already fixed in its effects (CR 608.2h).
+                        Some(RuntimeBinding::Integer(_)) => continue,
                         _ => {
                             return Err(EngineError::new(format!(
                                 "delayed trigger capture {binding_id} is not a capturable binding"

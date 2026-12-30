@@ -344,6 +344,11 @@ struct SequenceMemory {
     /// target player controls and all lands target opponent controls`)
     /// leave a later `that player` ambiguous.
     sentence_possessors: Option<(usize, usize)>,
+    /// The multiplier of a preposed `for each` whose sentence coordinates
+    /// further actions (`For each card exiled this way, that player loses 1
+    /// life and you gain 1 life.`, CR 608.2c), with the sentence it opened:
+    /// it scales every action up to the end of that sentence.
+    sentence_for_each: Option<(super::NumericExpression, usize)>,
 }
 
 /// A distributive frame whose body sentence is being read. The antecedents
@@ -1396,6 +1401,28 @@ fn recognize_effect_sequence_attempt_scoped(
                         action_context.permanent_subject_scope =
                             super::PermanentSubjectScope::Local(Some(object));
                     }
+                    // `create a token. If that enchantment is an Aura, you may
+                    // attach it to the token`: the entering permanent the
+                    // branch's condition is about is the antecedent of its
+                    // first clause (`publish_preposed_condition_antecedent`).
+                    if let Some(ConditionalBranch::Then(index)) = memory.open_branch
+                        && matches!(
+                            memory.permanent_subject_scope,
+                            super::PermanentSubjectScope::Local(_)
+                        )
+                        && memory.conditionals.get(index).is_some_and(|conditional| {
+                            conditional.then_first == memory.effects.len()
+                                && super::condition_names_entering_permanent(&conditional.condition)
+                        })
+                    {
+                        action_context.permanent_subject_scope =
+                            super::PermanentSubjectScope::Local(Some(
+                                super::PermanentEffectReference::Observed(
+                                    super::TypedObservedEventObject::EnteringPermanent,
+                                ),
+                            ));
+                        action_context.permanent_subject_selector = None;
+                    }
                     // The counter set the open `if` branch's condition
                     // restates (`if it has N or more KIND counters on it,
                     // remove them`). The branch may open inside this
@@ -1448,6 +1475,24 @@ fn recognize_effect_sequence_attempt_scoped(
                         if causative {
                             attempt.enter("effect.causative.verb");
                             super::consume_causative_introducer(attempt)?;
+                        }
+                        // `If it doesn't have suspend, it gains suspend`
+                        // over the card the previous action exiled.
+                        if !causative
+                            && !memory.effects.is_empty()
+                            && let Some(grant) = super::try_recognize_suspend_grant(attempt)
+                        {
+                            return Ok(LocalEffectNode::CardAction(
+                                super::CardActionNode::GrantKeyword(grant),
+                            ));
+                        }
+                        if !causative
+                            && let Some(time_counters) =
+                                super::try_recognize_event_spell_suspension(attempt)
+                        {
+                            return Ok(LocalEffectNode::CardAction(
+                                super::CardActionNode::SuspendEventSpell { time_counters },
+                            ));
                         }
                         // `create N of those tokens`: more tokens of the kind
                         // an earlier creation of this program described.
@@ -1904,6 +1949,14 @@ fn recognize_effect_sequence_attempt_scoped(
                                         &memory.effects,
                                         &context.inherited_declared_objects,
                                     );
+                                // The tokens this sequence created stay the
+                                // object set of the permitted action (`You
+                                // may attach that Aura to the token`).
+                                permission_context.frame.inherited_created_tokens =
+                                    created_tokens_for_permission(
+                                        &memory,
+                                        action_context.frame.inherited_created_tokens.as_ref(),
+                                    );
                                 // The permission reading owns the clause once
                                 // its body failed past the `you may` the
                                 // ordinary readers stopped at: that deeper
@@ -2247,6 +2300,14 @@ fn recognize_effect_sequence_attempt_scoped(
                                             // keeps rejecting `unless`.
                                             permission_context.unless_frames =
                                                 super::UnlessFrameSupport::Unsupported;
+                                            // A target this sequence declared
+                                            // stays an antecedent of the
+                                            // sentence, as for `you may`.
+                                            permission_context.inherited_declared_objects =
+                                                super::enclosing_declared_objects(
+                                                    &memory.effects,
+                                                    &context.inherited_declared_objects,
+                                                );
                                             // The permission owns its sentence;
                                             // the body keeps the original token
                                             // positions for its diagnostics.
@@ -2254,12 +2315,38 @@ fn recognize_effect_sequence_attempt_scoped(
                                                 body.enter("clause.performer.may.permission");
                                                 body.consume_phrase(&["you", "may"])?;
                                                 let end = super::permission_sentence_end(body)?;
-                                                body.bounded(end + 1, |body| {
+                                                let start = body.clone();
+                                                let sequence = body.bounded(end + 1, |body| {
                                                     recognize_effect_sequence_with_context(
                                                         body,
                                                         name_links,
                                                         name_failure,
                                                         &permission_context,
+                                                    )
+                                                })?;
+                                                if permission_context
+                                                    .inherited_declared_objects
+                                                    .is_empty()
+                                                    || sequence.effects.iter().all(|effect| {
+                                                        super::permanent_subject::declared_target_list(
+                                                            effect,
+                                                        )
+                                                        .is_none()
+                                                    })
+                                                {
+                                                    return Ok((sequence, end));
+                                                }
+                                                // A body with its own target
+                                                // inherits no enclosing one.
+                                                *body = start;
+                                                let mut own = permission_context.clone();
+                                                own.inherited_declared_objects.clear();
+                                                body.bounded(end + 1, |body| {
+                                                    recognize_effect_sequence_with_context(
+                                                        body,
+                                                        name_links,
+                                                        name_failure,
+                                                        &own,
                                                     )
                                                 })
                                                 .map(|sequence| (sequence, end))
@@ -2289,6 +2376,27 @@ fn recognize_effect_sequence_attempt_scoped(
                                                 Err(body) => Err(furthest(failure, body)),
                                             }
                                         }
+                                    }
+                                }
+                                // `then puts all cards they exiled this way
+                                // onto the battlefield`.
+                                Some(Ok((performer, _)))
+                                    if super::population_own_exiles_move(
+                                        &head,
+                                        &performer,
+                                        &memory.effects,
+                                    )
+                                    .is_some() =>
+                                {
+                                    match super::population_own_exiles_move(
+                                        &head,
+                                        &performer,
+                                        &memory.effects,
+                                    ) {
+                                        Some((node, end)) => cursor
+                                            .advance_to(end)
+                                            .map(|()| LocalEffectNode::CardAction(node)),
+                                        None => Err(failure),
                                     }
                                 }
                                 Some(Ok((performer, agreement))) => {
@@ -3005,14 +3113,35 @@ fn recognize_effect_sequence_attempt_scoped(
                             }
                         }
                     };
+                    memory.sentence_for_each = Some((count, memory.sentence_start));
+                }
+                if let Some((count, sentence)) = memory.sentence_for_each.take()
+                    && sentence == memory.sentence_start
+                {
+                    attempt_frame.commit();
+                    cursor.enter("sequence.for-each.preposed-action");
+                    // Each action reads the count when it is performed, so
+                    // only a count no action of the sentence can change (the
+                    // objects an earlier action affected) scales several.
+                    let coordinates = !memory.distributed.is_empty()
+                        || cursor
+                            .peek()
+                            .is_some_and(|raw| raw.eq_ignore_ascii_case("and"));
+                    let continues = coordinates
+                        && matches!(count, super::NumericExpression::ActionResultCount { .. });
                     cursor.require(
-                        matches!(cursor.peek(), None | Some(".") | Some("(")),
+                        continues
+                            || !coordinates
+                                && matches!(cursor.peek(), None | Some(".") | Some("(")),
                         "one action ending the sentence of a preposed `for each`",
                     )?;
                     cursor.require(
-                        apply_player_action_multiplier(&mut effect, count),
+                        apply_player_action_multiplier(&mut effect, count.clone()),
                         "an action with a literal quantity that a preposed `for each` can multiply",
                     )?;
+                    if continues {
+                        memory.sentence_for_each = Some((count, sentence));
+                    }
                 }
                 if let Some(duration) = &preposed_duration {
                     // `Until your next turn, target player ... can't cast`:
@@ -3627,9 +3756,18 @@ fn recognize_effect_sequence_attempt_scoped(
                             .binding_environment()
                             .cloned()
                             .map(std::sync::Arc::new);
-                        if declared.is_some() {
+                        let sentence_player = memory
+                            .current_performer
+                            .as_ref()
+                            .filter(|(performer, _, sentence)| {
+                                *sentence == memory.sentence_start
+                                    && *performer == super::PerformerNode::EnchantedPlayer
+                            })
+                            .map(|_| super::BoundPlayerReference::EnchantedPlayer);
+                        if declared.is_some() || sentence_player.is_some() {
                             let mut environment = super::installed_binding_environment(cursor);
-                            environment.player = declared;
+                            environment.player = declared.or(environment.player);
+                            environment.sentence_player = sentence_player;
                             cursor.replace_binding_environment(Some(std::sync::Arc::new(
                                 environment,
                             )));
@@ -4076,6 +4214,15 @@ fn recognize_effect_sequence_attempt_scoped(
                             && let Some(reminded) =
                                 memory.effects.iter().rev().find_map(reminded_library_look)
                         {
+                            // `(Look at ... . Activate each exhaust ability
+                            // only once.)`: the activation that asked for its
+                            // annotations owns the joined parenthetical.
+                            if stop_before_activation_annotation
+                                && super::joined_restriction_reminder_starts(cursor)
+                            {
+                                cursor.enter("sequence.library-look-reminder.joined");
+                                return Ok(memory.into_sequence());
+                            }
                             let (action, count) = reminded;
                             recognize_library_look_reminder(cursor, action, count)?;
                             cursor.enter("sequence.library-look-reminder.complete");
@@ -5314,12 +5461,17 @@ fn recognize_tap_frame(
         return super::recognize_tap_selected_permanents_effect(cursor)
             .map(|fragment| LocalEffectNode::SelectedPermanents(fragment.node));
     }
-    let targets = super::recognize_contextual_permanent_operand(
-        &mut trial,
-        inputs.name_links,
-        inputs.name_failure,
-        inputs.context,
-    )?;
+    let targets = if super::chosen_permanent_operand_starts(&trial) {
+        super::recognize_chosen_permanent_operand(&mut trial)
+            .map(super::PermanentOperandNode::Chosen)?
+    } else {
+        super::recognize_contextual_permanent_operand(
+            &mut trial,
+            inputs.name_links,
+            inputs.name_failure,
+            inputs.context,
+        )?
+    };
     *cursor = trial;
     Ok(LocalEffectNode::TapPermanents(
         super::TapPermanentsEffectNode {
@@ -5336,6 +5488,27 @@ fn recognize_untap_frame(
     inputs: &EffectFrameInputs<'_>,
 ) -> MachineResult<LocalEffectNode> {
     let context = inputs.context;
+    // `untaps a land they control`: one permanent the performer chooses
+    // while the action resolves (CR 608.2d, 701.26b). A written count keeps
+    // the untap selection below.
+    let mut chosen = cursor.clone();
+    chosen.enter("effect.untap.object");
+    chosen.consume(
+        crate::oracle::canonical::automata::verb_entry(VerbLemma::Untap).surface(VerbForm::Base),
+    )?;
+    if super::chosen_permanent_operand_starts(&chosen)
+        && !super::resolution_selection_count_starts(&chosen)
+    {
+        let targets = super::recognize_chosen_permanent_operand(&mut chosen)
+            .map(super::PermanentOperandNode::Chosen)?;
+        *cursor = chosen;
+        return Ok(LocalEffectNode::TapPermanents(
+            super::TapPermanentsEffectNode {
+                targets,
+                untap: true,
+            },
+        ));
+    }
     if super::operand_determiner(cursor, 1) != super::OperandDeterminer::It {
         let mut historical = cursor.clone();
         match super::recognize_untap_permanents_effect(&mut historical) {
@@ -5525,6 +5698,11 @@ fn recognize_destroy_frame(
                 || super::recognize_restated_collection_regeneration_amendment(
                     cursor,
                     &collection.objects,
+                )?
+                || super::recognize_nominal_collection_regeneration_amendment(
+                    cursor,
+                    &collection.objects,
+                    collection.exclude_source,
                 )?;
             Ok(LocalEffectNode::DestroyCollection(collection))
         }
@@ -6194,6 +6372,10 @@ pub(in crate::oracle::canonical) fn card_action_declares_zone_owner(
         super::CardOperandNode::LibraryTop(top) => {
             matches!(top.owner, super::CardLibraryOwnerNode::TargetPlayer(_))
         }
+        // `X target cards from target player's graveyard`.
+        super::CardOperandNode::Targets(target) => {
+            matches!(target.owner, super::CardTargetZoneOwner::TargetPlayer(_))
+        }
         _ => false,
     }
 }
@@ -6315,6 +6497,29 @@ fn tokens_created_per_member(memory: &SequenceMemory) -> bool {
                 .iter()
                 .any(|frame| frame.first_effect <= producer && producer < frame.end_effect)
         })
+}
+
+/// The created tokens a `you may ...` action of this sequence inherits as
+/// its object set (CR 111.1, 608.2c): the ones its latest actions created or
+/// acted on. Several written token bodies, or tokens created once per member
+/// of an iteration, are several creations; a nested reader binds only one,
+/// so it inherits none of them.
+fn created_tokens_for_permission(
+    memory: &SequenceMemory,
+    inherited: Option<&super::ObjectSetAntecedent>,
+) -> Option<super::ObjectSetAntecedent> {
+    let several_creations = memory.effects.iter().any(|effect| {
+        matches!(effect, LocalEffectNode::CreateExplicitTokens(node) if !node.additional.is_empty())
+    });
+    if several_creations || tokens_created_per_member(memory) {
+        return None;
+    }
+    super::permanent_subject::prior_object_set_from(&memory.effects, inherited).filter(|set| {
+        set.denotes
+            == super::ObjectSetDenotation::Bound(super::PermanentEffectReference::Observed(
+                super::TypedObservedEventObject::CreatedTokens,
+            ))
+    })
 }
 
 fn iterated_object_set(memory: &SequenceMemory) -> Option<super::ObjectSetAntecedent> {

@@ -644,6 +644,26 @@ impl GameEngine {
                     format!("{types} - {}", kept.join(" "))
                 };
             }
+            // CR 105.3, 707.9b: `in addition to its other colors`: the
+            // copied colors and the stated ones, as one color set.
+            Some("addColors") => {
+                let mut colors = card_color_symbols(definition);
+                colors.extend(
+                    exception["colors"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .filter_map(Value::as_str)
+                        .map(str::to_string),
+                );
+                self.apply_copy_exception(
+                    definition,
+                    &json!({ "kind": "setColors", "colors": colors }),
+                    stack_object,
+                    bindings,
+                    decisions,
+                )?;
+            }
             Some("setColors") => {
                 // The copy's colors are a copiable value: the same color-set
                 // characteristic the color queries read (CR 105.3, 707.9b).

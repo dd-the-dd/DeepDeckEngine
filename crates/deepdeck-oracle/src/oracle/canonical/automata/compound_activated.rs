@@ -339,6 +339,9 @@ impl ActivationCostSequenceNode {
             LocalActivationCostNode::RemoveSourceCounters(removal) => {
                 removal.count == NumericAtom::VariableX
             }
+            LocalActivationCostNode::PayPlayerCounters(payment) => {
+                payment.count == NumericAtom::VariableX
+            }
             LocalActivationCostNode::ChosenX(chosen) => {
                 chosen.amount == ChosenObjectsAmount::AnnouncedX
             }
@@ -347,6 +350,18 @@ impl ActivationCostSequenceNode {
                 super::KeywordActionPaymentNode::Waterbend { amount, .. },
             ) => *amount == NumericAtom::VariableX,
             _ => false,
+        })
+    }
+
+    /// The player counter the announced X is paid in (`Pay X {E}`).
+    pub(in crate::oracle::canonical) fn announced_player_counters(&self) -> Option<&CounterName> {
+        self.costs.iter().find_map(|cost| match cost {
+            LocalActivationCostNode::PayPlayerCounters(payment)
+                if payment.count == NumericAtom::VariableX =>
+            {
+                Some(&payment.counter)
+            }
+            _ => None,
         })
     }
 

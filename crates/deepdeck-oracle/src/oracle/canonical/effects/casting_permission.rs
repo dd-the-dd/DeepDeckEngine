@@ -11,6 +11,8 @@ pub(in crate::oracle::canonical) fn try_parse_casting_permission(
     input: &AbilityInput<'_>,
 ) -> CastingPermissionProgramAttempt {
     let mut cursor = OracleTokenCursor::new("static-casting-permission", input.tokens);
+    // `cards exiled with SOURCE` may name the source by its card name.
+    cursor.replace_source_names(Some(input.name_links.into()));
     // Spell instructions containing `you may cast` belong to resolution
     // parents. A card's own casting permission is a static ability of any
     // card (CR 113.6), so it is the one kind read on a spell face, written
@@ -268,16 +270,27 @@ fn require_spell_predicate(
 ) -> MachineResult<Value> {
     cursor.enter("permission.cast.predicate-capability");
     cursor.require(
+        !object_predicate_uses_chosen_type(&spells.predicate),
+        "a static predicate without a resolution-time chosen type",
+    )?;
+    lower_permission_spell_predicate(cursor, spells)
+}
+
+/// The spells of a permission a permanent's own static ability holds. `of
+/// the chosen type` is the quality stored as that permanent entered, which
+/// the runtime binds into its rules (CR 614.12a).
+fn lower_permission_spell_predicate(
+    cursor: &mut OracleTokenCursor<'_>,
+    spells: &SpellCastQueryNode,
+) -> MachineResult<Value> {
+    cursor.enter("permission.cast.predicate-capability");
+    cursor.require(
         domain_filter_is_representable(&spells.predicate),
         "a spell predicate preserving Boolean domain identities",
     )?;
     cursor.require(
         !object_predicate_uses_x(&spells.predicate),
         "a bound static predicate without a declaration-local variable",
-    )?;
-    cursor.require(
-        !object_predicate_uses_chosen_type(&spells.predicate),
-        "a static predicate without a resolution-time chosen type",
     )?;
     Ok(lower_spell_object_predicate(&spells.predicate).unwrap_or(Value::Null))
 }
@@ -302,7 +315,10 @@ fn lower_casting_permission(
     cursor.enter("permission.window-capability");
     cursor.require(
         node.window == PermissionTurnWindowNode::Always
-            || matches!(node.origin, PermissionOriginNode::Zone(_)),
+            || matches!(
+                node.origin,
+                PermissionOriginNode::Zone(_) | PermissionOriginNode::LinkedExile { .. }
+            ),
         "a turn window over a permission to cast from a graveyard or exile",
     )?;
     match node.origin {
@@ -318,7 +334,83 @@ fn lower_casting_permission(
         }
         PermissionOriginNode::UsualZone => lower_zone_permission(cursor, node, CardZoneName::Hand),
         PermissionOriginNode::Zone(zone) => lower_zone_permission(cursor, node, zone),
+        PermissionOriginNode::LinkedExile { owned } => {
+            lower_linked_exile_permission(cursor, node, owned)
+        }
     }
+}
+
+/// The cards a linked ability of the source exiled (CR 607.2a), whoever owns
+/// them: spells are cast for their costs (CR 601.2a), lands use a land play
+/// (CR 305.1). The card composition pairs the reader with the exiling
+/// ability of its face.
+fn lower_linked_exile_permission(
+    cursor: &mut OracleTokenCursor<'_>,
+    node: CastingPermissionNode,
+    owned: bool,
+) -> MachineResult<CanonicalRuleDraft> {
+    require_controller_actor(cursor, node.actor)?;
+    cursor.enter("permission.linked-exile.policy-capability");
+    cursor.require(
+        node.base_cost == CastingBaseCostPolicyNode::Printed && node.additional_cost.is_none(),
+        "the printed costs of the cards exiled with the source",
+    )?;
+    let mut cards = json!({"kind":"cardsExiledWithSource", "link":"pair"});
+    if owned {
+        cards["owner"] = controller();
+    }
+    let mut modifiers = Vec::new();
+    for action in &node.actions {
+        let mut modifier = json!({
+            "kind":"castingPermission", "players":controller(),
+            "sourceZone":CardZoneName::Exile.ir_name(), "cards":cards,
+            "where":Value::Null, "withoutPayingManaCost":false, "asThoughFlash":false
+        });
+        match action {
+            PermittedActionNode::Cast { spells, scope } => {
+                cursor.enter("permission.linked-exile.cast-scope");
+                cursor.require(
+                    spells.caster.is_none()
+                        && match scope {
+                            PermittedSpellScopeNode::Each => true,
+                            PermittedSpellScopeNode::One => node.window.once_each_turn(),
+                            PermittedSpellScopeNode::FirstEachTurn => false,
+                        },
+                    "the permission actor without a second caster relation",
+                )?;
+                modifier["where"] = require_spell_predicate(cursor, spells)?;
+                modifier["asThoughFlash"] = json!(node.as_though_flash);
+                if let Some(allowance) = &node.spending {
+                    modifier["spendManaAsThough"] = lower_mana_spend_allowance(allowance);
+                }
+            }
+            PermittedActionNode::Play { cards } => {
+                cursor.enter("permission.linked-exile.play-capability");
+                cursor.require(
+                    *cards == ObjectPredicate::CardType(ObjectCardType::Land)
+                        && !node.as_though_flash
+                        && !node.window.once_each_turn(),
+                    "land plays with printed timing, not counted by a once-each-turn window",
+                )?;
+                modifier["action"] = json!("playLand");
+            }
+        }
+        if node.window.controller_turns_only() {
+            modifier["duringControllerTurnOnly"] = json!(true);
+        }
+        if node.window.once_each_turn() {
+            modifier["onceEachTurn"] = json!(true);
+        }
+        modifiers.push(modifier);
+    }
+    Ok(static_permission(
+        modifiers,
+        &[
+            "Read the permitted actions and the linked exile of the source",
+            "Pair the reader with the ability of its face that exiles",
+            "Allow each exiled card, whoever owns it, for its printed costs",
+        ],
+    ))
 }
 
 /// Spells cast from their usual zone keep every other casting rule; only the
@@ -410,7 +502,7 @@ fn lower_library_top_permission(
                     *scope == PermittedSpellScopeNode::Each && spells.caster.is_none(),
                     "every matching spell, without a spell-history ordinal",
                 )?;
-                let spell = require_spell_predicate(cursor, spells)?;
+                let spell = lower_permission_spell_predicate(cursor, spells)?;
                 let nonland = not(card_type(ObjectCardType::Land.ir_name()));
                 filters.push(if spell.is_null() {
                     nonland
@@ -691,6 +783,13 @@ fn lower_self_cast_permission(
         "activeWhile":{"kind":"inZone", "object":self_ref(), "zone":{"kind":zone}},
         "modifiers":[modifier],
     });
+    if let Some(alternative) = node.alternative_origin {
+        // One permission per zone; the ability functions from both.
+        let mut second = rule["modifiers"][0].clone();
+        second["sourceZone"] = json!(alternative.ir_name());
+        rule["activeWhile"]["zone"]["kind"] = json!("graveyardOrExile");
+        rule["modifiers"] = json!([rule["modifiers"][0], second]);
+    }
     if let Some(condition) = condition {
         rule["condition"] = condition;
     }

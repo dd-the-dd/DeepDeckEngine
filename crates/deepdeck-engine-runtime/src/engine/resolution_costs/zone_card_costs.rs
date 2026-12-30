@@ -1,7 +1,8 @@
 //! Resolution-time costs paid with the payer's graveyard and library cards
 //! (CR 118.3, 608.2c): the keyword actions `collect evidence N` (CR
 //! 701.59a) and `forage` (CR 701.61a), `mill N cards` (CR 701.13a), `exile
-//! the top QUALITY card of your graveyard` (CR 404.2) and `put N cards from
+//! the top QUALITY card of your graveyard` (CR 404.2), `discard their
+//! hand` (CR 701.9a) and `put N cards from
 //! your graveyard on the top|bottom of your library` (CR 401.4).
 //!
 //! Each cost reuses the typed shape the activation cost schema already
@@ -17,6 +18,7 @@ pub(super) const TOTAL_MANA_VALUE_EXILE: &str = "costExileTotalManaValueCards";
 pub(super) const FORAGE_PAYMENT: &str = "costForage";
 const MILL_PAYMENT: &str = "costMillCards";
 const GRAVEYARD_TOP_EXILE: &str = "costExileGraveyardTopCard";
+const HAND_DISCARD: &str = "costDiscardHand";
 pub(super) const LIBRARY_PUT: &str = "costPutCardsInLibrary";
 
 /// CR 701.61a: forage exiles exactly three graveyard cards.
@@ -49,7 +51,7 @@ pub(super) fn zone_card_cost_supported(cost: &Value) -> Option<bool> {
                     .is_none_or(|action| action.as_str() == Some("collectEvidence"))
                 && fields_within(cost, &["kind", "minimum", "where", "namedAction"]),
         ),
-        Some("forage") => Some(fields_within(cost, &["kind"])),
+        Some("forage" | "discardHand") => Some(fields_within(cost, &["kind"])),
         Some("millCards") => Some(
             integer_value(&cost["count"]).is_some_and(|count| (1..=64).contains(&count))
                 && fields_within(cost, &["kind", "count"]),
@@ -82,6 +84,7 @@ pub(super) fn zone_card_cost_resource(cost: &Value) -> Option<CostResource> {
         }
         Some("putCardsInLibrary") => Some(CostResource::Graveyard),
         Some("millCards") => Some(CostResource::Library),
+        Some("discardHand") => Some(CostResource::Hand),
         _ => None,
     }
 }
@@ -318,6 +321,17 @@ impl GameEngine {
                 );
                 options
             }
+            // CR 701.9a: every card in the hand; an empty hand is discarded
+            // by discarding nothing, so the cost is always payable.
+            Some("discardHand") => vec![option(
+                "discardHand".to_string(),
+                format!(
+                    "Discard your hand ({} card(s))",
+                    self.state.players[player_index].hand.len()
+                ),
+                HAND_DISCARD,
+                json!(true),
+            )],
             // CR 701.13b: a player can't mill more cards than their library
             // holds, so a short library can't pay the cost (CR 118.3).
             Some("millCards") => {
@@ -522,6 +536,23 @@ impl GameEngine {
                     Some(&player_id),
                     replacement_pipeline::reborrow_chooser(&mut provider),
                 )?;
+            }
+            Some("discardHand") => {
+                if payment.decisions.get(HAND_DISCARD) != Some(&json!(true)) {
+                    return Err(EngineError::new("invalid prepared hand discard payment"));
+                }
+                let hand = self.state.players[player_index]
+                    .hand
+                    .iter()
+                    .map(|card| card.instance_id.clone())
+                    .collect::<Vec<_>>();
+                for instance_id in hand {
+                    self.discard_card_as_cost_with(
+                        &player_id,
+                        &instance_id,
+                        replacement_pipeline::reborrow_chooser(&mut provider),
+                    )?;
+                }
             }
             Some("exileTopMatchingGraveyardCard") => {
                 let chosen = payment

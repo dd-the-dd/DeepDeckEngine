@@ -501,7 +501,7 @@ fn mana_abilities_are_once_per_source_of(
 }
 
 /// Whether mana produced with `restriction` may pay the planned cost.
-fn produced_mana_can_pay(
+pub(super) fn produced_mana_can_pay(
     restriction: &Option<Value>,
     spending_card: Option<&CardDefinition>,
     ability_source: Option<&CardDefinition>,
@@ -1638,6 +1638,8 @@ pub(super) struct OrderedProjectionMemo {
     counted: BTreeMap<usize, Option<std::rc::Rc<arithmetic::CountedMana>>>,
     /// Each payment (ordered or not) searched in the state itself.
     payments: BTreeMap<OrderedPaymentKey, Result<Option<ManaPayment>, EngineError>>,
+    /// The same for those that tap permanents for the cost of a mana ability.
+    pub(super) tapping_others: BTreeMap<OrderedPaymentKey, Option<ManaPayment>>,
 }
 
 impl OrderedProjectionMemo {

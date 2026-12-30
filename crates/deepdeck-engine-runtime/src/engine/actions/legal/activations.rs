@@ -217,6 +217,7 @@ impl GameEngine {
                             &player.id,
                             &card.instance_id,
                             &declaration.targets,
+                            &declaration.decisions,
                         ) {
                             continue;
                         }

@@ -1,0 +1,191 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "color-counts-and-announced-player-counters-lot1c",
+  "cases": [
+    {
+      "id": "color-counts.tarnation-vista",
+      "request": {
+        "cardName": "Tarnation Vista",
+        "typeLine": "Land",
+        "manaCost": "",
+        "oracleText": "This land enters tapped. As it enters, choose a color.\n{T}: Add one mana of the chosen color.\n{1}, {T}: For each color among monocolored permanents you control, add one mana of that color.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "addMana"
+              },
+              {
+                "pointer": "/effects/0/mana/kind",
+                "equals": "eachColorAmongPermanents"
+              },
+              {
+                "pointer": "/effects/0/mana/where/kind",
+                "equals": "compare"
+              },
+              {
+                "pointer": "/effects/0/mana/where/operator",
+                "equals": "=="
+              },
+              {
+                "pointer": "/effects/0/mana/where/left/kind",
+                "equals": "colorCountOf"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "color-counts.multicolored-sibling",
+      "request": {
+        "cardName": "Fixture Prism",
+        "typeLine": "Artifact",
+        "manaCost": "{3}",
+        "oracleText": "{T}: For each color among multicolored permanents you control, add one mana of that color.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "addMana"
+              },
+              {
+                "pointer": "/effects/0/mana/kind",
+                "equals": "eachColorAmongPermanents"
+              },
+              {
+                "pointer": "/effects/0/mana/where/kind",
+                "equals": "compare"
+              },
+              {
+                "pointer": "/effects/0/mana/where/operator",
+                "equals": ">="
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "color-counts.creatures-near-miss",
+      "request": {
+        "cardName": "Fixture Totem",
+        "typeLine": "Artifact",
+        "manaCost": "{3}",
+        "oracleText": "{T}: For each color among creatures you control, add one mana of that color.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "state": "object-set.complete"
+          }
+        ]
+      }
+    },
+    {
+      "id": "announced-counters.helios-one",
+      "request": {
+        "cardName": "HELIOS One",
+        "typeLine": "Land",
+        "manaCost": "",
+        "oracleText": "{T}: Add {C}.\n{1}, {T}: You get {E} (an energy counter).\n{3}, {T}, Pay X {E}, Sacrifice this land: Destroy target nonland permanent with mana value X. Activate only as a sorcery.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/costs/0/kind",
+                "equals": "payMana"
+              },
+              {
+                "pointer": "/costs/1/kind",
+                "equals": "tap"
+              },
+              {
+                "pointer": "/costs/2/kind",
+                "equals": "payPlayerCounters"
+              },
+              {
+                "pointer": "/costs/2/counter",
+                "equals": "energy"
+              },
+              {
+                "pointer": "/costs/2/count/kind",
+                "equals": "decisionResult"
+              },
+              {
+                "pointer": "/costs/2/count/decisionId",
+                "equals": "xValue"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "announced-counters.draw-sibling",
+      "request": {
+        "cardName": "Fixture Capacitor",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "Pay X {E}: You gain X life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/costs/0/kind",
+                "equals": "payPlayerCounters"
+              },
+              {
+                "pointer": "/costs/0/count/kind",
+                "equals": "decisionResult"
+              },
+              {
+                "pointer": "/costs/0/count/decisionId",
+                "equals": "xValue"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

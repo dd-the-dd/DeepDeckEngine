@@ -613,13 +613,25 @@ pub(in crate::oracle::canonical) fn member_restated_result_count(
     body: &mut [Value],
     reference: &ActionResultReferenceNode,
 ) -> Result<Value, &'static str> {
-    let pending = lower_action_result_objects(reference)?;
+    member_pending_result_count(body, &lower_action_result_objects(reference)?)
+}
+
+/// The same count for a restated result already lowered to its `pending`
+/// form.
+pub(in crate::oracle::canonical) fn member_pending_result_count(
+    body: &mut [Value],
+    pending: &Value,
+) -> Result<Value, &'static str> {
     if pending.get("origin").is_some() || pending.get("performer").is_some() {
         return Err("a member result without an origin or performer slot");
     }
-    let binding = bind_member_result(body, reference.verb)?;
+    let verb = pending["verb"]
+        .as_str()
+        .and_then(ActionResultVerb::from_ir_name)
+        .ok_or("a restated verb of the preceding member action")?;
+    let binding = bind_member_result(body, verb)?;
     bound_result_count(
-        &pending,
+        pending,
         json!({ "kind": "boundObjects", "binding": binding }),
     )
 }
