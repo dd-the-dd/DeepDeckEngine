@@ -1,0 +1,1846 @@
+{
+ "cards": {
+  "Barrowgoyf": {
+   "name": "Barrowgoyf",
+   "typeLine": "Creature — Lhurgoyf",
+   "manaCost": "{2}{B}",
+   "manaValue": 3,
+   "colors": [
+    "B"
+   ],
+   "power": "*",
+   "toughness": "1+*",
+   "layout": "normal",
+   "rules": [
+    {
+     "abilities": [
+      {
+       "kind": "deathtouch"
+      },
+      {
+       "kind": "lifelink"
+      }
+     ],
+     "kind": "keywordAbilityGroup",
+     "source": {
+      "kind": "self"
+     }
+    },
+    {
+     "activeWhile": {
+      "kind": "inZone",
+      "object": {
+       "kind": "self"
+      },
+      "zone": {
+       "kind": "battlefield"
+      }
+     },
+     "characteristicDefining": true,
+     "kind": "staticAbility",
+     "modifiers": [
+      {
+       "kind": "setBasePowerToughness",
+       "layer": "7a",
+       "objects": {
+        "kind": "self"
+       },
+       "power": {
+        "kind": "countDistinctCardTypes",
+        "zone": {
+         "kind": "anyGraveyard"
+        }
+       },
+       "toughness": {
+        "kind": "add",
+        "left": {
+         "kind": "countDistinctCardTypes",
+         "zone": {
+          "kind": "anyGraveyard"
+         }
+        },
+        "right": {
+         "kind": "integer",
+         "value": 1
+        }
+       }
+      }
+     ],
+     "source": {
+      "kind": "self"
+     }
+    },
+    {
+     "effects": [
+      {
+       "action": {
+        "bind": "milledCards",
+        "count": {
+         "decisionId": "damageAmount",
+         "kind": "decisionResult"
+        },
+        "kind": "mill",
+        "player": {
+         "kind": "controllerOf",
+         "object": {
+          "kind": "self"
+         }
+        }
+       },
+       "kind": "optionalAction",
+       "onPerformed": [
+        {
+         "from": {
+          "binding": "milledCards",
+          "kind": "boundObjects"
+         },
+         "id": "milledCardForHand",
+         "kind": "chooseCards",
+         "maximum": {
+          "kind": "integer",
+          "value": 1
+         },
+         "minimum": {
+          "kind": "integer",
+          "value": 0
+         },
+         "player": {
+          "kind": "controllerOf",
+          "object": {
+           "kind": "self"
+          }
+         },
+         "where": {
+          "kind": "cardTypeContains",
+          "value": "Creature"
+         }
+        },
+        {
+         "cards": {
+          "decisionId": "milledCardForHand",
+          "kind": "decisionResult"
+         },
+         "kind": "moveCards",
+         "to": {
+          "kind": "hand",
+          "player": {
+           "kind": "controllerOf",
+           "object": {
+            "kind": "self"
+           }
+          }
+         }
+        }
+       ],
+       "player": {
+        "kind": "controllerOf",
+        "object": {
+         "kind": "self"
+        }
+       }
+      }
+     ],
+     "event": {
+      "kind": "combatDamageToPlayer",
+      "source": {
+       "kind": "self"
+      }
+     },
+     "kind": "triggeredAbility",
+     "source": {
+      "kind": "self"
+     }
+    }
+   ]
+  },
+  "Necrodominance": {
+   "name": "Necrodominance",
+   "manaCost": "{B}{B}{B}",
+   "typeLine": "Legendary Enchantment",
+   "rules": [
+    {
+     "activeWhile": {
+      "kind": "inZone",
+      "object": {
+       "kind": "self"
+      },
+      "zone": {
+       "kind": "battlefield"
+      }
+     },
+     "kind": "staticAbility",
+     "modifiers": [
+      {
+       "kind": "skipDrawStep",
+       "player": {
+        "kind": "controllerOf",
+        "object": {
+         "kind": "self"
+        }
+       }
+      }
+     ],
+     "source": {
+      "kind": "self"
+     }
+    },
+    {
+     "effects": [
+      {
+       "actions": [
+        {
+         "bind": "effect0:chosenNumber:paid",
+         "id": "effect0:chosenNumber",
+         "kind": "chooseNumber",
+         "maximum": {
+          "kind": "lifeTotal",
+          "player": {
+           "kind": "controllerOf",
+           "object": {
+            "kind": "self"
+           }
+          }
+         },
+         "minimum": {
+          "kind": "integer",
+          "value": 0
+         },
+         "player": {
+          "kind": "controllerOf",
+          "object": {
+           "kind": "self"
+          }
+         }
+        },
+        {
+         "cost": {
+          "amount": {
+           "id": "effect0:chosenNumber:paid",
+           "kind": "boundValue"
+          },
+          "kind": "payLife"
+         },
+         "kind": "payCost",
+         "player": {
+          "kind": "controllerOf",
+          "object": {
+           "kind": "self"
+          }
+         }
+        }
+       ],
+       "kind": "optionalAction",
+       "onPerformed": [
+        {
+         "count": {
+          "id": "effect0:chosenNumber:paid",
+          "kind": "boundValue"
+         },
+         "kind": "drawCards",
+         "player": {
+          "kind": "controllerOf",
+          "object": {
+           "kind": "self"
+          }
+         }
+        }
+       ],
+       "player": {
+        "kind": "controllerOf",
+        "object": {
+         "kind": "self"
+        }
+       }
+      }
+     ],
+     "event": {
+      "kind": "stepBegan",
+      "player": {
+       "kind": "controllerOf",
+       "object": {
+        "kind": "self"
+       }
+      },
+      "step": "endStep"
+     },
+     "kind": "triggeredAbility",
+     "source": {
+      "kind": "self"
+     }
+    },
+    {
+     "activeWhile": {
+      "kind": "inZone",
+      "object": {
+       "kind": "self"
+      },
+      "zone": {
+       "kind": "battlefield"
+      }
+     },
+     "kind": "staticAbility",
+     "modifiers": [
+      {
+       "amount": {
+        "kind": "integer",
+        "value": 5
+       },
+       "kind": "maximumHandSize",
+       "player": {
+        "kind": "controllerOf",
+        "object": {
+         "kind": "self"
+        }
+       }
+      }
+     ],
+     "source": {
+      "kind": "self"
+     }
+    },
+    {
+     "activeWhile": {
+      "kind": "inZone",
+      "object": {
+       "kind": "self"
+      },
+      "zone": {
+       "kind": "battlefield"
+      }
+     },
+     "kind": "staticAbility",
+     "modifiers": [
+      {
+       "from": {
+        "kind": "anyZone"
+       },
+       "graveyardOwners": {
+        "kind": "controllerOf",
+        "object": {
+         "kind": "self"
+        }
+       },
+       "kind": "replaceGraveyardDestination",
+       "to": {
+        "kind": "exile"
+       },
+       "where": null
+      }
+     ],
+     "source": {
+      "kind": "self"
+     }
+    }
+   ]
+  },
+  "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki": {
+   "name": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki",
+   "typeLine": "Enchantment — Saga // Enchantment Creature — Goblin Shaman",
+   "manaCost": "{2}{R}",
+   "manaValue": 3,
+   "colors": [],
+   "power": "2",
+   "toughness": "2",
+   "layout": "transform",
+   "faces": [
+    {
+     "id": "24c0d87b-0049-4beb-b9cb-6f813b7aa7dc:0",
+     "loyalty": null,
+     "manaCost": "{2}{R}",
+     "name": "Fable of the Mirror-Breaker",
+     "power": null,
+     "toughness": null,
+     "typeLine": "Enchantment — Saga"
+    },
+    {
+     "id": "24c0d87b-0049-4beb-b9cb-6f813b7aa7dc:1",
+     "loyalty": null,
+     "manaCost": "",
+     "name": "Reflection of Kiki-Jiki",
+     "power": "2",
+     "toughness": "2",
+     "typeLine": "Enchantment Creature — Goblin Shaman"
+    }
+   ],
+   "rules": [
+    {
+     "activeFaceIndex": 0,
+     "effects": [
+      {
+       "controller": {
+        "kind": "controllerOf",
+        "object": {
+         "kind": "self"
+        }
+       },
+       "kind": "createTokens",
+       "quantity": {
+        "kind": "integer",
+        "value": 1
+       },
+       "token": {
+        "abilities": [
+         {
+          "effects": [
+           {
+            "controller": {
+             "kind": "controllerOf",
+             "object": {
+              "kind": "self"
+             }
+            },
+            "kind": "createTokens",
+            "quantity": {
+             "kind": "integer",
+             "value": 1
+            },
+            "token": {
+             "kind": "namedToken",
+             "name": "Treasure"
+            }
+           }
+          ],
+          "event": {
+           "kind": "declaredAttacker",
+           "object": {
+            "kind": "self"
+           }
+          },
+          "kind": "triggeredAbility",
+          "source": {
+           "kind": "self"
+          }
+         }
+        ],
+        "colors": [
+         "Red"
+        ],
+        "power": {
+         "kind": "integer",
+         "value": 2
+        },
+        "subtypes": [
+         "Goblin",
+         "Shaman"
+        ],
+        "toughness": {
+         "kind": "integer",
+         "value": 2
+        },
+        "types": [
+         "Creature"
+        ]
+       }
+      }
+     ],
+     "event": {
+      "chapters": [
+       {
+        "kind": "integer",
+        "value": 1
+       }
+      ],
+      "kind": "sagaChapterReached",
+      "object": {
+       "kind": "self"
+      }
+     },
+     "kind": "triggeredAbility",
+     "source": {
+      "kind": "self"
+     }
+    },
+    {
+     "activeFaceIndex": 0,
+     "effects": [
+      {
+       "actions": [
+        {
+         "candidates": {
+          "kind": "cards",
+          "where": null,
+          "zone": {
+           "kind": "hand",
+           "player": {
+            "kind": "controllerOf",
+            "object": {
+             "kind": "self"
+            }
+           }
+          }
+         },
+         "id": "effect0:discardSelection",
+         "kind": "chooseCards",
+         "maximum": {
+          "kind": "integer",
+          "value": 2
+         },
+         "minimum": 0,
+         "player": {
+          "kind": "controllerOf",
+          "object": {
+           "kind": "self"
+          }
+         }
+        },
+        {
+         "bind": "outcomeProducerAmount:1",
+         "cards": {
+          "decisionId": "effect0:discardSelection",
+          "kind": "decisionResult"
+         },
+         "kind": "discardCards",
+         "player": {
+          "kind": "controllerOf",
+          "object": {
+           "kind": "self"
+          }
+         }
+        }
+       ],
+       "kind": "optionalAction",
+       "onPerformed": [
+        {
+         "count": {
+          "kind": "countObjects",
+          "objects": {
+           "binding": "outcomeProducerAmount:1",
+           "kind": "boundObjects"
+          }
+         },
+         "kind": "drawCards",
+         "player": {
+          "kind": "controllerOf",
+          "object": {
+           "kind": "self"
+          }
+         }
+        }
+       ],
+       "player": {
+        "kind": "controllerOf",
+        "object": {
+         "kind": "self"
+        }
+       }
+      }
+     ],
+     "event": {
+      "chapters": [
+       {
+        "kind": "integer",
+        "value": 2
+       }
+      ],
+      "kind": "sagaChapterReached",
+      "object": {
+       "kind": "self"
+      }
+     },
+     "kind": "triggeredAbility",
+     "source": {
+      "kind": "self"
+     }
+    },
+    {
+     "activeFaceIndex": 0,
+     "effects": [
+      {
+       "bind": "exiledObject",
+       "cards": {
+        "kind": "self"
+       },
+       "kind": "moveCards",
+       "to": {
+        "faceDown": false,
+        "kind": "exile",
+        "player": {
+         "kind": "ownerOf",
+         "object": {
+          "kind": "self"
+         }
+        }
+       }
+      },
+      {
+       "bind": "movedOntoBattlefield",
+       "cards": {
+        "binding": "exiledObject",
+        "kind": "boundObjects"
+       },
+       "kind": "moveCards",
+       "to": {
+        "faceChange": {
+         "kind": "transformFace"
+        },
+        "kind": "battlefield",
+        "player": {
+         "kind": "controllerOf",
+         "object": {
+          "kind": "self"
+         }
+        },
+        "tapped": false
+       }
+      }
+     ],
+     "event": {
+      "chapters": [
+       {
+        "kind": "integer",
+        "value": 3
+       }
+      ],
+      "kind": "sagaChapterReached",
+      "object": {
+       "kind": "self"
+      }
+     },
+     "kind": "triggeredAbility",
+     "source": {
+      "kind": "self"
+     }
+    },
+    {
+     "activeFaceIndex": 1,
+     "costs": [
+      {
+       "kind": "payMana",
+       "manaCost": "{1}"
+      },
+      {
+       "kind": "tap",
+       "object": {
+        "kind": "self"
+       }
+      }
+     ],
+     "declaration": {
+      "decisions": [
+       {
+        "candidates": {
+         "controller": {
+          "kind": "controllerOf",
+          "object": {
+           "kind": "self"
+          }
+         },
+         "excludeSource": true,
+         "kind": "permanents",
+         "where": {
+          "kind": "and",
+          "operands": [
+           {
+            "kind": "not",
+            "operand": {
+             "kind": "isLegendary"
+            }
+           },
+           {
+            "kind": "cardTypeContains",
+            "value": "Creature"
+           }
+          ]
+         }
+        },
+        "id": "targetPermanent",
+        "kind": "chooseTargets",
+        "maximum": 1,
+        "minimum": 1
+       }
+      ],
+      "kind": "castingDeclaration"
+     },
+     "effects": [
+      {
+       "bind": "createdTokens",
+       "controller": {
+        "kind": "controllerOf",
+        "object": {
+         "kind": "self"
+        }
+       },
+       "kind": "createTokens",
+       "quantity": {
+        "kind": "integer",
+        "value": 1
+       },
+       "token": {
+        "except": [
+         {
+          "keyword": "haste",
+          "kind": "grantKeyword"
+         }
+        ],
+        "kind": "copyOf",
+        "object": {
+         "id": "targetPermanent",
+         "kind": "chosenTarget"
+        }
+       }
+      },
+      {
+       "captureBindings": [
+        "createdTokens"
+       ],
+       "controller": {
+        "kind": "controllerOf",
+        "object": {
+         "kind": "self"
+        }
+       },
+       "effects": [
+        {
+         "kind": "sacrificePermanent",
+         "permanent": {
+          "binding": "createdTokens",
+          "kind": "singleBoundObject"
+         }
+        }
+       ],
+       "kind": "installDelayedStepTrigger",
+       "step": "endStep"
+      }
+     ],
+     "kind": "activatedAbility",
+     "source": {
+      "kind": "self"
+     }
+    },
+    {
+     "kind": "rulesMarker",
+     "text": "Transformable card faces.",
+     "transformFaces": [
+      {
+       "id": "24c0d87b-0049-4beb-b9cb-6f813b7aa7dc:0",
+       "loyalty": null,
+       "manaCost": "{2}{R}",
+       "name": "Fable of the Mirror-Breaker",
+       "oracleText": "(As this Saga enters and after your draw step, add a lore counter.)\nI — Create a 2/2 red Goblin Shaman creature token with \"Whenever this token attacks, create a Treasure token.\"\nII — You may discard up to two cards. If you do, draw that many cards.\nIII — Exile this Saga, then return it to the battlefield transformed under your control.",
+       "power": null,
+       "toughness": null,
+       "typeLine": "Enchantment — Saga"
+      },
+      {
+       "id": "24c0d87b-0049-4beb-b9cb-6f813b7aa7dc:1",
+       "loyalty": null,
+       "manaCost": "",
+       "name": "Reflection of Kiki-Jiki",
+       "oracleText": "{1}, {T}: Create a token that's a copy of another target nonlegendary creature you control, except it has haste. Sacrifice it at the beginning of the next end step.",
+       "power": "2",
+       "toughness": "2",
+       "typeLine": "Enchantment Creature — Goblin Shaman"
+      }
+     ]
+    }
+   ]
+  },
+  "Counterbalance": {
+   "name": "Counterbalance",
+   "manaCost": "{U}{U}",
+   "typeLine": "Enchantment",
+   "rules": [
+    {
+     "effects": [
+      {
+       "actions": [
+        {
+         "id": "topCards",
+         "kind": "bind",
+         "value": {
+          "count": {
+           "kind": "integer",
+           "value": 1
+          },
+          "kind": "libraryTopCards",
+          "zone": {
+           "kind": "library",
+           "player": {
+            "kind": "controllerOf",
+            "object": {
+             "kind": "self"
+            }
+           }
+          }
+         }
+        },
+        {
+         "cards": {
+          "binding": "topCards",
+          "kind": "boundObjects"
+         },
+         "kind": "revealCards"
+        }
+       ],
+       "kind": "optionalAction",
+       "onPerformed": [
+        {
+         "condition": {
+          "kind": "objectMatchesFilter",
+          "object": {
+           "kind": "triggeringStackObject"
+          },
+          "where": {
+           "characteristic": "manaValue",
+           "kind": "sharesCharacteristic",
+           "object": {
+            "binding": "topCards",
+            "kind": "singleBoundObject"
+           }
+          }
+         },
+         "else": [],
+         "kind": "conditional",
+         "then": [
+          {
+           "kind": "counterSpell",
+           "spell": {
+            "kind": "triggeringStackObject"
+           }
+          }
+         ]
+        }
+       ],
+       "player": {
+        "kind": "controllerOf",
+        "object": {
+         "kind": "self"
+        }
+       }
+      }
+     ],
+     "event": {
+      "kind": "spellCast",
+      "opponentOfSourceController": true,
+      "where": null
+     },
+     "kind": "triggeredAbility",
+     "source": {
+      "kind": "self"
+     }
+    }
+   ]
+  },
+  "Isochron Scepter": {
+   "name": "Isochron Scepter",
+   "manaCost": "{2}",
+   "typeLine": "Artifact",
+   "rules": [
+    {
+     "effects": [
+      {
+       "effects": [
+        {
+         "count": {
+          "kind": "minimum",
+          "operands": [
+           {
+            "kind": "integer",
+            "value": 1
+           },
+           {
+            "kind": "countObjects",
+            "objects": {
+             "kind": "cardsInZone",
+             "where": {
+              "kind": "and",
+              "operands": [
+               {
+                "kind": "cardTypeContains",
+                "value": "Instant"
+               },
+               {
+                "kind": "compare",
+                "left": {
+                 "kind": "manaValueOf",
+                 "object": {
+                  "kind": "candidate"
+                 }
+                },
+                "operator": "<=",
+                "right": {
+                 "kind": "integer",
+                 "value": 2
+                }
+               }
+              ]
+             },
+             "zone": {
+              "kind": "hand",
+              "player": {
+               "kind": "controllerOf",
+               "object": {
+                "kind": "self"
+               }
+              }
+             }
+            }
+           }
+          ]
+         },
+         "from": {
+          "kind": "cardsInZone",
+          "where": {
+           "kind": "and",
+           "operands": [
+            {
+             "kind": "cardTypeContains",
+             "value": "Instant"
+            },
+            {
+             "kind": "compare",
+             "left": {
+              "kind": "manaValueOf",
+              "object": {
+               "kind": "candidate"
+              }
+             },
+             "operator": "<=",
+             "right": {
+              "kind": "integer",
+              "value": 2
+             }
+            }
+           ]
+          },
+          "zone": {
+           "kind": "hand",
+           "player": {
+            "kind": "controllerOf",
+            "object": {
+             "kind": "self"
+            }
+           }
+          }
+         },
+         "id": "chosenZoneCards",
+         "kind": "chooseCards",
+         "player": {
+          "kind": "controllerOf",
+          "object": {
+           "kind": "self"
+          }
+         }
+        },
+        {
+         "cards": {
+          "decisionId": "chosenZoneCards",
+          "kind": "decisionResult"
+         },
+         "kind": "moveCards",
+         "linkToSource": true,
+         "to": {
+          "faceDown": false,
+          "kind": "exile",
+          "player": {
+           "kind": "ownerOf",
+           "object": {
+            "kind": "candidate"
+           }
+          }
+         }
+        }
+       ],
+       "kind": "optionalEffects",
+       "player": {
+        "kind": "controllerOf",
+        "object": {
+         "kind": "self"
+        }
+       }
+      }
+     ],
+     "event": {
+      "kind": "enterBattlefield",
+      "object": {
+       "kind": "self"
+      }
+     },
+     "kind": "triggeredAbility",
+     "source": {
+      "kind": "self"
+     }
+    },
+    {
+     "costs": [
+      {
+       "kind": "payMana",
+       "manaCost": "{2}"
+      },
+      {
+       "kind": "tap",
+       "object": {
+        "kind": "self"
+       }
+      }
+     ],
+     "declaration": {
+      "decisions": [],
+      "kind": "castingDeclaration"
+     },
+     "effects": [
+      {
+       "action": {
+        "bind": "cardCopy",
+        "card": {
+         "kind": "cardExiledWithSource",
+         "link": "pair"
+        },
+        "fromZone": "exile",
+        "kind": "createCardCopy",
+        "player": {
+         "kind": "controllerOf",
+         "object": {
+          "kind": "self"
+         }
+        },
+        "to": "exile"
+       },
+       "kind": "optionalAction",
+       "onPerformed": [
+        {
+         "additionalCostsApply": true,
+         "alternativeCostsAllowed": false,
+         "bind": "offeredCast",
+         "cards": {
+          "binding": "cardCopy",
+          "kind": "boundObjects"
+         },
+         "kind": "castAnyNumber",
+         "maximum": {
+          "kind": "integer",
+          "value": 1
+         },
+         "player": {
+          "kind": "controllerOf",
+          "object": {
+           "kind": "self"
+          }
+         },
+         "sourceZone": "exile",
+         "timing": {
+          "kind": "duringResolution"
+         },
+         "variableManaValue": {
+          "kind": "integer",
+          "value": 0
+         },
+         "where": {
+          "kind": "canBeCastAsSpell"
+         },
+         "withoutPayingManaCost": true
+        },
+        {
+         "fromZone": "exile",
+         "kind": "ceaseToExist",
+         "objects": {
+          "binding": "cardCopy",
+          "kind": "boundObjects"
+         }
+        }
+       ],
+       "player": {
+        "kind": "controllerOf",
+        "object": {
+         "kind": "self"
+        }
+       }
+      }
+     ],
+     "kind": "activatedAbility",
+     "source": {
+      "kind": "self"
+     }
+    }
+   ]
+  },
+  "Cacophony Scamp": {
+   "name": "Cacophony Scamp",
+   "manaCost": "{1}{R}",
+   "typeLine": "Creature — Phyrexian Goblin Warrior",
+   "rules": [
+    {
+     "effects": [
+      {
+       "action": {
+        "kind": "sacrificePermanent",
+        "permanent": {
+         "kind": "self"
+        }
+       },
+       "kind": "optionalAction",
+       "onPerformed": [
+        {
+         "kind": "proliferate",
+         "player": {
+          "kind": "controllerOf",
+          "object": {
+           "kind": "self"
+          }
+         }
+        }
+       ],
+       "player": {
+        "kind": "controllerOf",
+        "object": {
+         "kind": "self"
+        }
+       }
+      }
+     ],
+     "event": {
+      "kind": "combatDamageToPlayer",
+      "source": {
+       "kind": "self"
+      }
+     },
+     "kind": "triggeredAbility",
+     "source": {
+      "kind": "self"
+     }
+    },
+    {
+     "declaration": {
+      "decisions": [
+       {
+        "candidates": {
+         "kind": "anyTarget"
+        },
+        "id": "targetDamageable",
+        "kind": "chooseTargets",
+        "maximum": 1,
+        "minimum": 1
+       }
+      ],
+      "kind": "castingDeclaration"
+     },
+     "effects": [
+      {
+       "amount": {
+        "kind": "powerOf",
+        "object": {
+         "kind": "self"
+        }
+       },
+       "kind": "dealDamage",
+       "recipient": {
+        "id": "targetDamageable",
+        "kind": "chosenTarget"
+       },
+       "source": {
+        "kind": "self"
+       }
+      }
+     ],
+     "event": {
+      "kind": "permanentDied",
+      "object": {
+       "kind": "self"
+      }
+     },
+     "kind": "triggeredAbility",
+     "source": {
+      "kind": "self"
+     }
+    }
+   ],
+   "power": "2",
+   "toughness": "1"
+  },
+  "Ral, Monsoon Mage // Ral, Leyline Prodigy": {
+   "name": "Ral, Monsoon Mage // Ral, Leyline Prodigy",
+   "typeLine": "Legendary Creature — Human Wizard // Legendary Planeswalker — Ral",
+   "manaCost": "{1}{R}",
+   "manaValue": 2,
+   "colors": [],
+   "power": "1",
+   "toughness": "3",
+   "layout": "transform",
+   "faces": [
+    {
+     "id": "438d8a26-ddc9-4829-8aff-22d6af6575cf:0",
+     "loyalty": null,
+     "manaCost": "{1}{R}",
+     "name": "Ral, Monsoon Mage",
+     "power": "1",
+     "toughness": "3",
+     "typeLine": "Legendary Creature — Human Wizard"
+    },
+    {
+     "id": "438d8a26-ddc9-4829-8aff-22d6af6575cf:1",
+     "loyalty": "2",
+     "manaCost": "",
+     "name": "Ral, Leyline Prodigy",
+     "power": null,
+     "toughness": null,
+     "typeLine": "Legendary Planeswalker — Ral"
+    }
+   ],
+   "rules": [
+    {
+     "activeFaceIndex": 0,
+     "activeWhile": {
+      "kind": "inZone",
+      "object": {
+       "kind": "self"
+      },
+      "zone": {
+       "kind": "battlefield"
+      }
+     },
+     "kind": "staticAbility",
+     "modifiers": [
+      {
+       "amount": {
+        "kind": "integer",
+        "value": 1
+       },
+       "kind": "reduceCastingCost",
+       "player": {
+        "kind": "controllerOf",
+        "object": {
+         "kind": "self"
+        }
+       },
+       "where": {
+        "kind": "or",
+        "operands": [
+         {
+          "kind": "cardTypeContains",
+          "value": "Instant"
+         },
+         {
+          "kind": "cardTypeContains",
+          "value": "Sorcery"
+         }
+        ]
+       }
+      }
+     ],
+     "source": {
+      "kind": "self"
+     }
+    },
+    {
+     "activeFaceIndex": 0,
+     "effects": [
+      {
+       "bind": "randomOutcome:coinFlip",
+       "count": {
+        "kind": "integer",
+        "value": 1
+       },
+       "kind": "flipCoins",
+       "player": {
+        "kind": "controllerOf",
+        "object": {
+         "kind": "self"
+        }
+       }
+      },
+      {
+       "condition": {
+        "kind": "compare",
+        "left": {
+         "binding": "randomOutcome:coinFlip:lost",
+         "kind": "randomOutcomeValue"
+        },
+        "operator": ">",
+        "right": {
+         "kind": "integer",
+         "value": 0
+        }
+       },
+       "else": [],
+       "kind": "conditional",
+       "then": [
+        {
+         "amount": {
+          "kind": "integer",
+          "value": 1
+         },
+         "kind": "dealDamage",
+         "recipient": {
+          "kind": "controllerOf",
+          "object": {
+           "kind": "self"
+          }
+         },
+         "source": {
+          "kind": "self"
+         }
+        }
+       ]
+      },
+      {
+       "condition": {
+        "kind": "compare",
+        "left": {
+         "binding": "randomOutcome:coinFlip",
+         "kind": "randomOutcomeValue"
+        },
+        "operator": ">",
+        "right": {
+         "kind": "integer",
+         "value": 0
+        }
+       },
+       "else": [],
+       "kind": "conditional",
+       "then": [
+        {
+         "actions": [
+          {
+           "bind": "exiledObject",
+           "cards": {
+            "kind": "self"
+           },
+           "kind": "moveCards",
+           "to": {
+            "faceDown": false,
+            "kind": "exile",
+            "player": {
+             "kind": "ownerOf",
+             "object": {
+              "kind": "self"
+             }
+            }
+           }
+          }
+         ],
+         "kind": "optionalAction",
+         "onPerformed": [
+          {
+           "bind": "movedOntoBattlefield",
+           "cards": {
+            "binding": "exiledObject",
+            "kind": "boundObjects"
+           },
+           "kind": "moveCards",
+           "to": {
+            "faceChange": {
+             "kind": "transformFace"
+            },
+            "kind": "battlefield",
+            "player": {
+             "kind": "ownerOf",
+             "object": {
+              "kind": "self"
+             }
+            },
+            "tapped": false
+           }
+          }
+         ],
+         "player": {
+          "kind": "controllerOf",
+          "object": {
+           "kind": "self"
+          }
+         }
+        }
+       ]
+      }
+     ],
+     "event": {
+      "duringControllerTurn": true,
+      "kind": "spellCast",
+      "player": {
+       "kind": "controllerOf",
+       "object": {
+        "kind": "self"
+       }
+      },
+      "where": {
+       "kind": "or",
+       "operands": [
+        {
+         "kind": "cardTypeContains",
+         "value": "Instant"
+        },
+        {
+         "kind": "cardTypeContains",
+         "value": "Sorcery"
+        }
+       ]
+      }
+     },
+     "kind": "triggeredAbility",
+     "source": {
+      "kind": "self"
+     }
+    },
+    {
+     "activeFaceIndex": 1,
+     "event": {
+      "kind": "wouldEnterBattlefield",
+      "object": {
+       "kind": "self"
+      }
+     },
+     "kind": "replacementEffect",
+     "replacement": [
+      {
+       "count": {
+        "event": "spellCast",
+        "kind": "countEventsThisTurn",
+        "player": {
+         "kind": "controllerOf",
+         "object": {
+          "kind": "self"
+         }
+        },
+        "where": {
+         "kind": "or",
+         "operands": [
+          {
+           "kind": "cardTypeContains",
+           "value": "Instant"
+          },
+          {
+           "kind": "cardTypeContains",
+           "value": "Sorcery"
+          }
+         ]
+        }
+       },
+       "counter": "loyalty",
+       "kind": "putEnteringCounters"
+      }
+     ],
+     "source": {
+      "kind": "self"
+     }
+    },
+    {
+     "activationCondition": {
+      "kind": "sorceryTiming"
+     },
+     "activationLimit": {
+      "id": "loyaltyAbility",
+      "kind": "oncePerTurn"
+     },
+     "activeFaceIndex": 1,
+     "costs": [
+      {
+       "amount": {
+        "kind": "integer",
+        "value": 1
+       },
+       "kind": "payLoyalty",
+       "object": {
+        "kind": "self"
+       }
+      }
+     ],
+     "declaration": {
+      "decisions": [],
+      "kind": "castingDeclaration"
+     },
+     "effects": [
+      {
+       "duration": {
+        "kind": "untilNextTurn",
+        "player": {
+         "kind": "controllerOf",
+         "object": {
+          "kind": "self"
+         }
+        }
+       },
+       "kind": "installTemporaryStaticModifiers",
+       "modifiers": [
+        {
+         "amount": {
+          "kind": "integer",
+          "value": 1
+         },
+         "kind": "reduceCastingCost",
+         "player": {
+          "kind": "controllerOf",
+          "object": {
+           "kind": "self"
+          }
+         },
+         "where": {
+          "kind": "or",
+          "operands": [
+           {
+            "kind": "cardTypeContains",
+            "value": "Instant"
+           },
+           {
+            "kind": "cardTypeContains",
+            "value": "Sorcery"
+           }
+          ]
+         }
+        }
+       ]
+      }
+     ],
+     "kind": "activatedAbility",
+     "source": {
+      "kind": "self"
+     }
+    },
+    {
+     "activationCondition": {
+      "kind": "sorceryTiming"
+     },
+     "activationLimit": {
+      "id": "loyaltyAbility",
+      "kind": "oncePerTurn"
+     },
+     "activeFaceIndex": 1,
+     "costs": [
+      {
+       "amount": {
+        "kind": "integer",
+        "value": -2
+       },
+       "kind": "payLoyalty",
+       "object": {
+        "kind": "self"
+       }
+      }
+     ],
+     "declaration": {
+      "decisions": [
+       {
+        "candidates": {
+         "kind": "anyTarget"
+        },
+        "id": "targetDamageable",
+        "kind": "chooseTargets",
+        "maximum": 2,
+        "minimum": 1
+       },
+       {
+        "id": "targetDamageable:division",
+        "kind": "divideQuantityAmongTargets",
+        "minimumPerTarget": 1,
+        "quantity": {
+         "kind": "integer",
+         "value": 2
+        },
+        "targetsDecisionId": "targetDamageable"
+       }
+      ],
+      "kind": "castingDeclaration"
+     },
+     "effects": [
+      {
+       "divisionDecisionId": "targetDamageable:division",
+       "kind": "dealDividedDamage",
+       "source": {
+        "kind": "self"
+       },
+       "targetsDecisionId": "targetDamageable"
+      },
+      {
+       "condition": {
+        "kind": "compare",
+        "left": {
+         "excludeSource": true,
+         "kind": "countPermanents",
+         "player": {
+          "kind": "controllerOf",
+          "object": {
+           "kind": "self"
+          }
+         },
+         "where": {
+          "kind": "colorContains",
+          "value": "Blue"
+         }
+        },
+        "operator": ">=",
+        "right": {
+         "kind": "integer",
+         "value": 1
+        }
+       },
+       "else": [],
+       "kind": "conditional",
+       "then": [
+        {
+         "count": {
+          "kind": "integer",
+          "value": 1
+         },
+         "kind": "drawCards",
+         "player": {
+          "kind": "controllerOf",
+          "object": {
+           "kind": "self"
+          }
+         }
+        }
+       ]
+      }
+     ],
+     "kind": "activatedAbility",
+     "source": {
+      "kind": "self"
+     }
+    },
+    {
+     "activationCondition": {
+      "kind": "sorceryTiming"
+     },
+     "activationLimit": {
+      "id": "loyaltyAbility",
+      "kind": "oncePerTurn"
+     },
+     "activeFaceIndex": 1,
+     "costs": [
+      {
+       "amount": {
+        "kind": "integer",
+        "value": -8
+       },
+       "kind": "payLoyalty",
+       "object": {
+        "kind": "self"
+       }
+      }
+     ],
+     "declaration": {
+      "decisions": [],
+      "kind": "castingDeclaration"
+     },
+     "effects": [
+      {
+       "id": "topCards",
+       "kind": "bind",
+       "value": {
+        "count": {
+         "kind": "integer",
+         "value": 8
+        },
+        "kind": "libraryTopCards",
+        "zone": {
+         "kind": "library",
+         "player": {
+          "kind": "controllerOf",
+          "object": {
+           "kind": "self"
+          }
+         }
+        }
+       }
+      },
+      {
+       "cards": {
+        "binding": "topCards",
+        "kind": "boundObjects"
+       },
+       "kind": "moveCards",
+       "to": {
+        "faceDown": false,
+        "kind": "exile",
+        "player": {
+         "kind": "ownerOf",
+         "object": {
+          "kind": "candidate"
+         }
+        }
+       }
+      },
+      {
+       "id": "permittedCards",
+       "kind": "bind",
+       "value": {
+        "kind": "filterObjects",
+        "objects": {
+         "binding": "topCards",
+         "kind": "boundObjects"
+        },
+        "where": {
+         "kind": "or",
+         "operands": [
+          {
+           "kind": "cardTypeContains",
+           "value": "Instant"
+          },
+          {
+           "kind": "cardTypeContains",
+           "value": "Sorcery"
+          }
+         ]
+        }
+       }
+      },
+      {
+       "action": {
+        "card": {
+         "binding": "permittedCards",
+         "kind": "boundObjects"
+        },
+        "kind": "cast",
+        "normalCostsApply": false,
+        "normalTimingApplies": true
+       },
+       "duration": {
+        "kind": "untilEndOfCurrentTurn"
+       },
+       "kind": "grantPermission",
+       "player": {
+        "kind": "controllerOf",
+        "object": {
+         "kind": "self"
+        }
+       }
+      }
+     ],
+     "kind": "activatedAbility",
+     "source": {
+      "kind": "self"
+     }
+    },
+    {
+     "kind": "rulesMarker",
+     "text": "Transformable card faces.",
+     "transformFaces": [
+      {
+       "id": "438d8a26-ddc9-4829-8aff-22d6af6575cf:0",
+       "loyalty": null,
+       "manaCost": "{1}{R}",
+       "name": "Ral, Monsoon Mage",
+       "oracleText": "Instant and sorcery spells you cast cost {1} less to cast.\nWhenever you cast an instant or sorcery spell during your turn, flip a coin. If you lose the flip, Ral deals 1 damage to you. If you win the flip, you may exile Ral. If you do, return him to the battlefield transformed under his owner's control.",
+       "power": "1",
+       "toughness": "3",
+       "typeLine": "Legendary Creature — Human Wizard"
+      },
+      {
+       "id": "438d8a26-ddc9-4829-8aff-22d6af6575cf:1",
+       "loyalty": "2",
+       "manaCost": "",
+       "name": "Ral, Leyline Prodigy",
+       "oracleText": "Ral enters with an additional loyalty counter on him for each instant and sorcery spell you've cast this turn.\n+1: Until your next turn, instant and sorcery spells you cast cost {1} less to cast.\n−2: Ral deals 2 damage divided as you choose among one or two targets. Draw a card if you control a blue permanent other than Ral.\n−8: Exile the top eight cards of your library. You may cast instant and sorcery spells from among them this turn without paying their mana costs.",
+       "power": null,
+       "toughness": null,
+       "typeLine": "Legendary Planeswalker — Ral"
+      }
+     ]
+    }
+   ]
+  },
+  "Brainstorm": {
+   "name": "Brainstorm",
+   "typeLine": "Instant",
+   "manaCost": "{U}",
+   "manaValue": 1,
+   "colors": [
+    "U"
+   ],
+   "rules": [
+    {
+     "effects": [
+      {
+       "count": {
+        "kind": "integer",
+        "value": 3
+       },
+       "kind": "drawCards",
+       "player": {
+        "kind": "controllerOf",
+        "object": {
+         "kind": "self"
+        }
+       }
+      },
+      {
+       "count": {
+        "kind": "minimum",
+        "operands": [
+         {
+          "kind": "integer",
+          "value": 2
+         },
+         {
+          "kind": "countObjects",
+          "objects": {
+           "kind": "cardsInZone",
+           "where": null,
+           "zone": {
+            "kind": "hand",
+            "player": {
+             "kind": "controllerOf",
+             "object": {
+              "kind": "self"
+             }
+            }
+           }
+          }
+         }
+        ]
+       },
+       "from": {
+        "kind": "cardsInZone",
+        "where": null,
+        "zone": {
+         "kind": "hand",
+         "player": {
+          "kind": "controllerOf",
+          "object": {
+           "kind": "self"
+          }
+         }
+        }
+       },
+       "id": "chosenZoneCards",
+       "kind": "chooseCards",
+       "player": {
+        "kind": "controllerOf",
+        "object": {
+         "kind": "self"
+        }
+       }
+      },
+      {
+       "id": "remainderOrder",
+       "kind": "chooseOrder",
+       "objects": {
+        "decisionId": "chosenZoneCards",
+        "kind": "decisionResult"
+       },
+       "player": {
+        "kind": "controllerOf",
+        "object": {
+         "kind": "self"
+        }
+       }
+      },
+      {
+       "cards": {
+        "decisionId": "remainderOrder",
+        "kind": "decisionResult"
+       },
+       "kind": "moveCards",
+       "order": {
+        "decisionId": "remainderOrder",
+        "kind": "decisionOrder"
+       },
+       "to": {
+        "kind": "library",
+        "player": {
+         "kind": "controllerOf",
+         "object": {
+          "kind": "self"
+         }
+        },
+        "position": "top"
+       }
+      }
+     ],
+     "kind": "spellAbility",
+     "source": {
+      "kind": "self"
+     }
+    }
+   ]
+  }
+ }
+}

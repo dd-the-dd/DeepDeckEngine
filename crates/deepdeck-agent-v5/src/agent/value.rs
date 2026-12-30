@@ -10,7 +10,7 @@ use crate::agent::planner::{
     tally,
 };
 use crate::agent::playbook_readers::sacrificed_as_cost;
-use crate::agent::tree::{DeckList, Played, Tried};
+use crate::agent::tree::{DeckList, Performed, Played, Tried};
 use crate::agent::whole;
 use crate::deck::deck_lines::{DeckLines, MAX_LINES, Potential, SEARCH_SECONDS};
 use crate::outside::Options;
@@ -258,6 +258,9 @@ pub struct TreeAgent {
     pub cost: Cell<f64>,
     pub tried: RefCell<Option<Tried>>,
     pub gone: Cell<(usize, i64)>,
+    /// The optional action being done (`tree::optional`), and the objects seen on the stack, by id.
+    pub performed: RefCell<Option<Performed>>,
+    pub on_stack: RefCell<Map<Sym, Ir>>,
     pub went: RefCell<Vec<Played>>,
     /// The positions this turn's decisions were taken at (`stood_at`), and the turn.
     pub stood: RefCell<(i64, Set<MarkingKey>)>,
@@ -355,6 +358,8 @@ impl TreeAgent {
             cost: Cell::new(0.15),
             tried: RefCell::default(),
             gone: Cell::new((0, 0)),
+            performed: RefCell::default(),
+            on_stack: RefCell::default(),
             went: RefCell::default(),
             stood: RefCell::default(),
             deal: Cell::new(0),

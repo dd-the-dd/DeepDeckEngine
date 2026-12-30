@@ -1457,7 +1457,7 @@ impl Builder {
     }
 
     /// The cards of a player's deck the net names as cards: no piece, no other face.
-    fn whole_cards(&self, owner: Sym) -> Vec<Sym> {
+    pub fn whole_cards(&self, owner: Sym) -> Vec<Sym> {
         let mut names: Vec<Sym> = self
             .definitions
             .get(&owner)

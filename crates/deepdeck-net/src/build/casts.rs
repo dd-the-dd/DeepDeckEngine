@@ -515,6 +515,8 @@ impl Asking {
     }
 }
 
+/// The largest life payment written out for "any amount of life": the life a game starts with.
+const LIFE_WRITTEN: i64 = 20;
 impl Builder {
     /// The cards of a side that are cast or played as themselves: no token, no face.
     fn own_cards(&self, side: Sym) -> Vec<(Sym, Ir)> {
@@ -2542,6 +2544,16 @@ impl Builder {
                 .items()
                 .iter()
                 .filter(|e| e.is_map())
+                // "you may pay any amount of life": the number is chosen as it is done
+                .flat_map(|e| match e.kind() {
+                    "optionalAction" => e
+                        .get("actions")
+                        .items()
+                        .iter()
+                        .filter(|a| a.is_map())
+                        .collect(),
+                    _ => vec![e],
+                })
                 .collect();
             let per_x = if paid_x { x_in_costs(rule) } else { 0 };
             let declared = decisions(rule)
@@ -2572,6 +2584,9 @@ impl Builder {
                 };
                 if high.kind() == "integer" {
                     choices.push((bind, least, number(high.get("value")) as i64, None));
+                } else if high.kind() == "lifeTotal" && controller_of_self(high.get("player")) {
+                    // (paying more life than there is loses the game in the net as at the table: no way to a higher score)
+                    choices.push((bind, least, LIFE_WRITTEN, None));
                 } else if high.kind() == "countPlayerCounters"
                     && controller_of_self(high.get("player"))
                 {

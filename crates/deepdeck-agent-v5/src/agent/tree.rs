@@ -53,6 +53,9 @@ use std::collections::BinaryHeap;
 use std::rc::Rc;
 use std::sync::Arc;
 
+mod optional;
+pub use optional::Performed;
+
 pub const V5: &str = "turn-tree-v5";
 pub const CANDIDATES: usize = 8;
 pub const TURNS: usize = 4;
@@ -967,6 +970,7 @@ impl TreeAgent {
         *self.at.borrow_mut() = None;
         self.after.borrow_mut().clear();
         self.meter.borrow_mut().observe(decision);
+        self.remember_stack(decision);
         if let Err(error) = attempt(|| self.learn(&decision.game.raw, decision.player_id)) {
             self.note(error); // the cards seen are enough to play
         }
@@ -1014,11 +1018,21 @@ impl TreeAgent {
                 return counted;
             }
         }
-        let response = self.answer_planned(decision);
-        // Playbook v2's choice stands when one of these cannot be read
+        if decision.is("resolutionChoice") {
+            // (never Playbook v2's: what is not read is answered by a stated rule, and counted)
+            if let Some(own) = self
+                .paid_or_lost(decision)
+                .or_else(|| self.optional(decision))
+            {
+                return own;
+            }
+        }
+        // Playbook v2's choice stands when one of these cannot be read; it is asked only then, but for what follows the games
+        let early = (!decision.is("resolutionChoice")).then(|| self.answer_planned(decision));
         let or_v2 = |own: Option<Ir>| {
             own.inspect(|_| self.planner.asked.set(false))
-                .unwrap_or(response.clone())
+                .or_else(|| early.clone())
+                .unwrap_or_else(|| self.answer_planned(decision))
         };
         let or_note = |work: &dyn Fn() -> Found<Option<Ir>>| match attempt(work) {
             Ok(Ok(found)) => found,
@@ -1057,7 +1071,7 @@ impl TreeAgent {
             Some(_) if decision.is("mulliganBottom") => {
                 or_v2(or_note(&|| Ok(self.sent_down(decision))))
             }
-            _ => response,
+            _ => or_v2(None),
         }
     }
 
@@ -1790,7 +1804,7 @@ impl TreeAgent {
             .map(|i| Sym::from(i.py_str()))
             .collect();
         let Some((index, j)) =
-            found.filter(|_| decision.is("resolutionChoice") && shown.len() >= 2)
+            found.filter(|_| decision.is("resolutionChoice") && !shown.is_empty())
         else {
             return Ok(None);
         };
@@ -1811,6 +1825,7 @@ impl TreeAgent {
             .find("maximum")
             .map_or(1, |n| whole(n).expect("a count"));
         let count = most.min(shown.len() as i64);
+        let least = choice.find("minimum").and_then(whole).unwrap_or(count);
         let known = tree.fouilles.get(&dug).and_then(|by| by.get(&j));
         let Some(moves) = known.filter(|moves| {
             count >= 1 && shown.iter().all(|i| moves.contains_key(&Some(named[i])))
@@ -1824,12 +1839,25 @@ impl TreeAgent {
                 .collect(),
         );
         let mut options: Map<Sym, Vec<Sym>> = Map::default();
-        for at in combinations(shown.len(), count as usize) {
+        // ("up to": taking fewer, or none, is a choice as well)
+        let sets = (least.min(count)..=count).rev().flat_map(|n| {
+            if n == 0 {
+                vec![vec![]]
+            } else {
+                combinations(shown.len(), n as usize)
+            }
+        });
+        for at in sets {
             let ids: Vec<Sym> = at.iter().map(|i| shown[*i]).collect();
             if admits(&choice, &ids) {
                 let mut names: Vec<&str> = ids.iter().map(|i| named[i].as_str()).collect();
                 names.sort_unstable();
-                options.insert(Sym::from(names.join(" + ")), ids);
+                let key = if names.is_empty() {
+                    Sym::new("nothing")
+                } else {
+                    Sym::from(names.join(" + "))
+                };
+                options.insert(key, ids);
             }
         }
         if options.len() < 2 {
@@ -1852,9 +1880,12 @@ impl TreeAgent {
                     .iter()
                     .filter(|(p, _)| *p != *"known:me" && !p.starts_with("top:me:"))
                     .collect();
-                m.set(sym!("digReq:{dug}:{j}"), count as f64);
-                m.set(sym!("digLeft:{dug}"), count as f64);
-                if moves[&took[0]].told("milled").truthy() {
+                m.set(sym!("digReq:{dug}:{j}"), took.len() as f64);
+                m.set(sym!("digLeft:{dug}"), took.len() as f64);
+                if took
+                    .first()
+                    .is_some_and(|n| moves[n].told("milled").truthy())
+                {
                     // milled already: the net takes them from the library as it mills
                     for name in &took {
                         for (place, step) in [
@@ -1869,6 +1900,9 @@ impl TreeAgent {
                 }
                 for name in &took {
                     m = t.net.fire(&m, &moves[name]);
+                }
+                if moves.values().any(|t| t.told("milled").truthy()) {
+                    return (t.net.settle(&m), order); // (they had left the library already)
                 }
                 let mine = &mut order[&me()];
                 for name in all.iter() {
