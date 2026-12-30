@@ -109,6 +109,24 @@ fn planned(lands: usize, mine: Vec<Ir>, theirs: Vec<Ir>) -> (String, String) {
     for l in &agent.choice.borrow().as_ref().expect("lines").lines {
         println!("LINE|{}|{}", l.label, l.value);
     }
+    let seat = agent.seat(&decision).ok().expect("a net");
+    let search = agent.search(&seat.net, &seat.andor);
+    let first = search.choose(
+        &seat.marking,
+        None,
+        true,
+        Some(2),
+        true,
+        5.0,
+        None,
+        None,
+        false,
+        false,
+        false,
+    );
+    for l in &first.lines {
+        println!("FIRST|{}|{}|{}", l.label, l.value, l.weighed);
+    }
     (action, line)
 }
 
