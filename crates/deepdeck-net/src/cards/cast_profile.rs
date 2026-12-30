@@ -533,6 +533,15 @@ pub fn cast_profile_in(definition: &Ir, identity: Option<&[Sym]>) -> Ir {
 /// The colours of a card: every colour of its mana symbols, hybrid and Phyrexian ones too, and of its colour indicator
 /// (CR 105.2, 202.2, 204), never its colour identity (CR 903.4). None for one with devoid (CR 702.114a).
 pub fn card_colors(card: &Ir) -> Set<Sym> {
+    if card.get("colorsSet").is_list() {
+        // an effect set its colours (`colored`)
+        return card
+            .get("colorsSet")
+            .items()
+            .iter()
+            .filter_map(Ir::sym)
+            .collect();
+    }
     let rules = card.get("rules").items();
     if rules.iter().any(|r| {
         r.get("ability").kind() == "devoid"

@@ -12,6 +12,28 @@ use crate::compact::{
 const GIVING: Printed = crate::compact::GIVER;
 const KITE: Printed = ("Kite", "Creature — Bird", "{1}{U}", "1/1", "Flying");
 
+const CONCLAVE: Printed = (
+    "Faerie Conclave",
+    "Land",
+    "",
+    "",
+    "This land enters tapped.\n{T}: Add {U}.\n{1}{U}: This land becomes a 2/1 blue Faerie creature with flying until end of turn. It's still a land.",
+);
+const KEYRUNE: Printed = (
+    "Rakdos Keyrune",
+    "Artifact",
+    "{3}",
+    "",
+    "{T}: Add {B} or {R}.\n{B}{R}: This artifact becomes a 3/1 black and red Devil artifact creature with first strike until end of turn.",
+);
+const BLADE: Printed = (
+    "Doom Blade",
+    "Instant",
+    "{1}{B}",
+    "",
+    "Destroy target nonblack creature.",
+);
+
 /// A move made at its player's priority, once the move before has resolved.
 #[derive(Clone, Copy)]
 struct Act {
@@ -43,10 +65,14 @@ fn cast(who: &'static str, card: Printed, on: Option<&'static str>) -> Act {
     }
 }
 fn animate(who: &'static str) -> Act {
+    wake(who, MUTAVAULT)
+}
+/// It makes itself a creature.
+fn wake(who: &'static str, card: Printed) -> Act {
     Act {
         who,
         casts: false,
-        card: MUTAVAULT.0,
+        card: card.0,
         on: None,
         word: None,
     }
@@ -139,6 +165,20 @@ fn pairs() -> Vec<Pair> {
             vec![attacks(BEAR), there(GIVING)],
             vec![there(MUTAVAULT), there(OGRE)],
         )
+    };
+    // a permanent that becomes a creature of a stated colour
+    let blue_land = || Scene {
+        pool: [&[], &["U", "C"]],
+        ..attack(
+            vec![attacks(BEAR), there(GIVING)],
+            vec![there(CONCLAVE), there(OGRE)],
+        )
+    };
+    // (the Ogre is a target from the start: the Engine passes for a player who can do nothing)
+    let blade = || Scene {
+        pool: [&["B", "C"], &["U", "C", "B", "R"]],
+        hand: [&["Doom Blade"], &[]],
+        ..main_phase(vec![], vec![there(CONCLAVE), there(KEYRUNE), there(OGRE)])
     };
     let reddened = || Scene {
         pool: [&["R"], &[]],
@@ -314,6 +354,44 @@ fn pairs() -> Vec<Pair> {
                     vec![me(bear, "red"), animate("opponent")],
                     Blockers,
                     "[\"Mutavault\"]",
+                ),
+            ],
+        },
+        Pair {
+            decks: [&[GIVING, BEAR], &[CONCLAVE, OGRE]],
+            asks: vec![
+                (
+                    "a land made a blue blocker, blue given",
+                    blue_land(),
+                    vec![me(bear, "blue"), wake("opponent", CONCLAVE)],
+                    Blockers,
+                    "[\"Gray Ogre\"]",
+                ),
+                (
+                    "a land made a blue blocker, colorless given",
+                    blue_land(),
+                    vec![me(bear, "colorless"), wake("opponent", CONCLAVE)],
+                    Blockers,
+                    "[\"Faerie Conclave\", \"Gray Ogre\"]",
+                ),
+            ],
+        },
+        Pair {
+            decks: [&[BLADE], &[CONCLAVE, KEYRUNE, OGRE]],
+            asks: vec![
+                (
+                    "a spell on a nonblack creature, a land made blue",
+                    blade(),
+                    vec![wake("opponent", CONCLAVE)],
+                    Casts(CONCLAVE.0),
+                    "[\"Doom Blade\"]",
+                ),
+                (
+                    "a spell on a nonblack creature, an artifact made black",
+                    blade(),
+                    vec![wake("opponent", KEYRUNE)],
+                    Casts(KEYRUNE.0),
+                    "[]",
                 ),
             ],
         },
@@ -654,8 +732,9 @@ fn passed(case: &Case, mut marking: Marking, what: What) -> Marking {
 }
 
 /// What both nets still get wrong where the Engine is right: the question by parts of its name, and what the net answers
-/// today. Another wrong answer is not known, and a mark no question needs fails. All are one gap: no kind of the net changes
-/// colour (the net tells the card in `unread`, asked below), and "becomes red" is cast there with no target.
+/// today. Another wrong answer is not known, and a mark no question needs fails. All are one gap: a spell
+/// that sets the colour of its target is not read (the net tells the card in `unread`, asked below), and "becomes red" is
+/// cast there with no target.
 const KNOWN: [(&str, &str); 6] = [
     (
         "made red, then red given, played",
@@ -697,6 +776,16 @@ fn a_colour_change_the_net_does_not_read_is_told() {
             "{form:?}: {told:?}"
         );
         assert!(!table.net().unread.contains_key(&Sym::from(OGRE.0)));
+        // (what a permanent makes of itself is read)
+        let table = Table::formed(form, &[CONCLAVE, KEYRUNE], &[OGRE]);
+        for card in [CONCLAVE, KEYRUNE] {
+            let told = table.net().unread.get(&Sym::from(card.0));
+            let colour = |part: &Sym| part.starts_with("setColors@");
+            assert!(
+                !told.is_some_and(|parts| parts.iter().any(colour)),
+                "{told:?}"
+            );
+        }
     }
 }
 
@@ -784,4 +873,30 @@ fn what_changes_around_a_protected_creature_is_as_the_engine_plays_it() {
 #[test]
 fn what_changes_around_a_protected_creature_is_the_same_in_the_compact_net() {
     ask_around(Form::Compact);
+}
+
+/// The colour of a permanent that makes itself a creature costs no place and no move: the net of the same decks, without the
+/// colour in the text, is as large.
+#[test]
+fn a_stated_colour_adds_nothing_to_the_net() {
+    let plain = |card: Printed, colour: &str| -> Printed {
+        let text = card.4.replacen(colour, "", 1);
+        assert_ne!(text, card.4);
+        (
+            card.0,
+            card.1,
+            card.2,
+            card.3,
+            Box::leak(text.into_boxed_str()),
+        )
+    };
+    let without = [plain(CONCLAVE, "blue "), plain(KEYRUNE, "black and red ")];
+    for form in [Form::Agent, Form::Compact] {
+        let [with, without] = [[CONCLAVE, KEYRUNE], without].map(|[land, artifact]| {
+            let table = Table::formed(form, &[land, artifact, BEAR, OGRE], &[land, artifact, OGRE]);
+            (table.net().places.len(), table.net().transitions.len())
+        });
+        println!("SIZE|{form:?}|places and moves with the colours {with:?}, without {without:?}");
+        assert_eq!(with, without, "{form:?}");
+    }
 }

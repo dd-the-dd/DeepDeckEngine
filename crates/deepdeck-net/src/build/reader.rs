@@ -145,6 +145,7 @@ pub fn stolen_aura_kind(
             power: info.power,
             toughness: info.toughness,
             pumped: false,
+            colors_set: info.colors_set.clone(),
         },
     )
 }
@@ -1019,6 +1020,10 @@ fn read_decision(
             if net.has(loyalty) && counters.has("loyalty") {
                 marking.add(loyalty, number(counters.get("loyalty")));
                 marking.set(sym!("loyaltyKnown:{side}:{name}"), 1.0); // `walkers_die`
+            }
+            let bare = sym!("lock:{side}:{name}:0");
+            if counters.entries().is_empty() && net.has(bare) {
+                marking.add(bare, 1.0); // (without a counter, it counters what costs nothing)
             }
             for (counter, amount) in counters.entries() {
                 let amount = number(amount);
