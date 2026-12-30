@@ -8,7 +8,7 @@ use crate::deck::cast_report::{Condition, card_condition, card_effect, card_ride
 use crate::deck::factors::{library_setter, library_win, net_draws};
 use crate::deck::lethal::keywords_of;
 use crate::deck::line_odds::{
-    Alternative, Cost, DeckView, Group, LineModel, ZERO, add_costs, cost_key, cost_total,
+    Alternative, Cost, DeckView, Group, LineModel, Then, ZERO, add_costs, cost_key, cost_total,
     exact_curve,
 };
 use crate::deck::loops::{GRAVEYARD, HAND, find_loops};
@@ -481,13 +481,13 @@ impl PieceSearch {
     fn copy_lines(&self, threats: &Map<Sym, f64>) -> Vec<Node> {
         let side = self.side;
         let mana = sym!("res:{side}:mana");
-        let costs: Map<Sym, i64> = self
+        let costs: Map<Sym, Cost> = self
             .mine("consumes")
             .filter(|e| e.get("from").sym() == Some(mana) && e.get("manaCost").truthy())
             .map(|e| {
                 (
                     e.get("to").py_str().into(),
-                    cost_total(&cost_key(&parse_cost(e.get("manaCost")))),
+                    cost_key(&parse_cost(e.get("manaCost"))),
                 )
             })
             .collect();
@@ -495,14 +495,14 @@ impl PieceSearch {
         for edge in self.mine("copies").filter(|e| !e.get("entering").truthy()) {
             let card = card_of(edge);
             if self.cards.contains_key(&card) && self.is_land(card) {
-                // Its activation, plus the copy land's own mana (it taps itself).
+                // Its activation, once both lands are there.
                 let activation = edge
                     .get("from")
                     .sym()
                     .and_then(|from| costs.get(&from))
-                    .copied()
-                    .unwrap_or(0);
-                enablers.insert(card, (activation + 1, vec![]));
+                    .cloned()
+                    .unwrap_or(ZERO);
+                enablers.insert(card, activation);
             }
         }
         if enablers.is_empty() {
@@ -511,7 +511,7 @@ impl PieceSearch {
         enablers.sort_unstable_keys();
         let copies: Vec<Alternative> = enablers
             .into_iter()
-            .map(|(c, cost)| Alternative::new(c, cost))
+            .map(|(c, activation)| Alternative::used(c, ZERO, activation))
             .collect();
         self.cards
             .keys()
@@ -647,11 +647,7 @@ impl PieceSearch {
                         cost_key(route.get("deploy")),
                     );
                     if setup.truthy() {
-                        Alternative {
-                            card,
-                            cost: cost_key(setup.get("mana")),
-                            then: deploy,
-                        }
+                        Alternative::used(card, cost_key(setup.get("mana")), deploy)
                     } else {
                         Alternative::new(card, deploy)
                     }
@@ -735,7 +731,10 @@ impl PieceSearch {
                     } else {
                         "deploy"
                     };
-                    let alternatives = vec![Alternative::new(piece.card, self.cost(piece.card))];
+                    let alternatives = vec![Alternative {
+                        sick: phase == "setup",
+                        ..Alternative::new(piece.card, self.cost(piece.card))
+                    }];
                     Group {
                         phase,
                         ..Group::new("loopPiece", piece.card, alternatives)
@@ -784,12 +783,12 @@ impl PieceSearch {
         let mut nodes = Vec::new();
         for (win, floor) in &wins {
             for (setter, left) in &setters {
-                let pay = add_costs(&[self.cost(*setter), self.cost(*win)]);
-                let mut groups = vec![Group::new(
-                    "librarySetter",
-                    *setter,
-                    vec![Alternative::new(*setter, pay)],
-                )];
+                let both = Alternative {
+                    then: self.cost(*win),
+                    does: Then::Cast(*win),
+                    ..Alternative::new(*setter, self.cost(*setter))
+                };
+                let mut groups = vec![Group::new("librarySetter", *setter, vec![both])];
                 if left > floor {
                     let draws: Vec<Alternative> = drawers
                         .iter()
@@ -866,8 +865,8 @@ impl PieceSearch {
             binners
                 .iter()
                 .filter(|b| b.get("kind").text() == kind)
-                .map(|b| Alternative::new(b.get("card").py_str().into(), cost_key(b.get("mana"))))
-                .filter(|a| label.is_some() || cost_total(&a.cost) < HORIZON)
+                .map(|b| self.binner(b.get("card").py_str().into(), cost_key(b.get("mana"))))
+                .filter(|a| label.is_some() || a.mana() < HORIZON)
                 .collect()
         };
         let mut children = Vec::new();
@@ -903,6 +902,68 @@ impl PieceSearch {
             ]);
         }
         children
+    }
+
+    /// A card that fills the graveyard: a permanent's ability costs what is asked beyond the card itself.
+    fn binner(&self, card: Sym, all: Cost) -> Alternative {
+        let own = self.cost(card);
+        let rest: Vec<(Sym, i64)> = all
+            .1
+            .iter()
+            .map(|(c, n)| {
+                let printed = own.1.iter().find(|(known, _)| known == c);
+                (*c, n - printed.map_or(0, |(_, n)| *n))
+            })
+            .filter(|(_, n)| *n != 0)
+            .collect();
+        let then = (all.0 - own.0, rest);
+        let permanent = self
+            .cards
+            .get(&card)
+            .is_some_and(|c| c.get("profile").get("permanent").truthy());
+        let more = then.0 >= 0 && then.1.iter().all(|(_, n)| *n > 0);
+        if !permanent || !more || cost_total(&then) == 0 {
+            return Alternative::new(card, all);
+        }
+        Alternative::used(card, own, then)
+    }
+
+    /// Whether the abilities of `card` that cost this much mana take it away from its other uses that turn (they tap it, or give
+    /// it up), and whether they wait for a creature to be able to tap.
+    pub(crate) fn uses(&self, card: Sym, mana: &Cost) -> (bool, bool) {
+        let rules = self.rules(card);
+        let own = |cost: &&Ir, kinds: &[&str]| {
+            kinds.contains(&cost.kind())
+                && cost.get("permanent").or(cost.get("object")).kind() == "self"
+        };
+        let priced: Vec<&[Ir]> = rules
+            .iter()
+            .filter(|r| r.kind() == "activatedAbility")
+            .map(|r| r.get("costs").items())
+            .filter(|costs| {
+                let paid: Vec<Cost> = costs
+                    .iter()
+                    .filter(|c| c.kind() == "payMana")
+                    .map(|c| cost_key(&parse_cost(c.get("manaCost"))))
+                    .collect();
+                add_costs(&paid) == *mana
+            })
+            .collect();
+        let all = |kinds: &[&str]| {
+            !priced.is_empty()
+                && priced
+                    .iter()
+                    .all(|costs| costs.iter().any(|c| own(&c, kinds)))
+        };
+        let creature = self
+            .cards
+            .get(&card)
+            .is_some_and(|c| c.get("typeLine").py_str().contains("Creature"));
+        let haste = keywords_of(rules).iter().any(|k| *k == *"haste");
+        (
+            all(&["tap", "sacrificePermanent", "exileSource"]),
+            creature && !haste && all(&["tap"]),
+        )
     }
 
     fn node(
