@@ -435,7 +435,8 @@ mod tests {
             .collect();
         let rule = ir!({"kind": "totalAtMost", "value": 20_i64})
             .with("values", Ir::map(values.into_iter().collect::<Map<_, _>>()));
-        let choice = ir!({"minimum": 0, "maximum": 4}).with("setConstraints", Ir::list([rule]));
+        let choice =
+            ir!({"minimum": 0_i64, "maximum": 4_i64}).with("setConstraints", Ir::list([rule]));
         let cards: Vec<&str> = cards.iter().map(String::as_str).collect();
         let sets = among(&cards, (0, 4), choice);
         let sum = |ids: &[Sym]| ids.iter().map(number).sum::<usize>() as f64;
