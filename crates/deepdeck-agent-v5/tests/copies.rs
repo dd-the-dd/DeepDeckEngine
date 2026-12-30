@@ -65,8 +65,9 @@ fn island() -> Ir {
     compiled("Island", "Basic Land — Island", "", "", "")
 }
 
-/// My main phase with these Islands, the bird in my hand and these creatures: what is cast, and what the plan copies.
-fn planned(lands: usize, mine: Vec<Ir>, theirs: Vec<Ir>) -> (String, Option<String>) {
+/// My main phase with these Islands, the bird in my hand and these creatures: what is done, and the
+/// line it is the start of.
+fn planned(lands: usize, mine: Vec<Ir>, theirs: Vec<Ir>) -> (String, String) {
     let agent = agent(&[bird(), guide(), island()], Rc::<AtOnce>::default());
     let mut board: Vec<Ir> = (0..lands)
         .map(|i| card(&format!("l{i}"), island(), "p1"))
@@ -98,15 +99,22 @@ fn planned(lands: usize, mine: Vec<Ir>, theirs: Vec<Ir>) -> (String, Option<Stri
         ),
     );
     let action = chosen(&agent, &decision);
-    let copied = agent.planner.planned.borrow().copy.clone();
-    println!("PLAN|{lands} lands|{action}|{copied:?}");
-    (action, copied.map(|(_, name)| name.to_string()))
+    let record = agent.decision_record().expect("it was weighed");
+    let best = record.get("best").items().first().expect("a line");
+    let line = best.items().first().expect("its label").py_str();
+    println!(
+        "PLAN|{lands} lands|{action}|{}",
+        record.get("best").json(false)
+    );
+    (action, line)
 }
 
 #[test]
 fn it_copies_the_best_creature_it_pays_for() {
-    let guide_copied = planned(1, vec![guide()], vec![]);
-    assert_eq!(guide_copied, ("cast:x0".into(), Some("Soul Guide".into())));
-    let goyf_copied = planned(3, vec![guide()], vec![goyf()]);
-    assert_eq!(goyf_copied, ("cast:x2".into(), Some("Goyf".into())));
+    let (action, line) = planned(1, vec![guide()], vec![]);
+    assert!(line.contains("as a copy of Soul Guide"), "{line}");
+    assert_eq!(action, "cast:x0");
+    let (action, line) = planned(3, vec![guide()], vec![goyf()]);
+    assert!(line.contains("as a copy of Goyf"), "{line}");
+    assert_eq!(action, "cast:x2");
 }

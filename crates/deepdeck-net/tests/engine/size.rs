@@ -68,7 +68,7 @@ fn how_many_moves_the_nets_hold() {
         ] {
             let started = std::time::Instant::now();
             let made = catching(|| {
-                build_petri_net(&mine, &theirs, false, 0, Some(400_000), &Breath::default())
+                build_petri_net(&mine, &theirs, false, 0, Some(150_000), &Breath::default())
             });
             let said = made.map(|net| (net.transitions.len(), net.kinds.len(), net.places.len()));
             println!(

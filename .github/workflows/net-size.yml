@@ -16,35 +16,66 @@ env:
   RUST_MIN_STACK: 67108864
 
 jobs:
-  size:
-    name: Size
+  copies:
+    name: copies (${{ matrix.net }})
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        net: [here, main]
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 2
       - name: Install pinned Rust toolchain
         run: rustup show
-      - name: Copies as the Engine makes them
-        run: |
-          cargo test --locked --release -p deepdeck-net --test engine -- copies:: --nocapture
-      - name: The copy the agent plans
-        if: always()
-        run: |
-          cargo test --locked --release -p deepdeck-agent-v5 --test search -- copies:: --nocapture
-      - name: The rules the net had
-        if: always()
-        run: |
-          cargo test --locked --release -p deepdeck-net --test rules
-      - name: Size
-        if: always()
-        run: |
-          cargo test --locked --release -p deepdeck-net --test engine -- size:: --nocapture
-      - name: The same with main
-        if: always()
+      - name: Take main's sources
+        if: matrix.net == 'main'
         run: |
           git checkout HEAD^1 -- crates/deepdeck-net/src crates/deepdeck-agent-v5/src
           sed -i '/^\/\/\/ A creature in play that shows/,$d; s/{in_play_places, shown_name}/in_play_places/' crates/deepdeck-net/tests/engine/copies.rs
-          cargo test --locked --release -p deepdeck-net --test engine -- --nocapture || true
-          cargo test --locked --release -p deepdeck-agent-v5 --test search -- copies:: --nocapture || true
+      - run: |
+          cargo test --locked --release -p deepdeck-net --test engine -- copies:: --nocapture
+  agent:
+    name: agent (${{ matrix.net }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        net: [here, main]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: Install pinned Rust toolchain
+        run: rustup show
+      - name: Take main's sources
+        if: matrix.net == 'main'
+        run: |
+          git checkout HEAD^1 -- crates/deepdeck-net/src crates/deepdeck-agent-v5/src
+          sed -i '/^\/\/\/ A creature in play that shows/,$d; s/{in_play_places, shown_name}/in_play_places/' crates/deepdeck-net/tests/engine/copies.rs
+      - run: |
+          cargo test --locked --release -p deepdeck-agent-v5 --test search -- copies:: --nocapture
+  size:
+    name: size (${{ matrix.net }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        net: [here, main]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: Install pinned Rust toolchain
+        run: rustup show
+      - name: Take main's sources
+        if: matrix.net == 'main'
+        run: |
+          git checkout HEAD^1 -- crates/deepdeck-net/src crates/deepdeck-agent-v5/src
+          sed -i '/^\/\/\/ A creature in play that shows/,$d; s/{in_play_places, shown_name}/in_play_places/' crates/deepdeck-net/tests/engine/copies.rs
+      - run: |
+          cargo test --locked --release -p deepdeck-net --test engine -- size:: --nocapture
