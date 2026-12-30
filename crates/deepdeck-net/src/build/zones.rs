@@ -1508,7 +1508,7 @@ impl Builder {
                 self.net.add(t.clone());
                 if let Some((_, whole, where_)) = way_out
                     .as_ref()
-                    .filter(|(_, _, where_)| self.matches(&definition, where_))
+                    .filter(|(_, _, where_)| self.card_matches(&definition, where_))
                 {
                     // the way out: this one card for the whole count, before any other is discarded
                     let _ = where_;
@@ -1865,7 +1865,7 @@ impl Builder {
                 for (card, definition) in self.sorted_definitions(side) {
                     let there = sym!("{library}:{card}");
                     if !self.net.has(there)
-                        || (take.where_.truthy() && !self.matches(&definition, &take.where_))
+                        || (take.where_.truthy() && !self.card_matches(&definition, &take.where_))
                     {
                         continue;
                     }

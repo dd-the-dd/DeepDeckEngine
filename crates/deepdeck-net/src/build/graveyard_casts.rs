@@ -62,7 +62,7 @@ impl Builder {
                                 || is_type(&definition, "Sorcery".into()))
                         || !wheres
                             .iter()
-                            .any(|w| !w.truthy() || self.matches(&definition, w))
+                            .any(|w| !w.truthy() || self.card_matches(&definition, w))
                     {
                         continue;
                     }
@@ -220,7 +220,7 @@ impl Builder {
                 .into_iter()
                 .filter(|(c, d)| {
                     self.net.has(sym!("{mark}:{side}:{c}"))
-                        && (!where_.truthy() || self.matches(d, &where_))
+                        && (!where_.truthy() || self.card_matches(d, &where_))
                 })
                 .map(|(c, _)| c)
                 .collect();

@@ -16,8 +16,8 @@ use crate::cards::face_down::{FACE_DOWN, gone_to};
 use crate::cards::graph::other;
 use crate::cards::readers::{
     self, Swap, X_DECISION, castable_from_exile, counted_value, counters_put_before, effect_paths,
-    flicker, is_type, mana_value, mentions_x, node_at, number, permanent_types, shrink,
-    target_controllers, target_decision, target_pump, walk_effects,
+    flicker, is_type, mana_value, mentions_x, node_at, number, off_battlefield, permanent_types,
+    shrink, target_controllers, target_decision, target_pump, walk_effects,
 };
 use crate::kinds::{
     PROTECTION, RESTRICTIONS, SELF_PUMP_COPIES, UNKNOWN_KINDS, derive_kind, has_keyword,
@@ -2682,14 +2682,15 @@ impl Builder {
         let mut out: Vec<Transition> = vec![];
         let mut left: Vec<Sym> = vec![];
         for (name, definition) in self.sorted_definitions(owner) {
-            let is = |kind: &str| is_type(&definition, kind.into());
-            if chance && accepted.truthy() && !self.matches(&definition, &accepted) {
+            let card = off_battlefield(&definition); // (what it is where it is picked)
+            let is = |kind: &str| is_type(&card, kind.into());
+            if chance && accepted.truthy() && !self.matches(&card, &accepted) {
                 left.push(name);
                 continue;
             }
             if (!wanted.is_empty() && !is(wanted))
                 || (target == "permanents" && (is("Instant") || is("Sorcery")))
-                || (accepted.truthy() && !self.matches(&definition, &accepted))
+                || (accepted.truthy() && !self.matches(&card, &accepted))
                 || (zone == "side" && !self.wished[&owner].contains_key(&name))
             {
                 continue;
@@ -2745,7 +2746,7 @@ impl Builder {
             } else if controller != owner {
                 // another player's card under my control: a creature of mine of a stolen kind, as the reader reads a
                 // creature whose owner does not control it
-                if !is("Creature") {
+                if !is_type(&definition, "Creature".into()) {
                     continue;
                 }
                 let (power, toughness, keywords) = match self.net.kinds.get(&(owner, name)) {

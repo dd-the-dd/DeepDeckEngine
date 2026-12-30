@@ -485,7 +485,7 @@ impl Builder {
             if self
                 .put_there(&t, &zones)
                 .iter()
-                .any(|d| self.matches(d, modifier.get("where")))
+                .any(|d| self.card_matches(d, modifier.get("where")))
             {
                 self.stays(id, there);
             }
@@ -504,7 +504,7 @@ impl Builder {
             return;
         };
         let (where_, more) = board_test(modifier.get("where"));
-        if !where_.is_null() && !self.matches(&spell, &where_) {
+        if !where_.is_null() && !self.card_matches(&spell, &where_) {
             return;
         }
         let guard = match kind {

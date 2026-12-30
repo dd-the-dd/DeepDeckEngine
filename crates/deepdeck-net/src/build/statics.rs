@@ -1891,10 +1891,16 @@ impl Builder {
                 }
             }
         } else if kind == "loseAllAbilities" && every_creature(modifier) {
-            // "creatures lose all abilities": their enter triggers stay silent (`quiet_places`, `enters_signal`); their
-            // keywords and activated abilities are not read as lost
+            // "creatures lose all abilities": their enter triggers stay silent (`quiet_places`, `enters_signal`), and their
+            // activated abilities, for mana too, are no more there than under "activated abilities of creatures can't be
+            // activated"; their keywords, their other triggers and their statics are not read as lost
             self.family("prohibition:abilities");
-            self.said("lost:keywordsAndActivated");
+            self.said("lost:keywordsTriggersAndStatics");
+            let sources = objects.get("where").clone();
+            let gone = ir!({"kind": "activatedAbilities", "sourceWhere": sources});
+            let ban = ir!({"kind": "prohibitActivation", "abilities": gone});
+            self.bans
+                .push(("prohibitActivation".into(), here, side, ban));
             let place = self.loose_place(
                 sym!("prohibit:abilities:{side}:{name}"),
                 "prohibition",

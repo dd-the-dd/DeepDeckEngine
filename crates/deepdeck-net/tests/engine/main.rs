@@ -24,6 +24,7 @@ mod mill_until;
 mod mobilize;
 mod names;
 mod new_object;
+mod off_battlefield;
 mod offers;
 mod once_a_turn;
 mod payments;
