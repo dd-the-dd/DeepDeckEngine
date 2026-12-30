@@ -16,7 +16,7 @@ jobs:
           - version: main
             ref: 214f3f1875b88996ac7939520b364fc86f43d42d
           - version: apart
-            ref: c75cda728b2014d71d6da644869f81013d62e7f1
+            ref: 2fb6496df96b913703eb247f6564f840d6c4af1c
     steps:
       - uses: actions/checkout@v4
         with:
@@ -31,7 +31,7 @@ jobs:
       - shell: bash
         run: |
           ulimit -v 12582912 # 12 GB
-          for pair in "breakfast green one" "breakfast green four" "taxes green bare" "taxes green one" "taxes green plain" "taxes green four" "breakfast taxes bare" "breakfast taxes plain" "taxes taxes bare" "taxes taxes plain"; do
+          for pair in "breakfast green bare" "breakfast green one" "breakfast green plain" "breakfast green four" "taxes green bare" "taxes green one" "taxes green plain" "taxes green four" "breakfast taxes bare" "breakfast taxes plain" "taxes taxes bare" "taxes taxes plain"; do
             read -r mine theirs how <<< "$pair"
             what="${{ matrix.version }}: $mine vs $theirs, $how"
             code=0
@@ -39,3 +39,11 @@ jobs:
             if [ $code != 0 ]; then echo "STOPPED|$what|code $code" >> said.txt; fi
             sed "s/^/${{ matrix.version }}|/" said.txt
           done
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 2fb6496df96b913703eb247f6564f840d6c4af1c
+      - run: cargo test --locked --no-fail-fast -p deepdeck-net
