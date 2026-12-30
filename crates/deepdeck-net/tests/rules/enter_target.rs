@@ -111,3 +111,38 @@ fn a_permanent_that_is_its_own_target_is_reported() {
     assert!(reported(&net("Extinguisher Battleship", "me"), "target:itself") > 0);
     assert_eq!(reported(&net("Portable Hole", "me"), "target:itself"), 0);
 }
+
+/// "You don't control": the opponent's permanents only, and never the one that enters.
+#[test]
+fn what_its_controller_controls_is_no_target() {
+    let name = "Skyclave Apparition";
+    let cards = Cards::read(include_str!("../fixtures/enter_target_ir.json"));
+    let deck = cards.four(&[name, "Grizzly Bears", "Lotus Petal"]);
+    let net = built(&deck, &deck);
+    for (side, foe) in SEATS {
+        let taken = |whose: &str| {
+            let zones = ["bf", "tapped", "new"].map(|zone| format!("{zone}:{whose}:"));
+            net.transitions
+                .values()
+                .filter(|t| t.of(side) && of_card(t, name) && !t.told("target").is_null())
+                .flat_map(|t| t.inputs.clone())
+                .filter(|(p, _)| zones.iter().any(|zone| p.starts_with(zone.as_str())))
+                .map(|(p, _)| p.rsplit(':').next().expect("a name").to_string())
+                .collect::<std::collections::BTreeSet<_>>()
+        };
+        assert!(taken(side).is_empty(), "{side}: {:?}", taken(side));
+        for theirs in ["Grizzly Bears", "Lotus Petal", name] {
+            assert!(
+                taken(foe).contains(theirs),
+                "{side}: {theirs} of the opponent's"
+            );
+        }
+        // both have a creature there: one of them may be aimed at, or none ("up to one")
+        let board = put!(position(&net, name, side);
+            "bf:{side}:Grizzly Bears" => 1, "creatures:{side}" => 1, "perms:{side}" => 1);
+        assert_eq!(aims(&net, name, side, board.clone()), [""]);
+        let board =
+            put!(board; "bf:{foe}:Grizzly Bears" => 1, "creatures:{foe}" => 1, "perms:{foe}" => 1);
+        assert_eq!(aims(&net, name, side, board), ["", "Grizzly Bears"]);
+    }
+}
