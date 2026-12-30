@@ -273,6 +273,8 @@ impl Builder {
         }
         self.classify_statics();
         self.net.breath.stage("classify_statics", &self.net);
+        self.cards_given_time();
+        self.net.breath.stage("cards_given_time", &self.net);
         for side in sides {
             for (name, definition) in self.cards_of(side) {
                 if definition.get("rules").items().iter().any(damage_lifegain) {
@@ -389,6 +391,8 @@ impl Builder {
         self.granted_flashbacks();
         self.net.breath.stage("granted_flashbacks", &self.net);
         self.settle_bases();
+        self.given_time_suspends();
+        self.net.breath.stage("given_time_suspends", &self.net);
         self.given_casts();
         self.net.breath.stage("given_casts", &self.net);
         self.settle_bases();
@@ -461,6 +465,8 @@ impl Builder {
         self.net.breath.stage("time_counters", &self.net);
         self.later_triggers();
         self.net.breath.stage("later_triggers", &self.net);
+        self.mana_of_the_countered();
+        self.net.breath.stage("mana_of_the_countered", &self.net);
         self.target_mana_values();
         self.net.breath.stage("target_mana_values", &self.net);
         self.converge_targets();
@@ -549,6 +555,12 @@ impl Builder {
         self.net.breath.stage("activation_gates", &self.net);
         self.free_cost_gates();
         self.net.breath.stage("free_cost_gates", &self.net);
+        self.casts_counted();
+        self.net.breath.stage("casts_counted", &self.net);
+        self.spells_set_aside();
+        self.net.breath.stage("spells_set_aside", &self.net);
+        self.next_spells_copied();
+        self.net.breath.stage("next_spells_copied", &self.net);
         self.own_graveyard_gates();
         self.net.breath.stage("own_graveyard_gates", &self.net);
         self.mana_while();
@@ -636,6 +648,10 @@ impl Builder {
         self.net.breath.stage("installed_signals", &self.net);
         self.combat_signals();
         self.net.breath.stage("combat_signals", &self.net);
+        self.attack_declarations();
+        self.net.breath.stage("attack_declarations", &self.net);
+        self.destructions_watched();
+        self.net.breath.stage("destructions_watched", &self.net);
         self.life_gain_bonuses();
         self.net.breath.stage("life_gain_bonuses", &self.net);
         self.player_signals();
@@ -664,6 +680,8 @@ impl Builder {
         self.net.breath.stage("attach_at_once", &self.net);
         self.untaps_at_once();
         self.net.breath.stage("untaps_at_once", &self.net);
+        self.chosen_untaps();
+        self.net.breath.stage("chosen_untaps", &self.net);
         self.annihilators();
         self.net.breath.stage("annihilators", &self.net);
         self.symbol_ways();
@@ -694,6 +712,8 @@ impl Builder {
         self.net.breath.stage("manaless_casts", &self.net);
         self.graveyard_leave_counters();
         self.net.breath.stage("graveyard_leave_counters", &self.net);
+        self.life_payments();
+        self.net.breath.stage("life_payments", &self.net);
         self.attacks_declared_first();
         self.net.breath.stage("attacks_declared_first", &self.net);
         self.conditions_read_after_costs();

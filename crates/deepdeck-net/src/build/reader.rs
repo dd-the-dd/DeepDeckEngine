@@ -3,8 +3,12 @@
 //! Owns `marking_from_decision` (where every card, creature, counter and combat step of an observed game stands in the net's
 //! places) and `known_library_depth`.
 
+use crate::build::attack_declarations::DECLARED;
 use crate::build::combat_moves::strike_steps;
+use crate::build::copied_spells::copies_owed;
 use crate::build::core::str_or;
+use crate::build::countered_spells::mana_owed;
+use crate::build::event_counts::{CAST_FROM_HAND, cast_from_hand};
 use crate::build::mana::typed_place;
 use crate::build::step_mana::main_phase_marks;
 use crate::build::tools::{parts, text_of, text_or};
@@ -623,6 +627,18 @@ fn read_decision(
                     .iter()
                     .filter(|e| e.kind() == "lifeGained")
                     .fold(0.0, |sum, e| sum + number(e.get("detail").get("amount"))),
+            );
+        }
+        let discarded = sym!("discardedAtTurn:{side}");
+        if net.has(discarded) {
+            marking.set(discarded, -events("cardDiscarded")); // (below the counter's 0 too)
+        }
+        let from_hand = sym!("{CAST_FROM_HAND}{side}");
+        if net.has(from_hand) {
+            let casts = own_events.iter().filter(|e| e.kind() == "spellCast");
+            marking.set(
+                from_hand,
+                casts.filter(|e| cast_from_hand(e)).count() as f64,
             );
         }
         let searched = sym!("searched:{side}");
@@ -1269,6 +1285,13 @@ fn read_decision(
             marking.set(place, BIG_GUARD);
         }
     }
+    for modifier in
+        maps(observation, "ruleModifiers").filter(|m| m.kind() == "delayedSpellCastTrigger")
+    {
+        let mine = text_of(modifier.get("playerId")) == me_id;
+        let side = if mine { "me" } else { "opponent" };
+        copies_owed(net, &mut marking, side.into(), modifier);
+    }
     // a delayed trigger that waits for its step and stands on its own (`later_triggers`)
     for modifier in maps(observation, "ruleModifiers").filter(|m| m.kind() == "delayedStepTrigger")
     {
@@ -1277,6 +1300,7 @@ fn read_decision(
         } else {
             "opponent"
         };
+        mana_owed(net, &mut marking, side.into(), modifier); // (a countered spell's)
         let source = modifier.get("sourceCard").get("definition");
         let name = text_of(source.get("name"));
         let name = faces.get(&name).copied().unwrap_or(name);
@@ -1408,7 +1432,7 @@ fn read_decision(
                 for (place, weight) in attack
                     .outputs
                     .iter()
-                    .filter(|(place, _)| place.starts_with("trig:"))
+                    .filter(|(place, _)| place.starts_with("trig:") || place.starts_with(DECLARED))
                 {
                     let more = weight.value(&marking);
                     marking.add(*place, more);

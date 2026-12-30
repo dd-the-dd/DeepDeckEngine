@@ -19,8 +19,10 @@ mod offers;
 mod protection;
 #[path = "../shared/same_moves.rs"]
 mod same_moves;
+mod spells_kept_going;
 mod tolls;
 mod trap_costs;
+mod turn_events;
 mod unread;
 mod waterbend;
 

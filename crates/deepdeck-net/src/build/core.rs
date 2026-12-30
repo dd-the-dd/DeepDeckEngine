@@ -491,6 +491,8 @@ pub struct Builder {
     pub entered: Vec<Sym>,
     pub etb: Map<Sym, Vec<Entry>>,
     pub etb_if: Map<Sym, Vec<(Entry, (Sym, f64))>>,
+    /// The permanents a spell untaps by targeting them (`chosen_untaps`).
+    pub untapped_targets: Vec<super::chosen_untaps::Untapped>,
     pub untapped_lands: Set<Sym>,
     pub target_bases: Map<Sym, Arc<Transition>>,
     /// The moves of `target_bases` whose base is an object of its own in Python, not the net's move of that id
@@ -532,6 +534,8 @@ pub struct Builder {
     pub flash_requests: Map<Sym, (Sym, Ir, bool, Sym)>,
     /// The cards with suspend (side, card), and the time counters they are exiled with (`suspend`).
     pub suspended: Map<(Sym, Sym), i64>,
+    /// The cards an effect may exile with time counters, and the most it puts on them (`cards_given_time`).
+    pub given_time: Map<(Sym, Sym), i64>,
     pub offered: Map<Sym, (Sym, Sym, Ir, i64)>,
     pub gives: Map<Sym, (Sym, Sym, crate::cards::readers::Give)>,
     pub nth_draws: Map<Sym, (Sym, i64)>,
@@ -612,6 +616,10 @@ pub struct Builder {
     /// "Whenever a Ninja you control deals combat damage to a player": (its trigger place, side, card, which creatures).
     pub combat_watchers: Vec<(Sym, Sym, Sym, Ir)>,
     pub block_triggers: Vec<(Sym, Sym, Sym, (Sym, Ir, bool))>,
+    /// What triggers when the other player destroys a permanent (`destructions_watched`).
+    pub destroyed_watchers: Vec<super::destructions::Waiting>,
+    /// What triggers once for a declaration of attackers (`attack_declarations`).
+    pub attack_declared: Vec<super::attack_declarations::Waiting>,
     pub statics: Vec<(Sym, Sym, Ir)>,
     pub scope: Option<(Sym, Sym)>,
     /// The counters the ability has put on its own permanent before the effect being read (`counters_put_before`).
@@ -1337,6 +1345,9 @@ impl Builder {
                     .place_as(sym!("damaged:{q}"), "counter", Some(q), "", false),
                 1.0,
             );
+        }
+        if let Some(counted) = self.events_counted(quantity, side) {
+            return counted;
         }
         if kind == "sumPowers" && of_creatures() {
             // the total power of a side's creatures: each kind's, by how many are in play, and their +1/+1 counters

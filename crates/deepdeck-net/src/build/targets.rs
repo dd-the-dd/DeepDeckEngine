@@ -1645,6 +1645,7 @@ impl Builder {
                 }
                 if !info.token {
                     outputs.extend(self.exile_link(&base, edge, effect, owner, its_card));
+                    outputs.extend(self.exiled_with_time(edge, owner, its_card));
                 }
             }
             // its damage leaves with it, from whichever place it is taken

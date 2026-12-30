@@ -1623,6 +1623,8 @@ impl Builder {
                 if let Some(most) = chosen.get(&text_of(effect.get("objects").get("decisionId"))) {
                     out.push((sym!("untapLands:{side}"), constant(*most)));
                     self.untapped_lands.insert(side);
+                } else if let Some(targets) = self.untap_targets(side, rule, effect) {
+                    out.push(targets);
                 } else {
                     self.said("untap:notChosenLands");
                 }

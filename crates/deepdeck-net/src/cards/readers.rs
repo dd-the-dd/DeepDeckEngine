@@ -61,8 +61,9 @@ pub const FLAG_KEYWORDS: [&str; 5] = [
 /// The name suffix of a card that came back with other types ("it's an enchantment").
 pub const RETURNED_AS: &str = " (no creature)";
 /// The value an event gives its triggers ("that much"), by the decision id they read it from.
-pub const EVENT_AMOUNTS: [(&str, &str); 2] = [
+pub const EVENT_AMOUNTS: [(&str, &str); 3] = [
     ("lifeGained", "lifeGainedAmount"),
+    ("lifeLost", "lifeLostAmount"),
     ("combatDamageToPlayer", "damageAmount"),
 ];
 pub const OWN_REMOVALS: [&str; 4] = [
@@ -2457,8 +2458,16 @@ pub fn target_controllers(definition: &Ir, path: Sym) -> Set<Sym> {
             sides(&["foe"])
         }
         "you" | "controllerOf" if !object.truthy() || object.kind() == "self" => sides(&["own"]),
+        // "a permanent that player controls": who controls what destroyed one of yours
+        "triggeringPlayer" if destroyed_by_foe(definition, path) => sides(&["foe"]),
         _ => sides(&["foe", "own"]),
     }
+}
+/// Is `path` in a rule that triggers on what an opponent destroys?
+fn destroyed_by_foe(definition: &Ir, path: Sym) -> bool {
+    let rule = path.as_str().split('.').next().unwrap_or("");
+    let event = node_at(definition.get("rules"), rule.into());
+    event.get("event").kind() == "opponentDestroyedControlledPermanent"
 }
 
 /// What becomes of a target exiled by an effect that also returns it (`flicker`).

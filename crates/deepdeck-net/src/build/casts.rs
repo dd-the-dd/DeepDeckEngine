@@ -2425,6 +2425,7 @@ impl Builder {
         {
             let (ins, mut outs, more) = self.effect_arcs(side, name, index as i64);
             outs.extend(self.land_untaps(side, rule));
+            outs.extend(self.next_copies(side, name, rule));
             acts = acts || !ins.is_empty() || !outs.is_empty();
             t.inputs.extend(ins.iter().copied());
             if storm {

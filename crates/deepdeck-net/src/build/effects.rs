@@ -5,6 +5,7 @@
 
 use crate::build::combat_moves::shielded;
 use crate::build::core::{Builder, EachDestroyed, TARGET_POWER, creatures};
+use crate::build::time_counters::in_set_aside;
 use crate::build::tools::{Entry, effect_at, one, path_of, rule_at, text_of, text_or, tok};
 use crate::cards::game_pieces::GIVEN_UP;
 use crate::cards::graph::other;
@@ -1155,6 +1156,7 @@ impl Builder {
                 self.stack_copies.insert(place, (side, name, where_, anew));
                 outputs.push((place, one()));
             }
+            "stack" if in_set_aside(&r.card, &at) => {} // the casts that fire it do both (`spells_set_aside`)
             _ => self.said(sym!("edge:produces:{resource}")),
         }
     }
