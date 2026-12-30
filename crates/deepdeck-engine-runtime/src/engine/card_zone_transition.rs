@@ -137,6 +137,7 @@ pub(super) enum ObjectTransitionReason {
 }
 
 impl GameEngine {
+    #[cfg(test)]
     pub(super) fn prepare_card_graveyard_destination(
         &self,
         instance_id: &str,
@@ -649,7 +650,7 @@ impl GameEngine {
         self.prepare_graveyard_destination_with(player_index, card, None)
     }
 
-    /// `prepare_graveyard_destination` with the chooser of a CR 616.1 order
+    /// The destination of a move to a graveyard, with the chooser of a CR 616.1 order
     /// between graveyard-destination replacements with different outcomes.
     pub(super) fn prepare_graveyard_destination_with(
         &self,
@@ -754,22 +755,16 @@ impl GameEngine {
         else {
             return Ok(None);
         };
-        let mut matches = self
-            .state
+        // Equal one-shot modifiers are interchangeable: one of them is used
+        // up (CR 614.5) and which one changes nothing.
+        self.state
             .rule_modifiers
             .iter()
-            .enumerate()
-            .filter(|(_, current)| *current == expected)
-            .map(|(index, _)| index);
-        let first = matches.next().ok_or_else(|| {
-            EngineError::new("prepared graveyard replacement is no longer available")
-        })?;
-        if matches.next().is_some() {
-            return Err(EngineError::new(
-                "prepared graveyard replacement is ambiguous",
-            ));
-        }
-        Ok(Some(first))
+            .position(|current| current == expected)
+            .map(Some)
+            .ok_or_else(|| {
+                EngineError::new("prepared graveyard replacement is no longer available")
+            })
     }
 
     pub(super) fn commit_graveyard_destination(

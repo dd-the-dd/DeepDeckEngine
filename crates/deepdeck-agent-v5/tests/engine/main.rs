@@ -2,6 +2,7 @@
 //! The cards are compiled from their Oracle text, as for a match.
 
 mod copies;
+mod exiled;
 mod nomads;
 
 use deepdeck_agent_v5::agent::ahead::{Ahead, Brought, Counted, Made, Want};
@@ -119,15 +120,26 @@ impl Match {
         position: &Value,
         pick: impl FnMut(&GameState, &EngineDecisionRequest) -> Option<usize>,
     ) {
+        self.play_turns(position, 1, pick);
+    }
+
+    /// The same, over several turns.
+    pub fn play_turns(
+        &self,
+        position: &Value,
+        turns: u32,
+        pick: impl FnMut(&GameState, &EngineDecisionRequest) -> Option<usize>,
+    ) {
         let mut engine = self.engine(position);
-        let last = engine.state().turn_number;
+        let last = engine.state().turn_number + turns;
         let mut script = Script { pick, over: false };
-        let ended = engine.run_next_turn_dyn(&mut script, last);
-        assert!(
-            script.over || ended.is_ok(),
-            "the game stopped: {:?}",
-            ended.err()
-        );
+        for _ in 0..turns {
+            let ended = engine.run_next_turn_dyn(&mut script, last);
+            if script.over {
+                break;
+            }
+            assert!(ended.is_ok(), "the game stopped: {:?}", ended.err());
+        }
     }
 
     /// The game at this position.

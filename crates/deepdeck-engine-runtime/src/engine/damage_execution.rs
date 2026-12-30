@@ -327,12 +327,18 @@ impl GameEngine {
                         &player_id,
                         amount.max(0),
                         source_controller.as_deref(),
+                        &mut quantity_provider,
                     )?
                 } else {
                     0
                 };
                 let toxic_poison = if toxic > 0 {
-                    self.damage_poison_quantity(&player_id, toxic, source_controller.as_deref())?
+                    self.damage_poison_quantity(
+                        &player_id,
+                        toxic,
+                        source_controller.as_deref(),
+                        &mut quantity_provider,
+                    )?
                 } else {
                     0
                 };
