@@ -168,7 +168,16 @@ pub(in crate::oracle::canonical) fn recognize_simple_tap_scoped_mana_ability(
             }
             ScopedManaActivationState::Terminator => {
                 cursor.enter("activation.scoped-mana.terminator");
-                cursor.consume(".")?;
+                // The program of a spent-mana trigger that ends on a
+                // reminder already read the sentence's end.
+                let ended = cursor.peek().is_none()
+                    && frame
+                        .riders
+                        .as_ref()
+                        .is_some_and(|riders| riders.spent_on_spell_trigger.is_some());
+                if !ended {
+                    cursor.consume(".")?;
+                }
                 ScopedManaActivationState::Complete
             }
             ScopedManaActivationState::Complete => {

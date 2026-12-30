@@ -511,6 +511,13 @@ fn recognize_turn_order_program(
     )?;
     let start = super::recognize_turn_order_start(cursor)?;
     cursor.enter("program.turn-order.sentence");
+    // `each player chooses ...`: later sentences act on the chosen objects
+    // (`Exile those permanents`), so one sequence reads them all.
+    if word_at(cursor, 0, "each") && word_at(cursor, 1, "player") && word_at(cursor, 2, "chooses") {
+        let sentence =
+            recognize_effect_sequence_with_context(cursor, name_links, name_failure, context)?;
+        return Ok(EffectProgramNode::TurnOrder { start, sentence });
+    }
     let sentence = cursor.bounded(end, |cursor| {
         recognize_effect_sequence_with_context(cursor, name_links, name_failure, context)
     })?;

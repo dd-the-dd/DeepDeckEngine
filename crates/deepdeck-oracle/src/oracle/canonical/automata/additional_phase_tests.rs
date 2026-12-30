@@ -49,6 +49,7 @@ fn anchor_and_following_main_phase_are_independent_axes() {
             AdditionalPhasesNode {
                 anchor,
                 followed_by_main_phase,
+                only_attackers: None,
             },
             "{text}"
         );

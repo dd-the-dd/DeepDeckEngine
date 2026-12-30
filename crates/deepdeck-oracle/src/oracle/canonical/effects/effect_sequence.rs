@@ -6693,6 +6693,13 @@ fn apply_performer(
     let Some((start, effect_index, performer)) = pending else {
         return Ok(());
     };
+    // The pool of a choice belongs to the ability's controller, before the
+    // performer's own instruction.
+    let start = start
+        + effects[start.min(effects.len())..]
+            .iter()
+            .take_while(|effect| super::resolution_object_choice::fixes_choice_pool(effect))
+            .count();
     cursor.enter("lower.performer");
     cursor.require(
         effects.len() > start,

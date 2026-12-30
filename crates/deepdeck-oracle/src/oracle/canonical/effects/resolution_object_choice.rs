@@ -20,6 +20,7 @@ use super::super::*;
 
 const CHOSEN_OBJECTS_SUFFIX: &str = ":chosenObjects";
 const UNCHOSEN_OBJECTS_SUFFIX: &str = ":unchosenObjects";
+const CHOICE_POOL_SUFFIX: &str = ":choicePool";
 const CHOSEN_NUMBER_SUFFIX: &str = ":chosenNumber";
 
 /// The binding of the permanents chosen by the action at `effect_index`.
@@ -52,6 +53,15 @@ fn is_choice_binding(id: &str) -> bool {
     id.ends_with(CHOSEN_OBJECTS_SUFFIX) || id.ends_with(UNCHOSEN_OBJECTS_SUFFIX)
 }
 
+/// Whether `effect` fixes the pool of a permanent choice before its chooser
+/// acts: the ability's controller names it, so no performer runs this step.
+pub(in crate::oracle::canonical) fn fixes_choice_pool(effect: &Value) -> bool {
+    effect["kind"] == "bind"
+        && effect["id"]
+            .as_str()
+            .is_some_and(|id| id.ends_with(CHOICE_POOL_SUFFIX))
+}
+
 /// The lowered parts of one permanent choice.
 pub(in crate::oracle::canonical) struct LoweredObjectChoice {
     /// The choice and its binding, performed by the chooser.
@@ -75,8 +85,30 @@ pub(in crate::oracle::canonical) fn lower_object_choice(
     let (predicate, controller_filter) =
         lower_permanent_query_in_context(&choice.query, declarations)
             .map_err(TargetlessLoweringError::expectation)?;
+    let mut pool = None;
     let query_controller = match controller_filter {
         Some(LoweredQueryController::Player(player)) => Some(player),
+        // `from among permanents your opponents control`: one pool of the
+        // ability's controller, fixed before any chooser acts.
+        Some(LoweredQueryController::Population(players)) if choice.controllers_pool => {
+            if choice.remainder.is_some() || choice.partition.is_some() || choice.unbounded {
+                return Err("a counted choice among a pool, without a remainder or a partition");
+            }
+            let id = format!("effect{effect_index}{CHOICE_POOL_SUFFIX}");
+            let mut objects = json!({
+                "kind": "eachPermanent",
+                "where": predicate.clone(),
+                "player": players,
+            });
+            if choice.query.exclude_source {
+                objects["excludeSource"] = json!(true);
+            }
+            pool = Some((
+                id.clone(),
+                json!({"kind": "bind", "id": id, "value": objects}),
+            ));
+            None
+        }
         Some(LoweredQueryController::Population(_)) => {
             return Err(
                 "a chooser's own or an unrestricted permanent domain; a population of controllers has no candidate writer",
@@ -110,6 +142,9 @@ pub(in crate::oracle::canonical) fn lower_object_choice(
     if let Some(filter) = super::object_predicate::without_set_constraints(&predicate) {
         domain["where"] = filter;
     }
+    if let Some((id, _)) = &pool {
+        candidates["among"] = json!({"kind": "boundObjects", "binding": id});
+    }
     if let Some(player) = query_controller {
         candidates["controller"] = player.clone();
         domain["player"] = player;
@@ -139,8 +174,10 @@ pub(in crate::oracle::canonical) fn lower_object_choice(
     let Some(action) = &choice.remainder else {
         let binding = chosen_objects_binding(effect_index);
         return Ok(LoweredObjectChoice {
-            choice: choices
+            choice: pool
                 .into_iter()
+                .map(|(_, bind)| bind)
+                .chain(choices)
                 .chain([json!({"kind": "bind", "id": binding, "value": chosen})])
                 .collect(),
             remainder: Vec::new(),

@@ -488,6 +488,7 @@ fn recognize_spent_mana_trigger(
     let spells = recognize_spell_query(cursor)?;
     cursor.enter("mana.rider.spent-to-cast.program");
     cursor.consume(",")?;
+    let mut terminator = cursor.clone();
     let names = cursor.source_names().to_vec();
     let context = super::triggered_body_context(
         EffectRecognitionContext::for_source(LocalObjectReference::SourceSelf),
@@ -500,6 +501,17 @@ fn recognize_spent_mana_trigger(
         lowered.decisions.is_empty(),
         "a spent-mana trigger that declares no target or choice",
     )?;
+    // The program read the sentence's end; the parent of the production
+    // owns it, unless a reminder of the last action follows it.
+    let end = cursor.position().saturating_sub(1);
+    if cursor
+        .token_slice(end, end + 1)
+        .first()
+        .is_some_and(|token| token.raw == ".")
+    {
+        terminator.advance_to(end)?;
+        *cursor = terminator;
+    }
     Ok((spells, lowered.effects))
 }
 
