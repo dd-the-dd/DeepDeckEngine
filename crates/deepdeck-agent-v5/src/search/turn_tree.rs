@@ -2927,7 +2927,7 @@ impl TurnTree {
     // -- what each believes of the other's hand
 
     /// As q sees it, who does not see the other hand: the chance that the other can counter t.
-    fn risque(&self, q: Sym, m: &Marking, t: &Transition) -> f64 {
+    pub(super) fn risque(&self, q: Sym, m: &Marking, t: &Transition) -> f64 {
         let o = self.autre(q);
         if self.contres[&o].is_empty() {
             return 0.0;

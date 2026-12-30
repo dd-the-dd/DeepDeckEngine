@@ -126,12 +126,19 @@ pub enum Etat {
 }
 
 impl TurnTree {
-    /// The position without the cards a deal put in the other's hand and library: I do not see them.
+    /// A card of the other's hand or library, by its name.
+    fn a_lui(&self, place: &str) -> bool {
+        ["hand", "lib"].iter().any(|zone| {
+            let mut parts = place.splitn(3, ':');
+            parts.next() == Some(*zone)
+                && parts.next() == Some(self.lui().as_str())
+                && parts.next().is_some()
+        })
+    }
+
+    /// The position without the names of the other's cards that are not in play: a deal put them there.
     fn vu_de_moi(&self, m: &Marking) -> Marking {
-        let caches = ["hand", "lib"].map(|zone| format!("{zone}:{}:", self.lui()));
-        m.iter()
-            .filter(|(p, _)| !caches.iter().any(|debut| p.starts_with(debut)))
-            .collect()
+        m.iter().filter(|(p, _)| !self.a_lui(p)).collect()
     }
 
     /// `m` once what waits there is done. None when that needs a card or a choice that is not known.
@@ -239,17 +246,50 @@ impl TurnTree {
         }
     }
 
-    /// The line found from this position: its steps, where it ends, and how many moves it has.
-    pub fn ligne_gagnante(&self, m: &Marking) -> Option<(Vec<Step>, Marking, usize)> {
+    /// Whether a line that wins was found from this position.
+    pub fn gain_trouve(&self, m: &Marking) -> bool {
+        let k = marking_key(&self.vu_de_moi(m));
+        self.gains.suites.borrow().contains_key(&k)
+    }
+
+    /// The line found from this position: its steps, where it ends, how many moves it has, and what it is worth before it is
+    /// played out. `caches`: the cards a deal gives the other; each spell of the line may be countered, and what that leaves
+    /// counts for as much.
+    pub fn ligne_gagnante(
+        &self,
+        m: &Marking,
+        caches: &Marking,
+    ) -> Option<(Vec<Step>, Marking, usize, f64)> {
+        let root = self.root.borrow().clone();
+        // (with the cards of theirs that I know)
+        let mut caches = caches.clone();
+        for (p, n) in m.iter().filter(|(p, _)| self.a_lui(p)) {
+            caches.add(p, n);
+        }
         let mut m = self.vu_de_moi(m);
         let (mut etapes, mut coups) = (vec![], 0);
+        let (mut passe, mut vaut) = (1.0, 0.0);
         while self.e.result(&m, self.moi()).is_none() {
             let x = self.gains.suites.borrow().get(&marking_key(&m)).cloned()?;
+            let t = self.net.transitions.need(x.id);
+            let mut avec = m.clone();
+            for (p, n) in caches.iter() {
+                avec.add(p, n);
+            }
+            if t.is("cast")
+                && let Some((n, obj)) = self.paye(&avec, &x.etapes)
+            {
+                let p = self.risque(self.moi(), &n, &t);
+                if p != 0.0 {
+                    vaut += passe * p * self.acquis(&root, &self.contre(&n, &obj), self.moi());
+                    passe *= 1.0 - p;
+                }
+            }
             etapes.extend(x.etapes.iter().cloned());
             m = self.sans_hasard(&x.apres)?;
             coups += 1;
         }
-        (coups != 0).then_some((etapes, m, coups))
+        (coups != 0).then_some((etapes, m, coups, vaut + passe))
     }
 
     /// In a playout: the next move of a line that wins from here, looked for as long as that stays a small part of the work.

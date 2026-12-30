@@ -2807,10 +2807,14 @@ impl TreeAgent {
                 ..Line::new(steps, end, label)
             });
         }
-        if let Some((steps, end, plays)) = tree.ligne_gagnante(&root) {
+        // (worth what it is if they counter as often as their cards allow, until its playouts say it)
+        if tree.gain_trouve(&root)
+            && let Some((steps, end, plays, value)) =
+                tree.ligne_gagnante(&root, &self.deals(decision, &root).get(0).0)
+        {
             let label = tree.e.label(&steps);
             choice.lines.push(Line {
-                value: 1.0,
+                value,
                 plays: plays as i64,
                 weighed: true,
                 ..Line::new(steps, end, label)
@@ -2896,7 +2900,7 @@ impl TreeAgent {
             Some(&steps),
             None,
         );
-        if sought == Etat::Ouvert && tree.ligne_gagnante(&root).is_some() {
+        if sought == Etat::Ouvert && tree.gain_trouve(&root) {
             // (found while the moves were played out: its first move is weighed with it)
             self.count("win.late");
             return self.followed(given, decision, seat, marking, again);
