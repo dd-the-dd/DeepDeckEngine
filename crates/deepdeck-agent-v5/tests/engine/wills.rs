@@ -2,12 +2,12 @@
 //! of going there, in the Engine and in the net.
 
 use crate::storm::{BESEECH, MEMNITE, SWAMP, TENDRILS};
-use crate::{Match, Printed, answer, asked, at, nothing, read};
+use crate::{Match, Printed, answer, asked, at, compiled, nothing, read};
 use deepdeck_agent_v5::search::turn_tree::TurnTree;
 use deepdeck_agent_v5::search::win_share::WinShare;
 use deepdeck_engine_runtime::engine::{DecisionKind, GameState};
 use deepdeck_net::build::reader::marking_from_decision;
-use deepdeck_net::{Live, Marking, Sym, Transition, ir, sym};
+use deepdeck_net::{Ir, Live, Marking, Sym, Transition, ir, sym};
 use serde_json::{Value, json};
 use std::rc::Rc;
 
@@ -291,6 +291,21 @@ fn a_will_wins_from_the_graveyard() {
 fn v5_and_the_six_spells(seconds: f64) {
     let (cards, there) = six_spells();
     let agent = cards.timed_agent(seconds);
+    // (the cards of the position, no more: v5 believes in no other)
+    let counts = [
+        (BESEECH, 1),
+        (GAEAS_WILL, 1),
+        (RITUAL, 2),
+        (TENDRILS, 1),
+        (MEMNITE, 2),
+        (SWAMP, 13),
+    ];
+    // (an entry a copy: a deck with the same entries is taken for the one before, whatever their `quantity`)
+    let list: Vec<Ir> = counts
+        .iter()
+        .flat_map(|(card, n)| vec![read(&compiled(*card)).with("section", "main"); *n as usize])
+        .collect();
+    agent.use_deck(&list);
     let mut done: Vec<String> = vec![];
     let winner = cards.outcome(&there, |state, request| {
         if request.player_id != "me" {
