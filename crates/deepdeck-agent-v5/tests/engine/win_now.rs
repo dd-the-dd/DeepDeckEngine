@@ -171,9 +171,9 @@ fn a_win_within_reach_is_never_left_out() {
     };
     let counted = told(&cards, &drawing(8, &[(SWAMP.0, 6), (DRAIN.0, 6)]));
     assert!(!counted.contains_key(&left_out), "{counted:?}");
-    // (my library is what my deck has left: one without the spell)
+    // (my library is what my deck has left, twenty of each card: all its Shocks deal forty)
     let cards = Match::new(&[READ, SHOCK, SWAMP], &[OGRE, SWAMP]);
-    let counted = told(&cards, &drawing(8, &[(SWAMP.0, 12)]));
+    let counted = told(&cards, &drawing(100, &[(SWAMP.0, 12)]));
     assert!(counted.contains_key(&left_out), "{counted:?}");
 }
 
