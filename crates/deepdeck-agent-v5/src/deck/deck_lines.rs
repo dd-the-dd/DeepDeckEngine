@@ -864,6 +864,14 @@ pub struct Potential {
 }
 
 impl Potential {
+    /// `TreeAgent::turned`
+    pub fn turned(&self) {
+        self.line_worths.take();
+        if let Some(resources) = &self.resources {
+            resources.turned();
+        }
+    }
+
     pub fn new(
         net: Rc<Live>,
         lines: Option<Rc<DeckLines>>,
