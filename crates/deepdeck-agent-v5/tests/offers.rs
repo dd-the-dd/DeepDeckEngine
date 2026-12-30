@@ -196,3 +196,28 @@ fn a_card_that_may_be_suspended_is_weighed_whole() {
         }
     }
 }
+
+/// "X charge counters. Whenever a player casts a spell with mana value equal to them, counter that spell."
+#[test]
+fn a_number_that_would_be_countered_is_left_out_of_the_choice() {
+    let chalice = || ir!({"id": "Chalice", "name": "Chalice", "typeLine": "Artifact", "manaCost": "{X}{X}", "rules": Ir::list([ir!({"event": ir!({"kind": "wouldEnterBattlefield", "object": ir!({"kind": "self"})}), "kind": "replacementEffect", "replacement": Ir::list([ir!({"count": ir!({"decisionId": "xValue", "kind": "decisionResult"}), "counter": "charge", "kind": "putEnteringCounters"})]), "source": ir!({"kind": "self"})}), ir!({"effects": Ir::list([ir!({"kind": "counterSpell", "spell": ir!({"kind": "triggeringStackObject"})})]), "event": ir!({"anyPlayer": true, "kind": "spellCast", "where": ir!({"kind": "compare", "left": ir!({"kind": "manaValueOf", "object": ir!({"kind": "candidate"})}), "operator": "==", "right": ir!({"counter": "charge", "kind": "countCounters", "object": ir!({"kind": "self"})})})}), "kind": "triggeredAbility", "source": ir!({"kind": "self"})})])});
+    let deck = [chalice(), creature("Bear", "2"), mountain()];
+    for (n, owner) in [(0_i64, "p1"), (0, "p2"), (2, "p2"), (4, "p1")] {
+        let engine = Engine::new(vec![("b", vec![cast("b", "Bear")])]);
+        let agent = agent(&deck, Rc::default());
+        let hand = vec![
+            card("x", chalice(), "p1"),
+            card("b", creature("Bear", "2"), "p1"),
+        ];
+        let there = card("y", chalice(), owner).with("counters", ir!({"charge": n}));
+        let (mut mine, mut theirs) = (lands(8), vec![]);
+        if owner == "p1" {
+            mine.push(there);
+        } else {
+            theirs.push(there);
+        }
+        agent.make_decision(&engine.asks(position("precombatMain", 20, hand, mine, theirs, &[])));
+        let errors: Vec<Sym> = agent.value_errors.borrow().clone();
+        assert!(errors.is_empty(), "{n} on {owner}'s: {errors:?}");
+    }
+}

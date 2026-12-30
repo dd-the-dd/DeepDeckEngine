@@ -908,3 +908,206 @@ fn an_exile_of_the_creature_itself_competes_with_a_void_exile() {
         }
     }
 }
+
+/// An exile with a void counter and a plain one, both of player-0, on every
+/// card going to an opponent's graveyard.
+fn void_and_plain_exiles() -> GameEngine {
+    let mut engine = test_engine(2);
+    install_source(&mut engine, "walker", void_exile());
+    install_source(
+        &mut engine,
+        "leyline",
+        json!({
+            "kind": "replaceGraveyardDestination",
+            "graveyardOwners": { "kind": "opponentsOf", "player": controller() },
+            "to": { "kind": "exile" },
+            "from": { "kind": "anyZone" },
+        }),
+    );
+    engine
+}
+
+/// Player-1 plays `land` from hand in their main phase.
+fn play_land(engine: &mut GameEngine, land: CardDefinition, provider: &mut dyn DecisionProvider) {
+    engine.state.players[1].hand = vec![test_instance("land", land, "player-1")];
+    engine.state.players[1].land_plays_remaining = 1;
+    engine.state.active_player = 1;
+    engine.state.priority_player = Some(1);
+    engine.state.step = GameStep::PrecombatMain;
+    admit(engine);
+    let action = engine
+        .legal_priority_actions(1)
+        .into_iter()
+        .find(|action| action.kind == ActionKind::PlayLand)
+        .expect("the land can be played");
+    engine
+        .apply_checked_priority_action(&action, provider)
+        .expect("the land is played");
+}
+
+/// A land that enters goes to no graveyard: an opponent's two different
+/// graveyard replacements neither stop the land play nor ask about it.
+#[test]
+fn a_land_enters_under_two_different_graveyard_replacements() {
+    let mut engine = void_and_plain_exiles();
+    let mut chooser = OrderedOutcomes {
+        preferred: "walker",
+        asked: Vec::new(),
+    };
+    play_land(
+        &mut engine,
+        test_definition("land", "Basic Land - Forest"),
+        &mut chooser,
+    );
+    assert!(in_zone(&engine, 1, "battlefield", "land"));
+    assert!(chooser.asked.is_empty(), "nothing goes to a graveyard");
+}
+
+/// A land put into its owner's graveyard instead of entering does go there:
+/// its owner chooses between the two exiles.
+#[test]
+fn a_land_that_does_not_enter_is_moved_as_its_owner_chooses() {
+    for (preferred, expected) in [("walker", 1), ("leyline", 0)] {
+        let mut engine = void_and_plain_exiles();
+        let mut land = test_definition("land", "Land");
+        land.rules = vec![json!({
+            "kind": "replacementEffect",
+            "source": { "kind": "self" },
+            "event": { "kind": "wouldEnterBattlefield", "object": { "kind": "self" } },
+            "decisions": [{
+                "id": "entryCost",
+                "kind": "payEntryCost",
+                "cost": {
+                    "kind": "sacrificePermanent",
+                    "where": { "kind": "subtypeContains", "value": "Swamp" },
+                },
+                "optional": false,
+            }],
+            "replacement": [{
+                "kind": "conditional",
+                "condition": { "kind": "costWasPaid", "decisionId": "entryCost", "value": false },
+                "then": [{ "kind": "replaceEntryDestination", "destination": "graveyard" }],
+                "else": [],
+            }],
+        })];
+        let mut chooser = OrderedOutcomes {
+            preferred,
+            asked: Vec::new(),
+        };
+        play_land(&mut engine, land, &mut chooser);
+        assert_eq!(chooser.asked, vec![("player-1".to_string(), 2)]);
+        assert_eq!(void_counters(&engine, 1, "land"), Some(expected));
+    }
+}
+
+/// An effect that puts cards into their owners' graveyards asks for each
+/// card under two different replacements, and for no other.
+#[test]
+fn an_effect_moving_cards_to_graveyards_asks_the_owner_of_each() {
+    let mut engine = void_and_plain_exiles();
+    engine.state.players[1].hand = vec![test_instance(
+        "theirs",
+        test_definition("theirs", "Instant"),
+        "player-1",
+    )];
+    engine.state.players[0].hand = vec![test_instance(
+        "mine",
+        test_definition("mine", "Instant"),
+        "player-0",
+    )];
+    admit(&mut engine);
+    let effects = json!([{
+        "kind": "moveCards",
+        "cards": { "kind": "boundObjects", "binding": "picked" },
+        "to": {
+            "kind": "graveyard",
+            "player": { "kind": "ownerOf", "object": { "kind": "candidate" } },
+        },
+    }]);
+    let mut chooser = OrderedOutcomes {
+        preferred: "walker",
+        asked: Vec::new(),
+    };
+    execute_effects_at_resolution_start(
+        &mut engine,
+        &effects,
+        &spell_stack(effects.clone()),
+        &mut BTreeMap::from([(
+            "picked".to_string(),
+            RuntimeBinding::Objects(vec!["theirs".to_string(), "mine".to_string()]),
+        )]),
+        &mut BTreeMap::new(),
+        &mut chooser,
+    )
+    .expect("both cards move");
+    assert_eq!(chooser.asked, vec![("player-1".to_string(), 2)]);
+    assert_eq!(void_counters(&engine, 1, "theirs"), Some(1));
+    assert!(in_zone(&engine, 0, "graveyard", "mine"));
+}
+
+/// Permanents destroyed together: each one's controller chooses for it, and
+/// a permanent of the replacements' controller simply dies.
+#[test]
+fn simultaneous_deaths_are_each_ordered_by_their_controller() {
+    let mut engine = void_and_plain_exiles();
+    for id in ["first", "second"] {
+        creature(&mut engine, 1, id);
+    }
+    creature(&mut engine, 0, "mine");
+    let mut chooser = OrderedOutcomes {
+        preferred: "walker",
+        asked: Vec::new(),
+    };
+    engine
+        .destroy_permanent_collection_from_stack_with(
+            vec!["first".into(), "second".into(), "mine".into()],
+            false,
+            &spell_stack(json!([])),
+            Some(&mut chooser),
+        )
+        .expect("all three are destroyed");
+    assert_eq!(chooser.asked, vec![("player-1".to_string(), 2); 2]);
+    assert_eq!(void_counters(&engine, 1, "first"), Some(1));
+    assert_eq!(void_counters(&engine, 1, "second"), Some(1));
+    assert!(died(&engine, "mine"));
+}
+
+/// Discards the card `discarded`, then orders the replacements.
+struct CleanupDiscard(OrderedOutcomes);
+impl DecisionProvider for CleanupDiscard {
+    fn choose(
+        &mut self,
+        state: &GameState,
+        request: &EngineDecisionRequest,
+    ) -> Result<usize, EngineError> {
+        if request.kind != DecisionKind::Discard {
+            return self.0.choose(state, request);
+        }
+        request
+            .options
+            .iter()
+            .position(|option| option.card_instance_id.as_deref() == Some("discarded"))
+            .ok_or_else(|| EngineError::new("the card is not offered"))
+    }
+}
+
+/// The discard down to the maximum hand size asks like any other discard.
+#[test]
+fn a_cleanup_discard_is_moved_as_its_owner_chooses() {
+    let mut engine = void_and_plain_exiles();
+    engine.state.active_player = 1;
+    engine.state.players[1].hand = (0..7)
+        .map(|index| format!("kept-{index}"))
+        .chain(["discarded".to_string()])
+        .map(|id| test_instance(&id, test_definition(&id, "Instant"), "player-1"))
+        .collect();
+    admit(&mut engine);
+    let mut chooser = CleanupDiscard(OrderedOutcomes {
+        preferred: "walker",
+        asked: Vec::new(),
+    });
+    engine.cleanup(&mut chooser).expect("one card is discarded");
+    assert_eq!(chooser.0.asked, vec![("player-1".to_string(), 2)]);
+    assert_eq!(void_counters(&engine, 1, "discarded"), Some(1));
+    assert_eq!(engine.state.players[1].hand.len(), 7);
+}

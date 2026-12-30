@@ -126,6 +126,10 @@ struct Pays;
 
 impl Table for Pays {
     fn fallback(&self, decision: &Decision) -> Ir {
+        assert!(
+            !decision.request_id.starts_with("optionalPayment:"),
+            "v5 pays for a pact, or not"
+        );
         let actions = decision.actions();
         let refuses =
             |a: &Action| a.id().contains("decline") || a.label().as_str() == "Choose no cards";
@@ -204,6 +208,8 @@ struct Game {
     their_lands: usize,
     their_board: Vec<&'static str>,
     turns: u32,
+    /// The spell I cast as soon as I may, whatever the agent thinks of it.
+    forced: Option<&'static str>,
 }
 
 const LIBRARY: usize = 10;
@@ -225,6 +231,7 @@ impl Default for Game {
             their_lands: 1,
             their_board: vec![],
             turns: 2,
+            forced: None,
         }
     }
 }
@@ -254,6 +261,7 @@ impl Played {
 
 struct Seats<'a> {
     agent: &'a TreeAgent,
+    forced: Option<&'static str>,
     out: Played,
 }
 
@@ -291,7 +299,17 @@ impl DecisionProvider for Seats<'_> {
             });
             return Ok(cast.or(idle).unwrap_or(0));
         }
-        let answer = self.asked(state, request);
+        let forced = self.forced.and_then(|name| {
+            let begins = format!("Cast {name}");
+            request
+                .options
+                .iter()
+                .position(|o| o.label.starts_with(&begins))
+        });
+        let answer = match forced {
+            Some(at) => ir!({"actionId": request.options[at].id.as_str()}),
+            None => self.asked(state, request),
+        };
         let taken = answer.get("actionId").py_str();
         let at = request.options.iter().position(|o| o.id == taken);
         let at = at.unwrap_or_else(|| panic!("{} is not offered", answer.json(false)));
@@ -404,7 +422,11 @@ impl Game {
             winner: None,
             said: vec![],
         };
-        let mut seats = Seats { agent: &agent, out };
+        let mut seats = Seats {
+            agent: &agent,
+            forced: self.forced,
+            out,
+        };
         for _ in 0..self.turns {
             engine
                 .run_next_turn_dyn(&mut seats, 60)
@@ -527,6 +549,23 @@ fn a_debt_is_remembered_until_it_is_paid() {
     ] {
         let played = mine(lands, others);
         assert_eq!(played.winner, None, "{}", played.told());
+    }
+}
+
+#[test]
+fn a_pact_is_paid_when_it_can_be_and_the_game_is_lost_when_it_cannot() {
+    let cast = |lands: usize| {
+        Game {
+            lands,
+            forced: Some("Summoner's Pact"),
+            ..Game::default()
+        }
+        .play()
+    };
+    for (lands, winner) in [(4, None), (6, None), (0, Some("opponent"))] {
+        let played = cast(lands);
+        assert!(played.cast("Summoner's Pact"), "{}", played.told());
+        assert_eq!(played.winner.as_deref(), winner, "{}", played.told());
     }
 }
 

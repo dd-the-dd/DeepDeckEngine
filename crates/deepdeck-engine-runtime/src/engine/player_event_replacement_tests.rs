@@ -150,3 +150,46 @@ fn unsupported_player_event_replacements_are_refused() {
         None
     );
 }
+
+/// Accepts the replacement of `preferred` and counts the questions.
+struct Prefer {
+    preferred: &'static str,
+    calls: usize,
+}
+impl DecisionProvider for Prefer {
+    fn choose(
+        &mut self,
+        _: &GameState,
+        request: &EngineDecisionRequest,
+    ) -> Result<usize, EngineError> {
+        assert_eq!(request.player_id, "player-0");
+        self.calls += 1;
+        request
+            .options
+            .iter()
+            .position(|option| option.card_instance_id.as_deref() == Some(self.preferred))
+            .ok_or_else(|| EngineError::new("preferred replacement is not offered"))
+    }
+}
+
+/// A life loss that nobody can be asked about, under two game-loss
+/// replacements: the loss waits for the state-based check, which asks.
+#[test]
+fn a_game_loss_that_needs_a_choice_waits_for_the_check_that_can_ask() {
+    let mut engine = engine();
+    install(&mut engine, "archangel", game_loss_replacement(20));
+    install(&mut engine, "lich", game_loss_replacement(7));
+    engine.lose_life("player-0", 20, "source").unwrap();
+    assert_eq!(engine.state.players[0].life, 0);
+    assert!(!engine.state.players[0].has_lost, "not decided yet");
+    let mut provider = Prefer {
+        preferred: "lich",
+        calls: 0,
+    };
+    engine
+        .check_state_based_actions_with_provider(Some(&mut provider))
+        .unwrap();
+    assert_eq!(provider.calls, 1);
+    assert_eq!(engine.state.players[0].life, 7);
+    assert!(!engine.state.players[0].has_lost);
+}

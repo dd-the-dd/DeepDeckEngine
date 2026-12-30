@@ -250,6 +250,33 @@ impl GameEngine {
         Ok(())
     }
 
+    /// Announces the targets and choices of a spliced card (CR 702.47a) beside
+    /// those of the spell: each keeps the identities it captured for its own
+    /// targets. `None` when both announce the same target or choice.
+    pub(super) fn joined_declaration(
+        spell: &CastingDeclaration,
+        spliced: &CastingDeclaration,
+    ) -> Option<CastingDeclaration> {
+        let mut joined = spell.clone();
+        for (id, target) in &spliced.targets {
+            if joined.targets.insert(id.clone(), target.clone()).is_some() {
+                return None;
+            }
+        }
+        for (id, value) in &spliced.decisions {
+            let captures = [CAPTURED_TARGETS, CAPTURED_CARD_TARGETS].contains(&id.as_str());
+            match joined.decisions.get_mut(id) {
+                None => {
+                    joined.decisions.insert(id.clone(), value.clone());
+                }
+                Some(Value::Object(held)) if captures => held.extend(value.as_object()?.clone()),
+                Some(_) => return None,
+            }
+        }
+        joined.target_order.extend(spliced.target_order.clone());
+        Some(joined)
+    }
+
     pub(super) fn target_incarnation_is_current(
         &self,
         stack: &StackObject,

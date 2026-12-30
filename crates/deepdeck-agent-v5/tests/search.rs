@@ -3,6 +3,7 @@
 mod attack_declaration;
 mod copies;
 mod offers;
+mod optional;
 mod payments;
 mod protection;
 mod whole;
