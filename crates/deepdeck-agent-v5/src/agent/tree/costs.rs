@@ -5,10 +5,10 @@
 use super::sets::Among;
 use super::taken::{After, called};
 use super::unless::with_permanents;
-use super::{V5, front, py_name};
+use super::{Move, V5, front, py_name};
 use crate::agent::adversary::card_name;
 use crate::agent::decision::{Action, Decision, attempt};
-use crate::agent::stack::{Move, ways};
+use crate::agent::stack::ways;
 use crate::agent::value::{Found, TreeAgent, me};
 use crate::search::turn_tree::{Objet, Tirage, TurnTree};
 use deepdeck_net::{Arcs, Ir, Map, Sym, Transition, ir, sym};
