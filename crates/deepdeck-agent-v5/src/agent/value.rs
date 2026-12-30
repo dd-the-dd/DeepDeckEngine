@@ -1908,19 +1908,31 @@ pub fn scenarios(line: &Line) -> String {
     format!("Scenarios: {}.", told.join("; "))
 }
 
-/// The names a card goes by (`names`).
+/// The names a card goes by (`names`), those of its faces too.
 fn known_as(card: &Ir) -> Set<Sym> {
-    names(Some(text(card.get("name"))))
+    let faces = shown_faces(card).map(|face| text(face.get("name")));
+    std::iter::once(text(card.get("name")))
+        .chain(faces)
+        .flat_map(|name| names(Some(name)))
+        .collect()
+}
+
+/// The faces of a card that transforms: the Engine names it after the one it shows.
+fn shown_faces(card: &Ir) -> impl Iterator<Item = &Ir> {
+    let rules = card.get("rules").items().iter();
+    rules.flat_map(|rule| rule.get("transformFaces").items())
 }
 
 /// `_faces`: the names of a card, a face each.
 pub fn faces(card: &Ir) -> Vec<Sym> {
-    text(card.get("name"))
-        .as_str()
-        .split(" // ")
+    let mut out: Vec<Sym> = std::iter::once(card)
+        .chain(shown_faces(card))
+        .flat_map(|named| text(named.get("name")).as_str().split(" // "))
         .filter(|name| !name.is_empty())
         .map(crate::agent::decision::fold)
-        .collect()
+        .collect();
+    out.dedup();
+    out
 }
 
 /// The observation once the stack resolves, as far as the cards in play go: each card of the opponent's on it, last in its
