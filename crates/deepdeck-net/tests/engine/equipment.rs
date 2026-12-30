@@ -173,3 +173,80 @@ fn an_equipment_that_gives_none_falls_from_a_lone_creature() {
 fn it_is_not_known_which_of_two_wears_one_that_gives_none() {
     told(PLAIN, 2);
 }
+
+/// The power of each of my creatures in play, by its card.
+fn powers(net: &Live, marking: &Marking) -> Vec<String> {
+    let mut held = vec![];
+    for ((side, kind), info) in net.kinds.iter() {
+        let places = deepdeck_net::kinds::in_play_places(net, *side, *kind);
+        let there: f64 = places.iter().map(|p| marking.at(*p)).sum();
+        if *side == *"me" && there > 0.0 {
+            let power = deepdeck_net::kinds::power_of(*side, *kind, info).value(marking);
+            held.push(format!("{} x{there}: {power}", info.card.unwrap_or(*kind)));
+        }
+    }
+    held.sort();
+    held
+}
+/// An Equipment that gives a keyword is moved, from a position read with it on a creature: each creature has the power the
+/// Engine gives it.
+#[test]
+fn its_bonus_goes_with_it() {
+    const BLADE: Printed = (
+        "Flying Blade",
+        "Artifact — Equipment",
+        "{1}",
+        "",
+        "Equipped creature gets +2/+1 and has flying.\nEquip {1}",
+    );
+    const ELF: Printed = ("Quiet Elf", "Creature — Elf", "{G}", "1/1", "");
+    let table = Table::new(&[BEARS, ELF, BLADE, SWAMP], &[SWAMP]);
+    let field = [
+        at(BEARS.0, json!({})),
+        at(ELF.0, json!({})),
+        at(SWAMP.0, json!({})),
+        at(BLADE.0, json!({"attachedTo": BEARS.0})),
+    ];
+    let library = vec![json!({"definitionId": "Swamp"}); 8];
+    let position = json!({"turnNumber": 3, "activePlayerId": "me", "step": "precombatMain", "players": [
+        {"playerId": "me", "life": 20, "battlefield": field, "library": library},
+        {"playerId": "opponent", "life": 20, "library": library},
+    ]});
+    let mut shown: Vec<GameState> = vec![];
+    let _ = table.play(&position, |state, request| {
+        if request.player_id != "me" || !state.stack.is_empty() {
+            let pass = |o: &LegalAction| o.kind == ActionKind::PassPriority;
+            return request.options.iter().position(pass);
+        }
+        shown.push(state.clone());
+        if shown.len() > 1 {
+            return None;
+        }
+        request.options.iter().position(|o| {
+            o.kind == ActionKind::ActivateAbility
+                && targeted(state, o).iter().any(|name| name == ELF.0)
+        })
+    });
+    let [before, after] = &shown[..] else {
+        panic!("the Engine equips once: {}", shown.len())
+    };
+    let start = with_mana(&table.marking(before, "me"));
+    let expected = powers(&table.net, &table.marking(after, "me"));
+    assert_eq!(expected, ["Grizzly Bears x1: 2", "Quiet Elf x1: 3"]);
+    let mut made = vec![];
+    for t in table.net.enabled_transitions(&start) {
+        if !t.is("activate") || t.card != Some(Sym::from(BLADE.0)) {
+            continue;
+        }
+        let asked = table.net.settle(&table.net.fire(&start, &t));
+        for to in table.net.enabled_transitions(&asked) {
+            if to.is("attach") {
+                made.push(powers(
+                    &table.net,
+                    &table.net.settle(&table.net.fire(&asked, &to)),
+                ));
+            }
+        }
+    }
+    assert!(made.contains(&expected), "{made:?}");
+}

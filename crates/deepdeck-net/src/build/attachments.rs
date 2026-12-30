@@ -10,7 +10,7 @@ use crate::cards::readers::{
 };
 use crate::kinds::{
     ANIMATED, Body, Keywords, Kind, LIFE_ON_DAMAGE, RESTRICTIONS, UNKNOWN_KINDS, animated_kinds,
-    derive_kind, in_play_places, land_aura_kind, lineage, owner_of, present, protects,
+    derive_kind, has_keyword, in_play_places, land_aura_kind, lineage, owner_of, present, protects,
     register_kind, same_kind,
 };
 use crate::net::{Family, Paid, renamed_arcs};
@@ -1003,6 +1003,79 @@ impl Builder {
         self.equipment_falls();
     }
 
+    /// An Equipment whose creature has left the battlefield, or its controller's side, is on nothing (CR 301.5c, 704.5n), its
+    /// bonus gone with it: once no creature that could be the one wearing it is there.
+    fn equipment_left(&mut self) {
+        let mut gears: Vec<_> = self
+            .net
+            .equipment
+            .iter()
+            .map(|(key, gear)| (*key, gear.clone()))
+            .collect();
+        gears.sort_by_key(|(key, _)| *key);
+        for ((side, name), bonus) in gears {
+            let front = format!("carry:{side}:{name}:");
+            for carry in self.net.places_from(&front) {
+                let source = Sym::new(&carry.as_str()[front.len()..]);
+                let Some(own) = self.net.kinds.get(&(side, source)).cloned() else {
+                    continue;
+                };
+                let gives = |info: &Kind| {
+                    bonus
+                        .keywords
+                        .iter()
+                        .all(|k| has_keyword(&info.keywords, k))
+                };
+                let holds = if gives(&own) {
+                    source
+                } else {
+                    let (power, toughness) = (own.power, own.toughness);
+                    derive_kind(
+                        &mut self.net,
+                        side,
+                        source,
+                        &bonus.keywords,
+                        power,
+                        toughness,
+                    )
+                };
+                let places: Vec<Sym> = self
+                    .sorted_kinds()
+                    .into_iter()
+                    .filter(|((q, kind), info)| {
+                        *q == side && lineage(*kind, info).contains(&source) && gives(info)
+                    })
+                    .flat_map(|((_, kind), _)| in_play_places(&self.net, side, kind))
+                    .collect();
+                let Some((first, rest)) = places.split_first() else {
+                    continue;
+                };
+                let rest = rest.iter().map(|p| (-1.0, *p, false));
+                let loose = self.passing_place(sym!("loose:{side}:{name}"), side);
+                self.net.add(Transition {
+                    urgent: true,
+                    inputs: vec![(carry, one())],
+                    guards: vec![Guard::le(*first, lin(0.0, rest, -1e9))],
+                    outputs: vec![
+                        (loose, one()),
+                        (sym!("boost:{side}:{holds}"), carried_const(-bonus.power)),
+                        (
+                            sym!("tough:{side}:{holds}"),
+                            carried_const(-bonus.toughness),
+                        ),
+                    ],
+                    ..Transition::new(
+                        sym!("unattach:{side}:{name}:{source}:left"),
+                        "fall",
+                        Some(side),
+                        Some(name),
+                        sym!("{name} is on nothing: {source} has left"),
+                    )
+                });
+            }
+        }
+    }
+
     /// Does a creature of this kind lose an Equipment of these colours?
     fn sheds_equipment(info: &Kind, colors: &Set<Sym>) -> bool {
         protects(&info.keywords, colors.iter().map(|c| c.as_str()))
@@ -1013,6 +1086,7 @@ impl Builder {
     /// carried under the kind that one came from. Where it gives no keyword, only a lone creature of that card is known to
     /// be the one that wears it.
     fn equipment_falls(&mut self) {
+        self.equipment_left();
         let mut gears: Vec<_> = self
             .net
             .equipment
@@ -1085,6 +1159,19 @@ impl Builder {
                     }
                     bare
                 };
+                // its bonus is on the kind that wears it (`equipment_moves`)
+                let holds = if extra.is_empty() {
+                    source
+                } else {
+                    derive_kind(
+                        &mut self.net,
+                        side,
+                        source,
+                        &extra,
+                        own.power,
+                        own.toughness,
+                    )
+                };
                 self.said("protection:equipmentInABlock"); // (a blocked attacker keeps it until combat ends)
                 let loose = self.passing_place(sym!("loose:{side}:{name}"), side);
                 for zone in IN_PLAY_ZONES {
@@ -1102,9 +1189,9 @@ impl Builder {
                         guards: alone.clone(),
                         outputs: vec![
                             (loose, one()),
-                            (sym!("boost:{side}:{source}"), carried_const(-bonus.power)),
+                            (sym!("boost:{side}:{holds}"), carried_const(-bonus.power)),
                             (
-                                sym!("tough:{side}:{source}"),
+                                sym!("tough:{side}:{holds}"),
                                 carried_const(-bonus.toughness),
                             ),
                         ],
@@ -1533,15 +1620,18 @@ impl Builder {
                 let mut left: Vec<(String, Arcs, Arcs)> = vec![(String::new(), vec![], vec![])];
                 if let Some((source, wearer)) = carrier {
                     held = self.passing_place(sym!("carry:{side}:{name}:{source}"), side);
+                    // the kind of the creature it is on: its carrier's, wearing it, or one derived from it
+                    let bare_worn = worn(self, source);
                     off = vec![
-                        (sym!("boost:{side}:{source}"), carried_const(-bonus.power)),
                         (
-                            sym!("tough:{side}:{source}"),
+                            sym!("boost:{side}:{bare_worn}"),
+                            carried_const(-bonus.power),
+                        ),
+                        (
+                            sym!("tough:{side}:{bare_worn}"),
                             carried_const(-bonus.toughness),
                         ),
                     ];
-                    // the kind of the creature it is on: its carrier's, wearing it, or one derived from it
-                    let bare_worn = worn(self, source);
                     let dressed = if wearer == source { bare_worn } else { wearer };
                     if sacrifices {
                         // its own trigger on becoming unattached sacrifices the creature it leaves (CR 603.2)
@@ -1650,8 +1740,11 @@ impl Builder {
                                         .chain((!still).then_some(there)),
                                 );
                                 t.outputs.extend([
-                                    (sym!("boost:{side}:{kind}"), carried_const(bonus.power)),
-                                    (sym!("tough:{side}:{kind}"), carried_const(bonus.toughness)),
+                                    (sym!("boost:{side}:{dressed}"), carried_const(bonus.power)),
+                                    (
+                                        sym!("tough:{side}:{dressed}"),
+                                        carried_const(bonus.toughness),
+                                    ),
                                 ]);
                                 self.net.add(t);
                             }
