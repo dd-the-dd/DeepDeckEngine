@@ -1082,6 +1082,33 @@ impl TreeAgent {
             }
         }
         let key = key?;
+        // Temporary: which net is read
+        {
+            let nets = self.planner.nets.borrow();
+            let told = |k: &NetKey| {
+                let alone = sym!("{AT_HAND}:now");
+                let bare: Vec<&str> = k
+                    .iter()
+                    .filter(|n| **n != alone)
+                    .map(|n| n.as_str())
+                    .collect();
+                let at = nets.get(k).map_or(0, |n| n.transitions.len());
+                format!("{:08x}/{}/{at}", hash_of(&bare) as u32, bare.len())
+            };
+            let ready: Vec<String> = nets
+                .iter()
+                .filter(|(k, net)| {
+                    k.contains(&Sym::new(AT_HAND)) && whole::lacking(net, decision).is_empty()
+                })
+                .map(|(k, _)| told(k))
+                .collect();
+            println!(
+                "PICK|{} now {} near {} of {ready:?}",
+                told(&key),
+                told(&now.key),
+                told(&near.key)
+            );
+        }
         self.count("net.atHand");
         self.reads("atHand");
         self.planner.nets.borrow().get(&key).cloned()
@@ -1968,3 +1995,11 @@ pub fn resolved(raw: &Ir, player_id: Sym) -> Ir {
 // Not used by v5, not ported: `_decide`, `_starts`, `_casts`, `_outcome`, `_plan_passes`, `_read_on`, `_asked` and `_there`'s
 // position (`tree.rs` has the live ones), the arbiter, `_refit`, `_fitted`, `_strangers` (nothing is pruned), `_think_on` and `_Rest`
 // (`ponder` off), `turn_ms`, `_share`, `_quick`, `summary`, `FirstToWinAgent`; `background` and `fast` are always on
+
+/// Temporary.
+fn hash_of(names: &[&str]) -> u64 {
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    let mut hash = DefaultHasher::new();
+    names.hash(&mut hash);
+    hash.finish()
+}

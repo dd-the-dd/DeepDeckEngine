@@ -179,8 +179,18 @@ impl Seats {
         let began = Instant::now();
         self.free[seat].1 += 1000.0 * (began - self.free[seat].0).as_secs_f64();
         let mb = held_mb();
+        let counted = agent.value_counters.borrow().clone();
         let answer = agent.make_decision(&decision);
         self.free[seat].0 = Instant::now();
+        let more: Vec<String> = agent
+            .value_counters
+            .borrow()
+            .iter()
+            .map(|(k, n)| (k, n - counted.get(k).copied().unwrap_or(0)))
+            .filter(|(_, n)| *n != 0)
+            .map(|(k, n)| format!("{k}={n}"))
+            .collect();
+        println!("DETAIL|{} {}", self.asked, more.join(" "));
         println!(
             "ANSWER|{} {} {}",
             self.asked,
