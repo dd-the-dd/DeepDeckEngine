@@ -1665,6 +1665,7 @@ impl Builder {
                 continue;
             }
             let loose = sym!("loose:{side}:{name}");
+            let worn = format!("carry:{side}:{name}:");
             let moved: Vec<Sym> = self
                 .not_moved_this_turn(side, name)
                 .iter()
@@ -1673,8 +1674,9 @@ impl Builder {
             for t in self.net.transitions.all() {
                 if !t.outputs.iter().any(|(p, _)| *p == loose)
                     || t.takes(loose)
+                    || t.inputs.iter().any(|(p, _)| p.starts_with(&worn))
                     || t.told("noLibrary").truthy()
-                // (nothing is brought: it stays where it enters)
+                // (it was there, on a creature; or nothing is brought: it stays where it enters)
                 {
                     continue;
                 }
