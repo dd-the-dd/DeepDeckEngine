@@ -4,6 +4,7 @@
 mod attacked_this_turn;
 mod convoke_delve;
 mod counters_then_counted;
+mod enabled_moves;
 mod enter_target;
 mod escape;
 mod free_spells;
