@@ -3447,6 +3447,14 @@ pub(in crate::oracle::canonical) fn object_related_player_head(
     if first.eq_ignore_ascii_case("this") && super::reference::possessive_source_noun(raw(1)?) {
         return player_relation(raw(2)?).map(|relation| (3, relation));
     }
+    // `enchanted creature's owner`, `equipped creature's controller`: the
+    // genitive of the permanent the source is attached to (CR 301.5a,
+    // 303.4a).
+    if (first.eq_ignore_ascii_case("enchanted") || first.eq_ignore_ascii_case("equipped"))
+        && super::genitive_base(raw(1)?).is_some()
+    {
+        return player_relation(raw(2)?).map(|relation| (3, relation));
+    }
     // `that land's controller`, or the definite `the land's controller`,
     // which names the same antecedent (`recognize_definite_object_reference`).
     if (first.eq_ignore_ascii_case("that") || first.eq_ignore_ascii_case("the"))
@@ -4042,6 +4050,24 @@ pub(in crate::oracle::canonical) fn recognize_object_related_player(
         return Ok(BoundPlayerReference::ObjectRelation {
             relation,
             object: PermanentEffectReference::Source(source),
+        });
+    }
+    // `enchanted creature's owner|controller`: the player of the permanent
+    // the source is attached to, never an antecedent's.
+    if super::reference::attached_object_reference_starts(cursor) {
+        let attachment = installed_binding_environment(cursor).source_attachment;
+        let role =
+            super::reference::recognize_possessive_attached_object_reference(cursor, attachment)?;
+        cursor.enter("player-subject.object-relation.relation");
+        let relation = cursor
+            .peek()
+            .and_then(player_relation)
+            .ok_or_else(|| cursor.fail("`controller` or `owner`"))?;
+        cursor.advance_to(cursor.position() + 1)?;
+        cursor.enter("player-subject.complete");
+        return Ok(BoundPlayerReference::ObjectRelation {
+            relation,
+            object: PermanentEffectReference::Attached(role),
         });
     }
     let nominal = if first.raw.eq_ignore_ascii_case("its") {

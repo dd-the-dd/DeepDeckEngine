@@ -1747,12 +1747,35 @@ fn recognize_ward_reminder(
     // The same cost grammar as the printed cost, conjugated for the payer.
     let reminder_cost = recognize_ward_cost_sequence(cursor, ActingSubject::THIRD_SINGULAR)?;
     cursor.enter("keyword.ward.reminder.cost-match");
+    let waterbend = printed_cost.waterbends_for(&reminder_cost);
     cursor.require(
-        printed_cost.same_cost(&reminder_cost),
+        waterbend || printed_cost.same_cost(&reminder_cost),
         "a reminder cost equal to the printed Ward cost",
     )?;
     cursor.enter("keyword.ward.reminder.terminator");
     cursor.consume(".")?;
+    if waterbend {
+        // CR 701.67a: how the payer's artifacts and creatures help.
+        cursor.enter("keyword.ward.reminder.waterbend-help");
+        cursor.consume_phrase(&[
+            "They",
+            "can",
+            "tap",
+            "their",
+            "artifacts",
+            "and",
+            "creatures",
+            "to",
+            "help",
+            ".",
+            "Each",
+            "one",
+            "pays",
+            "for",
+            "{1}",
+            ".",
+        ])?;
+    }
     Ok(KeywordReminderNode::Ward)
 }
 
