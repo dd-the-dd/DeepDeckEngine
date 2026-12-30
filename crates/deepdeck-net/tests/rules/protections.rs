@@ -4,14 +4,14 @@
 use super::same_moves::{compare, letters};
 use super::{Cards, basic, creature};
 use deepdeck_net::build::builder::{build_petri_net, build_short_net, build_written_net};
-use deepdeck_net::shields::{Models, Rank, State, written_for};
+use deepdeck_net::shields::{Models, Rank, State, grow, written_for};
 use deepdeck_net::stop::Breath;
 use deepdeck_net::{Ir, PetriNet, Sym, Transition, ir};
 use std::sync::Arc;
 
-const FIXTURE: &str = include_str!("../fixtures/protections_ir.json");
+pub const FIXTURE: &str = include_str!("../fixtures/protections_ir.json");
 
-fn coloured(name: &str, cost: &str, color: &str, size: &str) -> Ir {
+pub fn coloured(name: &str, cost: &str, color: &str, size: &str) -> Ir {
     creature(name, size)
         .with("manaCost", cost)
         .with("colors", vec![Ir::from(color)])
@@ -36,7 +36,7 @@ fn the_net_an_agent_reads_is_written_out() {
 }
 
 /// Red damage to each creature: it targets nothing.
-fn storm() -> Ir {
+pub fn storm() -> Ir {
     let each = ir!({"kind": "eachPermanent", "where": ir!({"kind": "cardTypeContains", "value": "Creature"})});
     let dealt = ir!({"kind": "dealDamage", "amount": ir!({"kind": "integer", "value": 2_i64}), "recipient": each,
         "source": ir!({"kind": "self"})});
@@ -138,9 +138,13 @@ fn a_net_that_grows_keeps_its_names_and_its_order() {
         let moves = |net: &PetriNet| -> Vec<(Sym, Rank)> {
             let ranks = &net.states.as_ref().expect("a net written for states").ranks;
             assert_eq!(ranks.len(), net.transitions.len());
-            assert!(ranks.is_sorted_by(|a, b| a < b), "two moves of one rank");
             let ids = net.transitions.ids().into_iter();
-            ids.zip(ranks.iter().cloned()).collect()
+            let order = net.transitions.order();
+            let ranks: Vec<Rank> = (0..ranks.len())
+                .map(|n| ranks[order.row(n)].clone())
+                .collect();
+            assert!(ranks.is_sorted_by(|a, b| a < b), "two moves of one rank");
+            ids.zip(ranks).collect()
         };
         let there = moves(&whole);
         let texts: Vec<String> = whole
@@ -155,7 +159,7 @@ fn a_net_that_grows_keeps_its_names_and_its_order() {
         for order in [forward, backward, mixed] {
             let mut net = written_for(&short, &models, &[]);
             for some in order.chunks(states.len().div_ceil(4)) {
-                let grown = net.states.as_ref().expect("its states").grown(some);
+                let grown = grow(&net, some).0;
                 kept("moves", moves(&net).into_iter(), moves(&grown).into_iter());
                 kept("places", net.places.keys(), grown.places.keys());
                 kept("kinds", net.kinds.keys(), grown.kinds.keys());

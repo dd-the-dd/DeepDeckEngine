@@ -10,6 +10,7 @@ mod enter_target;
 mod escape;
 mod free_spells;
 mod graveyard_permission;
+mod growth;
 mod hand_exile;
 mod land_mana;
 mod legend_arrivals;
