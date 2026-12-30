@@ -586,8 +586,11 @@ fn a_static_ability_gives_its_own_source_a_mana_ability() {
             "Creature \u{2014} Elf Druid Shaman",
             rules.clone(),
         );
-        engine.state.players[0].library =
-            vec![test_instance("top", test_definition("top", top), "player-0")];
+        engine.state.players[0].library = vec![test_instance(
+            "top",
+            test_definition("top", top),
+            "player-0",
+        )];
         ready(&mut engine);
         assert_eq!(mana_abilities(&engine, "channelers"), given, "{top}");
     }
