@@ -158,7 +158,7 @@ fn follow(worn: &[Printed], acts: &[Act], expected: &[&[&str]]) {
                     "red" => "R",
                     _ => "C",
                 };
-                t.told("grant") == *format!("protection:{letter}")
+                *t.told("grant") == *format!("protection:{letter}")
             });
             if !t.is("activate") || t.card != Some(Sym::from(*card)) || !chosen {
                 continue;
