@@ -105,8 +105,11 @@ pub struct Line {
     pub position: Marking,
     pub label: Sym,
     pub value: f64,
+    /// Won this turn, against every block and every answer known: proved, not only read so far.
     pub sure: bool,
     pub bounded: bool,
+    /// Something the opponent may do was left out of its readings: a win they say is an estimate.
+    pub unread: bool,
     /// The line stays in the step it started in, and that step's declaration was made already.
     pub settled: bool,
     /// My plays (casts, lands, activations) before the attack.
@@ -135,6 +138,7 @@ impl Line {
             value: 0.0,
             sure: false,
             bounded: false,
+            unread: false,
             settled: false,
             plays: 0,
             weighed: false,
@@ -146,6 +150,10 @@ impl Line {
             scenarios: vec![],
         }
     }
+    /// Read as a win this turn, but not proved to be one.
+    pub fn unproved(&self) -> bool {
+        self.weighed && !self.sure && self.value >= 1.0 - EPS
+    }
     /// The line's reading with no intervention.
     pub fn base(&self) -> Option<&Reading> {
         self.scenarios
@@ -154,7 +162,7 @@ impl Line {
             .map(|s| &s.reading)
     }
     pub fn to_dict(&self) -> Ir {
-        ir!({"line": self.label, "value": round_to(self.value, 4), "sure": self.sure,
+        ir!({"line": self.label, "value": round_to(self.value, 4), "sure": self.sure, "unproved": self.unproved(),
              "scenarios": Ir::list(self.scenarios.iter().map(Scenario::to_dict))})
     }
 }
@@ -251,8 +259,9 @@ impl Choice {
             "model": MODEL, "horizon": HORIZON, "truncated": self.truncated(), "outOfTime": self.out_of_time(),
             "atCap": self.at_cap(), "passes": self.passes, "reach": Ir::map(self.reach.clone()),
             "ms": round_to(1000.0 * self.seconds, 2), "readings": self.readings, "width": self.width,
+            "unproved": self.lines.iter().filter(|l| l.unproved()).count() as i64,
             "lines": Ir::list(ranked.iter().take(top).map(|l| {
-                ir!({"line": l.label, "value": round_to(l.value, 4), "sure": l.sure})
+                ir!({"line": l.label, "value": round_to(l.value, 4), "sure": l.sure, "unproved": l.unproved()})
             }))
         });
         if let Some(best) = &self.best {
@@ -268,7 +277,7 @@ impl Choice {
                 .filter(|e| e.side != self.player)
                 .map(|e| e.label);
             out = out.merged(&ir!({
-                "move": best.label, "value": round_to(best.value, 4), "sure": best.sure,
+                "move": best.label, "value": round_to(best.value, 4), "sure": best.sure, "unproved": best.unproved(),
                 "gain": round_to(best.value - self.standing, 4), "bounded": best.bounded,
                 "scenarios": Ir::list(best.scenarios.iter().map(Scenario::to_dict)),
                 "myLine": Ir::list(mine), "theirLine": Ir::list(theirs)
@@ -285,6 +294,10 @@ type Listed = (Vec<Line>, Vec<Group>, Vec<Group>);
 pub struct ScenarioSearch {
     /// The windows my own answers are read at (`OWN`: my combat's too).
     pub own: RefCell<Vec<&'static str>>,
+    /// The opponent's answers over the cap, the likeliest first.
+    left_out: RefCell<Vec<Group>>,
+    /// The opponent may answer a play as it is made (a line's plays resolve, whatever it holds).
+    may_answer: Cell<bool>,
     pub e: Rc<WinShare>,
     /// Plays of mine a line may make before its attack.
     pub moves: Cell<i64>,
@@ -320,6 +333,8 @@ impl ScenarioSearch {
     ) -> Self {
         Self {
             own: RefCell::new(OWN.to_vec()),
+            left_out: RefCell::default(),
+            may_answer: Cell::new(false),
             e: evaluator,
             moves: Cell::new(moves),
             max_lines: Cell::new(max_lines),
@@ -513,6 +528,8 @@ impl ScenarioSearch {
     ) -> Listed {
         let e = &*self.e;
         let (mut theirs, mut mine) = (vec![], vec![]);
+        self.left_out.borrow_mut().clear();
+        self.may_answer.set(self.may_answer(root, holdings));
         let mut lines;
         if e.where_(root).0 == Some(e.player) {
             lines = self.my_lines(root, settled, moves);
@@ -717,6 +734,7 @@ impl ScenarioSearch {
                 scenarios: vec![],
                 weighed: false,
                 bounded: false,
+                unread: false,
                 ..l.clone()
             })
             .collect();
@@ -825,7 +843,7 @@ impl ScenarioSearch {
             }
         }
         // won for sure by a line that plays nothing yet: a line that plays now may win as surely, and leaves them less time
-        let won = |line: &Line| line.weighed && line.sure && line.value >= 1.0 - EPS;
+        let won = |line: &Line| line.weighed && line.sure || line.unproved();
         if !group.iter().any(|i| won(&lines[*i]))
             || group.iter().any(|i| won(&lines[*i]) && lines[*i].plays > 0)
         {
@@ -1147,6 +1165,31 @@ impl ScenarioSearch {
 
     // -- the answers a side may make
 
+    /// Whether the opponent has, or may hold, something to answer a play with.
+    fn may_answer(&self, root: &Marking, holdings: Option<&Holdings>) -> bool {
+        let e = &*self.e;
+        let sources = self.sources(e.opponent);
+        let ready = || sources.iter().filter(|source| !source.instant.is_empty());
+        let held = |source: &Source| {
+            source.hand.is_some_and(|hand| {
+                root.at(hand) >= 1.0 || holdings.is_some_and(|h| h.p_holds(source.label) > 0.0)
+            })
+        };
+        let able = |source: &Source| {
+            source.hand.is_none() && {
+                let answer = Answer {
+                    side: e.opponent,
+                    window: ATTACK.into(),
+                    transitions: source.instant.clone(),
+                    label: source.label,
+                    hidden: None,
+                };
+                !e.ways(&answer, root).is_empty()
+            }
+        };
+        ready().any(held) || ready().any(able)
+    }
+
     /// `side`'s answers, one per card (or per ability's source), at the windows given.
     pub fn answers(
         &self,
@@ -1207,7 +1250,10 @@ impl ScenarioSearch {
         if groups.len() as i64 > most {
             self.limit("answers");
         }
-        groups.truncate(most as usize);
+        let more = groups.split_off(groups.len().min(most as usize));
+        if side == self.e.opponent {
+            *self.left_out.borrow_mut() = more;
+        }
         groups
     }
 
@@ -1271,6 +1317,7 @@ impl ScenarioSearch {
             }
         }
         line.bounded = line.bounded || reading.bounded;
+        line.unread = line.unread || reading.unread;
         if line.spent != 0
             && let Some(potential) = &e.potential
             && reading.value.abs() <= OPEN + EPS
@@ -1294,9 +1341,36 @@ impl ScenarioSearch {
     }
 
     pub fn weigh(&self, line: &mut Line, root: &Marking, theirs: &[Group], mine: &[Group]) {
-        let e = &*self.e;
         let base = line.base().expect("read alone first").clone();
+        line.unread |= line.plays > 0 && self.may_answer.get();
         let mut scenarios = vec![Scenario::new(1, None, 1.0, base.value, base)];
+        self.against(line, &mut scenarios, root, theirs, mine);
+        Self::expected(line, scenarios.clone());
+        let more = self.left_out.borrow().clone();
+        if line.sure && !more.is_empty() {
+            // won against the answers a line is weighed over: sure once the others are read too (should the clock stop
+            // this, an estimate)
+            line.sure = false;
+            self.against(line, &mut scenarios, root, &more, mine);
+            Self::expected(line, scenarios);
+        }
+    }
+
+    /// Whether the opponent has answers over the cap.
+    pub fn answers_left_out(&self) -> bool {
+        !self.left_out.borrow().is_empty()
+    }
+
+    /// The line's scenarios against each answer of `theirs`.
+    fn against(
+        &self,
+        line: &mut Line,
+        scenarios: &mut Vec<Scenario>,
+        root: &Marking,
+        theirs: &[Group],
+        mine: &[Group],
+    ) {
+        let e = &*self.e;
         for group in theirs {
             let mut worst: Option<(Reading, &Answer)> = None;
             for answer in &group.answers {
@@ -1323,7 +1397,6 @@ impl ScenarioSearch {
                 ));
             }
         }
-        Self::expected(line, scenarios);
     }
 
     /// The line's value over `scenarios`, the one with no intervention among them: worst for me first, each answer
@@ -1344,7 +1417,8 @@ impl ScenarioSearch {
             left *= 1.0 - scenario.holds;
         }
         line.value = total + 0.0;
-        line.sure = scenarios.iter().all(|s| s.value > OPEN + EPS); // (won, this turn or later)
+        // (a win that comes later is not proved: the turn between is read in part)
+        line.sure = !line.unread && scenarios.iter().all(|s| s.value >= 1.0 - EPS);
         line.weighed = true;
         scenarios.sort_by_key(|s| s.order);
         line.scenarios = scenarios;
