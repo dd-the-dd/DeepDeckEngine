@@ -1,7 +1,7 @@
 //! Port of `net_value.py`: the budget of a decision, the nets it is read on, the plan it follows, the combat, and what is
 //! said of it. What `net_tree.py` overrides is in `tree.rs`, and only there.
 
-use crate::agent::ahead::{Ahead, Brought, Counted, Made, Tables};
+use crate::agent::ahead::{Ahead, Brought, Counted, Made, Tables, Want};
 use crate::agent::decision::{Action, Decision, Table, action_id, attempt, mapping, text};
 use crate::agent::loop_shortcut::LoopMeter;
 use crate::agent::mulligan::Hands;
@@ -266,6 +266,12 @@ pub struct TreeAgent {
     pub gone: Cell<(usize, i64)>,
     /// The optional action being done (`tree::optional`), and the objects seen on the stack, by id.
     pub performed: RefCell<Option<Performed>>,
+    /// The order chosen for the cards kept on top of my library.
+    pub on_top: RefCell<Vec<Sym>>,
+    /// The object that had me order cards last, and that order: what its "you may shuffle" keeps.
+    pub just_ordered: RefCell<(String, Vec<Sym>)>,
+    /// The order chosen for triggers put on the stack together, by their ids, the first to resolve first.
+    pub first_to_last: RefCell<Vec<Sym>>,
     /// The cards still to discard of those chosen at once at the end of the turn.
     pub discarding: RefCell<Vec<Sym>>,
     pub on_stack: RefCell<Map<Sym, Ir>>,
@@ -373,6 +379,9 @@ impl TreeAgent {
             gone: Cell::new((0, 0)),
             performed: RefCell::default(),
             discarding: RefCell::default(),
+            on_top: RefCell::default(),
+            just_ordered: RefCell::default(),
+            first_to_last: RefCell::default(),
             on_stack: RefCell::default(),
             went: RefCell::default(),
             stood: RefCell::default(),
@@ -1290,15 +1299,18 @@ impl TreeAgent {
             let cut = now && self.near_wide.borrow().is_some() && self.ahead.busy(name, true);
             *self.near_wide.borrow_mut() = (!now).then_some(name);
             self.ahead.ask(
-                self.planner.want(
-                    name,
-                    &there.deck,
-                    &there.mine,
-                    &there.seen,
-                    there.depth,
-                    true,
-                    None,
-                ),
+                Want {
+                    wide: !now,
+                    ..self.planner.want(
+                        name,
+                        &there.deck,
+                        &there.mine,
+                        &there.seen,
+                        there.depth,
+                        true,
+                        None,
+                    )
+                },
                 cut,
             );
             return Some(name);

@@ -9,11 +9,16 @@ mod exile_costs;
 mod exiled;
 mod flashbacks;
 mod legends;
+mod may;
+mod naming;
 mod nomads;
 mod now;
+mod order;
 mod picks;
 mod repeats;
 mod repeats_win;
+mod storm;
+mod unless;
 mod wide;
 
 use deepdeck_agent_v5::agent::ahead::{Ahead, Brought, Counted, Made, Want};

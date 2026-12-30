@@ -15,8 +15,8 @@ use crate::agent::mulligan::{
     combinations, prepare_at_hand,
 };
 use crate::agent::naming::{
-    self, LOOKED, NONE, STATED, among, applied, entering, meets, nameable, target_of, what_it_does,
-    with_name,
+    self, LOOKED, NONE, Reach, STATED, among, applied, entering, meets, nameable, stated_as,
+    target_of, what_it_does, with_name,
 };
 use crate::agent::pending_stack::until_resolved;
 use crate::agent::planner::{
@@ -56,13 +56,18 @@ use std::collections::BinaryHeap;
 use std::rc::Rc;
 use std::sync::Arc;
 
+mod copy_targets;
 mod discards;
 mod entries;
+mod looks;
 mod optional;
+mod order;
 mod picks;
 mod sets;
 mod taken;
 mod targets;
+mod unless;
+mod ways;
 pub use optional::Performed;
 
 pub const V5: &str = "turn-tree-v5";
@@ -1050,8 +1055,12 @@ impl TreeAgent {
             // (never Playbook v2's: what is not read is answered by a stated rule, and counted)
             if let Some(own) = self
                 .paid_or_lost(decision)
+                .or_else(|| self.unless_paid(decision))
                 .or_else(|| self.trigger_targets(decision))
+                .or_else(|| self.copy_target(decision))
                 .or_else(|| self.optional(decision))
+                .or_else(|| self.looked(decision))
+                .or_else(|| self.trigger_order(decision))
             {
                 return own;
             }
@@ -1564,6 +1573,7 @@ impl TreeAgent {
                     .map(|(k, c)| (*k, c.clone())),
             );
             for k in nameable(&source, &cards) {
+                let k = stated_as(k, &cards[&k], does);
                 answers
                     .entry(k)
                     .or_insert_with(|| played(sym!("{STATED}{k}")));
@@ -1616,6 +1626,21 @@ impl TreeAgent {
             })
             .collect();
         let score = |k: &Sym| found.get(k).copied().unwrap_or(0.0);
+        // what each name reaches: the opponent's cards whose spells or abilities it changes, over the deals looked at
+        let reach = (does == "keeps").then(|| Reach::of(&tree.net, name));
+        let held: Map<Sym, f64> = answers
+            .keys()
+            .map(|k| {
+                let n = match &reach {
+                    Some(reach) => self.reached(reach, *k, &root, &deals),
+                    None => (0..LOOKED).filter(|i| met(*k, &deals.get(*i))).count() as f64,
+                };
+                (*k, n)
+            })
+            .collect();
+        let alike = answers
+            .keys()
+            .all(|k| round_to(score(k), 6) == round_to(score(&names[0]), 6));
         let (best, told) = match planned
             .filter(|(card, held)| found.is_empty() && *card == name && answers.contains_key(held))
         {
@@ -1624,14 +1649,15 @@ impl TreeAgent {
                 format!("{held}: the name the play of {name} was made for."),
             ),
             None => {
-                // between names the score does not tell apart, the opponent's card met the most often
+                // between names the score does not tell apart, the one that changes the most cards of the opponent's
                 let best = *first_max(answers.keys(), |k| {
-                    let often = (0..LOOKED).filter(|i| met(**k, &deals.get(*i))).count();
+                    let whose = theirs.contains(*k) || does == "shrinks";
                     (
                         round_to(score(k), 6),
                         planned == Some((name, **k)),
-                        theirs.contains(*k) || does == "shrinks",
-                        often,
+                        reach.as_ref().map_or(whose, |reach| reach.changes(**k)),
+                        held[*k],
+                        whose,
                         **k,
                     )
                 })
@@ -1641,14 +1667,39 @@ impl TreeAgent {
                     .take(4)
                     .map(|(k, v)| format!("{k} {v:+.3}"))
                     .collect();
-                (
-                    best,
+                let told = if !alike {
                     format!(
                         "{best}: {:+.3} against no name. {}",
                         score(&best),
                         shown.join(", ")
-                    ),
-                )
+                    )
+                } else if planned == Some((name, best)) {
+                    format!(
+                        "{best}: every name has the same score here; it is the one the play of {name} was made for."
+                    )
+                } else if does != "keeps" {
+                    format!(
+                        "{best}: every name has the same score here; it is the one met the most often."
+                    )
+                } else if held[&best] > 0.0 {
+                    let mut most: Vec<(Sym, f64)> = ranked(&held);
+                    most.retain(|(k, n)| *k != best && *n > 0.0);
+                    let others: Vec<String> = most
+                        .iter()
+                        .take(3)
+                        .map(|(k, n)| format!("{k} {n:.1}"))
+                        .collect();
+                    format!(
+                        "{best}: every name has the same score here; it reaches the most cards they have or draw soon, {:.1}. {}",
+                        held[&best],
+                        others.join(", ")
+                    )
+                } else {
+                    format!(
+                        "{best}: every name has the same score here, and none reaches a card they have or draw soon."
+                    )
+                };
+                (best, told)
             }
         };
         self.count("name.weighed");
@@ -1726,6 +1777,12 @@ impl TreeAgent {
                 )
             })
             .collect()
+    }
+
+    /// The opponent's cards a name changes something for, less mine, on average over the deals looked at.
+    fn reached(&self, reach: &Reach, name: Sym, root: &Marking, deals: &Rc<Deals>) -> f64 {
+        let each = (0..LOOKED).map(|i| reach.cards(name, root, &deals.get(i), self.turns));
+        each.sum::<f64>() / LOOKED as f64
     }
 
     /// The moves, a card of mine that chooses a name as it enters choosing its best one: the card is worth what that name makes
@@ -1817,6 +1874,7 @@ impl TreeAgent {
                     self.turns,
                 )
             };
+            let deals = self.deals(decision, root);
             let found = {
                 let _budget = Back(&self.budget, self.budget.get());
                 self.budget
@@ -1825,15 +1883,22 @@ impl TreeAgent {
                     tree,
                     root,
                     &names,
-                    &self.deals(decision, root),
+                    &deals,
                     &followed,
                     &met,
                     decision,
                     Some(card),
                 )
             };
-            let Some((best, _)) = first_max(found.iter(), |(_, v)| **v).filter(|(_, v)| **v > 0.0)
-            else {
+            let reach = Reach::of(net, card);
+            let Some((best, _)) = first_max(found.iter(), |(k, v)| {
+                (
+                    round_to(**v, 6),
+                    self.reached(&reach, **k, root, &deals),
+                    **k,
+                )
+            })
+            .filter(|(_, v)| **v > 0.0) else {
                 continue;
             };
             *self.naming.borrow_mut() = Some((card, *best));
@@ -4889,11 +4954,15 @@ fn announced(cast: &Transition) -> Map<Sym, i64> {
     .collect()
 }
 
-/// Whether a card of the position bears this name: an Engine without `statedCardNames` takes no other name.
+/// Whether a card of the position bears this name (a card with two faces, that of its front): an Engine without
+/// `statedCardNames` takes no other name.
 fn in_sight(marking: &Marking, name: Sym) -> bool {
-    let end = format!(":{name}");
+    let (end, front) = (format!(":{name}"), format!(":{name} // "));
     marking.iter().any(|(p, v)| {
-        v > 0.0 && p.ends_with(&end) && !p.starts_with("lib:") && !p.starts_with("named:")
+        v > 0.0
+            && (p.ends_with(&end) || p.contains(&front))
+            && !p.starts_with("lib:")
+            && !p.starts_with("named:")
     })
 }
 
