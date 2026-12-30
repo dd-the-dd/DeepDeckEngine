@@ -182,14 +182,6 @@ fn chosen_type(card: &Ir, definition: &Ir) -> Option<Sym> {
     Some(text_or(kept.get("value"))).filter(|kind| !kind.is_empty())
 }
 
-/// Whether a chosen name is the listed card's, or one of its faces' (CR 201.4a).
-pub fn same_card(listed: &str, chosen: &str) -> bool {
-    !chosen.is_empty()
-        && (listed == chosen
-            || listed.split(" // ").any(|face| face == chosen)
-            || chosen.split(" // ").any(|face| face == listed))
-}
-
 /// The marking of the visible state of one Engine decision, as an agent receives it: `{"playerId", "observation", ...}`
 /// (the observation is `Decision.game.raw`). My library is my list less what is visible; the opponent's hand and library are
 /// counts. Thresholds are set from now: life lost 0 against the current life, cards removed 0 against the current library. A
@@ -1080,12 +1072,9 @@ fn read_decision(
             }
             if let Some(places) = named_by.get(&(side, name)) {
                 let chosen = chosen_name(card, &definition, observation);
-                let told = places.iter().find(|p| {
-                    same_card(
-                        p.as_str().splitn(4, ':').nth(3).unwrap_or_default(),
-                        &chosen,
-                    )
-                });
+                let told = places
+                    .iter()
+                    .find(|p| p.as_str().splitn(4, ':').nth(3) == Some(chosen.as_str()));
                 if let Some(told) = told {
                     marking.add(*told, 1.0); // the card name it chose (`chosen_names`)
                 }
