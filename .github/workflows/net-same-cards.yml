@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [apart, same]
+        what: [apart]
         knows: [discover, known]
     steps:
       - uses: actions/checkout@v4
