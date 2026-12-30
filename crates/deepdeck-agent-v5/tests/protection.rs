@@ -3,9 +3,9 @@
 
 use super::attack_declaration::{live, position, share};
 use deepdeck_agent_v5::search::scenarios::ScenarioSearch;
-use deepdeck_net::build::builder::build_petri_net;
-use deepdeck_net::stop::Breath;
-use deepdeck_net::{Ir, ir, sym};
+use deepdeck_net::build::builder::{build_petri_net, build_written_net};
+use deepdeck_net::stop::{Breath, Stop, catching, raise};
+use deepdeck_net::{Ir, Live, Sym, ir, sym};
 use std::rc::Rc;
 
 const GIVER: &str = "Giver of Runes";
@@ -16,6 +16,18 @@ const TO_GIVE: &str = "to give";
 fn creature(name: &str, cost: &str) -> Ir {
     ir!({"name": name, "typeLine": "Creature — Beast", "manaCost": cost, "power": "2", "toughness": "2",
          "rules": Ir::list(Vec::<Ir>::new())})
+}
+
+/// The best line of the player who attacks: whether it is sure, its value and its moves.
+fn best(net: &Rc<Live>, board: &[(&str, &str)]) -> Option<(bool, f64, Vec<Sym>)> {
+    let root = position(net, "me", "opponent", board);
+    let lines = Rc::new(ScenarioSearch::new(share(net, "me"), 2, 64, 32, 6, false));
+    let read = lines.choose(
+        &root, None, false, None, true, 1.0, None, None, true, false, false,
+    );
+    let best = read.best?;
+    let steps = best.steps.iter().map(|s| s.transition).collect();
+    Some((best.sure, best.value, steps))
 }
 
 #[test]
@@ -34,7 +46,7 @@ fn an_attack_no_creature_can_block_wins() {
             vec![creature("Stray", &one(other)); 4],
         ]
         .concat();
-        let net = live(build_petri_net(
+        let mut net = live(build_petri_net(
             &mine,
             &theirs,
             false,
@@ -42,6 +54,7 @@ fn an_attack_no_creature_can_block_wins() {
             None,
             &Breath::default(),
         ));
+        let whole = live(build_written_net(&mine, &theirs, 2));
         let given = format!("Bear+protection:{color}");
         // what I have, what blocks, and whether the attack wins (the other player is at 2 life)
         for (what, board, wins) in [
@@ -72,21 +85,34 @@ fn an_attack_no_creature_can_block_wins() {
             ),
             ("none", vec![("me", "Bear"), ("opponent", "Red")], false),
         ] {
-            let root = position(&net, "me", "opponent", &board);
-            let lines = Rc::new(ScenarioSearch::new(share(&net, "me"), 2, 64, 32, 6, false));
-            let best = lines
-                .choose(
-                    &root, None, false, None, true, 1.0, None, None, true, false, false,
+            // (from the net with no state of a creature given protection: those it meets are added)
+            let mut again = 0;
+            let read = loop {
+                match catching(|| best(&net, &board)) {
+                    Ok(best) => break best,
+                    Err(Stop::Unwritten) => net = Rc::new(net.grown()),
+                    Err(stop) => raise(stop),
+                }
+                again += 1;
+            };
+            // the whole net, every state written, says the same
+            let same = best(&whole, &board);
+            if read != same {
+                wrong.push(format!(
+                    "{color} {what} {:?}: {read:?}, the whole net {same:?}",
+                    board.last()
+                ));
+            }
+            let read = read.map(|(sure, value, steps)| {
+                let attack = sym!("attack:me:{}", board[0].1);
+                (
+                    sure && value >= 1.0 && steps.contains(&attack),
+                    value,
+                    steps,
                 )
-                .best;
-            let attack = sym!("attack:me:{}", board[0].1);
-            let read = best.map(|b| {
-                let steps: Vec<_> = b.steps.iter().map(|s| s.transition).collect();
-                let attacks = steps.contains(&attack);
-                (attacks && b.sure && b.value >= 1.0, b.value, steps)
             });
             println!(
-                "ATTACK|{color}|{what}|{:?}|wins {wins}|{read:?}",
+                "ATTACK|{color}|{what}|{:?}|wins {wins}|{read:?}|begun again {again} times",
                 board.last()
             );
             if what != TO_GIVE && read.is_some_and(|r| r.0) != wins {

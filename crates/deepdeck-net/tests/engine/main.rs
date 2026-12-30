@@ -10,10 +10,11 @@ use deepdeck_engine_runtime::engine::{
 };
 use deepdeck_net::build::builder::build_petri_net;
 use deepdeck_net::build::reader::marking_from_decision;
-use deepdeck_net::stop::Breath;
+use deepdeck_net::stop::{Breath, Stop, catching, raise};
 use deepdeck_net::{Ir, Live, Marking, ir};
 use deepdeck_oracle::oracle::OracleCardParseRequest;
 use serde_json::{Value, json};
+use std::cell::Cell;
 use std::sync::Arc;
 
 /// A card as printed: name, type line, mana cost, power and toughness ("" for none), Oracle text.
@@ -76,7 +77,8 @@ pub fn playable((name, type_line, cost, _, text): Printed) -> bool {
 /// A pair of decks: its net, and what the Engine needs to play it.
 pub struct Table {
     decks: [Vec<CardDefinition>; 2],
-    pub net: Live,
+    /// The net, with the creature states met so far.
+    net: Cell<&'static Live>,
 }
 
 impl Table {
@@ -90,7 +92,24 @@ impl Table {
         let net = build_petri_net(&me, &opponent, false, 0, None, &Breath::default());
         Self {
             decks,
-            net: Live::new(Arc::new(net)),
+            net: Cell::new(&*Box::leak(Box::new(Live::new(Arc::new(net))))),
+        }
+    }
+
+    pub fn net(&self) -> &'static Live {
+        self.net.get()
+    }
+    /// What `work` gives, the net written again with each creature state it turns out to need.
+    pub fn whole<T>(&self, work: impl Fn() -> T) -> T {
+        loop {
+            match catching(&work) {
+                Ok(done) => return done,
+                Err(Stop::Unwritten) => {
+                    let grown = self.net().grown();
+                    self.net.set(&*Box::leak(Box::new(grown)));
+                }
+                Err(stop) => raise(stop),
+            }
         }
     }
 
@@ -139,7 +158,7 @@ impl Table {
         let json = serde_json::to_string(state).expect("a state");
         let observation = Ir::parse(&json).expect("a state");
         marking_from_decision(
-            &self.net,
+            self.net(),
             &ir!({"playerId": viewer, "observation": observation}),
             None,
         )
