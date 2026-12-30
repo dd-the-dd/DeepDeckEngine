@@ -2382,6 +2382,7 @@ impl Builder {
                             ));
                         }
                         for aimed in aimed {
+                            let unaimed = aimed.id == t.id;
                             let paid = match &sacrificed {
                                 Some((where_, exclude)) => {
                                     self.cost_sacrifices(&aimed, side, name, where_, *exclude)
@@ -2394,10 +2395,14 @@ impl Builder {
                                         .own_sacrifices(&paid, side, name, &where_, false, false),
                                     None => self.kicker_sacrifices(&paid, side, name, kicker),
                                 };
+                                let priced = self.cost_sacrifice.is_some();
                                 for kicked in kicked {
                                     for countered in self.spell_counters(&kicked, side, definition)
                                     {
-                                        let plain = countered.id == t.id; // no target, no copy, no other choice
+                                        // no target, no copy, no other choice than what is sacrificed for its cost
+                                        let plain = unaimed
+                                            && countered.id == kicked.id
+                                            && (priced || kicked.id == paid.id);
                                         let made = if storm {
                                             self.copies_joined(&countered)
                                         } else {
