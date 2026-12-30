@@ -5,14 +5,14 @@ use deepdeck_engine_runtime::engine::DecisionKind;
 use deepdeck_net::{Expr, Sym, sym};
 use serde_json::json;
 
-const TENDRILS: Printed = (
+pub const TENDRILS: Printed = (
     "Tendrils of Agony",
     "Sorcery",
     "{2}{B}{B}",
     "",
     "Target player loses 2 life and you gain 2 life.\nStorm (When you cast this spell, copy it for each spell cast before it this turn. You may choose new targets for the copies.)",
 );
-const MEMNITE: Printed = ("Memnite", "Artifact Creature — Construct", "{0}", "1/1", "");
+pub const MEMNITE: Printed = ("Memnite", "Artifact Creature — Construct", "{0}", "1/1", "");
 // (never cast: a player with nothing to play is asked nothing, and the end would not be seen)
 const ORNITHOPTER: Printed = (
     "Ornithopter",
@@ -21,7 +21,7 @@ const ORNITHOPTER: Printed = (
     "0/2",
     "Flying",
 );
-const SWAMP: Printed = ("Swamp", "Basic Land — Swamp", "", "", "{T}: Add {B}.");
+pub const SWAMP: Printed = ("Swamp", "Basic Land — Swamp", "", "", "{T}: Add {B}.");
 
 #[test]
 fn each_copy_keeps_the_target_of_the_spell() {
@@ -70,7 +70,7 @@ fn each_copy_keeps_the_target_of_the_spell() {
     assert_eq!(lives, (26, 14));
 }
 
-const BESEECH: Printed = (
+pub const BESEECH: Printed = (
     "Beseech the Mirror",
     "Sorcery",
     "{1}{B}{B}{B}",
