@@ -13,8 +13,9 @@ use crate::cards::readers::{self as read, RETURNED_AS, X_DECISION, own_counter_e
 use crate::cards::walker::battlefield_resource;
 use crate::expr::{Node, Term, constant, least, lin, tokens};
 use crate::kinds::{
-    Body, Keywords, Kind, UNKNOWN_KINDS, derive_kind, in_play_places, joined_parents, lineage,
-    made_token, owner_of, power_of, register_kind, same_kind, toughness_of,
+    Body, Keywords, Kind, UNKNOWN_KINDS, color_word, derive_kind, in_play_places, joined_parents,
+    lineage, made_token, owner_of, power_of, protected_colors, register_kind, same_kind,
+    toughness_of,
 };
 use crate::net::{BIG_GUARD, Family, Op, Paid, count};
 use crate::pynum::{fmt_g, round_to};
@@ -2285,25 +2286,49 @@ impl Builder {
             let colors = if let Some(set) = &info.colors_set {
                 set.clone() // an effect set its colours (`blank_kind`)
             } else {
-                let card = card_of(info, *kind);
-                let known = if info.token || UNKNOWN_KINDS.contains(&kind.as_str()) {
-                    None
-                } else {
-                    self.defined(*q, card).filter(|d| d.truthy()).or_else(|| {
-                        self.definitions
-                            .values()
-                            .find_map(|d| d.get(&card).filter(|d| d.truthy()))
-                    })
-                };
-                known.map_or(Keywords::default(), |d| {
-                    cast_profile::card_colors(d).into_iter().collect()
-                })
+                match self.printed_colors(*q, card_of(info, *kind)) {
+                    Some(colors) if !UNKNOWN_KINDS.contains(&kind.as_str()) => colors,
+                    _ => continue,
+                }
             };
             read.push(((*q, *kind), colors));
         }
         for (key, colors) in read {
             self.net.kinds_mut()[&key].colors = Some(colors);
         }
+        let named = |b: &Self, held: &dyn Fn(&Kind) -> bool| {
+            let mut kinds = b.net.kinds.iter();
+            kinds.any(|((_, kind), info)| !UNKNOWN_KINDS.contains(&kind.as_str()) && held(info))
+        };
+        if named(self, &|info| {
+            !protected_colors(info.keywords.iter()).is_empty()
+        }) && named(self, &|info| info.colors.is_none())
+        {
+            self.said("protection:colorsNotKnown");
+        }
+    }
+    /// The colours of a card or token; None for a token the net has no description of, or two of one name that differ.
+    fn printed_colors(&self, side: Sym, card: Sym) -> Option<Keywords> {
+        let mut described = self
+            .token_kinds
+            .iter()
+            .filter(|((owner, _), name)| *owner == side && **name == card)
+            .map(|((_, spec), _)| {
+                let token = Ir::parse(spec).unwrap_or_default();
+                let words = token.get("colors").items().iter();
+                words
+                    .filter_map(|word| color_word(&word.text().to_lowercase()))
+                    .map(|c| Sym::from(c.to_string()))
+                    .collect::<Keywords>()
+            });
+        if let Some(first) = described.next() {
+            return described.all(|other| other == first).then_some(first);
+        }
+        let mut lists = self.definitions.values();
+        self.defined(side, card)
+            .filter(|d| d.truthy())
+            .or_else(|| lists.find_map(|d| d.get(&card).filter(|d| d.truthy())))
+            .map(|d| cast_profile::card_colors(d).into_iter().collect())
     }
     pub fn copy_kind(
         &mut self,

@@ -192,6 +192,93 @@ impl GameEngine {
         }
     }
 
+    /// The first amount of `condition` that has no value and decides it
+    /// (CR 608.2h gives most amounts one). A comparison without a value reads
+    /// false, which the game cannot tell from a condition that is not met.
+    /// An aggregate that requires members is undefined over none, by design.
+    pub(in crate::engine) fn unresolved_condition_amount<'c>(
+        &self,
+        condition: &'c Value,
+        stack_object: &StackObject,
+        bindings: &BTreeMap<String, RuntimeBinding>,
+        decisions: &BTreeMap<String, Value>,
+    ) -> Option<&'c Value> {
+        let unresolved = |operand: &'c Value| {
+            self.unresolved_condition_amount(operand, stack_object, bindings, decisions)
+        };
+        match value_kind(condition)? {
+            "not" => unresolved(&condition["operand"]),
+            kind @ ("and" | "or") => {
+                // One known operand is enough for `false` of an `and` and
+                // for `true` of an `or`.
+                let deciding = kind == "or";
+                let operands = condition["operands"].as_array()?;
+                let amounts = operands.iter().map(unresolved).collect::<Vec<_>>();
+                let decided = operands.iter().zip(&amounts).any(|(operand, amount)| {
+                    amount.is_none()
+                        && self.runtime_condition_value(operand, stack_object, bindings, decisions)
+                            == deciding
+                });
+                (!decided)
+                    .then(|| amounts.into_iter().flatten().next())
+                    .flatten()
+            }
+            "compare" => [&condition["left"], &condition["right"]]
+                .into_iter()
+                .find(|amount| {
+                    !(value_kind(amount) == Some("aggregateObjects")
+                        && amount["requireMembers"].as_bool() == Some(true))
+                        && self
+                            .runtime_numeric_expression(amount, stack_object, bindings, decisions)
+                            .is_none()
+                }),
+            _ => None,
+        }
+    }
+
+    /// Logs and records (`conditionUnresolved`) an amount of a triggered
+    /// ability's `if` that has no value, once a turn for one source. The
+    /// match goes on: the ability reads the condition as it did.
+    pub(in crate::engine) fn report_unresolved_condition(
+        &mut self,
+        condition: &Value,
+        stack_object: &StackObject,
+        bindings: &BTreeMap<String, RuntimeBinding>,
+        decisions: &BTreeMap<String, Value>,
+    ) {
+        let Some(amount) =
+            self.unresolved_condition_amount(condition, stack_object, bindings, decisions)
+        else {
+            return;
+        };
+        let source = &stack_object.card;
+        let turn = self.state.turn_number;
+        if self
+            .state
+            .events
+            .iter()
+            .rev()
+            .take_while(|event| event.turn_number == turn)
+            .any(|event| {
+                event.kind == "conditionUnresolved"
+                    && event.card_instance_id.as_deref() == Some(source.instance_id.as_str())
+                    && event.detail["amount"] == *amount
+            })
+        {
+            return;
+        }
+        eprintln!(
+            "[engine-condition-unresolved] turn={turn} step={:?} source={} amount={amount}",
+            self.state.step, source.definition.name,
+        );
+        self.record_event(
+            "conditionUnresolved",
+            Some(stack_object.controller.clone()),
+            Some(source.instance_id.clone()),
+            json!({ "amount": amount, "condition": condition }),
+        );
+    }
+
     pub(in crate::engine) fn condition_value_with_source(
         &self,
         condition: &Value,

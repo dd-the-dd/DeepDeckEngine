@@ -7,6 +7,7 @@ mod discards;
 mod exiled;
 mod flashbacks;
 mod nomads;
+mod now;
 mod picks;
 mod repeats;
 
