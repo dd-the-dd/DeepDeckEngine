@@ -6,6 +6,7 @@ mod copies;
 mod countered;
 mod delved;
 mod discards;
+mod dredged;
 mod entries;
 mod exile_costs;
 mod exiled;

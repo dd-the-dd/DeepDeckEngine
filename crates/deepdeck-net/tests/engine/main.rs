@@ -15,6 +15,7 @@ mod lasting;
 mod mill_until;
 mod mobilize;
 mod names;
+mod new_object;
 mod offers;
 mod protection;
 #[path = "../shared/same_moves.rs"]
