@@ -417,7 +417,7 @@ impl Builder {
         let another = |g: &ManaGrant| {
             g.objects.get("excludeSource").truthy() && (g.side, g.name) == (side, card)
         };
-        let (free, asking): (Vec<_>, Vec<_>) = taken
+        let (free, asking): (Vec<&&Giving>, Vec<&&Giving>) = taken
             .iter()
             .partition(|(g, _, condition)| condition.is_none() && !another(g));
         if free.iter().any(|(g, ..)| itself(g)) {
