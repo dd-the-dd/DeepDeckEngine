@@ -127,6 +127,58 @@
           }
         ]
       }
+    },
+    {
+      "id": "toph-greatest-earthbender",
+      "request": {
+        "cardName": "Toph, Greatest Earthbender",
+        "typeLine": "Legendary Creature — Human Warrior Ally",
+        "manaCost": "{2}{R}{G}",
+        "oracleText": "When Toph enters, earthbend X, where X is the amount of mana spent to cast her.\nLand creatures you control have double strike.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"manaSpentToCast\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "the-unagi-of-kyoshi-island",
+      "request": {
+        "cardName": "The Unagi of Kyoshi Island",
+        "typeLine": "Legendary Creature — Serpent",
+        "manaCost": "{3}{U}{U}",
+        "oracleText": "Flash\nWard—Waterbend {4}. (Whenever this creature becomes the target of a spell or ability an opponent controls, counter it unless that player pays {4}. They can tap their artifacts and creatures to help. Each one pays for {1}.)\nWhenever an opponent draws their second card each turn, you draw two cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical"
+          },
+          {
+            "index": 2,
+            "status": "canonical"
+          }
+        ]
+      }
     }
   ]
 }

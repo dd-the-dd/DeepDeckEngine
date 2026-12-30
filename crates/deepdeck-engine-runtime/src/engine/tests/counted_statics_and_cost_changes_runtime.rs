@@ -502,3 +502,61 @@ fn casting_sacrifices_half_the_lands_rounded_up() {
     );
     assert_eq!(player.graveyard.len(), 2);
 }
+
+#[test]
+fn the_mana_spent_to_cast_the_source_is_read_through_its_pronoun() {
+    // CR 201.5, 601.2h: `her` is the object that has the ability.
+    let rules = parsed_rules(
+        "Toph, Greatest Earthbender",
+        "Legendary Creature \u{2014} Human Warrior Ally",
+        "{2}{R}{G}",
+        "When Toph enters, earthbend X, where X is the amount of mana spent to cast her.\nLand creatures you control have double strike.",
+    );
+    let earthbend = rules[0].clone();
+    for (was_cast, spent, counters) in [(true, 4, 4), (false, 0, 0)] {
+        let mut engine = test_engine(2);
+        put_permanent(
+            &mut engine,
+            0,
+            "toph",
+            "Legendary Creature - Human",
+            rules.clone(),
+        );
+        put_permanent(&mut engine, 0, "land", "Land", Vec::new());
+        let toph = &mut engine.state.players[0].battlefield[0];
+        if was_cast {
+            toph.flags.insert("wasCast".to_string(), true);
+            toph.flags.insert("manaSpentRecorded".to_string(), true);
+            for threshold in 1..=spent {
+                toph.flags
+                    .insert(format!("manaSpent:total:{threshold}"), true);
+            }
+        }
+        let mut stack = stack_for(toph.clone(), "triggeredAbility");
+        let target_id = earthbend["declaration"]["decisions"][0]["id"]
+            .as_str()
+            .expect("the earthbent land is a declared target")
+            .to_string();
+        stack.targets.insert(
+            target_id,
+            TargetRef::Permanent {
+                instance_id: "land".to_string(),
+            },
+        );
+        execute_effects_at_resolution_start(
+            &mut engine,
+            &earthbend["effects"],
+            &stack,
+            &mut BTreeMap::new(),
+            &mut BTreeMap::new(),
+            &mut Wanted::default(),
+        )
+        .expect("the earthbend resolves");
+        let land = permanent(&engine, "land").expect("the land");
+        assert_eq!(
+            land.counters.get("+1/+1").copied().unwrap_or(0),
+            counters,
+            "cast: {was_cast}"
+        );
+    }
+}
