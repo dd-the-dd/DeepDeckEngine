@@ -79,7 +79,7 @@ const REVELATIONS: Printed = (
     "Exile cards from the top of your library until you exile a nonland card. You may cast that card without paying its mana cost if the spell's mana value is less than the number of Mountains you control. If you don't cast that card this way, put it into your hand.\nFlashback {6}{R} (You may cast this card from your graveyard for its flashback cost. Then exile it.)",
 );
 
-/// What these places hold once I cast or activated `name` (after `before` times where the first choice is made) and all of it
+/// What these places hold once I played, cast or activated `name` (after `before` times where the first choice is made) and all of it
 /// resolved: every way the Engine lets me, and every way the net does.
 pub fn ends(
     table: &Table,
@@ -111,10 +111,12 @@ pub fn ends(
                 let found = request.options.iter().enumerate().filter(|(_, o)| {
                     // (its mana ability is another kind of move; plot is told, not played)
                     let aside = ["manaAbility", "plot"];
-                    matches!(o.kind, ActionKind::CastSpell | ActionKind::ActivateAbility)
-                        && !aside
-                            .iter()
-                            .any(|how| o.decisions.get(*how) == Some(&json!(true)))
+                    matches!(
+                        o.kind,
+                        ActionKind::CastSpell | ActionKind::ActivateAbility | ActionKind::PlayLand
+                    ) && !aside
+                        .iter()
+                        .any(|how| o.decisions.get(*how) == Some(&json!(true)))
                         && o.card_instance_id
                             .as_ref()
                             .is_some_and(|id| name_of(state, id) == name)
@@ -144,7 +146,9 @@ pub fn ends(
     let net = table.net();
     let plays = net.enabled_transitions(&start).into_iter();
     let mut waiting: Vec<Marking> = plays
-        .filter(|t| (t.is("cast") || t.is("activate")) && t.card == Some(name.into()))
+        .filter(|t| {
+            (t.is("cast") || t.is("activate") || t.is("land")) && t.card == Some(name.into())
+        })
         .map(|t| net.resolve_held(&net.fire(&start, &t)))
         .collect();
     let mut found = BTreeSet::new();

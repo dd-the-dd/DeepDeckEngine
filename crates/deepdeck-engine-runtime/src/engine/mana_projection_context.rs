@@ -220,11 +220,12 @@ impl<'a> ManaProjectionContext<'a> {
                     error.into_message(),
                 )
             })?;
-        if !self.engine.mana_abilities_replaced_by_land_subtype(source)
-            && !self.engine.permanent_loses_all_abilities(source)
-        {
+        let replaced = self.engine.mana_abilities_replaced_by_land_subtype(source);
+        if !self.engine.permanent_loses_all_abilities(source) {
             for (index, rule) in source.definition.printed_rules().iter().enumerate() {
-                if !self.engine.rule_active_for_source(source, rule) {
+                if replaced && !GameEngine::is_resolved_characteristic_marker(rule)
+                    || !self.engine.rule_active_for_source(source, rule)
+                {
                     continue;
                 }
                 if !rule_is_executable(rule)

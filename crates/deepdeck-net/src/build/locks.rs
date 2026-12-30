@@ -10,16 +10,19 @@ use crate::build::combat_moves::{one, tok};
 use crate::build::core::{Builder, card_of, str_or};
 use crate::build::statics::{IN_PLAY, READY};
 use crate::build::tools::{none_in, parts, some_in, text_of, waits_for, who};
+use crate::cards::cast_profile::{cast_profile, land_color_of};
 use crate::cards::graph::other;
-use crate::cards::readers::{free_lock, is_type, mana_value, number};
+use crate::cards::readers::{free_lock, is_type, mana_value, number, own_entry};
 use crate::expr::{Node, Term, tokens, unless};
 use crate::kinds::in_play_places;
 use crate::net::{BIG_GUARD, Family, Op, paid_first};
-use crate::zones::{STEPS, phase_place, sorcery_window};
+use crate::zones::{IN_PLAY_ZONES, STEPS, phase_place, sorcery_window};
 use crate::{
     Arcs, Expr, Guard, Ir, Map, PetriNet, Set, Sym, Transition, constant, ir, least, lin, sym,
 };
 
+/// Told on a move whose effect says that what it puts onto the battlefield is tapped.
+pub const PUT_TAPPED: &str = "putTapped";
 const FIVE: [&str; 5] = ["W", "U", "B", "R", "G"];
 const ZONES: [(&str, &str); 4] = [
     ("hand", "hand"),
@@ -715,6 +718,261 @@ impl Builder {
             });
         }
         self.at(id).guards.push(absent(there));
+    }
+
+    /// "Nonbasic lands are Mountains" (CR 305.7): while such a static is there, the lands its filter takes lose the abilities
+    /// of their text and of their types, and tap for the mana of that type; an ability another permanent gives them stays,
+    /// unless it is one of those lands, and so does the ability a chapter gave to its Saga. What a land does from another zone
+    /// (channel) is no ability of a permanent. Run once every move is built.
+    pub fn lands_set(&mut self) {
+        for (there, owner, source, index, modifier) in self.land_set.clone() {
+            self.now_reading(owner, source, index);
+            let where_ = modifier.get("objects").get("where").clone();
+            let Some(color) = land_color_of(modifier.get("subtype").text()) else {
+                continue;
+            };
+            let set =
+                |b: &Self, land: &Ir| is_type(land, "Land".into()) && b.matches(land, &where_);
+            for t in self.net.transitions.all() {
+                if !matches!(t.kind.as_str(), "activate" | "mana")
+                    || t.told("grantedTo").truthy()
+                    || t.id.contains(":set:")
+                {
+                    continue;
+                }
+                let given = t.told("manaGiven").truthy();
+                let lost = if given || t.id.contains(":given:") {
+                    // the ability or the type another permanent gives: lost with that permanent's own ability
+                    let giver = if given {
+                        let mut grants = self.mana_grants.iter();
+                        let grant = grants.find(|g| t.id.contains(g.piece.as_str()));
+                        grant.map(|g| g.name)
+                    } else {
+                        t.provenance.get("card").sym()
+                    };
+                    let players = &self.net.players;
+                    giver.is_some_and(|giver| {
+                        let mut held = players.iter().filter_map(|q| self.defined(*q, giver));
+                        held.any(|card| set(self, card))
+                    })
+                } else {
+                    self.source_of(&t).is_some_and(|land| {
+                        let rule = match t.told("ability") {
+                            Ir::Int(index) => usize::try_from(*index).ok(),
+                            _ => None,
+                        };
+                        let rule = rule.and_then(|index| land.get("rules").items().get(index));
+                        // (from another zone, or given by a chapter that resolved)
+                        let kept = |rule: &Ir| {
+                            rule.get("activationZone").truthy() || rule.get("fromChapter").truthy()
+                        };
+                        set(self, &land) && !rule.is_some_and(kept)
+                    })
+                };
+                if lost {
+                    self.at(t.id).guards.push(absent(there));
+                }
+            }
+            let mut others = false;
+            for side in self.net.players.clone() {
+                for (land, definition) in self.sorted_definitions(side) {
+                    if !set(self, &definition) || !self.net.has(sym!("bf:{side}:{land}")) {
+                        continue;
+                    }
+                    others |= definition.get("rules").items().iter().any(|rule| {
+                        // (the types it gives to lands are read above)
+                        let mut modifiers = rule.get("modifiers").items().iter();
+                        rule.kind() == "staticAbility"
+                            && modifiers
+                                .any(|m| !matches!(m.kind(), "addSubtype" | "addAllBasicLandTypes"))
+                    });
+                    self.triggers_silent(side, land, &definition, there);
+                    let (inputs, outputs) = Self::tapped_for(side, land, color);
+                    self.net.add(Transition {
+                        inputs,
+                        outputs,
+                        guards: vec![some_in(there)],
+                        provenance: ir!({"card": source, "ability": index, "path": sym!("rules[{index}].modifiers")}),
+                        ..Transition::new(
+                            sym!("mana:{side}:{land}:set:{color}:{owner}:{source}"),
+                            "mana",
+                            Some(side),
+                            Some(land),
+                            sym!("{land} adds {color}"),
+                        )
+                    });
+                }
+            }
+            if others {
+                // a static of such a land: still there for the net
+                self.said("landType:set:statics");
+            }
+            self.reading = None;
+        }
+    }
+
+    /// `lands_set`, as such a land enters: it is read as it would be on the battlefield (CR 614.12), so nothing of its own
+    /// text makes it enter tapped or with counters, and no life is asked for. A Saga without a chapter gets no lore counter and
+    /// is not sacrificed (CR 714.3, 714.4); the counters are not given back once the static is gone. Run once the entries of
+    /// the lands are made, before what makes the others' lands enter tapped.
+    pub fn lands_set_enter(&mut self) {
+        for (there, _, _, _, modifier) in self.land_set.clone() {
+            if land_color_of(modifier.get("subtype").text()).is_none() {
+                continue;
+            }
+            let where_ = modifier.get("objects").get("where").clone();
+            let silent = unless_there(there);
+            let held = tokens(there, BIG_GUARD);
+            for side in self.net.players.clone() {
+                for (land, definition) in self.sorted_definitions(side) {
+                    if !is_type(&definition, "Land".into()) || !self.matches(&definition, &where_) {
+                        continue;
+                    }
+                    let zones = IN_PLAY_ZONES.map(|zone| sym!("{zone}:{side}:{land}"));
+                    let (perms, tapped) = (sym!("perms:{side}"), sym!("tapped:{side}:{land}"));
+                    let front = sym!("pctr:{side}:{land}:");
+                    let chapters: Vec<Sym> = self
+                        .saga_chapters
+                        .get(&(side, land))
+                        .map(|all| all.iter().map(|(_, place)| *place).collect())
+                        .unwrap_or_default();
+                    let lore = |p: Sym| {
+                        p.strip_prefix(format!("lore:{side}:{land}:").as_str())
+                            .and_then(|n| n.parse::<usize>().ok())
+                    };
+                    let own_tapped = cast_profile(&definition).get("mana").get("tapped").truthy();
+                    for t in self.net.transitions.all() {
+                        let enters = t.outputs.iter().any(|(p, _)| *p == perms)
+                            && t.outputs.iter().any(|(p, _)| zones.contains(p))
+                            && (!t.inputs.iter().any(|(p, _)| zones.contains(p))
+                                || t.told("picks").truthy());
+                        if !enters {
+                            continue;
+                        }
+                        // (an effect that puts it there tapped still does)
+                        let ready = own_tapped && !t.told(PUT_TAPPED).truthy();
+                        let mut outputs = Arcs::new();
+                        for (p, w) in &t.outputs {
+                            if *p == tapped && ready {
+                                outputs.push((*p, least(*w, silent)));
+                                outputs.push((sym!("bf:{side}:{land}"), least(*w, held)));
+                            } else if p.starts_with(front.as_str())
+                                || lore(*p).is_some()
+                                || chapters.contains(p)
+                            {
+                                outputs.push((*p, least(*w, silent)));
+                            } else {
+                                outputs.push((*p, *w));
+                            }
+                        }
+                        let pays = t.provenance.get("untapped").sym() == Some(land)
+                            && own_entry(&definition).is_some_and(|(how, _)| how == "life");
+                        let mine = self.at(t.id);
+                        mine.outputs = outputs;
+                        if pays {
+                            mine.guards.push(absent(there));
+                        }
+                    }
+                    if !chapters.is_empty() {
+                        self.chapters_silent(side, land, &chapters, there);
+                    }
+                }
+            }
+        }
+    }
+
+    /// The land Sagas of that name while `there` is held: no lore counter comes and none is sacrificed. One that entered then
+    /// has no counter, and gets its first at the next main phase of its controller where it has chapters again.
+    fn chapters_silent(&mut self, side: Sym, name: Sym, chapters: &[Sym], there: Sym) {
+        let front = format!("lore:{side}:{name}:");
+        let lore: Vec<Sym> = self.net.places_from(&front);
+        let first = sym!("{front}1");
+        let silent = unless_there(there);
+        let bare = lin(
+            0.0,
+            IN_PLAY_ZONES
+                .map(|zone| (1.0, sym!("{zone}:{side}:{name}"), false))
+                .into_iter()
+                .filter(|(_, p, _)| self.net.has(*p))
+                .chain(lore.iter().map(|p| (-1.0, *p, false))),
+            0.0,
+        );
+        let begins: Vec<Sym> = self
+            .saga_chapters
+            .get(&(side, name))
+            .into_iter()
+            .flatten()
+            .filter(|(chapter, _)| *chapter == 1)
+            .map(|(_, place)| *place)
+            .collect();
+        for t in self.net.transitions.all() {
+            if t.is("sacrifice") && t.id.starts_with(&format!("saga:{side}:{name}:sacrificed")) {
+                self.at(t.id).guards.push(absent(there));
+                continue;
+            }
+            let late = t.id == sym!("pass:{side}:draw");
+            let moved = t.transfers.iter().any(|(p, _)| lore.contains(p));
+            if !t.is("pass") || !late && !moved {
+                continue;
+            }
+            let mine = self.at(t.id);
+            // (added once, whatever the number of such statics)
+            if late && !mine.outputs.iter().any(|(p, _)| *p == first) {
+                mine.outputs.push((first, bare));
+                mine.outputs.extend(begins.iter().map(|p| (*p, bare)));
+            }
+            for (from, to) in std::mem::take(&mut mine.transfers) {
+                if lore.contains(&from) {
+                    mine.inputs.push((from, tok(from)));
+                    mine.outputs.push((to, tok(from)));
+                } else {
+                    mine.transfers.push((from, to));
+                }
+            }
+            for (p, w) in &mut mine.inputs {
+                if lore.contains(p) {
+                    *w = least(*w, silent);
+                }
+            }
+            for (p, w) in &mut mine.outputs {
+                if lore.contains(p) || chapters.contains(p) {
+                    *w = least(*w, silent);
+                }
+            }
+        }
+    }
+
+    /// The triggers a permanent named `name` has on the battlefield do not trigger while `there` is held; those of the card in
+    /// another zone still do, and those of a Saga's chapters are read with its counters (`chapters_silent`).
+    fn triggers_silent(&mut self, side: Sym, name: Sym, definition: &Ir, there: Sym) {
+        for (index, rule) in definition.get("rules").items().iter().enumerate() {
+            let event = rule.get("event").kind();
+            if rule.kind() != "triggeredAbility"
+                || rule.get("triggerZone").truthy()
+                || event == "sagaChapterReached"
+            {
+                continue;
+            }
+            let its = sym!("trig:{side}:{name}:{index}");
+            let state = sym!("state:{side}:{name}:{index}");
+            if self.net.transitions.contains(state) {
+                self.at(state).guards.push(absent(there)); // (it waits for its condition, CR 603.8)
+                continue;
+            }
+            let place = |p: Sym| {
+                p.strip_prefix(its.as_str())
+                    .is_some_and(|rest| rest.is_empty() || rest.starts_with([':', '@']))
+            };
+            let silent = unless_there(there);
+            for t in self.net.transitions.all() {
+                if !t.outputs.iter().any(|(p, _)| place(*p)) {
+                    continue;
+                }
+                for (_, weight) in self.at(t.id).outputs.iter_mut().filter(|(p, _)| place(*p)) {
+                    *weight = least(*weight, silent);
+                }
+            }
+        }
     }
 
     /// "If a land is tapped for two or more mana, it produces {C} instead of any other type and amount" (CR 106.6a): while

@@ -17,6 +17,7 @@ mod falls_and_shroud;
 mod granted_mana;
 mod graveyard_pick;
 mod impending;
+mod lands_set;
 mod lasting;
 mod mana_multiplied;
 mod mill_until;

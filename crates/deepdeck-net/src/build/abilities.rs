@@ -7,6 +7,7 @@ use super::counters::any_exiled;
 use super::destructions::DESTROYED_BY_FOE;
 use super::effects::times;
 use super::life_payments::{paid_life, pays_life};
+use super::locks::PUT_TAPPED;
 use super::statics::IN_PLAY;
 use super::tools::{
     Entry, none_in, one, parts, path_of, rest_after, some_in, tag, terms_of, text_of, text_or, tok,
@@ -2131,6 +2132,7 @@ impl Builder {
                         .iter_mut()
                         .filter(|(p, _)| ready.contains(p))
                         .for_each(|arc| arc.0 = sym!("tapped:{side}:{name}"));
+                    t.tell(PUT_TAPPED, true);
                 }
                 t.outputs.extend(entry);
                 t.tell("picks", name);

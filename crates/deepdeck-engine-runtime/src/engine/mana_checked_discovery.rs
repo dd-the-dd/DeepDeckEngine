@@ -152,66 +152,66 @@ impl GameEngine {
                 choices: Vec::new(),
             });
         }
-        if !self.mana_abilities_replaced_by_land_subtype(source) {
-            for program in &programs {
-                let rule = &program.rule;
-                if value_kind(rule) != Some("manaAbility")
-                    || !self.rule_active_for_source(source, rule)
-                {
-                    continue;
-                }
-                if !include_nontrivial_costs
-                    && !mana_ability_execution::automatic_payment_capability(rule).is_safe()
-                {
-                    continue;
-                }
-                if include_nontrivial_costs {
-                    // Explicit resolution executes the retained followup program.
-                    // Predict only its first direct mana instruction; unlike the
-                    // pure counterfactual/automatic path, later nested actions
-                    // need not themselves be production-free.
-                    let effects = rule["effects"].as_array().ok_or_else(|| {
-                        fail("mana.discovery.program", "missing mana effect program")
-                    })?;
-                    if !mana_rule_supported(rule)
-                        || effects.first().and_then(value_kind) != Some("addMana")
-                        || rule.get("condition").is_some()
-                        || effects
-                            .iter()
-                            .filter(|effect| value_kind(effect) == Some("addMana"))
-                            .count()
-                            != 1
-                    {
-                        return Err(fail(
-                            "mana.discovery.primary-program",
-                            "one first direct mana instruction followed by executable nested actions",
-                        ));
-                    }
-                } else {
-                    if let Some(index) = program.origin.native_index() {
-                        certify_pure_mana_program(&source.instance_id, index, rule).map_err(
-                            |error| {
-                                fail(
-                                    "mana.discovery.program",
-                                    &format!("rule={} state={:?}", error.rule_index, error.state),
-                                )
-                            },
-                        )?;
-                    }
-                }
-                let actor = &rule["effects"][0]["player"];
-                if value_kind(actor) != Some("abilityController")
-                    && !(value_kind(actor) == Some("controllerOf")
-                        && matches!(value_kind(&actor["object"]), Some("self" | "abilitySource")))
+        let replaced = self.mana_abilities_replaced_by_land_subtype(source);
+        for program in &programs {
+            let rule = &program.rule;
+            if replaced && !Self::is_resolved_characteristic_marker(rule)
+                || value_kind(rule) != Some("manaAbility")
+                || !self.rule_active_for_source(source, rule)
+            {
+                continue;
+            }
+            if !include_nontrivial_costs
+                && !mana_ability_execution::automatic_payment_capability(rule).is_safe()
+            {
+                continue;
+            }
+            if include_nontrivial_costs {
+                // Explicit resolution executes the retained followup program.
+                // Predict only its first direct mana instruction; unlike the
+                // pure counterfactual/automatic path, later nested actions
+                // need not themselves be production-free.
+                let effects = rule["effects"]
+                    .as_array()
+                    .ok_or_else(|| fail("mana.discovery.program", "missing mana effect program"))?;
+                if !mana_rule_supported(rule)
+                    || effects.first().and_then(value_kind) != Some("addMana")
+                    || rule.get("condition").is_some()
+                    || effects
+                        .iter()
+                        .filter(|effect| value_kind(effect) == Some("addMana"))
+                        .count()
+                        != 1
                 {
                     return Err(fail(
-                        "mana.discovery.recipient",
-                        "mana is not credited to the source controller",
+                        "mana.discovery.primary-program",
+                        "one first direct mana instruction followed by executable nested actions",
                     ));
                 }
-                // The certificate is a shape boundary, not a value fallback.
-                // Resolution quantities remain owned by the shared typed walker.
+            } else {
+                if let Some(index) = program.origin.native_index() {
+                    certify_pure_mana_program(&source.instance_id, index, rule).map_err(
+                        |error| {
+                            fail(
+                                "mana.discovery.program",
+                                &format!("rule={} state={:?}", error.rule_index, error.state),
+                            )
+                        },
+                    )?;
+                }
             }
+            let actor = &rule["effects"][0]["player"];
+            if value_kind(actor) != Some("abilityController")
+                && !(value_kind(actor) == Some("controllerOf")
+                    && matches!(value_kind(&actor["object"]), Some("self" | "abilitySource")))
+            {
+                return Err(fail(
+                    "mana.discovery.recipient",
+                    "mana is not credited to the source controller",
+                ));
+            }
+            // The certificate is a shape boundary, not a value fallback.
+            // Resolution quantities remain owned by the shared typed walker.
         }
         let mut resolve = |value: &Value,
                            controller: &str,

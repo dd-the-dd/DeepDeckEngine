@@ -116,7 +116,8 @@ impl GameEngine {
         card.flags.remove(SAGA_ENTRY_PENDING_FLAG);
         card.flags
             .retain(|flag, _| !flag.starts_with(READ_AHEAD_ENTRY_PREFIX));
-        if card.counters.contains_key("lore") {
+        // CR 714.3a: only a Saga with a chapter ability enters with a counter.
+        if card.counters.contains_key("lore") || self.land_static_abilities_replaced(card) {
             return;
         }
         card.counters
@@ -164,10 +165,11 @@ impl GameEngine {
         if !self.saga_chapter_can_trigger(source, chapter) {
             return;
         }
-        let rules = source
-            .definition
-            .printed_rules()
-            .iter()
+        // A Saga that lost its chapter abilities triggers none (CR 714.2b).
+        let rules = self
+            .effective_rules(source)
+            .printed()
+            .map(|(_, rule)| rule)
             .filter(|rule| {
                 triggered_rule_supported(rule)
                     && value_kind(&rule["event"]) == Some("sagaChapterReached")
@@ -201,6 +203,7 @@ impl GameEngine {
             .filter(|permanent| {
                 permanent.controller == active_player_id
                     && type_line_contains(&permanent.definition.type_line, "Saga")
+                    && self.has_chapter_abilities(permanent)
             })
             .map(|permanent| permanent.instance_id.clone())
             .collect::<Vec<_>>();
@@ -215,6 +218,14 @@ impl GameEngine {
             )?;
         }
         Ok(())
+    }
+
+    /// Whether a Saga still has a chapter ability: one without any gets no
+    /// lore counter (CR 714.3b) and is not sacrificed (CR 714.4).
+    fn has_chapter_abilities(&self, saga: &CardInstance) -> bool {
+        self.effective_rules(saga)
+            .printed()
+            .any(|(_, rule)| value_kind(&rule["event"]) == Some("sagaChapterReached"))
     }
 
     pub(super) fn completed_sagas_ready_to_sacrifice(&self) -> Vec<String> {
@@ -241,6 +252,7 @@ impl GameEngine {
             })
             .filter(|permanent| {
                 !sagas_with_pending_final_chapter_abilities.contains(&permanent.instance_id)
+                    && self.has_chapter_abilities(permanent)
             })
             .map(|permanent| permanent.instance_id.clone())
             .collect()

@@ -750,6 +750,8 @@ impl Builder {
         self.net.breath.stage("read_flags", &self.net);
         self.sources_enter_tapped();
         self.net.breath.stage("sources_enter_tapped", &self.net);
+        self.lands_set_enter();
+        self.net.breath.stage("lands_set_enter", &self.net);
         self.enters_tapped();
         self.net.breath.stage("enters_tapped", &self.net);
         self.untaps_entered();
@@ -781,6 +783,8 @@ impl Builder {
         self.net.breath.stage("locks", &self.net);
         self.mana_multiplied();
         self.net.breath.stage("mana_multiplied", &self.net);
+        self.lands_set();
+        self.net.breath.stage("lands_set", &self.net);
         self.land_mana_replaced();
         self.net.breath.stage("land_mana_replaced", &self.net);
         self.free_locks();
