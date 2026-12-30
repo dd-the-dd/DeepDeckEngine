@@ -113,7 +113,7 @@ impl Builder {
         }
     }
 
-    fn kind_mut(&mut self, side: Sym, kind: Sym) -> &mut Kind {
+    pub fn kind_mut(&mut self, side: Sym, kind: Sym) -> &mut Kind {
         self.net
             .kinds_mut()
             .get_mut(&(side, kind))
@@ -563,6 +563,7 @@ impl Builder {
         self.combat_is_over();
         self.whole_zones_left();
         merge_duplicates(&mut self.net);
+        self.net.transitions.close();
         crate::moves::attach(&mut self.net);
         self.net.builder_base_kinds = std::mem::take(&mut self.base_kinds);
         std::mem::take(&mut self.net)

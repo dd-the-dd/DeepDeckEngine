@@ -291,6 +291,52 @@ impl GameEngine {
     }
 
     /// Taps one chosen untapped permanent (CR 701.26a).
+    /// Whether every permanent chosen to be tapped for the costs of `rule` is
+    /// an untapped one the payer controls, no permanent chosen twice (CR
+    /// 118.3). A creature that came under control this turn may be chosen:
+    /// tapping it is no `{T}` ability of its own (CR 302.6).
+    pub(super) fn chosen_tap_costs_are_payable(
+        &self,
+        rule: &Value,
+        targets: &BTreeMap<String, TargetRef>,
+        controller_id: &str,
+    ) -> bool {
+        let mut chosen = BTreeSet::new();
+        chosen_tap_cost_ids(rule).all(|id| {
+            let Some(TargetRef::Permanent { instance_id }) = targets.get(id) else {
+                return false;
+            };
+            chosen.insert(instance_id)
+                && self
+                    .permanent_position(instance_id)
+                    .is_some_and(|(player, card)| {
+                        let candidate = &self.state.players[player].battlefield[card];
+                        candidate.controller == controller_id && !candidate.tapped
+                    })
+        })
+    }
+
+    /// Taps the permanents chosen for the costs of `rule` and returns them as
+    /// they were tapped. Nothing is tapped unless all of them can be.
+    pub(super) fn tap_chosen_permanents_as_cost(
+        &mut self,
+        action: &LegalAction,
+        rule: &Value,
+    ) -> Result<Vec<CardInstance>, EngineError> {
+        if !self.chosen_tap_costs_are_payable(rule, &action.targets, &action.player_id) {
+            return Err(EngineError::new(
+                "a permanent chosen for a tap cost cannot be tapped",
+            ));
+        }
+        let mut tapped = Vec::new();
+        for id in chosen_tap_cost_ids(rule) {
+            if let Some(TargetRef::Permanent { instance_id }) = action.targets.get(id) {
+                tapped.extend(self.tap_permanent(instance_id)?);
+            }
+        }
+        Ok(tapped)
+    }
+
     fn tap_chosen_permanent_as_cost(
         &mut self,
         action: &LegalAction,

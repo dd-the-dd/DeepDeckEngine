@@ -254,6 +254,9 @@ pub(in crate::oracle::canonical) struct EmbeddedDelayedTriggerNode {
     /// `whenever`: the trigger triggers each time its event occurs while it
     /// lasts; `when`: once (CR 603.7c).
     pub repeats: bool,
+    /// `OBJECT dealt damage this way`: only the permanents the creating
+    /// effect dealt damage to have the event (CR 608.2c).
+    pub damaged_this_way: bool,
 }
 
 /// The next damage event a created shield modifies, with its lifetime.
@@ -293,6 +296,7 @@ impl EffectCreatedRuleNode {
             event: DelayedTriggerEventNode::NextSpellCast { predicate },
             lifetime: CreatedRuleLifetime::ThisTurn,
             repeats: false,
+            damaged_this_way: false,
         })
     }
 }
@@ -371,6 +375,19 @@ fn inline_lifetime_offset(cursor: &OracleTokenCursor<'_>) -> Option<usize> {
                 && word_at(cursor, offset + 1, "turn")
                 && word_at(cursor, offset + 2, ",")
         })
+}
+
+const DAMAGED_THIS_WAY: [&str; 4] = ["dealt", "damage", "this", "way"];
+
+/// The offset of `dealt damage this way` qualifying the subject of a created
+/// trigger's event, before its closing lifetime.
+fn damaged_this_way_offset(cursor: &OracleTokenCursor<'_>, lifetime: usize) -> Option<usize> {
+    (2..lifetime).find(|offset| {
+        DAMAGED_THIS_WAY
+            .iter()
+            .enumerate()
+            .all(|(at, word)| word_at(cursor, offset + at, word))
+    })
 }
 
 /// Whether the trigger word is followed by a specialized delayed event: the
@@ -615,6 +632,10 @@ fn recognize_created_event_trigger(
         }
     };
     let start = cursor.position();
+    // `a creature you control dealt damage this way dies`: the restated
+    // damage restricts the event's subject to the permanents an earlier
+    // action dealt damage to; the shared event clause reads the rest.
+    let damaged = inline.and_then(|lifetime| damaged_this_way_offset(cursor, lifetime));
     // The event view keeps every token index and span before the lifetime;
     // the comma follows the event directly.
     let view_tokens = match inline {
@@ -622,6 +643,9 @@ fn recognize_created_event_trigger(
             let lifetime_at = start + offset;
             let mut tokens = cursor.token_slice(0, lifetime_at).to_vec();
             tokens.extend_from_slice(cursor.token_slice(lifetime_at + 2, lifetime_at + 3));
+            if let Some(damaged) = damaged {
+                tokens.drain(start + damaged..start + damaged + DAMAGED_THIS_WAY.len());
+            }
             tokens
         }
         None => cursor.token_slice(0, usize::MAX).to_vec(),
@@ -637,7 +661,8 @@ fn recognize_created_event_trigger(
         }
     };
     // The reader consumed its boundary; the comma belongs to the sequence.
-    let event_end = view.position().saturating_sub(1);
+    let event_end =
+        view.position().saturating_sub(1) + damaged.map_or(0, |_| DAMAGED_THIS_WAY.len());
     cursor.enter("delayed-trigger.event-boundary");
     match inline {
         Some(offset) => {
@@ -666,6 +691,7 @@ fn recognize_created_event_trigger(
         event: DelayedTriggerEventNode::Event { event, condition },
         lifetime,
         repeats,
+        damaged_this_way: damaged.is_some(),
     })
 }
 
@@ -707,6 +733,7 @@ pub(in crate::oracle::canonical) fn recognize_embedded_delayed_trigger(
                 event: DelayedTriggerEventNode::BoundObjectDeparture { object, departure },
                 lifetime: CreatedRuleLifetime::Unstated,
                 repeats: false,
+                damaged_this_way: false,
             });
         }
         DelayedTriggerEventNode::BoundObjectDeparture { object, departure }
@@ -716,6 +743,7 @@ pub(in crate::oracle::canonical) fn recognize_embedded_delayed_trigger(
         event,
         lifetime,
         repeats: false,
+        damaged_this_way: false,
     })
 }
 
@@ -840,6 +868,7 @@ fn recognize_followed_object_trigger(
         },
         lifetime,
         repeats,
+        damaged_this_way: false,
     })
 }
 
@@ -1040,6 +1069,7 @@ fn recognize_control_loss_trigger(
         event: DelayedTriggerEventNode::ControlLoss { object },
         lifetime,
         repeats,
+        damaged_this_way: false,
     })
 }
 

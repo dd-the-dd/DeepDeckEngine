@@ -7,7 +7,7 @@ use crate::card_catalog::{named_token_names, ordinary_card_names};
 use super::audit::{build_stages, iterations_for_rule, semantic_kind, unsupported_iteration};
 use super::canonical::{
     CanonicalParseOutcome, compile_class_level_up_line, compose_card_rules_for_request,
-    expand_keyword_template_line, parse_canonical_rule_native,
+    expand_keyword_template_line, parse_canonical_rule_native, template_keyword_line_items,
 };
 use super::card_structure::{CardStructureKind, CardStructurePlan, plan_card_structure};
 use super::contextual_binding::validate_native_contextual_bindings;
@@ -321,6 +321,28 @@ fn compile_band_structural_line(
     })
 }
 
+/// `Flying, firebending 2` (CR 702.1): a keyword line that lists a keyword
+/// whose rules definition is another kind of ability (a trigger, a cost) is
+/// several abilities, one per printed item, each compiled by the reader of
+/// its own keyword. Any other paragraph stays one ability.
+fn keyword_line_sources(source: AbilitySource) -> Vec<AbilitySource> {
+    let head = source.text.split('(').next().unwrap_or_default();
+    if !head.contains([',', ';']) || head.contains(['.', ':', '"', '\u{2014}']) {
+        return vec![source];
+    }
+    let tokens = recognize_oracle_entities(&source.text);
+    let Some(items) = template_keyword_line_items(&tokens) else {
+        return vec![source];
+    };
+    items
+        .into_iter()
+        .map(|(start, end)| AbilitySource {
+            text: source.text[tokens[start].span_start..tokens[end - 1].span_end].to_string(),
+            ..source.clone()
+        })
+        .collect()
+}
+
 /// Compiles exclusively through shared token automata and primitive IR.
 /// Unsupported grammar remains explicit; there is no legacy fallback.
 pub fn parse_oracle_card_native(request: OracleCardParseRequest) -> OracleCardParseResult {
@@ -368,7 +390,10 @@ pub fn parse_oracle_card_native(request: OracleCardParseRequest) -> OracleCardPa
     for document in documents(&request, &card_structure) {
         let is_class = is_class_type_line(document.face_type_line);
         let mut minimum_class_level = 1_i64;
-        let sources = split_abilities(&document);
+        let sources = split_abilities(&document)
+            .into_iter()
+            .flat_map(keyword_line_sources)
+            .collect::<Vec<_>>();
         // CR 702.148a: a face with Cleave compiles each bracketed paragraph
         // in both readings (`canonical/cleave_paragraph.rs`).
         let face_has_cleave = sources

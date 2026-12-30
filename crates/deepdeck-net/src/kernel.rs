@@ -244,6 +244,9 @@ pub struct NetKernel {
     urgents: Vec<u32>,
     always: Vec<u32>,
     anchored: Rows<u32>,
+    /// Every transition, by the place it needs a token from (`anchor`), and those that need none.
+    by_place: Rows<u32>,
+    unanchored: Vec<u32>,
     top: i32,
 }
 
@@ -257,6 +260,7 @@ impl NetKernel {
         }
         let mut sides: Map<Sym, u32> = Map::default();
         let mut anchors: FxHashMap<u32, Vec<u32>> = FxHashMap::default();
+        let mut by_place: FxHashMap<u32, Vec<u32>> = FxHashMap::default();
         for (i, t) in net.transitions.values().enumerate() {
             net.breath.take();
             let mut arrows = |arcs: &[(Sym, Expr)]| -> Vec<Arrow> {
@@ -324,6 +328,11 @@ impl NetKernel {
             }));
             out.urgent.push(t.urgent);
             out.priority.push(t.priority);
+            let anchor = anchor(t).map(|place| program.place(place));
+            match anchor {
+                Some(place) => by_place.entry(place).or_default().push(i as u32),
+                None => out.unanchored.push(i as u32),
+            }
             if t.urgent {
                 let u = out.urgents.len() as u32;
                 out.top = if u == 0 {
@@ -332,8 +341,8 @@ impl NetKernel {
                     out.top.max(t.priority)
                 };
                 out.urgents.push(i as u32);
-                match settle_anchor(t) {
-                    Some(place) => anchors.entry(program.place(place)).or_default().push(u),
+                match anchor {
+                    Some(place) => anchors.entry(place).or_default().push(u),
                     None => out.always.push(u),
                 }
             }
@@ -341,6 +350,8 @@ impl NetKernel {
         for place in 0..program.names.len() as u32 {
             out.anchored
                 .push(anchors.remove(&place).unwrap_or_default());
+            out.by_place
+                .push(by_place.remove(&place).unwrap_or_default());
         }
         out.program = program;
         out
@@ -355,8 +366,9 @@ impl NetKernel {
     }
 }
 
-/// The place an urgent transition needs a token from, a phase, `Alive:` or window place last.
-fn settle_anchor(t: &Transition) -> Option<Sym> {
+/// The place a transition needs a token from, a phase, `Alive:` or window place last: it is not enabled while that place is
+/// empty.
+fn anchor(t: &Transition) -> Option<Sym> {
     let common = |p: &Sym| {
         ["phase:", "Alive:", "window:"]
             .iter()
@@ -366,8 +378,15 @@ fn settle_anchor(t: &Transition) -> Option<Sym> {
         t.inputs
             .iter()
             .chain(&t.reads)
+            .copied()
+            .chain(
+                t.guards
+                    .iter()
+                    .filter(|g| g.op == Op::Ge)
+                    .map(|g| (g.place, g.rhs)),
+            )
             .filter(|(_, w)| w.needs())
-            .map(|(p, _)| *p)
+            .map(|(p, _)| p)
     };
     needs().find(|p| !common(p)).or_else(|| needs().next())
 }
@@ -605,6 +624,30 @@ impl Work<'_> {
         }
     }
 
+    /// The enabled transitions, in order: only those of the held places are asked.
+    fn ready(&mut self) -> Vec<usize> {
+        let k = self.k;
+        let mut asked = k.unanchored.clone();
+        for i in &self.s.keys {
+            if self.s.m[*i as usize] > 0.0 && (*i as usize) < k.by_place.len() {
+                asked.extend(k.by_place.row(*i as usize));
+            }
+        }
+        asked.sort_unstable();
+        let found: Vec<usize> = asked
+            .into_iter()
+            .map(|t| t as usize)
+            .filter(|t| self.enabled(*t))
+            .collect();
+        debug_assert!(
+            (0..k.len())
+                .filter(|t| self.enabled(*t))
+                .eq(found.iter().copied()),
+            "an enabled move whose place is empty"
+        );
+        found
+    }
+
     /// Fires urgent transitions until none is enabled: whether any fired.
     fn settle(&mut self) -> bool {
         let k = self.k;
@@ -698,7 +741,7 @@ impl Live {
     /// The listed moves enabled; only the urgent ones of the highest priority while any is.
     pub fn enabled_transitions(&self, marking: &Marking) -> Vec<Arc<Transition>> {
         let rows = self.work(marking, |w| {
-            let mut ready: Vec<usize> = (0..w.k.len()).filter(|t| w.enabled(*t)).collect();
+            let mut ready = w.ready();
             let top = ready
                 .iter()
                 .filter(|t| w.k.urgent[**t])

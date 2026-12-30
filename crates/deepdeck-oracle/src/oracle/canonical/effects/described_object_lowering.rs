@@ -27,5 +27,7 @@ pub(in crate::oracle::canonical) fn lower_described_object(object: &DescribedObj
         // The spell a cost determination is for (CR 601.2f), read by the
         // casting-cost query that evaluates the amount.
         DescribedObject::CostedSpell => json!({ "kind": "costedSpell" }),
+        // The commanders the ability controller owns, in any zone.
+        DescribedObject::OwnCommanders => json!({ "kind": "controllersCommanders" }),
     }
 }

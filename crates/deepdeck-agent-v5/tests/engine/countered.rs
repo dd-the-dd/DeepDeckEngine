@@ -51,6 +51,44 @@ const IMP: Printed = (
     "1/1",
     "Discard a card: Putrid Imp gains flying until end of turn.",
 );
+const EATER: Printed = (
+    "Grave Eater",
+    "Creature — Lhurgoyf",
+    "{B}",
+    "1/1",
+    "Exile a card from your graveyard: Grave Eater gets +1/+1 until end of turn.",
+);
+const PITCHER: Printed = (
+    "Hand Pitcher",
+    "Creature — Zombie",
+    "{B}",
+    "1/1",
+    "Exile a card from your hand: Hand Pitcher gets +1/+1 until end of turn.",
+);
+const DIGGER: Printed = (
+    "Twin Digger",
+    "Creature — Zombie",
+    "{B}",
+    "1/1",
+    "{T}, Exile two cards from your graveyard: Draw a card.",
+);
+const BEAR: Printed = ("Bear", "Creature — Bear", "{1}{G}", "2/2", "");
+/// What it does changes with its target: no part of that is its cost.
+const GROWER: Printed = (
+    "Grove Speaker",
+    "Legendary Planeswalker — Grove",
+    "{2}{G}",
+    "3",
+    "+1: Put three +1/+1 counters on target creature.",
+);
+/// The sacrifice is done as the ability resolves.
+const HURLER: Printed = (
+    "Beast Hurler",
+    "Legendary Planeswalker — Hurler",
+    "{2}{R}",
+    "3",
+    "−2: Sacrifice a creature. When you do, Beast Hurler deals X damage to any target, where X is that creature's power.",
+);
 const CREEPER: Printed = (
     "Crypt Creeper",
     "Creature — Zombie",
@@ -74,16 +112,22 @@ const ACOLYTE: Printed = (
     "{T}, Sacrifice Patient Acolyte: Draw a card.",
 );
 
-/// `active` has the card, two Forests in hand (one is left to play) and one in the graveyard; `other` holds a Stifle.
+/// `active` has the card and a Bear, two Forests in hand (one is left to play) and two in the graveyard; `other` holds a
+/// Stifle.
 fn position(active: &str, card: Printed) -> Value {
     let one = |c: Printed| vec![at(c.0, json!({}))];
+    let source = if card.1.contains("Planeswalker") {
+        at(card.0, json!({"counters": {"loyalty": 3}}))
+    } else {
+        at(card.0, json!({}))
+    };
     let spare = |c: Printed| vec![at(c.0, json!({})); 12];
     let other = if active == "me" { "opponent" } else { "me" };
     json!({
         "turnNumber": 5, "activePlayerId": active, "step": "precombatMain",
         "players": [
-            {"playerId": active, "life": 12, "battlefield": one(card), "hand": vec![at(FOREST.0, json!({})); 2],
-             "graveyard": one(FOREST), "library": spare(FOREST)},
+            {"playerId": active, "life": 12, "battlefield": vec![source, at(BEAR.0, json!({}))], "hand": vec![at(FOREST.0, json!({})); 2],
+             "graveyard": vec![at(FOREST.0, json!({})); 2], "library": spare(FOREST)},
             {"playerId": other, "life": 20, "battlefield": one(ISLAND), "hand": one(STIFLE), "library": spare(ISLAND)},
         ],
     })
@@ -103,7 +147,11 @@ fn owned(net: &Live, m: &Marking, player: &str) -> Vec<(Sym, f64)> {
         "bf",
         "tapped",
         "new",
+        "loyalty",
+        "ctr",
+        "drawReq",
     ];
+    let other = if player == "me" { "opponent" } else { "me" };
     let mut all: Vec<(Sym, f64)> = net
         .places
         .keys()
@@ -115,10 +163,29 @@ fn owned(net: &Live, m: &Marking, player: &str) -> Vec<(Sym, f64)> {
         .filter(|(_, n)| *n != 0.0)
         .collect();
     // (a position read anew starts from the life it has)
-    let life = |zone: &str| m.at(Sym::from(format!("{zone}:{player}")));
-    let left = life("startLife") + life("lifeGained") - life("lifeLost");
-    all.push((Sym::new("life"), left));
+    for (name, player) in [("life", player), ("life of the other", other)] {
+        let life = |zone: &str| m.at(Sym::from(format!("{zone}:{player}")));
+        let left = life("startLife") + life("lifeGained") - life("lifeLost");
+        all.push((Sym::new(name), left));
+    }
     all.sort_by_key(|(p, _)| *p);
+    all
+}
+
+/// The cards the cost asks to exile are chosen.
+fn asked_done(net: &Live, mut m: Marking) -> Vec<(Sym, f64)> {
+    while m.at(Sym::new("delveReq:me")) > 0.0 {
+        let moves = net.transitions.values();
+        m = moves
+            .filter(|t| t.is("delve") && t.of("me"))
+            .find_map(|t| net.try_fire(&m, t))
+            .expect("a card is there to exile");
+    }
+    owned(net, &m, "me")
+}
+
+fn unnamed(mut all: Vec<(Sym, f64)>) -> Vec<(Sym, f64)> {
+    all.retain(|(p, _)| !p.starts_with("gy:me:"));
     all
 }
 
@@ -207,8 +274,12 @@ fn play(
 
 #[test]
 fn a_countered_ability_has_paid_its_cost() {
-    for card in [HEATH, FANATIC, SORCERER, IMP, CREEPER, SCROLL, ACOLYTE] {
-        let cards = Match::new(&[card, FOREST], &[STIFLE, ISLAND]);
+    let mut wrong: Vec<String> = vec![];
+    for card in [
+        HEATH, FANATIC, SORCERER, IMP, CREEPER, SCROLL, ACOLYTE, EATER, PITCHER, DIGGER, GROWER,
+        HURLER,
+    ] {
+        let cards = Match::new(&[card, FOREST, BEAR], &[STIFLE, ISLAND]);
         let here = Seen::new(&cards);
         let (mut before, mut after) = (None, None);
         play(&cards, "me", card, true, |when, state, request| {
@@ -237,21 +308,29 @@ fn a_countered_ability_has_paid_its_cost() {
             .filter(|t| here.net.enabled(&before, t))
             .filter_map(|t| {
                 read += 1;
+                assert!(t.paid.is_some(), "{} says its cost", t.id);
                 let (paid, object) = tree.paye(&before, &[Step::new(t.id)])?;
-                Some(owned(&here.net, &tree.contre(&paid, &object), "me"))
+                Some(asked_done(&here.net, tree.contre(&paid, &object)))
             })
             .collect();
+        // (a card of a graveyard that nothing reads by its name keeps it there: how many there are is what counts)
+        let asks = here.net.places.contains_key(&Sym::new("delveReq:me"));
+        let kept = |all: Vec<(Sym, f64)>| if asks { unnamed(all) } else { all };
+        let (wanted, ways) = (kept(wanted), ways.into_iter().map(kept));
+        let ways: Vec<_> = ways.collect();
         assert!(read > 0, "{}: the net has the ability", card.0);
-        for way in ways {
-            assert_eq!(way, wanted, "{}", card.0);
+        assert_eq!(ways.len(), read, "{}: each way is paid", card.0);
+        if let Some(way) = ways.iter().find(|way| **way != wanted) {
+            wrong.push(format!("{}: read {way:?}, Engine {wanted:?}", card.0));
         }
     }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
 #[test]
 fn a_search_on_the_stack_can_find_its_land() {
     // (their list has Plains too, but none is left: which land is found is known as the ability resolves)
-    let cards = Match::new(&[STIFLE, ISLAND], &[HEATH, FOREST, PLAINS]);
+    let cards = Match::new(&[STIFLE, ISLAND], &[HEATH, FOREST, PLAINS, BEAR]);
     let here = Seen::new(&cards);
     let (mut reached, mut after) = (None, None);
     play(&cards, "opponent", HEATH, false, |when, state, request| {
@@ -262,9 +341,11 @@ fn a_search_on_the_stack_can_find_its_land() {
             let decision = asked(state, request);
             let tree = here.tree();
             // (their list is not known as the stack is read: no card of the library has its name yet)
-            let unknown = [FOREST.0, PLAINS.0, HEATH.0].iter().fold(m, |m, c| {
-                m.with(Sym::from(format!("lib:opponent:{c}")), 0.0)
-            });
+            let unknown = [FOREST.0, PLAINS.0, HEATH.0, BEAR.0]
+                .iter()
+                .fold(m, |m, c| {
+                    m.with(Sym::from(format!("lib:opponent:{c}")), 0.0)
+                });
             let root = Rc::new(unknown.clone());
             let objects = read_stack(&tree, &root, &decision.game.raw, decision.player_id)
                 .expect("it is read");
