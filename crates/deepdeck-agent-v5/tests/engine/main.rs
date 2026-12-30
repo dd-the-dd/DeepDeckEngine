@@ -18,6 +18,7 @@ mod order;
 mod picks;
 mod repeats;
 mod repeats_win;
+mod returned;
 mod storm;
 mod tolls;
 mod unless;
