@@ -104,3 +104,52 @@ fn a_cost_the_net_cannot_pay_leaves_no_free_ability() {
         .collect();
     assert!(free.is_empty(), "{free:?}");
 }
+
+#[test]
+fn a_part_the_net_forgets_without_a_word_is_found() {
+    use deepdeck_net::build::unread::silent_parts;
+    let ir = |card: Printed| {
+        let json = serde_json::to_string(&compiled(card)).expect("a definition");
+        Ir::parse(&json).expect("a definition")
+    };
+    let swamp: Printed = ("Swamp", "Basic Land — Swamp", "", "", "");
+    let around: Vec<Ir> = [BEARS, swamp].map(ir).to_vec();
+    let of = |card: &Ir| silent_parts(card, &around, &Breath::default());
+    let whisper = ir((
+        "Night's Whisper",
+        "Sorcery",
+        "{1}{B}",
+        "",
+        "You draw two cards and you lose 2 life.",
+    ));
+    assert_eq!(of(&whisper), Vec::<Sym>::new());
+    // an effect no rule of the net knows, nor says
+    let more = ir!({"kind": "spellAbility", "source": {"kind": "self"}, "effects": Ir::list([
+        ir!({"kind": "whistleATune", "player": {"kind": "controllerOf", "object": {"kind": "self"}}}),
+    ])});
+    let rules: Vec<Ir> = whisper
+        .get("rules")
+        .items()
+        .iter()
+        .cloned()
+        .chain([more])
+        .collect();
+    let forgets = whisper.with("rules", Ir::list(rules));
+    let silent = of(&forgets);
+    let told = build_petri_net(
+        &[forgets.clone()],
+        &around,
+        false,
+        0,
+        None,
+        &Breath::default(),
+    )
+    .unread;
+    assert!(
+        silent
+            .iter()
+            .any(|p| p.starts_with("spellAbility@rules[") || p.starts_with("whistleATune@"))
+            || told.contains_key(&Sym::from("Night's Whisper")),
+        "{silent:?} {told:?}"
+    );
+}
