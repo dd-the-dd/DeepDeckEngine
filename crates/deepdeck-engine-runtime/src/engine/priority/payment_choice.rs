@@ -114,15 +114,17 @@ impl GameEngine {
             return Ok(None);
         };
         let offered = world.engine.useful_activations(player_index, &world)?;
+        let crews = world.engine.useful_crews(player_index, &world)?;
+        let nothing_offered = offered.is_empty() && crews.is_empty();
         let complete = world.action.payment_sources.is_empty()
-            && (phyrexian_life(&world.action) == 0 || offered.is_empty());
+            && (phyrexian_life(&world.action) == 0 || nothing_offered);
         // Once the player pays by hand, the question is asked.
         let matters = steps.is_empty()
             && !complete
-            && !offered.is_empty()
+            && !nothing_offered
             && world
                 .engine
-                .payment_matters(player_index, &world, &offered)?;
+                .payment_matters(player_index, &world, &offered, &crews)?;
         Ok(Some(OpenPayment {
             action_id: action.id.clone(),
             cost: self.offered_cast_cost(action),
@@ -139,8 +141,18 @@ impl GameEngine {
                     uncounterable: effects.uncounterable,
                     ..payment_source(activation)
                 })
+                .chain(crews.into_iter().map(|crew| PaymentSource {
+                    action_id: crew.id,
+                    life: i64::from(crew.life),
+                    uncounterable: crew.uncounterable,
+                    taps: crew.taps,
+                    tappable: crew.tappable,
+                    tapped: Vec::new(),
+                    ..payment_source(&crew.example)
+                }))
                 .collect(),
             automatic: world.action.payment_sources.clone(),
+            automatic_steps: automatic_steps(&world.action),
             life: phyrexian_life(&world.action),
             complete,
             matters,
@@ -170,6 +182,15 @@ impl GameEngine {
                 .find(|entry| entry["sourceId"].as_str() == Some(source.as_str()))
                 .cloned()
                 .unwrap_or_default();
+            // What it taps for its cost is already chosen.
+            if let Some(declared) = declared_activation(&wanted)
+                && !declared.targets.is_empty()
+            {
+                if !world.activate(player_index, &declared)? {
+                    return Ok(None);
+                }
+                continue;
+            }
             let activations = world.engine.activations_of(player_index, &source)?;
             let same = |activation: &&LegalAction| {
                 activation.decisions.get("manaProduced") == wanted.get("mana")
@@ -270,6 +291,15 @@ impl GameEngine {
             action: action.clone(),
         };
         for step in steps {
+            if step.contains('=') {
+                let Some(activation) = world.engine.activation_named(player_index, step) else {
+                    return Ok(None);
+                };
+                if !world.activate(player_index, &activation)? {
+                    return Ok(None);
+                }
+                continue;
+            }
             // The id names the source: only its abilities are read.
             let source = world.engine.state.players[player_index]
                 .battlefield
@@ -318,11 +348,35 @@ impl GameEngine {
             .pop())
     }
 
+    /// The abilities that tap permanents of the player's choice whose mana the
+    /// action could spend. Whom they tap is asked, never listed.
+    fn useful_crews(
+        &self,
+        player_index: usize,
+        world: &PaymentWorld,
+    ) -> Result<Vec<mana_tapped_others::CrewOffer>, EngineError> {
+        let Some(source) = world.action.card_instance_id.as_deref() else {
+            return Ok(Vec::new());
+        };
+        if world.action.payment_sources.is_empty() && phyrexian_life(&world.action) == 0 {
+            return Ok(Vec::new());
+        }
+        // The cost is read where the payment of the action is made.
+        let (paid, bills) = mana_tapped_others::PaymentBills::during(|| {
+            self.paid_here(player_index, source, &statement(&world.action))
+        });
+        let Some(paid) = paid? else {
+            return Ok(Vec::new());
+        };
+        let bill = bills.iter().rev().find(|bill| bill.pays(&paid));
+        Ok(bill.map_or_else(Vec::new, |bill| self.crew_offers(player_index, bill)))
+    }
+
     /// The activations whose mana the action would spend, with what they do.
     /// Of interchangeable permanents, each is listed but one is tried. An
-    /// ability paid with other objects is the player's to activate first, and
-    /// of the ways one permanent makes the last mana, alike but for its
-    /// color, only the first is listed.
+    /// ability that taps others is in `useful_crews`, one paid with other
+    /// objects is the player's to activate first, and of the ways one permanent
+    /// makes the last mana, alike but for its color, only the first is listed.
     fn useful_activations(
         &self,
         player_index: usize,
@@ -345,6 +399,9 @@ impl GameEngine {
         let mut tried = BTreeMap::<(String, String), Option<(SideEffects, bool)>>::new();
         let mut useful = Vec::new();
         for permanent in &self.state.players[player_index].battlefield {
+            if mana_tapped_others::only_taps_others(permanent) {
+                continue;
+            }
             let id = permanent.instance_id.as_str();
             let mut last_mana = Vec::new();
             for activation in self.activations_of(player_index, id)? {
@@ -497,7 +554,13 @@ impl GameEngine {
         player_index: usize,
         world: &PaymentWorld,
         offered: &[(LegalAction, SideEffects)],
+        crews: &[mana_tapped_others::CrewOffer],
     ) -> Result<bool, EngineError> {
+        // Whom to tap, when more than needed can be.
+        let steps = automatic_steps(&world.action);
+        if !steps.is_empty() && crews.iter().any(|crew| crew.tappable.len() > crew.taps) {
+            return Ok(true);
+        }
         // Paying life where a source could pay instead.
         if phyrexian_life(&world.action) > 0 {
             return Ok(true);
@@ -523,6 +586,9 @@ impl GameEngine {
             if effects.any(|other| Some(other) != first) {
                 return Ok(true);
             }
+        }
+        if offered.is_empty() {
+            return Ok(false);
         }
         if offered
             .iter()
@@ -597,5 +663,26 @@ fn payment_source(activation: &LegalAction) -> PaymentSource {
         life: 0,
         sacrificed: 0,
         uncounterable: false,
+        taps: 0,
+        tappable: Vec::new(),
+        tapped: mana_tapped_others::tapped_others(activation),
     }
+}
+
+/// The activation a payment entry was made with.
+fn declared_activation(entry: &Value) -> Option<LegalAction> {
+    serde_json::from_value(entry.get("activationDeclaration")?.clone()).ok()
+}
+
+/// The activations of the automatic payment, when one of them taps others:
+/// the permanents that pay are then not all sources.
+fn automatic_steps(action: &LegalAction) -> Vec<PaymentSource> {
+    let steps = payment_entries(action)
+        .filter_map(declared_activation)
+        .map(|activation| payment_source(&activation))
+        .collect::<Vec<_>>();
+    if steps.iter().all(|step| step.tapped.is_empty()) {
+        return Vec::new();
+    }
+    steps
 }

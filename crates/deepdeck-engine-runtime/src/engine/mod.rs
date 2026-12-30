@@ -180,6 +180,7 @@ mod mana_public_path_tests;
 mod mana_retention;
 mod mana_spend_prohibition;
 mod mana_spending_policy;
+mod mana_tapped_others;
 mod mana_value_execution;
 mod nominal_choices;
 mod numeric_aggregate;

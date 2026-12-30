@@ -692,7 +692,7 @@ fn read_model(sources: &[ModelSource], cost: &str, closed: bool) -> (Option<bool
         ReadPayment::Undecided => (None, 1),
         ReadPayment::Payable(plan) => {
             let mut worlds = 1;
-            let played = GameEngine::played_payment(&requirement, plan, &mut |prefix| {
+            let played = GameEngine::played_payment(&requirement, plan, &|_| None, &mut |prefix| {
                 worlds += 1;
                 Ok(model_world(sources, prefix, closed))
             });
