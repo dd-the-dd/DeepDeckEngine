@@ -22,6 +22,7 @@ pub struct Way {
 pub struct Toll {
     pub place: Sym,
     pub side: Sym,
+    paid: Arc<Transition>,
     refused: Arc<Transition>,
     pub ways: Vec<Way>,
     least: usize,
@@ -73,6 +74,7 @@ impl Toll {
             least: paid.told("tollLeast").num().unwrap_or(0.0) as usize,
             most: paid.told("tollMost").num().map(|most| most as usize),
             total: paid.told("tollTotal").num(),
+            paid,
         })
     }
 
@@ -134,6 +136,13 @@ impl Toll {
     pub fn given(&self, net: &Live, marking: &Marking, set: &[Sym]) -> Marking {
         let mut m = marking.clone();
         m.set(self.place, 0.0);
+        if !self.paid.outputs.is_empty() {
+            // what paying brings ("when you do"), said of the number given up
+            let chosen = marking.with(sym!("{}:count", self.place), set.len() as f64);
+            for (place, brought) in &self.paid.outputs {
+                m.add(*place, brought.value(&chosen));
+            }
+        }
         for id in set {
             m.add(self.ways[way_of(*id)].mark, 1.0);
         }

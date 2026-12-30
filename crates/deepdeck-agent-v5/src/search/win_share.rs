@@ -798,6 +798,7 @@ impl WinShare {
         let found = resolved.or_else(|| {
             ready.into_iter().find_map(|(_, step)| {
                 let after = self.net.settle(&self.net.try_fire(marking, step)?);
+                let after = self.hand_kept(marking, step, after);
                 Some(Rc::new((
                     Step::new(step.id),
                     Self::unnamed(marking, step, after),
@@ -810,6 +811,53 @@ impl WinShare {
         }
         steps.insert(key, found.clone());
         found
+    }
+
+    /// `after` the end of a turn. The net only counts the cards over the hand limit: their player chooses them, so each one
+    /// is the card it does best without, one the net does not name included.
+    pub fn hand_kept(&self, before: &Marking, step: &Transition, after: Marking) -> Marking {
+        let Some(side) = step.side.filter(|_| step.is("pass")) else {
+            return after;
+        };
+        let hand = sym!("hand:{side}");
+        let over = (before.at(hand) - after.at(hand)) as i64;
+        if over <= 0 {
+            return after;
+        }
+        let named = format!("{hand}:");
+        let mut kept = after;
+        for left in (0..over).rev() {
+            let mut cards: Vec<(Sym, f64)> = kept
+                .iter()
+                .filter(|(p, n)| *n >= 1.0 && p.starts_with(&named))
+                .collect();
+            cards.sort_unstable_by_key(|(p, _)| *p);
+            let held = cards.iter().fold(0.0, |sum, (_, n)| sum + n);
+            // (the count is already without the cards still to choose, this one included)
+            let unnamed = kept.at(hand) + left as f64 + 1.0 - held;
+            let without = cards.iter().map(|(place, _)| {
+                let mut out = kept.clone();
+                out.add(*place, -1.0);
+                let yard = sym!("gy:{side}:{}", &place.as_str()[named.len()..]);
+                if self.net.has(yard) {
+                    out.add(yard, 1.0);
+                }
+                out.compact()
+            });
+            let ways = (unnamed >= 1.0).then(|| kept.clone()).into_iter();
+            let mut best: Option<(f64, Marking)> = None;
+            for way in ways.chain(without) {
+                let worth = self.signed(&way, &way, side);
+                if best.as_ref().is_none_or(|(most, _)| worth > *most + EPS) {
+                    best = Some((worth, way));
+                }
+            }
+            let Some((_, way)) = best else {
+                break;
+            };
+            kept = way;
+        }
+        kept
     }
 
     fn unnamed(before: &Marking, step: &Transition, after: Marking) -> Marking {

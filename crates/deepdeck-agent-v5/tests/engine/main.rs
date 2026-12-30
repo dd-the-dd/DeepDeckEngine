@@ -13,7 +13,10 @@ mod exile_costs;
 mod exiled;
 mod faces;
 mod flashbacks;
+mod kicked;
+mod last_blocker;
 mod legends;
+mod looked_at;
 mod made_once;
 mod may;
 mod naming;
@@ -30,7 +33,9 @@ mod stated;
 mod storm;
 mod tolls;
 mod unless;
+mod unread;
 mod wide;
+mod wills;
 
 use deepdeck_agent_v5::agent::ahead::{Ahead, Brought, Counted, Made, Want};
 use deepdeck_agent_v5::agent::decision::{Decision, Table};
@@ -278,13 +283,24 @@ impl<F: FnMut(&GameState, &EngineDecisionRequest) -> Option<usize>> DecisionProv
     }
 }
 
-/// The Engine's question, as the agent reads it.
+/// The Engine's question, as the agent reads it: the library of the other player is cards nobody knows, as in a match. Shown, its
+/// player could draw none of them, and every reading stopped at that draw, before the attack of that turn.
 pub fn asked(state: &GameState, request: &EngineDecisionRequest) -> Decision {
+    let mut shown = serde_json::to_value(state).expect("plain data");
+    for player in shown["players"].as_array_mut().expect("players") {
+        if player["id"] == request.player_id {
+            continue;
+        }
+        let library = player["library"].as_array_mut().expect("cards");
+        for (i, card) in library.iter_mut().enumerate() {
+            *card = json!({"instanceId": format!("hidden:{i}")});
+        }
+    }
     Decision::new(
         Sym::new(&request.id),
         Sym::new(&request.player_id),
         read(request),
-        read(state),
+        read(&shown),
         None,
     )
 }
@@ -312,7 +328,13 @@ pub fn answer_to(agent: &TreeAgent, decision: &Decision, request: &EngineDecisio
         .options
         .iter()
         .position(|option| option.id == id)
-        .unwrap_or_else(|| panic!("{id} is no option"))
+        .unwrap_or_else(|| panic!("{id} is no option of {}", labels(request)))
+}
+
+/// A question and its options, to say which one had no answer.
+fn labels(request: &EngineDecisionRequest) -> String {
+    let labels: Vec<&String> = request.options.iter().map(|o| &o.label).collect();
+    format!("{:?} {}: {labels:?}", request.kind, request.id)
 }
 
 /// The option that names these cards, in this order when one does.
@@ -340,7 +362,15 @@ fn with_cards(request: &EngineDecisionRequest, cards: &[String]) -> usize {
         .iter()
         .find(|way| *way == cards)
         .or_else(|| ways.iter().find(same));
-    let taken = taken.unwrap_or_else(|| panic!("{cards:?}: no option of {ways:?}"));
+    let Some(taken) = taken else {
+        // one card to choose: an option a candidate, in their order
+        let choice = read(&request.choice);
+        let candidates = choice.get("candidateCardInstanceIds").items();
+        let is_it = |id: &Ir| cards == [id.py_str().to_string()];
+        let at = candidates.iter().position(is_it);
+        let at = at.filter(|_| candidates.len() == request.options.len());
+        return at.unwrap_or_else(|| panic!("{cards:?}: no option of {}", labels(request)));
+    };
     ways.iter().position(|way| way == taken).expect("an option")
 }
 
@@ -374,8 +404,10 @@ impl Table for Quiet {
         let one = ways.first().expect("a way to make the move");
         assert!(
             ways.iter().all(|way| way.kind() == one.kind()),
-            "Playbook v2 was asked: {}",
-            decision.kind()
+            "Playbook v2 was asked: {} {} {:?}",
+            decision.kind(),
+            decision.request_id,
+            ways.iter().map(|way| way.label()).collect::<Vec<_>>()
         );
         decision.choose(one)
     }
