@@ -157,8 +157,19 @@ fn lower_entry_copy(
     // legendary` and granted keywords alone keep their established fields;
     // any other exception puts the whole list in `except`.
     cursor.enter("replacement.entry-frame.copy-exception.runtime");
-    let except =
-        lower_copy_exception_list(&copy.exceptions).map_err(|expected| cursor.fail(expected))?;
+    // The counters are put as the copy enters (CR 614.12), beside its
+    // copiable values.
+    if !copy.exceptions.entry_counters.is_empty() {
+        operation["counters"] = Value::Array(lower_copy_entry_counters(
+            cursor,
+            &copy.exceptions.entry_counters,
+        )?);
+    }
+    let copiable = TokenCopyExceptionsNode {
+        entry_counters: Vec::new(),
+        ..copy.exceptions.clone()
+    };
+    let except = lower_copy_exception_list(&copiable).map_err(|expected| cursor.fail(expected))?;
     let legacy = except.iter().all(|exception| {
         matches!(exception["kind"].as_str(), Some("grantKeyword"))
             || (exception["kind"] == "removeSupertype" && exception["supertype"] == "Legendary")
@@ -179,6 +190,29 @@ fn lower_entry_copy(
         operation["grantKeywords"] = Value::Array(keywords);
     }
     Ok((decision, operation))
+}
+
+/// The counters an entering copy's exceptions state, each with the card
+/// type the copy must have as it enters (`where`).
+fn lower_copy_entry_counters(
+    cursor: &mut OracleTokenCursor<'_>,
+    exceptions: &[CopyEntryCountersNode],
+) -> MachineResult<Vec<Value>> {
+    let mut lowered = Vec::new();
+    for exception in exceptions {
+        for counter in &exception.counters {
+            let count = cursor.require_value(
+                lower_numeric_expression(&counter.count),
+                "a counter quantity the entry replacement can evaluate",
+            )?;
+            let mut entry = json!({ "counter": counter.counter.as_str(), "count": count });
+            if let Some(stated) = exception.card_type {
+                entry["where"] = card_type(stated.ir_name());
+            }
+            lowered.push(entry);
+        }
+    }
+    Ok(lowered)
 }
 
 /// The copy of a card chosen in a graveyard (CR 400.1, 707.2): the decision

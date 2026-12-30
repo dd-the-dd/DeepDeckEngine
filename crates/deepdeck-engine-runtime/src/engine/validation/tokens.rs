@@ -50,7 +50,8 @@ pub(in super::super) fn copy_exception_supported(exception: &Value) -> bool {
         Some("addSubtypes") => exception["subtypes"]
             .as_array()
             .is_some_and(|subtypes| !subtypes.is_empty() && subtypes.iter().all(Value::is_string)),
-        Some("setColors") => colors(&exception["colors"]),
+        // CR 105.3: `addColors` keeps the copied colors.
+        Some("setColors" | "addColors") => colors(&exception["colors"]),
         // CR 205.1a: the stated creature types replace the copied ones.
         Some("setCreatureSubtypes") => exception["subtypes"]
             .as_array()
