@@ -1,4 +1,4 @@
-# Temporary: what each stage of the build takes. Never merged.
+# Temporary: a module that tells what each stage of the build takes. Never merged.
 name: Net stages
 on:
   push:
@@ -6,12 +6,15 @@ on:
 permissions:
   contents: read
 jobs:
-  stages:
-    runs-on: ubuntu-latest
+  module:
+    runs-on: windows-latest
     timeout-minutes: 60
-    env:
-      RUST_MIN_STACK: 67108864
     steps:
       - uses: actions/checkout@v4
       - run: rustup show
-      - run: cargo run --locked --release -p deepdeck-net --example stages
+      - run: cargo build --locked --release -p deepdeck-net-py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: module
+          path: target/release/deepdeck_net_rs.dll
+          retention-days: 3
