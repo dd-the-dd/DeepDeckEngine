@@ -15,8 +15,8 @@ use crate::agent::mulligan::{
     combinations, prepare_at_hand,
 };
 use crate::agent::naming::{
-    self, LOOKED, NONE, Reach, STATED, among, applied, entering, meets, nameable, stated_as,
-    target_of, what_it_does, with_name,
+    self, LOOKED, NONE, Reach, STATED, among, applied, entering, left_to_cast, listed_of_type,
+    meets, nameable, stated_as, target_of, what_it_does, with_name,
 };
 use crate::agent::pending_stack::until_resolved;
 use crate::agent::planner::{
@@ -1150,9 +1150,39 @@ impl TreeAgent {
                         .or_else(|| self.picked(decision)),
                 );
             }
-            return or_v2(self.entered(decision).or_else(|| self.entry_paid(decision)));
+            return or_v2(
+                self.entered(decision)
+                    .or_else(|| self.entry_paid(decision))
+                    .or_else(|| self.type_by_count(decision)),
+            );
         }
         or_v2(None)
+    }
+
+    /// A creature type nothing here reads the use of: the one of the most creatures of my deck (the stated rule), and counted.
+    fn type_by_count(&self, decision: &Decision) -> Option<Ir> {
+        let actions = decision.actions();
+        let named = |action: &Action| action.decisions().get("chosenCreatureType").sym();
+        if actions.is_empty() || !actions.iter().all(|action| named(action).is_some()) {
+            return None;
+        }
+        let deck = self.planner.my_deck();
+        let taken = first_max(actions.iter(), |action| {
+            named(action).map_or(0.0, |kind| listed_of_type(&deck, &kind))
+        })?;
+        let card = decision.raw().get("sourceCard").get("definition").clone();
+        let name = Sym::from(card.get("name").py_str());
+        self.count(&format!("type.unread.{name}"));
+        self.say(
+            decision,
+            taken.label(),
+            format!(
+                "{}: what {name} does with it is not read; it is the type of the most creatures of my deck.",
+                taken.label()
+            ),
+            ir!({"model": V5, "unread": name}),
+        );
+        Some(decision.choose(taken))
     }
 
     /// Keep or not, and the cards for the bottom: never Playbook v2's. What the net cannot weigh is answered by a stated rule
@@ -1709,7 +1739,9 @@ impl TreeAgent {
             .iter()
             .map(|(k, a)| (*k, decision.choose(a)))
             .collect();
-        if matches!(raw.get("statedCardNames"), Ir::Bool(true)) && does != "shrinks" {
+        if matches!(raw.get("statedCardNames"), Ir::Bool(true))
+            && !["shrinks", "pays"].contains(&does)
+        {
             // any other card I know they may have (or, of my library, I): the Engine offers the names in sight only
             let mut cards = tree.cartes[&me()].clone();
             cards.extend(
@@ -1778,6 +1810,7 @@ impl TreeAgent {
             .map(|k| {
                 let n = match &reach {
                     Some(reach) => self.reached(reach, *k, &root, &deals),
+                    None if does == "pays" => left_to_cast(&tree, &root, k),
                     None => (0..LOOKED).filter(|i| met(*k, &deals.get(*i))).count() as f64,
                 };
                 (*k, n)
@@ -1796,7 +1829,7 @@ impl TreeAgent {
             None => {
                 // between names the score does not tell apart, the one that changes the most cards of the opponent's
                 let best = *first_max(answers.keys(), |k| {
-                    let whose = theirs.contains(*k) || does == "shrinks";
+                    let whose = theirs.contains(*k) || ["shrinks", "pays"].contains(&does);
                     (
                         round_to(score(k), 6),
                         planned == Some((name, **k)),
@@ -1821,6 +1854,10 @@ impl TreeAgent {
                 } else if planned == Some((name, best)) {
                     format!(
                         "{best}: every name has the same score here; it is the one the play of {name} was made for."
+                    )
+                } else if does == "pays" {
+                    format!(
+                        "{best}: every type has the same score here; it is the one of the most creatures left to cast."
                     )
                 } else if does != "keeps" {
                     format!(

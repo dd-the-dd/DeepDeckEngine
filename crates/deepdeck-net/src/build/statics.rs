@@ -3748,20 +3748,34 @@ impl Builder {
             0.0,
         )))
     }
-    /// The guard of a move a rule forbids: none of its sources, or a power that leaves the creature out.
-    fn forbidden(here: Sym, left_out: Option<Expr>) -> Guard {
-        let rhs = match left_out.as_ref().and_then(|left_out| left_out.as_lin()) {
-            Some(sum) => lin(
-                sum.constant * BIG_GUARD,
-                sum.terms.iter().map(|t| Term {
-                    coef: t.coef * BIG_GUARD,
-                    ..*t
-                }),
-                0.0,
-            ),
-            None => constant(0.0),
+    /// The guard of a move a rule forbids while this player attacks: none of its sources, or a power that leaves the
+    /// creature out (`left_out >= 1`). That sum is written around the hand it counts, else around a place on both sides:
+    /// with the source on the left, the sum was taken for a count of permanents where the states of a creature given
+    /// protection are written, and the bonuses of all of them were its own.
+    fn forbidden(here: Sym, left_out: Option<Expr>, attacker: Sym) -> Guard {
+        let Some(sum) = left_out.as_ref().and_then(|left_out| left_out.as_lin()) else {
+            return Guard::le(here, constant(0.0)).family(Family::Prohibition);
         };
-        Guard::le(here, rhs).family(Family::Prohibition)
+        let hand = |t: &Term| t.coef == 1.0 && t.place.starts_with("hand:");
+        let lead = sum.terms.iter().find(|t| hand(t)).map(|t| t.place);
+        let (lead, same) = match lead {
+            Some(hand) => (hand, None),
+            None => {
+                let any = sym!("attacks:{attacker}");
+                let same = Term {
+                    coef: 1.0,
+                    place: any,
+                    harmful: false,
+                };
+                (any, Some(same))
+            }
+        };
+        let others = minus(&sum.terms)
+            .filter(|t| same.is_some() || t.place != lead)
+            .chain(same);
+        let there = lin(-BIG_GUARD, [(2.0 * BIG_GUARD, here, false)], -BIG_GUARD);
+        let within = lin(1.0 - sum.constant, others, -BIG_GUARD);
+        Guard::ge(lead, least(there, within)).family(Family::Prohibition)
     }
     /// The attacks and the blocks these rules forbid (`combat_rule`). Run once the control net has them.
     pub fn combat_restrictions(&mut self) {
@@ -3776,7 +3790,7 @@ impl Builder {
                 let kind: Sym = parts_of(t.id).2.into();
                 for rule in rules.iter().filter(|rule| rule.blockers.is_none()) {
                     if let Some(out) = self.named_by(rule, &rule.attackers, side, kind) {
-                        guards.push(Self::forbidden(rule.here, out));
+                        guards.push(Self::forbidden(rule.here, out, side));
                     }
                 }
             } else if t.is("block") {
@@ -3802,7 +3816,7 @@ impl Builder {
                     };
                     for (q, b) in creatures(&["bf"]) {
                         if let Some(less) = self.named_by(rule, blockers, q, b) {
-                            guards.push(Self::forbidden(rule.here, out.or(less)));
+                            guards.push(Self::forbidden(rule.here, out.or(less), p));
                         }
                     }
                 }

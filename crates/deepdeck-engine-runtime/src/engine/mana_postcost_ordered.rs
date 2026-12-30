@@ -501,7 +501,7 @@ fn mana_abilities_are_once_per_source_of(
 }
 
 /// Whether mana produced with `restriction` may pay the planned cost.
-fn produced_mana_can_pay(
+pub(super) fn produced_mana_can_pay(
     restriction: &Option<Value>,
     spending_card: Option<&CardDefinition>,
     ability_source: Option<&CardDefinition>,
@@ -572,7 +572,7 @@ impl GameEngine {
     /// Dynamic values or costs capable of changing the world require ordered
     /// evaluation, even when an initial snapshot happens to look sufficient.
     pub(super) fn requires_ordered_mana_payment(&self, player_index: usize) -> bool {
-        if self.mana_production_requires_postcost(None) {
+        if self.mana_production_requires_postcost(None) || self.has_triggered_mana_abilities() {
             return true;
         }
         // A producer whose only followup harms its controller (Ancient
@@ -1638,6 +1638,8 @@ pub(super) struct OrderedProjectionMemo {
     counted: BTreeMap<usize, Option<std::rc::Rc<arithmetic::CountedMana>>>,
     /// Each payment (ordered or not) searched in the state itself.
     payments: BTreeMap<OrderedPaymentKey, Result<Option<ManaPayment>, EngineError>>,
+    /// The same for those that tap permanents for the cost of a mana ability.
+    pub(super) tapping_others: BTreeMap<OrderedPaymentKey, Option<ManaPayment>>,
 }
 
 impl OrderedProjectionMemo {
@@ -1855,7 +1857,11 @@ impl OrderedWorldProjection {
                     );
                     choices.push(OrderedManaChoice {
                         source_id: source_id.clone(),
-                        spendable_symbols: if spendable { choice.symbols.len() } else { 0 },
+                        spendable_symbols: if spendable {
+                            choice.symbols.len()
+                        } else {
+                            choice.triggered.len()
+                        },
                         cost_tier: *cost_tier,
                         // A twin no other cost needs may leave.
                         symmetry: symmetry.clone().filter(|_| !kept),

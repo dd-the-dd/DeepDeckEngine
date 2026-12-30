@@ -40,6 +40,20 @@ fn may(source: &Ir, observation: Ir) -> Decision {
     )
 }
 
+/// The combat trigger of this card that asks (`stack:7`), as an agent saw it on the stack: with the damage it told, or not.
+fn seen_waiting(agent: &TreeAgent, source: &Ir, observation: &Ir, damage: Option<i64>) {
+    let rules = source.get("definition").get("rules").items();
+    let rule = rules
+        .iter()
+        .find(|rule| rule.get("event").kind() == "combatDamageToPlayer");
+    let told = ir!({"triggeringPlayerId": "p2"});
+    let told = damage.map_or(told.clone(), |n| told.with("damageAmount", n));
+    let item = ir!({"id": "stack:7", "abilityKind": "triggeredAbility", "abilityRule": rule.expect("it has one").clone(),
+                    "card": source.clone(), "controller": "p1", "targets": Ir::empty(), "decisions": told});
+    let there = observation.with("stack", Ir::list([item]));
+    agent.remember_stack(&asked("priority", vec![], there));
+}
+
 /// The observation with my library of `size` cards, and what is known beside.
 fn with_library(observation: &Ir, size: i64, power: Option<(&str, i64)>) -> Ir {
     let seats: Vec<Ir> = observation
@@ -107,13 +121,22 @@ fn barrowgoyf_mills_when_the_library_allows_it() {
         may(&goyf, with_library(&seen, size, Some(("g", 4))))
     };
     let one = agent(&deck, Rc::default());
+    seen_waiting(&one, &goyf, &at(40).game.raw, Some(4));
     assert_eq!(chosen(&one, &at(40)), "yes");
     assert_eq!(counted(&one, "optional.weighed"), 1);
     // the whole library would go, and the next draw loses
     let two = agent(&deck, Rc::default());
+    seen_waiting(&two, &goyf, &at(4).game.raw, Some(4));
     assert_eq!(chosen(&two, &at(4)), "no");
     assert_eq!(counted(&two, "optional.weighed"), 1);
     assert!(unread(&one).is_empty() && unread(&two).is_empty());
+    // the damage is not told: its power is not taken for it
+    let three = agent(&deck, Rc::default());
+    seen_waiting(&three, &goyf, &at(4).game.raw, None);
+    chosen(&three, &at(4));
+    assert_eq!(counted(&three, "optional.weighed"), 0);
+    assert_eq!(unread(&three), ["optional.unread.Barrowgoyf"]);
+    assert_eq!(counted(&three, "stack.triggerAmountUnread.Barrowgoyf"), 1);
 }
 
 #[test]

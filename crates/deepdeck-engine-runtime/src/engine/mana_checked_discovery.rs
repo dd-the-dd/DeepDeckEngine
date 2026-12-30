@@ -313,7 +313,46 @@ impl GameEngine {
             context,
         )
     }
+    /// The payment the sources make by themselves, else one that also taps
+    /// permanents for the cost of a mana ability (Heritage Druid).
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn checked_payment_requirement_in_context(
+        &self,
+        player_index: usize,
+        requirement: ManaRequirement,
+        excluded_sources: &CostReservations,
+        spending_card: Option<&CardDefinition>,
+        ability_source: Option<&CardDefinition>,
+        spending_source_zone: Option<&str>,
+        context: &ManaProjectionContext<'_>,
+    ) -> Result<Option<ManaPayment>, EngineError> {
+        let usual = self.usual_payment_requirement_in_context(
+            player_index,
+            requirement.clone(),
+            excluded_sources,
+            spending_card,
+            ability_source,
+            spending_source_zone,
+            context,
+        )?;
+        let spending = mana_postcost_ordered::OrderedSpending {
+            excluded_sources,
+            spending_card,
+            ability_source,
+            spending_source_zone,
+        };
+        let payment = match usual {
+            Some(payment) => Some(payment),
+            None => self.payment_tapping_others(player_index, &requirement, &spending, context)?,
+        };
+        if let Some(payment) = &payment {
+            mana_tapped_others::PaymentBills::record(&requirement, &spending, payment);
+        }
+        Ok(payment)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn usual_payment_requirement_in_context(
         &self,
         player_index: usize,
         requirement: ManaRequirement,
@@ -474,7 +513,7 @@ impl GameEngine {
                 let played = match read {
                     ReadPayment::Unpayable => Some(Ok(None)),
                     ReadPayment::Payable(plan) => {
-                        Self::played_payment(requirement, plan, &mut |prefix| {
+                        Self::played_payment(requirement, plan, &|_| None, &mut |prefix| {
                             project(excluded_sources, prefix)
                         })
                         .map(|payment| Ok(Some(payment)))

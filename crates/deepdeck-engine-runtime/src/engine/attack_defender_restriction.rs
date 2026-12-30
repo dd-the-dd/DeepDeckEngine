@@ -29,7 +29,33 @@ impl GameEngine {
         Self::static_selector_relations_match(source, selector, permanent)
             && !(selector["excludeSource"].as_bool().unwrap_or(false)
                 && source.instance_id == permanent.instance_id)
-            && self.permanent_matches_effective_filter(permanent, &selector["where"])
+            && self.combat_filter_matches(permanent, &selector["where"])
+    }
+
+    /// The filter of a restriction on attacks, blocks or untapping. A power
+    /// or a toughness it compares is the current one, bonuses included (CR
+    /// 613.4). No loop: such a restriction gives no ability that a power
+    /// counts, and nothing that sets a power asks who may attack, block or
+    /// untap.
+    pub(super) fn combat_filter_matches(&self, permanent: &CardInstance, filter: &Value) -> bool {
+        let operands = || filter["operands"].as_array();
+        match value_kind(filter) {
+            Some("and") => operands().is_some_and(|all| {
+                all.iter()
+                    .all(|operand| self.combat_filter_matches(permanent, operand))
+            }),
+            Some("or") => operands().is_some_and(|any| {
+                any.iter()
+                    .any(|operand| self.combat_filter_matches(permanent, operand))
+            }),
+            Some("not") => !self.combat_filter_matches(permanent, &filter["operand"]),
+            Some("compare")
+                if matches!(value_kind(&filter["left"]), Some("powerOf" | "toughnessOf")) =>
+            {
+                self.permanent_state_matches(permanent, filter)
+            }
+            _ => self.permanent_matches_effective_filter(permanent, filter),
+        }
     }
 
     pub(super) fn attack_defender_protected_by(
