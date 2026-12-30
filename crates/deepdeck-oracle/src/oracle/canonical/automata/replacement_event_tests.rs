@@ -263,3 +263,21 @@ fn a_replaced_game_loss_performs_its_program_instead() {
         _ => panic!("expected a committed game-loss failure"),
     }
 }
+
+#[test]
+fn a_replaced_turn_beginning_offers_a_skip_then_performs_its_program() {
+    let text = "If you would begin your turn while this artifact is tapped, you may skip that turn instead. If you do, untap this artifact.";
+    let ChildOutcome::Matched(node) = read(text) else {
+        panic!("expected a turn-beginning replacement");
+    };
+    assert_eq!(node.event, ReplacedEventNode::BeginTurn);
+    assert_eq!(node.program, ReplacementProgramNode::PerformInstead);
+    assert!(node.optional && node.condition.is_some() && node.body.is_some());
+    // A skip that states no program is not approximated.
+    assert!(matches!(
+        read(
+            "If you would begin your turn while this artifact is tapped, you may skip that turn instead."
+        ),
+        ChildOutcome::Committed(_)
+    ));
+}

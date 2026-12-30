@@ -101,8 +101,9 @@ impl DecisionProvider for Recording {
 }
 
 fn next_turn(engine: &mut GameEngine) -> String {
-    engine.advance_to_next_turn_player();
-    engine.state.turn_number += 1;
+    engine
+        .pass_to_next_turn(&mut EmeritusDecisionProvider)
+        .unwrap();
     engine.state.players[engine.state.active_player].id.clone()
 }
 
