@@ -2100,10 +2100,12 @@ impl Builder {
 
     /// Mana some moves only may spend ("spend this mana only to cast a creature spell", CR 106.6): it is in the pool with
     /// the rest, and counted apart (`only:side:n`). A move it may pay for spends it first; any other must find its whole
-    /// cost beside it. It is lost with the pool. And mana kept until end of turn (`retained:side:symbol`, `mana_kept`).
+    /// cost beside it, of the colours it asks too (`only:side:n:colour`: a Cavern's blue mana does not pay {U} because a
+    /// Swamp is untapped). It is lost with the pool. And mana kept until end of turn (`retained:side:symbol`, `mana_kept`).
     pub fn restricted_mana(&mut self) {
         let of_type = self.typed_mana();
         let mut filters: Map<Sym, (Sym, Ir)> = Map::default();
+        let mut colored: Map<Sym, Map<Sym, Sym>> = Map::default(); // the mana of each colour kept apart, by its pool's place
         for t in self.net.transitions.all() {
             let Some(side) = t.side.filter(|_| {
                 matches!(
@@ -2178,12 +2180,22 @@ impl Builder {
                     .filter(|(p, _)| *p == pool)
                     .map(|(_, w)| (at, *w)),
             );
+            for (of, w) in added.iter().filter(|(p, _)| *p != pool) {
+                let place = self
+                    .net
+                    .place(sym!("{at}:{}", part(*of, 2)), "mana", Some(side));
+                colored.entry(at).or_default().insert(*of, place);
+                self.at(t.id).outputs.push((place, *w));
+            }
         }
         for (at, (side, restriction)) in filters {
             let pool = sym!("mana:{side}");
+            let colored = colored.get(&at).cloned().unwrap_or_default();
             for t in self.net.transitions.all() {
                 if t.is("pass") {
-                    self.at(t.id).resets.push(at);
+                    self.at(t.id)
+                        .resets
+                        .extend([at].into_iter().chain(colored.values().copied()));
                     continue;
                 }
                 let paid: Vec<Expr> = t
@@ -2216,10 +2228,28 @@ impl Builder {
                 if spends {
                     listed
                         .inputs
-                        .push((at, least(lin(whole, terms, 0.0), tok(at))));
+                        .push((at, least(lin(whole, terms.clone(), 0.0), tok(at))));
+                    // (whichever colour its generic part took: what is kept apart never outlives the mana it stands for)
+                    for place in colored.values() {
+                        let spent = lin(whole, terms.clone(), 0.0);
+                        listed.inputs.push((*place, least(spent, tok(*place))));
+                    }
                 } else {
-                    let terms = terms.into_iter().chain([(1.0, at, false).into()]);
-                    listed.guards.push(Guard::ge(pool, lin(whole, terms, 0.0)));
+                    let beside = terms.into_iter().chain([(1.0, at, false).into()]);
+                    listed.guards.push(Guard::ge(pool, lin(whole, beside, 0.0)));
+                    for (of, place) in &colored {
+                        let pips = t.inputs.iter().filter(|(p, _)| p == of);
+                        let pips: Vec<_> = pips.filter_map(|(_, w)| w.as_lin()).collect();
+                        if pips.is_empty() {
+                            continue;
+                        }
+                        let asked = pips.iter().fold(0.0, |sum, w| sum + w.constant);
+                        let terms = pips.iter().flat_map(|w| w.terms.iter().copied());
+                        let beside = terms.chain([(1.0, *place, false).into()]);
+                        listed
+                            .guards
+                            .push(Guard::ge(*of, lin(asked, beside.collect::<Vec<_>>(), 0.0)));
+                    }
                 }
             }
         }

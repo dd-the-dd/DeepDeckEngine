@@ -4,8 +4,10 @@
 //! per effect) are made and stored outside: this crate reads no file and no environment, so `answers` is given what was
 //! stored and the mark of the code that made it (Python: `DEEPDECK_NET_UNREAD` and a hash of its own sources).
 
+use super::targets::becomes;
 use super::tools::{text_of, text_or};
 use crate::cards::card_rest::paragraphs;
+use crate::cards::readers::effect_paths;
 use crate::{Ir, Map, Sym, ir, sym};
 use sha2::{Digest, Sha256};
 
@@ -40,6 +42,41 @@ pub fn unmapped(graph: &Ir) -> Map<Sym, Vec<Sym>> {
         let held = found.entry(text_of(part.get("card"))).or_default();
         if !held.contains(&said) {
             held.push(said);
+        }
+    }
+    found
+}
+
+/// Per card, each effect that changes a colour and that no kind of the net reads, `kind@path`: a creature keeps there the
+/// colour of its card. The effect graph calls these effects neutral (`walker`), so `unmapped` never told them. The one form
+/// read is beside a "loses all abilities" (`becomes`).
+pub fn color_changes(cards: &[Ir]) -> Map<Sym, Vec<Sym>> {
+    const CHANGES: [&str; 5] = [
+        "setColors",
+        "addColors",
+        "setColor",
+        "setAllColors",
+        "setStoredColor",
+    ];
+    let list = |path: &str| path.rsplit_once('[').map(|(head, _)| head.to_string());
+    let mut found: Map<Sym, Vec<Sym>> = Map::default();
+    for definition in cards.iter().map(definition_of) {
+        let effects = effect_paths(definition.get("rules"), "rules".into());
+        for (path, effect) in &effects {
+            let read = effects.iter().any(|(p, e)| {
+                e.kind() == "installLoseAllAbilities"
+                    && list(p.as_str()) == list(path.as_str())
+                    && e.get("object") == effect.get("object")
+                    && becomes(definition, *p).is_some_and(|(colors, ..)| colors.is_some())
+            });
+            if !CHANGES.contains(&effect.kind()) || read {
+                continue;
+            }
+            let said = sym!("{}@{path}", effect.kind());
+            let held = found.entry(text_of(definition.get("name"))).or_default();
+            if !held.contains(&said) {
+                held.push(said);
+            }
         }
     }
     found

@@ -2,6 +2,7 @@
 //! a spell, a choice made as a permanent enters, an effect the graph has no edge for. Nothing of the net changes here. A
 //! mechanic the net learns to play is taken off these lists by the pass that plays it.
 
+use super::abilities::event_card_plan;
 use super::core::Builder;
 use super::effects::{in_delayed_leave, in_later_trigger, unless_discard};
 use super::flags::counted_entry;
@@ -232,6 +233,15 @@ fn unread_effect(definition: &Ir, rule: &Ir, path: Sym, node: &Ir) -> Option<Sym
             .into_iter()
             .find(|w| w.kind() == "compare" && w.get("right").kind() != "integer")
             .map(|w| sym!("filter:{}", w.get("right").kind())),
+        // a copy of a permanent (CR 707.2) is a permanent with no name, but where a trigger copies the card its event names
+        "createTokens"
+            if node.get("token").kind() == "copyOf" && event_card_plan(rule).is_none() =>
+        {
+            Some(sym!(
+                "token:copyOf:{}",
+                node.get("token").get("object").kind()
+            ))
+        }
         // the counters a token enters with (CR 614.12)
         "createTokens" if node.get("counters").truthy() => Some(sym!("{kind}:counters")),
         // a cost offered as an ability resolves (CR 118.12): mana, or the card discarded instead of the rest

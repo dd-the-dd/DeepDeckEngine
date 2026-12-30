@@ -3,6 +3,7 @@
 pub mod card_fields;
 pub mod card_rest;
 pub mod cast_profile;
+pub mod face_down;
 pub mod game_pieces;
 pub mod graph;
 pub mod own_subtypes;
