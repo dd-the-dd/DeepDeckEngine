@@ -554,8 +554,9 @@ pub fn keyword_kind(
     let info = &net.kinds[&(side, kind)];
     let (own, line) = (&apart(&info.keywords), lineage(kind, info));
     let root = line[line.len() - 1];
+    // (what an Equipment gives without the Engine listing it too, as "can't be blocked"; haste only lifts summoning sickness)
     let want = own.with(shown.into_iter().filter(|k| {
-        SHOWN_KEYWORDS.contains(&k.as_str())
+        in_combat_keywords(k) && *k != *"haste"
             || k.len() > PROTECTION.len() && k.starts_with(PROTECTION)
     }));
     let length = |k: Sym| -(k.chars().count() as i64);
