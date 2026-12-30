@@ -732,7 +732,7 @@ fn read_decision(
                 counters
                     .entries()
                     .iter()
-                    .filter(|(k, _)| *k != "poison")
+                    .filter(|(k, _)| !["poison", super::speed::SPEED].contains(&k.as_str()))
                     .fold(0.0, |sum, (_, v)| sum + number(v)),
             );
         }
@@ -1338,6 +1338,7 @@ fn read_decision(
     main_phase_marks(net, &mut marking, &turn_events, &|event| {
         permanents.get(&instance_of(event)).copied()
     });
+    super::speed::speed_marks(net, &mut marking, &turn_events, active, &sides);
     let active_player = player_of(&sides, active);
     let remaining = active_player.get("landPlaysRemaining");
     let drops = if matches!(remaining, Ir::Int(_) | Ir::Float(_) | Ir::Bool(_)) {
