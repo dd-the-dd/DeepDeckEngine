@@ -46,6 +46,9 @@ impl GameEngine {
         // The kinds of stack object each proposing player already answered
         // above without a list of its actions.
         let mut proposed_above = BTreeSet::<(usize, String)>::new();
+        // Whether something happened since state-based actions were last
+        // performed here. A pass, or a refused action, changes nothing.
+        let mut state_changed = true;
         loop {
             let action_number = next_action_number;
             next_action_number += 1;
@@ -88,6 +91,16 @@ impl GameEngine {
             if self.force_end_turn {
                 self.state.priority_player = None;
                 return Ok(());
+            }
+            // CR 117.5, 704.3: state-based actions, and the choices they ask
+            // for, come before any player receives priority, whatever the
+            // action, resolution or turn-based action just before.
+            if std::mem::take(&mut state_changed) {
+                self.check_state_based_actions_with_provider(Some(&mut *provider))?;
+                if self.state.outcome.is_some() {
+                    return Ok(());
+                }
+                priority_player = self.first_live_player_from(priority_player);
             }
             self.resolve_commander_zone_choices(provider)?;
             self.order_simultaneous_triggers(provider)?;
@@ -534,6 +547,7 @@ impl GameEngine {
                     automatic_resolution_states.insert(self.loop_state_fingerprint());
                     passes.note_resolution(&self.state);
                     self.resolve_top_stack(provider)?;
+                    state_changed = true;
                     if self.branching_decision_sequence.get() != branching_before {
                         automatic_resolution_states.clear();
                     } else if !automatic_resolution_states.insert(self.loop_state_fingerprint()) {
@@ -564,6 +578,7 @@ impl GameEngine {
                 refused_actions.insert(action.id);
                 continue;
             }
+            state_changed = true;
             refused_actions.clear();
             failed_actions = 0;
             automatic_resolution_states.clear();
