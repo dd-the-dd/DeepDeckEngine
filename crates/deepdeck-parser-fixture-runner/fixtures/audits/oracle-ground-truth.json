@@ -2001,7 +2001,7 @@
             "index": 1,
             "status": "canonical",
             "recognizer": "native",
-            "abilityType": "triggeredAbility"
+            "abilityType": "keywordExpansion"
           },
           {
             "index": 2,
@@ -2727,7 +2727,7 @@
             "index": 1,
             "status": "canonical",
             "recognizer": "native",
-            "abilityType": "triggeredAbility"
+            "abilityType": "keywordExpansion"
           },
           {
             "index": 2,
@@ -9828,7 +9828,7 @@
             "index": 1,
             "status": "canonical",
             "recognizer": "native",
-            "abilityType": "triggeredAbility"
+            "abilityType": "keywordExpansion"
           }
         ]
       }
