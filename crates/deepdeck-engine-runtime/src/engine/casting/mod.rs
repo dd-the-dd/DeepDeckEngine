@@ -25,7 +25,7 @@ pub(in crate::engine) use graveyard_exile_payment::{
     payment_deferred_key,
 };
 pub(in crate::engine) use keyword_costs::HARMONIZE_TAP_DECISION;
-pub(in crate::engine) use staged_targets::{STAGED_TARGETS, TargetStaging};
+pub(in crate::engine) use staged_targets::{STAGED_TARGETS, TargetStaging, TargetingSource};
 
 #[derive(Clone, Debug)]
 pub(in crate::engine) struct CastingDeclaration {

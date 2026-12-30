@@ -149,6 +149,7 @@ fn in_slice(sequence: &EffectSequenceNode, nested: bool) -> bool {
             | SingularPlayerAction::Designation(_)
             | SingularPlayerAction::Skip(_)
             | SingularPlayerAction::Controlled(_)
+            | SingularPlayerAction::ShuffledPile { .. }
             | SingularPlayerAction::Prohibition(_)
             | SingularPlayerAction::Status(_)
             | SingularPlayerAction::Resource(_)

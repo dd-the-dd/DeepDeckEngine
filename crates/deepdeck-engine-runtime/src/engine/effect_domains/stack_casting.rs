@@ -288,13 +288,6 @@ impl GameEngine {
                 else {
                     return Ok(());
                 };
-                let recipient_is_creature = self.permanent_is_creature(
-                    &self.state.players[recipient_player].battlefield[recipient_index],
-                );
-                let recipient_is_land = self.permanent_has_card_type(
-                    &self.state.players[recipient_player].battlefield[recipient_index],
-                    "Land",
-                );
                 let mut attached_ids = Vec::new();
                 for attachment_id in attachment_ids {
                     if let Some((player_index, card_index)) =
@@ -303,26 +296,17 @@ impl GameEngine {
                         // CR 701.3b/701.3c: an object that cannot legally be
                         // attached to the recipient stays where it is, and an
                         // object never becomes attached to itself. Only an
-                        // Aura, Equipment or Fortification can be attached; an
-                        // Equipment only to a creature (CR 301.5c) and a
-                        // Fortification only to a land (CR 301.6).
-                        let type_line = &self.state.players[player_index].battlefield[card_index]
-                            .definition
-                            .type_line;
-                        // Neither goes on a permanent protected from it (CR
-                        // 702.16d).
-                        let attachable = type_line_contains(type_line, "Aura")
-                            || (type_line_contains(type_line, "Equipment")
-                                && recipient_is_creature)
-                            || (type_line_contains(type_line, "Fortification")
-                                && recipient_is_land);
-                        if attachment_id == instance_id
-                            || !attachable
-                            || self.protection_unattaches(
+                        // Aura, Equipment or Fortification can be attached.
+                        let attachment = &self.state.players[player_index].battlefield[card_index];
+                        let attachable = self
+                            .gear_can_be_attached(
                                 &self.state.players[recipient_player].battlefield[recipient_index],
-                                &self.state.players[player_index].battlefield[card_index],
+                                attachment,
                             )
-                        {
+                            .unwrap_or_else(|| {
+                                type_line_contains(&attachment.definition.type_line, "Aura")
+                            });
+                        if attachment_id == instance_id || !attachable {
                             continue;
                         }
                         let previous_host = self.state.players[player_index].battlefield

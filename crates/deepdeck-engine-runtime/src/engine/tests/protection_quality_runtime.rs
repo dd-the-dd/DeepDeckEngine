@@ -573,3 +573,89 @@ fn equipment_cannot_be_attached_again_while_the_protection_lasts() {
         );
     }
 }
+
+/// CR 702.16b: the source of an activated or triggered ability is judged
+/// with its own colors, and as a permanent, not as a spell.
+#[test]
+fn an_ability_targets_with_the_colors_of_its_source() {
+    const WHITE_CREATURE: &str = "Creature \u{2014} Human Cleric";
+    const COLORLESS_CREATURE: &str = "Artifact Creature \u{2014} Golem";
+    for (protection, type_line, mana_cost, legal) in [
+        ("Protection from white", WHITE_CREATURE, "{W}", false),
+        ("Protection from white", COLORLESS_CREATURE, "{1}", true),
+        ("Protection from colorless", WHITE_CREATURE, "{W}", true),
+        (
+            "Protection from colorless",
+            COLORLESS_CREATURE,
+            "{1}",
+            false,
+        ),
+        (
+            "Protection from spells that are one or more colors",
+            WHITE_CREATURE,
+            "{W}",
+            true,
+        ),
+    ] {
+        let mut source = permanent_with(
+            "source",
+            type_line,
+            mana_cost,
+            compiled_rules(
+                "Source",
+                type_line,
+                "{T}: Target creature gets +1/+1 until end of turn.\nWhen this creature enters, target creature gets +1/+1 until end of turn.",
+            ),
+            "player-0",
+        );
+        source.summoning_sick = false;
+        let mut engine = engine_with([
+            vec![
+                protected_host("Creature \u{2014} Bear", protection),
+                source.clone(),
+            ],
+            Vec::new(),
+        ]);
+        engine.state.active_player = 0;
+        engine.state.step = GameStep::PrecombatMain;
+        let names = |targets: &BTreeMap<String, TargetRef>, id: &str| {
+            targets.values().any(
+                |target| matches!(target, TargetRef::Permanent { instance_id } if instance_id == id),
+            )
+        };
+
+        let activations = engine.legal_priority_actions(0);
+        assert!(
+            activations
+                .iter()
+                .any(|action| names(&action.targets, "source")),
+            "{protection}, {mana_cost}: the ability is offered"
+        );
+        assert_eq!(
+            activations
+                .iter()
+                .any(|action| names(&action.targets, "host")),
+            legal,
+            "activated: {protection}, {mana_cost}"
+        );
+
+        let source = find(&engine, "source");
+        let triggered = source
+            .definition
+            .rules
+            .iter()
+            .find(|rule| rule["kind"] == "triggeredAbility")
+            .expect("the triggered ability is read");
+        let declarations = engine
+            .declarations_for_triggered_rule(triggered, "player-0", source, &BTreeMap::new())
+            .expect("the declarations are read")
+            .expect("the trigger has a target");
+        assert_eq!(
+            declarations
+                .iter()
+                .any(|declaration| names(&declaration.targets, "host")),
+            legal,
+            "triggered: {protection}, {mana_cost}"
+        );
+    }
+}

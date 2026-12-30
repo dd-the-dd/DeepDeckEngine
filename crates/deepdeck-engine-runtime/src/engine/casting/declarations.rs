@@ -521,6 +521,7 @@ impl GameEngine {
         self.try_declarations_for_card_source_with_budget(
             card,
             controller_id,
+            TargetingSource::spell(card),
             None,
             false,
             resolve_budget,
@@ -531,6 +532,7 @@ impl GameEngine {
         &self,
         card: &CardDefinition,
         controller_id: &str,
+        targeting: TargetingSource<'_>,
         casting_source: Option<&CardInstance>,
         stage_targets: bool,
         resolve_budget: &mut B,
@@ -542,12 +544,14 @@ impl GameEngine {
         // multi-object target slot while it is cast (staged_targets).
         let staging = stage_targets.then(|| TargetStaging {
             casting_card_id: casting_source.map(|source| source.instance_id.as_str()),
+            source: targeting,
         });
         // A spell's distinct target slots name different objects.
         declaration_result::finish(self.read_card_declarations_with_budget(
             card,
             controller_id,
             casting_source,
+            targeting,
             staging,
             resolve_budget,
         ))
