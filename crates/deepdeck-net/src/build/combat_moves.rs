@@ -149,6 +149,17 @@ fn blocked_before(net: &PetriNet, p: Sym, a: &Kind, b: &Kind) -> bool {
             .any(|before| plain(before) == plain(a) && can_block(before, b))
 }
 
+/// `b` may not block `a` in the colours an effect gave it, but may have blocked it before: it goes on blocking (CR 509.1h).
+fn blocked_in_other_colours(net: &PetriNet, q: Sym, a: &Kind, b: &Kind) -> bool {
+    b.colors_set.is_some()
+        && !b.blank
+        && protected(a, b)
+        && b.parents
+            .iter()
+            .filter_map(|parent| net.kinds.get(&(q, *parent)))
+            .any(|before| before.keywords == b.keywords && can_block(a, before))
+}
+
 /// `block_requirements`: the declare-blockers step of `p`'s combat ends only once each attacker that must be
 /// blocked if able is blocked, or no creature that could still block it is left (CR 509.1c).
 pub fn block_requirements(net: &PetriNet, p: Sym) -> Vec<Guard> {
@@ -300,7 +311,10 @@ pub fn add_combat(net: &mut PetriNet) {
         let blockers: Vec<(Sym, &Kind)> = kinds
             .iter()
             .filter(|((side, _), b)| {
-                *side == q && (can_block(info, b) || blocked_before(net, p, info, b))
+                *side == q
+                    && (can_block(info, b)
+                        || blocked_before(net, p, info, b)
+                        || blocked_in_other_colours(net, q, info, b))
             })
             .map(|((_, b), i)| (*b, i))
             .collect();

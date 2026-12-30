@@ -556,6 +556,43 @@ fn apart(keywords: &Keywords) -> Keywords {
         .collect()
 }
 
+/// The kind a creature of `kind` is in when the Engine shows it with these colours, and whether it has lost its abilities
+/// until end of turn: `kind` when the net has no such kind.
+pub fn shown_kind(
+    net: &PetriNet,
+    side: Sym,
+    kind: Sym,
+    colors: Option<&Keywords>,
+    blank: bool,
+) -> Sym {
+    let Some(info) = net.kinds.get(&(side, kind)) else {
+        return kind;
+    };
+    if blank && !info.blank {
+        let mut lost = net.kinds.iter().filter(|((q, _), other)| {
+            *q == side
+                && other.blank
+                && other.base == Some(info.ends_as(kind))
+                && colors.is_none_or(|colors| other.colors.as_ref() == Some(colors))
+        });
+        return lost.next().map_or(kind, |((_, other), _)| *other);
+    }
+    let Some(colors) = colors.filter(|colors| info.colors.as_ref() != Some(*colors)) else {
+        return kind;
+    };
+    let body = Body {
+        card: info.card,
+        token: info.token,
+        stolen: kind.starts_with("stolen:"),
+        keywords: info.keywords.clone(),
+        power: info.power,
+        toughness: info.toughness,
+        pumped: info.pumped,
+        colors_set: Some(colors.clone()),
+    };
+    same_kind(net, side, &body).unwrap_or(kind)
+}
+
 /// `_keyword_kind`: the kind a creature is in when the Engine shows it with the keywords `shown`.
 pub fn keyword_kind(
     net: &PetriNet,
@@ -580,7 +617,7 @@ pub fn keyword_kind(
 fn best_kind(net: &PetriNet, side: Sym, kind: Sym, shown: impl IntoIterator<Item = Sym>) -> Sym {
     let info = &net.kinds[&(side, kind)];
     let (own, line) = (&apart(&info.keywords), lineage(kind, info));
-    let root = line[line.len() - 1];
+    let (root, colours) = (line[line.len() - 1], info.colors_set.clone());
     // (what an Equipment gives without the Engine listing it too, as "can't be blocked"; haste only lifts summoning sickness)
     let want = own.with(shown.into_iter().filter(|k| {
         in_combat_keywords(k) && *k != *"haste"
@@ -596,6 +633,7 @@ fn best_kind(net: &PetriNet, side: Sym, kind: Sym, shown: impl IntoIterator<Item
         let held = apart(&info.keywords);
         if !own.within(&held)
             || own.len() == held.len()
+            || info.colors_set != colours
             || !held.within(&want)
             || line[line.len() - 1] != root
         {

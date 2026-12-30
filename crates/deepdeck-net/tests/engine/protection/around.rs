@@ -3,6 +3,8 @@
 //! colour, a colourless one, a creature the grant cannot target. The rule says what must be. Each question is asked of the net
 //! twice: "played", every move the net's own, and "read", from the Engine's own state just before.
 
+mod colours;
+
 use super::*;
 use crate::compact::{
     BEAR, CHAINWHIRLER, ENCHANTRESS, FLYING, MEMNITE, MUTAVAULT, OGRE, PACIFISM, PYROCLASM, SCOUT,
@@ -91,6 +93,12 @@ enum What {
     Casts(&'static str),
     /// my permanents with an ability that may target this one
     Abilities(&'static str),
+    /// `Casts`, on the other player's next turn
+    Later(&'static str),
+    /// `Graves`, once combat is over
+    Fought,
+    /// how many cards I have in hand
+    Hand,
 }
 
 /// A position of my turn: my battlefield, pool and hand, and the other player's.
@@ -414,7 +422,6 @@ fn pairs() -> Vec<Pair> {
                     Blockers,
                     "[\"Gray Ogre\"]",
                 ),
-                // (proves nothing while the net never aims this spell: the question after it is the one that counts)
                 (
                     "a red spell on it, red given",
                     reddened(),
@@ -585,7 +592,8 @@ fn engine_at(
     what: What,
 ) -> (GameState, EngineDecisionRequest) {
     let (mut made, mut reached) = (0, false);
-    let there = case.table.play(position, |state, request| {
+    let turns = if matches!(what, What::Later(_)) { 2 } else { 1 };
+    let there = case.table.play_turns(position, turns, |state, request| {
         let who = request.player_id.as_str();
         let asked = request.kind == DecisionKind::Priority;
         let free = asked && state.stack.is_empty();
@@ -593,6 +601,8 @@ fn engine_at(
         let found = match what {
             What::Blockers => request.kind == DecisionKind::Blockers,
             What::Attackers => request.kind == DecisionKind::Attackers,
+            What::Later(_) => free && who == "me" && state.turn_number > 3,
+            What::Fought => free && who == "me" && state.step == GameStep::PostcombatMain,
             _ => free && done && who == "me",
         };
         if found {
@@ -651,11 +661,12 @@ fn engine_says(case: &Case, position: &Value, acts: &[Act], what: What) -> Strin
                 .filter_map(|o| Some(name_of(&state, o.attacker_id.as_ref()?)))
                 .collect(),
         ),
-        What::Graves => {
+        What::Hand => state.players[0].hand.len().to_string(),
+        What::Graves | What::Fought => {
             let held = |i: usize| state.players[i].graveyard.len();
             format!("{} {}", held(0), held(1))
         }
-        What::Casts(subject) => aimed(&state, &request, subject),
+        What::Casts(subject) | What::Later(subject) => aimed(&state, &request, subject),
         What::Abilities(subject) => sorted(
             options()
                 .filter(|o| {
@@ -705,12 +716,15 @@ fn net_says(case: &Case, marking: Marking, what: What) -> String {
                     .collect(),
             )
         }
-        What::Graves => format!(
+        What::Hand => marking.at(sym!("hand:me")).to_string(),
+        What::Graves | What::Fought => format!(
             "{} {}",
             marking.at(sym!("gy:me")),
             marking.at(sym!("gy:opponent"))
         ),
-        What::Casts(subject) => net_aimed(case, &marking, "cast", "me", subject),
+        What::Casts(subject) | What::Later(subject) => {
+            net_aimed(case, &marking, "cast", "me", subject)
+        }
         What::Abilities(subject) => net_aimed(case, &marking, "activate", "me", subject),
     }
 }
@@ -720,6 +734,16 @@ fn passed(case: &Case, mut marking: Marking, what: What) -> Marking {
     let step = match what {
         What::Blockers => "declareBlockers",
         What::Attackers => "declareAttackers",
+        What::Fought => return case.fought(&marking, "me"),
+        What::Later(_) => {
+            for _ in 0..40 {
+                if marking.at(sym!("phase:opponent:main1")) > 0.0 {
+                    return marking;
+                }
+                marking = case.pass(&marking).expect("the turn goes on");
+            }
+            panic!("the net does not come to the next turn");
+        }
         _ => return marking,
     };
     for _ in 0..6 {
@@ -731,67 +755,9 @@ fn passed(case: &Case, mut marking: Marking, what: What) -> Marking {
     panic!("the net does not come to {step}");
 }
 
-/// What both nets still get wrong where the Engine is right: the question by parts of its name, and what the net answers
-/// today. Another wrong answer is not known, and a mark no question needs fails. All are one gap: a spell
-/// that sets the colour of its target is not read (the net tells the card in `unread`, asked below), and "becomes red" is
-/// cast there with no target.
-const KNOWN: [(&str, &str); 6] = [
-    (
-        "made red, then red given, played",
-        "stopped: the net has no Crimson Wisps on",
-    ),
-    (
-        "colorless given, then made red, played",
-        "stopped: the net has no Crimson Wisps on",
-    ),
-    (
-        "a blocker made red, *, played",
-        "stopped: the net has no Crimson Wisps on",
-    ),
-    (
-        "a blocker made red, colorless given, read",
-        "[\"Gladecover Scout\"]",
-    ),
-    (
-        "a blocker made red, red given, read",
-        "[\"Gladecover Scout\", \"Memnite\"]",
-    ),
-    ("a red spell on it, green given", "[]"),
-];
-fn is_known((parts, says): &(&str, &str), Row(name, rule, engine, net): &Row) -> bool {
-    engine == rule
-        && net != rule
-        && net.starts_with(says)
-        && parts.split('*').all(|part| name.contains(part))
-}
-
-#[test]
-fn a_colour_change_the_net_does_not_read_is_told() {
-    for form in [Form::Agent, Form::Compact] {
-        let table = Table::formed(form, &[BEAR, WISPS], &[OGRE]);
-        let told = table.net().unread.get(&Sym::from(WISPS.0)).cloned();
-        let told = told.unwrap_or_default();
-        assert!(
-            told.iter().any(|part| part.starts_with("setColors@")),
-            "{form:?}: {told:?}"
-        );
-        assert!(!table.net().unread.contains_key(&Sym::from(OGRE.0)));
-        // (what a permanent makes of itself is read)
-        let table = Table::formed(form, &[CONCLAVE, KEYRUNE], &[OGRE]);
-        for card in [CONCLAVE, KEYRUNE] {
-            let told = table.net().unread.get(&Sym::from(card.0));
-            let colour = |part: &Sym| part.starts_with("setColors@");
-            assert!(
-                !told.is_some_and(|parts| parts.iter().any(colour)),
-                "{told:?}"
-            );
-        }
-    }
-}
-
-fn ask_around(form: Form) {
+fn ask_around(form: Form, pairs: Vec<Pair>) {
     let mut rows = vec![];
-    for pair in pairs() {
+    for pair in pairs {
         let four = |cards: &[Printed]| -> Vec<Printed> {
             cards.iter().flat_map(|card| [*card; 4]).collect()
         };
@@ -822,7 +788,7 @@ fn ask_around(form: Form) {
                 },
             );
             // what the moves leave is counted: the net makes the last one, or the reading alone would answer
-            let last = usize::from(what == What::Graves);
+            let last = usize::from(matches!(what, What::Graves | What::Hand));
             let (before, after) = acts.split_at(acts.len() - last);
             if before.is_empty() {
                 continue;
@@ -834,45 +800,48 @@ fn ask_around(form: Form) {
                 rule,
                 engine,
                 || {
-                    let (state, _) = engine_at(&case, &position, before, what);
-                    let there = case.table.marking(&state, "me");
-                    net_says(&case, net_plays(&case, there, after), what)
+                    // (a creature read in a block, then its combat played on)
+                    let when = if what == What::Fought {
+                        What::Graves
+                    } else {
+                        what
+                    };
+                    let (state, _) = engine_at(&case, &position, before, when);
+                    let there = net_plays(&case, case.table.marking(&state, "me"), after);
+                    let there = if what == What::Fought {
+                        passed(&case, there, what)
+                    } else {
+                        there
+                    };
+                    net_says(&case, there, what)
                 },
             );
         }
     }
-    let (mut wrong, mut gaps) = (vec![], 0);
-    for row in &rows {
-        let Row(name, rule, engine, net) = row;
+    let mut wrong = vec![];
+    for Row(name, rule, engine, net) in &rows {
         let told = format!("{form:?}|{name}|rule {rule}|engine {engine}|net {net}");
         println!("AROUND|{told}");
         if engine != rule || net != rule {
-            if KNOWN.iter().any(|mark| is_known(mark, row)) {
-                gaps += 1;
-            } else {
-                wrong.push(told);
-            }
+            wrong.push(told);
         }
     }
-    let unneeded = |mark: &&(&str, &str)| !rows.iter().any(|row| is_known(mark, row));
-    let stale: Vec<_> = KNOWN.iter().filter(unneeded).collect();
     let _ = writeln!(
         std::io::stderr(),
-        "AROUND a protected creature, {form:?} net: {} asked, {gaps} known gaps, {} wrong",
+        "AROUND a protected creature, {form:?} net: {} asked, {} wrong",
         rows.len(),
         wrong.len()
     );
     assert!(wrong.is_empty(), "{wrong:#?}");
-    assert!(stale.is_empty(), "nothing needs these marks: {stale:#?}");
 }
 
 #[test]
 fn what_changes_around_a_protected_creature_is_as_the_engine_plays_it() {
-    ask_around(Form::Agent);
+    ask_around(Form::Agent, pairs());
 }
 #[test]
 fn what_changes_around_a_protected_creature_is_the_same_in_the_compact_net() {
-    ask_around(Form::Compact);
+    ask_around(Form::Compact, pairs());
 }
 
 /// The colour of a permanent that makes itself a creature costs no place and no move: the net of the same decks, without the

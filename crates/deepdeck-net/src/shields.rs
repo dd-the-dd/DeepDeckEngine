@@ -518,6 +518,7 @@ impl Models {
                     && (its.power, its.toughness, its.pumped)
                         == (info.power, info.toughness, info.pumped)
                     && plain(its) == mine
+                    && its.colors_set == info.colors_set
             })?;
             at(model.kind).map(of)
         })

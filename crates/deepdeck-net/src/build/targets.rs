@@ -15,8 +15,8 @@ use crate::cards::face_down::{FACE_DOWN, gone_to};
 use crate::cards::graph::other;
 use crate::cards::readers::{
     self, Swap, X_DECISION, castable_from_exile, counted_value, counters_put_before, flicker,
-    is_type, mana_value, mentions_x, node_at, number, permanent_types, shrink, target_controllers,
-    target_decision, target_pump, walk_effects,
+    is_type, mana_value, mentions_x, node_at, number, permanent_types, shrink, target_colors,
+    target_controllers, target_decision, target_pump, walk_effects,
 };
 use crate::kinds::{
     PROTECTION, RESTRICTIONS, SELF_PUMP_COPIES, UNKNOWN_KINDS, derive_kind, has_keyword, owner_of,
@@ -53,6 +53,9 @@ const PAIRED_EFFECTS: [&str; 4] = [
 ];
 /// The places a creature a move names may be in: out of combat, attacking unblocked, blocking.
 const AIMED_ZONES: [&str; 5] = ["bf", "tapped", "new", "atk", "blocking"];
+
+/// The mark of a move that takes a creature and puts it back in the colours an effect gives it (`Builder::blocked_grants`).
+pub const COLOURS: &str = "colours";
 
 /// One creature an "up to N targets" move may take: the kind, the suffix, what it takes, what it gives, the
 /// card it returns.
@@ -1424,8 +1427,10 @@ impl Builder {
                 .map(|(s, _)| s)
                 .collect()
         };
+        let colours = target_colors(&source, path);
         let mut sides = whose(
             OWN_REMOVALS.contains(&effect.as_str())
+                || colours.is_some()
                 || ((mandatory || any_target) && effect == "dealDamage"),
         );
         // "target attacking or blocking creature": only a creature in combat, in that place
@@ -1536,6 +1541,30 @@ impl Builder {
                     if decision.get("id").truthy() {
                         t.tell("targetId", text_of(decision.get("id")));
                         t.tell("targetKind", Ir::tuple([q, blank]));
+                    }
+                    out.push(t);
+                }
+                continue;
+            }
+            if let Some((letters, adds)) = &colours {
+                // it is the same creature, where it is, in the kind of its new colours: its own when nothing changes, for
+                // the rest of the spell is done to it all the same
+                if info.keywords.has("shroud") || (q != side && info.keywords.has("hexproof")) {
+                    continue;
+                }
+                let into = self.coloured_kind(q, kind, &info, letters, *adds);
+                for zone in AIMED_ZONES {
+                    let mut t = aimed(
+                        format!("{}@{kind}{}{}", base.id, tag(zone), mine_tag(q)),
+                        format!("{} -> {kind}", base.label),
+                        kind,
+                    );
+                    t.inputs.push((sym!("{zone}:{q}:{kind}"), one()));
+                    t.outputs.push((sym!("{zone}:{q}:{into}"), one()));
+                    t.tell(COLOURS, true);
+                    if decision.get("id").truthy() {
+                        t.tell("targetId", text_of(decision.get("id")));
+                        t.tell("targetKind", Ir::tuple([q, into]));
                     }
                     out.push(t);
                 }

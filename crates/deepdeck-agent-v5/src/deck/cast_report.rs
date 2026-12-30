@@ -80,7 +80,10 @@ pub fn card_effect(graph: &Ir, nodes: &Map<Sym, Ir>, side: Sym, name: Sym) -> Ca
         } else if kind == "targets" && resource == "life" && target.get("side").sym() != Some(side)
         {
             out.damage += expected(edge);
-        } else if kind == "targets" {
+        } else if kind == "targets"
+            && !matches!(edge.get("effect").text(), "setColors" | "addColors")
+        {
+            // (a creature that changes colour is still there)
             out.answers = 1.0;
         }
     }
