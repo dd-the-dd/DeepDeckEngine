@@ -44,6 +44,22 @@ const RITE: Printed = spell(
 );
 const CALL: Printed = spell("Plain Call", "Create a 2/2 green Bear creature token.");
 
+const RETURN: Printed = spell(
+    "Plain Return",
+    "Exile target creature you control, then return it to the battlefield under its owner's control with a +1/+1 counter on it.",
+);
+const BANNER: Printed = (
+    "Plain Banner",
+    "Enchantment",
+    "{0}",
+    "",
+    "Creatures you control get +1/+1.",
+);
+const FLING: Printed = spell(
+    "Plain Fling",
+    "As an additional cost to cast this spell, sacrifice a creature.\nPlain Fling deals damage equal to the sacrificed creature's power to any target.",
+);
+
 /// My creatures: how many of a card, their size, and what is marked on them.
 fn bodies(net: &Live, marking: &Marking) -> Vec<String> {
     let me = Sym::new("me");
@@ -72,8 +88,8 @@ fn bodies(net: &Live, marking: &Marking) -> Vec<String> {
     held
 }
 
-/// I cast these one after the other, the first two to make and to mark a creature, the others until another one is there. What
-/// is wrong with the last creature in the net, read before the third.
+/// I cast these one after the other: one marks a creature, the others follow until another one is there. What is wrong with
+/// the last creature in the net, its moves played from the position the mark leaves.
 fn wrong(acts: &[Printed]) -> Option<String> {
     let title = acts.iter().map(|c| c.0).collect::<Vec<_>>().join(", ");
     let mut mine = acts.to_vec();
@@ -107,13 +123,24 @@ fn wrong(acts: &[Printed]) -> Option<String> {
         Some(cast.unwrap_or_else(|| panic!("{title}: the Engine does not offer {next}")))
     });
     assert_eq!(shown.len(), names.len() + 1, "{title}");
+    let last = &shown.last().expect("a state").players[0];
+    let there = last.battlefield.iter();
+    let there: Vec<&str> = there.map(|c| c.definition.name.as_str()).collect();
+    assert!(
+        there.contains(&"Plain Bear") || there.contains(&"Bear"),
+        "{title}: {there:?}, {} in hand",
+        last.hand.len()
+    );
     let read = |state: &GameState| table.whole(|| bodies(table.net(), &table.marking(state, "me")));
     let expected = read(shown.last().expect("a state"));
-    let marked = read(&shown[2]);
+    let marks = [GROWTH.0, WITHER.0, PUMP.0, SHOCK.0];
+    let mark = acts.iter().position(|c| marks.contains(&c.0));
+    let from = mark.expect("a mark") + 1;
+    let marked = read(&shown[from]);
     assert_ne!(expected, marked, "{title}: nothing was on the first one");
     let ends = table.whole(|| {
-        let mut now = vec![table.marking(&shown[2], "me")];
-        for name in &names[2..] {
+        let mut now = vec![table.marking(&shown[from], "me")];
+        for name in &names[from..] {
             let mut next = vec![];
             for marking in &now {
                 for t in table.net().enabled_transitions(marking) {
@@ -133,21 +160,68 @@ fn wrong(acts: &[Printed]) -> Option<String> {
     })
 }
 
-#[test]
-fn a_new_object_has_nothing_of_the_one_that_left() {
-    let mut faults = vec![];
-    for mark in [GROWTH, WITHER, PUMP, SHOCK] {
-        for leaves in [KILL, BURN, EXILE, RITE] {
-            faults.extend(wrong(&[BEAR, mark, leaves, BEAR]));
-            faults.extend(wrong(&[CALL, mark, leaves, CALL]));
-        }
-        faults.extend(wrong(&[BEAR, mark, BOUNCE]));
-        faults.extend(wrong(&[BEAR, mark, BLINK]));
-    }
+/// What is wrong for each of these lists of cards cast.
+fn all_right(cases: impl IntoIterator<Item = Vec<Printed>>) {
+    let faults: Vec<String> = cases.into_iter().filter_map(|acts| wrong(&acts)).collect();
     assert!(
         faults.is_empty(),
         "{} wrong:\n{}",
         faults.len(),
         faults.join("\n")
     );
+}
+
+#[test]
+fn a_new_object_has_nothing_of_the_one_that_left() {
+    all_right([GROWTH, WITHER, PUMP, SHOCK].into_iter().flat_map(|mark| {
+        let leaves = [KILL, BURN, EXILE, RITE].into_iter();
+        leaves
+            .flat_map(move |leaves| {
+                [
+                    vec![BEAR, mark, leaves, BEAR],
+                    vec![CALL, mark, leaves, CALL],
+                ]
+            })
+            .chain([vec![BEAR, mark, BOUNCE], vec![BEAR, mark, BLINK]])
+    }));
+}
+/// It is back with counters of its own, and only those.
+#[test]
+fn what_it_comes_back_with_is_its_own() {
+    all_right([GROWTH, WITHER, PUMP].map(|mark| vec![BEAR, mark, RETURN]));
+}
+/// A bonus another permanent gives is there for the next one too.
+#[test]
+fn what_another_permanent_gives_stays() {
+    for mark in [GROWTH, WITHER, PUMP] {
+        all_right(
+            [
+                vec![BEAR, mark, KILL, BEAR],
+                vec![BEAR, mark, BLINK],
+                vec![CALL, mark, KILL, CALL],
+            ]
+            .map(|acts| [vec![BANNER], acts].concat()),
+        );
+    }
+}
+/// What reads the creature that left reads it as it last was.
+#[test]
+fn its_last_size_is_still_read() {
+    let table = Table::new(&[BEAR, GROWTH, FLING, SWAMP, SWAMP], &[SWAMP; 8]);
+    let position = json!({"turnNumber": 3, "activePlayerId": "me", "step": "precombatMain", "players": [
+        {"playerId": "me", "life": 20, "hand": [{"definitionId": FLING.0}],
+         "battlefield": [at("Swamp", json!({})), at(BEAR.0, json!({"counters": {"+1/+1": 2}}))]},
+        {"playerId": "opponent", "life": 20, "library": vec![json!({"definitionId": "Swamp"}); 4]},
+    ]});
+    let start = table.marking(&table.placed(&position), "me");
+    assert_eq!(bodies(table.net(), &start), ["Plain Bear x1 4/4 ctr 2"]);
+    let casts = table.net().enabled_transitions(&start);
+    let casts = casts
+        .iter()
+        .filter(|t| t.is("cast") && t.card == Some(Sym::from(FLING.0)));
+    let ends: Vec<f64> = casts
+        .map(|t| table.net().settle(&table.net().fire(&start, t)))
+        .map(|end| end.at(sym!("lifeLost:opponent")))
+        .collect();
+    assert!(ends.contains(&4.0), "{ends:?}");
 }
