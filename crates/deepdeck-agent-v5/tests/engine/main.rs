@@ -2,6 +2,7 @@
 //! The cards are compiled from their Oracle text, as for a match.
 
 mod copies;
+mod discards;
 mod exiled;
 mod nomads;
 

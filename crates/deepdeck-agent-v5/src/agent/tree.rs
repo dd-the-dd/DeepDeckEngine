@@ -53,6 +53,7 @@ use std::collections::BinaryHeap;
 use std::rc::Rc;
 use std::sync::Arc;
 
+mod discards;
 mod optional;
 mod targets;
 pub use optional::Performed;
@@ -1018,6 +1019,9 @@ impl TreeAgent {
             {
                 return counted;
             }
+        }
+        if let Some(own) = self.discards(decision) {
+            return own;
         }
         if decision.is("resolutionChoice") {
             // (never Playbook v2's: what is not read is answered by a stated rule, and counted)

@@ -260,6 +260,8 @@ pub struct TreeAgent {
     pub gone: Cell<(usize, i64)>,
     /// The optional action being done (`tree::optional`), and the objects seen on the stack, by id.
     pub performed: RefCell<Option<Performed>>,
+    /// The cards still to discard of those chosen at once at the end of the turn.
+    pub discarding: RefCell<Vec<Sym>>,
     pub on_stack: RefCell<Map<Sym, Ir>>,
     pub went: RefCell<Vec<Played>>,
     /// The positions this turn's decisions were taken at (`stood_at`), and the turn.
@@ -359,6 +361,7 @@ impl TreeAgent {
             tried: RefCell::default(),
             gone: Cell::new((0, 0)),
             performed: RefCell::default(),
+            discarding: RefCell::default(),
             on_stack: RefCell::default(),
             went: RefCell::default(),
             stood: RefCell::default(),
