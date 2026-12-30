@@ -1,4 +1,4 @@
-# Temporary: the size, build time, memory and fingerprint of whole nets, for three versions of the builder. Never merged.
+# Temporary: the size of the compact net with Equipment, before and with the exact form. Never merged.
 name: Net size
 on:
   push:
@@ -6,18 +6,15 @@ on:
 permissions:
   contents: read
 jobs:
-  build:
+  size:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        version: [main, bonus, apart]
         include:
           - version: main
             ref: 214f3f1875b88996ac7939520b364fc86f43d42d
-          - version: bonus
-            ref: 0f72e12948f4a4a17824e4521e0579688873454c
           - version: apart
             ref: c75cda728b2014d71d6da644869f81013d62e7f1
     steps:
@@ -31,45 +28,14 @@ jobs:
       - run: mkdir -p net/crates/deepdeck-net/examples && cp probe/crates/deepdeck-net/examples/net_size.rs net/crates/deepdeck-net/examples/
       - working-directory: net
         run: cargo build --locked --release -p deepdeck-net --example net_size
-      - uses: actions/upload-artifact@v4
-        with:
-          name: net_size-${{ matrix.version }}
-          path: net/target/release/examples/net_size
-          retention-days: 1
-  size:
-    needs: build
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      max-parallel: 6
-      matrix:
-        pair:
-          - "green green plain 3"
-          - "breakfast green bare 3"
-          - "breakfast green one 3"
-          - "breakfast green plain 3"
-          - "breakfast green four 3"
-          - "taxes green bare 3"
-          - "taxes green one 3"
-          - "taxes green plain 3"
-          - "breakfast taxes bare 1"
-          - "breakfast taxes plain 1"
-          - "taxes taxes bare 1"
-          - "taxes taxes plain 1"
-        version: [main, bonus, apart]
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: net_size-${{ matrix.version }}
       - shell: bash
         run: |
-          chmod +x net_size
-          read -r mine theirs how builds <<< "${{ matrix.pair }}"
-          what="${{ matrix.version }}: $mine vs $theirs, $how"
           ulimit -v 12582912 # 12 GB
-          code=0
-          /usr/bin/time -f "MEMORY|$what|%M KB|%e s" timeout 1500 ./net_size "$mine" "$theirs" "$how" "$builds" > said.txt 2>&1 || code=$?
-          if grep -q "memory allocation of" said.txt; then echo "STOPPED|$what|more than 12 GB" >> said.txt
-          elif [ $code != 0 ]; then echo "STOPPED|$what|code $code" >> said.txt; fi
-          sed "s/^/${{ matrix.version }}|/" said.txt
+          for pair in "breakfast green one" "breakfast green four" "taxes green bare" "taxes green one" "taxes green plain" "taxes green four" "breakfast taxes bare" "breakfast taxes plain" "taxes taxes bare" "taxes taxes plain"; do
+            read -r mine theirs how <<< "$pair"
+            what="${{ matrix.version }}: $mine vs $theirs, $how"
+            code=0
+            /usr/bin/time -f "MEMORY|$what|%M KB|%e s" timeout 400 net/target/release/examples/net_size "$mine" "$theirs" "$how" short > said.txt 2>&1 || code=$?
+            if [ $code != 0 ]; then echo "STOPPED|$what|code $code" >> said.txt; fi
+            sed "s/^/${{ matrix.version }}|/" said.txt
+          done

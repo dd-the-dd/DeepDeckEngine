@@ -2,7 +2,8 @@
 //! `net_size <list> <other list> <plain|told|bare|one|four> <builds>`
 
 use deepdeck_card_compiler::{PlayableCardInput, compile_playable_card};
-use deepdeck_net::build::builder::build_petri_net;
+use deepdeck_net::build::builder::{build_petri_net, build_short_net};
+use deepdeck_net::shields::{Models, written_for};
 use deepdeck_net::stop::{Breath, Stop, catching};
 use deepdeck_net::{Ir, Sym};
 use deepdeck_oracle::oracle::OracleCardParseRequest;
@@ -318,6 +319,46 @@ const GREEN: [Printed; 3] = [
     ("Forest", "Basic Land — Forest", "", "", "({T}: Add {G}.)"),
 ];
 
+/// The compact net: its size, then with one and with four of the states a creature may be in.
+fn short(title: &str, mine: &[Ir], theirs: &[Ir]) {
+    let start = Instant::now();
+    let net = build_short_net(mine, theirs, false, 0, None, &Breath::default());
+    let ms = start.elapsed().as_millis();
+    let net = std::sync::Arc::new(net);
+    let mut by_kind: BTreeMap<Sym, usize> = BTreeMap::new();
+    for t in net.transitions.values() {
+        let family = t.id.as_str().split(':').next().unwrap_or("");
+        *by_kind.entry(Sym::from(family)).or_default() += 1;
+    }
+    println!(
+        "SHORT|{title}|moves {}|places {}|kinds {}|ms {ms}",
+        net.transitions.len(),
+        net.places.len(),
+        net.kinds.len()
+    );
+    let mut most: Vec<_> = by_kind.into_iter().collect();
+    most.sort_by_key(|(_, n)| std::cmp::Reverse(*n));
+    println!("SHORT|{title}|families {:?}", &most[..most.len().min(8)]);
+    let Some(models) = Models::new(&net) else {
+        return;
+    };
+    let models = std::sync::Arc::new(models);
+    let every = models.every(1);
+    for n in [0, 1, 4] {
+        // (spread over the kinds, not four letters of one)
+        let step = (every.len() / 5).max(1);
+        let held: Vec<_> = every.iter().copied().step_by(step).take(n).collect();
+        let start = Instant::now();
+        let made = written_for(&net, &models, &held);
+        println!(
+            "SHORT|{title}|{} states written|moves {}|ms {}",
+            held.len(),
+            made.transitions.len(),
+            start.elapsed().as_millis()
+        );
+    }
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let [mine, theirs, how, builds] = &args[..] else {
@@ -340,6 +381,9 @@ fn main() {
     };
     let (mine_cards, their_cards) = (of(mine), of(theirs));
     let title = format!("{mine} vs {theirs}, {how}");
+    if builds == "short" {
+        return short(&title, &mine_cards, &their_cards);
+    }
     let build = |most: Option<usize>| {
         let breath = Breath::default();
         catching(|| build_petri_net(&mine_cards, &their_cards, false, 0, most, &breath))
