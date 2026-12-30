@@ -5,6 +5,7 @@ use crate::agent::planner::{meet, names};
 use crate::search::step::Step;
 use crate::search::turn_tree::{Objet, Ordre, Tirage, TurnTree};
 use deepdeck_net::cards::readers::node_at;
+use deepdeck_net::net::{arc_difference, guard_difference};
 use deepdeck_net::pynum::first_max;
 use deepdeck_net::{Ir, Map, Marking, Set, Sym, Transition, constant, sym};
 use std::rc::Rc;
@@ -208,6 +209,71 @@ pub fn ways(tree: &TurnTree, marking: &Marking, item: &Ir, side: Sym) -> Vec<(Mo
                     ..(**t).clone()
                 }),
             ));
+        }
+    }
+    if out.is_empty() {
+        out = entered(tree, marking, &mine, item, index);
+    }
+    out
+}
+
+/// The targets of an "as it enters" trigger. The net takes them with the spell that brings the permanent, so the trigger alone is
+/// what each way to cast it does beyond the cast without a target. Nothing for a card with two such triggers, or with an X.
+fn entered(
+    tree: &TurnTree,
+    marking: &Marking,
+    mine: &[Move],
+    item: &Ir,
+    index: usize,
+) -> Vec<(Move, Move)> {
+    let aims = |rule: &Ir| {
+        rule.kind() == "triggeredAbility"
+            && rule.get("event").kind() == "enterBattlefield"
+            && rule.get("event").get("object").kind() == "self"
+            && rule.get("declaration").get("decisions").truthy()
+    };
+    let rules = item.get("card").get("definition").get("rules").items();
+    if !aims(&rules[index]) || rules.iter().filter(|rule| aims(rule)).count() != 1 {
+        return vec![];
+    }
+    let mut out: Vec<(Move, Move)> = vec![];
+    for t in mine.iter().filter(|t| t.told("x").is_null()) {
+        let Some(target) = t.told("target").sym() else {
+            continue;
+        };
+        let alone = if let Some(again) = t.told("retarget").sym().filter(|_| t.is("trigger")) {
+            let inputs = t.inputs.iter().filter(|(p, _)| *p != again);
+            Transition {
+                id: sym!("{}~stack", t.id),
+                inputs: inputs.copied().collect(),
+                urgent: false,
+                ..(**t).clone()
+            }
+        } else {
+            let base = t.id.as_str().find(&format!("@{target}"));
+            let base = base.and_then(|at| tree.net.transitions.get(Sym::new(&t.id.as_str()[..at])));
+            let Some(base) = base.filter(|_| t.is("cast") && t.told("held").is_null()) else {
+                continue;
+            };
+            Transition {
+                inputs: arc_difference(&t.inputs, &base.inputs),
+                reads: arc_difference(&t.reads, &base.reads),
+                guards: guard_difference(&t.guards, &base.guards),
+                outputs: arc_difference(&t.outputs, &base.outputs),
+                transfers: t.transfers.clone(),
+                resets: t.resets.clone(),
+                provenance: t.provenance.clone(),
+                ..Transition::new(sym!("{}~entered", t.id), "trigger", t.side, t.card, t.label)
+            }
+        };
+        let same = |(_, known): &(Move, Move)| {
+            known.told("target") == alone.told("target")
+                && known.inputs == alone.inputs
+                && known.outputs == alone.outputs
+        };
+        if tree.net.enabled(marking, &alone) && !out.iter().any(same) {
+            let alone = Arc::new(alone);
+            out.push((alone.clone(), alone));
         }
     }
     out
