@@ -76,7 +76,22 @@ const DEN: Printed = (
     "{0}: Until end of turn, this land becomes a 2/2 green Bear creature. It's still a land.",
 );
 
-/// My creatures: how many of a card, their size, and what is marked on them.
+const GEAR: Printed = (
+    "Plain Gear",
+    "Artifact — Equipment",
+    "{1}",
+    "",
+    "Equipped creature gets +1/+1.\nEquip {5}",
+);
+const WINGS: Printed = (
+    "Flying Gear",
+    "Artifact — Equipment",
+    "{1}",
+    "",
+    "Equipped creature gets +1/+1 and has flying.\nEquip {5}",
+);
+
+/// My creatures: how many of a card, their size, and what is marked on them; and where my Equipment is.
 fn bodies(net: &Live, marking: &Marking) -> Vec<String> {
     let me = Sym::new("me");
     let mut held = vec![];
@@ -100,6 +115,9 @@ fn bodies(net: &Live, marking: &Marking) -> Vec<String> {
         }
         held.push(text);
     }
+    let gear = |p: &Sym| p.starts_with("loose:me:") || p.starts_with("carry:me:");
+    let worn = marking.iter().filter(|(p, v)| *v != 0.0 && gear(p));
+    held.extend(worn.map(|(p, v)| format!("{p} {v}")));
     held.sort();
     held
 }
@@ -107,14 +125,25 @@ fn bodies(net: &Live, marking: &Marking) -> Vec<String> {
 /// I cast these one after the other: one marks a creature, the others follow until another one is there. What is wrong with
 /// the last creature in the net, its moves played from the position the mark leaves.
 fn wrong(acts: &[Printed]) -> Option<String> {
-    let title = acts.iter().map(|c| c.0).collect::<Vec<_>>().join(", ");
+    wrong_from(None, acts)
+}
+/// The same, a Bear in play from the start with this Equipment on it.
+fn wrong_from(worn: Option<Printed>, acts: &[Printed]) -> Option<String> {
+    let title = worn.iter().chain(acts).map(|c| c.0);
+    let title = title.collect::<Vec<_>>().join(", ");
     let mut mine = acts.to_vec();
+    let mut field = vec![at("Swamp", json!({}))];
+    if let Some(gear) = worn {
+        mine.extend([BEAR, gear]);
+        field.push(at(BEAR.0, json!({})));
+        field.push(at(gear.0, json!({"attachedTo": BEAR.0})));
+    }
     mine.extend([SWAMP; 12]);
     let table = Table::new(&mine, &[SWAMP; 12]);
     let library = vec![json!({"definitionId": "Swamp"}); 8];
     let hand: Vec<Value> = acts.iter().map(|c| json!({"definitionId": c.0})).collect();
     let position = json!({"turnNumber": 3, "activePlayerId": "me", "step": "precombatMain", "players": [
-        {"playerId": "me", "life": 20, "hand": hand, "library": library, "battlefield": [at("Swamp", json!({}))]},
+        {"playerId": "me", "life": 20, "hand": hand, "library": library, "battlefield": field},
         {"playerId": "opponent", "life": 20, "library": library},
     ]});
     let mut shown: Vec<GameState> = vec![];
@@ -387,4 +416,23 @@ fn one_of_two_alike_leaves_right_or_said() {
             mark.0
         );
     }
+}
+
+/// The creature that leaves wore an Equipment: its bonus comes off once, and the next one has neither that nor the marks.
+#[test]
+fn what_its_equipment_gave_leaves_with_it() {
+    let mut faults = vec![];
+    for gear in [GEAR, WINGS] {
+        for mark in [GROWTH, WITHER, PUMP, SHOCK] {
+            for leaves in [KILL, BURN, EXILE, RITE, SWEEP] {
+                faults.extend(wrong_from(Some(gear), &[mark, leaves, BEAR]));
+            }
+        }
+    }
+    assert!(
+        faults.is_empty(),
+        "{} wrong:\n{}",
+        faults.len(),
+        faults.join("\n")
+    );
 }
