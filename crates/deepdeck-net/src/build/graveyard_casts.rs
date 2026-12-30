@@ -7,7 +7,7 @@ use crate::build::combat_moves::{dies, one, to_graveyard, tok};
 use crate::build::core::{Builder, card_of};
 use crate::build::tools::{tag, waits_for, who};
 use crate::cards::cast_profile::cast_profile;
-use crate::cards::readers::{flashback_grants, is_type};
+use crate::cards::readers::{flashback_grants, is_type, own_graveyard_casts};
 use crate::expr::{Node, Term};
 use crate::kinds::{UNKNOWN_KINDS, owner_of};
 use crate::net::Family;
@@ -87,6 +87,40 @@ impl Builder {
                         &[],
                         None,
                     );
+                }
+            }
+        }
+    }
+
+    /// "You may cast this card from your graveyard as long as you control a Zombie": the casts from there wait for the
+    /// condition. One the net does not read is said, and gives no such cast. Run once every kind is registered.
+    pub fn own_graveyard_gates(&mut self) {
+        for t in self.net.transitions.all() {
+            let Some(side) = t
+                .side
+                .filter(|_| t.is("cast") && t.id.contains("@fromGraveyard"))
+            else {
+                continue;
+            };
+            let name = who(t.card);
+            let definition = self.card_def(side, name);
+            let mut ways: Vec<Vec<Guard>> = vec![];
+            for (index, rule) in own_graveyard_casts(&definition) {
+                let condition = rule.get("condition");
+                if !condition.truthy() {
+                    ways.push(vec![]);
+                } else if let Some((holds, _)) =
+                    self.condition_read(condition, side, name, index as i64)
+                {
+                    ways.push(holds);
+                } else {
+                    self.said(sym!("castFromGraveyard:{}", condition.kind()));
+                }
+            }
+            match ways.first() {
+                Some(holds) => self.at(t.id).guards.extend(holds),
+                None => {
+                    self.net.transitions.remove(t.id);
                 }
             }
         }
