@@ -386,7 +386,7 @@ impl TreeAgent {
             {
                 let asked = t.inputs.iter().filter(|(p, _)| *p == pool).map(|(_, w)| *w);
                 let asked = asked.chain(t.generic.map(|(_, w)| w));
-                let mana = asked.map(|w| w.value(&paid)).sum::<f64>();
+                let mana = asked.map(|w| w.value(&*paid)).sum::<f64>();
                 there.push((pool, paid.at(pool) + mana));
             }
             if won && tree.net.has(flip) && !there.iter().any(|(p, _)| *p == flip) {

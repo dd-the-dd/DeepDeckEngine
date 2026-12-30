@@ -26,6 +26,11 @@ fn asking(name: &'static str, text: &str) -> Printed {
     (name, "Creature — Beast", "{1}", "4/4", text)
 }
 
+fn cards(names: &[&str]) -> Vec<Value> {
+    names.iter().map(|name| at(name, json!({}))).collect()
+}
+
+/// Permanents, each told apart from the others of its name.
 fn row(cards: &[&str]) -> Vec<Value> {
     let placed = cards.iter().enumerate().map(|(n, name)| {
         let mut card = at(name, json!({}));
@@ -55,10 +60,16 @@ fn engine_ends(
                 started = true;
                 return Some(first);
             }
+            // (no priority is asked of who can only pass: the next step may come first)
+            let steps = [
+                DecisionKind::Priority,
+                DecisionKind::Attackers,
+                DecisionKind::Blockers,
+            ];
+            if started && state.stack.is_empty() && steps.contains(&request.kind) {
+                return None;
+            }
             if request.kind == DecisionKind::Priority {
-                if started && state.stack.is_empty() {
-                    return None;
-                }
                 let pass = |o: &LegalAction| o.kind == ActionKind::PassPriority;
                 return request.options.iter().position(pass);
             }
@@ -133,8 +144,8 @@ fn same(subject: Printed, theirs: &[&str], ways: usize) {
     let mut there = row(&["Cat", "Mountain"]);
     there[1]["tapped"] = json!(true);
     let position = json!({"turnNumber": 3, "activePlayerId": "me", "step": "precombatMain", "players": [
-        {"playerId": "me", "life": 20, "hand": row(&[subject.0, "Bolt", "Rat"]), "counters": {"energy": 3},
-         "battlefield": there, "graveyard": row(&["Rat"]), "manaPool": ["C", "C", "C"]},
+        {"playerId": "me", "life": 20, "hand": cards(&[subject.0, "Bolt", "Rat"]), "counters": {"energy": 3},
+         "battlefield": there, "graveyard": cards(&["Rat"]), "manaPool": ["C", "C", "C"]},
         {"playerId": "opponent", "life": 20, "battlefield": row(theirs)}]});
     let engine = engine_ends(&table, &position, |state, request| {
         let casts = |o: &LegalAction| {
