@@ -12,6 +12,7 @@ mod free_spells;
 mod graveyard_permission;
 mod hand_exile;
 mod land_mana;
+mod legend_arrivals;
 mod life_this_turn;
 mod mana_condition;
 mod may_put_from_hand;

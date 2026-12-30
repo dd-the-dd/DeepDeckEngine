@@ -1,4 +1,5 @@
-//! The compact net against the whole one, for what may change around a protected creature: an Aura on it, damage of a colour
+//! The compact net against the whole one, for what may change around a protected creature: an Aura or an
+//! Equipment on it, damage of a colour
 //! that targets nothing, a permanent that becomes a creature, a creature of another colour, a colourless one, and a
 //! creature the grant itself cannot target.
 
@@ -71,6 +72,28 @@ const ENCHANTRESS: Printed = (
     "{1}{G}",
     "0/1",
     "Shroud\nWhenever you cast an enchantment spell, draw a card.",
+);
+
+const PLAIN: Printed = (
+    "Plain Gear",
+    "Artifact — Equipment",
+    "{1}",
+    "",
+    "Equipped creature gets +1/+1.\nEquip {5}",
+);
+const FLYING: Printed = (
+    "Flying Gear",
+    "Artifact — Equipment",
+    "{1}",
+    "",
+    "Equipped creature gets +1/+1 and has flying.\nEquip {5}",
+);
+const WHITE: Printed = (
+    "White Gear",
+    "Artifact — Equipment",
+    "{W}",
+    "",
+    "Equipped creature gets +1/+1 and has flying.\nEquip {5}",
 );
 
 fn four(cards: &[Printed]) -> Vec<Ir> {
@@ -151,4 +174,15 @@ fn a_colourless_creature() {
 fn a_creature_the_grant_cannot_target() {
     same("hexproof", &[GIVER, SCOUT], &[OGRE]);
     same("shroud", &[GIVER, ENCHANTRESS], &[OGRE]);
+}
+
+#[test]
+fn an_equipment_on_a_protected_creature() {
+    for (what, gear) in [
+        ("an Equipment that gives no keyword", PLAIN),
+        ("an Equipment that gives one", FLYING),
+        ("a white Equipment", WHITE),
+    ] {
+        same(what, &[GIVER, BEAR, gear], &[OGRE]);
+    }
 }

@@ -10,7 +10,8 @@
 //! - `GIVES`: the letters a grant adds;
 //! - `AGAINST`: the letters of the source of a move that targets the creature: not made for a creature protected from one;
 //! - `SWEEPS`: the letters of the source of damage dealt to each creature, which leaves out one protected from it;
-//! - `NEEDS`: the move is made only for a creature protected from one of these (an Aura that falls off).
+//! - `NEEDS`: the move is made only for a creature protected from one of these (an Aura or an
+//!   Equipment that falls off).
 
 use crate::expr::{Expr, Node, Term, constant, least, lin, unless};
 use crate::ir::Ir;
@@ -93,11 +94,12 @@ fn text_of(mask: u8) -> String {
         .map(|(_, c)| c)
         .collect()
 }
-/// The letters of a kind's colours: 0 when they are not known.
+/// The letters of a kind's colours, `C` for a colourless one: 0 when they are not known.
 fn colors_of(info: &Kind) -> u8 {
     match &info.colors {
-        Some(held) if !held.is_empty() => held.iter().fold(0, |m, c| m | mask_of(&c)),
-        _ => 0,
+        Some(held) if held.is_empty() => mask_of("C"),
+        Some(held) => held.iter().fold(0, |m, c| m | mask_of(&c)),
+        None => 0,
     }
 }
 

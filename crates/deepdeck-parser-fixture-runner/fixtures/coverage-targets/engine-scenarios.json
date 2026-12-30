@@ -94,48 +94,45 @@
         ]
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "abilityCount": 5,
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 6,
         "abilities": [
           {
             "index": 0,
-            "status": "unsupported",
+            "status": "canonical",
             "recognizer": "native",
             "abilityType": "keywordAbility"
           },
           {
             "index": 1,
-            "status": "unsupported",
+            "status": "canonical",
             "recognizer": "native",
-            "abilityType": "triggeredAbility"
+            "abilityType": "keywordExpansion"
           },
           {
             "index": 2,
             "status": "canonical",
             "recognizer": "native",
-            "abilityType": "keywordAbility"
+            "abilityType": "triggeredAbility"
           },
           {
             "index": 3,
             "status": "canonical",
             "recognizer": "native",
-            "abilityType": "staticAbility"
+            "abilityType": "keywordAbility"
           },
           {
             "index": 4,
             "status": "canonical",
             "recognizer": "native",
-            "abilityType": "triggeredAbility"
-          }
-        ],
-        "diagnostics": [
+            "abilityType": "staticAbility"
+          },
           {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "automaton": "ability-frame",
-            "state": "ability-frame.keyword.expansion",
-            "found": "firebending"
+            "index": 5,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
           }
         ]
       }
@@ -919,48 +916,45 @@
         ]
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "abilityCount": 5,
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 6,
         "abilities": [
           {
             "index": 0,
-            "status": "unsupported",
+            "status": "canonical",
             "recognizer": "native",
             "abilityType": "keywordAbility"
           },
           {
             "index": 1,
-            "status": "unsupported",
+            "status": "canonical",
             "recognizer": "native",
-            "abilityType": "triggeredAbility"
+            "abilityType": "keywordExpansion"
           },
           {
             "index": 2,
             "status": "canonical",
             "recognizer": "native",
-            "abilityType": "keywordAbility"
+            "abilityType": "triggeredAbility"
           },
           {
             "index": 3,
             "status": "canonical",
             "recognizer": "native",
-            "abilityType": "staticAbility"
+            "abilityType": "keywordAbility"
           },
           {
             "index": 4,
             "status": "canonical",
             "recognizer": "native",
-            "abilityType": "triggeredAbility"
-          }
-        ],
-        "diagnostics": [
+            "abilityType": "staticAbility"
+          },
           {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "automaton": "ability-frame",
-            "state": "ability-frame.keyword.expansion",
-            "found": "firebending"
+            "index": 5,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
           }
         ]
       }

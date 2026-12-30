@@ -123,7 +123,7 @@ fn case((word, letter, other): (&'static str, char, char), form: Form) -> Case {
         letter,
         other,
         printed,
-        table: Table::new(form, &mine, &theirs),
+        table: Table::of(form, &mine, &theirs),
     }
 }
 
@@ -719,11 +719,7 @@ fn ask_all(case: &Case, rows: &mut Vec<Row>) {
 }
 
 /// What the net still gets wrong where the Engine is right: the questions by parts of their name, and why.
-const KNOWN: [(&str, &str); 4] = [
-    (
-        "colorless|",
-        "CR 105.2c: the net gives and reads protection from the five colours only",
-    ),
+const KNOWN: [(&str, &str); 2] = [
     (
         "|after blocks|",
         "CR 509.1h, 702.16e: a blocked attacker cannot be given protection from its blocker's colour; writing every such \
@@ -732,10 +728,6 @@ const KNOWN: [(&str, &str); 4] = [
     (
         "|given|it blocks *, played",
         "CR 702.16e: a creature that already blocks cannot be given protection: the grants reach no blocker of a pair",
-    ),
-    (
-        "|an Equipment on it",
-        "CR 702.16d, 704.5n: the net leaves it attached",
     ),
 ];
 

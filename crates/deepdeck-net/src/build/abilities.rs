@@ -2,6 +2,7 @@
 
 use super::attachments::enchants_own;
 use super::core::{Builder, card_of};
+use super::counters::any_exiled;
 use super::effects::times;
 use super::tools::{
     Entry, none_in, one, parts, path_of, rest_after, some_in, tag, terms_of, text_of, text_or, tok,
@@ -553,6 +554,16 @@ impl Builder {
             own_costs.outputs.extend_from_slice(&also.outputs);
         }
         reads.retain(|arc| !ins.contains(arc)); // the card it moves is there (`returns_itself`)
+        for cost in rule.get("costs").items() {
+            if let Some(number) = any_exiled(rule, cost) {
+                // each card is asked as those an escape exiles (`delves`): one move per card, not per set of cards and target
+                let number = constant(number as f64);
+                let asked = (self.rule_place(sym!("delveReq:{side}"), side), number);
+                own_costs.outputs.push(asked);
+                outputs.push(asked);
+                reads.push((sym!("gy:{side}"), number));
+            }
+        }
         let costs = rule.get("costs").items();
         if ins.is_empty() && picks.is_empty() && costs.iter().all(|c| c.kind() == "payMana") {
             self.holdable.insert((side, name, index));

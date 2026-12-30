@@ -428,6 +428,78 @@ pub fn animation(definition: &Ir) -> Option<(i64, f64, f64, Set<Sym>)> {
     None
 }
 
+/// What a permanent an ability chooses becomes (`animates_target`).
+#[derive(Clone, Debug)]
+pub struct Animated {
+    pub where_: Ir,
+    /// Whether it may choose a permanent of its controller's, and one of the other player's.
+    pub own: bool,
+    pub foe: bool,
+    /// Its power and toughness; None: its mana value, both.
+    pub body: Option<(f64, f64)>,
+    pub keywords: Vec<Sym>,
+    /// Until its controller's next turn, else until end of turn.
+    pub until_next_turn: bool,
+}
+/// An activated ability that makes one chosen permanent a creature for a while ("up to one target noncreature artifact becomes
+/// an artifact creature with power and toughness each equal to its mana value until your next turn"). None for another
+/// ability, or one with a part that is not read.
+pub fn animates_target(rule: &Ir) -> Option<Animated> {
+    if rule.kind() != "activatedAbility" {
+        return None;
+    }
+    let effects: Vec<&Ir> = rule.get("effects").items().iter().collect();
+    let made = effects.iter().find(|e| {
+        e.kind() == "addCardType"
+            && e.get("cardType").text() == "Creature"
+            && e.get("object").kind() == "chosenTarget"
+    })?;
+    let [chosen] = rule.get("declaration").get("decisions").items() else {
+        return None;
+    };
+    let (object, lasts) = (made.get("object"), made.get("duration").kind());
+    let read = |e: &&&Ir| {
+        matches!(
+            e.kind(),
+            "addCardType" | "addSubtype" | "setBasePowerToughness" | "setColor" | "grantKeyword"
+        ) && e.get("object") == object
+            && e.get("duration").kind() == lasts
+    };
+    if chosen.kind() != "chooseTargets"
+        || number(chosen.get("maximum")) != 1.0
+        || chosen.get("id") != object.get("id")
+        || !matches!(lasts, "untilNextTurn" | "untilEndOfCurrentTurn")
+        || effects.iter().filter(read).count() != effects.len()
+    {
+        return None;
+    }
+    let body = effects
+        .iter()
+        .find(|e| e.kind() == "setBasePowerToughness")?;
+    let sizes = [body.get("power"), body.get("toughness")];
+    let its_value = |s: &&Ir| s.kind() == "manaValueOf" && s.get("object") == object;
+    let body = if sizes.iter().all(its_value) {
+        None
+    } else if sizes.iter().all(|s| s.kind() == "integer") {
+        Some((number(sizes[0].get("value")), number(sizes[1].get("value"))))
+    } else {
+        return None;
+    };
+    let candidates = chosen.get("candidates");
+    let whose = candidates.get("controller").kind();
+    let keywords = effects
+        .iter()
+        .filter(|e| e.kind() == "grantKeyword" && e.get("keyword").truthy());
+    Some(Animated {
+        where_: candidates.get("where").clone(),
+        own: !matches!(whose, "opponentsOf" | "opponent"),
+        foe: !matches!(whose, "controllerOf" | "you"),
+        body,
+        keywords: keywords.map(|e| text(e.get("keyword"))).collect(),
+        until_next_turn: lasts == "untilNextTurn",
+    })
+}
+
 pub fn permanent_types(definition: &Ir) -> Set<Sym> {
     PERMANENT_TYPES
         .iter()
@@ -1655,6 +1727,73 @@ pub fn kicker(definition: &Ir) -> Option<(Sym, bool, Ir)> {
         return Some((mana.into(), sacrifices == 1, where_));
     }
     None
+}
+
+pub const IMPENDING: &str = " (impending ";
+/// The permanent of a card cast for its impending cost while it has `n` time counters (`impending`).
+pub fn impending_name(name: Sym, n: i64) -> Sym {
+    sym!("{name}{IMPENDING}{n})")
+}
+/// Impending (CR 702.176): the mana it is cast for, and the time counters it enters with.
+pub fn impending(definition: &Ir) -> Option<(Ir, i64)> {
+    let mut held = definition.get("rules").items().iter();
+    let ability = held
+        .find(|r| r.kind() == "keywordAbility" && r.get("ability").kind() == "impending")?
+        .get("ability");
+    let (cost, counters) = (ability.get("cost"), ability.get("timeCounters"));
+    let counters = match counters {
+        Ir::Int(n) => *n as i64,
+        _ if counters.kind() == "integer" => number(counters.get("value")) as i64,
+        _ => return None,
+    };
+    let read = cost.kind() == "payMana" && !cost.get("manaCost").py_str().contains("{X}");
+    (read && counters >= 1).then(|| (cost.get("manaCost").clone(), counters))
+}
+/// What the card is with `n` time counters: everything but a creature, and no creature subtype (CR 205.1b). It has its
+/// own enter trigger with all of them only: with fewer it was there already.
+pub fn impending_definition(definition: &Ir, n: i64, whole: bool) -> Ir {
+    let line = definition.get("typeLine").py_str();
+    let types: Vec<&str> = line
+        .split('—')
+        .next()
+        .unwrap_or("")
+        .split_whitespace()
+        .filter(|t| *t != "Creature")
+        .collect();
+    let own = |event: &Ir| {
+        matches!(event.kind(), "enterBattlefield" | "declaredAttacker")
+            && event.get("object").kind() == "self"
+    };
+    let enters = |rule: &Ir| {
+        let (event, several) = (rule.get("event"), rule.get("event").get("events").items());
+        rule.kind() == "triggeredAbility"
+            && (own(event) || !several.is_empty() && several.iter().all(own))
+    };
+    let kept: Vec<Ir> = definition
+        .get("rules")
+        .items()
+        .iter()
+        .filter(|r| r.get("ability").kind() != "impending" && (whole || !enters(r)))
+        .cloned()
+        .collect();
+    definition
+        .without(&["power", "toughness"])
+        .with(
+            "name",
+            impending_name(definition.get("name").py_str().into(), n),
+        )
+        .with("typeLine", types.join(" "))
+        .with("castAs", definition.get("typeLine").clone())
+        .with("rules", kept)
+}
+/// Whether the net's name of a permanent says that it is no creature now (`returned_types`, `impending`).
+pub fn no_creature(name: &str) -> bool {
+    card_called(name) != name
+}
+/// The name of the card a permanent of the net is: without what the net adds to it while it is no creature.
+pub fn card_called(name: &str) -> &str {
+    let name = name.strip_suffix(RETURNED_AS).unwrap_or(name);
+    name.split_once(IMPENDING).map_or(name, |(card, _)| card)
 }
 
 pub fn returned_types(rule: &Ir) -> Option<Vec<Sym>> {

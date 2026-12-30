@@ -7,14 +7,14 @@ use crate::build::core::{Builder, STATIC_FLAGS, TOKEN_TIMES, card_of, parts_of, 
 use crate::cards::cast_profile::card_colors;
 use crate::cards::graph::other;
 use crate::cards::readers::{
-    FLAG_KEYWORDS, PROTECTED, blocks_only_flyers, creature_count_guards, events_this_turn,
-    gives_free_casts, is_type, keyword_abilities, land_color, number, own_counter_elsewhere,
-    threshold_guards,
+    FLAG_KEYWORDS, PROTECTED, blocks_only_flyers, controller_of_self, creature_count_guards,
+    effect_paths, events_this_turn, gives_free_casts, is_type, keyword_abilities, land_color,
+    number, own_counter_elsewhere, threshold_guards,
 };
 use crate::expr::{Term, carried_const};
 use crate::kinds::{
     BLOCKS_ONLY_FLYERS, UNKNOWN_KINDS, UNTARGETABLE, color_word, derive_kind, granted,
-    is_combat_keyword, is_model, lineage, power_of, protected_colors,
+    is_combat_keyword, is_model, lineage, power_of, protects,
 };
 use crate::net::{BIG_GUARD, count};
 use crate::shields::{AGAINST, AIMS};
@@ -937,9 +937,7 @@ impl Builder {
         };
         let spell = t.is("cast") && (!is_permanent(&source) || t.provenance.has("enchants"));
         let colors = card_colors(&source);
-        if protected_colors(info.keywords.iter())
-            .iter()
-            .any(|c| colors.iter().any(|held| held.starts_with(*c)))
+        if protects(&info.keywords, colors.iter().map(|c| c.as_str()))
             || printed
                 .iter()
                 .filter(|a| a.kind() == "protection")
@@ -1253,6 +1251,7 @@ impl Builder {
         self.holds.clear();
         self.reducers.clear();
         self.flash.clear();
+        self.lasting.clear();
         self.prohibited.clear();
         self.named_effects.clear();
         self.named_moves.clear();
@@ -1339,6 +1338,123 @@ impl Builder {
                 self.present(side, name, presence);
             }
         }
+        self.lasting_statics();
+    }
+
+    /// What an effect lets a player do, or forbids, for a time ("you may cast spells this turn as though they had flash",
+    /// `installTemporaryStaticModifiers`, CR 611.2a): one place per modifier, `lasting:side:kind:until:card:path`, filled by
+    /// the move that has the effect (`lasts`) and emptied in the cleanup step or as the player's next turn begins
+    /// (`add_control_net`). It holds what the same modifier on a permanent holds. A modifier or a duration with no reading
+    /// here is said.
+    fn lasting_statics(&mut self) {
+        for side in self.net.players.clone() {
+            for (name, definition) in self.sorted_definitions(side) {
+                for (path, effect) in effect_paths(definition.get("rules"), "rules".into()) {
+                    if effect.kind() != "installTemporaryStaticModifiers"
+                        || path.contains("splitFaces")
+                    {
+                        continue; // (a face has a definition of its own)
+                    }
+                    let duration = effect.get("duration");
+                    let until = match duration.kind() {
+                        "untilEndOfCurrentTurn" => "turn",
+                        "untilNextTurn" if controller_of_self(duration.get("player")) => "next",
+                        "restOfGame" => "game",
+                        _ => "",
+                    };
+                    for (m, modifier) in effect.get("modifiers").items().iter().enumerate() {
+                        let kind = modifier.kind();
+                        let whose = modifier.get("player").or(modifier.get("players"));
+                        let targets = match whose.kind() {
+                            "controllerOf" => vec![side],
+                            "opponentsOf" => vec![other(side)],
+                            "eachPlayer" => vec![side, other(side)],
+                            _ => vec![],
+                        };
+                        let place = if until == "game" {
+                            sym!("noMaxHand:{side}")
+                        } else {
+                            sym!("lasting:{side}:{kind}:{until}:{name}:{path}.{m}")
+                        };
+                        let read = match until {
+                            "game" => kind == "noMaximumHandSize" && targets == [side],
+                            "turn" | "next" => {
+                                self.reads_lasting(side, kind, modifier, &targets, place)
+                            }
+                            _ => false,
+                        };
+                        if !read {
+                            self.said(sym!("lasting:{kind}"));
+                            continue;
+                        }
+                        if until != "game" {
+                            self.loose_place(place, "rule", Some(side));
+                        }
+                        let filled = self.lasting.entry((side, name)).or_default();
+                        filled.push((path, place));
+                        self.family(sym!("lasting:{kind}"));
+                    }
+                }
+            }
+        }
+    }
+
+    /// Have the moves read `place` for this modifier; false when none would.
+    fn reads_lasting(
+        &mut self,
+        side: Sym,
+        kind: &str,
+        modifier: &Ir,
+        targets: &[Sym],
+        place: Sym,
+    ) -> bool {
+        let where_ = modifier.get("where");
+        match kind {
+            "grantFlashCasting" if targets == [side] && !modifier.get("firstEachTurn").truthy() => {
+                let given = self.flash.entry(side).or_default();
+                given.push((where_.clone(), place));
+            }
+            "reduceCastingCost" if targets == [side] => {
+                let less = self.quantity(modifier.get("amount"), side).constant();
+                let Some(less) = less.filter(|less| *less != 0.0) else {
+                    return false;
+                };
+                let held = self.reducers.entry(side).or_default();
+                held.push((where_.clone(), (-less, place, false)));
+            }
+            "prohibitCast" if !targets.is_empty() && !where_.repr().contains("chosenCardName") => {
+                self.bans.push((kind.into(), place, side, modifier.clone()));
+            }
+            "prohibitPlayerAction" if modifier.get("action").text() == "gainLife" => {
+                for q in targets {
+                    let held = self.prohibited.entry(sym!("gainLife:{q}")).or_default();
+                    held.push(place);
+                }
+                return !targets.is_empty();
+            }
+            _ => return false,
+        }
+        true
+    }
+
+    /// What the ability lets happen, or forbids, for a time (`lasting_statics`): one per time it resolves.
+    pub fn lasts(&mut self, side: Sym, name: Sym, index: i64) -> Vec<(Sym, Expr)> {
+        let held = self.lasting.get(&(side, name)).cloned().unwrap_or_default();
+        if held.is_empty() {
+            return vec![];
+        }
+        let definition = self.card_def(side, name);
+        let own = format!("rules[{index}]");
+        let mut out = vec![];
+        for (path, place) in held {
+            if !path.starts_with(&own) || self.other_mode(&definition, path) {
+                continue;
+            }
+            let gate = self.branch_taken(&definition, path, side);
+            let once = constant(1.0);
+            out.push((place, gate.map_or(once, |gate| least(once, gate))));
+        }
+        out
     }
 
     /// `self.net.cards[f"{side}:{name}"]["presence"] += arcs`.

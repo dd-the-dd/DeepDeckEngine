@@ -383,73 +383,6 @@ impl GameEngine {
         self.enqueue_observed_player_event_triggers(event_kind, event_player_id, event_object_id);
     }
 
-    pub(in crate::engine) fn mark_bending_performed(
-        &mut self,
-        player_id: &str,
-        form: &str,
-        source_id: Option<String>,
-    ) {
-        let already_marked = self.state.rule_modifiers.iter().any(|modifier| {
-            value_kind(modifier) == Some("bendingPerformedThisTurn")
-                && modifier["playerId"].as_str() == Some(player_id)
-                && modifier["form"].as_str() == Some(form)
-                && modifier["expiresAfterTurn"].as_u64() == Some(u64::from(self.state.turn_number))
-        });
-        if !already_marked {
-            self.state.rule_modifiers.push(json!({
-                "kind": "bendingPerformedThisTurn",
-                "playerId": player_id,
-                "form": form,
-                "expiresAfterTurn": self.state.turn_number,
-            }));
-        }
-        self.record_event(
-            "bendingPerformed",
-            Some(player_id.to_string()),
-            source_id,
-            json!({ "form": form }),
-        );
-
-        let triggers = self
-            .state
-            .players
-            .iter()
-            .filter(|player| !player.has_lost)
-            .flat_map(|player| player.battlefield.iter())
-            .filter(|source| source.controller == player_id)
-            .flat_map(|source| {
-                source
-                    .definition
-                    .printed_rules()
-                    .iter()
-                    .filter(|rule| {
-                        triggered_rule_supported(rule)
-                            && triggered_event_variants(&rule["event"])
-                                .iter()
-                                .any(|event| {
-                                    value_kind(event) == Some("bendingPerformed")
-                                        && event["forms"].as_array().is_some_and(|forms| {
-                                            forms.iter().any(|value| value.as_str() == Some(form))
-                                        })
-                                })
-                    })
-                    .cloned()
-                    .map(|rule| (source.clone(), rule))
-                    .collect::<Vec<_>>()
-            })
-            .collect::<Vec<_>>();
-        for (source, rule) in triggers {
-            self.put_triggered_ability_on_stack_with_decisions(
-                &source,
-                rule,
-                BTreeMap::from([("bendingForm".to_string(), Value::String(form.to_string()))]),
-            );
-            if self.check_quantity_failure().is_err() {
-                return;
-            }
-        }
-    }
-
     pub(in crate::engine) fn enqueue_state_triggers(&mut self) {
         // Every state-based action check reads the rules of every permanent
         // of one unchanged board: the battlefield-wide reads behind each
@@ -469,11 +402,9 @@ impl GameEngine {
                 for rule in self.effective_rules(source).iter().filter(|rule| {
                     triggered_rule_supported(rule)
                         && value_kind(&rule["event"]) == Some("stateConditionMet")
-                        && self.condition_value_with_source(
+                        && self.pending_trigger_condition_holds(
                             &rule["event"]["condition"],
-                            &source.controller,
-                            &BTreeMap::new(),
-                            Some(source),
+                            &self.pending_trigger(source, &BTreeMap::new(), Some(*rule)),
                         )
                 }) {
                     let already_pending = self.state.stack.iter().any(|object| {
@@ -592,14 +523,6 @@ impl GameEngine {
                     triggered_rule_supported(rule)
                         && zone_of_function::trigger_zone_of_function(rule)
                             .functions_in(source_zone)
-                        && rule.get("condition").is_none_or(|condition| {
-                            self.condition_value_with_source(
-                                condition,
-                                &source.controller,
-                                &BTreeMap::new(),
-                                Some(&source),
-                            )
-                        })
                         && triggered_event_variants(&rule["event"])
                             .iter()
                             .any(|event| {

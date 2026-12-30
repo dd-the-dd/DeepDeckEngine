@@ -654,6 +654,13 @@ fn read_champion_reminder(cursor: &mut OracleTokenCursor<'_>, object: &str) -> M
     Ok(())
 }
 
+/// The items of a keyword line that lists a template keyword (CR 702.1).
+pub(crate) fn template_keyword_line_items(
+    tokens: &[crate::oracle::model::RecognizedEntity],
+) -> Option<Vec<(usize, usize)>> {
+    super::super::automata::template_keyword_line_items(tokens)
+}
+
 /// Expands a template keyword line, or `None` when no template keyword owns
 /// it. `compile` runs the ordinary per-ability parser on one ability text in
 /// the face context of `input`.

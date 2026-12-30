@@ -2458,10 +2458,11 @@ impl Builder {
                     .filter(|(t, _)| is(t))
                     .map(|(_, place)| (sym!("{place}:{q}"), one()))
                     .collect();
-                let buried: Arcs = if self.is_piece(q, *name) {
+                let card = self.returned(q, *name).unwrap_or(*name);
+                let buried: Arcs = if self.is_piece(q, *name) && card == *name {
                     vec![]
                 } else {
-                    vec![(sym!("gy:{q}"), one()), (sym!("gy:{q}:{name}"), one())]
+                    vec![(sym!("gy:{q}"), one()), (sym!("gy:{q}:{card}"), one())]
                 };
                 leaving.extend(
                     ["bf", "tapped"]
