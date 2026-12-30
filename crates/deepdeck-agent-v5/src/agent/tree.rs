@@ -7,7 +7,7 @@ use crate::agent::decision::{
     Action, Card, Decision, action_id, attempt, mapping, played, text, whole,
 };
 use crate::agent::loop_shortcut::{
-    LOOP_SHORTCUT_ITERATIONS, PROPOSE_LOOP_SHORTCUT, loop_shortcut_response,
+    LOOP_SHORTCUT_ITERATIONS, PROPOSE_LOOP_SHORTCUT, loop_shortcut_response, repeats_allowed,
 };
 use crate::agent::mulligan::{
     HAND, Hands, HandsAtHand, OpeningHands, PLAYOUTS, SMALLEST, cards_it_finds, clearly_worse,
@@ -1014,6 +1014,10 @@ impl TreeAgent {
     }
 
     fn answer_or_ask(&self, decision: &Decision) -> Ir {
+        if let Some(allowed) = repeats_allowed(decision) {
+            self.count("loop.repeatsAllowed");
+            return allowed;
+        }
         if *decision.choice().get("decisionId") == LOOP_SHORTCUT_ITERATIONS {
             if let Some(counted) =
                 loop_shortcut_response(decision, Some(&mut *self.meter.borrow_mut()))
