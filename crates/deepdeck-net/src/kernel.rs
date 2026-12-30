@@ -442,6 +442,18 @@ pub struct Scratch {
     missed: Option<Sym>,
 }
 
+/// MEASURE ONLY: 0 sorts the candidates before they are tested, 1 does not, 2 does both, compares them and counts.
+pub static WAY: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+/// Settles, their steps, urgent candidates, those tested sorted, tested unsorted; readies, moves asked, moves enabled.
+pub static SEEN: [std::sync::atomic::AtomicU64; 8] =
+    [const { std::sync::atomic::AtomicU64::new(0) }; 8];
+fn way() -> u8 {
+    WAY.load(std::sync::atomic::Ordering::Relaxed)
+}
+fn saw(what: usize, n: usize) {
+    SEEN[what].fetch_add(n as u64, std::sync::atomic::Ordering::Relaxed);
+}
+
 /// A kernel at work on a scratch.
 struct Work<'a> {
     k: &'a NetKernel,
@@ -676,12 +688,35 @@ impl Work<'_> {
                 asked.extend(k.by_place.row(*i as usize));
             }
         }
-        asked.sort_unstable();
-        let found: Vec<usize> = asked
-            .into_iter()
-            .map(|t| t as usize)
-            .filter(|t| self.enabled(*t))
-            .collect();
+        let way = way();
+        let n = asked.len();
+        let unsorted: Option<Vec<usize>> = (way > 0).then(|| {
+            let mut found: Vec<usize> = asked
+                .iter()
+                .map(|t| *t as usize)
+                .filter(|t| self.enabled(*t))
+                .collect();
+            found.sort_unstable();
+            found
+        });
+        let found: Vec<usize> = match unsorted {
+            Some(found) if way == 1 => found,
+            other => {
+                asked.sort_unstable();
+                let found: Vec<usize> = asked
+                    .into_iter()
+                    .map(|t| t as usize)
+                    .filter(|t| self.enabled(*t))
+                    .collect();
+                if let Some(other) = other {
+                    assert_eq!(found, other, "the moves that are ready");
+                    saw(5, 1);
+                    saw(6, n);
+                    saw(7, found.len());
+                }
+                found
+            }
+        };
         debug_assert!(
             (0..k.len())
                 .filter(|t| self.enabled(*t))
@@ -695,6 +730,10 @@ impl Work<'_> {
     fn settle(&mut self) -> bool {
         let k = self.k;
         let rank = |u: u32| (k.top - k.priority[k.urgents[u as usize] as usize], u);
+        let way = way();
+        if way == 2 {
+            saw(0, 1);
+        }
         for step in 0..100_000 {
             let mut found = std::mem::take(&mut self.s.candidates);
             found.clear();
@@ -704,11 +743,41 @@ impl Work<'_> {
                     found.extend(k.anchored.row(*i as usize).iter().map(|u| rank(*u)));
                 }
             }
-            found.sort_unstable();
-            let pick = found
-                .iter()
-                .map(|(_, u)| k.urgents[*u as usize] as usize)
-                .find(|t| self.enabled(*t));
+            // the first of those enabled: only one before the best so far is worth a test
+            let mut best: Option<(i32, u32)> = None;
+            let mut tested = 0;
+            if way > 0 {
+                for one in &found {
+                    if best.is_none_or(|best| *one < best) {
+                        tested += 1;
+                        if self.enabled(k.urgents[one.1 as usize] as usize) {
+                            best = Some(*one);
+                        }
+                    }
+                }
+            }
+            let best = best.map(|(_, u)| k.urgents[u as usize] as usize);
+            let pick = if way == 1 {
+                best
+            } else {
+                found.sort_unstable();
+                let mut sorted = 0;
+                let pick = found
+                    .iter()
+                    .map(|(_, u)| k.urgents[*u as usize] as usize)
+                    .find(|t| {
+                        sorted += 1;
+                        self.enabled(*t)
+                    });
+                if way == 2 {
+                    assert_eq!(pick, best, "the urgent move");
+                    saw(1, 1);
+                    saw(2, found.len());
+                    saw(3, sorted);
+                    saw(4, tested);
+                }
+                pick
+            };
             self.s.candidates = found;
             let Some(t) = pick else { return step > 0 };
             self.fire(t);

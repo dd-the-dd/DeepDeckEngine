@@ -1,0 +1,43 @@
+# MEASURE ONLY, never merged: the kernel with and without the sort of what it tests, in one run, on the same searches.
+name: Net kernel measure
+on:
+  push:
+    branches: ["feat/net-kernel-measure"]
+permissions:
+  contents: read
+env:
+  RUST_MIN_STACK: 67108864
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup show
+      - name: Compile once
+        shell: bash
+        run: |
+          cargo test --locked --release -p deepdeck-agent-v5 --test search --no-run --message-format=json-render-diagnostics > made.json
+          cp "$(jq -r 'select(.reason == "compiler-artifact" and .target.name == "search" and .executable != null) | .executable' made.json | tail -1)" probe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: probe
+          path: probe
+          retention-days: 3
+  kernel:
+    name: kernel (${{ matrix.pair }})
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        pair: ["taxes breakfast short", "taxes green short", "few few short", "few few own", "taxes green own", "breakfast green own", "elves green own"]
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: probe
+      - shell: bash
+        run: |
+          chmod +x probe
+          KERNEL=1 MEASURE="${{ matrix.pair }}" timeout 3300 ./probe --nocapture --exact compact_speed::a_measure_of_the_two_nets 2>&1 | grep --line-buffered -E "^(BUILT|SEARCH|SEEN)|panicked|FAILED|left:|right:" || echo "STOPPED|${{ matrix.pair }}"
