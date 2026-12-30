@@ -13,7 +13,7 @@ const DRAIN: Printed = (
     "Sorcery",
     "{3}{B}{B}",
     "",
-    "Last Drain deals 6 damage to any target.",
+    "Each opponent loses 6 life.",
 );
 const NEST: Printed = (
     "Bone Nest",

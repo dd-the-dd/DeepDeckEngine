@@ -8,6 +8,9 @@ use crate::zones::PRIORITY_MOVES;
 use crate::{Arcs, Guard, Ir, Kind, Sym, Transition, constant, sym};
 use std::sync::Arc;
 
+/// Where what is said of no card in particular is listed.
+pub const THE_DECKS: &str = "(the decks)";
+
 /// `str(x)` of a name that may be None.
 pub fn who(name: Option<Sym>) -> Sym {
     name.unwrap_or_else(|| "None".into())
@@ -205,9 +208,20 @@ impl Builder {
     pub fn rule_place(&mut self, id: Sym, side: Sym) -> Sym {
         self.net.place(id, "rule", Some(side))
     }
-    /// `self.net.unclassified[key] += 1`.
+    /// `self.net.unclassified[key] += 1`, and the same of the card it is said of, among what the net does not read of it
+    /// (`build_petri_net` keeps there what stands once the net is whole). `THE_DECKS`: the card is not known here.
     pub fn said(&mut self, key: impl Into<Sym>) {
+        let key = key.into();
         crate::net::count(&mut self.net.unclassified, key);
+        let card = self.scope.map(|(_, name)| name).or(self.about);
+        let held = self
+            .net
+            .unread
+            .entry(card.unwrap_or_else(|| THE_DECKS.into()));
+        let held = held.or_default();
+        if !held.contains(&key) {
+            held.push(key);
+        }
     }
     /// `self.target_bases.get(id)`: the untargeted move, as it is listed now when it is one of the net's (Python
     /// holds the same object in both).
