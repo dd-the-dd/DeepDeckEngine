@@ -389,14 +389,20 @@ fn mana_for_creature_spells_does_not_pay_for_an_instant() {
     mine.extend([land("Island"), sphere()]);
     let net = built(&four(&mine), &four(&mine));
     for (side, foe) in SEATS {
-        for (islands, caverns, may) in [(1, 2, false), (2, 1, true), (3, 0, true), (0, 4, false)] {
+        for (card, islands, caverns, may) in [
+            (SINK, 1, 2, false),
+            (SINK, 2, 1, true),
+            (SINK, 3, 0, true),
+            (SINK, 0, 4, false),
+            ("Sphere", 1, 4, true),
+        ] {
             let more = [
                 (sym!("bf:{side}:Island"), f64::from(islands)),
                 (sym!("bf:{side}:{CAVERN}"), f64::from(caverns)),
                 (sym!("lands:{side}"), f64::from(islands + caverns)),
                 (sym!("perms:{side}"), f64::from(islands + caverns)),
                 (sym!("hand:{side}"), 1.0),
-                (sym!("hand:{side}:{SINK}"), 1.0),
+                (sym!("hand:{side}:{card}"), 1.0),
                 (sym!("bf:{foe}:Sphere"), 1.0),
                 (sym!("creatures:{foe}"), 1.0),
                 (sym!("perms:{foe}"), 1.0),
@@ -406,11 +412,15 @@ fn mana_for_creature_spells_does_not_pay_for_an_instant() {
             let paid: Vec<Sym> = net
                 .transitions
                 .values()
-                .filter(|t| t.is("cast") && t.of(side) && t.card == Some(SINK.into()))
+                .filter(|t| t.is("cast") && t.of(side) && t.card == Some(card.into()))
                 .filter(|t| mover.can_pay(&marking, t))
                 .map(|t| t.id)
                 .collect();
-            assert_eq!(!paid.is_empty(), may, "{side} {islands} {caverns} {paid:?}");
+            assert_eq!(
+                !paid.is_empty(),
+                may,
+                "{side} {card} {islands} {caverns} {paid:?}"
+            );
         }
     }
 }
