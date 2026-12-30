@@ -166,7 +166,7 @@ impl Want {
             .map(|(id, t)| {
                 let mut hash = DefaultHasher::new();
                 t.to_ir().json(false).hash(&mut hash);
-                (*id, hash.finish())
+                (id, hash.finish())
             })
             .collect();
         let mut before = BEFORE.lock().expect("told");
