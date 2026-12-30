@@ -988,7 +988,11 @@ impl<'a> CardWalker<'a> {
                     Res(me, resource),
                     Ability,
                     path,
-                    x! {"manaCost": cost.get("manaCost")},
+                    if kind == "payLife" {
+                        x! {"manaCost": cost.get("manaCost"), "quantity": cost.get("amount")}
+                    } else {
+                        x! {"manaCost": cost.get("manaCost")}
+                    },
                 );
             }
             "discardCard" => self.emit(

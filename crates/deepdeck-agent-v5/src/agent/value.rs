@@ -250,6 +250,9 @@ pub struct TreeAgent {
     pub cost: Cell<f64>,
     pub tried: RefCell<Option<Tried>>,
     pub gone: Cell<(usize, i64)>,
+    /// The optional action being done (`tree::optional`), and the objects seen on the stack, by id.
+    pub performed: RefCell<Option<Performed>>,
+    pub on_stack: RefCell<Map<Sym, Ir>>,
     pub went: RefCell<Vec<Played>>,
     /// The turns played to their end from the turn's last decision (`all_in`).
     pub deal: Cell<usize>,
@@ -343,6 +346,8 @@ impl TreeAgent {
             cost: Cell::new(0.15),
             tried: RefCell::default(),
             gone: Cell::new((0, 0)),
+            performed: RefCell::default(),
+            on_stack: RefCell::default(),
             went: RefCell::default(),
             deal: Cell::new(0),
             ids: RefCell::default(),

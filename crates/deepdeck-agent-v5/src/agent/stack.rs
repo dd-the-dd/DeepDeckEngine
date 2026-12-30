@@ -147,7 +147,7 @@ fn rule_index(item: &Ir) -> Option<usize> {
 }
 
 /// The net's moves that may be this object, each with what it has left to do.
-fn ways(tree: &TurnTree, marking: &Marking, item: &Ir, side: Sym) -> Vec<(Move, Move)> {
+pub fn ways(tree: &TurnTree, marking: &Marking, item: &Ir, side: Sym) -> Vec<(Move, Move)> {
     let own = names(Some(text(item.get("card").get("definition").get("name"))));
     let mine: Vec<Move> = tree
         .net

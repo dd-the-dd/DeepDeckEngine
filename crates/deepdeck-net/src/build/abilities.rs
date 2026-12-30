@@ -13,10 +13,11 @@ use crate::cards::graph::other;
 use crate::cards::readers::{
     FLAG_KEYWORDS, LEAVE_EVENTS, OPTIONAL_EFFECTS, RETURNED_AS, WAS_CAST, arrival, copied_keywords,
     copies_for_each_target, counter_lock, counter_unless, creature_count_guards, damage_lifegain,
-    destroys_damaged, entry_discards, event_amount, events_this_turn, imprint, is_type,
-    keyword_abilities, keywords, lifted_condition, mana_added, mana_value, moves_itself, number,
-    own_counter_elsewhere, own_entry, permanent_types, returned_types, swap, threshold_guards,
-    trigger_modes, turns_over, unless_paid, untaps_entered, walk_effects,
+    destroys_damaged, discards_to_draw, entry_discards, event_amount, events_this_turn, imprint,
+    is_type, keyword_abilities, keywords, lifted_condition, mana_added, mana_value, moves_itself,
+    number, own_counter_elsewhere, own_entry, permanent_types, returned_types, swap,
+    threshold_guards, trigger_modes, turns_over, turns_over_when_won, unless_paid, untaps_entered,
+    walk_effects,
 };
 use crate::cards::walker::{TRIGGERING_OBJECTS, types_in};
 use crate::expr::Node;
@@ -2011,6 +2012,33 @@ impl Builder {
             declined.tell("declined", true);
             self.net.add(declined);
         }
+        if let Some(most) = discards_to_draw(rule) {
+            // as many drawn as discarded: none with no card in hand
+            let (gone, drawn) = (sym!("discarded:{side}"), sym!("drawReq:{side}"));
+            if let Some((_, thrown)) = t.outputs.iter().find(|(p, _)| *p == gone).copied() {
+                for (p, n) in &mut t.outputs {
+                    if *p == drawn {
+                        *n = thrown;
+                    }
+                }
+            }
+            self.two_discards(&t, side, most);
+        }
+        if let Some(how) =
+            turns_over_when_won(rule).filter(|_| self.backs[&side].contains_key(&name))
+        {
+            // what is left to do once the flip is won: the net flips no coin, only the Engine marks this place
+            let won = self.rule_place(sym!("won:{side}:{name}:{index}"), side);
+            let mut turned = beside(
+                sym!("{id}:won"),
+                sym!("{name} trigger (the flip is won)"),
+                "effects",
+            );
+            turned.inputs.push((won, one()));
+            for made in self.other_face(&turned, side, name, how) {
+                self.net.add(made);
+            }
+        }
         // mana a trigger adds (CR 106.4: it stays in the pool until the step ends), one transition per colour of an "any
         // colour" choice
         let added = mana_added(rule);
@@ -2034,6 +2062,13 @@ impl Builder {
                 .collect();
         }
         let amount = event_amount(item.kind()).map(Sym::new);
+        // "you may pay any amount of life": one per amount
+        let rules = std::slice::from_ref(rule);
+        let colored: Vec<Transition> = colored
+            .iter()
+            .flat_map(|one| self.chosen_variants(one, side, rules, false, 0))
+            .map(|(one, _)| one)
+            .collect();
         for one in &colored {
             for made in self.expand_picks(one, picks) {
                 let mut aimed = vec![];
@@ -2060,6 +2095,63 @@ impl Builder {
                 if t.is("trigger") && t.takes(place) && !t.takes(pooled) {
                     self.at(id).inputs.push((pooled, tok(pooled)));
                 }
+            }
+        }
+    }
+
+    /// Beside the trigger that discards one card to draw one, those that discard two to draw two: one per pair of cards of
+    /// their controller's list.
+    fn two_discards(&mut self, t: &Transition, side: Sym, most: i64) {
+        if most > 2 {
+            self.said("discardsToDraw:more");
+        }
+        if most < 2 {
+            return;
+        }
+        let (hand, yard) = (sym!("hand:{side}"), sym!("gy:{side}"));
+        let (gone, drawn) = (sym!("discarded:{side}"), sym!("drawReq:{side}"));
+        let mut base = t.clone();
+        base.inputs.retain(|(p, _)| *p != hand);
+        base.outputs
+            .retain(|(p, _)| ![yard, gone, drawn].contains(p));
+        base.inputs.push((hand, constant(2.0)));
+        base.outputs
+            .extend([yard, gone, drawn].map(|p| (p, constant(2.0))));
+        base.tell("discardNamed", side);
+        let names: Vec<Sym> = self
+            .whole_cards(side)
+            .into_iter()
+            .filter(|name| self.net.has(sym!("hand:{side}:{name}")))
+            .collect();
+        let mut hidden = variant(
+            &base,
+            sym!("{}~discards:hidden", t.id),
+            sym!("{}, discarding two", t.label),
+        );
+        let named = names
+            .iter()
+            .map(|card| (1.0, sym!("hand:{side}:{card}"), false));
+        hidden.guards.push(Guard::ge(hand, lin(2.0, named, 0.0)));
+        self.net.add(hidden);
+        for (at, first) in names.iter().enumerate() {
+            for second in &names[at..] {
+                let mut made = variant(
+                    &base,
+                    sym!("{}~discards:{first}+{second}", t.id),
+                    sym!("{}, discarding {first} and {second}", t.label),
+                );
+                let cards: Vec<(Sym, Expr)> = if first == second {
+                    vec![(*first, constant(2.0))]
+                } else {
+                    vec![(*first, one()), (*second, one())]
+                };
+                for (card, n) in cards {
+                    let to = self.net.place(sym!("gy:{side}:{card}"), "card", Some(side));
+                    made.inputs.push((sym!("hand:{side}:{card}"), n));
+                    made.outputs.push((to, n));
+                }
+                made.tell("discardsBoth", Ir::list([*first, *second]));
+                self.net.add(made);
             }
         }
     }

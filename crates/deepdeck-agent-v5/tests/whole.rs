@@ -12,23 +12,23 @@ use deepdeck_net::{Ir, Map, Sym, ir};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-fn none() -> Ir {
+pub fn none() -> Ir {
     Ir::list(Vec::<Ir>::new())
 }
 
-fn creature(name: &str, size: &str) -> Ir {
+pub fn creature(name: &str, size: &str) -> Ir {
     ir!({"id": name, "name": name, "typeLine": "Creature — Test", "manaCost": "{1}{R}", "power": size, "toughness": size,
          "colors": Ir::list(["R"]), "rules": none()})
 }
-fn mountain() -> Ir {
+pub fn mountain() -> Ir {
     ir!({"id": "Mountain", "name": "Mountain", "typeLine": "Basic Land — Mountain", "manaCost": "", "rules": none()})
 }
 
-fn card(id: &str, definition: Ir, owner: &str) -> Ir {
+pub fn card(id: &str, definition: Ir, owner: &str) -> Ir {
     ir!({"instanceId": id, "owner": owner, "controller": owner, "tapped": false, "definition": definition})
 }
 
-fn position(
+pub fn position(
     step: &str,
     life: i64,
     hand: Vec<Ir>,
@@ -49,7 +49,7 @@ fn position(
          "players": Ir::list(vec![seat("p1", 20, hand, mine), seat("p2", life, vec![], theirs)])})
 }
 
-fn asked(kind: &str, options: Vec<Ir>, observation: Ir) -> Decision {
+pub fn asked(kind: &str, options: Vec<Ir>, observation: Ir) -> Decision {
     let raw = ir!({"id": "d", "kind": kind, "playerId": "p1", "options": Ir::list(options)});
     Decision::new("d".into(), "p1".into(), raw, observation, None)
 }
@@ -82,7 +82,7 @@ impl Table for Quiet {
 
 /// Every net is made when it is asked, but for those of whole decks while `slow`, and none at all while `late`.
 #[derive(Default)]
-struct AtOnce {
+pub struct AtOnce {
     done: RefCell<Vec<Made>>,
     slow: Cell<bool>,
     late: Cell<bool>,
@@ -134,7 +134,7 @@ impl Ahead for AtOnce {
     }
 }
 
-fn agent(deck: &[Ir], ahead: Rc<AtOnce>) -> TreeAgent {
+pub fn agent(deck: &[Ir], ahead: Rc<AtOnce>) -> TreeAgent {
     let work = Counted {
         readings: 200,
         turns: 40,
@@ -160,11 +160,11 @@ fn agent(deck: &[Ir], ahead: Rc<AtOnce>) -> TreeAgent {
     agent
 }
 
-fn chosen(agent: &TreeAgent, decision: &Decision) -> String {
+pub fn chosen(agent: &TreeAgent, decision: &Decision) -> String {
     agent.make_decision(decision).get("actionId").py_str()
 }
 
-fn counted(agent: &TreeAgent, what: &str) -> i64 {
+pub fn counted(agent: &TreeAgent, what: &str) -> i64 {
     agent
         .value_counters
         .borrow()
