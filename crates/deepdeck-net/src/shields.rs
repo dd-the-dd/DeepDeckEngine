@@ -133,6 +133,8 @@ struct Model {
     parents: Vec<Key>,
     /// The letters the net's moves give the creatures of its side.
     given: u8,
+    /// The letters of each source that deals damage to each creature, this one included.
+    swept: Vec<u8>,
 }
 
 /// What a move of the net is for the states.
@@ -202,6 +204,7 @@ impl Models {
                     star: kind.find(ANY).expect("a model kind") + ANY.len() - 1,
                     own,
                     given: 0,
+                    swept: vec![],
                     parents: vec![],
                 });
             }
@@ -246,6 +249,21 @@ impl Models {
                 let sides: Vec<Sym> = made.map(|s| out.kinds[s.key as usize].side).collect();
                 let theirs = out.kinds.iter_mut().filter(|m| sides.contains(&m.side));
                 theirs.for_each(|m| m.given |= gives);
+            }
+            let sweeps = t.told(SWEEPS);
+            if !sweeps.is_null() {
+                let hit = t.outputs.iter().filter(|(p, _)| zone(*p) == "swept");
+                let hit: Vec<Key> = hit
+                    .flat_map(|(p, _)| out.spots(*p))
+                    .map(|s| s.key)
+                    .collect();
+                for key in hit {
+                    let held = &mut out.kinds[key as usize].swept;
+                    let letters = mask_of(sweeps.text());
+                    if !held.contains(&letters) {
+                        held.push(letters);
+                    }
+                }
             }
             let bound = out.bound(t);
             let row = match bound.first() {
@@ -1112,6 +1130,19 @@ impl Writer<'_> {
                 }
             }
         }
+        // no damage to each creature reaches one protected from every source of it: nothing becomes of it
+        if t.id.starts_with("swept:")
+            && let Some((_, spot)) = t.inputs.iter().find_map(|(p, _)| {
+                let spot = self.models.spots(*p).first()?;
+                (zone(*p) == "swept").then_some((p, spot))
+            })
+            && let Some(mask) = self.mask(&env, spot.key)
+        {
+            let has = self.whole(spot.key, mask);
+            if self.model(spot.key).swept.iter().all(|c| c & has != 0) {
+                return;
+            }
+        }
         // nothing of a colour blocks what is protected from it
         if t.is("block") && self.forbidden_block(&env) {
             return;
@@ -1356,7 +1387,8 @@ impl Writer<'_> {
                     }
                 }
                 let none = Env::new();
-                let swept = zone(*p) == "swept";
+                // (damage a source deals to each creature; what becomes of it is of one state)
+                let swept = back && !t.told(SWEEPS).is_null() && zone(*p) == "swept";
                 for case in self.cases(if all && !here || swept { &none } else { &mine }, &[*p]) {
                     if swept
                         && spots.iter().any(|s| {
@@ -1522,7 +1554,8 @@ impl Writer<'_> {
         }
         crate::zones::other(mine.as_str()).into()
     }
-    /// The move's label. Two creatures of one name, one on each side, are said in the order the move's name has them.
+    /// The move's label. Two creatures of one name, one on each side, are said in the order the move's name has them; the
+    /// one that takes damage is said first and named last.
     fn label(&self, env: &Env, named: &[Spot]) -> Sym {
         let kind = |s: &Spot| self.model(s.key).kind;
         let found = self.find(self.t.label);
@@ -1530,6 +1563,9 @@ impl Writer<'_> {
             let its = named.iter().filter(|n| kind(n) == kind(s));
             let mut keys: Vec<Key> = its.map(|n| n.key).collect();
             keys.dedup();
+            if self.t.id.starts_with("take:") {
+                keys.reverse();
+            }
             keys
         };
         if found.len() < 2 || !found.iter().any(|s| twins(s).len() > 1) {
