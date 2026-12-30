@@ -84,8 +84,10 @@ pub(in crate::engine) fn mana_options_from_value(value: &Value) -> Vec<Vec<Strin
         Some("chooseColors") => {
             let amount = integer_value(&value["amount"])
                 .and_then(|amount| usize::try_from(amount).ok())
-                .unwrap_or(1)
-                .min(5);
+                .unwrap_or(1);
+            if amount > 2 {
+                return super::super::mana_distribution::color_combinations(amount);
+            }
             let mut options = vec![Vec::new()];
             for _ in 0..amount {
                 options = options

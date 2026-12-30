@@ -432,6 +432,7 @@ fn a_created_damage_doubler_applies_to_its_controllers_sources_this_turn() {
                 },
                 3,
                 true,
+                Vec::new(),
                 &mut OptionalQuantityProvider(None),
             )
             .expect("one program at most applies")

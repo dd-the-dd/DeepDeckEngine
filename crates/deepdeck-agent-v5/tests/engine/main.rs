@@ -12,7 +12,9 @@ mod exile_costs;
 mod exiled;
 mod faces;
 mod flashbacks;
+mod given;
 mod kicked;
+mod last_blocker;
 mod legends;
 mod looked_at;
 mod made_once;
@@ -27,11 +29,14 @@ mod payments;
 mod picks;
 mod repeats;
 mod repeats_win;
+mod replaced;
 mod returned;
+mod shares;
 mod stated;
 mod storm;
 mod tolls;
 mod unless;
+mod unread;
 mod wide;
 mod wills;
 
@@ -139,6 +144,18 @@ impl Match {
             ..AtOnce::default()
         };
         self.agent_with(Rc::new(nets), 10.0, Some(work))
+    }
+
+    /// The same, whose playouts of one decision have so many turns in all.
+    pub fn agent_playing(&self, turns: i64) -> TreeAgent {
+        let work = Counted {
+            readings: 200,
+            turns,
+            all_in: 4,
+            positions: 20,
+            hands: 6,
+        };
+        self.agent_with(Rc::new(AtOnce::default()), 10.0, Some(work))
     }
 
     /// The same with so many seconds for a decision, on a real clock.
@@ -281,13 +298,24 @@ impl<F: FnMut(&GameState, &EngineDecisionRequest) -> Option<usize>> DecisionProv
     }
 }
 
-/// The Engine's question, as the agent reads it.
+/// The Engine's question, as the agent reads it: the library of the other player is cards nobody knows, as in a match. Shown, its
+/// player could draw none of them, and every reading stopped at that draw, before the attack of that turn.
 pub fn asked(state: &GameState, request: &EngineDecisionRequest) -> Decision {
+    let mut shown = serde_json::to_value(state).expect("plain data");
+    for player in shown["players"].as_array_mut().expect("players") {
+        if player["id"] == request.player_id {
+            continue;
+        }
+        let library = player["library"].as_array_mut().expect("cards");
+        for (i, card) in library.iter_mut().enumerate() {
+            *card = json!({"instanceId": format!("hidden:{i}")});
+        }
+    }
     Decision::new(
         Sym::new(&request.id),
         Sym::new(&request.player_id),
         read(request),
-        read(state),
+        read(&shown),
         None,
     )
 }
