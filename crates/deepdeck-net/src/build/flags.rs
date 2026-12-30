@@ -1428,6 +1428,41 @@ impl Builder {
     }
 }
 
+impl Builder {
+    /// "If three or more cards were put into an opponent's graveyard this turn" (`cardsEnteredGraveyard`): every move that
+    /// puts cards into a player's graveyard counts them (`gyArrived`, reset as a turn starts), but those a replacement
+    /// exiles instead (CR 614.6, `gyExile`). Only when a rule reads it.
+    pub fn graveyards_counted(&mut self) {
+        for q in self.net.players.clone() {
+            let (counted, yard) = (sym!("gyArrived:{q}"), sym!("gy:{q}"));
+            if !self.net.has(counted) {
+                continue;
+            }
+            let exiled = sym!("gyExile:{q}");
+            let exiled = self.net.has(exiled).then_some(exiled);
+            for t in self.net.transitions.all() {
+                let put: Vec<Expr> = t
+                    .outputs
+                    .iter()
+                    .filter(|(p, _)| *p == yard)
+                    .map(|(_, w)| *w)
+                    .chain(
+                        t.transfers
+                            .iter()
+                            .filter(|(_, b)| *b == yard)
+                            .map(|(a, _)| tok(*a)),
+                    )
+                    .map(|w| exiled.map_or(w, |exiled| unless(exiled, w)))
+                    .collect();
+                if !put.is_empty() {
+                    let put = put.into_iter().map(|w| (counted, w));
+                    self.at(t.id).outputs.extend(put);
+                }
+            }
+        }
+    }
+}
+
 /// Without bound where a weight is one or more, 0 where it is 0.
 pub fn wherever(weight: Expr) -> Expr {
     match weight.node() {

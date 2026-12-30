@@ -2440,9 +2440,16 @@ impl Builder {
                         .map_or(token, |info| card_of(info, token)),
                 ),
             };
+            // a sacrificed token dies and leaves no card (CR 111.7, 701.21a)
+            let no_card = self
+                .net
+                .kinds
+                .get(&(owner, token))
+                .is_some_and(|info| info.token);
             let zones = ["bf", "tapped", "new", "atk"];
             for zone in zones {
                 let outputs = match how {
+                    Some(how) if how == "sacrifice" && no_card => vec![],
                     None => vec![(sym!("exile:{owner}"), constant(0.0))], // a token ceases to exist there
                     Some(how) if how == "exile" => vec![(sym!("exile:{holder}"), one())],
                     Some(_) => vec![

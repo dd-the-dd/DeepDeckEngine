@@ -321,11 +321,14 @@ impl Builder {
     pub fn mana_kept(&mut self) {
         for q in self.net.players.clone() {
             let (keeps, retains) = (sym!("keep:{q}:"), sym!("retained:{q}:"));
-            if !self
-                .net
-                .places
-                .keys()
-                .any(|p| p.starts_with(keeps.as_str()) || p.starts_with(retains.as_str()))
+            let mine = format!("{q}:");
+            let for_a_time = self.mana_keepers.keys().any(|key| key.starts_with(&mine));
+            if !for_a_time
+                && !self
+                    .net
+                    .places
+                    .keys()
+                    .any(|p| p.starts_with(keeps.as_str()) || p.starts_with(retains.as_str()))
             {
                 continue;
             }
@@ -352,11 +355,16 @@ impl Builder {
                             0.0,
                         );
                     }
+                    let mut left = amount;
                     if self.net.has(keep) {
-                        unless(keep, amount)
-                    } else {
-                        amount
+                        left = unless(keep, left);
                     }
+                    // what an effect keeps "until end of turn" is over before the cleanup step ends (CR 514.2)
+                    let kept = self.mana_keepers.get(&sym!("{q}:{symbol}"));
+                    for place in kept.into_iter().flatten().filter(|_| !last) {
+                        left = unless(*place, left);
+                    }
+                    left
                 };
                 let mut resets: Vec<Sym> = t
                     .resets

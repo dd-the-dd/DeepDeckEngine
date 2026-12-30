@@ -206,9 +206,36 @@ impl Builder {
     pub fn rule_place(&mut self, id: Sym, side: Sym) -> Sym {
         self.net.place(id, "rule", Some(side))
     }
-    /// `self.net.unclassified[key] += 1`.
+    /// `self.net.unclassified[key] += 1`, and the part of the card being read it is about (`PetriNet.unread`): a loss is
+    /// told with its card. A pick with no card to take in these decks (`:noMatch`) is no loss.
     pub fn said(&mut self, key: impl Into<Sym>) {
+        let key: Sym = key.into();
         crate::net::count(&mut self.net.unclassified, key);
+        let Some((card, rule)) = self.reading else {
+            return;
+        };
+        if key.ends_with(":noMatch") {
+            return;
+        }
+        let part = if rule < 0 {
+            key
+        } else {
+            sym!("{key}@rules[{rule}]")
+        };
+        if !self.unread_parts.contains(&(card, part)) {
+            self.unread_parts.push((card, part));
+        }
+    }
+    /// What is said unread from now on is about this rule of `name` (-1: about the whole card), told under the card a face
+    /// or an adventure is of.
+    pub fn now_reading(&mut self, side: Sym, name: Sym, rule: i64) {
+        let whole = [&self.faces, &self.adventures]
+            .into_iter()
+            .find_map(|held| held.get(&side).and_then(|held| held.get(&name)));
+        let turned = self
+            .defined(side, name)
+            .and_then(|d| d.get("transformedFrom").sym());
+        self.reading = Some((whole.copied().or(turned).unwrap_or(name), rule));
     }
     /// `self.target_bases.get(id)`: the untargeted move, as it is listed now when it is one of the net's (Python
     /// holds the same object in both).

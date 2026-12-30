@@ -241,20 +241,28 @@ fn capturing(definition: &Ir, path: Sym, kind: &str) -> Option<(Sym, Vec<Ir>)> {
     Some((bind, found))
 }
 
-/// The step at whose beginning the tokens the `createTokens` at `path` makes are exiled, by a delayed trigger the same
-/// ability installs (it captures their binding and moves them to exile, CR 603.7); None otherwise.
-pub fn delayed_exile_step(definition: &Ir, path: Sym) -> Option<Sym> {
+/// (the step, whether they are sacrificed) at whose beginning the tokens the `createTokens` at `path` makes leave, by a
+/// delayed trigger the same ability installs (it captures their binding, CR 603.7): moved to exile, or sacrificed by their
+/// controller (mobilize, CR 702.181a); None otherwise.
+pub fn delayed_token_leave(definition: &Ir, path: Sym) -> Option<(Sym, bool)> {
     let (bind, triggers) = capturing(definition, path, "createTokens")?;
-    triggers
-        .iter()
-        .find(|node| {
-            node.get("effects").walk().iter().any(|e| {
-                e.kind() == "moveCards"
-                    && e.get("to").kind() == "exile"
-                    && e.get("cards").get("binding").sym() == Some(bind)
-            })
-        })
-        .map(|node| step_named(node.get("step")))
+    triggers.iter().find_map(|node| {
+        let found = node.get("effects").walk().iter().find_map(|e| {
+            let exiled = e.kind() == "moveCards"
+                && e.get("to").kind() == "exile"
+                && e.get("cards").get("binding").sym() == Some(bind);
+            (exiled || sacrifices_bound(e, bind)).then_some(!exiled)
+        });
+        found.map(|sacrificed| (step_named(node.get("step")), sacrificed))
+    })
+}
+
+/// "Sacrifice them": the effect takes every object of the binding, from its controller.
+fn sacrifices_bound(effect: &Ir, bind: Sym) -> bool {
+    effect.kind() == "sacrificePermanents"
+        && effect.get("objects").kind() == "boundObjects"
+        && effect.get("objects").get("binding").sym() == Some(bind)
+        && effect.get("player").kind() == "controllerOf"
 }
 
 /// (the step, "exile" or "sacrifice") at whose beginning the card the `moveCards` at `path` puts onto the battlefield
@@ -278,8 +286,21 @@ pub fn delayed_leave(definition: &Ir, path: Sym) -> Option<(Sym, Sym)> {
 /// The effect at `path` is the leaving `delayed_leave` reads on the move it follows.
 pub fn in_delayed_leave(definition: &Ir, path: Sym) -> bool {
     let node = node_at(definition.get("rules"), path);
-    let bind = node.get("permanent").get("binding");
     let head: Sym = path.as_str().split('.').next().unwrap_or_default().into();
+    if node.kind() == "sacrificePermanents" {
+        // the tokens the same ability makes (`delayed_token_leave`)
+        return effect_paths(&node_at(definition.get("rules"), head), head)
+            .iter()
+            .any(|(at, effect)| {
+                effect.kind() == "createTokens"
+                    && effect
+                        .get("bind")
+                        .sym()
+                        .is_some_and(|bind| sacrifices_bound(&node, bind))
+                    && delayed_token_leave(definition, *at).is_some()
+            });
+    }
+    let bind = node.get("permanent").get("binding");
     !bind.is_null()
         && effect_paths(&node_at(definition.get("rules"), head), head)
             .iter()
@@ -1220,10 +1241,14 @@ impl Builder {
         }
         let types: Vec<Sym> = types.into_iter().collect();
         entered.extend(self.tokens_enter(owner, token, amount, &types));
-        if let Some(step) = delayed_exile_step(&r.card, at) {
+        if let Some((step, sacrificed)) = delayed_token_leave(&r.card, at) {
             // "exile them at the beginning of the next end step": the tokens owed (`delayed_exiles`)
             let place = self.rule_place(sym!("delayed:{owner}:{token}:{step}"), owner);
             self.delayed_exiles.insert((owner, token, step));
+            if sacrificed {
+                let how = "sacrifice".into();
+                self.delayed_how.insert((owner, token, step), how);
+            }
             entered.push((place, amount));
         }
         outputs.extend(self.times_tokens(owner, &entered));

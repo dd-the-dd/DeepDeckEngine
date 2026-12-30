@@ -51,7 +51,9 @@ const STRUCTURAL: [&str; 26] = [
     "chooseNumber",
     "unattachPermanent",
 ];
-const STATIC_NEUTRAL: [&str; 20] = [
+const STATIC_NEUTRAL: [&str; 22] = [
+    "blockRestriction", // (the build tells those it does not read: `CombatRule`)
+    "retainUnspentMana",
     "grantKeyword",
     "additionalCastingCost",
     "prohibitActivation",
@@ -620,9 +622,9 @@ impl<'a> CardWalker<'a> {
         }
         if matches!(
             kind,
-            "keywordAbility" | "keywordAbilityGroup" | "rulesMarker"
+            "keywordAbility" | "keywordAbilityGroup" | "rulesMarker" | "adventureSpell"
         ) {
-            return;
+            return; // (an adventure is a card of its own in the build: `Builder::adventures`)
         }
         if trigger_label(kind).is_none() {
             self.index = Some(i);
@@ -1102,6 +1104,10 @@ impl<'a> CardWalker<'a> {
                     );
                 }
             }
+            // (tapped artifacts and creatures help to pay it: `costs`, `waterbend_taps` of the build)
+            "payWaterbend" if cost.get("amount").kind() == "integer" => {}
+            // (one move per creature exiled: `exile_for_mana` of the build)
+            "chosenObjectsCost" if crate::cards::readers::exiled_for_mana(cost) => {}
             // Tap X untapped creatures (convoke-like): reads the board.
             "chosenObjectsCost" if cost.get("action").text() == "tap" => {
                 self.emit("reads", Res(me, "creatures"), Ability, path, vec![]);

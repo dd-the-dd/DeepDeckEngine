@@ -621,6 +621,29 @@ fn read_decision(
         if net.has(searched) {
             marking.set(searched, events("librarySearched"));
         }
+        let arrived = sym!("gyArrived:{side}");
+        if net.has(arrived) {
+            // the cards put into its graveyard, however many at once
+            let cards = own_events
+                .iter()
+                .filter(|e| e.kind() == "cardsEnteredGraveyard")
+                .map(|e| e.get("detail").get("cardIds").items().len() as f64);
+            marking.set(arrived, cards.sum());
+        }
+        let front = format!("counteredSpells:{side}:");
+        for place in net.places.keys().filter(|p| p.starts_with(&front)) {
+            // its spells of that type another player countered
+            let kind = Sym::new(&place.as_str()[front.len()..]);
+            let countered = turn_events.iter().filter(|e| {
+                let detail = e.get("detail");
+                e.kind() == "spellCountered"
+                    && detail.get("casterId").sym() == Some(whose)
+                    && detail.get("counterSourceControllerId").truthy()
+                    && detail.get("counterSourceControllerId").sym() != Some(whose)
+                    && detail.get("typeLine").text().contains(kind.as_str())
+            });
+            marking.set(*place, countered.count() as f64);
+        }
         let left = sym!("creaturesLeft:{side}");
         if net.has(left) {
             marking.set(

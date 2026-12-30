@@ -485,6 +485,10 @@ pub struct Builder {
     pub sweep_filters: Map<Sym, Ir>,
     pub swept_kinds: Vec<(Sym, Sym)>,
     pub smaller_cant_block: Set<(Sym, Sym)>,
+    /// `side:symbol`: the `lasting:` places that keep that player's unspent mana of this symbol while they hold (`mana_kept`).
+    pub mana_keepers: Map<Sym, Vec<Sym>>,
+    /// What creatures can't attack, or can't block which others, while a permanent is there (`combat_rules`).
+    pub combat_rules: Vec<super::statics::CombatRule>,
     pub shrunk: Set<(Sym, Sym)>,
     pub own_shrinks: Set<(Sym, Sym)>,
     pub zero_dies_done: Set<(Sym, Sym)>,
@@ -577,6 +581,8 @@ pub struct Builder {
     pub later: Map<Sym, (Sym, Sym, i64, Sym, Sym, bool)>,
     pub delayed_how: Map<(Sym, Sym, Sym), Sym>,
     pub combat_triggers: Vec<(Sym, Sym, Sym, Sym)>,
+    /// "Whenever a Ninja you control deals combat damage to a player": (its trigger place, side, card, which creatures).
+    pub combat_watchers: Vec<(Sym, Sym, Sym, Ir)>,
     pub block_triggers: Vec<(Sym, Sym, Sym, (Sym, Ir, bool))>,
     pub statics: Vec<(Sym, Sym, Ir)>,
     pub scope: Option<(Sym, Sym)>,
@@ -593,6 +599,8 @@ pub struct Builder {
     pub grant_pump: bool,
     pub bare_pumps: Set<Sym>,
     pub convoke_colors: Map<Sym, Set<Sym>>,
+    /// The sides with a waterbend cost (`waterbend_taps`).
+    pub waterbends: Set<Sym>,
     pub spent_counters: Set<Sym>,
     pub unless_escaped: Set<(Sym, Sym, i64)>,
     pub player_arcs: Map<Sym, Map<Sym, Map<Sym, Vec<(Sym, Expr)>>>>,
@@ -656,6 +664,10 @@ pub struct Builder {
     // lot B
     /// `_attach_payoff`, once read.
     pub payoff: Map<Sym, bool>,
+    /// The card being read, and the rule of it (-1: the whole card), for what is said unread meanwhile (`said`).
+    pub reading: Option<(Sym, i64)>,
+    /// What was said unread of a card, `key@rules[i]`: `PetriNet.unread`.
+    pub unread_parts: Vec<(Sym, Sym)>,
 }
 
 impl Builder {
@@ -1181,7 +1193,7 @@ impl Builder {
             if let value @ (Ir::Int(_) | Ir::Float(_)) = quantity.get("value") {
                 return constant(value.num().unwrap_or(0.0));
             }
-            count(&mut self.net.unclassified, "quantity:integerNotANumber"); // read as 1, like any unknown
+            self.said("quantity:integerNotANumber"); // read as 1, like any unknown
             return constant(1.0);
         }
         if let Some(types) = self.graveyard_types_of(quantity, side) {
@@ -1369,10 +1381,7 @@ impl Builder {
         ) {
             return constant(round_to(value, 3));
         }
-        count(
-            &mut self.net.unclassified,
-            sym!("quantity:{}", quantity.get("kind").py_str()),
-        );
+        self.said(sym!("quantity:{}", quantity.get("kind").py_str()));
         constant(1.0)
     }
     /// The part of `quantity` that counts permanents, objects or cards; None when no branch reads it.

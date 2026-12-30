@@ -333,6 +333,7 @@ impl Builder {
                         && free_lock(rule).is_none()
                         && !untaps_entered(rule)
                     {
+                        self.now_reading(side, name, index as i64);
                         self.trigger(side, name, index as i64, rule);
                     }
                 }
@@ -343,6 +344,7 @@ impl Builder {
                 let rules = rules_of(&definition);
                 for (index, rule) in rules.iter().enumerate() {
                     let (index, ability) = (index as i64, rule.get("ability"));
+                    self.now_reading(side, name, index);
                     match (rule.kind(), ability.kind()) {
                         ("manaAbility", _) => {
                             self.mana_ability(side, name, index, rule, &definition)
@@ -364,6 +366,7 @@ impl Builder {
                         _ => {}
                     }
                 }
+                self.reading = None;
                 if is_type(&definition, "Land".into()) {
                     self.basic_mana(side, name, &definition, &rules);
                 }
@@ -422,6 +425,7 @@ impl Builder {
         self.blocked_targets();
         self.sweep_fates();
         self.convoke_taps();
+        self.waterbend_taps();
         self.blocked_attacker_shrinks();
         self.blocked_grants();
         self.proliferates();
@@ -435,6 +439,7 @@ impl Builder {
         self.offered_sacrifices();
         self.attack_restrictions();
         self.power_block_restrictions();
+        self.combat_restrictions();
         self.regenerations();
         self.zero_toughness_dies();
         self.damage_leaves();
@@ -563,9 +568,13 @@ impl Builder {
         }
         self.graveyards_exiled();
         self.exiles_counted();
+        self.graveyards_counted();
         self.own_attacks_counted();
         self.combat_is_over();
         self.whole_zones_left();
+        for (card, part) in std::mem::take(&mut self.unread_parts) {
+            self.net.unread.entry(card).or_default().push(part);
+        }
         merge_duplicates(&mut self.net);
         self.net.transitions.close();
         crate::moves::attach(&mut self.net);
@@ -675,13 +684,14 @@ pub fn build_petri_net(
     }
     net.most = None;
     let cards: Vec<Ir> = deck_a.iter().chain(deck_b).cloned().collect();
-    net.unread = text_gaps(&cards);
-    for told in [unmapped(&graph), answers(&cards, None).0] {
+    let said = std::mem::replace(&mut net.unread, text_gaps(&cards));
+    for told in [unmapped(&graph), answers(&cards, None).0, said] {
         for (name, parts) in told {
             let held = net.unread.entry(name).or_default();
+            // (a part of a rule the graph told already, by its whole path)
             let new: Vec<Sym> = parts
                 .into_iter()
-                .filter(|part| !held.contains(part))
+                .filter(|part| !held.iter().any(|known| known.starts_with(part.as_str())))
                 .collect();
             held.extend(new);
         }
