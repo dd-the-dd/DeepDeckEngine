@@ -35,11 +35,21 @@ pub(in crate::engine) fn is_refused(refused: &BTreeSet<String>, action: &LegalAc
         && (refused.contains(&action.id) || refused.contains(&loop_action_key(action)))
 }
 
+/// What became of a payment proposal.
+enum PaymentAnswer {
+    /// The action offered now pays as proposed.
+    Paid,
+    /// The opened card asks how the rest is paid.
+    Asked,
+    Refused(ProposalRefusal),
+}
+
 fn opened_at(card_instance_id: String) -> OpenedCard {
     OpenedCard {
         card_instance_id,
         choices: ActionSelection::default(),
         numbers: Vec::new(),
+        payment: None,
     }
 }
 
@@ -176,6 +186,13 @@ impl GameEngine {
                     &mut decision,
                     &unopened(),
                 )?,
+                PriorityProposal::Pay(proposal) if told => {
+                    match self.pay_offered(player_index, &proposal, &mut opened, &mut decision)? {
+                        PaymentAnswer::Paid => return Ok(Some(decision.options)),
+                        PaymentAnswer::Asked => None,
+                        PaymentAnswer::Refused(refusal) => Some(refusal),
+                    }
+                }
                 PriorityProposal::Choose(action_id) => {
                     if decision.options.iter().any(|action| action.id == action_id) {
                         return Ok(Some(decision.options));
@@ -238,7 +255,9 @@ impl GameEngine {
                     decision.options = vec![pass.clone()];
                     Some(self.selection_refusal(discovery, player_index, &source, &selection)?)
                 }
-                PriorityProposal::Malformed => Some(ProposalRefusal::Malformed),
+                PriorityProposal::Pay(_) | PriorityProposal::Malformed => {
+                    Some(ProposalRefusal::Malformed)
+                }
             };
             refusals += usize::from(refusal.is_some());
             if refusals == refusals_allowed {
@@ -246,6 +265,43 @@ impl GameEngine {
             }
         }
         Ok(submits.then(|| vec![pass]))
+    }
+
+    /// Pays for an offered action as `proposal` says. Without a step nor a
+    /// confirmation, it is paid at once unless how it is paid matters.
+    fn pay_offered(
+        &self,
+        player_index: usize,
+        proposal: &PaymentProposal,
+        opened: &mut Option<OpenedCard>,
+        decision: &mut EngineDecisionRequest,
+    ) -> Result<PaymentAnswer, EngineError> {
+        let Some(offered) = decision
+            .options
+            .iter()
+            .position(|action| action.id == proposal.action_id)
+        else {
+            return Ok(PaymentAnswer::Refused(ProposalRefusal::ActionNotOffered));
+        };
+        let action = decision.options[offered].clone();
+        let steps = proposal.steps.as_slice();
+        if !proposal.confirm {
+            let Some(payment) = self.payment_choice(player_index, &action, steps)? else {
+                return Ok(PaymentAnswer::Refused(ProposalRefusal::IllegalChoice));
+            };
+            let settled = payment.complete || (steps.is_empty() && !payment.matters);
+            if let Some(opened) = opened.as_mut().filter(|_| !settled) {
+                opened.payment = Some(payment);
+                return Ok(PaymentAnswer::Asked);
+            }
+        }
+        Ok(match self.paid_by_hand(player_index, &action, steps)? {
+            Some(paid) => {
+                decision.options[offered] = paid;
+                PaymentAnswer::Paid
+            }
+            None => PaymentAnswer::Refused(ProposalRefusal::IllegalChoice),
+        })
     }
 
     /// Opens `source` with the `choices` made so far: `decision` then offers
@@ -277,6 +333,7 @@ impl GameEngine {
             card_instance_id: source,
             choices,
             numbers,
+            payment: None,
         });
         Ok(None)
     }

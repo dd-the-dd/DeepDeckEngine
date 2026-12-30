@@ -348,8 +348,8 @@ pub use decisions::{
     validate_decision_card_instance_ids,
 };
 pub use deepdeck_engine_state::{
-    ActionSelection, EngineError, OpenNumber, OpenedCard, PlayableCard, PriorityProposal,
-    PriorityProposalRequest, ProposalRefusal,
+    ActionSelection, EngineError, OpenNumber, OpenPayment, OpenedCard, PaymentProposal,
+    PaymentSource, PlayableCard, PriorityProposal, PriorityProposalRequest, ProposalRefusal,
 };
 use filters::*;
 pub use game_engine::{GameEngine, deck_card_instance};
