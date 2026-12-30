@@ -2587,6 +2587,7 @@ impl Builder {
                     t.tell("target", kind);
                     t.tell("effect", "sacrificePermanent");
                     t.tell("picks", sym!("{gone}+{name}"));
+                    t.tell("swapped", *name);
                     out.push(t);
                 }
             }
