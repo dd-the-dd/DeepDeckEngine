@@ -102,31 +102,6 @@ fn planned(lands: usize, mine: Vec<Ir>, theirs: Vec<Ir>) -> (String, String) {
     let record = agent.decision_record().expect("it was weighed");
     let best = record.get("best").items().first().expect("a line");
     let line = best.items().first().expect("its label").py_str();
-    println!(
-        "PLAN|{lands} lands|{action}|{}",
-        record.get("best").json(false)
-    );
-    for l in &agent.choice.borrow().as_ref().expect("lines").lines {
-        println!("LINE|{}|{}", l.label, l.value);
-    }
-    let seat = agent.seat(&decision).ok().expect("a net");
-    let search = agent.search(&seat.net, &seat.andor);
-    let first = search.choose(
-        &seat.marking,
-        None,
-        true,
-        Some(2),
-        true,
-        5.0,
-        None,
-        None,
-        false,
-        false,
-        false,
-    );
-    for l in &first.lines {
-        println!("FIRST|{}|{}|{}", l.label, l.value, l.weighed);
-    }
     (action, line)
 }
 
@@ -145,7 +120,7 @@ fn it_copies_the_best_creature_it_pays_for() {
 }
 
 #[test]
-fn what_it_cannot_copy_yet_is_waited_for_by_value() {
+fn what_costs_more_than_it_may_pay_is_not_copied() {
     let (_, line) = planned(1, vec![], vec![goyf()]);
     assert!(!line.contains("as a copy"), "{line}");
 }
