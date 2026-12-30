@@ -44,6 +44,8 @@ const GIVEN: [&str; 5] = [
     "givenReady:",
     "copied:",
 ];
+/// What the way of a trigger on the stack tells of the amount its event told (`TurnTree::autrement`).
+pub const AMOUNT: &str = "eventAmount";
 const INFINI: f64 = f64::INFINITY;
 /// The share of the time left that one combat of a game played ahead may take for the less usual blocks (`blocs`).
 const RIPOSTE: f64 = 0.01;
@@ -2815,7 +2817,10 @@ impl TurnTree {
             .map(|(p, _)| *p)
             .filter(|p| p.starts_with("trig:"));
         let waits = attend.next()?;
-        let there = m.with(waits, m.at(waits) + 1.0);
+        let mut there = m.with(waits, m.at(waits) + 1.0);
+        if let Some(amount) = t.told(AMOUNT).num() {
+            there = there.with(sym!("{waits}:amount"), amount);
+        }
         let same = |x: &Transition| {
             x.is("trigger")
                 && x.takes(waits)
