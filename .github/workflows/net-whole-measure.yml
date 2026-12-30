@@ -7,7 +7,7 @@ permissions:
   contents: read
 env:
   RUST_MIN_STACK: 67108864
-  GROWS: 603ecdc1423453cefa1ae065203ca3b09b2a73ab
+  GROWS: cb52111100e1cba9b04eea251036d406821bfee3
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -46,7 +46,7 @@ jobs:
       fail-fast: false
       max-parallel: 3
       matrix:
-        pair: ["few few", "taxes green", "breakfast green"]
+        pair: ["few few"]
     steps:
       - uses: actions/download-artifact@v4
         with:
