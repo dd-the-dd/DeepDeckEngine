@@ -1,6 +1,9 @@
 //! Amounts read of the players: the same payments and the same draws as the Engine.
 
+use super::lasting::idle;
+use super::turn_events::{card, ends, shown, tables};
 use super::*;
+use deepdeck_engine_runtime::engine::DecisionKind;
 
 const ISLAND: Printed = ("Island", "Basic Land — Island", "", "", "");
 const PIKER: Printed = (
@@ -184,5 +187,78 @@ fn the_counters_paid_are_the_mana_value_of_the_target() {
             found.len(),
             usize::from(energy >= 2) + usize::from(energy >= 4)
         );
+    }
+}
+
+const BLAZE: Printed = (
+    "Blaze",
+    "Sorcery",
+    "{X}{R}",
+    "",
+    "Blaze deals X damage to any target.",
+);
+
+/// One cast for each X and each target, for the mana it asks (CR 107.3a, 601.2b).
+#[test]
+fn the_damage_of_a_targeted_spell_is_the_x_paid() {
+    let places = ["creatures:opponent", "life:opponent", "mana:me"];
+    let place = super::turn_events::position(
+        "precombatMain",
+        &["R", "R", "R", "R"],
+        [
+            json!({"hand": [card("Blaze")]}),
+            json!({"battlefield": [at("Goblin Piker", json!({})), at("Hill Giant", json!({}))]}),
+        ],
+    );
+    for table in tables(&[BLAZE], &[PIKER, GIANT]) {
+        for x in 0_i64..=3 {
+            for target in ["Goblin Piker", "Hill Giant", "opponent"] {
+                let mut before = None;
+                let (state, _) = table.play(&place, |state, request| {
+                    let free = request.player_id == "me"
+                        && request.kind == DecisionKind::Priority
+                        && state.stack.is_empty();
+                    if !free {
+                        return Some(idle(request));
+                    }
+                    if before.is_some() {
+                        return None;
+                    }
+                    before = Some(state.clone());
+                    let on = |o: &LegalAction| {
+                        o.targets.values().any(|t| match t {
+                            TargetRef::Player { player_id } => player_id == target,
+                            TargetRef::Permanent { instance_id } => {
+                                name_of(state, instance_id) == target
+                            }
+                            _ => false,
+                        })
+                    };
+                    let mut options = request.options.iter();
+                    let cast = options.position(|o| {
+                        o.kind == ActionKind::CastSpell
+                            && o.decisions.get("xValue") == Some(&json!(x))
+                            && on(o)
+                    });
+                    Some(cast.expect("it is offered"))
+                });
+                let before = before.expect("my priority");
+                let found = table.whole(|| {
+                    let (net, start) = (table.net(), table.marking(&before, "me"));
+                    let mut found = BTreeSet::new();
+                    for t in net.enabled_transitions(&start) {
+                        let on = ["target", "targetPlayer"]
+                            .iter()
+                            .any(|k| *t.told(k) == *target);
+                        if t.is("cast") && *t.told("x") == Ir::Int(x) && on {
+                            found.extend(ends(net, &net.fire(&start, &t), &places));
+                        }
+                    }
+                    found
+                });
+                let engine = table.whole(|| shown(&table.marking(&state, "me"), &places));
+                assert_eq!(found, BTreeSet::from([engine]), "X = {x}, {target}");
+            }
+        }
     }
 }

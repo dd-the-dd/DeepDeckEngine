@@ -175,10 +175,7 @@ fn a_spell_cast_with_x_names_its_own_place() {
             });
             let item = trigger(&raw).with("decisions", told);
             let found = ways(&tree, &marking, &item, me());
-            let place = place(&found);
-            // (X = 0: a spell of value 1 without X says the same)
-            let plain = x == 0 && place.ends_with(":0@1");
-            assert!(plain || place.ends_with(&format!(":0@1:x{x}")), "{place}");
+            assert!(place(&found).ends_with(&format!(":0@1:x{x}")), "X = {x}");
         }
     });
 }

@@ -2558,11 +2558,12 @@ impl Builder {
         };
         let mut aimless = ON_STACK.iter().any(|a| aims.contains(&Sym::from(*a)))
             || aims.contains(&Sym::from("permanents")) && !acts;
-        // a spell's X: one cast per X, unless it picks X cards (`x_picks` has a cast per X then)
+        // a spell's X: one cast per X, unless it picks X cards (`x_picks` has a cast per X then; X damage to a target picks
+        // none)
         let x_in_cost = if spell_x(definition)
             && !picks
                 .iter()
-                .any(|(edge, _, _)| mentions_x(edge.get("quantity")))
+                .any(|(edge, from, _)| *from != *"target" && mentions_x(edge.get("quantity")))
         {
             text_or(definition.get("manaCost")).matches("{X}").count() as i64
         } else {
