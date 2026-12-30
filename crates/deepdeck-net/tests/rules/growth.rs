@@ -135,10 +135,19 @@ fn a_net_grown_by_states_is_the_one_written_for_them_all() {
                 if n % every > 0 && n < states.len() {
                     continue;
                 }
-                let what = format!("{what}, {order}, {n} states");
-                let whole = Live::new(Arc::new(written_for(&short, &models, &states[..n])));
+                // (with those the play of the last look met and had no moves for)
+                let held = grown
+                    .net()
+                    .states
+                    .as_ref()
+                    .expect("its states")
+                    .held
+                    .clone();
+                assert!(states[..n].iter().all(|s| held.contains(s)));
+                let what = format!("{what}, {order}, {} states", held.len());
+                let whole = Live::new(Arc::new(written_for(&short, &models, &held)));
                 same_net(&what, grown.net(), whole.net());
-                let start = board(whole.net(), &models, &states[..n]);
+                let start = board(whole.net(), &models, &held);
                 for seed in 0..4 {
                     played += same_play(&what, &grown, &whole, &start, seed);
                 }
