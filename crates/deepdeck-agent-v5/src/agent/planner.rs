@@ -3,6 +3,7 @@
 //! `Planner` is Python's chain `NetPlannerAgent`, `AdversarialPlannerAgent`, `_TreePlanner` in one struct, as v5 uses it: it
 //! never searches. What it notes for the choices a played move asks as it resolves is `Planned`.
 
+use crate::agent::adversary::{given_up, sacrifice_keys};
 use crate::agent::ahead::{Refused, Try, Want};
 use crate::agent::decision::{Action, Decision, Table, action_id, fold, mapping};
 use crate::agent::tree::DeckList;
@@ -394,6 +395,8 @@ pub struct Combat {
     pub net: Option<Rc<Live>>,
     pub choice: Option<Rc<crate::search::scenarios::Choice>>,
     pub reason: String,
+    /// All of it is declared: what is asked next is another combat, of the same turn or not.
+    pub over: bool,
 }
 
 /// `net_planner.py:192`
@@ -406,6 +409,8 @@ pub struct Planner {
     pub nets: RefCell<Map<NetKey, Rc<Live>>>,
     pub known_depth: Cell<i64>,
     pub combat: RefCell<Option<Combat>>,
+    /// Whether Playbook v2 was asked this decision.
+    pub asked: Cell<bool>,
     pub explanation: RefCell<Ir>,
     pub counters: RefCell<Map<Sym, i64>>,
     pub errors: RefCell<Vec<Sym>>,
@@ -445,6 +450,7 @@ impl Planner {
             nets: RefCell::default(),
             known_depth: Cell::new(0),
             combat: RefCell::default(),
+            asked: Cell::default(),
             explanation: RefCell::new(Ir::Null),
             counters: RefCell::default(),
             errors: RefCell::default(),
@@ -507,19 +513,13 @@ impl Planner {
         *self.combat.borrow_mut() = None;
     }
 
-    /// `AdversarialPlannerAgent.make_decision`: a choice a played step asks as it resolves, or anything Playbook v2 owns.
+    /// `AdversarialPlannerAgent.make_decision`: a choice a played step asks as it resolves, or one no net is read for yet.
     pub fn make_decision(&self, decision: &Decision) -> Ir {
         self.note_shortcut(decision);
-        let planned = self.planned_sacrifice(decision);
-        let response = planned
+        let response = self
+            .planned_sacrifice(decision)
             .or_else(|| self.coloured(decision))
-            .unwrap_or_else(|| {
-                if !PLANNED.contains(&decision.kind().as_str()) {
-                    return self.fall_back(decision, None);
-                }
-                self.count("decisions");
-                self.fall_back(decision, Some("noDeck"))
-            });
+            .unwrap_or_else(|| self.fall_back(decision));
         // no proof is ever run: `_proof_verified` is None
         let told = self.explanation.borrow().clone();
         if told.is_map() {
@@ -532,23 +532,40 @@ impl Planner {
         response
     }
 
-    /// Playbook v2's answer.
-    pub fn ask_fallback(&self, decision: &Decision) -> Ir {
-        self.table.fallback(decision)
+    /// One of the actions that are the same move to the net: the one that gives up the fewest cards, the Engine's first.
+    pub fn one_of(&self, decision: &Decision, actions: &[Action]) -> Ir {
+        let given = |a: &Action| given_up(a, &sacrifice_keys(decision.card_for(a).as_ref())).len();
+        let one = actions.iter().min_by_key(|a| given(a));
+        decision.choose(one.expect("a move has an action"))
     }
 
-    /// `_plain_fallback`
-    pub fn fall_back(&self, decision: &Decision, reason: Option<&str>) -> Ir {
-        if let Some(reason) = reason {
-            self.count("fallback");
-            self.count(&format!("fallback.{reason}"));
+    /// The legal answer that commits the least: pass, or declare nothing more. When the Engine asks for an attacker or a blocker,
+    /// the weakest creature.
+    pub fn least(&self, decision: &Decision) -> Ir {
+        let done = ["passPriority", "finishAttackers", "finishBlockers"];
+        if let Some(done) = done.iter().find_map(|kind| decision.first(kind)) {
+            return decision.choose(&done);
         }
-        let response = self.ask_fallback(decision);
+        let actions: Vec<Action> = decision
+            .actions()
+            .into_iter()
+            .filter(|a| !a.is("cancelAttacker") && !a.is("cancelBlocker"))
+            .collect();
+        let power = |a: &Action| decision.card_for(a).map_or(0, |c| c.power());
+        let one = actions.iter().min_by_key(|a| power(a));
+        decision.choose(one.expect("the Engine offers an answer"))
+    }
+
+    /// `_plain_fallback`: Playbook v2 decides, a choice no net is read for yet.
+    fn fall_back(&self, decision: &Decision) -> Ir {
+        assert!(
+            !PLANNED.contains(&decision.kind().as_str()),
+            "Playbook v2 decides no {}",
+            decision.kind()
+        );
+        self.asked.set(true);
+        let response = self.table.fallback(decision);
         let mut told = self.table.fallback_said();
-        if let Some(reason) = reason {
-            let base = if told.is_map() { told } else { Ir::empty() };
-            told = base.with("netPlan", Ir::map([("model", MODEL), ("fallback", reason)]));
-        }
         if let Some(miss) = self.planned.borrow_mut().picks_miss.take() {
             let plan = if told.get("netPlan").is_map() {
                 told.get("netPlan").clone()
@@ -978,16 +995,14 @@ impl Planner {
             }
         }
         combat.last = None;
+        combat.over = finish.is_some();
         drop(held);
         let Some(finish) = finish else {
+            // (the Engine asks for an attack or a block the best line does not have)
             self.unmapped(&format!("no finish ({})", decision.kind()));
-            let response = self.fall_back(decision, Some("unmapped"));
-            let label = self
-                .explanation
-                .borrow()
-                .get("choice")
-                .sym()
-                .or_else(|| action_id(&response));
+            self.count("combat.required");
+            let response = self.least(decision);
+            let label = action_id(&response);
             return (response, label);
         };
         self.count("planned");

@@ -1400,6 +1400,7 @@ impl TurnTree {
     fn autre(&self, q: Sym) -> Sym {
         if q == self.moi { self.lui } else { self.moi }
     }
+    #[track_caller]
     fn fire_settled(&self, m: &Marking, t: &Transition) -> Marking {
         self.net.settle(&self.net.fire(m, t))
     }
@@ -2853,7 +2854,8 @@ impl TurnTree {
         self.joue_carte(t.card);
         let Some((n, obj)) = paid else {
             self.compter("non coupes", 1);
-            return self.regle(self.fire_settled(m, &t));
+            // (a card suspended: its mana is made first, then it is done at once)
+            return self.regle(self.net.settle(&self.apres(m, &mv[..mv.len() - 1], &t)));
         };
         self.compter("annonces", 1);
         self.parole(self.autre(q), &n, &obj, root, prof)

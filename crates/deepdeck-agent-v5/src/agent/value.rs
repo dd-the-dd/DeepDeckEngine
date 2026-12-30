@@ -119,7 +119,7 @@ pub struct Switches {
     pub investment: bool,
     /// What is coming is read against the life left at the end of the line.
     pub clock: bool,
-    /// Weigh the lines on another net while the position's is being made; off: Playbook v2 decides.
+    /// Weigh the lines on another net while the position's is being made; off: no line is weighed then (`without`).
     pub stale: bool,
     /// Read the simplest lines before all are listed, and always leave a reading `EARLY_MS`.
     pub early: bool,
@@ -173,7 +173,8 @@ impl Drop for Held<'_> {
     }
 }
 
-/// Playbook v5: `NetValueAgent` and `TurnTreeAgent` in one, around a caller that answers for Playbook v2 (`Table`).
+/// Playbook v5: `NetValueAgent` and `TurnTreeAgent` in one, around a caller that answers for the Engine and, for the choices no net
+/// is read for yet, for Playbook v2 (`Table`).
 pub struct TreeAgent {
     /// The bridge to the Engine.
     pub planner: Planner,
@@ -202,6 +203,10 @@ pub struct TreeAgent {
     pub explanation: RefCell<Option<Ir>>,
     pub choice: RefCell<Option<Rc<Choice>>>,
     pub recorded: RefCell<Option<Ir>>,
+    /// Why the decision was made without weighing its position, and how (`without`).
+    pub unweighed: Cell<Option<(&'static str, &'static str)>>,
+    /// The plan the decision began with.
+    had: RefCell<Option<Rc<Plan>>>,
     /// The nets the decision was read on, other than the full net of its position (`reads`).
     pub read_as: RefCell<Set<Sym>>,
     /// What the position has and the net it was read on does not (`whole`).
@@ -311,6 +316,8 @@ impl TreeAgent {
             explanation: RefCell::default(),
             choice: RefCell::default(),
             recorded: RefCell::default(),
+            unweighed: Cell::default(),
+            had: RefCell::default(),
             read_as: RefCell::default(),
             lacks: RefCell::default(),
             before: RefCell::default(),
@@ -456,7 +463,7 @@ impl TreeAgent {
             .unwrap_or_else(|| self.planner.explanation.borrow().clone())
     }
 
-    /// What the last planned decision weighed (`Choice::explain`); None when Playbook v2 decided alone.
+    /// What the last planned decision weighed (`Choice::explain`); None when nothing was weighed.
     pub fn explain(&self) -> Option<Ir> {
         self.choice
             .borrow()
@@ -496,10 +503,15 @@ impl TreeAgent {
 
     /// `NetValueAgent._answer`
     pub fn answer_planned(&self, decision: &Decision) -> Ir {
-        if !PLANNED.contains(&decision.kind().as_str()) || self.planner.my_deck().is_empty() {
-            // a choice a played step asks as it resolves, or anything Playbook v2 owns
+        if !PLANNED.contains(&decision.kind().as_str()) {
+            // a choice a played step asks as it resolves, or one no net is read for yet
             return self.planner.make_decision(decision);
         }
+        if decision.is("priority") {
+            *self.planner.combat.borrow_mut() = None; // (nobody has priority while attackers or blockers are declared)
+        }
+        self.unweighed.set(None);
+        *self.had.borrow_mut() = self.plan.borrow().clone();
         self.started.set(self.now());
         self.budget.set(self.allowed());
         *self.before.borrow_mut() = self.value_counters.borrow().clone();
@@ -507,6 +519,9 @@ impl TreeAgent {
         self.read_as.borrow_mut().clear();
         self.lacks.borrow_mut().clear();
         let answered = attempt(|| -> Result<Ir, &'static str> {
+            if self.planner.my_deck().is_empty() {
+                return Err("noDeck");
+            }
             if self.budget.get() <= 0.0 {
                 return Err("late");
             }
@@ -519,15 +534,11 @@ impl TreeAgent {
         });
         let out = match answered {
             Ok(Ok(response)) => response,
-            Ok(Err(why)) => {
-                *self.plan.borrow_mut() = None;
-                self.fall_back(decision, why)
-            }
+            Ok(Err(why)) => self.without(decision, why),
             Err(error) => {
                 self.note(error);
                 *self.planner.combat.borrow_mut() = None;
-                *self.plan.borrow_mut() = None;
-                self.fall_back(decision, "error")
+                self.without(decision, "error")
             }
         };
         let ms = 1000.0 * (self.now() - self.started.get());
@@ -549,7 +560,8 @@ impl TreeAgent {
         *self.recorded.borrow_mut() = Some(ir!({
             "net": Ir::list(read_as), "lacks": Ir::list(lacks),
             "turn": decision.game.turn(), "step": decision.game.step(), "kind": decision.kind(),
-            "ms": round_to(ms, 1), "budget": round_to(self.budget.get(), 1)
+            "ms": round_to(ms, 1), "budget": round_to(self.budget.get(), 1),
+            "without": self.unweighed.get().map(|(why, how)| Ir::list([why, how]))
         }));
         out
     }
@@ -592,20 +604,96 @@ impl TreeAgent {
         Some(out)
     }
 
-    /// Playbook v2 decides alone (the planner's plain fallback: no search, no veto).
-    pub fn fall_back(&self, decision: &Decision, reason: &str) -> Ir {
-        self.count(&format!("fallback.{reason}"));
-        let response = self.planner.fall_back(decision, Some(reason));
-        let base = self.planner.explanation.borrow().clone();
-        let base = if base.is_map() { base } else { Ir::empty() };
-        *self.explanation.borrow_mut() =
-            Some(base.with("netPlan", ir!({"model": MODEL, "fallback": reason})));
+    /// The answer when the position could not be weighed: `why` is `noNet` (none was ready that lacks nothing), `late`, `error`,
+    /// `noLine`, `noScore`, `stack` or `noDeck`. The plan's next move when the game is where the plan has it and the Engine offers
+    /// it (`plan`); else the best line this decision weighed before it stopped (`weighed`); else what commits the least (`least`).
+    pub fn without(&self, decision: &Decision, why: &'static str) -> Ir {
+        let bare = !decision.game.raw.get("stack").truthy();
+        let read = |work: &dyn Fn() -> Option<Ir>| {
+            attempt(work).unwrap_or_else(|error| {
+                self.note(error);
+                None
+            })
+        };
+        let (how, response) = if let Some(next) = read(&|| {
+            if !bare || !decision.is("priority") {
+                return None;
+            }
+            self.plan_goes_on(decision)
+        }) {
+            ("plan", next)
+        } else {
+            *self.plan.borrow_mut() = None;
+            match read(&|| self.weighed_before(decision, bare)) {
+                Some(best) => ("weighed", best),
+                None => ("least", self.planner.least(decision)),
+            }
+        };
+        self.count(&format!("without.{how}"));
+        self.count(&format!("without.why.{why}"));
+        self.unweighed.set(Some((why, how)));
+        let id = action_id(&response);
+        let label = decision
+            .actions()
+            .iter()
+            .find(|a| Some(a.id()) == id)
+            .map(Action::label)
+            .or(id);
+        let said = label.map_or_else(|| "None".to_owned(), |l| l.to_string());
+        let told = match how {
+            "plan" => "the plan's next move, its position not weighed again",
+            "weighed" => "the best of what was weighed before it stopped",
+            _ => "nothing was weighed, it commits the least",
+        };
+        self.say(
+            decision,
+            said.clone(),
+            format!("{said}: {told} ({why})."),
+            ir!({"model": MODEL, "without": Ir::list([why, how])}),
+        );
         response
+    }
+
+    /// The next move of the plan, read on the plan's own net.
+    fn plan_goes_on(&self, decision: &Decision) -> Option<Ir> {
+        let plan = self.had.borrow().clone()?;
+        *self.plan.borrow_mut() = Some(plan.clone());
+        let seat = self.seat_on(plan.net.clone(), decision);
+        let point = self.found_planned(decision, &seat)?; // (in a main phase not weighed yet too: it cannot be)
+        self.goes_on(decision, &seat, &plan, &point)
+    }
+
+    /// The best line of this decision that the Engine offers.
+    fn weighed_before(&self, decision: &Decision, bare: bool) -> Option<Ir> {
+        let choice = self.choice.borrow().clone()?;
+        let best = choice.best.clone()?;
+        let net = self.at.borrow().clone()?;
+        if !decision.is("priority") {
+            let best = self.offered_best(decision, &net, &choice);
+            let steps = declaration(decision, &net, &best);
+            let key = combat_key(decision);
+            let combat = declarations(key, &net, &steps, choice.clone(), said(&best));
+            *self.planner.combat.borrow_mut() = Some(combat);
+            return Some(self.planner.combat_step(decision).0);
+        }
+        if !bare {
+            return None;
+        }
+        if !acts(&net, &best) {
+            return decision
+                .first("passPriority")
+                .map(|pass| decision.choose(&pass));
+        }
+        let actions = self.offered(decision, &net, &best.steps)?;
+        Some(self.planner.one_of(decision, &actions))
     }
 
     /// The decision's position on the net.
     pub fn seat(&self, decision: &Decision) -> Found<Seat> {
-        let net = self.net_of(decision)?;
+        Ok(self.seat_on(self.net_of(decision)?, decision))
+    }
+
+    fn seat_on(&self, net: Rc<Live>, decision: &Decision) -> Seat {
         let andor = self.planner.searcher(&net);
         if self.on.early {
             self.search(&net, &andor).e.warm(); // (nothing in it can be stopped: not in a reading's time)
@@ -614,13 +702,13 @@ impl TreeAgent {
         let observed = self.planner.observed(&net, decision, &marking);
         let mut skip: Set<Sym> = hidden_keys(&decision.game.raw, &decision.player_id);
         skip.insert(Sym::new("triggers:"));
-        Ok(Seat {
+        Seat {
             net,
             andor,
             marking,
             observed,
             skip: skip.into_iter().collect(),
-        })
+        }
     }
 
     /// The lines of the decision's position, weighed in the time that is left; None when none could be. `going_on`: the
@@ -957,6 +1045,7 @@ impl TreeAgent {
                 None
             }
         };
+        self.made_in(1000.0 * (self.now() - began));
         let over = self.now() - began - left.max(0.0);
         if over > 0.0 {
             let most = last.map_or(f64::INFINITY, |last| 1000.0 * (last - self.started.get()));
@@ -1100,6 +1189,7 @@ impl TreeAgent {
     /// The nets done, each to its line.
     fn receive(&self) {
         for made in self.ahead.finished() {
+            self.made_in(made.ms);
             if made.near {
                 &self.made_near
             } else {
@@ -1108,6 +1198,15 @@ impl TreeAgent {
             .borrow_mut()
             .push(made);
         }
+    }
+
+    /// Counts the time a net took: `net.madeMs` in all, `net.slowestMs` the longest.
+    fn made_in(&self, ms: f64) {
+        self.count("net.made");
+        let mut counters = self.value_counters.borrow_mut();
+        *counters.entry(Sym::new("net.madeMs")).or_insert(0) += ms as i64;
+        let most = counters.entry(Sym::new("net.slowestMs")).or_insert(0);
+        *most = (*most).max(ms as i64);
     }
 
     fn collect_near(&self) {
@@ -1308,7 +1407,7 @@ impl TreeAgent {
         *self.plan.borrow_mut() = Some(Rc::new(plan));
     }
 
-    fn premoved(&self, decision: &Decision, plan: &Plan, response: Ir, base: Ir) -> Ir {
+    fn premoved(&self, decision: &Decision, plan: &Plan, response: Ir) -> Ir {
         plan.played(self.floated.get());
         self.count("premoved");
         let id = action_id(&response);
@@ -1324,12 +1423,28 @@ impl TreeAgent {
             "reason": format!("{said}: the next move of the plan ({}, {}); nothing unexpected.", plan.label, signed(plan.value)),
             "netPlan": ir!({"model": MODEL, "premoved": true, "line": plan.label, "value": round_to(plan.value, 4)})
         });
-        *self.explanation.borrow_mut() = Some(if base.is_map() {
-            base.merged(&told)
-        } else {
-            told
-        });
+        *self.explanation.borrow_mut() = Some(told);
         response
+    }
+
+    /// The plan's move at `point`; None when there is none left, or the Engine does not offer it.
+    fn goes_on(&self, decision: &Decision, seat: &Seat, plan: &Plan, point: &Point) -> Option<Ir> {
+        if point.kind == END {
+            return None;
+        }
+        if let Some(passing) = decision
+            .first("passPriority")
+            .filter(|_| point.kind == PASS)
+        {
+            // (what else there was to do was weighed with the plan)
+            self.floated.set(None);
+            return Some(self.premoved(decision, plan, decision.choose(&passing)));
+        }
+        let actions = self
+            .offered(decision, &seat.net, &point.steps)
+            .filter(|a| !a.is_empty())?;
+        let played = self.planner.one_of(decision, &actions);
+        Some(self.premoved(decision, plan, played))
     }
 
     /// `NetValueAgent._priority`
@@ -1356,7 +1471,7 @@ impl TreeAgent {
             if self.has_plan() {
                 self.lost("stack");
             }
-            return Ok(self.fall_back(decision, "stack")); // the net has no stack
+            return Ok(self.without(decision, "stack")); // the net has no stack
         }
         if let Some(passing) = passing
             .as_ref()
@@ -1377,22 +1492,9 @@ impl TreeAgent {
         if let (Some(held), Some(point)) = (plan.clone(), point.as_ref()) {
             if point.kind == END {
                 self.lost("horizon");
-            } else if let Some(passing) = passing.as_ref().filter(|_| point.kind == PASS) {
-                // (what else there was to do was weighed with the plan)
-                self.floated.set(None);
-                return Ok(self.premoved(decision, &held, decision.choose(passing), Ir::Null));
+            } else if let Some(next) = self.goes_on(decision, &seat, &held, point) {
+                return Ok(next);
             } else {
-                let actions = self
-                    .offered(decision, &seat.net, &point.steps)
-                    .unwrap_or_default();
-                if let Some(first) = actions.first() {
-                    let (mut played, mut base) = (decision.choose(first), Ir::Null);
-                    if actions.len() > 1 {
-                        played = self.planner.ask_fallback(&decision.narrowed(&actions));
-                        base = self.planner.table.fallback_said();
-                    }
-                    return Ok(self.premoved(decision, &held, played, base));
-                }
                 self.lost("unmapped");
                 plan = None; // the Engine is not where the plan thinks
             }
@@ -1424,21 +1526,20 @@ impl TreeAgent {
     /// The best line's declaration, settled at the combat's first decision and declared one creature at a time by the planner
     /// (`Planner::combat_step`).
     fn combat(&self, decision: &Decision) -> Found<Ir> {
-        let key = sym!("{}:{}", decision.kind(), decision.game.turn());
+        let key = combat_key(decision);
         if self
             .planner
             .combat
             .borrow()
             .as_ref()
-            .is_none_or(|combat| combat.key != key)
+            .is_none_or(|combat| combat.key != key || combat.over)
         {
             let held = whole::held_back(decision);
             let asked = held.as_ref().unwrap_or(decision);
             let seat = self.seat(asked)?;
             self.found(asked, &seat); // (never a point: the plan does not choose who attacks and who blocks)
             let Some(choice) = self.weigh(asked, &seat, None, None) else {
-                *self.plan.borrow_mut() = None;
-                return Ok(self.fall_back(decision, "noLine"));
+                return Ok(self.without(decision, "noLine"));
             };
             let best = &self.offered_best(decision, &seat.net, &choice);
             let steps = declaration(decision, &seat.net, best);
@@ -1610,7 +1711,13 @@ fn declarations(
         net: Some(net.clone()),
         choice: Some(choice),
         reason,
+        over: false,
     }
+}
+
+/// The combat a decision belongs to, with `Combat::over`: a turn may have several.
+fn combat_key(decision: &Decision) -> Sym {
+    sym!("{}:{}", decision.kind(), decision.game.turn())
 }
 
 /// The steps of the best line that this decision declares: my attacks before the pass, or my blocks in the line's reading
