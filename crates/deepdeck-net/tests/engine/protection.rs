@@ -6,6 +6,7 @@ use super::*;
 use deepdeck_engine_runtime::engine::{ActionKind, DecisionKind, GameStep};
 use deepdeck_net::kinds::in_play_places;
 use deepdeck_net::{Transition, sym};
+use std::io::Write;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
 const GIVER: &str = "Giver of Runes";
@@ -374,6 +375,8 @@ fn net_blockers(case: &Case, marking: &Marking) -> String {
 /// One question: what the rule, the Engine and the net say.
 struct Row(String, String, String, String);
 
+const STOPPED: &str = "stopped: ";
+
 /// What `ask` says, or how it stopped.
 fn tried(ask: impl FnOnce() -> String) -> String {
     catch_unwind(AssertUnwindSafe(ask)).unwrap_or_else(|error| {
@@ -381,7 +384,7 @@ fn tried(ask: impl FnOnce() -> String) -> String {
             .downcast_ref::<String>()
             .cloned()
             .or_else(|| error.downcast_ref::<&str>().map(|s| s.to_string()));
-        format!("stopped: {}", said.unwrap_or_default())
+        format!("{STOPPED}{}", said.unwrap_or_default())
     })
 }
 
@@ -688,10 +691,15 @@ fn each_part_of_protection_is_as_the_engine_plays_it() {
     for quality in QUALITIES {
         match catch_unwind(AssertUnwindSafe(|| case(quality))) {
             Ok(case) => ask_all(&case, &mut rows),
-            Err(_) => println!("PROTECTION|{}|no table", quality.0),
+            Err(_) => rows.push(Row(
+                format!("{}|the table", quality.0),
+                "a table".into(),
+                format!("{STOPPED}no table"),
+                String::new(),
+            )),
         }
     }
-    let mut wrong = 0;
+    let (mut wrong, mut right, mut stopped) = (0, 0, 0);
     for Row(name, rule, engine, net) in &rows {
         let said = match (engine == rule, net == rule) {
             (true, true) => "right",
@@ -703,9 +711,20 @@ fn each_part_of_protection_is_as_the_engine_plays_it() {
         let known = KNOWN
             .iter()
             .any(|(parts, _)| parts.split('*').all(|part| name.contains(part)));
-        if engine != rule || net != rule && !known {
+        // (a question that stopped has no answer: never a known gap)
+        let unanswered = [engine, net].iter().any(|a| a.starts_with(STOPPED));
+        stopped += usize::from(unanswered);
+        right += usize::from(engine == rule && net == rule);
+        if engine != rule || net != rule && (unanswered || !known) {
             wrong += 1;
         }
     }
+    let gaps = rows.len() - right - wrong;
+    // (read in the log of a test that passes too)
+    let _ = writeln!(
+        std::io::stderr(),
+        "PROTECTION: {} asked, {right} right, {gaps} known gaps, {wrong} wrong, {stopped} of them without an answer",
+        rows.len()
+    );
     assert_eq!(wrong, 0, "of {}", rows.len());
 }
