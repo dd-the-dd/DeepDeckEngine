@@ -14,13 +14,7 @@ const TRAXOS: Printed = (
     "Trample\nTraxos enters tapped and doesn't untap during your untap step.\nWhenever you cast a historic spell, untap Traxos. (Artifacts, legendaries, and Sagas are historic.)",
 );
 const PLAIN: Printed = ("Plain Charm", "Instant", "{0}", "", "You gain 1 life.");
-const LEGEND: Printed = (
-    "Quiet Decree",
-    "Legendary Enchantment",
-    "{0}",
-    "",
-    "",
-);
+const LEGEND: Printed = ("Quiet Decree", "Legendary Enchantment", "{0}", "", "");
 const SAGA: Printed = (
     "Quiet Saga",
     "Enchantment — Saga",
