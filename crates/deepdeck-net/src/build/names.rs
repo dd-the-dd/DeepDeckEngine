@@ -11,7 +11,7 @@
 use crate::build::core::{Builder, card_of, str_or};
 use crate::cards::card_fields::is_digits;
 use crate::cards::card_fields::symbols;
-use crate::cards::readers::split_faces;
+use crate::cards::readers::{card_called, split_faces};
 use crate::net::count;
 use crate::zones::BATTLEFIELD_ZONES;
 use crate::{Expr, Family, Guard, Ir, Map, Set, Sym, Transition, constant, ir, lin, sym};
@@ -135,7 +135,11 @@ impl Builder {
                     {
                         continue;
                     }
-                    if self.is_piece(q, card) && !self.borrowed[&q].contains(&card) {
+                    // (a card cast for its impending cost is a piece that is cast)
+                    if self.is_piece(q, card)
+                        && !self.borrowed[&q].contains(&card)
+                        && !definition.get("castAs").truthy()
+                    {
                         continue; // a token, the back of a transforming card: in play only, never cast
                     }
                     for named in self.own_names(q, card, &definition) {
@@ -160,6 +164,8 @@ impl Builder {
         if !split_faces(definition).is_empty() {
             return vec![];
         }
+        // (without what the net adds to the name of a permanent that is no creature now)
+        let card = Sym::new(card_called(&card));
         let mut faces = card.as_str().split(" // ").map(Sym::from);
         let front_only = self.backs[&side].contains_key(&card)
             || self.adventures[&side].values().any(|held| *held == card);

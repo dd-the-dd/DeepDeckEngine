@@ -113,7 +113,7 @@ impl Builder {
         }
     }
 
-    fn kind_mut(&mut self, side: Sym, kind: Sym) -> &mut Kind {
+    pub fn kind_mut(&mut self, side: Sym, kind: Sym) -> &mut Kind {
         self.net
             .kinds_mut()
             .get_mut(&(side, kind))
@@ -210,6 +210,7 @@ impl Builder {
             for (name, definition) in self.cards_of(side) {
                 self.card_and_kind(side, name, &definition);
             }
+            self.targets_animated(side);
             for unknown in UNKNOWN_KINDS {
                 register_kind(&mut self.net, side, unknown.into(), 0.0, 1.0, [], None);
             }
@@ -379,6 +380,8 @@ impl Builder {
         self.play_exiled();
         self.settle_bases();
         self.entry_discards();
+        self.settle_bases();
+        self.animations();
         self.settle_bases();
         self.animated_variants();
         self.settle_bases();
@@ -642,12 +645,21 @@ pub fn build_petri_net(
     most: Option<usize>,
     breath: &crate::stop::Breath,
 ) -> PetriNet {
-    let made = |seed: Option<&Map<(Sym, Sym), Kind>>, graph: Option<&Ir>| {
-        let mut builder = Builder::new(deck_a, deck_b, zero_test_library, seed, known_depth, graph);
-        builder.net.most = most;
-        builder.net.breath = breath.clone();
-        let net = builder.build();
-        (net, builder.graph)
+    let mut legend_marks: Set<Sym> = Set::default();
+    let mut made = |seed: Option<&Map<(Sym, Sym), Kind>>, graph: Option<&Ir>| {
+        loop {
+            let mut builder =
+                Builder::new(deck_a, deck_b, zero_test_library, seed, known_depth, graph);
+            builder.net.most = most;
+            builder.net.breath = breath.clone();
+            builder.legend_marks = legend_marks.clone();
+            let net = builder.build();
+            if builder.legend_missed.is_empty() {
+                return (net, builder.graph);
+            }
+            // a legendary card arrives in a way no move made when the legend rule was written: its moves are missing
+            legend_marks.extend(builder.legend_missed);
+        }
     };
     let (mut net, graph) = made(None, None);
     let mut known: Set<(Sym, Sym)> = net.builder_base_kinds.clone();

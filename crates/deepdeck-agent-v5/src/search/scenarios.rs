@@ -824,6 +824,27 @@ impl ScenarioSearch {
                 best = Some(rank);
             }
         }
+        // won for sure by a line that plays nothing yet: a line that plays now may win as surely, and leaves them less time
+        let won = |line: &Line| line.weighed && line.sure && line.value >= 1.0 - EPS;
+        if !group.iter().any(|i| won(&lines[*i]))
+            || group.iter().any(|i| won(&lines[*i]) && lines[*i].plays > 0)
+        {
+            return;
+        }
+        for i in group {
+            let line = &lines[*i];
+            if line.weighed || line.plays == 0 || line.value < 1.0 - EPS {
+                continue;
+            }
+            if self.e.late() {
+                self.stop_here();
+                return;
+            }
+            self.weigh(&mut lines[*i], root, theirs, mine);
+            if won(&lines[*i]) {
+                return;
+            }
+        }
     }
 
     // -- my lines

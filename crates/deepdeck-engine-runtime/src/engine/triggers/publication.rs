@@ -62,30 +62,30 @@ impl GameEngine {
         )
     }
 
-    /// CR 603.4: a trigger's intervening `if` is checked when the trigger
-    /// would be put on the stack with the evaluator its resolution uses: the
-    /// pending ability's source (its departure capture once it left the
-    /// battlefield, CR 603.10a) and the event's decisions.
+    /// A condition an event states about its occurrence, read with the
+    /// evaluator of the trigger's resolution: the pending ability's source
+    /// (its departure capture once it left the battlefield, CR 603.10a) and
+    /// the event's decisions.
     pub(in crate::engine) fn trigger_publication_condition_holds(
         &self,
         condition: &Value,
         source: &CardInstance,
         decisions: &BTreeMap<String, Value>,
     ) -> bool {
-        self.trigger_rule_condition_holds(condition, source, decisions, None)
+        let pending = self.pending_trigger(source, decisions, None);
+        self.pending_trigger_condition_holds(condition, &pending)
     }
 
-    /// The intervening `if` of the triggered ability `rule` as it would be
-    /// put on the stack: the pending ability carries its own rule, so a
-    /// record of that ability (`if you haven't added mana with this ability
-    /// this turn`) reads the same rule its resolution will.
-    fn trigger_rule_condition_holds(
+    /// The triggered ability `rule` as it would be put on the stack. It
+    /// carries its own rule, so a record of that ability (`if you haven't
+    /// added mana with this ability this turn`) reads the same rule its
+    /// resolution will.
+    pub(in crate::engine) fn pending_trigger(
         &self,
-        condition: &Value,
         source: &CardInstance,
         decisions: &BTreeMap<String, Value>,
         rule: Option<&Value>,
-    ) -> bool {
+    ) -> StackObject {
         let mut pending = StackObject {
             id: "pending-trigger-condition".to_string(),
             controller: source.controller.clone(),
@@ -103,11 +103,44 @@ impl GameEngine {
                 pending.decisions.entry(key).or_insert(value);
             }
         }
-        let decisions = pending.decisions.clone();
-        // A delayed trigger's condition reads the objects and players it
-        // captured (CR 603.7c), bound as its resolution binds them.
-        let bindings = self.captured_reference_bindings(&pending);
-        self.runtime_condition_value(condition, &pending, &bindings, &decisions)
+        pending
+    }
+
+    /// A delayed trigger's condition reads the objects and players it
+    /// captured (CR 603.7c), bound as its resolution binds them.
+    pub(in crate::engine) fn pending_trigger_condition_holds(
+        &self,
+        condition: &Value,
+        pending: &StackObject,
+    ) -> bool {
+        let bindings = self.captured_reference_bindings(pending);
+        self.runtime_condition_value(condition, pending, &bindings, &pending.decisions)
+    }
+
+    /// Whether publishing `rule` can pass its intervening `if` (CR 603.4),
+    /// for a path that must know it before it publishes. An `if` without a
+    /// value passes: the publication refuses it and reports it.
+    pub(in crate::engine) fn intervening_if_admits(
+        &self,
+        rule: &Value,
+        source: &CardInstance,
+        decisions: &BTreeMap<String, Value>,
+    ) -> bool {
+        rule.get("condition").is_none_or(|condition| {
+            let mut decisions = decisions.clone();
+            Self::merge_created_trigger_decisions(rule, &mut decisions);
+            self.capture_event_object(&mut decisions);
+            let pending = self.pending_trigger(source, &decisions, Some(rule));
+            self.pending_trigger_condition_holds(condition, &pending)
+                || self
+                    .unresolved_condition_amount(
+                        condition,
+                        &pending,
+                        &self.captured_reference_bindings(&pending),
+                        &pending.decisions,
+                    )
+                    .is_some()
+        })
     }
 
     /// The object `instance_id` names now (CR 400.7), or its bare id when it
@@ -150,10 +183,15 @@ impl GameEngine {
         if self.event_condition_suppresses(&rule, source, &decisions) || not_first {
             return trigger_multiplicity::TriggerPublicationOutcome::Suppressed;
         }
-        if rule.get("condition").is_some_and(|condition| {
-            !self.trigger_rule_condition_holds(condition, source, &decisions, Some(&rule))
-        }) {
-            return trigger_multiplicity::TriggerPublicationOutcome::Suppressed;
+        // CR 603.4: the intervening `if`, for every path that publishes.
+        if let Some(condition) = rule.get("condition") {
+            let pending = self.pending_trigger(source, &decisions, Some(&rule));
+            let holds = self.pending_trigger_condition_holds(condition, &pending);
+            let bindings = self.captured_reference_bindings(&pending);
+            self.report_unresolved_condition(condition, &pending, &bindings, &pending.decisions);
+            if !holds {
+                return trigger_multiplicity::TriggerPublicationOutcome::Suppressed;
+            }
         }
         let trigger_limit_id = rule["triggerLimit"]["id"].as_str();
         let trigger_limit_kind = value_kind(&rule["triggerLimit"]);

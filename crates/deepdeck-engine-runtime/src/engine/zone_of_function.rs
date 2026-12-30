@@ -439,14 +439,7 @@ impl GameEngine {
                     record,
                     source,
                 )
-                && rule.get("condition").is_none_or(|condition| {
-                    self.condition_value_with_source(
-                        condition,
-                        &source.controller,
-                        decisions,
-                        Some(source),
-                    )
-                })
+                && self.intervening_if_admits(rule, source, decisions)
         })
     }
 

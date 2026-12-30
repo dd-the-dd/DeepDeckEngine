@@ -2,6 +2,7 @@
 
 use super::*;
 use deepdeck_engine_runtime::engine::{ActionKind, DecisionKind, GameStep};
+use deepdeck_net::cards::readers::card_called;
 use deepdeck_net::sym;
 use deepdeck_oracle::oracle::OracleCardFace;
 
@@ -139,4 +140,55 @@ fn naming_the_back_of_a_transforming_card_taxes_nothing() {
     assert!(!has("Insectile Aberration") && !has(DELVER));
     assert_eq!(castable(&table, "Insectile Aberration"), (true, true));
     assert_eq!(castable(&table, "Delver of Secrets"), (false, false));
+}
+
+const OVERLORD: Printed = (
+    "Overlord of the Balemurk",
+    "Enchantment Creature — Avatar Horror",
+    "{3}{B}{B}",
+    "5/5",
+    "Impending 5—{1}{B} (If you cast this spell for its impending cost, it enters with five time counters and isn't a creature until the last is removed. At the beginning of your end step, remove a time counter from it.)\nWhenever this permanent enters or attacks, mill four cards, then you may return a non-Avatar creature card or a planeswalker card from your graveyard to your hand.",
+);
+const BEARS: Printed = ("Grizzly Bears", "Creature — Bear", "{1}{G}", "2/2", "");
+
+/// The tax is on the card, whatever cost it is cast for.
+#[test]
+fn a_named_card_is_taxed_when_cast_for_its_impending_cost() {
+    let table = Table::new(&[OVERLORD, BEARS], &[FLUTE]);
+    for (chosen, castable) in [(BEARS.0, true), (OVERLORD.0, false)] {
+        let there = json!({"turnNumber": 5, "activePlayerId": "me", "step": "precombatMain", "players": [
+            {"playerId": "me", "life": 20, "manaPool": ["B", "B"], "hand": [{"definitionId": OVERLORD.0}],
+             "graveyard": [{"definitionId": BEARS.0}]},
+            {"playerId": "opponent", "life": 20, "hand": [{"definitionId": FLUTE.0}], "manaPool": ["C", "C"]}]});
+        let place = sym!("named:opponent:{}:{chosen}", FLUTE.0);
+        assert!(table.net.places.contains_key(&place), "{place}");
+        let wanted = format!("Choose {chosen}");
+        let mut named = false;
+        let (state, request) = table.play(&there, |state, request| {
+            let find = |is: &dyn Fn(&LegalAction) -> bool| request.options.iter().position(is);
+            if let Some(i) = find(&|o| o.label == wanted) {
+                named = true;
+                return Some(i);
+            }
+            if request.kind != DecisionKind::Priority {
+                return Some(0);
+            }
+            assert_eq!(state.step, GameStep::PrecombatMain, "went past it");
+            if request.player_id == "me" && named && state.stack.is_empty() {
+                return None;
+            }
+            let flute = find(&|o| request.player_id != "me" && o.kind == ActionKind::CastSpell);
+            flute.or_else(|| find(&|o| o.kind == ActionKind::PassPriority))
+        });
+        let engine = request.options.iter().any(|o| {
+            o.kind == ActionKind::CastSpell && o.decisions.get("useImpending") == Some(&json!(true))
+        });
+        assert_eq!(engine, castable, "the Engine, {chosen} named");
+        let marking = table.marking(&state, "me");
+        let net = table.net.enabled_transitions(&marking);
+        let cast = net
+            .iter()
+            .any(|t| t.is("cast") && t.card.is_some_and(|c| *card_called(&c) == *OVERLORD.0));
+        assert_eq!(cast, castable, "the net, {chosen} named");
+    }
 }

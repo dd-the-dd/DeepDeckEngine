@@ -21430,6 +21430,8 @@ mod minimal_payment_runtime;
 mod off_timing_cast_runtime;
 #[path = "tests/offered_unless_payment_runtime.rs"]
 mod offered_unless_payment_runtime;
+#[path = "tests/own_condition_triggers_runtime.rs"]
+mod own_condition_triggers_runtime;
 #[path = "tests/owned_exile_count_runtime.rs"]
 mod owned_exile_count_runtime;
 #[path = "tests/parsed_card_support.rs"]
@@ -21438,5 +21440,7 @@ mod parsed_card_support;
 mod pay_by_hand_runtime;
 #[path = "tests/prevention_rider_runtime.rs"]
 mod prevention_rider_runtime;
+#[path = "tests/repeated_loop_choices_runtime.rs"]
+mod repeated_loop_choices_runtime;
 #[path = "tests/tribute_and_enlist_runtime.rs"]
 mod tribute_and_enlist_runtime;

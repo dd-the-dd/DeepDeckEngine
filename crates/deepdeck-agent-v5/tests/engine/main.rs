@@ -4,10 +4,12 @@
 mod copies;
 mod countered;
 mod discards;
+mod exile_costs;
 mod exiled;
 mod flashbacks;
 mod naming;
 mod nomads;
+mod now;
 mod repeats;
 
 use deepdeck_agent_v5::agent::ahead::{Ahead, Brought, Counted, Made, Want};
