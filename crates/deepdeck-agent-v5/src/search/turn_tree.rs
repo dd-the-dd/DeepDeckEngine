@@ -2512,7 +2512,7 @@ impl TurnTree {
                 });
                 return Some(match first_max(ends, |x| (x.0, x.1)) {
                     Some((_, _, after)) => after,
-                    None => self.net.settle(m),
+                    None => self.net.settle(&self.cimetiere(m, obj.coup())),
                 });
             }
         };
