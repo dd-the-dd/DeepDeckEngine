@@ -8,7 +8,7 @@ permissions:
   contents: read
 env:
   RUST_MIN_STACK: 67108864
-  MOVES: @@
+  MOVES: 4cfe1c35d07ea238cd8e47cf4ad439815a469c4e
 jobs:
   build:
     runs-on: ubuntu-latest
