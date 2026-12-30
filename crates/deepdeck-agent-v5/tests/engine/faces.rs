@@ -221,7 +221,7 @@ fn an_ability_has_the_number_the_engine_gives_it() {
             let name = &card.id;
             assert_eq!(
                 offered,
-                expected.into_iter().collect(),
+                Set::<i64>::from_iter(expected),
                 "{name}, back: {shows_back}"
             );
             let unread: Vec<&i64> = offered.difference(&made).collect();
