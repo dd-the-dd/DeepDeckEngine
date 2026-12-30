@@ -13,9 +13,9 @@ use crate::cards::readers::{self as read, RETURNED_AS, X_DECISION, own_counter_e
 use crate::cards::walker::battlefield_resource;
 use crate::expr::{Node, Term, constant, least, lin, tokens};
 use crate::kinds::{
-    Body, Keywords, Kind, UNKNOWN_KINDS, color_word, derive_kind, in_play_places, joined_parents,
-    lineage, made_token, owner_of, power_of, protected_colors, register_kind, same_kind,
-    toughness_of,
+    ANY, Body, Keywords, Kind, PROTECTION, UNKNOWN_KINDS, color_word, derive_kind, in_play_places,
+    is_model, joined_parents, lineage, made_token, owner_of, power_of, protected_colors,
+    register_kind, same_kind, toughness_of,
 };
 use crate::net::{BIG_GUARD, Family, Op, Paid, count};
 use crate::pynum::{fmt_g, round_to};
@@ -176,18 +176,20 @@ pub fn granted_abilities(definition: &Ir) -> Vec<(Ir, Set<Sym>)> {
     found
 }
 
+/// The rules a card has with this face shown, each at the place the Engine gives it (`abilityRuleIndex`): it keeps those of the
+/// face, and those that name none.
 pub fn face_rules(definition: &Ir, face: i64) -> Vec<Ir> {
     definition
         .get("rules")
         .items()
         .iter()
         .filter(|r| r.is_map())
-        .map(|r| {
-            if (*r.get("activeFaceIndex") == Ir::Int(1)) == (face == 1) {
-                r.without(&["activeFaceIndex"])
-            } else {
-                ir!({"kind": "rulesMarker", "marker": "otherFace"})
-            }
+        .filter_map(|r| match r.find("activeFaceIndex") {
+            Some(own) if *own == Ir::Int(face) => Some(r.without(&["activeFaceIndex"])),
+            Some(_) => None,
+            // (a rule of both faces is the front's here, and keeps its place)
+            None if face == 0 => Some(r.clone()),
+            None => Some(ir!({"kind": "rulesMarker", "marker": "otherFace"})),
         })
         .collect()
 }
@@ -465,6 +467,16 @@ pub type EachDestroyed = (Vec<Sym>, Ir, Option<Sym>, Option<(Ir, bool, i64)>);
 /// `petri_build_core.py:322`
 #[derive(Default)]
 pub struct Builder {
+    /// The protections one creature may be given, each set of them written as a kind of its own: the whole net, for the
+    /// proof of the short one. None: one model kind for all of them (`shields`).
+    pub written: Option<usize>,
+    /// A sacrifice made as an ability resolves and the trigger that follows it, in one move for each pair of choices: the
+    /// product, for the proof of the two moves (`reflexes`).
+    pub together: bool,
+    /// The abilities in two moves: what the first one leaves owed, whose, of which card.
+    pub reflexes: Vec<(Sym, Sym, Sym)>,
+    /// The enter triggers owed by a cast (`enters_then_aims`).
+    pub entered: Vec<Sym>,
     pub etb: Map<Sym, Vec<Entry>>,
     pub etb_if: Map<Sym, Vec<(Entry, (Sym, f64))>>,
     pub untapped_lands: Set<Sym>,
@@ -578,6 +590,8 @@ pub struct Builder {
     /// By place (`edict_place`): what may be sacrificed.
     pub edict_filters: Map<Sym, Ir>,
     pub discard_unless: Map<Sym, (Sym, Expr, Ir)>,
+    /// The payments of chosen objects a trigger asks for as it resolves (`toll`).
+    pub tolls: Vec<super::tolls::Toll>,
     pub later: Map<Sym, (Sym, Sym, i64, Sym, Sym, bool)>,
     pub delayed_how: Map<(Sym, Sym, Sym), Sym>,
     pub combat_triggers: Vec<(Sym, Sym, Sym, Sym)>,
@@ -661,6 +675,8 @@ pub struct Builder {
     pub base_kinds: Set<(Sym, Sym)>,
     /// The tickets given to the guards filled at the end of the build (`late`).
     pub tickets: u32,
+    /// The mana added at each main phase, once a turn: its place, whose, the copies left to do it (`step_mana`).
+    pub main_phases: Vec<(Sym, Sym, Expr)>,
     // lot B
     /// `_attach_payoff`, once read.
     pub payoff: Map<Sym, bool>,
@@ -1726,6 +1742,11 @@ impl Builder {
         name
     }
     pub fn keyword_derived(&mut self, q: Sym, kind: Sym, info: &Kind, keyword: Sym) -> Sym {
+        let shields = self.written.is_none() && keyword.starts_with(PROTECTION);
+        if shields && is_model(info) {
+            return kind;
+        }
+        let keyword = if shields { ANY.into() } else { keyword };
         let derived = derive_kind(
             &mut self.net,
             q,

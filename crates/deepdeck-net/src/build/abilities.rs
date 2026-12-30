@@ -609,6 +609,7 @@ impl Builder {
             },
             one(),
         ));
+        let costs_end = (inputs.len(), outputs.len());
         inputs.extend(ins);
         outputs.extend(outs);
         let mut t = Transition {
@@ -684,6 +685,10 @@ impl Builder {
         if t.outputs.is_empty() && !untaps && !pays_counters {
             self.said("activated:noProduct");
         }
+        if added.is_empty() && taps.is_empty() && !untaps && self.in_two_moves(rule) {
+            self.reflexive(t, costs_end, side, name, index, rule, &picks);
+            return;
+        }
         let mut seen: Set<(MoveKey, PaidKey)> = Set::default();
         let mut colored: Vec<Transition> = by_color
             .into_iter()
@@ -731,7 +736,7 @@ impl Builder {
         }
     }
     /// The ways to pay an ability whose targets are chosen: what it returns, sacrifices, discards, counts, untaps, taps.
-    fn paid_variants(
+    pub fn paid_variants(
         &mut self,
         made: &Transition,
         side: Sym,
@@ -1210,6 +1215,9 @@ impl Builder {
     /// `_trigger`: an enter trigger folds into what brings the permanent in; any other gets its place, what feeds it and
     /// what resolves it.
     pub fn trigger_abilities(&mut self, side: Sym, name: Sym, index: i64, rule: &Ir) {
+        if self.mana_each_main_phase(side, name, index, rule) {
+            return;
+        }
         let foe = other(side);
         let events = events_of(rule);
         let definition = self.card_def(side, name);
@@ -1267,13 +1275,14 @@ impl Builder {
                     continue;
                 }
                 let added = mana_added(rule);
-                if (!self.ability_counters.is_empty() || waits_there)
+                if (!self.ability_counters.is_empty() || waits_there || unless_paid(rule).is_some())
                     && condition.is_null()
                     && modes.is_none()
                     && copied.is_none()
                 {
                     // a deck here counters triggered abilities (Stifle), or its effect is on each creature there, the one
-                    // entering among them: the trigger waits where it can be, and resolves once that one is in play
+                    // entering among them, or it is a payment to make or refuse: the trigger waits where it can be, and resolves
+                    // once that one is in play
                     let waits = self.waits_entered(side, name, index);
                     if events.len() == 1 {
                         self.trigger_moves(
@@ -2073,7 +2082,8 @@ impl Builder {
             self.net.add(paid);
         }
         if let Some(cost) = unless_paid(rule) {
-            self.paid_instead(&t, side, name, &cost);
+            t.tell("unless", place); // (a reading of the position does not leave it to wait)
+            self.paid_instead(&t, side, name, index, &cost);
         }
         if let Some((holds, fails)) = self.trigger_condition(&condition, side, name) {
             // "if <a player> controls no creatures" (an intervening if, CR 603.4): the trigger resolves only while it
@@ -2295,8 +2305,8 @@ impl Builder {
     }
 
     /// `_paid_instead`: "Sacrifice this unless you pay ...": beside the trigger that sacrifices, the one whose controller
-    /// pays.
-    pub fn paid_instead(&mut self, t: &Transition, side: Sym, name: Sym, cost: &Ir) {
+    /// pays, or begins to choose what to pay with (`toll`).
+    pub fn paid_instead(&mut self, t: &Transition, side: Sym, name: Sym, index: i64, cost: &Ir) {
         let mut paid = Transition::new(
             sym!("{}:paid", t.id),
             "trigger",
@@ -2313,24 +2323,50 @@ impl Builder {
             .collect();
         paid.guards = t.guards.clone();
         paid.provenance = t.provenance.with("paid", true);
-        match cost.kind() {
-            "payMana" => {
-                let (arcs, generic) = self.mana_cost_arcs(side, cost.get("manaCost"), &[], false);
-                paid.inputs.extend(arcs);
-                paid.generic = generic;
-            }
-            "payPlayerCounters" => {
-                let count = self.quantity(cost.get("count"), side);
-                paid.inputs.push((sym!("counters:{side}"), count));
-            }
-            "payLife" => {
-                let amount = self.quantity(cost.get("amount"), side);
-                paid.outputs.push((sym!("lifeLost:{side}"), amount));
-                paid.guards.extend(life_payable(side, &[amount]));
-            }
-            _ => {
-                self.said(sym!("unlessPaid:{}", text_of(cost.get("kind"))));
-                return;
+        // "pay {1} and 1 life": every part, or nothing
+        let parts = if cost.kind() == "costSequence" {
+            cost.get("costs").items()
+        } else {
+            std::slice::from_ref(cost)
+        };
+        let mut chosen = false;
+        for cost in parts {
+            match cost.kind() {
+                "payMana" if paid.generic.is_none() => {
+                    let (arcs, generic) =
+                        self.mana_cost_arcs(side, cost.get("manaCost"), &[], false);
+                    paid.inputs.extend(arcs);
+                    paid.generic = generic;
+                }
+                "payPlayerCounters" => {
+                    let count = self.quantity(cost.get("count"), side);
+                    paid.inputs.push((sym!("counters:{side}"), count));
+                }
+                "payLife" => {
+                    let amount = self.quantity(cost.get("amount"), side);
+                    paid.outputs.push((sym!("lifeLost:{side}"), amount));
+                    paid.guards.extend(life_payable(side, &[amount]));
+                }
+                _ => {
+                    let refused: Arcs = t
+                        .outputs
+                        .iter()
+                        .filter(|(p, _)| p.starts_with("sacReq:"))
+                        .copied()
+                        .collect();
+                    // (one choice of objects: beside another part, refusing it after that part is paid is no choice)
+                    let asked = if chosen || parts.len() > 1 {
+                        None
+                    } else {
+                        self.toll(side, name, index, cost, refused)
+                    };
+                    let Some(asked) = asked else {
+                        self.said(sym!("unlessPaid:{}", text_of(cost.get("kind"))));
+                        return;
+                    };
+                    chosen = true;
+                    paid.outputs.push((asked, one()));
+                }
             }
         }
         self.net.add(paid);

@@ -293,3 +293,132 @@ fn an_opponents_unseen_reorder_or_addition_forgets_the_owners_knowledge() {
     assert_eq!(library_top_first(&engine)[0], "hand-card");
     assert_eq!(known(&engine, "player-0"), None);
 }
+
+/// Answers every order with the places of the cards it was given.
+struct GivenOrder {
+    places: Vec<usize>,
+    asked: Vec<EngineDecisionRequest>,
+}
+
+impl DecisionProvider for GivenOrder {
+    fn choose(
+        &mut self,
+        _state: &GameState,
+        request: &EngineDecisionRequest,
+    ) -> Result<usize, EngineError> {
+        Err(EngineError::new(format!("unexpected choice: {request:?}")))
+    }
+
+    fn choose_card_instance_ids(
+        &mut self,
+        _state: &GameState,
+        request: &EngineDecisionRequest,
+    ) -> Result<Vec<String>, EngineError> {
+        self.asked.push(request.clone());
+        let Some(DecisionChoice::CardOrder {
+            card_instance_ids, ..
+        }) = request.choice.as_ref()
+        else {
+            return Err(EngineError::new("unexpected card choice"));
+        };
+        Ok(self
+            .places
+            .iter()
+            .map(|place| card_instance_ids[*place].clone())
+            .collect())
+    }
+}
+
+/// Looks at the top `count` cards of a library of `count + 2` and puts them
+/// back in the order of `places`; the library, top first.
+fn looked_and_ordered(
+    count: usize,
+    places: Vec<usize>,
+) -> (Result<Vec<String>, EngineError>, Vec<EngineDecisionRequest>) {
+    let mut engine = test_engine(2);
+    engine.state.players[0].library = (0..count + 2)
+        .rev()
+        .map(|index| {
+            let id = format!("card-{index}");
+            test_instance(&id, test_definition(&id, "Sorcery"), "player-0")
+        })
+        .collect();
+    let own_library = json!({
+        "kind": "library",
+        "player": { "kind": "controllerOf", "object": { "kind": "self" } },
+    });
+    let mut on_top = own_library.clone();
+    on_top["position"] = json!("top");
+    let effects = json!([
+        {
+            "kind": "lookAtTopCards",
+            "zone": own_library,
+            "player": { "kind": "controllerOf", "object": { "kind": "self" } },
+            "count": { "kind": "integer", "value": count },
+            "bind": "looked",
+        },
+        {
+            "kind": "chooseOrder",
+            "id": "order",
+            "player": { "kind": "controllerOf", "object": { "kind": "self" } },
+            "objects": { "kind": "boundObjects", "binding": "looked" },
+        },
+        {
+            "kind": "moveCards",
+            "cards": { "kind": "decisionResult", "decisionId": "order" },
+            "to": on_top,
+            "order": { "kind": "decisionOrder", "decisionId": "order" },
+        },
+    ]);
+    let mut provider = GivenOrder {
+        places,
+        asked: Vec::new(),
+    };
+    let resolved = execute_effects_at_resolution_start(
+        &mut engine,
+        &effects,
+        &source("player-0", "order-source"),
+        &mut BTreeMap::new(),
+        &mut BTreeMap::new(),
+        &mut provider,
+    );
+    (resolved.map(|_| library_top_first(&engine)), provider.asked)
+}
+
+/// The order of many cards is asked, never enumerated: the answer is any
+/// order of exactly these cards.
+#[test]
+fn any_number_of_cards_is_put_back_in_the_order_given() {
+    // (coprime steps: neither the given order nor its reverse)
+    for (count, step, listed) in [(5, 2, 120), (6, 5, 2), (7, 3, 2), (60, 7, 2)] {
+        let places = (0..count)
+            .map(|index| (index * step + 1) % count)
+            .collect::<Vec<_>>();
+        let (library, asked) = looked_and_ordered(count, places.clone());
+        assert_eq!(asked.len(), 1);
+        assert_eq!(asked[0].options.len(), listed, "{count} cards");
+        let Some(DecisionChoice::CardOrder {
+            card_instance_ids,
+            prompt,
+            ..
+        }) = asked[0].choice.as_ref()
+        else {
+            panic!("an order is asked");
+        };
+        assert_eq!(prompt.contains("only two of them"), listed == 2, "{prompt}");
+        let mut expected = places
+            .iter()
+            .map(|place| card_instance_ids[*place].clone())
+            .collect::<Vec<_>>();
+        expected.extend([format!("card-{count}"), format!("card-{}", count + 1)]);
+        assert_eq!(library.expect("the order is legal"), expected);
+    }
+}
+
+#[test]
+fn an_order_with_a_missing_or_repeated_card_is_refused() {
+    for places in [vec![0, 1, 2, 3, 4, 5], vec![0, 1, 2, 3, 4, 5, 5]] {
+        let (library, _) = looked_and_ordered(7, places);
+        assert!(library.is_err());
+    }
+}
