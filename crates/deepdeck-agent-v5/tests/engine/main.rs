@@ -13,6 +13,7 @@ mod faces;
 mod flashbacks;
 mod given;
 mod legends;
+mod made_once;
 mod may;
 mod naming;
 mod nomads;
@@ -134,7 +135,7 @@ impl Match {
             at_hand,
             ..AtOnce::default()
         };
-        self.agent_with(nets, 10.0, Some(work))
+        self.agent_with(Rc::new(nets), 10.0, Some(work))
     }
 
     /// The same, whose playouts of one decision have so many turns in all.
@@ -155,13 +156,18 @@ impl Match {
             began: Some(Instant::now()),
             ..AtOnce::default()
         };
-        self.agent_with(nets, seconds, None)
+        self.agent_with(Rc::new(nets), seconds, None)
     }
 
-    fn agent_with(&self, nets: AtOnce, seconds: f64, work: Option<Counted>) -> TreeAgent {
+    pub fn agent_with(
+        &self,
+        nets: Rc<dyn Ahead>,
+        seconds: f64,
+        work: Option<Counted>,
+    ) -> TreeAgent {
         let agent = TreeAgent::new(
             Rc::new(Quiet),
-            Rc::new(nets),
+            nets,
             &Options::default(),
             seconds,
             "known".into(),
