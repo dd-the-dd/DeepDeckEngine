@@ -4,6 +4,7 @@
 //! the potential look at it on their own (`tick`).
 
 use crate::deck::deck_lines::{Potential, TURNS};
+use crate::search::debts::Debts;
 use crate::search::landmarks::Landmarks;
 use crate::search::mover::Mover;
 use crate::search::seat::Seat;
@@ -40,7 +41,7 @@ pub fn no_landmarks() -> Landmarks {
     Landmarks::default()
 }
 
-const fn step_index(name: &str) -> i64 {
+pub const fn step_index(name: &str) -> i64 {
     let name = name.as_bytes();
     let mut i = 0;
     while i < STEPS.len() {
@@ -188,6 +189,7 @@ pub struct WinShare {
     pub in_step: Map<Option<Sym>, Vec<(usize, Arc<Transition>)>>,
     /// By place: the sacrifices a player owes and chooses (an edict, annihilator).
     owed: Map<Sym, Vec<Arc<Transition>>>,
+    pub(super) debts: Debts,
     pub seats: RefCell<Map<Sym, Rc<Seat>>>,
     turns: RefCell<FxHashMap<TurnKey, Out>>,
     steps: RefCell<FxHashMap<MarkingKey, Option<Rc<(Step, Marking)>>>>,
@@ -292,6 +294,7 @@ impl WinShare {
         }
         Self {
             owed,
+            debts: Debts::of(&net),
             potential,
             player: search.player,
             opponent: search.opponent,
@@ -472,7 +475,12 @@ impl WinShare {
             let (end, start) = self.stable(marking, root);
             // (Python clears a full table before it values the end; nothing in between reads the table)
             let found = (
-                self.signed(&start, &end, self.player),
+                self.with_debt(
+                    self.signed(&start, &end, self.player),
+                    &end,
+                    self.player,
+                    self.doomed(&end),
+                ),
                 self.taken(&start, &end, self.opponent),
             );
             let mut leaves = self.leaves.borrow_mut();
@@ -610,6 +618,8 @@ impl WinShare {
         if let Some(found) = self.steps.borrow().get(&key) {
             return found.clone();
         }
+        // (a delayed trigger resolves before the step goes on)
+        let resolved = self.resolved(marking).map(Rc::new);
         let mut ready: Vec<&(usize, Arc<Transition>)> =
             self.in_step.get(&None).into_iter().flatten().collect();
         ready.extend(
@@ -620,12 +630,14 @@ impl WinShare {
                 .flatten(),
         );
         ready.sort_by_key(|(order, _)| *order);
-        let found = ready.into_iter().find_map(|(_, step)| {
-            let after = self.net.settle(&self.net.try_fire(marking, step)?);
-            Some(Rc::new((
-                Step::new(step.id),
-                Self::unnamed(marking, step, after),
-            )))
+        let found = resolved.or_else(|| {
+            ready.into_iter().find_map(|(_, step)| {
+                let after = self.net.settle(&self.net.try_fire(marking, step)?);
+                Some(Rc::new((
+                    Step::new(step.id),
+                    Self::unnamed(marking, step, after),
+                )))
+            })
         });
         let mut steps = self.steps.borrow_mut();
         if steps.len() >= MEMO {

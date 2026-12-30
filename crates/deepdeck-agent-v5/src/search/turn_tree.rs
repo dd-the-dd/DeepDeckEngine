@@ -4,6 +4,7 @@
 //! A spell of the net is cut in two (`TurnTree::coupe`): what is paid as it is announced, and what it does when it
 //! resolves. In between, the other player may answer (`parole`), and so on until both pass.
 
+use crate::search::debts::in_debt;
 use crate::search::mover::Mover;
 use crate::search::relevant_numbers::{Doubt, Watch, order};
 use crate::search::scenarios::{Line, PLAYS};
@@ -562,7 +563,11 @@ impl Partie {
             .borrow()
             .iter()
             .enumerate()
-            .map(|(j, m)| put_off(self.arbre.note(&root, m, self.arbre.moi), j as i64))
+            .map(|(j, m)| {
+                let (e, moi) = (&self.arbre.e, self.arbre.moi);
+                let value = self.arbre.note(&root, m, moi);
+                put_off(e.with_debt(value, m, moi, e.doomed(m)), j as i64)
+            })
             .collect()
     }
 
@@ -2308,7 +2313,8 @@ impl TurnTree {
     /// The score after the next combats, each blocked for the best: what a threat will do, not only that it is there.
     pub fn loin(&self, root: &Marking, m: &Marking, q: Sym) -> f64 {
         if self.combats.get() == 0 {
-            return self.note(root, m, q);
+            let v = self.note(root, m, q);
+            return self.e.with_debt(v, m, q, self.e.doomed_yet(m));
         }
         let k = (true, marking_key(m));
         let known = self.notes.borrow().get(&k).copied();
@@ -3089,7 +3095,16 @@ impl TurnTree {
     /// q's score if it plays nothing more this turn. `note` counts what it may still play: the two do not compare, and
     /// doing nothing would be worth as much there as playing its land.
     pub fn acquis(&self, root: &Marking, m: &Marking, q: Sym) -> f64 {
-        self.note(root, &self.ferme(m, q), q)
+        let closed = self.ferme(m, q);
+        let v = self.note(root, &closed, q);
+        if !self.e.has_debts() {
+            return v;
+        }
+        match self.e.doomed(&closed) {
+            Some(loser) if loser == q => in_debt(v),
+            None if v <= -1.0 => in_debt(v),
+            loser => self.e.with_debt(v, &closed, q, loser),
+        }
     }
 
     /// The shares count from `root`: the scores read already hold only for a root that counts them alike. The moves a
@@ -4096,6 +4111,7 @@ impl TurnTree {
         'coup: for x in steps {
             let t = net.transitions.need(x.transition);
             if t.is("draw") || t.is("trigger") {
+                mv.clear();
                 continue; // done already, with the card drawn
             }
             if t.is("mana") {
