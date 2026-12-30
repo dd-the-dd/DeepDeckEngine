@@ -294,6 +294,7 @@ pub fn in_delayed_leave(definition: &Ir, path: Sym) -> bool {
             .iter()
             .any(|(at, effect)| {
                 effect.kind() == "createTokens"
+                    && effect.get("token").kind() != "copyOf" // (a copy has no kind of its own to leave)
                     && effect
                         .get("bind")
                         .sym()
