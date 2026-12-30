@@ -1867,6 +1867,16 @@ impl Builder {
             if !paid && amount == one() {
                 picks.push((edge.clone(), "discard".into(), owner)); // which card: `_named_discards`
             }
+        } else if source == "graveyard"
+            && target == "exile"
+            && !all
+            && done.get("cards").kind() == "chosenTargets"
+        {
+            // "exile target card from a graveyard": one card of either, by name
+            if number(q.get("value")) > 1.0 {
+                self.said("pick:graveyard->exile:onlyOne"); // "up to two target cards": here, one
+            }
+            pick(picks, edge.clone());
         } else if target == "exile" {
             let zone = match source {
                 "graveyard" => "gy",

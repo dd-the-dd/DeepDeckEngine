@@ -1545,7 +1545,7 @@ impl Builder {
             let accepted: Vec<Sym> = self
                 .sorted_definitions(whose)
                 .into_iter()
-                .filter(|(_, d)| self.matches(d, where_))
+                .filter(|(_, d)| self.card_matches(d, where_))
                 .map(|(card, _)| card)
                 .collect();
             let places: Vec<Sym> = accepted
@@ -2262,7 +2262,7 @@ impl Builder {
             if self
                 .cast_filters
                 .get(&whole)
-                .is_none_or(|filter| self.matches(definition, filter))
+                .is_none_or(|filter| self.card_matches(definition, filter))
             {
                 let weight = match self.nth_casts.get(&place) {
                     Some((counted, n)) => least(weight, Self::nth(*counted, *n)),
@@ -2300,7 +2300,7 @@ impl Builder {
         let names: Option<Vec<Sym>> = where_.truthy().then(|| {
             self.sorted_definitions(side)
                 .into_iter()
-                .filter(|(_, d)| self.matches(d, where_))
+                .filter(|(_, d)| self.card_matches(d, where_))
                 .map(|(name, _)| name)
                 .collect()
         });
@@ -2390,6 +2390,10 @@ impl Builder {
         }
         !where_.is_map() || cast_profile::matches(definition, where_)
     }
+    /// `matches` of a card in a zone other than the battlefield, or of a spell.
+    pub fn card_matches(&self, definition: &Ir, where_: &Ir) -> bool {
+        self.matches(&read::off_battlefield(definition), where_)
+    }
     pub fn givable(&self, side: Sym, where_: &Ir) -> Vec<Sym> {
         self.sorted_definitions(side)
             .into_iter()
@@ -2400,7 +2404,7 @@ impl Builder {
                     && read::split_faces(d).is_empty()
                     && !read::is_type(d, "Land".into())
                     && !str_or(d.get("manaCost")).contains("{X}")
-                    && (!where_.truthy() || self.matches(d, where_))
+                    && (!where_.truthy() || self.card_matches(d, where_))
             })
             .map(|(c, _)| c)
             .collect()

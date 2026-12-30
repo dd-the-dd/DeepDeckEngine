@@ -450,7 +450,7 @@ impl Builder {
                         .get(&(side, kind))
                         .map_or(kind, |info| card_of(info, kind))
                         != name
-                    || item.get("where").truthy() && !self.matches(&spell, item.get("where"))
+                    || item.get("where").truthy() && !self.card_matches(&spell, item.get("where"))
                 {
                     continue;
                 }

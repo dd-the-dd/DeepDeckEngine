@@ -139,6 +139,56 @@ fn an_artifact_ban_under_a_static_that_makes_artifacts() {
     }
 }
 
+/// "Creatures lose all abilities": what they could activate is gone, for mana too, and nothing else.
+#[test]
+fn creatures_without_abilities_activate_nothing() {
+    let dress: Printed = (
+        "Dress Down",
+        "Enchantment",
+        "{1}{U}",
+        "",
+        "Flash\nWhen this enchantment enters, draw a card.\nCreatures lose all abilities.\nAt the beginning of the end step, sacrifice this enchantment.",
+    );
+    let elves: Printed = (
+        "Llanowar Elves",
+        "Creature — Elf Druid",
+        "{G}",
+        "1/1",
+        "{T}: Add {G}.",
+    );
+    let table = Table::new(&deck(&[RING, MOTHER, elves, dress]), &deck(&[dress]));
+    for foes in [vec![], vec![at("Dress Down", json!({}))]] {
+        let there = !foes.is_empty();
+        let names = ["Tormod's Crypt", "Mother of Runes", "Llanowar Elves"];
+        let scene = Scene {
+            mine: names.map(|name| at(name, json!({}))).to_vec(),
+            foes,
+            ..Scene::default()
+        };
+        let moves = same(&table, &scene);
+        assert!(has(&moves, "activate Tormod's Crypt"));
+        assert_eq!(has(&moves, "activate Mother of Runes"), !there);
+        // what may give mana, asked of both
+        let mut given = None;
+        let (state, _) = table.play(&scene.position(), |state, request| {
+            let taps = request.options.iter().any(|o| {
+                o.decisions.get("manaAbility") == Some(&json!(true))
+                    && o.card_instance_id
+                        .as_ref()
+                        .is_some_and(|id| name_of(state, id) == "Llanowar Elves")
+            });
+            given = Some(taps);
+            None
+        });
+        let marking = table.marking(&state, "me");
+        let moves = table.net.enabled_transitions(&marking);
+        let net = moves
+            .iter()
+            .any(|t| t.is("mana") && t.card == Some("Llanowar Elves".into()));
+        assert_eq!((net, given), (!there, Some(!there)));
+    }
+}
+
 #[test]
 fn a_spell_whose_x_is_the_mana_value_exiled_for_it() {
     let shoal: Printed = (
