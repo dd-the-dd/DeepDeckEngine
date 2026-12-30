@@ -39,6 +39,7 @@ use crate::search::repeats::{Effort, repeated_win};
 use crate::search::scenarios::{Choice, Line, PLAYS};
 use crate::search::step::Step;
 use crate::search::turn_tree::{Bras, Objet, Ordre, Ouvre, Partie, Tirage, TurnTree};
+use crate::search::win_now::{Etat, PAR_VISITE};
 use crate::search::win_share::{EPS, OPEN, WinShare};
 use deepdeck_net::build::reader::marking_from_decision;
 use deepdeck_net::cards::readers::{dig, mana_value};
@@ -90,6 +91,9 @@ pub const TURN_SHARE: f64 = 1.0 / 3.0;
 pub const ALL_IN_PRIOR: f64 = 8.0;
 /// The part of the time left that plays this turn to its end, for the odds of winning in it.
 pub const ALL_IN_SHARE: f64 = 1.0 / 3.0;
+/// The part of the time left that first looks for a line that wins this turn (`win_now`). The playouts go on with it, and end
+/// before their time only once none is left to read.
+pub const WIN_SHARE: f64 = 0.1;
 /// What a land played adds to a score when the moves are ranked: enough to break a tie, no more.
 pub const LAND_DROP: f64 = 0.005;
 /// What a sure win loses when it waits for a later move of the same turn: less than a turn (`win_share::LATER`).
@@ -2779,6 +2783,8 @@ impl TreeAgent {
         let tree = self.turn_tree(seat, decision);
         let root = Rc::new(marking.clone());
         self.stand(decision, &root);
+        let given = choice;
+        let sought = self.win_sought(&tree, decision, &root);
         let all_in = self.all_in(&tree, decision, &root);
         let mut choice = if decision.game.step().contains("Main") {
             self.every_move(choice, &tree, seat, &root)
@@ -2797,6 +2803,15 @@ impl TreeAgent {
             choice.lines.push(Line {
                 value: 1.0,
                 plays: game.path.len() as i64,
+                weighed: true,
+                ..Line::new(steps, end, label)
+            });
+        }
+        if let Some((steps, end, plays)) = tree.ligne_gagnante(&root) {
+            let label = tree.e.label(&steps);
+            choice.lines.push(Line {
+                value: 1.0,
+                plays: plays as i64,
                 weighed: true,
                 ..Line::new(steps, end, label)
             });
@@ -2881,6 +2896,11 @@ impl TreeAgent {
             Some(&steps),
             None,
         );
+        if sought == Etat::Ouvert && tree.ligne_gagnante(&root).is_some() {
+            // (found while the moves were played out: its first move is weighed with it)
+            self.count("win.late");
+            return self.followed(given, decision, seat, marking, again);
+        }
         let Some(means) = means else {
             self.count("tree.short");
             choice.lines = self.no_way_back(&tree, &root, choice.lines);
@@ -3111,6 +3131,59 @@ impl TreeAgent {
             best,
             ..choice
         }
+    }
+
+    /// Looks for a line that wins this turn, with the first part of the time.
+    fn win_sought(&self, tree: &Rc<TurnTree>, decision: &Decision, root: &Marking) -> Etat {
+        let e = &*tree.e;
+        tree.gains.active(self.seeks.get());
+        if !self.seeks.get()
+            || !decision.game.step().contains("Main")
+            || !decision.game.is_my_turn()
+            || e.where_(root).0 != Some(me())
+        {
+            return Etat::Ferme;
+        }
+        *tree.root.borrow_mut() = Rc::new(root.clone());
+        tree.compte(root);
+        tree.melange(root, &Tirage::default());
+        self.sought.set(0);
+        let timed = Timed(e);
+        e.sides.begins(self.counted.is_none());
+        e.deadline
+            .set(Some(self.now() + self.left().max(0.0) * WIN_SHARE));
+        let seat = e.seat(me());
+        let read = catching(|| {
+            loop {
+                let state = tree.cherche_gain(&seat, root, PAR_VISITE);
+                if state != Etat::Ouvert || !self.may_seek() {
+                    return state;
+                }
+            }
+        });
+        drop(timed);
+        let state = match read {
+            Ok(state) => state,
+            Err(Stop::OutOfTime) => Etat::Ouvert,
+            Err(stop) => raise(stop),
+        };
+        self.count(match state {
+            Etat::Gagne => "win.found",
+            Etat::Ferme => "win.none",
+            Etat::Ouvert => "win.open",
+        });
+        state
+    }
+
+    /// Goes on with it, within the time of the playouts. False once it is found or there is no more work to do.
+    fn win_goes_on(&self, tree: &Rc<TurnTree>, root: &Marking) -> bool {
+        self.may_seek() && tree.cherche_gain(&tree.e.seat(me()), root, PAR_VISITE) == Etat::Ouvert
+    }
+
+    /// Whether the work of the decision leaves positions to read; by the clock, the deadline says it.
+    fn may_seek(&self) -> bool {
+        self.sought.set(self.sought.get() + PAR_VISITE as i64);
+        self.counted.is_none_or(|c| self.sought.get() < c.readings)
     }
 
     /// This turn played to its end, everything played: the mana first, then what draws (`TurnTree::fougue`), each game on its own
@@ -3532,8 +3605,15 @@ impl TreeAgent {
                 } else {
                     *first_max(got.keys(), |k| interest(k)).expect("there are moves")
                 };
-                if got[&key].len() >= DEALS || settled(&got) {
+                if got[&key].len() >= DEALS {
                     break;
+                }
+                if settled(&got) {
+                    // the playouts say how much luck changes, not what was not looked at
+                    if lines.is_none() || !tree.gain_ouvert(root) || !self.win_goes_on(tree, root) {
+                        break;
+                    }
+                    continue;
                 }
                 let n = (0..)
                     .find(|i| !over[&key].contains(&(*i as i64)))

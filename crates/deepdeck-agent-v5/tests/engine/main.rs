@@ -33,6 +33,7 @@ mod tolls;
 mod unless;
 mod wide;
 mod wills;
+mod win_now;
 
 use deepdeck_agent_v5::agent::ahead::{Ahead, Brought, Counted, Made, Want};
 use deepdeck_agent_v5::agent::decision::{Decision, Table};

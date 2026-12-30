@@ -1363,7 +1363,16 @@ fn read_decision(
             // on the stack once the declaration is done, CR 508.3a)
             let mut declared: Vec<Sym> = attacking.iter().copied().collect();
             declared.sort();
-            for (side, kind) in declared.iter().filter_map(|instance| placed.get(instance)) {
+            // (in turn: what counts the attackers already there reads those declared before)
+            let holders: Vec<_> = declared
+                .iter()
+                .filter_map(|instance| placed.get(instance))
+                .collect();
+            let mut before = marking.clone();
+            for (side, kind) in &holders {
+                before.set(sym!("atk:{side}:{kind}"), 0.0);
+            }
+            for (side, kind) in holders {
                 let Some(attack) = net.transitions.get(sym!("attack:{side}:{kind}")) else {
                     continue;
                 };
@@ -1372,9 +1381,10 @@ fn read_decision(
                     .iter()
                     .filter(|(place, _)| place.starts_with("trig:"))
                 {
-                    let more = weight.value(&marking);
+                    let more = weight.value(&before);
                     marking.add(*place, more);
                 }
+                before.add(sym!("atk:{side}:{kind}"), 1.0);
             }
         }
     }

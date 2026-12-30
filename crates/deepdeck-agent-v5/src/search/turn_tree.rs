@@ -11,6 +11,7 @@ use crate::search::scenarios::{Line, PLAYS};
 use crate::search::seat::Seat;
 use crate::search::step::Moved;
 use crate::search::step::Step;
+use crate::search::win_now::Gains;
 use crate::search::win_share::{ATTACKS, WinShare, no_landmarks, put_off};
 use deepdeck_net::cards::cast_profile::{matches, parse_cost};
 use deepdeck_net::cards::repeated_process::passes_again;
@@ -494,6 +495,7 @@ impl Partie {
         let root = self.root.borrow().clone();
         *a.root.borrow_mut() = root.clone();
         a.tient.set(self.tient && self.faits() == 0);
+        a.ce_tour.set(self.faits() == 0);
         a.fonce.set(self.fonce.get() == Some(self.faits()));
         if a.fonce.get() {
             a.tente(self.fonce.get().is_some_and(|k| k > 0));
@@ -1118,6 +1120,10 @@ pub struct TurnTree {
     pub combats: Cell<i64>,
     pub paires: Cell<usize>,
     watch: Rc<OnceCell<Watch>>,
+    /// The lines that win this turn (`win_now`).
+    pub gains: Gains,
+    /// The turn played is the one of the decision, not one to come.
+    ce_tour: Cell<bool>,
 }
 
 /// `block_sets` put back when its reader ends, stopped or not.
@@ -1412,6 +1418,8 @@ impl TurnTree {
             combats: Cell::new(3),
             paires: Cell::new(4),
             watch: Rc::default(),
+            gains: Gains::default(),
+            ce_tour: Cell::new(false),
             net,
         })
     }
@@ -2344,7 +2352,8 @@ impl TurnTree {
     }
 
     pub fn passe(&self, m: &Marking) -> Option<Marking> {
-        self.passage(m).map(|t| self.fire_settled(m, &t))
+        self.passage(m)
+            .map(|t| self.e.hand_kept(m, &t, self.fire_settled(m, &t)))
     }
 
     fn passage(&self, m: &Marking) -> Option<Move> {
@@ -3305,7 +3314,9 @@ impl TurnTree {
         if held.as_ref().is_none_or(|(_, before)| *before != refuses) {
             self.vus.borrow_mut().clear();
             self.coups.borrow_mut().clear();
+            self.gains.clear();
         }
+        self.gains.commence(self.e.work());
         let k = (self.e.root_key(root), refuses);
         if held.as_ref() != Some(&k) {
             self.notes.borrow_mut().clear();
@@ -3317,6 +3328,7 @@ impl TurnTree {
     /// `TreeAgent::turned`
     pub fn turned(&self) {
         self.vus.take();
+        self.gains.clear();
     }
 
     fn possibles(&self, seat: &Seat, m: &Marking, k: &MarkingKey) -> Rc<RefCell<Possibles>> {
@@ -3508,7 +3520,7 @@ impl TurnTree {
 
     /// The mana q may still spend, that of its pool and that of its untapped sources, each by what its colour may pay in
     /// its deck.
-    fn reserve(&self, m: &Marking, q: Sym) -> f64 {
+    pub(super) fn reserve(&self, m: &Marking, q: Sym) -> f64 {
         let c = self.couleurs(q);
         let pre = format!("mana:{q}:");
         let known = self.sources.borrow().get(&q).cloned();
@@ -3945,6 +3957,20 @@ impl TurnTree {
         first_max(paris, |p| (p.0, p.1.id))
     }
 
+    /// Whether going on with a line that wins is worth more to q than staying here, seen without the other hand: the chance that
+    /// this move is countered counts for what it then leaves.
+    fn vaut_le_risque(&self, q: Sym, m: &Marking, root: &Marking, x: &Elan, v0: f64) -> bool {
+        let t = self.net.transitions.need(x.id);
+        if !self.actif.get() || !t.is("cast") {
+            return true;
+        }
+        let Some((n, obj)) = self.paye(m, &x.etapes) else {
+            return true;
+        };
+        let p = self.risque(q, &n, &t);
+        p == 0.0 || (1.0 - p) + p * self.acquis(root, &self.contre(&n, &obj), q) > v0
+    }
+
     /// The position after q makes this move, the answers of the other included.
     fn joue(
         &self,
@@ -4027,8 +4053,16 @@ impl TurnTree {
             }
             if principale && joue {
                 let seuil = |t: &Transition| if t.is("land") { 0.0 } else { 0.001 };
-                let coups = self.liste(&seat, &m, q, root);
                 let v0 = self.acquis(root, &m, q);
+                if mien
+                    && self.ce_tour.get()
+                    && let Some(x) = self.va_gagner(&seat, &m)
+                    && self.vaut_le_risque(q, &m, root, &x, v0)
+                {
+                    m = self.joue(q, &m, x.id, &x.etapes, &x.apres, root, ordre);
+                    continue;
+                }
+                let coups = self.liste(&seat, &m, q, root);
                 let mut rang: Vec<&Rc<Coup>> = coups
                     .iter()
                     .filter(|x| x.acquise > v0 + seuil(&net.transitions.need(x.id)))
@@ -4131,7 +4165,7 @@ impl TurnTree {
             if self.fonce.get() && mien {
                 self.suite_jouee.borrow_mut().push(Step::new(t.id));
             }
-            m = self.fire_settled(&m, &t);
+            m = self.e.hand_kept(&m, &t, self.fire_settled(&m, &t));
         }
         m
     }
