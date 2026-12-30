@@ -2,6 +2,8 @@
 //! it, and the damage it is dealt. For a protection printed and one given (Giver of Runes), before blocks and after them, for
 //! each colour and colourless. The rule says what must be, the Engine and the net each say what they do.
 
+mod around;
+
 use super::*;
 use deepdeck_engine_runtime::engine::{ActionKind, DecisionKind, GameStep};
 use deepdeck_net::kinds::in_play_places;
