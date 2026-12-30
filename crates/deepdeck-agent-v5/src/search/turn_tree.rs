@@ -1080,6 +1080,8 @@ pub struct TurnTree {
     /// The digs of the net: key -> take -> card (None: none) -> transition.
     pub fouilles: Map<Sym, Map<i64, Map<Option<Sym>, Move>>>,
     dons: Map<Sym, Map<Sym, Move>>,
+    /// The discards at random, by the place that asks for one.
+    jets: Map<Sym, Vec<Move>>,
     offertes: Map<Sym, Vec<Move>>,
     /// My turn is played to its end (`fougue`).
     pub fonce: Cell<bool>,
@@ -1140,10 +1142,19 @@ impl TurnTree {
                     || t.told("edict").truthy()
                     || t.is("trigger") && t.told("request").truthy())
                     && !t.told("toll").truthy() // (`WinShare::toll_ends`)
+                    && !t.told("chance").truthy() // (`jette`)
                     && !t.urgent
             })
             .cloned()
             .collect();
+        let mut jets: Map<Sym, Vec<Move>> = Map::default();
+        for t in tous
+            .iter()
+            .filter(|t| t.is("discard") && t.told("chance").truthy())
+        {
+            let demande = t.told("request").sym().expect("a discard asked for");
+            jets.entry(demande).or_default().push(t.clone());
+        }
         let attentes: FxHashSet<Sym> = dus
             .iter()
             .flat_map(|t| {
@@ -1367,6 +1378,7 @@ impl TurnTree {
             encore,
             fouilles,
             dons,
+            jets,
             offertes,
             fonce: Cell::new(false),
             jouees: RefCell::default(),
@@ -1938,6 +1950,36 @@ impl TurnTree {
         })))
     }
 
+    /// A card discarded at random: any card of the hand, the unnamed ones too. The order of the library is the draw, so that
+    /// the same game discards the same card. None: no such discard waits.
+    fn jette(&self, m: &Marking, ordre: &Ordre) -> Option<Marking> {
+        let (r, jets) = self.jets.iter().find(|(r, _)| m.at(**r) >= 1.0)?;
+        let q = jets.first()?.side?;
+        let main = sym!("hand:{q}");
+        let mut tas: Vec<(Sym, &Move)> = vec![];
+        let mut inconnues = m.at(main) as i64;
+        for t in jets {
+            if let Some(c) = t.told("discards").sym() {
+                let n = m.at(sym!("{main}:{c}")) as i64;
+                inconnues -= n;
+                tas.extend((0..n).map(|_| (c, t)));
+            }
+        }
+        tas.sort_by_key(|(c, _)| *c);
+        for t in jets.iter().filter(|t| t.told("discards").sym().is_none()) {
+            tas.extend((0..inconnues).map(|_| (main, t)));
+        }
+        let combien = float_repr(m.at(*r));
+        let dit: Vec<&str> = ordre[&q]
+            .iter()
+            .chain(tas.iter().map(|(c, _)| c))
+            .map(|c| c.as_str())
+            .chain([combien.as_str()])
+            .collect();
+        let tire = crc32(dit.join("|").as_bytes()) as usize % tas.len().max(1);
+        Some(self.fire_settled(m, tas.get(tire)?.1))
+    }
+
     /// A card given to cast without paying: the first of the order the filter accepts (cascade), or one of the graveyard
     /// at random; then cast or left, for the best. None: nothing of the kind waits.
     fn donne(&self, m: &Marking, ordre: &mut Ordre) -> Option<Marking> {
@@ -2220,6 +2262,9 @@ impl TurnTree {
             }
             if n.is_none() {
                 n = qui_pige(&m).and_then(|q| self.tire(&m, q, ordre));
+            }
+            if n.is_none() && !self.jets.is_empty() {
+                n = self.jette(&m, ordre);
             }
             if let Some(n) = n {
                 m = n;
@@ -2848,6 +2893,11 @@ impl TurnTree {
         }
         n.add(mana, -k);
         Some(n.compact())
+    }
+
+    /// What may be done with a card given to cast that waits at this place: its casts, and to leave it.
+    pub fn offerts(&self, place: Sym) -> &[Move] {
+        self.offertes.get(&place).map_or(&[], Vec::as_slice)
     }
 
     /// May the counterspell `nom` of q aim at this spell, or this ability?

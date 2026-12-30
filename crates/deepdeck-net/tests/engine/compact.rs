@@ -126,6 +126,13 @@ fn an_aura_on_a_protected_creature() {
         &[GIVER, BEAR, STRENGTH],
         &[OGRE],
     );
+    // (two protections on one creature: told only, for what a bonus kept from an earlier state becomes)
+    compare(
+        "an Aura of the other player's, twice protected",
+        &four(&[GIVER, BEAR]),
+        &four(&[PACIFISM]),
+        2,
+    );
     assert_eq!((theirs, mine), (0, 0), "moves that differ");
 }
 

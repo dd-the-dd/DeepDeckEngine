@@ -1590,6 +1590,7 @@ impl Builder {
                     }
                     t.guards.push(Guard::le(dmg, below));
                     if loose {
+                        t.tell("targetSide", q); // (no arc of it says whose creature it targets)
                         t.guards.push(present(q, kind));
                     }
                     t.outputs = kept.iter().copied().chain([(dmg, hit)]).collect();

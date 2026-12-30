@@ -25,17 +25,17 @@ const WURM: Printed = (
 );
 const FOREST: Printed = ("Forest", "Basic Land — Forest", "", "", "{T}: Add {G}.");
 
-struct Caster {
+pub struct Caster {
     agent: TreeAgent,
     spell: &'static str,
     cast: bool,
-    taken: Vec<String>,
+    pub taken: Vec<String>,
     /// The time of the last answer.
     spent: Duration,
 }
 
 impl Caster {
-    fn new(agent: TreeAgent, spell: &'static str) -> Self {
+    pub fn new(agent: TreeAgent, spell: &'static str) -> Self {
         Self {
             agent,
             spell,
@@ -46,7 +46,7 @@ impl Caster {
     }
 
     /// The turn of a position, once the spell is cast; the counters of the agent.
-    fn plays(&mut self, cards: &Match, there: &Value) -> String {
+    pub fn plays(&mut self, cards: &Match, there: &Value) -> String {
         let mut engine = cards.engine(there);
         let last = engine.state().turn_number + 1;
         let ended = engine.run_next_turn_dyn(self, last);
