@@ -11,7 +11,7 @@ use crate::cards::graph::other;
 use crate::cards::readers::{
     is_type, mana_value, number, power, split_faces, toughness, x_entering,
 };
-use crate::kinds::{FORM, Form, Kind, UNKNOWN_KINDS, in_play_places, line_words};
+use crate::kinds::{FORM, Form, Kind, UNKNOWN_KINDS, in_play_places, shown_as};
 use crate::net::{BIG_GUARD, Family, Op};
 use crate::zones::IDLE_ZONES;
 use crate::{Arcs, Expr, Guard, Ir, Map, Set, Sym, Transition, constant, ir, lin, sym};
@@ -251,12 +251,12 @@ impl Builder {
                         continue;
                     }
                     let form = copied_with(name, definition, &how.effect);
-                    let line = line_words(&form.get("typeLine").py_str());
+                    let line = shown_as(&form);
                     let held = Form {
                         card: card_name,
                         copied: shown,
                         line,
-                        plain: line == line_words(&shown_line),
+                        plain: line == shown_as(definition),
                         mana_value: mana_value(definition) as i64,
                     };
                     self.forms.entry(side).or_default().insert(name, held);

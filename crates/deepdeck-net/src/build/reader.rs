@@ -802,7 +802,7 @@ fn read_decision(
             };
             let line = str_or(definition(card).get("typeLine"));
             let form = (line.contains("Creature") && !card.get("isToken").truthy())
-                .then(|| form_shown(net, from, name, &line))
+                .then(|| form_shown(net, from, name, &definition(card)))
                 .flatten();
             // (out of its library it is its card, whatever it entered as a copy of)
             count(&mut seen, form.map_or(name, |(_, form)| form.card));

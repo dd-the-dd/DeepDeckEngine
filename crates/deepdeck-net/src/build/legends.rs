@@ -401,6 +401,18 @@ impl Builder {
         if zone == "tapped" {
             ready.extend(group.kinds.iter().map(|k| sym!("new:{side}:{k}")));
         }
+        // (what entered as a copy is not the card it copied: which one stays matters)
+        let shown = |kind: Sym| {
+            let info = self.net.kinds.get(&(side, kind));
+            info.and_then(|info| self.shown_of(side, kind, info))
+        };
+        let alike: Set<Sym> = group
+            .kinds
+            .iter()
+            .copied()
+            .filter(|k| shown(*k) == shown(kind))
+            .collect();
+        ready.retain(|p| alike.contains(&Sym::new(parts(*p).2)));
         for (i, other) in ready.into_iter().filter(|p| there.contains(p)).enumerate() {
             let beside = Guard::ge(other, constant(if other == place { 2.0 } else { 1.0 }));
             let t = self.leaves(
@@ -469,7 +481,7 @@ impl Builder {
                 );
                 let id = self.net.add(t);
                 self.legend_choices.insert(id, (kind, Some(*old)));
-                if z == "tapped" && zone != "tapped" {
+                if z == "tapped" && zone != "tapped" && alike.contains(old) {
                     let t = self.leaves(
                         group,
                         other,

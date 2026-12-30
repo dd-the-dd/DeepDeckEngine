@@ -143,32 +143,40 @@ pub struct Form {
     pub card: Sym,
     /// The creature it is a copy of.
     pub copied: Sym,
-    /// The words of its type line, sorted.
+    /// What it is printed with (`shown_as`).
     pub line: Sym,
-    /// Its type line is the copied creature's.
+    /// It is printed with what the copied creature is.
     pub plain: bool,
     /// The copied creature's mana value.
     pub mana_value: i64,
 }
 
-/// The words of a type line, sorted: what a form is known by in play, beside its name.
-pub fn line_words(line: &str) -> Sym {
-    let mut words: Vec<&str> = line
+/// The words of a creature's type line, sorted, and its size: what a form is known by in play, beside its name.
+pub fn shown_as(definition: &Ir) -> Sym {
+    let line = definition.get("typeLine").py_str();
+    let front = line.split(" // ").next().unwrap_or_default();
+    let mut words: Vec<&str> = front
         .split_whitespace()
         .filter(|w| !matches!(*w, "—" | "-" | "Token"))
         .collect();
     words.sort_unstable();
-    words.join(" ").into()
+    let size = |key: &str| definition.get(key).py_str();
+    sym!(
+        "{} {}/{}",
+        words.join(" "),
+        size("power"),
+        size("toughness")
+    )
 }
 
-/// The form of `side`'s that a creature with this name and this type line is; None for a card of its list. The type line
-/// tells a copy from the card, when the copy has more in it; a name `side` has no card of is a copy's.
-pub fn form_shown(net: &PetriNet, side: Sym, name: Sym, line: &str) -> Option<(Sym, Form)> {
+/// The form of `side`'s that a creature with this name and definition is; None for a card of its list. The type line and
+/// the size tell a copy from the card, when the copy has exceptions; a name `side` has no card of is a copy's.
+pub fn form_shown(net: &PetriNet, side: Sym, name: Sym, definition: &Ir) -> Option<(Sym, Form)> {
     let listed = net
         .kinds
         .get(&(side, name))
         .is_some_and(|info| info.card_copy && !info.token);
-    let line = line_words(line);
+    let line = shown_as(definition);
     let forms = net.kinds.iter().filter_map(|((s, kind), info)| {
         info.form
             .filter(|f| *s == side && f.copied == name && info.card == Some(*kind))

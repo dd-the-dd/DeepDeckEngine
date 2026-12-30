@@ -106,6 +106,9 @@ fn planned(lands: usize, mine: Vec<Ir>, theirs: Vec<Ir>) -> (String, String) {
         "PLAN|{lands} lands|{action}|{}",
         record.get("best").json(false)
     );
+    for l in &agent.choice.borrow().as_ref().expect("lines").lines {
+        println!("LINE|{}|{}", l.label, l.value);
+    }
     (action, line)
 }
 

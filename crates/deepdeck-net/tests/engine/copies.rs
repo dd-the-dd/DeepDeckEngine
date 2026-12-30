@@ -340,7 +340,7 @@ fn it_copies_what_the_engine_lets_it_copy_and_becomes_it() {
         for seat in ["me", "opponent"] {
             let position = position(case, seat);
             let start = table.play(&position, |_, _| None).0;
-            let marking = table.marking(&start, seat);
+            let marking = table.marking(&start, "me");
             let casts = net_casts(&table, &marking, case.card);
             let read: BTreeSet<(i64, String)> = casts.iter().map(|(key, _)| key.clone()).collect();
             let mut allowed = BTreeSet::new();
@@ -358,7 +358,7 @@ fn it_copies_what_the_engine_lets_it_copy_and_becomes_it() {
                 for tail in 0..2 {
                     let how = (*x, Some(copied.as_str()), tail);
                     let state = engine_plays(&table, &position, case, seat, how).1;
-                    let after = there(&table, &table.marking(&state, seat));
+                    let after = there(&table, &table.marking(&state, "me"));
                     if !ends.contains(&after) {
                         wrong.push(format!(
                             "{title}, X = {x}, {copied}, choice {tail}\nEngine:\n{after}\nnet:\n{}",
