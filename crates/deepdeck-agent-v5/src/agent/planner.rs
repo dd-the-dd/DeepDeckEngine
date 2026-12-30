@@ -127,6 +127,23 @@ pub fn sacrificed_state(t: &Transition) -> Option<&'static str> {
         .last()
 }
 
+/// The state of the permanent an ability is activated from, when the move takes or reads it on the battlefield.
+pub fn source_state(net: &PetriNet, t: &Transition) -> Option<&'static str> {
+    if !t.is("activate") && !t.is("mana") {
+        return None;
+    }
+    let (side, wanted) = (side_of(t), names(acting_card(net, t)));
+    t.inputs.iter().chain(&t.reads).find_map(|(place, _)| {
+        let parts: Vec<&str> = place.as_str().splitn(3, ':').collect();
+        let [zone, q, kind] = parts[..] else {
+            return None;
+        };
+        let state = ["bf", "tapped", "new"].into_iter().find(|s| *s == zone)?;
+        (side == *q && meet(&names(Some(kind_name(net, side, Sym::new(kind)))), &wanted))
+            .then_some(state)
+    })
+}
+
 /// The state the Engine shows a permanent in, as the net's zones read it.
 pub fn permanent_state(decision: &Decision, id: Sym) -> Option<&'static str> {
     let game = &decision.game;
@@ -319,6 +336,21 @@ pub struct Listed {
 /// (the card's faces, its cards by name with their counts, as shown): the cards a step picks.
 pub type Picks = (Set<Sym>, Map<Sym, i64>, Sym);
 
+/// Where an equip activation takes its Equipment from, and to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct EquipAim {
+    /// The equip activation.
+    pub equips: Sym,
+    /// The kind the Equipment moves to, or `stays`.
+    pub to: Sym,
+    /// The kind of the creature it is on (`carry:`), none when it is attached to nothing (`loose:`).
+    pub from: Option<Sym>,
+    /// Whether the move says which of the two it is.
+    pub held: bool,
+    /// The state of the creature it moves to.
+    pub state: Option<&'static str>,
+}
+
 /// What the plan's step being played has the later choices answer.
 #[derive(Clone, Default)]
 pub struct Planned {
@@ -331,8 +363,7 @@ pub struct Planned {
     pub aimed: Option<(Set<Sym>, Sym, bool)>,
     pub picks: Option<Picks>,
     pub copy: Option<(Set<Sym>, Sym)>,
-    /// (the equip activation, the kind the Equipment moves to or `stays`)
-    pub equip: Option<(Sym, Sym)>,
+    pub equip: Option<EquipAim>,
     /// (the land played, the land it returns, tapped)
     pub returns: Option<(Sym, Sym, bool)>,
     /// How the plan pays its convoke cast: the creatures (card, zone), the mana (card, colour).
@@ -903,6 +934,13 @@ impl Planner {
             // (a granted one: not the card's own index)
             actions = or_all(actions, |a| {
                 a.decisions().get("abilityRuleIndex") == t.told("ability")
+            });
+        }
+        if let Some(state) = source_state(net, t) {
+            // of several copies, the one in the state the move takes it in
+            actions = or_all(actions, |a| {
+                a.card_instance_id()
+                    .is_some_and(|i| permanent_state(decision, i) == Some(state))
             });
         }
         actions
