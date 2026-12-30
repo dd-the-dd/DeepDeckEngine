@@ -7,7 +7,10 @@
 //! contract whitelist or Oracle opcode can request a training action.
 
 use super::trigger_multiplicity;
-use super::{CardDefinition, CardInstance, EngineError, GameEngine, StackObject, card_instance};
+use super::{
+    CardDefinition, CardInstance, DecisionProvider, EngineError, GameEngine, StackObject,
+    card_instance,
+};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
@@ -157,6 +160,7 @@ impl GameEngine {
         &mut self,
         stack_object: &StackObject,
         rule: &Value,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<bool, EngineError> {
         let Some(action) = clock_kind(&stack_object.card) else {
             return Ok(false);
@@ -185,7 +189,7 @@ impl GameEngine {
                     counter_count = *counter;
                 }
                 if gained_life {
-                    self.gain_life(&controller_id, 1)?;
+                    self.gain_life(&controller_id, 1, Some(&mut *provider))?;
                 }
                 self.record_event(
                     "punchingBagVitalityAdvanced",

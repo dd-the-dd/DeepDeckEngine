@@ -12,7 +12,7 @@ use deepdeck_net::{Ir, Map, Marking, Sym, ir};
 use std::rc::Rc;
 
 /// The observation once `card` is on my side of the battlefield, `life` paid.
-fn entered(decision: &Decision, card: &Ir, tapped: bool, life: f64) -> Ir {
+pub(super) fn entered(decision: &Decision, card: &Ir, tapped: bool, life: f64) -> Ir {
     let raw = &decision.game.raw;
     let id = card.get("instanceId").py_str();
     let seats = raw.get("players").items().iter().map(|seat| {

@@ -1,6 +1,10 @@
 //! Generic nonmana resolution cost preparation and commitment. The caller owns transactions.
+use super::asked_objects::{asked_objects_option, cost_object_choice};
 use super::*;
 use crate::engine::mana_discovery_session::ManaDiscoverySession;
+
+/// The decision key of the permanents tapped together.
+pub(super) const TAPPED_PERMANENTS: &str = "tapPermanentPayments";
 
 pub(in crate::engine) struct PreparedNonManaPayment {
     player_id: String,
@@ -256,11 +260,21 @@ impl GameEngine {
                 })
                 .map(|permanent| permanent.instance_id.clone())
                 .collect::<Vec<_>>();
-            for (index, selection) in
-                Self::resolution_selections(&candidates, count, MAX_DECLARATION_OPTIONS)
-                    .into_iter()
-                    .enumerate()
-            {
+            let choice = cost_object_choice(
+                candidates,
+                count,
+                count,
+                Vec::new(),
+                format!("Tap {count} permanents"),
+            );
+            let selections = match choice.sets(SetOrder::FewestFirst) {
+                ObjectSets::Listed(selections) => selections,
+                ObjectSets::Asked => {
+                    options.push(asked_objects_option(stack_object, &player_id, &choice));
+                    Vec::new()
+                }
+            };
+            for (index, selection) in selections.into_iter().enumerate() {
                 options.push(LegalAction {
                     id: format!("optionalPayment:{}:tapMany:{index}", stack_object.id),
                     kind: ActionKind::ChooseResolution,
@@ -269,7 +283,7 @@ impl GameEngine {
                     card_instance_id: Some(stack_object.card.instance_id.clone()),
                     payment_sources: Vec::new(),
                     decisions: BTreeMap::from([(
-                        "tapPermanentPayments".to_string(),
+                        TAPPED_PERMANENTS.to_string(),
                         Value::Array(selection.into_iter().map(Value::String).collect()),
                     )]),
                     targets: BTreeMap::new(),
@@ -410,14 +424,15 @@ impl GameEngine {
                 "a mandatory resolution cost payment is no longer payable",
             ));
         }
+        let request_id = scope_id.map_or_else(
+            || format!("optionalPayment:{}", stack_object.id),
+            |id| format!("costPayment:{}:{id}", stack_object.id),
+        );
         let payment = self.choose_action(
             provider,
             EngineDecisionRequest {
                 decided_by_player_id: None,
-                id: scope_id.map_or_else(
-                    || format!("optionalPayment:{}", stack_object.id),
-                    |id| format!("costPayment:{}:{id}", stack_object.id),
-                ),
+                id: request_id.clone(),
                 kind: DecisionKind::ResolutionChoice,
                 player_id: player_id.clone(),
                 source_card: Some(stack_object.card.clone()),
@@ -433,6 +448,8 @@ impl GameEngine {
                 PaymentOutcome::Unavailable
             });
         }
+        let payment =
+            self.payment_with_its_objects(cost, payment, &request_id, stack_object, provider)?;
         if self.commit_card_cost_payment(
             cost,
             &payment,
@@ -479,7 +496,7 @@ impl GameEngine {
                     .or_default();
                 *current = current.saturating_sub(count);
             }
-        } else if let Some(tap_payments) = payment.decisions.get("tapPermanentPayments") {
+        } else if let Some(tap_payments) = payment.decisions.get(TAPPED_PERMANENTS) {
             let instance_ids = tap_payments
                 .as_array()
                 .into_iter()

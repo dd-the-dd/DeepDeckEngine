@@ -262,7 +262,10 @@ impl<'a> ManaDiscoverySession<'a> {
                 )
             },
         )?;
-        self.engine
-            .refine_postcost_mana_actions(declared, &self.context)
+        let declared = self.engine.with_asked_combinations(declared)?;
+        let refined = self
+            .engine
+            .refine_postcost_mana_actions(declared, &self.context)?;
+        self.engine.with_asked_combinations(refined)
     }
 }

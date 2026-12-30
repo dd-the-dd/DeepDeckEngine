@@ -474,8 +474,14 @@ impl GameEngine {
         Ok(())
     }
 
-    pub(super) fn gain_life(&mut self, player_id: &str, amount: i32) -> Result<(), EngineError> {
-        if let Some(plan) = self.prepare_life_gain(player_id, amount)? {
+    pub(super) fn gain_life(
+        &mut self,
+        player_id: &str,
+        amount: i32,
+        provider: Option<&mut dyn DecisionProvider>,
+    ) -> Result<(), EngineError> {
+        let mut provider = quantity_replacement::OptionalQuantityProvider(provider);
+        if let Some(plan) = self.prepare_life_gain(player_id, amount, &mut provider)? {
             self.commit_prepared_life_gain(&plan)?;
             self.publish_prepared_life_gain(&plan);
         }
