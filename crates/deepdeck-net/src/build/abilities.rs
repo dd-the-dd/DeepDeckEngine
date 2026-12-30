@@ -852,6 +852,12 @@ impl Builder {
                 made.reads = renamed_arcs(&t.reads, &to);
                 made.outputs = renamed_arcs(&t.outputs, &to);
                 made.paid = t.paid_renamed(&to);
+                if t.told("tapped").is_list() {
+                    // how many it taps in one zone reads the other (`tap_chosen_variants`)
+                    let read = to.iter().map(|(from, to)| (*from, tok(*to))).collect();
+                    made.inputs = bind_arcs(&made.inputs, &read);
+                    made.paid = made.paid_bound(&read);
+                }
                 made.tell("sourceKind", kind);
                 self.net.add(made);
             }

@@ -1201,6 +1201,8 @@ impl Builder {
     /// A cost that taps untapped permanents its controller chooses ("tap two untapped artifacts you control"): `tap` costs
     /// on the chosen objects of a `chooseObjects`. One variant per choice of that many ready permanents (the same card may
     /// be chosen more than once) that the choice's filter accepts, each tapped. No permanent to choose: no activation.
+    /// A creature that arrived this turn may be tapped so (CR 302.6 binds {T} and {Q} only). It goes first: it can neither
+    /// attack nor pay {T}, so nothing is lost (one with haste is with the ready ones).
     pub fn tap_chosen_variants(
         &self,
         t: &Transition,
@@ -1254,18 +1256,27 @@ impl Builder {
                         .into_iter()
                         .map(move |pick| {
                             let taken = tallied(pick.iter().copied());
-                            let arcs = |zone: &str| {
-                                taken
-                                    .iter()
-                                    .map(|(n, k)| (sym!("{zone}:{side}:{n}"), constant(*k as f64)))
-                                    .collect::<Arcs>()
-                            };
+                            let (mut ready, mut arrived, mut down) =
+                                (Arcs::new(), Arcs::new(), Arcs::new());
+                            for (n, k) in &taken {
+                                let k = *k as f64;
+                                down.push((sym!("tapped:{side}:{n}"), constant(k)));
+                                let mut left = constant(k);
+                                if self.net.kinds.contains_key(&(side, *n)) {
+                                    let new = sym!("new:{side}:{n}");
+                                    left = lin(k, [(-1.0, new, false)], 0.0);
+                                    arrived.push((new, least(constant(k), tok(new))));
+                                }
+                                ready.push((sym!("bf:{side}:{n}"), left));
+                            }
+                            // (the ready ones first: what they give reads the new ones before those are taken)
+                            ready.extend(arrived);
                             let mut paid = made_from(
                                 base,
                                 sym!("{}@tap:{}", base.id, joined(&pick, "+")),
                                 sym!("{} tapping {}", base.label, joined(&pick, ", ")),
                             );
-                            paid.pays(&arcs("bf"), &arcs("tapped"));
+                            paid.pays(&ready, &down);
                             paid.tell("tapped", Ir::list(pick));
                             paid
                         })

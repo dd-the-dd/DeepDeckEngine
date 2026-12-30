@@ -27,6 +27,7 @@ mod protection;
 mod same_moves;
 mod searches;
 mod speed;
+mod tapped_costs;
 mod tolls;
 mod trap_costs;
 mod unread;
