@@ -74,6 +74,13 @@ const MOUNTAIN: Printed = (
 const BEAR: Printed = ("Bear", "Creature — Bear", "{1}{G}", "2/2", "");
 const WURM: Printed = ("Wurm", "Creature — Wurm", "{4}{G}{G}", "6/4", "");
 const BOAR: Printed = ("Boar", "Creature — Boar", "{1}{G}", "3/2", "Haste");
+const BARGAIN: Printed = (
+    "Last Bargain",
+    "Instant",
+    "{0}",
+    "",
+    "Draw two cards.\nAt the beginning of your next end step, you lose the game.",
+);
 const RITUAL: Printed = ("Ritual", "Instant", "{G}", "", "Add {G}{G}{G}.");
 const GLIMPSE: Printed = ("Glimpse", "Instant", "{G}", "", "Draw a card.");
 const AXE: Printed = (
@@ -519,6 +526,23 @@ fn a_debt_is_remembered_until_it_is_paid() {
         (4, vec!["Glimpse", "Glimpse"]),
     ] {
         let played = mine(lands, others);
+        assert_eq!(played.winner, None, "{}", played.told());
+    }
+}
+
+#[test]
+fn a_loss_that_nothing_pays_for_is_seen_too() {
+    for active in ["me", "opponent"] {
+        let played = Game {
+            active,
+            step: "precombatMain",
+            mine: vec![FOREST, BARGAIN, BEAR],
+            hand: vec!["Last Bargain"],
+            lands: 6,
+            ..Game::default()
+        }
+        .play();
+        assert!(!played.cast("Last Bargain"), "{}", played.told());
         assert_eq!(played.winner, None, "{}", played.told());
     }
 }
