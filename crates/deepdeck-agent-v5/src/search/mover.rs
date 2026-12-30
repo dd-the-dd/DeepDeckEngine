@@ -53,6 +53,24 @@ pub(crate) fn sorted(mut values: Vec<f64>) -> Vec<f64> {
     values
 }
 
+/// A move, and the steps after it that say where the Equipment it moves goes: that target is chosen as the ability is
+/// activated (CR 602.2b), so both are one move.
+pub fn aimed_apart<'a>(net: &PetriNet, steps: &'a [Step]) -> (&'a [Step], &'a [Step]) {
+    let answers = steps
+        .iter()
+        .rev()
+        .take_while(|s| net.transitions.need(s.transition).is("attach"))
+        .count();
+    let answers = if answers < steps.len() { answers } else { 0 };
+    steps.split_at(steps.len() - answers)
+}
+
+/// What a move is called by: its last step but the choice of its target.
+pub fn move_id(net: &PetriNet, steps: &[Step]) -> Sym {
+    let (play, _) = aimed_apart(net, steps);
+    play[play.len() - 1].transition
+}
+
 pub fn held_resolution(t: &Transition) -> bool {
     t.is("resolve") && t.told("pending").truthy()
 }
@@ -229,6 +247,8 @@ pub struct Mover {
     pub numbers: Option<Arc<Numbers>>,
     pub orders: Map<Sym, usize>,
     pub first_forced: usize,
+    /// The ways to answer an Equipment asked to attach, by the place that asks.
+    pub attaches: Map<Sym, Vec<Arc<Transition>>>,
     pub tick: RefCell<Option<Rc<dyn Fn()>>>,
     ways: RefCell<FxHashMap<(u32, Rc<[u64]>, Box<[u64]>, Held), Paid>>,
     paid_for: RefCell<FxHashMap<(u32, Rc<[u64]>, Box<[u64]>), bool>>,
@@ -420,6 +440,16 @@ impl Mover {
             }
         }
         let first_forced = choices.len();
+        let mut attaches: Map<Sym, Vec<Arc<Transition>>> = Map::default();
+        for t in listed().filter(|t| !t.urgent && t.is("attach") && t.side == Some(player)) {
+            // (a plain `stays` names no creature: no target)
+            if t.told("attach").text() == "stays" {
+                continue;
+            }
+            for (place, _) in t.inputs.iter().filter(|(p, _)| p.starts_with("equipReq:")) {
+                attaches.entry(*place).or_default().push(t.clone());
+            }
+        }
         Self {
             player,
             choices,
@@ -445,6 +475,7 @@ impl Mover {
             numbers,
             orders,
             first_forced,
+            attaches,
             tick: RefCell::default(),
             ways: RefCell::default(),
             paid_for: RefCell::default(),
@@ -1754,8 +1785,15 @@ impl Mover {
             }
             current = self.net.fire(&current, t);
             let child = self.settle(&current);
-            if reached.insert(marking_key(&child)) {
-                out.push((joined(mana, &[Step::new(t.id)]), child));
+            let steps = joined(mana, &[Step::new(t.id)]);
+            if let Some(aimed) = self.aimed(t, &steps, &child) {
+                out.extend(
+                    aimed
+                        .into_iter()
+                        .filter(|(_, child)| reached.insert(marking_key(child))),
+                );
+            } else if reached.insert(marking_key(&child)) {
+                out.push((steps, child));
             }
         }
         if t.batch && payments.len() == 1 && payments[0].is_empty() {
@@ -1774,6 +1812,27 @@ impl Mover {
             }
         }
         out
+    }
+
+    /// The move of an activated ability that attaches an Equipment, once for each creature it may go to; none when there is
+    /// none to go to. No list: the ability `t` asks for no such target.
+    fn aimed(&self, t: &Transition, steps: &[Step], child: &Marking) -> Option<Vec<Moved>> {
+        if !t.is("activate") {
+            return None; // (a trigger's target is chosen as it is put on the stack)
+        }
+        let (asked, _) = t
+            .outputs
+            .iter()
+            .find(|(p, _)| p.starts_with("equipReq:") && child.at(*p) >= 1.0)?;
+        let ways = self.attaches.get(asked)?;
+        Some(
+            ways.iter()
+                .filter_map(|way| {
+                    let after = self.net.try_fire(child, way)?;
+                    Some((joined(steps, &[Step::new(way.id)]), self.settle(&after)))
+                })
+                .collect(),
+        )
     }
 
     pub fn assignments(&self, marking: &Marking, assigns: &[Arc<Transition>]) -> Vec<Moved> {

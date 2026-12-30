@@ -2,5 +2,6 @@
 
 mod attack_declaration;
 mod copies;
+mod offers;
 mod payments;
 mod whole;

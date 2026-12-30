@@ -390,3 +390,62 @@ fn ability_only_mana_pays_abilities_of_its_sources_and_no_spell() {
     assert!(!can_pay(&mana, Some(&artifact), None, None));
     assert!(!can_pay(&mana, None, None, None));
 }
+
+/// CR 702.40a: storm copies its spell for each other spell cast before it
+/// this turn, whoever cast it.
+#[test]
+fn storm_counts_the_spells_every_player_cast_before_it() {
+    const LIFE: &str = "You gain 2 life.";
+    for (own_casts, opposing_casts) in [(0, 0), (0, 1), (0, 2), (1, 0), (1, 2)] {
+        let casts = [own_casts, opposing_casts];
+        let mut hand = vec![spell(
+            "storm",
+            "Life Storm",
+            "Sorcery",
+            "{0}",
+            "You gain 2 life.\nStorm (When you cast this spell, copy it for each spell cast before it this turn.)",
+        )];
+        hand.extend(
+            (0..own_casts)
+                .map(|index| spell(&format!("prior-0-{index}"), "Prior", "Instant", "{0}", LIFE)),
+        );
+        let mut engine = main_phase_engine(hand, &[]);
+        engine.state.players[1].hand = (0..opposing_casts)
+            .map(|index| {
+                let mut prior = spell(&format!("prior-1-{index}"), "Prior", "Instant", "{0}", LIFE);
+                prior.owner = "player-1".to_string();
+                prior.controller = "player-1".to_string();
+                prior
+            })
+            .collect();
+        engine
+            .admit_explicit_test_fixture_objects()
+            .expect("fixture objects are admitted");
+        let cast = |engine: &mut GameEngine, player: usize, id: &str| {
+            let action = engine
+                .legal_priority_actions(player)
+                .into_iter()
+                .find(|action| {
+                    action.kind == ActionKind::CastSpell
+                        && action.card_instance_id.as_deref() == Some(id)
+                })
+                .unwrap_or_else(|| panic!("{id} can be cast"));
+            engine
+                .apply_priority_action(&action, &mut CastSpellDecisionProvider)
+                .expect("the spell is cast");
+            resolve_stack(engine);
+        };
+        for (player, count) in casts.into_iter().enumerate() {
+            for index in 0..count {
+                cast(&mut engine, player, &format!("prior-{player}-{index}"));
+            }
+        }
+        let life_before = engine.state.players[0].life;
+        cast(&mut engine, 0, "storm");
+        assert_eq!(
+            engine.state.players[0].life - life_before,
+            2 * (1 + own_casts + opposing_casts),
+            "{own_casts} own spells and {opposing_casts} opposing spells before it"
+        );
+    }
+}

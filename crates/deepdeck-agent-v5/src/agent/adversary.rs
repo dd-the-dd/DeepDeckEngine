@@ -9,8 +9,8 @@ use crate::agent::loop_shortcut::{
     PROPOSE_LOOP_SHORTCUT, loop_shortcut_response,
 };
 use crate::agent::planner::{
-    MODEL, Picks, Planner, acting_card, alternative, given_as_cost, is_mine, is_pass, is_quiet,
-    meet, names, net_id, or_all, permanent_state, said, same_card, same_face, side_of,
+    EquipAim, MODEL, Picks, Planner, acting_card, alternative, given_as_cost, is_mine, is_pass,
+    is_quiet, meet, names, net_id, or_all, permanent_state, said, same_card, same_face, side_of,
 };
 use crate::agent::playbook_readers::{puts_hand_on_library_top, target_players};
 use crate::search::comparator::{View, definition, hidden, number, observed_view};
@@ -451,8 +451,8 @@ impl Planner {
             .filter(|_| t.is("land"))
             .map(|land| (folded_card(net, t), land, t.id.ends_with("@tapped")));
         if !actions.is_empty() && t.outputs.iter().any(|(p, _)| p.starts_with("equipReq:")) {
-            if let Some((_, attach)) = planned.equip.filter(|(equips, _)| *equips == t.id) {
-                actions = self.equip_options(decision, net, t, &actions, attach);
+            if let Some(aim) = planned.equip.filter(|aim| aim.equips == t.id) {
+                actions = self.equip_options(decision, net, t, &actions, &aim);
                 if actions.is_empty() {
                     self.count("line.equipMismatch");
                     return vec![];
@@ -806,15 +806,17 @@ impl Planner {
         }
     }
 
-    /// The equip options whose `equipTarget` is the creature the plan attaches to, or the one it is on when it stays.
+    /// The equip options whose `equipTarget` is the creature the plan attaches to, or the one it is on when it stays, of the
+    /// copy that is where the plan takes it from: of two, one may be attached already.
     pub fn equip_options(
         &self,
         decision: &Decision,
         net: &PetriNet,
         t: &Transition,
         actions: &[Action],
-        attach: Sym,
+        aim: &EquipAim,
     ) -> Vec<Action> {
+        let attach = aim.to;
         let holders = |action: &Action| -> Set<Sym> {
             decision
                 .card_for(action)
@@ -842,19 +844,35 @@ impl Planner {
                 .cloned()
                 .collect();
         }
-        let card = fold(&card_or(kind_of(net, side_of(t), attach), attach));
-        actions
+        let card_of = |kind: Sym| fold(&card_or(kind_of(net, side_of(t), kind), kind));
+        let is_a = |i: Sym, card: Sym| names(card_name(decision, i)).contains(&card);
+        let card = card_of(attach);
+        // (it goes to the creature it is on: only what is aimed at it counts)
+        let again = aim.held && aim.from == Some(attach);
+        let from = aim.from.map(card_of);
+        let fitting: Vec<Action> = actions
             .iter()
             .filter(|a| {
-                let on = target(a);
+                let (on, held) = (target(a), holders(a));
                 !on.is_empty()
-                    && !meet(&on, &holders(a))
-                    && on
-                        .iter()
-                        .all(|i| names(card_name(decision, *i)).contains(&card))
+                    && meet(&on, &held) == again
+                    && on.iter().all(|i| is_a(*i, card))
+                    && (!aim.held
+                        || match from {
+                            None => held.is_empty(),
+                            Some(from) => held.iter().any(|i| is_a(*i, from)),
+                        })
             })
             .cloned()
-            .collect()
+            .collect();
+        // of two creatures of that card, the one in the state the plan's is in
+        or_all(fitting, |a| {
+            aim.state.is_none_or(|state| {
+                target(a)
+                    .iter()
+                    .all(|i| permanent_state(decision, *i) == Some(state))
+            })
+        })
     }
 
     /// The land the plan's land play returns to hand.
@@ -1675,17 +1693,33 @@ fn following(net: &PetriNet, plan: &[Step], at: usize) -> Vec<(Arc<Transition>, 
         .collect()
 }
 
-/// For an equip activation: (the activation, the creature kind the Equipment moves to, or `stays`).
-pub fn equip_aim(net: &PetriNet, plan: &[Step], at: usize) -> Option<(Sym, Sym)> {
+/// For an equip activation: the creature kind the Equipment moves to, or `stays`, and where the plan takes it from.
+pub fn equip_aim(net: &PetriNet, plan: &[Step], at: usize) -> Option<EquipAim> {
     let t = net.transitions.need(plan[at].transition);
     if !t.is("activate") || !t.outputs.iter().any(|(p, _)| p.starts_with("equipReq:")) {
         return None;
     }
-    following(net, plan, at)
+    let moves = following(net, plan, at);
+    let (u, to) = moves
         .iter()
         .filter(|(u, _)| u.is("attach") && u.card == t.card)
-        .find_map(|(u, _)| u.told("attach").sym())
-        .map(|attach| (t.id, attach))
+        .find_map(|(u, _)| Some((u, u.told("attach").sym()?)))?;
+    let places = || u.inputs.iter().chain(&u.reads).map(|(p, _)| p.as_str());
+    let (side, card) = (side_of(&t), t.card?);
+    let (loose, carried) = (
+        format!("loose:{side}:{card}"),
+        format!("carry:{side}:{card}:"),
+    );
+    let from = places().find_map(|p| p.strip_prefix(carried.as_str()));
+    Some(EquipAim {
+        equips: t.id,
+        to,
+        from: from.map(Sym::new),
+        held: from.is_some() || places().any(|p| p == loose),
+        state: ["bf", "tapped", "new"]
+            .into_iter()
+            .find(|zone| places().any(|p| p == format!("{zone}:{side}:{to}"))),
+    })
 }
 
 /// The +1/+1 counters on a permanent as the Engine shows it.
