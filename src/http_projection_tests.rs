@@ -338,6 +338,7 @@ fn submit_action(
                 decision_id: decision.id.clone(),
                 open: None,
                 close: false,
+                pay: None,
                 number_value: None,
                 revision: view.revision,
             },
@@ -495,6 +496,7 @@ fn a_searched_hand_and_library_are_shown_to_the_searcher_until_the_search_resolv
                         decision_id: decision.id.clone(),
                         open: None,
                         close: false,
+                        pay: None,
                         number_value: None,
                         revision: view.revision,
                     },
@@ -668,6 +670,7 @@ fn submit_bauble_selection(
                 decision_id: decision.id.clone(),
                 open: None,
                 close: false,
+                pay: None,
                 number_value: None,
                 revision: view.revision,
             },
@@ -1138,4 +1141,132 @@ fn a_view_names_the_libraries_that_show_their_top_card() {
     let view = view_with_library_tops(&[]);
     let json = serde_json::to_value(project_session_view(view, "player-1")).expect("serializes");
     assert!(json.get("libraryTops").is_none());
+}
+
+/// The payment a told seat is asked for, and answers, over the wire.
+#[test]
+fn a_told_seat_pays_with_the_land_it_names() {
+    thread::Builder::new()
+        .stack_size(HTTP_CONNECTION_STACK_SIZE)
+        .spawn(|| {
+            let mut scout = oracle_definition("scout", "Test Scout", "Sorcery", "You gain 1 life.");
+            scout.mana_cost = "{G}".to_string();
+            let forest =
+                oracle_definition("forest", "Forest", "Basic Land — Forest", "({T}: Add {G}.)");
+            let grove = oracle_definition(
+                "grove",
+                "Test Grove",
+                "Land — Swamp Forest",
+                "({T}: Add {B} or {G}.)",
+            );
+            let deck = |id: &str| crate::engine::PlayerDeck {
+                cards: vec![scout.clone(), grove.clone(), forest.clone(), forest.clone()],
+                id: id.to_string(),
+                name: id.to_string(),
+                starting_life: 20,
+            };
+            let request: CreateGameSessionRequest = serde_json::from_value(json!({
+                "setup": {
+                    "openingHandSize": 7,
+                    "players": [deck("one"), deck("two")],
+                    "startingPlayer": 0,
+                },
+                "seed": 4_242,
+                "gameMode": "free",
+                "bestOf": 1,
+                "humanPlayerIds": ["one", "two"],
+                "playableCardPlayerIds": ["one"],
+                "maxTurns": 20,
+                "waitTimeoutMs": 30_000,
+                "position": {
+                    "turnNumber": 3,
+                    "activePlayerId": "one",
+                    "step": "precombatMain",
+                    "players": [
+                        {
+                            "playerId": "one",
+                            "life": 20,
+                            "hand": [{ "definitionId": "scout" }],
+                            "battlefield": [
+                                { "definitionId": "forest" },
+                                { "definitionId": "grove" },
+                            ],
+                            "library": [{ "definitionId": "forest" }],
+                        },
+                        {
+                            "playerId": "two",
+                            "life": 20,
+                            "library": [{ "definitionId": "forest" }],
+                        },
+                    ],
+                },
+            }))
+            .expect("a session request from a position");
+            let manager = GameSessionManager::new();
+            let told = manager.create(request).expect("the session starts");
+            let scout = told.state.players[0].hand[0].instance_id.clone();
+            let grove = told.state.players[0].battlefield[1].instance_id.clone();
+            let answer = |view: &GameSessionView, mut submission: serde_json::Value| {
+                submission["decisionId"] = json!(view.decision.as_ref().expect("a decision").id);
+                submission["revision"] = json!(view.revision);
+                let submission: SubmitGameSessionAction =
+                    serde_json::from_value(submission).expect("a submission");
+                manager.submit(&view.session_id, submission)
+            };
+            let shown = |view: &GameSessionView| {
+                serde_json::to_value(view.playable_cards.as_ref().expect("told")).unwrap()
+            };
+
+            let opened = answer(&told, json!({ "open": { "cardInstanceId": scout } })).unwrap();
+            assert!(shown(&opened)["opened"].get("payment").is_none());
+            let cast = opened
+                .decision
+                .as_ref()
+                .unwrap()
+                .options
+                .iter()
+                .find(|action| action.kind == crate::engine::ActionKind::CastSpell)
+                .expect("the cast")
+                .id
+                .clone();
+            // One answer at a time.
+            let both = json!({ "actionId": cast, "pay": { "actionId": cast } });
+            assert!(answer(&opened, both).is_err());
+
+            let asked = answer(&opened, json!({ "pay": { "actionId": cast } })).unwrap();
+            let payment = shown(&asked)["opened"]["payment"].clone();
+            assert_eq!(payment["actionId"], json!(cast));
+            assert_eq!(payment["cost"], "{G}");
+            assert_eq!(
+                (&payment["paid"], &payment["steps"]),
+                (&json!([]), &json!([]))
+            );
+            let sources = payment["sources"].as_array().expect("sources");
+            assert_eq!(sources.len(), 2, "{payment}");
+            assert_eq!(sources[1]["cardInstanceId"], json!(grove));
+            assert_eq!(sources[1]["mana"], json!(["G"]));
+            assert_eq!(asked.state.players[0], told.state.players[0]);
+
+            let wrong = json!({ "pay": { "actionId": cast, "steps": ["mana:nothing:0"] } });
+            let refused = answer(&asked, wrong).unwrap();
+            assert!(shown(&refused)["refusal"].is_string());
+            assert_eq!(refused.state.players[0], told.state.players[0]);
+
+            let chosen = json!({
+                "pay": { "actionId": cast, "steps": [sources[1]["actionId"]] },
+            });
+            let paid = answer(&refused, chosen).unwrap();
+            let player = &paid.state.players[0];
+            assert!(player.hand.is_empty());
+            let tapped = player
+                .battlefield
+                .iter()
+                .filter(|permanent| permanent.tapped)
+                .map(|permanent| permanent.instance_id.as_str())
+                .collect::<Vec<_>>();
+            assert_eq!(tapped, [grove.as_str()]);
+        })
+        .expect("test worker starts")
+        .join()
+        .expect("test worker passes");
 }

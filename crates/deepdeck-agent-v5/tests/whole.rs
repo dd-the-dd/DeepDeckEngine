@@ -539,3 +539,25 @@ fn a_move_made_again_may_be_made_as_often_as_the_engine_allows() {
         "choose-number:loopIterations"
     );
 }
+
+/// The answer of one iteration is not kept for the next ones: each has its own position.
+#[test]
+fn the_answers_of_a_repeated_move_are_asked_for_each_time() {
+    let lands = vec![card("l", mountain(), "p1")];
+    let seen = position("precombatMain", 20, vec![], lands, vec![], &[]);
+    let option = |id: &str, policy: &str| {
+        ir!({"id": id, "kind": "chooseResolution", "label": policy, "targets": Ir::empty(),
+             "decisions": ir!({"loopChoicePolicy": policy})})
+    };
+    let options = vec![
+        option("repeat-loop-choice:0", "repeat"),
+        option("step-loop-choice:0", "step"),
+    ];
+    let raw = asked("resolutionChoice", options, seen.clone())
+        .raw()
+        .clone();
+    let id = "loop-choice-policy:p1:dungeonRoom:3:0";
+    let asks = Decision::new(id.into(), "p1".into(), raw, seen, None);
+    let agent = agent(&[creature("Bear", "2"), mountain()], Rc::default());
+    assert_eq!(chosen(&agent, &asks), "step-loop-choice:0");
+}

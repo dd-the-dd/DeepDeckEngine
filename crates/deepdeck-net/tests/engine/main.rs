@@ -2,6 +2,7 @@
 //! The cards are compiled from their Oracle text, as for a match.
 
 mod compact;
+mod graveyard_pick;
 mod protection;
 #[path = "../shared/same_moves.rs"]
 mod same_moves;

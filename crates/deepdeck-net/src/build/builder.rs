@@ -747,6 +747,7 @@ impl Builder {
         self.whole_zones_left();
         self.net.breath.stage("whole_zones_left", &self.net);
         merge_duplicates(&mut self.net);
+        self.net.transitions.close();
         crate::moves::attach(&mut self.net);
         self.net.builder_base_kinds = std::mem::take(&mut self.base_kinds);
         std::mem::take(&mut self.net)

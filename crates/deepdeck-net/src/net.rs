@@ -175,6 +175,20 @@ pub struct Paid {
     pub outputs: Arcs,
 }
 
+impl Paid {
+    /// The arcs of a cost, its mana left out.
+    pub fn of(inputs: &[(Sym, Expr)], outputs: &[(Sym, Expr)]) -> Self {
+        let kept = |arcs: &[(Sym, Expr)]| -> Arcs {
+            let mana = |p: &Sym| p.starts_with("mana:");
+            arcs.iter().filter(|(p, _)| !mana(p)).copied().collect()
+        };
+        Self {
+            inputs: kept(inputs),
+            outputs: kept(outputs),
+        }
+    }
+}
+
 impl Transition {
     /// `Transition(id, kind, side, card, label)`, the rest empty. A copy with changes, Python's
     /// `replace(t, id=..., inputs=...)`, is `Transition { id, inputs, ..t.clone() }`.
@@ -211,19 +225,24 @@ impl Transition {
     pub fn is_other_taker(&self, place: Sym) -> bool {
         self.last_resort.is_none() && self.takes(place)
     }
-    /// The cost of a move made from `made` by the ways to pay it: `made` has the arcs `costs` and those of its effect.
-    pub fn paid_from(&self, made: &Transition, costs: &Paid) -> Option<Arc<Paid>> {
-        // (an arc of the cost the effect undoes is in no move, but it is paid: a source tapped, then of another kind)
-        let cost = |all: &Arcs, made: &Arcs, costs: &Arcs| {
-            let mut paid = split_arcs(all, &split_arcs(made, costs).1).1;
-            paid.extend(split_arcs(costs, made).1);
-            paid.retain(|(p, _)| !p.starts_with("mana:"));
-            paid
-        };
-        Some(Arc::new(Paid {
-            inputs: cost(&self.inputs, &made.inputs, &costs.inputs),
-            outputs: cost(&self.outputs, &made.outputs, &costs.outputs),
-        }))
+    /// More arcs its cost takes and gives. (The cost of a move that says it: an activated ability.)
+    pub fn pays(&mut self, inputs: &[(Sym, Expr)], outputs: &[(Sym, Expr)]) {
+        self.inputs.extend_from_slice(inputs);
+        self.outputs.extend_from_slice(outputs);
+        if let Some(paid) = &mut self.paid {
+            let paid = Arc::make_mut(paid);
+            paid.inputs.extend_from_slice(inputs);
+            paid.outputs.extend_from_slice(outputs);
+        }
+    }
+    /// Its cost, the numbers its weights read known.
+    pub fn paid_bound(&self, stats: &Map<Sym, Expr>) -> Option<Arc<Paid>> {
+        self.paid.as_ref().map(|paid| {
+            Arc::new(Paid {
+                inputs: bind_arcs(&paid.inputs, stats),
+                outputs: bind_arcs(&paid.outputs, stats),
+            })
+        })
     }
     /// Its cost, the places renamed.
     pub fn paid_renamed(&self, to: &Map<Sym, Sym>) -> Option<Arc<Paid>> {
@@ -969,7 +988,16 @@ struct TransitionKey(
     bool,
     bool,
     Ir,
+    PaidKey,
 );
+
+/// What of a move is its cost: two moves that do the same are not one when a counter leaves another part of them.
+pub type PaidKey = Option<(ArcKey, ArcKey)>;
+pub fn paid_key(t: &Transition) -> PaidKey {
+    t.paid
+        .as_ref()
+        .map(|paid| (arc_key(&paid.inputs), arc_key(&paid.outputs)))
+}
 
 fn transition_key(t: &Transition) -> TransitionKey {
     let mut key = move_key(t);
@@ -985,6 +1013,7 @@ fn transition_key(t: &Transition) -> TransitionKey {
         t.batch,
         t.told("unlikely").truthy(),
         t.told("approximate").clone(),
+        paid_key(t),
     )
 }
 

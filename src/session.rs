@@ -9,9 +9,10 @@ use crate::analytics::{
 use crate::engine::{
     ActionKind, ActionSelection, CalculatedPermanentStats, DecisionChoice, DecisionKind,
     DecisionProvider, EngineDecisionRequest, EngineError, GameEngine, GameMode, GamePosition,
-    GameSetup, GameState, LegalAction, LibraryTopAudience, OpenedCard, PlayableCard, PlayerDeck,
-    PriorityProposal, PriorityProposalRequest, ProposalRefusal, RandomAi, decision_number_bounds,
-    deck_card_instance, stated_card_name, validate_decision_card_instance_ids,
+    GameSetup, GameState, LegalAction, LibraryTopAudience, OpenedCard, PaymentProposal,
+    PlayableCard, PlayerDeck, PriorityProposal, PriorityProposalRequest, ProposalRefusal, RandomAi,
+    decision_number_bounds, deck_card_instance, stated_card_name,
+    validate_decision_card_instance_ids,
 };
 use crate::game_rules::{
     LEGACY_MAXIMUM_SIDEBOARD_SIZE, LEGACY_MINIMUM_DECK_SIZE, TRAINING2_FREE_MULLIGANS,
@@ -352,6 +353,10 @@ pub struct SubmitGameSessionAction {
     pub open: Option<OpenCard>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub close: bool,
+    /// Takes an action of the opened card and says how its mana is paid, in
+    /// place of `actionId`: asked back when the payment matters.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pay: Option<PaymentProposal>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub number_value: Option<i32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -474,6 +479,7 @@ struct SessionChoice {
     action_id: String,
     open: Option<OpenCard>,
     close: bool,
+    pay: Option<PaymentProposal>,
     card_instance_ids: Option<Vec<String>>,
     decision_id: String,
     number_value: Option<i32>,
@@ -988,6 +994,9 @@ impl<P: DecisionProvider> DecisionProvider for HistoryDecisionProvider<P> {
                     serde_json::json!({"kind": "choose", "actionId": action_id})
                 }
                 Ok(PriorityProposal::Close) => serde_json::json!({"kind": "close"}),
+                Ok(PriorityProposal::Pay(payment)) => serde_json::json!({
+                    "kind": "pay", "payment": payment,
+                }),
                 Ok(PriorityProposal::All) => serde_json::json!({"kind": "all"}),
                 Ok(PriorityProposal::Malformed) => serde_json::json!({"kind": "malformed"}),
                 Err(error) => serde_json::json!({"kind": "error", "error": error.to_string()}),
@@ -1554,6 +1563,13 @@ impl DecisionProvider for InteractiveDecisionProvider {
             let choice = self.receive_human_answer(state, decision, Some(playable_cards))?;
             return Ok(if choice.close {
                 PriorityProposal::Close
+            } else if let Some(payment) = choice.pay {
+                // Asked again if the payment matters; settled, it is chosen.
+                self.proposal_outcome = Some(ProposalOutcome {
+                    decision_id: decision.id.clone(),
+                    answer: Ok(ProposedAnswer::Action(payment.action_id.clone())),
+                });
+                PriorityProposal::Pay(payment)
             } else if let Some(OpenCard {
                 card_instance_id,
                 choices,
@@ -2590,6 +2606,7 @@ impl GameSessionManager {
             action_id: String::new(),
             open: None,
             close: false,
+            pay: None,
             card_instance_ids: None,
             decision_id: String::new(),
             number_value: None,
@@ -2696,7 +2713,7 @@ impl GameSessionManager {
                 decision.id, submission.decision_id
             )));
         }
-        let browses = submission.open.is_some() || submission.close;
+        let browses = submission.open.is_some() || submission.close || submission.pay.is_some();
         if browses {
             if current.playable_cards.is_none() {
                 return Err(GameSessionError::new(format!(
@@ -2704,7 +2721,13 @@ impl GameSessionManager {
                     decision.id
                 )));
             }
-            if !submission.action_id.is_empty() || (submission.open.is_some() && submission.close) {
+            let answers = [
+                !submission.action_id.is_empty(),
+                submission.open.is_some(),
+                submission.close,
+                submission.pay.is_some(),
+            ];
+            if answers.into_iter().filter(|given| *given).count() > 1 {
                 return Err(GameSessionError::new(
                     "a session choice opens a card, closes it or takes an action, one at a time",
                 ));
@@ -2784,6 +2807,7 @@ impl GameSessionManager {
             action_id: submission.action_id,
             open: submission.open,
             close: submission.close,
+            pay: submission.pay,
             card_instance_ids: submission.card_instance_ids,
             decision_id: submission.decision_id,
             number_value: submission.number_value,
