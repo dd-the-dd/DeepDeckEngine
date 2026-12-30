@@ -7,6 +7,7 @@ use crate::agent::planner::{meet, names};
 use crate::agent::stack::{Pending, read_stack, ways};
 use crate::agent::value::{Found, TreeAgent, me, signed};
 use crate::search::turn_tree::{Objet, Ordre, Tirage, TurnTree};
+use deepdeck_net::build::effects::pay_or_lose;
 use deepdeck_net::cards::readers::{X_DECISION, discards_to_draw, mana_value, turns_over_when_won};
 use deepdeck_net::pynum::first_max;
 use deepdeck_net::{Ir, Map, Marking, Sym, Transition, ir, sym};
@@ -28,6 +29,9 @@ const TAKES: [&str; 10] = [
     "return",
     "remove",
 ];
+
+/// "Pay {3}{U}{U}. If you don't, you lose the game."
+const PAYMENT: &str = "optionalPayment:";
 
 /// The way an optional action is being done, for the questions asked meanwhile.
 #[derive(Clone)]
@@ -155,6 +159,65 @@ impl TreeAgent {
             );
             decision.choose(action)
         }))
+    }
+
+    /// "Pay ... If you don't, you lose the game" (the Pacts): refused, the game is lost as it resolves, and no position is
+    /// worth less: it is paid whenever it can be. None for a payment with another price for refusing.
+    pub(super) fn paid_or_lost(&self, decision: &Decision) -> Option<Ir> {
+        let asked = decision.request_id.as_str();
+        let id = asked.strip_prefix(PAYMENT)?;
+        let card = decision.raw().get("sourceCard").clone();
+        let held = self.on_stack.borrow().get(&Sym::new(id)).cloned();
+        let due = match held.as_ref().map(|item| item.get("abilityRule")) {
+            Some(rule) => pay_or_lose(rule),
+            // (never seen on the stack: the only payment its card asks for)
+            None => {
+                let mut asks = card
+                    .get("definition")
+                    .get("rules")
+                    .walk()
+                    .into_iter()
+                    .filter(|node| {
+                        node.get("effects")
+                            .items()
+                            .iter()
+                            .any(|e| e.kind() == "optionalPayCostPerformEffects")
+                    });
+                let only = asks.next()?;
+                if asks.next().is_some() {
+                    return None;
+                }
+                pay_or_lose(only)
+            }
+        };
+        if due.is_null() {
+            return None;
+        }
+        let actions = decision.actions();
+        let pays = actions.iter().find(|a| !a.is("declinePayment"));
+        let action = pays.or(actions.first())?;
+        let name = text(card.get("definition").get("name"));
+        self.count(if pays.is_some() {
+            "payment.paid"
+        } else {
+            "payment.impossible"
+        });
+        self.say(
+            decision,
+            action.label(),
+            format!(
+                "{}: {name} asks for {}, or the game is lost{}.",
+                action.label(),
+                due.py_str(),
+                if pays.is_some() {
+                    ""
+                } else {
+                    ", and it cannot be paid"
+                }
+            ),
+            ir!({"model": V5}),
+        );
+        Some(decision.choose(action))
     }
 
     /// The ability that asks, and its place among its card's.

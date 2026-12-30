@@ -1021,7 +1021,10 @@ impl TreeAgent {
         }
         if decision.is("resolutionChoice") {
             // (never Playbook v2's: what is not read is answered by a stated rule, and counted)
-            if let Some(own) = self.optional(decision) {
+            if let Some(own) = self
+                .paid_or_lost(decision)
+                .or_else(|| self.optional(decision))
+            {
                 return own;
             }
         }
