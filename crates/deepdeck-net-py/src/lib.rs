@@ -269,7 +269,8 @@ fn key(m: &Bound<'_, PyDict>) -> PyResult<Vec<(&'static str, f64)>> {
 
 /// What a caller may count on in `Agent`, one more each time that changes. 1: an answer is always one the Engine offers.
 /// 2: no decision is weighed on a net that lacks a card of the position; `record` says `lacks`, `unread` and `setAside` by name.
-const AGENT_REVISION: i64 = 2;
+/// 3: `effects_ignored` says what the nets of the game leave out of the cards.
+const AGENT_REVISION: i64 = 3;
 
 #[pymodule]
 fn deepdeck_net_rs(m: &Bound<'_, PyModule>) -> PyResult<()> {

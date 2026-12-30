@@ -3,6 +3,7 @@
 
 use crate::agent::ahead::{Ahead, Brought, Counted, Made, Tables, Want};
 use crate::agent::decision::{Action, Decision, Table, action_id, attempt, mapping, text};
+use crate::agent::ignored::Ignored;
 use crate::agent::loop_shortcut::LoopMeter;
 use crate::agent::mulligan::Hands;
 use crate::agent::planner::{
@@ -220,6 +221,8 @@ pub struct TreeAgent {
     pub unread: RefCell<Set<Sym>>,
     /// The cards some net was not read for, as it lacked them.
     pub set_aside: RefCell<Set<Sym>>,
+    /// What the nets read in this game leave out of the cards.
+    pub ignored: RefCell<Ignored>,
     before: RefCell<Map<Sym, i64>>,
     pub plan: RefCell<Option<Rc<Plan>>>,
     /// The move that is being played when it is only the mana for the line's first one (`offered`).
@@ -360,6 +363,7 @@ impl TreeAgent {
             lacks: RefCell::default(),
             unread: RefCell::default(),
             set_aside: RefCell::default(),
+            ignored: RefCell::default(),
             before: RefCell::default(),
             plan: RefCell::default(),
             floated: Cell::new(None),
@@ -450,6 +454,7 @@ impl TreeAgent {
     /// `NetValueAgent.on_game_start`, without the word to Playbook v2: the caller has it.
     pub fn starts(&self, raw: &Ir, player_id: Sym, known_deck: &[Ir]) {
         *self.plan.borrow_mut() = None;
+        *self.ignored.borrow_mut() = Ignored::default();
         let deck = self.planner.my_deck();
         self.planner.start_game(known_deck);
         if !Rc::ptr_eq(&self.planner.my_deck(), &deck) {
@@ -654,6 +659,11 @@ impl TreeAgent {
             "without": self.unweighed.get().map(|(why, how)| Ir::list([why, how]))
         }));
         out
+    }
+
+    /// The effects the nets of this game leave out, by card (`Ignored::told`).
+    pub fn effects_ignored(&self) -> Ir {
+        self.ignored.borrow().told(&self.planner.my_deck())
     }
 
     /// `decision_record`: what the last decision did (None when it was not this agent's to weigh), without the time by phase.
@@ -959,6 +969,9 @@ impl TreeAgent {
         self.unread
             .borrow_mut()
             .extend(whole::unread(&net, decision));
+        self.ignored
+            .borrow_mut()
+            .read(&net, &decision.game.raw, decision.player_id);
         Ok(net)
     }
 
