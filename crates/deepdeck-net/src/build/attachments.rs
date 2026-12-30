@@ -9,12 +9,12 @@ use crate::cards::readers::{
     animates_target, is_type, mana_value, number, permanent_types, raises, sacrifices_linked,
 };
 use crate::kinds::{
-    ANIMATED, Body, Keywords, Kind, LIFE_ON_DAMAGE, RESTRICTIONS, UNKNOWN_KINDS, animated_kinds,
-    derive_kind, has_keyword, in_play_places, land_aura_kind, lineage, owner_of, present, protects,
-    register_kind, same_kind,
+    ANIMATED, Kind, LIFE_ON_DAMAGE, RESTRICTIONS, UNKNOWN_KINDS, animated_kinds, derive_kind,
+    dressed_kind, in_play_places, land_aura_kind, lineage, owner_of, present, protects,
+    register_kind,
 };
-use crate::net::{Family, Paid, renamed_arcs};
-use crate::zones::{BATTLEFIELD_ZONES, IDLE_ZONES, IN_PLAY_ZONES, sorcery_window};
+use crate::net::{Family, Gear, Paid, renamed_arcs};
+use crate::zones::{BATTLEFIELD_ZONES, BONUS_ZONES, IDLE_ZONES, IN_PLAY_ZONES, sorcery_window};
 use crate::{
     Arcs, Guard, Ir, Map, Set, Sym, Transition, constant, expr::carried_const, ir, least, lin, sym,
 };
@@ -143,6 +143,29 @@ fn bonus_arcs(
         .into_iter()
         .filter(|(_, n)| *n != 0.0)
         .map(move |(zone, n)| (sym!("{zone}:{q}:{kind}"), carried_const(n)))
+}
+
+/// An Equipment coming off a creature in a zone: what is taken, what is put, and what the creature's kind has that goes along.
+struct Off {
+    zone: &'static str,
+    taken: Arcs,
+    put: Arcs,
+    moved: Vec<(Sym, Sym)>,
+}
+/// Where an Equipment that moves is.
+struct Held {
+    name: Sym,
+    place: Sym,
+    /// The creature it leaves, taken by the move itself.
+    off: Vec<Off>,
+    /// What asks to take it off the creature it is on (`equipment_steps`).
+    leaves: Option<Sym>,
+}
+/// The card's own kind a kind comes from, whoever controls it.
+fn rooted(kind: Sym, info: &Kind) -> Sym {
+    let line = lineage(kind, info);
+    let root = line[line.len() - 1];
+    root.as_str().strip_prefix("stolen:").map_or(root, Sym::new)
 }
 
 impl Builder {
@@ -1003,139 +1026,154 @@ impl Builder {
         self.equipment_falls();
     }
 
-    /// An Equipment whose creature has left the battlefield is on nothing (CR 301.5c, 704.5n), its bonus gone with it: once no
-    /// creature that could be the one wearing it is there. One the opponent takes keeps it (CR 301.5d): the bonus goes with
-    /// the creature, and the Equipment is where the reader puts one that is on an opponent's creature (`loose:`).
-    fn equipment_left(&mut self) {
-        let mut gears: Vec<_> = self
-            .net
-            .equipment
-            .iter()
-            .map(|(key, gear)| (*key, gear.clone()))
-            .collect();
+    /// The Equipment, in order.
+    fn gears(&self) -> Vec<((Sym, Sym), Gear)> {
+        let held = self.net.equipment.iter();
+        let mut gears: Vec<_> = held.map(|(key, gear)| (*key, gear.clone())).collect();
         gears.sort_by_key(|(key, _)| *key);
-        for ((side, name), bonus) in gears {
-            let front = format!("carry:{side}:{name}:");
-            for carry in self.net.places_from(&front) {
-                let source = Sym::new(&carry.as_str()[front.len()..]);
-                let Some(own) = self.net.kinds.get(&(side, source)).cloned() else {
+        gears
+    }
+    /// The kinds of creatures an Equipment is on, on both sides.
+    fn wearing(&self, (side, name): (Sym, Sym)) -> Vec<((Sym, Sym), Kind)> {
+        let mut kinds = self.sorted_kinds();
+        kinds.retain(|(_, info)| info.wears(side, name) > 0);
+        kinds
+    }
+    /// How many copies of a card its player has.
+    fn copies(&self, side: Sym, name: Sym) -> usize {
+        let held = self.counts.get(&side).and_then(|held| held.get(&name));
+        held.map_or(1, |n| (*n).max(1) as usize)
+    }
+    /// An Equipment comes off a creature of this kind, in each zone it may be in: what is taken, what is put, and what the
+    /// kind has that goes with the creature.
+    fn comes_off(&mut self, (side, name): (Sym, Sym), (q, kind): (Sym, Sym)) -> Vec<Off> {
+        let info = self.net.kinds[&(q, kind)].clone();
+        let sacrificed = sacrifices_when_unattached(&self.card_def(side, name));
+        let Some(bare) = info.without(side, name) else {
+            self.said("equipment:wearerNotRead");
+            return vec![];
+        };
+        let mut moved: Vec<(Sym, Sym)> = vec![];
+        if !sacrificed && self.copies(side, name) == 1 {
+            // (of several copies, another creature may be in this kind: it keeps its own)
+            let lasting = BONUS_ZONES.iter().copied();
+            for zone in lasting.chain(["dmg", "dmgEach", "ctr", "mctr", "shield"]) {
+                let (from, to) = (sym!("{zone}:{q}:{kind}"), sym!("{zone}:{q}:{bare}"));
+                if self.net.has(from) && self.net.has(to) {
+                    moved.push((from, to));
+                }
+            }
+        }
+        let mut out = vec![];
+        for zone in IN_PLAY_ZONES {
+            let here = sym!("{zone}:{q}:{kind}");
+            if !self.net.has(here) {
+                continue;
+            }
+            let mut off = Off {
+                zone,
+                taken: vec![(here, one())],
+                put: vec![],
+                moved: moved.clone(),
+            };
+            if sacrificed {
+                // its own trigger on becoming unattached sacrifices the creature it leaves (CR 603.2)
+                let (card, owner) = (card_of(&info, kind), owner_of(q, kind));
+                off.taken
+                    .extend([(sym!("creatures:{q}"), one()), (sym!("perms:{q}"), one())]);
+                if !info.token {
+                    off.put = vec![
+                        (sym!("gy:{owner}"), one()),
+                        (sym!("gy:{owner}:{card}"), one()),
+                    ];
+                }
+            } else {
+                off.put = vec![(sym!("{zone}:{q}:{bare}"), one())];
+            }
+            out.push(off);
+        }
+        out
+    }
+
+    /// An Equipment that moves (`equipment_moves`) comes off the creature it was on, then is on the one it goes to: both at
+    /// once, before anything else.
+    fn equipment_steps(&mut self) {
+        for ((side, name), _) in self.gears() {
+            let front = format!("unequip:{side}:{name}:");
+            let leaves = self.net.places_from(&front);
+            for ((q, kind), info) in self.wearing((side, name)) {
+                let asked = sym!("{front}{}", rooted(kind, &info));
+                if !leaves.contains(&asked) {
                     continue;
-                };
-                let gives = |info: &Kind| {
-                    bonus
-                        .keywords
-                        .iter()
-                        .all(|k| has_keyword(&info.keywords, k))
-                };
-                let holds = if gives(&own) {
-                    source
-                } else {
-                    let (power, toughness) = (own.power, own.toughness);
-                    derive_kind(
-                        &mut self.net,
-                        side,
-                        source,
-                        &bonus.keywords,
-                        power,
-                        toughness,
-                    )
-                };
-                let taken = sym!("stolen:{source}");
-                let wearing: Vec<(Sym, Sym)> = self
-                    .sorted_kinds()
-                    .into_iter()
-                    .filter(|((q, kind), info)| {
-                        let own = if *q == side { source } else { taken };
-                        lineage(*kind, info).contains(&own) && gives(info)
-                    })
-                    .map(|(key, _)| key)
-                    .collect();
-                if holds == source && self.several(side, source, &own) {
-                    // one of several leaves: whether it was the one wearing it is not known
-                    self.said("equipment:onOneOfSeveral");
                 }
-                let (mine, theirs): (Vec<_>, Vec<_>) =
-                    wearing.into_iter().partition(|(q, _)| *q == side);
-                let places = |kinds: Vec<(Sym, Sym)>| -> Vec<Sym> {
-                    let held = kinds.into_iter();
-                    held.flat_map(|(q, kind)| in_play_places(&self.net, q, kind))
-                        .collect()
-                };
-                let (mine, theirs) = (places(mine), places(theirs));
-                // at most none of them, or at least one
-                let none = |places: &[Sym]| {
-                    let rest = places[1..].iter().map(|p| (-1.0, *p, false));
-                    Guard::le(places[0], lin(0.0, rest, -1e9))
-                };
-                let some = |places: &[Sym]| {
-                    let rest = places[1..].iter().map(|p| (-1.0, *p, false));
-                    Guard::ge(places[0], lin(1.0, rest, -1e9))
-                };
-                if mine.is_empty() {
-                    continue;
-                }
-                let mut guards = vec![none(&mine)];
-                let mut took = None;
-                if !theirs.is_empty() {
-                    guards.push(none(&theirs));
-                    took = Some(some(&theirs));
-                }
-                let loose = self.passing_place(sym!("loose:{side}:{name}"), side);
-                let left = |suffix: &str, guards: Vec<Guard>, label: Sym| {
+                for off in self.comes_off((side, name), (q, kind)) {
                     let mut t = Transition {
                         urgent: true,
-                        inputs: vec![(carry, one())],
-                        guards,
-                        outputs: vec![(loose, one())],
+                        inputs: vec![(asked, one())],
+                        outputs: off.put,
+                        transfers: off.moved,
                         ..Transition::new(
-                            sym!("unattach:{side}:{name}:{source}:{suffix}"),
+                            sym!("unattach:{side}:{name}:{q}:{kind}{}:moved", tag(off.zone)),
                             "fall",
                             Some(side),
                             Some(name),
-                            label,
+                            sym!("{name} leaves {kind}"),
                         )
                     };
-                    let off = (-bonus.power, -bonus.toughness);
-                    t.outputs.extend(bonus_arcs(side, holds, off));
-                    t
-                };
-                let gone = left(
-                    "left",
-                    guards,
-                    sym!("{name} is on nothing: {source} has left"),
-                );
-                let follows = took.map(|took| {
-                    let label = sym!("{name} stays on {source}, which the opponent took");
-                    let mut t = left("taken", vec![none(&mine), took], label);
-                    let held = sym!("stolen:{holds}");
-                    t.outputs.extend(bonus_arcs(
-                        other(side),
-                        held,
-                        (bonus.power, bonus.toughness),
-                    ));
-                    t
-                });
-                self.net.add(gone);
-                if let Some(follows) = follows {
-                    // moved to another creature, it leaves its bonus on the one the opponent has
-                    self.said("equipment:onACreatureTheOpponentTook");
-                    self.net.add(follows);
+                    t.inputs.extend(off.taken);
+                    self.net.add(t);
                 }
             }
         }
     }
 
-    /// An Equipment that leaves the battlefield takes its bonus and its keywords with it (CR 613), as a state-based check: once
+    /// An Equipment whose creature has left the battlefield is on nothing (CR 301.5c, 704.5n): once it is on more creatures of a
+    /// card than there are that wear it, on either side (CR 301.5d: one that another player takes keeps it).
+    fn equipment_left(&mut self) {
+        for ((side, name), _) in self.gears() {
+            let front = format!("carry:{side}:{name}:");
+            let wearing = self.wearing((side, name));
+            for carry in self.net.places_from(&front) {
+                let root = &carry.as_str()[front.len()..];
+                let mut there: Vec<(usize, Sym)> = wearing
+                    .iter()
+                    .filter(|((_, kind), info)| rooted(*kind, info) == *root)
+                    .flat_map(|((q, kind), info)| {
+                        let copies = info.wears(side, name);
+                        let places = in_play_places(&self.net, *q, *kind).into_iter();
+                        places.map(move |p| (copies, p))
+                    })
+                    .collect();
+                there.sort_by_key(|(copies, _)| *copies); // (one that wears it once comes first)
+                let Some(((_, first), rest)) = there.split_first() else {
+                    continue;
+                };
+                let held = rest.iter().map(|(n, p)| (-(*n as f64), *p, false));
+                let loose = self.passing_place(sym!("loose:{side}:{name}"), side);
+                self.net.add(Transition {
+                    urgent: true,
+                    inputs: vec![(carry, one())],
+                    guards: vec![Guard::le(
+                        *first,
+                        lin(-1.0, held.chain([(1.0, carry, false)]), -1e9),
+                    )],
+                    outputs: vec![(loose, one())],
+                    ..Transition::new(
+                        sym!("unattach:{side}:{name}:{root}:left"),
+                        "fall",
+                        Some(side),
+                        Some(name),
+                        sym!("{name} is on nothing: {root} has left"),
+                    )
+                });
+            }
+        }
+    }
+
+    /// An Equipment that leaves the battlefield leaves its creature without what it gave (CR 613), as a state-based check: once
     /// it is attached, or loose, more times than there are copies of it in play.
     fn equipment_gone(&mut self) {
-        let mut gears: Vec<_> = self
-            .net
-            .equipment
-            .iter()
-            .map(|(key, gear)| (*key, gear.clone()))
-            .collect();
-        gears.sort_by_key(|(key, _)| *key);
-        for ((side, name), bonus) in gears {
+        for ((side, name), _) in self.gears() {
             let front = format!("carry:{side}:{name}:");
             let carries = self.net.places_from(&front);
             if carries.is_empty() {
@@ -1167,12 +1205,8 @@ impl Builder {
                     -1e9,
                 ),
             );
-            let held = self.counts.get(&side);
-            if held.is_none_or(|held| held.get(&name) != Some(&1)) {
+            if self.copies(side, name) > 1 {
                 self.said("equipment:oneOfSeveralCopiesLeaves"); // which of them has left is not known
-            }
-            if sacrifices_when_unattached(&self.card_def(side, name)) {
-                self.said("equipment:sacrificesAsItLeaves");
             }
             let left = |id: Sym, place: Sym| Transition {
                 urgent: true,
@@ -1188,82 +1222,21 @@ impl Builder {
             };
             self.net
                 .add(left(sym!("unattach:{side}:{name}:gone"), loose));
-            for carry in carries {
-                let source = Sym::new(&carry.as_str()[front.len()..]);
-                let Some(own) = self.net.kinds.get(&(side, source)).cloned() else {
-                    continue;
-                };
-                let extra: Vec<Sym> = bonus
-                    .keywords
-                    .iter()
-                    .copied()
-                    .filter(|k| !own.keywords.has(k))
-                    .collect();
-                let holds = if extra.is_empty() {
-                    source
-                } else {
-                    let (power, toughness) = (own.power, own.toughness);
-                    derive_kind(&mut self.net, side, source, &extra, power, toughness)
-                };
-                let off: Arcs = bonus_arcs(side, holds, (-bonus.power, -bonus.toughness)).collect();
-                let id = sym!("unattach:{side}:{name}:{source}:gone");
-                if extra.is_empty() {
-                    let mut t = left(id, carry);
-                    t.outputs = off;
-                    self.net.add(t);
+            for ((q, kind), info) in self.wearing((side, name)) {
+                let carry = sym!("{front}{}", rooted(kind, &info));
+                if !carries.contains(&carry) {
                     continue;
                 }
-                // the creature that wears it is in a kind that has its keywords: it goes to the one without them
-                let wearing: Vec<(Sym, Kind)> = self
-                    .sorted_kinds()
-                    .into_iter()
-                    .filter(|((q, kind), info)| {
-                        *q == side
-                            && info.parents.last() == Some(&source)
-                            && extra.iter().all(|k| info.keywords.has(k))
-                    })
-                    .map(|((_, kind), info)| (kind, info))
-                    .collect();
-                for (kind, info) in wearing {
-                    let bare = self.without_gear(side, source, &own, &info, &extra);
-                    for zone in IN_PLAY_ZONES {
-                        let here = sym!("{zone}:{side}:{kind}");
-                        if !self.net.has(here) {
-                            continue;
-                        }
-                        let mut t = left(sym!("{id}:{kind}{}", tag(zone)), carry);
-                        t.inputs.push((here, one()));
-                        t.outputs = vec![(sym!("{zone}:{side}:{bare}"), one())];
-                        t.outputs.extend(off.iter().copied());
-                        self.net.add(t);
-                    }
+                for off in self.comes_off((side, name), (q, kind)) {
+                    let id = sym!("unattach:{side}:{name}:{q}:{kind}{}:gone", tag(off.zone));
+                    let mut t = left(id, carry);
+                    t.inputs.extend(off.taken);
+                    t.outputs = off.put;
+                    t.transfers = off.moved;
+                    self.net.add(t);
                 }
             }
         }
-    }
-
-    /// The kind of a creature of `info`'s, once the Equipment that gave it `extra` is off.
-    fn without_gear(
-        &mut self,
-        side: Sym,
-        source: Sym,
-        own: &Kind,
-        info: &Kind,
-        extra: &[Sym],
-    ) -> Sym {
-        let kept: Vec<Sym> = info
-            .keywords
-            .iter()
-            .filter(|k| !extra.contains(k) && !own.keywords.has(k))
-            .collect();
-        let (power, toughness) = (info.power, info.toughness);
-        let bare = derive_kind(&mut self.net, side, source, &kept, power, toughness);
-        if bare != source {
-            // what it was given ends with the turn
-            let ends = own.ends_as(source);
-            self.kind_mut(side, bare).base.get_or_insert(ends);
-        }
-        bare
     }
 
     /// Does a creature of this kind lose an Equipment of these colours?
@@ -1271,117 +1244,37 @@ impl Builder {
         protects(&info.keywords, colors.iter().map(|c| c.as_str()))
     }
 
-    /// An Equipment on a creature that gained protection from its colours, or from its having none, becomes unattached and
-    /// stays on the battlefield (CR 702.16c, 704.5n). The creature is in the kind the protection makes; the Equipment is
-    /// carried under the kind that one came from. Where it gives no keyword, only a lone creature of that card is known to
-    /// be the one that wears it.
+    /// `equipment_falls`: an Equipment on a creature that has protection from its quality becomes unattached and stays on the
+    /// battlefield (CR 702.16c, 704.5n), as a state-based check: the creature is the kind of what is left.
     fn equipment_falls(&mut self) {
+        self.equipment_steps();
         self.equipment_left();
         self.equipment_gone();
-        let mut gears: Vec<_> = self
-            .net
-            .equipment
-            .iter()
-            .map(|(key, gear)| (*key, gear.clone()))
-            .collect();
-        gears.sort_by_key(|(key, _)| *key);
-        for ((side, name), bonus) in gears {
-            let definition = self.card_def(side, name);
-            let colors = card_colors(&definition);
-            let shielded: Vec<(Sym, Kind)> = self
-                .sorted_kinds()
-                .into_iter()
-                .filter(|((q, _), info)| {
-                    *q == side && !info.parents.is_empty() && Self::sheds_equipment(info, &colors)
-                })
-                .map(|((_, kind), info)| (kind, info))
-                .collect();
-            for (kind, info) in shielded {
-                let source = info.parents[info.parents.len() - 1];
-                let carry = sym!("carry:{side}:{name}:{source}");
-                let own = self.net.kinds.get(&(side, source)).cloned();
-                let Some(own) = own.filter(|_| self.net.has(carry)) else {
-                    continue;
-                };
-                let extra: Vec<Sym> = bonus
-                    .keywords
-                    .iter()
-                    .copied()
-                    .filter(|k| !own.keywords.has(k))
-                    .collect();
-                if !extra.iter().all(|k| info.keywords.has(k)) {
-                    continue; // it does not wear it
-                }
-                if sacrifices_when_unattached(&definition) {
-                    self.said("protection:equipmentSacrifices");
+        for ((side, name), _) in self.gears() {
+            let colors = card_colors(&self.card_def(side, name));
+            for ((q, kind), info) in self.wearing((side, name)) {
+                let carry = sym!("carry:{side}:{name}:{}", rooted(kind, &info));
+                if !Self::sheds_equipment(&info, &colors) || !self.net.has(carry) {
                     continue;
                 }
-                let mut alone: Vec<Guard> = vec![];
-                let bare = if extra.is_empty() {
-                    // the creatures of that card in play, this one included, are at most one
-                    let copies = self.sorted_kinds().into_iter().filter(|((q, k), other)| {
-                        *q == side && card_of(other, *k) == card_of(&info, kind)
-                    });
-                    let places: Vec<Sym> = copies
-                        .flat_map(|((_, k), _)| in_play_places(&self.net, side, k))
-                        .collect();
-                    let rest = places[1..].iter().map(|p| (-1.0, *p, false));
-                    alone = vec![Guard::le(places[0], lin(1.0, rest, -1e9))];
-                    self.said("protection:equipmentOnOneOfSeveral");
-                    kind
-                } else {
-                    self.without_gear(side, source, &own, &info, &extra)
-                };
-                // its bonus is on the kind that wears it (`equipment_moves`)
-                let holds = if extra.is_empty() {
-                    source
-                } else {
-                    derive_kind(
-                        &mut self.net,
-                        side,
-                        source,
-                        &extra,
-                        own.power,
-                        own.toughness,
-                    )
-                };
                 self.said("protection:equipmentInABlock"); // (a blocked attacker keeps it until combat ends)
                 let loose = self.passing_place(sym!("loose:{side}:{name}"), side);
-                for zone in IN_PLAY_ZONES {
-                    let (here, there) = (
-                        (sym!("{zone}:{side}:{kind}"), one()),
-                        (sym!("{zone}:{side}:{bare}"), one()),
-                    );
-                    if !self.net.has(here.0) {
-                        continue;
-                    }
-                    let still = here == there;
+                for off in self.comes_off((side, name), (q, kind)) {
                     let mut t = Transition {
                         urgent: true,
                         inputs: vec![(carry, one())],
-                        guards: alone.clone(),
-                        outputs: vec![
-                            (loose, one()),
-                            (sym!("boost:{side}:{holds}"), carried_const(-bonus.power)),
-                            (
-                                sym!("tough:{side}:{holds}"),
-                                carried_const(-bonus.toughness),
-                            ),
-                        ],
+                        outputs: vec![(loose, one())],
+                        transfers: off.moved,
                         ..Transition::new(
-                            sym!("unattach:{side}:{name}:{kind}{}", tag(zone)),
+                            sym!("unattach:{side}:{name}:{q}:{kind}{}", tag(off.zone)),
                             "fall",
                             Some(side),
                             Some(name),
                             sym!("{name} falls off {kind} (protection)"),
                         )
                     };
-                    if still {
-                        t.reads.push(here);
-                    } else {
-                        t.inputs.push(here);
-                        t.outputs.push(there);
-                    }
+                    t.inputs.extend(off.taken);
+                    t.outputs.extend(off.put);
                     self.net.add(t);
                 }
             }
@@ -1701,18 +1594,10 @@ impl Builder {
         }
     }
 
-    /// `equipment_moves`: an Equipment asked to attach moves from where it is to a creature kind of its controller's,
-    /// or stays: its power, toughness and keywords leave the old kind for the new one.
+    /// `equipment_moves`: an Equipment asked to attach moves from where it is to a creature of its controller's, or stays. The
+    /// creature it goes to is then of the kind that wears it (`dressed_kind`), told apart from the others of its card.
     pub fn equipment_moves(&mut self) {
-        let mut gears: Vec<_> = self
-            .net
-            .equipment
-            .iter()
-            .map(|(key, gear)| (*key, gear.clone()))
-            .collect();
-        gears.sort_by_key(|(key, _)| *key);
-        for ((side, name), bonus) in gears {
-            let extra: Vec<Sym> = bonus.keywords.iter().copied().collect();
+        for ((side, name), gear) in self.gears() {
             let request = sym!("equipReq:{side}:{name}");
             if !self.net.has(request) {
                 continue;
@@ -1726,35 +1611,40 @@ impl Builder {
                 inputs: vec![(request, one())],
                 ..attach(sym!("attach:{side}:{name}:stays"), stays, "stays".into())
             });
-            // the kind of a creature of `kind` that wears it
-            let worn = |b: &mut Self, kind: Sym| {
-                let info = b.net.kinds[&(side, kind)].clone();
-                if extra.iter().all(|k| info.keywords.has(k)) {
-                    return kind; // it has them already
-                }
-                derive_kind(&mut b.net, side, kind, &extra, info.power, info.toughness)
-            };
-            let kinds: Vec<Sym> = self
+            let copies = self.copies(side, name);
+            let colors = card_colors(&self.card_def(side, name));
+            // every creature it may go to, with what it is once it wears it: one that has a copy may get another
+            let mut waiting: Vec<Sym> = self
                 .sorted_kinds()
                 .into_iter()
-                .filter(|((q, k), info)| {
-                    *q == side
-                        && !UNKNOWN_KINDS.contains(&k.as_str())
-                        && info.parents.is_empty()
-                        && !k.starts_with("stolen:")
-                })
+                .filter(|((q, k), _)| *q == side && !UNKNOWN_KINDS.contains(&k.as_str()))
                 .map(|((_, k), _)| k)
                 .collect();
+            let mut seen: Set<Sym> = waiting.iter().copied().collect();
+            let mut targets: Vec<(Sym, Sym)> = vec![];
+            while let Some(kind) = waiting.pop() {
+                if self.net.kinds[&(side, kind)].wears(side, name) >= copies {
+                    continue;
+                }
+                let dressed = dressed_kind(&mut self.net, (side, kind), (side, name), &gear);
+                if seen.insert(dressed) {
+                    waiting.push(dressed);
+                }
+                if !Self::sheds_equipment(&self.net.kinds[&(side, kind)], &colors) {
+                    targets.push((kind, dressed));
+                }
+            }
+            targets.sort_unstable();
+            let info = |b: &Self, kind: Sym| b.net.kinds[&(side, kind)].clone();
             let mut requests: Vec<(Sym, Option<Sym>)> = vec![(request, None)];
             requests.extend(
-                kinds
+                targets
                     .iter()
-                    .map(|k| (sym!("{request}>{k}"), Some(*k)))
+                    .map(|(k, _)| (sym!("{request}>{k}"), Some(*k)))
                     .filter(|(p, _)| self.net.has(*p)),
             );
             let once = self.not_moved_this_turn(side, name);
             let moved: Arcs = once.iter().map(|guard| (guard.place, one())).collect(); // it has moved this turn
-            let sacrifices = sacrifices_when_unattached(&self.card_def(side, name));
             for (targeted, only) in &requests[1..] {
                 // asked to attach to one kind: it moves there, or stays on the creature it is on
                 let id = sym!("attach:{side}:{name}:stays>{}", who(*only));
@@ -1763,164 +1653,115 @@ impl Builder {
                     ..attach(id, stays, "stays".into())
                 });
             }
-            // the kinds the creature carrying it may be in: its own (worn), and, when leaving it takes the creature,
-            // each kind derived from that one that has its keywords
-            let mut carriers: Vec<Option<(Sym, Sym)>> = vec![None];
-            for source in kinds.iter().copied() {
-                carriers.push(Some((source, source)));
-                if sacrifices || worn(self, source) != source {
-                    let kinds_now = self.sorted_kinds(); // (before the second `worn`: it makes no new kind)
-                    let dressed = worn(self, source);
-                    carriers.extend(
-                        kinds_now
-                            .into_iter()
-                            .filter(|((q, k), info)| {
-                                *q == side
-                                    && *k != source
-                                    && *k != dressed
-                                    && !info.parents.is_empty()
-                                    && lineage(*k, info).last() == Some(&source)
-                                    && extra.iter().all(|e| info.keywords.has(e))
-                            })
-                            .map(|((_, k), _)| Some((source, k))),
-                    );
+            // where it is: on nothing, or on a creature of a card. Of several copies, which creature it leaves is told too
+            let loose = self.passing_place(sym!("loose:{side}:{name}"), side);
+            let mut from: Vec<Held> = vec![Held {
+                name: "loose".into(),
+                place: loose,
+                off: vec![],
+                leaves: None,
+            }];
+            let wearing = self.wearing((side, name));
+            let mut roots: Vec<Sym> = targets
+                .iter()
+                .map(|(k, _)| rooted(*k, &info(self, *k)))
+                .collect();
+            roots.sort_unstable();
+            roots.dedup();
+            let carried =
+                |b: &mut Self, root: Sym| b.passing_place(sym!("carry:{side}:{name}:{root}"), side);
+            if copies == 1 {
+                for root in roots {
+                    let leaves = self.passing_place(sym!("unequip:{side}:{name}:{root}"), side);
+                    from.push(Held {
+                        name: root,
+                        place: carried(self, root),
+                        off: vec![],
+                        leaves: Some(leaves),
+                    });
                 }
-            }
-            for carrier in carriers {
-                let mut held = sym!("loose:{side}:{name}");
-                let mut off: Arcs = vec![];
-                // what the creature it leaves takes with it, and puts back: (the suffix, taken, given)
-                let mut left: Vec<(String, Arcs, Arcs)> = vec![(String::new(), vec![], vec![])];
-                if let Some((source, wearer)) = carrier {
-                    held = self.passing_place(sym!("carry:{side}:{name}:{source}"), side);
-                    // the kind of the creature it is on: its carrier's, wearing it, or one derived from it
-                    let bare_worn = worn(self, source);
-                    off = vec![
-                        (
-                            sym!("boost:{side}:{bare_worn}"),
-                            carried_const(-bonus.power),
-                        ),
-                        (
-                            sym!("tough:{side}:{bare_worn}"),
-                            carried_const(-bonus.toughness),
-                        ),
-                    ];
-                    let dressed = if wearer == source { bare_worn } else { wearer };
-                    if sacrifices {
-                        // its own trigger on becoming unattached sacrifices the creature it leaves (CR 603.2)
-                        let info = &self.net.kinds[&(side, source)];
-                        let (card, owner) = (card_of(info, source), owner_of(side, source));
-                        let gone: Arcs = if info.token {
-                            vec![]
-                        } else {
-                            vec![
-                                (sym!("gy:{owner}"), one()),
-                                (sym!("gy:{owner}:{card}"), one()),
-                            ]
-                        };
-                        left = IDLE_ZONES
-                            .iter()
-                            .map(|zone| {
-                                let taken = vec![
-                                    (sym!("{zone}:{side}:{dressed}"), one()),
-                                    (sym!("creatures:{side}"), one()),
-                                    (sym!("perms:{side}"), one()),
-                                ];
-                                (format!("{}:sacrificed", tag(zone)), taken, gone.clone())
-                            })
-                            .collect();
-                    } else if bare_worn != source {
-                        // the creature it leaves loses the keywords it gave, wherever it is: the kind of the same
-                        // body without them
-                        let info = &self.net.kinds[&(side, dressed)];
-                        let bare = if wearer == source {
-                            Some(source)
-                        } else {
-                            let keywords: Keywords = info
-                                .keywords
-                                .iter()
-                                .filter(|k| !extra.contains(k))
-                                .collect();
-                            same_kind(
-                                &self.net,
-                                side,
-                                &Body {
-                                    card: info.card,
-                                    token: info.token,
-                                    stolen: false,
-                                    keywords,
-                                    power: info.power,
-                                    toughness: info.toughness,
-                                    pumped: false,
-                                },
-                            )
-                        };
-                        left = bare.map_or(vec![], |bare| {
-                            IDLE_ZONES
-                                .iter()
-                                .map(|zone| {
-                                    (
-                                        format!("{}:off", tag(zone)),
-                                        vec![(sym!("{zone}:{side}:{dressed}"), one())],
-                                        vec![(sym!("{zone}:{side}:{bare}"), one())],
-                                    )
-                                })
-                                .collect()
-                        });
+            } else {
+                for ((q, kind), worn) in wearing {
+                    let root = rooted(kind, &worn);
+                    let place = carried(self, root);
+                    for off in self.comes_off((side, name), (q, kind)) {
+                        if IDLE_ZONES.contains(&off.zone) {
+                            from.push(Held {
+                                name: sym!("{q}:{kind}{}", tag(off.zone)),
+                                place,
+                                off: vec![off],
+                                leaves: None,
+                            });
+                        }
                     }
                 }
-                let from = carrier.map_or("loose".into(), |(_, wearer)| wearer);
-                for (ask, only) in &requests {
-                    for kind in kinds.iter().copied() {
-                        if carrier.is_some_and(|(source, _)| source == kind)
-                            || only.is_some_and(|only| only != kind)
-                        {
+            }
+            let waits: Vec<Guard> = from
+                .iter()
+                .filter_map(|held| held.leaves)
+                .map(none_in)
+                .collect();
+            for (kind, dressed) in targets {
+                let target = info(self, kind);
+                let carry = carried(self, rooted(kind, &target));
+                for zone in IDLE_ZONES {
+                    // with haste, one that came this turn is ready
+                    let ready = if zone == "new" && gear.hasty {
+                        "bf"
+                    } else {
+                        zone
+                    };
+                    let here = (sym!("{zone}:{side}:{kind}"), one());
+                    let there = vec![(carry, one()), (sym!("{ready}:{side}:{dressed}"), one())];
+                    // off the creature it was on first (`equipment_steps`), then on this one
+                    let puts = sym!("puton:{side}:{name}:{kind}{}", tag(zone));
+                    if !waits.is_empty() {
+                        let puts = self.passing_place(puts, side);
+                        self.net.add(Transition {
+                            urgent: true,
+                            inputs: vec![(puts, one()), here],
+                            outputs: there.clone(),
+                            guards: waits.clone(),
+                            ..Transition::new(
+                                sym!("{puts}:done"),
+                                "fall",
+                                Some(side),
+                                Some(name),
+                                sym!("{name} is on {kind}"),
+                            )
+                        });
+                    }
+                    for (ask, only) in &requests {
+                        if only.is_some_and(|only| only != kind) {
                             continue;
                         }
-                        let carry = self.passing_place(sym!("carry:{side}:{name}:{kind}"), side);
-                        let dressed = worn(self, kind);
-                        for zone in IDLE_ZONES {
-                            // the creature it goes to takes the keywords it gives; with haste, one that came this
-                            // turn is ready
-                            let ready = if zone == "new" && bonus.hasty {
-                                "bf"
-                            } else {
-                                zone
-                            };
-                            let (here, there) = (
-                                (sym!("{zone}:{side}:{kind}"), one()),
-                                (sym!("{ready}:{side}:{dressed}"), one()),
-                            );
-                            let still = here == there;
-                            for (suffix, taken, dead) in &left {
-                                let entered = if only.is_some() { ":entered" } else { "" };
-                                let id = sym!(
-                                    "attach:{side}:{name}:{from}{suffix}>{kind}{}{entered}",
-                                    tag(zone)
-                                );
-                                let mut t = attach(id, sym!("{name} moves to {kind}"), kind);
-                                t.inputs = vec![(*ask, one()), (held, one())];
-                                t.inputs
-                                    .extend(taken.iter().copied().chain((!still).then_some(here)));
-                                t.reads = still.then_some(here).into_iter().collect();
-                                t.guards = once.clone();
-                                t.outputs = vec![(carry, one())];
-                                t.outputs.extend(
-                                    off.iter()
-                                        .chain(&moved)
-                                        .chain(dead)
-                                        .copied()
-                                        .chain((!still).then_some(there)),
-                                );
-                                t.outputs.extend([
-                                    (sym!("boost:{side}:{dressed}"), carried_const(bonus.power)),
-                                    (
-                                        sym!("tough:{side}:{dressed}"),
-                                        carried_const(bonus.toughness),
-                                    ),
-                                ]);
-                                self.net.add(t);
+                        for held in &from {
+                            if held.leaves.is_some() && target.wears(side, name) > 0 {
+                                continue; // it is on it
                             }
+                            let entered = if only.is_some() { ":entered" } else { "" };
+                            let id = sym!(
+                                "attach:{side}:{name}:{}>{kind}{}{entered}",
+                                held.name,
+                                tag(zone)
+                            );
+                            let mut t = attach(id, sym!("{name} moves to {kind}"), kind);
+                            t.inputs = vec![(*ask, one()), (held.place, one())];
+                            t.guards = once.clone();
+                            t.outputs = moved.clone();
+                            if let Some(leaves) = held.leaves {
+                                t.reads = vec![here];
+                                t.outputs.extend([(leaves, one()), (puts, one())]);
+                            } else {
+                                t.inputs.push(here);
+                                t.outputs.extend(there.iter().copied());
+                            }
+                            for off in &held.off {
+                                t.inputs.extend(off.taken.iter().copied());
+                                t.outputs.extend(off.put.iter().copied());
+                                t.transfers.extend(off.moved.iter().copied());
+                            }
+                            self.net.add(t);
                         }
                     }
                 }

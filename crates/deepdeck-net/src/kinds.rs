@@ -2,7 +2,7 @@
 
 use crate::expr::{Expr, Term, lin};
 use crate::ir::Ir;
-use crate::net::{Guard, PetriNet};
+use crate::net::{Gear, Guard, PetriNet};
 use crate::pynum::{fmt_plus_g, pymax};
 use crate::sym;
 use crate::sym::Sym;
@@ -161,6 +161,11 @@ pub struct Kind {
     pub turn_of: Option<Option<Sym>>,
     pub copy_of: Option<Sym>,
     pub not_legendary: bool,
+    /// The Equipment on it: whose, and its name, one entry per copy, sorted. Its power, toughness and keywords have what they
+    /// give.
+    pub worn: Vec<(Sym, Sym)>,
+    /// What it is once one of them is off: whose, its name, the kind.
+    pub bare: Vec<(Sym, Sym, Sym)>,
 }
 
 impl Kind {
@@ -169,6 +174,16 @@ impl Kind {
         self.base
             .filter(|b| !b.is_empty() && self.until.is_none())
             .unwrap_or(kind)
+    }
+    /// How many copies of `side`'s Equipment `name` are on it.
+    pub fn wears(&self, side: Sym, name: Sym) -> usize {
+        self.worn.iter().filter(|g| **g == (side, name)).count()
+    }
+    /// The kind it is once a copy of that Equipment is off.
+    pub fn without(&self, side: Sym, name: Sym) -> Option<Sym> {
+        let mut off = self.bare.iter();
+        off.find(|(q, gear, _)| (*q, *gear) == (side, name))
+            .map(|(_, _, kind)| *kind)
     }
     pub fn to_ir(&self, side: Sym, kind: Sym) -> Ir {
         let mut out = Ir::map([
@@ -205,6 +220,10 @@ impl Kind {
             ("turnOf", self.turn_of.flatten().into()),
             ("copyOf", self.copy_of.into()),
             ("notLegendary", self.not_legendary.into()),
+            (
+                "worn",
+                Ir::list(self.worn.iter().map(|(q, c)| Ir::from(sym!("{q}:{c}")))),
+            ),
         ] {
             if value.truthy() {
                 out = out.with(key, value);
@@ -384,6 +403,7 @@ pub struct Body {
     pub power: f64,
     pub toughness: f64,
     pub pumped: bool,
+    pub worn: Vec<(Sym, Sym)>,
 }
 
 /// `same_kind`: a kind of `side` that is this node already.
@@ -401,6 +421,7 @@ pub fn same_kind(net: &PetriNet, side: Sym, body: &Body) -> Option<Sym> {
                 && info.power == body.power
                 && info.toughness == toughness
                 && info.pumped == body.pumped
+                && info.worn == body.worn
         })
         .map(|((_, other), _)| *other)
 }
@@ -460,6 +481,7 @@ pub fn derive_kind(
         power,
         toughness,
         pumped: info.pumped,
+        worn: info.worn.clone(),
     };
     if let Some(other) = same_kind(net, side, &body).filter(|k| *k != kind) {
         if let Some(held) = net
@@ -485,13 +507,98 @@ pub fn derive_kind(
     if let Some(held) = net.kinds_mut().get_mut(&(side, derived)) {
         (held.card_copy, held.token, held.parents) = (info.card_copy, info.token, parents);
         held.pumped = info.pumped;
+        held.worn = info.worn;
     }
     derived
+}
+
+/// The kind a creature of `kind` is with one more Equipment on it, `side`'s `name`, which gives `gear`.
+pub fn dressed_kind(
+    net: &mut PetriNet,
+    kind: (Sym, Sym),
+    (side, name): (Sym, Sym),
+    gear: &Gear,
+) -> Sym {
+    let (q, bare) = kind;
+    let info = net.kinds[&kind].clone();
+    let mut worn = info.worn.clone();
+    worn.push((side, name));
+    worn.sort_unstable();
+    let body = Body {
+        card: info.card,
+        token: info.token,
+        stolen: bare.starts_with("stolen:"),
+        keywords: merged_keywords(info.keywords.iter().chain(gear.keywords.iter().copied())),
+        power: info.power + gear.power,
+        toughness: info.toughness + gear.toughness,
+        pumped: info.pumped,
+        worn,
+    };
+    let named = sym!("{bare}+on:{name}");
+    let there = net.kinds.contains_key(&(q, named)).then_some(named);
+    let parents = lineage(bare, &info);
+    let dressed = match there.or_else(|| same_kind(net, q, &body)) {
+        Some(known) => {
+            let root = parents[parents.len() - 1];
+            let held = &mut net.kinds_mut()[&(q, known)];
+            let more = parents.into_iter().filter(|k| *k != known);
+            held.parents = joined_parents(&held.parents, more, root);
+            known
+        }
+        None => {
+            // what an effect made of it until end of turn ends for the creature, not for what is on it
+            let ends = info.base.filter(|b| net.kinds.contains_key(&(q, *b)));
+            let base = ends.map(|b| dressed_kind(net, (q, b), (side, name), gear));
+            let keywords = body.keywords.iter().collect::<Vec<_>>();
+            register_kind(
+                net,
+                q,
+                named,
+                body.power,
+                body.toughness,
+                keywords,
+                info.card,
+            );
+            let held = &mut net.kinds_mut()[&(q, named)];
+            *held = Kind {
+                power: held.power,
+                toughness: held.toughness,
+                keywords: held.keywords.clone(),
+                parents,
+                base: base.or(info.base),
+                worn: body.worn,
+                bare: vec![],
+                ..info
+            };
+            named
+        }
+    };
+    let held = &mut net.kinds_mut()[&(q, dressed)];
+    if held.without(side, name).is_none() {
+        held.bare.push((side, name, bare));
+    }
+    dressed
 }
 
 /// `pumped_kind`: the kind one creature is in while a pump until end of turn aimed at it alone lasts.
 pub fn pumped_kind(net: &mut PetriNet, side: Sym, kind: Sym, pump: (f64, f64)) -> Sym {
     let info = net.kinds[&(side, kind)].clone();
+    if !info.worn.is_empty() {
+        // the kind it is when it was pumped before it was equipped
+        let body = Body {
+            card: info.card,
+            token: info.token,
+            stolen: kind.starts_with("stolen:"),
+            keywords: info.keywords.clone(),
+            power: info.power + pump.0,
+            toughness: info.toughness + pump.1,
+            pumped: true,
+            worn: info.worn.clone(),
+        };
+        if let Some(known) = same_kind(net, side, &body) {
+            return known;
+        }
+    }
     let name = sym!("{kind}+pump{}{}", fmt_plus_g(pump.0), fmt_plus_g(pump.1));
     if !net.kinds.get(&(side, name)).is_some_and(|k| k.pumped) {
         register_kind(
@@ -507,6 +614,7 @@ pub fn pumped_kind(net: &mut PetriNet, side: Sym, kind: Sym, pump: (f64, f64)) -
             (held.card_copy, held.token, held.pumped) = (info.card_copy, info.token, true);
             held.parents = lineage(kind, &info);
             held.base = Some(info.ends_as(kind));
+            held.worn = info.worn;
         }
     }
     name
@@ -544,6 +652,19 @@ fn apart(keywords: &Keywords) -> Keywords {
         .collect()
 }
 
+/// The kind a creature of `kind` is in with these Equipment on it (whose, their names).
+pub fn wearing_kind(net: &PetriNet, side: Sym, kind: Sym, gears: &[(Sym, Sym)]) -> Sym {
+    let mut on = gears.to_vec();
+    on.sort_unstable();
+    on.iter().fold(kind, |kind, (q, gear)| {
+        let dressed = net
+            .kinds
+            .iter()
+            .find(|((s, _), info)| *s == side && info.bare.contains(&(*q, *gear, kind)));
+        dressed.map_or(kind, |((_, dressed), _)| *dressed)
+    })
+}
+
 /// `_keyword_kind`: the kind a creature is in when the Engine shows it with the keywords `shown`.
 pub fn keyword_kind(
     net: &PetriNet,
@@ -553,7 +674,7 @@ pub fn keyword_kind(
 ) -> Sym {
     let info = &net.kinds[&(side, kind)];
     let (own, line) = (&apart(&info.keywords), lineage(kind, info));
-    let root = line[line.len() - 1];
+    let (root, on) = (line[line.len() - 1], &info.worn);
     // (what an Equipment gives without the Engine listing it too, as "can't be blocked"; haste only lifts summoning sickness)
     let want = own.with(shown.into_iter().filter(|k| {
         in_combat_keywords(k) && *k != *"haste"
@@ -568,6 +689,7 @@ pub fn keyword_kind(
         let line = lineage(*other, info);
         let held = apart(&info.keywords);
         if !own.within(&held)
+            || info.worn != *on
             || own.len() == held.len()
             || !held.within(&want)
             || line[line.len() - 1] != root

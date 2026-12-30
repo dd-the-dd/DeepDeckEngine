@@ -391,6 +391,8 @@ pub struct PetriNet {
     /// Per side, (keyword, source card).
     pub counter_grants: Map<Sym, Vec<(Sym, Sym)>>,
     pub equipment: Map<(Sym, Sym), Gear>,
+    /// Whether each kind tells the Equipment on it (`Kind::worn`).
+    pub worn_told: bool,
     pub poison_keywords: Map<(Sym, Sym), (f64, Vec<Sym>)>,
     pub asks: Map<Sym, Vec<Ask>>,
     pub aimless: Set<Sym>,
