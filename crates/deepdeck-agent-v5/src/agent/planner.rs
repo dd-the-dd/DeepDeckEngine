@@ -12,7 +12,7 @@ use crate::search::seat::Seat;
 use crate::search::step::Step;
 use deepdeck_net::build::reader::known_library_depth;
 use deepdeck_net::cards::readers::wished;
-use deepdeck_net::kinds::{COLORLESS, protected_colors};
+use deepdeck_net::kinds::protected_colors;
 use deepdeck_net::{Ir, Live, Map, PetriNet, Set, Sym, Transition, sym};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -909,7 +909,6 @@ impl Planner {
             'U' => "blue",
             'B' => "black",
             'R' => "red",
-            COLORLESS => "colorless",
             _ => "green",
         };
         let says = |value: &Ir| value.sym().is_some_and(|v| v.eq_ignore_ascii_case(word));

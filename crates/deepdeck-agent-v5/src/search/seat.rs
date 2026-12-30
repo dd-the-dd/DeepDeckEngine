@@ -49,7 +49,7 @@ pub struct Seat {
     pub(crate) declared: RefCell<FxHashMap<(MarkingKey, i64), Option<Rc<Declared>>>>,
     pub(crate) declared_size: Cell<usize>,
     pub(crate) every_reply: OnceCell<Rc<Mover>>,
-    pub(crate) reply_choices: OnceCell<rustc_hash::FxHashSet<Sym>>,
+    pub(crate) reply_choices: OnceCell<Vec<Arc<Transition>>>,
     pub(crate) stops: RefCell<FxHashMap<Sym, Rc<(Vec<Arc<Transition>>, Vec<Arc<Transition>>)>>>,
 }
 

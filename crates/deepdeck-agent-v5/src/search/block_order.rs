@@ -37,12 +37,19 @@ impl Seat {
                 .choices
                 .iter()
                 .filter(|t| !t.is("block") && !t.is("attack"))
-                .map(|t| t.id)
+                .cloned()
                 .collect()
         });
-        // (those this position may pay for, not every reply of the net: this is asked at each quiet pass of each combat)
-        let mut choices = mover.candidates(marking, false);
-        choices.retain(|t| replies.contains(&t.id));
+        let ready: rustc_hash::FxHashSet<Sym> = mover
+            .candidates(marking, false)
+            .iter()
+            .map(|t| t.id)
+            .collect();
+        let choices: Vec<Arc<Transition>> = replies
+            .iter()
+            .filter(|t| ready.contains(&t.id))
+            .cloned()
+            .collect();
         if choices.is_empty() {
             return true;
         }
