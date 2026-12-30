@@ -71,6 +71,13 @@ fn looks(decision: &Decision, action: &Action) -> String {
     )
 }
 
+/// What an option does: a move of the net has it left to do, or the position it leaves is seen.
+#[derive(Clone)]
+enum Done {
+    Move(Rc<Objet>),
+    Seen(Rc<Marking>),
+}
+
 impl TreeAgent {
     /// The targets of a trigger put on the stack. None for any other question.
     pub(super) fn trigger_targets(&self, decision: &Decision) -> Option<Ir> {
@@ -103,8 +110,14 @@ impl TreeAgent {
             return Some(decision.choose(only));
         }
         let read = attempt(|| {
-            let weighed =
-                self.way_weighed(decision, item.as_ref()?, name, &options, "triggerTargets");
+            let weighed = self.way_weighed(
+                decision,
+                item.as_ref()?,
+                name,
+                &options,
+                "triggerTargets",
+                &|_| None,
+            );
             let best = weighed.ok().flatten()?;
             Some(decision.choose(&options[best]))
         });
@@ -159,7 +172,8 @@ impl TreeAgent {
     }
 
     /// Which of these options, each the cards and players it names, is worth the most: what `item` does to them is done, and the
-    /// rest played out. None when the net has no move that does it to any of them. `kind` names the counters.
+    /// rest played out. None when the net has no move that does it to any of them. `kind` names the counters; `leaves`: the
+    /// observation an option leaves when no move of the net does it, if it can be told.
     pub(super) fn way_weighed(
         &self,
         decision: &Decision,
@@ -167,6 +181,7 @@ impl TreeAgent {
         name: Sym,
         options: &[Action],
         kind: &str,
+        leaves: &dyn Fn(usize) -> Option<Ir>,
     ) -> Found<Option<usize>> {
         let raw = &decision.game.raw;
         let (card, rule) = (item.get("card"), item.get("abilityRule"));
@@ -201,7 +216,7 @@ impl TreeAgent {
         let at = holding(&root);
         // the net's moves of this trigger, and those that take the targets of each option
         let moves = ways(&tree, &at, item, side);
-        let mut read: Map<Sym, (Rc<Objet>, usize)> = Map::default();
+        let mut read: Map<Sym, (Done, usize)> = Map::default();
         let mut unread = 0;
         for (i, action) in options.iter().enumerate() {
             let fit = |wanted: Fit| {
@@ -228,9 +243,16 @@ impl TreeAgent {
             }
             match first_max(found, |(value, id, _)| (*value, *id)) {
                 Some((_, _, doing)) => {
-                    read.insert(sym!("target {i}"), (Rc::new(doing), i));
+                    read.insert(sym!("target {i}"), (Done::Move(Rc::new(doing)), i));
                 }
-                None => unread += 1,
+                None => match leaves(i) {
+                    Some(seen) => {
+                        self.count(&format!("{kind}.moved"));
+                        let there = self.planner.marking(&seat.net, &bare.at(seen));
+                        read.insert(sym!("target {i}"), (Done::Seen(Rc::new(there)), i));
+                    }
+                    None => unread += 1,
+                },
             }
         }
         if read.is_empty() {
@@ -266,14 +288,20 @@ impl TreeAgent {
             let (tree, root, others, read) =
                 (tree.clone(), root.clone(), others.clone(), read.clone());
             Rc::new(move |key: Sym, deal: &Tirage| {
-                let (mut m, mut order) = tree.melange(&root, deal);
+                let (from, own) = match &read[&key].0 {
+                    Done::Move(doing) => (&root, Some(&**doing)),
+                    Done::Seen(there) => (there, None),
+                };
+                let (mut m, mut order) = tree.melange(from, deal);
                 *tree.root.borrow_mut() = root.clone();
-                there.iter().for_each(|(p, n)| m.set(*p, *n));
+                if own.is_some() {
+                    there.iter().for_each(|(p, n)| m.set(*p, *n));
+                }
                 let (over, under) = others.split_at(place);
                 let all = over
                     .iter()
                     .map(|p| &*p.obj)
-                    .chain([&*read[&key].0])
+                    .chain(own)
                     .chain(under.iter().map(|p| &*p.obj));
                 (tree.pile(m, all, &root, &mut order), order)
             })
