@@ -530,7 +530,7 @@ pub struct Builder {
     pub targeted: Vec<(Sym, Sym, Sym, Ir)>,
     pub finders: Map<Sym, Sym>,
     pub owed_picks: Map<Sym, (Ir, Sym, Sym, Sym)>,
-    pub untargetable: Vec<(Sym, Sym, Ir, Option<Sym>)>,
+    pub untargetable: Vec<(Sym, Sym, Ir, Option<Sym>, bool)>,
     pub lent: Map<Sym, Map<Sym, Vec<Sym>>>,
     pub lent_by: Map<(Sym, Sym), Sym>,
     pub aura_lent: Map<(Sym, Sym), Vec<(Sym, Sym)>>,

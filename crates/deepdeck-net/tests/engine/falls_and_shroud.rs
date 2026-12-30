@@ -1,0 +1,330 @@
+//! An Aura that falls off a creature given protection takes with it what it gave: "can't attack or block", a keyword (CR
+//! 702.16c, 704.5m). And no spell or ability targets a creature with shroud, its own player's included (CR 702.18a), where
+//! hexproof only stops the other player's (CR 702.11b).
+
+use super::*;
+use deepdeck_engine_runtime::engine::DecisionKind;
+use deepdeck_net::{Transition, sym};
+
+const GIVER: Printed = (
+    "Giver of Runes",
+    "Creature — Kor Cleric",
+    "{W}",
+    "1/2",
+    "{T}: Another target creature you control gains protection from colorless or from the color of your choice until end of turn.",
+);
+const BEAR: Printed = ("Grizzly Bears", "Creature — Bear", "{1}{G}", "2/2", "");
+const OGRE: Printed = ("Gray Ogre", "Creature — Ogre", "{2}{R}", "2/2", "");
+const SCOUT: Printed = (
+    "Gladecover Scout",
+    "Creature — Elf Scout",
+    "{G}",
+    "1/1",
+    "Hexproof",
+);
+const ENCHANTRESS: Printed = (
+    "Argothian Enchantress",
+    "Creature — Human Druid",
+    "{1}{G}",
+    "0/1",
+    "Shroud\nWhenever you cast an enchantment spell, draw a card.",
+);
+const PACIFISM: Printed = (
+    "Pacifism",
+    "Enchantment — Aura",
+    "{1}{W}",
+    "",
+    "Enchant creature\nEnchanted creature can't attack or block.",
+);
+const FLIGHT: Printed = (
+    "Flight",
+    "Enchantment — Aura",
+    "{U}",
+    "",
+    "Enchant creature\nEnchanted creature has flying.",
+);
+const STRENGTH: Printed = (
+    "Unholy Strength",
+    "Enchantment — Aura",
+    "{B}",
+    "",
+    "Enchant creature\nEnchanted creature gets +2/+1.",
+);
+const GROWTH: Printed = (
+    "Giant Growth",
+    "Instant",
+    "{G}",
+    "",
+    "Target creature gets +3/+3 until end of turn.",
+);
+const GEAR: Printed = (
+    "Plain Gear",
+    "Artifact — Equipment",
+    "{1}",
+    "",
+    "Equipped creature gets +1/+1.\nEquip {0}",
+);
+
+fn there(card: Printed) -> Value {
+    at(card.0, json!({}))
+}
+fn on(card: Printed, host: Printed) -> Value {
+    at(card.0, json!({"attachedTo": host.0}))
+}
+fn position(
+    active: &str,
+    step: &str,
+    pool: &[&str],
+    hand: &[Printed],
+    mine: Vec<Value>,
+    theirs: Vec<Value>,
+) -> Value {
+    let hand: Vec<Value> = hand.iter().map(|c| json!({"definitionId": c.0})).collect();
+    json!({"turnNumber": 3, "activePlayerId": active, "step": step, "players": [
+        {"playerId": "me", "life": 20, "manaPool": pool, "hand": hand, "battlefield": mine},
+        {"playerId": "opponent", "life": 20, "battlefield": theirs}]})
+}
+fn four(cards: &[Printed]) -> Vec<Printed> {
+    cards.iter().flat_map(|card| [*card; 4]).collect()
+}
+fn sorted(mut names: Vec<String>) -> Vec<String> {
+    names.sort();
+    names.dedup();
+    names
+}
+fn quiet(request: &EngineDecisionRequest) -> Option<usize> {
+    let quiet = [
+        ActionKind::PassPriority,
+        ActionKind::FinishAttackers,
+        ActionKind::FinishBlockers,
+    ];
+    request.options.iter().position(|o| quiet.contains(&o.kind))
+}
+fn is_mine(state: &GameState, o: &LegalAction, name: &str) -> bool {
+    let id = o.card_instance_id.as_ref();
+    id.is_some_and(|id| name_of(state, id) == name)
+}
+
+/// The Engine once Giver gave the Bear this quality, at the declaration of attackers (my turn) or of blockers: the creatures
+/// it lets me declare.
+fn engine_declares(
+    table: &Table,
+    position: &Value,
+    word: &str,
+    asked: DecisionKind,
+) -> Vec<String> {
+    let (mut given, mut reached) = (false, false);
+    let (state, request) = table.play(position, |state, request| {
+        let mine = request.player_id == "me";
+        if mine && request.kind == asked {
+            assert!(given, "asked before the protection is given");
+            reached = true;
+            return None;
+        }
+        let find = |wanted: &dyn Fn(&LegalAction) -> bool| request.options.iter().position(wanted);
+        if mine && request.kind == DecisionKind::Priority && !given && state.stack.is_empty() {
+            given = true;
+            let grant = find(&|o| {
+                o.kind == ActionKind::ActivateAbility
+                    && is_mine(state, o, GIVER.0)
+                    && targeted(state, o).iter().any(|t| t == BEAR.0)
+            });
+            return Some(grant.expect("Giver can give"));
+        }
+        let chosen = find(&|o| {
+            o.label.to_lowercase().contains(word)
+                || o.decisions.values().any(|v| v.to_string().contains(word))
+        });
+        Some(quiet(request).or(chosen).unwrap_or(0))
+    });
+    assert!(reached, "the Engine never asks");
+    let ids = request.options.iter().filter_map(|o| {
+        o.attacker_id
+            .as_ref()
+            .filter(|_| asked == DecisionKind::Attackers)
+            .or(o.blocker_id.as_ref())
+    });
+    sorted(ids.map(|id| name_of(&state, id)).collect())
+}
+
+/// The same in the net, every move its own; and where the Bear and its Auras are then.
+fn net_declares(
+    table: &Table,
+    position: &Value,
+    letter: char,
+    kind: &str,
+) -> (Vec<String>, Vec<String>) {
+    table.whole(|| {
+        let net = table.net();
+        let asked = |_: &GameState, request: &EngineDecisionRequest| {
+            let mine = request.player_id == "me" && request.kind == DecisionKind::Priority;
+            (!mine).then(|| quiet(request).unwrap_or(0))
+        };
+        let (state, _) = table.play(position, asked);
+        let start = table.marking(&state, "me");
+        let given = format!("+protection:{letter}");
+        let moves = net.enabled_transitions(&start);
+        let grant = moves.iter().find(|t| {
+            t.is("activate")
+                && t.card.is_some_and(|c| c == *GIVER.0)
+                && t.id.contains(&given)
+                && t.id.contains(BEAR.0)
+        });
+        let mut marking = net.resolve_held(&net.fire(&start, grant.expect("the net can give")));
+        let held: Vec<String> = marking
+            .iter()
+            .filter(|(p, v)| *v != 0.0 && p.contains(BEAR.0))
+            .map(|(p, v)| format!("{p}={v}"))
+            .collect();
+        for _ in 0..6 {
+            let moves = net.enabled_transitions(&marking);
+            let mine: Vec<&Arc<Transition>> =
+                moves.iter().filter(|t| t.is(kind) && t.of("me")).collect();
+            if !mine.is_empty() {
+                let cards = mine.iter().filter_map(|t| t.card.map(|c| c.to_string()));
+                return (sorted(cards.collect()), sorted(held));
+            }
+            let pass = moves.iter().find(|t| t.is("pass")).expect("a pass");
+            marking = net.resolve_held(&net.fire(&marking, pass));
+        }
+        panic!("the net never asks for {kind}");
+    })
+}
+
+#[test]
+fn an_aura_that_falls_takes_what_it_gave() {
+    let mut wrong = vec![];
+    for form in [Form::Agent, Form::Compact] {
+        // (an Ogre of mine may always attack and block: I am asked)
+        let table = Table::formed(
+            form,
+            &four(&[GIVER, BEAR, OGRE, FLIGHT]),
+            &four(&[PACIFISM, OGRE]),
+        );
+        let (ogre, both) = (vec![OGRE.0], vec![OGRE.0, BEAR.0]);
+        for (what, word, letter, flies, attacks) in [
+            ("Pacifism, white given", "white", 'W', false, &both),
+            ("Pacifism, blue given", "blue", 'U', false, &ogre),
+            (
+                "Pacifism and Flight, white given",
+                "white",
+                'W',
+                true,
+                &both,
+            ),
+            ("Pacifism and Flight, blue given", "blue", 'U', true, &ogre),
+        ] {
+            for (kind, asked) in [
+                ("attack", DecisionKind::Attackers),
+                ("block", DecisionKind::Blockers),
+            ] {
+                let mut mine = vec![there(GIVER), there(BEAR), there(OGRE)];
+                mine.extend(flies.then(|| on(FLIGHT, BEAR)));
+                let mut theirs = vec![on(PACIFISM, BEAR)];
+                let place = if kind == "attack" {
+                    position("me", "precombatMain", &[], &[], mine, theirs)
+                } else {
+                    let id = json!({"localId": "their Ogre", "attacking": "me", "tapped": true});
+                    theirs.push(at(OGRE.0, id));
+                    position("opponent", "declareAttackers", &[], &[], mine, theirs)
+                };
+                let engine = engine_declares(&table, &place, word, asked);
+                let (net, held) = net_declares(&table, &place, letter, kind);
+                let told = format!(
+                    "{form:?}|{what}, {kind}|rule {attacks:?}|engine {engine:?}|net {net:?}|{held:?}"
+                );
+                println!("FALLS|{told}");
+                if engine != *attacks || net != *attacks {
+                    wrong.push(told);
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// The cards with a move of mine that targets this creature, in the Engine.
+fn engine_aims(table: &Table, position: &Value, subject: &str) -> Vec<String> {
+    let (state, request) = table.play(position, |_, request| {
+        let mine = request.player_id == "me" && request.kind == DecisionKind::Priority;
+        (!mine).then(|| quiet(request).unwrap_or(0))
+    });
+    let aimed = request.options.iter().filter(|o| {
+        matches!(o.kind, ActionKind::CastSpell | ActionKind::ActivateAbility)
+            && targeted(&state, o).iter().any(|t| t == subject)
+    });
+    sorted(
+        aimed
+            .filter_map(|o| Some(name_of(&state, o.card_instance_id.as_ref()?)))
+            .collect(),
+    )
+}
+/// The same in the net; an equip chooses its creature as it resolves there.
+fn net_aims(table: &Table, position: &Value, subject: &str) -> Vec<String> {
+    table.whole(|| {
+        let net = table.net();
+        let (state, _) = table.play(position, |_, request| {
+            let mine = request.player_id == "me" && request.kind == DecisionKind::Priority;
+            (!mine).then(|| quiet(request).unwrap_or(0))
+        });
+        let start = table.marking(&state, "me");
+        let mut found = vec![];
+        for t in net.enabled_transitions(&start) {
+            if !(t.is("cast") || t.is("activate")) || !t.of("me") {
+                continue;
+            }
+            let card = t.card.map(|c| c.to_string()).unwrap_or_default();
+            let hits = if card == GEAR.0 {
+                let after = net.resolve_held(&net.fire(&start, &t));
+                let moves = net.enabled_transitions(&after);
+                moves
+                    .iter()
+                    .any(|m| m.is("attach") && *m.told("attach") == *subject)
+            } else {
+                let aim = t.id.split_once('@').map_or("", |(_, aim)| aim);
+                aim.split(['@', '+', ':', '~', '#'])
+                    .any(|part| part == subject)
+            };
+            if hits {
+                found.push(card);
+            }
+        }
+        sorted(found)
+    })
+}
+
+#[test]
+fn shroud_stops_its_own_player_and_hexproof_does_not() {
+    let all = [GROWTH.0, GIVER.0, GEAR.0, STRENGTH.0];
+    let all = sorted(all.map(String::from).to_vec());
+    let mut wrong = vec![];
+    for form in [Form::Agent, Form::Compact] {
+        let mine = [GIVER, BEAR, SCOUT, ENCHANTRESS, GROWTH, STRENGTH, GEAR];
+        let table = Table::formed(form, &mine, &[OGRE]);
+        let field = [GIVER, BEAR, SCOUT, ENCHANTRESS, GEAR].map(there).to_vec();
+        let pool = ["G", "G", "B", "B"];
+        let place = position(
+            "me",
+            "precombatMain",
+            &pool,
+            &[GROWTH, STRENGTH],
+            field,
+            vec![],
+        );
+        for (subject, rule) in [
+            (BEAR.0, all.clone()),
+            (SCOUT.0, all.clone()),
+            (ENCHANTRESS.0, vec![]),
+        ] {
+            let engine = engine_aims(&table, &place, subject);
+            let net = net_aims(&table, &place, subject);
+            let told =
+                format!("{form:?}|mine on {subject}|rule {rule:?}|engine {engine:?}|net {net:?}");
+            println!("SHROUD|{told}");
+            if engine != rule || net != rule {
+                wrong.push(told);
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}

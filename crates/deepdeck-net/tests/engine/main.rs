@@ -3,6 +3,7 @@
 
 mod compact;
 mod equipment;
+mod falls_and_shroud;
 mod graveyard_pick;
 mod impending;
 mod lasting;
