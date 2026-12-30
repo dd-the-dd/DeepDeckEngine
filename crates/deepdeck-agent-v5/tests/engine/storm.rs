@@ -1,7 +1,7 @@
 //! The copies of a storm spell: each asks for its target, and does what the net has it do.
 
 use crate::{Match, Printed, answer, asked, at, nothing};
-use deepdeck_engine_runtime::engine::{DecisionKind, GameStep};
+use deepdeck_engine_runtime::engine::DecisionKind;
 use serde_json::json;
 
 const TENDRILS: Printed = (
@@ -25,11 +25,9 @@ fn each_copy_keeps_the_target_of_the_spell() {
         {"playerId": "opponent", "life": 20, "library": library}
     ]});
     let agent = cards.agent();
-    let (mut copies, mut lives) = (0, None);
+    let (mut copies, mut lives) = (0, (0, 0));
     cards.play(&there, |state, request| {
-        if state.step != GameStep::PrecombatMain {
-            lives.get_or_insert((state.players[0].life, state.players[1].life));
-        }
+        lives = (state.players[0].life, state.players[1].life);
         if request.player_id != "me" {
             return Some(nothing(request));
         }
@@ -59,5 +57,5 @@ fn each_copy_keeps_the_target_of_the_spell() {
         )
     });
     assert_eq!(copies, 2, "one question a copy");
-    assert_eq!(lives, Some((26, 14)));
+    assert_eq!(lives, (26, 14));
 }
