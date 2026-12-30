@@ -1518,7 +1518,12 @@ impl ManaMoves {
             if makes.is_empty() {
                 ways.push(paid);
             }
-            for t in makes.iter().filter(|t| self.able(t, calm.0)) {
+            // (it is there once cast: with what its own cast adds)
+            let mut there = calm.0.clone();
+            for (place, w) in cast.outputs.iter().filter(|_| !makes.is_empty()) {
+                there.add(*place, w.value(calm.0));
+            }
+            for t in makes.iter().filter(|t| self.able(t, &there)) {
                 let mut made = self.made(t, calm);
                 made.owes = made.owes.plus(&paid.owes);
                 ways.push(made);
@@ -1866,6 +1871,7 @@ impl Potential {
     /// `TreeAgent::turned`
     pub fn turned(&self) {
         self.line_worths.take();
+        self.mana.memo.take();
         if let Some(resources) = &self.resources {
             resources.turned();
         }
