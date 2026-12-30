@@ -81,9 +81,7 @@ impl TreeAgent {
         let name = text(card.get("definition").get("name"));
         let then = unpaid(&card, cost)?;
         // (only mana is read as a payment: what else it takes, objects or life, is not given up without being weighed)
-        let mana = pay.raw().get("paymentSources").truthy()
-            || pay.decisions().get("manaPoolPayment").truthy();
-        if !mana {
+        if pay.decisions().find("manaPayment").is_none() {
             self.count(&format!("unless.unread.{name}"));
             self.say(
                 decision,
