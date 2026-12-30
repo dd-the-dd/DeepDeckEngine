@@ -467,6 +467,31 @@ fn mana_arcs(side: Sym, units: &Map<Sym, i64>) -> impl Iterator<Item = (Sym, Exp
         .chain([whole])
 }
 
+/// The filter of "if it's a <...> card, add mana" about the one card an ability targets and moves: the mana of that branch is
+/// all the ability adds.
+fn mana_if_picked(rule: &Ir) -> Option<&Ir> {
+    let effects = rule.get("effects").items();
+    let moved = effects
+        .iter()
+        .find(|e| e.kind() == "moveCards")?
+        .get("cards");
+    let adds = |node: &Ir| {
+        let all = node.walk();
+        all.iter().filter(|n| n.kind() == "addMana").count()
+    };
+    let branch = effects.iter().find(|e| {
+        let (condition, object) = (e.get("condition"), e.get("condition").get("object"));
+        matches!(e.kind(), "conditional" | "conditionalEffect")
+            && condition.kind() == "objectMatchesFilter"
+            && object.kind() == "chosenTarget"
+            && moved.kind() == "chosenTargets"
+            && object.get("id") == moved.get("id")
+            && adds(e.get("then")) > 0
+    })?;
+    (adds(branch.get("then")) == adds(rule.get("effects")))
+        .then(|| branch.get("condition").get("where"))
+}
+
 /// `costs`, and the cards chosen to pay them ("exile a card from your graveyard") among the arcs `picked` has more than
 /// `base`: those of the zones a pick of the cost takes from and puts in, and no pick of the effect.
 fn with_cards_paid(
@@ -662,7 +687,9 @@ impl Builder {
             return;
         }
         self.self_pumps(&mut t, side, name, rule);
-        let added = mana_added(rule);
+        let mut added = mana_added(rule);
+        // "if it's a green card, add one mana": known once the card is picked
+        let if_picked = mana_if_picked(rule).map(|where_| (where_, std::mem::take(&mut added)));
         // several mana of one colour its controller chooses ("add three mana of any one colour")
         let mut by_color: Vec<(Sym, i64)> = vec![];
         for (color, units) in &added {
@@ -700,7 +727,11 @@ impl Builder {
                 }
             }
         }
-        if t.outputs.is_empty() && !untaps && !pays_counters {
+        // (a card it takes from a zone is its product, once picked; one from outside the game may also be in exile)
+        let takes = picks
+            .iter()
+            .any(|(_, from, _)| matches!(from.as_str(), "graveyard" | "library" | "hand"));
+        if t.outputs.is_empty() && !takes && !untaps && !pays_counters {
             self.said("activated:noProduct");
         }
         if added.is_empty() && taps.is_empty() && !untaps && self.in_two_moves(rule) {
@@ -730,8 +761,26 @@ impl Builder {
         }
         for (chosen, numbers) in cases {
             self.chosen = numbers; // the targets' damage reads the chosen number too
+            let mut ways = vec![];
             for picked in self.expand_picks(&chosen, &picks) {
-                let mut picked = picked;
+                let gives = if_picked.as_ref().filter(|(where_, _)| {
+                    self.defined(side, text_of(picked.told("picks")))
+                        .is_some_and(|card| self.matches(card, where_))
+                });
+                let Some((_, added)) = gives else {
+                    ways.push(picked);
+                    continue;
+                };
+                for (color, units) in added {
+                    let mut t = picked.clone();
+                    if let Some(color) = color {
+                        t.id = sym!("{}:{color}", t.id);
+                    }
+                    t.outputs.extend(mana_arcs(side, units));
+                    ways.push(t);
+                }
+            }
+            for mut picked in ways {
                 picked.paid = chosen
                     .paid
                     .as_ref()

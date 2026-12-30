@@ -3,7 +3,8 @@
 
 use crate::kinds::{
     ALL_MUST_BLOCK, BLOCKS_ONLY_FLYERS, COUNTER_DAMAGE, DESTROYS_DAMAGED, Keywords, LIFE_ON_DAMAGE,
-    MUST_BE_BLOCKED, PROTECTION, owner_of, power_of, protects, toughness_left, toughness_of,
+    MUST_BE_BLOCKED, PROTECTION, attack_power, owner_of, power_of, protects, toughness_left,
+    toughness_of,
 };
 use crate::net::count;
 use crate::pynum::pymax;
@@ -247,7 +248,7 @@ pub fn add_combat(net: &mut PetriNet) {
             continue;
         }
         let q = defender_of(net, p);
-        let power = power_of(p, a, info);
+        let power = attack_power(net, p, a, info);
         net.add(Transition {
             batch: true,
             inputs: vec![(sym!("bf:{p}:{a}"), one()), (sym!("attacks:{p}"), one())],

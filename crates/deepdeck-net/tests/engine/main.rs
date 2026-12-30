@@ -44,6 +44,7 @@ mod tolls;
 mod trap_costs;
 mod turn_events;
 mod unread;
+mod walkers;
 mod waterbend;
 mod whole_cards;
 

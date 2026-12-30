@@ -465,10 +465,10 @@ impl WinShare {
 
     /// `TreeAgent::turned`
     pub fn turned(&self) {
-        self.turns.take();
-        self.steps.take();
-        self.leaves.take();
-        self.toll_sets.take();
+        crate::later::drops(self.turns.take());
+        crate::later::drops(self.steps.take());
+        crate::later::drops(self.leaves.take());
+        crate::later::drops(self.toll_sets.take());
         self.debts.turned();
         if let Some(potential) = &self.potential {
             potential.turned();

@@ -2513,6 +2513,13 @@ impl<'a> CardWalker<'a> {
                     x! {"perTurn": true, "effect": kind},
                 );
             }
+            // "it loses 'enchant creature card in a graveyard'": the Aura is on that card already (CR 303.4)
+            "removeAbility"
+                if effect.get("object").kind() == "self"
+                    && effect.get("ability").get("ability").kind() == "enchant" => {}
+            // attackers weakened until my next turn (`Builder::lasting_statics`)
+            "installDelayedTriggeredAbility"
+                if crate::cards::readers::weakens_attackers(effect).is_some() => {}
             "createEmblem" => {
                 // An emblem's abilities are permanent static rules for its owner.
                 for (a, ability) in effect

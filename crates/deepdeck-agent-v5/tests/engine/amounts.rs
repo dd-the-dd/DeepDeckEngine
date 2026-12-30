@@ -103,7 +103,7 @@ fn played(
         if before.is_some() && !priority {
             // ("you may": it is done)
             let mut options = request.options.iter();
-            let yes = options.position(|o| o.label.starts_with("Perform"));
+            let yes = options.position(|o| o.label.contains("Perform"));
             return Some(yes.unwrap_or(0));
         }
         Some(nothing(request))

@@ -32,6 +32,47 @@ pub struct Told {
     pub whole: bool,
 }
 
+/// What a target is, as the Engine writes it: `{"permanent": {"instanceId": "..."}}`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Target {
+    Player(Sym),
+    Permanent(Sym),
+    /// A card of another zone than the battlefield.
+    Card(Sym),
+    /// An object of the stack.
+    Stacked(Sym),
+}
+
+/// One target of an object of the stack.
+pub fn target(given: &Ir) -> Option<Target> {
+    let id = |kind: &str, key: &str| {
+        let id = given.get(kind).get(key);
+        id.truthy().then(|| Sym::from(id.py_str()))
+    };
+    id("player", "playerId")
+        .map(Target::Player)
+        .or_else(|| id("permanent", "instanceId").map(Target::Permanent))
+        .or_else(|| id("card", "instanceId").map(Target::Card))
+        .or_else(|| id("stackObject", "stackId").map(Target::Stacked))
+}
+
+/// The targets an object has for one of its decisions: under its name, or `name:0`, `name:1` when it has several.
+pub fn targets_of(item: &Ir, decision: &str) -> Vec<Target> {
+    let of_it = |key: &str| {
+        key.strip_prefix(decision).is_some_and(|rest| {
+            rest.is_empty()
+                || rest
+                    .strip_prefix(':')
+                    .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+        })
+    };
+    let entries = item.get("targets").entries().iter();
+    entries
+        .filter(|(key, _)| of_it(key.as_str()))
+        .filter_map(|(_, given)| target(given))
+        .collect()
+}
+
 /// The rules a stack object follows as it resolves; None for a permanent spell, or when nothing says so.
 pub fn rules_of(item: &Ir) -> Option<Vec<Ir>> {
     let rule = item.get("abilityRule");
@@ -79,9 +120,15 @@ pub fn players(effect: &Ir, item: &Ir, seats: &[Sym], each: Option<Sym>) -> Opti
         }
         "boundValue" if *who.get("id") == "quantifiedPlayer" => each.map(|player| vec![player]),
         "chosenTarget" => {
-            let aimed = item.get("targets").get(&who.get("id").py_str());
-            let id = Sym::from(aimed.get("playerId").py_str());
-            (aimed.kind() == "player" && seats.contains(&id)).then(|| vec![id])
+            let aimed = targets_of(item, &who.get("id").py_str());
+            let aimed: Option<Vec<Sym>> = aimed
+                .into_iter()
+                .map(|target| match target {
+                    Target::Player(id) => seats.contains(&id).then_some(id),
+                    _ => None,
+                })
+                .collect();
+            aimed.filter(|players| !players.is_empty())
         }
         _ => None,
     }
