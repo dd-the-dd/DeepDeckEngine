@@ -2267,8 +2267,19 @@ impl TreeAgent {
                 .fold(base, |key, u| sym!("{key}>{}", u.id));
             (aim, if t.label.is_empty() { t.id } else { t.label })
         };
+        // (what it enters as a copy of is asked later, and is another game: each is played out)
+        let entered = |(id, name): (Sym, Sym)| {
+            let t = net.transitions.need(line.steps[at].transition);
+            match (t.told("copies").sym(), t.told("copiesOf").sym()) {
+                (Some(copied), Some(whose)) if t.is("cast") => (
+                    sym!("{id}>copy:{whose}:{copied}"),
+                    sym!("{name}, as a copy of {copied}"),
+                ),
+                _ => (id, name),
+            }
+        };
         if decision.deferred() {
-            return Some(key());
+            return Some(entered(key()));
         }
         let first = self
             .planner
@@ -2280,7 +2291,8 @@ impl TreeAgent {
                 .match_actions(decision, net, &net.transitions.need(s.transition))
                 .is_empty()
         };
-        first.or_else(|| given_mana(net, &line.steps).iter().any(made).then(key)) // (its mana is made first)
+        let found = first.or_else(|| given_mana(net, &line.steps).iter().any(made).then(key)); // (its mana is made first)
+        found.map(entered)
     }
 
     /// The cards of my hand that stay in play (with their kind) and that no line starts with, each name once; a card with an X

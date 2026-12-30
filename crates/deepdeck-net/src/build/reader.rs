@@ -7,12 +7,13 @@ use crate::build::combat_moves::strike_steps;
 use crate::build::core::str_or;
 use crate::build::tools::{parts, text_of, text_or};
 use crate::build::turn::set_phase;
+use crate::cards::graph::other;
 use crate::cards::readers::{
     PROTECTED, RETURNED_AS, definition, keywords, main_deck, node_at, number,
 };
 use crate::kinds::{
-    ANIMATED, Body, EARTH, UNKNOWN_KIND, UNKNOWN_TOKEN, color_word, keyword_kind, land_aura_kind,
-    lineage, protection_keyword, same_kind, toughness_left,
+    ANIMATED, Body, EARTH, UNKNOWN_KIND, UNKNOWN_TOKEN, color_word, form_shown, keyword_kind,
+    land_aura_kind, lineage, protection_keyword, same_kind, toughness_left,
 };
 use crate::net::{BIG_GUARD, count};
 use crate::pynum::floor_div_f;
@@ -799,7 +800,19 @@ fn read_decision(
         let is_kind = |kind: Sym| net.kinds.contains_key(&(side, kind));
         for card in maps(player, "battlefield") {
             let mut name = named_as(card);
-            count(&mut seen, name);
+            let from = text_or(card.get("owner"));
+            let from = if from.is_empty() || from == whose {
+                side
+            } else {
+                other(side)
+            };
+            let line = str_or(definition(card).get("typeLine"));
+            let form = (line.contains("Creature") && !card.get("isToken").truthy())
+                .then(|| form_shown(net, from, name, &definition(card)))
+                .flatten();
+            // (out of its library it is its card, whatever it entered as a copy of)
+            count(&mut seen, form.map_or(name, |(_, form)| form.card));
+            name = form.map_or(name, |(kind, _)| kind);
             let attacked = sym!("attackedThisTurn:{side}:{name}");
             if attacked_now.contains(&text_of(card.get("instanceId"))) && net.has(attacked) {
                 marking.add(attacked, 1.0); // it is still there (`own_attacks_counted`)

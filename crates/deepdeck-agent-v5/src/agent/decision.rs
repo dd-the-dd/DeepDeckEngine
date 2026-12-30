@@ -3,6 +3,7 @@
 //!
 //! An answer is data too: `{"actionId", "numberValue", "cardInstanceIds"}`, only what it says.
 
+use deepdeck_net::kinds::shown_name;
 use deepdeck_net::stop::Stop;
 use deepdeck_net::{Ir, Map, Sym};
 use std::cell::{Cell, RefCell};
@@ -23,9 +24,9 @@ pub trait Table {
     }
 }
 
-/// `name.casefold()`
+/// `name.casefold()`, of the name the Engine shows: a card that entered as a copy has the copied one's.
 pub fn fold(name: &str) -> Sym {
-    Sym::from(name.to_lowercase().replace('ß', "ss"))
+    Sym::from(shown_name(name).to_lowercase().replace('ß', "ss"))
 }
 
 /// `str(value or "")`

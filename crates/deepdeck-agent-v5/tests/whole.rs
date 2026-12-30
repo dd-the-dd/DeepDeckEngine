@@ -63,7 +63,7 @@ fn attack(id: &str, name: &str) -> Ir {
 fn finish() -> Ir {
     ir!({"id": "finish", "kind": "finishAttackers", "label": "Finish declaring attackers"})
 }
-fn offer(kind: &str, id: &str) -> Ir {
+pub fn offer(kind: &str, id: &str) -> Ir {
     ir!({"id": format!("{kind}:{id}"), "kind": kind, "label": "a move", "cardInstanceId": id})
 }
 

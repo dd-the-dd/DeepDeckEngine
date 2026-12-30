@@ -515,7 +515,7 @@ impl Builder {
                 outputs.push((sym!("tapped:{side}:{name}"), one()));
             }
             if sacrificed {
-                let piece = self.is_piece(side, name);
+                let piece = self.is_token_piece(side, name);
                 if !piece {
                     outputs.extend(gone); // (a token ceases to exist, CR 111.7)
                 }
@@ -2090,9 +2090,9 @@ impl Builder {
             let Some(generic) = t.generic.and_then(|(_, w)| w.constant()) else {
                 continue;
             };
-            let copies = t.told("copies");
-            let mut kind = if copies.truthy() {
-                text_of(copies)
+            let form = t.told("enters"); // what a card that entered as a copy is
+            let mut kind = if form.truthy() {
+                text_of(form)
             } else {
                 who(t.card)
             };

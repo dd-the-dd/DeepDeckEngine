@@ -13,8 +13,8 @@ use crate::cards::readers::{self as read, RETURNED_AS, X_DECISION, own_counter_e
 use crate::cards::walker::battlefield_resource;
 use crate::expr::{Node, Term, constant, least, lin, tokens};
 use crate::kinds::{
-    Body, Keywords, Kind, UNKNOWN_KINDS, derive_kind, in_play_places, joined_parents, lineage,
-    made_token, owner_of, power_of, register_kind, same_kind, toughness_of,
+    Body, Form, Keywords, Kind, UNKNOWN_KINDS, derive_kind, in_play_places, joined_parents,
+    lineage, made_token, owner_of, power_of, register_kind, same_kind, toughness_of,
 };
 use crate::net::{BIG_GUARD, Family, Op, Paid, count};
 use crate::pynum::{fmt_g, round_to};
@@ -192,7 +192,7 @@ pub fn face_rules(definition: &Ir, face: i64) -> Vec<Ir> {
 }
 
 /// `str(value or "").split(" // ")[0]`.
-fn front(value: &Ir) -> String {
+pub fn front(value: &Ir) -> String {
     let text = str_or(value);
     text.split(" // ").next().unwrap_or("").to_owned()
 }
@@ -539,6 +539,10 @@ pub struct Builder {
     pub until_links: Set<Sym>,
     pub presence_guards: Vec<(Guard, Sym, Sym, bool)>,
     pub count_guards: Vec<(Guard, Sym, Sym, f64)>,
+    /// What the cards that enter as a copy become, by side and name (`copies`).
+    pub forms: Map<Sym, Map<Sym, Form>>,
+    /// The guards on the creatures there are to copy: whose, the form each gives, and how many at least or at most.
+    pub copied_guards: Vec<(Guard, Vec<(Sym, Sym, Form)>, f64)>,
     pub tally_guards: Vec<(Guard, Sym, Option<Sym>, Ir, f64)>,
     pub departed_arcs: Map<Sym, Vec<(Sym, Ir, Vec<(Sym, Expr)>)>>,
     /// The arcs of an ability that its costs make, among those of `effect_arcs`: a card discarded, exiled or milled.
@@ -700,7 +704,13 @@ impl Builder {
             b.borrowed.insert(side, Set::default());
             b.returned_as.insert(side, Map::default());
         }
-        let decks = b.decks.clone();
+        let mut decks = b.decks.clone();
+        // what a card that enters as a copy becomes, with what it makes then
+        let copied = b.creatures_listed(&decks);
+        for (side, form) in b.make_forms(&copied) {
+            decks[&side].push(form);
+        }
+        let decks = decks;
         // the predefined tokens the cards make (a Clue, a Treasure): walked like a card, in no list
         let own = |controller: &Ir| {
             controller.kind() == "controllerOf" && controller.get("object").kind() == "self"
@@ -749,6 +759,22 @@ impl Builder {
                 }
             }
         }
+        // (a token may be copied too)
+        let tokens: Vec<Ir> = sides
+            .iter()
+            .flat_map(|side| {
+                b.sorted_definitions(*side)
+                    .into_iter()
+                    .map(move |d| (*side, d))
+            })
+            .filter(|(side, (name, d))| {
+                b.is_piece(*side, *name)
+                    && b.form(*side, *name).is_none()
+                    && read::is_type(d, "Creature".into())
+            })
+            .map(|(_, (_, d))| d)
+            .collect();
+        b.make_forms(&tokens);
         // an Adventure (CR 715), each face of a split card or of a modal double-faced one (CR 709, 712), and a
         // fused spell (CR 702.102): spells of their own, walked like cards, cast from the hand as the card
         for (side, deck) in &decks {
@@ -882,6 +908,9 @@ impl Builder {
         for (side, deck) in &decks {
             for definition in deck {
                 let name = name_of(definition);
+                if b.form(*side, name).is_some() {
+                    continue; // it comes back as its card
+                }
                 let rules = definition.get("rules").items();
                 let back = sym!("{name}{RETURNED_AS}");
                 let Some(types) = rules
@@ -998,7 +1027,7 @@ impl Builder {
             .insert(name, definition);
     }
     /// A definition walked like a card's but in no list (`self.pieces`).
-    fn piece(&mut self, side: Sym, name: Sym, definition: Ir) {
+    pub fn piece(&mut self, side: Sym, name: Sym, definition: Ir) {
         self.define(side, name, definition);
         self.pieces.entry(side).or_default().insert(name);
     }
@@ -1046,6 +1075,13 @@ impl Builder {
                     lin(*n, others.map(|p| (-1.0, p, false)), -BIG_GUARD),
                 )
             }));
+        }
+        for (guard, wanted, n) in &self.copied_guards {
+            out.extend(
+                guard
+                    .late
+                    .map(|ticket| (ticket, self.copied_rhs(guard.place, wanted, *n))),
+            );
         }
         for (guard, side, card, where_, n) in &self.tally_guards {
             out.extend(guard.late.map(|ticket| {
