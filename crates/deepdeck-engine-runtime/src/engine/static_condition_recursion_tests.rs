@@ -150,6 +150,21 @@ const READS_POWER: &[(&str, &str, &str, &str, &str)] = &[
         "Defender\nAs long as you control a creature with power 4 or greater, this creature can attack as though it didn't have defender.",
     ),
     ("Bear", "{1}{G}", "2", "2", ""),
+    // Not a printed card: a base power given while a condition holds.
+    (
+        "Grove Giant",
+        "{2}{G}",
+        "2",
+        "2",
+        "As long as you control a Forest, this creature has base power and toughness 5/5 and has flying.",
+    ),
+    (
+        "Kird Ape",
+        "{R}",
+        "1",
+        "1",
+        "This creature gets +1/+2 as long as you control a Forest.",
+    ),
 ];
 
 fn printed(name: &str) -> CardDefinition {
@@ -180,6 +195,17 @@ fn printed(name: &str) -> CardDefinition {
 /// Whether `name` may attack and may block beside another creature, each
 /// with that many +1/+1 counters.
 fn may_attack_and_block(name: &str, counters: i32, other_counters: i32) -> (bool, bool) {
+    beside(name, counters, "Bear", other_counters, |_| ())
+}
+
+/// The same beside that creature, once `set` has changed the board.
+fn beside(
+    name: &str,
+    counters: i32,
+    other: &str,
+    other_counters: i32,
+    set: impl FnOnce(&mut GameEngine),
+) -> (bool, bool) {
     let mut engine = board("Artifact");
     let creature = |name: &str, owner: &str, number: usize, counters: i32| {
         let mut card = card_instance(owner, &printed(name), number);
@@ -191,8 +217,9 @@ fn may_attack_and_block(name: &str, counters: i32, other_counters: i32) -> (bool
     let id = mine.instance_id.clone();
     let attacker = creature("Bear", "p1", 75, 0);
     let attacking = attacker.instance_id.clone();
-    engine.state.players[0].battlefield = vec![mine, creature("Bear", "p0", 76, other_counters)];
+    engine.state.players[0].battlefield = vec![mine, creature(other, "p0", 76, other_counters)];
     engine.state.players[1].battlefield = vec![attacker];
+    set(&mut engine);
     // ("another creature" knows its source by the zone it was admitted to)
     engine
         .admit_explicit_test_fixture_objects()
@@ -238,4 +265,33 @@ fn a_static_condition_over_a_power_reads_without_recursing() {
             "{name} with {counters} counters, beside a Bear with {other_counters}"
         );
     }
+}
+
+/// A condition sees the power another conditional ability gives while
+/// its controller has a Forest: a base power of five, or one more.
+#[test]
+fn a_static_condition_sees_a_power_another_condition_gives() {
+    let forest = |engine: &mut GameEngine| {
+        let forest: CardDefinition = serde_json::from_value(json!({"id":"forest","name":"Forest",
+            "typeLine":"Basic Land — Forest","rules":[]}))
+        .unwrap();
+        let land = card_instance("p0", &forest, 77);
+        engine.state.players[0].battlefield.push(land);
+    };
+    let sets: [(&str, i32, fn(&mut GameEngine), bool); 4] = [
+        ("Grove Giant", 0, |_| (), false),
+        ("Grove Giant", 0, forest, true),
+        ("Kird Ape", 2, |_| (), false),
+        ("Kird Ape", 2, forest, true),
+    ];
+    let mut wrong = vec![];
+    for (other, counters, set, holds) in sets {
+        for name in ["Lambholt Pacifist", "Drowsing Tyrannodon", "Tiger-Dillo"] {
+            let (attacks, blocks) = on_small_stack(move || beside(name, 0, other, counters, set));
+            if attacks != holds || name == "Tiger-Dillo" && blocks != holds {
+                wrong.push((name, other, holds, attacks, blocks));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:?}");
 }

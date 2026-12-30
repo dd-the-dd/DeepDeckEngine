@@ -8,7 +8,7 @@ use super::{V5, front, py_name, ranked};
 use crate::agent::adversary::card_name;
 use crate::agent::decision::{Decision, text, whole};
 use crate::agent::value::{Found, TreeAgent, me, signed};
-use crate::search::turn_tree::{Tirage, TurnTree};
+use crate::search::turn_tree::{Ordre, Tirage, TurnTree};
 use deepdeck_net::pynum::first_max;
 use deepdeck_net::{Ir, Map, Marking, Sym, ir, sym};
 use std::rc::Rc;
@@ -34,6 +34,9 @@ struct Goes {
     /// The other cards of my library and graveyard are exiled.
     alone: bool,
 }
+
+/// The position a set leaves in this deal, and the libraries; `true`: as the search of the sets sees it.
+pub(super) type After = Rc<dyn Fn(&[Sym], &Tirage, bool) -> (Marking, Ordre)>;
 
 /// A card taken: the zone it leaves, and its name.
 type Card = (&'static str, Sym);
@@ -287,11 +290,27 @@ impl TreeAgent {
         {
             return Ok(None);
         }
-        let of = |ids: &[Sym]| -> Vec<Card> { ids.iter().map(|id| cards[id]).collect() };
-        let deals = self.deals(&bare, &root);
+        let after: After = Rc::new(move |ids: &[Sym], deal: &Tirage, seen: bool| {
+            let taken: Vec<Card> = ids.iter().map(|id| cards[id]).collect();
+            after(&taken, deal, seen)
+        });
+        self.sets_played(decision, name, among, &bare, (&tree, &root), after)
+    }
+
+    /// The set worth the most, by the position that `after` says it leaves: those that look best are played out.
+    pub(super) fn sets_played(
+        &self,
+        decision: &Decision,
+        name: Sym,
+        among: &Among,
+        bare: &Decision,
+        (tree, root): (&Rc<TurnTree>, &Rc<Marking>),
+        after: After,
+    ) -> Found<Option<Vec<Sym>>> {
+        let deals = self.deals(bare, root);
         let first = deals.get(0);
         let looked = among.looked(
-            &mut |ids| tree.note(&root, &after(&of(ids), &first, true).0, me()),
+            &mut |ids| tree.note(root, &after(ids, &first, true).0, me()),
             &self.searching(),
         );
         if looked.is_empty() {
@@ -306,25 +325,16 @@ impl TreeAgent {
             .iter()
             .map(|(key, i)| (*key, called(decision, &played[*i].0)))
             .collect();
-        let taken: Vec<Rc<Vec<Card>>> = played.iter().map(|(ids, _)| Rc::new(of(ids))).collect();
+        let taken: Vec<Rc<Vec<Sym>>> = played.iter().map(|(ids, _)| Rc::new(ids.clone())).collect();
         let found = if prior.len() < 2 {
             None
         } else {
             let play = |key: Sym, deal: &Rc<Tirage>| {
                 let (after, deal, taken) =
                     (after.clone(), deal.clone(), taken[index[&key]].clone());
-                self.game_of(&tree, &root, move || after(&taken, &deal, false))
+                self.game_of(tree, root, move || after(&taken, &deal, false))
             };
-            self.explore(
-                &tree,
-                &prior,
-                &play,
-                &bare,
-                &root,
-                &labels,
-                None,
-                Some(&deals),
-            )
+            self.explore(tree, &prior, &play, bare, root, &labels, None, Some(&deals))
         };
         let valued = found.as_ref().map_or(0, Map::len);
         let found = found.unwrap_or_else(|| prior.clone());
