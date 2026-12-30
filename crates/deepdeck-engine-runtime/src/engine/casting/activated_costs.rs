@@ -43,7 +43,7 @@ impl GameEngine {
                 !cost_target_ids.iter().any(|cost_choice_id| {
                     target_id.as_str() == cost_choice_id
                         || target_id.starts_with(&format!("{cost_choice_id}:"))
-                })
+                }) && !casting_payment_schema::chosen_for_a_cost(rule, target_id)
             })
             .map(|(target_id, target)| (target_id.clone(), target.clone()))
             .collect()

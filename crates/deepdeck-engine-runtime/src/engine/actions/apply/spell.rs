@@ -634,7 +634,13 @@ impl GameEngine {
             .targets
             .iter()
             .filter(|(target_id, _)| {
-                !cost_target_ids.contains(target_id) && !paid_cost_object_ids.contains(target_id)
+                !cost_target_ids.contains(target_id)
+                    && !paid_cost_object_ids.contains(target_id)
+                    && !keyword_programs::keyword_cost_choice(target_id)
+                    && !spell_definition
+                        .printed_rules()
+                        .iter()
+                        .any(|rule| casting_payment_schema::chosen_for_a_cost(rule, target_id))
             })
             .map(|(target_id, target)| (target_id.clone(), target.clone()))
             .collect();
