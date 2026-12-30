@@ -60,6 +60,7 @@ mod copy_targets;
 mod costs;
 mod discards;
 mod draws;
+mod enough;
 mod entries;
 mod given;
 mod looks;
@@ -100,7 +101,8 @@ pub const WAITED: f64 = 1e-4;
 pub const FIRST_SHARE: f64 = 0.3;
 pub const FIRST_SECONDS: f64 = 3.0;
 pub const ELSEWHERE_MS: f64 = 1000.0;
-pub const DEALS: usize = 400;
+/// The games over of each move before one is chosen.
+pub const FEWEST: usize = 8;
 /// The chance given to a card seen that a deck's list does not have.
 pub const UNSEEN: f64 = 1e-3;
 pub const PREPARE_SECONDS: f64 = 100.0;
@@ -3589,6 +3591,7 @@ impl TreeAgent {
         let mut got: Map<Sym, Vec<f64>> = prior.keys().map(|k| (*k, vec![])).collect();
         let mut far: Map<Sym, i64> = prior.keys().map(|k| (*k, 0)).collect();
         let mut ask = 0;
+        let (mut look, mut stands) = (0, None);
         let stake = if stacked_spells(&decision.game.raw, decision.player_id).is_empty() {
             0.0
         } else {
@@ -3601,7 +3604,8 @@ impl TreeAgent {
         };
         let timed = Timed(&*tree.e);
         tree.e.sides.begins(self.counted.is_none());
-        tree.e.deadline.set(Some(began + self.left().max(0.0)));
+        let until = began + self.left().max(0.0);
+        tree.e.deadline.set(Some(until));
         let read = catching(|| {
             let read = |key: Sym,
                         n: usize,
@@ -3627,6 +3631,9 @@ impl TreeAgent {
                 }
             }
             while self.counted.is_none_or(|c| played < c.turns) {
+                if self.counted.is_none() && self.now() >= until {
+                    break; // (games too short to look at the time themselves)
+                }
                 let every: Vec<f64> = got.values().flatten().copied().collect();
                 let about = if every.is_empty() {
                     centre
@@ -3648,7 +3655,26 @@ impl TreeAgent {
                 } else {
                     *first_max(got.keys(), |k| interest(k)).expect("there are moves")
                 };
-                let done = got[&key].len() >= DEALS || settled(&got);
+                // (read again when there are a twentieth more games: often enough, and it costs little)
+                if every.len() >= look {
+                    look = every.len() + 1 + every.len() / 20;
+                    stands = enough::standing(&ends, &over, &got, enough::NEGLIGIBLE);
+                }
+                let open = stands.as_ref().and_then(|s| Some((s.best, s.open?)));
+                let key = match open {
+                    // (one game in two tells whether another may be better, on the deals the best one was played on)
+                    Some((best, other)) if !short && played % 2 == 1 => {
+                        if got[&other].len() < got[&best].len() {
+                            other
+                        } else {
+                            best
+                        }
+                    }
+                    _ => key,
+                };
+                let done = !short
+                    && stands.as_ref().is_some_and(|s| s.open.is_none())
+                    && got.values().all(|v| v.len() >= FEWEST);
                 if (!short && opening <= deepening || done)
                     && let Some((key, first, name)) = more.as_mut().and_then(|more| more())
                 {
@@ -3660,6 +3686,7 @@ impl TreeAgent {
                     over.insert(key, Set::default());
                     got.insert(key, vec![]);
                     far.insert(key, 0);
+                    look = 0;
                     continue;
                 }
                 if done {
@@ -5228,22 +5255,6 @@ fn same_list(a: &DeckList, b: &DeckList) -> bool {
         .filter(|n| *n > 0)
         .sum();
     size > 0 && shared as f64 >= (0.75 * size as f64).min(45.0)
-}
-
-/// `_settled`: one move is ahead of each other by three standard errors, with eight playouts each at least.
-fn settled(got: &Map<Sym, Vec<f64>>) -> bool {
-    if got.values().any(|v| v.len() < 8) {
-        return false;
-    }
-    let mut stats: Vec<(f64, f64)> = got
-        .values()
-        .map(|v| (exact::mean(v), exact::variance(v) / v.len() as f64))
-        .collect();
-    stats.sort_by(|a, b| b.partial_cmp(a).expect("a score"));
-    let (best, spread) = stats[0];
-    stats[1..]
-        .iter()
-        .all(|(mean, other)| best - mean > 3.0 * (spread + other).sqrt() + 1e-6)
 }
 
 // Not used by v5, not ported: `_plan_passes` (always None), `prefer` (the live `_decide` gives none), `submits`, `store` and `_trace`
