@@ -380,6 +380,7 @@ fn read_decision(
     // the keywords an Equipment gives move with it (`equipment_moves`): the creature it is on is in its kind with them,
     // whether the Engine shows them or not
     let mut worn: Map<Sym, Vec<Sym>> = Map::default();
+    let mut hasted: Set<Sym> = Set::default(); // the creatures an Equipment gives haste
     for side in net.players.iter().copied() {
         for card in maps(player_of(&sides, side), "battlefield") {
             let name = named_as(card);
@@ -390,14 +391,15 @@ fn read_decision(
                         .or_default()
                         .push((side, name));
                 }
-                if let Some(gear) = net
-                    .equipment
-                    .get(&(side, name))
-                    .filter(|gear| !gear.keywords.is_empty())
-                {
-                    worn.entry(holder_of(card))
-                        .or_default()
-                        .extend(&gear.keywords);
+                if let Some(gear) = net.equipment.get(&(side, name)) {
+                    if !gear.keywords.is_empty() {
+                        worn.entry(holder_of(card))
+                            .or_default()
+                            .extend(&gear.keywords);
+                    }
+                    if gear.hasty {
+                        hasted.insert(holder_of(card));
+                    }
                 }
             }
             // a keyword it has while an opponent is poisoned enough (the Engine may not show it)
@@ -896,14 +898,15 @@ fn read_decision(
                 kind = keyword_kind(net, side, kind, keywords_on);
             }
             // summoning sickness holds back a creature only, and not one with haste (CR 302.6, 702.10): a land or an
-            // artifact that entered this turn taps at once; the haste of its kind, or of the card as the Engine shows it (a
-            // haste granted this turn); as blocks are declared, the defending player's creatures block, sick or not (CR
-            // 302.6)
+            // artifact that entered this turn taps at once; the haste of its kind, of its Equipment, or of the card as the
+            // Engine shows it (a haste granted this turn); as blocks are declared, the defending player's creatures block,
+            // sick or not (CR 302.6)
             let info = net.kinds.get(&(side, kind));
             let sick = arrived
                 && creature
                 && !(blocks_now && (side == me) != (active_now == me_id))
                 && !info.is_some_and(|info| info.keywords.has("haste"))
+                && !hasted.contains(&instance)
                 && !keywords(&definition).iter().any(|k| *k == "haste");
             let mut zone = if card.get("tapped").truthy() {
                 "tapped"
