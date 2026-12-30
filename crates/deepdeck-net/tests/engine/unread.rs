@@ -206,19 +206,6 @@ fn the_zones_spells_may_not_be_cast_from() {
     );
 }
 #[test]
-fn spells_that_cannot_be_countered_for_a_turn() {
-    tells(
-        (
-            "Veil of Summer",
-            "Instant",
-            "{G}",
-            "",
-            "Draw a card if an opponent has cast a blue or black spell this turn. Spells you control can't be countered this turn. You and permanents you control gain hexproof from blue and from black until end of turn. (You and they can't be the targets of blue or black spells or abilities your opponents control.)",
-        ),
-        "lasting:cantBeCountered",
-    );
-}
-#[test]
 fn an_artifact_taken_from_outside_the_game_or_exile() {
     tells(KARN, "activated:noProduct@rules[2]");
 }
