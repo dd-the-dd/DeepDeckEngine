@@ -276,8 +276,9 @@ fn milling_a_library_is_one_shortcut_that_stops_when_nothing_is_left_to_mill() {
 fn a_player_that_did_not_say_repeat_is_asked_in_every_iteration() {
     // Player 1 holds Shock: it may answer each of the eight activations.
     let mut engine = breakfast_board(40, true);
-    let mut looper = Looper::new(Style::Resolve, ILLUSIONIST, 8, None);
+    let mut looper = Looper::new(Style::Resolve, BEAR, 8, None);
     engine.run_priority_window(&mut looper).unwrap();
+    assert_eq!(count(&engine, "loopIterationCountChosen"), 1);
     assert_eq!(activations(&engine), 8);
     assert!(
         looper.defender_decisions >= 8,
