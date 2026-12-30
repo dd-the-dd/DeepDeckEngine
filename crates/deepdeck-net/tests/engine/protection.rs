@@ -568,6 +568,37 @@ fn ask_all(case: &Case, rows: &mut Vec<Row>) {
                 },
             );
         }
+        // an ability is of its source's colour: Giver, white, may not aim at what is protected from white (CR 702.16b)
+        let two = vec![
+            at(subject, json!({})),
+            at(GIVER, json!({})),
+            at(GIVER, json!({"localId": "another Giver"})),
+        ];
+        let calm = case.position("me", "precombatMain", two, vec![], &[]);
+        let rule = if quality == "white" {
+            "[]"
+        } else {
+            "[\"Giver of Runes\"]"
+        };
+        let here = || case.play(&calm, plan(PrecombatMain), Until::Mine);
+        asked(
+            rows,
+            name("another Giver"),
+            rule,
+            || {
+                let (state, request) = here();
+                let options = request.options.iter().filter(|o| {
+                    o.kind == ActionKind::ActivateAbility
+                        && targeted(&state, o).iter().any(|t| t == subject)
+                });
+                sorted(
+                    options
+                        .filter_map(|o| Some(name_of(&state, o.card_instance_id.as_ref()?)))
+                        .collect(),
+                )
+            },
+            || net_aimed(case, &read(&here().0), "activate", "me", subject),
+        );
         // 4. the damage, with no target; it is then the only creature left, and not blocked
         asked(
             rows,
@@ -719,6 +750,12 @@ fn each_part_of_protection_is_as_the_engine_plays_it() {
             wrong += 1;
         }
     }
+    // a mark no question needs any more is taken away
+    let needed = |parts: &str| {
+        let mut asked = rows.iter().filter(|r| r.3 != r.1);
+        asked.any(|r| parts.split('*').all(|part| r.0.contains(part)))
+    };
+    let stale: Vec<_> = KNOWN.iter().filter(|(parts, _)| !needed(parts)).collect();
     let gaps = rows.len() - right - wrong;
     // (read in the log of a test that passes too)
     let _ = writeln!(
@@ -727,4 +764,5 @@ fn each_part_of_protection_is_as_the_engine_plays_it() {
         rows.len()
     );
     assert_eq!(wrong, 0, "of {}", rows.len());
+    assert!(stale.is_empty(), "nothing needs these marks: {stale:#?}");
 }
