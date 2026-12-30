@@ -16,6 +16,7 @@ mod picks;
 mod repeats;
 mod repeats_win;
 mod returned;
+mod storm;
 mod wide;
 
 use deepdeck_agent_v5::agent::ahead::{Ahead, Brought, Counted, Made, Want};

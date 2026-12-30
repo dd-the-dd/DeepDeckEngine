@@ -4,21 +4,20 @@
 //! Python has to await. So a decision is a conversation: `decide` gives back a question or the answer, `reply` goes on from
 //! there. The GIL is free while the agent works.
 
-use deepdeck_agent_v5::agent::ahead::{Ahead, Brought, Counted, Made, Want};
+use deepdeck_agent_v5::agent::ahead::Counted;
 use deepdeck_agent_v5::agent::decision::{Decision, Table, attempt};
 use deepdeck_agent_v5::agent::tree::{DeckList, TURNS};
 use deepdeck_agent_v5::agent::value::TreeAgent;
-use deepdeck_agent_v5::native::line::{Failures, Line, STACK, owned_by};
+use deepdeck_agent_v5::native::beside::{Beside, Loads};
+use deepdeck_agent_v5::native::line::{Failures, First, STACK, owned_by};
 use deepdeck_agent_v5::outside::Options;
-use deepdeck_net::stop::{Breath, Stop, raise, starve, starved};
+use deepdeck_net::stop::{starve, starved};
 use deepdeck_net::{Ir, Map, Sym, ir};
 use pyo3::exceptions::{PyMemoryError, PyRuntimeError};
 use pyo3::prelude::*;
 use std::cell::RefCell;
-use std::collections::HashMap;
 use std::panic::resume_unwind;
 use std::rc::Rc;
-use std::sync::atomic::Ordering;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
@@ -28,52 +27,6 @@ use crate::read;
 
 /// Told in `failures` once the agent has run out of memory: it is over, and what it held is given back.
 const NO_MEMORY: &str = "MemoryError: the agent has no memory left";
-
-/// The nets made beside the decisions, and the library's rules.
-struct Beside {
-    began: Instant,
-    whole: Arc<Line>,
-    near: Arc<Line>,
-    /// A budget in work done: every net is waited for.
-    counted: bool,
-    /// `rules(deck) -> JSON list of cards`, called on a thread of its own.
-    loads: Option<Arc<Py<PyAny>>>,
-    rules: Arc<Mutex<HashMap<Sym, Option<Vec<Ir>>>>>,
-}
-
-impl Beside {
-    fn lines(&self) -> [&Arc<Line>; 2] {
-        [&self.whole, &self.near]
-    }
-    fn of(&self, near: bool) -> &Arc<Line> {
-        if near { &self.near } else { &self.whole }
-    }
-    /// The line this job is in: a name is in one only.
-    fn holding(&self, key: Sym) -> &Arc<Line> {
-        let near = {
-            let work = self.near.lock();
-            work.next.as_ref().is_some_and(|w| w.key == key)
-                || work.running.as_ref().is_some_and(|r| r.key == key)
-                || work.done.iter().any(|m| m.key == key)
-        };
-        self.of(near)
-    }
-}
-
-impl Drop for Beside {
-    /// The agent is gone: what is being made for it stops.
-    fn drop(&mut self) {
-        for line in self.lines() {
-            let mut work = line.lock();
-            work.next = None;
-            if let Some(running) = &work.running {
-                running.cut.store(true, Ordering::SeqCst);
-            }
-            drop(work);
-            line.free(true);
-        }
-    }
-}
 
 fn load(loads: &Py<PyAny>, deck: Sym) -> Option<Vec<Ir>> {
     Python::attach(|py| {
@@ -88,102 +41,6 @@ fn load(loads: &Py<PyAny>, deck: Sym) -> Option<Vec<Ir>> {
             }
         }
     })
-}
-
-impl Ahead for Beside {
-    fn now(&self) -> f64 {
-        self.began.elapsed().as_secs_f64()
-    }
-    fn ask(&self, want: Want, now: bool) {
-        self.of(want.near).ask(want, now);
-    }
-    fn wait(&self, key: Sym, seconds: f64) -> bool {
-        self.holding(key)
-            .wait(key, (!self.counted).then_some(seconds))
-    }
-    fn finished(&self) -> Vec<Made> {
-        self.lines()
-            .into_iter()
-            .flat_map(|line| std::mem::take(&mut line.lock().done))
-            .collect()
-    }
-    fn busy(&self, key: Sym, near: bool) -> bool {
-        let work = self.of(near).lock();
-        work.next.as_ref().is_some_and(|w| w.key != key)
-            || work.running.as_ref().is_some_and(|r| r.key != key)
-    }
-    fn remaining(&self, key: Sym) -> f64 {
-        let work = self.holding(key).lock();
-        if self.counted || work.done.iter().any(|m| m.key == key) {
-            return 0.0;
-        }
-        let Some(each) = work.last_ms.map(|ms| ms / 1000.0) else {
-            return 0.0;
-        };
-        match &work.running {
-            None => each,
-            Some(running) => {
-                let left = (each - (running.began.elapsed().as_secs_f64() - running.held)).max(0.0);
-                if running.key == key {
-                    left
-                } else {
-                    left + each
-                }
-            }
-        }
-    }
-    fn spent(&self, key: Sym) -> f64 {
-        let work = self.holding(key).lock();
-        work.running
-            .as_ref()
-            .filter(|r| r.key == key && !self.counted)
-            .map_or(0.0, |r| r.began.elapsed().as_secs_f64() - r.held)
-    }
-    fn hold(&self, on: bool) {
-        self.lines().into_iter().for_each(|line| {
-            line.free(!on);
-        });
-    }
-    fn forget(&self) {
-        for line in self.lines() {
-            let mut work = line.lock();
-            work.next = None;
-            work.done.clear();
-        }
-    }
-    fn make_now(&self, want: &Want, until: Option<f64>) -> Result<Brought, Sym> {
-        let began = self.began;
-        want.make(&until.map_or_else(Breath::default, |until| {
-            Breath::new(move || {
-                if began.elapsed().as_secs_f64() > until {
-                    raise(Stop::OutOfTime);
-                }
-            })
-        }))
-    }
-    fn rules(&self, deck: Sym, wait: bool) -> Option<Vec<Ir>> {
-        let loads = self.loads.clone()?;
-        let mut held = self.rules.lock().unwrap_or_else(|held| held.into_inner());
-        if let Some(found) = held.get(&deck) {
-            return found.clone();
-        }
-        held.insert(deck, None);
-        drop(held);
-        let rules = self.rules.clone();
-        let run = move || {
-            let found = load(&loads, deck);
-            rules
-                .lock()
-                .unwrap_or_else(|held| held.into_inner())
-                .insert(deck, found.clone());
-            found
-        };
-        if wait || self.counted {
-            return run();
-        }
-        std::thread::spawn(run);
-        None
-    }
 }
 
 type Task = Box<dyn FnOnce(&TreeAgent) -> Ir + Send>;
@@ -385,14 +242,8 @@ impl Agent {
         }
         let (ours, lines) = (failures.clone(), failures.clone());
         let make = move |caller: Rc<Caller>| {
-            let beside = Beside {
-                began: Instant::now(),
-                whole: Line::new(&lines, reserve),
-                near: Line::new(&lines, reserve),
-                counted: budget.is_some(),
-                loads: rules.map(Arc::new),
-                rules: Arc::default(),
-            };
+            let loads = rules.map(|rules| -> Loads { Arc::new(move |deck| load(&rules, deck)) });
+            let beside = Beside::new(&lines, reserve, First::default(), budget.is_some(), loads);
             TreeAgent::new(
                 caller,
                 Rc::new(beside),
