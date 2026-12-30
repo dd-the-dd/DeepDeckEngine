@@ -330,9 +330,20 @@ fn read_exception_item(
                 Some(end) => cursor.bounded(end, |cursor| {
                     recognize_effect_owned_granted_ability_list(cursor, GRANTED_OBJECT_TYPE_LINE)
                 })?,
-                None => {
-                    recognize_effect_owned_granted_ability_list(cursor, GRANTED_OBJECT_TYPE_LINE)?
-                }
+                // The copy has the name its exceptions already stated: that
+                // name in the quoted ability is the copy itself (CR 201.5).
+                None => match changes.copy_name.clone() {
+                    Some(name) => super::with_quoted_ability_holder_name(Some(&name), || {
+                        recognize_effect_owned_granted_ability_list(
+                            cursor,
+                            GRANTED_OBJECT_TYPE_LINE,
+                        )
+                    })?,
+                    None => recognize_effect_owned_granted_ability_list(
+                        cursor,
+                        GRANTED_OBJECT_TYPE_LINE,
+                    )?,
+                },
             };
             changes.characteristics.keywords.extend(list.keywords);
             changes.characteristics.abilities.extend(list.abilities);
