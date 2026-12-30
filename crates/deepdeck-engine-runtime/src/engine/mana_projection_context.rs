@@ -12,6 +12,7 @@ use super::*;
 #[path = "mana_projection_value.rs"]
 mod value;
 use value::context_free_mana_value;
+pub(super) use value::symbol as mana_type_symbol;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct ManaProjectionContextError {

@@ -546,3 +546,19 @@ fn controller_membership_is_not_inferred_from_storage_bucket() {
             .is_empty()
     );
 }
+
+/// CR 105.2, 202.2: colors come from the mana cost and the color indicator. The
+/// color identity (CR 903.4) also counts the symbols of the rules text.
+#[test]
+fn a_color_identity_gives_an_object_no_color() {
+    let mut e = engine();
+    let identity = json!({"kind":"rulesMarker","text":"Color identity","colorIdentity":["R","B"]});
+    let colorless = permanent(&mut e, 0, "colorless", "{4}", vec![identity.clone()]);
+    assert!(card_color_symbols(&colorless.definition).is_empty());
+    let white = permanent(&mut e, 0, "white", "{W}", vec![identity]);
+    assert_eq!(
+        card_color_symbols(&white.definition),
+        BTreeSet::from(["W".to_string()])
+    );
+    assert!(!card_matches_protection_quality(&white.definition, "red"));
+}

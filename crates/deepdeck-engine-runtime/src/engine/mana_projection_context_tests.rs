@@ -410,3 +410,66 @@ fn executable_nonprojectable_producer_still_requires_its_domain_cap() {
         assert_eq!(failure.state, "mana.projection.opaque-producer");
     }
 }
+
+/// CR 903.4: the identity is set before the game begins, so it does not depend
+/// on who controls the commander.
+#[test]
+fn commander_identity_is_read_under_another_players_control() {
+    let mut e = learner_seat_engine(Some(json!(["G", "W"])));
+    let player = &mut e.state.players[1];
+    let zone = if player.command_zone.is_empty() {
+        &mut player.library
+    } else {
+        &mut player.command_zone
+    };
+    let position = zone
+        .iter()
+        .position(|card| card.definition.is_commander)
+        .expect("the commander of this seat");
+    let mut commander = zone.remove(position);
+    commander.controller = e.state.players[0].id.clone();
+    e.state.players[0].battlefield.push(commander);
+    let c = ManaProjectionContext::new(&e).unwrap();
+    assert_eq!(
+        *c.types_for_source("tower").unwrap(),
+        ManaTypeProjection::Types(BTreeSet::from([ManaType::Green, ManaType::White]))
+    );
+}
+
+fn conditional_land(count: Value) -> CardInstance {
+    land(
+        "conditional",
+        "player-0",
+        json!({"kind":"conditionalMana",
+            "condition":{"kind":"compare","operator":">=","left":count,
+                "right":{"kind":"integer","value":1}},
+            "then":"{G}","else":"{C}"}),
+    )
+}
+
+/// CR 106.7: the types it would produce if its ability were to resolve now.
+#[test]
+fn a_conditional_production_could_produce_only_what_it_would_now() {
+    let mut e = engine();
+    let artifacts = json!({"kind":"countPermanents","player":{"kind":"abilityController"},
+        "where":{"kind":"cardTypeContains","value":"Artifact"}});
+    e.state.players[0].battlefield = vec![conditional_land(artifacts), pool("pool", "player-0")];
+    let expect = |e: &GameEngine, kind: ManaType| {
+        let c = ManaProjectionContext::new(e).unwrap();
+        assert_eq!(*c.types_for_source("pool").unwrap(), projected(kind));
+    };
+    expect(&e, ManaType::Colorless);
+    let relic = card_instance("player-0", &definition("relic", "Artifact", vec![]), 0);
+    e.state.players[0].battlefield.push(relic);
+    expect(&e, ManaType::Green);
+}
+
+#[test]
+fn a_production_conditioned_on_its_own_activation_is_not_guessed() {
+    let mut e = engine();
+    let paid = json!({"kind":"decisionResult","decisionId":"unbound"});
+    e.state.players[0].battlefield = vec![conditional_land(paid)];
+    let error = expect_error(&e);
+    assert_eq!(error.state, "mana.projection.condition-binding");
+    assert_eq!(error.source_instance_id, "conditional");
+}
