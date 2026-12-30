@@ -10,8 +10,9 @@ use crate::agent::value::{Found, TreeAgent, me, signed};
 use crate::search::turn_tree::{Objet, Tirage, TurnTree};
 use deepdeck_net::cards::readers::mana_value;
 use deepdeck_net::pynum::first_max;
-use deepdeck_net::{Ir, Map, Marking, Sym, ir, sym};
+use deepdeck_net::{Ir, Map, Marking, Sym, Transition, ir, sym};
 use std::rc::Rc;
+use std::sync::Arc;
 
 const ASKED: &str = "triggerTargets:";
 /// What an instruction does to a target its controller would rather see on the other side.
@@ -31,6 +32,10 @@ const HURTS: [&str; 14] = [
     "fight",
     "revealHand",
 ];
+
+fn aims_at_nothing(action: &Action) -> bool {
+    named_ids(action.targets(), true).is_empty() && !action.decisions().get("chosenModes").truthy()
+}
 
 /// What the player sees of a choice of targets: two that look the same are one choice.
 fn looks(decision: &Decision, action: &Action) -> String {
@@ -213,6 +218,13 @@ impl TreeAgent {
             let mut found = fit(Fit::Exact);
             if found.is_empty() {
                 found = fit(Fit::ByName);
+            }
+            if found.is_empty() && !moves.is_empty() && aims_at_nothing(action) {
+                // "up to one target": with none, it does nothing
+                let id = sym!("stack:{side}:{name}:nothing");
+                let idle = Arc::new(Transition::new(id, "trigger", Some(side), Some(name), name));
+                let doing = Objet::Effet(idle.clone(), idle);
+                found.push((tree.note(&root, &tree.resout(&at, &doing), me()), id, doing));
             }
             match first_max(found, |(value, id, _)| (*value, *id)) {
                 Some((_, _, doing)) => {
