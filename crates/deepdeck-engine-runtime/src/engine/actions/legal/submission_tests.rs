@@ -604,7 +604,7 @@ fn an_x_declared_by_an_alternative_cost_is_accepted_as_announced() {
                     .unwrap(),
             );
             assert_eq!(one.is_empty(), all.is_empty(), "X={x}");
-            let payable = x <= lands - 2; // {X} and two more
+            let payable = x + 2 <= lands; // {X} and two more
             assert_eq!(!all.is_empty(), payable || [3, 12].contains(&x), "X={x}");
             stated.extend(all);
         }
