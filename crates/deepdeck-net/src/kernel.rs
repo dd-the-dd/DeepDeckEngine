@@ -718,11 +718,17 @@ impl Live {
     #[track_caller]
     pub fn fire(&self, marking: &Marking, t: &Transition) -> Marking {
         match self.row(t) {
-            Some(row) => self.work(marking, |w| {
-                assert!(w.enabled(row), "{} is not enabled", t.id);
-                w.fire(row);
-                w.dump()
-            }),
+            Some(row) => {
+                let after = self.work(marking, |w| {
+                    w.enabled(row).then(|| {
+                        w.fire(row);
+                        w.dump()
+                    })
+                });
+                // (said here, not in the work: the line that asked is the one told)
+                assert!(after.is_some(), "{} is not enabled", t.id);
+                after.expect("an enabled move")
+            }
             None => self.net.fire(marking, t),
         }
     }
