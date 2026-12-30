@@ -52,6 +52,7 @@ pub mod prune;
 pub mod pynum;
 pub mod pyrandom;
 pub mod relax;
+pub mod shields;
 pub mod stop;
 pub mod sym;
 pub mod zones;

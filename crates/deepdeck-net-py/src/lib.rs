@@ -14,7 +14,7 @@ use deepdeck_net::{
     Ir, Live, Map, Marking, PetriNet, Sym, Transition, expr, marking_key, relax, sym,
 };
 use pyo3::create_exception;
-use pyo3::exceptions::{PyException, PyKeyError, PyMemoryError, PyValueError};
+use pyo3::exceptions::{PyException, PyKeyError, PyMemoryError, PyRuntimeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
 use std::sync::{Arc, Mutex};
@@ -65,6 +65,7 @@ fn stopped(stop: Stop, raised: &Mutex<Option<PyErr>>) -> PyErr {
     match stop {
         Stop::TooLarge(most) => NetTooLarge::new_err(format!("more than {most} transitions")),
         Stop::OutOfTime => OutOfTime::new_err("out of time"),
+        Stop::Unwritten => PyRuntimeError::new_err("a creature state the net has no moves for"),
         Stop::OutOfMemory => PyMemoryError::new_err(NO_MEMORY),
         Stop::Halted => raised
             .lock()
