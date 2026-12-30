@@ -60,13 +60,13 @@ fn position(spell: &str) -> Value {
 }
 
 /// Plays the spell; `look` sees my first priority with the trigger on the stack. Whether a Hill Giant of mine came into
-/// play, my questions answered by their first option or by their last.
+/// play: bit n of `answers` says whether my question n is answered by its last option or by its first.
 fn played(
     spell: &str,
-    last: bool,
+    answers: usize,
     mut look: impl FnMut(&GameState, &EngineDecisionRequest),
 ) -> bool {
-    let (mut cast, mut seen, mut mine) = (false, false, false);
+    let (mut cast, mut seen, mut mine, mut asked) = (false, false, false, 0);
     cards().play(&position(spell), |state, request| {
         let me = state.players.iter().find(|p| p.id == "me").expect("me");
         mine |= me
@@ -74,8 +74,12 @@ fn played(
             .iter()
             .any(|c| c.definition.name == "Hill Giant");
         if request.kind != DecisionKind::Priority {
-            let whose = request.player_id == "me" && last;
-            return Some(if whose { request.options.len() - 1 } else { 0 });
+            if request.player_id != "me" {
+                return Some(0);
+            }
+            let last = answers >> asked & 1 == 1;
+            asked += 1;
+            return Some(if last { request.options.len() - 1 } else { 0 });
         }
         let trigger = state.stack.iter().any(|o| o.ability_kind.is_some());
         if trigger && !seen && request.player_id == "me" {
@@ -140,7 +144,7 @@ fn place(found: &Ways) -> String {
 fn the_value_of_the_spell_says_whether_the_card_may_be_cast() {
     for (spell, value) in [("Hill Giant", 4), ("Goblin Piker", 2)] {
         let mut offers = false;
-        let first = played(spell, false, |state, request| {
+        let first = played(spell, 0, |state, request| {
             let (tree, marking, raw) = read(state, request);
             let found = ways(&tree, &marking, &trigger(&raw), me());
             assert!(found.unread.is_none());
@@ -154,7 +158,7 @@ fn the_value_of_the_spell_says_whether_the_card_may_be_cast() {
                 })
             });
         });
-        let cast = first || played(spell, true, |_, _| {});
+        let cast = first || (1..8).any(|answers| played(spell, answers, |_, _| {}));
         assert_eq!(cast, spell == "Hill Giant", "{spell}, in the Engine");
         assert_eq!(offers, cast, "{spell}");
     }
@@ -162,7 +166,7 @@ fn the_value_of_the_spell_says_whether_the_card_may_be_cast() {
 
 #[test]
 fn a_spell_cast_with_x_names_its_own_place() {
-    played("Hill Giant", false, |state, request| {
+    played("Hill Giant", 0, |state, request| {
         let (tree, marking, raw) = read(state, request);
         // (the same trigger, made by a Blaze; the last X is larger than any the net writes)
         for x in [0_i64, 3, 60] {
@@ -171,14 +175,17 @@ fn a_spell_cast_with_x_names_its_own_place() {
             });
             let item = trigger(&raw).with("decisions", told);
             let found = ways(&tree, &marking, &item, me());
-            assert!(place(&found).ends_with(&format!(":0@1:x{x}")), "X = {x}");
+            let place = place(&found);
+            // (X = 0: a spell of value 1 without X says the same)
+            let plain = x == 0 && place.ends_with(":0@1");
+            assert!(plain || place.ends_with(&format!(":0@1:x{x}")), "{place}");
         }
     });
 }
 
 #[test]
 fn a_value_that_is_not_told_is_counted() {
-    played("Hill Giant", false, |state, request| {
+    played("Hill Giant", 0, |state, request| {
         let (tree, marking, raw) = read(state, request);
         let counted = RefCell::new(vec![]);
         let count = |what: &str| counted.borrow_mut().push(what.to_owned());
@@ -238,7 +245,7 @@ fn with_rule(item: &Ir, rule: &Ir) -> Ir {
 fn the_caster_says_which_place_when_the_trigger_tells_the_players_apart() {
     let (cards, rule) = of_any_player();
     // (the position is the Engine's, the trigger that waits there is the changed one)
-    played("Hill Giant", false, |state, request| {
+    played("Hill Giant", 0, |state, request| {
         let (tree, marking, raw) = read_with(&cards, state, request);
         let item = trigger(&raw);
         let item = with_rule(&item, &rule);
@@ -258,7 +265,7 @@ fn the_caster_says_which_place_when_the_trigger_tells_the_players_apart() {
 #[test]
 fn the_player_and_the_value_name_one_place() {
     let (cards, rule) = of_any_player();
-    played("Hill Giant", false, |state, request| {
+    played("Hill Giant", 0, |state, request| {
         let (tree, marking, raw) = read_with(&cards, state, request);
         let item = with_rule(&trigger(&raw), &rule);
         let found = |caster: &str, value: i64| {

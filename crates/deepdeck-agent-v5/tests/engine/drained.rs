@@ -30,6 +30,9 @@ const CAPTURE: Printed = (
     "Counter target spell. At the beginning of your next first main phase, add X mana in any combination of colors, where X is that spell's mana value.",
 );
 
+/// Something I may cast at any time: a player who can do nothing is not asked.
+const CHARM: Printed = ("Idle Charm", "Instant", "{0}", "", "You gain 1 life.");
+
 /// I counter the other player's Bears; `look` sees my first priority with the trigger on the stack, in my main phase. The
 /// mana in my pool once the Engine has resolved it.
 fn countered(
@@ -40,7 +43,7 @@ fn countered(
     let library = vec![json!({"definitionId": "Island"}); 8];
     let land = |name| at(name, json!({}));
     let place = json!({"turnNumber": 4, "activePlayerId": "opponent", "step": "precombatMain", "players": [
-        {"playerId": "me", "life": 20, "library": library, "hand": [{"definitionId": counterspell}],
+        {"playerId": "me", "life": 20, "library": library, "hand": [{"definitionId": counterspell}, {"definitionId": "Idle Charm"}],
          "battlefield": [land("Island"), land("Island"), land("Forest"), land("Forest")]},
         {"playerId": "opponent", "life": 20, "library": library, "hand": [{"definitionId": "Grizzly Bears"}],
          "battlefield": [land("Forest"), land("Forest")]},
@@ -105,7 +108,7 @@ fn trigger(raw: &Ir) -> Ir {
 fn the_mana_on_the_stack_is_what_the_engine_adds() {
     let me = Sym::new("me");
     for counterspell in [DRAIN, CAPTURE] {
-        let deck = [ISLAND, FOREST, BEARS, counterspell];
+        let deck = [ISLAND, FOREST, BEARS, CHARM, counterspell];
         let cards = Match::new(&deck, &deck);
         let name = counterspell.0;
         let mut added = 0.0;
@@ -141,7 +144,7 @@ fn the_mana_on_the_stack_is_what_the_engine_adds() {
 #[test]
 fn a_trigger_that_is_not_told_apart_is_counted() {
     let me = Sym::new("me");
-    let deck = [ISLAND, FOREST, BEARS, DRAIN];
+    let deck = [ISLAND, FOREST, BEARS, CHARM, DRAIN];
     let cards = Match::new(&deck, &deck);
     countered(&cards, "Mana Drain", |state, request| {
         let (tree, marking, raw) = read(&cards, state, request);
