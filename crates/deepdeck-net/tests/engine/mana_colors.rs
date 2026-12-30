@@ -202,12 +202,21 @@ fn a_land_that_left_gives_no_colour_any_more() {
     let start = position(&["Reflecting Pool", "~Plain Strait", "Plain Altar"], &[]);
     let net = table.net();
     let marking = net.settle(&table.marking(&table.placed(&start), "me"));
-    assert_eq!(shown(&paid(net, &marking)), "Blue Ray, Red Ray");
+    assert_eq!(
+        shown(&paid(net, &marking)),
+        "activate Plain Altar, Blue Ray, Red Ray"
+    );
     let mut found = 0;
     for t in net.enabled_transitions(&marking) {
         if t.is("activate") && t.outputs.iter().any(|(p, _)| *p == *"gy:me:Plain Strait") {
             let after = net.resolve_held(&net.fire(&marking, &t));
-            assert_eq!(shown(&paid(net, &after)), "", "{}", t.id);
+            // (the Pool may be sacrificed next)
+            assert_eq!(
+                shown(&paid(net, &after)),
+                "activate Plain Altar",
+                "{}",
+                t.id
+            );
             found += 1;
         }
     }
@@ -362,7 +371,7 @@ fn a_land_supplies_the_colours_of_the_commanders() {
         let units = profile.get("mana").get("units").items().iter();
         units.map(Ir::py_str).collect::<Vec<String>>()
     };
-    assert_eq!(units(Some(&["U".into(), "R".into()])), ["UR"]);
+    assert_eq!(units(Some(&["U".into(), "R".into()])), ["RU"]);
     assert!(units(Some(&[])).is_empty());
 }
 

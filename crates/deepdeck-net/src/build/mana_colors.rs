@@ -11,6 +11,7 @@
 
 use super::combat_moves::one;
 use super::core::{Builder, card_of};
+use super::statics::{IN_PLAY, READY};
 use super::tools::{none_in, parts, some_in, text_of, who};
 use crate::cards::card_fields::symbols;
 use crate::cards::cast_profile::{land_color_of, mana_units, subtypes};
@@ -671,7 +672,10 @@ impl Builder {
             ways.retain(|way| {
                 way.iter().all(|fact| match fact {
                     Fact::There(q, where_) => !self.permanent_terms(*q, where_, None).is_empty(),
-                    Fact::Marked(place) => self.net.has(*place),
+                    // (the marker of a card in play is written out later: `locks`)
+                    Fact::Marked(place) => {
+                        matches!(parts(*place).0, IN_PLAY | READY) || self.net.has(*place)
+                    }
                     Fact::Holds(_) => true,
                 })
             });
