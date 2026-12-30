@@ -849,7 +849,7 @@ impl Builder {
                 }
                 // (`give`: what the picks read of it)
                 let told = if free {
-                    ir!({"where": &give.where_})
+                    ir!({"where": &give.where_, "zone": give.zone()})
                 } else {
                     Ir::Null
                 };
@@ -1384,6 +1384,17 @@ impl Builder {
             let arc = (sym!("drawReq:{owner}"), amount);
             outputs.push(arc);
             self.note_player_arc(r.ability, side, name, edge, owner, arc);
+        } else if resource == "hand"
+            && effect == "discardCards"
+            && discards_at_random(&node_at(&r.rules, at))
+        {
+            // each player's place, as below
+            for q in self.net.players.clone() {
+                self.rule_place(sym!("randomDiscard:{q}"), q);
+            }
+            let arc = (sym!("randomDiscard:{owner}"), amount);
+            outputs.push(arc);
+            self.note_player_arc(r.ability, side, name, edge, owner, arc);
         } else if resource == "hand" && effect == "discardCards" {
             // a target player discards as the effect resolves, after its draws ("draw three, then discard two"): a
             // request on that player, which `discard_requests` resolves card by card; "unless they discard a land" has a
@@ -1554,6 +1565,17 @@ impl Builder {
         }
         if source == "hand" && target == "lands" && all && same {
             self.lands_enter(owner, inputs, outputs);
+            return;
+        }
+        if source == "hand"
+            && target == "graveyard"
+            && same
+            && !at.contains(".costs[")
+            && discards_at_random(&done)
+        {
+            // a draw, not a choice, among the cards held once the effect has given its own (`random_discards`)
+            let request = self.rule_place(sym!("randomDiscard:{owner}"), owner);
+            outputs.push((request, self.asked(q, owner)));
             return;
         }
         let whole_hand = source == "hand"
@@ -1885,7 +1907,8 @@ impl Builder {
                 place = sym!("{APPROX_PREFIX}Keywords");
             } else if !self.net.has(place) {
                 if keyword == "hexproof" {
-                    self.untargetable.push((side, place, creatures(), None));
+                    self.untargetable
+                        .push((side, place, creatures(), None, false));
                 } else {
                     self.keyword_flags
                         .push((place, keyword, side, creatures(), None, None));
@@ -2534,4 +2557,9 @@ impl Builder {
         }
         out
     }
+}
+
+/// Are the cards an effect has its player discard taken at random?
+fn discards_at_random(effect: &Ir) -> bool {
+    effect.kind() == "discardCards" && effect.get("selectionProvenance").kind() == "random"
 }

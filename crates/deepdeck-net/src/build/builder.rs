@@ -440,6 +440,7 @@ impl Builder {
         self.prowess();
         self.net.breath.stage("prowess", &self.net);
         self.equipment_moves();
+        self.shrouded_equips();
         self.net.breath.stage("equipment_moves", &self.net);
         self.exile_instead();
         self.net.breath.stage("exile_instead", &self.net);
@@ -583,6 +584,7 @@ impl Builder {
         self.targeting_paid();
         self.net.breath.stage("targeting_paid", &self.net);
         self.discard_requests();
+        self.random_discards();
         self.net.breath.stage("discard_requests", &self.net);
         self.put_back_requests();
         self.net.breath.stage("put_back_requests", &self.net);
@@ -775,6 +777,7 @@ impl Builder {
         self.net.breath.stage("combat_is_over", &self.net);
         self.whole_zones_left();
         self.net.breath.stage("whole_zones_left", &self.net);
+        self.nameless_places();
         for (card, part) in std::mem::take(&mut self.unread_parts) {
             self.net.unread.entry(card).or_default().push(part);
         }
@@ -783,6 +786,22 @@ impl Builder {
         crate::moves::attach(&mut self.net);
         self.net.builder_base_kinds = std::mem::take(&mut self.base_kinds);
         std::mem::take(&mut self.net)
+    }
+
+    /// A place whose zone has no name is a mistake of the net: what goes there is nowhere any move looks for it. Each is
+    /// said, as what is not read is.
+    fn nameless_places(&mut self) {
+        let lost: Vec<Sym> = self
+            .net
+            .places
+            .keys()
+            .copied()
+            .filter(|place| place.starts_with(':'))
+            .collect();
+        debug_assert!(lost.is_empty(), "places without a zone: {lost:?}");
+        for place in lost {
+            self.said(sym!("no zone{place}"));
+        }
     }
 }
 
