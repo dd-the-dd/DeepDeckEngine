@@ -44,6 +44,8 @@ pub const STATIC_FLAGS: [&str; 2] = ["entersTapped:", "staticKw:"];
 /// The amount of a life gain equal to the target's power, until `expand_targets` knows the target.
 pub const TARGET_POWER: &str = "bound:target:power";
 pub const TARGET_MANA: &str = "bound:target:manaValue";
+/// The mana spent to cast the source, known once the cast's whole cost is (`mana_spent`).
+pub const MANA_SPENT: &str = "bound:spent";
 pub const TOKEN_TIMES: &str = "tokenTimes:";
 
 /// `CREATURES`: the filter "creature".
@@ -369,6 +371,16 @@ pub fn bindings(definition: &Ir) -> Bindings {
         }
     }
     out
+}
+
+/// "The amount of mana spent to cast it", all of it (CR 601.2h): the source's own cast.
+pub fn counts_mana_spent(quantity: &Ir) -> bool {
+    quantity.kind() == "manaSpentToCast"
+        && quantity.get("spell").kind() == "self"
+        && quantity
+            .entries()
+            .iter()
+            .all(|(key, _)| matches!(key.as_str(), "kind" | "spell"))
 }
 
 pub fn paid_x(definition: &Ir) -> bool {
@@ -1629,6 +1641,9 @@ impl Builder {
                 .contains(&Sym::from(obj.get("binding").py_str()))
         {
             return Some(tokens(sym!("bound:{stat}"), 1.0));
+        }
+        if counts_mana_spent(quantity) {
+            return Some(tokens(MANA_SPENT.into(), 1.0));
         }
         if kind == "boundValue" {
             if bound.chosen.contains(&id) {

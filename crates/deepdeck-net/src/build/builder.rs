@@ -554,6 +554,8 @@ impl Builder {
         self.draw_locks();
         self.sources_in_play();
         self.legend_arrivals();
+        self.legendary_spells();
+        self.mana_spent();
         self.stack_waits();
         self.draws_atomic();
         for side in self.net.players.clone() {

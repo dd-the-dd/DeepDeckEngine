@@ -2608,9 +2608,19 @@ impl Builder {
                 resets: vec![size],
                 ..Transition::new(id, "trigger", Some(side), None, label)
             };
+            // "earthbend X" where X may be 0: the 0/0 has no toughness and dies (CR 704.5f, `zero_toughness_dies`)
+            let maybe_none = self
+                .net
+                .transitions
+                .values()
+                .flat_map(|t| &t.outputs)
+                .any(|(p, w)| *p == size && !w.constant().is_some_and(|n| n > 0.0));
             let mut held: Vec<Sym> = vec![];
             for land in lands {
                 let kind = sym!("{land}{EARTH}");
+                if maybe_none {
+                    self.shrunk.insert((side, kind));
+                }
                 let provenance = ir!({"target": land, "request": request});
                 let grown: Arcs = vec![
                     (sym!("boost:{side}:{kind}"), tok(size)),
@@ -2624,7 +2634,11 @@ impl Builder {
                         (
                             *p,
                             if p.starts_with("tough:") {
-                                lin(-1.0, [(1.0, size, false)], 0.0)
+                                lin(
+                                    -1.0,
+                                    [(1.0, size, false)],
+                                    if maybe_none { -1e9 } else { 0.0 },
+                                )
                             } else {
                                 *w
                             },
