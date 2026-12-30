@@ -433,6 +433,7 @@ impl Builder {
         self.prowess();
         self.net.breath.stage("prowess", &self.net);
         self.equipment_moves();
+        self.shrouded_equips();
         self.net.breath.stage("equipment_moves", &self.net);
         self.exile_instead();
         self.net.breath.stage("exile_instead", &self.net);
@@ -570,6 +571,7 @@ impl Builder {
         self.targeting_paid();
         self.net.breath.stage("targeting_paid", &self.net);
         self.discard_requests();
+        self.random_discards();
         self.net.breath.stage("discard_requests", &self.net);
         self.put_back_requests();
         self.net.breath.stage("put_back_requests", &self.net);
@@ -681,6 +683,8 @@ impl Builder {
         self.net.breath.stage("delves", &self.net);
         self.manaless_casts();
         self.net.breath.stage("manaless_casts", &self.net);
+        self.graveyard_stays();
+        self.net.breath.stage("graveyard_stays", &self.net);
         self.graveyard_leave_counters();
         self.net.breath.stage("graveyard_leave_counters", &self.net);
         self.attacks_declared_first();
@@ -736,6 +740,8 @@ impl Builder {
         self.net.breath.stage("legendary_spells", &self.net);
         self.mana_spent();
         self.net.breath.stage("mana_spent", &self.net);
+        self.marks_leave();
+        self.net.breath.stage("marks_leave", &self.net);
         self.stack_waits();
         self.net.breath.stage("stack_waits", &self.net);
         self.draws_atomic();
@@ -758,11 +764,28 @@ impl Builder {
         self.net.breath.stage("combat_is_over", &self.net);
         self.whole_zones_left();
         self.net.breath.stage("whole_zones_left", &self.net);
+        self.nameless_places();
         merge_duplicates(&mut self.net);
         self.net.transitions.close();
         crate::moves::attach(&mut self.net);
         self.net.builder_base_kinds = std::mem::take(&mut self.base_kinds);
         std::mem::take(&mut self.net)
+    }
+
+    /// A place whose zone has no name is a mistake of the net: what goes there is nowhere any move looks for it. Each is
+    /// said, as what is not read is.
+    fn nameless_places(&mut self) {
+        let lost: Vec<Sym> = self
+            .net
+            .places
+            .keys()
+            .copied()
+            .filter(|place| place.starts_with(':'))
+            .collect();
+        debug_assert!(lost.is_empty(), "places without a zone: {lost:?}");
+        for place in lost {
+            self.said(sym!("no zone{place}"));
+        }
     }
 }
 

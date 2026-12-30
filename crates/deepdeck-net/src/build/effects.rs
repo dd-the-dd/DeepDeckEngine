@@ -12,10 +12,11 @@ use crate::cards::readers::{
     Dig, Exiled, FLAG_KEYWORDS, Give, LEAVE_EVENTS, OWN_REMOVALS, X_DECISION, amassed, animation,
     army_counters, bends_earth, copied_keywords, counter_unless, counters_put_before, dig,
     earthbent, effect_paths, exiled_to_play, flashback_grants, found_by, gives, graveyard_keyword,
-    is_type, keywords, kicker, kicker_branch, looked_cards, modal_effects, node_at, number,
-    optional_cost, own_counter, permanent_types, read_in_flicker, sacrifices_itself,
-    sacrifices_linked, searches, selection_mode, sends_itself, shrink, swap, target_controllers,
-    target_decision, target_power_life, target_pump, token_key, unless_escaped, walk_effects,
+    is_type, keyword_on_target, keywords, kicker, kicker_branch, looked_cards, modal_effects,
+    node_at, number, optional_cost, own_counter, permanent_types, read_in_flicker,
+    sacrifices_itself, sacrifices_linked, searches, selection_mode, sends_itself, shrink, swap,
+    target_controllers, target_decision, target_power_life, target_pump, token_key, unless_escaped,
+    walk_effects,
 };
 use crate::cards::repeated_process::{processes, read_process};
 use crate::expr::{Term, carried_const};
@@ -809,7 +810,7 @@ impl Builder {
                 }
                 // (`give`: what the picks read of it)
                 let told = if free {
-                    ir!({"where": &give.where_})
+                    ir!({"where": &give.where_, "zone": give.zone()})
                 } else {
                     Ir::Null
                 };
@@ -1067,6 +1068,8 @@ impl Builder {
                     ));
                 }
             }
+            // a flying counter on a target: the creature's, not its controller's (`counter_variants_of`)
+            "counters" if keyword_on_target(&made).is_some() => {}
             "counters" => {
                 let poison = edge.get("counter").text() == "poison";
                 outputs.push((
@@ -1340,6 +1343,17 @@ impl Builder {
             let arc = (sym!("drawReq:{owner}"), amount);
             outputs.push(arc);
             self.note_player_arc(r.ability, side, name, edge, owner, arc);
+        } else if resource == "hand"
+            && effect == "discardCards"
+            && discards_at_random(&node_at(&r.rules, at))
+        {
+            // each player's place, as below
+            for q in self.net.players.clone() {
+                self.rule_place(sym!("randomDiscard:{q}"), q);
+            }
+            let arc = (sym!("randomDiscard:{owner}"), amount);
+            outputs.push(arc);
+            self.note_player_arc(r.ability, side, name, edge, owner, arc);
         } else if resource == "hand" && effect == "discardCards" {
             // a target player discards as the effect resolves, after its draws ("draw three, then discard two"): a
             // request on that player, which `discard_requests` resolves card by card; "unless they discard a land" has a
@@ -1502,6 +1516,9 @@ impl Builder {
         let done = node_at(&r.rules, at);
         let all = q.kind() == "all";
         let same = owner == owner_to;
+        if done.kind() == "playLandsFromGraveyard" {
+            return; // a permission, no land put onto the battlefield (`land_play`)
+        }
         if source == "exile" && read_in_flicker(&r.card, at) {
             return; // the exiled target comes back: read on each of its variants (`expand_targets`)
         }
@@ -1510,6 +1527,17 @@ impl Builder {
         }
         if source == "hand" && target == "lands" && all && same {
             self.lands_enter(owner, inputs, outputs);
+            return;
+        }
+        if source == "hand"
+            && target == "graveyard"
+            && same
+            && !at.contains(".costs[")
+            && discards_at_random(&done)
+        {
+            // a draw, not a choice, among the cards held once the effect has given its own (`random_discards`)
+            let request = self.rule_place(sym!("randomDiscard:{owner}"), owner);
+            outputs.push((request, self.asked(q, owner)));
             return;
         }
         let whole_hand = source == "hand"
@@ -1841,7 +1869,8 @@ impl Builder {
                 place = sym!("{APPROX_PREFIX}Keywords");
             } else if !self.net.has(place) {
                 if keyword == "hexproof" {
-                    self.untargetable.push((side, place, creatures(), None));
+                    self.untargetable
+                        .push((side, place, creatures(), None, false));
                 } else {
                     self.keyword_flags
                         .push((place, keyword, side, creatures(), None, None));
@@ -2457,4 +2486,9 @@ impl Builder {
         }
         out
     }
+}
+
+/// Are the cards an effect has its player discard taken at random?
+fn discards_at_random(effect: &Ir) -> bool {
+    effect.kind() == "discardCards" && effect.get("selectionProvenance").kind() == "random"
 }

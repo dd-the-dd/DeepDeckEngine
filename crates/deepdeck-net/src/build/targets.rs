@@ -1586,6 +1586,7 @@ impl Builder {
                     }
                     t.guards.push(Guard::le(dmg, below));
                     if loose {
+                        t.tell("targetSide", q); // (no arc of it says whose creature it targets)
                         t.guards.push(present(q, kind));
                     }
                     t.outputs = kept.iter().copied().chain([(dmg, hit)]).collect();
@@ -2188,7 +2189,20 @@ impl Builder {
             (sym!("creatures:{owner}"), one()),
             (sym!("perms:{owner}"), one()),
         ];
+        // a new object (CR 400.7): what the one exiled had is gone (`marks_leave`)
+        let anew = self.net.place_as(
+            sym!("anew:{owner}:{card}"),
+            "event",
+            Some(owner),
+            &format!("{card} is back from exile"),
+            true,
+        );
+        out.push((anew, one()));
         if found.counters != 0.0 {
+            out.push((
+                self.rule_place(sym!("anewWith:{owner}:{card}"), owner),
+                constant(found.counters),
+            ));
             out.push((sym!("boost:{owner}:{card}"), carried_const(found.counters)));
             out.push((sym!("tough:{owner}:{card}"), carried_const(found.counters)));
             out.push((

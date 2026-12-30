@@ -537,7 +537,7 @@ pub struct Builder {
     pub targeted: Vec<(Sym, Sym, Sym, Ir)>,
     pub finders: Map<Sym, Sym>,
     pub owed_picks: Map<Sym, (Ir, Sym, Sym, Sym)>,
-    pub untargetable: Vec<(Sym, Sym, Ir, Option<Sym>)>,
+    pub untargetable: Vec<(Sym, Sym, Ir, Option<Sym>, bool)>,
     pub lent: Map<Sym, Map<Sym, Vec<Sym>>>,
     pub lent_by: Map<(Sym, Sym), Sym>,
     pub aura_lent: Map<(Sym, Sym), Vec<(Sym, Sym)>>,
@@ -595,6 +595,12 @@ pub struct Builder {
     pub discard_unless: Map<Sym, (Sym, Expr, Ir)>,
     /// The payments of chosen objects a trigger asks for as it resolves (`toll`).
     pub tolls: Vec<super::tolls::Toll>,
+    /// The triggers on its controller's attacks: where each waits, whose it is, the attackers it counts.
+    pub attack_triggers: Vec<(Sym, Sym, Ir)>,
+    /// The triggers a payment makes, each with the place of what is paid and has not left yet (`toll_paid`).
+    pub paid_first: Vec<(Sym, Sym)>,
+    /// The triggers a payment makes: where each waits, whose it is, the card.
+    pub once_paid: Vec<(Sym, Sym, Sym)>,
     pub later: Map<Sym, (Sym, Sym, i64, Sym, Sym, bool)>,
     pub delayed_how: Map<(Sym, Sym, Sym), Sym>,
     pub combat_triggers: Vec<(Sym, Sym, Sym, Sym)>,
@@ -620,6 +626,9 @@ pub struct Builder {
     pub copy_arcs: Vec<(Sym, Expr)>,
     pub named_effects: Map<(Sym, Sym), Vec<crate::build::names::NamedEffect>>,
     pub named_moves: Map<(Sym, Sym), Map<Sym, Set<Sym>>>,
+    /// The kind a creature leaves and the one it goes to as an Aura falls off it: one creature, though neither kind is in the
+    /// lineage of the other (`same_object_moved`).
+    pub shed_kinds: Set<((Sym, Sym), (Sym, Sym))>,
     pub reducers: Map<Sym, Vec<(Ir, (f64, Sym, bool))>>,
     pub bans: Vec<(Sym, Sym, Sym, Ir)>,
     /// What counts its source in play, its player, and the static that gives permanents a card type.
@@ -646,6 +655,11 @@ pub struct Builder {
     pub count_filters: Map<Sym, (Vec<Sym>, Ir)>,
     pub count_bonuses_of: Vec<(Sym, Sym, Sym, Sym, f64, f64)>,
     pub gy_exile: Set<Sym>,
+    /// Per side, what an effect lets its player play from their graveyard for a time: the zone's modifier, what it accepts,
+    /// the place that holds while it lasts (`reads_lasting`).
+    pub yard_ways: Map<Sym, Vec<(Sym, Ir, Sym)>>,
+    /// While the casts from the graveyard of a cast from the hand are made (`cast`).
+    pub in_yard: bool,
     pub gated_grants: Vec<(Sym, Sym, Vec<Sym>, (Guard, Guard))>,
     pub counter_plus: Map<Sym, f64>,
     pub branches: Map<Sym, bool>,

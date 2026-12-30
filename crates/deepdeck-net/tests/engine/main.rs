@@ -4,12 +4,15 @@
 mod cast_facts;
 mod compact;
 mod equipment;
+mod falls_and_shroud;
 mod graveyard_pick;
 mod impending;
 mod lasting;
 mod mill_until;
 mod names;
+mod new_object;
 mod offers;
+mod payments;
 mod protection;
 #[path = "../shared/same_moves.rs"]
 mod same_moves;
