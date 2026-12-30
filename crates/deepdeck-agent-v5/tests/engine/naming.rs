@@ -171,7 +171,7 @@ const CAVERN: Printed = (
 );
 const FISH: Printed = ("Small Fish", "Creature — Merfolk", "{U}", "2/1", "");
 const SOLDIER: Printed = ("Old Soldier", "Creature — Human Soldier", "{W}", "2/1", "");
-const SQUIRE: Printed = ("Young Squire", "Creature — Human", "{W}", "1/1", "");
+const SQUIRE: Printed = ("Young Squire", "Creature — Human", "{W}", "2/1", "");
 /// Creatures get a bonus: no move of the net reads the type it asks.
 const BANNER: Printed = (
     "Old Banner",
@@ -230,7 +230,7 @@ fn a_land_names_the_type_of_the_creature_it_can_pay_for() {
     let (named, told) = chosen_type(CAVERN, "Small Fish");
     assert_eq!(named, "Choose Merfolk", "{told}");
     assert!(told.contains("name.weighed"), "{told}");
-    let (named, told) = chosen_type(CAVERN, "Old Soldier");
+    let (named, told) = chosen_type(CAVERN, "Young Squire"); // (Soldier would not pay for it)
     assert_eq!(named, "Choose Human", "{told}");
 }
 
