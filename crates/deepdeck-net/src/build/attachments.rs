@@ -12,13 +12,14 @@ use crate::cards::readers::{
 };
 use crate::kinds::{
     ANIMATED, Body, Keywords, Kind, LIFE_ON_DAMAGE, RESTRICTIONS, UNKNOWN_KINDS, animated_kinds,
-    derive_kind, in_play_places, is_model, land_aura_kind, lineage, owner_of, present, protects,
-    register_kind, same_kind,
+    derive_kind, in_play_places, is_model, joined_parents, land_aura_kind, lineage, owner_of,
+    present, protects, register_kind, same_kind,
 };
 use crate::net::{Family, Paid, renamed_arcs};
-use crate::zones::{BATTLEFIELD_ZONES, IDLE_ZONES, IN_PLAY_ZONES, sorcery_window};
+use crate::zones::{BATTLEFIELD_ZONES, BONUS_ZONES, IDLE_ZONES, IN_PLAY_ZONES, sorcery_window};
 use crate::{
-    Arcs, Guard, Ir, Map, Set, Sym, Transition, constant, expr::carried_const, ir, least, lin, sym,
+    Arcs, Guard, Ir, Map, Set, Sym, Transition, constant, expr::carried, expr::carried_const, ir,
+    least, lin, sym,
 };
 use std::sync::Arc;
 
@@ -1032,21 +1033,20 @@ impl Builder {
                 if shared > 0 && shared < given.len() {
                     self.said("protection:auraGivesPartOfAnother");
                 }
-                if self.aura_bonus(other.0, other.1, q, kind) != (0.0, 0.0) {
-                    self.said("protection:auraBesideABonus"); // (which kind of the lineage holds it is not known)
-                }
             }
             let lent =
                 |t: &Arc<Transition>| t.told("grant").sym().is_some_and(|k| given.contains(&k));
             if self.net.transitions.all().iter().any(lent) {
                 self.said("protection:auraKeywordAlsoGranted"); // (until end of turn: it goes with the Aura's)
             }
+            let kept = self.bonus_moved(q, kind, bare);
             for zone in IN_PLAY_ZONES {
                 let here = sym!("{zone}:{q}:{kind}");
                 if !self.net.has(here) {
                     continue;
                 }
                 let mut t = shed.clone();
+                t.outputs.extend(kept.iter().copied());
                 t.id = sym!("{}{}", t.id, tag(zone));
                 t.guards = rivals.iter().map(|p| none_in(*p)).collect();
                 t.inputs.push((here, one()));
@@ -1126,7 +1126,35 @@ impl Builder {
                 self.kind_mut(q, bare).base.get_or_insert(after);
             }
         }
+        if bare != source && !info.parents.contains(&bare) {
+            // the kind left is `bare` with the Aura's keywords: one is in the lineage of the other, so that its damage and
+            // its counters follow (`marks_follow`)
+            let line = [bare, source];
+            self.kind_mut(q, kind).parents = joined_parents(&info.parents, line, source);
+        }
         Some((bare, given))
+    }
+
+    /// What a creature that goes from `kind` to `bare` takes along of its bonuses (its counters', a pump's, another Aura's):
+    /// each is held on the kind the creature was in when it got it, and `bare` reads only those of its own lineage.
+    fn bonus_moved(&self, q: Sym, kind: Sym, bare: Sym) -> Arcs {
+        let line = |k: Sym| lineage(k, &self.net.kinds[&(q, k)]);
+        let read = line(bare);
+        let left: Vec<Sym> = line(kind)
+            .into_iter()
+            .filter(|k| !read.contains(k))
+            .collect();
+        let mut out = vec![];
+        for zone in BONUS_ZONES {
+            let to = sym!("{zone}:{q}:{bare}");
+            for held in left.iter().map(|k| sym!("{zone}:{q}:{k}")) {
+                if self.net.has(held) {
+                    out.push((to, carried(held)));
+                    out.push((held, lin(0.0, [(-1.0, held, false)], -1e9)));
+                }
+            }
+        }
+        out
     }
 
     /// The links of the Aura that stay on a creature another one falls off (`bared`), before the moves that take links along

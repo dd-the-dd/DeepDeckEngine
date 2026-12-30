@@ -4,7 +4,8 @@
 
 use super::*;
 use deepdeck_engine_runtime::engine::DecisionKind;
-use deepdeck_net::{Transition, sym};
+use deepdeck_net::kinds::lineage;
+use deepdeck_net::{PetriNet, Transition, sym};
 
 const GIVER: Printed = (
     "Giver of Runes",
@@ -407,6 +408,115 @@ fn a_shroud_the_net_does_not_read_is_told() {
             );
         }
     }
+}
+
+/// The Bear once Giver gave it protection from white: its power, toughness, damage and counters, in a marking. (The compact
+/// net has one kind for every protection given, `protection:*`, and names the places by the one it has.)
+fn body(net: &PetriNet, marking: &Marking) -> Vec<f64> {
+    let shown = |kind: &str| kind.replace("protection:*", "protection:W");
+    let held = |zone: &str, kind: &str| marking.at(sym!("{zone}:me:{}", shown(kind)));
+    let mut there = net.kinds.iter().filter(|((q, kind), _)| {
+        *q == *"me" && kind.contains(BEAR.0) && held("bf", kind.as_str()) > 0.0
+    });
+    let ((_, kind), info) = there.next().expect("the creature is there");
+    assert!(there.next().is_none(), "one creature");
+    assert!(
+        !info.keywords.has("cantAttack"),
+        "Pacifism fell off: {kind}"
+    );
+    let bonus = |zones: [&str; 2]| -> f64 {
+        let line = lineage(*kind, info).into_iter();
+        line.map(|k| held(zones[0], k.as_str()) + held(zones[1], k.as_str()))
+            .sum()
+    };
+    vec![
+        info.power + bonus(["boost", "boostEot"]),
+        info.toughness + bonus(["tough", "toughEot"]),
+        held("dmg", kind.as_str()) + held("dmgEach", kind.as_str()),
+        held("ctr", kind.as_str()),
+    ]
+}
+
+/// Its damage, its counters and another Aura's bonus stay on the creature Pacifism falls off: the net plays the fall, and
+/// reads the Engine's own state once it played it.
+#[test]
+fn a_creature_an_aura_falls_off_keeps_its_damage_and_its_counters() {
+    let mut wrong = vec![];
+    for form in [Form::Agent, Form::Compact] {
+        let table = Table::formed(form, &four(&[GIVER, BEAR, STRENGTH]), &four(&[PACIFISM]));
+        for (what, bear, strong, rule) in [
+            ("nothing else", json!({}), false, [2.0, 2.0, 0.0]),
+            ("1 damage", json!({"damage": 1}), false, [2.0, 2.0, 1.0]),
+            (
+                "a +1/+1 counter",
+                json!({"counters": {"+1/+1": 1}}),
+                false,
+                [3.0, 3.0, 0.0],
+            ),
+            (
+                "1 damage and a +1/+1 counter",
+                json!({"damage": 1, "counters": {"+1/+1": 1}}),
+                false,
+                [3.0, 3.0, 1.0],
+            ),
+            ("Unholy Strength", json!({}), true, [4.0, 3.0, 0.0]),
+        ] {
+            let mut mine = vec![there(GIVER), at(BEAR.0, bear)];
+            mine.extend(strong.then(|| on(STRENGTH, BEAR)));
+            let theirs = vec![on(PACIFISM, BEAR)];
+            let place = position("me", "precombatMain", &[], &[], mine, theirs);
+            let mut given = false;
+            let (after, _) = table.play(&place, |state, request| {
+                let options = &request.options;
+                let free = request.player_id == "me"
+                    && request.kind == DecisionKind::Priority
+                    && state.stack.is_empty();
+                if free && given {
+                    return None;
+                }
+                if free {
+                    given = true;
+                    let grant = options.iter().position(|o| {
+                        o.kind == ActionKind::ActivateAbility
+                            && is_mine(state, o, GIVER.0)
+                            && targeted(state, o).iter().any(|t| t == BEAR.0)
+                    });
+                    return Some(grant.expect("Giver can give"));
+                }
+                let white = options.iter().position(|o| {
+                    o.label.to_lowercase().contains("white")
+                        || o.decisions
+                            .values()
+                            .any(|v| v.to_string().contains("white"))
+                });
+                Some(quiet(request).or(white).unwrap_or(0))
+            });
+            let left = |p: usize| after.players[p].graveyard.len();
+            assert_eq!(left(1), 1, "the Engine puts Pacifism in the graveyard");
+            let (read, played) = table.whole(|| {
+                let net = table.net();
+                let read = body(net, &table.marking(&after, "me"));
+                let (before, _) = table.play(&place, |_, request| {
+                    let mine = request.player_id == "me" && request.kind == DecisionKind::Priority;
+                    (!mine).then(|| quiet(request).unwrap_or(0))
+                });
+                let start = table.marking(&before, "me");
+                let moves = net.enabled_transitions(&start);
+                let grant = moves.iter().find(|t| {
+                    t.is("activate") && t.id.contains("+protection:W") && t.id.contains(BEAR.0)
+                });
+                let grant = grant.expect("the net can give");
+                (read, body(net, &net.resolve_held(&net.fire(&start, grant))))
+            });
+            let told =
+                format!("{form:?}|{what}|rule {rule:?}|Engine, read {read:?}|net {played:?}");
+            println!("KEEPS|{told}");
+            if read[..3] != rule || played != read {
+                wrong.push(told);
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
 /// The protection ends with the turn: the creature Pacifism fell off keeps the flying of its other Aura, no more no less.
