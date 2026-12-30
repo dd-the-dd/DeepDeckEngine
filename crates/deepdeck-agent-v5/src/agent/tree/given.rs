@@ -12,6 +12,7 @@ use crate::agent::decision::{Decision, attempt, text, whole};
 use crate::agent::value::{Found, TreeAgent, me, signed};
 use crate::deck::card_sets::{admits, legal_set};
 use crate::search::turn_tree::Tirage;
+use deepdeck_net::cards::cast_profile::amount;
 use deepdeck_net::cards::readers::mana_value;
 use deepdeck_net::pynum::{first_max, round_to};
 use deepdeck_net::{Ir, Map, Marking, Sym, ir, sym};
@@ -104,7 +105,7 @@ fn counters_each(card: &Ir) -> Vec<(Sym, f64)> {
         let each = match count.kind() {
             "decisionResult" => 1.0,
             "multiply" if count.get("right").kind() == "decisionResult" => {
-                count.get("left").num()?
+                amount(count.get("left"), 0)? as f64
             }
             _ => return None,
         };
