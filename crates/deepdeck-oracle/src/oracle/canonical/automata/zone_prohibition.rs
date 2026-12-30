@@ -54,6 +54,23 @@ fn consume_prohibition(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<()> 
         .to_owned();
     cursor.consume(&word)
 }
+/// `PLAYERS can't cast SPELLS from ZONES` (CR 101.2, 601.2a): the clause
+/// without its sentence end, which a temporary rule closes with its own
+/// lifetime. The parts are the children of the static ability's frame.
+pub(in crate::oracle::canonical) fn recognize_cast_zone_prohibition_clause(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<(PlayerSetReferenceNode, SpellCastQueryNode, CardZoneSetNode)> {
+    cursor.enter("static.zone-prohibition.subject");
+    let players = recognize_player_set_reference(cursor)?;
+    consume_prohibition(cursor)?;
+    cursor.enter("static.zone-prohibition.action");
+    cursor.consume("cast")?;
+    let spells = recognize_spell_cast_collection(cursor)?;
+    cursor.consume("from")?;
+    let zones = recognize_card_zone_set(cursor)?;
+    Ok((players, spells, zones))
+}
+
 pub(in crate::oracle::canonical) fn try_recognize_zone_prohibition(
     cursor: &mut OracleTokenCursor<'_>,
 ) -> ZoneProhibitionAttempt {

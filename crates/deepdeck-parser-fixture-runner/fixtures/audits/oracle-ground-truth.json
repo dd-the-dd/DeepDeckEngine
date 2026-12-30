@@ -1987,30 +1987,27 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "abilityCount": 2,
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 3,
         "abilities": [
           {
             "index": 0,
-            "status": "unsupported",
+            "status": "canonical",
             "recognizer": "native",
             "abilityType": "keywordAbility"
           },
           {
             "index": 1,
-            "status": "unsupported",
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordExpansion"
+          },
+          {
+            "index": 2,
+            "status": "canonical",
             "recognizer": "native",
             "abilityType": "triggeredAbility"
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "automaton": "ability-frame",
-            "state": "ability-frame.keyword.expansion",
-            "found": "firebending"
           }
         ]
       }
@@ -2716,24 +2713,27 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "abilityCount": 1,
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 3,
         "abilities": [
           {
             "index": 0,
-            "status": "unsupported",
+            "status": "canonical",
             "recognizer": "native",
             "abilityType": "keywordAbility"
-          }
-        ],
-        "diagnostics": [
+          },
           {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "automaton": "ability-frame",
-            "state": "ability-frame.keyword.expansion",
-            "found": "firebending"
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordExpansion"
+          },
+          {
+            "index": 2,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility"
           }
         ]
       }
@@ -3167,6 +3167,10 @@
                         },
                         "keywordProvenance": {
                           "keyword": "firebending",
+                          "namedAction": {
+                            "lemma": "firebending",
+                            "performedBy": "resolution"
+                          },
                           "parameters": {
                             "N": 1
                           },
@@ -4215,6 +4219,10 @@
                     },
                     "keywordProvenance": {
                       "keyword": "firebending",
+                      "namedAction": {
+                        "lemma": "firebending",
+                        "performedBy": "resolution"
+                      },
                       "parameters": {
                         "N": 5
                       },
@@ -9806,24 +9814,21 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "abilityCount": 1,
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
         "abilities": [
           {
             "index": 0,
-            "status": "unsupported",
+            "status": "canonical",
             "recognizer": "native",
             "abilityType": "keywordAbility"
-          }
-        ],
-        "diagnostics": [
+          },
           {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "automaton": "ability-frame",
-            "state": "ability-frame.keyword.expansion",
-            "found": "firebending"
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordExpansion"
           }
         ]
       }
@@ -18044,24 +18049,15 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilityCount": 1,
         "abilities": [
           {
             "index": 0,
-            "status": "unsupported",
+            "status": "canonical",
             "recognizer": "native",
             "abilityType": "triggeredAbility"
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "automaton": "generic-trigger-program",
-            "state": "selector.predicate.start",
-            "found": "additional"
           }
         ]
       }
@@ -19301,7 +19297,7 @@
             "abilityIndex": 0,
             "code": "oracle_machine_failure",
             "automaton": "contextual-effect-program",
-            "state": "numeric.genitive.antecedent",
+            "state": "selector.numeric-comparison.rhs-context",
             "found": "gains"
           }
         ]
@@ -22046,24 +22042,15 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilityCount": 1,
         "abilities": [
           {
             "index": 0,
-            "status": "unsupported",
+            "status": "canonical",
             "recognizer": "native",
             "abilityType": "triggeredAbility"
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "automaton": "generic-trigger-program",
-            "state": "effect.start",
-            "found": "Only"
           }
         ]
       }

@@ -193,6 +193,102 @@
                                     }
                     },
                     {
+                        "canonicalId":  "airbend",
+                        "category":  "keywordAction",
+                        "rulesReferences":  [
+                                                {
+                                                    "document":  "ComprehensiveRules",
+                                                    "version":  "2026-11-06",
+                                                    "section":  "701.65",
+                                                    "sourceUrl":  "https://magic.wizards.com/en/rules"
+                                                }
+                                            ],
+                        "rulesText":  {
+                                          "version":  "2026-11-06",
+                                          "clauses":  [
+                                                          {
+                                                              "clauseId":  "airbend.cr-701-65a",
+                                                              "text":  "Certain spells and abilities instruct a player to airbend one or more permanents and/or spells. To do so, that player exiles those objects. For each card exiled this way, for as long as it remains exiled, its owner may cast it by paying {2} rather than paying its mana cost.",
+                                                              "sourceSection":  "701.65a",
+                                                              "usage":  "documentationOnly"
+                                                          },
+                                                          {
+                                                              "clauseId":  "airbend.cr-701-65b",
+                                                              "text":  "An ability that triggers whenever a player airbends triggers when that player exiles one or more objects as a result of an instruction to airbend.",
+                                                              "sourceSection":  "701.65b",
+                                                              "usage":  "documentationOnly"
+                                                          }
+                                                      ]
+                                      },
+                        "grammar":  [
+                                        {
+                                            "templateId":  "airbend.keyword-action",
+                                            "role":  "primary"
+                                        }
+                                    ],
+                        "semantics":  {
+                                          "kind":  "primitiveExpansion",
+                                          "primitiveSteps":  [
+                                                                 {
+                                                                     "order":  1,
+                                                                     "primitive":  "exileObjects",
+                                                                     "inputs":  [
+                                                                                    "airbendedObjects"
+                                                                                ],
+                                                                     "outputs":  [
+                                                                                     "exiledCards"
+                                                                                 ]
+                                                                 },
+                                                                 {
+                                                                     "order":  2,
+                                                                     "primitive":  "grantPermission",
+                                                                     "inputs":  [
+                                                                                    "ownerOf(exiledCards)",
+                                                                                    "cast",
+                                                                                    "alternativeManaCost={2}",
+                                                                                    "whileInExile"
+                                                                                ],
+                                                                     "outputs":  [
+                                                                                     "airbendPermissions"
+                                                                                 ]
+                                                                 },
+                                                                 {
+                                                                     "order":  3,
+                                                                     "primitive":  "emitAbilitySignal",
+                                                                     "inputs":  [
+                                                                                    "airbend",
+                                                                                    "airbendingPlayer",
+                                                                                    "exiledCards"
+                                                                                ],
+                                                                     "outputs":  [
+                                                                                     "airbendSignal"
+                                                                                 ],
+                                                                     "guard":  "atLeastOneObjectExiled"
+                                                                 }
+                                                             ],
+                                          "intrinsicHooks":  [
+                                                                 "zones.exile",
+                                                                 "permissions.castFromExile",
+                                                                 "events.namedActionPerformed"
+                                                             ],
+                                          "signal":  {
+                                                         "policy":  "afterActionCompletes",
+                                                         "actionId":  "airbend",
+                                                         "cardinality":  "oncePerAction",
+                                                         "zeroQuantity":  "doNotEmit",
+                                                         "resultBindings":  [
+                                                                                "exiledCards"
+                                                                            ]
+                                                     }
+                                      },
+                        "support":  {
+                                        "lexical":  "supportedNative",
+                                        "parser":  "supportedNative",
+                                        "runtime":  "supportedNative",
+                                        "notes":  "The ordinary exile of a declared target, a bound reference, a collection or a spell on the stack carries the airbend permission and signal (effects/airbend.rs). An operand whose exile cannot record its cards is refused."
+                                    }
+                    },
+                    {
                         "canonicalId":  "alliance",
                         "category":  "abilityWord",
                         "rulesReferences":  [

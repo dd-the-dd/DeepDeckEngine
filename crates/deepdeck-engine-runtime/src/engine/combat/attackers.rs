@@ -147,6 +147,7 @@ impl GameEngine {
         for card in active.battlefield.iter().filter(|card| {
             self.permanent_is_creature(card)
                 && (!land_creatures_only || is_land(&card.definition))
+                && self.combat_phase_allows_attacker(card)
                 && !card.tapped
                 && (!card.summoning_sick || self.permanent_has_keyword(card, "haste"))
                 && (!self.permanent_has_keyword(card, "defender")

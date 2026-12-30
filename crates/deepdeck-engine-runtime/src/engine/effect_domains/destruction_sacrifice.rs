@@ -166,7 +166,12 @@ impl GameEngine {
                     let mut excluded = effect["permanent"]
                         .get("exclude")
                         .and_then(|expression| {
-                            self.resolve_object_ids(expression, bindings, decisions)
+                            self.resolve_runtime_object_ids(
+                                expression,
+                                stack_object,
+                                bindings,
+                                decisions,
+                            )
                         })
                         .unwrap_or_default()
                         .into_iter()

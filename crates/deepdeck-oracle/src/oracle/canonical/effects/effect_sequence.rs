@@ -3429,6 +3429,20 @@ fn lower_local_effect_sequence_with_collections(
                     )?;
                     lowered["until"] = lower_zone_change_until(until);
                 }
+                if destroy.airbend {
+                    cursor.enter("lower.airbend.reference");
+                    cursor.require(
+                        kind == "exilePermanent" && destroy.until.is_none(),
+                        "a lasting exile of the airbended permanent",
+                    )?;
+                    let binding = collections.observe_exiled_object();
+                    lowered["bind"] = json!(binding);
+                    effects.push(lowered);
+                    effects.extend(super::airbended_card_effects(&[
+                        json!({"kind":"boundObject", "binding":binding}),
+                    ]));
+                    continue;
+                }
                 effects.push(lowered);
             }
             // CR 601.2d: the division is announced with the targets; each
@@ -3883,7 +3897,25 @@ fn lower_local_effect_sequence_with_collections(
                 let single_scalar = zone_change.target.slots.len() == 1
                     && zone_change.target.slots[0].cardinality.maximum == 1;
                 decisions.extend(slot_decisions);
-                let mut operation = lower_targeted_zone_change_node(cursor, zone_change, target)?;
+                let mut operation = if exiles_spell_or_permanent(zone_change) {
+                    cursor.enter("lower.zone-change.spell-or-permanent");
+                    cursor.require(
+                        zone_change.until.is_none() && zone_change.related.is_none(),
+                        "a lasting exile of one spell or permanent",
+                    )?;
+                    lower_targeted_zone_change_effect(zone_change.action, target.clone())
+                } else {
+                    lower_targeted_zone_change_node(cursor, zone_change, target.clone())?
+                };
+                cursor.enter("lower.zone-change.spell-or-permanent.reader");
+                cursor.require(
+                    !exiles_spell_or_permanent(zone_change)
+                        || !(reads_card_collection_reference(
+                            &sequence.effects[effect_index + 1..],
+                        ) || collections
+                            .continuation_reads_cards_after(effect_index, sequence.effects.len())),
+                    "no later reader of the one card exiled from the stack or the battlefield",
+                )?;
                 // A later card action reading `that card`/`it` names the object
                 // this exile produced; record that result only when it is read.
                 if zone_change.action == ZoneChangeAction::Exile
@@ -3909,21 +3941,34 @@ fn lower_local_effect_sequence_with_collections(
                 }
                 let exiled_binding = operation["bind"].as_str().map(str::to_string);
                 effects.push(operation);
-                // Airbend: while each exiled card remains exiled, its owner
-                // may cast it for {2} rather than its mana cost (CR 118.9
-                // alternative cost; CR 108.3 owner; CR 400.7 new object).
-                if airbend && let Some(binding) = exiled_binding {
-                    let card = if single_scalar {
-                        json!({"kind":"boundObject", "binding":binding})
+                // `exile target creature or spell`: the target chosen on the
+                // stack leaves it for exile by its own instruction (CR
+                // 406.2); the battlefield exile never reads a stack object,
+                // so exactly one of the two moves the declared target.
+                let spell_binding = if exiles_spell_or_permanent(zone_change) {
+                    let mut spell = json!({"kind":"exileStackObjects", "objects":target});
+                    let binding = airbend.then(|| collections.observe_exiled_object());
+                    if let Some(binding) = &binding {
+                        spell["bind"] = json!(binding);
+                    }
+                    effects.push(spell);
+                    binding
+                } else {
+                    None
+                };
+                if airbend {
+                    let binding = cursor
+                        .require_value(exiled_binding, "the cards the airbending exile recorded")?;
+                    let kind = if single_scalar {
+                        "boundObject"
                     } else {
-                        json!({"kind":"boundObjects", "binding":binding})
+                        "boundObjects"
                     };
-                    effects.push(json!({"kind":"grantPermission",
-                        "player":{"kind":"ownerOf", "object":{"kind":"permittedCard"}},
-                        "action":{"kind":"cast", "card":card,
-                            "normalTimingApplies":true, "normalCostsApply":true,
-                            "alternativeManaCost":"{2}"},
-                        "duration":{"kind":"whileInExile"}}));
+                    let exiled = std::iter::once(binding)
+                        .chain(spell_binding)
+                        .map(|binding| json!({"kind":kind, "binding":binding}))
+                        .collect::<Vec<_>>();
+                    effects.extend(super::airbended_card_effects(&exiled));
                 }
                 if let Some(target_id) = scalar_id {
                     target_bindings.push((
@@ -4123,6 +4168,14 @@ fn lower_local_effect_sequence_with_collections(
                 );
                 decisions.push(lowered.decision);
                 effects.extend(lowered.effects);
+                // A later `that land` names the land the action targeted.
+                target_bindings.push((
+                    TargetBinding {
+                        effect_index,
+                        slot_index: 0,
+                    },
+                    target_id,
+                ));
             }
             LocalEffectNode::CreateExplicitTokens(node) if node.body.object_operand().is_some() => {
                 // `create a token that's a copy of OBJECT` / `create a Role
@@ -6640,6 +6693,13 @@ fn apply_performer(
     let Some((start, effect_index, performer)) = pending else {
         return Ok(());
     };
+    // The pool of a choice belongs to the ability's controller, before the
+    // performer's own instruction.
+    let start = start
+        + effects[start.min(effects.len())..]
+            .iter()
+            .take_while(|effect| super::resolution_object_choice::fixes_choice_pool(effect))
+            .count();
     cursor.enter("lower.performer");
     cursor.require(
         effects.len() > start,

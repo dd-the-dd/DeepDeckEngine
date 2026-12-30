@@ -66,7 +66,7 @@ fn sephiroth_request() -> OracleCardParseRequest {
                 id: "sephiroth-back".to_string(),
                 mana_cost: Some(String::new()),
                 name: "Sephiroth, One-Winged Angel".to_string(),
-                oracle_text: "Flying\nSuper Nova - As this creature transforms into Sephiroth, One-Winged Angel, you get an emblem with \"Whenever a creature dies, target opponent loses 1 life and you gain 1 life.\"\nWhenever Sephiroth attacks, you may sacrifice any number of other creatures. If you do, draw that many cards.".to_string(),
+                oracle_text: "Flying\nSuper Nova — As this creature transforms into Sephiroth, One-Winged Angel, you get an emblem with \"Whenever a creature dies, target opponent loses 1 life and you gain 1 life.\"\nWhenever Sephiroth attacks, you may sacrifice any number of other creatures. If you do, draw that many cards.".to_string(),
                 power: Some("5".to_string()),
                 toughness: Some("5".to_string()),
                 loyalty: None,
