@@ -5,7 +5,7 @@
 //! attackers, a trigger limited to the objects damaged this way.
 use super::*;
 
-const BENDS: [&str; 4] = ["airbend", "earthbend", "firebend", "waterbend"];
+const BENDS: [&str; 4] = ["airbend", "earthbend", "firebending", "waterbend"];
 
 fn face(
     id: &str,
@@ -147,7 +147,9 @@ impl DecisionProvider for Accept {
                 action.kind == ActionKind::ChooseResolution
                     && action.decisions.values().any(|value| {
                         value.as_bool() == Some(true)
-                            || value.as_array().is_some_and(|values| !values.is_empty())
+                            || value
+                                .as_array()
+                                .is_some_and(|values| !values.is_empty() && values[0] != "Decline")
                     })
             })
             .unwrap_or(0))
@@ -236,7 +238,7 @@ fn each_bend_draws_and_the_four_kinds_in_one_turn_transform() {
     engine.publish_ability_signal("player-1", "waterbend", None);
     resolve_stack(&mut engine);
     assert_eq!(hand(&engine, 0), 2);
-    for bend in ["earthbend", "firebend"] {
+    for bend in ["earthbend", "firebending"] {
         engine.publish_ability_signal("player-0", bend, None);
         resolve_stack(&mut engine);
     }
@@ -278,7 +280,7 @@ fn a_resolved_firebending_trigger_is_a_firebend() {
         .clone();
     engine.put_triggered_ability_on_stack(&source, rule);
     resolve_stack(&mut engine);
-    assert_eq!(performed(&engine, "firebend"), 1);
+    assert_eq!(performed(&engine, "firebending"), 1);
     assert_eq!(engine.state.players[0].mana_pool.len(), 2);
 }
 
@@ -442,6 +444,14 @@ fn a_spell_reads_whether_its_waterbend_cost_was_paid() {
             "UUCCCCCCC",
             [vec![], vec![]],
         );
+        let library = &mut engine.state.players[0].library;
+        for index in library.len()..10 {
+            let id = format!("deep-{index}");
+            library.push(instance(&test_definition(&id, "Land"), &id, "player-0"));
+        }
+        engine
+            .admit_explicit_test_fixture_objects()
+            .expect("the library is admitted");
         cast(&mut engine, 0, "revival", |action| {
             action
                 .decisions
@@ -507,6 +517,12 @@ fn mana_spent_on_a_creature_of_the_commanders_type_triggers() {
         ("Instant", 0),
     ] {
         let mut engine = test_commander_engine();
+        for commander in &mut engine.state.players[0].command_zone {
+            commander
+                .definition
+                .printed_rules_mut()
+                .push(json!({ "kind": "rulesMarker", "colorIdentity": ["W"] }));
+        }
         engine.state.step = GameStep::PrecombatMain;
         engine.state.active_player = 0;
         engine.state.priority_player = Some(0);
@@ -560,7 +576,10 @@ fn lands_gain_every_basic_land_type() {
     for subtype in ["Plains", "Island", "Swamp", "Mountain", "Forest"] {
         let filter = json!({ "kind": "subtypeContains", "value": subtype });
         let matches = |id| {
-            engine.permanent_state_matches(on_battlefield(&engine, id).expect("land"), &filter)
+            engine.permanent_matches_effective_filter(
+                on_battlefield(&engine, id).expect("land"),
+                &filter,
+            )
         };
         assert!(matches("isle"), "{subtype}");
         assert_eq!(matches("theirs"), subtype == "Island", "{subtype}");
