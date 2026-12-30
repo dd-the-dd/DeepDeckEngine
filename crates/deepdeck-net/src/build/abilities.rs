@@ -777,18 +777,20 @@ impl Builder {
             {
                 continue;
             }
+            let Some(kinds) = derived.get(&(side, card)).cloned() else {
+                continue;
+            };
             let own: Set<Sym> = BATTLEFIELD_ZONES
                 .iter()
                 .chain(&["done", "struck", "blockedKind", "boostEot", "toughEot"])
                 .map(|zone| sym!("{zone}:{side}:{card}"))
                 .collect();
-            let kinds = derived.get(&(side, card)).cloned().unwrap_or_default();
             let anywhere = t.told("sourceAnywhere").truthy();
             let mine = t.inputs.iter().chain(&t.reads);
             if !(anywhere || mine.clone().any(|(p, _)| own.contains(p)))
-                || mine.chain(&t.outputs).any(|(p, _)| {
-                    p.matches(':').count() >= 2 && kinds.iter().any(|k| *k == *parts(*p).2)
-                })
+                || mine
+                    .chain(&t.outputs)
+                    .any(|(p, _)| p.colons() >= 2 && kinds.iter().any(|k| *k == *parts(*p).2))
             {
                 continue; // not from its own kind, or a move that already reaches a derived kind (its grant)
             }
@@ -2823,6 +2825,9 @@ impl Builder {
 
     /// `earth_returns`: an earthbent land that dies or is exiled comes back tapped, a land only.
     pub fn earth_returns(&mut self) {
+        if !self.net.places.keys().any(|p| p.contains(EARTH)) {
+            return; // (no land is bent)
+        }
         for t in self.net.transitions.all() {
             for (side, kind, zone) in self.leaving(&t) {
                 if !kind.ends_with(EARTH) || !matches!(zone.as_str(), "gy" | "exile") {
@@ -3385,7 +3390,13 @@ impl Builder {
     /// `player_signals`: a player's life gain (each event, CR 119.9) and discard (each card discarded, CR 701.9a) fire the
     /// triggers that listen to that player. "One or more cards" once per move that discards. Draws: `draw_signals`.
     pub fn player_signals(&mut self) {
+        let heard: Vec<Sym> = (self.net.players.iter())
+            .flat_map(|side| [sym!("lifeGained:{side}"), sym!("discarded:{side}")])
+            .collect();
         for t in self.net.transitions.all() {
+            if !t.outputs.iter().any(|(p, _)| heard.contains(p)) {
+                continue;
+            }
             let mut outputs = t.outputs.clone();
             for side in &self.net.players {
                 let (life, gone) = (sym!("lifeGained:{side}"), sym!("discarded:{side}"));

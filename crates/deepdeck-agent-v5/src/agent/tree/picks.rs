@@ -15,7 +15,12 @@ use deepdeck_net::pynum::first_max;
 use deepdeck_net::{Ir, Map, Sym, ir};
 
 /// The Engine's names of a choice of cards in a zone.
-const ASKED: [&str; 2] = ["searchedCards", "chosenZoneCards"];
+const ASKED: [&str; 3] = [
+    "searchedCards",
+    "chosenZoneCards",
+    // "you may put a land card from your hand onto the battlefield"
+    "optionalCardDeployment",
+];
 
 /// `resolution:stack:10:searchedCards`: whether it asks for such cards, and the object that resolves, `stack:10`.
 fn asks(decision: &Decision) -> Option<Sym> {
@@ -277,7 +282,7 @@ fn moved(decision: &Decision, source: &Ir, ids: &[Sym]) -> Option<Ir> {
 }
 
 /// The cards the selection allows, of the same names together, and how many.
-fn among(decision: &Decision, choice: &Ir) -> Among {
+pub(super) fn among(decision: &Decision, choice: &Ir) -> Among {
     let from = candidates(choice);
     let bound = |key: &str, or: usize| {
         choice
