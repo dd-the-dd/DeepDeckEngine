@@ -1,7 +1,7 @@
 //! A draw of a turn to come may be replaced too: what the graveyard brings back next turn counts in what is played now.
 
 use crate::{Match, Printed, answer, asked, at, nothing};
-use deepdeck_agent_v5::search::turn_tree::Ordre;
+use deepdeck_agent_v5::search::turn_tree::{Ordre, Partie};
 use deepdeck_engine_runtime::engine::DecisionKind;
 use deepdeck_net::{Marking, Sym};
 use serde_json::{Value, json};
@@ -98,6 +98,57 @@ fn what_comes_back_next_turn_is_kept_and_wins() {
 fn the_same_game_is_lost_by_drawing() {
     let (won, did) = winner(true);
     assert_eq!(won.as_deref(), Some("opponent"), "{did}");
+}
+
+/// The same game in the search: what my next draw is worth each way, and how the turns end when I play nothing now.
+#[test]
+fn the_search_sees_that_keeping_it_wins() {
+    let (cards, there) = last_turns();
+    let agent = cards.agent();
+    let found = RefCell::new(None);
+    cards.play(&there, |state, request| {
+        if request.kind != DecisionKind::Priority || request.player_id != "me" {
+            return Some(nothing(request));
+        }
+        answer(&agent, state, request);
+        let decision = asked(state, request).bare();
+        let seat = agent.seat(&decision).expect("a net");
+        let tree = agent.turn_tree(&seat, &decision);
+        let (me, thug) = (Sym::new("me"), Sym::new("Small Thug"));
+        let swamps = vec![Sym::new("Swamp"); 12];
+        let orders: Ordre = [me, Sym::new("opponent")]
+            .into_iter()
+            .map(|player| (player, swamps.clone()))
+            .collect();
+        let root = Rc::new(seat.marking.clone());
+        let mut told = String::new();
+        for keeps in [false, true] {
+            let (search, start) = (tree.clone(), root.clone());
+            let deal = (Marking::default(), orders.clone());
+            let opens = Rc::new(move || search.melange(&start, &deal));
+            let game = Partie::new(&tree, root.clone(), opens, 4, keeps);
+            while game.avance() {}
+            let ends = game.bouts.borrow();
+            told += &format!("keeps {keeps}: {:?} {ends:?}\n", game.valeurs());
+            if !keeps {
+                continue;
+            }
+            if let Some(end) = ends.get(1) {
+                let mut m = end.clone();
+                m.add("drawReq:me".into(), 1.0);
+                for card in [None, Some(thug)] {
+                    let left = tree.pige_ou_drague(&m, me, card, &mut orders.clone());
+                    let worth = left.map(|left| tree.note(&root, &left, me));
+                    told += &format!("next draw, {card:?}: {worth:?}\n");
+                }
+            }
+            let won = ends.last().and_then(|end| tree.e.result(end, me));
+            *found.borrow_mut() = Some((won, format!("{told}{:?}", tree.c.borrow())));
+        }
+        None
+    });
+    let (won, told) = found.take().expect("I have priority");
+    assert_eq!(won, Some(1.0), "{told}");
 }
 
 /// The same position with these cards in my library, in an order I do not know.
