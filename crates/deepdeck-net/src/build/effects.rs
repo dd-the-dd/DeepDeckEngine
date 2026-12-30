@@ -809,7 +809,7 @@ impl Builder {
                 }
                 // (`give`: what the picks read of it)
                 let told = if free {
-                    ir!({"where": &give.where_})
+                    ir!({"where": &give.where_, "zone": give.zone()})
                 } else {
                     Ir::Null
                 };

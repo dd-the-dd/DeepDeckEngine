@@ -62,6 +62,7 @@ mod discards;
 mod draws;
 mod entries;
 mod looks;
+mod offers;
 mod optional;
 mod order;
 mod picks;
@@ -1088,6 +1089,7 @@ impl TreeAgent {
                 .or_else(|| self.unless_paid(decision))
                 .or_else(|| self.trigger_targets(decision))
                 .or_else(|| self.copy_target(decision))
+                .or_else(|| self.offered_casts(decision))
                 .or_else(|| self.optional(decision))
                 .or_else(|| self.looked(decision))
                 .or_else(|| self.trigger_order(decision))
