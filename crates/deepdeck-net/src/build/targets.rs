@@ -648,6 +648,12 @@ impl Builder {
         {
             return self.grant_on_target(base, keyword);
         }
+        if target.kind() == "chosenTarget"
+            && target.get("id").truthy()
+            && base.told("grantsTarget").sym() == Some(text_of(target.get("id")))
+        {
+            return vec![self.grant_beside(base, keyword)];
+        }
         let side = base
             .side
             .unwrap_or_else(|| part(text_of(effect.get("from")), 1));
@@ -675,6 +681,7 @@ impl Builder {
             t.tell("kind", kind);
             if target.kind() == "chosenTarget" {
                 t.tell(crate::shields::AIMS, true);
+                t.tell("grantsTarget", text_of(target.get("id")));
             }
             t
         };
@@ -731,6 +738,7 @@ impl Builder {
             let mut t = granting(sym!("{}+{keyword}@{kind}", base.id), label, kind);
             t.inputs.push((input, one()));
             t.outputs = moved.iter().copied().chain([(output, one())]).collect();
+            t.tell("grantsAt", output);
             out.push(t);
             if keyword != "cantBlock" && keyword != "haste" {
                 // the creature of mine it goes on may be tapped, just arrived, or attacking and not blocked yet
@@ -742,6 +750,7 @@ impl Builder {
                         .copied()
                         .chain([(sym!("{zone}:{q}:{derived}"), one())])
                         .collect();
+                    t.tell("grantsAt", sym!("{zone}:{q}:{derived}"));
                     out.push(t);
                 }
             }
@@ -1031,6 +1040,32 @@ impl Builder {
         }
         t.transfers.extend(moves);
         crate::shields::grant(&mut t, keyword);
+        t
+    }
+
+    /// One more keyword for the creature that got one from this move (`expand_grant`), the same target.
+    fn grant_beside(&mut self, base: &Transition, keyword: Sym) -> Transition {
+        let at = text_of(base.told("grantsAt"));
+        let (zone, q, kind) = parts(at);
+        let (q, kind) = (Sym::new(q), Sym::new(kind));
+        let info = self.net.kinds[&(q, kind)].clone();
+        if has_keyword(&info.keywords, &keyword) {
+            return base.clone();
+        }
+        if matches!(keyword.as_str(), "haste" | "cantBlock" | "indestructible") {
+            self.said(sym!("grant:{keyword}BesideAnother"));
+            return base.clone();
+        }
+        let derived = self.keyword_derived(q, kind, &info, keyword);
+        let there = sym!("{zone}:{q}:{derived}");
+        let mut t = variant(
+            base,
+            sym!("{}+{keyword}", base.id),
+            sym!("{}: it gets {keyword}", base.label),
+        );
+        t.outputs = renamed_arcs(&t.outputs, &Map::from_iter([(at, there)]));
+        crate::shields::grant(&mut t, keyword);
+        t.tell("grantsAt", there);
         t
     }
 

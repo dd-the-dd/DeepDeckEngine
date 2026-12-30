@@ -7,7 +7,7 @@ use crate::build::combat_moves::{dies, one, to_graveyard, tok};
 use crate::build::core::{Builder, card_of, parts_of, str_or};
 use crate::build::mana::{joined, picks, tallied};
 use crate::build::targets::{combat_zones, without_combat};
-use crate::build::tools::{none_in, some_in, text_of, variant, who};
+use crate::build::tools::{none_in, parts, some_in, text_of, variant, who};
 use crate::cards::game_pieces::GIVEN_UP;
 use crate::cards::graph::other;
 use crate::cards::readers::{
@@ -16,7 +16,7 @@ use crate::cards::readers::{
 };
 use crate::cards::walker::types_in;
 use crate::expr::{Term, carried_const};
-use crate::kinds::{UNKNOWN_KINDS, counted_kind, owner_of, power_of, toughness_of};
+use crate::kinds::{UNKNOWN_KINDS, counted_kind, has_keyword, owner_of, power_of, toughness_of};
 use crate::net::{BIG_GUARD, bind_arcs, bind_guards, move_key};
 use crate::zones::{BATTLEFIELD_ZONES, IDLE_ZONES, RETURNING, SACRIFICE_ZONES};
 use crate::{
@@ -491,9 +491,23 @@ impl Builder {
                     )
                 })
                 .collect();
+            // a keyword the same target gains (`expand_grant`): one creature gets both
+            let gains: Vec<Sym> = effects
+                .walk()
+                .into_iter()
+                .filter(|e| {
+                    let object = e.get("object");
+                    e.kind() == "grantKeyword"
+                        && object.kind() == "chosenTarget"
+                        && Some(text_of(object.get("id"))) == aimed
+                })
+                .map(|e| text_of(e.get("keyword")))
+                .collect();
             let condition = aimed.and_then(|_| conditions.get(&effect.ident()));
             let mut variants: Vec<Transition> = Vec::new();
             for t in &out {
+                let same = aimed.is_some() && t.told("grantsTarget").sym() == aimed;
+                self.ungranted = if same { vec![] } else { gains.clone() };
                 let kept = if sized {
                     uncounted(&t.outputs)
                 } else {
@@ -530,6 +544,7 @@ impl Builder {
                     variants.push(unmet);
                 }
             }
+            self.ungranted.clear();
             if !variants.is_empty() {
                 out = variants;
             }
@@ -568,10 +583,41 @@ impl Builder {
                 None => IDLE_ZONES.contains(zone),
             })
             .collect();
+        // where the creature is that this move gives a keyword, when it is the same target (`expand_grant`)
+        let at = t
+            .told("grantsAt")
+            .sym()
+            .filter(|_| aimed.is_some() && t.told("grantsTarget").sym() == aimed);
+        let granted = at.as_ref().map(|at| parts(*at));
+        let zones = match granted {
+            Some((zone, _, _))
+                if fighting
+                    .as_ref()
+                    .is_none_or(|f| f.contains(&Sym::new(zone))) =>
+            {
+                vec![zone]
+            }
+            Some(_) => vec![],
+            None => zones,
+        };
         let mut variants: Vec<Transition> = Vec::new();
         for ((q, kind), info) in self.sorted_kinds() {
             if !sides.contains(&q) || UNKNOWN_KINDS.contains(&kind.as_str()) {
                 continue;
+            }
+            if granted.is_some_and(|(_, side, to)| (side, to) != (q.as_str(), kind.as_str())) {
+                continue; // (the target is the creature that gets the keyword)
+            }
+            let lacks = |keyword: &&Sym| !has_keyword(&info.keywords, keyword);
+            if let Some(keyword) = self.ungranted.iter().find(lacks).copied() {
+                // it would have got the keyword too: that variant does both. Where a grant is not read so, it is said
+                if Some(q) != t.side
+                    || matches!(keyword.as_str(), "haste" | "cantBlock" | "indestructible")
+                {
+                    self.said(sym!("grant:{keyword}BesideCounters"));
+                } else if !info.blank {
+                    continue;
+                }
             }
             let definition = self.definition_of(q, kind, &info);
             if where_.truthy() && !definition.is_null() && !self.kind_accepts(Some(&definition), &info, where_)
@@ -602,7 +648,9 @@ impl Builder {
                     sym!("{}#{q}:{kind}{}{suffix}", t.id, at_zone(zone)),
                     sym!("{}, counters on {kind}", t.label),
                 );
-                there.reads.push((sym!("{zone}:{q}:{kind}"), one()));
+                if granted.is_none() {
+                    there.reads.push((sym!("{zone}:{q}:{kind}"), one()));
+                }
                 there
                     .guards
                     .extend(extreme.iter().chain(plus.iter().filter(|g| g.place == own)));
