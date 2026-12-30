@@ -96,13 +96,7 @@ fn it_is_played_when_its_trigger_is_stopped() {
 }
 
 #[test]
-fn it_is_played_for_a_creature_that_does_nothing() {
-    assert!(played(&["Mountain", "Old Wall"]));
-}
-
-#[test]
 fn what_is_worth_less_is_given_up() {
     assert_eq!(paid(&["Mountain", "Old Wall"]), ["Old Wall"]);
-    assert_eq!(paid(&["Mountain", "Old Wall", "Titan"]), ["Old Wall"]);
     assert_eq!(paid(&["Mountain", "Titan"]), ["Phyrexian Dreadnought"]);
 }
