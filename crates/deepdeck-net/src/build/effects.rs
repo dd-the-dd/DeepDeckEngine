@@ -327,6 +327,14 @@ pub fn pay_or_lose(node: &Ir) -> Ir {
     cost.get("manaCost").clone()
 }
 
+/// "You lose the game", whatever its player does (Glorious End), among a delayed trigger's effects.
+pub fn loses_outright(node: &Ir) -> bool {
+    node.get("effects")
+        .items()
+        .iter()
+        .any(|e| e.kind() == "loseGame" && e.get("player").kind() == "controllerOf")
+}
+
 /// The effect at `path` is one of a delayed trigger the net plays at its step (`later_triggers`).
 pub fn in_later_trigger(definition: &Ir, path: Sym) -> bool {
     let parts: Vec<&str> = path.as_str().split('.').collect();
