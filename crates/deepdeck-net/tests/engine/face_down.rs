@@ -152,3 +152,36 @@ fn it_is_exiled() {
 fn it_dies_with_all_the_others() {
     cloaked(15, Some(SWEEP));
 }
+
+/// The moves of another Equipment, in their order, are the ones it has without the Coat; none is left that would attach the
+/// Coat, which nothing asks to equip.
+#[test]
+fn another_equipment_keeps_its_moves() {
+    const BEARS: Printed = ("Grizzly Bears", "Creature — Bear", "{1}{G}", "2/2", "");
+    const GEAR: Printed = (
+        "Plain Gear",
+        "Artifact — Equipment",
+        "{1}",
+        "",
+        "Equipped creature gets +1/+1.\nEquip {5}",
+    );
+    let moves = |fourth: Printed| -> (Vec<String>, bool) {
+        let mut deck = vec![GEAR, BEARS, BEARS, fourth];
+        deck.extend([SWAMP; 24]);
+        let table = Table::new(&deck, &[SWAMP; 24]);
+        let all = table.net.transitions.values();
+        let gear = all
+            .filter(|t| t.card == Some(Sym::from(GEAR.0)))
+            .map(|t| t.id.to_string())
+            .filter(|id| !id.contains("Face-down creature"))
+            .collect();
+        let request = sym!("equipReq:me:{}", COAT.0);
+        let mut all = table.net.transitions.values();
+        (gear, all.any(|t| t.takes(request)))
+    };
+    let (with, left) = moves(COAT);
+    let (without, _) = moves(SWAMP);
+    assert!(with.iter().any(|id| id.starts_with("attach:")), "{with:?}");
+    assert_eq!(with, without);
+    assert!(!left, "a move that nothing can ask for");
+}
