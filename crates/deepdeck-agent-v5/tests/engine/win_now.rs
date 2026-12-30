@@ -2,6 +2,7 @@
 
 use crate::{Match, Printed, answer, at, nothing};
 use deepdeck_engine_runtime::engine::{ActionKind, DecisionKind};
+use deepdeck_net::{Map, Sym};
 use serde_json::{Value, json};
 use std::cell::Cell;
 use std::io::Write;
@@ -22,6 +23,7 @@ const NEST: Printed = (
     "",
     "{2}{B}, {T}: Create a 0/8 black Wall creature token with defender.",
 );
+const READ: Printed = ("Read Bones", "Sorcery", "{1}{B}", "", "Draw two cards.");
 const COUNTER: Printed = (
     "Counterspell",
     "Instant",
@@ -132,40 +134,82 @@ fn a_win_nothing_stops_is_taken() {
     assert_eq!(won.as_deref(), Some("me"), "{did:#?}");
 }
 
-/// What it costs where there is nothing to find, told in the test's output: the same decision with and without it, in turn.
+/// What the first decision of this position counted.
+fn told(cards: &Match, there: &Value) -> Map<Sym, i64> {
+    let agent = cards.agent();
+    cards.play(there, |state, request| {
+        if request.kind != DecisionKind::Priority || request.player_id != "me" {
+            return Some(nothing(request));
+        }
+        answer(&agent, state, request);
+        None
+    });
+    let told = agent.value_counters.borrow();
+    told.clone()
+}
+
+/// The search is left out only where nothing wins this turn: not where a line does, nor where a card drawn may.
 #[test]
-fn what_looking_for_a_win_costs() {
-    let library = |other: &str| row(&[(SWAMP.0, 6), (other, 6)]);
-    let table = |hand: &[(&str, usize)], lands: usize| {
-        json!({"turnNumber": 7, "activePlayerId": "me", "step": "precombatMain", "players": [
-            {"playerId": "me", "life": 14, "hand": row(hand), "battlefield": row(&[(BEAR.0, 1), (SWAMP.0, lands)]), "library": library(SHOCK.0)},
-            {"playerId": "opponent", "life": 14, "battlefield": row(&[(OGRE.0, 1), (SWAMP.0, 4)]), "library": library(OGRE.0)}
+fn a_win_within_reach_is_never_left_out() {
+    let left_out = Sym::new("win.out_of_reach");
+    let (cards, there) = race(false);
+    let counted = told(&cards, &there);
+    assert!(counted.contains_key(&Sym::new("win.found")), "{counted:?}");
+    assert!(!counted.contains_key(&left_out), "{counted:?}");
+
+    let cards = Match::new(&[READ, DRAIN, SHOCK, RITUAL, SWAMP], &[OGRE, SWAMP]);
+    let drawing = |life: i64, library: &[(&str, usize)]| {
+        json!({"turnNumber": 5, "activePlayerId": "me", "step": "precombatMain", "players": [
+            {"playerId": "me", "life": 9, "hand": row(&[(READ.0, 1), (SHOCK.0, 1)]), "battlefield": row(&[(SWAMP.0, 7)]), "library": row(library)},
+            {"playerId": "opponent", "life": life, "battlefield": row(&[(OGRE.0, 1)]), "library": row(&[(SWAMP.0, 12)])}
         ]})
     };
+    let counted = told(&cards, &drawing(8, &[(SWAMP.0, 6), (DRAIN.0, 6)]));
+    assert!(!counted.contains_key(&left_out), "{counted:?}");
+    let counted = told(&cards, &drawing(8, &[(SWAMP.0, 12)]));
+    assert!(counted.contains_key(&left_out), "{counted:?}");
+}
+
+/// What it costs where there is nothing to find, told in the test's output: the same decision with and without it, in turn.
+/// With eight life left, what the last hand draws could win: nothing is proven there, and the lines are read.
+#[test]
+fn what_looking_for_a_win_costs() {
+    let table = |hand: &[(&str, usize)], lands: usize, life: i64| {
+        let library = |other: &str| row(&[(SWAMP.0, 6), (other, 6)]);
+        json!({"turnNumber": 7, "activePlayerId": "me", "step": "precombatMain", "players": [
+            {"playerId": "me", "life": 14, "hand": row(hand), "battlefield": row(&[(BEAR.0, 1), (SWAMP.0, lands)]), "library": library(SHOCK.0)},
+            {"playerId": "opponent", "life": life, "battlefield": row(&[(OGRE.0, 1), (SWAMP.0, 4)]), "library": library(OGRE.0)}
+        ]})
+    };
+    let seven = |last: &'static str| {
+        [
+            (SWAMP.0, 1),
+            (BEAR.0, 2),
+            (SHOCK.0, 2),
+            (last, 1),
+            (RITUAL.0, 1),
+        ]
+    };
     let hands = [
-        ("two cards", table(&[(SWAMP.0, 1), (BEAR.0, 1)], 3)),
+        ("two cards", 2, table(&[(SWAMP.0, 1), (BEAR.0, 1)], 3, 14)),
         (
             "five cards",
-            table(&[(SWAMP.0, 1), (BEAR.0, 2), (SHOCK.0, 2)], 4),
+            2,
+            table(&[(SWAMP.0, 1), (BEAR.0, 2), (SHOCK.0, 2)], 4, 14),
         ),
-        (
-            "seven cards",
-            table(
-                &[
-                    (SWAMP.0, 1),
-                    (BEAR.0, 2),
-                    (SHOCK.0, 2),
-                    (OGRE.0, 1),
-                    (RITUAL.0, 1),
-                ],
-                6,
-            ),
-        ),
+        ("seven cards", 6, table(&seven(OGRE.0), 6, 14)),
+        ("seven cards that draw", 6, table(&seven(READ.0), 6, 8)),
     ];
-    let cards = Match::new(&[BEAR, SHOCK, OGRE, RITUAL, SWAMP], &[OGRE, SWAMP]);
-    for (hand, there) in &hands {
-        for seeks in [false, true, false, true] {
+    let cards = Match::new(&[BEAR, SHOCK, OGRE, RITUAL, READ, SWAMP], &[OGRE, SWAMP]);
+    let playouts = Sym::new("tree.playouts");
+    for (hand, times, there) in &hands {
+        let mut played = [vec![], vec![]];
+        for i in 0..2 * times {
+            let seeks = (i + i / 2) % 2 == 1; // (without, with, with, without: what slows down with time weighs on both)
             for (work, agent) in [("counted", cards.agent()), ("2 s", cards.timed_agent(2.0))] {
+                if work == "counted" && i > 1 {
+                    continue; // (the same each time)
+                }
                 agent.seeks.set(seeks);
                 let took = Cell::new(0.0);
                 cards.play(there, |state, request| {
@@ -184,8 +228,16 @@ fn what_looking_for_a_win_costs() {
                     took.get()
                 );
                 assert!(took.get() > 0.0);
-                assert!(work == "counted" || took.get() <= 2.0, "{hand}: {took:?} s");
+                if work != "counted" {
+                    assert!(took.get() <= 2.0, "{hand}: {took:?} s");
+                    played[usize::from(seeks)].push(told.get(&playouts).copied().unwrap_or(0));
+                }
             }
         }
+        let [without, with] = &played;
+        let _ = writeln!(
+            std::io::stderr(),
+            "SEEK {hand}, playouts in 2 s: without {without:?}, with {with:?}"
+        );
     }
 }

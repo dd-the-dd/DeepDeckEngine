@@ -8,9 +8,10 @@ use crate::search::mover::move_id;
 use crate::search::seat::Seat;
 use crate::search::step::Step;
 use crate::search::turn_tree::{Elan, Ordre, REQUESTS, Tenu, TurnTree};
-use deepdeck_net::{Marking, MarkingKey, Sym, marking_key};
+use deepdeck_net::relax::{Reach, Relaxation};
+use deepdeck_net::{Marking, MarkingKey, Sym, Transition, marking_key, sym};
 use rustc_hash::{FxHashMap, FxHashSet};
-use std::cell::{Cell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use std::cmp::Ordering;
 use std::collections::BinaryHeap;
 use std::rc::Rc;
@@ -21,6 +22,8 @@ pub const PAR_VISITE: usize = 8;
 const PART: f64 = 0.25;
 /// What one mana left is worth beside the part of their life my strongest spell takes.
 const PAR_MANA: f64 = 0.02;
+/// More cards than a turn can draw.
+const PIGEES: f64 = 1e6;
 
 struct Noeud {
     m: Marking,
@@ -48,6 +51,19 @@ impl Ord for Espoir {
             .total_cmp(&other.note)
             .then_with(|| other.rang.cmp(&self.rang))
     }
+}
+
+/// Whether it puts cards of a library into a graveyard without saying which ones.
+fn mills(t: &Transition) -> bool {
+    let inputs = || t.inputs.iter().map(|(p, _)| p.as_str());
+    let named = |library: &str| {
+        inputs().any(|p| {
+            p.strip_prefix(library)
+                .is_some_and(|rest| rest.starts_with(':'))
+        })
+    };
+    inputs().any(|p| p.starts_with("lib:") && p.matches(':').count() == 1 && !named(p))
+        && t.outputs.iter().any(|(p, _)| p.starts_with("gy:"))
 }
 
 /// A search from one position. It can be left at any time and gone on with.
@@ -99,6 +115,7 @@ pub struct Gains {
     debut: Cell<f64>,
     depense: Cell<f64>,
     eteint: Cell<bool>,
+    portee: OnceCell<Relaxation>,
 }
 
 impl Gains {
@@ -201,6 +218,43 @@ impl TurnTree {
         } else {
             Etat::Ouvert
         }
+    }
+
+    /// Whether nothing `cherche_gain` could read from here wins, whatever the order: proven with nothing ever taken away, and
+    /// without a line read. The turn stays in this step. What the net leaves to be told elsewhere (their draw from a library
+    /// that may be empty, a payment of objects, cards given from a library or milled, a card named) counts as a win: no proof
+    /// then. A card drawn is any card of the library, so this holds in the playouts too, whatever they draw.
+    pub fn hors_de_portee(&self, m: &Marking) -> bool {
+        let lui = self.lui();
+        let portee = self.gains.portee.get_or_init(|| {
+            let (perdu, pige) = (sym!("Lost:{lui}"), sym!("drawReq:{lui}"));
+            let made = |t: &Transition| !t.is("pass");
+            let beyond = |t: &Transition| {
+                t.told("names").truthy()
+                    || mills(t)
+                    || t.outputs
+                        .iter()
+                        .any(|(p, _)| *p == perdu || *p == pige || self.dit_ailleurs(*p))
+            };
+            let reach = Reach {
+                made: &made,
+                beyond: &beyond,
+            };
+            Relaxation::reach(self.net.net().clone(), self.moi(), reach)
+        });
+        let mut depart = self.vu_de_moi(m);
+        let ailleurs = depart
+            .iter()
+            .any(|(p, v)| v >= 1.0 && (p == sym!("drawReq:{lui}") || self.dit_ailleurs(p)));
+        if ailleurs {
+            return false;
+        }
+        // (the cards drawn are counted outside the net: any number of them)
+        for q in [self.moi(), lui] {
+            depart.set(sym!("drew:{q}"), PIGEES);
+        }
+        let lu = portee.evaluate(&depart, false);
+        lu.h.is_infinite() && lu.capped.is_none()
     }
 
     /// My moves here. A card given to me is cast or left before anything else.

@@ -2150,6 +2150,11 @@ impl TurnTree {
         })))
     }
 
+    /// Whether what this place asks for is done outside the net: a payment of objects, or cards given from a library.
+    pub(super) fn dit_ailleurs(&self, p: Sym) -> bool {
+        self.dons.contains_key(&p) || self.e.is_toll(p)
+    }
+
     /// The card on top exiled, playable from there. None: nothing of the kind is asked for.
     fn exile(&self, m: &Marking, ordre: &mut Ordre) -> Option<Marking> {
         let net = &self.net;

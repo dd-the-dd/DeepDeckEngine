@@ -1470,6 +1470,10 @@ impl WinShare {
         })
     }
 
+    pub(crate) fn is_toll(&self, place: Sym) -> bool {
+        self.tolls.iter().any(|toll| toll.place == place)
+    }
+
     fn toll_waiting(&self, marking: &Marking) -> Option<&Toll> {
         self.tolls.iter().find(|toll| toll.waits(marking))
     }
