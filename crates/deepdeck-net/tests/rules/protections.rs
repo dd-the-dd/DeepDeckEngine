@@ -2,7 +2,7 @@
 //! (`deepdeck_net::shields`). The proof: the same moves as the net with a kind for each set of protections.
 
 use super::{Cards, basic, creature, initial, with_mana};
-use deepdeck_net::build::builder::{build_petri_net, build_written_net};
+use deepdeck_net::build::builder::{build_petri_net, build_short_net, build_written_net};
 use deepdeck_net::expr::Node;
 use deepdeck_net::kinds::Kind;
 use deepdeck_net::prune::{closure, pruned, seeds};
@@ -220,7 +220,7 @@ fn tables(made: &PetriNet, full: &PetriNet, most: usize) -> Vec<String> {
 
 /// The moves written on demand against those of the whole net, with at most `most` protections on one creature.
 fn compare(what: &str, mine: &[Ir], theirs: &[Ir], most: usize) -> usize {
-    let short = Arc::new(build_petri_net(
+    let short = Arc::new(build_short_net(
         mine,
         theirs,
         false,
@@ -303,10 +303,28 @@ fn coloured(name: &str, cost: &str, color: &str, size: &str) -> Ir {
         .with("colors", vec![Ir::from(color)])
 }
 
+/// The net an agent reads has no part of the compact form: each protection is a kind, each sacrifice one move.
+#[test]
+fn the_net_an_agent_reads_is_written_out() {
+    let cards = Cards::read(FIXTURE).with(coloured("Bear", "{G}", "G", "2"));
+    let mine = cards.four(&["Giver of Runes", "Bear", "Plains"]);
+    let theirs = cards.four(&["Minsc & Boo, Timeless Heroes", "Bear", "Taiga"]);
+    let net = build_petri_net(&mine, &theirs, false, 0, None, &Breath::default());
+    assert!(Models::new(&net).is_none(), "a model kind");
+    assert!(net.states.is_none());
+    let side = Sym::new("me");
+    let kind = |k: &str| net.kinds.contains_key(&(side, Sym::new(k)));
+    assert!(kind("Bear+protection:W"), "one protection");
+    let two = |(q, k): &(Sym, Sym)| *q == side && letters(k) == 2;
+    assert!(net.kinds.keys().any(two), "two protections");
+    let owed = |p: &Sym| p.contains(":reflex:") || p.contains("owed:") && p.contains(":enters:");
+    assert!(!net.places.keys().any(owed), "a trigger of its own move");
+}
+
 /// Red damage to each creature: it targets nothing.
 fn storm() -> Ir {
     let each = ir!({"kind": "eachPermanent", "where": ir!({"kind": "cardTypeContains", "value": "Creature"})});
-    let dealt = ir!({"kind": "dealDamage", "amount": ir!({"kind": "integer", "value": 2}), "recipient": each,
+    let dealt = ir!({"kind": "dealDamage", "amount": ir!({"kind": "integer", "value": 2_i64}), "recipient": each,
         "source": ir!({"kind": "self"})});
     let rule =
         ir!({"kind": "spellAbility", "source": ir!({"kind": "self"}), "effects": vec![dealt]});
@@ -320,7 +338,7 @@ fn damage_to_each_creature_leaves_out_one_protected_from_its_colour() {
     let mine = cards.four(&["Giver of Runes", "Bear", "Plains"]);
     let mut theirs = cards.four(&["Mountain"]);
     theirs.extend(vec![storm(); 4]);
-    let short = Arc::new(build_petri_net(
+    let short = Arc::new(build_short_net(
         &mine,
         &theirs,
         false,
@@ -557,7 +575,7 @@ fn counted(what: &str, mine: &[Ir], theirs: &[Ir], most: usize) {
         }
     });
     let started = Instant::now();
-    let done = catching(|| build_petri_net(mine, theirs, false, 0, Some(4 * most), &breath));
+    let done = catching(|| build_short_net(mine, theirs, false, 0, Some(4 * most), &breath));
     let took = started.elapsed().as_secs_f64();
     let most_held = peak();
     let guard = seen.lock().expect("one thread");

@@ -34,7 +34,7 @@ jobs:
         run: cargo test --locked --release -p deepdeck-net --test rules -- reflexes --nocapture
       - name: The moves written on demand
         if: always()
-        run: cargo test --locked --release -p deepdeck-net --test rules -- protections::the_moves protections::a_creature protections::the_blockers protections::damage --nocapture
+        run: cargo test --locked --release -p deepdeck-net --test rules -- protections:: --skip protections::what --nocapture
       - name: What the net holds
         if: always()
         timeout-minutes: 30

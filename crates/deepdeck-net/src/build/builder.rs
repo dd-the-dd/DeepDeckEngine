@@ -24,6 +24,8 @@ use std::sync::Arc;
 /// Builds of a net at most (`build_petri_net`): the first makes the derived kinds, the next see them all; a third covers a
 /// kind derived from one only the second made.
 const KIND_PASSES: usize = 3;
+/// The colours one creature is given protection from in the net v5 reads, each set of them a kind of its own.
+const STACKED_PROTECTIONS: usize = 2;
 const SIDES: [&str; 2] = ["me", "opponent"];
 
 /// The rules of a card that are mappings.
@@ -829,12 +831,51 @@ pub fn build_petri_net(
         zero_test_library,
         known_depth,
         most,
-        (None, false),
+        &Form {
+            written: Some(STACKED_PROTECTIONS),
+            together: true,
+            proof: false,
+        },
         breath,
     )
 }
 
-/// The net with each set of at most `colors` protections written out as a kind of its own (`Builder::written`).
+/// The compact net, which no agent reads yet: one model kind for a creature given any protections, whose moves are written
+/// when a position holds it (`shields`), and a sacrifice and the trigger it makes in two moves (`reflexes`).
+pub fn build_short_net(
+    deck_a: &[Ir],
+    deck_b: &[Ir],
+    zero_test_library: bool,
+    known_depth: usize,
+    most: Option<usize>,
+    breath: &crate::stop::Breath,
+) -> PetriNet {
+    built(
+        deck_a,
+        deck_b,
+        zero_test_library,
+        known_depth,
+        most,
+        &Form {
+            written: None,
+            together: false,
+            proof: false,
+        },
+        breath,
+    )
+}
+
+/// How a net is written.
+struct Form {
+    /// The protections one creature is given at most, each set a kind (`Builder::written`).
+    written: Option<usize>,
+    /// `Builder::together`.
+    together: bool,
+    /// The reference of the compact net: a creature given protection once blocked stays blocked (`PetriNet::written`).
+    proof: bool,
+}
+
+/// The whole net the compact one is compared with: each set of at most `colors` protections written out as a kind of its own (`Builder::written`).
 pub fn build_written_net(deck_a: &[Ir], deck_b: &[Ir], colors: usize) -> PetriNet {
     built(
         deck_a,
@@ -842,7 +883,11 @@ pub fn build_written_net(deck_a: &[Ir], deck_b: &[Ir], colors: usize) -> PetriNe
         false,
         0,
         None,
-        (Some(colors), false),
+        &Form {
+            written: Some(colors),
+            together: false,
+            proof: true,
+        },
         &crate::stop::Breath::default(),
     )
 }
@@ -855,7 +900,11 @@ pub fn build_net_together(deck_a: &[Ir], deck_b: &[Ir]) -> PetriNet {
         false,
         0,
         None,
-        (None, true),
+        &Form {
+            written: None,
+            together: true,
+            proof: false,
+        },
         &crate::stop::Breath::default(),
     )
 }
@@ -866,15 +915,15 @@ fn built(
     zero_test_library: bool,
     known_depth: usize,
     most: Option<usize>,
-    (written, together): (Option<usize>, bool),
+    form: &Form,
     breath: &crate::stop::Breath,
 ) -> PetriNet {
     let made = |seed: Option<&Map<(Sym, Sym), Kind>>, graph: Option<&Ir>| {
         let mut builder = Builder::new(deck_a, deck_b, zero_test_library, seed, known_depth, graph);
         builder.net.most = most;
-        builder.written = written;
-        builder.together = together;
-        builder.net.written = written.is_some();
+        builder.written = form.written;
+        builder.together = form.together;
+        builder.net.written = form.proof;
         builder.net.breath = breath.clone();
         let net = builder.build();
         (net, builder.graph)

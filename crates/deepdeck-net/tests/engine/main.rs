@@ -8,7 +8,7 @@ use deepdeck_engine_runtime::engine::{
     CardDefinition, DecisionProvider, EngineDecisionRequest, EngineError, GameEngine, GamePosition,
     GameSetup, GameState, LegalAction, PlayerDeck, TargetRef,
 };
-use deepdeck_net::build::builder::build_petri_net;
+use deepdeck_net::build::builder::{build_petri_net, build_short_net};
 use deepdeck_net::build::reader::marking_from_decision;
 use deepdeck_net::stop::{Breath, Stop, catching, raise};
 use deepdeck_net::{Ir, Live, Marking, ir};
@@ -74,6 +74,13 @@ pub fn playable((name, type_line, cost, _, text): Printed) -> bool {
     compile_playable_card(card).is_ok_and(|c| c.unexecutable_rule_count == 0)
 }
 
+/// The net asked: the one the agent reads, or the compact one (`build_short_net`).
+#[derive(Clone, Copy, Debug)]
+pub enum Form {
+    Agent,
+    Compact,
+}
+
 /// A pair of decks: its net, and what the Engine needs to play it.
 pub struct Table {
     decks: [Vec<CardDefinition>; 2],
@@ -82,14 +89,18 @@ pub struct Table {
 }
 
 impl Table {
-    pub fn new(mine: &[Printed], theirs: &[Printed]) -> Self {
+    pub fn new(form: Form, mine: &[Printed], theirs: &[Printed]) -> Self {
         let decks =
             [mine, theirs].map(|cards| cards.iter().map(|c| compiled(*c)).collect::<Vec<_>>());
         let [me, opponent] = decks.each_ref().map(|cards| {
             let json = serde_json::to_string(cards).expect("definitions");
             Ir::parse(&json).expect("definitions").items().to_vec()
         });
-        let net = build_petri_net(&me, &opponent, false, 0, None, &Breath::default());
+        let build = match form {
+            Form::Agent => build_petri_net,
+            Form::Compact => build_short_net,
+        };
+        let net = build(&me, &opponent, false, 0, None, &Breath::default());
         Self {
             decks,
             net: Cell::new(&*Box::leak(Box::new(Live::new(Arc::new(net))))),

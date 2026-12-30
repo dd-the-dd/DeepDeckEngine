@@ -33,7 +33,7 @@ struct Case {
     table: Table,
 }
 
-fn case((word, letter, other): (&'static str, char, char)) -> Case {
+fn case((word, letter, other): (&'static str, char, char), form: Form) -> Case {
     let colorless = letter == 'C';
     let cost = |c: char| {
         if c == 'C' {
@@ -123,7 +123,7 @@ fn case((word, letter, other): (&'static str, char, char)) -> Case {
         letter,
         other,
         printed,
-        table: Table::new(&mine, &theirs),
+        table: Table::new(form, &mine, &theirs),
     }
 }
 
@@ -741,9 +741,17 @@ const KNOWN: [(&str, &str); 4] = [
 
 #[test]
 fn each_part_of_protection_is_as_the_engine_plays_it() {
+    ask_the_engine(Form::Agent);
+}
+#[test]
+fn each_part_of_protection_is_the_same_in_the_compact_net() {
+    ask_the_engine(Form::Compact);
+}
+
+fn ask_the_engine(form: Form) {
     let mut rows = vec![];
     for quality in QUALITIES {
-        match catch_unwind(AssertUnwindSafe(|| case(quality))) {
+        match catch_unwind(AssertUnwindSafe(|| case(quality, form))) {
             Ok(case) => ask_all(&case, &mut rows),
             Err(_) => rows.push(Row(
                 format!("{}|the table", quality.0),
@@ -761,7 +769,7 @@ fn each_part_of_protection_is_as_the_engine_plays_it() {
             (false, true) => "ENGINE WRONG",
             (false, false) => "BOTH WRONG",
         };
-        println!("PROTECTION|{name}|{said}|rule {rule}|engine {engine}|net {net}");
+        println!("PROTECTION|{form:?}|{name}|{said}|rule {rule}|engine {engine}|net {net}");
         let known = KNOWN
             .iter()
             .any(|(parts, _)| parts.split('*').all(|part| name.contains(part)));
@@ -784,7 +792,7 @@ fn each_part_of_protection_is_as_the_engine_plays_it() {
     // (read in the log of a test that passes too)
     let _ = writeln!(
         std::io::stderr(),
-        "PROTECTION: {} asked, {right} right, {gaps} known gaps, {wrong} wrong; the net has no such grant for \
+        "PROTECTION, {form:?} net: {} asked, {right} right, {gaps} known gaps, {wrong} wrong; the net has no such grant for \
          {lacking}, {stopped} without an answer",
         rows.len()
     );

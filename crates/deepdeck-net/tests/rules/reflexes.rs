@@ -2,10 +2,17 @@
 //! choices reach in one, and nothing stays owed.
 
 use super::*;
-use deepdeck_net::build::builder::build_net_together;
+use deepdeck_net::build::builder::{build_net_together, build_short_net};
 use std::collections::BTreeSet;
 
 const MINSC: &str = "Minsc & Boo, Timeless Heroes";
+
+fn short(mine: &[Ir], theirs: &[Ir]) -> Live {
+    let breath = Breath::default();
+    Live::new(Arc::new(build_short_net(
+        mine, theirs, false, 0, None, &breath,
+    )))
+}
 
 /// What a marking holds, but what the two moves keep for themselves.
 fn held(marking: &Marking) -> String {
@@ -42,7 +49,7 @@ fn a_sacrifice_then_its_trigger_reach_what_the_pairs_of_choices_do() {
     let ogres = vec![creature("Ogre", "4"); 4];
     let mine = [mine, ogres].concat();
     let theirs = mine.clone();
-    let two = built(&mine, &theirs);
+    let two = short(&mine, &theirs);
     let one = Live::new(Arc::new(build_net_together(&mine, &theirs)));
     println!(
         "TWO MOVES|{} moves, together {}",
@@ -190,7 +197,7 @@ fn a_cast_then_its_enter_trigger_reach_what_the_pairs_of_choices_do() {
             vec![creature("Ogre", "4"); 4],
         ]
         .concat();
-        let two = built(&mine, &mine);
+        let two = short(&mine, &mine);
         let one = Live::new(Arc::new(build_net_together(&mine, &mine)));
         println!(
             "ENTERS|{card}|{} moves, together {}",
@@ -307,7 +314,7 @@ fn an_enter_trigger_is_answered_once_it_is_aimed() {
             vec![creature("Bear", "2"); 4],
         ]
         .concat();
-        let net = built(&mine, &theirs);
+        let net = short(&mine, &theirs);
         let start = net.settle(&put!(initial(&net, "me", "main1");
             "mana:me" => 5, "mana:me:W" => 5, "hand:me" => 1, "hand:me:{card}" => 1,
             "mana:opponent" => 1, "mana:opponent:W" => 1, "hand:opponent" => 1, "hand:opponent:{SWORDS}" => 1,
