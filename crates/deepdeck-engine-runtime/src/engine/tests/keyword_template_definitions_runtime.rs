@@ -138,6 +138,51 @@ fn devour_n_multiplies_the_count_of_creatures_sacrificed_this_way() {
     assert_eq!(devourer.counters.get("+1/+1"), Some(&4));
 }
 
+/// Answers a card selection with these cards.
+struct TheseCards(Vec<String>);
+impl DecisionProvider for TheseCards {
+    fn choose(&mut self, _: &GameState, _: &EngineDecisionRequest) -> Result<usize, EngineError> {
+        panic!("the set is asked for");
+    }
+
+    fn choose_card_instance_ids(
+        &mut self,
+        _: &GameState,
+        request: &EngineDecisionRequest,
+    ) -> Result<Vec<String>, EngineError> {
+        assert!(request.options.len() <= 64);
+        assert_eq!(request.kind, DecisionKind::ReplacementChoice);
+        Ok(self.0.clone())
+    }
+}
+
+/// Fourteen creatures make 16,384 sets: the player names one, or picks one
+/// of the options given beside the question, all of them or none included.
+#[test]
+fn devour_asks_for_the_creatures_when_there_are_thousands_of_sets() {
+    let entry = |provider: &mut dyn DecisionProvider| {
+        let mut engine = test_engine(2);
+        for index in 0..14 {
+            creature_on_battlefield(&mut engine, &format!("c{index}"), "Creature - Goblin", "1");
+        }
+        engine
+            .admit_explicit_test_fixture_objects()
+            .expect("fixture objects are admitted");
+        let mut devourer = compiled_card("devourer", "Creature - Wurm", DEVOUR_2);
+        engine
+            .apply_enter_replacements_allowing_replaced_entry(&mut devourer, provider)
+            .expect("the counted entry applies");
+        (
+            devourer.counters.get("+1/+1").copied().unwrap_or(0),
+            engine.state.players[0].battlefield.len(),
+        )
+    };
+    let named = ["c1", "c4", "c13"].map(ToString::to_string).to_vec();
+    assert_eq!(entry(&mut TheseCards(named)), (6, 11));
+    assert_eq!(entry(&mut FirstOption), (28, 0));
+    assert_eq!(entry(&mut LastOption), (0, 14));
+}
+
 #[test]
 fn declining_devour_sacrifices_nothing_and_adds_no_counter() {
     let (engine, devourer) = devour_entry(DEVOUR_2, &mut LastOption);

@@ -367,7 +367,8 @@ fn a_card_gives_the_ability_from_the_graveyard() {
 
 #[test]
 fn one_choice_whatever_gives_the_ability() {
-    let deck = [RITE, VITALITY, BEAR, FOREST].map(|c| [c; 4]).concat();
+    let mut deck = [RITE, VITALITY, BEAR, FOREST].map(|c| [c; 4]).concat();
+    deck.extend([SWAMP; 12]);
     let table = Table::new(&deck, &[SWAMP; 24]);
     let there = |givers: &[&str]| {
         let mine = givers.iter().chain(&["Grizzly Bears"]).map(|n| one(n));

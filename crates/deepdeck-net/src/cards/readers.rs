@@ -113,6 +113,16 @@ pub fn keyword_counter(counter: &str) -> Option<&'static str> {
     })
 }
 
+/// "Put a flying counter on target creature": (the target, the keyword).
+pub fn keyword_on_target(effect: &Ir) -> Option<(Sym, &'static str)> {
+    let on = effect.get("permanent");
+    if effect.kind() != "putCounters" || on.kind() != "chosenTarget" {
+        return None;
+    }
+    let keyword = keyword_counter(effect.get("counter").text())?;
+    Some((on.get("id").sym()?, keyword))
+}
+
 /// `str(value)`.
 fn text(value: &Ir) -> Sym {
     value.py_str().into()

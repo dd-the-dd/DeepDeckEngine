@@ -242,8 +242,10 @@ impl Seat {
                     self.net.enabled(&current, t)
                         && (least == 0 || self.block_trade(&current, t) >= least)
                 });
+                // (each attacker gets its blocker before one gets a second)
                 let Some(t) = first_max(options, |t| {
                     (
+                        !helps(t),
                         self.attacker_power(&current, t),
                         self.block_trade(&current, t),
                         t.id,

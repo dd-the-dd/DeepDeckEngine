@@ -504,7 +504,7 @@ impl GameEngine {
             })
             .collect::<Vec<_>>();
         for (player_id, amount) in death_life_gains {
-            let _ = self.gain_life(&player_id, amount);
+            let _ = self.gain_life(&player_id, amount, None);
         }
     }
 

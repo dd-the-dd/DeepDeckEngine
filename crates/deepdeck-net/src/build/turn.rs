@@ -234,6 +234,7 @@ pub fn step_pass(
             }
         }
         t.resets.extend(starting(net, &["fired:"])); // "once each turn" triggers
+        super::speed::speed_of_the_turn(net, &mut t, p);
         // the life each player has lost so far: "life lost this turn" counts from here
         t.resets
             .extend(players.iter().map(|q| sym!("lostAtTurn:{q}")));
@@ -324,7 +325,14 @@ pub fn step_pass(
         t.resets.extend(starting(net, &["team:", "indestEot:"]));
         t.resets.extend(starting(
             net,
-            &["untapLands:", "granted:", "equipped:", "installed:"],
+            &[
+                "untapLands:",
+                "granted:",
+                "equipped:",
+                "installed:",
+                "gyExileEot:",
+                "stays:",
+            ],
         ));
         let lasting = starting(net, &["lasting:"]); // "this turn" (`lasting_statics`)
         t.resets

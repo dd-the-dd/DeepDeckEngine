@@ -7,28 +7,36 @@ mod combat_rules;
 mod compact;
 mod counter_tax;
 mod damage_watchers;
+mod declared;
 mod enchanted_costs;
 mod equipment;
+mod face_down;
+mod falls_and_shroud;
 mod granted_mana;
 mod graveyard_pick;
 mod impending;
 mod lasting;
-mod lot1_measure;
 mod mana_multiplied;
 mod mill_until;
 mod mobilize;
 mod names;
+mod new_object;
 mod offers;
+mod once_a_turn;
+mod payments;
 mod plays;
 mod protection;
 #[path = "../shared/same_moves.rs"]
 mod same_moves;
+mod searches;
+mod speed;
 mod storm_tokens;
 mod tapped_arrivals;
 mod tolls;
 mod trap_costs;
 mod unread;
 mod waterbend;
+mod whole_cards;
 
 use deepdeck_card_compiler::{PlayableCardInput, compile_playable_card};
 use deepdeck_engine_runtime::engine::{
@@ -38,7 +46,7 @@ use deepdeck_engine_runtime::engine::{
 use deepdeck_net::build::builder::{build_petri_net, build_short_net};
 use deepdeck_net::build::reader::marking_from_decision;
 use deepdeck_net::stop::{Breath, Stop, catching, raise};
-use deepdeck_net::{Ir, Live, Marking, Sym, ir};
+use deepdeck_net::{Ir, Live, Marking, Sym, ir, sym};
 use deepdeck_oracle::oracle::OracleCardParseRequest;
 use serde_json::{Value, json};
 use std::cell::Cell;
@@ -349,16 +357,19 @@ pub fn outcomes(
     let mut waiting = vec![start.clone()];
     let mut seen = BTreeSet::new();
     while let Some(marking) = waiting.pop() {
-        if marking.of(until) > 0.0 {
-            found.insert(read(&marking));
-            continue;
-        }
         assert!(seen.len() < 20_000, "the net does not come to {until}");
-        for t in net.enabled_transitions(&marking) {
-            let played = ["cast", "activate", "mana", "land", "attack", "block"];
-            if played.iter().any(|kind| t.is(kind)) {
-                continue;
-            }
+        let played = ["cast", "activate", "mana", "land", "attack", "block"];
+        let there = marking.of(until) > 0.0;
+        let next: Vec<_> = net
+            .enabled_transitions(&marking)
+            .into_iter()
+            .filter(|t| !played.iter().any(|kind| t.is(kind)) && !(there && t.is("pass")))
+            .collect();
+        // (what triggered as the step began resolves first)
+        if there && next.is_empty() {
+            found.insert(read(&marking));
+        }
+        for t in next {
             let after = net.resolve_held(&net.fire(&marking, &t));
             if seen.insert(format!("{:?}", deepdeck_net::marking::marking_key(&after))) {
                 waiting.push(after);
@@ -367,10 +378,18 @@ pub fn outcomes(
     }
     found
 }
-/// What these places hold.
+/// What these places hold; `life:<player>` is a player's life.
 pub fn held(marking: &Marking, places: &[&str]) -> Vec<String> {
-    let each = places.iter().map(|p| format!("{p}={}", marking.of(p)));
-    each.collect()
+    let value = |p: &str| {
+        p.strip_prefix("life:")
+            .map_or_else(|| marking.of(p), |player| life(marking, player))
+    };
+    places.iter().map(|p| format!("{p}={}", value(p))).collect()
+}
+/// A player's life: the Engine gives it whole, the net counts what was lost and gained since.
+pub fn life(marking: &Marking, player: &str) -> f64 {
+    marking.at(sym!("startLife:{player}")) + marking.at(sym!("lifeGained:{player}"))
+        - marking.at(sym!("lifeLost:{player}"))
 }
 
 struct Script<F> {

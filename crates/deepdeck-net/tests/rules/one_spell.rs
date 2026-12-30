@@ -102,3 +102,36 @@ fn a_cavern_that_enters_may_still_choose() {
         assert_eq!(chosen.count(), 1, "{}", t.id);
     }
 }
+
+/// A Cavern gives a colour for creatures only, and one colourless mana is free of any condition: the two pay a creature,
+/// never the {B} of another spell.
+#[test]
+fn mana_for_creatures_does_not_pay_the_colour_of_another_spell() {
+    const CAVERN: &str = "Cavern of Souls";
+    let net = net();
+    for (side, foe) in SEATS {
+        let open = put!(initial(&net, side, "main1"); "bf:{side}:{CAVERN}" => 1, "typed:{side}:{CAVERN}:any" => 1,
+            "perms:{side}" => 1, "lands:{side}" => 1, "hand:{side}" => 2, "hand:{side}:{PUSH}" => 1, "hand:{side}:Bear" => 1,
+            "bf:{foe}:Bear" => 1, "creatures:{foe}" => 1, "perms:{foe}" => 1);
+        // the Cavern tapped for this colour, one colourless mana beside it
+        let tapped_for = |color: &str| {
+            let taps = moves(&net, &open, "mana", side, CAVERN);
+            let made = |t: &&Arc<Transition>| gives(t, sym!("mana:{side}:{color}"));
+            let after = go(&net, &open, taps.iter().find(made).expect("a Cavern"));
+            put!(after; "mana:{side}" => 2)
+        };
+        let black = tapped_for("B");
+        assert_eq!(black.at(sym!("mana:{side}:B")), 1.0, "{side}");
+        assert!(moves(&net, &black, "cast", side, PUSH).is_empty(), "{side}");
+        // a black mana with no condition pays it, beside the Cavern's
+        let free = put!(black; "mana:{side}" => 2, "mana:{side}:B" => 2);
+        assert!(!moves(&net, &free, "cast", side, PUSH).is_empty(), "{side}");
+        // the Bear is paid with both, and nothing is kept apart any more
+        let green = tapped_for("G");
+        let bear = moves(&net, &green, "cast", side, "Bear");
+        assert!(!bear.is_empty(), "{side}");
+        let after = go(&net, &green, &bear[0]);
+        let kept = after.iter().filter(|(p, _)| p.starts_with("only:"));
+        assert_eq!(kept.map(|(_, n)| n).sum::<f64>(), 0.0, "{side}");
+    }
+}
