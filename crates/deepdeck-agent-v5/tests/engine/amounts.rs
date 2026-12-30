@@ -102,11 +102,8 @@ fn played(
         }
         if before.is_some() && !priority {
             // ("you may": it is done)
-            let done = json!(true);
-            let yes = request
-                .options
-                .iter()
-                .position(|o| o.decisions.get("performOptionalAction") == Some(&done));
+            let mut options = request.options.iter();
+            let yes = options.position(|o| o.label.starts_with("Perform"));
             return Some(yes.unwrap_or(0));
         }
         Some(nothing(request))
