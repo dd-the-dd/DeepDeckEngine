@@ -9,7 +9,7 @@ use crate::agent::planner::{
     self, Combat, NetKey, PLANNED, Planner, net_id, net_key, shared, stacked_spells, tally,
 };
 use crate::agent::playbook_readers::sacrificed_as_cost;
-use crate::agent::tree::{DeckList, Played, Tried};
+use crate::agent::tree::{DeckList, Performed, Played, Tried};
 use crate::agent::whole;
 use crate::deck::deck_lines::{DeckLines, MAX_LINES, Potential, SEARCH_SECONDS};
 use crate::outside::Options;
