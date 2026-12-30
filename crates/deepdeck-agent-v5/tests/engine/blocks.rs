@@ -2,26 +2,33 @@
 
 use crate::{Match, Printed, answer, asked, at, nothing};
 use deepdeck_agent_v5::search::combat_search::CombatSearch;
-use deepdeck_engine_runtime::engine::ActionKind;
+use deepdeck_engine_runtime::engine::{ActionKind, DecisionKind};
 use serde_json::{Value, json};
 
 const GIANT: Printed = ("Plain Giant", "Creature — Giant", "{3}{U}", "4/4", "");
 const IMP: Printed = ("Plain Imp", "Creature — Imp", "{U}", "1/1", "");
-const ELF: Printed = ("Plain Elf", "Creature — Elf", "{U}", "1/1", "");
-const JUMP: Printed = (
-    "High Leap",
-    "Sorcery",
-    "{U}",
-    "",
-    "Target creature gains flying until end of turn.",
+const ELF: Printed = ("Plain Elf", "Creature — Elf", "{0}", "1/1", "");
+const MENTOR: Printed = (
+    "Mentor of the Meek",
+    "Creature — Human Soldier",
+    "{2}{W}",
+    "2/2",
+    "Whenever another creature you control with power 2 or less enters, you may pay {1}. If you do, draw a card.",
 );
-const LOOK: Printed = ("Plain Study", "Sorcery", "{U}", "", "Draw two cards.");
+const BOLT: Printed = (
+    "Lightning Bolt",
+    "Instant",
+    "{R}",
+    "",
+    "Lightning Bolt deals 3 damage to any target.",
+);
+const MOUNTAIN: Printed = ("Mountain", "Basic Land — Mountain", "", "", "{T}: Add {R}.");
 const ISLAND: Printed = ("Island", "Basic Land — Island", "", "", "{T}: Add {U}.");
 const WALL: Printed = ("Plain Wall", "Creature — Wall", "{1}{G}", "0/9", "");
 const OGRE: Printed = ("Plain Ogre", "Creature — Ogre", "{3}{R}", "9/9", "Trample");
 
 fn cards() -> Match {
-    Match::new(&[GIANT, IMP, ELF, JUMP, LOOK, ISLAND], &[WALL, OGRE])
+    Match::new(&[GIANT, IMP, ELF, ISLAND], &[WALL, OGRE])
 }
 
 /// My Giant and two 1/1 against `walls`; the opponent has 2 life left and a tapped Ogre that kills me next turn.
@@ -32,9 +39,9 @@ fn there(step: &str, walls: usize) -> Value {
         .map(|name| at(name, json!({})))
         .into();
     json!({"turnNumber": 5, "activePlayerId": "me", "step": step, "beginStep": step == "declareAttackers", "players": [
-        {"playerId": "me", "life": 2, "battlefield": mine, "hand": [at(LOOK.0, json!({})), at(JUMP.0, json!({}))],
+        {"playerId": "me", "life": 2, "battlefield": mine,
          "library": vec![at(ISLAND.0, json!({})); 12]},
-        {"playerId": "opponent", "life": 2, "battlefield": theirs, "library": vec![at(WALL.0, json!({})); 12]},
+        {"playerId": "opponent", "life": 2, "battlefield": theirs, "library": vec![at(WALL.0, json!({})); 5]},
     ]})
 }
 
@@ -90,33 +97,36 @@ fn the_first_blocks_read_stop_every_attacker() {
     assert!(seen);
 }
 
-/// So the attack alone is no win: the Giant has to fly over the walls, and the card that says so is cast before.
+/// So the attack alone is no win: the mana is kept for the spell that deals the last 3, not paid for a card.
 #[test]
-fn the_giant_flies_over_the_walls() {
-    let cards = cards();
+fn the_mana_is_kept_for_the_spell_that_wins() {
+    let cards = Match::new(&[GIANT, IMP, MENTOR, ELF, BOLT, MOUNTAIN], &[WALL, OGRE]);
+    let named =
+        |names: &[&str]| -> Vec<Value> { names.iter().map(|name| at(name, json!({}))).collect() };
+    let mut theirs = named(&[WALL.0; 3]);
+    theirs.push(at(OGRE.0, json!({"tapped": true})));
+    let there = json!({"turnNumber": 5, "activePlayerId": "me", "step": "precombatMain", "players": [
+        {"playerId": "me", "life": 2, "battlefield": named(&[MENTOR.0, GIANT.0, IMP.0, MOUNTAIN.0]),
+         "hand": named(&[ELF.0, BOLT.0]), "library": named(&[MOUNTAIN.0; 12])},
+        {"playerId": "opponent", "life": 3, "battlefield": theirs, "library": named(&[WALL.0; 5])},
+    ]});
     let agent = cards.agent();
-    let mut done = vec![];
-    let mut blocked: Vec<Option<String>> = vec![];
-    let winner = cards.outcome(&there("precombatMain", 3), |state, request| {
-        if request.player_id == "me" {
-            let taken = answer(&agent, state, request);
-            done.push(format!(
-                "{} {:?}",
-                request.options[taken].label,
-                agent.explanation.borrow()
-            ));
-            return taken;
+    let mut said = vec![];
+    cards.play(&there, |state, request| {
+        agent.remember_stack(&asked(state, request));
+        if request.kind == DecisionKind::ResolutionChoice && request.player_id == "me" {
+            said.push(
+                request.options[answer(&agent, state, request)]
+                    .label
+                    .clone(),
+            );
+            return None;
         }
-        let block = request.options.iter().position(|o| {
-            o.kind == ActionKind::DeclareBlocker && !blocked.contains(&o.attacker_id)
-        });
-        let Some(block) = block else {
-            return nothing(request);
-        };
-        blocked.push(request.options[block].attacker_id.clone());
-        block
+        let elf = request.options.iter().position(|o| o.label.contains(ELF.0));
+        Some(elf.unwrap_or_else(|| nothing(request)))
     });
-    assert_eq!(winner.as_deref(), Some("me"), "{done:#?}");
+    let why = format!("{said:?} {:?}", agent.explanation.borrow());
+    assert!(said.iter().any(|s| s.starts_with("Decline")), "{why}");
 }
 
 /// Ten walls may block in more ways than are read at first; with time left the best attack is read against all of them.
