@@ -8,12 +8,14 @@
 //!             | [Subject] ("has"|"have") GrantedList
 //!             | [Subject] ("has"|"have") "no" "mana" "cost"
 //!             | [Subject] ("isn't"|"aren't") "legendary"
+//!             | [Subject] ("enters"|"enter") "with" EntryCounters
+//!               ["if" "it's" Article CARD-TYPE]
 //! Subject    := "it" | "he" | "she" | "they"
 //!             | "the" ("copy"|"copies"|"token"|"tokens")
 //!             | "those" PLURAL-CARD-TYPE
 //! Complement := "not" "legendary" | [Article] [Supertypes] [PT] [Colors]
 //!               [TypeNouns] ["in" "addition" "to" ("its"|"their") "other"
-//!               ["creature"] "types"]
+//!               (["creature"] "types" | "colors" ["and" "types"])]
 //!
 //! A legendary character's copy is named by its gendered pronouns (`except
 //! his name is Hulkling, Young Avenger, he's 4/4`, CR 201.5): `he`/`she`
@@ -56,6 +58,18 @@ pub(in crate::oracle::canonical) struct TokenCopyExceptionsNode {
     /// cost is a copiable value set to none (CR 202.1b, 707.9b); its mana
     /// value is then 0 (CR 202.3a).
     pub no_mana_cost: bool,
+    /// `it enters with an additional +1/+1 counter on it [if it's a
+    /// creature]` (CR 614.1c, 614.12): counters the copy enters with. No
+    /// copiable value: only a copy that enters the battlefield has them.
+    pub entry_counters: Vec<CopyEntryCountersNode>,
+}
+
+/// The counters one exception of an entering copy states, and the card type
+/// the copy must have as it enters.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) struct CopyEntryCountersNode {
+    pub counters: Vec<EntryCounterNode>,
+    pub card_type: Option<ObjectCardType>,
 }
 
 /// The start of one exception item: a subject (with or without its
@@ -65,6 +79,7 @@ fn exception_item_starts(cursor: &OracleTokenCursor<'_>, offset: usize) -> bool 
         || name_exception_at(cursor, offset)
         || [
             "it's", "he's", "she's", "they're", "has", "have", "isn't", "aren't", "is", "are",
+            "enters", "enter",
         ]
         .iter()
         .any(|word| word_at(cursor, offset, word))
@@ -226,7 +241,8 @@ pub(in crate::oracle::canonical) fn recognize_copy_exceptions(
         exceptions.changes.is_some()
             || exceptions.not_legendary
             || exceptions.retains_this_ability
-            || exceptions.no_mana_cost,
+            || exceptions.no_mana_cost
+            || !exceptions.entry_counters.is_empty(),
         "at least one copy exception",
     )?;
     Ok(exceptions)
@@ -314,9 +330,20 @@ fn read_exception_item(
                 Some(end) => cursor.bounded(end, |cursor| {
                     recognize_effect_owned_granted_ability_list(cursor, GRANTED_OBJECT_TYPE_LINE)
                 })?,
-                None => {
-                    recognize_effect_owned_granted_ability_list(cursor, GRANTED_OBJECT_TYPE_LINE)?
-                }
+                // The copy has the name its exceptions already stated: that
+                // name in the quoted ability is the copy itself (CR 201.5).
+                None => match changes.copy_name.clone() {
+                    Some(name) => super::with_quoted_ability_holder_name(Some(&name), || {
+                        recognize_effect_owned_granted_ability_list(
+                            cursor,
+                            GRANTED_OBJECT_TYPE_LINE,
+                        )
+                    })?,
+                    None => recognize_effect_owned_granted_ability_list(
+                        cursor,
+                        GRANTED_OBJECT_TYPE_LINE,
+                    )?,
+                },
             };
             changes.characteristics.keywords.extend(list.keywords);
             changes.characteristics.abilities.extend(list.abilities);
@@ -336,6 +363,15 @@ fn read_exception_item(
         cursor.consume("legendary")?;
         cursor.require(!exceptions.not_legendary, "one `isn't legendary` exception")?;
         exceptions.not_legendary = true;
+    } else if word_at(cursor, 0, "enters") || word_at(cursor, 0, "enter") {
+        cursor.enter("token.copy.except.enters");
+        cursor.consume(match number {
+            TypeChangeNumber::Singular => "enters",
+            TypeChangeNumber::Plural => "enter",
+        })?;
+        exceptions
+            .entry_counters
+            .push(recognize_copy_entry_counters(cursor)?);
     } else {
         cursor.enter("token.copy.except.copula");
         let raw = cursor
@@ -350,6 +386,36 @@ fn read_exception_item(
         recognize_copula_exception(cursor, number, changes, exceptions)?;
     }
     Ok(())
+}
+
+/// `with an additional KIND counter on it [if it's a CARD-TYPE]` after the
+/// entry verb (CR 614.12): the shared entry counters, applied when the copy
+/// has the stated card type as it enters.
+fn recognize_copy_entry_counters(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> super::super::MachineResult<CopyEntryCountersNode> {
+    let counters = recognize_scaled_entry_counters(cursor)?;
+    let mut card_type = None;
+    if word_at(cursor, 0, "if") && word_at(cursor, 1, "it's") {
+        use crate::oracle::characteristic_vocabulary::{AcceptedForms, lookup_card_type};
+        cursor.enter("token.copy.except.enters.card-type");
+        cursor.consume_phrase(&["if", "it's"])?;
+        let article = cursor
+            .peek()
+            .filter(|raw| raw.eq_ignore_ascii_case("a") || raw.eq_ignore_ascii_case("an"))
+            .map(str::to_string);
+        let article = cursor.require_value(article, "`a` or `an` before the card type")?;
+        cursor.consume(&article)?;
+        let stated = cursor
+            .peek()
+            .and_then(|raw| lookup_card_type(raw, AcceptedForms::SingularOnly));
+        card_type = Some(cursor.require_value(stated, "a card type of the copy")?);
+        cursor.advance_to(cursor.position() + 1)?;
+    }
+    Ok(CopyEntryCountersNode {
+        counters,
+        card_type,
+    })
 }
 
 /// The complement of a copula in an exception: `not legendary`, a base
@@ -454,7 +520,14 @@ fn recognize_copula_exception(
         cursor.consume_phrase(&["in", "addition", "to"])?;
         consume_retention_possessive(cursor, number)?;
         cursor.consume("other")?;
-        if word_at(cursor, 0, "creature") {
+        if word_at(cursor, 0, "colors") {
+            // `in addition to its other colors and types` (CR 105.3): the
+            // stated colors are added to the copied ones.
+            cursor.enter("token.copy.except.retention.colors");
+            cursor.require(changes.colors.is_some(), "stated colors the retention adds")?;
+            cursor.consume_phrase(&["colors", "and"])?;
+            changes.characteristics.colors_retained = true;
+        } else if word_at(cursor, 0, "creature") {
             // `its other creature types` keeps the copied creature types: it
             // is the additive change only when every added noun is a
             // creature subtype (CR 205.3d).
@@ -482,6 +555,17 @@ fn recognize_copula_exception(
             cursor.consume_phrase(&["in", "addition", "to"])?;
             consume_retention_possessive(cursor, number)?;
             cursor.consume_phrase(&["other", "types"])?;
+        } else if changes.colors.is_some()
+            && !states_power_toughness
+            && word_at(cursor, 0, "in")
+            && word_at(cursor, 1, "addition")
+        {
+            // `it's red in addition to its other colors` (CR 105.3).
+            cursor.enter("token.copy.except.color.retention");
+            cursor.consume_phrase(&["in", "addition", "to"])?;
+            consume_retention_possessive(cursor, number)?;
+            cursor.consume_phrase(&["other", "colors"])?;
+            changes.characteristics.colors_retained = true;
         }
         cursor.require(
             changes.power_toughness.is_some() || changes.colors.is_some() || states_supertypes,

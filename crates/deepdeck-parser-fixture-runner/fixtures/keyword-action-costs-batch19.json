@@ -378,16 +378,21 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
-          {
-            "code": "oracle_machine_failure",
-            "state": "ability-frame.permission.action",
-            "found": "play"
-          }
-        ],
+        "outcome": "success",
+        "cardStatus": "canonical",
         "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"linkToSource\":true"
+          },
+          {
+            "pointer": "",
+            "contains": "\"cardsExiledWithSource\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"asThough\":\"anyColor\""
+          },
           {
             "pointer": "",
             "contains": "\"kind\":\"setClassLevel\""

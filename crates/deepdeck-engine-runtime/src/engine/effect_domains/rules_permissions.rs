@@ -101,7 +101,9 @@ fn supports_known_effect(effect: &Value) -> bool {
                                 | "whileSourceTapped"
                                 | "whileSourceOnBattlefield"
                         )
-                    ) || source_control_conjunction_supported(duration)
+                    ) || (value_kind(duration) == Some("untilEndOfNextTurn")
+                        && player_reference_supported(&duration["player"]))
+                        || source_control_conjunction_supported(duration)
                 })
         }
         Some("exchangeControl") => super::control::exchanged_pair_supported(&effect["objects"]),
@@ -350,6 +352,25 @@ impl GameEngine {
                                 &original_controller,
                                 &controller_id,
                             );
+                        }
+                        // CR 514.2, 611.2a: the change lasts through the
+                        // named player's first turn after this one.
+                        if value_kind(&effect["duration"]) == Some("untilEndOfNextTurn")
+                            && let Some(original_controller) = original_controller.clone()
+                            && original_controller != controller_id
+                            && let Some(turn_player) = self.resolve_player(
+                                &effect["duration"]["player"],
+                                stack_object,
+                                bindings,
+                            )
+                        {
+                            self.state.rule_modifiers.push(json!({
+                                "kind": "controlUntilEndOfNextTurn",
+                                "cardInstanceId": instance_id,
+                                "originalController": original_controller,
+                                "playerId": turn_player,
+                                "installedTurn": self.state.turn_number,
+                            }));
                         }
                         if temporary
                             && let Some(original_controller) = original_controller

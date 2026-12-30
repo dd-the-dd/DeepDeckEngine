@@ -668,57 +668,6 @@ impl GameEngine {
         assignments
     }
 
-    /// Expands declarations by every choice of half the controlled lands to sacrifice.
-    pub(super) fn expand_sacrifice_half_lands_declarations(
-        &self,
-        card: &CardDefinition,
-        controller_id: &str,
-        mut assignments: Vec<CastingDeclaration>,
-    ) -> Vec<CastingDeclaration> {
-        if card.printed_rules().iter().any(|rule| {
-            value_kind(&rule["castingInstruction"]) == Some("sacrificeHalfControlledLands")
-        }) {
-            let candidates = self
-                .player_index(controller_id)
-                .ok()
-                .map(|player_index| {
-                    self.state.players[player_index]
-                        .battlefield
-                        .iter()
-                        .filter(|permanent| {
-                            permanent.controller == controller_id && is_land(&permanent.definition)
-                        })
-                        .map(|permanent| permanent.instance_id.clone())
-                        .collect::<Vec<_>>()
-                })
-                .unwrap_or_default();
-            let required = candidates.len().div_ceil(2);
-            let mut expanded = Vec::new();
-            for assignment in assignments {
-                for selection in Self::resolution_selections(
-                    &candidates,
-                    required,
-                    MAX_DECLARATION_OPTIONS.saturating_sub(expanded.len()),
-                ) {
-                    let mut next = assignment.clone();
-                    next.decisions.insert(
-                        "castingLandSacrifices".to_string(),
-                        Value::Array(selection.into_iter().map(Value::String).collect()),
-                    );
-                    expanded.push(next);
-                    if expanded.len() >= MAX_DECLARATION_OPTIONS {
-                        break;
-                    }
-                }
-                if expanded.len() >= MAX_DECLARATION_OPTIONS {
-                    break;
-                }
-            }
-            assignments = expanded;
-        }
-        assignments
-    }
-
     /// Expands declarations by every pair of creatures that can pay each conspire cost.
     pub(super) fn expand_conspire_declarations(
         &self,

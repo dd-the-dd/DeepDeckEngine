@@ -110,7 +110,7 @@ fn lower_card_zone_enchant(
         CardTargetZoneOwner::AnyPlayer
         | CardTargetZoneOwner::OnePlayer
         | CardTargetZoneOwner::Opponent => json!({"kind": "anyGraveyard"}),
-        CardTargetZoneOwner::Player(_) => {
+        CardTargetZoneOwner::Player(_) | CardTargetZoneOwner::TargetPlayer(_) => {
             return Err(cursor.fail("an Aura card zone owned by the controller or any player"));
         }
     };

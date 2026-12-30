@@ -2155,6 +2155,49 @@ fn if_unpaid<'a>(effects: &[&'a Ir]) -> Option<&'a Ir> {
         .then(|| &then[0])
 }
 
+/// "This spell can't be countered" (CR 101.2, 113.6b): what the card says of itself, not of other spells.
+pub fn uncounterable(definition: &Ir) -> bool {
+    let rules = definition.get("rules").items().iter();
+    rules
+        .filter(|rule| rule.kind() == "staticAbility" && !rule.get("condition").truthy())
+        .flat_map(|rule| rule.get("modifiers").items())
+        .any(|m| m.kind() == "cantBeCountered" && m.get("object").kind() == "self")
+}
+
+/// "Whenever an opponent casts a spell, counter it unless that player pays {1}" (no ordinal, no other effect): the mana asked,
+/// in generic mana. None for any other rule.
+pub fn counter_tax(rule: &Ir) -> Option<f64> {
+    let event = rule.get("event");
+    if rule.kind() != "triggeredAbility"
+        || event.kind() != "spellCast"
+        || rule.get("condition").truthy()
+        || !event.entries().iter().all(|(key, value)| {
+            matches!(
+                key.as_str(),
+                "kind" | "where" | "opponentOfSourceController" | "anyPlayer"
+            ) || !value.truthy()
+        })
+        || !(event.get("opponentOfSourceController").truthy() || event.get("anyPlayer").truthy())
+    {
+        return None;
+    }
+    let effects = maps(rule.get("effects"));
+    if_unpaid(&effects).filter(|then| {
+        then.kind() == "counterSpell" && then.get("spell").kind() == "triggeringStackObject"
+    })?;
+    let tried = effects[0];
+    let cost = tried.get("cost");
+    if cost.kind() != "payMana" || tried.get("player").kind() != "triggeringPlayer" {
+        return None;
+    }
+    let digits = cost
+        .get("manaCost")
+        .text()
+        .strip_prefix('{')?
+        .strip_suffix('}')?;
+    is_digits(digits).then(|| digits.parse().ok())?
+}
+
 pub fn unless_paid(rule: &Ir) -> Option<Ir> {
     let effects = maps(rule.get("effects"));
     if_unpaid(&effects).filter(|then| sacrifices_itself(then))?;
@@ -2928,20 +2971,81 @@ pub fn searches(rule: &Ir, side: Sym, foe: Sym) -> Vec<Sym> {
     out
 }
 
+/// "Exile a creature you control: add X mana, where X is 1 plus the exiled creature's mana value": one permanent exiled as
+/// a cost, whose mana value the effects read.
+pub fn exiled_for_mana(cost: &Ir) -> bool {
+    cost.kind() == "chosenObjectsCost"
+        && cost.get("action").text() == "exile"
+        && cost.get("bindManaValueAs").truthy()
+        && cost.get("from").is_null()
+        && cost.get("count").kind() == "integer"
+        && number(cost.get("count").get("value")) == 1.0
+}
+
+/// A cost of the ability the build cannot pay: it is no ability at no cost (CR 118.3), so it is not built, and told.
+pub fn unpayable_cost(rule: &Ir) -> Option<Sym> {
+    let mana = rule.kind() == "manaAbility";
+    rule.get("costs").items().iter().find_map(|cost| {
+        let read = match cost.kind() {
+            "putCounters" | "fixedSetCost" => false,
+            "payWaterbend" => cost.get("amount").kind() == "integer",
+            "chosenObjectsCost" => {
+                cost.get("action").text() == "tap" || mana && exiled_for_mana(cost)
+            }
+            _ => true,
+        };
+        (!read).then(|| cost.kind().into())
+    })
+}
+
+/// A quantity whose only unknown is the decision `bound`, worth `value`; None when it asks anything else.
+pub fn with_bound(quantity: &Ir, bound: &Ir, value: f64) -> Option<f64> {
+    let side = |key: &str| with_bound(quantity.get(key), bound, value);
+    match quantity.kind() {
+        "integer" => quantity.get("value").num(),
+        "decisionResult" => (quantity.get("decisionId") == bound).then_some(value),
+        "add" => Some(side("left")? + side("right")?),
+        "subtract" => Some(side("left")? - side("right")?),
+        "multiply" => Some(side("left")? * side("right")?),
+        _ => None,
+    }
+}
+
+/// The place that counts what "if an opponent ... this turn" asks (the Traps), and how many it asks: the libraries `foe`
+/// searched, the spells it cast, the cards put into its graveyard (`gyArrived`, `graveyards_counted`), or the spells of one
+/// type of the other player that it countered (`counteredSpells`).
 pub fn event_cost(condition: &Ir, foe: Sym) -> Option<(Sym, f64)> {
     let (left, right) = (condition.get("left"), condition.get("right"));
-    let place = match left.get("event").text() {
-        "librarySearched" => "searched",
-        "spellCast" => "storm",
-        _ => return None,
-    };
     if condition.kind() != "compare"
         || condition.get("operator").text() != ">="
         || left.kind() != "countEventsThisTurn"
-        || left.get("where").truthy()
-        || left.get("player").kind() != "opponentsOf"
         || right.kind() != "integer"
     {
+        return None;
+    }
+    let (event, where_) = (left.get("event").text(), left.get("where"));
+    if event == "spellCountered" {
+        let whose = left.get("relatedPlayers");
+        let read = whose.entries().len() == 2
+            && whose.get("casterId").kind() == "controllerOf"
+            && whose.get("counterSourceControllerId").kind() == "opponentsOf"
+            && where_.kind() == "cardTypeContains"
+            && !left.get("measure").truthy();
+        let place = sym!(
+            "counteredSpells:{}:{}",
+            super::graph::other(foe),
+            where_.get("value").py_str()
+        );
+        return read.then_some((place, right.get("value").num()?));
+    }
+    let measure = left.get("measure");
+    let place = match event {
+        "librarySearched" if !measure.truthy() => "searched",
+        "spellCast" if !measure.truthy() => "storm",
+        "cardsEnteredGraveyard" if measure.text() == "cards" => "gyArrived",
+        _ => return None,
+    };
+    if where_.truthy() || left.get("player").kind() != "opponentsOf" {
         return None;
     }
     Some((sym!("{place}:{foe}"), right.get("value").num()?))

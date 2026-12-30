@@ -63,20 +63,29 @@ pub(in crate::oracle::canonical) fn lower_resource_life_payment(
 
 /// `payPlayerCounters`: the payer removes N counters of one kind from
 /// themself (CR 107.14 for `{E}`). An activation names its controller; a
-/// resolution cost program is paid by its enclosing program's player.
+/// resolution cost program is paid by its enclosing program's player. Only
+/// an activation announces the X it pays; `None` for X anywhere else.
 pub(in crate::oracle::canonical) fn lower_resource_player_counter_payment(
     cost: &PlayerCounterPaymentNode,
     payer: Option<ResourcePaymentPayer>,
-) -> Value {
+) -> Option<Value> {
+    let activation = matches!(payer, Some(ResourcePaymentPayer::ActivationController));
+    let count = match cost.count {
+        NumericAtom::Integer(count) => integer(count),
+        NumericAtom::VariableX if activation => {
+            json!({ "kind": "decisionResult", "decisionId": "xValue" })
+        }
+        NumericAtom::VariableX => return None,
+    };
     let mut value = json!({
         "kind": "payPlayerCounters",
         "counter": cost.counter.as_str(),
-        "count": integer(cost.count),
+        "count": count,
     });
-    if matches!(payer, Some(ResourcePaymentPayer::ActivationController)) {
+    if activation {
         value["player"] = controller();
     }
-    value
+    Some(value)
 }
 
 /// One resource payment for `payer`; `None` when that payer cannot pay the
@@ -89,7 +98,7 @@ pub(in crate::oracle::canonical) fn lower_resource_payment(
         ResourcePaymentNode::Mana(cost) => lower_resource_mana_payment(cost),
         ResourcePaymentNode::Life(cost) => lower_resource_life_payment(cost, payer)?,
         ResourcePaymentNode::PlayerCounters(cost) => {
-            lower_resource_player_counter_payment(cost, Some(payer))
+            lower_resource_player_counter_payment(cost, Some(payer))?
         }
     })
 }

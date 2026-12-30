@@ -781,7 +781,10 @@ fn define_postposed_x(
 }
 
 /// The amount of a production must be one the shared numeric lowering
-/// represents: the runtime evaluates it when the mana is produced.
+/// represents: the runtime evaluates it when the mana is produced. An amount
+/// read from a target an earlier action of the program declared (`Counter
+/// target spell. ... add an amount of {C} equal to that spell's mana value`)
+/// is lowered by that program, which binds the target or refuses it.
 fn require_lowered_amount(
     cursor: &mut OracleTokenCursor<'_>,
     state: &'static str,
@@ -789,7 +792,8 @@ fn require_lowered_amount(
 ) -> MachineResult<()> {
     cursor.enter(state);
     cursor.require(
-        crate::oracle::canonical::effects::lower_numeric_expression(amount).is_some(),
+        amount.requires_target_binding()
+            || crate::oracle::canonical::effects::lower_numeric_expression(amount).is_some(),
         "a mana amount the shared numeric lowering represents",
     )
 }
@@ -1302,11 +1306,7 @@ fn recognize_expression_amount_any_color(
     } else {
         amount
     };
-    cursor.enter("effect.add-mana.expression-amount.runtime");
-    cursor.require(
-        crate::oracle::canonical::effects::lower_numeric_expression(&amount).is_some(),
-        "a mana amount the shared numeric lowering represents",
-    )?;
+    require_lowered_amount(cursor, "effect.add-mana.expression-amount.runtime", &amount)?;
     Ok(AddManaEffectNode::AnyColorAmount(
         AddAnyColorAmountManaEffectNode {
             amount,

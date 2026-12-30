@@ -125,6 +125,9 @@ pub(in crate::oracle::canonical) fn lower_copy_exception_list(
 fn lower_copied_value_changes(
     exceptions: &TokenCopyExceptionsNode,
 ) -> Result<Vec<Value>, &'static str> {
+    if !exceptions.entry_counters.is_empty() {
+        return Err("counters only on a copy that enters the battlefield");
+    }
     let mut except = match &exceptions.changes {
         Some(changes) => lower_copiable_characteristic_changes(changes)?,
         None => Vec::new(),
@@ -200,7 +203,9 @@ pub(in crate::oracle::canonical) fn lower_copiable_characteristic_changes<Subjec
     match &node.colors {
         None => {}
         Some(ColorComplementNode::Colors(colors)) => operations.push(json!({
-            "kind": "setColors",
+            // CR 105.3: `in addition to its other colors` adds to the
+            // copied colors.
+            "kind": if node.characteristics.colors_retained { "addColors" } else { "setColors" },
             "colors": colors.colors.iter().map(|color| color.ir_symbol()).collect::<Vec<_>>(),
         })),
         Some(ColorComplementNode::AllColors) => operations.push(json!({

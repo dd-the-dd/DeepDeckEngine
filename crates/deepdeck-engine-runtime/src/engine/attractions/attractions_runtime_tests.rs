@@ -412,6 +412,7 @@ fn ticket_counters_pay_an_activation_cost() {
         "player-0",
         "ticket-source",
         &BTreeMap::new(),
+        &BTreeMap::new(),
     ));
     engine.state.players[0]
         .counters

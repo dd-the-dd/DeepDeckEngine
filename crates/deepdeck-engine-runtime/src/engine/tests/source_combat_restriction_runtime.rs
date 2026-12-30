@@ -296,10 +296,8 @@ fn attacks_each_combat_if_able_is_required_only_while_its_condition_holds() {
 #[test]
 fn unrepresentable_neighbours_stay_explicitly_unsupported() {
     for oracle in [
-        // A fixed block capacity and `can't attack alone` now compile; a
-        // scaled capacity and an evasion conditioned on attacking alone do not.
+        // A fixed block capacity compiles; a scaled capacity does not.
         "This creature can block an additional creature for each Forest you control.",
-        "This creature can't be blocked as long as it's attacking alone.",
         // A minimum blocker count names creatures, never a qualified noun.
         "This creature can't be blocked except by three or more Walls.",
     ] {

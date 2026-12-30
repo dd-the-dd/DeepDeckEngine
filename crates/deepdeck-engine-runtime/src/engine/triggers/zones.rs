@@ -675,6 +675,7 @@ impl GameEngine {
                 Value::String(destination.to_string()),
             ),
         ]);
+        object_condition::record_ceased_token(&mut decisions, left);
         // CR 400.7: the departed object is no longer the incarnation the
         // event saw. Capture that now, as putting the trigger on the stack
         // would, so the intervening `if` (CR 603.4) reads its last-known

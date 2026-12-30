@@ -2,6 +2,7 @@
 
 use super::combat_moves::{dies, gains_life, to_graveyard};
 use super::core::{Builder, EachDestroyed, card_of, colored, counters_entered_with, name_of};
+use super::flags::{counted_entry, reads_places};
 use super::legends::is_legendary;
 use super::tools::{none_in, one, parts, some_in, tag, terms_of, text_of, tok, who};
 use crate::cards::card_fields::is_digits;
@@ -203,10 +204,13 @@ impl Builder {
             if unknown || !info.parents.is_empty() || !digits || value > 0.0 {
                 continue;
             }
-            // tough + toughEot <= -printed; a creature entering with X counters has its toughness read over its kind's
+            // tough + toughEot <= -printed; a creature entering with X counters, or counted ones (`counted_entries`), has its toughness read over its kind's
             // (`x_variants`, as a live one's is): tough + toughEot <= -kind's
             let entering = !x_entering(&definition, 10).is_empty()
                 || !counters_entered_with(&definition, true).is_empty()
+                || counted_entry(&definition)
+                    .iter()
+                    .any(|(count, _)| reads_places(count))
                 || self.net.has(sym!("amassReq:{q}:{kind}"));
             let base = if entering { info.toughness } else { value };
             let left = minus(0.0 - base, [sym!("toughEot:{q}:{kind}")], -1e9);
