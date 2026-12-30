@@ -214,13 +214,7 @@ impl GameEngine {
             }
             for (choice_index, choice) in resolve_choices(permanent)?.into_iter().enumerate() {
                 let rule = choice.program(permanent);
-                let has_tap_cost = rule.map_or(true, |rule| {
-                    rule["costs"]
-                        .as_array()
-                        .into_iter()
-                        .flatten()
-                        .any(|cost| value_kind(cost) == Some("tap"))
-                });
+                let has_tap_cost = rule.map_or(true, |rule| rule_taps_its_source(rule));
                 if has_tap_cost && self.permanent_cannot_pay_tap_symbol(permanent) {
                     continue;
                 }
@@ -251,8 +245,8 @@ impl GameEngine {
                     .filter(|cost| value_kind(cost) == Some("payMana"))
                     .filter_map(|cost| cost["manaCost"].as_str().map(ToOwned::to_owned))
                     .collect::<Vec<_>>();
-                let sacrifice_target_ids = rule
-                    .map(Self::activated_cost_target_ids)
+                let chosen_costs = rule
+                    .map(target_prompts::chosen_cost_phrases)
                     .unwrap_or_default();
                 let sacrifices_source = rule.is_some_and(|rule| {
                     rule["costs"].as_array().is_some_and(|costs| {
@@ -270,6 +264,10 @@ impl GameEngine {
                             &player.id,
                             &permanent.instance_id,
                             &declaration.targets,
+                        ) || !self.chosen_tap_costs_are_payable(
+                            rule,
+                            &declaration.targets,
+                            &player.id,
                         )
                     }) {
                         continue;
@@ -335,7 +333,7 @@ impl GameEngine {
                     };
                     let simple_tap_label = has_tap_cost
                         && mana_costs.is_empty()
-                        && sacrifice_target_ids.is_empty()
+                        && chosen_costs.is_empty()
                         && !sacrifices_source;
                     let label = if simple_tap_label {
                         format!("Tap {}: {cost_label}", permanent.definition.name)
@@ -344,7 +342,8 @@ impl GameEngine {
                         if has_tap_cost {
                             activation_costs.push("{T}".to_string());
                         }
-                        if !sacrifice_target_ids.is_empty() || sacrifices_source {
+                        activation_costs.extend(chosen_costs.iter().cloned());
+                        if sacrifices_source {
                             activation_costs.push("sacrifice".to_string());
                         }
                         format!(
