@@ -29,6 +29,9 @@ type AuraKinds = Map<(Sym, Sym, Sym, Sym), Sym>;
 /// The (side, kind) of each permanent, by its instance.
 type Placed = Map<Sym, (Sym, Sym)>;
 
+/// The parts of a unit an average is read in: a power of two.
+const GRID: f64 = 1_048_576.0;
+
 /// The maps of a list.
 fn maps<'a>(owner: &'a Ir, key: &str) -> impl DoubleEndedIterator<Item = &'a Ir> + Clone {
     owner.get(key).items().iter().filter(|x| x.is_map())
@@ -1060,7 +1063,10 @@ fn read_decision(
                 }
             }
         }
-        let mean = |values: &[f64]| values.iter().fold(0.0, |sum, v| sum + v) / values.len() as f64;
+        // (a third has no exact float: three times it would fall short of the whole, and an exact attack of the life left. On
+        // this grid sums are exact: a power is rounded up and a toughness down, so what is reached together counts as reached)
+        let mean =
+            |values: &[f64]| GRID * values.iter().fold(0.0, |sum, v| sum + v) / values.len() as f64;
         for (kind, values) in &boosts {
             // one kind, one power: the creatures' live power differs from the kind's by its average; the side's anthem, which
             // the net adds itself, is out of a live power
@@ -1069,7 +1075,7 @@ fn read_decision(
             } else {
                 0.0
             };
-            let bonus = mean(values) - anthem;
+            let bonus = mean(values).ceil() / GRID - anthem;
             // the live value replaces what a static's presence put on the kind (an anthem whose condition does not hold now
             // adds nothing), a zero too
             let place = sym!("boost:{side}:{kind}");
@@ -1097,7 +1103,7 @@ fn read_decision(
         for (kind, values) in &toughs {
             let place = sym!("tough:{side}:{kind}");
             if values.iter().any(|v| *v != 0.0) || marking.at(place) != 0.0 {
-                marking.set(place, mean(values));
+                marking.set(place, mean(values).floor() / GRID);
             }
         }
         for kind in boosts.keys() {

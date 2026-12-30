@@ -6,6 +6,7 @@ mod countered;
 mod discards;
 mod exiled;
 mod flashbacks;
+mod legends;
 mod nomads;
 mod repeats;
 
