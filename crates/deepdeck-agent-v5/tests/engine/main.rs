@@ -22,6 +22,7 @@ mod may;
 mod naming;
 mod nomads;
 mod now;
+mod offers;
 mod opening;
 mod order;
 mod payments;
