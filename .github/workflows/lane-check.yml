@@ -1,0 +1,38 @@
+name: Lane check
+
+# Temporary: removed before the lane becomes a pull request.
+on:
+  push:
+    branches: ["migration/lot1-*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lane-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_BUILD_JOBS: 2
+  RUST_MIN_STACK: 16777216
+  RUSTFLAGS: -Awarnings
+
+jobs:
+  lane:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup show
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: false
+      - run: cargo check --locked --keep-going --tests -p deepdeck-oracle -p deepdeck-engine-runtime -p deepdeck-card-compiler -p deepdeck-net -p deepdeck-agent-v5
+      - run: cargo test --locked --no-fail-fast -p deepdeck-oracle --tests
+        if: success() || failure()
+      - run: cargo test --locked --no-fail-fast -p deepdeck-engine-runtime --lib
+        if: success() || failure()
+      - run: ./scripts/run-fixture-gates.ps1 -TargetDirectory target
+        shell: pwsh
+        if: success() || failure()
+      - run: cargo test --locked --no-fail-fast -p deepdeck-oracle-engine-contracts -p deepdeck-card-compiler -p deepdeck-net -p deepdeck-agent-v5 --tests
+        if: success() || failure()
