@@ -200,3 +200,20 @@ fn a_spell_whose_x_is_the_card_exiled_for_it_wins_without_mana() {
         );
     }
 }
+
+#[test]
+fn a_full_hand_is_no_reason_to_spend_two_cards_for_nothing() {
+    let cards = Match::new(&[SHOAL, DRAGON, GOBLIN, MOUNTAIN], &[BEAR, MOUNTAIN]);
+    let row = |names: &[&str]| -> Vec<Value> { names.iter().map(|n| at(n, json!({}))).collect() };
+    // I have no creature: at the end of my next turn, a Dragon goes from a hand of eight
+    let mut hand = vec!["Blazing Shoal"; 2];
+    hand.extend(["Old Dragon"; 4]);
+    hand.push("Raging Goblin");
+    let position = json!({"turnNumber": 8, "activePlayerId": "opponent", "step": "precombatMain", "players": [
+        {"playerId": "me", "life": 14, "library": row(&["Mountain"; 6]), "hand": row(&hand)},
+        {"playerId": "opponent", "life": 20, "battlefield": row(&["Bear", "Bear"]), "library": row(&["Mountain"; 6])},
+    ]});
+    let (_, taken, _) = played(&cards, &position);
+    let spent = taken.iter().any(|taken| taken.contains("Blazing Shoal"));
+    assert!(!spent, "{taken:#?}");
+}

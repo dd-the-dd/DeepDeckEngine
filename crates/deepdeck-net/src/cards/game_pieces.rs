@@ -136,7 +136,99 @@ pub fn one_spell_ability(definition: &Ir) -> Ir {
 pub fn as_read(definition: &Ir) -> Ir {
     let own = one_spell_ability(&with_own_subtypes(definition));
     let modes = separate_modes(&milled_one_by_one(&own));
-    with_chapter_abilities(&paid_as_it_resolves(&modes))
+    reflexes_apart(&with_chapter_abilities(&paid_as_it_resolves(&modes)))
+}
+
+/// The effect left where a trigger made its reflexive one: `rule` is the number of the latter (`reflexes_apart`).
+const MAKES_TRIGGER: &str = "makesTrigger";
+/// On a rule moved out of the trigger that makes it: the number of that trigger.
+const MADE_BY: &str = "madeBy";
+
+/// "You may pay {E}{E}{E}. When you do, ... target attacking creature": the target is chosen once the cost is paid, by a
+/// second trigger that uses the stack (CR 603.12). That one is read as an ability of its own, after the printed ones so that
+/// they keep their numbers; the first asks for the cost and makes it trigger.
+fn reflexes_apart(definition: &Ir) -> Ir {
+    let mut rules = definition.get("rules").items().to_vec();
+    let printed = rules.len();
+    for at in 0..printed {
+        let Some((cost, ability)) = paid_then_triggers(&rules[at]) else {
+            continue;
+        };
+        let makes = ir!({"kind": MAKES_TRIGGER, "rule": rules.len() as i64});
+        let pays = ir!({"kind": "optionalPayCostPerformEffects", "cost": cost, "effects": Ir::list([makes])});
+        rules[at] = rules[at].with("effects", Ir::list([pays]));
+        rules.push(ability.with(MADE_BY, at as i64));
+    }
+    if rules.len() == printed {
+        definition.clone()
+    } else {
+        definition.with("rules", Ir::list(rules))
+    }
+}
+
+/// What a trigger may be paid, and the trigger that makes, when it does nothing else.
+pub fn paid_then_triggers(rule: &Ir) -> Option<(Ir, Ir)> {
+    let [first] = rule.get("effects").items() else {
+        return None;
+    };
+    let (cost, then) = match first.kind() {
+        "optionalPayCostPerformEffects" if !first.get("declineEffects").truthy() => {
+            (first.get("cost"), first.get("effects"))
+        }
+        "optionalAction" if !first.get("onDeclined").truthy() => {
+            (first.get("action"), first.get("onPerformed"))
+        }
+        _ => return None,
+    };
+    let [then] = then.items() else {
+        return None;
+    };
+    let ability = then.get("ability");
+    // (what names the object paid or the first event is read with the first trigger, which knows them)
+    let said = ability.repr();
+    let apart = ["bindPaidObject", "bind"]
+        .iter()
+        .flat_map(|key| [first.get(key), cost.get(key)])
+        .filter(|bound| bound.truthy())
+        .all(|bound| !said.contains(&format!("'{}'", bound.py_str())))
+        && !["'triggering", "'observedEvent"]
+            .iter()
+            .any(|word| said.contains(word));
+    (rule.kind() == "triggeredAbility"
+        && then.kind() == "createReflexiveTrigger"
+        && ability.kind() == "triggeredAbility"
+        && apart
+        && crate::build::tolls::is_price(cost))
+    .then(|| (cost.clone(), ability.clone()))
+}
+
+/// The cost a trigger asks for and the number of the ability that triggers once it is paid (`reflexes_apart`).
+pub fn price_of_trigger(rule: &Ir) -> Option<(Ir, i64)> {
+    let [first] = rule.get("effects").items() else {
+        return None;
+    };
+    let [makes] = first.get("effects").items() else {
+        return None;
+    };
+    let number = makes
+        .get("rule")
+        .num()
+        .filter(|_| makes.kind() == MAKES_TRIGGER)?;
+    Some((first.get("cost").clone(), number as i64))
+}
+
+/// The number the net gives an ability of this card: that of its printed rule, or of the trigger one of them makes.
+pub fn number_as_read(definition: &Ir, rule: &Ir) -> Option<usize> {
+    let printed = definition.get("rules").items().iter();
+    printed.clone().position(|r| r == rule).or_else(|| {
+        let makes = |r: &Ir| r.repr().contains("'createReflexiveTrigger'");
+        if !printed.clone().any(makes) {
+            return None;
+        }
+        let read = as_read(definition);
+        let mut read = read.get("rules").items().iter();
+        read.position(|r| r.has(MADE_BY) && r.without(&[MADE_BY]) == *rule)
+    })
 }
 
 /// "Reveals cards from the top of their library until they reveal a land card, then puts those cards into their graveyard":

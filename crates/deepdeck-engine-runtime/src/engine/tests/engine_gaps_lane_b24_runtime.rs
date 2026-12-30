@@ -544,3 +544,144 @@ fn a_shuffled_library_placement_needs_no_position_only_with_random_order() {
     ))));
     assert!(!rule_is_executable(&placement(None)));
 }
+
+/// Pays with the option that asks for the objects, then answers these.
+struct SetPayer {
+    ids: Vec<String>,
+    /// The options of each question.
+    offered: Vec<usize>,
+}
+
+impl DecisionProvider for SetPayer {
+    fn choose(
+        &mut self,
+        _: &GameState,
+        request: &EngineDecisionRequest,
+    ) -> Result<usize, EngineError> {
+        self.offered.push(request.options.len());
+        Ok(request
+            .options
+            .iter()
+            .position(|option| option.decisions.contains_key("costObjectSelection"))
+            .expect("an option asks for the objects"))
+    }
+
+    fn choose_card_instance_ids(
+        &mut self,
+        _: &GameState,
+        request: &EngineDecisionRequest,
+    ) -> Result<Vec<String>, EngineError> {
+        assert!(matches!(
+            request.choice,
+            Some(DecisionChoice::CardSelection { .. })
+        ));
+        self.offered.push(request.options.len());
+        Ok(self.ids.clone())
+    }
+}
+
+/// Resolves `rule` for `source`, paid with `ids`.
+fn resolve_with_set(
+    engine: &mut GameEngine,
+    rule: &Value,
+    ids: &[&str],
+) -> (Result<(), EngineError>, Vec<usize>) {
+    admit(engine);
+    let stack_object = StackObject {
+        id: "stack:b24".to_string(),
+        controller: "player-0".to_string(),
+        card: engine.state.players[0].battlefield[0].clone(),
+        cant_be_countered: false,
+        exile_on_leave_stack: false,
+        ability_kind: Some(rule["kind"].as_str().unwrap_or_default().to_string()),
+        ability_rule: Some(rule.clone()),
+        decisions: BTreeMap::new(),
+        targets: BTreeMap::new(),
+    };
+    let mut payer = SetPayer {
+        ids: ids.iter().map(ToString::to_string).collect(),
+        offered: Vec::new(),
+    };
+    let resolved = engine.execute_effects(
+        &rule["effects"],
+        &stack_object,
+        &mut BTreeMap::new(),
+        &mut BTreeMap::new(),
+        &mut payer,
+    );
+    (resolved, payer.offered)
+}
+
+/// Thirty-six graveyard cards make 7,140 sets of three: one option asks for
+/// the cards, any three of them pay, and four do not.
+#[test]
+fn forage_asks_for_the_cards_of_a_large_graveyard() {
+    let rule = executable_rule(
+        "Shared forager",
+        "Creature \u{2014} Squirrel",
+        "At the beginning of your upkeep, sacrifice this creature unless you forage.",
+        0,
+    );
+    let names = (0..36).map(|index| format!("g{index}")).collect::<Vec<_>>();
+    let cards = names
+        .iter()
+        .map(|name| (name.as_str(), "Land"))
+        .collect::<Vec<_>>();
+
+    let mut engine = setup(&cards);
+    let (resolved, offered) = resolve_with_set(&mut engine, &rule, &["g35", "g20", "g34"]);
+    resolved.expect("three cards forage");
+    assert_eq!(offered, [2, 64]);
+    assert!(on_battlefield(&engine, "source"));
+    assert_eq!(engine.state.players[0].graveyard.len(), 33);
+    for id in ["g35", "g20", "g34"] {
+        assert!(in_zone(&engine.state.players[0].exile, id), "{id}");
+    }
+
+    let mut engine = setup(&cards);
+    let (resolved, _) = resolve_with_set(&mut engine, &rule, &["g1", "g2", "g3", "g4"]);
+    assert!(resolved.is_err(), "forage exiles exactly three cards");
+    assert_eq!(engine.state.players[0].graveyard.len(), 36);
+}
+
+/// Phyrexian Dreadnought beside fourteen creatures of power 2: any of the
+/// sets of total power 12 or greater pays, and no smaller one.
+#[test]
+fn a_total_power_cost_asks_for_the_set_when_there_are_thousands() {
+    let rule = executable_rule(
+        "Phyrexian Dreadnought",
+        "Artifact Creature \u{2014} Phyrexian Dreadnought",
+        "Trample\nWhen this creature enters, sacrifice it unless you sacrifice any number of creatures with total power 12 or greater.",
+        1,
+    );
+    let board = |creatures: usize| {
+        let mut engine = setup(&[]);
+        for index in 0..creatures {
+            let id = format!("c{index}");
+            engine.state.players[0].battlefield.push(instance(
+                &id,
+                0,
+                definition(&id, "Creature \u{2014} Bear"),
+            ));
+        }
+        engine
+    };
+    let given = ["c13", "c12", "c11", "c10", "c9", "c7", "c1"];
+
+    let mut engine = board(14);
+    let (resolved, offered) = resolve_with_set(&mut engine, &rule, &given);
+    resolved.expect("a total power of 14 pays");
+    assert_eq!(offered, [2, 64]);
+    assert!(on_battlefield(&engine, "source"));
+    assert_eq!(engine.state.players[0].battlefield.len(), 8);
+
+    let mut engine = board(14);
+    let (resolved, _) = resolve_with_set(&mut engine, &rule, &given[..5]);
+    assert!(resolved.is_err(), "a total power of 10 does not pay");
+    assert_eq!(engine.state.players[0].battlefield.len(), 15);
+
+    // Few creatures: every set is an option, as before.
+    let mut engine = board(6);
+    resolve(&mut engine, &rule, "source", true);
+    assert_eq!(engine.state.players[0].battlefield.len(), 1);
+}

@@ -349,6 +349,7 @@ impl GameEngine {
                         id: &proposal.id,
                         source_id: &proposal.source_id,
                         source_name: &proposal.source_name,
+                        outcomes: None,
                     })
                     .collect::<Vec<_>>();
                 let id =
@@ -367,6 +368,7 @@ impl GameEngine {
                         id: &proposal.id,
                         source_id: &proposal.source_id,
                         source_name: &proposal.source_name,
+                        outcomes: None,
                     },
                     provider,
                 )?
