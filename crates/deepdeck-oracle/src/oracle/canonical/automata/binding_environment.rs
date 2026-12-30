@@ -3722,6 +3722,16 @@ pub(in crate::oracle::canonical) fn recognize_that_player(
             object,
         });
     }
+    // `Whenever a permanent an opponent owns enters under your control,
+    // they ...`: the other player the object's ownership relation named.
+    if let Some(object) = other_player_owned_event_object(environment) {
+        cursor.enter("player-subject.object-owner");
+        cursor.enter("player-subject.complete");
+        return Ok(BoundPlayerReference::ObjectRelation {
+            relation: ObjectPlayerRelation::Owner,
+            object,
+        });
+    }
     // `deals damage to each player equal to the number of lands that player
     // controls`: the player of the action whose operand is being read.
     if environment.acting_player {
@@ -3982,6 +3992,35 @@ fn controlled_object_player(environment: &BindingEnvironment) -> Option<Permanen
         // land an opponent controls enters`).
         event.filter(|reference| *reference == antecedent.reference)
     })
+}
+
+/// The event's object written `a NOUN an opponent owns` or `a NOUN you
+/// don't own` (CR 108.3), when no controller relation names another player:
+/// its owner is `that player`. Another object named since is nearer.
+fn other_player_owned_event_object(
+    environment: &BindingEnvironment,
+) -> Option<PermanentEffectReference> {
+    fn owned_by_another(predicate: &ObjectPredicate) -> bool {
+        match predicate {
+            ObjectPredicate::OwnedByAbilityController { negated } => *negated,
+            ObjectPredicate::Intersection(operands) => operands.iter().any(owned_by_another),
+            ObjectPredicate::Union(branches) => {
+                !branches.is_empty() && branches.iter().all(owned_by_another)
+            }
+            _ => false,
+        }
+    }
+    let slot = environment.frame.event_object.as_ref()?;
+    let nearest = environment
+        .object
+        .as_ref()
+        .is_none_or(|antecedent| antecedent.reference == slot.reference);
+    (nearest
+        && slot.subject
+        && !slot.controller.is_some_and(names_other_player)
+        && relation_supported(slot.reference)
+        && owned_by_another(&slot.predicate))
+    .then_some(slot.reference)
 }
 
 /// The program's singular declared target that is no battlefield permanent

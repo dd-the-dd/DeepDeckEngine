@@ -1,0 +1,156 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "joined-reminders-and-owned-entries-lot1c",
+  "cases": [
+    {
+      "id": "joined-reminder.bitter-work",
+      "request": {
+        "cardName": "Bitter Work",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}{R}{G}",
+        "oracleText": "Whenever you attack a player with one or more creatures with power 4 or greater, draw a card.\nExhaust — {4}: Earthbend 4. Activate only during your turn. (Target land you control becomes a 0/0 creature with haste that's still a land. Put four +1/+1 counters on it. When it dies or is exiled, return it to the battlefield tapped. Activate each exhaust ability only once.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": {
+                  "abilityClass": "exhaust",
+                  "activationLimit": {
+                    "kind": "oncePerGameObjectAbility"
+                  },
+                  "activationCondition": {
+                    "kind": "duringControllerTurn"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "joined-reminder.scry-sibling",
+      "request": {
+        "cardName": "Fixture Forge",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "Exhaust — {2}: Scry 1. (Look at the top card of your library. You may put that card on the bottom. Activate each exhaust ability only once.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": {
+                  "abilityClass": "exhaust",
+                  "activationLimit": {
+                    "kind": "oncePerGameObjectAbility"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "owned-entry.brainstealer-dragon",
+      "request": {
+        "cardName": "Brainstealer Dragon",
+        "typeLine": "Creature — Dragon Horror",
+        "manaCost": "{5}{B}{B}",
+        "oracleText": "Flying\nAt the beginning of your end step, exile the top card of each opponent's library. You may play those cards for as long as they remain exiled. If you cast a spell this way, you may spend mana as though it were mana of any color to cast it.\nWhenever a nonland permanent an opponent owns enters the battlefield under your control, they lose life equal to its mana value.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": {
+                  "event": {
+                    "kind": "permanentEntered",
+                    "ownership": "notOwned"
+                  },
+                  "effects": [
+                    {
+                      "kind": "loseLife",
+                      "amount": {
+                        "kind": "manaValueOf"
+                      },
+                      "performer": {
+                        "kind": "ownerOf"
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "owned-entry.not-owned-sibling",
+      "request": {
+        "cardName": "Fixture Tollkeeper",
+        "typeLine": "Creature — Rogue",
+        "manaCost": "{1}{B}",
+        "oracleText": "Whenever a creature you don't own enters under your control, that player loses 1 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": {
+                  "event": {
+                    "kind": "permanentEntered",
+                    "ownership": "notOwned"
+                  },
+                  "effects": [
+                    {
+                      "kind": "loseLife",
+                      "player": {
+                        "kind": "ownerOf"
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

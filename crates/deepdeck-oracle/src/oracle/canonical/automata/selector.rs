@@ -710,6 +710,34 @@ impl RecognizedObjectQuery {
         })
     }
 
+    /// The subject of a zone-change event (`a permanent an opponent owns
+    /// enters under your control`). Every player but the ability's controller
+    /// is an opponent (CR 102.2), so an object an opponent owns is one the
+    /// controller does not own: the relation the event's record keeps
+    /// (CR 108.3). Any other relation reads as for a control consumer.
+    pub(in crate::oracle::canonical) fn into_event_subject_query(
+        mut self,
+        cursor: &mut OracleTokenCursor<'_>,
+    ) -> MachineResult<super::ObjectQueryNode> {
+        let opponent_owned = self.relations.owner.as_ref().is_some_and(|owner| {
+            owner.scope == QuerySubjectScope::OpponentOfAbilityController && !owner.site.past
+        });
+        if !opponent_owned {
+            return self.into_object_query(cursor);
+        }
+        self.relations.owner = None;
+        let mut query = self.into_object_query(cursor)?;
+        let owned = SelectorPredicate::OwnedByAbilityController { negated: true };
+        query.predicate = match query.predicate {
+            SelectorPredicate::Intersection(mut operands) => {
+                operands.push(owned);
+                SelectorPredicate::Intersection(operands)
+            }
+            predicate => SelectorPredicate::Intersection(vec![predicate, owned]),
+        };
+        Ok(query)
+    }
+
     /// The objects an event record describes (`a permanent you controlled
     /// left the battlefield this turn`): the control relation is the one the
     /// record keeps, the player who controlled the object as the event
@@ -891,6 +919,15 @@ pub(in crate::oracle::canonical) fn recognize_object_query(
     cursor: &mut OracleTokenCursor<'_>,
 ) -> MachineResult<super::ObjectQueryNode> {
     recognize_object_noun_query(cursor, ObjectQueryContext::ORDINARY)?.into_object_query(cursor)
+}
+
+/// The object query of a zone-change event's subject (see
+/// [`RecognizedObjectQuery::into_event_subject_query`]).
+pub(in crate::oracle::canonical) fn recognize_event_subject_query(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<super::ObjectQueryNode> {
+    recognize_object_noun_query(cursor, ObjectQueryContext::ORDINARY)?
+        .into_event_subject_query(cursor)
 }
 
 /// The ordinary object query of an event record, whose control relation may

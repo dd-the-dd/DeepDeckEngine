@@ -21420,6 +21420,8 @@ mod lot1c_costs_and_colors_runtime;
 mod lot1c_counts_and_graveyards_runtime;
 #[path = "tests/lot1c_linked_exile_permissions_runtime.rs"]
 mod lot1c_linked_exile_permissions_runtime;
+#[path = "tests/lot1c_owned_entries_and_exhaust_runtime.rs"]
+mod lot1c_owned_entries_and_exhaust_runtime;
 #[path = "tests/lot1c_play_support.rs"]
 mod lot1c_play_support;
 #[path = "tests/lot1c_spell_limits_and_chosen_types_runtime.rs"]
