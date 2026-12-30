@@ -686,14 +686,14 @@ impl GameEngine {
 
     /// Poison counters a damage event puts on `player_id` (infect, toxic) once
     /// every quantity replacement has modified them (CR 120.3b, 122.1,
-    /// 614.1a). Damage is dealt without a decision callback, so a replacement
-    /// set that needs an ordering is refused instead of being applied in an
-    /// arbitrary order. The damage source's controller puts the counters.
+    /// 614.1a), in the order the damaged player chooses with `provider` (CR
+    /// 616.1). The damage source's controller puts the counters.
     pub(super) fn damage_poison_quantity(
         &self,
         player_id: &str,
         count: i32,
         performer: Option<&str>,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<i32, EngineError> {
         self.resolve_quantity_event(
             QuantityEvent {
@@ -705,7 +705,7 @@ impl GameEngine {
                     counter: "poison",
                 },
             },
-            &mut OptionalQuantityProvider(None),
+            provider,
         )
         .map(|resolution| resolution.amount)
     }
@@ -764,14 +764,19 @@ impl GameEngine {
             applied: Vec::new(),
         };
         let chooser = event.recipient.controller().to_string();
-        let applied = self.run_replacement_pipeline(
-            &proposals,
-            &mut resolution,
-            &ReplacementOrder::AffectedChooses {
+        let order = if self.quantity_order_is_indifferent(&proposals, event) {
+            ReplacementOrder::FirstProposed
+        } else {
+            ReplacementOrder::AffectedChooses {
                 player_id: &chooser,
                 request_prefix: "quantity-replacement",
                 decision_key: "quantityReplacementId",
-            },
+            }
+        };
+        let applied = self.run_replacement_pipeline(
+            &proposals,
+            &mut resolution,
+            &order,
             provider,
             |proposal, resolution| {
                 resolution.amount > 0
@@ -799,6 +804,78 @@ impl GameEngine {
         resolution.applied = applied;
         Ok(resolution)
     }
+
+    /// Whether every order of the replacements that can apply to `event`
+    /// gives the same quantity (two doublers, two `plus one`): choosing
+    /// between them cannot change the event, so nothing is asked (CR 616.1).
+    fn quantity_order_is_indifferent(
+        &self,
+        proposals: &[ReplacementProposal<ApplicableProgram>],
+        event: QuantityEvent<'_>,
+    ) -> bool {
+        if proposals.len() < 2 {
+            return true;
+        }
+        // What can apply at some amount and origin; the rest never does.
+        let programs = proposals
+            .iter()
+            .filter(|proposal| {
+                self.quantity_program_matches(
+                    &proposal.program,
+                    event,
+                    i32::MAX,
+                    QuantityOrigin::Effect,
+                )
+            })
+            .map(|proposal| &proposal.program.program)
+            .collect::<Vec<_>>();
+        programs.len() < 2
+            || programs.len() <= MAX_COMPARED_QUANTITY_PROGRAMS
+                && single_quantity_outcome(
+                    &programs,
+                    &mut vec![false; programs.len()],
+                    event.amount,
+                    event.origin,
+                    &mut None,
+                )
+    }
+}
+
+/// Beyond this many replacements of one event their orders are not compared:
+/// the affected player is asked.
+const MAX_COMPARED_QUANTITY_PROGRAMS: usize = 5;
+
+/// Whether applying the unused `programs` in any order ends on one amount,
+/// recorded in `outcome`. An undefined result counts as a difference.
+fn single_quantity_outcome(
+    programs: &[&Program],
+    used: &mut [bool],
+    amount: i32,
+    origin: QuantityOrigin,
+    outcome: &mut Option<i32>,
+) -> bool {
+    let mut applied = false;
+    for index in 0..programs.len() {
+        let pattern = &programs[index].event;
+        if used[index]
+            || amount < pattern.minimum
+            || (matches!(pattern.origin, OriginFilter::Effect) && origin != QuantityOrigin::Effect)
+        {
+            continue;
+        }
+        applied = true;
+        let Ok(next) = programs[index].quantity.evaluate(amount) else {
+            return false;
+        };
+        used[index] = true;
+        let single =
+            single_quantity_outcome(programs, used, next.max(0), QuantityOrigin::Effect, outcome);
+        used[index] = false;
+        if !single {
+            return false;
+        }
+    }
+    applied || *outcome.get_or_insert(amount) == amount
 }
 
 #[cfg(test)]
