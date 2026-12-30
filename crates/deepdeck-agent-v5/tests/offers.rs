@@ -1,0 +1,198 @@
+//! The Engine shows what one card offers at a time (`Decision::open`): the answer is always one it offers when it is given.
+
+use crate::whole::{agent, card, counted, creature, mountain, none, position};
+use deepdeck_agent_v5::agent::decision::{Action, Decision, Table};
+use deepdeck_net::{Ir, Sym, ir};
+use std::cell::RefCell;
+use std::rc::Rc;
+
+/// The Engine: what each card offers, and what it shows now.
+struct Engine {
+    offers: Vec<(&'static str, Vec<Ir>)>,
+    shows: RefCell<Ir>,
+    opened: RefCell<Vec<String>>,
+}
+
+fn pass() -> Ir {
+    ir!({"id": "pass", "kind": "passPriority", "label": "Pass priority"})
+}
+
+fn cast(id: &str, name: &str) -> Ir {
+    ir!({"id": format!("cast:hand:{id}:0:0:0"), "kind": "castSpell", "label": format!("Cast {name} from hand"), "cardInstanceId": id})
+}
+
+impl Engine {
+    fn new(offers: Vec<(&'static str, Vec<Ir>)>) -> Rc<Self> {
+        let first = ir!({"id": "priority:2:0:0", "kind": "priority", "playerId": "p1", "optionsDeferred": true,
+                         "options": Ir::list([pass()])});
+        Rc::new(Self {
+            offers,
+            shows: RefCell::new(first),
+            opened: RefCell::default(),
+        })
+    }
+    fn asks(self: &Rc<Self>, observation: Ir) -> Decision {
+        let raw = self.shows.borrow().clone();
+        Decision::new(
+            "priority:2:0:0".into(),
+            "p1".into(),
+            raw,
+            observation,
+            Some(self.clone()),
+        )
+    }
+    /// Whether this answer is one of what is shown now.
+    fn takes(&self, answer: &Ir) -> bool {
+        self.shows
+            .borrow()
+            .get("options")
+            .items()
+            .iter()
+            .any(|o| o.get("id") == answer.get("actionId"))
+    }
+}
+
+impl Table for Engine {
+    fn fallback(&self, decision: &Decision) -> Ir {
+        panic!("Playbook v2 was asked: {}", decision.kind())
+    }
+    fn fallback_said(&self) -> Ir {
+        Ir::Null
+    }
+    fn propose(&self, proposal: &Ir) -> Ir {
+        let id = proposal.get("cardInstanceId").py_str();
+        let own = self.offers.iter().find(|(card, _)| *card == id);
+        let options = [pass()]
+            .into_iter()
+            .chain(own.into_iter().flat_map(|(_, offers)| offers.clone()));
+        let next = self
+            .shows
+            .borrow()
+            .with("options", Ir::list(options.collect::<Vec<Ir>>()))
+            .with("openedCardInstanceId", id.as_str());
+        self.opened.borrow_mut().push(id);
+        *self.shows.borrow_mut() = next.clone();
+        next
+    }
+}
+
+#[test]
+fn a_card_opened_since_is_opened_again() {
+    let engine = Engine::new(vec![
+        ("a", vec![cast("a", "Ant")]),
+        ("b", vec![cast("b", "Bee")]),
+        ("c", vec![]),
+    ]);
+    let decision = engine.asks(position("precombatMain", 20, vec![], vec![], vec![], &[]));
+    assert!(decision.open("a".into(), None));
+    let chosen: Vec<Action> = decision.actions_of("castSpell");
+    let before = decision.replaced();
+    decision.open("b".into(), None);
+    decision.open("c".into(), None);
+    assert_ne!(decision.replaced(), before);
+    assert!(decision.actions_of("castSpell").is_empty());
+    assert_eq!(decision.still_offered(&chosen), chosen);
+    assert!(engine.takes(&decision.choose(&chosen[0])));
+    // what is offered no more is not given back
+    let gone = Action(cast("a", "Ant").with("id", "cast:hand:a:9:9:9"));
+    assert!(decision.still_offered(&[gone]).is_empty());
+}
+
+fn lands(n: usize) -> Vec<Ir> {
+    (0..n)
+        .map(|i| card(&format!("l{i}"), mountain(), "p1"))
+        .collect()
+}
+
+#[test]
+fn what_is_answered_is_offered_when_it_is() {
+    // the Bear is the only card it may pay for: the others are looked at after it
+    let dear = |name: &str| creature(name, "9").with("manaCost", "{8}{R}");
+    let deck = [
+        creature("Bear", "2"),
+        dear("Wurm"),
+        dear("Whale"),
+        dear("Giant"),
+        mountain(),
+    ];
+    let hand = vec![
+        card("b", creature("Bear", "2"), "p1"),
+        card("w1", dear("Wurm"), "p1"),
+        card("w2", dear("Whale"), "p1"),
+        card("w3", dear("Giant"), "p1"),
+    ];
+    for _ in 0..5 {
+        let engine = Engine::new(vec![("b", vec![cast("b", "Bear")])]);
+        let agent = agent(&deck, Rc::default());
+        let decision = engine.asks(position(
+            "precombatMain",
+            20,
+            hand.clone(),
+            lands(2),
+            vec![],
+            &[],
+        ));
+        let answer = agent.make_decision(&decision);
+        let opened = engine.opened.borrow().clone();
+        assert!(engine.takes(&answer), "{answer:?} after {opened:?}");
+        assert_eq!(answer.get("actionId").py_str(), "cast:hand:b:0:0:0");
+        assert!(
+            opened.iter().any(|id| id.starts_with('w')) && opened.last().is_some_and(|i| i == "b"),
+            "{opened:?}"
+        );
+        assert_eq!(counted(&agent, "offer.gone"), 0);
+    }
+}
+
+#[test]
+fn before_the_main_phase_its_plays_wait() {
+    let bauble = || {
+        ir!({"id": "Trinket", "name": "Trinket", "typeLine": "Artifact Creature — Test", "manaCost": "{0}",
+             "power": "2", "toughness": "2", "rules": none()})
+    };
+    let deck = [bauble(), creature("Bear", "2"), mountain()];
+    for step in ["upkeep", "draw", "combatDamage", "endCombat"] {
+        let engine = Engine::new(vec![]);
+        let agent = agent(&deck, Rc::default());
+        let hand = vec![
+            card("t", bauble(), "p1"),
+            card("b", creature("Bear", "2"), "p1"),
+        ];
+        let answer =
+            agent.make_decision(&engine.asks(position(step, 20, hand, lands(3), vec![], &[])));
+        assert_eq!(answer.get("actionId").py_str(), "pass", "{step}");
+    }
+}
+
+#[test]
+fn a_card_that_may_be_suspended_is_weighed_whole() {
+    let rule = ir!({"kind": "keywordAbility", "source": ir!({"kind": "self"}),
+        "ability": ir!({"kind": "suspend", "timeCounters": 4_i64, "cost": ir!({"kind": "payMana", "manaCost": "{R}"})})});
+    let late = || {
+        ir!({"id": "Late", "name": "Late", "typeLine": "Sorcery", "manaCost": "", "colors": Ir::list(["R"]),
+             "rules": Ir::list([rule.clone(), ir!({"kind": "spellAbility", "source": ir!({"kind": "self"}),
+                "effects": Ir::list([ir!({"kind": "drawCards", "count": ir!({"kind": "integer", "value": 3_i64}),
+                    "player": ir!({"kind": "controllerOf", "object": ir!({"kind": "self"})})})])})])})
+    };
+    let deck = [late(), creature("Bear", "2"), mountain()];
+    let suspend = ir!({"id": "suspend:t", "kind": "activateAbility", "label": "Suspend Late", "cardInstanceId": "t"});
+    for lands_ in [1, 2, 3] {
+        for step in ["precombatMain", "postcombatMain"] {
+            let engine = Engine::new(vec![
+                ("t", vec![suspend.clone()]),
+                ("b", vec![cast("b", "Bear")]),
+            ]);
+            let agent = agent(&deck, Rc::default());
+            let hand = vec![
+                card("t", late(), "p1"),
+                card("b", creature("Bear", "2"), "p1"),
+            ];
+            let mine = lands(lands_);
+            let answer =
+                agent.make_decision(&engine.asks(position(step, 20, hand, mine, vec![], &[])));
+            assert!(engine.takes(&answer));
+            let errors: Vec<Sym> = agent.value_errors.borrow().clone();
+            assert!(errors.is_empty(), "{lands_} lands, {step}: {errors:?}");
+        }
+    }
+}

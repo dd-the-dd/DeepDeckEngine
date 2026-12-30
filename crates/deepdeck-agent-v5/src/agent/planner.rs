@@ -3,6 +3,7 @@
 //! `Planner` is Python's chain `NetPlannerAgent`, `AdversarialPlannerAgent`, `_TreePlanner` in one struct, as v5 uses it: it
 //! never searches. What it notes for the choices a played move asks as it resolves is `Planned`.
 
+use crate::agent::adversary::{given_up, sacrifice_keys};
 use crate::agent::ahead::{Refused, Try, Want};
 use crate::agent::decision::{Action, Decision, Table, action_id, fold, mapping};
 use crate::agent::tree::DeckList;
@@ -327,6 +328,8 @@ pub fn shared(a: &[Sym], b: &[Sym]) -> usize {
 /// What the net of an observation is built from.
 pub struct Listed {
     pub key: NetKey,
+    /// The key by how many assumed decks the net has the cards of: it names what the net holds, and no card left out.
+    pub keys: Vec<(i64, NetKey)>,
     /// My tokens in play.
     pub mine: Vec<Ir>,
     /// The opponent's cards seen.
@@ -394,6 +397,8 @@ pub struct Combat {
     pub net: Option<Rc<Live>>,
     pub choice: Option<Rc<crate::search::scenarios::Choice>>,
     pub reason: String,
+    /// All of it is declared: what is asked next is another combat, of the same turn or not.
+    pub over: bool,
 }
 
 /// `net_planner.py:192`
@@ -406,6 +411,8 @@ pub struct Planner {
     pub nets: RefCell<Map<NetKey, Rc<Live>>>,
     pub known_depth: Cell<i64>,
     pub combat: RefCell<Option<Combat>>,
+    /// Whether Playbook v2 was asked this decision.
+    pub asked: Cell<bool>,
     pub explanation: RefCell<Ir>,
     pub counters: RefCell<Map<Sym, i64>>,
     pub errors: RefCell<Vec<Sym>>,
@@ -445,6 +452,7 @@ impl Planner {
             nets: RefCell::default(),
             known_depth: Cell::new(0),
             combat: RefCell::default(),
+            asked: Cell::default(),
             explanation: RefCell::new(Ir::Null),
             counters: RefCell::default(),
             errors: RefCell::default(),
@@ -507,19 +515,13 @@ impl Planner {
         *self.combat.borrow_mut() = None;
     }
 
-    /// `AdversarialPlannerAgent.make_decision`: a choice a played step asks as it resolves, or anything Playbook v2 owns.
+    /// `AdversarialPlannerAgent.make_decision`: a choice a played step asks as it resolves, or one no net is read for yet.
     pub fn make_decision(&self, decision: &Decision) -> Ir {
         self.note_shortcut(decision);
-        let planned = self.planned_sacrifice(decision);
-        let response = planned
+        let response = self
+            .planned_sacrifice(decision)
             .or_else(|| self.coloured(decision))
-            .unwrap_or_else(|| {
-                if !PLANNED.contains(&decision.kind().as_str()) {
-                    return self.fall_back(decision, None);
-                }
-                self.count("decisions");
-                self.fall_back(decision, Some("noDeck"))
-            });
+            .unwrap_or_else(|| self.fall_back(decision));
         // no proof is ever run: `_proof_verified` is None
         let told = self.explanation.borrow().clone();
         if told.is_map() {
@@ -532,23 +534,40 @@ impl Planner {
         response
     }
 
-    /// Playbook v2's answer.
-    pub fn ask_fallback(&self, decision: &Decision) -> Ir {
-        self.table.fallback(decision)
+    /// One of the actions that are the same move to the net: the one that gives up the fewest cards, the Engine's first.
+    pub fn one_of(&self, decision: &Decision, actions: &[Action]) -> Ir {
+        let given = |a: &Action| given_up(a, &sacrifice_keys(decision.card_for(a).as_ref())).len();
+        let one = actions.iter().min_by_key(|a| given(a));
+        decision.choose(one.expect("a move has an action"))
     }
 
-    /// `_plain_fallback`
-    pub fn fall_back(&self, decision: &Decision, reason: Option<&str>) -> Ir {
-        if let Some(reason) = reason {
-            self.count("fallback");
-            self.count(&format!("fallback.{reason}"));
+    /// The legal answer that commits the least: pass, or declare nothing more. When the Engine asks for an attacker or a blocker,
+    /// the weakest creature.
+    pub fn least(&self, decision: &Decision) -> Ir {
+        let done = ["passPriority", "finishAttackers", "finishBlockers"];
+        if let Some(done) = done.iter().find_map(|kind| decision.first(kind)) {
+            return decision.choose(&done);
         }
-        let response = self.ask_fallback(decision);
+        let actions: Vec<Action> = decision
+            .actions()
+            .into_iter()
+            .filter(|a| !a.is("cancelAttacker") && !a.is("cancelBlocker"))
+            .collect();
+        let power = |a: &Action| decision.card_for(a).map_or(0, |c| c.power());
+        let one = actions.iter().min_by_key(|a| power(a));
+        decision.choose(one.expect("the Engine offers an answer"))
+    }
+
+    /// `_plain_fallback`: Playbook v2 decides, a choice no net is read for yet.
+    fn fall_back(&self, decision: &Decision) -> Ir {
+        assert!(
+            !PLANNED.contains(&decision.kind().as_str()),
+            "Playbook v2 decides no {}",
+            decision.kind()
+        );
+        self.asked.set(true);
+        let response = self.table.fallback(decision);
         let mut told = self.table.fallback_said();
-        if let Some(reason) = reason {
-            let base = if told.is_map() { told } else { Ir::empty() };
-            told = base.with("netPlan", Ir::map([("model", MODEL), ("fallback", reason)]));
-        }
         if let Some(miss) = self.planned.borrow_mut().picks_miss.take() {
             let plan = if told.get("netPlan").is_map() {
                 told.get("netPlan").clone()
@@ -624,11 +643,12 @@ impl Planner {
 
     /// `_TreePlanner._listed`: with the cards the opponent's deck is taken to play.
     pub fn listed(&self, raw: &Ir, player_id: Sym) -> Listed {
-        let (mut key, mine, seen) = self.listed_seen(raw, player_id);
+        let (key, mine, seen) = self.listed_seen(raw, player_id);
         let front = |name: &str| fold(crate::agent::tree::front(name));
         let name_of = |card: &Ir| crate::agent::decision::text(card.get("name"));
         let shown: Set<Sym> = seen.iter().map(|c| front(&name_of(c))).collect();
         let mut cards: Map<Sym, Ir> = Map::default();
+        let mut ranks: Map<Sym, i64> = Map::default();
         for (rank, deck) in self.assumed.borrow().iter().enumerate() {
             for card in deck.listed().iter().flat_map(|cards| cards.iter()) {
                 let name = card.get("name").py_str();
@@ -646,12 +666,14 @@ impl Planner {
                         rank as i64 + 1
                     };
                     self.place.borrow_mut().insert(card.ident(), place);
+                    ranks.insert(fold(&name), place);
                 }
             }
         }
         if cards.is_empty() {
             return Listed {
                 key: net_key(key),
+                keys: vec![],
                 mine,
                 seen,
             };
@@ -666,9 +688,17 @@ impl Planner {
                 cards.insert(fold(&name), card);
             }
         }
-        key.extend(cards.keys().copied());
+        let holding = |limit: i64| {
+            let there = cards
+                .keys()
+                .copied()
+                .filter(|name| ranks.get(name).is_none_or(|rank| *rank <= limit));
+            net_key(key.iter().copied().chain(there))
+        };
+        let limits = self.limits_tried();
         Listed {
-            key: net_key(key),
+            key: holding(limits[0]),
+            keys: limits.into_iter().map(|n| (n, holding(n))).collect(),
             mine,
             seen: cards.into_values().collect(),
         }
@@ -676,6 +706,21 @@ impl Planner {
 
     fn assumed_ids(&self) -> Vec<Sym> {
         self.assumed.borrow().iter().map(|d| d.id).collect()
+    }
+
+    /// How many of the assumed decks a net is made with: as many as there was room for, then the likeliest one, then none.
+    fn limits_tried(&self) -> Vec<i64> {
+        let ids = self.assumed_ids();
+        let room = self.limits.borrow().get(&ids).copied();
+        let limit = room.unwrap_or(ids.len() as i64);
+        let mut out = vec![limit];
+        if limit > 1 {
+            out.push(1);
+        }
+        if limit > 0 {
+            out.push(0);
+        }
+        out
     }
 
     /// `_TreePlanner._built` as a job: the net with the cards of as many assumed decks as it had room for, then with the
@@ -691,30 +736,17 @@ impl Planner {
         near: bool,
         most: Option<usize>,
     ) -> Want {
-        let ids = self.assumed_ids();
-        let limit = self
-            .limits
-            .borrow()
-            .get(&ids)
-            .copied()
-            .unwrap_or(ids.len() as i64);
         let place = self.place.borrow();
         let rank = |c: &Ir| place.get(&c.ident()).copied().unwrap_or(0);
-        let mut limits = vec![limit];
-        if limit > 1 {
-            limits.push(1);
-        }
-        if limit > 0 {
-            limits.push(0);
-        }
-        let ways = limits
-            .iter()
+        let ways = self
+            .limits_tried()
+            .into_iter()
             .map(|limit| {
-                let theirs: Vec<Ir> = seen.iter().filter(|c| rank(c) <= *limit).cloned().collect();
-                let guessed = *limit > 0 && theirs.iter().any(|c| rank(c) != 0);
+                let theirs: Vec<Ir> = seen.iter().filter(|c| rank(c) <= limit).cloned().collect();
+                let guessed = limit > 0 && theirs.iter().any(|c| rank(c) != 0);
                 Try {
                     theirs,
-                    limit: *limit,
+                    limit,
                     most: if guessed {
                         2 * LARGE
                     } else {
@@ -978,16 +1010,14 @@ impl Planner {
             }
         }
         combat.last = None;
+        combat.over = finish.is_some();
         drop(held);
         let Some(finish) = finish else {
+            // (the Engine asks for an attack or a block the best line does not have)
             self.unmapped(&format!("no finish ({})", decision.kind()));
-            let response = self.fall_back(decision, Some("unmapped"));
-            let label = self
-                .explanation
-                .borrow()
-                .get("choice")
-                .sym()
-                .or_else(|| action_id(&response));
+            self.count("combat.required");
+            let response = self.least(decision);
+            let label = action_id(&response);
             return (response, label);
         };
         self.count("planned");

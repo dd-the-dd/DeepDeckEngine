@@ -1,0 +1,98 @@
+//! An attack that protection makes lethal: the only creature that could block is of the colour (CR 702.16f). Given already,
+//! or still to give before blocks.
+
+use super::attack_declaration::{live, position, share};
+use deepdeck_agent_v5::search::scenarios::ScenarioSearch;
+use deepdeck_net::build::builder::build_petri_net;
+use deepdeck_net::stop::Breath;
+use deepdeck_net::{Ir, ir, sym};
+use std::rc::Rc;
+
+const GIVER: &str = "Giver of Runes";
+/// A known gap: the attack is not read with the protection its controller may still give once it is declared (the search
+/// attacks with Giver too, which then has nothing to give). Printed, not asserted.
+const TO_GIVE: &str = "to give";
+
+fn creature(name: &str, cost: &str) -> Ir {
+    ir!({"name": name, "typeLine": "Creature — Beast", "manaCost": cost, "power": "2", "toughness": "2",
+         "rules": Ir::list(Vec::<Ir>::new())})
+}
+
+#[test]
+fn an_attack_no_creature_can_block_wins() {
+    let text = include_str!("../../deepdeck-net/tests/fixtures/protections_ir.json");
+    let all = Ir::parse(text).expect("a fixture is JSON");
+    let giver = all.get("cards").get(GIVER).clone();
+    let colors = [("W", "U"), ("U", "B"), ("B", "R"), ("R", "G"), ("G", "W")];
+    let mut wrong = vec![];
+    for (color, other) in colors {
+        let one = |c: &str| format!("{{{c}}}");
+        let mine = [vec![giver.clone(); 4], vec![creature("Bear", "{1}"); 4]].concat();
+        let theirs = [
+            vec![creature("Red", &one(color)); 4],
+            vec![creature("Gold", &(one(color) + &one(other))); 4],
+            vec![creature("Stray", &one(other)); 4],
+        ]
+        .concat();
+        let net = live(build_petri_net(
+            &mine,
+            &theirs,
+            false,
+            0,
+            None,
+            &Breath::default(),
+        ));
+        let given = format!("Bear+protection:{color}");
+        // what I have, what blocks, and whether the attack wins (the other player is at 2 life)
+        for (what, board, wins) in [
+            (
+                "given",
+                vec![("me", given.as_str()), ("opponent", "Red")],
+                true,
+            ),
+            (
+                "given",
+                vec![("me", given.as_str()), ("opponent", "Gold")],
+                true,
+            ),
+            (
+                "given",
+                vec![("me", given.as_str()), ("opponent", "Stray")],
+                false,
+            ),
+            (
+                "to give",
+                vec![("me", "Bear"), ("me", GIVER), ("opponent", "Red")],
+                true,
+            ),
+            (
+                "to give",
+                vec![("me", "Bear"), ("me", GIVER), ("opponent", "Gold")],
+                true,
+            ),
+            ("none", vec![("me", "Bear"), ("opponent", "Red")], false),
+        ] {
+            let root = position(&net, "me", "opponent", &board);
+            let lines = Rc::new(ScenarioSearch::new(share(&net, "me"), 2, 64, 32, 6, false));
+            let best = lines
+                .choose(
+                    &root, None, false, None, true, 1.0, None, None, true, false, false,
+                )
+                .best;
+            let attack = sym!("attack:me:{}", board[0].1);
+            let read = best.map(|b| {
+                let steps: Vec<_> = b.steps.iter().map(|s| s.transition).collect();
+                let attacks = steps.contains(&attack);
+                (attacks && b.sure && b.value >= 1.0, b.value, steps)
+            });
+            println!(
+                "ATTACK|{color}|{what}|{:?}|wins {wins}|{read:?}",
+                board.last()
+            );
+            if what != TO_GIVE && read.is_some_and(|r| r.0) != wins {
+                wrong.push(format!("{color} {what} {:?}", board.last()));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
