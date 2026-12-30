@@ -3,6 +3,7 @@
 use super::*;
 use deepdeck_engine_runtime::engine::{ActionKind, DecisionKind, GameStep};
 use deepdeck_net::sym;
+use deepdeck_oracle::oracle::OracleCardFace;
 
 const DELVER: &str = "Delver of Secrets // Insectile Aberration";
 const FACES: [Printed; 2] = [
@@ -29,6 +30,51 @@ const FLUTE: Printed = (
     "Flash\nAs this artifact enters, choose a card name.\nSpells with the chosen name cost {3} more to cast.\nActivated abilities of sources with the chosen name can't be activated unless they're mana abilities.",
 );
 const ISLAND: Printed = ("Island", "Basic Land — Island", "", "", "{T}: Add {U}.");
+
+/// A transforming card, by its two faces as printed.
+fn transforming(name: &str, faces: [Printed; 2]) -> CardDefinition {
+    let size = |size: &str| -> (Option<String>, Option<String>) {
+        size.split_once('/')
+            .map_or((None, None), |(p, t)| (Some(p.into()), Some(t.into())))
+    };
+    let [front, back] = faces;
+    let (power, toughness) = size(front.3);
+    let compilation = compile_playable_card(PlayableCardInput {
+        id: name.into(),
+        face_id: None,
+        is_token: false,
+        is_game_piece: false,
+        is_sideboard: false,
+        power,
+        toughness,
+        oracle: OracleCardParseRequest {
+            card_name: name.into(),
+            type_line: format!("{} // {}", front.1, back.1),
+            mana_cost: Some(front.2.into()),
+            oracle_text: None,
+            layout: Some("transform".into()),
+            faces: faces
+                .iter()
+                .map(|(name, type_line, cost, printed, text)| {
+                    let (power, toughness) = size(printed);
+                    OracleCardFace {
+                        id: (*name).into(),
+                        name: (*name).into(),
+                        type_line: (*type_line).into(),
+                        mana_cost: Some((*cost).into()),
+                        oracle_text: (*text).into(),
+                        power,
+                        toughness,
+                        loyalty: None,
+                    }
+                })
+                .collect(),
+        },
+    })
+    .unwrap_or_else(|error| panic!("{name}: {error}"));
+    assert_eq!(compilation.unexecutable_rule_count, 0, "{name}");
+    compilation.card
+}
 
 /// My main phase, one Island up and a Delver in hand, once the opponent's Flute has named a card in my draw step: whether
 /// the Engine lets me cast the Delver, and whether the net does.

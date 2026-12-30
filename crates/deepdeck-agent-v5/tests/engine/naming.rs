@@ -1,8 +1,10 @@
 //! The card name a permanent asks for as it enters: one that changes what the opponent may do.
 
-use crate::{Match, Printed, answer, asked, at, compiled, nothing, transforming};
+use crate::{Match, Printed, answer, asked, at, compiled, nothing};
 use deepdeck_agent_v5::agent::whole::needed;
+use deepdeck_card_compiler::{PlayableCardInput, compile_playable_card};
 use deepdeck_engine_runtime::engine::{ActionKind, CardDefinition};
+use deepdeck_oracle::oracle::{OracleCardFace, OracleCardParseRequest};
 use serde_json::{Value, json};
 
 const DELVER: &str = "Delver of Secrets // Insectile Aberration";
@@ -53,6 +55,51 @@ const SHADE: Printed = (
 );
 const SWAMP: Printed = ("Swamp", "Basic Land — Swamp", "", "", "{T}: Add {B}.");
 const GIANT: Printed = ("Hill Giant", "Creature — Giant", "{3}{R}", "3/3", "");
+
+/// A transforming card, by its two faces as printed.
+fn transforming(name: &str, faces: [Printed; 2]) -> CardDefinition {
+    let size = |size: &str| -> (Option<String>, Option<String>) {
+        size.split_once('/')
+            .map_or((None, None), |(p, t)| (Some(p.into()), Some(t.into())))
+    };
+    let [front, back] = faces;
+    let (power, toughness) = size(front.3);
+    let compilation = compile_playable_card(PlayableCardInput {
+        id: name.into(),
+        face_id: None,
+        is_token: false,
+        is_game_piece: false,
+        is_sideboard: false,
+        power,
+        toughness,
+        oracle: OracleCardParseRequest {
+            card_name: name.into(),
+            type_line: format!("{} // {}", front.1, back.1),
+            mana_cost: Some(front.2.into()),
+            oracle_text: None,
+            layout: Some("transform".into()),
+            faces: faces
+                .iter()
+                .map(|(name, type_line, cost, printed, text)| {
+                    let (power, toughness) = size(printed);
+                    OracleCardFace {
+                        id: (*name).into(),
+                        name: (*name).into(),
+                        type_line: (*type_line).into(),
+                        mana_cost: Some((*cost).into()),
+                        oracle_text: (*text).into(),
+                        power,
+                        toughness,
+                        loyalty: None,
+                    }
+                })
+                .collect(),
+        },
+    })
+    .unwrap_or_else(|error| panic!("{name}: {error}"));
+    assert_eq!(compilation.unexecutable_rule_count, 0, "{name}");
+    compilation.card
+}
 
 /// The name the agent chooses for this card, cast from my hand.
 fn chosen(card: Printed, theirs: Vec<CardDefinition>, board: &[Value], gone: &[Value]) -> String {
