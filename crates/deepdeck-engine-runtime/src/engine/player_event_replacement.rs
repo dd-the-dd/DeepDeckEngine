@@ -260,6 +260,15 @@ impl GameEngine {
         self.perform_replacement_program(&skipped.proposal, &skipped.player_id, REQUEST, provider)
     }
 
+    /// Whether some replacement could apply to the game loss of a player.
+    pub(super) fn game_loss_may_be_replaced(&self, losers: &[String]) -> bool {
+        losers.iter().any(|player_id| {
+            !self
+                .player_event_replacement_proposals("loseGame", player_id)
+                .is_empty()
+        })
+    }
+
     /// CR 104.3, 614.1a: the players among `losers` whose game loss no
     /// replacement replaced, in turn order (CR 101.4: each loss is replaced
     /// one player at a time). A player who can't lose the game (CR 104.3e,
