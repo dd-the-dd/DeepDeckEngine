@@ -280,13 +280,24 @@ impl<F: FnMut(&GameState, &EngineDecisionRequest) -> Option<usize>> DecisionProv
     }
 }
 
-/// The Engine's question, as the agent reads it.
+/// The Engine's question, as the agent reads it: the library of the other player is cards nobody knows, as in a match. Shown, its
+/// player could draw none of them, and every reading stopped at that draw, before the attack of that turn.
 pub fn asked(state: &GameState, request: &EngineDecisionRequest) -> Decision {
+    let mut shown = serde_json::to_value(state).expect("plain data");
+    for player in shown["players"].as_array_mut().expect("players") {
+        if player["id"] == request.player_id {
+            continue;
+        }
+        let library = player["library"].as_array_mut().expect("cards");
+        for (i, card) in library.iter_mut().enumerate() {
+            *card = json!({"instanceId": format!("hidden:{i}")});
+        }
+    }
     Decision::new(
         Sym::new(&request.id),
         Sym::new(&request.player_id),
         read(request),
-        read(state),
+        read(&shown),
         None,
     )
 }
