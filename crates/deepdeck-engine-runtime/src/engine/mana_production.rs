@@ -318,6 +318,7 @@ impl GameEngine {
             let rule = &candidate.rule;
             if counterfactual_printed_abilities_removed
                 && matches!(candidate.origin, ManaProgramOrigin::Native { .. })
+                && !Self::is_resolved_characteristic_marker(rule)
             {
                 // Removed printed abilities are not hypothetical producers.
                 // Do not resolve their values before subsequently clearing them.
@@ -518,8 +519,15 @@ impl GameEngine {
         if replaced_land_subtypes {
             // The land loses the abilities of its rules text, not those other
             // effects grant it (CR 305.7).
-            choices
-                .retain(|choice| matches!(choice.origin, Some(ManaProgramOrigin::Granted { .. })));
+            choices.retain(|choice| match choice.origin {
+                Some(ManaProgramOrigin::Granted { .. }) => true,
+                Some(ManaProgramOrigin::Native { rule_index }) => permanent
+                    .definition
+                    .printed_rules()
+                    .get(rule_index)
+                    .is_some_and(Self::is_resolved_characteristic_marker),
+                None => false,
+            });
         }
         if is_land(&permanent.definition) {
             for symbols in self.static_basic_land_mana(permanent) {

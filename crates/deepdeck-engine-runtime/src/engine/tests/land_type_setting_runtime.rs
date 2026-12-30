@@ -355,3 +355,132 @@ fn life_for_each_locus_counts_a_land_of_every_nonbasic_type() {
     }
     assert_eq!(engine.state.players[0].life, before + 3);
 }
+
+fn harbinger() -> CardDefinition {
+    compiled(
+        "Harbinger of the Seas",
+        "Creature \u{2014} Merfolk Wizard",
+        "{1}{U}{U}",
+        "Nonbasic lands are Islands.",
+    )
+}
+
+fn urzas_saga() -> CardDefinition {
+    compiled(
+        "Urza's Saga",
+        "Enchantment Land \u{2014} Urza's Saga",
+        "",
+        "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI \u{2014} This Saga gains \"{T}: Add {C}.\"\nII \u{2014} This Saga gains \"{2}, {T}: Create a 0/0 colorless Construct artifact creature token with 'This token gets +1/+1 for each artifact you control.'\"\nIII \u{2014} Search your library for an artifact card with mana cost {0} or {1}, put it onto the battlefield, then shuffle.",
+    )
+}
+
+/// The land once it was played beside those permanents.
+fn played(definition: CardDefinition, others: Vec<CardDefinition>) -> GameEngine {
+    let mut engine = board(vec![], others);
+    engine.state.players[0].hand = vec![test_instance("land", definition, "player-0")];
+    engine.admit_explicit_test_fixture_objects().unwrap();
+    engine.state.active_player = 0;
+    engine.state.priority_player = Some(0);
+    let play = engine
+        .try_legal_priority_actions(0)
+        .unwrap()
+        .into_iter()
+        .find(|action| action.card_instance_id.as_deref() == Some("land"))
+        .expect("the land can be played");
+    engine
+        .apply_priority_action(&play, &mut EmeritusDecisionProvider)
+        .expect("the land is played");
+    engine
+}
+
+fn moons() -> [CardDefinition; 3] {
+    let moon = compiled("Blood Moon", "Enchantment", "{2}{R}", BLOOD_MOON);
+    [moon, magus(), harbinger()]
+}
+
+/// CR 614.12: a land enters as it would exist on the battlefield, so what
+/// its lost rules text says about its entry does not apply, and is not
+/// made up for later.
+#[test]
+fn a_land_enters_without_the_replacements_of_the_text_it_loses() {
+    let bog = || {
+        compiled(
+            "Plain Bog",
+            "Land",
+            "",
+            "This land enters tapped.\n{T}: Add {B}.",
+        )
+    };
+    let depths = || {
+        compiled(
+            "Dark Depths",
+            "Legendary Snow Land",
+            "",
+            "Dark Depths enters with ten ice counters on it.\n{3}: Remove an ice counter from Dark Depths.\nWhen Dark Depths has no ice counters on it, sacrifice it. If you do, create Marit Lage, a legendary 20/20 black Avatar creature token with flying and indestructible.",
+        )
+    };
+    let ice = |engine: &GameEngine| {
+        let land = &engine.state.players[0].battlefield[0];
+        land.counters.get("ice").copied().unwrap_or(0)
+    };
+    assert!(played(bog(), vec![]).state.players[0].battlefield[0].tapped);
+    assert_eq!(ice(&played(depths(), vec![])), 10);
+    for moon in moons() {
+        let name = moon.name.clone();
+        let engine = played(bog(), vec![moon.clone()]);
+        assert!(!engine.state.players[0].battlefield[0].tapped, "{name}");
+        let mut engine = played(depths(), vec![moon]);
+        assert_eq!(ice(&engine), 0, "{name}");
+        engine.state.players[1].battlefield.clear();
+        assert_eq!(ice(&engine), 0, "{name} left");
+    }
+}
+
+/// CR 714.3-714.4: a Saga without a chapter ability gets no lore counter
+/// and is not sacrificed.
+#[test]
+fn a_saga_without_chapters_gets_no_lore_and_is_not_sacrificed() {
+    let lore = |engine: &GameEngine| {
+        let saga = &engine.state.players[0].battlefield[0];
+        saga.counters.get("lore").copied().unwrap_or(0)
+    };
+    assert_eq!(lore(&played(urzas_saga(), vec![])), 1);
+    for moon in moons() {
+        let name = moon.name.clone();
+        let mut engine = played(urzas_saga(), vec![moon]);
+        assert_eq!(lore(&engine), 0, "{name}");
+        assert!(engine.state.stack.is_empty(), "{name}");
+        engine
+            .advance_active_player_sagas(&mut EmeritusDecisionProvider)
+            .unwrap();
+        assert_eq!(lore(&engine), 0, "{name}");
+        assert_eq!(
+            engine.put_counters_on_permanent("land", "lore", 3),
+            3,
+            "{name}"
+        );
+        assert!(engine.state.stack.is_empty(), "{name}: no chapter");
+        assert!(engine.completed_sagas_ready_to_sacrifice().is_empty());
+        engine.state.players[1].battlefield.clear();
+        assert_eq!(engine.completed_sagas_ready_to_sacrifice(), ["land"]);
+    }
+}
+
+/// CR 305.7: the land keeps the ability a resolved effect gave it.
+#[test]
+fn a_saga_keeps_what_its_chapter_gave_it() {
+    let mut engine = played(urzas_saga(), vec![]);
+    engine
+        .commit_pending_triggered_targets(&mut EmeritusDecisionProvider)
+        .unwrap();
+    engine
+        .resolve_top_stack(&mut EmeritusDecisionProvider)
+        .expect("chapter I gives the mana ability");
+    assert_eq!(mana(&engine, "land"), ["C"]);
+    for (moon, symbol) in moons().into_iter().zip(["R", "R", "U"]) {
+        engine.state.players[1].battlefield = vec![test_instance("moon", moon, "player-1")];
+        engine.admit_explicit_test_fixture_objects().unwrap();
+        assert_eq!(mana(&engine, "land"), ["C", symbol]);
+        lists_are_computed(&mut engine);
+    }
+}

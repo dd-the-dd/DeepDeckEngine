@@ -25,7 +25,7 @@ const PERMANENTS: [&str; 5] = ["Land", "Artifact", "Enchantment", "Planeswalker"
 pub struct ManaGrant {
     /// The card that gives it, and its player.
     side: Sym,
-    name: Sym,
+    pub name: Sym,
     /// It gives it from its owner's graveyard (CR 113.6b), not from the battlefield.
     buried: bool,
     condition: Ir,

@@ -1116,7 +1116,7 @@ impl Builder {
     }
 
     /// `land` taps for one mana of `color`: the inputs and the outputs.
-    fn tapped_for(side: Sym, land: Sym, color: &str) -> (Arcs, Arcs) {
+    pub fn tapped_for(side: Sym, land: Sym, color: &str) -> (Arcs, Arcs) {
         (
             vec![(sym!("bf:{side}:{land}"), one())],
             vec![

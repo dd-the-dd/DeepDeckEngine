@@ -8,7 +8,7 @@ use crate::build::core::{Builder, STATIC_FLAGS, TOKEN_TIMES, card_of, parts_of, 
 use crate::build::granted_mana::gives_mana;
 use crate::build::legends::tokens_not_legendary;
 use crate::build::tapped_arrivals::enters_tapped_itself;
-use crate::cards::cast_profile::card_colors;
+use crate::cards::cast_profile::{card_colors, land_color_of};
 use crate::cards::graph::other;
 use crate::cards::readers::{
     FLAG_KEYWORDS, PROTECTED, attacks_alone, blocks_only_flyers, casts_itself_from,
@@ -1393,6 +1393,7 @@ impl Builder {
         self.enchanted_costs.clear();
         self.enchanted_sizes.clear();
         self.tapped_themselves.clear();
+        self.land_set.clear();
         self.taxed_per_cast.clear();
         self.holds.clear();
         self.reducers.clear();
@@ -2259,6 +2260,22 @@ impl Builder {
                     Self::attached_keyword(held, ATTACKS_ALONE.into())
                 });
             }
+        } else if kind == "setLandSubtype"
+            && !conditional
+            && objects.kind() == "permanents"
+            && !objects.get("controller").truthy()
+            && land_color_of(modifier.get("subtype").text()).is_some()
+        {
+            self.family("landType:set");
+            let index = self.rule_index(side, name, rule);
+            self.land_set
+                .push((here, side, name, index, modifier.clone()));
+            // the enter triggers of those lands stay silent (`quiet_places`), not what notices them (`enters_signal`)
+            let land = ir!({"kind": "cardTypeContains", "value": "Land"});
+            let taken =
+                ir!({"kind": "and", "operands": Ir::list([land, objects.get("where").clone()])});
+            self.enter_suppressions
+                .extend([side, foe].map(|s| (here, s, side, name, taken.clone())));
         } else {
             if kind == "addCardType" && objects.kind() == "permanents" && !conditional {
                 // (what bans the abilities of that type reads it: `lock`; the rest does not)

@@ -247,7 +247,7 @@ impl GameEngine {
         }
         // CR 614.12: a permanent's own `NAME enters tapped and ...` applies
         // to its entry, read from the characteristics it enters with.
-        if card.definition.printed_rules().iter().any(|rule| {
+        if self.entry_rules(card).iter().any(|rule| {
             value_kind(rule) == Some("staticAbility")
                 && rule["modifiers"]
                     .as_array()
@@ -269,9 +269,8 @@ impl GameEngine {
         {
             card.tapped = true;
         }
-        let mut replacement_rules = card
-            .definition
-            .printed_rules()
+        let mut replacement_rules = self
+            .entry_rules(card)
             .iter()
             .filter(|rule| replacement_rule_supported(rule))
             .cloned()
@@ -481,9 +480,8 @@ impl GameEngine {
             if let Some(before) = definition_before_copy
                 && card.definition != before
             {
-                replacement_rules = card
-                    .definition
-                    .printed_rules()
+                replacement_rules = self
+                    .entry_rules(card)
                     .iter()
                     .filter(|rule| {
                         replacement_rule_supported(rule)
@@ -501,9 +499,8 @@ impl GameEngine {
         // mana-payment decisions. Reanimation and other non-stack entries
         // supply none. X is deliberately not used: repeated colors count once,
         // C not at all. CR 702.44d: each instance works separately.
-        let sunburst_instances = card
-            .definition
-            .printed_rules()
+        let sunburst_instances = self
+            .entry_rules(card)
             .iter()
             .filter(|rule| {
                 value_kind(rule) == Some("keywordAbility")
@@ -523,9 +520,8 @@ impl GameEngine {
                 }
             }
         }
-        let graft_counters = card
-            .definition
-            .printed_rules()
+        let graft_counters = self
+            .entry_rules(card)
             .iter()
             .filter(|rule| value_kind(rule) == Some("keywordAbility"))
             .filter(|rule| value_kind(&rule["ability"]) == Some("graft"))
@@ -535,7 +531,7 @@ impl GameEngine {
             let count = graft_counters;
             *card.counters.entry("+1/+1".to_string()).or_default() += count;
         }
-        let has_read_ahead = card.definition.printed_rules().iter().any(|rule| {
+        let has_read_ahead = self.entry_rules(card).iter().any(|rule| {
             value_kind(rule) == Some("keywordAbility")
                 && value_kind(&rule["ability"]) == Some("readAhead")
         });
@@ -586,6 +582,7 @@ impl GameEngine {
         }
         if type_line_contains(&card.definition.type_line, "Saga")
             && !card.counters.contains_key("lore")
+            && !self.land_static_abilities_replaced(card)
         {
             self.mark_saga_entry_lore_pending(card, read_ahead_chapter);
         }
