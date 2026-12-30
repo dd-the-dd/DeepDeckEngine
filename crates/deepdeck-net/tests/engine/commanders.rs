@@ -174,15 +174,12 @@ fn its_owner_chooses_the_zone_it_goes_to() {
         ),
         (UNSUMMON, vec!["U"], "hand:me:Isamaru, Hound of Konda", 2),
         (SWORDS, vec!["W"], "exile:me", 2),
-        (RECLAIM, vec!["G"], "lib:me", 2),
     ] {
         let table = led(HOUND, &[spell], &[BEAR]);
-        let mine = if spell == RECLAIM {
-            json!({"hand": [card(spell.0)], "graveyard": [card(hound)], "battlefield": [at("Swamp", json!({}))]})
-        } else {
-            json!({"hand": [card(spell.0)], "battlefield": [at(hound, json!({})), at("Swamp", json!({}))]})
-        };
-        let zones = [mine, json!({})];
+        let zones = [
+            json!({"hand": [card(spell.0)], "battlefield": [at(hound, json!({})), at("Swamp", json!({}))]}),
+            json!({}),
+        ];
         let place = position("precombatMain", &pool, zones);
         let places = [
             zone,
@@ -212,24 +209,20 @@ fn a_commander_exiled_until_something_leaves() {
     assert_eq!(engine.len(), 2, "{engine:?}");
 }
 
-/// Their commander, left in the graveyard, is exiled with it: its owner chooses again.
-#[test]
-fn a_commander_exiled_with_its_graveyard() {
-    let read = |cards: Vec<Printed>| cards.into_iter().map(compiled).collect::<Vec<_>>();
-    let mut theirs = read(deck(&[BEAR]));
-    theirs.push(leader(HOUND));
-    let table = Table::of([read(deck(&[CRYPT])), theirs]);
-    let zones = [
-        json!({"battlefield": [at(CRYPT.0, json!({})), at("Swamp", json!({}))]}),
-        json!({"graveyard": [card(HOUND.0), card(BEAR.0)]}),
-    ];
-    let place = position("precombatMain", &[], zones);
-    let places = ["gy:opponent", "exile:opponent", "command:opponent"];
+/// A commander its owner left in the graveyard, then moved from there by `name`, its owner asked again: what these places
+/// hold each way in the Engine, and in the net from my priority before that.
+fn moved_again(
+    table: &Table,
+    place: &Value,
+    name: &str,
+    aimed: impl Fn(&LegalAction) -> bool,
+    places: &[&str],
+) -> [BTreeSet<Vec<String>>; 2] {
     let mut engine = BTreeSet::new();
     let mut before = None;
     for back in [true, false] {
         let mut asked = 0;
-        let (state, _) = table.play(&place, |state, request| {
+        let (state, _) = table.play(place, |state, request| {
             if request.kind == DecisionKind::ReplacementChoice {
                 asked += 1;
                 let wanted = if back && asked == 2 {
@@ -247,28 +240,78 @@ fn a_commander_exiled_with_its_graveyard() {
             }
             before = Some(state.clone());
             request.options.iter().position(|o| {
-                let theirs = |t: &TargetRef| matches!(t, TargetRef::Player { player_id } if player_id == "opponent");
-                o.kind == ActionKind::ActivateAbility && o.targets.values().any(theirs)
+                let played = matches!(o.kind, ActionKind::CastSpell | ActionKind::ActivateAbility);
+                let id = o.card_instance_id.as_ref();
+                played && aimed(o) && id.is_some_and(|id| name_of(state, id) == name)
             })
         });
         assert_eq!(asked, 2);
-        engine.insert(held(&table.marking(&state, "me"), &places));
+        engine.insert(held(&table.marking(&state, "me"), places));
     }
     let start = table.marking(&before.expect("my priority"), "me");
     let net = table.net();
     let mut found = BTreeSet::new();
     for t in net.enabled_transitions(&start) {
-        if t.is("activate") && t.card == Some(CRYPT.0.into()) {
-            found.extend(super::turn_events::ends(
-                net,
-                &net.fire(&start, &t),
-                &places,
-            ));
+        if (t.is("activate") || t.is("cast")) && t.card == Some(name.into()) {
+            let after = net.fire(&start, &t);
+            found.extend(super::turn_events::ends(net, &after, places));
         }
     }
+    [engine, found]
+}
+
+/// Their commander, left in the graveyard, is exiled with it: its owner chooses again.
+#[test]
+fn a_commander_exiled_with_its_graveyard() {
+    let read = |cards: Vec<Printed>| cards.into_iter().map(compiled).collect::<Vec<_>>();
+    let mut theirs = read(deck(&[BEAR]));
+    theirs.push(leader(HOUND));
+    let table = Table::of([read(deck(&[CRYPT])), theirs]);
+    let zones = [
+        json!({"battlefield": [at(CRYPT.0, json!({})), at("Swamp", json!({}))]}),
+        json!({"graveyard": [card(HOUND.0), card(BEAR.0)]}),
+    ];
+    let place = position("precombatMain", &[], zones);
+    let places = ["gy:opponent", "exile:opponent", "command:opponent"];
+    let aimed = |o: &LegalAction| {
+        let theirs =
+            |t: &TargetRef| matches!(t, TargetRef::Player { player_id } if player_id == "opponent");
+        o.targets.values().any(theirs)
+    };
+    let [engine, mut net] = moved_again(&table, &place, CRYPT.0, aimed, &places);
     // (the Crypt aimed at me leaves theirs)
-    found.retain(|end| end[0] == "gy:opponent=0");
-    assert_eq!(found, engine);
+    net.retain(|end| end[0] == "gy:opponent=0");
+    assert_eq!(net, engine);
+    assert_eq!(engine.len(), 2, "{engine:?}");
+}
+
+#[test]
+fn a_commander_put_on_top_of_its_library() {
+    let table = led(HOUND, &[RECLAIM], &[BEAR]);
+    let zones = [
+        json!({"hand": [card(RECLAIM.0)], "graveyard": [card(HOUND.0)], "battlefield": [at("Swamp", json!({}))]}),
+        json!({}),
+    ];
+    let place = position("precombatMain", &["G"], zones);
+    let places = [
+        "gy:me",
+        "gy:me:Isamaru, Hound of Konda",
+        "lib:me",
+        "known:me",
+        "command:me",
+    ];
+    let [engine, net] = moved_again(&table, &place, RECLAIM.0, |_| true, &places);
+    // (the Engine tells no player what is on top)
+    let but_known = |ends: BTreeSet<Vec<String>>| -> BTreeSet<Vec<String>> {
+        let cut = |mut end: Vec<String>| {
+            end.remove(3);
+            end
+        };
+        ends.into_iter().map(cut).collect()
+    };
+    let known: Vec<String> = net.iter().map(|end| end[2..4].join(" ")).collect();
+    assert_eq!(known, ["lib:me=15 known:me=0", "lib:me=16 known:me=1"]);
+    assert_eq!(but_known(net), but_known(engine.clone()));
     assert_eq!(engine.len(), 2, "{engine:?}");
 }
 
