@@ -61,7 +61,7 @@ fn vote_options(effect: &Value) -> Option<Vec<String>> {
 }
 
 /// `turnOrder`: `{"startingWith": PLAYER}` only.
-fn turn_order_supported(order: &Value) -> bool {
+pub(super) fn turn_order_supported(order: &Value) -> bool {
     order
         .as_object()
         .is_some_and(|map| map.len() == 1 && map.contains_key("startingWith"))
@@ -245,6 +245,28 @@ pub(super) fn order_from_seat(voters: &mut [String], seats: &[String], first: &s
 }
 
 impl GameEngine {
+    /// Reorders `players` to proceed in turn order from the player the
+    /// `turnOrder` of a procedure names (CR 101.4, 701.38a).
+    pub(super) fn order_players_from(
+        &self,
+        order: &Value,
+        players: &mut [String],
+        stack_object: &StackObject,
+        bindings: &BTreeMap<String, RuntimeBinding>,
+    ) -> Result<(), EngineError> {
+        let first = self
+            .resolve_player(&order["startingWith"], stack_object, bindings)
+            .ok_or_else(|| EngineError::new("the first player of a procedure is unresolved"))?;
+        let seats = self
+            .state
+            .players
+            .iter()
+            .map(|player| player.id.clone())
+            .collect::<Vec<_>>();
+        order_from_seat(players, &seats, &first);
+        Ok(())
+    }
+
     /// Runs a choice procedure primitive. `Ok(false)` for any other effect.
     pub(super) fn execute_choice_procedure_effect(
         &mut self,
@@ -312,16 +334,7 @@ impl GameEngine {
         let secret = effect["secret"].as_bool() == Some(true);
         let mut voters = self.player_iteration_ids(&effect["voters"], stack_object, bindings)?;
         if let Some(order) = effect.get("turnOrder") {
-            let first = self
-                .resolve_player(&order["startingWith"], stack_object, bindings)
-                .ok_or_else(|| EngineError::new("a vote's first voter is unresolved"))?;
-            let seats = self
-                .state
-                .players
-                .iter()
-                .map(|player| player.id.clone())
-                .collect::<Vec<_>>();
-            order_from_seat(&mut voters, &seats, &first);
+            self.order_players_from(order, &mut voters, stack_object, bindings)?;
         }
         let mut cast = Vec::with_capacity(voters.len());
         for voter in &voters {

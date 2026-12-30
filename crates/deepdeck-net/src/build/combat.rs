@@ -10,7 +10,7 @@ use crate::cards::readers::{counted_value, is_type, kind_matches, mana_value, nu
 use crate::expr::carried_const;
 use crate::kinds::{
     LIFE_ON_DAMAGE, PROTECTION, UNKNOWN_KINDS, lasting, lineage, made_token, owner_of, power_of,
-    present, protected_colors, toughness_left, toughness_of,
+    present, protects, toughness_left, toughness_of,
 };
 use crate::net::{BIG_GUARD, Op};
 use crate::zones::{BATTLEFIELD_ZONES, COMBAT_SCRATCH, IDLE_ZONES, sorcery_window};
@@ -1027,6 +1027,7 @@ impl Builder {
                 .iter()
                 .copied()
                 .partition(|(p, _)| self.sweep_filters.contains_key(p));
+            let known = t.side.is_some() && t.card.is_some();
             let colors = match (t.side, t.card) {
                 (Some(side), Some(card)) => card_colors(&self.card_def(side, card)),
                 _ => Set::default(),
@@ -1037,10 +1038,7 @@ impl Builder {
                     if side != q || UNKNOWN_KINDS.contains(&kind.as_str()) {
                         continue;
                     }
-                    if protected_colors(info.keywords.iter())
-                        .iter()
-                        .any(|c| colors.contains(&Sym::from(c.to_string())))
-                    {
+                    if known && protects(&info.keywords, colors.iter().map(|c| c.as_str())) {
                         continue; // its damage is prevented (CR 702.16e)
                     }
                     let card = card_of(&info, kind);
@@ -1179,6 +1177,18 @@ impl Builder {
             .filter(|p| COMBAT_SCRATCH.contains(&parts(*p).0) || parts(*p).0 == "pair")
             .collect();
         places.sort();
+        // per `{side}:{kind}` their names go on with after the prefix, those places in order: what follows it
+        let mut named: Map<&'static str, Vec<(Sym, &'static str)>> = Map::default();
+        for place in &places {
+            let tail = place.as_str().split_once(':').map_or("", |(_, tail)| tail);
+            let ends = tail.match_indices(':').map(|(at, _)| at);
+            for at in ends.chain([tail.len()]) {
+                named
+                    .entry(&tail[..at])
+                    .or_default()
+                    .push((*place, &tail[at..]));
+            }
+        }
         for t in self.net.transitions.all() {
             let grown = t.told("pumpedKind").truthy();
             let from = |p: &Sym| p.starts_with("atk:").then(|| Sym::new(parts(*p).2));
@@ -1209,9 +1219,12 @@ impl Builder {
             };
             let (_, q, derived) = parts(ending);
             let base = format!("{q}:{kind}");
-            let front = format!("pair:{base}:");
-            for pair in places.iter().filter(|p| p.starts_with(&front)) {
-                let rest = &pair.as_str()[front.len()..];
+            let of_base = named.get(base.as_str()).map_or(&[][..], Vec::as_slice);
+            for (pair, ends) in of_base {
+                let Some(rest) = ends.strip_prefix(':').filter(|_| pair.starts_with("pair:"))
+                else {
+                    continue;
+                };
                 let moved = sym!("pair:{q}:{derived}:{rest}");
                 if !self.net.has(moved) {
                     continue;
@@ -1223,17 +1236,8 @@ impl Builder {
                 );
                 variant.resets = t.resets.clone();
                 variant.transfers = t.transfers.clone();
-                for place in &places {
-                    let (prefix, tail) = place
-                        .as_str()
-                        .split_once(':')
-                        .unwrap_or((place.as_str(), ""));
-                    let Some(ends) = tail
-                        .strip_prefix(&base)
-                        .filter(|ends| ends.is_empty() || ends.starts_with(':'))
-                    else {
-                        continue;
-                    };
+                for (place, ends) in of_base {
+                    let prefix = parts(*place).0;
                     if matches!(prefix, "pair" | "blockedKind") {
                         continue;
                     }

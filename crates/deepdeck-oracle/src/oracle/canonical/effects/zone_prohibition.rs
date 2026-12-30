@@ -68,32 +68,7 @@ fn lower_zone_prohibition(
             players,
             spells,
             zones,
-        } => {
-            cursor.enter("static.zone-prohibition.cast.filter-support");
-            cursor.require(
-                domain_filter_is_representable(&spells.predicate),
-                "a filter whose Boolean branches preserve the shared domain lowerer's identities",
-            )?;
-            // CR 101.2: the prohibited players are a static population the
-            // runtime evaluates against the caster.
-            cursor.enter("static.zone-prohibition.cast.players");
-            cursor.require(
-                matches!(
-                    players,
-                    PlayerSetReferenceNode::EachPlayer
-                        | PlayerSetReferenceNode::OpponentsOfAbilityController
-                ),
-                "all players or the ability controller's opponents",
-            )?;
-            cursor.enter("static.zone-prohibition.cast.caster");
-            cursor.require(
-                spells.caster.is_none(),
-                "a spell collection without an additional caster qualifier",
-            )?;
-            cursor.enter("static.zone-prohibition.cast.zones");
-            let zones = lower_cast_zone_set(cursor, zones)?;
-            json!({"kind":"prohibitCastFromZones","players":lower_player_set_reference(players),"zones":zones,"where":lower_spell_object_predicate(&spells.predicate).unwrap_or(Value::Null)})
-        }
+        } => lower_cast_zone_prohibition(cursor, players, &spells, zones)?,
         ZoneProhibitionNode::Enter { cards, zones } => {
             cursor.enter("static.zone-prohibition.entry.filter-support");
             cursor.require(
@@ -122,6 +97,42 @@ fn lower_zone_prohibition(
             "Preserve source-zone and player scope in an atomic modifier",
         ],
     ))
+}
+
+/// The `prohibitCastFromZones` modifier of one cast prohibition, printed as
+/// a static ability or created for a lifetime (CR 101.2, 611.2a).
+pub(in crate::oracle::canonical) fn lower_cast_zone_prohibition(
+    cursor: &mut OracleTokenCursor<'_>,
+    players: PlayerSetReferenceNode,
+    spells: &SpellCastQueryNode,
+    zones: CardZoneSetNode,
+) -> MachineResult<Value> {
+    cursor.enter("static.zone-prohibition.cast.filter-support");
+    cursor.require(
+        domain_filter_is_representable(&spells.predicate),
+        "a filter whose Boolean branches preserve the shared domain lowerer's identities",
+    )?;
+    // CR 101.2: the prohibited players are a static population the
+    // runtime evaluates against the caster.
+    cursor.enter("static.zone-prohibition.cast.players");
+    cursor.require(
+        matches!(
+            players,
+            PlayerSetReferenceNode::EachPlayer
+                | PlayerSetReferenceNode::OpponentsOfAbilityController
+        ),
+        "all players or the ability controller's opponents",
+    )?;
+    cursor.enter("static.zone-prohibition.cast.caster");
+    cursor.require(
+        spells.caster.is_none(),
+        "a spell collection without an additional caster qualifier",
+    )?;
+    cursor.enter("static.zone-prohibition.cast.zones");
+    let zones = lower_cast_zone_set(cursor, zones)?;
+    Ok(
+        json!({"kind":"prohibitCastFromZones","players":lower_player_set_reference(players),"zones":zones,"where":lower_spell_object_predicate(&spells.predicate).unwrap_or(Value::Null)}),
+    )
 }
 
 /// The zones a cast prohibition names (CR 601.2a). A listed set keeps its

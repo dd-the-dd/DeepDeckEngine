@@ -99,6 +99,7 @@ fn answer(
                 action_id: action.id.clone(),
                 open: None,
                 close: false,
+                pay: None,
                 number_value: None,
                 card_instance_ids: None,
                 card_name: None,

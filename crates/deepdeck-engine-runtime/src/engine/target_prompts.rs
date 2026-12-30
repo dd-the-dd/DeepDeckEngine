@@ -10,7 +10,8 @@ use super::*;
 
 impl GameEngine {
     /// The prompt of each target the decision's actions declare, keyed by
-    /// action id, then by target key (`targetOrder`). Actions without
+    /// action id, then by target key (`targetOrder`), and of the creatures
+    /// that crew, keyed by their decision. Actions without
     /// targets, or whose declaring rule is not found, are left out.
     pub fn offered_target_prompts(
         state: &GameState,
@@ -24,6 +25,13 @@ impl GameEngine {
                     .target_order
                     .iter()
                     .chain(action.targets.keys())
+                    // Crew names its creatures in the decision alone.
+                    .chain(action.decisions.iter().filter_map(|(key, value)| {
+                        value
+                            .as_array()
+                            .is_some_and(|ids| ids.first().is_some_and(Value::is_string))
+                            .then_some(key)
+                    }))
                     .collect::<BTreeSet<_>>();
                 if keys.is_empty() {
                     return None;
@@ -123,6 +131,23 @@ fn target_prompt(rules: &[Value], key: &str) -> Option<String> {
             quantity_phrase(&candidates_phrase(&candidates), 1, 1)
         ));
     }
+    if let Some(cost) = rules.iter().find_map(|rule| chosen_cost(rule, key)) {
+        return Some(format!("To pay the cost: {}", cost.phrase(true)));
+    }
+    if let Some(cost) = rules.iter().find_map(|rule| {
+        find_node(rule, &|node| {
+            value_kind(node) == Some("tapPermanentsWithTotalPower")
+                && node["decisionId"].as_str() == Some(key)
+        })
+    }) {
+        let noun = plural(&type_noun(&cost["where"]).unwrap_or_else(|| "permanent".to_string()));
+        return Some(match cost["minimumPower"]["value"].as_u64() {
+            Some(power) => {
+                format!("To pay the cost: tap {noun} you control with total power {power} or more")
+            }
+            None => format!("To pay the cost: tap {noun} you control"),
+        });
+    }
     rules.iter().find_map(|rule| {
         let decision = target_decision(rule, key)?;
         let minimum = decision["minimum"].as_u64().unwrap_or(1);
@@ -134,6 +159,123 @@ fn target_prompt(rules: &[Value], key: &str) -> Option<String> {
             quantity_phrase(&noun, minimum, maximum)
         ))
     })
+}
+
+/// A cost paid with objects its payer chooses: `tap 3 Elves`.
+struct ChosenCost<'a> {
+    /// What the cost does to them, and what follows their name.
+    action: (&'static str, &'static str),
+    decision: &'a Value,
+}
+
+impl ChosenCost<'_> {
+    /// `tap 3 Elves`, with `where_from` `tap 3 Elves you control`.
+    fn phrase(&self, where_from: bool) -> String {
+        let candidates = &self.decision["candidates"];
+        let noun = if where_from {
+            candidates_phrase(candidates)
+        } else {
+            let noun = type_noun(&candidates["where"]);
+            match value_kind(candidates) {
+                Some("cards") => noun.map_or_else(|| "card".into(), |noun| format!("{noun} card")),
+                _ => noun.unwrap_or_else(|| "permanent".into()),
+            }
+        };
+        let quantity = &self.decision["quantity"]["value"];
+        let count = quantity["value"].as_u64().or_else(|| quantity.as_u64());
+        let objects = match count {
+            Some(count) => quantity_phrase(&noun, count, count),
+            None => format!("X {}", plural(&noun)),
+        };
+        let (verb, after) = self.action;
+        format!("{verb} {objects}{after}")
+    }
+}
+
+/// What each cost of `rule` paid with chosen objects does to them, in cost
+/// order, each choice once: `tap 3 Elves`, `sacrifice a creature`.
+pub(super) fn chosen_cost_phrases(rule: &Value) -> Vec<String> {
+    let mut named = BTreeSet::new();
+    rule["costs"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|cost| {
+            let id = choice_id(chosen_cost_object(cost)?.0);
+            named
+                .insert(id)
+                .then(|| chosen_cost(rule, id))?
+                .map(|cost| cost.phrase(false))
+        })
+        .collect()
+}
+
+/// `choice` for each of the slots `choice:0`, `choice:1` of one choice.
+fn choice_id(key: &str) -> &str {
+    match key.rsplit_once(':') {
+        Some((id, slot)) if slot.bytes().all(|byte| byte.is_ascii_digit()) => id,
+        _ => key,
+    }
+}
+
+/// The cost of `rule` paid with the objects of the choice `key` names.
+fn chosen_cost<'a>(rule: &'a Value, key: &str) -> Option<ChosenCost<'a>> {
+    let id = choice_id(key);
+    let decision = find_node(rule, &|node| {
+        value_kind(node) == Some("chooseObjects") && node["id"].as_str() == Some(id)
+    })?;
+    let cost = find_node(rule, &|node| {
+        chosen_cost_object(node).is_some_and(|(object, _)| choice_id(object) == id)
+    })?;
+    let (_, action) = chosen_cost_object(cost)?;
+    Some(ChosenCost { action, decision })
+}
+
+/// The choice whose objects `cost` takes, and what it does to them.
+fn chosen_cost_object(cost: &Value) -> Option<(&str, (&'static str, &'static str))> {
+    let kind = value_kind(cost)?;
+    let action = match kind {
+        "chosenObjectsCost" => cost["action"].as_str()?,
+        "move" => value_kind(&cost["to"])?,
+        kind => kind,
+    };
+    let action = match action {
+        "tap" => ("tap", ""),
+        "sacrifice" | "sacrificePermanent" => ("sacrifice", ""),
+        "discard" | "discardCard" => ("discard", ""),
+        "exile" | "exileObject" => ("exile", ""),
+        "reveal" | "revealCard" => ("reveal", ""),
+        "hand" | "returnToOwnersHand" | "returnPermanentToOwnersHand" => ("return", " to hand"),
+        "putOnLibraryTop" => ("put", " on top of the library"),
+        "library" | "putOnLibraryBottom" => ("put", " on the bottom of the library"),
+        "putCounters" => ("put counters on", ""),
+        _ => return None,
+    };
+    let object = match kind {
+        "chosenObjectsCost" => return Some((cost["choice"].as_str()?, action)),
+        "move" => &cost["objects"],
+        "discardCard" | "revealCard" => &cost["card"],
+        _ => cost.get("permanent").unwrap_or(&cost["object"]),
+    };
+    matches!(
+        value_kind(object),
+        Some("chosenObject" | "chosenObjects" | "chosenTarget")
+    )
+    .then(|| object["id"].as_str())
+    .flatten()
+    .map(|id| (id, action))
+}
+
+/// The first node of `value`, itself included, that `accepts` takes.
+fn find_node<'a>(value: &'a Value, accepts: &dyn Fn(&Value) -> bool) -> Option<&'a Value> {
+    if value.is_object() && accepts(value) {
+        return Some(value);
+    }
+    match value {
+        Value::Object(fields) => fields.values().find_map(|child| find_node(child, accepts)),
+        Value::Array(items) => items.iter().find_map(|child| find_node(child, accepts)),
+        _ => None,
+    }
 }
 
 /// The `chooseTargets` decision of `rule` whose id is `key`.
@@ -259,13 +401,30 @@ pub(super) fn candidates_phrase(candidates: &Value) -> String {
     }
 }
 
-/// `creature`, `artifact or creature`: card types the filter requires.
+/// `creature`, `artifact or creature`, `Elf`: the types the filter requires.
 fn type_noun(filter: &Value) -> Option<String> {
     match value_kind(filter) {
         Some("cardTypeContains") => filter["value"].as_str().map(str::to_lowercase),
+        Some("subtypeContains") => filter["value"].as_str().map(str::to_string),
+        // `untapped Island`, `legendary creature`: the one type named, with
+        // the qualities the words above cannot say left to the candidates.
+        Some("and") => {
+            let operands = filter["operands"].as_array()?;
+            let mut nouns = operands.iter().filter_map(type_noun);
+            let noun = nouns.next().filter(|_| nouns.next().is_none())?;
+            let legendary = operands
+                .iter()
+                .any(|operand| value_kind(operand) == Some("isLegendary"));
+            Some(if legendary {
+                format!("legendary {noun}")
+            } else {
+                noun
+            })
+        }
         Some("anyOf") | Some("or") => {
             let nouns = filter
                 .get("filters")
+                .or_else(|| filter.get("operands"))
                 .or_else(|| filter.get("values"))
                 .and_then(Value::as_array)?
                 .iter()
@@ -298,29 +457,44 @@ fn controller_phrase(controller: &Value) -> Option<&'static str> {
 
 /// `a creature`, `up to one creature`, `two creatures`, `up to 3 creatures`.
 pub(super) fn quantity_phrase(noun: &str, minimum: u64, maximum: u64) -> String {
-    let article = if noun.starts_with(['a', 'e', 'i', 'o', 'u']) {
+    let article = if noun.starts_with(['a', 'e', 'i', 'o', 'u', 'A', 'E', 'I', 'O', 'U']) {
         "an"
     } else {
         "a"
     };
-    let plural = || {
-        let (head, tail) = noun.split_once(' ').unwrap_or((noun, ""));
-        let head = if head.ends_with('s') {
-            head.to_string()
-        } else {
-            format!("{head}s")
-        };
-        if tail.is_empty() {
-            head
-        } else {
-            format!("{head} {tail}")
-        }
-    };
     match (minimum, maximum) {
         (1, 1) => format!("{article} {noun}"),
         (0, 1) => format!("up to one {noun}"),
-        (minimum, maximum) if minimum == maximum => format!("{maximum} {}", plural()),
-        (0, maximum) => format!("up to {maximum} {}", plural()),
-        (minimum, maximum) => format!("{minimum} to {maximum} {}", plural()),
+        (minimum, maximum) if minimum == maximum => format!("{maximum} {}", plural(noun)),
+        (0, maximum) => format!("up to {maximum} {}", plural(noun)),
+        (minimum, maximum) => format!("{minimum} to {maximum} {}", plural(noun)),
     }
+}
+
+/// `Elves you control`, `artifacts or creatures`, `land cards in a graveyard`.
+fn plural(noun: &str) -> String {
+    let end = [" you control", " an opponent controls", " in "]
+        .iter()
+        .filter_map(|tail| noun.find(tail))
+        .min()
+        .unwrap_or(noun.len());
+    let (heads, tail) = noun.split_at(end);
+    let heads = heads
+        .split(" or ")
+        .map(|head| {
+            if head.ends_with('s') {
+                head.to_string()
+            } else if let Some(stem) = ["Elf", "Wolf", "Dwarf", "Werewolf"]
+                .contains(&head)
+                .then(|| head.strip_suffix('f'))
+                .flatten()
+            {
+                format!("{stem}ves")
+            } else {
+                format!("{head}s")
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" or ");
+    format!("{heads}{tail}")
 }

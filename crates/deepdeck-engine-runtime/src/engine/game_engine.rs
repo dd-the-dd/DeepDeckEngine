@@ -357,7 +357,7 @@ impl GameEngine {
     }
 
     /// A read-only engine over a copy of `state`, for view projections.
-    fn view_evaluator(state: &GameState) -> Self {
+    pub(super) fn view_evaluator(state: &GameState) -> Self {
         Self {
             state: state.clone(),
             starting_player: state.active_player,

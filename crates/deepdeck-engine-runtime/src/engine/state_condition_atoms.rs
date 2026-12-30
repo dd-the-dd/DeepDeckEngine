@@ -95,7 +95,7 @@ fn declared_cast_choice(condition: &Value, decisions: &BTreeMap<String, Value>) 
 
 /// Whether the casting declaration announced the optional additional cost
 /// (`additionalCostMode` = `pay`, one mode or one of several).
-fn additional_cost_announced(decisions: &BTreeMap<String, Value>) -> bool {
+pub(super) fn additional_cost_announced(decisions: &BTreeMap<String, Value>) -> bool {
     decisions.get("additionalCostMode").is_some_and(|mode| {
         mode.as_str() == Some("pay")
             || mode

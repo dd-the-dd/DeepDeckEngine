@@ -435,6 +435,21 @@ fn a_winning_loop_ends_the_game_and_the_shortcut_at_once() {
     assert_eq!(state_digest(&shortcut), state_digest(&manual));
 }
 
+#[test]
+fn a_named_count_of_repeats_is_not_cut_short_by_the_decision_budget() {
+    // Seven decisions a cast (the Lion, then two passes for it and for each
+    // of its two triggers): far more than the 512 of one window.
+    let mut engine = drain_board(95);
+    engine
+        .run_priority_window(&mut LoopScript {
+            casts: 95,
+            ..LoopScript::default()
+        })
+        .unwrap();
+    assert_eq!(winner(&engine).as_deref(), Some("player-0"));
+    assert_eq!(spells_cast(&engine), 95);
+}
+
 /// The small board with a life-gain engine instead of the mill engine:
 /// nothing the loop does reaches the defender, so no breakpoint fires.
 fn warden_board() -> GameEngine {

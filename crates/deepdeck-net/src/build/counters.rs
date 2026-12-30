@@ -5,11 +5,13 @@
 
 use crate::build::combat_moves::{dies, one, to_graveyard, tok};
 use crate::build::core::{Builder, card_of, parts_of, str_or};
+use crate::build::mana::{joined, picks, tallied};
 use crate::build::tools::{none_in, some_in, text_of, variant, who};
+use crate::cards::game_pieces::GIVEN_UP;
 use crate::cards::graph::other;
 use crate::cards::readers::{
-    army_counters, bends_earth, creatures_may_match, events_this_turn, is_type, keyword_abilities,
-    number,
+    army_counters, bends_earth, controller_of_self, creatures_may_match, events_this_turn, is_type,
+    keyword_abilities, number,
 };
 use crate::cards::walker::types_in;
 use crate::expr::{Term, carried_const};
@@ -19,6 +21,43 @@ use crate::zones::{BATTLEFIELD_ZONES, IDLE_ZONES, RETURNING, SACRIFICE_ZONES};
 use crate::{
     Arcs, Expr, Guard, Ir, Kind, Map, Set, Sym, Transition, constant, ir, least, lin, sym,
 };
+use std::sync::Arc;
+
+/// "Exile N cards from your graveyard" as a cost, whatever the cards: how many.
+pub fn any_exiled(rule: &Ir, cost: &Ir) -> Option<usize> {
+    exiled_cards(rule, cost)
+        .filter(|(zone, _, where_)| *zone == "gy" && !where_.truthy())
+        .map(|(_, count, _)| count)
+}
+
+/// "Exile N cards from your graveyard" (or hand) as a cost: (the zone, how many, the filter).
+pub fn exiled_cards(rule: &Ir, cost: &Ir) -> Option<(&'static str, usize, Ir)> {
+    let (from, chosen) = (cost.get("from"), cost.get("objects"));
+    let zone = match from.kind() {
+        "graveyard" => "gy",
+        "hand" => "hand",
+        _ => return None,
+    };
+    if cost.kind() != "move"
+        || cost.get("to").kind() != "exile"
+        || chosen.kind() != "chosenObjects"
+        || !controller_of_self(from.get("player"))
+    {
+        return None;
+    }
+    let decision = *decisions_of(rule).get(&text_of(chosen.get("id")))?;
+    let (quantity, candidates) = (decision.get("quantity"), decision.get("candidates"));
+    let count = quantity.get("value");
+    if quantity.kind() != "exactly"
+        || count.kind() != "integer"
+        || candidates.kind() != "cards"
+        || candidates.get("excludeSource").truthy()
+    {
+        return None;
+    }
+    let count = number(count.get("value")) as usize;
+    Some((zone, count, candidates.get("where").clone()))
+}
 
 /// The counters put under a condition on their own target: (the filter, whether it must hold, whether the other branch puts
 /// none).
@@ -750,8 +789,10 @@ impl Builder {
                         sym!("{}-{card}", t.id),
                         sym!("{}, discarding {card}", t.label),
                     );
-                    paid.inputs.push((sym!("hand:{side}:{card}"), one()));
-                    paid.outputs.push((sym!("gy:{side}:{card}"), one()));
+                    paid.pays(
+                        &[(sym!("hand:{side}:{card}"), one())],
+                        &[(sym!("gy:{side}:{card}"), one())],
+                    );
                     paid.tell("discards", *card);
                     variants.push(paid);
                 }
@@ -759,6 +800,72 @@ impl Builder {
             if !variants.is_empty() {
                 out = variants;
             }
+        }
+        out
+    }
+
+    /// The cards of a hand or a graveyard an ability's cost takes: discarded, then exiled.
+    pub fn card_variants(&mut self, base: &Transition, side: Sym, rule: &Ir) -> Vec<Transition> {
+        self.discard_variants(base, side, rule)
+            .iter()
+            .flat_map(|t| self.exile_variants(t, side, rule))
+            .collect()
+    }
+
+    /// A cost that exiles cards its controller chooses from their hand, or the cards of a filter from their graveyard: one
+    /// activation per choice of cards, by name. Of three cards or more only how many leave is read. (Any cards of the
+    /// graveyard: `any_exiled`.)
+    fn exile_variants(&mut self, base: &Transition, side: Sym, rule: &Ir) -> Vec<Transition> {
+        let mut out = vec![base.clone()];
+        for cost in rule.get("costs").items() {
+            if any_exiled(rule, cost).is_some() {
+                continue;
+            }
+            let Some((zone, count, where_)) = exiled_cards(rule, cost) else {
+                continue;
+            };
+            let all = constant(count as f64);
+            self.net.place(sym!("exile:{side}"), "zone", Some(side));
+            let mut names: Vec<Sym> = vec![];
+            if count <= 2 {
+                names = self
+                    .sorted_definitions(side)
+                    .iter()
+                    .filter(|(card, d)| {
+                        !self.is_piece(side, *card)
+                            && (!where_.truthy() || self.matches(d, &where_))
+                    })
+                    .map(|(card, _)| *card)
+                    .collect();
+            } else {
+                self.said("cost:exileCards:unnamed");
+            }
+            let choices = if count <= 2 {
+                picks(&names, count, true)
+            } else {
+                vec![vec![]]
+            };
+            let mut variants: Vec<Transition> = Vec::new();
+            for t in &out {
+                for choice in &choices {
+                    let named = joined(choice, "+");
+                    let mut paid = variant(
+                        t,
+                        sym!("{}-exile:{named}", t.id),
+                        sym!("{}, exiling {named}", t.label),
+                    );
+                    let mut taken: Arcs = vec![(sym!("{zone}:{side}"), all)];
+                    for (card, n) in tallied(choice.iter().copied()) {
+                        let place = sym!("{zone}:{side}:{card}");
+                        self.net.place(place, "card", Some(side));
+                        taken.push((place, constant(n as f64)));
+                    }
+                    paid.pays(&taken, &[(sym!("exile:{side}"), all)]);
+                    paid.tell("exiles", Ir::list(choice.iter().copied()));
+                    variants.push(paid);
+                }
+            }
+            out = variants; // (no such card in the deck: the cost cannot be paid)
         }
         out
     }
@@ -792,9 +899,17 @@ impl Builder {
                 candidates.get("where"),
                 candidates.get("excludeSource").truthy(),
             );
+            let effect = chosen.get("id").text() == GIVEN_UP;
             let variants: Vec<Transition> = out
                 .iter()
-                .flat_map(|t| self.cost_sacrifices(t, side, name, where_, excluded))
+                .flat_map(|t| {
+                    let mut made = self.cost_sacrifices(t, side, name, where_, excluded);
+                    if effect {
+                        // ("sacrifice a creature. When you do, ...": done as the ability resolves, no part of its cost)
+                        made.iter_mut().for_each(|m| m.paid = t.paid.clone());
+                    }
+                    made
+                })
                 .collect();
             if variants.is_empty() && !self.creature_pays(side, where_) {
                 self.said("cost:sacrificeAnother:notCreature");
@@ -923,8 +1038,7 @@ impl Builder {
                     label: sym!("{}, returning {kind}", t.label),
                     ..t.clone()
                 };
-                paid.inputs.extend(taken);
-                paid.outputs.extend(back);
+                paid.pays(&taken, &back);
                 paid.tell("returnsCost", kind);
                 paid
             })
@@ -1229,19 +1343,24 @@ impl Builder {
                     sym!("{}~{card}{}", t.id, at_zone(zone)),
                     sym!("{}, sacrificing {card}", t.label),
                 );
-                paid.inputs = inputs
-                    .iter()
-                    .copied()
-                    .chain([(place, one())])
+                paid.inputs = inputs.clone();
+                paid.outputs = made.clone();
+                paid.paid = t.paid_bound(&stats);
+                if let Some(cost) = &mut paid.paid {
+                    for (p, _) in Arc::make_mut(cost).inputs.iter_mut() {
+                        if *p == creatures {
+                            *p = sym!("perms:{side}");
+                        }
+                    }
+                }
+                let gone: Arcs = std::iter::once((place, one()))
                     .chain(counts.iter().copied())
                     .collect();
-                paid.outputs = made.clone();
-                if !token {
-                    paid.outputs.extend([
-                        (sym!("gy:{side}"), one()),
-                        (sym!("gy:{side}:{card}"), one()),
-                    ]);
-                }
+                let dead = [
+                    (sym!("gy:{side}"), one()),
+                    (sym!("gy:{side}:{card}"), one()),
+                ];
+                paid.pays(&gone, &dead[if token { 2 } else { 0 }..]);
                 paid.tell("sacrifices", card);
                 variants.push(paid);
             }
@@ -1264,9 +1383,15 @@ impl Builder {
         // the sacrifice's own count arc (the walker's `consumes`) is the sacrificed creature's (`counted`: a cost the walker
         // reads; a kicker's is not)
         let mut base_inputs = t.inputs.clone();
+        let mut base_paid = t.paid.clone();
         if counted {
             let counts = [sym!("creatures:{side}"), sym!("perms:{side}")];
             drop_first(&mut base_inputs, |arc| counts.contains(&arc.0));
+            if let Some(paid) = &mut base_paid {
+                drop_first(&mut Arc::make_mut(paid).inputs, |arc| {
+                    counts.contains(&arc.0)
+                });
+            }
         }
         let mut variants: Vec<Transition> = Vec::new();
         for ((q, kind), info) in self.sorted_kinds() {
@@ -1309,17 +1434,15 @@ impl Builder {
                     sym!("{}~{kind}{}", t.id, at_zone(zone)),
                     sym!("{}, sacrificing {kind}", t.label),
                 );
-                paid.inputs = inputs
-                    .iter()
-                    .copied()
-                    .chain([(sym!("{zone}:{q}:{kind}"), one())])
+                paid.inputs = inputs.clone();
+                paid.outputs = outputs.clone();
+                paid.paid = base_paid.clone();
+                paid.paid = paid.paid_bound(&stats);
+                let gone: Arcs = std::iter::once((sym!("{zone}:{q}:{kind}"), one()))
                     .chain(dies(q))
                     .collect();
-                paid.outputs = outputs
-                    .iter()
-                    .copied()
-                    .chain(to_graveyard(q, kind, &info))
-                    .collect();
+                let dead: Arcs = to_graveyard(q, kind, &info).into_iter().collect();
+                paid.pays(&gone, &dead);
                 paid.tell("sacrifices", kind);
                 variants.push(paid);
             }

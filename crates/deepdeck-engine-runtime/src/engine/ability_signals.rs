@@ -24,16 +24,38 @@ pub(super) fn ability_signal_effect_supported(effect: &Value) -> Option<bool> {
             && effect.get("payload").is_none_or(Value::is_object)
             && effect
                 .get("object")
-                .is_none_or(super::object_context::object_context_reference_supported),
+                .is_none_or(super::object_context::object_context_reference_supported)
+            && effect
+                .get("performedOn")
+                .is_none_or(super::object_expression_supported),
     )
 }
 
 impl GameEngine {
+    /// `player_id` completed the named action `ability_id` outside an effect
+    /// program: a paid waterbend cost (CR 701.67c) or a resolved firebending
+    /// ability (CR 702.189b).
+    pub(super) fn publish_ability_signal(
+        &mut self,
+        player_id: &str,
+        ability_id: &str,
+        source_id: Option<String>,
+    ) {
+        self.record_event(
+            "abilityPerformed",
+            Some(player_id.to_string()),
+            source_id,
+            json!({ "abilityId": ability_id, "payload": {} }),
+        );
+        self.enqueue_ability_signal_triggers(player_id, ability_id);
+    }
+
     pub(super) fn execute_ability_signal_effect(
         &mut self,
         effect: &Value,
         stack_object: &StackObject,
         bindings: &BTreeMap<String, RuntimeBinding>,
+        decisions: &BTreeMap<String, Value>,
     ) -> Result<bool, EngineError> {
         if value_kind(effect) != Some("emitAbilitySignal") {
             return Ok(false);
@@ -41,6 +63,15 @@ impl GameEngine {
         let Some(ability_id) = effect["abilityId"].as_str() else {
             return Err(EngineError::new("ability signal requires abilityId"));
         };
+        // An action performed on objects happened only when it affected at
+        // least one of them (CR 701.65b).
+        if let Some(objects) = effect.get("performedOn")
+            && self
+                .resolve_runtime_object_ids(objects, stack_object, bindings, decisions)
+                .is_none_or(|objects| objects.is_empty())
+        {
+            return Ok(true);
+        }
         let payload = effect.get("payload").cloned().unwrap_or_else(|| json!({}));
         let object = effect
             .get("object")

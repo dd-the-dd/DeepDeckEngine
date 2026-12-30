@@ -46,19 +46,26 @@ pub(in crate::oracle::canonical) fn lower_vote_quantity(quantity: &VoteQuantity)
     }
 }
 
-/// `Starting with you, SENTENCE.` (CR 701.38a): the sentence must lower to
-/// exactly one population procedure, which then proceeds in turn order from
-/// that player. Any other sentence is refused rather than reordered.
+/// `Starting with you, SENTENCE.` (CR 101.4, 701.38a): the program opens
+/// with exactly one population procedure, a vote or a player loop, which
+/// proceeds in turn order from that player. Any other program is refused
+/// rather than reordered.
 pub(in crate::oracle::canonical) fn apply_turn_order(
     effects: &mut [Value],
     start: TurnOrderStart,
 ) -> Result<(), &'static str> {
-    let [procedure] = effects else {
+    let is_procedure =
+        |effect: &Value| effect["kind"] == "vote" || effect["kind"] == "forEachPlayer";
+    if effects.iter().filter(|effect| is_procedure(effect)).count() != 1 {
         return Err("exactly one player procedure in a turn-order sentence");
-    };
-    if procedure["kind"] != "vote" {
-        return Err("a vote in a turn-order sentence");
     }
+    let Some(procedure) = effects
+        .iter_mut()
+        .find(|effect| !super::resolution_object_choice::fixes_choice_pool(effect))
+        .filter(|effect| is_procedure(effect))
+    else {
+        return Err("a vote or a player loop opening the turn-order sentence");
+    };
     let player = match start {
         TurnOrderStart::Controller => controller(),
     };
