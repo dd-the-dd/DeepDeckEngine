@@ -5,6 +5,7 @@ use super::abilities::optional;
 use super::combat_moves::defender_of;
 use super::core::Builder;
 use super::effects::delayed_leave;
+use super::locks::PUT_TAPPED;
 use super::stack::own_place;
 use super::tools::{
     effect_at, holds, less, node, one, part, parts, path_of, rule_at, tag, terms_of, text_of,
@@ -2950,8 +2951,10 @@ impl Builder {
                 })
         });
         let (up, down) = (sym!("bf:{side}:{name}"), sym!("tapped:{side}:{name}"));
+        // (one that enters tapped by its own text is there already)
         t.outputs
-            .retain(|(p, _)| *p != up && *p != sym!("new:{side}:{name}"));
+            .retain(|(p, _)| ![up, down, sym!("new:{side}:{name}")].contains(p));
+        t.tell(PUT_TAPPED, true);
         if let Some(untaps) = untaps {
             // the lands after the move: those there before it, one fewer sacrificed to pay for it, the one found
             let met = self.when(untaps.get("condition"), side, true);

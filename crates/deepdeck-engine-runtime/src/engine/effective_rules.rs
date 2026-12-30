@@ -528,6 +528,17 @@ impl GameEngine {
         }
     }
 
+    /// The rules an entering permanent has as it would exist on the
+    /// battlefield (CR 614.12): the abilities of a land's rules text are
+    /// already gone when a static ability sets its subtype (CR 305.7).
+    pub(super) fn entry_rules<'a>(&self, card: &'a CardInstance) -> &'a [Value] {
+        if self.land_static_abilities_replaced(card) {
+            &[]
+        } else {
+            card.definition.printed_rules()
+        }
+    }
+
     /// Layer 6 is computed from the printed layer: a static condition or
     /// selector evaluated while grants are collected sees no grants, so the
     /// grant layer never depends on itself.

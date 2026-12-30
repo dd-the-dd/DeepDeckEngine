@@ -674,6 +674,9 @@ pub struct Builder {
     pub mana_multipliers: Vec<crate::build::mana_multiplied::ManaMultiplier>,
     pub enchanted_costs: Vec<crate::build::enchanted_costs::EnchantedCost>,
     pub enchanted_sizes: Vec<crate::build::enchanted_costs::EnchantedSize>,
+    /// The statics that make lands a basic type and nothing else: the marker of their source, its player, the card and the
+    /// rule, the modifier (`lands_set`).
+    pub land_set: Vec<(Sym, Sym, Sym, i64, Ir)>,
     /// Per `perCast:` place: the spells it counts, and the marker of its source (`taxes_per_spell`).
     pub taxed_per_cast: Map<Sym, (Sym, Sym)>,
     pub holds: Vec<(Sym, Sym, Sym, Sym, i64, Ir)>,
@@ -2202,7 +2205,9 @@ impl Builder {
                 quiet = places;
             }
             // a creature without abilities notices nothing; what enters without its own still sets off the others'
-            quiet.retain(|q| !self.abilities_lost.contains(q));
+            quiet.retain(|q| {
+                !self.abilities_lost.contains(q) && self.land_set.iter().all(|set| set.0 != *q)
+            });
             if self.is_creature(*s, *card) {
                 let mut lost: Vec<Sym> = self.abilities_lost.iter().copied().collect();
                 lost.sort_unstable();

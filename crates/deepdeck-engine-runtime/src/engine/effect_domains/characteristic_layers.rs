@@ -260,6 +260,7 @@ impl GameEngine {
     /// a copiable value (CR 707.2), so a copy drops it.
     pub(in crate::engine) fn is_resolved_characteristic_marker(rule: &Value) -> bool {
         rule.get("temporaryUntilTurn").is_some()
+            || rule.get(granting_source::GRANTED_BY_EFFECT).is_some()
             || Self::has_object_turn_lifetime(rule)
             || matches!(
                 value_kind(rule),
