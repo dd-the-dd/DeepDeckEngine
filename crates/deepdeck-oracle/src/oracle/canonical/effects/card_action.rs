@@ -175,6 +175,9 @@ pub(in crate::oracle::canonical) struct CardCollectionMemory {
     /// him to the battlefield transformed`): an exile of the source in that
     /// sequence binds the card it became (CR 400.7).
     continuation_returns_source: bool,
+    /// A type the enclosing sequence chose before the `you may` sentence
+    /// being lowered (CR 608.2d), which that sentence may read.
+    enclosing_type_chosen: bool,
     /// The player targets the enclosing scope declared, keyed by the
     /// inherited binding a sequence of this scope names them with
     /// (`player_antecedent::inherited_player_binding`): an `If you do` body
@@ -370,6 +373,20 @@ impl CardCollectionMemory {
     /// from exile after the sequence lowered next.
     pub(in crate::oracle::canonical) fn set_continuation_returns_source(&mut self, returns: bool) {
         self.continuation_returns_source = returns;
+    }
+
+    /// Records whether the sequence enclosing the `you may` sentence lowered
+    /// next chose a type before it; returns the previous record.
+    pub(in crate::oracle::canonical) fn replace_enclosing_type_chosen(
+        &mut self,
+        chosen: bool,
+    ) -> bool {
+        std::mem::replace(&mut self.enclosing_type_chosen, chosen)
+    }
+
+    /// Whether an enclosing sequence already chose the program's type.
+    pub(in crate::oracle::canonical) fn enclosing_type_chosen(&self) -> bool {
+        self.enclosing_type_chosen
     }
 
     /// Whether the outcome body continuing the sequence being lowered
@@ -4096,10 +4113,28 @@ impl CardCollectionMemory {
                     permit.origin.is_none(),
                     "a stated origin only for a cast while the effect resolves",
                 )?;
-                cursor.require(
-                    permit.spell_limit.is_none(),
-                    "a resulting-spell limit only on a cast while the effect resolves",
-                )?;
+                // `Until your next turn, you may cast it if it's an instant
+                // or sorcery spell` (CR 601.3e): the later cast is judged on
+                // the characteristics it is cast with. Only properties
+                // printed on the spell are read then; an amount of this
+                // ability has no value any more.
+                let spell_limit = match &permit.spell_limit {
+                    Some(limit) => {
+                        cursor.enter("lower.card-action.permit.spell-limit");
+                        cursor.require(
+                            permit.verb == CardPermissionVerb::Cast
+                                && !matches!(permit.cards, CardOperandNode::HiddenChoice(_))
+                                && !matches!(permit.cards, CardOperandNode::ZoneCollection(_))
+                                && !limit.contains_numeric_comparison(),
+                            "a cast of bound cards limited by the characteristics of its spell",
+                        )?;
+                        Some(cursor.require_value(
+                            lower_spell_object_predicate(limit),
+                            "a resulting-spell limit the permission reads",
+                        )?)
+                    }
+                    None => None,
+                };
                 // A window permission is a player's later choice to cast;
                 // a substituted cost has no runtime on it yet.
                 if matches!(
@@ -4373,6 +4408,9 @@ impl CardCollectionMemory {
                         action["spendManaAsThough"] = lower_mana_spend_allowance(&allowance);
                     }
                     None => {}
+                }
+                if let Some(limit) = spell_limit {
+                    action["where"] = limit;
                 }
                 if let Some(replacement) = graveyard_exile {
                     action["exileInsteadOfGraveyard"] = replacement;

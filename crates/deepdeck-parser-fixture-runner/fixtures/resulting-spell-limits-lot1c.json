@@ -1,0 +1,204 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "resulting-spell-limits-lot1c",
+  "cases": [
+    {
+      "id": "window-limit.nivix",
+      "request": {
+        "cardName": "Nivix, Aerie of the Firemind",
+        "typeLine": "Land",
+        "manaCost": "",
+        "oracleText": "{T}: Add {C}.\n{2}{U}{R}, {T}: Exile the top card of your library. Until your next turn, you may cast it if it's an instant or sorcery spell.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": {
+                  "effects": [
+                    {},
+                    {},
+                    {
+                      "kind": "grantPermission",
+                      "action": {
+                        "kind": "cast",
+                        "where": {
+                          "kind": "or",
+                          "operands": [
+                            {
+                              "kind": "cardTypeContains",
+                              "value": "Instant"
+                            },
+                            {
+                              "kind": "cardTypeContains",
+                              "value": "Sorcery"
+                            }
+                          ]
+                        }
+                      },
+                      "duration": {
+                        "kind": "untilNextTurn"
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "window-limit.creature-sibling",
+      "request": {
+        "cardName": "Fixture Kennel",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "{3}, {T}: Exile the top card of your library. Until end of turn, you may cast it if it's a creature spell.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": {
+                  "effects": [
+                    {},
+                    {},
+                    {
+                      "kind": "grantPermission",
+                      "action": {
+                        "where": {
+                          "kind": "cardTypeContains",
+                          "value": "Creature"
+                        }
+                      },
+                      "duration": {
+                        "kind": "untilEndOfCurrentTurn"
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "triggering-spell-limit.rashmi",
+      "request": {
+        "cardName": "Rashmi, Eternities Crafter",
+        "typeLine": "Legendary Creature — Elf Druid",
+        "manaCost": "{2}{G}{U}",
+        "oracleText": "Whenever you cast your first spell each turn, reveal the top card of your library. You may cast it without paying its mana cost if it's a spell with lesser mana value. If you don't cast it, put it into your hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": {
+                  "effects": [
+                    {},
+                    {
+                      "kind": "revealCards"
+                    },
+                    {
+                      "kind": "optionalAction",
+                      "action": {
+                        "kind": "castAnyNumber",
+                        "spellWhere": {
+                          "kind": "compare",
+                          "operator": "<",
+                          "right": {
+                            "kind": "triggeringSpellManaValue"
+                          }
+                        }
+                      },
+                      "onDeclined": [
+                        {
+                          "kind": "moveCards",
+                          "to": {
+                            "kind": "hand"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "triggering-spell-limit.powerbalance",
+      "request": {
+        "cardName": "Powerbalance",
+        "typeLine": "Enchantment",
+        "manaCost": "{R}{R}",
+        "oracleText": "Whenever an opponent casts a spell, you may reveal the top card of your library. If you do, you may cast that card without paying its mana cost if the two spells have the same mana value.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": {
+                  "effects": [
+                    {
+                      "kind": "optionalAction",
+                      "onPerformed": [
+                        {
+                          "kind": "castAnyNumber",
+                          "spellWhere": {
+                            "kind": "compare",
+                            "operator": "==",
+                            "right": {
+                              "kind": "triggeringSpellManaValue"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

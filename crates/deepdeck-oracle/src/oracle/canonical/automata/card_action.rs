@@ -312,6 +312,85 @@ fn recognize_resulting_spell_limit(
     )
 }
 
+/// `if it's a|an [QUERY] spell [with lesser mana value]` right after a cast:
+/// the resulting spell itself, not the card, has to match (CR 601.3e, 709.3).
+/// A cast performed while the effect resolves keeps the plain form as the
+/// condition of its sentence, so only a cast with a stated window and a
+/// comparison with an antecedent are claimed here. Pure lookahead.
+fn resulting_spell_class_starts(cursor: &OracleTokenCursor<'_>, windowed: bool) -> bool {
+    if !(peek_word(cursor, 0, "if")
+        && (peek_word(cursor, 1, "it's") || peek_word(cursor, 1, "it\u{2019}s"))
+        && (peek_word(cursor, 2, "a") || peek_word(cursor, 2, "an")))
+    {
+        return false;
+    }
+    let Some(noun) = (3..12)
+        .take_while(|offset| {
+            cursor
+                .peek_ahead(*offset)
+                .is_some_and(|raw| !matches!(raw, "." | "," | ";"))
+        })
+        .find(|offset| peek_word(cursor, *offset, "spell"))
+    else {
+        return false;
+    };
+    let mut after = cursor.clone();
+    if after.advance_to(cursor.position() + noun + 1).is_err() {
+        return false;
+    }
+    spell_comparison_starts(&after) || (windowed && matches!(after.peek(), None | Some(".")))
+}
+
+/// `if it's a|an [QUERY] spell [with ...]`: the shared spell query and its
+/// mana-value comparison, over the spell the cast creates.
+fn recognize_resulting_spell_class(
+    cursor: &mut OracleTokenCursor<'_>,
+    frame: CardActionReadContext<'_>,
+) -> MachineResult<ObjectPredicate> {
+    cursor.enter("card-action.permit.spell-class");
+    cursor.consume("if")?;
+    let copula = cursor.peek().unwrap_or("it's").to_owned();
+    cursor.consume(&copula)?;
+    let (phrase, comparison) =
+        recognize_permitted_noun_phrase(cursor, frame, &[ObjectKind::Spell])?;
+    cursor.enter("card-action.permit.spell-class.query");
+    cursor.require(
+        phrase.domain == Some(ObjectKind::Spell)
+            && !phrase.exclude_source
+            && phrase.query.relations().is_empty(),
+        "an unscoped spell query",
+    )?;
+    let predicate = phrase.query.predicate().clone();
+    Ok(match comparison {
+        Some(comparison) => intersect_predicate(predicate, comparison),
+        None => predicate,
+    })
+}
+
+/// `if the two spells have the same mana value` (CR 202.3): the spell the
+/// cast creates and the spell of the triggering cast. Pure lookahead.
+fn two_spells_limit_starts(cursor: &OracleTokenCursor<'_>) -> bool {
+    ["if", "the", "two", "spells", "have"]
+        .iter()
+        .enumerate()
+        .all(|(offset, word)| peek_word(cursor, offset, word))
+}
+
+fn recognize_two_spells_limit(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<ObjectPredicate> {
+    cursor.enter("card-action.permit.two-spells");
+    cursor.consume_phrase(&[
+        "if", "the", "two", "spells", "have", "the", "same", "mana", "value",
+    ])?;
+    cursor.enter("card-action.permit.two-spells.antecedent");
+    Ok(ObjectPredicate::NumericComparison {
+        left: SelectorNumericProperty::ManaValue,
+        operator: NumericComparisonOperator::Equal,
+        right: Box::new(antecedent_spell_mana_value(cursor)?),
+    })
+}
+
 /// `. A|Each spell cast [by an opponent] this way costs MANA more to cast`:
 /// an increase of the total cost (CR 601.2f) of each spell this frame's
 /// permission casts. `by an opponent` keeps the increase only for a caster
@@ -3904,6 +3983,10 @@ fn recognize_card_permission_frame(
     let mut spending = recognize_coordinated_spending(cursor)?;
     let spell_limit = if resulting_spell_limit_starts(cursor) {
         Some(recognize_resulting_spell_limit(cursor)?)
+    } else if two_spells_limit_starts(cursor) {
+        Some(recognize_two_spells_limit(cursor)?)
+    } else if resulting_spell_class_starts(cursor, duration.is_some() || window.is_some()) {
+        Some(recognize_resulting_spell_class(cursor, frame)?)
     } else {
         None
     };

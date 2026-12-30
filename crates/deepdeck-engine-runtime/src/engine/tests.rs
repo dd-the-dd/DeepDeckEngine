@@ -21422,6 +21422,8 @@ mod lot1c_counts_and_graveyards_runtime;
 mod lot1c_linked_exile_permissions_runtime;
 #[path = "tests/lot1c_play_support.rs"]
 mod lot1c_play_support;
+#[path = "tests/lot1c_spell_limits_and_chosen_types_runtime.rs"]
+mod lot1c_spell_limits_and_chosen_types_runtime;
 
 #[path = "tests/alternative_activation_costs_runtime.rs"]
 mod alternative_activation_costs_runtime;

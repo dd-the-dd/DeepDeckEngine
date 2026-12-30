@@ -1,0 +1,188 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "chosen-type-cards-and-alternative-counts-lot1c",
+  "cases": [
+    {
+      "id": "chosen-type.kindred-summons",
+      "request": {
+        "cardName": "Kindred Summons",
+        "typeLine": "Instant",
+        "manaCost": "{5}{G}{G}",
+        "oracleText": "Choose a creature type. Reveal cards from the top of your library until you reveal X creature cards of the chosen type, where X is the number of creatures you control of that type. Put those cards onto the battlefield, then shuffle the rest of the revealed cards into your library.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": {
+                  "effects": [
+                    {
+                      "kind": "chooseCreatureType"
+                    },
+                    {
+                      "kind": "bind"
+                    },
+                    {
+                      "kind": "revealFromTopUntilCount"
+                    },
+                    {
+                      "kind": "moveCards",
+                      "to": {
+                        "kind": "battlefield"
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "chosen-type.for-the-ancestors",
+      "request": {
+        "cardName": "For the Ancestors",
+        "typeLine": "Instant",
+        "manaCost": "{2}{G}",
+        "oracleText": "Choose a creature type. Look at the top six cards of your library. You may reveal any number of cards of the chosen type from among them and put the revealed cards into your hand. Put the rest on the bottom of your library in a random order.\nFlashback {3}{G} (You may cast this card from your graveyard for its flashback cost. Then exile it.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": {
+                  "effects": [
+                    {
+                      "kind": "chooseCreatureType"
+                    },
+                    {
+                      "kind": "lookAtTopCards"
+                    },
+                    {
+                      "kind": "bind"
+                    },
+                    {
+                      "kind": "optionalEffects",
+                      "effects": [
+                        {
+                          "kind": "chooseCards",
+                          "where": {
+                            "kind": "chosenCreatureType"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "chosen-type.graveyard-sibling",
+      "request": {
+        "cardName": "Fixture Recall",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}{B}",
+        "oracleText": "Choose a creature type. Return all cards of the chosen type from your graveyard to your hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": {
+                  "effects": [
+                    {
+                      "kind": "chooseCreatureType"
+                    },
+                    {
+                      "kind": "moveCards",
+                      "cards": {
+                        "kind": "cardsInZone",
+                        "where": {
+                          "kind": "chosenCreatureType"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "alternative-counts.permanents-sibling",
+      "request": {
+        "cardName": "Fixture Scales",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "{T}: You gain 1 life. Activate only if you control exactly two or four creatures.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": {
+                  "activationCondition": {
+                    "kind": "or",
+                    "operands": [
+                      {
+                        "operator": "==",
+                        "right": {
+                          "value": 2
+                        }
+                      },
+                      {
+                        "operator": "==",
+                        "right": {
+                          "value": 4
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

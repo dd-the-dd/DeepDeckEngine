@@ -129,8 +129,9 @@ pub(super) fn is_cast(action: &LegalAction) -> bool {
     action.kind == ActionKind::CastSpell
 }
 
+/// The activation of an ability that is no mana ability.
 pub(super) fn is_activation(action: &LegalAction) -> bool {
-    action.kind == ActionKind::ActivateAbility
+    action.kind == ActionKind::ActivateAbility && !action_selection_frame::is_mana_ability(action)
 }
 
 /// The instance ids of `cards`, sorted.

@@ -1244,7 +1244,16 @@ impl GameEngine {
                 }
                 return;
             }
-            let durable = durable || value.get("duration").is_some();
+            // Cards read once from a zone or a bound collection are matched by
+            // the static card filters, which read no decision.
+            let durable = durable
+                || value.get("duration").is_some()
+                || matches!(
+                    value_kind(value),
+                    Some(
+                        "cardsInZone" | "chooseCards" | "filterObjects" | "revealFromTopUntilCount"
+                    )
+                );
             if value_kind(value) == Some("chosenColor") {
                 let chosen = value["decisionId"]
                     .as_str()

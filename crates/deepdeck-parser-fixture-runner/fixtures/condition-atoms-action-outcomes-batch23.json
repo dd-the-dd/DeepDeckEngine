@@ -38,7 +38,7 @@
       }
     },
     {
-      "id": "known-gap-exact-the-biblioplex-disjunctive-hand-count",
+      "id": "exact-the-biblioplex-disjunctive-hand-count",
       "request": {
         "cardName": "The Biblioplex",
         "typeLine": "Land",
@@ -48,13 +48,22 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
           {
-            "abilityIndex": 1,
-            "code": "oracle_machine_failure",
-            "state": "selector.search-card.predicate"
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": {
+                  "activationCondition": {
+                    "kind": "or"
+                  }
+                }
+              }
+            ]
           }
         ]
       }
