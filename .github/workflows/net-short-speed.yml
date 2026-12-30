@@ -1,5 +1,5 @@
-# MEASURE ONLY, never merged: the net v5 reads against the compact one, searched on the same positions. One job a pair of decks
-# (both nets on one machine), and the games apart, so that each is read as soon as it is done.
+# MEASURE ONLY, never merged: on the compact net, what each new state changes in the moves that are there, and where the time of a
+# search goes once every state is written. One job a pair of decks.
 name: Net short speed
 on:
   push:
@@ -17,6 +17,8 @@ jobs:
       - run: rustup show
       - name: Compile once
         shell: bash
+        env:
+          CARGO_PROFILE_RELEASE_DEBUG: line-tables-only
         run: |
           cargo test --locked --release -p deepdeck-agent-v5 --test search --no-run --message-format=json-render-diagnostics > made.json
           cp "$(jq -r 'select(.reason == "compiler-artifact" and .target.name == "search" and .executable != null) | .executable' made.json | tail -1)" probe
@@ -25,19 +27,15 @@ jobs:
           name: probe
           path: probe
           retention-days: 3
-  speed:
-    name: speed (${{ matrix.pair }})
+  changes:
+    name: changes (${{ matrix.pair }})
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        include: # (the whole net of the mirror does not fit in this machine: its short form alone, and both on fewer cards)
-          - { pair: "taxes green", forms: "short own" }
-          - { pair: "taxes breakfast", forms: "short own" }
-          - { pair: "few few", forms: "short own" }
-          - { pair: "taxes taxes", forms: "short" }
+        pair: ["taxes green", "taxes breakfast", "few few", "taxes taxes"]
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -45,6 +43,28 @@ jobs:
       - shell: bash
         run: |
           chmod +x probe
-          for form in ${{ matrix.forms }}; do
-            MEASURE="${{ matrix.pair }} $form" timeout 1200 ./probe --nocapture --exact compact_speed::a_measure_of_the_two_nets 2>&1 | grep --line-buffered -E "^(BUILT|SEARCH)|panicked|FAILED" || echo "STOPPED|${{ matrix.pair }} $form"
-          done
+          CHANGES=1 MEASURE="${{ matrix.pair }} short" timeout 2400 ./probe --nocapture --exact compact_speed::a_measure_of_the_two_nets 2>&1 | grep --line-buffered -E "^(BUILT|SEARCH|CHANGES|WHY|PROGRESS)|panicked|FAILED" || echo "STOPPED|${{ matrix.pair }}"
+  profile:
+    name: profile (${{ matrix.pair }})
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        pair: ["taxes green", "taxes breakfast", "few few"]
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: probe
+      - shell: bash
+        run: |
+          chmod +x probe
+          sudo apt-get update -q > /dev/null
+          sudo apt-get install -y -q linux-tools-common "linux-tools-$(uname -r)" > /dev/null
+          sudo sysctl -w kernel.perf_event_paranoid=-1 kernel.kptr_restrict=0
+          MEASURE="${{ matrix.pair }} short" timeout 1500 perf record -e cpu-clock -F 49 -g -o whole.data ./probe --nocapture --exact compact_speed::a_measure_of_the_two_nets 2>&1 | grep --line-buffered -E "^(BUILT|SEARCH|PROGRESS)|panicked|FAILED" || echo "STOPPED|${{ matrix.pair }}"
+          echo "== by itself"
+          perf report -i whole.data --no-children -g none --percent-limit 0.7 --stdio 2>/dev/null | grep -v "^#" | grep -v "^$" | cut -c1-200 | head -50
+          echo "== with what it calls"
+          perf report -i whole.data --children -g none --percent-limit 2 --stdio 2>/dev/null | grep -E "deepdeck" | cut -c1-200 | head -90

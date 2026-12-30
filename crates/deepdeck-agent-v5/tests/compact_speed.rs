@@ -12,12 +12,13 @@ use deepdeck_engine_runtime::engine::{
 };
 use deepdeck_net::build::builder::{build_petri_net, build_short_net};
 use deepdeck_net::build::reader::marking_from_decision;
+use deepdeck_net::expr::Node;
 use deepdeck_net::stop::{Breath, Stop, catching, raise};
-use deepdeck_net::{Ir, Live, Marking, Sym, ir, marking_key};
+use deepdeck_net::{Arcs, Expr, Ir, Live, Marking, Sym, Transition, ir, marking_key};
 use deepdeck_oracle::oracle::OracleCardParseRequest;
 use std::cell::{Cell, RefCell};
-use std::collections::BTreeSet;
-use std::rc::Rc;
+use std::collections::{BTreeMap, BTreeSet};
+use std::rc::{Rc, Weak};
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -537,6 +538,119 @@ fn board(name: &str) -> &'static [&'static str] {
 
 type Best = Option<(bool, f64, Vec<Sym>)>;
 
+/// The places a weight reads.
+fn read_by(w: Expr, out: &mut Vec<Sym>) {
+    match w.node() {
+        Node::Lin(sum) => out.extend(sum.terms.iter().map(|t| t.place)),
+        Node::Unless(place, inner) => {
+            out.push(*place);
+            read_by(*inner, out);
+        }
+        Node::Least(a, b) => {
+            read_by(*a, out);
+            read_by(*b, out);
+        }
+    }
+}
+/// The places of each part of a move.
+fn parts_of(t: &Transition) -> Vec<(&'static str, Vec<Sym>)> {
+    let arcs = |arcs: &Arcs| {
+        let mut out = vec![];
+        for (place, w) in arcs {
+            out.push(*place);
+            read_by(*w, &mut out);
+        }
+        out
+    };
+    let mut guards = vec![];
+    for g in &t.guards {
+        guards.push(g.place);
+        read_by(g.rhs, &mut guards);
+    }
+    vec![
+        ("inputs", arcs(&t.inputs)),
+        ("reads", arcs(&t.reads)),
+        ("guards", guards),
+        ("outputs", arcs(&t.outputs)),
+        ("resets", t.resets.clone()),
+    ]
+}
+/// What growing changed in the moves that were there: how many, and by what they read or write more, by zone.
+#[derive(Default)]
+struct Changes {
+    grown: usize,
+    states: usize,
+    there: usize,
+    added: usize,
+    gone: usize,
+    changed: usize,
+    most: usize,
+    by: BTreeMap<String, (usize, Sym)>,
+}
+impl Changes {
+    fn see(&mut self, before: &Live, after: &Live) {
+        let held = |net: &Live| net.states.as_ref().map_or(0, |s| s.held.len());
+        self.grown += 1;
+        self.states += held(after) - held(before);
+        self.there += before.transitions.len();
+        let mut changed = 0;
+        let mut same = 0;
+        for t in after.transitions.values() {
+            let Some(was) = before.transitions.listed(t.id) else {
+                self.added += 1;
+                continue;
+            };
+            same += 1;
+            if Arc::ptr_eq(was, t) || **was == **t {
+                continue;
+            }
+            changed += 1;
+            let mut why = BTreeSet::new();
+            for ((part, old), (_, new)) in parts_of(was).into_iter().zip(parts_of(t)) {
+                let more = |a: &[Sym], b: &[Sym], sign: &str, why: &mut BTreeSet<String>| {
+                    let b: BTreeSet<Sym> = b.iter().copied().collect();
+                    let more = a.iter().filter(|p| !b.contains(p));
+                    why.extend(more.map(|p| {
+                        let zone = p.as_str().split(':').next().unwrap_or("");
+                        format!("{sign}{part}:{zone}")
+                    }));
+                };
+                more(&new, &old, "+", &mut why);
+                more(&old, &new, "-", &mut why);
+            }
+            let why: Vec<String> = why.into_iter().collect();
+            let why = if why.is_empty() {
+                "same places".into()
+            } else {
+                why.join(" ")
+            };
+            self.by.entry(why).or_insert((0, t.id)).0 += 1;
+        }
+        self.gone += before.transitions.len() - same;
+        self.changed += changed;
+        self.most = self.most.max(changed);
+    }
+    fn tell(&self, what: &str, net: &Live) {
+        let sizes = net.states.as_ref().map(|s| s.models.sizes());
+        println!(
+            "CHANGES|{what}|grown {} times, {} states|moves there before, on average {}|added {}|gone {}|changed {}, {} at most in one|\
+             moves of the models (plain, counting, of one) {sizes:?}",
+            self.grown,
+            self.states,
+            self.there / self.grown.max(1),
+            self.added,
+            self.gone,
+            self.changed,
+            self.most,
+        );
+        let mut by: Vec<_> = self.by.iter().collect();
+        by.sort_by_key(|(_, (n, _))| std::cmp::Reverse(*n));
+        for (why, (n, one)) in by.into_iter().take(25) {
+            println!("WHY|{what}|{n}|{why}|{one}");
+        }
+    }
+}
+
 /// The same search begun again on a grown net each time a state is missing, for this many seconds. They count from the first
 /// time the net is ready to be read, as an agent is ready before its first decision; beginning again counts in them.
 fn search(what: &str, start: &Rc<Live>, places: &[(&str, &str)], most: f64) -> Rc<Live> {
@@ -544,6 +658,8 @@ fn search(what: &str, start: &Rc<Live>, places: &[(&str, &str)], most: f64) -> R
     let (mut lost, mut again, mut writing, mut preparing) = (0.0, 0, 0.0, 0.0);
     let mut first = 0.0;
     let mut clock: Option<Instant> = None;
+    // (looked at on its own runs: it takes time)
+    let mut changes = std::env::var("CHANGES").is_ok().then(Changes::default);
     loop {
         let begun = Instant::now();
         let held: RefCell<Option<Rc<WinShare>>> = RefCell::new(None);
@@ -554,9 +670,27 @@ fn search(what: &str, start: &Rc<Live>, places: &[(&str, &str)], most: f64) -> R
             root.set("lifeLost:opponent".into(), 6.0);
             let seat = Rc::new(Seat::new(net.clone(), "me".into(), None, None, None));
             let zero = begun;
-            let now = Rc::new(move || zero.elapsed().as_secs_f64());
+            // how far it is, every ten seconds
+            let told = Cell::new(10.0);
+            let reader: Rc<RefCell<Weak<WinShare>>> = Rc::default();
+            let of = reader.clone();
+            let name = what.to_string();
+            let now = Rc::new(move || {
+                let t = zero.elapsed().as_secs_f64();
+                if t >= told.get() {
+                    told.set(told.get() + 10.0);
+                    if let Some(share) = of.borrow().upgrade() {
+                        let (read, wide) = (share.readings.get(), share.block_sets.get());
+                        println!(
+                            "PROGRESS|{name}|{t:.1} s|positions read {read}|block sets {wide}"
+                        );
+                    }
+                }
+                t
+            });
             let share = Rc::new(WinShare::new(seat, None, now));
             *held.borrow_mut() = Some(share.clone());
+            *reader.borrow_mut() = Rc::downgrade(&share);
             let lines = Rc::new(ScenarioSearch::new(share, 2, 64, 32, 6, false));
             ready.set(begun.elapsed().as_secs_f64());
             let from = since.get().unwrap_or_else(Instant::now);
@@ -566,11 +700,15 @@ fn search(what: &str, start: &Rc<Live>, places: &[(&str, &str)], most: f64) -> R
                 &root, None, false, None, true, left, None, None, true, false, false,
             );
             let stopped = read.cut;
+            let passes = format!(
+                "passes {}, {:?}, left out {:?}",
+                read.passes, read.reach, read.limits
+            );
             let best = read.best.map(|best| {
                 let steps: Vec<Sym> = best.steps.iter().map(|s| s.transition).collect();
                 (best.sure, best.value, steps)
             });
-            (stopped, read.lines.len(), best)
+            (stopped, read.lines.len(), passes, best)
         });
         clock = since.get();
         if again == 0 {
@@ -580,24 +718,31 @@ fn search(what: &str, start: &Rc<Live>, places: &[(&str, &str)], most: f64) -> R
         }
         let readings = held.borrow().as_ref().map_or(0, |s| s.readings.get());
         match made {
-            Ok((stopped, lines, best)) => {
+            Ok((stopped, lines, passes, best)) => {
                 let best: Best = best;
                 println!(
-                    "SEARCH|{what}|{}|{:.3} s|positions read {readings}|lines {lines}|ready first {first:.3} s, again {preparing:.3} s|\
+                    "SEARCH|{what}|{}|{:.3} s|positions read {readings}|lines {lines}|{passes}|ready first {first:.3} s, again {preparing:.3} s|\
                      begun again {again}, {lost:.3} s of reading lost|growing {writing:.3} s|moves {}|peak {} MiB|{best:?}",
                     if stopped { "cut" } else { "finished" },
                     clock.expect("it was ready").elapsed().as_secs_f64(),
                     net.transitions.len(),
                     peak()
                 );
+                if let Some(changes) = &changes {
+                    changes.tell(what, &net);
+                }
                 return net;
             }
             Err(Stop::Unwritten) => {
                 lost += begun.elapsed().as_secs_f64() - ready.get();
                 again += 1;
                 let wrote = Instant::now();
+                let before = net.clone();
                 net = Rc::new(net.grown());
                 writing += wrote.elapsed().as_secs_f64();
+                if let Some(changes) = &mut changes {
+                    changes.see(&before, &net);
+                }
             }
             Err(stop) => raise(stop),
         }
@@ -642,7 +787,9 @@ fn a_measure_of_the_two_nets() {
         .map(|c| ("me", *c))
         .chain(board(theirs).iter().map(|c| ("opponent", *c)))
         .collect();
-    search(&format!("{what}, 2 s"), &net, &places, 2.0);
+    if std::env::var("CHANGES").is_err() {
+        search(&format!("{what}, 2 s"), &net, &places, 2.0);
+    }
     let grown = search(&format!("{what}, to its end"), &net, &places, 300.0);
     if form == "short" {
         // what it had to write is there from the start
