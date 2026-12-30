@@ -4,8 +4,8 @@ use super::attachments::enchants_own;
 use super::core::{Builder, card_of};
 use super::effects::times;
 use super::tools::{
-    Entry, none_in, one, parts, rest_after, some_in, tag, terms_of, text_of, text_or, tok, variant,
-    waits_for, who,
+    Entry, none_in, one, parts, path_of, rest_after, some_in, tag, terms_of, text_of, text_or, tok,
+    variant, waits_for, who,
 };
 use super::turn::life_payable;
 use crate::cards::cast_profile::{matches, walk};
@@ -23,8 +23,8 @@ use crate::cards::walker::{TRIGGERING_OBJECTS, types_in};
 use crate::expr::Node;
 use crate::kinds::{EARTH, UNKNOWN_KINDS, in_play_places, owner_of, power_of, toughness_of};
 use crate::net::{
-    APPROX_PREFIX, BIG_GUARD, Family, MoveKey, Op, arc_difference, bind_arcs, guard_difference,
-    move_key, renamed_arcs,
+    APPROX_PREFIX, BIG_GUARD, Family, MoveKey, Op, Paid, arc_difference, bind_arcs,
+    guard_difference, move_key, renamed_arcs, split_arcs,
 };
 use crate::zones::{
     BATTLEFIELD_ZONES, IDLE_ZONES, IN_PLAY_ZONES, SACRIFICE_ZONES, engine_step, instant_window,
@@ -45,6 +45,8 @@ const COPY_EXCEPTIONS: [&str; 5] = [
     "addCardTypes",
 ];
 /// The object an event names: the card, or the permanent it was as it left (CR 400.7, 707.2).
+/// The most sets of cards of one size written out for "discard up to N cards, then draw that many".
+const DISCARD_SETS: usize = 5000;
 const EVENT_OBJECTS: [&str; 2] = ["triggeringCard", "triggeringPermanent"];
 
 /// Player events the net signals (`player_signals`), with their trigger label.
@@ -417,6 +419,47 @@ fn mana_arcs(side: Sym, units: &Map<Sym, i64>) -> impl Iterator<Item = (Sym, Exp
         .chain([whole])
 }
 
+/// `costs`, and the cards chosen to pay them ("exile a card from your graveyard") among the arcs `picked` has more than
+/// `base`: those of the zones a pick of the cost takes from and puts in, and no pick of the effect.
+fn with_cards_paid(
+    costs: &Paid,
+    index: i64,
+    picks: &[(Ir, Sym, Sym)],
+    picked: &Transition,
+    base: &Transition,
+) -> Paid {
+    let mut costs = costs.clone();
+    let head = format!("rules[{index}].costs[");
+    let (paid, done): (Vec<_>, Vec<_>) = picks
+        .iter()
+        .partition(|(edge, _, _)| path_of(edge).starts_with(&head));
+    if paid.is_empty() {
+        return costs;
+    }
+    let mine = |arcs: Arcs, zone: fn(&(Ir, Sym, Sym)) -> Sym| -> Arcs {
+        let short = |pick: &&(Ir, Sym, Sym)| match zone(pick).as_str() {
+            "graveyard" => Sym::new("gy"),
+            _ => zone(pick),
+        };
+        let theirs: Set<Sym> = done.iter().map(short).collect();
+        let zones: Set<Sym> = paid
+            .iter()
+            .map(short)
+            .filter(|z| !theirs.contains(z))
+            .collect();
+        arcs.into_iter()
+            .filter(|(p, _)| zones.iter().any(|z| p.starts_with(&format!("{z}:"))))
+            .collect()
+    };
+    costs
+        .inputs
+        .extend(mine(split_arcs(&picked.inputs, &base.inputs).1, |p| p.1));
+    costs
+        .outputs
+        .extend(mine(split_arcs(&picked.outputs, &base.outputs).1, |p| p.2));
+    costs
+}
+
 impl Builder {
     /// `trig:side:name:index`, waiting as the permanent enters: what its entering gives is that token only.
     fn waits_entered(&mut self, side: Sym, name: Sym, index: i64) -> Sym {
@@ -499,7 +542,15 @@ impl Builder {
 
     pub fn activated(&mut self, side: Sym, name: Sym, index: i64, rule: &Ir) {
         let (mut inputs, mut outputs, mut reads, generic, _) = self.costs(side, name, rule);
+        let mut own_costs = Paid {
+            inputs: inputs.clone(),
+            outputs: outputs.clone(),
+        };
         let (ins, outs, picks) = self.effect_arcs(side, name, index);
+        if let Some(also) = self.cost_arcs.get(&sym!("ability:{side}:{name}:{index}")) {
+            own_costs.inputs.extend_from_slice(&also.inputs);
+            own_costs.outputs.extend_from_slice(&also.outputs);
+        }
         reads.retain(|arc| !ins.contains(arc)); // the card it moves is there (`returns_itself`)
         let costs = rule.get("costs").items();
         if ins.is_empty() && picks.is_empty() && costs.iter().all(|c| c.kind() == "payMana") {
@@ -533,6 +584,7 @@ impl Builder {
             )
         };
         t.guards.extend(self.life_costs(side, rule));
+        t.paid = t.paid_from(&t, &own_costs);
         let condition = rule.get("activationCondition");
         if condition.is_map() {
             self.activation_conditions
@@ -612,6 +664,7 @@ impl Builder {
         for (chosen, numbers) in cases {
             self.chosen = numbers; // the targets' damage reads the chosen number too
             for picked in self.expand_picks(&chosen, &picks) {
+                let own_costs = with_cards_paid(&own_costs, index, &picks, &picked, &chosen);
                 for aimed in self.player_variants(&picked, side, name) {
                     for made in self.each_target_player(&aimed, side, name, rule) {
                         for paid in self.paid_variants(&made, side, name, rule, untaps) {
@@ -619,6 +672,7 @@ impl Builder {
                                 continue; // the same move by other choices (sacrifices in another order)
                             }
                             let mut paid = paid;
+                            paid.paid = paid.paid_from(&made, &own_costs);
                             paid.transfers.extend(taps.iter().copied());
                             paid.id = self.net.add(paid.clone());
                             self.derive_target_base(&paid, &made);
@@ -729,6 +783,7 @@ impl Builder {
                 made.inputs = renamed_arcs(&t.inputs, &to);
                 made.reads = renamed_arcs(&t.reads, &to);
                 made.outputs = renamed_arcs(&t.outputs, &to);
+                made.paid = t.paid_renamed(&to);
                 made.tell("sourceKind", kind);
                 self.net.add(made);
             }
@@ -2022,7 +2077,7 @@ impl Builder {
                     }
                 }
             }
-            self.two_discards(&t, side, most);
+            self.more_discards(&t, side, most);
         }
         if let Some(how) =
             turns_over_when_won(rule).filter(|_| self.backs[&side].contains_key(&name))
@@ -2099,58 +2154,74 @@ impl Builder {
         }
     }
 
-    /// Beside the trigger that discards one card to draw one, those that discard two to draw two: one per pair of cards of
-    /// their controller's list.
-    fn two_discards(&mut self, t: &Transition, side: Sym, most: i64) {
-        if most > 2 {
-            self.said("discardsToDraw:more");
-        }
-        if most < 2 {
-            return;
-        }
+    /// Beside the trigger that discards one card to draw one, those that discard two or more to draw as many: one per set of
+    /// cards of their controller's list. The sizes whose sets are too many to write are counted (`discardsToDraw:more`).
+    fn more_discards(&mut self, t: &Transition, side: Sym, most: i64) {
         let (hand, yard) = (sym!("hand:{side}"), sym!("gy:{side}"));
         let (gone, drawn) = (sym!("discarded:{side}"), sym!("drawReq:{side}"));
         let mut base = t.clone();
         base.inputs.retain(|(p, _)| *p != hand);
         base.outputs
             .retain(|(p, _)| ![yard, gone, drawn].contains(p));
-        base.inputs.push((hand, constant(2.0)));
-        base.outputs
-            .extend([yard, gone, drawn].map(|p| (p, constant(2.0))));
         base.tell("discardNamed", side);
         let names: Vec<Sym> = self
             .whole_cards(side)
             .into_iter()
             .filter(|name| self.net.has(sym!("hand:{side}:{name}")))
             .collect();
-        let mut hidden = variant(
-            &base,
-            sym!("{}~discards:hidden", t.id),
-            sym!("{}, discarding two", t.label),
-        );
-        let named = names
-            .iter()
-            .map(|card| (1.0, sym!("hand:{side}:{card}"), false));
-        hidden.guards.push(Guard::ge(hand, lin(2.0, named, 0.0)));
-        self.net.add(hidden);
-        for (at, first) in names.iter().enumerate() {
-            for second in &names[at..] {
+        let mut sets: Vec<Vec<usize>> = (0..names.len()).map(|at| vec![at]).collect();
+        for size in 2..=most {
+            // (in the order of the list, a card again or a later one)
+            sets = sets
+                .iter()
+                .flat_map(|set| {
+                    let last = set[set.len() - 1];
+                    (last..names.len()).map(move |at| {
+                        let mut set = set.clone();
+                        set.push(at);
+                        set
+                    })
+                })
+                .take(DISCARD_SETS + 1)
+                .collect();
+            if sets.len() > DISCARD_SETS {
+                self.said("discardsToDraw:more");
+                return;
+            }
+            let mut base = base.clone();
+            base.inputs.push((hand, constant(size as f64)));
+            base.outputs
+                .extend([yard, gone, drawn].map(|p| (p, constant(size as f64))));
+            let mut hidden = variant(
+                &base,
+                sym!("{}~discards:hidden{size}", t.id),
+                sym!("{}, discarding {size}", t.label),
+            );
+            let named = names
+                .iter()
+                .map(|card| (1.0, sym!("hand:{side}:{card}"), false));
+            hidden
+                .guards
+                .push(Guard::ge(hand, lin(size as f64, named, 0.0)));
+            self.net.add(hidden);
+            for set in &sets {
+                let cards: Vec<Sym> = set.iter().map(|at| names[*at]).collect();
+                let told: Vec<&str> = cards.iter().map(|card| card.as_str()).collect();
                 let mut made = variant(
                     &base,
-                    sym!("{}~discards:{first}+{second}", t.id),
-                    sym!("{}, discarding {first} and {second}", t.label),
+                    sym!("{}~discards:{}", t.id, told.join("+")),
+                    sym!("{}, discarding {}", t.label, told.join(" and ")),
                 );
-                let cards: Vec<(Sym, Expr)> = if first == second {
-                    vec![(*first, constant(2.0))]
-                } else {
-                    vec![(*first, one()), (*second, one())]
-                };
-                for (card, n) in cards {
-                    let to = self.net.place(sym!("gy:{side}:{card}"), "card", Some(side));
-                    made.inputs.push((sym!("hand:{side}:{card}"), n));
-                    made.outputs.push((to, n));
+                let mut each: Map<Sym, f64> = Map::default();
+                for card in &cards {
+                    *each.entry(*card).or_insert(0.0) += 1.0;
                 }
-                made.tell("discardsBoth", Ir::list([*first, *second]));
+                for (card, n) in each {
+                    let to = self.net.place(sym!("gy:{side}:{card}"), "card", Some(side));
+                    made.inputs.push((sym!("hand:{side}:{card}"), constant(n)));
+                    made.outputs.push((to, constant(n)));
+                }
+                made.tell("discardsBoth", Ir::list(cards));
                 self.net.add(made);
             }
         }

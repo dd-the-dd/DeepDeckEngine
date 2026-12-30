@@ -19,7 +19,7 @@ use crate::cards::readers::{
 use crate::cards::repeated_process::{processes, read_process};
 use crate::expr::{Term, carried_const};
 use crate::kinds::{ANIMATED, granted, is_combat_keyword, protection_choices, register_kind};
-use crate::net::{APPROX_PREFIX, BIG_GUARD};
+use crate::net::{APPROX_PREFIX, BIG_GUARD, Paid};
 use crate::zones::{BATTLEFIELD_ZONES, engine_step};
 use crate::{Arcs, Expr, Ir, Map, Set, Sym, Transition, constant, ir, least, lin, sym, tokens};
 
@@ -698,6 +698,7 @@ impl Builder {
         let card = self.card_def(side, name);
         self.departed_arcs.insert(ability, vec![]); // this reading's, not an earlier one's
         self.event_arcs.insert(ability, vec![]);
+        self.cost_arcs.insert(ability, Paid::default());
         let rules = card.get("rules").clone();
         let rule = rule_of(&rules, index);
         let r = Reading {
@@ -738,6 +739,11 @@ impl Builder {
                 // "if it was a <filter>": done on the target variants whose card matches
                 let done = outputs.split_off(n_out);
                 self.departed_arcs[&ability].push((target, where_, done));
+            }
+            if at.starts_with(&format!("rules[{index}].costs[")) {
+                let paid = &mut self.cost_arcs[&ability];
+                paid.inputs.extend_from_slice(&inputs[n_in..]);
+                paid.outputs.extend_from_slice(&outputs[n_out..]);
             }
             if edge.get("eventController").truthy() {
                 // on "that creature's controller": the player whose permanent the event names

@@ -58,6 +58,7 @@ fn view_with_face_down_exile(grant_viewer: Option<&str>) -> (GameSessionView, St
             cast_costs: BTreeMap::new(),
             target_prompts: BTreeMap::new(),
             chosen_values: BTreeMap::new(),
+            library_tops: BTreeMap::new(),
             decision: None,
             playable_cards: None,
             error: None,
@@ -1007,4 +1008,134 @@ fn a_controlled_players_decision_and_hand_go_to_the_controller() {
         controlled.state.players[1].hand[0].definition.name, "Spark",
         "the controlled player learns nothing of the controller"
     );
+}
+
+const LOOK_AT_TOP: &str = "You may look at the top card of your library any time.";
+const TOP_REVEALED: &str = "Play with the top card of your library revealed.";
+
+/// Player 1 controls one permanent for each text of `texts`; each library
+/// holds four distinct cards, its last one on top.
+fn view_with_library_tops(texts: &[&str]) -> GameSessionView {
+    let (mut view, _) = view_with_face_down_exile(None);
+    let model = view.state.players[0].exile.remove(0);
+    for player in &mut view.state.players {
+        player.exile.clear();
+        player.library = (0..4)
+            .map(|index| {
+                let mut card = model.clone();
+                card.instance_id = format!("{}:library:{index}", player.id);
+                card.definition.name = format!("Card {index}");
+                card.flags.clear();
+                card
+            })
+            .collect();
+    }
+    for (index, text) in texts.iter().enumerate() {
+        let mut permanent = model.clone();
+        permanent.instance_id = format!("source-{index}");
+        permanent.definition =
+            oracle_definition("source", &format!("Source {index}"), "Artifact", text).into();
+        permanent.flags.clear();
+        view.state.players[0].battlefield.push(permanent);
+    }
+    view
+}
+
+/// The names of the cards of `owner`'s library that `viewer` sees.
+fn seen_library(view: &GameSessionView, viewer: &str, owner: usize) -> Vec<String> {
+    project_session_view(view.clone(), viewer).state.players[owner]
+        .library
+        .iter()
+        .filter(|card| card.flags.get("knownToViewer") == Some(&true))
+        .map(|card| card.definition.name.clone())
+        .collect()
+}
+
+/// CR 401.5: only the controller sees the top card it may look at any time.
+#[test]
+fn a_top_card_to_look_at_any_time_is_shown_to_its_controller_only() {
+    let view = view_with_library_tops(&[LOOK_AT_TOP]);
+    assert_eq!(seen_library(&view, "player-1", 0), ["Card 3"]);
+    assert!(seen_library(&view, "player-2", 0).is_empty());
+    assert!(seen_library(&view, "player-1", 1).is_empty());
+    assert!(seen_library(&view, "player-2", 1).is_empty());
+
+    // The opponent gets a placeholder: neither the name nor the real id.
+    let opponent = project_session_view(view.clone(), "player-2");
+    let top = opponent.state.players[0].library.last().expect("a library");
+    assert_eq!(top.definition.name, "Hidden card");
+    assert_ne!(top.instance_id, "player-1:library:3");
+
+    // An agent decides from the same view.
+    let request = |player: &str| crate::engine::EngineDecisionRequest {
+        decided_by_player_id: None,
+        id: "priority:1".to_string(),
+        kind: crate::engine::DecisionKind::Priority,
+        player_id: player.to_string(),
+        source_card: None,
+        source_card_instance_id: None,
+        choice: None,
+        options: Vec::new(),
+    };
+    let top_name = |player: &str| {
+        project_ai_state(view.state.clone(), &request(player)).players[0]
+            .library
+            .last()
+            .map(|card| card.definition.name.clone())
+    };
+    assert_eq!(top_name("player-1").as_deref(), Some("Card 3"));
+    assert_eq!(top_name("player-2").as_deref(), Some("Hidden card"));
+}
+
+/// CR 401.5: a revealed top card is public, also beside a private look.
+#[test]
+fn a_revealed_top_card_is_shown_to_every_player() {
+    for texts in [&[TOP_REVEALED][..], &[LOOK_AT_TOP, TOP_REVEALED][..]] {
+        let view = view_with_library_tops(texts);
+        assert_eq!(seen_library(&view, "player-1", 0), ["Card 3"]);
+        assert_eq!(seen_library(&view, "player-2", 0), ["Card 3"]);
+        assert!(seen_library(&view, "player-1", 1).is_empty());
+    }
+}
+
+/// The card shown is the one on top now, one card however many permanents
+/// show it, and none once the last of them has lost its ability or left.
+#[test]
+fn the_shown_top_card_follows_the_library_and_the_ability() {
+    let mut view = view_with_library_tops(&[LOOK_AT_TOP, LOOK_AT_TOP]);
+    assert_eq!(seen_library(&view, "player-1", 0), ["Card 3"]);
+
+    // Drawn, milled or shuffled away: the next one shows, the old one hides.
+    let old_top = view.state.players[0].library.pop().expect("a library");
+    assert_eq!(seen_library(&view, "player-1", 0), ["Card 2"]);
+    view.state.players[0].library.insert(0, old_top);
+    assert_eq!(seen_library(&view, "player-1", 0), ["Card 2"]);
+
+    // One of the two loses its abilities, then the other leaves.
+    view.state.rule_modifiers.push(json!({
+        "kind": "loseAllAbilities",
+        "cardInstanceId": "source-0",
+    }));
+    assert_eq!(seen_library(&view, "player-1", 0), ["Card 2"]);
+    view.state.players[0].battlefield.truncate(1);
+    assert!(seen_library(&view, "player-1", 0).is_empty());
+    view.state.rule_modifiers.clear();
+    assert_eq!(seen_library(&view, "player-1", 0), ["Card 2"]);
+
+    view.state.players[0].library.clear();
+    assert!(seen_library(&view, "player-1", 0).is_empty());
+}
+
+/// A local table reads the whole state: the view tells it whose top it shows.
+#[test]
+fn a_view_names_the_libraries_that_show_their_top_card() {
+    let view = view_with_library_tops(&[LOOK_AT_TOP]);
+    let json = serde_json::to_value(project_session_view(view, "player-1")).expect("serializes");
+    assert_eq!(json["libraryTops"], json!({ "player-1": "owner" }));
+    let view = view_with_library_tops(&[TOP_REVEALED]);
+    let json = serde_json::to_value(project_session_view(view, "player-1")).expect("serializes");
+    assert_eq!(json["libraryTops"], json!({ "player-1": "everyone" }));
+    let view = view_with_library_tops(&[]);
+    let json = serde_json::to_value(project_session_view(view, "player-1")).expect("serializes");
+    assert!(json.get("libraryTops").is_none());
 }
