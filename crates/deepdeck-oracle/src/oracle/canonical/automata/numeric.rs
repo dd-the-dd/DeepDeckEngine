@@ -1376,7 +1376,7 @@ pub(in crate::oracle::canonical) fn recognize_cast_record_spell(
     cursor: &mut OracleTokenCursor<'_>,
 ) -> MachineResult<super::CastSpellReference> {
     cursor.enter("numeric.cast-record.spell");
-    let mut environment = super::installed_binding_environment(cursor);
+    let environment = super::installed_binding_environment(cursor);
     let event_spell = environment.frame.event_spell;
     if word_is(cursor, 0, "that") && word_is(cursor, 1, "spell") {
         cursor.require(
@@ -1416,8 +1416,16 @@ pub(in crate::oracle::canonical) fn recognize_cast_record_spell(
                     }
                 )
             });
-        if personal || declares_a_land {
-            environment.object = None;
+        // Another object the event is about is nearer than the source.
+        let own_event = environment.frame.event_object.as_ref().is_none_or(|slot| {
+            slot.reference
+                == super::PermanentEffectReference::Source(super::LocalObjectReference::SourceSelf)
+        });
+        if personal || declares_a_land && own_event {
+            cursor.consume(&pronoun)?;
+            return Ok(super::CastSpellReference::Source(
+                super::LocalObjectReference::SourceSelf,
+            ));
         }
         let antecedent = super::resolve_possessive_antecedent(&environment)
             .map_err(|expected| cursor.fail(expected))?;

@@ -107,8 +107,8 @@ fn forest(marking: &Marking) -> Vec<(String, f64)> {
 }
 
 /// Toph put onto the battlefield by `card`, in the Engine and in the net: the +1/+1 counters on my Forest, None when it is
-/// no creature. Both tell the same of it.
-fn bent(deck: &[Printed], position: &Value, card: &str) -> Option<i64> {
+/// no creature; and whether it is tapped. Both tell the same of it.
+fn bent(deck: &[Printed], position: &Value, card: &str) -> (Option<i64>, bool) {
     let table = Table::new(&full(deck), &full(&[SPHERE]));
     let mut first = None;
     let (state, _) = table.play(position, |state, request| {
@@ -134,6 +134,7 @@ fn bent(deck: &[Printed], position: &Value, card: &str) -> Option<i64> {
         .find(|p| p.definition.name == "Forest")
         .expect("my Forest");
     let counters = land.counters.get("+1/+1").map(|n| i64::from(*n));
+    let tapped = land.tapped;
     let engine = forest(&table.marking(&state, "me"));
 
     // the shortest way of the net to Toph in play, her trigger resolved
@@ -162,7 +163,7 @@ fn bent(deck: &[Printed], position: &Value, card: &str) -> Option<i64> {
         }
     };
     assert_eq!(forest(&found), engine, "{card}");
-    counters
+    (counters, tapped)
 }
 
 #[test]
@@ -171,12 +172,12 @@ fn an_earthbend_counts_the_mana_spent_to_cast_its_source() {
     let toph = [TOPH.0];
     let cast =
         |pool: &[&str], mine: &[&str]| bent(&deck, &position(pool, &toph, &[], mine, &[]), TOPH.0);
-    assert_eq!(cast(&["R", "G", "G", "G"], &["Forest"]), Some(4));
+    assert_eq!(cast(&["R", "G", "G", "G"], &["Forest"]), (Some(4), false));
     // what it cost, not its mana value
     let taxed = ["Forest", "Sphere of Resistance"];
-    assert_eq!(cast(&["R", "G", "G", "G", "G"], &taxed), Some(5));
+    assert_eq!(cast(&["R", "G", "G", "G", "G"], &taxed), (Some(5), false));
     let reduced = ["Forest", "Ruby Medallion"];
-    assert_eq!(cast(&["R", "G", "G"], &reduced), Some(3));
+    assert_eq!(cast(&["R", "G", "G"], &reduced), (Some(3), false));
 }
 
 #[test]
@@ -184,7 +185,7 @@ fn a_source_that_was_not_cast_had_no_mana_spent() {
     // the 0/0 land dies (CR 704.5f) and comes back tapped, a land only
     let deck = [TOPH, REANIMATE];
     let scene = position(&["B"], &["Reanimate"], &[TOPH.0], &["Forest"], &[]);
-    assert_eq!(bent(&deck, &scene, "Reanimate"), None);
+    assert_eq!(bent(&deck, &scene, "Reanimate"), (None, true));
 }
 
 #[test]
