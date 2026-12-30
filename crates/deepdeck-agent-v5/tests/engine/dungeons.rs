@@ -580,11 +580,15 @@ fn each_carpet_gives_its_own() {
 }
 
 /// The agent plays from Aluren in play and Acererak in hand; the rooms that lead to the drain are chosen for it.
-fn drained(life: i32) {
+/// `seconds`: on a real clock; None: a counted budget.
+fn drained(life: i32, seconds: Option<f64>) {
     let cards = Match::new(&[ALUREN, ACERERAK, SWAMP], &[ISLAND, SWAMP]);
     let (_, mut there) = aluren();
     there["players"][1]["life"] = json!(life);
-    let agent = cards.agent();
+    // (enough cards for the draws of every dungeon)
+    let library = ["Swamp", "Aluren"].map(|name| vec![at(name, json!({})); 16]);
+    there["players"][0]["library"] = json!(library.concat());
+    let agent = seconds.map_or_else(|| cards.agent(), |s| cards.timed_agent(s));
     let mut casts = 0_i32;
     let mut left = life;
     cards.play(&there, |state, request| {
@@ -621,13 +625,24 @@ fn drained(life: i32) {
 
 #[test]
 fn the_agent_drains_the_last_point() {
-    drained(1);
+    drained(1, None);
 }
 
 /// Through whole dungeons, whose rooms the replayed line names.
 #[test]
 fn the_agent_repeats_the_dungeon_until_it_wins() {
-    drained(3);
+    drained(3, None);
+}
+
+/// A land drawn on the way, once played, does not end the repetition.
+#[test]
+fn the_agent_repeats_in_two_seconds_from_three() {
+    drained(3, Some(2.0));
+}
+
+#[test]
+fn the_agent_repeats_in_two_seconds_from_twenty() {
+    drained(20, Some(2.0));
 }
 
 /// The same phases in the net alone: the green mana of each, and whether a trigger waited in the second.
