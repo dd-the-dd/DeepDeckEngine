@@ -256,44 +256,50 @@
       "abilityRuleIndex": 0
     },
     {
-      "kind": "probeFailure",
-      "action": {
-        "kind": "resolveTopStack"
-      },
-      "expectedErrorContains": "ordering exceeds the supported budget of 128 permutations"
+      "kind": "resolveTopStack"
     }
   ],
-  "decisions": [],
+  "decisions": [
+    {
+      "kind": "orderCards",
+      "order": "reverse"
+    }
+  ],
   "assertions": [
     {
       "kind": "lifeTotal",
       "playerId": "p0",
+      "equals": 24
+    },
+    {
+      "kind": "lifeTotal",
+      "playerId": "p1",
       "equals": 20
     },
     {
       "kind": "stackDepth",
-      "equals": 1
+      "equals": 0
     },
     {
       "kind": "decisionCount",
-      "equals": 0
+      "equals": 1
     },
     {
       "kind": "zoneCount",
       "playerId": "p0",
       "zone": "graveyard",
-      "equals": 6
+      "equals": 0
     },
     {
       "kind": "zoneCount",
       "playerId": "p0",
       "zone": "library",
-      "equals": 1
+      "equals": 7
     },
     {
-      "kind": "eventCount",
-      "eventKind": "stackObjectStartedResolving",
-      "equals": 0
+      "kind": "libraryTopIs",
+      "playerId": "p0",
+      "definitionId": "card-6"
     }
   ]
 }

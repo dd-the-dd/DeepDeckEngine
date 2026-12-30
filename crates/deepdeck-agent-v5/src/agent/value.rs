@@ -260,6 +260,8 @@ pub struct TreeAgent {
     pub tree: RefCell<Option<Ir>>,
     /// The last main phase weighed: its turn and step.
     pub looked: RefCell<Option<(i64, Sym)>>,
+    /// The decision weighed last had a move that may be repeated until it wins.
+    pub repeats: Cell<bool>,
     /// The seconds of a playout, from the last decision's.
     pub cost: Cell<f64>,
     pub tried: RefCell<Option<Tried>>,
@@ -374,6 +376,7 @@ impl TreeAgent {
             meter: RefCell::new(LoopMeter::new()),
             tree: RefCell::default(),
             looked: RefCell::default(),
+            repeats: Cell::new(false),
             cost: Cell::new(0.15),
             tried: RefCell::default(),
             gone: Cell::new((0, 0)),
@@ -1075,20 +1078,16 @@ impl TreeAgent {
             .find(ready)
             .map(|size| size.key.clone());
         if key.is_none() {
-            let made: Vec<NetKey> = self
-                .planner
-                .nets
-                .borrow()
-                .iter()
-                .filter(|(k, net)| {
-                    k.contains(&Sym::new(AT_HAND)) && whole::lacking(net, decision).is_empty()
-                })
-                .map(|(k, _)| k.clone())
-                .collect();
-            key = first_max(made, |k| {
+            let nets = self.planner.nets.borrow();
+            let made = nets.iter().filter(|(k, net)| {
+                k.contains(&Sym::new(AT_HAND)) && whole::lacking(net, decision).is_empty()
+            });
+            let fit = |(k, _): &(&NetKey, &Rc<Live>)| {
                 let known = shared(k, &near.key);
                 (shared(k, &now.cards), known, -((k.len() - known) as i64))
-            });
+            };
+            key = best_of(made, fit, |(_, net)| net.transitions.len()).map(|(k, _)| k.clone());
+            drop(nets);
             if key.is_none() && !self.has_net(&now.key) {
                 key = self.made_now(&now).filter(|_| ready(&&now));
             }
@@ -1168,6 +1167,7 @@ impl TreeAgent {
     /// The cards that are there, by `size`. `Now`: all my hand, both players' cards in play, and `also`, the cards of the moves the
     /// Engine offers. `Near`: with my deck's lands of a basic land type (what a fetch finds). `Wide`: every zone I see, and all
     /// my deck's lands. And whatever is `needed` that no list has (a card from outside the game, one the other player has of mine).
+    /// Two sizes that hold the same cards have the same key: it is one net, made once.
     fn there(
         &self,
         raw: &Ir,
@@ -1253,8 +1253,7 @@ impl TreeAgent {
                 .copied()
                 .chain([Sym::new(AT_HAND)])
                 .chain(seen.iter().map(|c| sym!("seen:{}", name(c))))
-                .chain([sym!("knownDepth:{depth}")])
-                .chain((size == Size::Now).then(|| sym!("{AT_HAND}:now"))),
+                .chain([sym!("knownDepth:{depth}")]),
         );
         There {
             key,
@@ -1373,11 +1372,11 @@ impl TreeAgent {
         let made = nets.iter().filter(|(k, net)| {
             !k.contains(&Sym::new(AT_HAND)) && whole::lacking(net, decision).is_empty()
         });
-        first_max(made, |(k, _)| {
+        let fit = |(k, _): &(&NetKey, &Rc<Live>)| {
             let known = shared(k, key) as i64;
             known - (k.len() as i64 - known)
-        })
-        .map(|(_, net)| net.clone())
+        };
+        best_of(made, fit, |(_, net)| net.transitions.len()).map(|(_, net)| net.clone())
     }
 
     /// `TurnTreeAgent._asked`: the job that makes the net of an observation (None: the net is known already).
@@ -1910,6 +1909,16 @@ pub fn scenarios(line: &Line) -> String {
         })
         .collect();
     format!("Scenarios: {}.", told.join("; "))
+}
+
+/// Of nets that all lack nothing of a position, given in the order they were made: the one that fits it best, then the one with
+/// the most moves, then the last made. Never the one that happens to be stored first.
+pub fn best_of<T, K: PartialOrd>(
+    nets: impl Iterator<Item = T>,
+    fit: impl Fn(&T) -> K,
+    moves: impl Fn(&T) -> usize,
+) -> Option<T> {
+    first_max(nets.enumerate(), |(at, net)| (fit(net), moves(net), *at)).map(|(_, net)| net)
 }
 
 /// The names a card goes by (`names`), those of its faces too.

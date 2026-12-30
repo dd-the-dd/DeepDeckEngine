@@ -302,9 +302,12 @@ impl GameEngine {
                 .into_iter()
                 .chain(self.effect_created_static_modifier_sites())
                 .filter(|site| {
+                    // The condition of any other ability is not read here: it may
+                    // read this very power (`can't attack unless its power is
+                    // 6 or greater`), and would never end.
                     site.source.instance_id == card.instance_id
-                        && self.static_modifier_site_is_active(site)
                         && defines_self(&site.modifier)
+                        && self.static_modifier_site_is_active(site)
                 })
                 .map(|site| site.modifier)
                 .collect();

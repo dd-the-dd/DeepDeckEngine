@@ -578,6 +578,7 @@ impl Builder {
             },
             one(),
         ));
+        let costs_end = (inputs.len(), outputs.len());
         inputs.extend(ins);
         outputs.extend(outs);
         let mut t = Transition {
@@ -652,6 +653,10 @@ impl Builder {
         if t.outputs.is_empty() && !untaps && !pays_counters {
             self.said("activated:noProduct");
         }
+        if added.is_empty() && taps.is_empty() && !untaps && self.in_two_moves(rule) {
+            self.reflexive(t, costs_end, side, name, index, rule, &picks);
+            return;
+        }
         let mut seen: Set<(MoveKey, PaidKey)> = Set::default();
         let mut colored: Vec<Transition> = by_color
             .into_iter()
@@ -699,7 +704,7 @@ impl Builder {
         }
     }
     /// The ways to pay an ability whose targets are chosen: what it returns, sacrifices, discards, counts, untaps, taps.
-    fn paid_variants(
+    pub fn paid_variants(
         &mut self,
         made: &Transition,
         side: Sym,
@@ -1178,6 +1183,9 @@ impl Builder {
     /// `_trigger`: an enter trigger folds into what brings the permanent in; any other gets its place, what feeds it and
     /// what resolves it.
     pub fn trigger_abilities(&mut self, side: Sym, name: Sym, index: i64, rule: &Ir) {
+        if self.mana_each_main_phase(side, name, index, rule) {
+            return;
+        }
         let foe = other(side);
         let events = events_of(rule);
         let definition = self.card_def(side, name);

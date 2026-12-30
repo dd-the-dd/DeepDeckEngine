@@ -7,6 +7,11 @@ use super::super::*;
 const LEGAL_SET_SEARCH_BUDGET: usize = 100_000;
 
 impl GameEngine {
+    /// The most cards whose every order is listed (120 options). It limits
+    /// the list, never the answer: any order of any number of cards is
+    /// accepted.
+    pub(in crate::engine) const LISTED_ORDER_CARDS: usize = 5;
+
     /// Selections of `count` objects that satisfy every stated constraint,
     /// at most `maximum` of them. The constraints guide the enumeration: a
     /// legal set is found even when the first combinations are all illegal
@@ -198,15 +203,14 @@ impl GameEngine {
         selections
     }
 
-    pub(in crate::engine) fn resolution_orders(
-        objects: &[String],
-        maximum: usize,
-    ) -> Vec<Vec<String>> {
+    /// The orders offered as options: every one up to `LISTED_ORDER_CARDS`
+    /// cards, then only the given order and its reverse, for a player that
+    /// can only pick an option.
+    pub(in crate::engine) fn resolution_orders(objects: &[String]) -> Vec<Vec<String>> {
         fn permute(
             remaining: &mut Vec<String>,
             selected: &mut Vec<String>,
             orders: &mut Vec<Vec<String>>,
-            maximum: usize,
         ) {
             if remaining.is_empty() {
                 orders.push(selected.clone());
@@ -215,17 +219,17 @@ impl GameEngine {
             for index in 0..remaining.len() {
                 let object = remaining.remove(index);
                 selected.push(object.clone());
-                permute(remaining, selected, orders, maximum);
+                permute(remaining, selected, orders);
                 selected.pop();
                 remaining.insert(index, object);
-                if orders.len() >= maximum {
-                    return;
-                }
             }
         }
 
+        if objects.len() > Self::LISTED_ORDER_CARDS {
+            return vec![objects.to_vec(), objects.iter().rev().cloned().collect()];
+        }
         let mut orders = Vec::new();
-        permute(&mut objects.to_vec(), &mut Vec::new(), &mut orders, maximum);
+        permute(&mut objects.to_vec(), &mut Vec::new(), &mut orders);
         orders
     }
 

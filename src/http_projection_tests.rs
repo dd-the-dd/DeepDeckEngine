@@ -1270,3 +1270,131 @@ fn a_told_seat_pays_with_the_land_it_names() {
         .join()
         .expect("test worker passes");
 }
+
+/// Goblin Charbelcher reveals seven cards, whose 5040 orders are not listed:
+/// an answer that is not an order of them is refused, the question stands,
+/// and any order is then accepted.
+#[test]
+fn seven_revealed_cards_go_to_the_bottom_in_the_order_submitted() {
+    thread::Builder::new()
+        .stack_size(HTTP_CONNECTION_STACK_SIZE)
+        .spawn(|| {
+            let belcher = oracle_definition(
+                "goblin-charbelcher",
+                "Goblin Charbelcher",
+                "Artifact",
+                "{3}, {T}: Reveal cards from the top of your library until you reveal a land card. Goblin Charbelcher deals damage equal to the number of nonland cards revealed this way to any target. If the revealed land card was a Mountain, Goblin Charbelcher deals double that damage instead. Put the revealed cards on the bottom of your library in any order.",
+            );
+            let field = oracle_definition("quiet-field", "Quiet Field", "Land", "{T}: Add {C}.");
+            let relic = oracle_definition("quiet-relic", "Quiet Relic", "Artifact", "{T}: Add {C}.");
+            let deck = |id: &str| crate::engine::PlayerDeck {
+                cards: [
+                    vec![belcher.clone()],
+                    vec![field.clone(); 6],
+                    vec![relic.clone(); 9],
+                ]
+                .concat(),
+                id: id.to_string(),
+                name: id.to_string(),
+                starting_life: 20,
+            };
+            let setup = GameSetup {
+                opening_hand_size: 7,
+                players: vec![deck("one"), deck("two")],
+                starting_player: 0,
+            };
+            let named = |id: &str, count: usize| vec![json!({ "definitionId": id }); count];
+            let library = [
+                named("quiet-relic", 6),
+                named("quiet-field", 1),
+                named("quiet-relic", 3),
+            ]
+            .concat();
+            let battlefield =
+                [named("goblin-charbelcher", 1), named("quiet-field", 3)].concat();
+            let request: CreateGameSessionRequest = serde_json::from_value(json!({
+                "setup": setup,
+                "seed": 4_242,
+                "gameMode": "free",
+                "bestOf": 1,
+                "humanPlayerIds": ["one", "two"],
+                "maxTurns": 20,
+                "waitTimeoutMs": 30_000,
+                "position": {
+                    "turnNumber": 3,
+                    "activePlayerId": "one",
+                    "step": "precombatMain",
+                    "players": [
+                        {
+                            "playerId": "one",
+                            "life": 20,
+                            "battlefield": battlefield,
+                            "library": library,
+                        },
+                        { "playerId": "two", "life": 20, "library": named("quiet-relic", 4) },
+                    ],
+                },
+            }))
+            .expect("a session request from a position");
+            let manager = GameSessionManager::new();
+            let view = manager.create(request).expect("the session starts");
+            let view = submit_action(&manager, &view, |action| {
+                action.label.contains("Goblin Charbelcher")
+                    && action.targets.values().any(|target| {
+                        matches!(target, crate::engine::TargetRef::Player { player_id } if player_id == "two")
+                    })
+            });
+            let view = pass_until(&manager, view, |view| {
+                view.decision.as_ref().is_some_and(|decision| {
+                    decision.kind == crate::engine::DecisionKind::ResolutionChoice
+                })
+            });
+            let decision = view.decision.clone().expect("the order is asked");
+            let Some(crate::engine::DecisionChoice::CardOrder {
+                card_instance_ids, ..
+            }) = decision.choice.clone()
+            else {
+                panic!("Goblin Charbelcher asks for an order: {decision:?}");
+            };
+            assert_eq!(card_instance_ids.len(), 7);
+            assert_eq!(decision.options.len(), 2);
+
+            let submit = |cards: Vec<String>| {
+                manager.submit(
+                    &view.session_id,
+                    SubmitGameSessionAction {
+                        action_id: decision.options[0].id.clone(),
+                        card_instance_ids: Some(cards),
+                        card_name: None,
+                        decision_id: decision.id.clone(),
+                        open: None,
+                        close: false,
+                        pay: None,
+                        number_value: None,
+                        revision: view.revision,
+                    },
+                )
+            };
+            let mut repeated = card_instance_ids.clone();
+            repeated[6] = repeated[0].clone();
+            let mut foreign = card_instance_ids.clone();
+            foreign[6] = view.state.players[1].library[0].instance_id.clone();
+            for wrong in [card_instance_ids[..6].to_vec(), repeated, foreign] {
+                assert!(submit(wrong).is_err());
+            }
+
+            let order = [3, 0, 6, 2, 5, 1, 4].map(|place: usize| card_instance_ids[place].clone());
+            let after = submit(order.to_vec()).expect("any order is accepted");
+            assert!(after.error.is_none(), "{:?}", after.error);
+            assert_eq!(after.state.players[1].life, 14);
+            // The bottom of a library is the start of its cards.
+            let bottom = after.state.players[0].library[..7]
+                .iter()
+                .map(|card| card.instance_id.clone())
+                .collect::<Vec<_>>();
+            assert_eq!(bottom, order);
+        })
+        .expect("test worker starts")
+        .join()
+        .expect("test worker passes");
+}
