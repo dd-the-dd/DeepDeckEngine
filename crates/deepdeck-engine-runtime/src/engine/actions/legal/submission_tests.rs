@@ -534,7 +534,7 @@ fn proof_cost_per_source() {
 
 #[test]
 fn an_x_declared_by_an_alternative_cost_is_accepted_as_announced() {
-    let red = |name: &str, cost: &str| compiled(name, "Creature", cost, "", Some(("1", "1")));
+    let red = |name: &str, cost: &str| compiled(name, "Creature", cost, "", Some("1/1"));
     let shoal = |colour: &str, mana: &str, effect: &str| {
         let text = format!(
             "You may exile a {colour} card with mana value X from your hand rather than pay this spell's mana cost.\n{effect}"

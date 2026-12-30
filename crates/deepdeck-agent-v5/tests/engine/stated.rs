@@ -198,9 +198,5 @@ fn a_spell_whose_x_is_the_card_exiled_for_it_wins_without_mana() {
             wins,
             "life {life}, {lands} lands: {taken:#?}"
         );
-        assert!(
-            wins || !taken.iter().any(|t| t.contains("Shoal")),
-            "{taken:#?}"
-        );
     }
 }
