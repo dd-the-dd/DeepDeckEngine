@@ -1017,18 +1017,19 @@ impl TreeAgent {
                 return counted;
             }
         }
-        let response = self.answer_planned(decision);
-        // Playbook v2's choice stands when one of these cannot be read
-        let or_v2 = |own: Option<Ir>| {
-            own.inspect(|_| self.planner.asked.set(false))
-                .unwrap_or(response.clone())
-        };
         if decision.is("resolutionChoice") {
             // (never Playbook v2's: what is not read is answered by a stated rule, and counted)
             if let Some(own) = self.optional(decision) {
-                return or_v2(Some(own));
+                return own;
             }
         }
+        // Playbook v2's choice stands when one of these cannot be read; it is asked only then, but for what follows the games
+        let early = (!decision.is("resolutionChoice")).then(|| self.answer_planned(decision));
+        let or_v2 = |own: Option<Ir>| {
+            own.inspect(|_| self.planner.asked.set(false))
+                .or_else(|| early.clone())
+                .unwrap_or_else(|| self.answer_planned(decision))
+        };
         let or_note = |work: &dyn Fn() -> Found<Option<Ir>>| match attempt(work) {
             Ok(Ok(found)) => found,
             Ok(Err(NoNet)) => {
@@ -1066,7 +1067,7 @@ impl TreeAgent {
             Some(_) if decision.is("mulliganBottom") => {
                 or_v2(or_note(&|| Ok(self.sent_down(decision))))
             }
-            _ => response,
+            _ => or_v2(None),
         }
     }
 
