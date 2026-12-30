@@ -3,6 +3,7 @@
 
 use super::granted_mana::{RAYS, cast, main_phase, paid, shown};
 use super::*;
+use deepdeck_net::cards::cast_profile::cast_profile_in;
 
 const SWAMP: Printed = ("Swamp", "Basic Land — Swamp", "", "", "");
 const ISLAND: Printed = ("Island", "Basic Land — Island", "", "", "");
@@ -82,6 +83,13 @@ const ELDER: Printed = (
 const SPRITE: Printed = ("Plain Sprite", "Creature — Faerie", "{U}", "1/1", "");
 const IMP: Printed = ("Plain Imp", "Creature — Imp", "{R}", "1/1", "");
 const DULL: Printed = ("Dull Ray", "Instant", "{C}", "", "You gain 1 life.");
+const BLINK: Printed = (
+    "Plain Blink",
+    "Instant",
+    "{0}",
+    "",
+    "Exile target permanent you control, then return that card to the battlefield under your control.",
+);
 /// A spell of two colours.
 const PAIR: Printed = ("Pair Ray", "Instant", "{U}{R}", "", "You gain 2 life.");
 
@@ -312,6 +320,50 @@ fn a_land_makes_the_colour_it_keeps() {
             assert_eq!(after.of("dyed:me:Thriving Heath:any"), 0.0);
         }
     }
+}
+
+/// A land exiled and returned by one spell is a new object: it has not chosen yet (CR 400.7).
+#[test]
+fn a_land_that_comes_back_chooses_again() {
+    let mut cards: Vec<CardDefinition> = deck(&[BLINK]).into_iter().map(compiled).collect();
+    cards.push(compiled(HEATH));
+    let table = Table::of([cards.clone(), cards]);
+    let start = main_phase(
+        permanents("mine", &["Thriving Heath"]),
+        vec![],
+        &[BLINK.0],
+        &[],
+    );
+    let net = table.net();
+    let mut marking = table.marking(&table.placed(&start), "me");
+    marking.set("dyed:me:Thriving Heath:U".into(), 1.0);
+    marking.set("dyed:me:Thriving Heath:any".into(), 0.0);
+    let marking = net.settle(&marking);
+    let mut found = 0;
+    for t in net.enabled_transitions(&marking) {
+        let aimed = t.told("target").text() == "Thriving Heath";
+        if t.is("cast") && t.card.is_some_and(|c| c == *BLINK.0) && aimed {
+            let after = net.resolve_held(&net.fire(&marking, &t));
+            assert_eq!(after.of("dyed:me:Thriving Heath:U"), 0.0, "{}", t.id);
+            assert_eq!(after.of("dyed:me:Thriving Heath:any"), 1.0, "{}", t.id);
+            found += 1;
+        }
+    }
+    assert!(found > 0);
+}
+
+/// What the odds of a deck's lines read of a land: the colours of the list's commanders, and no mana when they have none.
+#[test]
+fn a_land_supplies_the_colours_of_the_commanders() {
+    let tower =
+        Ir::parse(&serde_json::to_string(&compiled(TOWER)).expect("a card")).expect("a card");
+    let units = |identity: Option<&[Sym]>| {
+        let profile = cast_profile_in(&tower, identity);
+        let units = profile.get("mana").get("units").items().iter();
+        units.map(Ir::py_str).collect::<Vec<String>>()
+    };
+    assert_eq!(units(Some(&["U".into(), "R".into()])), ["UR"]);
+    assert!(units(Some(&[])).is_empty());
 }
 
 #[test]

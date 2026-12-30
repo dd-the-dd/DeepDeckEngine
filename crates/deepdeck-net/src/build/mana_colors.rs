@@ -11,12 +11,12 @@
 
 use super::combat_moves::one;
 use super::core::{Builder, card_of};
-use super::tools::{none_in, some_in, text_of, who};
+use super::tools::{none_in, parts, some_in, text_of, who};
 use crate::cards::card_fields::symbols;
 use crate::cards::cast_profile::{land_color_of, mana_units, subtypes};
 use crate::cards::graph::{definition, other};
 use crate::cards::readers::{controller_of_self, is_type, land_color, split_faces};
-use crate::{Arcs, Guard, Ir, Map, Op, Set, Sym, Transition, ir, least, lin, sym};
+use crate::{Arcs, Guard, Ir, Map, Op, Set, Sym, Transition, constant, ir, least, lin, sym};
 
 const OF_MY_LANDS: &str = "manaTypesLandsYouControlCouldProduce";
 const OF_THEIR_LANDS: &str = "manaColorsLandsOpponentsControlCouldProduce";
@@ -367,8 +367,35 @@ impl Builder {
         }
     }
 
-    /// A permanent that keeps a colour enters with its choice to make, and leaves with it. Run once the moves that put
-    /// permanents into play, and those that take them away, are all there.
+    /// The copies of a card one move takes from the battlefield and puts back there: (those that left, those that entered).
+    /// The one that is back is a new object (CR 400.7), which `enters` and `leaving` do not see: they compare the
+    /// battlefield before and after. A permanent exiled and returned at once is both; one that enters from a graveyard in
+    /// place of a sacrificed one of its name has entered, and `leaving` tells the other.
+    fn renewed(&self, t: &Transition, side: Sym, name: Sym) -> (f64, f64) {
+        let there = |p: Sym| p.on_battlefield() && parts(p).1 == side.as_str();
+        let taken = t.inputs.iter().any(|(p, _)| {
+            let kind = Sym::from(parts(*p).2);
+            let info = self.net.kinds.get(&(side, kind));
+            there(*p) && info.map_or(kind, |info| card_of(info, kind)) == name
+        });
+        let put = |p: Sym| there(p) && parts(p).2 == name.as_str();
+        if !taken || !t.outputs.iter().any(|(p, _)| put(*p)) {
+            return (0.0, 0.0);
+        }
+        // (`picks`: the card returned, or two of them, or the card sacrificed and the one that enters)
+        let picks = t.told("picks").text();
+        let first = f64::from(u8::from(picks.starts_with(&format!("{name}+"))));
+        let second = f64::from(u8::from(picks.ends_with(&format!("+{name}"))));
+        match t.told("effect").text() {
+            "exilePermanent" if picks == name.as_str() => (1.0, 1.0),
+            "exilePermanent" => (first + second, first + second),
+            "sacrificePermanent" => (0.0, second),
+            _ => (0.0, 0.0),
+        }
+    }
+
+    /// A permanent that keeps a colour enters with its choice to make, and leaves with it: one that comes back chooses
+    /// again (CR 400.7). Run once the moves that put permanents into play, and those that take them away, are all there.
     pub fn colors_kept(&mut self) {
         if self.dyed.is_empty() {
             return;
@@ -377,20 +404,29 @@ impl Builder {
         for id in self.net.transitions.ids() {
             let mut more: Arcs = vec![];
             if let Some(t) = self.net.transitions.listed(id) {
+                let any = Sym::new("any");
+                let mut gone: Vec<(Sym, Sym, f64)> = vec![];
                 for (side, name) in dyed.keys() {
-                    if Self::enters(t, *side, *name) {
-                        more.push((color_place(*side, *name, "any".into()), one()));
+                    let (left, entered) = if Self::enters(t, *side, *name) {
+                        (0.0, 1.0)
+                    } else {
+                        self.renewed(t, *side, *name)
+                    };
+                    if left > 0.0 {
+                        gone.push((*side, *name, left));
+                    }
+                    if entered > 0.0 {
+                        more.push((color_place(*side, *name, any), constant(entered)));
                     }
                 }
                 for (side, kind, _) in self.leaving(t) {
                     let info = self.net.kinds.get(&(side, kind));
-                    let card = info.map_or(kind, |info| card_of(info, kind));
-                    let Some(colors) = dyed.get(&(side, card)) else {
-                        continue;
-                    };
-                    for color in colors.iter().copied().chain(["any".into()]) {
-                        let place = color_place(side, card, color);
-                        more.push((place, lin(0.0, [(-1.0, place, false)], -1.0)));
+                    gone.push((side, info.map_or(kind, |info| card_of(info, kind)), 1.0));
+                }
+                for (side, card, n) in gone {
+                    for color in dyed.get(&(side, card)).into_iter().flatten().chain([&any]) {
+                        let place = color_place(side, card, *color);
+                        more.push((place, lin(0.0, [(-1.0, place, false)], -n)));
                     }
                 }
             }

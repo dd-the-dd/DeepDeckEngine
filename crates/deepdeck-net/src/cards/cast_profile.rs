@@ -108,7 +108,9 @@ pub fn fixed_amount(amount: &Ir) -> i64 {
     }
 }
 
-pub fn land_supply(definition: &Ir, rules: &[Ir]) -> Ir {
+/// `identity`: the colours of the list's commanders, None when they are not known. Mana of a colour in that identity is
+/// one of them (CR 903.4), and there is none when it has no colour (CR 903.4f).
+pub fn land_supply(definition: &Ir, rules: &[Ir], identity: Option<&[Sym]>) -> Ir {
     let type_line = definition
         .find("typeLine")
         .map_or(String::new(), Ir::py_str);
@@ -120,7 +122,16 @@ pub fn land_supply(definition: &Ir, rules: &[Ir]) -> Ir {
         if rule.kind() == "manaAbility" {
             for node in rule.get("effects").walk() {
                 if node.kind() == "addMana" {
-                    options.push(mana_units(node.get("mana")));
+                    let mana = node.get("mana");
+                    options.push(match identity {
+                        Some([]) if mana.kind() == "chooseCommanderColor" => vec![],
+                        Some(colors) if mana.kind() == "chooseCommanderColor" => {
+                            let any: String = colors.iter().map(|c| c.as_str()).collect();
+                            let amount = mana.find("amount").map_or(1, fixed_amount);
+                            vec![any.into(); amount as usize]
+                        }
+                        _ => mana_units(mana),
+                    });
                 }
             }
         }
@@ -363,6 +374,11 @@ fn any_if_none(where_: &Ir) -> Ir {
 
 /// JSON profile: cost, colours, timing, alternative costs, mana supplied.
 pub fn cast_profile(definition: &Ir) -> Ir {
+    cast_profile_in(definition, None)
+}
+
+/// `cast_profile` of a card of a list whose commanders have this colour identity (`land_supply`).
+pub fn cast_profile_in(definition: &Ir, identity: Option<&[Sym]>) -> Ir {
     let rules: Vec<Ir> = definition
         .get("rules")
         .items()
@@ -443,7 +459,7 @@ pub fn cast_profile(definition: &Ir) -> Ir {
     }
     profile = profile.with("alternativeCosts", alternatives);
     if is_land {
-        profile = profile.with("mana", land_supply(definition, &rules));
+        profile = profile.with("mana", land_supply(definition, &rules, identity));
     } else {
         for rule in &rules {
             let Some(effect) = rule
