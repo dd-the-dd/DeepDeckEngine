@@ -5,6 +5,7 @@
 
 use crate::build::combat_moves::{one, tok};
 use crate::build::core::{Builder, card_of, parts_of, str_or};
+use crate::build::counters::type_counts;
 use crate::build::tools::{node, none_in, part, some_in, text_of, text_or, waits_for, who};
 use crate::build::turn::life_payable;
 use crate::cards::card_fields::symbols;
@@ -519,8 +520,10 @@ impl Builder {
                     outputs.extend(gone); // (a token ceases to exist, CR 111.7)
                 }
                 inputs.push((sym!("perms:{side}"), one()));
-                if piece && is_type(&self.definitions[&side][&name], "Artifact".into()) {
-                    inputs.push((sym!("artifacts:{side}"), one()));
+                // (a land or an artifact fewer: a fetch land and the land it finds are one land, not two)
+                inputs.extend(type_counts(side, &self.definitions[&side][&name]));
+                if tapped && self.net.kinds.contains_key(&(side, name)) {
+                    inputs.push((sym!("creatures:{side}"), one())); // (untapped: `sacrificed_itself`)
                 }
             }
         } else if sacrificed {

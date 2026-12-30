@@ -50,13 +50,6 @@ const IMP: Printed = (
     "1/1",
     "Discard a card: Putrid Imp gains flying until end of turn.",
 );
-const EATER: Printed = (
-    "Grave Eater",
-    "Creature — Lhurgoyf",
-    "{B}",
-    "1/1",
-    "Exile a card from your graveyard: Grave Eater gets +1/+1 until end of turn.",
-);
 const CREEPER: Printed = (
     "Crypt Creeper",
     "Creature — Zombie",
@@ -65,7 +58,22 @@ const CREEPER: Printed = (
     "Sacrifice Crypt Creeper: Exile target card from a graveyard.",
 );
 
-/// `active` has the card, a Forest in hand and one in the graveyard; `other` holds a Stifle.
+const SCROLL: Printed = (
+    "Worn Scroll",
+    "Artifact",
+    "{1}",
+    "",
+    "{T}, Sacrifice Worn Scroll: Draw a card.",
+);
+const ACOLYTE: Printed = (
+    "Patient Acolyte",
+    "Creature — Human Cleric",
+    "{1}",
+    "1/1",
+    "{T}, Sacrifice Patient Acolyte: Draw a card.",
+);
+
+/// `active` has the card, two Forests in hand (one is left to play) and one in the graveyard; `other` holds a Stifle.
 fn position(active: &str, card: Printed) -> Value {
     let one = |c: Printed| vec![at(c.0, json!({}))];
     let spare = |c: Printed| vec![at(c.0, json!({})); 12];
@@ -73,7 +81,7 @@ fn position(active: &str, card: Printed) -> Value {
     json!({
         "turnNumber": 5, "activePlayerId": active, "step": "precombatMain",
         "players": [
-            {"playerId": active, "life": 12, "battlefield": one(card), "hand": one(FOREST),
+            {"playerId": active, "life": 12, "battlefield": one(card), "hand": vec![at(FOREST.0, json!({})); 2],
              "graveyard": one(FOREST), "library": spare(FOREST)},
             {"playerId": other, "life": 20, "battlefield": one(ISLAND), "hand": one(STIFLE), "library": spare(ISLAND)},
         ],
@@ -90,6 +98,7 @@ fn owned(net: &Live, m: &Marking, player: &str) -> Vec<(Sym, f64)> {
         "perms",
         "lands",
         "creatures",
+        "artifacts",
         "bf",
         "tapped",
         "new",
@@ -197,7 +206,7 @@ fn play(
 
 #[test]
 fn a_countered_ability_has_paid_its_cost() {
-    for card in [HEATH, FANATIC, SORCERER, IMP, EATER, CREEPER] {
+    for card in [HEATH, FANATIC, SORCERER, IMP, CREEPER, SCROLL, ACOLYTE] {
         let cards = Match::new(&[card, FOREST], &[STIFLE, ISLAND]);
         let here = Seen::new(&cards);
         let (mut before, mut after) = (None, None);
