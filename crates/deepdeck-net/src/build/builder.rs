@@ -751,6 +751,8 @@ impl Builder {
         self.net.breath.stage("life_payments", &self.net);
         self.attacks_declared_first();
         self.net.breath.stage("attacks_declared_first", &self.net);
+        self.attack_requirements();
+        self.net.breath.stage("attack_requirements", &self.net);
         self.conditions_read_after_costs();
         self.net
             .breath

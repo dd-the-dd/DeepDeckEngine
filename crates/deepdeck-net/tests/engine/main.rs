@@ -3,6 +3,7 @@
 
 mod attack_alone;
 mod attack_limits;
+mod attack_requirements;
 mod cast_facts;
 mod cast_from_zones;
 mod chosen_types;
