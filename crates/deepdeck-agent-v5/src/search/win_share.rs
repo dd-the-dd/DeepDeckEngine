@@ -198,6 +198,11 @@ pub struct WinShare {
     leaves: RefCell<FxHashMap<(MarkingKey, RootKey), (f64, f64)>>,
 }
 
+thread_local! {
+    /// The study's: what each leaf's value is made of, by value.
+    pub static TRACE: RefCell<Option<Map<i64, String>>> = const { RefCell::new(None) };
+}
+
 impl std::ops::Deref for WinShare {
     type Target = Clock;
     fn deref(&self) -> &Clock {
@@ -497,6 +502,20 @@ impl WinShare {
                 ),
                 self.taken(&start, &end, self.opponent),
             );
+            TRACE.with(|t| {
+                if let (Some(told), Some(p)) = (t.borrow_mut().as_mut(), &self.potential) {
+                    let (o, m) = (self.opponent, self.player);
+                    told.entry((found.0 * 1e6).round() as i64).or_insert_with(|| {
+                        format!(
+                            "dealt {:.4} suffered {:.4} hits {}/{} mine {:.4} {:?} theirs {:.4} {:?}",
+                            self.taken(&start, &end, o), self.taken(&start, &end, m),
+                            p.attacks_left(&end, m), p.attacks_left(&end, o),
+                            p.share(&end, &start, m), p.worths(&end, &start, m),
+                            p.share(&end, &start, o), p.worths(&end, &start, o),
+                        )
+                    });
+                }
+            });
             let mut leaves = self.leaves.borrow_mut();
             if leaves.len() >= MEMO {
                 leaves.clear();
