@@ -144,6 +144,7 @@ mod mana_activation_execution;
 mod mana_checked_discovery;
 mod mana_declaration_budget;
 mod mana_discovery_session;
+mod mana_distribution;
 #[cfg(test)]
 mod mana_legacy_test_adapter;
 mod mana_payment;

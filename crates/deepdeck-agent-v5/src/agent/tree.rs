@@ -1117,7 +1117,9 @@ impl TreeAgent {
             }
             if !entering {
                 return or_v2(
-                    or_note(&|| self.mana_chosen(decision)).or_else(|| self.picked(decision)),
+                    or_note(&|| self.mana_chosen(decision))
+                        .or_else(|| or_note(&|| self.mana_shared(decision)))
+                        .or_else(|| self.picked(decision)),
                 );
             }
             return or_v2(self.entered(decision).or_else(|| self.entry_paid(decision)));
@@ -1311,6 +1313,63 @@ impl TreeAgent {
         if offered.len() < 2 || offered.len() != actions.len() {
             return Ok(None);
         }
+        let (best, told) = self.mana_weighed(decision, offered.keys().copied().collect())?;
+        self.say(
+            decision,
+            offered[&best].label(),
+            format!("Add {best}: {told}."),
+            ir!({"model": V5}),
+        );
+        Ok(Some(decision.choose(&offered[&best])))
+    }
+
+    /// How many of one colour, of the mana to share between the colours left: the share of the best combination, each one
+    /// played out as `mana_chosen` does. The next colours are asked in their turn, with what was taken before.
+    fn mana_shared(&self, decision: &Decision) -> Found<Option<Ir>> {
+        let choice = decision.choice();
+        let actions = decision.actions();
+        let [action] = actions.as_slice() else {
+            return Ok(None);
+        };
+        let asked = action.decisions().get("manaDistribution").clone();
+        if choice.kind() != "numberSelection" || !asked.get("types").is_list() {
+            return Ok(None);
+        }
+        let texts =
+            |key: &str| -> Vec<String> { asked.get(key).items().iter().map(Ir::py_str).collect() };
+        let (types, taken) = (texts("types"), texts("chosen").concat());
+        let Some(left) = choice
+            .find("maximum")
+            .and_then(whole)
+            .and_then(|n| usize::try_from(n).ok())
+        else {
+            return Ok(None);
+        };
+        let Some(first) = types.first() else {
+            return Ok(None);
+        };
+        // (only a few ways are played out often enough to tell them apart: one for each lot of cards of my hand they pay for)
+        let hand = decision.game.my_zone("hand");
+        let costs: Vec<Ir> = hand.iter().map(|card| card.definition().clone()).collect();
+        let shares = paying(&costs, &taken, shares_of(&types, left));
+        let made: Vec<Sym> = shares
+            .iter()
+            .map(|share| sym!("{taken}{}", share.concat()))
+            .collect();
+        let (best, told) = self.mana_weighed(decision, made.clone())?;
+        let share = &shares[made.iter().position(|m| *m == best).expect("one of them")];
+        let count = share.iter().filter(|unit| *unit == first).count() as i64;
+        self.say(
+            decision,
+            format!("{count} of {first}"),
+            format!("Add {best}: {told}."),
+            ir!({"model": V5}),
+        );
+        Ok(Some(decision.choose_number(count)))
+    }
+
+    /// The best of some lots of mana added now, and what the best ones are worth.
+    fn mana_weighed(&self, decision: &Decision, offered: Vec<Sym>) -> Found<(Sym, String)> {
         self.begins();
         let bare = decision.bare();
         let seat = self.seat(&bare)?;
@@ -1336,11 +1395,11 @@ impl TreeAgent {
             })
         };
         let prior: Map<Sym, f64> = offered
-            .keys()
+            .iter()
             .map(|made| (*made, tree.note(&root, &holding(*made, &root), me())))
             .collect();
         self.count("mana.weighed");
-        let names = offered.keys().map(|k| (*k, sym!("Add {k}"))).collect();
+        let names = offered.iter().map(|k| (*k, sym!("Add {k}"))).collect();
         let found = self
             .explore(&tree, &prior, &play, &bare, &root, &names, None, None)
             .unwrap_or(prior);
@@ -1350,13 +1409,7 @@ impl TreeAgent {
             .take(4)
             .map(|(k, v)| format!("{v:+.3} ({k})"))
             .collect();
-        self.say(
-            decision,
-            offered[&best].label(),
-            format!("Add {best}: {}.", shown.join(", ")),
-            ir!({"model": V5}),
-        );
-        Ok(Some(decision.choose(&offered[&best])))
+        Ok((best, shown.join(", ")))
     }
 
     /// The copy of a legendary permanent to keep (CR 704.5j): each one played out over the next turns, the others in their
@@ -5061,6 +5114,91 @@ fn settled(got: &Map<Sym, Vec<f64>>) -> bool {
 
 // Not used by v5, not ported: `_plan_passes` (always None), `prefer` (the live `_decide` gives none), `submits`, `store` and `_trace`
 // (the caller's), `_named`
+
+/// The ways to share `left` units between `types`: all of them while they are few, else the ones that repeat a sharing of
+/// fewer units, the odd ones going to the first types of it.
+fn shares_of(types: &[String], left: usize) -> Vec<Vec<String>> {
+    const MOST: usize = 126;
+    fn each(types: &[String], units: usize) -> Vec<Vec<String>> {
+        match types {
+            [] => vec![],
+            [last] => vec![vec![last.clone(); units]],
+            [first, rest @ ..] => (0..=units)
+                .flat_map(|n| {
+                    each(rest, units - n).into_iter().map(move |more| {
+                        let mut all = vec![first.clone(); n];
+                        all.extend(more);
+                        all
+                    })
+                })
+                .collect(),
+        }
+    }
+    // (the number of ways to share n units between k types, by Pascal's rule)
+    let ways = |n: usize| {
+        let mut row = vec![1_usize; n + 1];
+        for _ in 1..types.len() {
+            for i in 1..=n {
+                row[i] = row[i].saturating_add(row[i - 1]);
+            }
+        }
+        row[n]
+    };
+    let units = (1..=left)
+        .take_while(|n| ways(*n) <= MOST)
+        .last()
+        .unwrap_or(left.min(1));
+    let mut out = vec![];
+    for few in each(types, units) {
+        let mut all: Vec<String> = few.iter().cycle().take(left).cloned().collect();
+        all.sort_by_key(|unit| types.iter().position(|kind| kind == unit));
+        if !out.contains(&all) {
+            out.push(all);
+        }
+    }
+    out
+}
+
+/// Of these ways to share the mana, `taken` beside it, those that pay the colours of different cards, or pairs of cards: for each
+/// lot of them the one with the most types, the dearest lots first.
+fn paying(cards: &[Ir], taken: &str, mut shares: Vec<Vec<String>>) -> Vec<Vec<String>> {
+    const PLAYED_OUT: usize = 8;
+    let asks = |card: &Ir| -> String {
+        let cost = card.get("manaCost").py_str();
+        let symbols = cost.split(['{', '}']);
+        symbols
+            .filter(|s| ["W", "U", "B", "R", "G"].contains(s))
+            .collect()
+    };
+    let mut lots: Vec<(String, f64)> = vec![];
+    for (i, card) in cards.iter().enumerate() {
+        lots.push((asks(card), mana_value(card)));
+        for other in &cards[i + 1..] {
+            let both = format!("{}{}", asks(card), asks(other));
+            lots.push((both, mana_value(card) + mana_value(other)));
+        }
+    }
+    let count = |text: &str, colour: char| text.chars().filter(|c| *c == colour).count();
+    let kinds = |share: &Vec<String>| share.iter().collect::<Set<&String>>().len();
+    shares.sort_by_key(|share| std::cmp::Reverse(kinds(share)));
+    let mut out: Map<Vec<bool>, (f64, Vec<String>)> = Map::default();
+    for share in shares {
+        let made = format!("{taken}{}", share.concat());
+        let pays = |(asked, _): &(String, f64)| {
+            "WUBRG"
+                .chars()
+                .all(|colour| count(&made, colour) >= count(asked, colour))
+        };
+        let paid: Vec<bool> = lots.iter().map(pays).collect();
+        let dearest = lots.iter().zip(&paid).filter(|(_, paid)| **paid);
+        let dearest = dearest.map(|((_, worth), _)| *worth).fold(0.0, f64::max);
+        out.entry(paid).or_insert((dearest, share));
+    }
+    let mut out: Vec<(f64, Vec<String>)> = out.into_values().collect();
+    out.sort_by(|a, b| b.0.total_cmp(&a.0));
+    out.truncate(PLAYED_OUT);
+    out.into_iter().map(|(_, share)| share).collect()
+}
 
 #[cfg(test)]
 mod tests {
