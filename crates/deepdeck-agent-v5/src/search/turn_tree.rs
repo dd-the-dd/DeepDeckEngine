@@ -2506,6 +2506,11 @@ impl TurnTree {
                 // (chosen here, where the library is known: read before that, a search finds nothing)
                 let q = obj.coup().side.expect("an object has its player");
                 let root = self.root.borrow().clone();
+                for (t, b) in ways {
+                    let n = self.net.try_fire(m, b).map(|n| self.net.settle(&n));
+                    let w = n.as_ref().map(|n| (self.note(&root, n, q), n.iter().filter(|(p, v)| m.at(*p) != *v).map(|(p, v)| format!("{p}={v}")).collect::<Vec<_>>()));
+                    println!("TROUVE|{}|{}|{w:?}|{:?}", t.id, there(b), b.inputs.iter().map(|(p, w)| format!("{p} {}/{}", m.at(*p), w.value(m))).collect::<Vec<_>>());
+                }
                 let ends = ways.iter().filter(|(_, b)| there(b)).filter_map(|(t, b)| {
                     let after = self.net.settle(&self.net.try_fire(m, b)?);
                     Some((self.note(&root, &after, q), t.id, after))
