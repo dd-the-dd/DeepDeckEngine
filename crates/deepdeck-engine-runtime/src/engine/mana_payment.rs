@@ -1019,6 +1019,22 @@ fn payment_from_world(
     })
 }
 
+#[cfg(test)]
+thread_local! {
+    /// Keeps the first payment found, needless sources included, to compare
+    /// what trimming changes.
+    static FIRST_PAYMENT_FOUND: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// `read` with every payment left as the search first found it.
+#[cfg(test)]
+pub(in crate::engine) fn with_first_payment_found<T>(read: impl FnOnce() -> T) -> T {
+    FIRST_PAYMENT_FOUND.set(true);
+    let value = read();
+    FIRST_PAYMENT_FOUND.set(false);
+    value
+}
+
 /// The order in which a payment gives up what it does not need: what costs
 /// more than a tap first, then in the order it was chosen.
 fn costliest_first(activations: &[ManaActivation]) -> Vec<usize> {
@@ -1046,6 +1062,10 @@ fn keep_only_needed_mana(
     life: i32,
     phyrexian_life_paid: i32,
 ) {
+    #[cfg(test)]
+    if FIRST_PAYMENT_FOUND.get() {
+        return;
+    }
     let snow = selected
         .iter()
         .map(|activation| {
@@ -1159,6 +1179,10 @@ fn without_needless_activations<P>(
 where
     P: FnMut(&[ManaActivation]) -> Result<OrderedManaState, EngineError>,
 {
+    #[cfg(test)]
+    if FIRST_PAYMENT_FOUND.get() {
+        return Ok(payment);
+    }
     // The search looked at the world with nothing activated first.
     if payment.activations.len() < 2 {
         return Ok(payment);
@@ -1175,8 +1199,21 @@ where
     let life_paid = payment.phyrexian_life_paid;
     let root = project(&[])?;
     let mut projected = |kept: &[bool]| {
-        let trial = only(kept);
-        // A world that cannot be read is no better payment.
+        // Each activation is one the world before it still offers: a filter
+        // is not, once the land that fed it is given up. A world that cannot
+        // be read is no better payment.
+        let mut trial = Vec::new();
+        for activation in only(kept) {
+            let offered = project(&trial).ok()?.choices.into_iter().find(|option| {
+                option.source_id == activation.source_id
+                    && option.choice.origin == activation.origin
+                    && option.choice.symbols == activation.symbols
+            })?;
+            trial.push(ManaActivation {
+                declaration: Some(Box::new(offered.declaration)),
+                ..activation
+            });
+        }
         let state = project(&trial).ok()?;
         payment_from_world(requirement, &trial, &state)
             .filter(|payment| payment.phyrexian_life_paid <= life_paid)
