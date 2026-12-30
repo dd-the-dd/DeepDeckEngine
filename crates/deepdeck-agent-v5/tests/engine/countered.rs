@@ -134,7 +134,7 @@ fn position(active: &str, card: Printed) -> Value {
 }
 
 /// Everything the active player has in the marking, by place.
-fn owned(net: &Live, m: &Marking, player: &str) -> Vec<(Sym, f64)> {
+pub fn owned(net: &Live, m: &Marking, player: &str) -> Vec<(Sym, f64)> {
     let zones = [
         "hand",
         "gy",

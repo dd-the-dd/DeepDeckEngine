@@ -257,16 +257,20 @@ impl TreeAgent {
         if sets.among.is_none() {
             let whole_hand = note(&[]);
             let mut alone: Map<Sym, f64> = Map::default();
-            for name in names.iter().flat_map(|names| names.iter()) {
-                if !alone.contains_key(name) {
-                    alone.insert(*name, note(&[*name]) - whole_hand);
+            for (i, names) in names.iter().enumerate() {
+                let read = names.iter().all(|name| alone.contains_key(name));
+                if !read && guess.len() > 1 && self.late() {
+                    self.count("choice.notReached");
+                    continue;
                 }
-            }
-            let hoped = names.iter().map(|names| {
+                for name in names.iter() {
+                    if !alone.contains_key(name) {
+                        alone.insert(*name, note(&[*name]) - whole_hand);
+                    }
+                }
                 let lost: f64 = names.iter().map(|name| alone[name]).sum();
-                whole_hand + lost
-            });
-            guess = hoped.enumerate().collect();
+                guess.push((i, whole_hand + lost));
+            }
             guess.sort_by(|a, b| b.1.total_cmp(&a.1));
             let on = self.searching();
             for (looked, (i, value)) in guess.iter_mut().enumerate() {
@@ -349,6 +353,24 @@ impl TreeAgent {
             self.count(&format!("{kind}.stackUnread"));
         }
         Rc::new(under.unwrap_or_default())
+    }
+
+    /// What each answer is worth at first sight, in this order, until the question's time is over: two at least, so that the
+    /// answer is always one compared with another. Those not reached are counted, and are not among the answers.
+    pub(super) fn in_time(
+        &self,
+        keys: impl Iterator<Item = Sym>,
+        mut worth: impl FnMut(Sym) -> f64,
+    ) -> Vec<(Sym, f64)> {
+        let mut out = vec![];
+        for key in keys {
+            if out.len() > 1 && self.late() {
+                self.count("choice.notReached");
+                continue;
+            }
+            out.push((key, worth(key)));
+        }
+        out
     }
 
     /// Whether sets are still looked at: for a third of the time that is left, or `LISTED` of them when the work is counted.

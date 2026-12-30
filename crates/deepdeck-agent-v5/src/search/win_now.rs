@@ -121,8 +121,8 @@ pub struct Gains {
 
 impl Gains {
     pub fn clear(&self) {
-        self.quetes.take();
-        self.suites.take();
+        crate::later::drops(self.quetes.take());
+        crate::later::drops(self.suites.take());
     }
     /// Off, the playouts do not look for one.
     pub fn active(&self, active: bool) {

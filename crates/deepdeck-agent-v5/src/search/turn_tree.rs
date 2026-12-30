@@ -3609,7 +3609,7 @@ impl TurnTree {
 
     /// `TreeAgent::turned`
     pub fn turned(&self) {
-        self.vus.take();
+        crate::later::drops(self.vus.take());
         self.gains.clear();
     }
 

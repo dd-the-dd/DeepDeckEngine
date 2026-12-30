@@ -31,6 +31,7 @@ mod tapped_costs;
 mod tolls;
 mod trap_costs;
 mod unread;
+mod walkers;
 mod waterbend;
 mod whole_cards;
 
