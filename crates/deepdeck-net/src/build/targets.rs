@@ -2592,10 +2592,16 @@ impl Builder {
             _ => "",
         };
         let hasty = self.moved_with_haste(base, edge);
-        let counted = counted_value(edge.get("filter"));
-        let accepted = counted
-            .as_ref()
-            .map_or_else(|| edge.get("filter").clone(), |(_, rest)| rest.clone());
+        // (the X of the move, in what the card must be)
+        let x = base.told("x");
+        let by_x = !x.is_null() && mentions_x(edge.get("filter"));
+        let filter = if by_x {
+            with_x(edge.get("filter"), x)
+        } else {
+            edge.get("filter").clone()
+        };
+        let counted = counted_value(&filter);
+        let accepted = counted.as_ref().map_or(filter, |(_, rest)| rest.clone());
         let give = edge.get("give");
         let givable = if give.is_null() {
             vec![]
@@ -2751,7 +2757,9 @@ impl Builder {
             return out;
         }
         if out.is_empty() {
-            self.said(sym!("pick:{source}->{target}:noMatch"));
+            if !by_x {
+                self.said(sym!("pick:{source}->{target}:noMatch"));
+            } // (else too small an X finds no card of the deck)
             return vec![base.clone()];
         }
         if zone == "gy" && base.is("trigger") {
