@@ -97,7 +97,13 @@ pub fn matches_card(card: &Ir, expression: &Ir) -> Option<bool> {
                     .any(|s| s.to_lowercase() == wanted)
         }
         "nameEquals" => name(card).to_lowercase() == value()?,
-        "isLegendary" => type_line(card).starts_with("Legendary"),
+        "isLegendary" => {
+            // (a token's line begins with "Token"; the back face of a card is not what it is)
+            let line = type_line(card);
+            let front = line.split(" // ").next().unwrap_or_default();
+            let types = front.split('—').next().unwrap_or_default();
+            types.split_whitespace().any(|word| word == "Legendary")
+        }
         "compare" => {
             let left = card_number(card, expression.find("left")?)?;
             let right = card_number(card, expression.find("right")?)?;

@@ -21,6 +21,7 @@ mod graveyard_pick;
 mod impending;
 mod lands_set;
 mod lasting;
+mod legend_targets;
 mod mana_colors;
 mod mana_multiplied;
 mod mass_returns;
