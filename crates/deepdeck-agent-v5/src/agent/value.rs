@@ -1165,6 +1165,7 @@ impl TreeAgent {
     /// The cards that are there, by `size`. `Now`: all my hand, both players' cards in play, and `also`, the cards of the moves the
     /// Engine offers. `Near`: with my deck's lands of a basic land type (what a fetch finds). `Wide`: every zone I see, and all
     /// my deck's lands. And whatever is `needed` that no list has (a card from outside the game, one the other player has of mine).
+    /// Two sizes that hold the same cards have the same key: it is one net, made once.
     fn there(
         &self,
         raw: &Ir,
@@ -1250,8 +1251,7 @@ impl TreeAgent {
                 .copied()
                 .chain([Sym::new(AT_HAND)])
                 .chain(seen.iter().map(|c| sym!("seen:{}", name(c))))
-                .chain([sym!("knownDepth:{depth}")])
-                .chain((size == Size::Now).then(|| sym!("{AT_HAND}:now"))),
+                .chain([sym!("knownDepth:{depth}")]),
         );
         There {
             key,

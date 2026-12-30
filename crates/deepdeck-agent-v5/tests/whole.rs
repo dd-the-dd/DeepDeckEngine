@@ -82,12 +82,16 @@ impl Table for Quiet {
     }
 }
 
-/// Every net is made when it is asked, but for those of whole decks while `slow`, and none at all while `late`.
+/// Every net is made when it is asked, but for those of whole decks while `slow`, those made beside the decisions while `alone`,
+/// and none at all while `late`.
 #[derive(Default)]
 pub struct AtOnce {
     done: RefCell<Vec<Made>>,
     slow: Cell<bool>,
     late: Cell<bool>,
+    alone: Cell<bool>,
+    /// How many nets of the cards at hand were made.
+    near: Cell<usize>,
 }
 
 impl Ahead for AtOnce {
@@ -95,10 +99,11 @@ impl Ahead for AtOnce {
         0.0
     }
     fn ask(&self, want: Want, _: bool) {
-        if self.late.get() || self.slow.get() && !want.near {
+        if self.late.get() || self.alone.get() || self.slow.get() && !want.near {
             return;
         }
         let net = want.make(&Breath::default());
+        self.near.set(self.near.get() + usize::from(want.near));
         self.done.borrow_mut().push(Made {
             key: want.key,
             net,
@@ -129,6 +134,7 @@ impl Ahead for AtOnce {
         if self.late.get() {
             return Err("no time is left".into());
         }
+        self.near.set(self.near.get() + 1);
         want.make(&Breath::default())
     }
     fn rules(&self, _: Sym, _: bool) -> Option<Vec<Ir>> {
@@ -513,6 +519,45 @@ fn a_card_from_outside_my_deck_is_read_with_the_cards_at_hand() {
     assert_eq!(told(&agent, "net"), ["atHand"]);
     assert_eq!(told(&agent, "setAside"), ["Ogre"]);
     assert!(told(&agent, "lacks").is_empty() && told(&agent, "unread").is_empty());
+}
+
+/// The nets a deck's agent has for one position of the cards at hand: read once with what was made on the decision's time, then
+/// again with the time to make the larger ones beside it. How many were made, and each one kept.
+fn at_hand_twice(deck: &[Ir]) -> (usize, Vec<String>) {
+    let ahead = Rc::new(AtOnce::default());
+    ahead.slow.set(true);
+    ahead.alone.set(true);
+    let agent = agent(deck, ahead.clone());
+    let at = position(
+        "precombatMain",
+        20,
+        vec![card("b1", creature("Bear", "2"), "p1")],
+        vec![card("l1", mountain(), "p1"), card("l2", mountain(), "p1")],
+        vec![card("w1", creature("Wurm", "5"), "p2")],
+        &[],
+    );
+    let pass = ir!({"id": "pass", "kind": "passPriority", "label": "Pass priority"});
+    let decision = asked("priority", vec![offer("castSpell", "b1"), pass], at);
+    let first = agent.at_hand(&decision, true).expect("made here");
+    assert_eq!(ahead.near.get(), 1);
+    ahead.alone.set(false);
+    let again = agent.at_hand(&decision, true).expect("made already");
+    assert!(ahead.near.get() > 1 || Rc::ptr_eq(&first, &again));
+    let nets = agent.planner.nets.borrow();
+    let written = |net: &Rc<Live>| net.to_ir().json(false);
+    (ahead.near.get(), nets.values().map(written).collect())
+}
+
+#[test]
+fn the_same_cards_at_hand_make_one_net() {
+    let bear = || creature("Bear", "2");
+    let (made, nets) = at_hand_twice(&[bear(), mountain()]);
+    assert_eq!((made, nets.len()), (1, 1));
+    // a land a fetch land would find is not at hand yet: the larger net has it, and is another one
+    let forest = ir!({"id": "Forest", "name": "Forest", "typeLine": "Basic Land — Forest", "manaCost": "", "rules": none()});
+    let (made, nets) = at_hand_twice(&[bear(), mountain(), forest]);
+    assert_eq!((made, nets.len()), (2, 2));
+    assert_ne!(nets[0], nets[1]);
 }
 
 /// The Engine asks how many more times a move just chosen again may be made; 0 would make it a pass.
