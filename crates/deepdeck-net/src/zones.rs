@@ -143,6 +143,22 @@ pub fn mirrored_arcs(
     )
 }
 
+/// The blockers of a pair place with their side, `pair:<side>:<attacker>:<side>:<blockers>`: the attacker's kind may have
+/// a `:` of its own (`<kind>+protection:R`).
+pub fn pair_blockers(pair: &'static str) -> &'static str {
+    let Some((_, rest)) = pair
+        .split_once(':')
+        .and_then(|(_, rest)| rest.split_once(':'))
+    else {
+        return "";
+    };
+    [":me:", ":opponent:"]
+        .iter()
+        .filter_map(|side| rest.find(side))
+        .min()
+        .map_or("", |at| &rest[at + 1..])
+}
+
 /// `place.partition(":")[0]`.
 pub fn zone_of(place: &str) -> &str {
     place.split_once(':').map_or(place, |(zone, _)| zone)

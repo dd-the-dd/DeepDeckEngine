@@ -119,16 +119,20 @@ pub fn can_block(attacker: &Kind, blocker: &Kind) -> bool {
     if a.has("shadow") != b.has("shadow") {
         return false; // shadow blocks shadow only, and only it does (CR 702.28b)
     }
-    let protected = protected_colors(a.iter());
-    if blocker
+    if protected(attacker, blocker) {
+        return false; // protection from a colour of the blocker's (CR 702.16f)
+    }
+    !a.has("flying") || b.has("flying") || b.has("reach")
+}
+
+/// Whether a creature has protection from a colour of the source's: that source's damage to it is prevented (CR 702.16e).
+pub fn protected(creature: &Kind, source: &Kind) -> bool {
+    let from = protected_colors(creature.keywords.iter());
+    source
         .colors
         .iter()
         .flat_map(|held| held.iter())
-        .any(|c| protected.iter().any(|p| c == *p.to_string().as_str()))
-    {
-        return false; // protection from a colour of the blocker's (CR 702.16e)
-    }
-    !a.has("flying") || b.has("flying") || b.has("reach")
+        .any(|c| from.iter().any(|p| c == *p.to_string().as_str()))
 }
 
 /// `block_requirements`: the declare-blockers step of `p`'s combat ends only once each attacker that must be
@@ -545,9 +549,14 @@ pub fn add_blocked_pair(
     } else {
         power
     };
-    let mut strike_out = vec![(marked, to_blocker)];
-    strike_out.extend(doom(net, q, names[0], to_blocker, keywords));
-    strike_out.extend(counter_damage(net, keywords, q, names[0], to_blocker));
+    let prevented = protected(infos[0], info);
+    let mut strike_out = vec![];
+    if !prevented {
+        strike_out.push((marked, to_blocker));
+        strike_out.extend(doom(net, q, names[0], to_blocker, keywords));
+        strike_out.extend(counter_damage(net, keywords, q, names[0], to_blocker));
+    }
+    let mut dealt = (!prevented).then_some(power);
     if has("trample") {
         // with trample, only what is left once every blocker has lethal damage goes to the player (CR 702.19c)
         let mut shares: Vec<(f64, Sym, bool)> = vec![];
@@ -589,9 +598,11 @@ pub fn add_blocked_pair(
         );
         let over = shielded(net, excess, q, p, true);
         strike_out.push((player_damage(keywords, q), over));
+        dealt = dealt.or(Some(over));
     }
-    let gained = gains_life(keywords).then(|| (sym!("lifeGained:{p}"), power));
-    strike_out.extend(gained);
+    let gains = |dealt: Expr| gains_life(keywords).then(|| (sym!("lifeGained:{p}"), dealt));
+    strike_out.extend(dealt.and_then(gains));
+    let gained = gains(power);
     // once its controller has assigned the damage among several blockers (CR 510.1c): all of it to the pool
     let split_out: Arcs = std::iter::once((sym!("pool:{p}:{a}"), power))
         .chain(gained)
@@ -644,10 +655,13 @@ pub fn add_blocked_pair(
         };
         let b_steps = strike_steps(theirs);
         for (i, step) in b_steps.iter().enumerate() {
-            let mut outputs = vec![(sym!("dmg:{p}:{a}"), dealt)];
-            outputs.extend(counter_damage(net, theirs, p, a, dealt));
-            outputs.extend(gains_life(theirs).then(|| (sym!("lifeGained:{q}"), dealt)));
-            outputs.extend(doom(net, p, a, dealt, theirs));
+            let mut outputs = vec![];
+            if !protected(info, binfo) {
+                outputs.push((sym!("dmg:{p}:{a}"), dealt));
+                outputs.extend(counter_damage(net, theirs, p, a, dealt));
+                outputs.extend(gains_life(theirs).then(|| (sym!("lifeGained:{q}"), dealt)));
+                outputs.extend(doom(net, p, a, dealt, theirs));
+            }
             net.add(Transition {
                 batch: true,
                 urgent: true,
@@ -751,10 +765,13 @@ pub fn add_helper(
         power_of(q, b, binfo)
     };
     for (i, step) in h_steps.iter().enumerate() {
-        let mut outputs = vec![(sym!("dmg:{p}:{a}"), dealt)];
-        outputs.extend(gains_life(theirs).then(|| (sym!("lifeGained:{q}"), dealt)));
-        outputs.extend(doom(net, p, a, dealt, theirs));
-        outputs.extend(counter_damage(net, theirs, p, a, dealt));
+        let mut outputs = vec![];
+        if !protected(info, binfo) {
+            outputs.push((sym!("dmg:{p}:{a}"), dealt));
+            outputs.extend(gains_life(theirs).then(|| (sym!("lifeGained:{q}"), dealt)));
+            outputs.extend(doom(net, p, a, dealt, theirs));
+            outputs.extend(counter_damage(net, theirs, p, a, dealt));
+        }
         net.add(Transition {
             batch: true,
             urgent: true,
@@ -823,8 +840,11 @@ pub fn add_helper(
         });
         for (step, take) in takes {
             let marks = if deathtouch { left } else { taken };
-            let mut outputs = vec![(sym!("dmg:{q}:{b}"), marks)];
-            outputs.extend(counter_damage(net, &info.keywords, q, b, marks));
+            let mut outputs = vec![];
+            if !protected(binfo, info) {
+                outputs.push((sym!("dmg:{q}:{b}"), marks));
+                outputs.extend(counter_damage(net, &info.keywords, q, b, marks));
+            }
             net.add(Transition {
                 urgent: true,
                 priority,
