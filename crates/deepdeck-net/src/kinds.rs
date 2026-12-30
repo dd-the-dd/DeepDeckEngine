@@ -145,6 +145,10 @@ pub struct Kind {
     pub base: Option<Sym>,
     pub blank: bool,
     pub animated: bool,
+    /// The player whose next turn ends it, for a permanent an ability made a creature until then (`targets_animated`).
+    pub until: Option<Sym>,
+    /// Whose abilities make it one: (player, card).
+    pub animators: Vec<(Sym, Sym)>,
     pub counted: Option<i64>,
     pub uncounted: Option<Sym>,
     /// The colour letters an effect gave it.
@@ -160,6 +164,12 @@ pub struct Kind {
 }
 
 impl Kind {
+    /// What this kind is once the turn is over: its base, or itself when it lasts longer (`until`).
+    pub fn ends_as(&self, kind: Sym) -> Sym {
+        self.base
+            .filter(|b| !b.is_empty() && self.until.is_none())
+            .unwrap_or(kind)
+    }
     pub fn to_ir(&self, side: Sym, kind: Sym) -> Ir {
         let mut out = Ir::map([
             ("side", Ir::Str(side)),
@@ -176,6 +186,15 @@ impl Kind {
             ("pumped", self.pumped.into()),
             ("blank", self.blank.into()),
             ("animated", self.animated.into()),
+            ("until", self.until.into()),
+            (
+                "animators",
+                Ir::list(
+                    self.animators
+                        .iter()
+                        .map(|(q, c)| Ir::from(sym!("{q}:{c}"))),
+                ),
+            ),
             ("counted", self.counted.into()),
             ("uncounted", self.uncounted.into()),
             (
@@ -325,6 +344,16 @@ pub fn register_kind(
         );
     }
     kind
+}
+
+/// The kinds a noncreature permanent is while it is a creature: one until end of turn, one per player whose next turn ends it
+/// (`targets_animated`).
+pub fn animated_kinds(net: &PetriNet, side: Sym, card: Sym) -> Vec<Sym> {
+    let own = sym!("{card}{ANIMATED}");
+    std::iter::once(own)
+        .chain(net.players.iter().map(|q| sym!("{own} (until {q})")))
+        .filter(|kind| net.kinds.contains_key(&(side, *kind)))
+        .collect()
 }
 
 /// `in_play_places`: the places a creature of the kind is in while it is on the battlefield.
@@ -477,7 +506,7 @@ pub fn pumped_kind(net: &mut PetriNet, side: Sym, kind: Sym, pump: (f64, f64)) -
         if let Some(held) = net.kinds_mut().get_mut(&(side, name)) {
             (held.card_copy, held.token, held.pumped) = (info.card_copy, info.token, true);
             held.parents = lineage(kind, &info);
-            held.base = Some(info.base.unwrap_or(kind));
+            held.base = Some(info.ends_as(kind));
         }
     }
     name
