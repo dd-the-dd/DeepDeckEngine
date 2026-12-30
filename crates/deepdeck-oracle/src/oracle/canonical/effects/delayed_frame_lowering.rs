@@ -1040,7 +1040,7 @@ fn lower_delayed_trigger(
             )?;
             match &trigger.event {
                 DelayedTriggerEventNode::Event { event, condition } => {
-                    return lower_created_event_trigger(
+                    let mut install = lower_created_event_trigger(
                         cursor,
                         trigger,
                         event,
@@ -1049,7 +1049,18 @@ fn lower_delayed_trigger(
                         delayed,
                         own_declarations,
                         &mut captures,
-                    );
+                    )?;
+                    if trigger.damaged_this_way {
+                        cursor.enter("lower.created-trigger.damaged-objects");
+                        cursor.require(
+                            before
+                                .iter()
+                                .any(|effect| effect["kind"].as_str() == Some("dealDamage")),
+                            "an earlier damage action whose damaged objects `dealt damage this way` names",
+                        )?;
+                        install["eventObjects"] = json!({ "kind": "damagedThisResolution" });
+                    }
+                    return Ok(install);
                 }
                 // The created trigger observes the followed object, captured
                 // with its identity like any other captured object (CR

@@ -3,7 +3,7 @@
 //! Only what v5's readers ask of it. The proof search's own state (its filtered mover, the indexes of the opponent's
 //! answers, the table, the memory budget, the settings of `prove`) is not ported: no decision of v5 makes a proof.
 
-use crate::search::block_answers::Declared;
+use crate::search::block_answers::{Declared, Fight};
 use crate::search::mover::{ManaClasses, Mover};
 use crate::search::step::MarkingKey;
 use deepdeck_net::build::combat_moves::block_requirements;
@@ -41,7 +41,8 @@ pub struct Seat {
     pub blocks_complete: Cell<bool>,
     pub block_evaluator: RefCell<Option<Rc<dyn Fn(&Marking, &Marking) -> f64>>>,
     pub(crate) h: RefCell<FxHashMap<(bool, MarkingKey), Rc<HResult>>>,
-    pub(crate) trades: RefCell<FxHashMap<Sym, i64>>,
+    /// By block: its creatures, for their sizes at a position.
+    pub(crate) fights: RefCell<FxHashMap<Sym, Rc<Fight>>>,
     pub(crate) attacks: OnceCell<Vec<Arc<Transition>>>,
     pub(crate) attack_triggers: OnceCell<Vec<(Sym, Arc<Transition>)>>,
     pub(crate) block_needs: OnceCell<Map<Sym, Set<Sym>>>,
@@ -49,7 +50,7 @@ pub struct Seat {
     pub(crate) declared: RefCell<FxHashMap<(MarkingKey, i64), Option<Rc<Declared>>>>,
     pub(crate) declared_size: Cell<usize>,
     pub(crate) every_reply: OnceCell<Rc<Mover>>,
-    pub(crate) reply_choices: OnceCell<Vec<Arc<Transition>>>,
+    pub(crate) reply_choices: OnceCell<rustc_hash::FxHashSet<Sym>>,
     pub(crate) stops: RefCell<FxHashMap<Sym, Rc<(Vec<Arc<Transition>>, Vec<Arc<Transition>>)>>>,
 }
 
@@ -128,7 +129,7 @@ impl Seat {
             blocks_complete: Cell::new(true),
             block_evaluator: RefCell::default(),
             h: RefCell::default(),
-            trades: RefCell::default(),
+            fights: RefCell::default(),
             attacks: OnceCell::new(),
             attack_triggers: OnceCell::new(),
             block_needs: OnceCell::new(),

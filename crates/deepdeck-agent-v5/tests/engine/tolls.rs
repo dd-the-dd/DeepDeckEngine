@@ -4,6 +4,7 @@
 use crate::{Match, Printed, answer, at, nothing};
 use deepdeck_engine_runtime::engine::{ActionKind, DecisionKind};
 use serde_json::{Value, json};
+use std::time::{Duration, Instant};
 
 const DREADNOUGHT: Printed = (
     "Phyrexian Dreadnought",
@@ -99,4 +100,57 @@ fn it_is_played_when_its_trigger_is_stopped() {
 fn what_is_worth_less_is_given_up() {
     assert_eq!(paid(&["Mountain", "Old Wall"]), ["Old Wall"]);
     assert_eq!(paid(&["Mountain", "Titan"]), ["Phyrexian Dreadnought"]);
+}
+
+/// Fourteen different creatures of power 1 to 3, tapped, and Dreadnought: thousands of sets reach twelve. The answer comes in
+/// its two seconds, and is one of the Engine's.
+#[test]
+fn many_different_creatures_are_weighed_in_time() {
+    let bears: Vec<Printed> = (0..14)
+        .map(|i| -> Printed {
+            let name: &'static str = Box::leak(format!("Bear Number {i}").into_boxed_str());
+            let size = ["1/1", "2/2", "3/3"][i % 3];
+            (name, "Creature — Bear", "{1}{R}", size, "")
+        })
+        .collect();
+    let mut mine = vec![DREADNOUGHT, MOUNTAIN];
+    mine.extend(&bears);
+    let cards = Match::new(&mine, &[MOUNTAIN]);
+    let agent = cards.timed_agent(2.0);
+    let mut board = vec![at("Mountain", json!({}))];
+    board.extend(bears.iter().map(|bear| at(bear.0, json!({"tapped": true}))));
+    let there = json!({
+        "turnNumber": 5, "activePlayerId": "me", "step": "postcombatMain",
+        "players": [
+            {"playerId": "me", "life": 20, "hand": named(&["Phyrexian Dreadnought"]), "battlefield": board, "library": named(&["Mountain"; 12])},
+            {"playerId": "opponent", "life": 20, "library": named(&["Mountain"; 12])},
+        ],
+    });
+    let (mut spent, mut seen) = (vec![], false);
+    cards.play(&there, |state, request| {
+        let mut timed = || {
+            // (the first answer makes the net, the second is timed)
+            answer(&agent, state, request);
+            let began = Instant::now();
+            let taken = answer(&agent, state, request);
+            spent.push(began.elapsed());
+            taken
+        };
+        if request.kind == DecisionKind::ResolutionChoice {
+            assert!(request.options.len() > 1000, "{}", request.options.len());
+            timed();
+            seen = true;
+            return None;
+        }
+        timed(); // (to cast it or not: a payment is read in each line that does)
+        let options = &request.options;
+        options.iter().position(|o| o.kind == ActionKind::CastSpell)
+    });
+    let counters = format!("{:?}", agent.value_counters.borrow());
+    let said = agent.explanation.borrow().clone();
+    println!("{spent:?} {counters} {said:?}");
+    assert!(seen && counters.contains("toll.weighed"), "{counters}");
+    assert!(!counters.contains("toll.unread"), "{counters}");
+    let most = spent.iter().max().expect("two answers");
+    assert!(*most < Duration::from_secs(4), "{spent:?}");
 }

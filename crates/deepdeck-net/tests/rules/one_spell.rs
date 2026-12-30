@@ -54,3 +54,51 @@ fn revolt_reaches_the_dearer_creature() {
         }
     }
 }
+
+#[test]
+fn the_type_chosen_is_read_on_the_permanent() {
+    const CAVERN: &str = "Cavern of Souls";
+    let net = net();
+    let cards = Cards::read(include_str!("../fixtures/one_spell_ir.json"));
+    let printed = cards.get(CAVERN);
+    let mut rules = printed.get("rules").items().to_vec();
+    rules.push(
+        ir!({"kind": "storedDecisionValue", "decisionId": "chosenCreatureType", "value": "Bear"}),
+    );
+    for (definition, kind) in [
+        (printed.with("rules", Ir::list(rules)), "Bear"),
+        (printed.clone(), "any"),
+    ] {
+        let land =
+            ir!({"instanceId": "c", "controller": "p1", "owner": "p1", "definition": definition});
+        let mine = player("p1").with("battlefield", Ir::list([land]));
+        let there = ir!({"turnNumber": 3_i64, "activePlayer": 0_i64, "step": "precombatMain", "stack": nothing(),
+                         "players": Ir::list([mine, player("p2")])});
+        let marking = seen(&net, "p1", there);
+        for other in ["Bear", "any"] {
+            let found = marking.at(sym!("typed:me:{CAVERN}:{other}"));
+            assert_eq!(
+                found,
+                if other == kind { 1.0 } else { 0.0 },
+                "{kind} {other}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_cavern_that_enters_may_still_choose() {
+    let net = net();
+    let plays = net.transitions.values();
+    let plays: Vec<_> = plays
+        .filter(|t| t.is("land") && t.card == Some("Cavern of Souls".into()))
+        .collect();
+    assert!(!plays.is_empty());
+    for t in plays {
+        let chosen = t
+            .outputs
+            .iter()
+            .filter(|(p, _)| p.ends_with("Cavern of Souls:any"));
+        assert_eq!(chosen.count(), 1, "{}", t.id);
+    }
+}

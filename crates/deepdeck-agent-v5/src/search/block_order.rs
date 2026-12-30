@@ -37,19 +37,12 @@ impl Seat {
                 .choices
                 .iter()
                 .filter(|t| !t.is("block") && !t.is("attack"))
-                .cloned()
+                .map(|t| t.id)
                 .collect()
         });
-        let ready: rustc_hash::FxHashSet<Sym> = mover
-            .candidates(marking, false)
-            .iter()
-            .map(|t| t.id)
-            .collect();
-        let choices: Vec<Arc<Transition>> = replies
-            .iter()
-            .filter(|t| ready.contains(&t.id))
-            .cloned()
-            .collect();
+        // (those this position may pay for, not every reply of the net: this is asked at each quiet pass of each combat)
+        let mut choices = mover.candidates(marking, false);
+        choices.retain(|t| replies.contains(&t.id));
         if choices.is_empty() {
             return true;
         }
@@ -177,7 +170,7 @@ impl Seat {
     }
 
     pub fn block_gain(&self, marking: &Marking, t: &Transition) -> f64 {
-        let trade = 0.5 * (self.block_trade(t) as f64 - 1.0);
+        let trade = 0.5 * (self.block_trade(marking, t) as f64 - 1.0);
         if t.id.contains("#help") {
             return pymin(0.0, trade) - HELPER_COST;
         }

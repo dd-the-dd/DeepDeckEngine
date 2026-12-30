@@ -4,10 +4,16 @@
 mod copies;
 mod countered;
 mod discards;
+mod exile_costs;
 mod exiled;
+mod flashbacks;
+mod legends;
 mod nomads;
+mod now;
+mod picks;
 mod repeats;
 mod tolls;
+mod wide;
 
 use deepdeck_agent_v5::agent::ahead::{Ahead, Brought, Counted, Made, Want};
 use deepdeck_agent_v5::agent::decision::{Decision, Table};
@@ -29,6 +35,7 @@ use serde_json::{Value, json};
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
+use std::time::Instant;
 
 /// A card as printed: name, type line, mana cost, power and toughness or loyalty ("" for none), Oracle text.
 pub type Printed = (
@@ -66,7 +73,7 @@ pub fn compiled((name, type_line, cost, size, text): Printed) -> CardDefinition 
     compilation.card
 }
 
-fn read<T: serde::Serialize + ?Sized>(value: &T) -> Ir {
+pub fn read<T: serde::Serialize + ?Sized>(value: &T) -> Ir {
     Ir::parse(&serde_json::to_string(value).expect("plain data")).expect("plain data")
 }
 
@@ -102,14 +109,27 @@ impl Match {
             positions: 20,
             hands: 6,
         };
+        self.agent_with(AtOnce::default(), 10.0, Some(work))
+    }
+
+    /// The same with so many seconds for a decision, on a real clock.
+    pub fn timed_agent(&self, seconds: f64) -> TreeAgent {
+        let nets = AtOnce {
+            began: Some(Instant::now()),
+            ..AtOnce::default()
+        };
+        self.agent_with(nets, seconds, None)
+    }
+
+    fn agent_with(&self, nets: AtOnce, seconds: f64, work: Option<Counted>) -> TreeAgent {
         let agent = TreeAgent::new(
             Rc::new(Quiet),
-            Rc::<AtOnce>::default(),
+            Rc::new(nets),
             &Options::default(),
-            10.0,
+            seconds,
             "known".into(),
             TURNS,
-            Some(work),
+            work,
         );
         agent.face(&Map::default(), vec![], false);
         let deck: Vec<Ir> = read(&self.decks[0])
@@ -147,6 +167,27 @@ impl Match {
             }
             assert!(ended.is_ok(), "the game stopped: {:?}", ended.err());
         }
+    }
+
+    /// Plays a position to the end of its turn: who won, if someone did.
+    pub fn outcome(
+        &self,
+        position: &Value,
+        mut pick: impl FnMut(&GameState, &EngineDecisionRequest) -> usize,
+    ) -> Option<String> {
+        let mut engine = self.engine(position);
+        let last = engine.state().turn_number + 1;
+        let mut script = Script {
+            pick: |state: &GameState, request: &EngineDecisionRequest| Some(pick(state, request)),
+            over: false,
+        };
+        let ended = engine.run_next_turn_dyn(&mut script, last);
+        assert!(ended.is_ok(), "the game stopped: {:?}", ended.err());
+        engine
+            .state()
+            .outcome
+            .clone()
+            .and_then(|outcome| outcome.winner)
     }
 
     /// The game at this position.
@@ -259,15 +300,17 @@ impl Table for Quiet {
     }
 }
 
-/// Every net is made when it is asked.
+/// Every net is made when it is asked. Without `began`, no time goes by.
 #[derive(Default)]
 struct AtOnce {
+    began: Option<Instant>,
     done: RefCell<Vec<Made>>,
 }
 
 impl Ahead for AtOnce {
     fn now(&self) -> f64 {
-        0.0
+        self.began
+            .map_or(0.0, |began| began.elapsed().as_secs_f64())
     }
     fn ask(&self, want: Want, _: bool) {
         let net = want.make(&Breath::default());

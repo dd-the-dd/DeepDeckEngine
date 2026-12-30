@@ -176,12 +176,14 @@ impl Builder {
         let ways = self.toll_ways(toll);
         let count = self.rule_place(sym!("{place}:count"), side);
         let sum = self.rule_place(sym!("{place}:total"), side);
+        // (the last way chosen, so that a choice has one order)
+        let last = self.rule_place(sym!("{place}:last"), side);
         let marks: Vec<Sym> = (0..ways.len())
             .map(|n| self.rule_place(sym!("{place}:{n}"), side))
             .collect();
         let told = ir!({
             "card": toll.card, "ability": toll.index, "path": format!("rules[{}].effects", toll.index),
-            "edict": true, "owes": place
+            "edict": true, "owes": place, "toll": true
         });
         let base = |id: Sym, label: Sym| Transition {
             inputs: vec![(place, one())],
@@ -198,6 +200,7 @@ impl Builder {
                 (marks[n], one()),
                 (count, one()),
                 (sum, way.worth),
+                (last, lin(n as f64, [(-1.0, last, false)], 0.0)),
             ];
             let taken = way.beside.iter().chain([&marks[n]]);
             choose.guards = vec![Guard::ge(
@@ -215,15 +218,16 @@ impl Builder {
                     .guards
                     .push(Guard::ge(way.held, lin(2.0, there.chain(chosen), 0.0)));
             }
-            // (one order of the same choice)
-            choose
-                .guards
-                .extend(marks[n + 1..].iter().map(|later| waits_for(*later)));
+            choose.guards.push(Guard::le(last, constant(n as f64)));
             if let Some(most) = toll.most {
                 choose.guards.push(Guard::le(count, constant(most - 1.0)));
             }
             choose.tell("tollTakes", way.name);
             choose.tell("tollFrom", parts(way.held).0);
+            choose.tell("tollHeld", way.held);
+            choose.tell("tollMark", marks[n]);
+            choose.tell("tollBeside", !way.beside.is_empty());
+            choose.tell("tollOther", way.copy);
             self.net.add(choose);
         }
         // paying is not begun with too few objects there
@@ -264,15 +268,25 @@ impl Builder {
         if let Some((_, bound)) = toll.total {
             paid.guards.push(Guard::ge(sum, constant(bound)));
         }
-        paid.resets = vec![count, sum];
+        paid.resets = vec![count, sum, last];
         paid.tell("tollPaid", true);
+        paid.tell("tollLeast", toll.least);
+        if let Some(most) = toll.most {
+            paid.tell("tollMost", most);
+        }
+        if let Some((_, bound)) = toll.total {
+            paid.tell("tollTotal", bound);
+        }
         self.net.add(paid);
         let mut refused = base(
             sym!("{place}:refused"),
             sym!("{} trigger: its cost is not paid", toll.card),
         );
         refused.outputs = toll.refused.clone();
-        refused.resets = [count, sum].into_iter().chain(marks.clone()).collect();
+        refused.resets = [count, sum, last]
+            .into_iter()
+            .chain(marks.clone())
+            .collect();
         self.net.add(refused);
         for (way, mark) in ways.into_iter().zip(marks) {
             let mut goes = Transition {

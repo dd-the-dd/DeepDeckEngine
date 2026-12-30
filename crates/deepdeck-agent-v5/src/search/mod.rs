@@ -18,5 +18,6 @@ pub mod relevant_numbers;
 pub mod scenarios;
 pub mod seat;
 pub mod step;
+pub mod tolls;
 pub mod turn_tree;
 pub mod win_share;

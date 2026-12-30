@@ -3,12 +3,14 @@
 //! The clock and its deadline are the reader's `Clock`, reached through the reader (`e.deadline.set(..)`): the movers and
 //! the potential look at it on their own (`tick`).
 
+use crate::agent::tree::sets::LISTED;
 use crate::deck::deck_lines::{Potential, TURNS};
 use crate::search::debts::Debts;
 use crate::search::landmarks::Landmarks;
 use crate::search::mover::Mover;
 use crate::search::seat::Seat;
 use crate::search::step::{MarkingKey, Moved, Step, bits, marking_key};
+use crate::search::tolls::Toll;
 use deepdeck_net::kinds::{power_of, toughness_left};
 use deepdeck_net::pynum::{first_max, first_min, pymax, pymin, round_to};
 use deepdeck_net::stop::{Stop, fed, raise};
@@ -171,6 +173,9 @@ struct TurnKey {
     width: Option<i64>,
 }
 
+/// The sets of objects a payment is played on with.
+const TOLLS: usize = 8;
+
 /// `win_share.py:164`
 pub struct WinShare {
     pub s: Rc<Seat>,
@@ -193,6 +198,9 @@ pub struct WinShare {
     owed: Map<Sym, Vec<Arc<Transition>>>,
     /// The triggers that sacrifice their permanent unless something is paid, by the place where each waits.
     unless: Map<Sym, Vec<Arc<Transition>>>,
+    /// The payments of objects that player chooses.
+    tolls: Vec<Toll>,
+    toll_ends: RefCell<FxHashMap<(MarkingKey, RootKey), Rc<Vec<Marking>>>>,
     pub(super) debts: Debts,
     pub seats: RefCell<Map<Sym, Rc<Seat>>>,
     turns: RefCell<FxHashMap<TurnKey, Out>>,
@@ -291,6 +299,7 @@ impl WinShare {
         for t in net.transitions.values() {
             if !t.urgent
                 && t.told("edict").truthy()
+                && !t.told("toll").truthy()
                 && let Some(place) = t.told("owes").sym()
             {
                 owed.entry(place).or_default().push(t.clone());
@@ -305,6 +314,8 @@ impl WinShare {
         Self {
             owed,
             unless,
+            tolls: Toll::all(&net),
+            toll_ends: RefCell::default(),
             debts: Debts::of(&net),
             potential,
             player: search.player,
@@ -483,7 +494,7 @@ impl WinShare {
             });
         }
         if found.is_none()
-            && let Some((side, ends)) = self.unless_waiting(marking)
+            && let Some((side, ends)) = self.unless_or_toll(root, marking)
         {
             return Self::chosen(side, player, &ends, &|m| {
                 self.leaf(root, m, player, events, bounded)
@@ -933,7 +944,7 @@ impl WinShare {
                     self.played(attacker, m, &root, depth, script, settled)
                 });
             }
-            if let Some((side, ends)) = self.unless_waiting(&current) {
+            if let Some((side, ends)) = self.unless_or_toll(&root, &current) {
                 return Self::chosen(side, attacker, &ends, &|m| {
                     self.played(attacker, m, &root, depth, script, settled)
                 });
@@ -1033,7 +1044,7 @@ impl WinShare {
         {
             return self.resolving(attacker, marking, root, depth, script);
         }
-        if self.owed_sacrifice(marking).is_some() {
+        if self.owed_sacrifice(marking).is_some() || self.toll_waiting(marking).is_some() {
             return self.resolving(attacker, marking, root, depth, script);
         }
         let goes_on = match answer_at(script, self.other(attacker), ATTACK) {
@@ -1099,6 +1110,12 @@ impl WinShare {
         self.check();
         if let Some(over) = self.over(root, marking, attacker) {
             return over;
+        }
+        if let Some(toll) = self.toll_waiting(marking) {
+            let ends = self.toll_ends(root, marking, toll);
+            return Self::chosen(toll.side, attacker, &ends, &|m| {
+                self.resolving(attacker, m, root, depth, script)
+            });
         }
         let owed = self.owed_sacrifice(marking);
         if owed.is_none() && self.where_(marking) != (Some(attacker), ATTACKS) {
@@ -1228,6 +1245,44 @@ impl WinShare {
         })
     }
 
+    fn toll_waiting(&self, marking: &Marking) -> Option<&Toll> {
+        self.tolls.iter().find(|toll| toll.waits(marking))
+    }
+
+    fn unless_or_toll(&self, root: &Marking, marking: &Marking) -> Option<(Sym, Vec<Marking>)> {
+        if let Some(toll) = self.toll_waiting(marking) {
+            return Some((toll.side, self.toll_ends(root, marking, toll).to_vec()));
+        }
+        self.unless_waiting(marking)
+    }
+
+    /// The ends of a payment of objects: refusing it, then the sets that leave the most to the one who pays, `TOLLS` of those
+    /// looked at.
+    fn toll_ends(&self, root: &Marking, marking: &Marking, toll: &Toll) -> Rc<Vec<Marking>> {
+        let key = (marking_key(marking), self.root_key(root));
+        if let Some(known) = self.toll_ends.borrow().get(&key) {
+            return known.clone();
+        }
+        let mut ends = vec![toll.refused(&self.net, marking)];
+        if let Some(among) = toll.among(marking) {
+            let mut worth = |set: &[Sym]| {
+                self.check();
+                let after = self.given_up(root, &toll.given(&self.net, marking, set));
+                self.signed(root, &after, toll.side)
+            };
+            let go = |part: f64, looked: usize| (looked as f64) < part * LISTED as f64;
+            let sets = among.looked(&mut worth, &go).into_iter().take(TOLLS);
+            ends.extend(sets.map(|(set, _)| toll.given(&self.net, marking, &set)));
+        }
+        let ends = Rc::new(ends);
+        let mut known = self.toll_ends.borrow_mut();
+        if known.len() >= MEMO {
+            known.clear();
+        }
+        known.insert(key, ends.clone());
+        ends
+    }
+
     /// The end `side` chooses, for what `then` is worth to it (`then` counts for `player`).
     fn chosen(side: Sym, player: Sym, ends: &[Marking], then: &dyn Fn(&Marking) -> Out) -> Out {
         let outs = ends.iter().map(then);
@@ -1246,7 +1301,7 @@ impl WinShare {
             let ends = ends.map(|t| self.net.settle(&self.net.fire(marking, t)));
             (side, ends.collect())
         });
-        let Some((side, ends)) = owed.or_else(|| self.unless_waiting(marking)) else {
+        let Some((side, ends)) = owed.or_else(|| self.unless_or_toll(root, marking)) else {
             return marking.clone();
         };
         self.check();
@@ -1406,18 +1461,22 @@ impl WinShare {
         };
         let bounded = sets.is_none();
         let sets = sets.unwrap_or_else(|| {
-            // too many to play out: the best-first order's first ones (it orders, the net values)
+            // too many to play out: the ones a defender thinks of, then the best-first order's first ones (it orders, the
+            // net values)
+            let mut sets = seat.natural_block_sets(marking, &no_landmarks(), &seat.blocks);
             if width <= NATURAL {
-                return seat.natural_block_sets(marking, &no_landmarks(), &seat.blocks);
+                return sets;
             }
-            let mut sets: Vec<Moved> = Vec::new();
+            let known: Vec<MarkingKey> = sets.iter().map(|(_, m)| marking_key(m)).collect();
             let mut walk = seat.best_walk(marking);
             while (sets.len() as i64) < width {
                 let Some(found) = seat.next_best_block_set(&mut walk) else {
                     break;
                 };
                 self.check();
-                sets.push(found);
+                if !known.contains(&marking_key(&found.1)) {
+                    sets.push(found);
+                }
             }
             sets
         });
