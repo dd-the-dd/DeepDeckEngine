@@ -1,18 +1,37 @@
 //! The agent asked by the Engine itself: what it plays from a position made of printed cards, and which copy it plays it with.
 //! The cards are compiled from their Oracle text, as for a match.
 
+mod carpets;
 mod copies;
 mod countered;
+mod delved;
 mod discards;
+mod dredged;
+mod entries;
 mod exile_costs;
 mod exiled;
+mod faces;
 mod flashbacks;
+mod kicked;
 mod legends;
+mod looked_at;
+mod made_once;
+mod may;
+mod naming;
 mod nomads;
 mod now;
+mod opening;
+mod order;
 mod paid;
+mod payments;
 mod picks;
 mod repeats;
+mod repeats_win;
+mod returned;
+mod stated;
+mod storm;
+mod tolls;
+mod unless;
 mod wide;
 
 use deepdeck_agent_v5::agent::ahead::{Ahead, Brought, Counted, Made, Want};
@@ -102,6 +121,11 @@ impl Match {
 
     /// The v5 agent with my deck, its work counted: the same answer on any machine.
     pub fn agent(&self) -> TreeAgent {
+        self.counted_agent(false)
+    }
+
+    /// The same; `at_hand`: the nets of whole decks are never made, as when they are too large.
+    pub fn counted_agent(&self, at_hand: bool) -> TreeAgent {
         let work = Counted {
             readings: 200,
             turns: 40,
@@ -109,7 +133,11 @@ impl Match {
             positions: 20,
             hands: 6,
         };
-        self.agent_with(AtOnce::default(), 10.0, Some(work))
+        let nets = AtOnce {
+            at_hand,
+            ..AtOnce::default()
+        };
+        self.agent_with(Rc::new(nets), 10.0, Some(work))
     }
 
     /// The same with so many seconds for a decision, on a real clock.
@@ -118,13 +146,18 @@ impl Match {
             began: Some(Instant::now()),
             ..AtOnce::default()
         };
-        self.agent_with(nets, seconds, None)
+        self.agent_with(Rc::new(nets), seconds, None)
     }
 
-    fn agent_with(&self, nets: AtOnce, seconds: f64, work: Option<Counted>) -> TreeAgent {
+    pub fn agent_with(
+        &self,
+        nets: Rc<dyn Ahead>,
+        seconds: f64,
+        work: Option<Counted>,
+    ) -> TreeAgent {
         let agent = TreeAgent::new(
             Rc::new(Quiet),
-            Rc::new(nets),
+            nets,
             &Options::default(),
             seconds,
             "known".into(),
@@ -173,16 +206,28 @@ impl Match {
     pub fn outcome(
         &self,
         position: &Value,
+        pick: impl FnMut(&GameState, &EngineDecisionRequest) -> usize,
+    ) -> Option<String> {
+        self.outcome_in(position, 1, pick)
+    }
+
+    /// The same, over several turns.
+    pub fn outcome_in(
+        &self,
+        position: &Value,
+        turns: u32,
         mut pick: impl FnMut(&GameState, &EngineDecisionRequest) -> usize,
     ) -> Option<String> {
         let mut engine = self.engine(position);
-        let last = engine.state().turn_number + 1;
+        let last = engine.state().turn_number + turns;
         let mut script = Script {
             pick: |state: &GameState, request: &EngineDecisionRequest| Some(pick(state, request)),
             over: false,
         };
-        let ended = engine.run_next_turn_dyn(&mut script, last);
-        assert!(ended.is_ok(), "the game stopped: {:?}", ended.err());
+        for _ in 0..turns {
+            let ended = engine.run_next_turn_dyn(&mut script, last);
+            assert!(ended.is_ok(), "the game stopped: {:?}", ended.err());
+        }
         engine
             .state()
             .outcome
@@ -248,13 +293,71 @@ pub fn asked(state: &GameState, request: &EngineDecisionRequest) -> Decision {
 
 /// The option the agent takes.
 pub fn answer(agent: &TreeAgent, state: &GameState, request: &EngineDecisionRequest) -> usize {
-    let taken = agent.make_decision(&asked(state, request));
+    answer_to(agent, &asked(state, request), request)
+}
+
+/// The option the agent takes when it is asked this.
+pub fn answer_to(agent: &TreeAgent, decision: &Decision, request: &EngineDecisionRequest) -> usize {
+    let taken = agent.make_decision(decision);
+    let cards: Vec<String> = taken
+        .get("cardInstanceIds")
+        .items()
+        .iter()
+        .map(Ir::py_str)
+        .map(|id| id.to_string())
+        .collect();
+    if !cards.is_empty() {
+        return with_cards(request, &cards);
+    }
     let id = taken.get("actionId").py_str();
     request
         .options
         .iter()
         .position(|option| option.id == id)
-        .unwrap_or_else(|| panic!("{id} is no option"))
+        .unwrap_or_else(|| panic!("{id} is no option of {}", labels(request)))
+}
+
+/// A question and its options, to say which one had no answer.
+fn labels(request: &EngineDecisionRequest) -> String {
+    let labels: Vec<&String> = request.options.iter().map(|o| &o.label).collect();
+    format!("{:?} {}: {labels:?}", request.kind, request.id)
+}
+
+/// The option that names these cards, in this order when one does.
+fn with_cards(request: &EngineDecisionRequest, cards: &[String]) -> usize {
+    fn named(value: &Value, cards: &[String], out: &mut Vec<String>) {
+        match value {
+            Value::String(id) if cards.contains(id) => out.push(id.clone()),
+            Value::Array(items) => items.iter().for_each(|item| named(item, cards, out)),
+            Value::Object(items) => items.values().for_each(|item| named(item, cards, out)),
+            _ => {}
+        }
+    }
+    let ways: Vec<Vec<String>> = request
+        .options
+        .iter()
+        .map(|option| {
+            let mut out = vec![];
+            named(&json!(option.decisions), cards, &mut out);
+            out
+        })
+        .collect();
+    let same =
+        |way: &&Vec<String>| cards.len() == way.len() && cards.iter().all(|id| way.contains(id));
+    let taken = ways
+        .iter()
+        .find(|way| *way == cards)
+        .or_else(|| ways.iter().find(same));
+    let Some(taken) = taken else {
+        // one card to choose: an option a candidate, in their order
+        let choice = read(&request.choice);
+        let candidates = choice.get("candidateCardInstanceIds").items();
+        let is_it = |id: &Ir| cards == [id.py_str().to_string()];
+        let at = candidates.iter().position(is_it);
+        let at = at.filter(|_| candidates.len() == request.options.len());
+        return at.unwrap_or_else(|| panic!("{cards:?}: no option of {}", labels(request)));
+    };
+    ways.iter().position(|way| way == taken).expect("an option")
 }
 
 /// The option that does nothing: the pass, or the end of a declaration.
@@ -287,8 +390,10 @@ impl Table for Quiet {
         let one = ways.first().expect("a way to make the move");
         assert!(
             ways.iter().all(|way| way.kind() == one.kind()),
-            "Playbook v2 was asked: {}",
-            decision.kind()
+            "Playbook v2 was asked: {} {} {:?}",
+            decision.kind(),
+            decision.request_id,
+            ways.iter().map(|way| way.label()).collect::<Vec<_>>()
         );
         decision.choose(one)
     }
@@ -300,10 +405,12 @@ impl Table for Quiet {
     }
 }
 
-/// Every net is made when it is asked. Without `began`, no time goes by.
+/// Every net is made when it is asked, but for those of whole decks when only the cards `at_hand` are read. Without `began`, no
+/// time goes by.
 #[derive(Default)]
 struct AtOnce {
     began: Option<Instant>,
+    at_hand: bool,
     done: RefCell<Vec<Made>>,
 }
 
@@ -313,6 +420,9 @@ impl Ahead for AtOnce {
             .map_or(0.0, |began| began.elapsed().as_secs_f64())
     }
     fn ask(&self, want: Want, _: bool) {
+        if self.at_hand && !want.near {
+            return;
+        }
         let net = want.make(&Breath::default());
         self.done.borrow_mut().push(Made {
             key: want.key,

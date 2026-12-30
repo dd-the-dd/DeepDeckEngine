@@ -9,6 +9,7 @@
 //! wherever Python relies on the order of a dict. A `Sym` is looked up by `Sym` (no `Borrow<str>`:
 //! the hash is the address's, not the text's).
 
+use crate::zones::BATTLEFIELD_ZONES;
 use rustc_hash::{FxHashMap, FxHasher};
 use std::cmp::Ordering;
 use std::fmt;
@@ -20,16 +21,47 @@ const SHARDS: usize = 64;
 
 #[derive(Default)]
 struct Shard {
-    entries: FxHashMap<&'static str, &'static &'static str>,
+    entries: FxHashMap<&'static str, &'static Entry>,
     bytes: usize,
 }
 
 static TABLE: LazyLock<Vec<Mutex<Shard>>> =
     LazyLock::new(|| (0..SHARDS).map(|_| Mutex::default()).collect());
 
+/// One interned string, with what every pass of the builder asks of a place's name (`zone:side:rest`), read once.
+struct Entry {
+    text: &'static str,
+    /// Where the zone ends, and where the side does.
+    zone: u32,
+    side: u32,
+    colons: u32,
+    /// Its zone is one of `BATTLEFIELD_ZONES`.
+    battlefield: bool,
+}
+
+impl Entry {
+    fn new(text: &'static str) -> Self {
+        let mut at = text
+            .bytes()
+            .enumerate()
+            .filter(|(_, b)| *b == b':')
+            .map(|(i, _)| i);
+        let zone = at.next().unwrap_or(text.len());
+        let side = at.next().unwrap_or(text.len());
+        let short = |n: usize| u32::try_from(n).expect("a name");
+        Self {
+            text,
+            zone: short(zone),
+            side: short(side),
+            colons: short(text.bytes().filter(|b| *b == b':').count()),
+            battlefield: BATTLEFIELD_ZONES.contains(&&text[..zone]),
+        }
+    }
+}
+
 /// An interned string (Python's `str` wherever a name is meant).
 #[derive(Clone, Copy)]
-pub struct Sym(&'static &'static str);
+pub struct Sym(&'static Entry);
 
 impl Sym {
     pub fn new(text: &str) -> Self {
@@ -41,14 +73,38 @@ impl Sym {
             return Self(found);
         }
         let owned: &'static str = Box::leak(text.to_owned().into_boxed_str());
-        let entry: &'static &'static str = Box::leak(Box::new(owned));
+        let entry: &'static Entry = Box::leak(Box::new(Entry::new(owned)));
         shard.entries.insert(owned, entry);
-        shard.bytes += owned.len() + 3 * size_of::<&str>();
+        shard.bytes += owned.len() + size_of::<(&str, &Entry)>() + size_of::<Entry>();
         Self(entry)
     }
 
     pub fn as_str(self) -> &'static str {
-        self.0
+        self.0.text
+    }
+
+    /// `text.split(':', 2)`: the zone, the side and the rest of a place; "" for what is missing.
+    pub fn parts(self) -> (&'static str, &'static str, &'static str) {
+        let Entry {
+            text, zone, side, ..
+        } = *self.0;
+        let (zone, side) = (zone as usize, side as usize);
+        let after = |at: usize| text.get(at + 1..).unwrap_or_default();
+        (
+            &text[..zone],
+            text.get(zone + 1..side).unwrap_or_default(),
+            after(side),
+        )
+    }
+
+    /// `text.count(':')`.
+    pub fn colons(self) -> usize {
+        self.0.colons as usize
+    }
+
+    /// Whether its zone is one of `BATTLEFIELD_ZONES`.
+    pub fn on_battlefield(self) -> bool {
+        self.0.battlefield
     }
 
     /// A number of its own, for a key whose order means nothing.
@@ -93,17 +149,17 @@ impl Ord for Sym {
 impl Deref for Sym {
     type Target = str;
     fn deref(&self) -> &str {
-        self.0
+        self.0.text
     }
 }
 impl AsRef<str> for Sym {
     fn as_ref(&self) -> &str {
-        self.0
+        self.0.text
     }
 }
 impl fmt::Display for Sym {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.pad(self.0)
+        f.pad(self.0.text)
     }
 }
 impl fmt::Debug for Sym {
@@ -142,4 +198,37 @@ impl From<String> for Sym {
 macro_rules! sym {
     ($text:literal) => { $crate::sym::Sym::from(format!($text)) };
     ($text:literal, $($rest:tt)+) => { $crate::sym::Sym::from(format!($text, $($rest)+)) };
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_name_is_taken_apart_as_its_text() {
+        for text in [
+            "",
+            ":",
+            "bf",
+            "bf:",
+            "bf:me",
+            "bf:me:",
+            "bf:me:Bear",
+            "atk:me:Æther: the Card:x",
+            "gy::Bear",
+            ":me:Bear",
+        ] {
+            let name = Sym::new(text);
+            let mut cut = text.splitn(3, ':');
+            let mut next = || cut.next().unwrap_or_default();
+            assert_eq!(name.parts(), (next(), next(), next()), "{text}");
+            assert_eq!(name.colons(), text.matches(':').count(), "{text}");
+            let zone = text.split(':').next().unwrap_or_default();
+            assert_eq!(
+                name.on_battlefield(),
+                BATTLEFIELD_ZONES.contains(&zone),
+                "{text}"
+            );
+        }
+    }
 }

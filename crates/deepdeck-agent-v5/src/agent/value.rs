@@ -1,7 +1,7 @@
 //! Port of `net_value.py`: the budget of a decision, the nets it is read on, the plan it follows, the combat, and what is
 //! said of it. What `net_tree.py` overrides is in `tree.rs`, and only there.
 
-use crate::agent::ahead::{Ahead, Brought, Counted, Made, Tables};
+use crate::agent::ahead::{Ahead, Brought, Counted, Made, Tables, Want};
 use crate::agent::decision::{Action, Decision, Table, action_id, attempt, mapping, text};
 use crate::agent::loop_shortcut::LoopMeter;
 use crate::agent::mulligan::Hands;
@@ -32,6 +32,8 @@ pub const MODEL: &str = "net-value/v1";
 pub const RESERVE: f64 = 0.1;
 /// The share of the time left that a decision waits for a net being built, before it does without.
 pub const WAITING: f64 = 0.5;
+/// The seconds of a wait that nothing ends but the net itself.
+const NO_LIMIT: f64 = 1e6;
 /// A reading has this long (a quarter of the budget at most) whatever was spent before it.
 pub const EARLY_MS: f64 = 100.0;
 /// The answer is ready this long before the Engine stops waiting for it.
@@ -260,14 +262,24 @@ pub struct TreeAgent {
     pub tree: RefCell<Option<Ir>>,
     /// The last main phase weighed: its turn and step.
     pub looked: RefCell<Option<(i64, Sym)>>,
+    /// The decision weighed last had a move that may be repeated until it wins.
+    pub repeats: Cell<bool>,
     /// The seconds of a playout, from the last decision's.
     pub cost: Cell<f64>,
     pub tried: RefCell<Option<Tried>>,
     pub gone: Cell<(usize, i64)>,
     /// The optional action being done (`tree::optional`), and the objects seen on the stack, by id.
     pub performed: RefCell<Option<Performed>>,
+    /// The order chosen for the cards kept on top of my library.
+    pub on_top: RefCell<Vec<Sym>>,
+    /// The object that had me order cards last, and that order: what its "you may shuffle" keeps.
+    pub just_ordered: RefCell<(String, Vec<Sym>)>,
+    /// The order chosen for triggers put on the stack together, by their ids, the first to resolve first.
+    pub first_to_last: RefCell<Vec<Sym>>,
     /// The cards still to discard of those chosen at once at the end of the turn.
     pub discarding: RefCell<Vec<Sym>>,
+    /// What I played last: the Engine asks what pays for it before the observation shows it.
+    pub playing: RefCell<Option<Action>>,
     pub on_stack: RefCell<Map<Sym, Ir>>,
     pub went: RefCell<Vec<Played>>,
     /// The positions this turn's decisions were taken at (`stood_at`), and the turn.
@@ -368,11 +380,16 @@ impl TreeAgent {
             meter: RefCell::new(LoopMeter::new()),
             tree: RefCell::default(),
             looked: RefCell::default(),
+            repeats: Cell::new(false),
             cost: Cell::new(0.15),
             tried: RefCell::default(),
             gone: Cell::new((0, 0)),
             performed: RefCell::default(),
             discarding: RefCell::default(),
+            playing: RefCell::default(),
+            on_top: RefCell::default(),
+            just_ordered: RefCell::default(),
+            first_to_last: RefCell::default(),
             on_stack: RefCell::default(),
             went: RefCell::default(),
             stood: RefCell::default(),
@@ -500,7 +517,10 @@ impl TreeAgent {
             .map(|choice| choice.explain(6))
     }
 
+    /// The first errors of the match are kept as they are; all of them are counted by kind (`error.NetTooLarge`).
     pub fn note(&self, error: String) {
+        let kind = error.split(['(', ':', '\n']).next().unwrap_or_default();
+        self.count(&format!("error.{}", kind.trim()));
         let mut held = self.value_errors.borrow_mut();
         if held.len() < 5 {
             held.push(Sym::from(error));
@@ -1037,14 +1057,19 @@ impl TreeAgent {
             return None;
         }
         let (raw, player_id) = (&decision.game.raw, decision.player_id);
-        let also = whole::offered_cards(decision);
+        // (a net without the cards that can come back does not see what they do)
+        let mut also = whole::offered_cards(decision);
+        also.extend(whole::brought_back(raw, player_id));
+        also.extend(whole::known_on_top(raw, player_id));
         let needed = whole::needed(decision);
         let [now, near] =
             [Size::Now, Size::Near].map(|size| self.there(raw, player_id, size, &also, &needed));
         let largest = wide.then(|| self.there(raw, player_id, Size::Wide, &also, &needed));
         let most = largest.as_ref().unwrap_or(&near);
+        let mut beside = None;
         if !self.has_net(&most.key) {
-            if let Some(job) = self.ask_near(&near, most) {
+            beside = self.ask_near(&near, most);
+            if let Some(job) = beside {
                 if !self.has_net(&near.key) {
                     let left = WAITING * self.left();
                     if self.ahead.spent(job) <= left {
@@ -1063,22 +1088,31 @@ impl TreeAgent {
             .find(ready)
             .map(|size| size.key.clone());
         if key.is_none() {
-            let made: Vec<NetKey> = self
-                .planner
-                .nets
-                .borrow()
-                .iter()
-                .filter(|(k, net)| {
-                    k.contains(&Sym::new(AT_HAND)) && whole::lacking(net, decision).is_empty()
-                })
-                .map(|(k, _)| k.clone())
-                .collect();
-            key = first_max(made, |k| {
+            let nets = self.planner.nets.borrow();
+            let made = nets.iter().filter(|(k, net)| {
+                k.contains(&Sym::new(AT_HAND)) && whole::lacking(net, decision).is_empty()
+            });
+            let fit = |(k, _): &(&NetKey, &Rc<Live>)| {
                 let known = shared(k, &near.key);
                 (shared(k, &now.cards), known, -((k.len() - known) as i64))
-            });
+            };
+            key = best_of(made, fit, |(_, net)| net.transitions.len()).map(|(k, _)| k.clone());
+            drop(nets);
             if key.is_none() && !self.has_net(&now.key) {
-                key = self.made_now(&now).filter(|_| ready(&&now));
+                // (the same net is being made beside: it is nearer to its end than one begun here)
+                let same = |job: &Sym| {
+                    let jobs = self.jobs.borrow();
+                    jobs.get(job).is_some_and(|j| j.key == now.key)
+                };
+                if let Some(job) = beside.filter(same) {
+                    self.waited_out(job);
+                }
+                key = if self.has_net(&now.key) {
+                    Some(now.key.clone())
+                } else {
+                    self.made_now(&now)
+                };
+                key = key.filter(|_| ready(&&now));
             }
         }
         let key = key?;
@@ -1095,14 +1129,42 @@ impl TreeAgent {
             .set(self.waited.get() + 1000.0 * (self.now() - began));
     }
 
+    /// Waits until the Engine's deadline for a net made beside the decisions, unless its line has another to make too. What it
+    /// takes over its share is given back to the reading.
+    fn waited_out(&self, job: Sym) {
+        if self.ahead.busy(job, true) {
+            return;
+        }
+        let (began, left) = (self.now(), WAITING * self.left());
+        let last = self.last_moment();
+        self.waits(job, last.map_or(NO_LIMIT, |last| (last - began).max(0.0)));
+        self.count("net.waitedOut");
+        self.collect_near();
+        self.give_back(began, left, last);
+    }
+
+    /// When an answer must be on its way, if the Engine said until when it waits.
+    fn last_moment(&self) -> Option<f64> {
+        let by = self.answer_by.get();
+        by.map(|by| by - DEADLINE_MARGIN_MS / 1000.0)
+    }
+
+    /// The time taken since `began` over the share `left` is added to the decision's, until `last`.
+    fn give_back(&self, began: f64, left: f64, last: Option<f64>) {
+        let over = self.now() - began - left.max(0.0);
+        if over > 0.0 {
+            let most = last.map_or(f64::INFINITY, |last| 1000.0 * (last - self.started.get()));
+            let budget = self.budget.get();
+            self.budget
+                .set(budget.max((budget + 1000.0 * over).min(most)));
+        }
+    }
+
     /// The key of the net of `there`, made on the decision's time, until the Engine's deadline. What it takes over its share is
     /// given back to the reading.
     fn made_now(&self, there: &There) -> Option<NetKey> {
         let (began, left) = (self.now(), WAITING * self.left());
-        let last = self
-            .answer_by
-            .get()
-            .map(|by| by - DEADLINE_MARGIN_MS / 1000.0);
+        let last = self.last_moment();
         let until = last.filter(|_| self.counted.is_none());
         let want = self.planner.want(
             Sym::new(AT_HAND),
@@ -1143,19 +1205,14 @@ impl TreeAgent {
             let size = [there.key.len(), net.transitions.len(), net.places.len()];
             self.made_size.set(size.map(|n| n as i64));
         }
-        let over = self.now() - began - left.max(0.0);
-        if over > 0.0 {
-            let most = last.map_or(f64::INFINITY, |last| 1000.0 * (last - self.started.get()));
-            let budget = self.budget.get();
-            self.budget
-                .set(budget.max((budget + 1000.0 * over).min(most)));
-        }
+        self.give_back(began, left, last);
         out
     }
 
     /// The cards that are there, by `size`. `Now`: all my hand, both players' cards in play, and `also`, the cards of the moves the
     /// Engine offers. `Near`: with my deck's lands of a basic land type (what a fetch finds). `Wide`: every zone I see, and all
     /// my deck's lands. And whatever is `needed` that no list has (a card from outside the game, one the other player has of mine).
+    /// Two sizes that hold the same cards have the same key: it is one net, made once.
     fn there(
         &self,
         raw: &Ir,
@@ -1241,8 +1298,7 @@ impl TreeAgent {
                 .copied()
                 .chain([Sym::new(AT_HAND)])
                 .chain(seen.iter().map(|c| sym!("seen:{}", name(c))))
-                .chain([sym!("knownDepth:{depth}")])
-                .chain((size == Size::Now).then(|| sym!("{AT_HAND}:now"))),
+                .chain([sym!("knownDepth:{depth}")]),
         );
         There {
             key,
@@ -1290,15 +1346,18 @@ impl TreeAgent {
             let cut = now && self.near_wide.borrow().is_some() && self.ahead.busy(name, true);
             *self.near_wide.borrow_mut() = (!now).then_some(name);
             self.ahead.ask(
-                self.planner.want(
-                    name,
-                    &there.deck,
-                    &there.mine,
-                    &there.seen,
-                    there.depth,
-                    true,
-                    None,
-                ),
+                Want {
+                    wide: !now,
+                    ..self.planner.want(
+                        name,
+                        &there.deck,
+                        &there.mine,
+                        &there.seen,
+                        there.depth,
+                        true,
+                        None,
+                    )
+                },
                 cut,
             );
             return Some(name);
@@ -1358,11 +1417,11 @@ impl TreeAgent {
         let made = nets.iter().filter(|(k, net)| {
             !k.contains(&Sym::new(AT_HAND)) && whole::lacking(net, decision).is_empty()
         });
-        first_max(made, |(k, _)| {
+        let fit = |(k, _): &(&NetKey, &Rc<Live>)| {
             let known = shared(k, key) as i64;
             known - (k.len() as i64 - known)
-        })
-        .map(|(_, net)| net.clone())
+        };
+        best_of(made, fit, |(_, net)| net.transitions.len()).map(|(_, net)| net.clone())
     }
 
     /// `TurnTreeAgent._asked`: the job that makes the net of an observation (None: the net is known already).
@@ -1439,9 +1498,11 @@ impl TreeAgent {
                 && raw.get("players").truthy()
                 && !whole()
             {
+                let mut also = whole::brought_back(&coming, player_id);
+                also.extend(whole::known_on_top(&coming, player_id));
                 self.ask_near(
-                    &self.there(&coming, player_id, Size::Near, &Set::default(), &there),
-                    &self.there(&coming, player_id, Size::Wide, &Set::default(), &there),
+                    &self.there(&coming, player_id, Size::Near, &also, &there),
+                    &self.there(&coming, player_id, Size::Wide, &also, &there),
                 );
             }
         });
@@ -1895,19 +1956,41 @@ pub fn scenarios(line: &Line) -> String {
     format!("Scenarios: {}.", told.join("; "))
 }
 
-/// The names a card goes by (`names`).
+/// Of nets that all lack nothing of a position, given in the order they were made: the one that fits it best, then the one with
+/// the most moves, then the last made. Never the one that happens to be stored first.
+pub fn best_of<T, K: PartialOrd>(
+    nets: impl Iterator<Item = T>,
+    fit: impl Fn(&T) -> K,
+    moves: impl Fn(&T) -> usize,
+) -> Option<T> {
+    first_max(nets.enumerate(), |(at, net)| (fit(net), moves(net), *at)).map(|(_, net)| net)
+}
+
+/// The names a card goes by (`names`), those of its faces too.
 fn known_as(card: &Ir) -> Set<Sym> {
-    names(Some(text(card.get("name"))))
+    let faces = shown_faces(card).map(|face| text(face.get("name")));
+    std::iter::once(text(card.get("name")))
+        .chain(faces)
+        .flat_map(|name| names(Some(name)))
+        .collect()
+}
+
+/// The faces of a card that transforms: the Engine names it after the one it shows.
+fn shown_faces(card: &Ir) -> impl Iterator<Item = &Ir> {
+    let rules = card.get("rules").items().iter();
+    rules.flat_map(|rule| rule.get("transformFaces").items())
 }
 
 /// `_faces`: the names of a card, a face each.
 pub fn faces(card: &Ir) -> Vec<Sym> {
-    text(card.get("name"))
-        .as_str()
-        .split(" // ")
+    let mut out: Vec<Sym> = std::iter::once(card)
+        .chain(shown_faces(card))
+        .flat_map(|named| text(named.get("name")).as_str().split(" // "))
         .filter(|name| !name.is_empty())
         .map(crate::agent::decision::fold)
-        .collect()
+        .collect();
+    out.dedup();
+    out
 }
 
 /// The observation once the stack resolves, as far as the cards in play go: each card of the opponent's on it, last in its

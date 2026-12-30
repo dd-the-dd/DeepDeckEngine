@@ -295,6 +295,17 @@ pub fn same_card(wanted: Option<Sym>, name: Option<Sym>) -> bool {
     meet(&names(wanted), &names(name))
 }
 
+/// Does the action pay the optional additional cost (kicker, bargain) as the move does? True when it says nothing of one.
+pub fn same_additional_cost(t: &Transition, action: &Action) -> bool {
+    let decisions = action.decisions();
+    let (kicked, mode) = (decisions.get("kicked"), decisions.get("additionalCostMode"));
+    if !t.is("cast") || kicked.is_null() && mode.is_null() {
+        return true;
+    }
+    let pays = kicked.truthy() || *mode == "pay" || mode.items().iter().any(|m| *m == "pay");
+    pays == t.told("kicked").truthy()
+}
+
 /// Is a cast option of a card with faces the face the net's cast plays?
 pub fn same_face(t: &Transition, action: &Action) -> bool {
     let card = said(cast_card(t));
@@ -810,6 +821,7 @@ impl Planner {
             ways,
             depth: depth.max(0) as usize,
             near,
+            wide: false,
             refused: self.refused.clone(),
         }
     }
@@ -985,6 +997,7 @@ impl Planner {
                 (*a.decisions().get("castSourceZone") == "graveyard") == buried
             });
             actions = alternative_cost(t, actions);
+            actions = or_all(actions, |a| same_additional_cost(t, a));
             // a fused split spell is the Engine's fused cast of the card; a half is not
             let fused = t.told("fused").truthy();
             actions.retain(|a| a.decisions().get("fused").truthy() == fused);

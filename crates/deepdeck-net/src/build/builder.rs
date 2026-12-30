@@ -24,6 +24,8 @@ use std::sync::Arc;
 /// Builds of a net at most (`build_petri_net`): the first makes the derived kinds, the next see them all; a third covers a
 /// kind derived from one only the second made.
 const KIND_PASSES: usize = 3;
+/// The colours one creature is given protection from in the net v5 reads, each set of them a kind of its own.
+const STACKED_PROTECTIONS: usize = 2;
 const SIDES: [&str; 2] = ["me", "opponent"];
 
 /// The rules of a card that are mappings.
@@ -238,6 +240,7 @@ impl Builder {
             }
         }
         self.copy_token_kinds();
+        self.net.breath.stage("copy_token_kinds", &self.net);
         self.base_kinds = self.net.kinds.keys().copied().collect();
         for ((side, kind), info) in self.seed_kinds.clone() {
             if !self.net.kinds.contains_key(&(side, kind)) {
@@ -268,6 +271,7 @@ impl Builder {
             }
         }
         self.classify_statics();
+        self.net.breath.stage("classify_statics", &self.net);
         for side in sides {
             for (name, definition) in self.cards_of(side) {
                 if definition.get("rules").items().iter().any(damage_lifegain) {
@@ -323,7 +327,9 @@ impl Builder {
             }
         }
         self.watch_enters();
+        self.net.breath.stage("watch_enters", &self.net);
         self.watch_created_triggers();
+        self.net.breath.stage("watch_created_triggers", &self.net);
         for side in sides {
             for (name, definition) in self.cards_of(side) {
                 for (index, rule) in rules_of(&definition).iter().enumerate() {
@@ -371,190 +377,373 @@ impl Builder {
         }
         self.settle_bases();
         self.given_land_types();
+        self.net.breath.stage("given_land_types", &self.net);
         self.casts();
+        self.net.breath.stage("casts", &self.net);
         self.settle_bases();
         self.granted_flashbacks();
+        self.net.breath.stage("granted_flashbacks", &self.net);
         self.settle_bases();
         self.given_casts();
+        self.net.breath.stage("given_casts", &self.net);
         self.settle_bases();
         self.play_exiled();
+        self.net.breath.stage("play_exiled", &self.net);
         self.settle_bases();
         self.entry_discards();
+        self.net.breath.stage("entry_discards", &self.net);
         self.settle_bases();
         self.animations();
         self.settle_bases();
         self.animated_variants();
+        self.net.breath.stage("animated_variants", &self.net);
         self.settle_bases();
         self.installed_triggers();
+        self.net.breath.stage("installed_triggers", &self.net);
         self.settle_bases();
         self.owed_pick_moves();
+        self.net.breath.stage("owed_pick_moves", &self.net);
         self.settle_bases();
         self.recast_casts();
+        self.net.breath.stage("recast_casts", &self.net);
         self.settle_bases();
         self.picked_enters(None);
+        self.net.breath.stage("picked_enters", &self.net);
         self.settle_bases();
         self.granted_abilities();
+        self.net.breath.stage("granted_abilities", &self.net);
         self.settle_bases();
         self.granted_returns();
+        self.net.breath.stage("granted_returns", &self.net);
         self.settle_bases();
         self.copies_for_each_target();
+        self.net.breath.stage("copies_for_each_target", &self.net);
         self.named_searches();
+        self.net.breath.stage("named_searches", &self.net);
         self.derived_abilities();
+        self.net.breath.stage("derived_abilities", &self.net);
         self.fights();
+        self.net.breath.stage("fights", &self.net);
         self.untargetable_targets();
+        self.net.breath.stage("untargetable_targets", &self.net);
         self.searches_of_the_target();
+        self.net.breath.stage("searches_of_the_target", &self.net);
         self.blank_moves();
+        self.net.breath.stage("blank_moves", &self.net);
         self.prowess();
+        self.net.breath.stage("prowess", &self.net);
         self.equipment_moves();
+        self.shrouded_equips();
+        self.net.breath.stage("equipment_moves", &self.net);
         self.exile_instead();
+        self.net.breath.stage("exile_instead", &self.net);
         self.sweeps();
+        self.net.breath.stage("sweeps", &self.net);
         self.destroy_each();
+        self.net.breath.stage("destroy_each", &self.net);
         self.add_land_untaps(None);
+        self.net.breath.stage("add_land_untaps", &self.net);
         self.poison_grants();
+        self.net.breath.stage("poison_grants", &self.net);
         self.kind_colors();
+        self.net.breath.stage("kind_colors", &self.net);
         self.graveyard_types();
+        self.net.breath.stage("graveyard_types", &self.net);
         self.turn_draws();
+        self.net.breath.stage("turn_draws", &self.net);
         super::turn::add_control_net(&mut self.net);
+        self.second_main_phases();
         self.time_counters();
+        self.net.breath.stage("time_counters", &self.net);
         self.later_triggers();
+        self.net.breath.stage("later_triggers", &self.net);
         self.target_mana_values();
+        self.net.breath.stage("target_mana_values", &self.net);
         self.converge_targets();
+        self.net.breath.stage("converge_targets", &self.net);
         self.blocked_targets();
+        self.net.breath.stage("blocked_targets", &self.net);
         self.sweep_fates();
+        self.net.breath.stage("sweep_fates", &self.net);
         self.convoke_taps();
+        self.net.breath.stage("convoke_taps", &self.net);
         self.blocked_attacker_shrinks();
+        self.net.breath.stage("blocked_attacker_shrinks", &self.net);
         self.blocked_grants();
+        self.net.breath.stage("blocked_grants", &self.net);
         self.proliferates();
+        self.net.breath.stage("proliferates", &self.net);
         self.sagas();
+        self.net.breath.stage("sagas", &self.net);
         self.land_copies();
+        self.net.breath.stage("land_copies", &self.net);
         self.amasses();
+        self.net.breath.stage("amasses", &self.net);
         self.earthbends();
+        self.net.breath.stage("earthbends", &self.net);
         self.tapped_creature_mana();
+        self.net.breath.stage("tapped_creature_mana", &self.net);
+        self.tolls_paid();
+        self.net.breath.stage("tolls_paid", &self.net);
         self.sacrifices_asked();
+        self.net.breath.stage("sacrifices_asked", &self.net);
         self.edicts();
+        self.net.breath.stage("edicts", &self.net);
         self.offered_sacrifices();
+        self.net.breath.stage("offered_sacrifices", &self.net);
         self.attack_restrictions();
+        self.net.breath.stage("attack_restrictions", &self.net);
         self.power_block_restrictions();
+        self.net.breath.stage("power_block_restrictions", &self.net);
         self.regenerations();
+        self.net.breath.stage("regenerations", &self.net);
         self.zero_toughness_dies();
+        self.net.breath.stage("zero_toughness_dies", &self.net);
         self.damage_leaves();
+        self.net.breath.stage("damage_leaves", &self.net);
         self.damage_regenerations();
+        self.net.breath.stage("damage_regenerations", &self.net);
         self.dooms();
+        self.net.breath.stage("dooms", &self.net);
         self.legend_rule();
+        self.net.breath.stage("legend_rule", &self.net);
         self.aura_links();
+        self.net.breath.stage("aura_links", &self.net);
         self.aura_abilities();
+        self.net.breath.stage("aura_abilities", &self.net);
         self.attached_activation_prohibitions();
+        self.net
+            .breath
+            .stage("attached_activation_prohibitions", &self.net);
         self.chosen_names();
+        self.net.breath.stage("chosen_names", &self.net);
         self.auras_fall();
+        self.net.breath.stage("auras_fall", &self.net);
         self.auras_leave();
+        self.net.breath.stage("auras_leave", &self.net);
         self.count_bonuses();
+        self.net.breath.stage("count_bonuses", &self.net);
         self.artifacts_leave();
+        self.net.breath.stage("artifacts_leave", &self.net);
         self.permanent_counters_leave();
+        self.net.breath.stage("permanent_counters_leave", &self.net);
         self.anthems_leave();
+        self.net.breath.stage("anthems_leave", &self.net);
         self.suppressions_leave();
+        self.net.breath.stage("suppressions_leave", &self.net);
         self.chosen_names_leave();
+        self.net.breath.stage("chosen_names_leave", &self.net);
         self.left_this_turn();
+        self.net.breath.stage("left_this_turn", &self.net);
         self.activation_gates();
+        self.net.breath.stage("activation_gates", &self.net);
         self.free_cost_gates();
+        self.net.breath.stage("free_cost_gates", &self.net);
         self.own_graveyard_gates();
+        self.net.breath.stage("own_graveyard_gates", &self.net);
         self.mana_while();
+        self.net.breath.stage("mana_while", &self.net);
         self.mana_counted();
+        self.net.breath.stage("mana_counted", &self.net);
         self.emptied_sources();
+        self.net.breath.stage("emptied_sources", &self.net);
         self.stay_tapped();
+        self.net.breath.stage("stay_tapped", &self.net);
         let keepable = self.keepable_spells();
+        self.enters_then_aims();
+        self.net.breath.stage("enters_then_aims", &self.net);
         self.held_targets();
+        self.net.breath.stage("held_targets", &self.net);
         self.kept_spells(&keepable);
+        self.net.breath.stage("kept_spells", &self.net);
         self.copy_stack_items(&keepable);
+        self.net.breath.stage("copy_stack_items", &self.net);
         self.held_activations();
+        self.net.breath.stage("held_activations", &self.net);
         self.exile_returns();
+        self.net.breath.stage("exile_returns", &self.net);
         self.graveyard_enter_returns();
+        self.net.breath.stage("graveyard_enter_returns", &self.net);
         self.until_returns();
+        self.net.breath.stage("until_returns", &self.net);
         self.draws_at_once();
+        self.net.breath.stage("draws_at_once", &self.net);
         self.targeting_paid();
+        self.net.breath.stage("targeting_paid", &self.net);
         self.discard_requests();
+        self.random_discards();
+        self.net.breath.stage("discard_requests", &self.net);
         self.put_back_requests();
+        self.net.breath.stage("put_back_requests", &self.net);
         self.look_requests();
+        self.net.breath.stage("look_requests", &self.net);
         self.dig_requests();
+        self.net.breath.stage("dig_requests", &self.net);
         self.turned_by_digs();
+        self.net.breath.stage("turned_by_digs", &self.net);
         self.given_first();
+        self.net.breath.stage("given_first", &self.net);
         self.exiled_first();
+        self.net.breath.stage("exiled_first", &self.net);
         self.damage_dealt();
+        self.net.breath.stage("damage_dealt", &self.net);
         self.own_entries();
+        self.net.breath.stage("own_entries", &self.net);
         self.counted_entries();
+        self.net.breath.stage("counted_entries", &self.net);
         self.enters_attached();
+        self.net.breath.stage("enters_attached", &self.net);
         self.owed_picks_first();
+        self.net.breath.stage("owed_picks_first", &self.net);
         self.player_protection();
+        self.net.breath.stage("player_protection", &self.net);
         self.dredges();
+        self.net.breath.stage("dredges", &self.net);
         self.delayed_exile_moves();
+        self.net.breath.stage("delayed_exile_moves", &self.net);
         self.undying_returns();
+        self.net.breath.stage("undying_returns", &self.net);
         self.persist_returns();
+        self.net.breath.stage("persist_returns", &self.net);
         self.targeted_signals();
+        self.net.breath.stage("targeted_signals", &self.net);
         self.damage_signals();
+        self.net.breath.stage("damage_signals", &self.net);
         self.delayed_return_moves();
+        self.net.breath.stage("delayed_return_moves", &self.net);
         self.delayed_flicker_moves();
+        self.net.breath.stage("delayed_flicker_moves", &self.net);
         self.earth_returns();
+        self.net.breath.stage("earth_returns", &self.net);
         self.leaving_kinds();
+        self.net.breath.stage("leaving_kinds", &self.net);
         self.zone_change_signals();
+        self.net.breath.stage("zone_change_signals", &self.net);
         self.attached_death_signals();
+        self.net.breath.stage("attached_death_signals", &self.net);
         self.granted_return_deaths();
+        self.net.breath.stage("granted_return_deaths", &self.net);
         self.installed_signals();
+        self.net.breath.stage("installed_signals", &self.net);
         self.combat_signals();
+        self.net.breath.stage("combat_signals", &self.net);
         self.life_gain_bonuses();
+        self.net.breath.stage("life_gain_bonuses", &self.net);
         self.player_signals();
+        self.net.breath.stage("player_signals", &self.net);
         self.repeated_processes();
+        self.net.breath.stage("repeated_processes", &self.net);
         self.library_seen_leaves();
+        self.net.breath.stage("library_seen_leaves", &self.net);
         self.milled_names();
+        self.net.breath.stage("milled_names", &self.net);
         self.known_library_order();
+        self.net.breath.stage("known_library_order", &self.net);
         self.from_elsewhere();
+        self.net.breath.stage("from_elsewhere", &self.net);
         self.graveyard_arrivals();
+        self.net.breath.stage("graveyard_arrivals", &self.net);
         self.unseen_draws();
+        self.net.breath.stage("unseen_draws", &self.net);
         self.triggered_untaps();
+        self.net.breath.stage("triggered_untaps", &self.net);
         self.forced_triggers();
+        self.net.breath.stage("forced_triggers", &self.net);
         self.countered_triggers();
+        self.net.breath.stage("countered_triggers", &self.net);
         self.attach_at_once();
+        self.net.breath.stage("attach_at_once", &self.net);
         self.untaps_at_once();
+        self.net.breath.stage("untaps_at_once", &self.net);
         self.annihilators();
+        self.net.breath.stage("annihilators", &self.net);
         self.symbol_ways();
+        self.net.breath.stage("symbol_ways", &self.net);
         self.colors_spent_counters();
+        self.net.breath.stage("colors_spent_counters", &self.net);
         self.sunbursts();
+        self.net.breath.stage("sunbursts", &self.net);
         self.own_discards_named();
+        self.net.breath.stage("own_discards_named", &self.net);
         self.target_controller_draws();
+        self.net.breath.stage("target_controller_draws", &self.net);
         self.targeted_pumps();
+        self.net.breath.stage("targeted_pumps", &self.net);
         self.walkers_die();
+        self.net.breath.stage("walkers_die", &self.net);
         self.self_pumps_shared();
+        self.net.breath.stage("self_pumps_shared", &self.net);
         self.lost_players_triggers();
+        self.net.breath.stage("lost_players_triggers", &self.net);
         self.flashback_targets();
+        self.net.breath.stage("flashback_targets", &self.net);
         self.offers_paid();
+        self.net.breath.stage("offers_paid", &self.net);
         self.delves();
+        self.net.breath.stage("delves", &self.net);
         self.manaless_casts();
+        self.net.breath.stage("manaless_casts", &self.net);
         self.graveyard_leave_counters();
+        self.net.breath.stage("graveyard_leave_counters", &self.net);
         self.attacks_declared_first();
+        self.net.breath.stage("attacks_declared_first", &self.net);
         self.conditions_read_after_costs();
+        self.net
+            .breath
+            .stage("conditions_read_after_costs", &self.net);
         self.marks_follow();
+        self.net.breath.stage("marks_follow", &self.net);
         self.read_flags();
+        self.net.breath.stage("read_flags", &self.net);
         self.enters_tapped();
+        self.net.breath.stage("enters_tapped", &self.net);
         self.untaps_entered();
+        self.net.breath.stage("untaps_entered", &self.net);
         self.life_gain_prohibited();
+        self.net.breath.stage("life_gain_prohibited", &self.net);
         // the presence, count and tally guards: every kind of the card is now known
         let late = self.late_guards();
         self.net.settle_guards(&late);
         self.draws_replaced();
+        self.net.breath.stage("draws_replaced", &self.net);
         self.draw_signals();
+        self.net.breath.stage("draw_signals", &self.net);
         self.hunts_go_on();
+        self.net.breath.stage("hunts_go_on", &self.net);
         self.land_names();
+        self.net.breath.stage("land_names", &self.net);
         self.restricted_mana();
+        self.net.breath.stage("restricted_mana", &self.net);
         self.mana_kept();
+        self.net.breath.stage("mana_kept", &self.net);
         self.searches_forgotten();
+        self.net.breath.stage("searches_forgotten", &self.net);
         self.counter_locks();
+        self.net.breath.stage("counter_locks", &self.net);
         self.locks();
+        self.net.breath.stage("locks", &self.net);
         self.land_mana_replaced();
+        self.net.breath.stage("land_mana_replaced", &self.net);
         self.free_locks();
+        self.net.breath.stage("free_locks", &self.net);
         self.untap_locks();
+        self.net.breath.stage("untap_locks", &self.net);
         self.draw_locks();
+        self.net.breath.stage("draw_locks", &self.net);
         self.sources_in_play();
+        self.net.breath.stage("sources_in_play", &self.net);
         self.legend_arrivals();
+        self.net.breath.stage("legend_arrivals", &self.net);
+        self.legendary_spells();
+        self.net.breath.stage("legendary_spells", &self.net);
+        self.mana_spent();
+        self.net.breath.stage("mana_spent", &self.net);
+        self.marks_leave();
+        self.net.breath.stage("marks_leave", &self.net);
         self.stack_waits();
+        self.net.breath.stage("stack_waits", &self.net);
         self.draws_atomic();
+        self.net.breath.stage("draws_atomic", &self.net);
         for side in self.net.players.clone() {
             // what a player gave up by its own plays, for a reading several turns long (`turn_tree`): no move reads it
             for own in ["paid", "drew"] {
@@ -562,15 +751,39 @@ impl Builder {
             }
         }
         self.graveyards_exiled();
+        self.net.breath.stage("graveyards_exiled", &self.net);
         self.exiles_counted();
+        self.net.breath.stage("exiles_counted", &self.net);
         self.own_attacks_counted();
+        self.net.breath.stage("own_attacks_counted", &self.net);
+        self.reflexes_end();
+        self.net.breath.stage("reflexes_end", &self.net);
         self.combat_is_over();
+        self.net.breath.stage("combat_is_over", &self.net);
         self.whole_zones_left();
+        self.net.breath.stage("whole_zones_left", &self.net);
+        self.nameless_places();
         merge_duplicates(&mut self.net);
         self.net.transitions.close();
         crate::moves::attach(&mut self.net);
         self.net.builder_base_kinds = std::mem::take(&mut self.base_kinds);
         std::mem::take(&mut self.net)
+    }
+
+    /// A place whose zone has no name is a mistake of the net: what goes there is nowhere any move looks for it. Each is
+    /// said, as what is not read is.
+    fn nameless_places(&mut self) {
+        let lost: Vec<Sym> = self
+            .net
+            .places
+            .keys()
+            .copied()
+            .filter(|place| place.starts_with(':'))
+            .collect();
+        debug_assert!(lost.is_empty(), "places without a zone: {lost:?}");
+        for place in lost {
+            self.said(sym!("no zone{place}"));
+        }
     }
 }
 
@@ -646,12 +859,108 @@ pub fn build_petri_net(
     most: Option<usize>,
     breath: &crate::stop::Breath,
 ) -> PetriNet {
+    built(
+        deck_a,
+        deck_b,
+        zero_test_library,
+        known_depth,
+        most,
+        &Form {
+            written: Some(STACKED_PROTECTIONS),
+            together: true,
+            proof: false,
+        },
+        breath,
+    )
+}
+
+/// The compact net, which no agent reads yet: one model kind for a creature given any protections, whose moves are written
+/// when a position holds it (`shields`), and a sacrifice and the trigger it makes in two moves (`reflexes`).
+pub fn build_short_net(
+    deck_a: &[Ir],
+    deck_b: &[Ir],
+    zero_test_library: bool,
+    known_depth: usize,
+    most: Option<usize>,
+    breath: &crate::stop::Breath,
+) -> PetriNet {
+    built(
+        deck_a,
+        deck_b,
+        zero_test_library,
+        known_depth,
+        most,
+        &Form {
+            written: None,
+            together: false,
+            proof: false,
+        },
+        breath,
+    )
+}
+
+/// How a net is written.
+struct Form {
+    /// The protections one creature is given at most, each set a kind (`Builder::written`).
+    written: Option<usize>,
+    /// `Builder::together`.
+    together: bool,
+    /// The reference of the compact net: a creature given protection once blocked stays blocked (`PetriNet::written`).
+    proof: bool,
+}
+
+/// The whole net the compact one is compared with: each set of at most `colors` protections written out as a kind of its own (`Builder::written`).
+pub fn build_written_net(deck_a: &[Ir], deck_b: &[Ir], colors: usize) -> PetriNet {
+    built(
+        deck_a,
+        deck_b,
+        false,
+        0,
+        None,
+        &Form {
+            written: Some(colors),
+            together: false,
+            proof: true,
+        },
+        &crate::stop::Breath::default(),
+    )
+}
+
+/// The net with a sacrifice and the trigger it makes in one move for each pair of choices (`Builder::together`).
+pub fn build_net_together(deck_a: &[Ir], deck_b: &[Ir]) -> PetriNet {
+    built(
+        deck_a,
+        deck_b,
+        false,
+        0,
+        None,
+        &Form {
+            written: None,
+            together: true,
+            proof: false,
+        },
+        &crate::stop::Breath::default(),
+    )
+}
+
+fn built(
+    deck_a: &[Ir],
+    deck_b: &[Ir],
+    zero_test_library: bool,
+    known_depth: usize,
+    most: Option<usize>,
+    form: &Form,
+    breath: &crate::stop::Breath,
+) -> PetriNet {
     let mut legend_marks: Set<Sym> = Set::default();
     let mut made = |seed: Option<&Map<(Sym, Sym), Kind>>, graph: Option<&Ir>| {
         loop {
             let mut builder =
                 Builder::new(deck_a, deck_b, zero_test_library, seed, known_depth, graph);
             builder.net.most = most;
+            builder.written = form.written;
+            builder.together = form.together;
+            builder.net.written = form.proof;
             builder.net.breath = breath.clone();
             builder.legend_marks = legend_marks.clone();
             let net = builder.build();

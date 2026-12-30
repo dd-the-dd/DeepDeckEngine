@@ -12,6 +12,15 @@
         "name": "P0",
         "battlefield": [
           {
+            "id": "sovereign",
+            "name": "Sovereign",
+            "typeLine": "Legendary Creature — Noble",
+            "power": "1",
+            "toughness": "1",
+            "summoningSick": false,
+            "rules": []
+          },
+          {
             "id": "producer-G",
             "name": "Delighted Halfling",
             "typeLine": "Creature — Halfling Citizen",

@@ -578,6 +578,7 @@ impl Builder {
             },
             one(),
         ));
+        let costs_end = (inputs.len(), outputs.len());
         inputs.extend(ins);
         outputs.extend(outs);
         let mut t = Transition {
@@ -652,6 +653,10 @@ impl Builder {
         if t.outputs.is_empty() && !untaps && !pays_counters {
             self.said("activated:noProduct");
         }
+        if added.is_empty() && taps.is_empty() && !untaps && self.in_two_moves(rule) {
+            self.reflexive(t, costs_end, side, name, index, rule, &picks);
+            return;
+        }
         let mut seen: Set<(MoveKey, PaidKey)> = Set::default();
         let mut colored: Vec<Transition> = by_color
             .into_iter()
@@ -699,7 +704,7 @@ impl Builder {
         }
     }
     /// The ways to pay an ability whose targets are chosen: what it returns, sacrifices, discards, counts, untaps, taps.
-    fn paid_variants(
+    pub fn paid_variants(
         &mut self,
         made: &Transition,
         side: Sym,
@@ -758,18 +763,20 @@ impl Builder {
             {
                 continue;
             }
+            let Some(kinds) = derived.get(&(side, card)).cloned() else {
+                continue;
+            };
             let own: Set<Sym> = BATTLEFIELD_ZONES
                 .iter()
                 .chain(&["done", "struck", "blockedKind", "boostEot", "toughEot"])
                 .map(|zone| sym!("{zone}:{side}:{card}"))
                 .collect();
-            let kinds = derived.get(&(side, card)).cloned().unwrap_or_default();
             let anywhere = t.told("sourceAnywhere").truthy();
             let mine = t.inputs.iter().chain(&t.reads);
             if !(anywhere || mine.clone().any(|(p, _)| own.contains(p)))
-                || mine.chain(&t.outputs).any(|(p, _)| {
-                    p.matches(':').count() >= 2 && kinds.iter().any(|k| *k == *parts(*p).2)
-                })
+                || mine
+                    .chain(&t.outputs)
+                    .any(|(p, _)| p.colons() >= 2 && kinds.iter().any(|k| *k == *parts(*p).2))
             {
                 continue; // not from its own kind, or a move that already reaches a derived kind (its grant)
             }
@@ -1178,6 +1185,9 @@ impl Builder {
     /// `_trigger`: an enter trigger folds into what brings the permanent in; any other gets its place, what feeds it and
     /// what resolves it.
     pub fn trigger_abilities(&mut self, side: Sym, name: Sym, index: i64, rule: &Ir) {
+        if self.mana_each_main_phase(side, name, index, rule) {
+            return;
+        }
         let foe = other(side);
         let events = events_of(rule);
         let definition = self.card_def(side, name);
@@ -1235,13 +1245,14 @@ impl Builder {
                     continue;
                 }
                 let added = mana_added(rule);
-                if (!self.ability_counters.is_empty() || waits_there)
+                if (!self.ability_counters.is_empty() || waits_there || unless_paid(rule).is_some())
                     && condition.is_null()
                     && modes.is_none()
                     && copied.is_none()
                 {
                     // a deck here counters triggered abilities (Stifle), or its effect is on each creature there, the one
-                    // entering among them: the trigger waits where it can be, and resolves once that one is in play
+                    // entering among them, or it is a payment to make or refuse: the trigger waits where it can be, and resolves
+                    // once that one is in play
                     let waits = self.waits_entered(side, name, index);
                     if events.len() == 1 {
                         self.trigger_moves(
@@ -1770,6 +1781,7 @@ impl Builder {
             let there = self.count_guard(q, kind, Op::Ge, 1.0);
             each.guards.push(there);
             each.tell("target", kind);
+            each.tell("targetSide", q);
             each.tell("targetId", copied.0);
             each.tell("effect", "copyKeywords");
             out.push(each);
@@ -2025,7 +2037,8 @@ impl Builder {
             self.net.add(paid);
         }
         if let Some(cost) = unless_paid(rule) {
-            self.paid_instead(&t, side, name, &cost);
+            t.tell("unless", place); // (a reading of the position does not leave it to wait)
+            self.paid_instead(&t, side, name, index, &cost);
         }
         if let Some((holds, fails)) = self.trigger_condition(&condition, side, name) {
             // "if <a player> controls no creatures" (an intervening if, CR 603.4): the trigger resolves only while it
@@ -2243,8 +2256,8 @@ impl Builder {
     }
 
     /// `_paid_instead`: "Sacrifice this unless you pay ...": beside the trigger that sacrifices, the one whose controller
-    /// pays.
-    pub fn paid_instead(&mut self, t: &Transition, side: Sym, name: Sym, cost: &Ir) {
+    /// pays, or begins to choose what to pay with (`toll`).
+    pub fn paid_instead(&mut self, t: &Transition, side: Sym, name: Sym, index: i64, cost: &Ir) {
         let mut paid = Transition::new(
             sym!("{}:paid", t.id),
             "trigger",
@@ -2261,24 +2274,50 @@ impl Builder {
             .collect();
         paid.guards = t.guards.clone();
         paid.provenance = t.provenance.with("paid", true);
-        match cost.kind() {
-            "payMana" => {
-                let (arcs, generic) = self.mana_cost_arcs(side, cost.get("manaCost"), &[], false);
-                paid.inputs.extend(arcs);
-                paid.generic = generic;
-            }
-            "payPlayerCounters" => {
-                let count = self.quantity(cost.get("count"), side);
-                paid.inputs.push((sym!("counters:{side}"), count));
-            }
-            "payLife" => {
-                let amount = self.quantity(cost.get("amount"), side);
-                paid.outputs.push((sym!("lifeLost:{side}"), amount));
-                paid.guards.extend(life_payable(side, &[amount]));
-            }
-            _ => {
-                self.said(sym!("unlessPaid:{}", text_of(cost.get("kind"))));
-                return;
+        // "pay {1} and 1 life": every part, or nothing
+        let parts = if cost.kind() == "costSequence" {
+            cost.get("costs").items()
+        } else {
+            std::slice::from_ref(cost)
+        };
+        let mut chosen = false;
+        for cost in parts {
+            match cost.kind() {
+                "payMana" if paid.generic.is_none() => {
+                    let (arcs, generic) =
+                        self.mana_cost_arcs(side, cost.get("manaCost"), &[], false);
+                    paid.inputs.extend(arcs);
+                    paid.generic = generic;
+                }
+                "payPlayerCounters" => {
+                    let count = self.quantity(cost.get("count"), side);
+                    paid.inputs.push((sym!("counters:{side}"), count));
+                }
+                "payLife" => {
+                    let amount = self.quantity(cost.get("amount"), side);
+                    paid.outputs.push((sym!("lifeLost:{side}"), amount));
+                    paid.guards.extend(life_payable(side, &[amount]));
+                }
+                _ => {
+                    let refused: Arcs = t
+                        .outputs
+                        .iter()
+                        .filter(|(p, _)| p.starts_with("sacReq:"))
+                        .copied()
+                        .collect();
+                    // (one choice of objects: beside another part, refusing it after that part is paid is no choice)
+                    let asked = if chosen || parts.len() > 1 {
+                        None
+                    } else {
+                        self.toll(side, name, index, cost, refused)
+                    };
+                    let Some(asked) = asked else {
+                        self.said(sym!("unlessPaid:{}", text_of(cost.get("kind"))));
+                        return;
+                    };
+                    chosen = true;
+                    paid.outputs.push((asked, one()));
+                }
             }
         }
         self.net.add(paid);
@@ -2580,9 +2619,19 @@ impl Builder {
                 resets: vec![size],
                 ..Transition::new(id, "trigger", Some(side), None, label)
             };
+            // "earthbend X" where X may be 0: the 0/0 has no toughness and dies (CR 704.5f, `zero_toughness_dies`)
+            let maybe_none = self
+                .net
+                .transitions
+                .values()
+                .flat_map(|t| &t.outputs)
+                .any(|(p, w)| *p == size && !w.constant().is_some_and(|n| n > 0.0));
             let mut held: Vec<Sym> = vec![];
             for land in lands {
                 let kind = sym!("{land}{EARTH}");
+                if maybe_none {
+                    self.shrunk.insert((side, kind));
+                }
                 let provenance = ir!({"target": land, "request": request});
                 let grown: Arcs = vec![
                     (sym!("boost:{side}:{kind}"), tok(size)),
@@ -2596,7 +2645,11 @@ impl Builder {
                         (
                             *p,
                             if p.starts_with("tough:") {
-                                lin(-1.0, [(1.0, size, false)], 0.0)
+                                lin(
+                                    -1.0,
+                                    [(1.0, size, false)],
+                                    if maybe_none { -1e9 } else { 0.0 },
+                                )
                             } else {
                                 *w
                             },
@@ -2687,6 +2740,9 @@ impl Builder {
 
     /// `earth_returns`: an earthbent land that dies or is exiled comes back tapped, a land only.
     pub fn earth_returns(&mut self) {
+        if !self.net.places.keys().any(|p| p.contains(EARTH)) {
+            return; // (no land is bent)
+        }
         for t in self.net.transitions.all() {
             for (side, kind, zone) in self.leaving(&t) {
                 if !kind.ends_with(EARTH) || !matches!(zone.as_str(), "gy" | "exile") {
@@ -3249,7 +3305,13 @@ impl Builder {
     /// `player_signals`: a player's life gain (each event, CR 119.9) and discard (each card discarded, CR 701.9a) fire the
     /// triggers that listen to that player. "One or more cards" once per move that discards. Draws: `draw_signals`.
     pub fn player_signals(&mut self) {
+        let heard: Vec<Sym> = (self.net.players.iter())
+            .flat_map(|side| [sym!("lifeGained:{side}"), sym!("discarded:{side}")])
+            .collect();
         for t in self.net.transitions.all() {
+            if !t.outputs.iter().any(|(p, _)| heard.contains(p)) {
+                continue;
+            }
             let mut outputs = t.outputs.clone();
             for side in &self.net.players {
                 let (life, gone) = (sym!("lifeGained:{side}"), sym!("discarded:{side}"));

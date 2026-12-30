@@ -25,17 +25,17 @@ const WURM: Printed = (
 );
 const FOREST: Printed = ("Forest", "Basic Land — Forest", "", "", "{T}: Add {G}.");
 
-struct Caster {
+pub struct Caster {
     agent: TreeAgent,
     spell: &'static str,
     cast: bool,
-    taken: Vec<String>,
+    pub taken: Vec<String>,
     /// The time of the last answer.
     spent: Duration,
 }
 
 impl Caster {
-    fn new(agent: TreeAgent, spell: &'static str) -> Self {
+    pub fn new(agent: TreeAgent, spell: &'static str) -> Self {
         Self {
             agent,
             spell,
@@ -46,7 +46,7 @@ impl Caster {
     }
 
     /// The turn of a position, once the spell is cast; the counters of the agent.
-    fn plays(&mut self, cards: &Match, there: &Value) -> String {
+    pub fn plays(&mut self, cards: &Match, there: &Value) -> String {
         let mut engine = cards.engine(there);
         let last = engine.state().turn_number + 1;
         let ended = engine.run_next_turn_dyn(self, last);
@@ -88,7 +88,8 @@ impl DecisionProvider for Caster {
                 .map(|id| id.py_str())
                 .collect()
         };
-        if choice.kind() == "cardOrder" {
+        let order = choice.kind() == "cardOrder";
+        if order && ids("cardInstanceIds").len() < 7 {
             return Ok(ids("cardInstanceIds"));
         }
         if request.player_id != "me" {
@@ -211,4 +212,43 @@ fn the_opponent_chooses_among_the_cards_found() {
     let counters = caster.plays(&cards, &there);
     assert!(counters.contains("picks.sets"), "{counters}");
     assert_eq!(caster.taken, ["Great Wurm"; 3], "{counters}");
+}
+
+const VISION: Printed = (
+    "Long Vision",
+    "Sorcery",
+    "{B}",
+    "",
+    "Look at the top seven cards of your library, then put them back in any order.",
+);
+
+/// Seven cards have 5040 orders; the Engine lists two of them.
+#[test]
+fn seven_cards_are_put_back_in_order_in_time() {
+    let bears: Vec<Printed> = (0..6)
+        .map(|i| -> Printed {
+            let name: &'static str = Box::leak(format!("Bear Number {i}").into_boxed_str());
+            (name, "Creature — Bear", "{1}{B}", "2/2", "")
+        })
+        .collect();
+    let mut mine = vec![VISION, SWAMP, WURM];
+    mine.extend(&bears);
+    let cards = Match::new(&mine, &[FOREST]);
+    let mut library = vec![at("Great Wurm", json!({}))];
+    library.extend(bears.iter().map(|bear| at(bear.0, json!({}))));
+    library.extend(vec![at("Swamp", json!({})); 8]);
+    let there = json!({
+        "turnNumber": 5, "activePlayerId": "me", "step": "precombatMain",
+        "players": [
+            {"playerId": "me", "life": 20, "hand": [at("Long Vision", json!({}))],
+             "battlefield": vec![at("Swamp", json!({})); 3], "library": library},
+            {"playerId": "opponent", "life": 20, "library": vec![at("Forest", json!({})); 12]},
+        ],
+    });
+    let mut caster = Caster::new(cards.timed_agent(2.0), "Long Vision");
+    let counters = caster.plays(&cards, &there);
+    println!("{:?} in {:?}: {counters}", caster.taken, caster.spent);
+    assert_eq!(caster.taken.len(), 7);
+    assert!(counters.contains("look.weighed"), "{counters}");
+    assert!(caster.spent < Duration::from_secs(4), "{:?}", caster.spent);
 }

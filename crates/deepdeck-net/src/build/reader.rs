@@ -6,6 +6,7 @@
 use crate::build::combat_moves::strike_steps;
 use crate::build::core::str_or;
 use crate::build::mana::typed_place;
+use crate::build::step_mana::main_phase_marks;
 use crate::build::tools::{parts, text_of, text_or};
 use crate::build::turn::set_phase;
 use crate::cards::readers::{
@@ -178,14 +179,6 @@ fn chosen_type(card: &Ir, definition: &Ir) -> Option<Sym> {
         .find(types)
         .or_else(|| maps(card, "chosenValues").find(types))?;
     Some(text_or(kept.get("value"))).filter(|kind| !kind.is_empty())
-}
-
-/// Whether a chosen name is the listed card's, or one of its faces' (CR 201.4a).
-pub fn same_card(listed: &str, chosen: &str) -> bool {
-    !chosen.is_empty()
-        && (listed == chosen
-            || listed.split(" // ").any(|face| face == chosen)
-            || chosen.split(" // ").any(|face| face == listed))
 }
 
 /// The marking of the visible state of one Engine decision, as an agent receives it: `{"playerId", "observation", ...}`
@@ -1064,12 +1057,9 @@ fn read_decision(
             }
             if let Some(places) = named_by.get(&(side, name)) {
                 let chosen = chosen_name(card, &definition, observation);
-                let told = places.iter().find(|p| {
-                    same_card(
-                        p.as_str().splitn(4, ':').nth(3).unwrap_or_default(),
-                        &chosen,
-                    )
-                });
+                let told = places
+                    .iter()
+                    .find(|p| p.as_str().splitn(4, ':').nth(3) == Some(chosen.as_str()));
                 if let Some(told) = told {
                     marking.add(*told, 1.0); // the card name it chose (`chosen_names`)
                 }
@@ -1299,6 +1289,24 @@ fn read_decision(
         if net.has(place) {
             marking.add(place, 1.0);
         }
+        // its bonus is on the kind that wears it (`equipment_moves`): one derived from that kind until end of turn reads it
+        // there, and leaves it there. Not when another creature is in that kind: it would have it too
+        if let Some((_, kind)) = carrier.filter(|(q, _)| *q == side)
+            && let (Some(info), Some(gear)) = (
+                net.kinds.get(&(side, kind)),
+                net.equipment.get(&(side, name)),
+            )
+            && let Some(ends) = info.base.filter(|b| !b.is_empty() && *b != kind)
+            && info.parents.contains(&ends)
+            && !placed.values().any(|held| *held == (side, ends))
+        {
+            for (zone, more) in [("boost", gear.power), ("tough", gear.toughness)] {
+                if more != 0.0 {
+                    marking.add(sym!("{zone}:{side}:{ends}"), more);
+                    marking.add(sym!("{zone}:{side}:{kind}"), -more);
+                }
+            }
+        }
     }
     for (side, name, holder) in auras {
         // an Aura on a creature of a kind (`auras_fall` sends it to the graveyard with it), or on a land by name
@@ -1327,6 +1335,9 @@ fn read_decision(
         }
     }
     mark_granted_abilities(net, &mut marking, observation, &placed);
+    main_phase_marks(net, &mut marking, &turn_events, &|event| {
+        permanents.get(&instance_of(event)).copied()
+    });
     let active_player = player_of(&sides, active);
     let remaining = active_player.get("landPlaysRemaining");
     let drops = if matches!(remaining, Ir::Int(_) | Ir::Float(_) | Ir::Bool(_)) {

@@ -14,9 +14,10 @@ use crate::cards::readers::{
 use crate::expr::{Term, carried_const};
 use crate::kinds::{
     BLOCKS_ONLY_FLYERS, UNKNOWN_KINDS, UNTARGETABLE, color_word, derive_kind, granted,
-    is_combat_keyword, lineage, power_of, protects,
+    is_combat_keyword, is_model, lineage, power_of, protects,
 };
 use crate::net::{BIG_GUARD, count};
+use crate::shields::{AGAINST, AIMS};
 use crate::zones::{
     BATTLEFIELD_ZONES, IDLE_ZONES, SORCERY_STEPS, STEPS, UNOFFERED_STEPS, engine_step, phase_place,
     sorcery_window,
@@ -799,10 +800,12 @@ impl Builder {
     }
 
     /// Hexproof and shroud (CR 702.11b, 702.18a): a move that targets another player's creature of a kind with either
-    /// keyword (printed or granted to the kind) is not made; one on a creature a static grants it to waits until the
-    /// static's source leaves (`untargetable:` empty). Run once the targets and fights are expanded.
+    /// keyword (printed or granted to the kind) is not made, nor one that targets its own player's with shroud; one on a
+    /// creature a static grants it to waits until the static's source leaves (`untargetable:` empty). Run once the targets
+    /// and fights are expanded.
     pub fn untargetable_targets(&mut self) {
         let mut targeting: Map<(Sym, Sym), bool> = Map::default();
+        let mut gone: Set<Sym> = Set::default();
         for t in self.net.transitions.all() {
             let (side, card) = (
                 crate::build::tools::who(t.side),
@@ -817,32 +820,50 @@ impl Builder {
             let (mut target, fight) = (t.told("target"), t.told("fight"));
             // the places that hold the target: read or taken, or (an Aura cast on a creature in any zone, `present`)
             // guarded present
-            let mut holding: Vec<Sym> = t.inputs.iter().chain(&t.reads).map(|(p, _)| *p).collect();
+            let mut holding: Vec<Sym> = t
+                .inputs
+                .iter()
+                .chain(&t.reads)
+                .map(|(p, _)| *p)
+                .chain(t.guards.iter().filter(|g| g.op == Op::Ge).map(|g| g.place))
+                .collect();
             if target.is_null() && t.is("cast") && !t.told("returns").truthy() {
                 // an Aura spell targets the creature it will enchant (CR 303.4a, 115.1b)
                 target = t.told("enchants");
-                holding.extend(t.guards.iter().filter(|g| g.op == Op::Ge).map(|g| g.place));
             }
             if fight.is_list() && fight.items().len() == 2 {
                 aimed.push((other(side), fight.items()[1].py_str().into()));
             } else if let Some(target) = target.sym() {
+                let there = holding
+                    .iter()
+                    .map(|p| parts_of(*p))
+                    .find(|(zone, _, kind)| BATTLEFIELD_ZONES.contains(zone) && target == *kind)
+                    .map(|(_, owner, _)| Sym::from(owner));
+                // (a move that reads no place of its target tells whose it is)
+                let told = || t.told("targetSide").sym();
+                aimed.extend(there.or_else(told).map(|owner| (owner, target)));
+                if self.protected_target(&t, side, target, &holding) {
+                    gone.insert(t.id);
+                    continue;
+                }
+            } else if t.told(AIMS).truthy()
+                && let Some(kind) = t.told("kind").sym()
+            {
+                if self.protected_target(&t, side, kind, &holding) {
+                    gone.insert(t.id);
+                    continue;
+                }
                 aimed.extend(
                     holding
                         .iter()
                         .map(|p| parts_of(*p))
-                        .find(|(zone, owner, kind)| {
-                            BATTLEFIELD_ZONES.contains(zone) && target == *kind && side != *owner
-                        })
-                        .map(|(_, owner, _)| (Sym::from(owner), target)),
+                        .find(|(zone, _, held)| BATTLEFIELD_ZONES.contains(zone) && kind == *held)
+                        .map(|(_, owner, _)| (Sym::from(owner), kind)),
                 );
-                self.protected_target(&t, side, target, &holding);
-                if !self.net.transitions.contains(t.id) {
-                    continue;
-                }
             }
             let held = t.told("countersSide");
-            if !t.told("countersTarget").is_null() && !held.is_null() && held.sym() != Some(side) {
-                aimed.push((held.py_str().into(), t.told("counters").py_str().into())); // counters on a target of theirs
+            if !t.told("countersTarget").is_null() && !held.is_null() {
+                aimed.push((held.py_str().into(), t.told("counters").py_str().into())); // counters on a target
             }
             for (q, kind) in aimed {
                 let Some(info) = self.net.kinds.get(&(q, kind)).cloned() else {
@@ -857,24 +878,27 @@ impl Builder {
                         .unwrap_or_default();
                 }
                 let printed = keyword_abilities(&definition);
+                // (hexproof does not stop its own player)
                 if UNTARGETABLE
                     .iter()
+                    .filter(|k| q != side || **k == "shroud")
                     .any(|k| info.keywords.has(k) || printed.iter().any(|a| a.kind() == *k))
                 {
-                    self.net.transitions.remove(t.id);
+                    gone.insert(t.id);
                     break;
                 }
                 let waits: Vec<Guard> = self
                     .untargetable
                     .iter()
-                    .filter(|(owner, _, where_, left_out)| {
+                    .filter(|(owner, _, where_, left_out, shroud)| {
                         // (`info["card"] != left_out`)
                         *owner == q
+                            && (q != side || *shroud)
                             && info.card != *left_out
                             && (!where_.truthy()
                                 || self.kind_accepts(Some(&definition), &info, where_))
                     })
-                    .map(|(_, place, _, _)| {
+                    .map(|(_, place, _, _, _)| {
                         Guard::le(*place, constant(0.0)).family(Family::Prohibition)
                     })
                     .collect();
@@ -883,17 +907,48 @@ impl Builder {
                 }
             }
         }
+        self.net.transitions.retain(|id| !gone.contains(&id));
+    }
+
+    /// `untargetable_targets`, for the equip ability: an Equipment is not attached to a creature with shroud where the
+    /// ability asked for it (a trigger that names the creature targets nothing: `equipReq:side:name>kind`). Run after
+    /// `equipment_moves`.
+    pub fn shrouded_equips(&mut self) {
+        let mut gone: Set<Sym> = Set::default();
+        for t in self.net.transitions.all() {
+            let asked = |(p, _): &(Sym, Expr)| p.starts_with("equipReq:") && !p.contains('>');
+            let Some(kind) = t.told("attach").sym().filter(|_| t.is("attach")) else {
+                continue;
+            };
+            let q = crate::build::tools::who(t.side);
+            let Some(info) = self.net.kinds.get(&(q, kind)) else {
+                continue; // (it stays where it is)
+            };
+            let printed = keyword_abilities(&self.definition_of(q, kind, info));
+            if t.inputs.iter().any(asked)
+                && (info.keywords.has("shroud") || printed.iter().any(|a| a.kind() == "shroud"))
+            {
+                gone.insert(t.id);
+            }
+        }
+        self.net.transitions.retain(|id| !gone.contains(&id));
     }
 
     /// Protection (CR 702.16b): no spell or ability whose source has the quality targets the creature, whoever controls
-    /// it: the move is not made. A quality that only names spells leaves the abilities alone.
-    pub fn protected_target(&mut self, t: &Transition, side: Sym, target: Sym, holding: &[Sym]) {
+    /// it: the move is not made (true). A quality that only names spells leaves the abilities alone.
+    pub fn protected_target(
+        &mut self,
+        t: &Transition,
+        side: Sym,
+        target: Sym,
+        holding: &[Sym],
+    ) -> bool {
         let held = holding
             .iter()
             .map(|p| parts_of(*p))
             .find(|(zone, _, kind)| BATTLEFIELD_ZONES.contains(zone) && target == *kind);
         let Some(q) = held.map(|(_, owner, _)| Sym::from(owner)) else {
-            return;
+            return false;
         };
         let Some(info) = self
             .net
@@ -902,13 +957,13 @@ impl Builder {
             .filter(|info| !info.blank)
             .cloned()
         else {
-            return;
+            return false;
         };
         let Some(source) = self
             .defined(side, crate::build::tools::who(t.card))
             .cloned()
         else {
-            return;
+            return false;
         };
         let printed = if info.token {
             vec![]
@@ -924,8 +979,14 @@ impl Builder {
                 .flat_map(|a| a.get("from").items())
                 .any(|quality| self.has_quality(&source, quality, spell))
         {
-            self.net.transitions.remove(t.id);
+            return true;
         }
+        if is_model(&info) {
+            // a model kind: the move is not made for the creatures protected from one of these (`shields`)
+            self.at(t.id)
+                .tell(AGAINST, crate::shields::letters(&colors));
+        }
+        false
     }
 
     /// Whether a source has the quality a creature is protected from: a colour, a card type, a filter on it.
@@ -1767,8 +1828,13 @@ impl Builder {
             for selector in selectors.iter().filter(|s| s.kind() == "permanents") {
                 let left_out = selector.get("excludeSource").truthy().then_some(name);
                 for q in Self::sides_of(side, selector.get("controller").kind()) {
-                    self.untargetable
-                        .push((q, place, selector.get("where").clone(), left_out));
+                    self.untargetable.push((
+                        q,
+                        place,
+                        selector.get("where").clone(),
+                        left_out,
+                        keyword == "shroud",
+                    ));
                 }
             }
         } else if kind == "permanentsEnterTapped" && objects.kind() == "permanents" {
@@ -1821,6 +1887,9 @@ impl Builder {
                 self.give_attached(side, name, |held| {
                     Self::attached_keyword(held, keyword_of(modifier))
                 });
+            } else if UNTARGETABLE.contains(&keyword.as_str()) {
+                // hexproof or shroud from an Equipment or an Aura: no kind holds it, the creature may still be targeted
+                self.said(sym!("attached:{keyword}"));
             }
         } else if gate && own_grant(modifier) {
             // "this has flying as long as ...": its kind moves to the kind with the keyword while the condition holds

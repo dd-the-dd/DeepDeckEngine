@@ -2,9 +2,11 @@
 
 mod attack_declaration;
 mod discards;
+mod looks;
 mod offers;
 mod optional;
 mod payments;
 mod protection;
+mod sure;
 mod trigger_targets;
 mod whole;

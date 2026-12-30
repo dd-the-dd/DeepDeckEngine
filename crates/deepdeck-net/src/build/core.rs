@@ -13,9 +13,9 @@ use crate::cards::readers::{self as read, RETURNED_AS, X_DECISION, own_counter_e
 use crate::cards::walker::battlefield_resource;
 use crate::expr::{Node, Term, constant, least, lin, tokens};
 use crate::kinds::{
-    Body, Keywords, Kind, UNKNOWN_KINDS, color_word, derive_kind, in_play_places, joined_parents,
-    lineage, made_token, owner_of, power_of, protected_colors, register_kind, same_kind,
-    toughness_of,
+    ANY, Body, Keywords, Kind, PROTECTION, UNKNOWN_KINDS, color_word, derive_kind, in_play_places,
+    is_model, joined_parents, lineage, made_token, owner_of, power_of, protected_colors,
+    register_kind, same_kind, toughness_of,
 };
 use crate::net::{BIG_GUARD, Family, Op, Paid, count};
 use crate::pynum::{fmt_g, round_to};
@@ -44,6 +44,8 @@ pub const STATIC_FLAGS: [&str; 2] = ["entersTapped:", "staticKw:"];
 /// The amount of a life gain equal to the target's power, until `expand_targets` knows the target.
 pub const TARGET_POWER: &str = "bound:target:power";
 pub const TARGET_MANA: &str = "bound:target:manaValue";
+/// The mana spent to cast the source, known once the cast's whole cost is (`mana_spent`).
+pub const MANA_SPENT: &str = "bound:spent";
 pub const TOKEN_TIMES: &str = "tokenTimes:";
 
 /// `CREATURES`: the filter "creature".
@@ -71,12 +73,7 @@ pub fn card_of(info: &Kind, kind: Sym) -> Sym {
 }
 /// `place.partition(":")` twice: the zone, the owner and the rest ("" where there is none).
 pub fn parts_of(place: Sym) -> (&'static str, &'static str, &'static str) {
-    let (zone, rest) = place
-        .as_str()
-        .split_once(':')
-        .unwrap_or((place.as_str(), ""));
-    let (owner, name) = rest.split_once(':').unwrap_or((rest, ""));
-    (zone, owner, name)
+    place.parts()
 }
 
 pub fn pips(cost: Sym, colors: &[Sym]) -> i64 {
@@ -176,18 +173,20 @@ pub fn granted_abilities(definition: &Ir) -> Vec<(Ir, Set<Sym>)> {
     found
 }
 
+/// The rules a card has with this face shown, each at the place the Engine gives it (`abilityRuleIndex`): it keeps those of the
+/// face, and those that name none.
 pub fn face_rules(definition: &Ir, face: i64) -> Vec<Ir> {
     definition
         .get("rules")
         .items()
         .iter()
         .filter(|r| r.is_map())
-        .map(|r| {
-            if (*r.get("activeFaceIndex") == Ir::Int(1)) == (face == 1) {
-                r.without(&["activeFaceIndex"])
-            } else {
-                ir!({"kind": "rulesMarker", "marker": "otherFace"})
-            }
+        .filter_map(|r| match r.find("activeFaceIndex") {
+            Some(own) if *own == Ir::Int(face) => Some(r.without(&["activeFaceIndex"])),
+            Some(_) => None,
+            // (a rule of both faces is the front's here, and keeps its place)
+            None if face == 0 => Some(r.clone()),
+            None => Some(ir!({"kind": "rulesMarker", "marker": "otherFace"})),
         })
         .collect()
 }
@@ -369,6 +368,16 @@ pub fn bindings(definition: &Ir) -> Bindings {
     out
 }
 
+/// "The amount of mana spent to cast it", all of it (CR 601.2h): the source's own cast.
+pub fn counts_mana_spent(quantity: &Ir) -> bool {
+    quantity.kind() == "manaSpentToCast"
+        && quantity.get("spell").kind() == "self"
+        && quantity
+            .entries()
+            .iter()
+            .all(|(key, _)| matches!(key.as_str(), "kind" | "spell"))
+}
+
 pub fn paid_x(definition: &Ir) -> bool {
     definition
         .get("rules")
@@ -465,6 +474,16 @@ pub type EachDestroyed = (Vec<Sym>, Ir, Option<Sym>, Option<(Ir, bool, i64)>);
 /// `petri_build_core.py:322`
 #[derive(Default)]
 pub struct Builder {
+    /// The protections one creature may be given, each set of them written as a kind of its own: the whole net, for the
+    /// proof of the short one. None: one model kind for all of them (`shields`).
+    pub written: Option<usize>,
+    /// A sacrifice made as an ability resolves and the trigger that follows it, in one move for each pair of choices: the
+    /// product, for the proof of the two moves (`reflexes`).
+    pub together: bool,
+    /// The abilities in two moves: what the first one leaves owed, whose, of which card.
+    pub reflexes: Vec<(Sym, Sym, Sym)>,
+    /// The enter triggers owed by a cast (`enters_then_aims`).
+    pub entered: Vec<Sym>,
     pub etb: Map<Sym, Vec<Entry>>,
     pub etb_if: Map<Sym, Vec<(Entry, (Sym, f64))>>,
     pub untapped_lands: Set<Sym>,
@@ -518,7 +537,7 @@ pub struct Builder {
     pub targeted: Vec<(Sym, Sym, Sym, Ir)>,
     pub finders: Map<Sym, Sym>,
     pub owed_picks: Map<Sym, (Ir, Sym, Sym, Sym)>,
-    pub untargetable: Vec<(Sym, Sym, Ir, Option<Sym>)>,
+    pub untargetable: Vec<(Sym, Sym, Ir, Option<Sym>, bool)>,
     pub lent: Map<Sym, Map<Sym, Vec<Sym>>>,
     pub lent_by: Map<(Sym, Sym), Sym>,
     pub aura_lent: Map<(Sym, Sym), Vec<(Sym, Sym)>>,
@@ -574,6 +593,8 @@ pub struct Builder {
     /// By place (`edict_place`): what may be sacrificed.
     pub edict_filters: Map<Sym, Ir>,
     pub discard_unless: Map<Sym, (Sym, Expr, Ir)>,
+    /// The payments of chosen objects a trigger asks for as it resolves (`toll`).
+    pub tolls: Vec<super::tolls::Toll>,
     pub later: Map<Sym, (Sym, Sym, i64, Sym, Sym, bool)>,
     pub delayed_how: Map<(Sym, Sym, Sym), Sym>,
     pub combat_triggers: Vec<(Sym, Sym, Sym, Sym)>,
@@ -599,6 +620,9 @@ pub struct Builder {
     pub copy_arcs: Vec<(Sym, Expr)>,
     pub named_effects: Map<(Sym, Sym), Vec<crate::build::names::NamedEffect>>,
     pub named_moves: Map<(Sym, Sym), Map<Sym, Set<Sym>>>,
+    /// The kind a creature leaves and the one it goes to as an Aura falls off it: one creature, though neither kind is in the
+    /// lineage of the other (`same_object_moved`).
+    pub shed_kinds: Set<((Sym, Sym), (Sym, Sym))>,
     pub reducers: Map<Sym, Vec<(Ir, (f64, Sym, bool))>>,
     pub bans: Vec<(Sym, Sym, Sym, Ir)>,
     /// What counts its source in play, its player, and the static that gives permanents a card type.
@@ -653,6 +677,8 @@ pub struct Builder {
     pub base_kinds: Set<(Sym, Sym)>,
     /// The tickets given to the guards filled at the end of the build (`late`).
     pub tickets: u32,
+    /// The mana added at each main phase, once a turn: its place, whose, the copies left to do it (`step_mana`).
+    pub main_phases: Vec<(Sym, Sym, Expr)>,
     // lot B
     /// `_attach_payoff`, once read.
     pub payoff: Map<Sym, bool>,
@@ -1626,6 +1652,9 @@ impl Builder {
         {
             return Some(tokens(sym!("bound:{stat}"), 1.0));
         }
+        if counts_mana_spent(quantity) {
+            return Some(tokens(MANA_SPENT.into(), 1.0));
+        }
         if kind == "boundValue" {
             if bound.chosen.contains(&id) {
                 return Some(tokens(sym!("bound:chosen:{id}"), 1.0)); // one value per variant (`chosen_variants`)
@@ -1717,6 +1746,11 @@ impl Builder {
         name
     }
     pub fn keyword_derived(&mut self, q: Sym, kind: Sym, info: &Kind, keyword: Sym) -> Sym {
+        let shields = self.written.is_none() && keyword.starts_with(PROTECTION);
+        if shields && is_model(info) {
+            return kind;
+        }
+        let keyword = if shields { ANY.into() } else { keyword };
         let derived = derive_kind(
             &mut self.net,
             q,
@@ -2399,7 +2433,7 @@ impl Builder {
     }
     pub fn leaving(&self, t: &Transition) -> Vec<(Sym, Sym, Sym)> {
         let mut out = Vec::new();
-        let on = |place: Sym| BATTLEFIELD_ZONES.contains(&parts_of(place).0) && place.contains(':');
+        let on = |place: Sym| place.on_battlefield() && place.colons() > 0;
         let held_in: Vec<(Sym, Expr)> = t.inputs.iter().copied().filter(|(p, _)| on(*p)).collect();
         if held_in.is_empty() && !t.inputs.iter().any(|(p, _)| p.starts_with("perms:")) {
             return out; // (it takes no permanent: asked of every move by several passes)
@@ -2408,16 +2442,17 @@ impl Builder {
         let or_one = |w: Expr| w.constant().filter(|c| *c != 0.0).unwrap_or(1.0);
         let some = |w: Expr| w.constant().unwrap_or(0.0) > 0.0;
         for side in self.net.players.iter().copied() {
-            let perms = sym!("perms:{side}");
+            // (`perms:{side}`, not made for each move)
+            let perms = |p: Sym| p.colons() == 1 && p.parts() == ("perms", side.as_str(), "");
             let taken: f64 = t
                 .inputs
                 .iter()
-                .filter(|(p, _)| *p == perms)
+                .filter(|(p, _)| perms(*p))
                 .fold(0.0, |sum, (_, w)| sum + or_one(*w));
             let given: f64 = t
                 .outputs
                 .iter()
-                .filter(|(p, w)| *p == perms && !token_extra(*w))
+                .filter(|(p, w)| perms(*p) && !token_extra(*w))
                 .fold(0.0, |sum, (_, w)| sum + or_one(*w));
             if taken <= given {
                 // another permanent entering as one leaves: the one taken from the battlefield to a named zone has left
@@ -2492,9 +2527,7 @@ impl Builder {
                     t.inputs
                         .iter()
                         .find(|(p, _)| {
-                            p.starts_with("dmg:")
-                                && side == *parts_of(*p).1
-                                && p.matches(':').count() >= 2
+                            p.starts_with("dmg:") && side == *parts_of(*p).1 && p.colons() >= 2
                         })
                         .map(|(p, _)| parts_of(*p).2.into())
                 })

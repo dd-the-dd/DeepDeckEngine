@@ -87,6 +87,11 @@ impl PartialEq for Guard {
     }
 }
 impl Eq for Guard {}
+impl std::hash::Hash for Guard {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        (self.place, self.rhs, self.op, self.family).hash(state);
+    }
+}
 impl Guard {
     pub fn new(place: impl Into<Sym>, op: Op, rhs: Expr, family: Family) -> Self {
         Self {
@@ -148,6 +153,9 @@ pub struct Transition {
     /// (side, amount): the generic part of a mana cost, also taken from the colour places.
     pub generic: Option<(Sym, Expr)>,
     pub max_fires: Option<i64>,
+    /// Only when no other move that takes a token of this place can be made: what becomes of a trigger that can do nothing
+    /// (CR 603.3d).
+    pub last_resort: Option<Sym>,
     pub urgent: bool,
     /// Among urgent transitions, the higher fire first.
     pub priority: i32,
@@ -205,12 +213,17 @@ impl Transition {
             transfers: vec![],
             generic: None,
             max_fires: None,
+            last_resort: None,
             urgent: false,
             priority: 0,
             batch: false,
             provenance: Ir::empty(),
             paid: None,
         }
+    }
+    /// Whether it takes a token of the place, and not as the last resort.
+    pub fn is_other_taker(&self, place: Sym) -> bool {
+        self.last_resort.is_none() && self.takes(place)
     }
     /// More arcs its cost takes and gives. (The cost of a move that says it: an activated ability.)
     pub fn pays(&mut self, inputs: &[(Sym, Expr)], outputs: &[(Sym, Expr)]) {
@@ -378,6 +391,8 @@ pub struct PetriNet {
     pub transitions: Moves,
     /// The transitions it may have while it is built (`Stop::TooLarge` beyond).
     pub most: Option<usize>,
+    /// The net of the proof: each set of protections a kind of its own (`Builder::written`).
+    pub written: bool,
     pub unclassified: Map<Sym, i64>,
     pub unread: Map<Sym, Vec<Sym>>,
     pub families: Map<Sym, i64>,
@@ -411,6 +426,8 @@ pub struct PetriNet {
     pub cast_counts: Map<Sym, (Sym, bool, Option<Set<Sym>>)>,
     pub fired_once: Map<Sym, (Sym, Sym)>,
     pub wished: Map<Sym, f64>,
+    /// The creature states this one was written for (`shields::written_for`).
+    pub states: Option<Arc<crate::shields::States>>,
     /// The net this one was pruned from.
     pub full: Option<Arc<PetriNet>>,
     /// Each `held:` place's resolutions and fizzle, in order, by the moves' ids.
@@ -577,6 +594,13 @@ impl PetriNet {
             }
         }
         t.guards.iter().all(|g| g.holds(marking))
+            && t.last_resort.is_none_or(|place| {
+                let mut others = self
+                    .transitions
+                    .values()
+                    .filter(|u| u.is_other_taker(place));
+                others.all(|u| !self.enabled(marking, u))
+            })
     }
 
     /// The marking after `t` fires. It must be enabled.
@@ -873,6 +897,15 @@ pub fn bind_arcs(arcs: &[(Sym, Expr)], stats: &Map<Sym, Expr>) -> Arcs {
     arcs.iter().map(|(p, w)| (*p, w.bound_to(stats))).collect()
 }
 
+/// `bind_arcs` for guards.
+pub fn bind_guards(guards: &[Guard], stats: &Map<Sym, Expr>) -> Vec<Guard> {
+    let bound = |g: &Guard| Guard {
+        rhs: g.rhs.bound_to(stats),
+        ..*g
+    };
+    guards.iter().map(bound).collect()
+}
+
 /// `_renamed_arcs`.
 pub fn renamed_arcs(arcs: &[(Sym, Expr)], to: &Map<Sym, Sym>) -> Arcs {
     arcs.iter()
@@ -925,6 +958,8 @@ pub struct MoveKey(
     Vec<(Sym, Sym)>,
     Vec<Sym>,
     Option<(Sym, Expr)>,
+    /// What a model kind's moves differ by (`shields`).
+    [Ir; 4],
 );
 
 pub fn move_key(t: &Transition) -> MoveKey {
@@ -936,6 +971,7 @@ pub fn move_key(t: &Transition) -> MoveKey {
         t.transfers.clone(),
         t.resets.clone(),
         t.generic,
+        crate::shields::told(t),
     )
 }
 

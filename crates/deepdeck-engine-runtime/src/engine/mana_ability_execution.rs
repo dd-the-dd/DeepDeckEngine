@@ -49,6 +49,19 @@ pub(super) fn automatic_payment_capability(rule: &Value) -> AutomaticManaPayment
     }
 }
 
+/// Whether an automatic payment may activate this mana ability: nothing in it
+/// waits for a decision or for ordered execution, and its costs only tap or
+/// sacrifice the source itself, or pay life or mana. Read from the printed
+/// rule alone, so the answer holds for the whole payment.
+pub(super) fn automatic_payment_activates(rule: &Value) -> bool {
+    automatic_payment_capability(rule).is_safe()
+        && rule["costs"].as_array().into_iter().flatten().all(|cost| {
+            matches!(value_kind(cost), Some("tap" | "payLife" | "payMana"))
+                || (value_kind(cost) == Some("sacrificePermanent")
+                    && value_kind(&cost["permanent"]) == Some("self"))
+        })
+}
+
 /// Share the exact followup selection between risk detection and execution.
 /// Main direct production remains owned by the ordinary mana action path.
 pub(super) fn followup_effects(rule: &Value) -> impl Iterator<Item = &Value> {

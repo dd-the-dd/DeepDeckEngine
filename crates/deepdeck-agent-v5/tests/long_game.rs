@@ -261,16 +261,9 @@ struct Seats {
 
 const IDS: [&str; 2] = ["p1", "p2"];
 
-impl DecisionProvider for Seats {
-    fn choose(
-        &mut self,
-        state: &GameState,
-        request: &EngineDecisionRequest,
-    ) -> Result<usize, EngineError> {
+impl Seats {
+    fn answer(&mut self, state: &GameState, request: &EngineDecisionRequest) -> Ir {
         self.asked += 1;
-        if request.options.len() == 1 {
-            return Ok(0);
-        }
         let raw = Ir::parse(&serde_json::to_string(request).expect("a request")).expect("JSON");
         let decision = Decision::new(
             Sym::from(format!("d{}", self.asked)),
@@ -280,11 +273,42 @@ impl DecisionProvider for Seats {
             None,
         );
         let agent = &self.agents[usize::from(request.player_id != IDS[0])];
-        let taken = agent.make_decision(&decision).get("actionId").py_str();
+        let answer = agent.make_decision(&decision);
         let most = self.held.entry(state.turn_number).or_default();
         *most = (*most).max(USED.load(Ordering::Relaxed));
+        answer
+    }
+}
+
+impl DecisionProvider for Seats {
+    fn choose(
+        &mut self,
+        state: &GameState,
+        request: &EngineDecisionRequest,
+    ) -> Result<usize, EngineError> {
+        if request.options.len() == 1 {
+            return Ok(0);
+        }
+        let taken = self.answer(state, request).get("actionId").py_str();
         let found = request.options.iter().position(|o| o.id == taken);
         Ok(found.unwrap_or_else(|| panic!("{taken} is not offered")))
+    }
+    fn choose_card_instance_ids(
+        &mut self,
+        state: &GameState,
+        request: &EngineDecisionRequest,
+    ) -> Result<Vec<String>, EngineError> {
+        let answer = self.answer(state, request);
+        if answer.get("cardInstanceIds").is_list() {
+            let ids = answer.get("cardInstanceIds").items().iter();
+            return Ok(ids.map(|id| id.py_str().to_string()).collect());
+        }
+        let taken = answer.get("actionId").py_str();
+        let found = request.options.iter().find(|o| o.id == taken);
+        let found = found.unwrap_or_else(|| panic!("{taken} is not offered"));
+        let ids = found.decisions.values().filter_map(Value::as_array);
+        let ids = ids.flatten().filter_map(Value::as_str);
+        Ok(ids.map(str::to_owned).collect())
     }
     fn requests_explicit_priority_pass(&self, _: &str) -> bool {
         true
