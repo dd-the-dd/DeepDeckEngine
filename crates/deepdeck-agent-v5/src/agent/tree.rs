@@ -2420,7 +2420,8 @@ impl TreeAgent {
             && decision.is("priority")
             && self.offers_debt(&search.e, &seat.net, marking);
         if !decision.is("priority") || !owes && (self.max_ms.get() < self.full_ms || !main) {
-            return self.perished(read(seconds), decision, seat, marking);
+            let choice = self.perished(read(seconds), decision, seat, marking);
+            return at_once(&search.e, seat, choice);
         }
         let choice = self.perished(
             read((FIRST_SHARE * seconds).min(FIRST_SECONDS)),
@@ -2428,6 +2429,7 @@ impl TreeAgent {
             seat,
             marking,
         );
+        let choice = at_once(&search.e, seat, choice);
         if choice
             .best
             .as_ref()
@@ -2656,7 +2658,7 @@ impl TreeAgent {
                 &choice.lines,
                 &root,
                 &drops(net, &choice.lines),
-                &wins_later(&tree, &root, &choice.lines),
+                &wins_later(&tree.e, net, &root, &choice.lines),
             ));
             let lines = moves.values().cloned().collect();
             return self.gone_for(
@@ -2691,7 +2693,7 @@ impl TreeAgent {
             &lines,
             &root,
             &drops(net, &lines),
-            &wins_later(&tree, &root, &lines),
+            &wins_later(&tree.e, net, &root, &lines),
         ));
         self.gone_for(
             Choice {
@@ -2872,7 +2874,7 @@ impl TreeAgent {
             &new,
             root,
             &drops(net, &new),
-            &wins_later(tree, root, &new),
+            &wins_later(&tree.e, net, root, &new),
         ));
         Choice {
             lines: new,
@@ -4366,9 +4368,30 @@ fn first_line(lines: &[Line], root: &Marking, drops: &Set<usize>, later: &Set<us
         .clone()
 }
 
+/// `choice` with a sure win made now in place of the same one made by a later move: the other player may act before it.
+fn at_once(e: &WinShare, seat: &Seat, choice: Choice) -> Choice {
+    let sure = |line: &Line| line.sure && line.value >= 1.0 - EPS;
+    let Some(at) = index_of(&choice.lines, choice.best.as_ref()) else {
+        return choice;
+    };
+    let later = wins_later(e, &seat.net, &seat.marking, &choice.lines);
+    if !later.contains(&at) || !sure(&choice.lines[at]) {
+        return choice;
+    }
+    let mut now = choice.lines.iter().enumerate();
+    let best = now.find(|(i, line)| !later.contains(i) && sure(line));
+    match best.map(|(_, line)| line.clone()) {
+        Some(line) => Choice {
+            best: Some(line),
+            ..choice
+        },
+        None => choice,
+    }
+}
+
 /// The lines that pass now and still win for sure: a play made later does it, for no attack is under way that would.
-fn wins_later(tree: &TurnTree, root: &Marking, lines: &[Line]) -> Set<usize> {
-    let step = usize::try_from(tree.e.where_(root).1).ok();
+fn wins_later(e: &WinShare, net: &PetriNet, root: &Marking, lines: &[Line]) -> Set<usize> {
+    let step = usize::try_from(e.where_(root).1).ok();
     let fights = step.and_then(|i| STEPS.get(i)).is_some_and(|step| {
         [
             "declareAttackers",
@@ -4381,7 +4404,7 @@ fn wins_later(tree: &TurnTree, root: &Marking, lines: &[Line]) -> Set<usize> {
     let waiting = lines
         .iter()
         .enumerate()
-        .filter(|(_, li)| !fights && li.value > OPEN + EPS && waits(&tree.net, li));
+        .filter(|(_, li)| !fights && li.value > OPEN + EPS && waits(net, li));
     waiting.map(|(i, _)| i).collect()
 }
 
