@@ -641,6 +641,9 @@ impl DeckLines {
                 .iter()
                 .find(|w| need.stays && !w.finds && held(&play, w.card) > 0)
             {
+                if there.mana > 0 && self.lands.contains(&there.card) && std::env::var("DD_CHARGE").is_ok() {
+                    fixed.push(there.mana);
+                }
                 *play.entry(there.card).or_insert(0) -= 1;
                 continue;
             }

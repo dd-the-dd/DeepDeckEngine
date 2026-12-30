@@ -97,6 +97,50 @@ fn lands(battlefield: Vec<Value>, hand: Vec<Value>, life: i32, their_library: us
     });
 }
 
+const SPHERE: Printed = ("Sphere of Resistance", "Artifact", "{2}", "", "Spells cost {1} more to cast.");
+const FOREST: Printed = ("Forest", "Basic Land — Forest", "", "", "{T}: Add {G}.");
+const RUMBLE: Printed = ("Regrowth", "Sorcery", "{1}{G}", "", "Return target card from your graveyard to your hand.");
+const MAP: Printed = ("Expedition Map", "Artifact", "{1}", "", "{2}, {T}, Sacrifice this artifact: Search your library for a land card, reveal it, put it into your hand, then shuffle.");
+
+/// What the Depths line is credited with, its activation charged (`DD_CHARGE`) or not.
+#[test]
+fn lands_d_rush() {
+    let mine = [TOMB, DEPTHS, STAGE, YAVIMAYA, ROTATION, EXPLORATION, SPHERE, FOREST, RUMBLE, MAP];
+    let cards = Match::new(&mine, &[FLYER, SOLDIER, MERFOLK, SHUKO, ISLAND]);
+    let c = |names: &[&str]| -> Vec<Value> { names.iter().map(|n| at(n, json!({}))).collect() };
+    let mut library = c(&["Dark Depths", "Thespian's Stage", "Ancient Tomb", "Yavimaya, Cradle of Growth"]);
+    library.extend(c(&["Forest"; 14])); library.extend(c(&["Regrowth"; 16])); library.extend(c(&["Sphere of Resistance"; 8]));
+    let places = [
+        ("G1", c(&["Thespian's Stage", "Sphere of Resistance", "Yavimaya, Cradle of Growth"]), c(&["Crop Rotation", "Regrowth", "Sphere of Resistance", "Exploration", "Regrowth"])),
+        ("G2", c(&["Ancient Tomb", "Expedition Map"]), c(&["Exploration", "Crop Rotation", "Regrowth"])),
+    ];
+    for (name, battlefield, hand) in places {
+        let there = json!({"turnNumber": 7, "activePlayerId": "me", "step": "precombatMain", "players": [
+            {"playerId": "me", "life": 18, "battlefield": battlefield, "hand": hand, "library": library},
+            {"playerId": "opponent", "life": 19, "battlefield": c(&["Island", "Island", "Flying Men", "Shuko"]), "hand": c(&["Eager Cadet"; 5]), "library": c(&["Island"; 40])}]});
+        for charge in [false, true] {
+            // (one test at a time)
+            unsafe { if charge { std::env::set_var("DD_CHARGE", "1"); } else { std::env::remove_var("DD_CHARGE"); } }
+            let agent = cards.agent();
+            let mut n = 0;
+            cards.play(&there, |state, request| {
+                if request.player_id != "me" { return Some(nothing(request)); }
+                let decision = seen(state, request, true);
+                let took = agent.make_decision(&decision).get("actionId").py_str();
+                if request.options.len() > 1 {
+                    println!("D {name} charge={charge} {:?} {:?} -> {took}\n    {}", state.step, request.kind, agent.last_decision_explanation().get("reason").py_str());
+                    if n < 2 && let Some(r) = agent.decision_record() { println!("    REC {}", r.json(false).chars().take(6000).collect::<String>()); }
+                    println!("    BF {:?}", state.players[0].battlefield.iter().map(|c| format!("{} t{}", c.definition.name, c.tapped)).collect::<Vec<_>>());
+                }
+                n += 1;
+                if n > 12 { return None; }
+                Some(request.options.iter().position(|o| o.id == took).unwrap_or_else(|| nothing(request)))
+            });
+        }
+    }
+    unsafe { std::env::remove_var("DD_CHARGE"); }
+}
+
 #[test]
 fn lands_b_legend() {
     let row = vec![at("Ancient Tomb", json!({})), at("Dark Depths", json!({"counters": {"ice": 9}})), at("Skateboard", json!({})), at("Yavimaya, Cradle of Growth", json!({})), at("Thespian's Stage", json!({}))];
