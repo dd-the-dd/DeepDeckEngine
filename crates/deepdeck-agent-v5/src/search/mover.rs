@@ -259,7 +259,7 @@ pub struct Mover {
     costs: RefCell<FxHashMap<Sym, u32>>,
     cost_ids: RefCell<FxHashMap<CostKey, u32>>,
     read_by: RefCell<Vec<Rc<[Sym]>>>,
-    settled: RefCell<FxHashMap<MarkingKey, Marking>>,
+    settled: RefCell<crate::search::kept::Kept<MarkingKey, Marking>>,
     there: RefCell<FxHashMap<Box<[u64]>, f64>>,
     costly: OnceCell<Map<Sym, Vec<(usize, Arc<Transition>, Vec<(Sym, Expr)>)>>>,
     mana_reads: OnceCell<Vec<Sym>>,
@@ -486,7 +486,7 @@ impl Mover {
             costs: RefCell::default(),
             cost_ids: RefCell::default(),
             read_by: RefCell::default(),
-            settled: RefCell::default(),
+            settled: RefCell::new(crate::search::kept::Kept::new(0)),
             there: RefCell::default(),
             costly: OnceCell::new(),
             mana_reads: OnceCell::new(),
@@ -553,7 +553,11 @@ impl Mover {
             return done.clone();
         }
         let done = self.net.settle(marking);
-        keep(&self.settled, key, done.clone());
+        let mut settled = self.settled.borrow_mut();
+        if settled.len() >= SETTLE_CACHE {
+            settled.clear();
+        }
+        settled.insert(key, done.clone());
         done
     }
 
@@ -2175,7 +2179,7 @@ pub fn mana_classes(
 
 impl Mover {
     pub fn weigh(&self, shed: bool, f: &mut dyn FnMut(&str, usize)) {
-        { let n = self.settled.borrow().len(); if shed { *self.settled.borrow_mut() = Default::default(); } f("mover.settled", n); }
+        { let n = self.settled.borrow().len(); if shed { self.settled.borrow_mut().empty(); } f("mover.settled", n); }
         { let n = self.ways.borrow().len(); if shed { *self.ways.borrow_mut() = Default::default(); } f("mover.ways", n); }
         { let n = self.paid_for.borrow().len(); if shed { *self.paid_for.borrow_mut() = Default::default(); } f("mover.paid_for", n); }
         { let n = self.there.borrow().len(); if shed { *self.there.borrow_mut() = Default::default(); } f("mover.there", n); }
@@ -2187,4 +2191,8 @@ impl Mover {
         { let n = self.costs.borrow().len(); if shed { *self.costs.borrow_mut() = Default::default(); } f("mover.costs", n); }
         { let n = self.cost_ids.borrow().len(); if shed { *self.cost_ids.borrow_mut() = Default::default(); } f("mover.cost_ids", n); }
     }
+}
+
+impl Mover {
+    pub fn turned(&self) { self.settled.borrow_mut().turned(); }
 }

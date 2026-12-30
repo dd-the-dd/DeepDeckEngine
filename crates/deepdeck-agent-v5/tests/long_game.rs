@@ -123,7 +123,8 @@ struct AtOnce(RefCell<Vec<Made>>);
 
 impl Ahead for AtOnce {
     fn now(&self) -> f64 {
-        0.0
+        static BEGAN: std::sync::LazyLock<Instant> = std::sync::LazyLock::new(Instant::now);
+        BEGAN.elapsed().as_secs_f64()
     }
     fn ask(&self, want: Want, _: bool) {
         let net = want.make(&Breath::default());
@@ -268,7 +269,9 @@ fn a_long_game() {
                 c.with("quantity", 1_i64).with("section", "main").with("id", format!("{}:{n}", ids[i]))
             }).collect()
         };
-        let work = Counted { readings: env("READINGS", 1500), turns: env("TURNS", 200), all_in: 8, positions: 60, hands: 2 };
+        let work = Counted { readings: env("READINGS", 1500), turns: env("TURNS", 200), all_in: env("ALL_IN", 8), positions: env("POSITIONS", 60), hands: 2 };
+        let timed = env("TIMED", 0) as f64;
+        deepdeck_agent_v5::search::kept::KEEP.store(env("KEEP", 1000) as u32, Ordering::Relaxed);
         let known: Map<Sym, Vec<Ir>> = (0..2).map(|i| (Sym::new(ids[i]), list(i))).collect();
         let setup = GameSetup {
             players: (0..2).map(|i| PlayerDeck { id: ids[i].into(), name: ids[i].into(), starting_life: 20, cards: decks[i].clone() }).collect(),
@@ -277,7 +280,7 @@ fn a_long_game() {
         };
         let mut engine = GameEngine::new(setup, env("SEED", 1) as _).expect("a setup");
         let agents = [0, 1].map(|i| {
-            let agent = TreeAgent::new(Rc::new(Quiet::default()), Rc::new(AtOnce::default()), &Options::default(), 10.0, "known".into(), TURNS, Some(work));
+            let agent = TreeAgent::new(Rc::new(Quiet::default()), Rc::new(AtOnce::default()), &Options::default(), if timed > 0.0 { timed } else { 10.0 }, "known".into(), TURNS, (timed == 0.0).then_some(work));
             agent.face(&known, vec![], false);
             agent.game_starts(&seen(engine.state(), ids[i]), ids[i].into(), &list(i));
             agent
@@ -293,6 +296,9 @@ fn a_long_game() {
         }
         println!("END|T{}|{} decisions|{:.1} MB|hash {:x}", engine.state().turn_number, seats.decisions, mb(), seats.said.finish());
         for agent in &seats.agents { println!("C|{:?}", agent.value_counters.borrow()); weighed(agent, true); }
+        for (table, name) in ["settled", "turns", "steps", "leaves", "memo", "line_worths", "vus"].iter().enumerate() {
+            println!("AGES|{name}|{:?}", deepdeck_agent_v5::search::kept::HITS[table]);
+        }
         println!("LEFT {:.1} MB", mb());
         drop(seats);
         println!("GONE {:.1} MB", mb());

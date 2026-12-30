@@ -215,3 +215,11 @@ impl Seat {
         if let Some(m) = self.every_reply.get() { m.weigh(shed, f); }
     }
 }
+
+impl Seat {
+    pub fn turned(&self) {
+        self.all_my_moves.turned();
+        self.their_moves.turned();
+        if let Some(m) = self.every_reply.get() { m.turned(); }
+    }
+}

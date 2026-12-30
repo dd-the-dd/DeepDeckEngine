@@ -1062,7 +1062,7 @@ pub struct TurnTree {
     lui: Sym,
     /// What was counted since `c` was last emptied.
     pub c: RefCell<Map<Sym, i64>>,
-    vus: RefCell<FxHashMap<MarkingKey, Rc<RefCell<Possibles>>>>,
+    vus: RefCell<crate::search::kept::Kept<MarkingKey, Rc<RefCell<Possibles>>>>,
     compte_de: RefCell<Option<Compte>>,
     /// I keep my cards until the end of this turn: nothing in a main phase before my next one.
     pub tient: Cell<bool>,
@@ -1346,7 +1346,7 @@ impl TurnTree {
             moi,
             lui,
             c: RefCell::default(),
-            vus: RefCell::default(),
+            vus: RefCell::new(crate::search::kept::Kept::new(6)),
             compte_de: RefCell::default(),
             tient: Cell::new(false),
             notes: RefCell::default(),
@@ -4381,8 +4381,12 @@ impl TurnTree {
           let n = c.elans.len(); if shed { c.elans = Default::default(); } f("tree.coups.elans", n);
           let n = c.rapides.len(); if shed { c.rapides = Default::default(); } f("tree.coups.rapides", n);
           let n = c.paires.len() + c.esperes.len(); if shed { c.clear(); } f("tree.coups.others", n); }
-        let n = self.vus.borrow().len(); if shed { *self.vus.borrow_mut() = Default::default(); } f("tree.vus", n);
+        let n = self.vus.borrow().len(); if shed { self.vus.borrow_mut().empty(); } f("tree.vus", n);
         let n = self.notes.borrow().len(); if shed { *self.notes.borrow_mut() = Default::default(); } f("tree.notes", n);
         let n = self.bras.borrow().iter().map(Vec::len).sum(); if shed { *self.bras.borrow_mut() = Default::default(); } f("tree.bras", n);
     }
+}
+
+impl TurnTree {
+    pub fn turned(&self) { self.vus.borrow_mut().turned(); }
 }

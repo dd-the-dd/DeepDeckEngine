@@ -152,7 +152,7 @@ pub struct Resources {
     sides: Map<Sym, Side>,
     /// The places a cost or a source reads.
     read: Vec<Sym>,
-    memo: RefCell<FxHashMap<Key, f64>>,
+    memo: RefCell<crate::search::kept::Kept<Key, f64>>,
 }
 
 /// `w.constant() or default`
@@ -294,7 +294,7 @@ impl Resources {
             net,
             sides,
             read: read.into_iter().collect(),
-            memo: RefCell::default(),
+            memo: RefCell::new(crate::search::kept::Kept::new(4)),
         }
     }
 
@@ -1105,6 +1105,10 @@ impl Side {
 
 impl Resources {
     pub fn weigh(&self, shed: bool, f: &mut dyn FnMut(&str, usize)) {
-        { let n = self.memo.borrow().len(); if shed { *self.memo.borrow_mut() = Default::default(); } f("resources.memo", n); }
+        { let n = self.memo.borrow().len(); if shed { self.memo.borrow_mut().empty(); } f("resources.memo", n); }
     }
+}
+
+impl Resources {
+    pub fn turned(&self) { self.memo.borrow_mut().turned(); }
 }

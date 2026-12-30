@@ -972,6 +972,9 @@ impl TreeAgent {
         *self.tree.borrow_mut() = None;
         *self.at.borrow_mut() = None;
         self.after.borrow_mut().clear();
+        if self.present.replace(decision.game.turn()) != decision.game.turn() {
+            self.turned();
+        }
         self.meter.borrow_mut().observe(decision);
         self.remember_stack(decision);
         if let Err(error) = attempt(|| self.learn(&decision.game.raw, decision.player_id)) {

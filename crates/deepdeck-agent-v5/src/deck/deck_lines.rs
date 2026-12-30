@@ -856,7 +856,7 @@ pub struct Potential {
     pub development: bool,
     pub resources: Option<Resources>,
     split: RefCell<FxHashMap<Sym, Parts>>,
-    line_worths: RefCell<FxHashMap<AheadKey, Rc<Vec<(Sym, f64)>>>>,
+    line_worths: RefCell<crate::search::kept::Kept<AheadKey, Rc<Vec<(Sym, f64)>>>>,
     makes: Map<Sym, f64>,
     /// By (side, kind): its power, and whether it has infect.
     bodies: Map<(Sym, Sym), (Expr, bool)>,
@@ -952,7 +952,7 @@ impl Potential {
             development,
             resources,
             split: RefCell::default(),
-            line_worths: RefCell::default(),
+            line_worths: RefCell::new(crate::search::kept::Kept::new(5)),
             makes,
             bodies,
             sized,
@@ -1320,8 +1320,15 @@ pub(crate) fn card_of_kind(net: &Live, side: Sym, kind: Sym) -> Sym {
 impl Potential {
     pub fn weigh(&self, shed: bool, f: &mut dyn FnMut(&str, usize)) {
         { let n = self.split.borrow().len(); if shed { *self.split.borrow_mut() = Default::default(); } f("potential.split", n); }
-        { let n = self.line_worths.borrow().len(); if shed { *self.line_worths.borrow_mut() = Default::default(); } f("potential.line_worths", n); }
+        { let n = self.line_worths.borrow().len(); if shed { self.line_worths.borrow_mut().empty(); } f("potential.line_worths", n); }
         if let Some(r) = &self.resources { r.weigh(shed, f); }
         { let n = self.lines.odds.borrow().len(); if shed { self.lines.odds.borrow_mut().clear(); } f("lines.odds", n); }
+    }
+}
+
+impl Potential {
+    pub fn turned(&self) {
+        self.line_worths.borrow_mut().turned();
+        if let Some(r) = &self.resources { r.turned(); }
     }
 }

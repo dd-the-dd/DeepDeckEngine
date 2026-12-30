@@ -193,9 +193,9 @@ pub struct WinShare {
     owed: Map<Sym, Vec<Arc<Transition>>>,
     pub(super) debts: Debts,
     pub seats: RefCell<Map<Sym, Rc<Seat>>>,
-    turns: RefCell<FxHashMap<TurnKey, Out>>,
-    steps: RefCell<FxHashMap<MarkingKey, Option<Rc<(Step, Marking)>>>>,
-    leaves: RefCell<FxHashMap<(MarkingKey, RootKey), (f64, f64)>>,
+    turns: RefCell<crate::search::kept::Kept<TurnKey, Out>>,
+    steps: RefCell<crate::search::kept::Kept<MarkingKey, Option<Rc<(Step, Marking)>>>>,
+    leaves: RefCell<crate::search::kept::Kept<(MarkingKey, RootKey), (f64, f64)>>,
 }
 
 impl std::ops::Deref for WinShare {
@@ -315,9 +315,9 @@ impl WinShare {
             }),
             in_step,
             seats: RefCell::new(Map::from_iter([(search.player, search.clone())])),
-            turns: RefCell::default(),
-            steps: RefCell::default(),
-            leaves: RefCell::default(),
+            turns: RefCell::new(crate::search::kept::Kept::new(1)),
+            steps: RefCell::new(crate::search::kept::Kept::new(2)),
+            leaves: RefCell::new(crate::search::kept::Kept::new(3)),
             s: search,
             net,
         }
@@ -1485,10 +1485,19 @@ impl WinShare {
 
 impl WinShare {
     pub fn weigh(&self, shed: bool, f: &mut dyn FnMut(&str, usize)) {
-        { let n = self.turns.borrow().len(); if shed { *self.turns.borrow_mut() = Default::default(); } f("share.turns", n); }
-        { let n = self.steps.borrow().len(); if shed { *self.steps.borrow_mut() = Default::default(); } f("share.steps", n); }
-        { let n = self.leaves.borrow().len(); if shed { *self.leaves.borrow_mut() = Default::default(); } f("share.leaves", n); }
+        { let n = self.turns.borrow().len(); if shed { self.turns.borrow_mut().empty(); } f("share.turns", n); }
+        { let n = self.steps.borrow().len(); if shed { self.steps.borrow_mut().empty(); } f("share.steps", n); }
+        { let n = self.leaves.borrow().len(); if shed { self.leaves.borrow_mut().empty(); } f("share.leaves", n); }
         for seat in self.seats.borrow().values() { seat.weigh(shed, f); }
         if let Some(p) = &self.potential { p.weigh(shed, f); }
+    }
+}
+
+impl WinShare {
+    pub fn turned(&self) {
+        self.turns.borrow_mut().turned();
+        self.steps.borrow_mut().turned();
+        self.leaves.borrow_mut().turned();
+        if let Some(p) = &self.potential { p.turned(); }
     }
 }

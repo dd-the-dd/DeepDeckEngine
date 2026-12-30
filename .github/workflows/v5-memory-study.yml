@@ -13,17 +13,21 @@ env:
 jobs:
   play:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        seed: [1, 2]
-    env:
-      SEED: ${{ matrix.seed }}
+    timeout-minutes: 55
     steps:
       - uses: actions/checkout@v4
       - run: rustup show
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          save-if: ${{ matrix.seed == 1 }}
-      - run: cargo test --release -p deepdeck-agent-v5 --test long_game -- --nocapture --test-threads=1
+      - run: cargo test --release --no-run -p deepdeck-agent-v5 --test long_game
+      - shell: bash
+        run: |
+          ulimit -v 14000000
+          T=$(ls -t target/release/deps/long_game-* | grep -v '\.d$' | head -1)
+          run() { n=$1; shift; env "$@" /usr/bin/time -v "$T" --nocapture --test-threads=1 > "log_$n" 2>&1 & }
+          BIG="READINGS=15000 TURNS=2000 ALL_IN=80 POSITIONS=600"
+          run big_all $BIG KEEP=1000
+          run big_two $BIG KEEP=2
+          run timed_all TIMED=2 KEEP=1000
+          run timed_two TIMED=2 KEEP=2
+          wait
+          for f in log_*; do echo "=== $f"; cat "$f"; done

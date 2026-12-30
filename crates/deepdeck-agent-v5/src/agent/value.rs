@@ -274,6 +274,8 @@ pub struct TreeAgent {
     pub stood: RefCell<(i64, Set<MarkingKey>)>,
     /// The turns played to their end from the turn's last decision (`all_in`).
     pub deal: Cell<usize>,
+    /// The turn of the last decision.
+    pub present: Cell<i64>,
     /// The ids of the cards each seat brought.
     pub ids: RefCell<Map<Sym, Set<Sym>>>,
     /// The net the decision was read on.
@@ -374,6 +376,7 @@ impl TreeAgent {
             on_stack: RefCell::default(),
             went: RefCell::default(),
             stood: RefCell::default(),
+            present: Cell::new(0),
             deal: Cell::new(0),
             ids: RefCell::default(),
             at: RefCell::default(),
@@ -1975,5 +1978,21 @@ impl TreeAgent {
             self.made.borrow_mut().clear(); self.made_near.borrow_mut().clear(); self.jobs.borrow_mut().clear(); f("made+jobs", 0);
             self.on_stack.borrow_mut().clear(); self.game.borrow_mut().clear(); f("seen", 0);
         }
+    }
+}
+
+impl TreeAgent {
+    /// Another turn begins: what was read of the positions of the turns before the last one goes.
+    pub fn turned(&self) {
+        for (_, tree) in self.trees.borrow().values() { tree.turned(); }
+        let mut seats: Vec<Rc<crate::search::seat::Seat>> = vec![];
+        for (_, search) in self.searches.borrow().values() {
+            search.e.turned();
+            seats.extend(search.e.seats.borrow().values().cloned());
+        }
+        for held in [&self.planner.andor, &self.planner.across] { seats.extend(held.borrow().values().cloned()); }
+        seats.sort_by_key(|s| Rc::as_ptr(s) as usize);
+        seats.dedup_by(|a, b| Rc::ptr_eq(a, b));
+        seats.iter().for_each(|s| s.turned());
     }
 }
