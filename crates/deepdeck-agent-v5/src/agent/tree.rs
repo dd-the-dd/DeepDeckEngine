@@ -103,6 +103,9 @@ pub const FIRST_SECONDS: f64 = 3.0;
 pub const ELSEWHERE_MS: f64 = 1000.0;
 /// The games over of each move before one is chosen.
 pub const FEWEST: usize = 8;
+/// The games of the best move from which half of the next ones ask whether another is better: about what a wide gap takes to be
+/// proved (`enough`). With fewer, they are better spent on the promising moves.
+pub const PROVES: usize = 24;
 /// The chance given to a card seen that a deck's list does not have.
 pub const UNSEEN: f64 = 1e-3;
 pub const PREPARE_SECONDS: f64 = 100.0;
@@ -3663,7 +3666,9 @@ impl TreeAgent {
                 let open = stands.as_ref().and_then(|s| Some((s.best, s.open?)));
                 let key = match open {
                     // (one game in two tells whether another may be better, on the deals the best one was played on)
-                    Some((best, other)) if !short && played % 2 == 1 => {
+                    Some((best, other))
+                        if !short && played % 2 == 1 && got[&best].len() >= PROVES =>
+                    {
                         if got[&other].len() < got[&best].len() {
                             other
                         } else {
