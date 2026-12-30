@@ -1,0 +1,26 @@
+# Temporary: how much of a net is one ability written again for each state of its source. Never merged.
+name: Net aim
+on:
+  push:
+    branches: ["feat/net-aim-probe"]
+permissions:
+  contents: read
+jobs:
+  aim:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo build --locked --release -p deepdeck-net --example net_aim
+      - if: always()
+        shell: bash
+        run: |
+          ulimit -v 12582912 # 12 GB
+          for pair in "post green bare" "elves green bare" "elves post bare" "taxes green bare" "taxes post bare" "taxes green one"; do
+            read -r mine theirs how <<< "$pair"
+            code=0
+            /usr/bin/time -f "MEMORY|$pair|%M KB|%e s" timeout 600 target/release/examples/net_aim "$mine" "$theirs" "$how" 2>&1 || code=$?
+            if [ $code != 0 ]; then echo "STOPPED|$pair|code $code"; fi
+          done
+      - if: always()
+        run: cargo test --locked --no-fail-fast -p deepdeck-net --test engine aimed
