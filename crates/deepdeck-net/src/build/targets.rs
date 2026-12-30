@@ -7,7 +7,7 @@ use super::core::Builder;
 use super::effects::delayed_leave;
 use super::stack::own_place;
 use super::tools::{
-    effect_at, holds, less, node, numbered, one, part, parts, path_of, rule_at, tag, terms_of,
+    as_numbered, effect_at, holds, less, node, one, part, parts, path_of, rule_at, tag, terms_of,
     text_of, text_or, tok, type_line, variant, who,
 };
 use crate::cards::cast_profile::walk;
@@ -1352,7 +1352,7 @@ impl Builder {
             .get(&(ability, text_of(edge.get("provenance").get("path"))))
             .copied()
             .filter(|_| !base.renumbered())
-            .map(|arc| numbered(base, arc));
+            .map(|arc| as_numbered(base, arc));
         let mut damage: Option<f64> = None;
         let mut variable: Option<Expr> = None;
         if effect == "dealDamage" {

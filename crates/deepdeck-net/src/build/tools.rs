@@ -89,7 +89,7 @@ pub fn less(arcs: &Arcs, gone: Option<(Sym, crate::Expr)>) -> Arcs {
     out
 }
 /// An arc noted as the ability was read, as `t` has it: `chosen_variants` wrote the number chosen in its place.
-pub fn numbered(t: &Transition, arc: (Sym, crate::Expr)) -> (Sym, crate::Expr) {
+pub fn as_numbered(t: &Transition, arc: (Sym, crate::Expr)) -> (Sym, crate::Expr) {
     let Some(n) = t.told("chosen").num() else {
         return arc;
     };

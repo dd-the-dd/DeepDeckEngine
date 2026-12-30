@@ -9,7 +9,7 @@ use crate::build::declared::unread_condition;
 use crate::build::mass_returns::mass_return;
 use crate::build::time_counters::in_set_aside;
 use crate::build::tools::{
-    Entry, effect_at, numbered, one, path_of, rule_at, text_of, text_or, tok,
+    Entry, as_numbered, effect_at, one, path_of, rule_at, text_of, text_or, tok,
 };
 use crate::cards::face_down::FACE_DOWN;
 use crate::cards::game_pieces::GIVEN_UP;
@@ -2347,7 +2347,7 @@ impl Builder {
                 let mut variants: Vec<Transition> = Vec::new();
                 for base in out {
                     let written = |arcs: &[(Sym, Expr)]| -> Arcs {
-                        arcs.iter().map(|arc| numbered(&base, *arc)).collect()
+                        arcs.iter().map(|arc| as_numbered(&base, *arc)).collect()
                     };
                     let (foes, owns) = (&written(foes)[..], &written(owns)[..]);
                     let there: Arcs = base
