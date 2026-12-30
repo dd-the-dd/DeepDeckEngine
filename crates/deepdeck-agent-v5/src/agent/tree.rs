@@ -37,7 +37,7 @@ use crate::search::relevant::postponed;
 use crate::search::scenarios::{Choice, Line, PLAYS};
 use crate::search::step::Step;
 use crate::search::turn_tree::{Bras, Objet, Ordre, Ouvre, Partie, Tirage, TurnTree};
-use crate::search::win_share::{EPS, WinShare};
+use crate::search::win_share::{EPS, OPEN, WinShare};
 use deepdeck_net::build::reader::marking_from_decision;
 use deepdeck_net::cards::readers::{dig, mana_value};
 use deepdeck_net::holdings::Holdings;
@@ -3625,6 +3625,21 @@ impl TreeAgent {
             missed.push(ir!({"line": line.label, "value": round_to(line.value, 4), "why": Ir::from(self.refused.get())}));
         }
         let floor = |played: Option<&Line>| played.map_or(idle, |line| line.value);
+        // a line that wins for sure, with no move of the Engine's for it, and nothing as good played: a fault to look for
+        let wins = |value: f64| value > OPEN + 1e-6;
+        let lost_win = missed
+            .iter()
+            .find(|lost| lost.get("value").num().is_some_and(wins))
+            .filter(|_| !played.is_some_and(|line| wins(line.value)))
+            .cloned();
+        if let Some(lost) = &lost_win {
+            self.count("score.winUnmapped");
+            self.note(format!(
+                "a winning line was not offered: {} ({})",
+                lost.get("line").py_str(),
+                lost.get("why").py_str()
+            ));
+        }
         if decision.deferred() {
             let opened = decision.replaced();
             let other = self
@@ -3703,6 +3718,9 @@ impl TreeAgent {
         plan = plan.with("unread", Ir::list(shown));
         if !missed.is_empty() {
             plan = plan.with("notOffered", Ir::list(missed));
+        }
+        if let Some(lost) = lost_win {
+            plan = plan.with("winNotOffered", lost);
         }
         self.say(decision, label, format!("{label}: {why}"), plan);
         out
