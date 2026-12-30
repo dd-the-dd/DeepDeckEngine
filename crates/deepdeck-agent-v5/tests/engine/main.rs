@@ -5,6 +5,7 @@ mod copies;
 mod countered;
 mod exiled;
 mod nomads;
+mod repeats;
 
 use deepdeck_agent_v5::agent::ahead::{Ahead, Brought, Counted, Made, Want};
 use deepdeck_agent_v5::agent::decision::{Decision, Table};
