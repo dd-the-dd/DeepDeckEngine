@@ -126,7 +126,6 @@ fn bent(deck: &[Printed], position: &Value, card: &str) -> Option<i64> {
             let cast = request.options.iter().position(casts);
             return Some(cast.unwrap_or_else(|| panic!("{card} may be cast")));
         }
-        println!("LOOK asked {:?} stack {}", request.kind, state.stack.len());
         (!state.stack.is_empty()).then(|| idle(request))
     });
     let land = state.players[0]
@@ -136,9 +135,6 @@ fn bent(deck: &[Printed], position: &Value, card: &str) -> Option<i64> {
         .expect("my Forest");
     let counters = land.counters.get("+1/+1").map(|n| i64::from(*n));
     let engine = forest(&table.marking(&state, "me"));
-    println!("LOOK {card}: {engine:?} land {:?} stack {} step {:?} pool {:?} left {:?}", land.counters, state.stack.len(), state.step, state.players[0].mana_pool, state.players[0].hand.iter().map(|c| c.definition.name.clone()).collect::<Vec<_>>());
-    for permanent in &state.players[0].battlefield { println!("LOOK {} {:?} {:?}", permanent.definition.name, permanent.flags, permanent.counters); }
-    for event in state.events.iter().rev().take(30) { println!("LOOK event {} {:?} {}", event.kind, event.card_instance_id, event.detail); }
 
     // the shortest way of the net to Toph in play, her trigger resolved
     let net = &table.net;
