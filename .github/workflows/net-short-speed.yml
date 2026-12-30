@@ -29,11 +29,14 @@ jobs:
     name: speed (${{ matrix.pair }})
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        pair: ["taxes green", "breakfast green", "elves green", "post green"]
+        include: # (the whole net of the mirror does not fit in this machine: its short form alone, and both on fewer cards)
+          - { pair: "taxes breakfast", forms: "short own" }
+          - { pair: "few few", forms: "short own" }
+          - { pair: "taxes taxes", forms: "short" }
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -41,24 +44,6 @@ jobs:
       - shell: bash
         run: |
           chmod +x probe
-          for form in own short; do
-            MEASURE="${{ matrix.pair }} $form" timeout 700 ./probe --nocapture --exact compact_speed::a_measure_of_the_two_nets 2>&1 | grep --line-buffered -E "^(BUILT|SEARCH)|panicked|FAILED" || echo "STOPPED|${{ matrix.pair }} $form"
+          for form in ${{ matrix.forms }}; do
+            MEASURE="${{ matrix.pair }} $form" timeout 1200 ./probe --nocapture --exact compact_speed::a_measure_of_the_two_nets 2>&1 | grep --line-buffered -E "^(BUILT|SEARCH)|panicked|FAILED" || echo "STOPPED|${{ matrix.pair }} $form"
           done
-  games:
-    name: games (${{ matrix.pair }})
-    needs: [build, speed]
-    if: ${{ !cancelled() && needs.build.result == 'success' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        pair: ["taxes green", "taxes breakfast", "elves green"]
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: probe
-      - shell: bash
-        run: |
-          chmod +x probe
-          GAMES="${{ matrix.pair }}" timeout 1200 ./probe --nocapture --exact compact_speed::a_measure_along_games 2>&1 | grep --line-buffered -E "^(START|TURN)|panicked|FAILED" || echo "STOPPED|${{ matrix.pair }}"

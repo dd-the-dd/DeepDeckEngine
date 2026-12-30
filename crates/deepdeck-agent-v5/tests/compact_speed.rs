@@ -449,7 +449,8 @@ fn peak() -> u64 {
 }
 fn cards(name: &str) -> &'static [Printed] {
     match name {
-        "taxes" => &TAXES,
+        // "few": the cards of it that give protection, and what they answer
+        "taxes" | "few" => &TAXES,
         "breakfast" => &BREAKFAST,
         "green" => &GREEN,
         "elves" => &ELVES,
@@ -459,7 +460,16 @@ fn cards(name: &str) -> &'static [Printed] {
 }
 /// Four copies of each card, one of each Equipment.
 fn definitions(name: &str) -> Vec<CardDefinition> {
+    let few = [
+        "Mother of Runes",
+        "Giver of Runes",
+        "Thalia, Guardian of Thraben",
+        "Umezawa's Jitte",
+        "Swords to Plowshares",
+        "Plains",
+    ];
     let each = cards(name).iter();
+    let each = each.filter(|card| name != "few" || few.contains(&card.0));
     each.flat_map(|card| {
         let copies = if card.1.contains("Equipment") { 1 } else { 4 };
         vec![compiled(*card); copies]
@@ -502,6 +512,11 @@ fn board(name: &str) -> &'static [&'static str] {
             "Mother of Runes",
             "Thalia, Guardian of Thraben",
             "Stoneforge Mystic",
+        ],
+        "few" => &[
+            "Giver of Runes",
+            "Mother of Runes",
+            "Thalia, Guardian of Thraben",
         ],
         "breakfast" => &[
             "Nomads en-Kor",
