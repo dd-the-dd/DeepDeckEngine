@@ -31,16 +31,16 @@ const MOTHER: Printed = (
 
 /// My turn or not, this step, with this pool, hand, graveyard and battlefield; the other player's battlefield.
 #[derive(Default)]
-struct Scene<'a> {
-    step: &'a str,
-    theirs: bool,
-    pool: &'a [&'a str],
-    hand: &'a [&'a str],
-    mine: Vec<Value>,
-    foes: Vec<Value>,
+pub struct Scene<'a> {
+    pub step: &'a str,
+    pub theirs: bool,
+    pub pool: &'a [&'a str],
+    pub hand: &'a [&'a str],
+    pub mine: Vec<Value>,
+    pub foes: Vec<Value>,
 }
 impl Scene<'_> {
-    fn position(&self) -> Value {
+    pub fn position(&self) -> Value {
         let named = |cards: &[&str]| -> Vec<Value> {
             cards.iter().map(|c| json!({"definitionId": c})).collect()
         };
@@ -58,14 +58,14 @@ impl Scene<'_> {
     }
 }
 
-fn deck(cards: &[Printed]) -> Vec<Printed> {
+pub fn deck(cards: &[Printed]) -> Vec<Printed> {
     let mut deck: Vec<Printed> = cards.iter().flat_map(|c| [*c; 4]).collect();
     deck.extend([SWAMP; 24]);
     deck
 }
 
 /// The option that casts or activates this card.
-fn option_of(state: &GameState, request: &EngineDecisionRequest, name: &str) -> Option<usize> {
+pub fn option_of(state: &GameState, request: &EngineDecisionRequest, name: &str) -> Option<usize> {
     request.options.iter().position(|o| {
         matches!(o.kind, ActionKind::CastSpell | ActionKind::ActivateAbility)
             && o.card_instance_id
@@ -73,7 +73,7 @@ fn option_of(state: &GameState, request: &EngineDecisionRequest, name: &str) -> 
                 .is_some_and(|id| name_of(state, id) == name)
     })
 }
-fn idle(request: &EngineDecisionRequest) -> usize {
+pub fn idle(request: &EngineDecisionRequest) -> usize {
     let quiet = [
         ActionKind::PassPriority,
         ActionKind::FinishAttackers,
@@ -84,7 +84,7 @@ fn idle(request: &EngineDecisionRequest) -> usize {
 }
 
 /// The two lists of my moves at my first priority of this scene, the same, and what they are.
-fn same(table: &Table, scene: &Scene) -> BTreeSet<String> {
+pub fn same(table: &Table, scene: &Scene) -> BTreeSet<String> {
     let mine = |request: &EngineDecisionRequest| {
         request.player_id == "me" && request.kind == DecisionKind::Priority
     };
@@ -104,7 +104,7 @@ fn same(table: &Table, scene: &Scene) -> BTreeSet<String> {
     engine
 }
 /// The same once I played `first` and it resolved.
-fn same_after(table: &Table, scene: &Scene, first: &str) -> BTreeSet<String> {
+pub fn same_after(table: &Table, scene: &Scene, first: &str) -> BTreeSet<String> {
     let mut played = false;
     let (state, request) = table.play(&scene.position(), |state, request| {
         let mine = request.player_id == "me" && request.kind == DecisionKind::Priority;
@@ -122,7 +122,7 @@ fn same_after(table: &Table, scene: &Scene, first: &str) -> BTreeSet<String> {
     assert_eq!(net, engine, "read after {first}");
     engine
 }
-fn has(moves: &BTreeSet<String>, one: &str) -> bool {
+pub fn has(moves: &BTreeSet<String>, one: &str) -> bool {
     moves.contains(one)
 }
 

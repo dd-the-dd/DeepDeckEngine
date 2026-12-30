@@ -1,13 +1,20 @@
 //! The same moves played by the Engine and by the net, from the same position: what each allows and what each gives.
 //! The cards are compiled from their Oracle text, as for a match.
 
+mod combat_rules;
+mod counter_tax;
+mod damage_watchers;
 mod equipment;
 mod graveyard_pick;
 mod impending;
 mod lasting;
+mod mobilize;
 mod names;
 mod offers;
 mod protection;
+mod trap_costs;
+mod unread;
+mod waterbend;
 
 use deepdeck_card_compiler::{PlayableCardInput, compile_playable_card};
 use deepdeck_engine_runtime::engine::{
@@ -207,7 +214,7 @@ pub fn offered(state: &GameState, request: &EngineDecisionRequest) -> BTreeSet<S
     });
     cards.collect()
 }
-/// Those the net lets me cast or activate, my creatures tapped for convoke or not.
+/// Those the net lets me cast or activate, my creatures tapped for convoke or to waterbend, or not.
 pub fn allowed(net: &Live, marking: &Marking) -> BTreeSet<String> {
     let mut found = BTreeSet::new();
     let mut waiting = vec![marking.clone()];
@@ -215,7 +222,10 @@ pub fn allowed(net: &Live, marking: &Marking) -> BTreeSet<String> {
     while let Some(marking) = waiting.pop() {
         found.extend(allowed_now(net, &marking));
         for t in net.enabled_transitions(&marking) {
-            if t.id.starts_with("convoke:me:") {
+            if ["convoke:me:", "waterbend:me:"]
+                .iter()
+                .any(|tap| t.id.starts_with(tap))
+            {
                 let after = net.fire(&marking, &t);
                 if seen.insert(format!("{:?}", deepdeck_net::marking::marking_key(&after))) {
                     waiting.push(after);
@@ -266,6 +276,42 @@ pub fn with_mana(marking: &Marking) -> Marking {
         rich.add("mana:me".into(), 9.0);
     }
     rich
+}
+
+/// What `read` says of each position the net may come to once `until` is marked, nobody casting nor activating anything:
+/// every choice of what happens by itself is followed.
+pub fn outcomes(
+    net: &Live,
+    start: &Marking,
+    until: &str,
+    read: impl Fn(&Marking) -> Vec<String>,
+) -> BTreeSet<Vec<String>> {
+    let mut found = BTreeSet::new();
+    let mut waiting = vec![start.clone()];
+    let mut seen = BTreeSet::new();
+    while let Some(marking) = waiting.pop() {
+        if marking.of(until) > 0.0 {
+            found.insert(read(&marking));
+            continue;
+        }
+        assert!(seen.len() < 20_000, "the net does not come to {until}");
+        for t in net.enabled_transitions(&marking) {
+            let played = ["cast", "activate", "mana", "land", "attack", "block"];
+            if played.iter().any(|kind| t.is(kind)) {
+                continue;
+            }
+            let after = net.resolve_held(&net.fire(&marking, &t));
+            if seen.insert(format!("{:?}", deepdeck_net::marking::marking_key(&after))) {
+                waiting.push(after);
+            }
+        }
+    }
+    found
+}
+/// What these places hold.
+pub fn held(marking: &Marking, places: &[&str]) -> Vec<String> {
+    let each = places.iter().map(|p| format!("{p}={}", marking.of(p)));
+    each.collect()
 }
 
 struct Script<F> {
