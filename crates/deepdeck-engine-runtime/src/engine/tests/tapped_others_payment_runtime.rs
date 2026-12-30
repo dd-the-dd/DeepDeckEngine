@@ -1,5 +1,6 @@
 //! A cost paid with mana abilities that tap other permanents (Heritage
 //! Druid): found, minimal, told exactly, and chosen by the player.
+use super::super::priority::cost_left;
 use super::minimal_payment_runtime::{card, cast, elf, forest, main_phase, tapped};
 use super::*;
 
@@ -211,6 +212,8 @@ fn the_player_chooses_the_elves_that_are_tapped() {
     assert_eq!(told["tapped"].as_array().unwrap().len(), 3);
     assert_eq!(told["mana"], json!(["G", "G", "G"]));
 
+    assert_eq!(start["cost"], BEHEMOTH);
+    assert!(start.get("costLeft").is_none(), "{start}");
     let source = of_druid(&start);
     assert_eq!(source["taps"], 3);
     assert_eq!(source["tappable"].as_array().unwrap().len(), 5);
@@ -230,6 +233,8 @@ fn the_player_chooses_the_elves_that_are_tapped() {
         after["steps"][0]["tapped"],
         json!(["elf-1", "elf-3", "druid"])
     );
+    assert_eq!(after["paid"], json!(["G", "G", "G"]));
+    assert_eq!(after["costLeft"], "{5}");
     let action = engine
         .paid_by_hand(0, &cast(&engine), &[step])
         .unwrap()
@@ -275,4 +280,26 @@ fn fifteen_elves_are_one_question() {
         .apply_checked_priority_action(&paid, &mut EmeritusDecisionProvider)
         .expect("the creature is cast");
     assert_eq!(tapped(&engine).len(), 9);
+}
+
+#[test]
+fn what_is_left_of_a_cost_is_the_easiest_to_pay() {
+    let left = |cost: &str, paid: &[&str]| {
+        let paid = paid
+            .iter()
+            .map(|unit| (*unit).to_string())
+            .collect::<Vec<_>>();
+        cost_left(cost, &paid)
+    };
+    assert_eq!(
+        left("{5}{G}{G}{G}", &["G", "G", "G"]).as_deref(),
+        Some("{5}")
+    );
+    assert_eq!(left("{5}{G}", &["G", "G", "R"]).as_deref(), Some("{3}"));
+    assert_eq!(left("{1}{G/W}{G}", &["G"]).as_deref(), Some("{1}{G/W}"));
+    assert_eq!(left("{1}{G/W}{U}", &["W"]).as_deref(), Some("{1}{U}"));
+    // Nothing paid, all paid, or mana spent as another color.
+    assert_eq!(left("{5}{G}", &[]), None);
+    assert_eq!(left("{1}{G}", &["G", "R"]), None);
+    assert_eq!(left("{G}{G}", &["R"]), None);
 }
