@@ -207,7 +207,8 @@ fn the_chosen_lands_pay_and_the_rest_is_automatic() {
 
 #[test]
 fn a_cavern_of_souls_chosen_for_it_makes_the_spell_uncounterable() {
-    for (mana, protected) in [("C", false), ("G", true)] {
+    // Its colors are equivalent for {1}: only the first is offered.
+    for (mana, protected) in [("C", false), ("W", true)] {
         let mut engine = main_phase(
             vec![cavern("cavern", "Elf"), wastes("wastes")],
             vec![elf("{1}")],
