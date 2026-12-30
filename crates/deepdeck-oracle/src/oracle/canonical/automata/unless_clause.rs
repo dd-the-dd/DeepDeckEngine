@@ -879,10 +879,13 @@ pub(in crate::oracle::canonical) fn recognize_unless_payment_reminder(
             cost: ResolutionCostNode::Payment(super::ResourcePaymentNode::PlayerCounters(payment)),
             alternatives,
             ..
-        } if alternatives.is_empty() => Some(payment),
+        } if alternatives.is_empty() => match payment.count {
+            super::NumericAtom::Integer(count) => Some((payment, count)),
+            super::NumericAtom::VariableX => None,
+        },
         _ => None,
     };
-    let payment = cursor.require_value(
+    let (payment, paid) = cursor.require_value(
         payment,
         "a single player-counter payment the reminder restates",
     )?;
@@ -894,7 +897,7 @@ pub(in crate::oracle::canonical) fn recognize_unless_payment_reminder(
             .or_else(|| super::super::parse_number_word(raw))
     });
     cursor.require(
-        count == Some(payment.count),
+        count == Some(paid),
         "the count of the counters the payment removes",
     )?;
     let raw = cursor.peek().unwrap_or_default().to_owned();
@@ -905,11 +908,7 @@ pub(in crate::oracle::canonical) fn recognize_unless_payment_reminder(
         counter == payment.counter,
         "the counter name of the payment",
     )?;
-    cursor.consume(if payment.count == 1 {
-        "counter"
-    } else {
-        "counters"
-    })?;
+    cursor.consume(if paid == 1 { "counter" } else { "counters" })?;
     cursor.consume(")")?;
     Ok(())
 }

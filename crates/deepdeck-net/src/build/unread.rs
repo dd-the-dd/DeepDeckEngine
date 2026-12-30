@@ -8,7 +8,7 @@ use super::targets::becomes;
 use super::tools::{text_of, text_or};
 use crate::cards::card_rest::paragraphs;
 use crate::cards::readers::effect_paths;
-use crate::{Ir, Map, Sym, sym};
+use crate::{Ir, Map, Sym, ir, sym};
 use sha2::{Digest, Sha256};
 
 /// `card.get("definition") or card`.
@@ -136,4 +136,122 @@ pub fn answers(
     (found, unknown)
 }
 
-// Not used by v5, not ported: _card, _spell, _asked, store_answers, _spots, _moves, _built, _names, _read_by_its_choice, unread_effects
+// Not used by v5, not ported: _card, _spell, _asked, store_answers, _spots, _moves, _built, _names, _read_by_its_choice
+// (`unread_effects` is `silent_parts`)
+
+/// Where a part of a card is: the keys that lead to it, with the index in a list.
+type Steps = Vec<(Sym, Option<usize>)>;
+
+/// The lists whose items are parts a card may be without.
+const PARTS: [&str; 9] = [
+    "rules",
+    "effects",
+    "modes",
+    "abilities",
+    "costs",
+    "then",
+    "else",
+    "instructions",
+    "otherwise",
+];
+
+/// The parts of a card, an outer one before those in it.
+fn parts_of_card(node: &Ir, steps: &mut Steps, found: &mut Vec<(Sym, Steps)>) {
+    for (key, value) in node.entries() {
+        for (index, item) in value.items().iter().enumerate() {
+            steps.push((*key, Some(index)));
+            if PARTS.contains(&key.as_str()) && item.has("kind") {
+                found.push((text_of(item.get("kind")), steps.clone()));
+            }
+            parts_of_card(item, steps, found);
+            steps.pop();
+        }
+        if value.is_map() {
+            steps.push((*key, None));
+            parts_of_card(value, steps, found);
+            steps.pop();
+        }
+    }
+}
+/// The card with the item at `steps` taken out of its list. A rule or an effect leaves one that does nothing in its place:
+/// the others keep the place their moves and what is said of them are named by.
+fn without(node: &Ir, steps: &[(Sym, Option<usize>)]) -> Ir {
+    let [(key, index), rest @ ..] = steps else {
+        return node.clone();
+    };
+    let held = node.get(key.as_str());
+    let Some(index) = index else {
+        return node.with(*key, without(held, rest));
+    };
+    let mut items = held.items().to_vec();
+    if rest.is_empty() {
+        match key.as_str() {
+            "rules" => items[*index] = ir!({"kind": "rulesMarker", "text": ""}),
+            "effects" | "then" | "else" | "instructions" | "otherwise" => {
+                items[*index] = ir!({"kind": "storeDecision"});
+            }
+            _ => {
+                items.remove(*index);
+            }
+        }
+    } else {
+        items[*index] = without(&items[*index], rest);
+    }
+    node.with(*key, Ir::list(items))
+}
+
+/// The parts of `card` the net says nothing of and does nothing with, `kind@path`: the net of `around` with four copies of
+/// it is the same without the part. A measure for a person to read, made when a card is migrated: a part may be the same
+/// because `around` never lets it matter (give it creatures, lands and mana), or because another rule of the net holds what
+/// it says. One net per part: slow, and never made for a game.
+pub fn silent_parts(card: &Ir, around: &[Ir], breath: &crate::stop::Breath) -> Vec<Sym> {
+    let made = |card: &Ir| {
+        let mut deck = vec![card.clone(); 4];
+        deck.extend_from_slice(around);
+        let net = super::builder::build_petri_net(&deck, around, false, 0, None, breath);
+        let mut moves: Vec<String> = net
+            .transitions
+            .values()
+            .map(|t| t.to_ir().json(true))
+            .collect();
+        moves.sort_unstable();
+        let mut families: Vec<_> = net.families.iter().map(|(k, n)| (*k, *n)).collect();
+        families.sort_unstable();
+        let told: Vec<Sym> = net
+            .unread
+            .get(&text_of(card.get("name")))
+            .cloned()
+            .unwrap_or_default();
+        (moves, families, told)
+    };
+    let (moves, families, told) = made(card);
+    let mut parts = vec![];
+    parts_of_card(card, &mut vec![], &mut parts);
+    let mut silent: Vec<(Sym, Steps)> = vec![];
+    for (kind, steps) in parts {
+        if silent.iter().any(|(_, outer)| steps.starts_with(outer)) {
+            continue; // the whole of what it is in is lost
+        }
+        let path = steps
+            .iter()
+            .map(|(key, index)| index.map_or(key.to_string(), |n| format!("{key}[{n}]")))
+            .collect::<Vec<_>>()
+            .join(".");
+        // told of the part, of the rule it is in, or of what it holds (whose other parts are asked in their turn)
+        let said = told.iter().any(|t| {
+            let at = t.as_str().split('@').nth(1).unwrap_or_default();
+            !at.is_empty()
+                && (path == at
+                    || path.starts_with(&format!("{at}."))
+                    || at.starts_with(&format!("{path}.")))
+        });
+        if said {
+            continue;
+        }
+        let (other, others, _) = made(&without(card, &steps));
+        if other == moves && others == families {
+            silent.push((sym!("{kind}@{path}"), steps));
+        }
+    }
+    silent.into_iter().map(|(said, _)| said).collect()
+}

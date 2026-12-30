@@ -24,7 +24,12 @@ impl GameEngine {
             return count;
         }
         match value_kind(expression) {
-            Some("opponentExtremum") => self.opponent_extremum(expression, controller_id),
+            // Another anchor is known only to a resolving ability.
+            Some("opponentExtremum") => {
+                opponent_extremum::anchored_on_controller(&expression["player"])
+                    .then(|| self.opponent_extremum(expression, controller_id))
+                    .flatten()
+            }
             Some("cardsDiscardedThisTurn") => Some(
                 self.state
                     .events
@@ -420,19 +425,12 @@ impl GameEngine {
                         .count() as i32,
                 )
             }
+            // CR 903.4: the commanders the player owns, wherever they are.
             Some("commanderColorIdentityCount") => {
-                let player_index = self.player_index(controller_id).ok()?;
+                self.player_index(controller_id).ok()?;
                 Some(
-                    self.state.players[player_index]
-                        .library
+                    self.own_commander_cards(controller_id)
                         .iter()
-                        .chain(&self.state.players[player_index].hand)
-                        .chain(&self.state.players[player_index].battlefield)
-                        .chain(&self.state.players[player_index].graveyard)
-                        .chain(&self.state.players[player_index].exile)
-                        .chain(&self.state.players[player_index].sideboard)
-                        .chain(&self.state.players[player_index].command_zone)
-                        .filter(|card| is_commander_definition(&card.definition))
                         .flat_map(|card| card_color_symbols(&card.definition))
                         .collect::<BTreeSet<_>>()
                         .len() as i32,

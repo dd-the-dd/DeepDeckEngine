@@ -10,6 +10,10 @@ pub(in crate::oracle::canonical) enum CardTargetZoneOwner {
     /// `from an opponent's graveyard`: one opponent's zone (CR 109.5); every
     /// declared card shares that owner.
     Opponent,
+    /// `from target player's graveyard`, `from target opponent's graveyard`:
+    /// the zone of a player the same action declares before its cards (CR
+    /// 115.1, 601.2c). Always a declared player.
+    TargetPlayer(RelatedPlayer),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -149,6 +153,31 @@ pub(in crate::oracle::canonical) fn read_card_zone_origin(
             (CardTargetZoneOwner::AnyPlayer, false)
         }
         Some("graveyards") => (CardTargetZoneOwner::AnyPlayer, true),
+        Some("target")
+            if trial.peek_ahead(1).is_some_and(|raw| {
+                ["player's", "opponent's"]
+                    .contains(&raw.replace('\u{2019}', "'").to_ascii_lowercase().as_str())
+            }) =>
+        {
+            let environment = installed_binding_environment(trial);
+            let effect_index = trial.require_value(
+                environment.effect_index,
+                "an action of an effect program that declares the zone's player",
+            )?;
+            let site = trial.position();
+            let opponent = trial
+                .peek_ahead(1)
+                .is_some_and(|raw| raw.to_ascii_lowercase().starts_with("opponent"));
+            trial.advance_to(site + 2)?;
+            (
+                CardTargetZoneOwner::TargetPlayer(RelatedPlayer::DeclaredTarget {
+                    binding: PlayerBinding(effect_index),
+                    opponent,
+                    site,
+                }),
+                false,
+            )
+        }
         // `from that player's graveyard`, `from defending player's
         // graveyard`: the player the binding environment names (the
         // player the triggering event records), through the shared

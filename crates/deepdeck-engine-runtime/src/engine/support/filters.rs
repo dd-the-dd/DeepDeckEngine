@@ -162,17 +162,29 @@ pub(in crate::engine) fn stack_filter_supported(filter: &Value) -> bool {
     }
 }
 
+/// A comparison the static stack filter does not read, whose right operand
+/// is an amount the resolving ability evaluates without the candidate.
+pub(in crate::engine) fn compares_with_resolution_amount(filter: &Value) -> bool {
+    value_kind(filter) == Some("compare")
+        && !stack_filter_supported(filter)
+        && numeric_expression_supported(&filter["right"])
+        && !rule_contains_kind(&filter["right"], "candidate")
+}
+
 /// A resolution cast limit (`spellWhere`) whose comparisons may read a
 /// number the resolution bound earlier (`discover X`, CR 701.57a): the
 /// executor reads each bound operand into an integer before the static
 /// stack filter evaluates it (`materialize_bound_filter_operands`), so the
 /// limit is supported when it is a supported stack filter once each bound
-/// operand stands for an integer.
+/// operand stands for an integer. An amount of the resolving ability that
+/// does not read the candidate (`less than the number of Mountains you
+/// control`) is bound the same way.
 pub(in crate::engine) fn bound_stack_filter_supported(filter: &Value) -> bool {
     fn bind(value: &mut Value) {
-        if value_kind(value) == Some("compare")
+        if (value_kind(value) == Some("compare")
             && value_kind(&value["right"]) == Some("boundValue")
-            && value["right"]["id"].is_string()
+            && value["right"]["id"].is_string())
+            || compares_with_resolution_amount(value)
         {
             value["right"] = json!({ "kind": "integer", "value": 0 });
             return;

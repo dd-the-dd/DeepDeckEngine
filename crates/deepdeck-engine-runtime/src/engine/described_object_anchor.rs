@@ -94,7 +94,7 @@ pub(super) fn static_spell_filter_supported(filter: &Value) -> bool {
 
 impl GameEngine {
     /// The commanders `player_id` owns, in any zone or on the stack.
-    fn own_commander_cards(&self, player_id: &str) -> Vec<CardInstance> {
+    pub(super) fn own_commander_cards(&self, player_id: &str) -> Vec<CardInstance> {
         self.state
             .players
             .iter()

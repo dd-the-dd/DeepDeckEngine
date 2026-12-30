@@ -347,7 +347,10 @@ pub(in crate::oracle::canonical) fn lower_targetless_local_effect(
         LocalEffectNode::QuantifiedPlayerAction(node) => {
             lower_quantified_player_action(node, declarations)
         }
-        LocalEffectNode::AddMana(effect) => Ok(lower_add_mana_effect(effect)),
+        LocalEffectNode::AddMana(effect) => {
+            lower_add_mana_effect_with(effect, &mut lower_numeric_expression)
+                .ok_or(TargetlessLoweringError::RequiresTarget)
+        }
         LocalEffectNode::TemporaryPlayerPermission(node) => lower_temporary_player_permission(node),
         LocalEffectNode::DealDamage(effect) => {
             let source = match effect.fixed_source() {

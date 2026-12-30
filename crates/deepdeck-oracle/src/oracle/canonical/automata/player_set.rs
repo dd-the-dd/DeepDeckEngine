@@ -539,6 +539,9 @@ pub(in crate::oracle::canonical) fn resolve_player_anaphor(
     if environment.acting_player {
         return PlayerAnaphorAntecedent::ActingPlayer;
     }
+    if let Some(player) = environment.sentence_player {
+        return PlayerAnaphorAntecedent::Declared(player);
+    }
     if environment.player.is_none() && environment.player_target.is_none() {
         return if environment.frame.event_player {
             PlayerAnaphorAntecedent::EventPlayer

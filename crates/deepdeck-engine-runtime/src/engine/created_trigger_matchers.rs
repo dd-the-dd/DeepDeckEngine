@@ -240,7 +240,11 @@ impl GameEngine {
         self.publish_created_occurrences(
             triggers
                 .into_iter()
-                .map(|(source, rule)| (source, rule, decisions.clone()))
+                .map(|(source, rule)| {
+                    let mut decisions = decisions.clone();
+                    super::damage_events::bind_dealer_to_own_object(&mut decisions, &rule, record);
+                    (source, rule, decisions)
+                })
                 .collect(),
         );
     }

@@ -449,6 +449,9 @@ pub(in crate::oracle::canonical) fn lower_spell_target(
 ) -> MachineResult<Value> {
     match target {
         AbilityTargetCondition::Source => Ok(self_ref()),
+        AbilityTargetCondition::Attached(_) => {
+            Ok(json!({ "kind": "attachedPermanent", "attachment": self_ref() }))
+        }
         AbilityTargetCondition::Query(query) => lower_static_permanent_query(cursor, query),
     }
 }

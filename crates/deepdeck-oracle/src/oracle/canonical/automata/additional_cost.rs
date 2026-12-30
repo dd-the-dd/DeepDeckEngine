@@ -103,6 +103,10 @@ pub(in crate::oracle::canonical) enum AdditionalCostActionNode {
     Waterbend {
         action: super::KeywordActionPaymentNode,
     },
+    /// `sacrifice half the lands you control, rounded up` (CR 107.1a,
+    /// 601.2f), only as the whole mandatory cost: the amount is fixed as the
+    /// cost is determined and the caster chooses which lands.
+    SacrificeHalfControlledLands,
     /// `ACTION X|any number of|one or more|up to N OBJECTS`: a variable
     /// number of objects chosen while casting, paid by one cost over the
     /// whole choice.
@@ -202,7 +206,7 @@ impl AdditionalCostActionNode {
         match self {
             Self::PayMana(_) => "payMana",
             Self::PayLife(_) | Self::PayAnnouncedXLife => "payLife",
-            Self::Sacrifice { .. } => "sacrifice",
+            Self::Sacrifice { .. } | Self::SacrificeHalfControlledLands => "sacrifice",
             Self::Discard { .. } => "discard",
             Self::ExileCards { .. } => "exile",
             Self::Tap { .. } => "tap",
@@ -383,6 +387,30 @@ pub(in crate::oracle::canonical) fn recognize_additional_cost_frame(
             "waterbend as the whole additional cost (a waterbend branch or conjunct has no casting schema)",
         ));
     }
+    cursor.enter("additional-cost.half.alone");
+    let halves = frame
+        .branches
+        .iter()
+        .flat_map(|branch| &branch.actions)
+        .filter(|action| {
+            matches!(
+                action,
+                AdditionalCostActionNode::SacrificeHalfControlledLands
+            )
+        })
+        .count();
+    if halves > 0
+        && !(frame.branches.len() == 1
+            && frame.branches[0].actions.len() == 1
+            && !frame.repeatable
+            && !frame.optional
+            && frame.reduction.is_none())
+    {
+        return Err(cursor.engine_gap(
+            crate::oracle::canonical::engine_gap::EngineGap::AdditionalCostAction,
+            "a sacrifice of half the lands as the whole mandatory cost",
+        ));
+    }
     // The spell reads an optional cost as paid or not paid; it has no
     // reference naming which of several optional alternatives was paid.
     cursor.enter("additional-cost.optional.alternatives");
@@ -436,6 +464,19 @@ fn recognize_branch(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<Additio
             cursor.enter("additional-cost.action.blight-x");
             cursor.consume_phrase(&["blight", "x"])?;
             actions.push(AdditionalCostActionNode::BlightAnnouncedX);
+        } else if word_at(cursor, 0, "sacrifice") && word_at(cursor, 1, "half") {
+            cursor.enter("additional-cost.action.half");
+            cursor.consume_phrase(&["sacrifice", "half", "the"])?;
+            let collection = super::recognize_object_collection(cursor)?;
+            cursor.require(
+                collection.predicate == ObjectPredicate::CardType(super::ObjectCardType::Land)
+                    && collection.controller == Some(ObjectControllerScope::AbilityController)
+                    && !collection.exclude_source,
+                "half the lands you control",
+            )?;
+            cursor.enter("additional-cost.action.half.rounding");
+            cursor.consume_phrase(&[",", "rounded", "up"])?;
+            actions.push(AdditionalCostActionNode::SacrificeHalfControlledLands);
         } else {
             let payment = recognize_payment_action(cursor)?;
             actions.push(project_payment_action(cursor, payment)?);

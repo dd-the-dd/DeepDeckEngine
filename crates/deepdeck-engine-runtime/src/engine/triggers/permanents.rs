@@ -369,7 +369,7 @@ impl GameEngine {
             }
         }
         triggers.extend(self.graveyard_death_triggers(&death_record, trigger_sources));
-        let decisions = BTreeMap::from([
+        let mut decisions = BTreeMap::from([
             (
                 "triggeringPermanentId".to_string(),
                 Value::String(died.instance_id.clone()),
@@ -438,6 +438,7 @@ impl GameEngine {
                 Value::String(reason.to_string()),
             ),
         ]);
+        object_condition::record_ceased_token(&mut decisions, died);
         // `one or more` deaths record their members with their last known
         // characteristics (CR 603.2c, 603.10a): `those creatures`.
         let died_last_known = self.event_member_last_known(died);
@@ -567,6 +568,7 @@ impl GameEngine {
         player_id: &str,
         amount: i32,
         first_record: Option<usize>,
+        paid: bool,
     ) {
         let sources = self
             .state
@@ -595,6 +597,7 @@ impl GameEngine {
                             .iter()
                             .any(|event| {
                                 value_kind(event) == Some("lifeLost")
+                                    && (paid || event["paidOnly"].as_bool() != Some(true))
                                     && self.event_player_reference_matches(
                                         &event["player"],
                                         &source,

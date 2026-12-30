@@ -152,6 +152,7 @@ pub(in crate::engine) fn activated_rule_supported(rule: &Value) -> bool {
             .is_some_and(|costs| !costs.is_empty() && costs.iter().all(activated_cost_supported))
         && off_battlefield_activation_costs_supported(rule)
         && single_counter_distribution_cost(rule)
+        && announced_player_counters_buy_no_mana(rule)
         && declaration_shape_supported(rule)
         && rule
             .get("activationCondition")
