@@ -4275,6 +4275,16 @@ pub fn waits(net: &PetriNet, line: &Line) -> bool {
     !attacks(net, line) && !line.steps.iter().any(|s| is_play(net, s.transition))
 }
 
+/// Whether the line passes before its first play, and does not attack.
+fn passes_first(net: &PetriNet, line: &Line) -> bool {
+    let mut kinds = line
+        .steps
+        .iter()
+        .map(|s| &net.transitions.need(s.transition).kind);
+    let now = kinds.find(|kind| kind.as_str() == "pass" || PLAYS.contains(&kind.as_str()));
+    !attacks(net, line) && now.is_none_or(|kind| kind.as_str() == "pass")
+}
+
 /// What a position is told apart by from another of the same turn: not by the marks a move leaves for the search alone, which
 /// no reading of the game gives back.
 fn stood_at(m: &Marking) -> MarkingKey {
@@ -4404,7 +4414,7 @@ fn wins_later(e: &WinShare, net: &PetriNet, root: &Marking, lines: &[Line]) -> S
     let waiting = lines
         .iter()
         .enumerate()
-        .filter(|(_, li)| !fights && li.value > OPEN + EPS && waits(net, li));
+        .filter(|(_, li)| !fights && li.value > OPEN + EPS && passes_first(net, li));
     waiting.map(|(i, _)| i).collect()
 }
 

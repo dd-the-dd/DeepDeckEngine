@@ -29,7 +29,7 @@ fn the_last_points_are_taken_at_the_first_chance() {
             return Some(nothing(request));
         }
         let taken = answer(&agent, state, request);
-        let why = agent.decision_record();
+        let why = agent.explanation.borrow().clone();
         first = Some((request.options[taken].label.clone(), why));
         None
     });
