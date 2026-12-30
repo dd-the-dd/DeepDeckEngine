@@ -1,6 +1,6 @@
 //! "..., unless its controller pays {1}": to pay, with the lands it taps, and not to, with what happens then, are played out over
 //! the next turns. What happens is read for a counterspell, a permanent sacrificed and cards drawn; another one is counted by
-//! card, and paid for.
+//! card, and paid for. A payment that is not mana is counted too, and refused.
 
 use super::{V5, ranked};
 use crate::agent::decision::{Action, Decision, attempt, text, whole};
@@ -80,6 +80,22 @@ impl TreeAgent {
         let card = decision.raw().get("sourceCard").clone();
         let name = text(card.get("definition").get("name"));
         let then = unpaid(&card, cost)?;
+        // (only mana is read as a payment: what else it takes, objects or life, is not given up without being weighed)
+        let mana = pay.raw().get("paymentSources").truthy()
+            || pay.decisions().get("manaPoolPayment").truthy();
+        if !mana {
+            self.count(&format!("unless.unread.{name}"));
+            self.say(
+                decision,
+                decline.label(),
+                format!(
+                    "{}: what {name} takes is not read, and is not paid.",
+                    decline.label()
+                ),
+                ir!({"model": V5, "unread": name}),
+            );
+            return Some(decision.choose(decline));
+        }
         let read = attempt(|| {
             self.unless_weighed(decision, &card, stack, &then, pay, decline)
                 .unwrap_or_else(|_| {
