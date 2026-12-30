@@ -1424,7 +1424,10 @@ fn giving_up_needless_sources_changes_only_the_payments() {
             Value::Object(fields) => {
                 // An action's id is derived from its decisions.
                 fields.retain(|key, _| {
-                    !matches!(key.as_str(), "id" | "manaPayment" | "manaPoolPayment")
+                    !matches!(
+                        key.as_str(),
+                        "id" | "manaPayment" | "manaPoolPayment" | "paymentSources"
+                    )
                 });
                 fields.values_mut().for_each(without_payments);
             }
