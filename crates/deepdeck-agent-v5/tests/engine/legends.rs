@@ -117,7 +117,7 @@ fn lands_d_rush() {
     for (name, battlefield, hand) in places {
         let there = json!({"turnNumber": 7, "activePlayerId": "me", "step": "precombatMain", "players": [
             {"playerId": "me", "life": 18, "battlefield": battlefield, "hand": hand, "library": library},
-            {"playerId": "opponent", "life": 19, "battlefield": c(&["Island", "Island", "Flying Men", "Shuko"]), "hand": c(&["Eager Cadet"; 5]), "library": c(&["Island"; 40])}]});
+            {"playerId": "opponent", "life": 19, "battlefield": c(&["Island", "Island", "Flying Men", "Shuko"]), "hand": c(&["Eager Cadet"; 5]), "library": c(&["Island", "Merfolk of the Pearl Trident", "Eager Cadet"].repeat(12))}]});
         for charge in [false, true] {
             // (one test at a time)
             unsafe { if charge { std::env::set_var("DD_CHARGE", "1"); } else { std::env::remove_var("DD_CHARGE"); } }
