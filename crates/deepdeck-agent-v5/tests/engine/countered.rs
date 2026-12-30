@@ -1,12 +1,12 @@
-//! An activated ability on the stack: what its cost took stays paid when it is countered, and a search that resolves finds a
-//! card. The Engine plays it, and the tree must reach the position the Engine reaches.
+//! An activated ability on the stack: what its cost took stays paid when it is countered, and a search that resolves can find
+//! a card. The Engine plays it, and the tree must reach the position the Engine reaches.
 
 use crate::{Match, Printed, asked, at, nothing};
 use deepdeck_agent_v5::agent::decision::Decision;
 use deepdeck_agent_v5::agent::stack::read_stack;
 use deepdeck_agent_v5::agent::value::TreeAgent;
 use deepdeck_agent_v5::search::step::Step;
-use deepdeck_agent_v5::search::turn_tree::TurnTree;
+use deepdeck_agent_v5::search::turn_tree::{Objet, TurnTree};
 use deepdeck_agent_v5::search::win_share::WinShare;
 use deepdeck_engine_runtime::engine::{DecisionKind, EngineDecisionRequest, GameState};
 use deepdeck_net::{Live, Marking, Sym};
@@ -22,6 +22,7 @@ const STIFLE: Printed = (
 );
 const ISLAND: Printed = ("Island", "Basic Land — Island", "", "", "{T}: Add {U}.");
 const FOREST: Printed = ("Forest", "Basic Land — Forest", "", "", "{T}: Add {G}.");
+const PLAINS: Printed = ("Plains", "Basic Land — Plains", "", "", "{T}: Add {W}.");
 const HEATH: Printed = (
     "Windswept Heath",
     "Land",
@@ -168,7 +169,7 @@ fn play(
                 .position(|o| words.iter().all(|w| o.label.contains(w)))
         };
         if request.kind != DecisionKind::Priority {
-            return Some(0);
+            return Some(find(&[FOREST.0]).unwrap_or(0)); // (the card discarded or found, not "nothing")
         }
         let waits = !state.stack.is_empty();
         look(
@@ -248,8 +249,9 @@ fn a_countered_ability_has_paid_its_cost() {
 }
 
 #[test]
-fn a_search_on_the_stack_finds_its_land() {
-    let cards = Match::new(&[STIFLE, ISLAND], &[HEATH, FOREST]);
+fn a_search_on_the_stack_can_find_its_land() {
+    // (their list has Plains too, but none is left: which land is found is known as the ability resolves)
+    let cards = Match::new(&[STIFLE, ISLAND], &[HEATH, FOREST, PLAINS]);
     let here = Seen::new(&cards);
     let (mut reached, mut after) = (None, None);
     play(&cards, "opponent", HEATH, false, |when, state, request| {
@@ -259,13 +261,25 @@ fn a_search_on_the_stack_finds_its_land() {
         } else if when == "waiting" && request.player_id == "me" {
             let decision = asked(state, request);
             let tree = here.tree();
-            let root = Rc::new(m.clone());
+            // (their list is not known as the stack is read: no card of the library has its name yet)
+            let unknown = [FOREST.0, PLAINS.0, HEATH.0].iter().fold(m, |m, c| {
+                m.with(Sym::from(format!("lib:opponent:{c}")), 0.0)
+            });
+            let root = Rc::new(unknown.clone());
             let objects = read_stack(&tree, &root, &decision.game.raw, decision.player_id)
                 .expect("it is read");
             assert_eq!(objects.len(), 1);
             // (what the deal of a library gives: every card left in it is a Forest)
-            let dealt = m.with(Sym::new("lib:opponent:Forest"), 12.0);
-            reached = Some(tree.resout(&dealt, &objects[0].obj));
+            let dealt = unknown.with(Sym::new("lib:opponent:Forest"), 12.0);
+            // each way it may resolve: which one its player takes is a matter of value, not of what is read
+            let ways: Vec<Marking> = match &*objects[0].obj {
+                Objet::Choix(ways) => ways
+                    .iter()
+                    .map(|(t, b)| tree.resout(&dealt, &Objet::Effet(t.clone(), b.clone())))
+                    .collect(),
+                one => vec![tree.resout(&dealt, one)],
+            };
+            reached = Some(ways);
         }
     });
     let (reached, after) = (reached.expect("asked"), after.expect("asked"));
@@ -274,5 +288,11 @@ fn a_search_on_the_stack_finds_its_land() {
         all.retain(|(p, _)| !p.starts_with("hand:") && !p.starts_with("lib:"));
         all
     };
-    assert_eq!(known(&reached), known(&after));
+    assert_eq!(after.at(Sym::new("bf:opponent:Forest")), 1.0, "it is found");
+    let ways: Vec<_> = reached.iter().map(known).collect();
+    assert!(
+        ways.contains(&known(&after)),
+        "{:?} is not one of {ways:?}",
+        known(&after)
+    );
 }
