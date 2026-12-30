@@ -1,0 +1,1933 @@
+[
+ {
+  "id": "builtin-dungeon:lost-mine-of-phandelver",
+  "isGamePiece": true,
+  "manaCost": "",
+  "name": "Lost Mine of Phandelver",
+  "power": null,
+  "rules": [
+   {
+    "effects": [
+     {
+      "bind": "effect0:scryLookedCards",
+      "count": {
+       "kind": "integer",
+       "value": 1
+      },
+      "kind": "lookAtTopCards",
+      "zone": {
+       "kind": "library",
+       "player": {
+        "kind": "controllerOf",
+        "object": {
+         "kind": "self"
+        }
+       }
+      }
+     },
+     {
+      "from": {
+       "binding": "effect0:scryLookedCards",
+       "kind": "boundObjects"
+      },
+      "id": "effect0:scryBottomCards",
+      "kind": "chooseCards",
+      "maximum": {
+       "kind": "countObjects",
+       "objects": {
+        "binding": "effect0:scryLookedCards",
+        "kind": "boundObjects"
+       }
+      },
+      "minimum": {
+       "kind": "integer",
+       "value": 0
+      },
+      "player": {
+       "kind": "controllerOf",
+       "object": {
+        "kind": "self"
+       }
+      }
+     },
+     {
+      "id": "effect0:scryBottomOrder",
+      "kind": "chooseOrder",
+      "objects": {
+       "decisionId": "effect0:scryBottomCards",
+       "kind": "decisionResult"
+      },
+      "player": {
+       "kind": "controllerOf",
+       "object": {
+        "kind": "self"
+       }
+      }
+     },
+     {
+      "cards": {
+       "decisionId": "effect0:scryBottomOrder",
+       "kind": "decisionResult"
+      },
+      "kind": "moveCards",
+      "order": {
+       "decisionId": "effect0:scryBottomOrder",
+       "kind": "decisionOrder"
+      },
+      "to": {
+       "kind": "library",
+       "player": {
+        "kind": "controllerOf",
+        "object": {
+         "kind": "self"
+        }
+       },
+       "position": "bottom"
+      }
+     },
+     {
+      "id": "effect0:scryTopOrder",
+      "kind": "chooseOrder",
+      "objects": {
+       "kind": "setDifference",
+       "left": {
+        "binding": "effect0:scryLookedCards",
+        "kind": "boundObjects"
+       },
+       "right": {
+        "decisionId": "effect0:scryBottomCards",
+        "kind": "decisionResult"
+       }
+      },
+      "player": {
+       "kind": "controllerOf",
+       "object": {
+        "kind": "self"
+       }
+      }
+     },
+     {
+      "cards": {
+       "decisionId": "effect0:scryTopOrder",
+       "kind": "decisionResult"
+      },
+      "kind": "moveCards",
+      "order": {
+       "decisionId": "effect0:scryTopOrder",
+       "kind": "decisionOrder"
+      },
+      "to": {
+       "kind": "library",
+       "player": {
+        "kind": "controllerOf",
+        "object": {
+         "kind": "self"
+        }
+       },
+       "position": "top"
+      }
+     },
+     {
+      "abilityId": "scry",
+      "kind": "emitAbilitySignal",
+      "player": {
+       "kind": "controllerOf",
+       "object": {
+        "kind": "self"
+       }
+      }
+     }
+    ],
+    "kind": "dungeonRoom",
+    "nextRooms": [
+     "Goblin Lair",
+     "Mine Tunnels"
+    ],
+    "room": "Cave Entrance"
+   },
+   {
+    "effects": [
+     {
+      "controller": {
+       "kind": "controllerOf",
+       "object": {
+        "kind": "self"
+       }
+      },
+      "kind": "createTokens",
+      "quantity": {
+       "kind": "integer",
+       "value": 1
+      },
+      "token": {
+       "abilities": [],
+       "colors": [
+        "Red"
+       ],
+       "power": {
+        "kind": "integer",
+        "value": 1
+       },
+       "subtypes": [
+        "Goblin"
+       ],
+       "toughness": {
+        "kind": "integer",
+        "value": 1
+       },
+       "types": [
+        "Creature"
+       ]
+      }
+     }
+    ],
+    "kind": "dungeonRoom",
+    "nextRooms": [
+     "Storeroom",
+     "Dark Pool"
+    ],
+    "room": "Goblin Lair"
+   },
+   {
+    "effects": [
+     {
+      "controller": {
+       "kind": "controllerOf",
+       "object": {
+        "kind": "self"
+       }
+      },
+      "kind": "createTokens",
+      "quantity": {
+       "kind": "integer",
+       "value": 1
+      },
+      "token": {
+       "kind": "namedToken",
+       "name": "Treasure"
+      }
+     }
+    ],
+    "kind": "dungeonRoom",
+    "nextRooms": [
+     "Dark Pool",
+     "Fungi Cavern"
+    ],
+    "room": "Mine Tunnels"
+   },
+   {
+    "declaration": {
+     "decisions": [
+      {
+       "candidates": {
+        "kind": "permanents",
+        "where": {
+         "kind": "cardTypeContains",
+         "value": "Creature"
+        }
+       },
+       "id": "targetPermanent",
+       "kind": "chooseTargets",
+       "maximum": 1,
+       "minimum": 1
+      }
+     ],
+     "kind": "castingDeclaration"
+    },
+    "effects": [
+     {
+      "count": {
+       "kind": "integer",
+       "value": 1
+      },
+      "counter": "+1/+1",
+      "kind": "putCounters",
+      "permanent": {
+       "id": "targetPermanent",
+       "kind": "chosenTarget"
+      }
+     }
+    ],
+    "kind": "dungeonRoom",
+    "nextRooms": [
+     "Temple of Dumathoin"
+    ],
+    "room": "Storeroom"
+   },
+   {
+    "effects": [
+     {
+      "amount": {
+       "kind": "integer",
+       "value": 1
+      },
+      "kind": "loseLife",
+      "player": {
+       "kind": "opponentsOf",
+       "player": {
+        "kind": "controllerOf",
+        "object": {
+         "kind": "self"
+        }
+       }
+      }
+     },
+     {
+      "amount": {
+       "kind": "integer",
+       "value": 1
+      },
+      "kind": "gainLife",
+      "player": {
+       "kind": "controllerOf",
+       "object": {
+        "kind": "self"
+       }
+      }
+     }
+    ],
+    "kind": "dungeonRoom",
+    "nextRooms": [
+     "Temple of Dumathoin"
+    ],
+    "room": "Dark Pool"
+   },
+   {
+    "declaration": {
+     "decisions": [
+      {
+       "candidates": {
+        "kind": "permanents",
+        "where": {
+         "kind": "cardTypeContains",
+         "value": "Creature"
+        }
+       },
+       "id": "targetPermanent",
+       "kind": "chooseTargets",
+       "maximum": 1,
+       "minimum": 1
+      }
+     ],
+     "kind": "castingDeclaration"
+    },
+    "effects": [
+     {
+      "duration": {
+       "kind": "untilNextTurn",
+       "player": {
+        "kind": "controllerOf",
+        "object": {
+         "kind": "self"
+        }
+       }
+      },
+      "kind": "modifyPowerToughness",
+      "object": {
+       "id": "targetPermanent",
+       "kind": "chosenTarget"
+      },
+      "power": {
+       "kind": "integer",
+       "value": -4
+      },
+      "toughness": {
+       "kind": "integer",
+       "value": 0
+      }
+     }
+    ],
+    "kind": "dungeonRoom",
+    "nextRooms": [
+     "Temple of Dumathoin"
+    ],
+    "room": "Fungi Cavern"
+   },
+   {
+    "effects": [
+     {
+      "count": {
+       "kind": "integer",
+       "value": 1
+      },
+      "kind": "drawCards",
+      "player": {
+       "kind": "controllerOf",
+       "object": {
+        "kind": "self"
+       }
+      }
+     }
+    ],
+    "kind": "dungeonRoom",
+    "nextRooms": [],
+    "room": "Temple of Dumathoin"
+   }
+  ],
+  "toughness": null,
+  "typeLine": "Dungeon"
+ },
+ {
+  "id": "builtin-dungeon:tomb-of-annihilation",
+  "isGamePiece": true,
+  "manaCost": "",
+  "name": "Tomb of Annihilation",
+  "power": null,
+  "rules": [
+   {
+    "effects": [
+     {
+      "amount": {
+       "kind": "integer",
+       "value": 1
+      },
+      "kind": "loseLife",
+      "player": {
+       "kind": "eachPlayer"
+      }
+     }
+    ],
+    "kind": "dungeonRoom",
+    "nextRooms": [
+     "Veils of Fear",
+     "Oubliette"
+    ],
+    "room": "Trapped Entry"
+   },
+   {
+    "effects": [
+     {
+      "bind": "unlessPayer0",
+      "effects": [
+       {
+        "cost": {
+         "kind": "discardCard",
+         "where": null
+        },
+        "id": "unlessPayment0",
+        "kind": "tryPayCost",
+        "player": {
+         "id": "unlessPayer0",
+         "kind": "boundValue"
+        }
+       },
+       {
+        "condition": {
+         "decisionId": "unlessPayment0",
+         "kind": "costWasPaid",
+         "required": true,
+         "value": false
+        },
+        "else": [],
+        "kind": "conditional",
+        "then": [
+         {
+          "amount": {
+           "kind": "integer",
+           "value": 2
+          },
+          "kind": "loseLife",
+          "player": {
+           "id": "unlessPayer0",
+           "kind": "boundValue"
+          }
+         }
+        ]
+       }
+      ],
+      "kind": "forEachPlayer",
+      "players": {
+       "kind": "eachPlayer"
+      }
+     }
+    ],
+    "kind": "dungeonRoom",
+    "nextRooms": [
+     "Sandfall Cell"
+    ],
+    "room": "Veils of Fear"
+   },
+   {
+    "effects": [
+     {
+      "bind": "unlessPayer0",
+      "effects": [
+       {
+        "cost": {
+         "kind": "sacrificePermanent",
+         "where": {
+          "kind": "or",
+          "operands": [
+           {
+            "kind": "cardTypeContains",
+            "value": "Creature"
+           },
+           {
+            "kind": "cardTypeContains",
+            "value": "Artifact"
+           },
+           {
+            "kind": "cardTypeContains",
+            "value": "Land"
+           }
+          ]
+         }
+        },
+        "id": "unlessPayment0",
+        "kind": "tryPayCost",
+        "player": {
+         "id": "unlessPayer0",
+         "kind": "boundValue"
+        }
+       },
+       {
+        "condition": {
+         "decisionId": "unlessPayment0",
+         "kind": "costWasPaid",
+         "required": true,
+         "value": false
+        },
+        "else": [],
+        "kind": "conditional",
+        "then": [
+         {
+          "amount": {
+           "kind": "integer",
+           "value": 2
+          },
+          "kind": "loseLife",
+          "player": {
+           "id": "unlessPayer0",
+           "kind": "boundValue"
+          }
+         }
+        ]
+       }
+      ],
+      "kind": "forEachPlayer",
+      "players": {
+       "kind": "eachPlayer"
+      }
+     }
+    ],
+    "kind": "dungeonRoom",
+    "nextRooms": [
+     "Cradle of the Death God"
+    ],
+    "room": "Sandfall Cell"
+   },
+   {
+    "effects": [
+     {
+      "count": {
+       "kind": "integer",
+       "value": 1
+      },
+      "kind": "discardCards",
+      "player": {
+       "kind": "controllerOf",
+       "object": {
+        "kind": "self"
+       }
+      }
+     },
+     {
+      "count": {
+       "kind": "integer",
+       "value": 1
+      },
+      "kind": "sacrificePermanents",
+      "player": {
+       "kind": "controllerOf",
+       "object": {
+        "kind": "self"
+       }
+      },
+      "where": {
+       "kind": "cardTypeContains",
+       "value": "Creature"
+      }
+     },
+     {
+      "count": {
+       "kind": "integer",
+       "value": 1
+      },
+      "kind": "sacrificePermanents",
+      "player": {
+       "kind": "controllerOf",
+       "object": {
+        "kind": "self"
+       }
+      },
+      "where": {
+       "kind": "cardTypeContains",
+       "value": "Artifact"
+      }
+     },
+     {
+      "count": {
+       "kind": "integer",
+       "value": 1
+      },
+      "kind": "sacrificePermanents",
+      "player": {
+       "kind": "controllerOf",
+       "object": {
+        "kind": "self"
+       }
+      },
+      "where": {
+       "kind": "cardTypeContains",
+       "value": "Land"
+      }
+     }
+    ],
+    "kind": "dungeonRoom",
+    "nextRooms": [
+     "Cradle of the Death God"
+    ],
+    "room": "Oubliette"
+   },
+   {
+    "effects": [
+     {
+      "controller": {
+       "kind": "controllerOf",
+       "object": {
+        "kind": "self"
+       }
+      },
+      "kind": "createTokens",
+      "quantity": {
+       "kind": "integer",
+       "value": 1
+      },
+      "token": {
+       "abilities": [
+        {
+         "kind": "deathtouch"
+        }
+       ],
+       "colors": [
+        "Black"
+       ],
+       "name": "The Atropal",
+       "power": {
+        "kind": "integer",
+        "value": 4
+       },
+       "subtypes": [
+        "God",
+        "Horror"
+       ],
+       "supertypes": [
+        "Legendary"
+       ],
+       "toughness": {
+        "kind": "integer",
+        "value": 4
+       },
+       "types": [
+        "Creature"
+       ]
+      }
+     }
+    ],
+    "kind": "dungeonRoom",
+    "nextRooms": [],
+    "room": "Cradle of the Death God"
+   }
+  ],
+  "toughness": null,
+  "typeLine": "Dungeon"
+ },
+ {
+  "id": "builtin-dungeon:dungeon-of-the-mad-mage",
+  "isGamePiece": true,
+  "manaCost": "",
+  "name": "Dungeon of the Mad Mage",
+  "power": null,
+  "rules": [
+   {
+    "effects": [
+     {
+      "amount": {
+       "kind": "integer",
+       "value": 1
+      },
+      "kind": "gainLife",
+      "player": {
+       "kind": "controllerOf",
+       "object": {
+        "kind": "self"
+       }
+      }
+     }
+    ],
+    "kind": "dungeonRoom",
+    "nextRooms": [
+     "Dungeon Level"
+    ],
+    "room": "Yawning Portal"
+   },
+   {
+    "effects": [
+     {
+      "bind": "effect0:scryLookedCards",
+      "count": {
+       "kind": "integer",
+       "value": 1
+      },
+      "kind": "lookAtTopCards",
+      "zone": {
+       "kind": "library",
+       "player": {
+        "kind": "controllerOf",
+        "object": {
+         "kind": "self"
+        }
+       }
+      }
+     },
+     {
+      "from": {
+       "binding": "effect0:scryLookedCards",
+       "kind": "boundObjects"
+      },
+      "id": "effect0:scryBottomCards",
+      "kind": "chooseCards",
+      "maximum": {
+       "kind": "countObjects",
+       "objects": {
+        "binding": "effect0:scryLookedCards",
+        "kind": "boundObjects"
+       }
+      },
+      "minimum": {
+       "kind": "integer",
+       "value": 0
+      },
+      "player": {
+       "kind": "controllerOf",
+       "object": {
+        "kind": "self"
+       }
+      }
+     },
+     {
+      "id": "effect0:scryBottomOrder",
+      "kind": "chooseOrder",
+      "objects": {
+       "decisionId": "effect0:scryBottomCards",
+       "kind": "decisionResult"
+      },
+      "player": {
+       "kind": "controllerOf",
+       "object": {
+        "kind": "self"
+       }
+      }
+     },
+     {
+      "cards": {
+       "decisionId": "effect0:scryBottomOrder",
+       "kind": "decisionResult"
+      },
+      "kind": "moveCards",
+      "order": {
+       "decisionId": "effect0:scryBottomOrder",
+       "kind": "decisionOrder"
+      },
+      "to": {
+       "kind": "library",
+       "player": {
+        "kind": "controllerOf",
+        "object": {
+         "kind": "self"
+        }
+       },
+       "position": "bottom"
+      }
+     },
+     {
+      "id": "effect0:scryTopOrder",
+      "kind": "chooseOrder",
+      "objects": {
+       "kind": "setDifference",
+       "left": {
+        "binding": "effect0:scryLookedCards",
+        "kind": "boundObjects"
+       },
+       "right": {
+        "decisionId": "effect0:scryBottomCards",
+        "kind": "decisionResult"
+       }
+      },
+      "player": {
+       "kind": "controllerOf",
+       "object": {
+        "kind": "self"
+       }
+      }
+     },
+     {
+      "cards": {
+       "decisionId": "effect0:scryTopOrder",
+       "kind": "decisionResult"
+      },
+      "kind": "moveCards",
+      "order": {
+       "decisionId": "effect0:scryTopOrder",
+       "kind": "decisionOrder"
+      },
+      "to": {
+       "kind": "library",
+       "player": {
+        "kind": "controllerOf",
+        "object": {
+         "kind": "self"
+        }
+       },
+       "position": "top"
+      }
+     },
+     {
+      "abilityId": "scry",
+      "kind": "emitAbilitySignal",
+      "player": {
+       "kind": "controllerOf",
+       "object": {
+        "kind": "self"
+       }
+      }
+     }
+    ],
+    "kind": "dungeonRoom",
+    "nextRooms": [
+     "Goblin Bazaar",
+     "Twisted Caverns"
+    ],
+    "room": "Dungeon Level"
+   },
+   {
+    "effects": [
+     {
+      "controller": {
+       "kind": "controllerOf",
+       "object": {
+        "kind": "self"
+       }
+      },
+      "kind": "createTokens",
+      "quantity": {
+       "kind": "integer",
+       "value": 1
+      },
+      "token": {
+       "kind": "namedToken",
+       "name": "Treasure"
+      }
+     }
+    ],
+    "kind": "dungeonRoom",
+    "nextRooms": [
+     "Lost Level"
+    ],
+    "room": "Goblin Bazaar"
+   },
+   {
+    "declaration": {
+     "decisions": [
+      {
+       "candidates": {
+        "kind": "permanents",
+        "where": {
+         "kind": "cardTypeContains",
+         "value": "Creature"
+        }
+       },
+       "id": "targetPermanent",
+       "kind": "chooseTargets",
+       "maximum": 1,
+       "minimum": 1
+      }
+     ],
+     "kind": "castingDeclaration"
+    },
+    "effects": [
+     {
+      "duration": {
+       "kind": "untilNextTurn",
+       "player": {
+        "kind": "controllerOf",
+        "object": {
+         "kind": "self"
+        }
+       }
+      },
+      "keyword": "cantAttack",
+      "kind": "grantKeyword",
+      "object": {
+       "id": "targetPermanent",
+       "kind": "chosenTarget"
+      }
+     }
+    ],
+    "kind": "dungeonRoom",
+    "nextRooms": [
+     "Lost Level"
+    ],
+    "room": "Twisted Caverns"
+   },
+   {
+    "effects": [
+     {
+      "bind": "effect0:scryLookedCards",
+      "count": {
+       "kind": "integer",
+       "value": 2
+      },
+      "kind": "lookAtTopCards",
+      "zone": {
+       "kind": "library",
+       "player": {
+        "kind": "controllerOf",
+        "object": {
+         "kind": "self"
+        }
+       }
+      }
+     },
+     {
+      "from": {
+       "binding": "effect0:scryLookedCards",
+       "kind": "boundObjects"
+      },
+      "id": "effect0:scryBottomCards",
+      "kind": "chooseCards",
+      "maximum": {
+       "kind": "countObjects",
+       "objects": {
+        "binding": "effect0:scryLookedCards",
+        "kind": "boundObjects"
+       }
+      },
+      "minimum": {
+       "kind": "integer",
+       "value": 0
+      },
+      "player": {
+       "kind": "controllerOf",
+       "object": {
+        "kind": "self"
+       }
+      }
+     },
+     {
+      "id": "effect0:scryBottomOrder",
+      "kind": "chooseOrder",
+      "objects": {
+       "decisionId": "effect0:scryBottomCards",
+       "kind": "decisionResult"
+      },
+      "player": {
+       "kind": "controllerOf",
+       "object": {
+        "kind": "self"
+       }
+      }
+     },
+     {
+      "cards": {
+       "decisionId": "effect0:scryBottomOrder",
+       "kind": "decisionResult"
+      },
+      "kind": "moveCards",
+      "order": {
+       "decisionId": "effect0:scryBottomOrder",
+       "kind": "decisionOrder"
+      },
+      "to": {
+       "kind": "library",
+       "player": {
+        "kind": "controllerOf",
+        "object": {
+         "kind": "self"
+        }
+       },
+       "position": "bottom"
+      }
+     },
+     {
+      "id": "effect0:scryTopOrder",
+      "kind": "chooseOrder",
+      "objects": {
+       "kind": "setDifference",
+       "left": {
+        "binding": "effect0:scryLookedCards",
+        "kind": "boundObjects"
+       },
+       "right": {
+        "decisionId": "effect0:scryBottomCards",
+        "kind": "decisionResult"
+       }
+      },
+      "player": {
+       "kind": "controllerOf",
+       "object": {
+        "kind": "self"
+       }
+      }
+     },
+     {
+      "cards": {
+       "decisionId": "effect0:scryTopOrder",
+       "kind": "decisionResult"
+      },
+      "kind": "moveCards",
+      "order": {
+       "decisionId": "effect0:scryTopOrder",
+       "kind": "decisionOrder"
+      },
+      "to": {
+       "kind": "library",
+       "player": {
+        "kind": "controllerOf",
+        "object": {
+         "kind": "self"
+        }
+       },
+       "position": "top"
+      }
+     },
+     {
+      "abilityId": "scry",
+      "kind": "emitAbilitySignal",
+      "player": {
+       "kind": "controllerOf",
+       "object": {
+        "kind": "self"
+       }
+      }
+     }
+    ],
+    "kind": "dungeonRoom",
+    "nextRooms": [
+     "Runestone Caverns",
+     "Muiral's Graveyard"
+    ],
+    "room": "Lost Level"
+   },
+   {
+    "effects": [
+     {
+      "id": "topCards",
+      "kind": "bind",
+      "value": {
+       "count": {
+        "kind": "integer",
+        "value": 2
+       },
+       "kind": "libraryTopCards",
+       "zone": {
+        "kind": "library",
+        "player": {
+         "kind": "controllerOf",
+         "object": {
+          "kind": "self"
+         }
+        }
+       }
+      }
+     },
+     {
+      "cards": {
+       "binding": "topCards",
+       "kind": "boundObjects"
+      },
+      "kind": "moveCards",
+      "to": {
+       "faceDown": false,
+       "kind": "exile",
+       "player": {
+        "kind": "ownerOf",
+        "object": {
+         "kind": "candidate"
+        }
+       }
+      }
+     },
+     {
+      "action": {
+       "card": {
+        "binding": "topCards",
+        "kind": "boundObjects"
+       },
+       "kind": "play",
+       "normalCostsApply": true,
+       "normalTimingApplies": true
+      },
+      "duration": {
+       "kind": "whileInExile"
+      },
+      "kind": "grantPermission",
+      "player": {
+       "kind": "controllerOf",
+       "object": {
+        "kind": "self"
+       }
+      }
+     }
+    ],
+    "kind": "dungeonRoom",
+    "nextRooms": [
+     "Deep Mines"
+    ],
+    "room": "Runestone Caverns"
+   },
+   {
+    "effects": [
+     {
+      "controller": {
+       "kind": "controllerOf",
+       "object": {
+        "kind": "self"
+       }
+      },
+      "kind": "createTokens",
+      "quantity": {
+       "kind": "integer",
+       "value": 2
+      },
+      "token": {
+       "abilities": [],
+       "colors": [
+        "Black"
+       ],
+       "power": {
+        "kind": "integer",
+        "value": 1
+       },
+       "subtypes": [
+        "Skeleton"
+       ],
+       "toughness": {
+        "kind": "integer",
+        "value": 1
+       },
+       "types": [
+        "Creature"
+       ]
+      }
+     }
+    ],
+    "kind": "dungeonRoom",
+    "nextRooms": [
+     "Deep Mines"
+    ],
+    "room": "Muiral's Graveyard"
+   },
+   {
+    "effects": [
+     {
+      "bind": "effect0:scryLookedCards",
+      "count": {
+       "kind": "integer",
+       "value": 3
+      },
+      "kind": "lookAtTopCards",
+      "zone": {
+       "kind": "library",
+       "player": {
+        "kind": "controllerOf",
+        "object": {
+         "kind": "self"
+        }
+       }
+      }
+     },
+     {
+      "from": {
+       "binding": "effect0:scryLookedCards",
+       "kind": "boundObjects"
+      },
+      "id": "effect0:scryBottomCards",
+      "kind": "chooseCards",
+      "maximum": {
+       "kind": "countObjects",
+       "objects": {
+        "binding": "effect0:scryLookedCards",
+        "kind": "boundObjects"
+       }
+      },
+      "minimum": {
+       "kind": "integer",
+       "value": 0
+      },
+      "player": {
+       "kind": "controllerOf",
+       "object": {
+        "kind": "self"
+       }
+      }
+     },
+     {
+      "id": "effect0:scryBottomOrder",
+      "kind": "chooseOrder",
+      "objects": {
+       "decisionId": "effect0:scryBottomCards",
+       "kind": "decisionResult"
+      },
+      "player": {
+       "kind": "controllerOf",
+       "object": {
+        "kind": "self"
+       }
+      }
+     },
+     {
+      "cards": {
+       "decisionId": "effect0:scryBottomOrder",
+       "kind": "decisionResult"
+      },
+      "kind": "moveCards",
+      "order": {
+       "decisionId": "effect0:scryBottomOrder",
+       "kind": "decisionOrder"
+      },
+      "to": {
+       "kind": "library",
+       "player": {
+        "kind": "controllerOf",
+        "object": {
+         "kind": "self"
+        }
+       },
+       "position": "bottom"
+      }
+     },
+     {
+      "id": "effect0:scryTopOrder",
+      "kind": "chooseOrder",
+      "objects": {
+       "kind": "setDifference",
+       "left": {
+        "binding": "effect0:scryLookedCards",
+        "kind": "boundObjects"
+       },
+       "right": {
+        "decisionId": "effect0:scryBottomCards",
+        "kind": "decisionResult"
+       }
+      },
+      "player": {
+       "kind": "controllerOf",
+       "object": {
+        "kind": "self"
+       }
+      }
+     },
+     {
+      "cards": {
+       "decisionId": "effect0:scryTopOrder",
+       "kind": "decisionResult"
+      },
+      "kind": "moveCards",
+      "order": {
+       "decisionId": "effect0:scryTopOrder",
+       "kind": "decisionOrder"
+      },
+      "to": {
+       "kind": "library",
+       "player": {
+        "kind": "controllerOf",
+        "object": {
+         "kind": "self"
+        }
+       },
+       "position": "top"
+      }
+     },
+     {
+      "abilityId": "scry",
+      "kind": "emitAbilitySignal",
+      "player": {
+       "kind": "controllerOf",
+       "object": {
+        "kind": "self"
+       }
+      }
+     }
+    ],
+    "kind": "dungeonRoom",
+    "nextRooms": [
+     "Mad Wizard's Lair"
+    ],
+    "room": "Deep Mines"
+   },
+   {
+    "effects": [
+     {
+      "bind": "drawnCards",
+      "count": {
+       "kind": "integer",
+       "value": 3
+      },
+      "kind": "drawCards",
+      "player": {
+       "kind": "controllerOf",
+       "object": {
+        "kind": "self"
+       }
+      }
+     },
+     {
+      "cards": {
+       "binding": "drawnCards",
+       "kind": "boundObjects"
+      },
+      "kind": "revealCards"
+     },
+     {
+      "additionalCostsApply": true,
+      "alternativeCostsAllowed": false,
+      "bind": "offeredCast",
+      "cards": {
+       "binding": "drawnCards",
+       "kind": "boundObjects"
+      },
+      "kind": "castAnyNumber",
+      "maximum": {
+       "kind": "integer",
+       "value": 1
+      },
+      "player": {
+       "kind": "controllerOf",
+       "object": {
+        "kind": "self"
+       }
+      },
+      "sourceZone": "hand",
+      "timing": {
+       "kind": "duringResolution"
+      },
+      "variableManaValue": {
+       "kind": "integer",
+       "value": 0
+      },
+      "where": {
+       "kind": "canBeCastAsSpell"
+      },
+      "withoutPayingManaCost": true
+     }
+    ],
+    "kind": "dungeonRoom",
+    "nextRooms": [],
+    "room": "Mad Wizard's Lair"
+   }
+  ],
+  "toughness": null,
+  "typeLine": "Dungeon"
+ },
+ {
+  "id": "builtin-dungeon:undercity",
+  "isGamePiece": true,
+  "manaCost": "",
+  "name": "Undercity",
+  "power": null,
+  "rules": [
+   {
+    "activeWhile": {
+     "kind": "inZone",
+     "object": {
+      "kind": "self"
+     },
+     "zone": {
+      "kind": "command"
+     }
+    },
+    "kind": "staticAbility",
+    "modifiers": [
+     {
+      "kind": "dungeonEntryRestriction",
+      "procedure": "venture into Undercity"
+     }
+    ],
+    "source": {
+     "kind": "self"
+    }
+   },
+   {
+    "effects": [
+     {
+      "candidates": {
+       "kind": "cards",
+       "where": {
+        "kind": "and",
+        "operands": [
+         {
+          "kind": "typeLineContains",
+          "value": "Basic"
+         },
+         {
+          "kind": "cardTypeContains",
+          "value": "Land"
+         }
+        ]
+       },
+       "zone": {
+        "kind": "library",
+        "player": {
+         "kind": "controllerOf",
+         "object": {
+          "kind": "self"
+         }
+        }
+       }
+      },
+      "id": "searchedCards",
+      "kind": "chooseCards",
+      "maximum": 1,
+      "minimum": 0,
+      "player": {
+       "kind": "controllerOf",
+       "object": {
+        "kind": "self"
+       }
+      }
+     },
+     {
+      "cards": {
+       "decisionId": "searchedCards",
+       "kind": "decisionResult"
+      },
+      "kind": "revealCards"
+     },
+     {
+      "cards": {
+       "decisionId": "searchedCards",
+       "kind": "decisionResult"
+      },
+      "kind": "moveCards",
+      "to": {
+       "kind": "hand",
+       "player": {
+        "kind": "controllerOf",
+        "object": {
+         "kind": "self"
+        }
+       }
+      }
+     },
+     {
+      "kind": "shuffleZone",
+      "zone": {
+       "kind": "library",
+       "player": {
+        "kind": "controllerOf",
+        "object": {
+         "kind": "self"
+        }
+       }
+      }
+     },
+     {
+      "cards": {
+       "decisionId": "searchedCards",
+       "kind": "decisionResult"
+      },
+      "kind": "recordLibrarySearch",
+      "player": {
+       "kind": "controllerOf",
+       "object": {
+        "kind": "self"
+       }
+      }
+     }
+    ],
+    "kind": "dungeonRoom",
+    "nextRooms": [
+     "Forge",
+     "Lost Well"
+    ],
+    "room": "Secret Entrance"
+   },
+   {
+    "declaration": {
+     "decisions": [
+      {
+       "candidates": {
+        "kind": "permanents",
+        "where": {
+         "kind": "cardTypeContains",
+         "value": "Creature"
+        }
+       },
+       "id": "targetPermanent",
+       "kind": "chooseTargets",
+       "maximum": 1,
+       "minimum": 1
+      }
+     ],
+     "kind": "castingDeclaration"
+    },
+    "effects": [
+     {
+      "count": {
+       "kind": "integer",
+       "value": 2
+      },
+      "counter": "+1/+1",
+      "kind": "putCounters",
+      "permanent": {
+       "id": "targetPermanent",
+       "kind": "chosenTarget"
+      }
+     }
+    ],
+    "kind": "dungeonRoom",
+    "nextRooms": [
+     "Trap!",
+     "Arena"
+    ],
+    "room": "Forge"
+   },
+   {
+    "effects": [
+     {
+      "bind": "effect0:scryLookedCards",
+      "count": {
+       "kind": "integer",
+       "value": 2
+      },
+      "kind": "lookAtTopCards",
+      "zone": {
+       "kind": "library",
+       "player": {
+        "kind": "controllerOf",
+        "object": {
+         "kind": "self"
+        }
+       }
+      }
+     },
+     {
+      "from": {
+       "binding": "effect0:scryLookedCards",
+       "kind": "boundObjects"
+      },
+      "id": "effect0:scryBottomCards",
+      "kind": "chooseCards",
+      "maximum": {
+       "kind": "countObjects",
+       "objects": {
+        "binding": "effect0:scryLookedCards",
+        "kind": "boundObjects"
+       }
+      },
+      "minimum": {
+       "kind": "integer",
+       "value": 0
+      },
+      "player": {
+       "kind": "controllerOf",
+       "object": {
+        "kind": "self"
+       }
+      }
+     },
+     {
+      "id": "effect0:scryBottomOrder",
+      "kind": "chooseOrder",
+      "objects": {
+       "decisionId": "effect0:scryBottomCards",
+       "kind": "decisionResult"
+      },
+      "player": {
+       "kind": "controllerOf",
+       "object": {
+        "kind": "self"
+       }
+      }
+     },
+     {
+      "cards": {
+       "decisionId": "effect0:scryBottomOrder",
+       "kind": "decisionResult"
+      },
+      "kind": "moveCards",
+      "order": {
+       "decisionId": "effect0:scryBottomOrder",
+       "kind": "decisionOrder"
+      },
+      "to": {
+       "kind": "library",
+       "player": {
+        "kind": "controllerOf",
+        "object": {
+         "kind": "self"
+        }
+       },
+       "position": "bottom"
+      }
+     },
+     {
+      "id": "effect0:scryTopOrder",
+      "kind": "chooseOrder",
+      "objects": {
+       "kind": "setDifference",
+       "left": {
+        "binding": "effect0:scryLookedCards",
+        "kind": "boundObjects"
+       },
+       "right": {
+        "decisionId": "effect0:scryBottomCards",
+        "kind": "decisionResult"
+       }
+      },
+      "player": {
+       "kind": "controllerOf",
+       "object": {
+        "kind": "self"
+       }
+      }
+     },
+     {
+      "cards": {
+       "decisionId": "effect0:scryTopOrder",
+       "kind": "decisionResult"
+      },
+      "kind": "moveCards",
+      "order": {
+       "decisionId": "effect0:scryTopOrder",
+       "kind": "decisionOrder"
+      },
+      "to": {
+       "kind": "library",
+       "player": {
+        "kind": "controllerOf",
+        "object": {
+         "kind": "self"
+        }
+       },
+       "position": "top"
+      }
+     },
+     {
+      "abilityId": "scry",
+      "kind": "emitAbilitySignal",
+      "player": {
+       "kind": "controllerOf",
+       "object": {
+        "kind": "self"
+       }
+      }
+     }
+    ],
+    "kind": "dungeonRoom",
+    "nextRooms": [
+     "Arena",
+     "Stash"
+    ],
+    "room": "Lost Well"
+   },
+   {
+    "declaration": {
+     "decisions": [
+      {
+       "candidates": {
+        "kind": "players"
+       },
+       "id": "targetPlayer",
+       "kind": "chooseTargets",
+       "maximum": 1,
+       "minimum": 1
+      }
+     ],
+     "kind": "castingDeclaration"
+    },
+    "effects": [
+     {
+      "amount": {
+       "kind": "integer",
+       "value": 5
+      },
+      "kind": "loseLife",
+      "player": {
+       "id": "targetPlayer",
+       "kind": "chosenTarget"
+      }
+     }
+    ],
+    "kind": "dungeonRoom",
+    "nextRooms": [
+     "Archives"
+    ],
+    "room": "Trap!"
+   },
+   {
+    "declaration": {
+     "decisions": [
+      {
+       "candidates": {
+        "kind": "permanents",
+        "where": {
+         "kind": "cardTypeContains",
+         "value": "Creature"
+        }
+       },
+       "id": "targetPermanent",
+       "kind": "chooseTargets",
+       "maximum": 1,
+       "minimum": 1
+      }
+     ],
+     "kind": "castingDeclaration"
+    },
+    "effects": [
+     {
+      "kind": "goadPermanents",
+      "objects": {
+       "id": "targetPermanent",
+       "kind": "chosenTarget"
+      }
+     }
+    ],
+    "kind": "dungeonRoom",
+    "nextRooms": [
+     "Archives",
+     "Catacombs"
+    ],
+    "room": "Arena"
+   },
+   {
+    "effects": [
+     {
+      "controller": {
+       "kind": "controllerOf",
+       "object": {
+        "kind": "self"
+       }
+      },
+      "kind": "createTokens",
+      "quantity": {
+       "kind": "integer",
+       "value": 1
+      },
+      "token": {
+       "kind": "namedToken",
+       "name": "Treasure"
+      }
+     }
+    ],
+    "kind": "dungeonRoom",
+    "nextRooms": [
+     "Catacombs"
+    ],
+    "room": "Stash"
+   },
+   {
+    "effects": [
+     {
+      "count": {
+       "kind": "integer",
+       "value": 1
+      },
+      "kind": "drawCards",
+      "player": {
+       "kind": "controllerOf",
+       "object": {
+        "kind": "self"
+       }
+      }
+     }
+    ],
+    "kind": "dungeonRoom",
+    "nextRooms": [
+     "Throne of the Dead Three"
+    ],
+    "room": "Archives"
+   },
+   {
+    "effects": [
+     {
+      "controller": {
+       "kind": "controllerOf",
+       "object": {
+        "kind": "self"
+       }
+      },
+      "kind": "createTokens",
+      "quantity": {
+       "kind": "integer",
+       "value": 1
+      },
+      "token": {
+       "abilities": [
+        {
+         "kind": "menace"
+        }
+       ],
+       "colors": [
+        "Black"
+       ],
+       "power": {
+        "kind": "integer",
+        "value": 4
+       },
+       "subtypes": [
+        "Skeleton"
+       ],
+       "toughness": {
+        "kind": "integer",
+        "value": 1
+       },
+       "types": [
+        "Creature"
+       ]
+      }
+     }
+    ],
+    "kind": "dungeonRoom",
+    "nextRooms": [
+     "Throne of the Dead Three"
+    ],
+    "room": "Catacombs"
+   },
+   {
+    "effects": [
+     {
+      "id": "topCards",
+      "kind": "bind",
+      "value": {
+       "count": {
+        "kind": "integer",
+        "value": 10
+       },
+       "kind": "libraryTopCards",
+       "zone": {
+        "kind": "library",
+        "player": {
+         "kind": "controllerOf",
+         "object": {
+          "kind": "self"
+         }
+        }
+       }
+      }
+     },
+     {
+      "cards": {
+       "binding": "topCards",
+       "kind": "boundObjects"
+      },
+      "kind": "revealCards"
+     },
+     {
+      "count": {
+       "kind": "minimum",
+       "operands": [
+        {
+         "kind": "integer",
+         "value": 1
+        },
+        {
+         "kind": "countObjects",
+         "objects": {
+          "kind": "filterObjects",
+          "objects": {
+           "binding": "topCards",
+           "kind": "boundObjects"
+          },
+          "where": {
+           "kind": "cardTypeContains",
+           "value": "Creature"
+          }
+         }
+        }
+       ]
+      },
+      "from": {
+       "binding": "topCards",
+       "kind": "boundObjects"
+      },
+      "id": "cardsForHand",
+      "kind": "chooseCards",
+      "player": {
+       "kind": "controllerOf",
+       "object": {
+        "kind": "self"
+       }
+      },
+      "where": {
+       "kind": "cardTypeContains",
+       "value": "Creature"
+      }
+     },
+     {
+      "bind": "movedOntoBattlefield",
+      "cards": {
+       "decisionId": "cardsForHand",
+       "kind": "decisionResult"
+      },
+      "kind": "moveCards",
+      "to": {
+       "enterWithCounters": [
+        {
+         "count": {
+          "kind": "integer",
+          "value": 3
+         },
+         "counter": "+1/+1"
+        }
+       ],
+       "kind": "battlefield",
+       "player": {
+        "kind": "controllerOf",
+        "object": {
+         "kind": "self"
+        }
+       },
+       "tapped": false
+      }
+     },
+     {
+      "duration": {
+       "kind": "untilNextTurn",
+       "player": {
+        "kind": "controllerOf",
+        "object": {
+         "kind": "self"
+        }
+       }
+      },
+      "keyword": "hexproof",
+      "kind": "grantKeyword",
+      "object": {
+       "binding": "movedOntoBattlefield",
+       "kind": "singleBoundObject"
+      }
+     },
+     {
+      "kind": "shuffleZone",
+      "zone": {
+       "kind": "library",
+       "player": {
+        "kind": "controllerOf",
+        "object": {
+         "kind": "self"
+        }
+       }
+      }
+     }
+    ],
+    "kind": "dungeonRoom",
+    "nextRooms": [],
+    "room": "Throne of the Dead Three"
+   }
+  ],
+  "toughness": null,
+  "typeLine": "Dungeon — Undercity"
+ }
+]

@@ -10,7 +10,7 @@ use deepdeck_net::{Live, Marking, Set, Sym, Transition, sym};
 use std::sync::Arc;
 
 /// The moves of a player with priority, against the answers to what a move of its own asks.
-const PLAYED: [&str; 7] = [
+pub const PLAYED: [&str; 7] = [
     "cast", "land", "activate", "mana", "attack", "block", "pass",
 ];
 /// Times the move is made to come back to where it was: more than the rooms of the longest dungeon.

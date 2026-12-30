@@ -3,6 +3,7 @@
 use super::attachments::enchants_own;
 use super::core::{Builder, card_of};
 use super::counters::any_exiled;
+use super::dungeons::dungeon_event;
 use super::effects::times;
 use super::tools::{
     Entry, none_in, one, parts, path_of, rest_after, some_in, tag, terms_of, text_of, text_or, tok,
@@ -1244,6 +1245,13 @@ impl Builder {
                     self.imprints(side, name, index, &imprinted);
                     continue;
                 }
+                if events.len() == 1 && self.dungeon_completed(&condition, side).is_some() {
+                    // "if you have completed a dungeon": known as it resolves, the permanent there
+                    let waits = self.waits_entered(side, name, index);
+                    let shown = Some("enters".into());
+                    self.trigger_moves(side, name, index, rule, item, waits, shown, &arcs, "");
+                    continue;
+                }
                 let added = mana_added(rule);
                 if (!self.ability_counters.is_empty() || waits_there || unless_paid(rule).is_some())
                     && condition.is_null()
@@ -1397,6 +1405,8 @@ impl Builder {
                 Some("attacks".into())
             } else if kind == "combatDamageToPlayer" && item.get("source").kind() == "self" {
                 Some("deals combat damage to a player".into())
+            } else if let Some(label) = dungeon_event(kind) {
+                Some(label.into())
             } else if kind == "attachedPermanentDied" {
                 Some("the creature it is attached to dies".into())
             } else if departure.is_some() {
@@ -1505,6 +1515,10 @@ impl Builder {
                 self.combat_triggers.push((place, side, name, kind.into()));
             } else if let Some(block) = block.filter(|_| blocks) {
                 self.block_triggers.push((place, side, name, block));
+            } else if kind == "dungeonCompleted" {
+                for (whose, there) in &places {
+                    self.watch_completions(*there, side, name, *whose, rule);
+                }
             } else if player_event(kind).is_some() {
                 for (s, there) in &places {
                     if kind == "cardDrawn" && item.get("drawOrdinal").truthy() {
@@ -1875,6 +1889,9 @@ impl Builder {
         name: Sym,
     ) -> Option<(Vec<Guard>, Vec<Guard>)> {
         if let found @ Some(_) = creature_count_guards(condition, side) {
+            return found;
+        }
+        if let found @ Some(_) = self.dungeon_completed(condition, side) {
             return found;
         }
         if let Some((place, least)) = events_this_turn(condition, side) {
@@ -2916,7 +2933,12 @@ impl Builder {
     /// it takes away. A trigger with nothing to choose resolves at once unless a player holds such a spell.
     pub fn countered_triggers(&mut self) {
         let mut waiting: Map<Sym, Vec<Sym>> = Map::default();
-        for t in self.net.transitions.values().filter(|t| t.is("trigger")) {
+        for t in self
+            .net
+            .transitions
+            .values()
+            .filter(|t| t.is("trigger") && !t.told("choice").truthy())
+        {
             for (p, _) in t.inputs.iter().filter(|(p, _)| p.starts_with("trig:")) {
                 waiting.entry(*p).or_default().push(t.id);
             }

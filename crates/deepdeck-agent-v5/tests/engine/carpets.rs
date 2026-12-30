@@ -5,7 +5,7 @@ use deepdeck_engine_runtime::engine::{DecisionKind, GameState};
 use deepdeck_net::build::reader::marking_from_decision;
 use deepdeck_net::build::turn::set_phase;
 use deepdeck_net::zones::{engine_step, phase_place};
-use deepdeck_net::{Ir, Live, Marking, ir, sym};
+use deepdeck_net::{Live, Marking, ir, sym};
 use serde_json::{Value, json};
 
 const CARPET: Printed = (

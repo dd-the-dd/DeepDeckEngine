@@ -51,7 +51,7 @@ const PAIRED_EFFECTS: [&str; 4] = [
     "tapPermanent",
 ];
 /// The places a creature a move names may be in: out of combat, attacking unblocked, blocking.
-const AIMED_ZONES: [&str; 5] = ["bf", "tapped", "new", "atk", "blocking"];
+pub const AIMED_ZONES: [&str; 5] = ["bf", "tapped", "new", "atk", "blocking"];
 
 /// One creature an "up to N targets" move may take: the kind, the suffix, what it takes, what it gives, the
 /// card it returns.
@@ -1499,6 +1499,20 @@ impl Builder {
                     .copied();
                 let kept = less(&base.outputs, wide);
                 let provenance = base.provenance.with("target", kind).with("effect", effect);
+                if let Some(given) = self.lasting(&base, &source, path) {
+                    let ident = (sym!("{}@{kind}", base.id), mine_tag(q).into());
+                    out.extend(self.lasting_variants(
+                        &base,
+                        q,
+                        kind,
+                        &info,
+                        given,
+                        &kept,
+                        ident,
+                        &provenance,
+                    ));
+                    continue;
+                }
                 out.extend(self.pump_variants(
                     &base,
                     q,

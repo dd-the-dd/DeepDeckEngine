@@ -822,7 +822,7 @@ impl WinShare {
                 out.add(library, 1.0);
             }
         } else if step.told("exiles").truthy() {
-            for zone in ["playable", "playableNext"] {
+            for zone in ["playable", "playableNext", "playableKept"] {
                 let place = sym!("{zone}:{side}:{card}");
                 if out.at(place) > before.at(place) {
                     out.add(place, -1.0);

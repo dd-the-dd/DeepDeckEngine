@@ -5,6 +5,7 @@
 
 use crate::build::combat_moves::shielded;
 use crate::build::core::{Builder, EachDestroyed, TARGET_POWER, creatures};
+use crate::build::dungeons::{Unless, offers_unless};
 use crate::build::tools::{Entry, effect_at, one, path_of, rule_at, text_of, text_or, tok};
 use crate::cards::game_pieces::GIVEN_UP;
 use crate::cards::graph::other;
@@ -542,6 +543,8 @@ struct Reading {
     give: Option<Give>,
     exiled: Option<Exiled>,
     swapped: bool,
+    /// What the players may pay not to suffer (`unless_arcs`).
+    offers: Vec<Unless>,
 }
 
 impl Builder {
@@ -717,6 +720,11 @@ impl Builder {
             give: gives(&rule),
             exiled: exiled_to_play(&rule),
             swapped: swap(&rule).is_some(),
+            offers: if self.of_a_dungeon(side, name) {
+                offers_unless(&rules, index)
+            } else {
+                vec![]
+            },
             card,
             rules,
             rule,
@@ -841,7 +849,11 @@ impl Builder {
                 let entire = exiled.count.is_null();
                 let (what, when) = (
                     if entire { "hand" } else { "top" },
-                    if exiled.lasts { "next" } else { "now" },
+                    match (exiled.lasts, exiled.ever) {
+                        (_, true) => "ever",
+                        (true, _) => "next",
+                        _ => "now",
+                    },
                 );
                 let request = self.rule_place(sym!("exileReq:{side}:{what}:{when}"), side);
                 let amount = if entire {
@@ -863,6 +875,10 @@ impl Builder {
                     one(),
                 ));
             }
+        }
+        outputs.extend(self.dungeon_arcs(side, &r.card, index));
+        if !r.offers.is_empty() {
+            outputs.extend(self.unless_arcs(side, name, &r.card, index));
         }
         outputs.extend(self.proliferate(side, name, index));
         outputs.extend(self.installs(side, name, index, true));
@@ -905,6 +921,12 @@ impl Builder {
             return; // an effect of a mode this move does not choose
         }
         let done = node_at(&r.rules, at);
+        if self.read_with_dungeons(&r.rule, &done) {
+            return; // `dungeon_arcs`
+        }
+        if self.only_path.is_none() && r.offers.iter().any(|o| at.starts_with(o.path.as_str())) {
+            return; // done by the one who does not pay (`unless_arcs`)
+        }
         if r.amassed.is_some()
             && (done.kind() == "createTokens" || done.is_map() && army_counters(&done))
         {
@@ -1955,6 +1977,9 @@ impl Builder {
             return tests
                 .into_iter()
                 .try_fold(one(), |met, test| test.map(|test| least(met, test)));
+        }
+        if kind == "completedDungeon" {
+            return self.dungeon_completed_weight(condition, side, holds);
         }
         let told = condition.get("operator").text();
         let against = opposite(told).filter(|_| kind == "compare")?;

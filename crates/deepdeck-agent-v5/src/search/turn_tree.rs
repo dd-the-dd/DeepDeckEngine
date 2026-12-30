@@ -7,6 +7,7 @@
 use crate::search::debts::in_debt;
 use crate::search::mover::{Mover, aimed_apart, move_id};
 use crate::search::relevant_numbers::{Doubt, Watch, order};
+use crate::search::repeats::PLAYED;
 use crate::search::scenarios::{Line, PLAYS};
 use crate::search::seat::Seat;
 use crate::search::step::Moved;
@@ -1081,6 +1082,8 @@ pub struct TurnTree {
     pub fouilles: Map<Sym, Map<i64, Map<Option<Sym>, Move>>>,
     dons: Map<Sym, Map<Sym, Move>>,
     offertes: Map<Sym, Vec<Move>>,
+    /// The dungeon rooms of the line played again, last one first: `pioche` enters these, not the best scored.
+    salles: RefCell<Vec<Sym>>,
     /// My turn is played to its end (`fougue`).
     pub fonce: Cell<bool>,
     /// The cards played (spells, activated abilities) in the present turn (`Partie::jouees`).
@@ -1368,6 +1371,7 @@ impl TurnTree {
             fouilles,
             dons,
             offertes,
+            salles: RefCell::default(),
             fonce: Cell::new(false),
             jouees: RefCell::default(),
             root: RefCell::default(),
@@ -2259,7 +2263,16 @@ impl TurnTree {
                     self.compter("cartes revelees", 1);
                     break;
                 }
-                if let Some(b) = first_max(choix, |x| (x.0, x.1)) {
+                let prevue = self.salles.borrow().last().copied();
+                let prevue = prevue.and_then(|id| choix.iter().position(|x| x.1 == id));
+                let pris = match prevue {
+                    Some(i) => {
+                        self.salles.borrow_mut().pop();
+                        Some(choix.swap_remove(i))
+                    }
+                    None => first_max(choix, |x| (x.0, x.1)),
+                };
+                if let Some(b) = pris {
                     m = b.2;
                     fait = true;
                     self.compter("capacites", 1);
@@ -3836,8 +3849,11 @@ impl TurnTree {
                 sym!("playable:{q}:{nom}")
             };
             y.add(ici, 1.0);
-            if !de_main && r.ends_with(":next") {
+            if !de_main && (r.ends_with(":next") || r.ends_with(":ever")) {
                 y.add(sym!("playableNext:{q}:{nom}"), 1.0);
+            }
+            if !de_main && r.ends_with(":ever") {
+                y.add(sym!("playableKept:{q}:{nom}"), 1.0);
             }
             let y = y.compact();
             let suites: Vec<Move> = mover
@@ -4238,6 +4254,9 @@ impl TurnTree {
         let mut m = self.pioche(m, &mut ordre);
         let mut mv: Vec<Step> = vec![];
         let mut vises = 0; // the targets chosen with the move just played
+        let des_salles = steps
+            .iter()
+            .any(|x| net.transitions.need(x.transition).told("room").truthy());
         'coup: for (i, x) in steps.iter().enumerate() {
             let t = net.transitions.need(x.transition);
             if vises > 0 {
@@ -4273,10 +4292,25 @@ impl TurnTree {
                     mv.extend(suite[..vises].iter().cloned());
                 }
                 let after = self.annonce(self.moi, &m, &mv, root, 0);
+                // (what the line answers to this move, up to its next one)
+                let mut salles: Vec<Sym> = steps[i + 1..]
+                    .iter()
+                    .map(|y| net.transitions.need(y.transition))
+                    .take_while(|y| !y.is("cast") && !y.is("activate"))
+                    .filter(|y| y.told("room").truthy())
+                    .map(|y| y.id)
+                    .collect();
+                salles.reverse();
+                *self.salles.borrow_mut() = salles;
                 m = self.pioche(Self::sien(self.moi, &m, after, None), &mut ordre);
+                self.salles.borrow_mut().clear();
                 mv.clear();
                 etapes.borrow_mut().push(m.clone());
                 continue;
+            }
+            if des_salles && !PLAYED.iter().any(|k| t.is(k)) && !net.enabled(&m, &t) {
+                mv.clear();
+                continue; // answered already, as the room resolved (a scry)
             }
             let fois = x.times.max(1) as usize;
             for z in mv.iter().chain(std::iter::repeat_n(x, fois)) {

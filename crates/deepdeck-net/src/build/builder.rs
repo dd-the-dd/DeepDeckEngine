@@ -486,6 +486,10 @@ impl Builder {
         self.net.breath.stage("tolls_paid", &self.net);
         self.sacrifices_asked();
         self.net.breath.stage("sacrifices_asked", &self.net);
+        self.own_returns();
+        self.net.breath.stage("own_returns", &self.net);
+        self.offers_of_unless();
+        self.net.breath.stage("offers_of_unless", &self.net);
         self.edicts();
         self.net.breath.stage("edicts", &self.net);
         self.offered_sacrifices();
@@ -649,6 +653,8 @@ impl Builder {
         self.net.breath.stage("forced_triggers", &self.net);
         self.countered_triggers();
         self.net.breath.stage("countered_triggers", &self.net);
+        self.dungeon_moves();
+        self.net.breath.stage("dungeon_moves", &self.net);
         self.attach_at_once();
         self.net.breath.stage("attach_at_once", &self.net);
         self.untaps_at_once();

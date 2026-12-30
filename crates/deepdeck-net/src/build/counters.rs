@@ -1182,7 +1182,7 @@ impl Builder {
     }
 
     /// Where `side` owes the sacrifice of a permanent `where_` accepts: one place per filter.
-    fn edict_place(&mut self, side: Sym, where_: &Ir) -> Sym {
+    pub fn edict_place(&mut self, side: Sym, where_: &Ir) -> Sym {
         let mut place = sym!("edict:{side}");
         let mut n = 1;
         while self.edict_filters.get(&place).is_some_and(|w| w != where_) {

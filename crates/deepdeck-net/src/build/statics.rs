@@ -651,6 +651,9 @@ impl Builder {
         } else {
             condition
         };
+        if let found @ Some(_) = self.dungeon_completed(condition, side) {
+            return found;
+        }
         let at_least = Ir::from(">=");
         if let Some((place, least)) = events_this_turn(condition, side) {
             if !self.net.has(place) {
@@ -2013,6 +2016,10 @@ impl Builder {
                     side,
                     &of_player(condition.get("condition"), condition.get("players")),
                 );
+            }
+            "completedDungeon" => {
+                let (holds, fails) = self.dungeon_completed(condition, side)?;
+                return Some((*holds.first()?, *fails.first()?));
             }
             "duringControllerTurn" => return Some(self.turn_gate(side)),
             "notYourTurn" => {
