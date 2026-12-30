@@ -1012,10 +1012,12 @@ fn read(
         _ => "cast",
     };
     let Ways { moves, unread } = ways(tree, marking, item, side);
-    if let Some(what) = unread {
+    let kept = if let Some(what) = unread {
         count(&what);
-    }
-    let kept = on_targets(tree, marking, moves.clone(), item, cards);
+        Some(vec![]) // (no way of it is known, whatever its target)
+    } else {
+        on_targets(tree, marking, moves.clone(), item, cards)
+    };
     if kept.is_none() {
         // (on a target the net has no way for: never read as on another one)
         count(&target_unread(name));

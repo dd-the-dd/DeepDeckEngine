@@ -420,6 +420,7 @@ impl TreeAgent {
         } else {
             let at = holding(&paid);
             let found = ways(&tree, &at, &item, me());
+            let told = found.unread.is_none();
             if let Some(what) = &found.unread {
                 self.count(what);
             }
@@ -427,7 +428,7 @@ impl TreeAgent {
             // (its target is chosen already)
             let cards = seen(raw, decision.player_id);
             let found = on_targets(&tree, &at, found, &item, &cards);
-            if found.is_none() {
+            if told && found.is_none() {
                 self.count(&target_unread(text(card.get("definition").get("name"))));
             }
             for (way, effect) in found.unwrap_or_default() {
