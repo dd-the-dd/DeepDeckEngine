@@ -667,6 +667,8 @@ pub struct Builder {
     pub base_kinds: Set<(Sym, Sym)>,
     /// The tickets given to the guards filled at the end of the build (`late`).
     pub tickets: u32,
+    /// The mana added at each main phase, once a turn: its place, whose, the copies left to do it (`step_mana`).
+    pub main_phases: Vec<(Sym, Sym, Expr)>,
     // lot B
     /// `_attach_payoff`, once read.
     pub payoff: Map<Sym, bool>,
