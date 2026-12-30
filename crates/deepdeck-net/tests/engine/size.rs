@@ -67,14 +67,42 @@ fn how_many_moves_the_nets_hold() {
             ),
         ] {
             let started = std::time::Instant::now();
+            let most = if what.contains("both") || what == "lands alone" {
+                3_000_000
+            } else {
+                150_000
+            };
             let made = catching(|| {
-                build_petri_net(&mine, &theirs, false, 0, Some(150_000), &Breath::default())
+                build_petri_net(&mine, &theirs, false, 0, Some(most), &Breath::default())
             });
-            let said = made.map(|net| (net.transitions.len(), net.kinds.len(), net.places.len()));
+            let said = made
+                .as_ref()
+                .map(|net| (net.transitions.len(), net.kinds.len(), net.places.len()));
             println!(
                 "SIZE|{what}|birds {birds}|{said:?}|{:.1} s",
                 started.elapsed().as_secs_f64()
             );
+            let Ok(net) = made else { continue };
+            let mut parts: std::collections::BTreeMap<(String, bool, bool), usize> =
+                Default::default();
+            for t in net.transitions.values() {
+                let key = (
+                    t.kind.to_string(),
+                    t.id.contains(" <- "),
+                    t.id.contains("Mockingbird"),
+                );
+                *parts.entry(key).or_default() += 1;
+            }
+            let mut parts: Vec<_> = parts.into_iter().collect();
+            parts.sort_by_key(|p| std::cmp::Reverse(p.1));
+            println!(
+                "PARTS|{what}|birds {birds}|{:?}",
+                &parts[..parts.len().min(16)]
+            );
+            let mut kinds: Vec<String> =
+                net.kinds.keys().map(|(s, k)| format!("{s}:{k}")).collect();
+            kinds.sort();
+            println!("KINDS|{what}|birds {birds}|{}", kinds.join(", "));
         }
     }
 }
