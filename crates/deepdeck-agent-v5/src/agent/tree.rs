@@ -31,7 +31,7 @@ use crate::agent::value::{
 };
 use crate::deck::card_sets::admits;
 use crate::search::combat_search::CombatSearch;
-use crate::search::comparator::ON_BATTLEFIELD;
+use crate::search::comparator::{ON_BATTLEFIELD, compare, view};
 use crate::search::debts::on_scale;
 use crate::search::premove::{Plan, Point, once_less};
 use crate::search::relevant::postponed;
@@ -1413,6 +1413,16 @@ impl TreeAgent {
                 )
             })
             .collect();
+        if let Some(kept) = self.legend_planned(&seat, &roots) {
+            self.count("legend.planned");
+            self.say(
+                decision,
+                kept,
+                format!("Keep the copy that is {}: the plan goes on with it.", told[&kept]),
+                ir!({"model": V5}),
+            );
+            return Ok(Some(decision.choose(&offered[&kept])));
+        }
         let play = |key: Sym, deal: &Rc<Tirage>| {
             let (t, r, d) = (tree.clone(), roots[&key].clone(), deal.clone());
             self.game_of(&tree, &root, move || t.melange(&r, &d))
@@ -1454,6 +1464,24 @@ impl TreeAgent {
             ir!({"model": V5}),
         );
         Ok(Some(decision.choose(&offered[&best])))
+    }
+
+    /// The copy the plan goes on with: with it alone, the position is the next one the plan expects.
+    fn legend_planned(&self, seat: &Seat, roots: &Map<Sym, Rc<Marking>>) -> Option<Sym> {
+        let plan = self.plan.borrow().clone()?;
+        if !Rc::ptr_eq(&plan.net, &seat.net) {
+            return None;
+        }
+        let points = plan.points.borrow();
+        let next = view(&seat.net, &points.get(plan.index.get())?.marking);
+        let mut fits = roots.iter().filter(|(_, root)| {
+            let there = view(&seat.net, &seat.net.settle(root));
+            compare(&next, &there, None, &seat.skip)
+                .iter()
+                .all(|d| d.quantity.starts_with("manaLeft:")) // (the Engine chose which lands it tapped)
+        });
+        let (kept, _) = fits.next()?;
+        fits.next().is_none().then_some(*kept)
     }
 
     /// The card name (or the creature type) a card of mine asks for: the one that adds the most to the net's score
