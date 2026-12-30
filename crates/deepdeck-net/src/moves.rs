@@ -5,8 +5,8 @@ use crate::Map;
 use crate::expr::{Expr, Node, constant, least, lin, unless};
 use crate::ir::Ir;
 use crate::net::{
-    Family as GuardFamily, GENERIC_FIRST, NAMING, Op, PetriNet, Transition, count, entered_naming,
-    paid_first,
+    Age, Family as GuardFamily, GENERIC_FIRST, NAMING, Op, PetriNet, Transition, count,
+    entered_naming, paid_first,
 };
 use crate::sym;
 use crate::sym::Sym;
@@ -513,6 +513,8 @@ impl Family {
                 .map(|(b, g)| g.renamed(name(&g.place), grown(g.rhs, b.rhs, k)))
                 .collect(),
             provenance,
+            // (either one written again makes another move of it)
+            age: Age(last.age.0.max(before.age.0)),
             ..Transition::clone(last)
         }
     }
