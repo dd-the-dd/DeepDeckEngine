@@ -23,6 +23,7 @@ use crate::zones::{COLORS, IDLE_ZONES, SACRIFICE_ZONES, WUBRG, phase_place};
 use crate::{
     Arcs, Expr, Family, Guard, Ir, Map, Op, Set, Sym, Transition, constant, ir, least, lin, sym,
 };
+use std::sync::Arc;
 
 /// Places of a card that is not on the battlefield.
 const OUT_OF_PLAY: [&str; 7] = [
@@ -1679,7 +1680,11 @@ impl Builder {
                     ));
                 }
                 if life != 0.0 {
-                    paid.outputs.push((sym!("lifeLost:{side}"), constant(life)));
+                    let lost = (sym!("lifeLost:{side}"), constant(life));
+                    paid.outputs.push(lost);
+                    if let Some(costs) = &mut paid.paid {
+                        Arc::make_mut(costs).outputs.push(lost);
+                    }
                     paid.guards.extend(life_payable(side, &[constant(life)]));
                 }
                 let name = joined(&named, "+");

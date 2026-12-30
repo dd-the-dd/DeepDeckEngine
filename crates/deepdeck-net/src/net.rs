@@ -155,6 +155,16 @@ pub struct Transition {
     pub batch: bool,
     /// A mapping (`Ir::Map`).
     pub provenance: Ir,
+    /// What an activated ability takes and gives as its cost: paid as it is activated, and so even if it is countered
+    /// (CR 601.2h, 602.2b). The rest is its effect. None: the builder did not tell them apart.
+    pub paid: Option<Arc<Paid>>,
+}
+
+/// The arcs of a move that pay its cost, but for its mana: mana always pays a cost, and how is chosen later.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Paid {
+    pub inputs: Arcs,
+    pub outputs: Arcs,
 }
 
 impl Transition {
@@ -185,7 +195,31 @@ impl Transition {
             priority: 0,
             batch: false,
             provenance: Ir::empty(),
+            paid: None,
         }
+    }
+    /// The cost of a move made from `made` by the ways to pay it: `made` has the arcs `costs` and those of its effect.
+    pub fn paid_from(&self, made: &Transition, costs: &Paid) -> Option<Arc<Paid>> {
+        // (an arc of the cost the effect undoes is in no move, but it is paid: a source tapped, then of another kind)
+        let cost = |all: &Arcs, made: &Arcs, costs: &Arcs| {
+            let mut paid = split_arcs(all, &split_arcs(made, costs).1).1;
+            paid.extend(split_arcs(costs, made).1);
+            paid.retain(|(p, _)| !p.starts_with("mana:"));
+            paid
+        };
+        Some(Arc::new(Paid {
+            inputs: cost(&self.inputs, &made.inputs, &costs.inputs),
+            outputs: cost(&self.outputs, &made.outputs, &costs.outputs),
+        }))
+    }
+    /// Its cost, the places renamed.
+    pub fn paid_renamed(&self, to: &Map<Sym, Sym>) -> Option<Arc<Paid>> {
+        self.paid.as_ref().map(|paid| {
+            Arc::new(Paid {
+                inputs: renamed_arcs(&paid.inputs, to),
+                outputs: renamed_arcs(&paid.outputs, to),
+            })
+        })
     }
     /// `t.side == side`.
     pub fn of(&self, side: &str) -> bool {
@@ -782,6 +816,20 @@ pub fn arc_difference(arcs: &[(Sym, Expr)], base: &[(Sym, Expr)]) -> Arcs {
         })
         .copied()
         .collect()
+}
+
+/// The arcs that are among `these`, each of which is used once, and the others.
+pub fn split_arcs(arcs: &[(Sym, Expr)], these: &[(Sym, Expr)]) -> (Arcs, Arcs) {
+    let mut left = these.to_vec();
+    arcs.iter()
+        .copied()
+        .partition(|arc| match left.iter().position(|a| a == arc) {
+            Some(at) => {
+                left.remove(at);
+                true
+            }
+            None => false,
+        })
 }
 
 /// `_guard_difference`.

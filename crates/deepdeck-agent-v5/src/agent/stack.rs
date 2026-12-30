@@ -13,19 +13,6 @@ type Move = Arc<Transition>;
 
 /// What an answer must add, as everywhere in the playouts (`TurnTree::parole`).
 pub const LEAST_GAIN: f64 = 0.01;
-/// Where the source of an ability on the stack was, or went, as its cost was paid.
-const SOURCE_ZONES: [&str; 9] = [
-    "bf",
-    "tapped",
-    "new",
-    "gy",
-    "exile",
-    "perms",
-    "lands",
-    "creatures",
-    "artifacts",
-];
-
 /// An object of the stack: what is left to do when it resolves (`TurnTree::resout`).
 #[derive(Clone)]
 pub struct Pending {
@@ -92,68 +79,6 @@ fn aimed(ways: &[Move], item: &Ir, cards: &Map<Sym, Sym>) -> Vec<Move> {
     if hit.is_empty() { ways.to_vec() } else { hit }
 }
 
-/// An activated ability once its cost is paid: only what it does is left.
-fn paid(tree: &TurnTree, way: &Move, rule: &Ir) -> Move {
-    let effect = tree.coupe(way).1.clone();
-    let (side, card) = (
-        crate::agent::planner::said(way.side),
-        crate::agent::planner::said(way.card),
-    );
-    let mine: Set<Sym> = SOURCE_ZONES
-        .iter()
-        .flat_map(|z| [sym!("{z}:{side}"), sym!("{z}:{side}:{card}")])
-        .collect();
-    let life: Vec<Option<f64>> = rule
-        .get("costs")
-        .items()
-        .iter()
-        .filter(|c| c.kind() == "payLife")
-        .map(|c| c.get("amount").get("value").num())
-        .collect();
-    let lost = sym!("lifeLost:{side}");
-    let source = effect.inputs.iter().any(|(p, _)| mine.contains(p));
-    // (what else it puts there counts: the land a fetch land finds is a land and a permanent more)
-    let whole: Set<Sym> = ["perms", "lands", "creatures", "artifacts"]
-        .iter()
-        .map(|z| sym!("{z}:{side}"))
-        .collect();
-    let gone: Vec<Sym> = ["gy", "exile"]
-        .iter()
-        .filter(|z| {
-            effect
-                .outputs
-                .iter()
-                .any(|(p, _)| *p == sym!("{z}:{side}:{card}"))
-        })
-        .map(|z| sym!("{z}:{side}"))
-        .collect();
-    let outputs = effect
-        .outputs
-        .iter()
-        .filter(|(p, w)| {
-            let paid = source && mine.contains(p) && !whole.contains(p);
-            let more = gone.contains(p) && w.constant() != Some(1.0);
-            (!paid || more) && !(*p == lost && life.contains(&w.constant()))
-        })
-        .map(|(p, w)| match w.constant() {
-            // (its own source went there as it was paid)
-            Some(n) if source && gone.contains(p) => (*p, constant(n - 1.0)),
-            _ => (*p, *w),
-        })
-        .collect();
-    let inputs = effect
-        .inputs
-        .iter()
-        .filter(|(p, _)| !mine.contains(p))
-        .copied()
-        .collect();
-    Arc::new(Transition {
-        inputs,
-        outputs,
-        ..(*effect).clone()
-    })
-}
-
 fn rule_index(item: &Ir) -> Option<usize> {
     let rule = item.get("abilityRule");
     if !rule.is_map() {
@@ -204,7 +129,7 @@ fn ways(tree: &TurnTree, marking: &Marking, item: &Ir, side: Sym) -> Vec<(Move, 
             .into_iter()
             .filter(|t| t.is("activate") && *t.told("ability") == Ir::Int(index as i64))
             .map(|t| {
-                let effect = paid(tree, &t, item.get("abilityRule"));
+                let effect = tree.coupe(&t).1.clone(); // (its cost is paid already)
                 (t, effect)
             })
             .collect();

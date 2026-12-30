@@ -14,7 +14,7 @@ use crate::search::win_share::{ATTACKS, WinShare, no_landmarks, put_off};
 use deepdeck_net::cards::cast_profile::{matches, parse_cost};
 use deepdeck_net::cards::repeated_process::passes_again;
 use deepdeck_net::expr::{constant, lin};
-use deepdeck_net::net::{GENERIC_FIRST, Op, bind_arcs};
+use deepdeck_net::net::{GENERIC_FIRST, Op, bind_arcs, split_arcs};
 use deepdeck_net::pynum::{crc32, first_max, first_min, float_repr, pymax, pymin};
 use deepdeck_net::pyrandom::Random;
 use deepdeck_net::zones::{BATTLEFIELD_ZONES, STEPS, phase_place};
@@ -2349,8 +2349,14 @@ impl TurnTree {
             return known.clone();
         }
         let q = t.side.expect("a spell has its player");
+        // an activated ability says itself what its cost takes and gives; a card its effect takes from a graveyard, a hand
+        // or exile is a target or a choice of its resolution, no part of its cost
+        let (dit_i, dit_o) = t.paid.as_ref().map_or((vec![], vec![]), |paid| {
+            (paid.inputs.clone(), paid.outputs.clone())
+        });
         let mien = |p: Sym| {
             joueur(&p) == q.as_str()
+                && !(t.paid.is_some() && matches!(zone(&p), "hand" | "gy" | "exile"))
                 && matches!(
                     zone(&p),
                     "hand"
@@ -2390,11 +2396,18 @@ impl TurnTree {
                 mains.insert(sym!("hand:{q}:{c}"));
             }
         }
-        let (mut ci, mut ei): (Vec<_>, Vec<_>) = t
-            .inputs
-            .iter()
-            .copied()
+        let (mut ci, suite) = split_arcs(&t.inputs, &dit_i);
+        let (siens, mut ei): (Vec<_>, Vec<_>) = suite
+            .into_iter()
             .partition(|(p, _)| mien(*p) || terre.contains(p));
+        ci.extend(siens);
+        // what the cost gives and the effect takes back, or the other way: in the whole move they cancel out
+        let (absents_i, absents_o) = (
+            split_arcs(&dit_i, &t.inputs).1,
+            split_arcs(&dit_o, &t.outputs).1,
+        );
+        ci.extend(absents_i.iter().copied());
+        ei.extend(absents_o.iter().copied());
         if t.told("entryPaid").truthy() {
             // the card discarded to enter: as it resolves, not as it is cast
             let main = sym!("hand:{q}");
@@ -2414,13 +2427,17 @@ impl TurnTree {
         }
         let (perdue, au_tour) = (sym!("lifeLost:{q}"), sym!("lostAtTurn:{q}"));
         let autrement = t.id.contains("@alt");
-        let (tete, reste): (Vec<_>, Vec<_>) = t.outputs.iter().copied().partition(|(p, _)| {
+        let (mut tete, suite) = split_arcs(&t.outputs, &dit_o);
+        let (siens, mut reste): (Vec<_>, Vec<_>) = suite.into_iter().partition(|(p, _)| {
             autrement && (*p == perdue || *p == au_tour)
                 || p.starts_with("storm:")
                 || p.starts_with("perCast:")
                 || p.starts_with("giveReq:") && p.ends_with(":cascade")
                 || mains.contains(p)
         });
+        tete.extend(siens);
+        tete.extend(absents_o);
+        reste.extend(absents_i);
         let cout = Transition {
             id: sym!("{}~cout", t.id),
             inputs: ci,
