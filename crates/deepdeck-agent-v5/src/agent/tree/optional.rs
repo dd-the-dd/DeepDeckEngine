@@ -5,7 +5,7 @@ use super::unless::once_paid;
 use super::{V5, front, ranked};
 use crate::agent::decision::{Action, Decision, text, whole};
 use crate::agent::planner::{meet, names};
-use crate::agent::stack::{Pending, aimed, amounts, read_stack, seen, ways};
+use crate::agent::stack::{Pending, aimed, read_stack, seen, ways};
 use crate::agent::value::{Found, TreeAgent, me, signed};
 use crate::search::turn_tree::{Objet, Ordre, Tirage, TurnTree};
 use deepdeck_net::build::effects::pay_or_lose;
@@ -381,16 +381,6 @@ impl TreeAgent {
                 continue;
             };
             let flip = sym!("won:me:{called}:{index}");
-            // (a player who is not told: no move is read, and `ways` says so)
-            let place = sym!("trig:me:{called}:{index}");
-            for amount in amounts(&tree, &item, me(), place).unwrap_or_default() {
-                if !there.iter().any(|(p, _)| *p == amount) {
-                    let Some(dealt) = damage(rule, card, raw) else {
-                        return Ok(None);
-                    };
-                    there.push((amount, dealt));
-                }
-            }
             // (a move that asks for the mana finds what those lands gave)
             if yes.decisions().find("manaPayment").is_some()
                 && t.told("paid").truthy()
@@ -668,15 +658,4 @@ impl TreeAgent {
         );
         Some(decision.choose_cards(&ids))
     }
-}
-
-/// The damage the event that triggered it told: a creature deals its power (CR 510.1a).
-pub(super) fn damage(rule: &Ir, card: &Ir, raw: &Ir) -> Option<f64> {
-    if !rule.get("event").kind().starts_with("combatDamage") {
-        return None;
-    }
-    let id = Sym::from(card.get("instanceId").py_str());
-    let now = raw.get("calculatedStats").get(&id).get("currentPower");
-    now.num()
-        .or_else(|| card.get("definition").get("power").py_str().parse().ok())
 }
