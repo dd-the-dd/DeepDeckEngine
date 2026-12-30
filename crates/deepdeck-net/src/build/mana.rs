@@ -2317,6 +2317,9 @@ impl Builder {
     /// colours spent it enters as `counted_kind` k, a kind of its own with k counters in its body: two of them with
     /// different counters are not one kind (one power), as a fight or a block needs.
     pub fn colors_spent_counters(&mut self) {
+        if !self.any_card(counts_colors_spent) {
+            return;
+        }
         let makes = self.made_colors();
         for t in self.net.transitions.all() {
             let Some(side) = t.side.filter(|_| t.is("cast")) else {
@@ -2395,6 +2398,10 @@ impl Builder {
     /// it. X paid with one mana of each of k colours, one cast per set of colours (the same colour twice, or colourless
     /// mana, adds to X and nothing else: left out).
     pub fn sunbursts(&mut self) {
+        let sunburst = |d: &Ir| keywords(d).iter().any(|k| *k == "sunburst");
+        if !self.any_card(sunburst) {
+            return;
+        }
         let makes = self.made_colors();
         for t in self.net.transitions.all() {
             if !t.is("cast") {

@@ -4,6 +4,7 @@
 mod carpets;
 mod copies;
 mod countered;
+mod delved;
 mod discards;
 mod entries;
 mod exile_costs;
@@ -17,6 +18,7 @@ mod nomads;
 mod now;
 mod opening;
 mod order;
+mod payments;
 mod picks;
 mod repeats;
 mod repeats_win;
