@@ -345,6 +345,7 @@ fn a_copy_needs_one_creature_of_mine_in_any_state() {
             hand: &["Cackling Counterpart"],
             mine: with_land(mine),
             foes,
+            ..Scene::default()
         };
         let attacks = |name, foe| at(name, json!({"attacking": foe, "tapped": true}));
         let blocks = |name, foe| at(name, json!({"blocking": foe}));
