@@ -7,6 +7,7 @@ mod attack_limits;
 mod blocks;
 mod carpets;
 mod choice_time;
+mod commanders;
 mod copies;
 mod countered;
 mod delved;
@@ -120,11 +121,30 @@ pub struct Match {
 
 const COPIES: usize = 20;
 
+/// The line of a deck list for this card: `COPIES` of it, or the commander.
+fn listed(card: &Ir) -> Ir {
+    let (copies, section) = if card.get("isCommander").truthy() {
+        (1, "commander")
+    } else {
+        (COPIES as i64, "main")
+    };
+    card.with("quantity", copies).with("section", section)
+}
+
 impl Match {
     pub fn new(mine: &[Printed], theirs: &[Printed]) -> Self {
         Self {
             decks: [mine, theirs].map(|cards| cards.iter().map(|c| compiled(*c)).collect()),
         }
+    }
+
+    /// The same, my deck led by this commander.
+    pub fn led(chief: Printed, mine: &[Printed], theirs: &[Printed]) -> Self {
+        let mut made = Self::new(mine, theirs);
+        let mut chief = compiled(chief);
+        chief.is_commander = true;
+        made.decks[0].push(chief);
+        made
     }
 
     pub fn net(&self) -> Rc<Live> {
@@ -146,9 +166,7 @@ impl Match {
         let agent = self.agent();
         let [me, opponent] = self.decks.each_ref().map(|cards| {
             let cards = read(cards);
-            let listed = cards.items().iter();
-            let listed = listed.map(|c| c.with("quantity", COPIES as i64).with("section", "main"));
-            listed.collect::<Vec<Ir>>()
+            cards.items().iter().map(listed).collect::<Vec<Ir>>()
         });
         let known = [("me", me.clone()), ("opponent", opponent)];
         let known = known.into_iter().map(|(id, cards)| (Sym::new(id), cards));
@@ -231,11 +249,7 @@ impl Match {
             work,
         );
         agent.face(&Map::default(), vec![], false);
-        let deck: Vec<Ir> = read(&self.decks[0])
-            .items()
-            .iter()
-            .map(|c| c.with("quantity", COPIES as i64).with("section", "main"))
-            .collect();
+        let deck: Vec<Ir> = read(&self.decks[0]).items().iter().map(listed).collect();
         agent.use_deck(&deck);
         agent
     }
@@ -313,7 +327,10 @@ impl Match {
                     starting_life: 20,
                     cards: cards
                         .iter()
-                        .flat_map(|card| vec![card.clone(); COPIES])
+                        .flat_map(|card| {
+                            let copies = if card.is_commander { 1 } else { COPIES };
+                            vec![card.clone(); copies]
+                        })
                         .collect(),
                 })
                 .collect(),

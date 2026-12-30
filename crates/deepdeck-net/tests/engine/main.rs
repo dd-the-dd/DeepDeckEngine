@@ -6,6 +6,7 @@ mod attack_limits;
 mod cast_facts;
 mod chosen_types;
 mod combat_rules;
+mod commanders;
 mod compact;
 mod counter_tax;
 mod damage_watchers;
@@ -439,6 +440,7 @@ pub fn name_of(state: &GameState, id: &str) -> String {
             .chain(&p.hand)
             .chain(&p.graveyard)
             .chain(&p.exile)
+            .chain(&p.command_zone)
     });
     zones
         .filter(|card| card.instance_id == id)

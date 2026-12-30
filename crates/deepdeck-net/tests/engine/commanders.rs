@@ -1,0 +1,300 @@
+//! Commander's own rules, the same position in the Engine and in the net: the cast from the command zone and what it costs
+//! more each time, the zone its owner puts it in, the 21 combat damage. A pair of decks without one keeps its net.
+
+use super::compact::{
+    BEAR, CHAINWHIRLER, GIVER, MUTAVAULT, OGRE, PACIFISM, PYROCLASM, STRENGTH, WISPS,
+};
+use super::lasting::{deck, idle, option_of};
+use super::turn_events::{agrees, card, position};
+use super::whole_cards::ends;
+use super::*;
+use deepdeck_engine_runtime::engine::{DecisionKind, GameStep};
+
+const HOUND: Printed = (
+    "Isamaru, Hound of Konda",
+    "Legendary Creature — Dog",
+    "{W}",
+    "2/2",
+    "",
+);
+const FIST: Printed = (
+    "Jerrard of the Closed Fist",
+    "Legendary Creature — Human Knight",
+    "{3}{R}{G}{G}",
+    "6/5",
+    "",
+);
+const MURDER: Printed = (
+    "Murder",
+    "Instant",
+    "{1}{B}{B}",
+    "",
+    "Destroy target creature.",
+);
+const UNSUMMON: Printed = (
+    "Unsummon",
+    "Instant",
+    "{U}",
+    "",
+    "Return target creature to its owner's hand.",
+);
+const SWORDS: Printed = (
+    "Swords to Plowshares",
+    "Instant",
+    "{W}",
+    "",
+    "Exile target creature. Its controller gains life equal to its power.",
+);
+const EBB: Printed = (
+    "Time Ebb",
+    "Sorcery",
+    "{2}{U}",
+    "",
+    "Put target creature on top of its owner's library.",
+);
+const CRYPT: Printed = (
+    "Tormod's Crypt",
+    "Artifact",
+    "{0}",
+    "",
+    "{T}, Sacrifice this artifact: Exile target player's graveyard.",
+);
+const RING: Printed = (
+    "Oblivion Ring",
+    "Enchantment",
+    "{2}{W}",
+    "",
+    "When Oblivion Ring enters the battlefield, exile another target nonland permanent.\nWhen Oblivion Ring leaves the battlefield, return the exiled card to the battlefield under its owner's control.",
+);
+
+/// My deck led by `chief`, one copy of it; the other player's has none.
+fn led(chief: Printed, mine: &[Printed], theirs: &[Printed]) -> Table {
+    let read =
+        |cards: Vec<Printed>| -> Vec<CardDefinition> { cards.into_iter().map(compiled).collect() };
+    let mut mine = read(deck(mine));
+    let mut first = compiled(chief);
+    first.is_commander = true;
+    mine.push(first);
+    Table::of([mine, read(deck(theirs))])
+}
+fn swamp() -> Value {
+    json!({"battlefield": [at("Swamp", json!({}))]})
+}
+
+#[test]
+fn a_commander_is_cast_from_the_command_zone() {
+    let table = led(HOUND, &[BEAR], &[BEAR]);
+    let hound = HOUND.0;
+    let zones = [
+        json!({"command": [card(hound)], "battlefield": [at("Swamp", json!({}))]}),
+        swamp(),
+    ];
+    let places = [
+        "command:me",
+        "creatures:me",
+        "commandCasts:me:Isamaru, Hound of Konda",
+        "lib:me",
+        "hand:me",
+    ];
+    let place = position("precombatMain", &["W"], zones.clone());
+    let after = agrees(&table, &place, &[hound], None, &places);
+    let one = [
+        "command:me=0",
+        "creatures:me=1",
+        "commandCasts:me:Isamaru, Hound of Konda=1",
+        "lib:me=15",
+        "hand:me=0",
+    ];
+    assert_eq!(after, one);
+    // (nothing pays for it)
+    let poor = table.placed(&position("precombatMain", &["B"], zones));
+    let net = allowed(table.net(), &table.marking(&poor, "me"));
+    assert!(!net.contains("cast Isamaru, Hound of Konda"), "{net:?}");
+}
+
+#[test]
+fn each_cast_from_there_costs_two_more() {
+    let table = led(HOUND, &[UNSUMMON], &[BEAR]);
+    let hound = HOUND.0;
+    // cast, returned, back in the command zone, and what is left of the pool: enough for {2}{W}, or one short of it
+    for (left, again) in [(vec!["W", "C", "C"], true), (vec!["W", "C"], false)] {
+        let mut pool = vec!["W", "U"];
+        pool.extend(&left);
+        let zones = [
+            json!({"command": [card(hound)], "hand": [card("Unsummon")], "battlefield": [at("Swamp", json!({}))]}),
+            json!({}),
+        ];
+        let place = position("precombatMain", &pool, zones);
+        let mut names = [hound, "Unsummon"].into_iter();
+        let mut paid = 0;
+        let (state, request) = table.play(&place, |state, request| {
+            if let Some(back) = request
+                .options
+                .iter()
+                .position(|o| matches!(o.kind, ActionKind::MoveCommanderToCommandZone))
+            {
+                return Some(back);
+            }
+            let mine = request.player_id == "me" && request.kind == DecisionKind::Priority;
+            if !mine || !state.stack.is_empty() {
+                return Some(idle(request));
+            }
+            let name = names.next()?;
+            paid += 1;
+            Some(option_of(state, request, name).expect("it may be played"))
+        });
+        assert_eq!(paid, 2);
+        assert_eq!(state.players[0].command_zone.len(), 1);
+        let marking = table.marking(&state, "me");
+        assert_eq!(marking.of("commandCasts:me:Isamaru, Hound of Konda"), 1.0);
+        let engine = offered(&state, &request);
+        // (the Engine does not ask a player who can do nothing: it may be another decision by then)
+        assert_eq!(engine.contains("cast Isamaru, Hound of Konda"), again);
+        let net = table.whole(|| allowed(table.net(), &marking));
+        assert_eq!(
+            net.contains("cast Isamaru, Hound of Konda"),
+            again,
+            "{net:?}"
+        );
+    }
+}
+
+#[test]
+fn its_owner_chooses_the_zone_it_goes_to() {
+    let hound = HOUND.0;
+    for (spell, pool, zone, ways) in [
+        (
+            MURDER,
+            vec!["B", "B", "B"],
+            "gy:me:Isamaru, Hound of Konda",
+            2,
+        ),
+        (UNSUMMON, vec!["U"], "hand:me:Isamaru, Hound of Konda", 2),
+        (SWORDS, vec!["W"], "exile:me", 2),
+        (EBB, vec!["U", "U", "U"], "lib:me", 2),
+    ] {
+        let table = led(HOUND, &[spell], &[BEAR]);
+        let zones = [
+            json!({"hand": [card(spell.0)], "battlefield": [at(hound, json!({})), at("Swamp", json!({}))]}),
+            json!({}),
+        ];
+        let place = position("precombatMain", &pool, zones);
+        let places = [
+            zone,
+            "command:me",
+            "command:me:Isamaru, Hound of Konda",
+            "creatures:me",
+            "lib:me",
+            "hand:me",
+        ];
+        let (engine, net) = ends(&table, &place, spell.0, 0, &places);
+        assert_eq!(net, engine, "{}", spell.0);
+        assert_eq!(engine.len(), ways, "{}: {engine:?}", spell.0);
+    }
+}
+
+#[test]
+fn a_commander_exiled_from_a_graveyard_or_until_something_leaves() {
+    let hound = HOUND.0;
+    let places = ["gy:me", "exile:me", "command:me", "creatures:me"];
+    let table = led(HOUND, &[CRYPT], &[BEAR]);
+    let zones = [
+        json!({"graveyard": [card(hound)], "battlefield": [at(CRYPT.0, json!({})), at("Swamp", json!({}))]}),
+        json!({}),
+    ];
+    let place = position("precombatMain", &[], zones);
+    let (engine, net) = ends(&table, &place, CRYPT.0, 0, &places);
+    assert_eq!(net, engine, "{}", CRYPT.0);
+    let table = led(HOUND, &[RING], &[BEAR]);
+    let zones = [
+        json!({"hand": [card(RING.0)], "battlefield": [at(hound, json!({})), at("Swamp", json!({}))]}),
+        json!({}),
+    ];
+    let place = position("precombatMain", &["W", "W", "W"], zones);
+    let (engine, net) = ends(&table, &place, RING.0, 0, &places);
+    assert_eq!(net, engine, "{}", RING.0);
+}
+
+/// Four attacks of `FIST` on a player at 40 life: whether that player has lost, in the Engine and in the net read as the
+/// last of them is declared, and the damage the net counts before it.
+fn four_attacks(led_by_it: bool) -> (bool, bool, f64) {
+    let table = if led_by_it {
+        led(FIST, &[BEAR], &[BEAR])
+    } else {
+        Table::new(&deck(&[FIST, BEAR]), &deck(&[BEAR]))
+    };
+    let mut place = position(
+        "beginningOfCombat",
+        &[],
+        [
+            json!({"battlefield": [at(FIST.0, json!({})), at("Swamp", json!({}))]}),
+            swamp(),
+        ],
+    );
+    place["players"][1]["life"] = json!(40);
+    let mut before = vec![];
+    // (my turns 3, 5, 7 and 9)
+    let (state, _) = table.play_turns(&place, 7, |state, request| {
+        if request.player_id == "me" && request.kind == DecisionKind::Attackers {
+            let attack = request.options.iter().position(|o| o.attacker_id.is_some());
+            if attack.is_some() {
+                assert_ne!(state.step, GameStep::PostcombatMain);
+                before.push(state.clone());
+                return attack;
+            }
+        }
+        Some(idle(request))
+    });
+    assert_eq!(before.len(), 4);
+    let start = table.marking(&before[3], "me");
+    let dealt = start.of("commanderDamage:opponent:me:Jerrard of the Closed Fist");
+    assert_eq!(life(&start, "opponent"), 22.0);
+    let net = table.net();
+    let attack = net.enabled_transitions(&start);
+    let attack = attack.iter().find(|t| t.is("attack")).expect("it attacks");
+    let after = net.resolve_held(&net.fire(&start, attack));
+    let read = |m: &Marking| held(m, &["Lost:opponent"]);
+    let lost = outcomes(net, &after, "phase:me:main2", read);
+    let gone = lost.is_empty() || lost.iter().all(|m| m[0] == "Lost:opponent=1");
+    (state.players[1].has_lost, gone, dealt)
+}
+
+#[test]
+fn twenty_one_combat_damage_of_one_commander() {
+    assert_eq!(four_attacks(true), (true, true, 18.0));
+    assert_eq!(four_attacks(false), (false, false, 0.0));
+}
+
+/// Every move and every place of a net, as one number (FNV-1a).
+fn digest(mine: &[Printed], theirs: &[Printed]) -> (usize, u64) {
+    let table = Table::new(mine, theirs);
+    let mut text: Vec<String> = table
+        .net
+        .transitions
+        .values()
+        .map(|t| format!("{} {:?}", t.to_ir().repr(), t.last_resort))
+        .collect();
+    text.extend(table.net.places.keys().map(|p| p.to_string()));
+    text.sort();
+    let hash = text
+        .iter()
+        .flat_map(|t| t.bytes())
+        .fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
+            (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
+        });
+    (table.net.transitions.len(), hash)
+}
+
+/// The nets of decks without a commander, move by move as they were before the command zone was in the net.
+#[test]
+fn a_deck_without_a_commander_keeps_its_net() {
+    let pairs: [(&[Printed], &[Printed]); 4] = [
+        (&[BEAR, MURDER, UNSUMMON], &[OGRE, PYROCLASM]),
+        (&[GIVER, PACIFISM, MUTAVAULT], &[CHAINWHIRLER, STRENGTH]),
+        (&[HOUND, SWORDS, RING, EBB], &[FIST, CRYPT, MURDER]),
+        (&[WISPS, OGRE, CHAINWHIRLER], &[BEAR, MUTAVAULT, SWORDS]),
+    ];
+    let found = pairs.map(|(mine, theirs)| digest(&deck(mine), &deck(theirs)));
+    assert_eq!(found, KEPT);
+}
+const KEPT: [(usize, u64); 4] = [(0, 0); 4];
