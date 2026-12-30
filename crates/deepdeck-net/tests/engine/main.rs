@@ -7,6 +7,7 @@ mod impending;
 mod lasting;
 mod offers;
 mod protection;
+mod whole_net;
 
 use deepdeck_card_compiler::{PlayableCardInput, compile_playable_card};
 use deepdeck_engine_runtime::engine::{
