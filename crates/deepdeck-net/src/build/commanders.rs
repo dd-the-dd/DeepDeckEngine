@@ -187,6 +187,7 @@ impl Builder {
                 dealers.insert((*side, *kind), commander);
             }
         }
+        let mut counted = vec![];
         for t in self.net.transitions.all() {
             let Some(side) = t.side.filter(|_| t.is("hit") || t.is("strike")) else {
                 continue;
@@ -205,8 +206,9 @@ impl Builder {
                 let hits = matches!(zone, "lifeLost" | "poison") && rest.is_empty();
                 (hits && side != *q).then(|| (sym!("{DEALT}:{q}:{owner}:{name}"), *amount))
             });
-            self.at(t.id).outputs.extend(dealt);
+            counted.extend(dealt.map(|arc| (t.id, arc)));
         }
+        self.also_gives(counted);
         for (owner, name) in every {
             for q in self.net.players.clone() {
                 let Some(base) = self.net.transitions.get(sym!("lose:{q}:poison")) else {
@@ -231,12 +233,22 @@ impl Builder {
         }
     }
 
+    /// These moves give one more thing each. (Once nothing else holds them: each is changed where it is, not copied.)
+    fn also_gives(&mut self, arcs: Vec<(Sym, (Sym, Expr))>) {
+        for (id, arc) in arcs {
+            let outputs = &mut self.at(id).outputs;
+            outputs.reserve_exact(1);
+            outputs.push(arc);
+        }
+    }
+
     /// Each move that puts a commander in a graveyard, exile, a hand or a library asks its owner. Run once every move that
     /// moves cards is made.
     pub fn commanders_leave(&mut self) {
         let every = self.every_commander();
         let mut waits: Set<Sym> = Set::default();
         let mut written: Set<(Sym, Sym, &'static str, Vec<Sym>)> = Set::default();
+        let mut asked = vec![];
         for t in if every.is_empty() {
             vec![]
         } else {
@@ -249,12 +261,13 @@ impl Builder {
                 for (zone, amount, marks) in self.landings(&t, *side, *name) {
                     let place = owed_with(*side, *name, zone, &marks);
                     self.rule_place(place, *side);
-                    self.at(t.id).outputs.push((place, amount));
+                    asked.push((t.id, (place, amount)));
                     waits.insert(place);
                     written.insert((*side, *name, zone, marks));
                 }
             }
         }
+        self.also_gives(asked);
         for (side, name, zone, marks) in written {
             if zone != "top" {
                 self.back_to_command(side, name, zone, &marks);

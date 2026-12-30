@@ -309,8 +309,9 @@ fn a_commander_put_on_top_of_its_library() {
         };
         ends.into_iter().map(cut).collect()
     };
+    // (the two cards known on top stay so, under it or not)
     let known: Vec<String> = net.iter().map(|end| end[2..4].join(" ")).collect();
-    assert_eq!(known, ["lib:me=15 known:me=0", "lib:me=16 known:me=1"]);
+    assert_eq!(known, ["lib:me=15 known:me=2", "lib:me=16 known:me=3"]);
     assert_eq!(but_known(net), but_known(engine.clone()));
     assert_eq!(engine.len(), 2, "{engine:?}");
 }
