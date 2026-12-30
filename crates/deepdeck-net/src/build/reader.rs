@@ -5,10 +5,12 @@
 
 use crate::build::combat_moves::strike_steps;
 use crate::build::core::str_or;
+use crate::build::dungeons::dungeon_marks;
 use crate::build::mana::typed_place;
 use crate::build::step_mana::main_phase_marks;
 use crate::build::tools::{parts, text_of, text_or};
 use crate::build::turn::set_phase;
+use crate::build::until_next_turn::lasting_seen;
 use crate::cards::readers::{
     PROTECTED, RETURNED_AS, definition, impending_name, keywords, main_deck, no_creature, node_at,
     number,
@@ -257,17 +259,24 @@ fn read_decision(
             )
         })
         .collect();
+    // for as long as it stays there
+    let in_exile =
+        |p: &Ir| p.get("expiresAfterTurn").is_null() && p.get("whileInZone").text() == "exile";
     // the cards a spell exiled, by the player who may play them (`play_exiled`), and the last turn they may be played
     let playable: Map<(Sym, Sym), f64> = maps(observation, "permissions")
         .filter(|p| {
             matches!(p.get("action").text(), "play" | "cast")
-                && !p.get("expiresAfterTurn").is_null()
+                && (!p.get("expiresAfterTurn").is_null() || in_exile(p))
                 && number(p.get("startsOnTurn")) <= number(observation.get("turnNumber"))
                 && !matches!(p.get("normalCostsApply"), Ir::Bool(false))
                 && !p.get("alternativeManaCost").truthy()
         })
         .map(|p| {
-            let last = number(p.get("expiresAfterTurn")).trunc();
+            let last = if in_exile(p) {
+                f64::INFINITY
+            } else {
+                number(p.get("expiresAfterTurn")).trunc()
+            };
             ((instance_of(p), text_of(p.get("playerId"))), last)
         })
         .collect();
@@ -793,7 +802,11 @@ fn read_decision(
                     continue;
                 }
                 let last = playable.get(&(instance, whose)).copied().unwrap_or(0.0);
-                let may_play = last >= turn_number && turn_number > 0.0 && one_more("playable");
+                let kept = last == f64::INFINITY;
+                let may_play = last >= turn_number
+                    && turn_number > 0.0
+                    && (!kept || one_more("playableKept"))
+                    && one_more("playable");
                 if castable_from_exile.contains(&instance) {
                     one_more("recast"); // its owner may cast it from there (`recast_casts`)
                 }
@@ -826,6 +839,10 @@ fn read_decision(
         let mut live_kinds: Set<Sym> = Set::default(); // kinds read from the Engine's live stats, the anthem included
         let mut damaged: Map<Sym, Vec<f64>> = Map::default(); // the damage marked on each creature of a kind
         let is_kind = |kind: Sym| net.kinds.contains_key(&(side, kind));
+        let lasting_kinds = net
+            .kinds
+            .values()
+            .any(|info| info.until.is_some() && !info.animated);
         for card in maps(player, "battlefield") {
             let mut name = named_as(card);
             count(&mut seen, name);
@@ -934,6 +951,18 @@ fn read_decision(
             if creature && !keywords_on.is_empty() && is_kind(kind) {
                 // a keyword the Engine shows on it (granted this turn), or its Equipment gives: the kind derived for it
                 kind = keyword_kind(net, side, kind, keywords_on);
+            }
+            if creature && lasting_kinds && is_kind(kind) {
+                let records: Vec<&Ir> = maps(observation, "ruleModifiers")
+                    .filter(|m| text_or(m.get("cardInstanceId")) == instance)
+                    .collect();
+                let now = number(observation.get("turnNumber"));
+                let mine = active_now == me_id;
+                kind = lasting_seen(net, side, kind, &records, &|turn| {
+                    let same = (turn - now) % 2.0 == 0.0; // (the players alternate)
+                    Sym::from(if same == mine { "me" } else { "opponent" })
+                })
+                .unwrap_or(kind);
             }
             // summoning sickness holds back a creature only, and not one with haste (CR 302.6, 702.10): a land or an
             // artifact that entered this turn taps at once; the haste of its kind, of its Equipment, or of the card as the
@@ -1335,6 +1364,9 @@ fn read_decision(
         }
     }
     mark_granted_abilities(net, &mut marking, observation, &placed);
+    dungeon_marks(net, &mut marking, observation, &|x| {
+        Sym::from(if by(x) == me_id { "me" } else { "opponent" })
+    });
     main_phase_marks(net, &mut marking, &turn_events, &|event| {
         permanents.get(&instance_of(event)).copied()
     });

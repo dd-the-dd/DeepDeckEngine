@@ -1438,22 +1438,32 @@ impl Builder {
 
     /// `play_exiled`: cards exiled that their owner may play from there (`exiled_to_play`): played at their cost and
     /// their timing from exile (`playable:side:card`), or left there once the turn is over. The cards of the top are
-    /// named by chance, as draws are, but are no draws.
+    /// named by chance, as draws are, but are no draws. `playableNext` counts those among them that may still be played the
+    /// next turn, and `playableKept` those that may for as long as they are there.
     pub fn play_exiled(&mut self) {
         for side in self.net.players.clone() {
-            let any = self.definitions[&side]
+            let exiled: Vec<bool> = self.definitions[&side]
                 .values()
                 .flat_map(|d| d.get("rules").items())
-                .any(|r| exiled_to_play(r).is_some());
-            if !any {
+                .filter_map(|r| exiled_to_play(r).map(|e| e.ever))
+                .collect();
+            if exiled.is_empty() {
                 continue;
             }
+            let ever = exiled.contains(&true);
             let built: Set<Sym> = self.net.transitions.ids().into_iter().collect();
             let mut cards = self.own_cards(side);
+            let own = cards.len();
             cards.retain(|(c, d)| !self.borrowed[&side].contains(c) && split_faces(d).is_empty());
+            if ever && cards.len() < own {
+                self.said("exiledToPlay:faces");
+            }
             for (card, definition) in &cards {
                 self.rule_place(sym!("playable:{side}:{card}"), side);
                 self.rule_place(sym!("playableNext:{side}:{card}"), side);
+                if ever {
+                    self.rule_place(sym!("playableKept:{side}:{card}"), side);
+                }
                 if is_type(definition, "Land".into()) {
                     self.land_play(side, *card, definition, None, "playable".into());
                 } else if definition.get("manaCost").truthy() {
@@ -1485,11 +1495,25 @@ impl Builder {
                         .for_each(|arc| arc.0 = exile);
                 }
             }
-            for when in ["now", "next"] {
-                let kept: &[&str] = if when == "next" {
-                    &["playableNext", "playable"]
-                } else {
-                    &["playable"]
+            for (card, _) in cards.iter().filter(|_| ever) {
+                // of several copies, the one that may be played the longest is played last
+                let place = sym!("playable:{side}:{card}");
+                for id in self.net.transitions.ids() {
+                    if self.net.transitions.need(id).takes(place) {
+                        let longer = ["playableNext", "playableKept"].map(|zone| {
+                            let of = sym!("{zone}:{side}:{card}");
+                            (of, lin(1.0, [(1.0, of, false), (-1.0, place, false)], 0.0))
+                        });
+                        self.at(id).inputs.extend(longer);
+                    }
+                }
+            }
+            let whens = ["now", "next", "ever"];
+            for when in whens.into_iter().take(if ever { 3 } else { 2 }) {
+                let kept: &[&str] = match when {
+                    "ever" => &["playableKept", "playableNext", "playable"],
+                    "next" => &["playableNext", "playable"],
+                    _ => &["playable"],
                 };
                 let request = self.rule_place(sym!("exileReq:{side}:top:{when}"), side);
                 let library = sym!("lib:{side}");

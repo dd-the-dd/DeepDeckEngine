@@ -5,6 +5,7 @@ use super::combat_moves::{
     FIRST_STRIKE_PASS, add_combat, block_requirements, combat_pass_arcs, first_strikers_in_combat,
     lasting_counters, one, rest_of, tok,
 };
+use super::until_next_turn::ended;
 use crate::net::BIG_GUARD;
 use crate::zones::{
     COLORS, IDLE_ZONES, SORCERY_STEPS, STEPS, instant_window, is_priority_step, phase_place,
@@ -135,7 +136,10 @@ fn lasts_until(place: Sym, until: &str) -> bool {
 fn no_longer_animated(net: &PetriNet, t: &mut Transition, player: Sym) -> Vec<Sym> {
     let mut left = vec![];
     for ((side, kind), info) in net.kinds.iter() {
-        let Some(base) = info.base.filter(|_| info.until == Some(player)) else {
+        let Some(base) = info
+            .base
+            .filter(|_| info.animated && info.until == Some(player))
+        else {
             continue;
         };
         let zones = ["bf", "tapped", "new"].map(|zone| sym!("{zone}:{side}:{kind}"));
@@ -212,6 +216,11 @@ pub fn step_pass(
         let lasting = starting(net, &[&format!("lasting:{p}:")]); // "until your next turn" (`lasting_statics`)
         t.resets
             .extend(lasting.into_iter().filter(|p| lasts_until(*p, "next")));
+        let kept = starting(net, &[&format!("playableKept:{p}:")]);
+        t.outputs.extend(kept.into_iter().map(|place| {
+            let next = Sym::new(&place.replacen("playableKept:", "playableNext:", 1));
+            (next, tok(place))
+        }));
         t.resets
             .extend(players.iter().map(|q| sym!("creaturesDied:{q}")));
         let counts = ["creaturesLeft", "drawnThisTurn", "damaged"];
@@ -261,6 +270,10 @@ pub fn step_pass(
                 t.resets.push(place); // its lands entered before this turn (`animated_variants`)
             }
         }
+        let ended = ended(net, p);
+        t.transfers
+            .retain(|(from, _)| !ended.iter().any(|(place, _)| place == from));
+        t.transfers.extend(ended);
     }
     if nxt_step == "declareBlockers" {
         // summoning sickness keeps a creature from attacking and from {T}, not from blocking (CR 302.6)

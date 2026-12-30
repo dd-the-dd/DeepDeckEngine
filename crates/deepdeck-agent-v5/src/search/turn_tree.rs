@@ -3836,8 +3836,11 @@ impl TurnTree {
                 sym!("playable:{q}:{nom}")
             };
             y.add(ici, 1.0);
-            if !de_main && r.ends_with(":next") {
+            if !de_main && (r.ends_with(":next") || r.ends_with(":ever")) {
                 y.add(sym!("playableNext:{q}:{nom}"), 1.0);
+            }
+            if !de_main && r.ends_with(":ever") {
+                y.add(sym!("playableKept:{q}:{nom}"), 1.0);
             }
             let y = y.compact();
             let suites: Vec<Move> = mover

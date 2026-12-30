@@ -2454,7 +2454,8 @@ impl<'a> CardWalker<'a> {
                 );
             }
             // The initiative ventures into the Undercity each upkeep: value each turn while kept.
-            "takeInitiative" => {
+            // (the net reads neither from this edge: `build/dungeons.rs`)
+            "takeInitiative" | "ventureDungeon" => {
                 self.emit(
                     "produces",
                     Ability,

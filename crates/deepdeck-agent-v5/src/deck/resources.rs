@@ -362,7 +362,9 @@ impl Resources {
                 (n, pymin(n, marking.at(sym!("playableNext:{q}:{name}")))),
             );
         }
-        let [now, next] = ["now", "next"].map(|when| marking.at(sym!("exileReq:{q}:top:{when}")));
+        let [now, next, ever] =
+            ["now", "next", "ever"].map(|when| marking.at(sym!("exileReq:{q}:top:{when}")));
+        let next = next + ever;
         let unnamed = marking.at(sym!("playable:{q}")) + (now + next);
         if unnamed > 0.0 {
             at.brief.insert(

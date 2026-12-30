@@ -1320,11 +1320,12 @@ pub fn gives(rule: &Ir) -> Option<Give> {
 }
 
 /// Cards an ability exiles that its controller may play from there, until the end of this turn or of their next one
-/// (`lasts`): the top `count` of the library, or the whole hand (`count` Null).
+/// (`lasts`), or for as long as they stay there (`ever`): the top `count` of the library, or the whole hand (`count` Null).
 #[derive(Clone, Debug)]
 pub struct Exiled {
     pub count: Ir,
     pub lasts: bool,
+    pub ever: bool,
     pub grant: usize,
     pub nodes: Set<usize>,
 }
@@ -1336,9 +1337,12 @@ pub fn exiled_to_play(rule: &Ir) -> Option<Exiled> {
     let nodes = walk_effects(rule.get("effects"));
     for grant in &nodes {
         let action = grant.get("action");
-        let lasts = match grant.get("duration").kind() {
-            "untilEndOfCurrentTurn" => false,
-            "untilEndOfNextTurn" => true,
+        // (as long as they stay in exile: the rooms of the dungeons alone, no other card is read so)
+        let room = rule.get("event").kind() == "dungeonRoomEntered";
+        let (lasts, ever) = match grant.get("duration").kind() {
+            "untilEndOfCurrentTurn" => (false, false),
+            "untilEndOfNextTurn" => (true, false),
+            "whileInExile" if room => (true, true),
             _ => continue,
         };
         let named = action.get("card").get("binding");
@@ -1373,6 +1377,7 @@ pub fn exiled_to_play(rule: &Ir) -> Option<Exiled> {
             return Some(Exiled {
                 count: seen.get("value").get("count").clone(),
                 lasts,
+                ever,
                 grant: grant.ident(),
                 nodes: done,
             });
@@ -1398,6 +1403,7 @@ pub fn exiled_to_play(rule: &Ir) -> Option<Exiled> {
             return Some(Exiled {
                 count: Ir::Null,
                 lasts,
+                ever,
                 grant: grant.ident(),
                 nodes: done,
             });

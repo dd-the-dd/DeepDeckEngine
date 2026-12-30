@@ -7,6 +7,7 @@ mod countered;
 mod delved;
 mod discards;
 mod dredged;
+mod dungeons;
 mod entries;
 mod exile_costs;
 mod exiled;
@@ -40,7 +41,7 @@ use deepdeck_card_compiler::{
 };
 use deepdeck_engine_runtime::engine::{
     CardDefinition, DecisionProvider, EngineDecisionRequest, EngineError, GameEngine, GamePosition,
-    GameSetup, GameState, PlayerDeck,
+    GameSetup, GameState, PlayerDeck, decision_number_bounds,
 };
 use deepdeck_net::build::builder::build_petri_net;
 use deepdeck_net::stop::Breath;
@@ -273,6 +274,16 @@ impl<F: FnMut(&GameState, &EngineDecisionRequest) -> Option<usize>> DecisionProv
             self.over = true;
             EngineError::new("the script is over")
         })
+    }
+    fn choose_number(
+        &mut self,
+        _: &GameState,
+        request: &EngineDecisionRequest,
+    ) -> Result<i32, EngineError> {
+        let (least, most) = decision_number_bounds(request).expect("a number is asked");
+        // an action chosen again this turn may be as often as it is chosen
+        let again = read(&request.choice).get("decisionId").text() == "loopIterations";
+        Ok(if again { most } else { least })
     }
 }
 

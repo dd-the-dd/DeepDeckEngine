@@ -1,6 +1,7 @@
 //! Port of `petri_build_core.py`: the state every rule family shares, the IR quantities as arc weights, the
 //! filters on cards and kinds, the enter and event signals, and what a permanent leaving takes with it.
 
+use crate::build::dungeons::dungeons_of;
 use crate::build::statics::card_types;
 use crate::build::tools::Entry;
 use crate::build::turn::rules_net;
@@ -674,6 +675,10 @@ pub struct Builder {
     pub base_kinds: Set<(Sym, Sym)>,
     /// The tickets given to the guards filled at the end of the build (`late`).
     pub tickets: u32,
+    /// What a player may pay not to suffer an effect, until every kind is known (`offers_of_unless`).
+    pub offers: Vec<(Transition, Ir)>,
+    /// "Whenever you complete a dungeon": its place, whose dungeon, and the copies that hear it (`watch_completions`).
+    pub completion_watchers: Vec<(Sym, Sym, Expr)>,
     /// The mana added at each main phase, once a turn: its place, whose, the copies left to do it (`step_mana`).
     pub main_phases: Vec<(Sym, Sym, Expr)>,
     // lot B
@@ -738,7 +743,12 @@ impl Builder {
             b.borrowed.insert(side, Set::default());
             b.returned_as.insert(side, Map::default());
         }
-        let decks = b.decks.clone();
+        let mut decks = b.decks.clone();
+        // the dungeons the cards lead into: pieces too, whose rooms make tokens as a card does
+        for (side, dungeon) in dungeons_of(&decks) {
+            b.piece(side, name_of(&dungeon), dungeon.clone());
+            decks[&side].push(dungeon);
+        }
         // the predefined tokens the cards make (a Clue, a Treasure): walked like a card, in no list
         let own = |controller: &Ir| {
             controller.kind() == "controllerOf" && controller.get("object").kind() == "self"

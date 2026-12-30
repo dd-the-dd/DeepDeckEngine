@@ -146,7 +146,8 @@ pub struct Kind {
     pub base: Option<Sym>,
     pub blank: bool,
     pub animated: bool,
-    /// The player whose next turn ends it, for a permanent an ability made a creature until then (`targets_animated`).
+    /// The player whose next turn ends it, for a permanent an ability made a creature until then (`targets_animated`)
+    /// or a creature a room changed until then (`build/until_next_turn.rs`, not `animated`).
     pub until: Option<Sym>,
     /// Whose abilities make it one: (player, card).
     pub animators: Vec<(Sym, Sym)>,
@@ -399,6 +400,7 @@ pub fn same_kind(net: &PetriNet, side: Sym, body: &Body) -> Option<Sym> {
         .find(|((q, other), info)| {
             *q == side
                 && !info.blank
+                && (info.until.is_none() || info.animated)
                 && info.card == body.card
                 && info.token == body.token
                 && other.starts_with("stolen:") == body.stolen
