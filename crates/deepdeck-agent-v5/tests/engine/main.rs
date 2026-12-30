@@ -2,6 +2,7 @@
 //! The cards are compiled from their Oracle text, as for a match.
 
 mod carpets;
+mod comes_back;
 mod copies;
 mod countered;
 mod delved;
