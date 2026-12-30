@@ -65,23 +65,27 @@ fn held(marking: &Marking) -> Vec<String> {
     held
 }
 
-/// The Coat cast with this many cards in my library, then this spell: after each, the net's move gives what the Engine has.
-fn cloaked(library: usize, then: Option<Printed>) {
+/// The Coat cast with this many cards in my library, then these spells: after each, the net's move gives what the Engine has.
+fn cloaked(library: usize, then: &[Printed]) {
     let mut deck = vec![COAT; 4];
-    deck.extend(then.iter().flat_map(|card| [*card; 4]));
+    deck.extend(
+        then.iter()
+            .filter(|c| c.0 != COAT.0)
+            .flat_map(|card| [*card; 4]),
+    );
     deck.extend([SWAMP; 24]);
     let table = Table::new(&deck, &[SWAMP; 24]);
-    let hand: Vec<Value> = std::iter::once(COAT)
+    let hand: Vec<Value> = std::iter::once(&COAT)
         .chain(then)
         .map(|card| json!({"definitionId": card.0}))
         .collect();
     let swamps = |n: usize| vec![json!({"definitionId": "Swamp"}); n];
     let position = json!({"turnNumber": 3, "activePlayerId": "me", "step": "precombatMain", "players": [
-        {"playerId": "me", "life": 20, "manaPool": ["U", "U", "U"], "hand": hand, "library": swamps(library)},
+        {"playerId": "me", "life": 20, "manaPool": ["U", "U", "U", "U", "U", "U"], "hand": hand, "library": swamps(library)},
         {"playerId": "opponent", "life": 20, "library": swamps(15)},
     ]});
     let casts: Vec<&str> = std::iter::once(COAT.0)
-        .chain(then.map(|card| card.0))
+        .chain(then.iter().map(|card| card.0))
         .collect();
     // my main phase before each cast and after the last
     let mut shown: Vec<GameState> = vec![];
@@ -105,22 +109,27 @@ fn cloaked(library: usize, then: Option<Printed>) {
         Some(cast.unwrap_or_else(|| panic!("the Engine does not offer {name}")))
     });
     assert_eq!(shown.len(), casts.len() + 1, "every spell resolved");
+    // from what the Engine has before each, and from what the net's own moves have left
+    let mut left: Option<Marking> = None;
     for (name, states) in casts.iter().zip(shown.windows(2)) {
-        let before = table.marking(&states[0], "me");
+        let read = table.marking(&states[0], "me");
         let after = held(&table.marking(&states[1], "me"));
         assert!(
             !after.iter().any(|p| p.contains("unlisted")),
             "a creature the net does not know: {after:?}"
         );
-        let moves = table.net.enabled_transitions(&before);
-        let casts: Vec<_> = moves
-            .iter()
-            .filter(|t| t.is("cast") && t.card == Some(Sym::from(*name)))
-            .collect();
-        assert!(!casts.is_empty(), "the net does not cast {name}");
-        for t in casts {
-            let made = table.net.settle(&table.net.fire(&before, t));
-            assert_eq!(held(&made), after, "{}", t.id);
+        for before in std::iter::once(read).chain(left.take()) {
+            let moves = table.net.enabled_transitions(&before);
+            let casts: Vec<_> = moves
+                .iter()
+                .filter(|t| t.is("cast") && t.card == Some(Sym::from(*name)))
+                .collect();
+            assert!(!casts.is_empty(), "the net does not cast {name}");
+            for t in casts {
+                let made = table.net.settle(&table.net.fire(&before, t));
+                assert_eq!(held(&made), after, "{}", t.id);
+                left = Some(made);
+            }
         }
     }
     let said = |key: &str| table.net.unclassified.contains_key(&Sym::from(key));
@@ -130,27 +139,34 @@ fn cloaked(library: usize, then: Option<Printed>) {
 
 #[test]
 fn the_top_card_enters_and_wears_the_equipment() {
-    cloaked(15, None);
+    cloaked(15, &[]);
 }
 #[test]
 fn with_no_library_nothing_enters() {
-    cloaked(0, None);
+    cloaked(0, &[]);
 }
 #[test]
 fn destroyed_it_is_a_card_in_the_graveyard() {
-    cloaked(15, Some(KILL));
+    cloaked(15, &[KILL]);
 }
 #[test]
 fn it_goes_back_to_the_hand() {
-    cloaked(15, Some(BOUNCE));
+    cloaked(15, &[BOUNCE]);
 }
 #[test]
 fn it_is_exiled() {
-    cloaked(15, Some(EXILE));
+    cloaked(15, &[EXILE]);
 }
 #[test]
 fn it_dies_with_all_the_others() {
-    cloaked(15, Some(SWEEP));
+    cloaked(15, &[SWEEP]);
+}
+
+/// The next one is a new object: it has its own Equipment's bonus, and nothing the first one had.
+#[test]
+fn another_one_has_nothing_of_the_first() {
+    cloaked(15, &[KILL, COAT]);
+    cloaked(15, &[EXILE, COAT]);
 }
 
 /// The moves of another Equipment, in their order, are the ones it has without the Coat; none is left that would attach the
