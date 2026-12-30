@@ -1,7 +1,8 @@
 //! Port of `petri_build_combat.py`: what cards add to combat and damage.
 
 use super::combat_moves::{dies, gains_life, to_graveyard};
-use super::core::{Builder, EachDestroyed, card_of, counters_entered_with};
+use super::core::{Builder, EachDestroyed, card_of, counters_entered_with, name_of};
+use super::legends::is_legendary;
 use super::tools::{none_in, one, parts, some_in, tag, terms_of, text_of, tok, who};
 use crate::cards::card_fields::is_digits;
 use crate::cards::cast_profile::card_colors;
@@ -570,6 +571,315 @@ impl Builder {
                 self.net
                     .add(leaves(marked, sym!("the damage on {kind} leaves with it")));
             }
+        }
+    }
+
+    /// Where a creature of these kinds of `side`'s may be; for the kinds of a card that is a creature only for a while, the
+    /// card's own places too: it is the same object when it no longer is one.
+    fn places_of(&self, side: Sym, kinds: &[Sym], pairs: &Map<(Sym, Sym), Vec<Sym>>) -> Vec<Sym> {
+        let mut out: Vec<Sym> = vec![];
+        for kind in kinds {
+            let zones = BATTLEFIELD_ZONES.iter().chain(&["struck", "done"]);
+            out.extend(zones.map(|zone| sym!("{zone}:{side}:{kind}")));
+            let info = self.net.kinds.get(&(side, *kind));
+            let card = info.map_or(*kind, |info| card_of(info, *kind));
+            if !kind.starts_with("stolen:") && !self.net.kinds.contains_key(&(side, card)) {
+                out.extend(IDLE_ZONES.map(|zone| sym!("{zone}:{side}:{card}")));
+            }
+            out.extend(pairs.get(&(side, *kind)).into_iter().flatten());
+        }
+        let mut seen: Set<Sym> = Set::default();
+        out.retain(|p| self.net.has(*p) && seen.insert(*p));
+        out
+    }
+
+    /// What the permanents in play give a bonus place all the time (an anthem on a kind), whether a creature of the kind is
+    /// there or not: what the reader puts there too. None when a static's amount reads the board.
+    fn given_always(&self, place: Sym, pairs: &Map<(Sym, Sym), Vec<Sym>>) -> Option<Expr> {
+        let mut terms: Vec<(f64, Sym, bool)> = vec![];
+        for (key, held) in self.net.cards.iter() {
+            let (side, card) = key.as_str().split_once(':')?;
+            let (side, card) = (Sym::from(side), Sym::from(card));
+            for (_, weight) in held.presence.iter().filter(|(p, _)| *p == place) {
+                let amount = weight.constant()?;
+                let mut kinds: Vec<Sym> = self
+                    .net
+                    .kinds
+                    .iter()
+                    .filter(|((q, kind), info)| *q == side && card_of(info, *kind) == card)
+                    .map(|((_, kind), _)| *kind)
+                    .collect();
+                let mut there = self.places_of(side, &kinds, pairs);
+                if !kinds.contains(&card) {
+                    kinds.push(card);
+                    there.extend(IDLE_ZONES.map(|zone| sym!("{zone}:{side}:{card}")));
+                    there.sort_unstable();
+                    there.dedup();
+                    there.retain(|p| self.net.has(*p));
+                }
+                terms.extend(there.into_iter().map(|p| (amount, p, false)));
+            }
+            for (on, _, arcs) in held.gated.iter().chain(&held.own_size) {
+                for (_, weight) in arcs.iter().filter(|(p, _)| *p == place) {
+                    terms.push((weight.constant()?, *on, false));
+                }
+            }
+        }
+        Some(lin(0.0, terms, -1e9))
+    }
+
+    /// `marks_leave`: a creature back on the battlefield, or another one of its name, is a new object (CR 400.7): its
+    /// counters and its bonuses go with the last creature of its kind, and what the permanents in play give the kind stays.
+    /// A creature exiled and returned at once leaves no moment without one: a mark (`anew:`) says it is new. Of several
+    /// creatures of a kind, which one has the marks is not kept: they stay with those left (`marks:oneOfSeveral`). Run once
+    /// every bonus, counter and arrival is written.
+    pub fn marks_leave(&mut self) {
+        const SIZE: [&str; 4] = ["boost", "tough", "boostEot", "toughEot"];
+        const LITTLE: f64 = 1e-9;
+        let all = self.sorted_kinds();
+        let mut pairs: Map<(Sym, Sym), Vec<Sym>> = Map::default();
+        for (place, owner) in self.net.pairs.iter() {
+            pairs.entry(*owner).or_default().push(*place);
+        }
+        let mut nobody: Map<(Sym, Sym), Guard> = Map::default();
+        let mut roots: Map<(Sym, Sym), Vec<Sym>> = Map::default();
+        for ((q, kind), info) in &all {
+            if !UNKNOWN_KINDS.contains(&kind.as_str()) {
+                let root = *lineage(*kind, info).last().expect("the kind itself");
+                roots.entry((*q, root)).or_default().push(*kind);
+            }
+        }
+        let empty = |places: &[Sym]| {
+            let others = places[1..].iter().copied();
+            Guard::le(places[0], minus(0.0, others, -BIG_GUARD))
+        };
+        for ((q, kind), info) in &all {
+            let (q, kind) = (*q, *kind);
+            if UNKNOWN_KINDS.contains(&kind.as_str()) {
+                continue;
+            }
+            let own = self.places_of(q, &[kind], &pairs);
+            if own.is_empty() {
+                continue;
+            }
+            for counter in ["ctr", "mctr"] {
+                let place = sym!("{counter}:{q}:{kind}");
+                let id = sym!("{place}:leaves");
+                if self.net.has(place) && self.net.transitions.listed(id).is_none() {
+                    self.net.add(Transition {
+                        urgent: true,
+                        priority: -1,
+                        guards: vec![Guard::ge(place, constant(LITTLE)), empty(&own)],
+                        inputs: vec![(place, tok(place))],
+                        ..Transition::new(
+                            id,
+                            "clear",
+                            Some(q),
+                            info.card,
+                            sym!("the counters on {kind} leave with it"),
+                        )
+                    });
+                }
+            }
+            let mut sizes: Vec<(Sym, Expr)> = vec![];
+            for place in SIZE.map(|zone| sym!("{zone}:{q}:{kind}")) {
+                if !self.net.has(place) {
+                    continue;
+                }
+                match self.given_always(place, &pairs) {
+                    Some(stays) => sizes.push((place, stays)),
+                    None => self.said("marks:staticReadsTheBoard"),
+                }
+            }
+            if sizes.is_empty() {
+                continue;
+            }
+            let root = *lineage(kind, info).last().expect("the kind itself");
+            let line = &roots[&(q, root)];
+            // what stays and so much more, less what is there
+            let beyond = |stays: Expr, more: f64, less: Option<Sym>| {
+                let constant = stays.as_lin().expect("a sum").constant;
+                let held = less.map(|p| (-1.0, p, false));
+                lin(constant + more, terms_of(stays).chain(held), -BIG_GUARD)
+            };
+            let clears = |id: Sym, guards: Vec<Guard>, sizes: &[(Sym, Expr)]| Transition {
+                urgent: true,
+                priority: -1,
+                guards,
+                resets: sizes.iter().map(|(p, _)| *p).collect(),
+                outputs: sizes
+                    .iter()
+                    .filter(|(_, w)| w.constant() != Some(0.0))
+                    .copied()
+                    .collect(),
+                ..Transition::new(
+                    id,
+                    "clear",
+                    Some(q),
+                    info.card,
+                    sym!("what {kind} had leaves with it"),
+                )
+            };
+            if kind.contains(PROTECTION) {
+                // a state of a creature given a protection, written on demand from a model (`shields`): one place a move, and
+                // no creature of the card in any state
+                let nobody = *nobody
+                    .entry((q, root))
+                    .or_insert_with(|| empty(&self.places_of(q, line, &pairs)));
+                for (place, stays) in sizes {
+                    for (how, off) in [
+                        ("more", Guard::ge(place, beyond(stays, LITTLE, None))),
+                        ("less", Guard::le(place, beyond(stays, -LITTLE, None))),
+                    ] {
+                        let id = sym!("{place}:leaves:{how}");
+                        let mut t = clears(id, vec![off, nobody], &[(place, stays)]);
+                        t.outputs = vec![(place, stays)]; // (nothing too: it names the state the move is about)
+                        self.net.add(t);
+                    }
+                }
+                continue;
+            }
+            // a derived kind reads its parents' bonuses: they stay while one is there
+            let held: Vec<Sym> = line
+                .iter()
+                .copied()
+                .filter(|k| lineage(*k, &self.net.kinds[&(q, *k)]).contains(&kind))
+                .collect();
+            let mut there = self.places_of(q, &held, &pairs);
+            if self.net.has(sym!("delveReq:{q}@{kind}")) {
+                there.push(self.rule_place(sym!("stack:{q}"), q)); // (what it exiles may count before it is there)
+            }
+            // one of them is not what it should be: none is there, so the first place holds 0, at least the least of
+            // "a little less than how far off" of each
+            let off = sizes
+                .iter()
+                .flat_map(|(place, stays)| {
+                    let more = beyond(*stays, LITTLE, Some(*place));
+                    let sum = stays.as_lin().expect("a sum");
+                    let less = lin(
+                        LITTLE - sum.constant,
+                        terms_of(*stays)
+                            .map(|(c, p, h)| (-c, p, h))
+                            .chain([(1.0, *place, false)]),
+                        -BIG_GUARD,
+                    );
+                    [more, less]
+                })
+                .reduce(least)
+                .expect("a size");
+            let guards = vec![empty(&there), Guard::ge(there[0], off)];
+            let t = clears(sym!("size:{q}:{kind}:leaves"), guards, &sizes);
+            self.net.add(t);
+        }
+        // which of several creatures of a kind has the marks is not kept: said when a player may have several
+        let several = all.iter().any(|((q, kind), info)| {
+            let card = card_of(info, *kind);
+            let marked = |zone: &&str| self.net.has(sym!("{zone}:{q}:{kind}"));
+            let copies = || {
+                let listed = self.decks.get(q).into_iter().flatten();
+                listed.filter(|c| name_of(c) == card).count()
+            };
+            !UNKNOWN_KINDS.contains(&kind.as_str())
+                && ["ctr", "mctr", "boostEot", "toughEot"].iter().any(marked)
+                && !is_legendary(&self.card_def(*q, card))
+                && (info.token || copies() > 1)
+        });
+        if several {
+            self.said("marks:oneOfSeveral");
+        }
+        for anew in self.net.places_from("anew:") {
+            let (_, side, card) = parts(anew);
+            let (side, card) = (Sym::from(side), Sym::from(card));
+            let Some(line) = roots.get(&(side, card)) else {
+                continue;
+            };
+            let there = self.places_of(side, line, &pairs);
+            let with = Some(sym!("anewWith:{side}:{card}")).filter(|p| self.net.has(*p));
+            let mut resets: Vec<Sym> = with.into_iter().collect();
+            let mut outputs: Arcs = vec![];
+            for kind in line {
+                for zone in [
+                    "ctr", "mctr", "dmg", "dmgEach", "wilt", "boostEot", "toughEot",
+                ] {
+                    resets.push(sym!("{zone}:{side}:{kind}"));
+                }
+                for zone in ["boost", "tough"] {
+                    let place = sym!("{zone}:{side}:{kind}");
+                    if !self.net.has(place) {
+                        continue;
+                    }
+                    let Some(stays) = self.given_always(place, &pairs) else {
+                        self.said("marks:staticReadsTheBoard");
+                        continue;
+                    };
+                    resets.push(place);
+                    if stays.constant() != Some(0.0) {
+                        outputs.push((place, stays));
+                    }
+                    if let Some(with) = with.filter(|_| *kind == card) {
+                        outputs.push((place, tok(with)));
+                    }
+                }
+            }
+            // the counters it enters with by itself are on it again: its kind's size already counts them
+            let definition = self.card_def(side, card);
+            let mut own: Arcs = vec![];
+            for (counter, n) in counters_entered_with(&definition, false) {
+                let place = sym!("pctr:{side}:{card}:{counter}");
+                own.push((self.net.place(place, "counter", Some(side)), constant(n)));
+            }
+            for (counter, n) in counters_entered_with(&definition, true) {
+                let zone = if counter == "+1/+1" { "ctr" } else { "mctr" };
+                own.push((
+                    self.rule_place(sym!("{zone}:{side}:{card}"), side),
+                    constant(n),
+                ));
+            }
+            let plus = sym!("ctr:{side}:{card}");
+            if let Some(with) = with {
+                let n: f64 = own
+                    .iter()
+                    .filter(|(p, _)| *p == plus)
+                    .filter_map(|(_, w)| w.constant())
+                    .sum();
+                outputs.extend(own.iter().filter(|(p, _)| *p != plus).copied());
+                outputs.push((plus, lin(n, [(1.0, with, false)], 0.0)));
+            } else {
+                outputs.extend(own.iter().copied());
+            }
+            resets.extend(self.net.places_from(&format!("pctr:{side}:{card}:")));
+            resets.retain(|p| self.net.has(*p));
+            let others = || there[1..].iter().map(|p| (-1.0, *p, false));
+            let base = |how: &str| Transition {
+                urgent: true,
+                priority: 1,
+                inputs: vec![(anew, tok(anew))],
+                ..Transition::new(
+                    sym!("{anew}:{how}"),
+                    "clear",
+                    Some(side),
+                    Some(card),
+                    sym!("{card} is a new object"),
+                )
+            };
+            self.net.add(Transition {
+                guards: vec![
+                    some_in(anew),
+                    Guard::le(there[0], lin(1.0, others(), -BIG_GUARD)),
+                ],
+                resets,
+                outputs,
+                ..base("alone")
+            });
+            self.net.add(Transition {
+                guards: vec![
+                    some_in(anew),
+                    Guard::ge(there[0], lin(2.0, others(), -BIG_GUARD)),
+                ],
+                resets: with.into_iter().collect(),
+                outputs: own,
+                ..base("others")
+            });
         }
     }
 
