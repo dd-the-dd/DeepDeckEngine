@@ -2639,6 +2639,7 @@ impl Builder {
             );
             t.inputs = bind_arcs(&base.inputs, &stats);
             t.outputs = bind_arcs(&base.outputs, &stats);
+            t.paid = base.paid_bound(&stats);
             if let Some((place, given)) = offset {
                 let at = |arcs: &Arcs, test: &dyn Fn(Expr) -> bool| -> Vec<usize> {
                     arcs.iter()
