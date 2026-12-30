@@ -306,6 +306,18 @@ fn read(
             continue;
         }
         let id = way.id;
+        let arcs = |arcs: &deepdeck_net::Arcs| {
+            arcs.iter()
+                .map(|(p, w)| format!("{p}={}", w.value(marking)))
+                .collect::<Vec<_>>()
+        };
+        println!(
+            "BRUT|{}|{:?}|{:?}|{:?}",
+            way.id,
+            arcs(&way.inputs),
+            arcs(&way.outputs),
+            way.reads.iter().map(|(p, _)| *p).collect::<Vec<_>>()
+        );
         let there = |m: &Marking| {
             effect
                 .inputs
