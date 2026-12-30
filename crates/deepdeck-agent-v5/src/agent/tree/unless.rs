@@ -54,7 +54,7 @@ fn unpaid(card: &Ir, cost: Sym) -> Option<Ir> {
 }
 
 /// `raw` with this change made to every permanent that has it; one not kept goes to its owner's graveyard.
-fn with_permanents(raw: &Ir, change: impl Fn(&Ir) -> Option<Ir>) -> Ir {
+pub(super) fn with_permanents(raw: &Ir, change: impl Fn(&Ir) -> Option<Ir>) -> Ir {
     let seats = raw.get("players").items().iter().map(|seat| {
         let mut gone = seat.get("graveyard").items().to_vec();
         let mut kept: Vec<Ir> = vec![];
