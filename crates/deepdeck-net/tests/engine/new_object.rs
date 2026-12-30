@@ -122,7 +122,8 @@ fn wrong(acts: &[Printed]) -> Option<String> {
     let again = acts.iter().any(|c| c.0 == BOUNCE.0);
     let mut names: Vec<&str> = acts.iter().map(|c| c.0).collect();
     if again {
-        names.push(BEAR.0);
+        let creature = acts.iter().find(|c| !c.3.is_empty());
+        names.push(creature.expect("a creature").0);
     }
     let _ = table.play(&position, |state, request| {
         let pass = |o: &LegalAction| o.kind == ActionKind::PassPriority;
@@ -142,13 +143,17 @@ fn wrong(acts: &[Printed]) -> Option<String> {
     let last = &shown.last().expect("a state").players[0];
     let there = last.battlefield.iter();
     let there: Vec<&str> = there.map(|c| c.definition.name.as_str()).collect();
-    assert!(
-        ["Plain Bear", "Bear", "Plain Pup"]
-            .iter()
-            .any(|name| there.contains(name)),
-        "{title}: {there:?}, {} in hand",
-        last.hand.len()
-    );
+    let sizes = GameEngine::calculated_permanent_stats(shown.last().expect("a state"));
+    let creature = last.battlefield.iter().any(|c| {
+        let size = sizes.get(&c.instance_id);
+        size.is_some_and(|size| size.current_toughness.is_some())
+    });
+    if !creature {
+        let hand = last.hand.len();
+        return Some(format!(
+            "{title}: no creature in the Engine, {there:?}, {hand} in hand"
+        ));
+    }
     let read = |state: &GameState| table.whole(|| bodies(table.net(), &table.marking(state, "me")));
     let expected = read(shown.last().expect("a state"));
     let marks = [GROWTH.0, WITHER.0, PUMP.0, SHOCK.0];
@@ -320,4 +325,66 @@ fn a_land_that_was_a_creature_keeps_its_counters() {
         marking = table.net().settle(&table.net().fire(&marking, pass));
     }
     assert_eq!(on_it(&marking), 2.0, "after the turn");
+}
+
+/// Of two alike, the one that has the mark leaves, or the other: the net counts a kind's marks together, so where what is left
+/// is not what the Engine shows, it says so.
+#[test]
+fn one_of_two_alike_leaves_right_or_said() {
+    for mark in [GROWTH, WITHER, PUMP] {
+        let table = Table::new(&[BEAR, BEAR, mark, KILL, SWAMP], &[SWAMP; 8]);
+        let hand = [mark, KILL].map(|c| json!({"definitionId": c.0}));
+        let position = json!({"turnNumber": 3, "activePlayerId": "me", "step": "precombatMain", "players": [
+            {"playerId": "me", "life": 20, "hand": hand, "battlefield": [
+                at(BEAR.0, json!({"localId": "bear 1"})), at(BEAR.0, json!({"localId": "bear 2"}))]},
+            {"playerId": "opponent", "life": 20},
+        ]});
+        let mut marked: Option<GameState> = None;
+        let mut left = BTreeSet::new();
+        // the mark goes on the first target offered, the kill on each in turn
+        for victim in 0..2 {
+            let mut done = 0;
+            let (state, _) = table.play(&position, |state, request| {
+                let pass = |o: &LegalAction| o.kind == ActionKind::PassPriority;
+                let mine = request.kind == DecisionKind::Priority && request.player_id == "me";
+                if !mine || !state.stack.is_empty() {
+                    return request.options.iter().position(pass).or(Some(0));
+                }
+                let (name, which) = match done {
+                    0 => (mark.0, 0),
+                    1 => {
+                        marked = Some(state.clone());
+                        (KILL.0, victim)
+                    }
+                    _ => return None,
+                };
+                done += 1;
+                let casts = request.options.iter().enumerate().filter(|(_, o)| {
+                    let id = o.card_instance_id.as_ref();
+                    o.kind == ActionKind::CastSpell
+                        && id.is_some_and(|id| name_of(state, id) == name)
+                });
+                casts.map(|(n, _)| n).nth(which)
+            });
+            left.insert(bodies(table.net(), &table.marking(&state, "me")));
+        }
+        assert_eq!(left.len(), 2, "{}: the two are not the same", mark.0);
+        let start = table.marking(&marked.expect("a marked one"), "me");
+        let kills = table.net().enabled_transitions(&start);
+        let kills = kills
+            .iter()
+            .filter(|t| t.is("cast") && t.card == Some(Sym::from(KILL.0)));
+        let ends: BTreeSet<_> = kills
+            .map(|t| table.net().settle(&table.net().fire(&start, t)))
+            .map(|end| bodies(table.net(), &end))
+            .collect();
+        assert!(!ends.is_empty(), "{}: the net kills nothing", mark.0);
+        let said = table.net().unclassified.keys();
+        let said = said.into_iter().any(|k| *k == *"marks:oneOfSeveral");
+        assert!(
+            ends == left || said,
+            "{}: {left:?} in the Engine, {ends:?} in the net, which says nothing",
+            mark.0
+        );
+    }
 }
