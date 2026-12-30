@@ -17,6 +17,7 @@ mod payments;
 mod protection;
 #[path = "../shared/same_moves.rs"]
 mod same_moves;
+mod searches;
 mod speed;
 mod tolls;
 
