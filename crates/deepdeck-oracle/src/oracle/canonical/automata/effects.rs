@@ -214,6 +214,7 @@ pub(in crate::oracle::canonical) fn resolve_bound_stack_object(
         .declared_target
         .as_ref()
         .filter(|declared| stack_domain_selector_supported(&declared.selector))
+        .or_else(|| super::step_stack_target(&environment))
     {
         cursor.enter("effect.stack-object.declared-target");
         let spell_only = exiled_spell_selector(&declared.selector);

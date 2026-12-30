@@ -48,6 +48,32 @@ impl DecisionProvider for Willing {
     }
 }
 
+/// Takes, in order, the first option whose decisions name each given text,
+/// and is `Willing` for every other choice.
+struct Picks(Vec<&'static str>);
+
+impl DecisionProvider for Picks {
+    fn choose(
+        &mut self,
+        state: &GameState,
+        request: &EngineDecisionRequest,
+    ) -> Result<usize, EngineError> {
+        let named = self.0.first().and_then(|wanted| {
+            request
+                .options
+                .iter()
+                .position(|option| json!(option.decisions).to_string().contains(wanted))
+        });
+        match named {
+            Some(index) => {
+                self.0.remove(0);
+                Ok(index)
+            }
+            None => Willing.choose(state, request),
+        }
+    }
+}
+
 fn creature(id: &str, owner: &str) -> CardInstance {
     let mut card = test_instance(id, test_definition(id, "Creature - Bear"), owner);
     card.summoning_sick = false;
@@ -116,9 +142,13 @@ fn cast(engine: &mut GameEngine, id: &str) {
 }
 
 fn resolve_stack(engine: &mut GameEngine) {
+    resolve_stack_with(engine, &mut Willing);
+}
+
+fn resolve_stack_with(engine: &mut GameEngine, provider: &mut dyn DecisionProvider) {
     while !engine.state.stack.is_empty() {
         engine
-            .resolve_top_stack(&mut Willing)
+            .resolve_top_stack(provider)
             .expect("the top object resolves");
     }
 }
@@ -470,23 +500,100 @@ fn animists_awakening_untaps_the_lands_it_put_onto_the_battlefield() {
     }
 }
 
+/// The second creature that dies is exiled and only the first one's card
+/// goes to its owner's graveyard. The exiling ability stands alone here: the
+/// card's other ability is not read yet.
+#[test]
+fn mimic_vat_keeps_only_the_card_it_exiled_last() {
+    let vat = compiled(
+        "Mimic Vat",
+        "Artifact",
+        "{3}",
+        "Imprint \u{2014} Whenever a nontoken creature dies, you may exile that card. If you do, return each other card exiled with this artifact to its owner's graveyard.",
+    );
+    let mut engine = board(vec![vat], vec![], "", &["first", "second"]);
+    for id in ["first", "second"] {
+        engine
+            .move_permanent_to_graveyard(id, "destroyed")
+            .expect("it dies");
+        settle(&mut engine);
+        assert!(exiled(&engine, 1, id).is_some());
+    }
+    assert!(exiled(&engine, 1, "first").is_none());
+    assert_eq!(
+        engine.state.players[1]
+            .graveyard
+            .iter()
+            .map(|card| card.instance_id.as_str())
+            .collect::<Vec<_>>(),
+        ["first"]
+    );
+}
+
+/// `untap a land` targets nothing: the land is chosen as the spell resolves,
+/// among those of every player (CR 608.2d).
+#[test]
+fn a_land_to_untap_is_chosen_on_resolution_among_all_lands() {
+    let rite = compiled(
+        "Quiet Rite",
+        "Sorcery",
+        "{G}",
+        "If you control four or more lands, untap a land.",
+    );
+    for (lands, tapped) in [(3, true), (4, false)] {
+        let isle = || test_definition("Isle", "Land");
+        let mut engine = board(
+            (0..lands).map(|_| isle()).collect(),
+            vec![rite.clone()],
+            "G",
+            &[],
+        );
+        let mut far = test_instance("far", isle(), "player-1");
+        far.tapped = true;
+        engine.state.players[1].battlefield = vec![far];
+        admit(&mut engine);
+        play(&mut engine, |action| {
+            action.kind == ActionKind::CastSpell && action.targets.is_empty()
+        });
+        resolve_stack_with(&mut engine, &mut Picks(vec!["\"far\""]));
+        assert_eq!(engine.state.players[1].battlefield[0].tapped, tapped);
+    }
+}
+
+/// A regeneration shield saves a creature from the destruction (CR 701.19a)
+/// unless the ability says those creatures can't be regenerated (CR
+/// 701.19c).
 #[test]
 fn mageta_destroys_the_others_without_regeneration() {
-    let mageta = compiled(
-        "Mageta the Lion",
-        "Legendary Creature \u{2014} Human Spellshaper",
-        "{3}{W}{W}",
-        "{2}{W}{W}, {T}, Discard two cards: Destroy all creatures except for Mageta. Those creatures can't be regenerated.",
-    );
-    let fuel = || test_definition("Fuel", "Artifact");
-    let mut engine = board(vec![mageta], vec![fuel(), fuel()], "WWWW", &["one", "two"]);
-    play(&mut engine, |action| {
-        action.kind == ActionKind::ActivateAbility
-            && action.card_instance_id.as_deref() == Some("p-0")
-    });
-    resolve_stack(&mut engine);
-    assert!(engine.state.players[1].battlefield.is_empty());
-    assert_eq!(controller(&engine, "p-0"), Some(0));
+    let destroy = "{2}{W}{W}, {T}, Discard two cards: Destroy all creatures except for Mageta.";
+    for (rider, survivors) in [
+        (" Those creatures can't be regenerated.", vec![]),
+        ("", vec!["one"]),
+    ] {
+        let mageta = compiled(
+            "Mageta the Lion",
+            "Legendary Creature \u{2014} Human Spellshaper",
+            "{3}{W}{W}",
+            &format!("{destroy}{rider}"),
+        );
+        let fuel = || test_definition("Fuel", "Artifact");
+        let mut engine = board(vec![mageta], vec![fuel(), fuel()], "WWWW", &["one", "two"]);
+        engine.install_regeneration_shield("one");
+        play(&mut engine, |action| {
+            action.kind == ActionKind::ActivateAbility
+                && action.card_instance_id.as_deref() == Some("p-0")
+        });
+        resolve_stack(&mut engine);
+        assert_eq!(
+            engine.state.players[1]
+                .battlefield
+                .iter()
+                .map(|card| card.instance_id.as_str())
+                .collect::<Vec<_>>(),
+            survivors
+        );
+        assert_eq!(controller(&engine, "p-0"), Some(0));
+    }
 }
 
 /// Only an Aura is attached to the created token.
@@ -565,7 +672,8 @@ fn rising_waters_untaps_one_land_of_the_upkeeps_player() {
     assert_eq!([untapped(&engine, 0), untapped(&engine, 1)], [0, 1]);
 }
 
-/// The target spell is copied for the caster of Wild Ricochet.
+/// The opponent's spell gets a new target, and its copy, which the caster of
+/// Wild Ricochet controls, another one (CR 115.7d, 707.10c).
 #[test]
 fn wild_ricochet_copies_the_spell_it_redirects() {
     let ricochet = compiled(
@@ -574,28 +682,41 @@ fn wild_ricochet_copies_the_spell_it_redirects() {
         "{2}{R}{R}",
         "You may choose new targets for target instant or sorcery spell. Then copy that spell. You may choose new targets for the copy.",
     );
-    let salve = compiled("Small Salve", "Instant", "{W}", "You gain 1 life.");
-    let mut engine = board(vec![], vec![ricochet], "RRRR", &[]);
-    engine.state.players[1].hand = vec![test_instance("salve", salve, "player-1")];
+    let removal = compiled("Small Doom", "Instant", "{B}", "Destroy target creature.");
+    let mut engine = board(
+        vec![test_definition("Bear", "Creature - Bear")],
+        vec![ricochet],
+        "RRRR",
+        &["one", "two", "three"],
+    );
+    engine.state.players[1].hand = vec![test_instance("doom", removal, "player-1")];
     engine.state.players[1].mana_pool = vec![FloatingMana {
-        symbol: "W".to_string(),
+        symbol: "B".to_string(),
         spend_restriction: None,
     }];
     admit(&mut engine);
     engine.state.priority_player = Some(1);
-    let salve = engine
+    let bear = TargetRef::Permanent {
+        instance_id: "p-0".to_string(),
+    };
+    let doom = engine
         .legal_priority_actions(1)
         .into_iter()
-        .find(|action| action.kind == ActionKind::CastSpell)
-        .expect("the opponent casts its spell");
+        .find(|action| {
+            action.kind == ActionKind::CastSpell
+                && action.targets.values().any(|target| *target == bear)
+        })
+        .expect("the opponent casts its spell at the creature");
     engine
-        .apply_priority_action(&salve, &mut Willing)
+        .apply_priority_action(&doom, &mut Willing)
         .expect("it is cast");
     engine.state.priority_player = Some(0);
     cast(&mut engine, "h-0");
-    resolve_stack(&mut engine);
+    let mut picks = Picks(vec!["permanent:one", "permanent:two"]);
+    resolve_stack_with(&mut engine, &mut picks);
+    assert!(picks.0.is_empty(), "both new targets were chosen");
     assert_eq!(
-        [0, 1].map(|player: usize| engine.state.players[player].life),
-        [21, 21]
+        ["p-0", "one", "two", "three"].map(|id| controller(&engine, id)),
+        [Some(0), None, None, Some(1)]
     );
 }

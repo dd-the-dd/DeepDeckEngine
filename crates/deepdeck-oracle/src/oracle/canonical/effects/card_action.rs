@@ -1741,7 +1741,15 @@ impl CardCollectionMemory {
                                 self.singular_focus
                                     .as_ref()
                                     .or(self.plural_focus.as_ref())
-                                    .filter(|(focus, _)| focus == view)
+                                    // `If a creature is put into exile this
+                                    // way, return each other card ...`: the
+                                    // condition restated the exiled cards
+                                    // through a filter of them.
+                                    .filter(|(focus, _)| {
+                                        focus == view
+                                            || (value_kind_name(view) == Some("filterObjects")
+                                                && view["objects"] == *focus)
+                                    })
                             })
                     })
                     .map(|(cards, _)| cards.clone())
