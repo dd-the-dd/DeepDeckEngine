@@ -27,3 +27,6 @@ jobs:
         with:
           save-if: false
       - run: cargo test --locked -p deepdeck-net --test engine cast_facts -- --nocapture
+      - run: ./scripts/run-fixture-gates.ps1 -TargetDirectory target
+        shell: pwsh
+        if: success() || failure()
