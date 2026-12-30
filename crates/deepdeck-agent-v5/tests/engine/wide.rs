@@ -1,10 +1,10 @@
 //! An attack into a wide board: the blocks it is weighed against are the ones the defender would choose.
 
-use crate::{Match, Printed, asked, at, nothing};
+use crate::{Match, Printed, Script, asked, at, nothing};
 use deepdeck_agent_v5::search::combat_search::CombatSearch;
 use deepdeck_agent_v5::search::step::Step;
 use deepdeck_agent_v5::search::win_share::NATURAL;
-use deepdeck_engine_runtime::engine::GameState;
+use deepdeck_engine_runtime::engine::{EngineDecisionRequest, GameState};
 use serde_json::{Value, json};
 use std::rc::Rc;
 
@@ -48,33 +48,46 @@ fn creatures(state: &GameState, player: usize, name: &str) -> usize {
         .count()
 }
 
+/// The game at the end of the turn, as `pick` plays it.
+fn end_of_turn(
+    cards: &Match,
+    position: &Value,
+    mut pick: impl FnMut(&EngineDecisionRequest) -> usize,
+) -> GameState {
+    let mut engine = cards.engine(position);
+    let turn = engine.state().turn_number;
+    let mut script = Script {
+        pick: |_: &GameState, request: &EngineDecisionRequest| Some(pick(request)),
+        over: false,
+    };
+    let ended = engine.run_next_turn_dyn(&mut script, turn);
+    assert!(ended.is_ok(), "the game stopped: {:?}", ended.err());
+    engine.state().clone()
+}
+
 /// The Engine: a 3/4 that blocks a 2/2 kills it and lives.
 #[test]
 fn a_grown_creature_blocks_for_free() {
     let cards = Match::new(&[BEAR], &[SHADE, MEMNITE]);
     let mut attacked = 0;
-    let mut end = None;
-    cards.play(&position(3), |state, request| {
-        if json!(state.step) == "postcombatMain" {
-            end = Some((
-                creatures(state, 0, "Grizzly Bears"),
-                creatures(state, 1, "Frozen Shade"),
-            ));
-            return None;
-        }
+    let end = end_of_turn(&cards, &position(3), |request| {
         let option = |word: &str| request.options.iter().position(|o| o.label.contains(word));
         if let Some(attack) = option("Attack with").filter(|_| attacked < 3) {
             attacked += 1;
-            return Some(attack);
+            return attack;
         }
         let block = request
             .options
             .iter()
             .position(|o| o.label.starts_with("Block") && o.label.ends_with("with Frozen Shade"));
-        Some(block.unwrap_or_else(|| nothing(request)))
+        block.unwrap_or_else(|| nothing(request))
     });
     assert_eq!(attacked, 3);
-    assert_eq!(end, Some((2, 1)), "a Bear died, the Shade lives");
+    let left = (
+        creatures(&end, 0, "Grizzly Bears"),
+        creatures(&end, 1, "Frozen Shade"),
+    );
+    assert_eq!(left, (2, 1), "a Bear died, the Shade lives");
 }
 
 /// So the first blocks an attack is weighed against have it block, though the card is printed 0/1.
@@ -118,18 +131,13 @@ fn duel(mine: &str, theirs: &str, many: usize) -> Value {
 }
 
 /// The Engine's end of a duel where every creature that can block does: (creatures of mine, creatures of theirs).
-fn all_block(cards: &Match, position: &Value, mine: &str, theirs: &str) -> Option<(usize, usize)> {
-    let mut end = None;
-    cards.play(position, |state, request| {
-        if json!(state.step) == "postcombatMain" {
-            end = Some((creatures(state, 0, mine), creatures(state, 1, theirs)));
-            return None;
-        }
+fn all_block(cards: &Match, position: &Value, mine: &str, theirs: &str) -> (usize, usize) {
+    let end = end_of_turn(cards, position, |request| {
         let go = |o: &str| o.starts_with("Attack with") || o.starts_with("Block");
         let option = request.options.iter().position(|o| go(&o.label));
-        Some(option.unwrap_or_else(|| nothing(request)))
+        option.unwrap_or_else(|| nothing(request))
     });
-    end
+    (creatures(&end, 0, mine), creatures(&end, 1, theirs))
 }
 
 /// Two 1/1 that block a 2/2 together kill it, and the first blocks read have them do it.
@@ -138,7 +146,7 @@ fn small_creatures_block_together() {
     let cards = Match::new(&[BEAR], &[MEMNITE]);
     let position = duel("Grizzly Bears", "Memnite", 2);
     let end = all_block(&cards, &position, "Grizzly Bears", "Memnite");
-    assert_eq!(end.map(|e| e.0), Some(0), "the Bear dies");
+    assert_eq!(end.0, 0, "the Bear dies");
     let mut seen = false;
     cards.play(&position, |state, request| {
         let agent = cards.agent();
@@ -161,7 +169,7 @@ fn a_block_into_first_strike_is_not_a_trade() {
     let cards = Match::new(&[KNIGHT], &[BEAR]);
     let position = duel("Youthful Knight", "Grizzly Bears", 1);
     let end = all_block(&cards, &position, "Youthful Knight", "Grizzly Bears");
-    assert_eq!(end, Some((1, 0)));
+    assert_eq!(end, (1, 0));
     let mut seen = false;
     cards.play(&position, |state, request| {
         let agent = cards.agent();
