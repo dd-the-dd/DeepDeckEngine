@@ -140,6 +140,7 @@ impl GameEngine {
                 toughness: None,
                 rules: Vec::new(),
             });
+        let source_definition = definition.clone();
         definition.mana_cost.clear();
         definition.set_printed_rules(vec![declaration_rule]);
         // A `{T}` cost taps the source, so another tap cost of the same
@@ -170,6 +171,7 @@ impl GameEngine {
             &definition,
             controller_id,
             None,
+            TargetingSource::ability(&source_definition),
             None,
             resolve_budget,
         )?;
@@ -363,8 +365,11 @@ impl GameEngine {
         let mut definition = source.definition.clone();
         definition.mana_cost.clear();
         definition.set_printed_rules(vec![declaration_rule]);
-        mana_discovery_session::ManaDiscoverySession::new(self)
-            .declarations_for_card(&definition, controller_id)
+        mana_discovery_session::ManaDiscoverySession::new(self).declarations_for_ability(
+            &definition,
+            controller_id,
+            &source.definition,
+        )
     }
 
     pub(in crate::engine) fn cast_without_paying_actions(

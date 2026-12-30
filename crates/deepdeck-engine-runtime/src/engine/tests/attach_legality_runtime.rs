@@ -64,7 +64,7 @@ fn attached_to_after(
 fn legal_attachments_move_to_the_recipient() {
     for (attachment, recipient) in [
         ("Artifact - Equipment", "Creature - Dwarf"),
-        ("Artifact Creature - Equipment", "Artifact Creature - Robot"),
+        ("Artifact - Equipment", "Artifact Creature - Robot"),
         ("Artifact - Fortification", "Land"),
         ("Enchantment - Aura", "Creature - Bear"),
     ] {
@@ -83,6 +83,8 @@ fn illegal_attachments_do_nothing() {
         ("Artifact - Equipment", "Artifact"),
         ("Artifact - Fortification", "Creature - Dwarf"),
         ("Artifact", "Creature - Dwarf"),
+        // CR 301.5c: an Equipment that is a creature equips nothing.
+        ("Artifact Creature - Equipment", "Creature - Dwarf"),
         ("Creature - Dwarf", "Creature - Dwarf"),
     ] {
         assert_eq!(
@@ -96,4 +98,40 @@ fn illegal_attachments_do_nothing() {
         None,
         "an object is never attached to itself"
     );
+}
+
+/// CR 704.5n: an Equipment or Fortification whose host stopped being what it
+/// can be attached to becomes unattached and stays on the battlefield.
+#[test]
+fn an_attachment_leaves_a_host_of_another_type() {
+    for (attachment, host, stays) in [
+        ("Artifact - Equipment", "Creature - Dwarf", true),
+        ("Artifact - Equipment", "Artifact", false),
+        ("Artifact - Equipment", "Land", false),
+        ("Artifact Creature - Equipment", "Creature - Dwarf", false),
+        ("Artifact - Fortification", "Land", true),
+        ("Artifact - Fortification", "Land Creature - Dwarf", true),
+        ("Artifact - Fortification", "Creature - Dwarf", false),
+    ] {
+        let mut engine = test_engine(2);
+        let mut gear = test_instance("gear", test_definition("gear", attachment), "player-0");
+        gear.definition.power = Some("1".to_string());
+        gear.definition.toughness = Some("1".to_string());
+        gear.attached_to = Some("host".to_string());
+        let mut carrier = test_instance("host", test_definition("host", host), "player-0");
+        carrier.definition.power = Some("2".to_string());
+        carrier.definition.toughness = Some("2".to_string());
+        engine.state.players[0].battlefield = vec![carrier, gear];
+        engine.check_state_based_actions();
+        let gear = engine.state.players[0]
+            .battlefield
+            .iter()
+            .find(|card| card.instance_id == "gear")
+            .expect("the attachment stays on the battlefield");
+        assert_eq!(
+            gear.attached_to.as_deref(),
+            stays.then_some("host"),
+            "{attachment} on {host}"
+        );
+    }
 }

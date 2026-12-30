@@ -70,25 +70,41 @@ impl GameEngine {
         self.publish_attachment_changed(instance_id, Some(&host), None);
     }
 
-    /// Whether `host` is protected from the Equipment or Fortification
-    /// `attachment`, which then can't be attached to it (CR 702.16d). Auras
+    /// Whether the Equipment or Fortification `attachment` can be attached to
+    /// `host`: an Equipment only to a creature, and not while it is a
+    /// creature itself unless it has reconfigure (CR 301.5, 301.5c); a
+    /// Fortification only to a land (CR 301.6); neither to a permanent
+    /// protected from it (CR 702.16d). `None` for any other attachment: Auras
     /// have their own rule (`illegally_attached_auras`).
-    pub(in crate::engine) fn protection_unattaches(
+    pub(in crate::engine) fn gear_can_be_attached(
         &self,
         host: &CardInstance,
         attachment: &CardInstance,
-    ) -> bool {
+    ) -> Option<bool> {
         let type_line = &attachment.definition.type_line;
-        (type_line_contains(type_line, "Equipment")
-            || type_line_contains(type_line, "Fortification"))
-            && !type_line_contains(type_line, "Aura")
-            && (self.permanent_is_protected_from_card(host, &attachment.definition)
-                || self.permanent_is_protected_from_player(host, &attachment.controller))
+        if type_line_contains(type_line, "Aura") {
+            return None;
+        }
+        let equips = type_line_contains(type_line, "Equipment");
+        let fortifies = type_line_contains(type_line, "Fortification");
+        if !equips && !fortifies {
+            return None;
+        }
+        let host_fits = (equips
+            && self.permanent_is_creature(host)
+            && (!self.permanent_is_creature(attachment)
+                || keyword_programs::has_reconfigure(attachment)))
+            || (fortifies && self.permanent_has_card_type(host, "Land"));
+        Some(
+            host_fits
+                && !self.permanent_is_protected_from_card(host, &attachment.definition)
+                && !self.permanent_is_protected_from_player(host, &attachment.controller),
+        )
     }
 
     /// CR 704.5n: every Equipment and Fortification attached to a permanent
-    /// protected from it becomes unattached. Whether any did.
-    pub(in crate::engine) fn unattach_from_protected_permanents(&mut self) -> bool {
+    /// it can't be attached to becomes unattached. Whether any did.
+    pub(in crate::engine) fn unattach_from_illegal_hosts(&mut self) -> bool {
         let unattached = self
             .state
             .players
@@ -103,7 +119,7 @@ impl GameEngine {
                     .is_some_and(|(player_index, card_index)| {
                         let host = &self.state.players[player_index].battlefield[card_index];
                         !host.flags.get("phasedOut").copied().unwrap_or(false)
-                            && self.protection_unattaches(host, attachment)
+                            && self.gear_can_be_attached(host, attachment) == Some(false)
                     })
             })
             .map(|attachment| attachment.instance_id.clone())
