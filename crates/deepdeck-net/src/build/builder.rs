@@ -570,6 +570,7 @@ impl Builder {
         self.targeting_paid();
         self.net.breath.stage("targeting_paid", &self.net);
         self.discard_requests();
+        self.random_discards();
         self.net.breath.stage("discard_requests", &self.net);
         self.put_back_requests();
         self.net.breath.stage("put_back_requests", &self.net);
