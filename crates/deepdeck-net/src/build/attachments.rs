@@ -1105,15 +1105,9 @@ impl Builder {
                     sym!("{name} is on nothing: {source} has left"),
                 );
                 let follows = took.map(|took| {
+                    // (the move that took the creature has put what modifies it on the taken one)
                     let label = sym!("{name} stays on {source}, which the opponent took");
-                    let mut t = left("taken", vec![none(&mine), took], label);
-                    let held = sym!("stolen:{holds}");
-                    t.outputs.extend(bonus_arcs(
-                        other(side),
-                        held,
-                        (bonus.power, bonus.toughness),
-                    ));
-                    t
+                    left("taken", vec![none(&mine), took], label)
                 });
                 self.net.add(gone);
                 if let Some(follows) = follows {
@@ -1210,6 +1204,28 @@ impl Builder {
                 if extra.is_empty() {
                     let mut t = left(id, carry);
                     t.outputs = off;
+                    if self.several(side, source, &own) {
+                        // creatures alike share one bonus, read as its average: no more than there is comes off
+                        let there = in_play_places(&self.net, side, source);
+                        let rest = |sign: f64| there[1..].iter().map(move |p| (sign, *p, false));
+                        let mut shared = Transition {
+                            id: sym!("{id}:shared"),
+                            ..t.clone()
+                        };
+                        shared
+                            .guards
+                            .push(Guard::ge(there[0], lin(2.0, rest(-1.0), -1e9)));
+                        let given = [bonus.power, bonus.toughness];
+                        let given = given.into_iter().filter(|n| *n != 0.0);
+                        for ((place, off), n) in shared.outputs.iter_mut().zip(given) {
+                            if n > 0.0 {
+                                *off = lin(0.0, [(-1.0, *place, false)], -n);
+                            }
+                        }
+                        self.net.add(shared);
+                        t.guards
+                            .push(Guard::le(there[0], lin(1.0, rest(-1.0), -1e9)));
+                    }
                     self.net.add(t);
                     continue;
                 }
