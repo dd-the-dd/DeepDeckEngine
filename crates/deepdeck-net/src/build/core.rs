@@ -587,6 +587,8 @@ pub struct Builder {
     pub delayed_flickers: Map<Sym, (Sym, Sym, Sym, Option<Sym>, f64)>,
     pub graveyard_type_counts: Set<Sym>,
     pub type_thresholds: Set<(Sym, i64)>,
+    /// The card whose statics or casts are being read, for what is said of it (`said`); that of an effect is `scope`.
+    pub about: Option<Sym>,
     pub entering: Option<(Sym, Sym)>,
     pub dying: Option<(Sym, Sym)>,
     pub leaving_triggers: Vec<(Sym, Sym, Sym)>,
@@ -1218,7 +1220,7 @@ impl Builder {
             if let value @ (Ir::Int(_) | Ir::Float(_)) = quantity.get("value") {
                 return constant(value.num().unwrap_or(0.0));
             }
-            count(&mut self.net.unclassified, "quantity:integerNotANumber"); // read as 1, like any unknown
+            self.said("quantity:integerNotANumber"); // read as 1, like any unknown
             return constant(1.0);
         }
         if let Some(types) = self.graveyard_types_of(quantity, side) {
@@ -1406,10 +1408,7 @@ impl Builder {
         ) {
             return constant(round_to(value, 3));
         }
-        count(
-            &mut self.net.unclassified,
-            sym!("quantity:{}", quantity.get("kind").py_str()),
-        );
+        self.said(sym!("quantity:{}", quantity.get("kind").py_str()));
         constant(1.0)
     }
     /// The part of `quantity` that counts permanents, objects or cards; None when no branch reads it.
