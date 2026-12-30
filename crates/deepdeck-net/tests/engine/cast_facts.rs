@@ -59,6 +59,12 @@ const KARAKAS: Printed = (
     "{T}: Add {W}.\n{T}: Return target legendary creature to its owner's hand.",
 );
 
+/// Four of each card, and enough Forests for a library.
+fn full(cards: &[Printed]) -> Vec<Printed> {
+    let mut deck: Vec<Printed> = cards.iter().flat_map(|c| [*c; 4]).collect();
+    deck.extend([FOREST; 20]);
+    deck
+}
 /// My main phase: this pool, hand, graveyard and battlefield; the other player's battlefield.
 fn position(pool: &[&str], hand: &[&str], grave: &[&str], mine: &[&str], foes: &[&str]) -> Value {
     let named = |cards: &[&str]| -> Vec<Value> {
@@ -103,7 +109,7 @@ fn forest(marking: &Marking) -> Vec<(String, f64)> {
 /// Toph put onto the battlefield by `card`, in the Engine and in the net: the +1/+1 counters on my Forest, None when it is
 /// no creature. Both tell the same of it.
 fn bent(deck: &[Printed], position: &Value, card: &str) -> Option<i64> {
-    let table = Table::new(deck, &[FOREST, SPHERE]);
+    let table = Table::new(&full(deck), &full(&[SPHERE]));
     let mut first = None;
     let (state, _) = table.play(position, |state, request| {
         if !mine(request) {
@@ -161,7 +167,7 @@ fn bent(deck: &[Printed], position: &Value, card: &str) -> Option<i64> {
 
 #[test]
 fn an_earthbend_counts_the_mana_spent_to_cast_its_source() {
-    let deck = [TOPH, FOREST, SPHERE, MEDALLION, REANIMATE];
+    let deck = [TOPH, SPHERE, MEDALLION, REANIMATE];
     let toph = [TOPH.0];
     let cast =
         |pool: &[&str], mine: &[&str]| bent(&deck, &position(pool, &toph, &[], mine, &[]), TOPH.0);
@@ -176,17 +182,14 @@ fn an_earthbend_counts_the_mana_spent_to_cast_its_source() {
 #[test]
 fn a_source_that_was_not_cast_had_no_mana_spent() {
     // the 0/0 land dies (CR 704.5f) and comes back tapped, a land only
-    let deck = [TOPH, FOREST, REANIMATE];
+    let deck = [TOPH, REANIMATE];
     let scene = position(&["B"], &["Reanimate"], &[TOPH.0], &["Forest"], &[]);
     assert_eq!(bent(&deck, &scene, "Reanimate"), None);
 }
 
 #[test]
 fn a_legendary_sorcery_asks_for_a_legendary_creature() {
-    let table = Table::new(
-        &[BLAST, BEARS, ISAMARU, KARAKAS, FOREST],
-        &[ISAMARU, FOREST],
-    );
+    let table = Table::new(&full(&[BLAST, BEARS, ISAMARU, KARAKAS]), &full(&[ISAMARU]));
     let pool = ["W", "W", "W", "W", "W", "G"];
     let hand = [BLAST.0, BEARS.0];
     let cases: [(&[&str], &[&str], bool); 5] = [
