@@ -12,7 +12,6 @@ mod granted_mana;
 mod graveyard_pick;
 mod impending;
 mod lasting;
-mod lot1_measure;
 mod mill_until;
 mod mobilize;
 mod names;
