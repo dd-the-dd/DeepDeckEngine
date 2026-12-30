@@ -3571,6 +3571,7 @@ impl TurnTree {
     /// follows, but for a chance (`gout`, one per move and game), without spending that of the spell the game aims at.
     /// None comes back to a position seen this turn.
     fn fougue(&self, seat: &Seat, m: &Marking, q: Sym) -> Option<Rc<Elan>> {
+        self.passees.borrow_mut().insert(marking_key(m)); // (nor one that leaves this one as it is)
         let coups: Vec<Rc<Elan>> = self
             .elans(seat, m, q)
             .iter()
