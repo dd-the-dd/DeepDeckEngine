@@ -624,6 +624,11 @@ pub struct Builder {
     pub legend_swaps: Map<Sym, (Vec<Sym>, Sym)>,
     pub legend_plain: Map<Sym, (Sym, Sym)>,
     pub legend_choices: Map<Sym, (Sym, Option<Sym>)>,
+    /// The arrivals of a copy (`legendIn:`) that an earlier build of the same net saw (`legend_rule`).
+    pub legend_marks: Set<Sym>,
+    /// The arrivals this build wrote no move for, and those of them that a later stage turned out to make.
+    pub legend_skipped: Set<Sym>,
+    pub legend_missed: Set<Sym>,
     pub seed_kinds: Map<(Sym, Sym), crate::Kind>,
     pub known_depth: usize,
     pub main: Map<Sym, Vec<Ir>>,

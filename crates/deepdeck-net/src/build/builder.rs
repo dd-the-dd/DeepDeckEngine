@@ -642,12 +642,21 @@ pub fn build_petri_net(
     most: Option<usize>,
     breath: &crate::stop::Breath,
 ) -> PetriNet {
-    let made = |seed: Option<&Map<(Sym, Sym), Kind>>, graph: Option<&Ir>| {
-        let mut builder = Builder::new(deck_a, deck_b, zero_test_library, seed, known_depth, graph);
-        builder.net.most = most;
-        builder.net.breath = breath.clone();
-        let net = builder.build();
-        (net, builder.graph)
+    let mut legend_marks: Set<Sym> = Set::default();
+    let mut made = |seed: Option<&Map<(Sym, Sym), Kind>>, graph: Option<&Ir>| {
+        loop {
+            let mut builder =
+                Builder::new(deck_a, deck_b, zero_test_library, seed, known_depth, graph);
+            builder.net.most = most;
+            builder.net.breath = breath.clone();
+            builder.legend_marks = legend_marks.clone();
+            let net = builder.build();
+            if builder.legend_missed.is_empty() {
+                return (net, builder.graph);
+            }
+            // a legendary card arrives in a way no move made when the legend rule was written: its moves are missing
+            legend_marks.extend(builder.legend_missed);
+        }
     };
     let (mut net, graph) = made(None, None);
     let mut known: Set<(Sym, Sym)> = net.builder_base_kinds.clone();
