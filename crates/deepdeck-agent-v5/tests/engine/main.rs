@@ -11,6 +11,7 @@ mod nomads;
 mod now;
 mod picks;
 mod repeats;
+mod wide;
 
 use deepdeck_agent_v5::agent::ahead::{Ahead, Brought, Counted, Made, Want};
 use deepdeck_agent_v5::agent::decision::{Decision, Table};
