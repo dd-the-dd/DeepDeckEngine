@@ -138,4 +138,14 @@ fn it_copies_the_best_creature_it_pays_for() {
     let (action, line) = planned(3, vec![guide()], vec![goyf()]);
     assert!(line.contains("as a copy of Goyf"), "{line}");
     assert_eq!(action, "cast:x2");
+    // (one more land changes nothing: no more is paid than the copy takes)
+    let (action, line) = planned(4, vec![guide()], vec![goyf()]);
+    assert!(line.contains("as a copy of Goyf"), "{line}");
+    assert_eq!(action, "cast:x2");
+}
+
+#[test]
+fn what_it_cannot_copy_yet_is_waited_for_by_value() {
+    let (_, line) = planned(1, vec![], vec![goyf()]);
+    assert!(!line.contains("as a copy"), "{line}");
 }
