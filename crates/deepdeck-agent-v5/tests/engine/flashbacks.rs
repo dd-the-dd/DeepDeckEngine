@@ -107,7 +107,7 @@ fn several_sacrifices_for_a_flashback_are_those_of_the_engine() {
         &[RETURN, NOMADS, ILLUSIONIST, NARCOMOEBA, ORACLE, ISLAND],
         &[GIANT],
     );
-    let new = json!({"summoningSick": true});
+    let new = json!({"enteredThisTurn": true});
     let boards = [
         row(&["Nomads en-Kor", "Cephalid Illusionist"]), // (one short)
         row(&["Nomads en-Kor", "Narcomoeba", "Narcomoeba"]),
@@ -158,11 +158,10 @@ fn turn(there: &Value) -> (Vec<String>, Option<String>) {
             _ => answer(&agent, state, request),
         };
         done.push(format!(
-            "{:?} {} | {} left | {:?}",
+            "{:?} {} | {} left",
             state.step,
             request.options[taken].label,
-            state.players[0].library.len(),
-            agent.decision_record()
+            state.players[0].library.len()
         ));
         taken
     });
