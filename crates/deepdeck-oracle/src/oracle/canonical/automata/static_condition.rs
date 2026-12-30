@@ -541,8 +541,9 @@ pub(in crate::oracle::canonical) fn recognize_player_comparative_atom(
 /// `ControllerMeasure` whatever that subject.
 ///
 /// Some opponent exceeds a value iff the greatest opponent value does;
-/// every opponent does iff the least one does. `each other player` would
-/// need an extremum over every player but one and fails explicitly.
+/// every opponent does iff the least one does. `each other player` than the
+/// triggering event's player names that player's opponents; after any other
+/// subject it fails explicitly.
 pub(in crate::oracle::canonical) fn recognize_comparison_against(
     cursor: &mut OracleTokenCursor<'_>,
     subject: ConditionPlayerSubject,
@@ -630,6 +631,18 @@ pub(in crate::oracle::canonical) fn recognize_comparison_against(
                 ConditionPlayerSubject::Controller,
                 opponent,
                 controller(),
+            ))
+        }
+        // `that player has more life than each other player` (CR 102.2):
+        // every player but that one is one of its opponents, so its measure
+        // is compared with their extreme value.
+        ConditionPlayerSubject::EventPlayer if word_is(cursor, 0, "each") => {
+            cursor.consume_phrase(&["each", "other", "player"])?;
+            let others = if more { greatest() } else { least() };
+            Ok(compared(
+                ConditionPlayerSubject::EventPlayer,
+                player(),
+                others,
             ))
         }
         bound @ (ConditionPlayerSubject::EventPlayer

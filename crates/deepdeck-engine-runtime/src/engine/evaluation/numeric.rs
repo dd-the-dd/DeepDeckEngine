@@ -24,7 +24,12 @@ impl GameEngine {
             return count;
         }
         match value_kind(expression) {
-            Some("opponentExtremum") => self.opponent_extremum(expression, controller_id),
+            // Another anchor is known only to a resolving ability.
+            Some("opponentExtremum") => {
+                opponent_extremum::anchored_on_controller(&expression["player"])
+                    .then(|| self.opponent_extremum(expression, controller_id))
+                    .flatten()
+            }
             Some("cardsDiscardedThisTurn") => Some(
                 self.state
                     .events

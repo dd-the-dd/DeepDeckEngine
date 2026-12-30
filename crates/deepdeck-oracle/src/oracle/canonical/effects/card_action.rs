@@ -178,6 +178,9 @@ pub(in crate::oracle::canonical) struct CardCollectionMemory {
     /// A type the enclosing sequence chose before the `you may` sentence
     /// being lowered (CR 608.2d), which that sentence may read.
     enclosing_type_chosen: bool,
+    /// The collections this program exiled from the top of one library until
+    /// a card matched: `that library` still names where they came from.
+    exiled_until_match: Vec<String>,
     /// The player targets the enclosing scope declared, keyed by the
     /// inherited binding a sequence of this scope names them with
     /// (`player_antecedent::inherited_player_binding`): an `If you do` body
@@ -818,6 +821,18 @@ pub(in crate::oracle::canonical) fn defined_binding_names(
 fn value_kind_name(value: &Value) -> Option<&str> {
     value.get("kind").and_then(Value::as_str)
 }
+
+/// The binding of the observed collection every card of `cards` belongs to,
+/// through the filters and complements of it.
+fn observed_collection(cards: &Value) -> Option<&str> {
+    match cards["kind"].as_str()? {
+        "boundObjects" => cards["binding"].as_str(),
+        "setDifference" => observed_collection(&cards["left"]),
+        "filterObjects" => observed_collection(&cards["objects"]),
+        _ => None,
+    }
+}
+
 fn bound(name: &str) -> Value {
     json!({"kind":"boundObjects", "binding":name})
 }
@@ -3817,6 +3832,7 @@ impl CardCollectionMemory {
                 self.observe(&id, None);
                 self.view_verb = Some(CardCollectionVerb::Exiled);
                 self.view_zone = Some(CardZoneName::Exile);
+                self.exiled_until_match.push(id.clone());
                 self.last_exiled = Some((bound(&id), None));
                 self.selected.push(bound(&hit));
                 self.complement_exclusions.push(bound(&hit));
@@ -4467,8 +4483,13 @@ impl CardCollectionMemory {
                             .view_relocated
                             .or(self.view_zone)
                             .is_none_or(|zone| zone == CardZoneName::Library);
+                    // `put the exiled cards that weren't cast this way on the
+                    // bottom of that library`: exiled from one library by
+                    // this program, whose owner owns them all (CR 108.3).
+                    let exiled_from_library = observed_collection(&cards)
+                        .is_some_and(|id| self.exiled_until_match.iter().any(|known| known == id));
                     cursor.require(
-                        (self.view_from_library_top || chosen_in_library)
+                        (self.view_from_library_top || chosen_in_library || exiled_from_library)
                             && matches!(
                                 operand,
                                 CardOperandNode::Reference(_)
