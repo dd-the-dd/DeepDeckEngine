@@ -28,6 +28,13 @@ const FLYING: Printed = (
     "",
     "Equipped creature gets +1/+1 and has flying.\nEquip {5}",
 );
+const WARDING: Printed = (
+    "Warding Gear",
+    "Artifact — Equipment",
+    "{1}",
+    "",
+    "Equipped creature gets +1/+1 and has protection from red and from blue.\nEquip {5}",
+);
 
 /// The kinds of my creatures and what carries them, in a marking.
 fn creatures(marking: &Marking) -> Vec<String> {
@@ -164,6 +171,12 @@ fn told(gear: Printed, bears: usize) {
 #[test]
 fn an_equipment_that_gives_a_keyword_falls() {
     told(FLYING, 1);
+}
+/// The protection it gives and the one the creature gains are one keyword of the kind: it falls all the same, and takes its
+/// own colours with it.
+#[test]
+fn an_equipment_that_gives_two_protections_falls() {
+    told(WARDING, 1);
 }
 #[test]
 fn an_equipment_that_gives_none_falls_from_a_lone_creature() {
