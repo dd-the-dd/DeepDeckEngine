@@ -4280,7 +4280,7 @@ fn passes_first(net: &PetriNet, line: &Line) -> bool {
     let mut kinds = line
         .steps
         .iter()
-        .map(|s| &net.transitions.need(s.transition).kind);
+        .map(|s| net.transitions.need(s.transition).kind);
     let now = kinds.find(|kind| kind.as_str() == "pass" || PLAYS.contains(&kind.as_str()));
     !attacks(net, line) && now.is_none_or(|kind| kind.as_str() == "pass")
 }
