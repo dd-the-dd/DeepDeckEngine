@@ -11,7 +11,7 @@ use crate::search::scenarios::{Line, PLAYS};
 use crate::search::seat::Seat;
 use crate::search::step::Moved;
 use crate::search::step::Step;
-use crate::search::win_share::{ATTACKS, WinShare, no_landmarks, put_off};
+use crate::search::win_share::{ATTACKS, OPEN, WinShare, no_landmarks, put_off};
 use deepdeck_net::cards::cast_profile::{matches, parse_cost};
 use deepdeck_net::cards::repeated_process::passes_again;
 use deepdeck_net::expr::{constant, lin};
@@ -46,6 +46,8 @@ const GIVEN: [&str; 5] = [
 const INFINI: f64 = f64::INFINITY;
 /// The share of the time left that one combat of a game played ahead may take for the less usual blocks (`blocs`).
 const RIPOSTE: f64 = 0.01;
+/// The mark on the end of a game won by an attack some blocks of which were not read: it is no sure win.
+const NON_LUS: &str = "unreadBlocks";
 
 type Move = Arc<Transition>;
 /// Each library's order, by player (and `meulees:<player>`: the cards just milled).
@@ -1453,7 +1455,10 @@ impl TurnTree {
         let known = self.notes.borrow().get(&k).copied();
         let v = known.unwrap_or_else(|| {
             let m = self.garde(root, m);
-            let v = self.e.signed(&self.racine(root, &m), &m, self.moi);
+            let mut v = self.e.signed(&self.racine(root, &m), &m, self.moi);
+            if m.at(Sym::new(NON_LUS)) > 0.0 {
+                v = v.clamp(-OPEN, OPEN);
+            }
             self.notes.borrow_mut().insert(k, v);
             v
         });
@@ -2320,52 +2325,68 @@ impl TurnTree {
         first_min(ici, |(order, _)| *order).map(|(_, t)| t.clone())
     }
 
-    /// The end of the combat with the blocks that cost the attacker the most: the usual ones, then all the others, the most
-    /// damage stopped first, while this combat's share of the time lasts.
-    fn blocs(&self, q: Sym, m: &Marking, root: &Marking) -> Marking {
-        let e = &self.e;
-        let seat = e.seat(q);
-        let m = &e.blockers_ready(seat.opponent, m);
+    /// The end of the combat with the blocks that cost the attacker the most, by the value of that end. The usual ones are
+    /// tried first, then all the others, the most damage stopped first, while this combat's share of the time lasts. What
+    /// is left out is counted, and an attack that wins against the rest is marked so (`NON_LUS`).
+    pub fn blocs(&self, q: Sym, m: &Marking, root: &Marking) -> Marking {
+        let seat = self.e.seat(q);
+        let m = &self.e.blockers_ready(seat.opponent, m);
         let k = (q, marking_key(m));
-        if let Some(known) = self.ripostes.borrow().get(&k) {
-            return known.clone();
+        let connue = self.ripostes.borrow().get(&k).cloned();
+        let fin = connue.unwrap_or_else(|| {
+            let fin = self.riposte(&seat, q, m, root);
+            self.ripostes.borrow_mut().insert(k, fin.clone());
+            fin
+        });
+        if fin.at(Sym::new(NON_LUS)) > 0.0 {
+            self.hasard.set(true); // (no sure win)
         }
+        fin
+    }
+
+    fn riposte(&self, seat: &Seat, q: Sym, m: &Marking, root: &Marking) -> Marking {
+        let e = &self.e;
         let fin = |x: &Marking| {
             let z = e.fight(q, x, &self.racine(root, x)).0;
             (self.note(root, &z, q), z)
         };
         let mut pire = fin(m);
         let debut = format!("atk:{q}:");
-        if m.iter().any(|(p, v)| v > 0.0 && p.starts_with(&debut)) {
-            let mut vus: Set<MarkingKey> = Set::default();
-            let mut essaye = |x: &Marking| {
-                if vus.insert(marking_key(x)) {
-                    let y = fin(x);
-                    if y.0 < pire.0 {
-                        pire = y;
-                    }
-                }
-                // (the attacker has lost: nothing costs it more)
-                pire.0 > -1.0
-            };
-            let usuels = seat.natural_block_sets(m, &no_landmarks(), &seat.blocks);
-            if usuels.iter().all(|(_, x)| essaye(x)) && !usuels.is_empty() {
-                let ici = e.now();
-                let fini = e.deadline.get().map(|d| ici + (d - ici) * RIPOSTE);
-                let mut suite = seat.open_walk(m);
-                while fini.is_none_or(|t| e.now() <= t) {
-                    e.check();
-                    let Some((_, x)) = seat.next_best_block_set(&mut suite) else {
-                        break;
-                    };
-                    self.compter("blocages", 1);
-                    if !essaye(&x) {
-                        break;
-                    }
+        if !m.iter().any(|(p, v)| v > 0.0 && p.starts_with(&debut)) {
+            return pire.1;
+        }
+        let mut vus: Set<MarkingKey> = Set::default();
+        // (false: the attacker has lost, nothing costs it more)
+        let mut essaye = |x: &Marking, pire: &mut (f64, Marking)| {
+            if vus.insert(marking_key(x)) {
+                let y = fin(x);
+                if y.0 < pire.0 {
+                    *pire = y;
                 }
             }
+            pire.0 > -1.0
+        };
+        let usuels = seat.natural_block_sets(m, &no_landmarks(), &seat.blocks);
+        if usuels.is_empty() || !usuels.iter().all(|(_, x)| essaye(x, &mut pire)) {
+            return pire.1;
         }
-        self.ripostes.borrow_mut().insert(k, pire.1.clone());
+        let ici = e.now();
+        let bout = e.deadline.get().map(|d| ici + (d - ici) * RIPOSTE);
+        let mut suite = seat.open_walk(m);
+        while let Some((_, x)) = seat.next_best_block_set(&mut suite) {
+            e.check();
+            if bout.is_some_and(|t| e.now() > t) {
+                self.compter("combats aux blocages non tous lus", 1);
+                if e.result(&pire.1, q) == Some(1.0) {
+                    pire.1.set(Sym::new(NON_LUS), 1.0);
+                }
+                break;
+            }
+            self.compter("blocages", 1);
+            if !essaye(&x, &mut pire) {
+                break;
+            }
+        }
         pire.1
     }
 
@@ -2382,7 +2403,10 @@ impl TurnTree {
         let v = known.unwrap_or_else(|| {
             let e = &self.e;
             let m = e.net.settle(m);
-            let r = e.result(&m, self.moi).unwrap_or_else(|| {
+            let finie = e
+                .result(&m, self.moi)
+                .map(|_| self.note(root, &m, self.moi));
+            let r = finie.unwrap_or_else(|| {
                 let a = e.where_(&m).0.unwrap_or(self.moi);
                 let _largeur = Largeur(e, e.block_sets.replace(2));
                 self.compter("lectures", 1);

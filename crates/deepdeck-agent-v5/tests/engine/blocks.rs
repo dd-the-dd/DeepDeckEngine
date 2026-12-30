@@ -2,7 +2,9 @@
 
 use crate::{Match, Printed, answer, asked, at, nothing};
 use deepdeck_agent_v5::search::combat_search::CombatSearch;
-use deepdeck_engine_runtime::engine::{ActionKind, DecisionKind};
+use deepdeck_agent_v5::search::turn_tree::TurnTree;
+use deepdeck_engine_runtime::engine::{ActionKind, DecisionKind, LegalAction};
+use deepdeck_net::Sym;
 use serde_json::{Value, json};
 
 const GIANT: Printed = ("Plain Giant", "Creature — Giant", "{3}{U}", "4/4", "");
@@ -107,7 +109,7 @@ fn the_mana_is_kept_for_the_spell_that_wins() {
     theirs.push(at(OGRE.0, json!({"tapped": true})));
     let there = json!({"turnNumber": 5, "activePlayerId": "me", "step": "precombatMain", "players": [
         {"playerId": "me", "life": 2, "battlefield": named(&[MENTOR.0, GIANT.0, IMP.0, MOUNTAIN.0]),
-         "hand": named(&[ELF.0, BOLT.0]), "library": named(&[MOUNTAIN.0; 12])},
+         "hand": named(&[ELF.0, BOLT.0]), "library": named(&[GIANT.0; 12])},
         {"playerId": "opponent", "life": 3, "battlefield": theirs, "library": named(&[WALL.0; 5])},
     ]});
     let agent = cards.agent();
@@ -127,6 +129,70 @@ fn the_mana_is_kept_for_the_spell_that_wins() {
     });
     let why = format!("{said:?} {:?}", agent.explanation.borrow());
     assert!(said.iter().any(|s| s.starts_with("Decline")), "{why}");
+}
+
+const HILL: Printed = ("Plain Hill", "Creature — Elemental", "{U}", "0/9", "");
+const TITAN: Printed = ("Plain Titan", "Creature — Giant", "{4}{U}", "6/6", "");
+const BEAR: Printed = ("Plain Bear", "Creature — Bear", "{1}{G}", "2/2", "");
+
+/// Who wins after my next turn when my Titan and two 0/9 attack three Bears, all three on the Titan or (`spread`) one on each
+/// attacker; and what the blocks v5 expects leave of the Titan.
+fn titan(spread: bool) -> (Option<String>, f64) {
+    let cards = Match::new(&[TITAN, HILL, ISLAND], &[BEAR]);
+    let mine: Vec<Value> = [TITAN.0, HILL.0, HILL.0]
+        .map(|name| at(name, json!({})))
+        .into();
+    let there = json!({"turnNumber": 5, "activePlayerId": "me", "step": "declareAttackers", "beginStep": true, "players": [
+        {"playerId": "me", "life": 20, "battlefield": mine, "library": vec![at(ISLAND.0, json!({})); 12]},
+        {"playerId": "opponent", "life": 6, "battlefield": vec![at(BEAR.0, json!({})); 3],
+         "library": vec![at(BEAR.0, json!({})); 5]},
+    ]});
+    let mut left = None;
+    let mut blocked: Vec<Option<String>> = vec![];
+    let winner = cards.outcome_in(&there, 3, |state, request| {
+        let turn = state.turn_number;
+        if left.is_none() {
+            let agent = cards.agent();
+            let seat = agent.seat(&asked(state, request)).expect("a net");
+            let (_, declared) = seat.andor.all_out_attack(&seat.marking).expect("an attack");
+            let tree = TurnTree::new(&agent.search(&seat.net, &seat.andor).e, &[], &[]);
+            let end = tree.blocs(Sym::new("me"), &declared, &seat.marking);
+            let titan = |zone: &str| end.at(Sym::new(&format!("{zone}:me:{}", TITAN.0)));
+            left = Some(titan("bf") + titan("tapped"));
+        }
+        if request.player_id == "me" {
+            let attack = |o: &LegalAction| o.kind == ActionKind::DeclareAttacker;
+            return request
+                .options
+                .iter()
+                .position(attack)
+                .unwrap_or_else(|| nothing(request));
+        }
+        let block = request.options.iter().position(|o| {
+            o.kind == ActionKind::DeclareBlocker
+                && turn == 5
+                && if spread {
+                    !blocked.contains(&o.attacker_id)
+                } else {
+                    o.label.contains(TITAN.0)
+                }
+        });
+        let Some(block) = block else {
+            return nothing(request);
+        };
+        blocked.push(request.options[block].attacker_id.clone());
+        block
+    });
+    (winner, left.expect("an attack"))
+}
+
+/// One blocker on each attacker is only what is tried first: where the three together kill the Titan, that is the answer.
+#[test]
+fn every_blocker_on_the_largest_attacker_when_it_kills_it() {
+    let (together, left) = titan(false);
+    assert_eq!(together, None, "the Titan is dead");
+    assert_eq!(titan(true).0.as_deref(), Some("me"), "the Titan comes back");
+    assert_eq!(left, 0.0);
 }
 
 /// Ten walls may block in more ways than are read at first; with time left the best attack is read against all of them.
