@@ -24,7 +24,11 @@ type Made = (Arc<Transition>, Option<Arc<Transition>>);
 /// A net's moves by id, in the order they were added.
 #[derive(Debug, Default)]
 pub struct Moves {
-    held: Map<Sym, Arc<Transition>>,
+    /// `None`: a move removed while the net is built. Closing the gap moves every move after it, so many gaps are closed at
+    /// once (`close`).
+    held: Map<Sym, Option<Arc<Transition>>>,
+    /// How many of them are `None`.
+    gone: usize,
     /// Each payment (or name) asked for, with the move it was made from.
     paid: Mutex<FxHashMap<Sym, Made>>,
     pub numbers: Option<Arc<Numbers>>,
@@ -34,6 +38,7 @@ impl Clone for Moves {
     fn clone(&self) -> Self {
         Self {
             held: self.held.clone(),
+            gone: self.gone,
             paid: Mutex::default(),
             numbers: self.numbers.clone(),
         }
@@ -42,71 +47,127 @@ impl Clone for Moves {
 impl FromIterator<Arc<Transition>> for Moves {
     fn from_iter<I: IntoIterator<Item = Arc<Transition>>>(moves: I) -> Self {
         Self {
-            held: moves.into_iter().map(|t| (t.id, t)).collect(),
+            held: moves.into_iter().map(|t| (t.id, Some(t))).collect(),
             ..Self::default()
         }
     }
 }
 
+/// The moves of `held` that are not removed: `left` of them.
+struct Listed<I> {
+    held: I,
+    left: usize,
+}
+impl<'a, I: Iterator<Item = (&'a Sym, &'a Option<Arc<Transition>>)>> Iterator for Listed<I> {
+    type Item = (Sym, &'a Arc<Transition>);
+    fn next(&mut self) -> Option<Self::Item> {
+        let found = self.held.find_map(|(id, t)| t.as_ref().map(|t| (*id, t)))?;
+        self.left -= 1;
+        Some(found)
+    }
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        (self.left, Some(self.left))
+    }
+}
+impl<'a, I> DoubleEndedIterator for Listed<I>
+where
+    I: DoubleEndedIterator<Item = (&'a Sym, &'a Option<Arc<Transition>>)>,
+{
+    fn next_back(&mut self) -> Option<Self::Item> {
+        let found = self
+            .held
+            .by_ref()
+            .rev()
+            .find_map(|(id, t)| t.as_ref().map(|t| (*id, t)))?;
+        self.left -= 1;
+        Some(found)
+    }
+}
+impl<'a, I> ExactSizeIterator for Listed<I> where
+    I: Iterator<Item = (&'a Sym, &'a Option<Arc<Transition>>)>
+{
+}
+
 impl Moves {
     pub fn len(&self) -> usize {
-        self.held.len()
+        self.held.len() - self.gone
     }
     pub fn is_empty(&self) -> bool {
-        self.held.is_empty()
+        self.len() == 0
     }
     /// The listed moves, in order.
     pub fn values(&self) -> impl ExactSizeIterator<Item = &Arc<Transition>> + DoubleEndedIterator {
-        self.held.values()
+        self.iter().map(|(_, t)| t)
     }
     pub fn iter(
         &self,
     ) -> impl ExactSizeIterator<Item = (Sym, &Arc<Transition>)> + DoubleEndedIterator {
-        self.held.iter().map(|(id, t)| (*id, t))
+        Listed {
+            held: self.held.iter(),
+            left: self.len(),
+        }
     }
     /// `list(net.transitions)`: to change the net while going through it.
     pub fn ids(&self) -> Vec<Sym> {
-        self.held.keys().copied().collect()
+        self.iter().map(|(id, _)| id).collect()
     }
     /// `list(net.transitions.values())`: the moves as they are now (a later `get_mut` does not change these).
     pub fn all(&self) -> Vec<Arc<Transition>> {
-        self.held.values().cloned().collect()
+        self.values().cloned().collect()
     }
     /// A move of the net itself: no payment, name or larger number.
     pub fn listed(&self, id: Sym) -> Option<&Arc<Transition>> {
-        self.held.get(&id)
+        self.held.get(&id)?.as_ref()
     }
+    /// By its place in the order, once the net is built (no gap is left).
     pub fn at(&self, index: usize) -> &Arc<Transition> {
-        &self.held[index]
+        debug_assert_eq!(self.gone, 0);
+        self.held[index].as_ref().expect("a listed move")
     }
     pub fn index_of(&self, id: Sym) -> Option<usize> {
+        debug_assert_eq!(self.gone, 0);
         self.held.get_index_of(&id)
     }
     pub(crate) fn insert(&mut self, t: Transition) {
-        self.held.insert(t.id, Arc::new(t));
+        if self.held.get(&t.id).is_some_and(Option::is_none) {
+            self.held.shift_remove(&t.id); // (removed, then added: the last of the list)
+            self.gone -= 1;
+        }
+        self.held.insert(t.id, Some(Arc::new(t)));
     }
     /// A listed move, to change in place. An `Arc` taken before keeps what the move was: read it again by
     /// its id where Python goes on with the same object.
     pub fn get_mut(&mut self, id: Sym) -> Option<&mut Transition> {
-        self.held.get_mut(&id).map(Arc::make_mut)
+        self.held.get_mut(&id)?.as_mut().map(Arc::make_mut)
     }
     /// `del net.transitions[id]`: the others keep their order.
     pub fn remove(&mut self, id: Sym) -> Option<Arc<Transition>> {
-        self.held.shift_remove(&id)
+        let old = self.held.get_mut(&id)?.take()?;
+        self.gone += 1;
+        if self.gone * 2 > self.held.len() {
+            self.close();
+        }
+        Some(old)
     }
     /// Many at once, in one pass.
     pub fn retain(&mut self, keep: impl Fn(Sym) -> bool) {
-        self.held.retain(|id, _| keep(*id));
+        self.held.retain(|id, t| t.is_some() && keep(*id));
+        self.gone = 0;
+    }
+    /// Close the gaps the removed moves left.
+    pub(crate) fn close(&mut self) {
+        if self.gone > 0 {
+            self.retain(|_| true);
+        }
     }
 
     /// `id in net.transitions`: a payment, a name or a larger number is one.
     pub fn contains(&self, id: Sym) -> bool {
-        self.held.contains_key(&id) || self.payment(id).is_some() || self.larger_of(id).is_some()
+        self.listed(id).is_some() || self.payment(id).is_some() || self.larger_of(id).is_some()
     }
     /// `net.transitions.get(id)`.
     pub fn get(&self, id: Sym) -> Option<Arc<Transition>> {
-        self.held
-            .get(&id)
+        self.listed(id)
             .cloned()
             .or_else(|| self.payment(id))
             .or_else(|| self.larger_of(id))
@@ -144,8 +205,7 @@ impl Moves {
         let (base, color) = id.as_str().rsplit_once(GENERIC_FIRST)?;
         let base = Sym::new(base);
         let t = self
-            .held
-            .get(&base)
+            .listed(base)
             .cloned()
             .or_else(|| self.larger_of(base))?;
         if color.len() != 1 || !COLORS.contains(color) {
@@ -622,5 +682,53 @@ pub fn compared(rules: &Ir, mentions_x: &dyn Fn(&Ir) -> bool) -> bool {
                 || compared(value, mentions_x)
         }),
         _ => rules.items().iter().any(|r| compared(r, mentions_x)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn moves(ids: &[&str]) -> Moves {
+        let named = |id: &&str| Arc::new(Transition::new(*id, "mana", None, None, *id));
+        ids.iter().map(named).collect()
+    }
+    fn ids(moves: &Moves) -> Vec<&'static str> {
+        moves.ids().into_iter().map(|id| id.as_str()).collect()
+    }
+
+    #[test]
+    fn a_removed_move_leaves_the_others_in_order() {
+        let mut held = moves(&["a", "b", "c", "d", "e"]);
+        assert_eq!(held.remove("b".into()).map(|t| t.id), Some("b".into()));
+        assert!(held.remove("b".into()).is_none());
+        assert!(held.listed("b".into()).is_none() && held.get_mut("b".into()).is_none());
+        assert!(!held.contains("b".into()));
+        assert_eq!((held.len(), held.values().len()), (4, 4));
+        assert_eq!(ids(&held), ["a", "c", "d", "e"]);
+        assert_eq!(held.values().next_back().map(|t| t.id), Some("e".into()));
+        held.close();
+        assert_eq!(ids(&held), ["a", "c", "d", "e"]);
+        assert_eq!(held.index_of("c".into()), Some(1));
+        assert_eq!(held.at(1).id, "c");
+    }
+
+    #[test]
+    fn a_move_removed_then_added_is_the_last() {
+        let mut held = moves(&["a", "b", "c", "d"]);
+        held.remove("b".into());
+        held.insert(Transition::new("b", "mana", None, None, "b"));
+        assert_eq!((held.len(), ids(&held)), (4, vec!["a", "c", "d", "b"]));
+    }
+
+    #[test]
+    fn most_moves_removed_close_the_gaps() {
+        let mut held = moves(&["a", "b", "c", "d"]);
+        for id in ["a", "b", "d"] {
+            held.remove(id.into());
+        }
+        assert_eq!((held.gone, ids(&held)), (0, vec!["c"]));
+        held.retain(|_| false);
+        assert!(held.is_empty());
     }
 }
