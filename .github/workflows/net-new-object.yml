@@ -1,4 +1,4 @@
-# Temporary: one group of tests on the unchanged net. Never merged.
+# Temporary: the net's tests, and the size of whole nets before and after. Never merged.
 name: Net new object
 on:
   push:
@@ -8,7 +8,40 @@ permissions:
 jobs:
   tests:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-      - run: cargo test --locked -p deepdeck-net --test engine new_object -- --nocapture
+      - run: cargo test --locked --no-fail-fast -p deepdeck-net
+  size:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - version: before
+            ref: f73b2de209a1ab485cae00bde809de92726b7463
+          - version: after
+            ref: 4cca7c07c051c0e48fac62e4a460eaa8b54c37ec
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: probe
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.ref }}
+          path: net
+      - run: mkdir -p net/crates/deepdeck-net/examples && cp probe/crates/deepdeck-net/examples/net_size.rs net/crates/deepdeck-net/examples/
+      - working-directory: net
+        run: cargo build --locked --release -p deepdeck-net --example net_size
+      - shell: bash
+        run: |
+          ulimit -v 12582912 # 12 GB
+          for pair in "green green plain 3" "breakfast green bare 3" "taxes green bare 3" "taxes green plain 3"; do
+            read -r mine theirs how builds <<< "$pair"
+            what="${{ matrix.version }}: $mine vs $theirs, $how"
+            code=0
+            /usr/bin/time -f "MEMORY|$what|%M KB|%e s" timeout 900 net/target/release/examples/net_size "$mine" "$theirs" "$how" "$builds" > said.txt 2>&1 || code=$?
+            if [ $code != 0 ]; then echo "STOPPED|$what|code $code" >> said.txt; fi
+            sed "s/^/${{ matrix.version }}|/" said.txt
+          done
