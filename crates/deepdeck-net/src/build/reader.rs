@@ -6,6 +6,7 @@
 use crate::build::combat_moves::strike_steps;
 use crate::build::core::str_or;
 use crate::build::mana::typed_place;
+use crate::build::step_mana::main_phase_marks;
 use crate::build::tools::{parts, text_of, text_or};
 use crate::build::turn::set_phase;
 use crate::cards::readers::{
@@ -1334,6 +1335,9 @@ fn read_decision(
         }
     }
     mark_granted_abilities(net, &mut marking, observation, &placed);
+    main_phase_marks(net, &mut marking, &turn_events, &|event| {
+        permanents.get(&instance_of(event)).copied()
+    });
     let active_player = player_of(&sides, active);
     let remaining = active_player.get("landPlaysRemaining");
     let drops = if matches!(remaining, Ir::Int(_) | Ir::Float(_) | Ir::Bool(_)) {

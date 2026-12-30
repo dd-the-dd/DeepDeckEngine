@@ -107,7 +107,7 @@ pub(super) struct QuantityResolution {
 
 /// Arithmetic over one event's quantity, shared by every event-quantity
 /// replacement (counters, tokens, damage).
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq)]
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
 pub(super) enum QuantityExpression {
     EventQuantity,

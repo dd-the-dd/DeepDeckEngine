@@ -1,6 +1,7 @@
 //! Port of `game_pieces.py`: the Engine's predefined tokens, and a card's rules rewritten before they are read.
 
 use crate::cards::card_fields::is_digits;
+use crate::cards::own_subtypes::with_own_subtypes;
 use crate::{Ir, Map, Set, Sym, ir, sym};
 use std::sync::LazyLock;
 
@@ -129,6 +130,58 @@ pub fn one_spell_ability(definition: &Ir) -> Ir {
     } else {
         definition.clone()
     }
+}
+
+/// A card's definition as both the graph and the builder read it: one path names the same effect in the two.
+pub fn as_read(definition: &Ir) -> Ir {
+    let own = one_spell_ability(&with_own_subtypes(definition));
+    let modes = separate_modes(&milled_one_by_one(&own));
+    with_chapter_abilities(&paid_as_it_resolves(&modes))
+}
+
+/// "Reveals cards from the top of their library until they reveal a land card, then puts those cards into their graveyard":
+/// the top card milled, again for as long as it is not a land. The same cards reach the graveyard, and what a process that
+/// starts over is read with (`repeated_process`) reads it.
+pub fn milled_one_by_one(definition: &Ir) -> Ir {
+    fn process(rule: &Ir) -> Option<Ir> {
+        let [reveal, moved] = rule.get("effects").items() else {
+            return None;
+        };
+        let bound = ir!({"kind": "boundObjects", "binding": reveal.get("bind")});
+        let one = ir!({"kind": "integer", "value": 1_i64});
+        if reveal.kind() != "revealFromTopUntilCount"
+            || *reveal.get("count") != one
+            || !reveal.get("where").truthy()
+            || !reveal.get("bind").truthy()
+            || reveal.get("stopCardBind").truthy()
+            || reveal.get("zone").kind() != "library"
+            || moved.kind() != "moveCards"
+            || moved.get("to").kind() != "graveyard"
+            || *moved.get("cards") != bound
+        {
+            return None;
+        }
+        let player = reveal.get("performer").or(reveal.get("zone").get("player"));
+        let bind = Sym::new("milledUntil");
+        let mill = ir!({"kind": "mill", "count": one.clone(), "player": player, "bind": bind});
+        let other = ir!({"kind": "not", "operand": reveal.get("where")});
+        let milled = ir!({"kind": "boundObjects", "binding": bind});
+        let left = ir!({"kind": "countObjects",
+            "objects": ir!({"kind": "filterObjects", "objects": milled, "where": other})});
+        let test = ir!({"kind": "compare", "left": left, "operator": ">=", "right": one});
+        let again = ir!({"kind": "conditional", "condition": test,
+            "then": Ir::list([ir!({"kind": "repeatProcess"})]), "else": Ir::list(Vec::<Ir>::new())});
+        Some(ir!({"kind": "repeatableProcess", "effects": Ir::list([mill, again])}))
+    }
+    let rules = definition.get("rules").items();
+    if !rules.iter().any(|rule| process(rule).is_some()) {
+        return definition.clone();
+    }
+    let read = rules.iter().map(|rule| match process(rule) {
+        Some(process) => rule.with("effects", Ir::list([process])),
+        None => rule.clone(),
+    });
+    definition.with("rules", Ir::list(read.collect::<Vec<Ir>>()))
 }
 
 pub fn paid_as_it_resolves(definition: &Ir) -> Ir {
@@ -281,6 +334,12 @@ pub fn sacrifice_first(rule: &Ir) -> Ir {
         "id": GIVEN_UP, "kind": "chooseObjects", "quantity": ir!({"kind": "exactly", "value": count}),
         "candidates": ir!({"kind": "permanents", "where": given.get("where"), "excludeSource": given.get("excludeSource").truthy()})
     });
+    // "you may sacrifice"
+    let choice = if first.kind() == "performAction" {
+        choice
+    } else {
+        choice.with("optional", true)
+    };
     let paid = ir!({"kind": "sacrificePermanent", "permanent": ir!({"kind": "chosenObject", "id": GIVEN_UP})});
     let costs = Ir::list(rule.get("costs").items().iter().cloned().chain([paid]));
     let decisions = Ir::list(

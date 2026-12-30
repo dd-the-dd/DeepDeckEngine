@@ -10,8 +10,8 @@ use crate::cards::readers::{
 };
 use crate::kinds::{
     ANIMATED, Body, Keywords, Kind, LIFE_ON_DAMAGE, RESTRICTIONS, UNKNOWN_KINDS, animated_kinds,
-    derive_kind, has_keyword, in_play_places, land_aura_kind, lineage, owner_of, present, protects,
-    register_kind, same_kind,
+    derive_kind, has_keyword, in_play_places, is_model, land_aura_kind, lineage, owner_of, present,
+    protects, register_kind, same_kind,
 };
 use crate::net::{Family, Paid, renamed_arcs};
 use crate::zones::{BATTLEFIELD_ZONES, IDLE_ZONES, IN_PLAY_ZONES, sorcery_window};
@@ -984,7 +984,8 @@ impl Builder {
                 continue;
             };
             let colors = card_colors(&self.card_def(side, aura));
-            if !protects(&info.keywords, colors.iter().map(|c| c.as_str())) {
+            let model = is_model(info);
+            if !model && !protects(&info.keywords, colors.iter().map(|c| c.as_str())) {
                 continue;
             }
             // the creature it enchants has protection from its colour: it goes to the graveyard (CR 704.5m) and its
@@ -992,6 +993,9 @@ impl Builder {
             let (power, toughness) = self.aura_bonus(side, aura, q, kind);
             let mut shed = falls;
             shed.id = sym!("{}:protection", shed.id);
+            if model {
+                shed.tell(crate::shields::NEEDS, crate::shields::letters(&colors));
+            }
             shed.label = sym!("{} (protection from its colour)", shed.label);
             shed.outputs.extend(linked.into_iter().chain(bonus_arcs(
                 q,
@@ -1285,9 +1289,9 @@ impl Builder {
         bare
     }
 
-    /// Does a creature of this kind lose an Equipment of these colours?
+    /// Does a creature of this kind lose an Equipment of these colours? (One of a model kind may: `NEEDS` tells which.)
     fn sheds_equipment(info: &Kind, colors: &Set<Sym>) -> bool {
-        protects(&info.keywords, colors.iter().map(|c| c.as_str()))
+        is_model(info) || protects(&info.keywords, colors.iter().map(|c| c.as_str()))
     }
 
     /// An Equipment on a creature that gained protection from its colours, or from its having none, becomes unattached and
@@ -1395,6 +1399,9 @@ impl Builder {
                             sym!("{name} falls off {kind} (protection)"),
                         )
                     };
+                    if is_model(&info) {
+                        t.tell(crate::shields::NEEDS, crate::shields::letters(&colors));
+                    }
                     if still {
                         t.reads.push(here);
                     } else {
