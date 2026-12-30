@@ -146,10 +146,10 @@ fn each_step_says_what_can_pay_the_rest() {
     assert!(asked(&engine, &["mana:nothing:0:0:0"]).is_none());
 }
 
-/// A Tomb pays a last {1} with {B} as with {G}: one way is enough. What taps
-/// other creatures for its mana is activated by the player before.
+/// A Tomb pays a last {1} with {B} as with {G}: one way is enough. The
+/// Druid is one source too, whichever creatures it can tap.
 #[test]
-fn equivalent_ways_are_offered_once_and_object_costs_not_at_all() {
+fn equivalent_ways_are_offered_once_and_so_is_an_ability_that_taps_others() {
     let mut druid = card(
         "druid",
         "Heritage Druid",
@@ -166,8 +166,8 @@ fn equivalent_ways_are_offered_once_and_object_costs_not_at_all() {
     }));
     let engine = main_phase(battlefield, vec![elf("{1}")]);
     let payment = asked(&engine, &[]).unwrap();
-    assert_eq!(payment.sources.len(), 2, "{payment:?}");
-    assert_eq!(sources(&payment), ["tomb", "wastes"]);
+    assert_eq!(payment.sources.len(), 3, "{payment:?}");
+    assert_eq!(sources(&payment), ["tomb", "wastes", "druid"]);
 }
 
 fn paid_with(engine: &mut GameEngine, steps: &[&str]) {
