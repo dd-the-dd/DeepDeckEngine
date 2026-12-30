@@ -1,6 +1,7 @@
 //! The search on nets of a few public cards.
 
 mod attack_declaration;
+mod compact_speed;
 mod discards;
 mod looks;
 mod offers;
