@@ -4,6 +4,7 @@ use crate::agent::pending_stack::told;
 use crate::agent::planner::{meet, names};
 use crate::search::step::Step;
 use crate::search::turn_tree::{Objet, Ordre, Tirage, TurnTree};
+use deepdeck_net::cards::readers::node_at;
 use deepdeck_net::pynum::first_max;
 use deepdeck_net::{Ir, Map, Marking, Set, Sym, Transition, constant, sym};
 use std::rc::Rc;
@@ -146,6 +147,41 @@ fn rule_index(item: &Ir) -> Option<usize> {
         .position(|r| r == rule)
 }
 
+/// A delayed trigger that stands on its own ("at the beginning of your next upkeep, pay ..."): it resolves the way its
+/// player chooses then (`TurnTree::pioche`).
+fn delayed(mine: &[Move], item: &Ir) -> Vec<(Move, Move)> {
+    let rules = item.get("card").get("definition").get("rules");
+    let does = item.get("abilityRule").get("effects");
+    let mut out: Vec<(Move, Move)> = vec![];
+    for t in mine
+        .iter()
+        .filter(|t| t.is("trigger") && t.told("later").truthy())
+    {
+        let Some(path) = t.told("path").sym() else {
+            continue;
+        };
+        let waits = t.inputs.iter().map(|(p, _)| *p);
+        let Some(fired) = waits
+            .into_iter()
+            .find(|p| p.starts_with("trig:") && p.contains(":later:"))
+        else {
+            continue;
+        };
+        if !does.truthy()
+            || node_at(rules, path).get("effects") != does
+            || out.iter().any(|(_, e)| e.outputs[0].0 == fired)
+        {
+            continue;
+        }
+        let effect = Transition {
+            outputs: vec![(fired, constant(1.0))],
+            ..Transition::new(sym!("{}~stack", t.id), "trigger", t.side, t.card, t.label)
+        };
+        out.push((t.clone(), Arc::new(effect)));
+    }
+    out
+}
+
 /// The net's moves that may be this object, each with what it has left to do.
 fn ways(tree: &TurnTree, marking: &Marking, item: &Ir, side: Sym) -> Vec<(Move, Move)> {
     let own = names(Some(text(item.get("card").get("definition").get("name"))));
@@ -176,7 +212,7 @@ fn ways(tree: &TurnTree, marking: &Marking, item: &Ir, side: Sym) -> Vec<(Move, 
             .collect();
     }
     let Some(index) = rule_index(item) else {
-        return vec![];
+        return delayed(&mine, item);
     };
     if *kind == "activatedAbility" {
         return mine
