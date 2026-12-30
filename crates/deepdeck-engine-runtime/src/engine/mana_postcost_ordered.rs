@@ -1514,7 +1514,7 @@ impl GameEngine {
     /// and marks (their object identities aside) and the same producer plan,
     /// nothing is attached to either, and no effect in force names either, so
     /// exchanging them gives the same game.
-    fn interchangeable_permanents(
+    pub(super) fn interchangeable_permanents(
         &self,
         player: &EnginePlayer,
         plans: &BTreeMap<String, Vec<ManaChoice>>,

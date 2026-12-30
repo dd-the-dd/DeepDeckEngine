@@ -1,5 +1,5 @@
 use crate::{ActionSelection, DecisionChoice, EngineDecisionRequest, EngineError, GameState};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeSet;
 
@@ -19,12 +19,71 @@ pub enum PriorityProposal {
     Submit(String, Box<ActionSelection>),
     /// Puts back the opened source without playing it. Nothing happened.
     Close,
+    /// Takes an action the current round offers, and says how its mana is
+    /// paid. Asked back only when the payment matters.
+    Pay(PaymentProposal),
     /// Chooses an action the current round offers, by id.
     Choose(String),
     /// Asks for every legal action, as for a player that does not propose.
     All,
     /// An answer that is none of the above; it is refused.
     Malformed,
+}
+
+/// How a player pays for an offered action.
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PaymentProposal {
+    pub action_id: String,
+    /// The mana abilities to activate, in order, by the ids of
+    /// `OpenPayment::sources` (each read after the ones before it).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub steps: Vec<String>,
+    /// Pays now: what the steps leave is paid automatically.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub confirm: bool,
+}
+
+/// A mana ability that can pay part of the opened action.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PaymentSource {
+    pub action_id: String,
+    pub card_instance_id: String,
+    pub label: String,
+    pub mana: Vec<String>,
+}
+
+/// Where the payment of an offered action stands. Nothing is activated in the
+/// game before it is whole.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OpenPayment {
+    pub action_id: String,
+    /// The whole mana cost, for a cast.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cost: Option<String>,
+    /// The mana already there that pays part of it.
+    pub paid: Vec<String>,
+    /// The mana abilities chosen so far.
+    pub steps: Vec<PaymentSource>,
+    /// The ones that can pay part of what is left.
+    pub sources: Vec<PaymentSource>,
+    /// The permanents that would pay what is left automatically.
+    pub automatic: Vec<String>,
+    /// The life that would pay Phyrexian mana then.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub life: i64,
+    /// Nothing is left to pay.
+    #[serde(skip)]
+    pub complete: bool,
+    /// Another payment leaves the player something else.
+    #[serde(skip)]
+    pub matters: bool,
+}
+
+fn is_zero(value: &i64) -> bool {
+    *value == 0
 }
 
 /// An object the player can use now, whatever the choices it then takes.
@@ -65,6 +124,9 @@ pub struct OpenedCard {
     pub choices: ActionSelection,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub numbers: Vec<OpenNumber>,
+    /// The payment the player is asked for, once it chose its action.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub payment: Option<OpenPayment>,
 }
 
 /// Why the engine refused a proposal.
