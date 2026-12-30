@@ -198,6 +198,12 @@ pub struct WinShare {
     leaves: RefCell<FxHashMap<(MarkingKey, RootKey), (f64, f64)>>,
 }
 
+thread_local! {
+    /// The study's value: whether the library counts as a chance, the chance a game lasts one more turn, the cards milled a
+    /// turn from my library and from the other's.
+    pub static STUDY: std::cell::Cell<(bool, f64, [f64; 2])> = const { std::cell::Cell::new((false, 0.0, [0.0; 2])) };
+}
+
 impl std::ops::Deref for WinShare {
     type Target = Clock;
     fn deref(&self) -> &Clock {
@@ -373,6 +379,16 @@ impl WinShare {
                 continue;
             }
             let left = bound.value(marking) - marking.at(*place);
+            let (new, last, mill) = STUDY.with(std::cell::Cell::get);
+            if new && place.starts_with("libOut:") {
+                // the chance that the game lasts until this library is empty: it lasts one more turn with the chance `last`,
+                // and the library loses one card, and those milled, every two turns (one of each player)
+                let rate = 1.0 + mill[usize::from(loser != *"me")];
+                let empty = |cards: f64| last.powf(2.0 * (cards.max(0.0) / rate + 1.0));
+                let (before, now) = (empty(gap), empty(left));
+                best = pymax(best, pymin(1.0, (now - before) / (1.0 - before)));
+                continue;
+            }
             best = pymax(best, pymin(1.0, (gap - left) / gap));
         }
         best
