@@ -2,7 +2,7 @@
 //! The Engine plays it, and the tree must reach the position the Engine reaches.
 
 use crate::countered::owned;
-use crate::{Match, Printed, asked, at, nothing};
+use crate::{Match, Printed, answer, asked, at, nothing};
 use deepdeck_agent_v5::agent::stack::{read_stack, ways};
 use deepdeck_agent_v5::search::turn_tree::TurnTree;
 use deepdeck_agent_v5::search::win_share::WinShare;
@@ -84,6 +84,22 @@ const RAIN: Printed = (
 );
 const RING: Printed = ("Sol Ring", "Artifact", "{1}", "", "{T}: Add {C}{C}.");
 const PEARL: Printed = ("Mox Pearl", "Artifact", "{0}", "", "{T}: Add {W}.");
+
+const CONFLUENCE: Printed = (
+    "Eldrazi Confluence",
+    "Instant",
+    "{2}{C}{C}",
+    "",
+    "Choose three. You may choose the same mode more than once.\n• Target creature gets +3/-3 until end of turn.\n• Exile target nonland permanent, then return it to the battlefield tapped under its owner's control.\n• Create a 1/1 colorless Eldrazi Scion creature token with \"Sacrifice this token: Add {C}.\"",
+);
+const WASTES: Printed = ("Wastes", "Basic Land", "", "", "{T}: Add {C}.");
+const COUNTERSPELL: Printed = (
+    "Counterspell",
+    "Instant",
+    "{U}{U}",
+    "",
+    "Counter target spell.",
+);
 
 /// Mine, never cast: who can do nothing is not asked, and I look at the stack each time.
 const REACH: Printed = (
@@ -440,4 +456,52 @@ fn a_spell_whose_target_has_left_does_nothing() {
     let mine = creatures(&[(BEAR, false), (GIANT, false)]);
     let casts: &[(Printed, &[On])] = &[(BOLT, &[MY_BEAR]), (SWORDS, &[MY_BEAR])];
     check("the target left", casts, &[], mine, json!({}));
+}
+
+/// Three targets at once are more than the net reads: v5 says so, and weighs countering the spell all the same.
+#[test]
+fn a_spell_whose_target_is_not_read_may_still_be_countered() {
+    let cards = Match::new(&[BEAR, COUNTERSPELL, ISLAND], &[CONFLUENCE, WASTES]);
+    let agent = cards.agent();
+    let many = |card: Printed, n: usize| vec![at(card.0, json!({})); n];
+    let mine = [many(BEAR, 3), many(ISLAND, 2)].concat();
+    let there = json!({"turnNumber": 5, "activePlayerId": "opponent", "step": "precombatMain", "players": [
+        {"playerId": "me", "life": 20, "hand": many(COUNTERSPELL, 1), "battlefield": mine, "library": many(ISLAND, 12)},
+        {"playerId": "opponent", "life": 20, "hand": many(CONFLUENCE, 1), "battlefield": many(WASTES, 4), "library": many(WASTES, 12)}
+    ]});
+    let mut said: Option<(String, String)> = None;
+    let mut targets = vec![];
+    let mut heard: Vec<String> = vec![];
+    cards.play(&there, |state, request| {
+        if let Some(top) = state.stack.last().filter(|_| request.player_id == "me") {
+            targets.push(serde_json::to_string(&top.targets).expect("plain data"));
+            let taken = answer(&agent, state, request);
+            let why = agent.last_decision_explanation().json(false);
+            said.get_or_insert((request.options[taken].label.clone(), why));
+            return None;
+        }
+        heard.push(format!(
+            "{} {:?}: {:?}",
+            request.player_id,
+            request.kind,
+            request.options.iter().map(|o| &o.label).collect::<Vec<_>>()
+        ));
+        if request.player_id == "me" {
+            return Some(nothing(request));
+        }
+        // (the first mode, three times, on a creature of mine that is not chosen yet)
+        let options = &request.options;
+        let wanted = options.iter().position(|o| {
+            o.label.contains(CONFLUENCE.0) && named_by(o).to_string().contains("me:")
+        });
+        let chosen = wanted.or_else(|| options.iter().position(|o| o.label.contains(CONFLUENCE.0)));
+        Some(chosen.unwrap_or_else(|| nothing(request)))
+    });
+    let (taken, why) = said.unwrap_or_else(|| panic!("it was not cast on me\n{heard:#?}"));
+    println!("{targets:?}\n{taken}\n{why}");
+    assert!(
+        why.contains("Its target is not read"),
+        "{targets:?}\n{taken} {why}"
+    );
+    assert!(taken.contains("Counterspell"), "{targets:?}\n{taken} {why}");
 }
