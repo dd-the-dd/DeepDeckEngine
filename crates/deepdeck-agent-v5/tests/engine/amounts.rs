@@ -42,10 +42,12 @@ const SELKIE: Printed = (
     "1/1",
     "Islandwalk (This creature can't be blocked as long as defending player controls an Island.)\nWhenever Cold-Eyed Selkie deals combat damage to a player, you may draw that many cards.",
 );
+/// The Engine asks a priority of a player who can do something with it: I always can.
+const OPT: Printed = ("Opt", "Instant", "{U}", "", "Scry 1.\nDraw a card.");
 const PLAYERS: [&str; 2] = ["me", "opponent"];
 
 fn cards() -> Match {
-    let deck = [ISLAND, PLAINS, BOND, BLESSING, MERCY, SELKIE];
+    let deck = [ISLAND, PLAINS, BOND, BLESSING, MERCY, SELKIE, OPT];
     Match::new(&deck, &deck)
 }
 
@@ -53,10 +55,13 @@ fn library() -> Value {
     json!(vec![json!({"definitionId": "Island"}); 12])
 }
 
-/// `player` about to cast this spell beside a Sanguine Bond of theirs.
+/// `player` about to cast this spell beside a Sanguine Bond of theirs. I hold an Opt, with an Island left whatever is paid.
 fn gaining(player: &str, spell: &str) -> Value {
     let players = PLAYERS.map(|id| {
-        let (mut hand, mut field) = (vec![], vec![at("Island", json!({}))]);
+        let (mut hand, mut field) = (vec![], vec![at("Island", json!({})); 3]);
+        if id == "me" {
+            hand.push(json!({"definitionId": OPT.0}));
+        }
         if id == player {
             hand.push(json!({"definitionId": spell}));
             field.push(at("Sanguine Bond", json!({})));
@@ -252,7 +257,8 @@ fn as_many_cards_are_drawn_as_damage_was_dealt() {
     let place = json!({
         "turnNumber": 5, "activePlayerId": "me", "step": "declareAttackers", "beginStep": true,
         "players": [
-            {"playerId": "me", "life": 20, "library": library(), "battlefield": [selkie]},
+            {"playerId": "me", "life": 20, "library": library(), "hand": [{"definitionId": OPT.0}],
+             "battlefield": [selkie, at("Island", json!({}))]},
             {"playerId": "opponent", "life": 20, "library": library(), "battlefield": [at("Island", json!({}))]},
         ],
     });
