@@ -875,6 +875,19 @@ impl DeckLines {
     }
 
     fn by(&self, line: usize, seen: &Seen, turn: i64) -> f64 {
+        if turn == 0 {
+            let there = |need: &Need| {
+                need.binned.iter().any(|c| held(&seen.graveyard, *c) > 0)
+                    || need.stays
+                        && need
+                            .ways
+                            .iter()
+                            .any(|w| !w.finds && held(&seen.play, w.card) > 0)
+            };
+            if !self.needs[line].iter().all(there) {
+                return 0.0;
+            }
+        }
         let (mut play, mut ready) = (seen.play.clone(), seen.ready.clone());
         if !self.lines[line].stays() {
             for card in &self.lines[line].goal {
@@ -1241,6 +1254,13 @@ struct Making {
     still: Option<u16>,
 }
 
+impl Making {
+    /// It is used up as it makes its mana.
+    fn once(&self) -> bool {
+        self.moves.iter().all(|m| m.leaves)
+    }
+}
+
 /// A step of the lines at the net's own price.
 struct Asked {
     /// Each way to pay for it: its generic mana, that of the empty position, what it grows by for each other spell of the turn
@@ -1262,6 +1282,20 @@ struct ManaMoves {
     asked: Vec<Asked>,
     /// Nothing of the position changes a price.
     plain: bool,
+    /// The cards that from my hand do nothing but make mana, once: how each is cast, and how it then makes it (none: as it is
+    /// cast).
+    fast: Map<Sym, Vec<(Arc<Transition>, Vec<Arc<Transition>>)>>,
+    /// All the places a source or a price reads, and what was read of each of their contents.
+    read: Vec<Sym>,
+    memo: RefCell<FxHashMap<Vec<u64>, Rc<Reading>>>,
+}
+
+/// What my cards make and cost while the places `ManaMoves::read` hold the same.
+struct Reading {
+    kinds: RefCell<Map<Sym, Option<u16>>>,
+    fast: RefCell<Map<Sym, Option<u16>>>,
+    cards: (u32, Rc<CardSources>),
+    tolls: Vec<Toll>,
 }
 
 /// A marking without what the spells of this turn add to the next ones.
@@ -1373,7 +1407,11 @@ impl ManaMoves {
             finders,
             asked,
             plain,
+            fast: Map::default(),
+            read: vec![],
+            memo: RefCell::default(),
         };
+        out.fast = out.fast_mana(net);
         let empty = Marking::default();
         let mut still: Vec<(Sym, u16)> = Vec::new();
         for (kind, making) in &out.makes {
@@ -1397,7 +1435,126 @@ impl ManaMoves {
         for (kind, number) in still {
             out.makes[&kind].still = Some(number);
         }
+        out.read = out.places();
         out
+    }
+
+    /// The spells that only make mana, and the permanents that only do and are used up by it.
+    fn fast_mana(&self, net: &Live) -> Map<Sym, Vec<(Arc<Transition>, Vec<Arc<Transition>>)>> {
+        let mut out: Map<Sym, Vec<(Arc<Transition>, Vec<Arc<Transition>>)>> = Map::default();
+        let (pool, booked) = (
+            sym!("mana:{}", self.player),
+            ["mana", "storm", "gy", "exile", "trig"],
+        );
+        let casts = net.transitions.values().filter(|t| {
+            t.is("cast")
+                && t.side == Some(self.player)
+                && t.inputs
+                    .iter()
+                    .any(|(p, _)| p.starts_with(&format!("hand:{}:", self.player)))
+        });
+        for t in casts {
+            let Some(card) = t.card else { continue };
+            let made = t.outputs.iter().any(|(p, _)| *p == pool);
+            let front = |p: Sym| p.as_str().split(':').next().unwrap_or("");
+            if made && t.outputs.iter().all(|(p, _)| booked.contains(&front(*p))) {
+                out.entry(card).or_default().push((t.clone(), vec![]));
+            } else if let Some(making) = self.makes.get(&card).filter(|m| m.once()) {
+                let ways = making.moves.iter().map(|m| m.move_.clone()).collect();
+                out.entry(card).or_default().push((t.clone(), ways));
+            }
+        }
+        out
+    }
+
+    /// The places that what is read of the position depends on.
+    fn places(&self) -> Vec<Sym> {
+        let mut read: Set<Sym> = Set::default();
+        let mut of = |t: &Transition| {
+            for guard in self.conditions(t) {
+                read.insert(guard.place);
+                read.extend(guard.rhs.reads());
+            }
+            read.extend(self.asks(t).map(|(p, _)| *p));
+            let arcs = t.inputs.iter().chain(&t.outputs).map(|(_, w)| *w);
+            for w in arcs.chain(t.generic.map(|(_, w)| w)) {
+                read.extend(w.reads());
+            }
+        };
+        for making in self.makes.values().filter(|m| m.still.is_none()) {
+            making.moves.iter().for_each(|m| of(&m.move_));
+        }
+        for (cast, ways) in self.fast.values().flatten() {
+            of(cast);
+            ways.iter().for_each(|t| of(t));
+        }
+        for (generic, _, each, _) in self.asked.iter().flat_map(|a| &a.moves) {
+            read.extend(generic.reads());
+            read.extend(each.iter().flat_map(|(_, there)| there.iter().copied()));
+        }
+        let finds = self.finders.values().flatten();
+        read.extend(finds.map(|c| sym!("lib:{}:{c}", self.player)));
+        let mut read: Vec<Sym> = read.into_iter().collect();
+        read.sort_unstable();
+        read
+    }
+
+    /// Whether a mana ability may be used at this position.
+    fn able(&self, t: &Transition, marking: &Marking) -> bool {
+        self.conditions(t).all(|g| g.holds(marking))
+            && self
+                .asks(t)
+                .all(|(p, w)| marking.at(*p) >= w.value(marking))
+    }
+
+    /// The source a card of my hand is once, its own cost owed.
+    fn fast_source(&self, lines: &DeckLines, card: Sym, calm: &Calm) -> Option<u16> {
+        let mut ways: Vec<Made> = Vec::new();
+        for (cast, makes) in self.fast.get(&card)? {
+            let paid = self.made(cast, calm);
+            if !self.conditions(cast).all(|g| g.holds(calm.0)) {
+                continue;
+            }
+            if makes.is_empty() {
+                ways.push(paid);
+            }
+            for t in makes.iter().filter(|t| self.able(t, calm.0)) {
+                let mut made = self.made(t, calm);
+                made.owes = made.owes.plus(&paid.owes);
+                ways.push(made);
+            }
+        }
+        if ways.is_empty() {
+            return None;
+        }
+        let source = Source { ways, land: false };
+        Some(lines.sources.borrow_mut().number(source))
+    }
+
+    fn reading(&self, net: &Live, lines: &DeckLines, marking: &Marking) -> Rc<Reading> {
+        let key: Vec<u64> = self.read.iter().map(|p| marking.at(*p).to_bits()).collect();
+        if let Some(known) = self.memo.borrow().get(&key) {
+            return known.clone();
+        }
+        let lands = self.lands.iter().copied();
+        let others = self.others.iter().map(|c| (*c, false));
+        let cards = lands.chain(others).filter_map(|(card, tapped)| {
+            Some((card, self.source(net, lines, card, marking)?, tapped))
+        });
+        let calm = Calm(marking, net);
+        let tolls = self.asked.iter().filter(|_| !self.plain);
+        let reading = Rc::new(Reading {
+            kinds: RefCell::default(),
+            fast: RefCell::default(),
+            cards: lines.cards_make(cards.collect()),
+            tolls: tolls.map(|a| a.toll(&calm)).collect(),
+        });
+        let mut memo = self.memo.borrow_mut();
+        if memo.len() >= CACHE {
+            memo.clear();
+        }
+        memo.insert(key, reading.clone());
+        reading
     }
 
     /// What the net asks for a step: the moves of that printed price, or all the card has when none is.
@@ -1507,7 +1664,7 @@ impl ManaMoves {
         })
     }
 
-    fn made(&self, t: &Transition, marking: &Marking) -> Made {
+    fn made<M: Tokens>(&self, t: &Transition, marking: &M) -> Made {
         let (pool, front) = (
             sym!("mana:{}", self.player),
             format!("mana:{}:", self.player),
@@ -1552,12 +1709,7 @@ impl ManaMoves {
             if making.still.is_some() {
                 return making.still;
             }
-            let able = making.moves.iter().filter(|m| {
-                self.conditions(&m.move_).all(|g| g.holds(marking))
-                    && self
-                        .asks(&m.move_)
-                        .all(|(p, w)| marking.at(*p) >= w.value(marking))
-            });
+            let able = making.moves.iter().filter(|m| self.able(&m.move_, marking));
             return number(able.map(|m| self.made(&m.move_, marking)).collect());
         }
         if let Some(finds) = self.finders.get(&card) {
@@ -1608,8 +1760,15 @@ impl ManaMoves {
                 None => counts.push((number, n)),
             }
         };
+        let reading = self.reading(net, lines, marking);
         for (kind, n) in kinds {
-            let Some(number) = self.source(net, lines, *kind, marking) else {
+            let known = reading.kinds.borrow().get(kind).copied();
+            let number = known.unwrap_or_else(|| {
+                let number = self.source(net, lines, *kind, marking);
+                reading.kinds.borrow_mut().insert(*kind, number);
+                number
+            });
+            let Some(number) = number else {
                 continue;
             };
             let untapped = marking.at(sym!("bf:{me}:{kind}")) as i64;
@@ -1622,6 +1781,20 @@ impl ManaMoves {
             let leaves = making.is_some_and(|m| m.moves.iter().any(|m| m.leaves));
             count(&mut seen.once, number, if leaves { *n } else { untapped });
             count(&mut seen.once_now, number, untapped);
+        }
+        for (card, n) in &seen.hand {
+            if !self.fast.contains_key(card) {
+                continue;
+            }
+            let known = reading.fast.borrow().get(card).copied();
+            let number = known.unwrap_or_else(|| {
+                let number = self.fast_source(lines, *card, &Calm(marking, net));
+                reading.fast.borrow_mut().insert(*card, number);
+                number
+            });
+            if let Some(number) = number {
+                count(&mut seen.once, number, *n);
+            }
         }
         // the mana that is there already
         let pool = marking.at(sym!("mana:{me}")).round() as i64;
@@ -1641,16 +1814,8 @@ impl ManaMoves {
         seen.there.sort_unstable();
         seen.once.sort_unstable();
         seen.drops = 1 + marking.at(sym!("extraLand:{me}")).max(0.0) as i64;
-        let lands = self.lands.iter().copied();
-        let others = self.others.iter().map(|c| (*c, false));
-        let cards = lands.chain(others).filter_map(|(card, tapped)| {
-            Some((card, self.source(net, lines, card, marking)?, tapped))
-        });
-        seen.cards = lines.cards_make(cards.collect());
-        if !self.plain {
-            let calm = Calm(marking, net);
-            seen.tolls = self.asked.iter().map(|a| a.toll(&calm)).collect();
-        }
+        seen.cards = reading.cards.clone();
+        seen.tolls = reading.tolls.clone();
     }
 }
 

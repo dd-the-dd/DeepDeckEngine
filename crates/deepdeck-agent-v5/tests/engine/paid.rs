@@ -47,6 +47,13 @@ pub const SWAMP: Printed = ("Swamp", "Basic Land — Swamp", "", "", "{T}: Add {
 const ISLAND: Printed = ("Island", "Basic Land — Island", "", "", "{T}: Add {U}.");
 const GIANT: Printed = ("Hill Giant", "Creature — Giant", "{3}{R}", "3/3", "");
 const FREE: Printed = ("Memnite", "Artifact Creature — Construct", "{0}", "1/1", "");
+const PETAL: Printed = (
+    "Lotus Petal",
+    "Artifact",
+    "{0}",
+    "",
+    "{T}, Sacrifice this artifact: Add one mana of any color.",
+);
 const ENTOMB: Printed = (
     "Entomb",
     "Instant",
@@ -198,16 +205,19 @@ fn each_piece_takes_the_land_drop_of_a_turn() {
 #[test]
 fn the_colours_have_to_be_there() {
     let cards = Match::new(
-        &[REANIMATE, ENTOMB, WURM, FREE, FOREST, SWAMP, GIANT, SPHERE],
+        &[
+            REANIMATE, ENTOMB, WURM, FREE, PETAL, FOREST, SWAMP, GIANT, SPHERE,
+        ],
         &[ISLAND],
     );
-    let with = |there: &[&str]| {
+    let holding = |there: &[&str], more: &str| {
         let mine = json!({
-            "battlefield": row(there), "hand": row(&["Reanimate", "Memnite"]), "library": row(&["Hill Giant"; 20]),
+            "battlefield": row(there), "hand": row(&["Reanimate", "Memnite", more]), "library": row(&["Hill Giant"; 20]),
             "graveyard": row(&["Yargle, Glutton of Urborg"]),
         });
         odds(&cards, "reanimation", "Yargle, Glutton of Urborg", mine)
     };
+    let with = |there: &[&str]| holding(there, "Memnite");
     assert_eq!(with(&["Swamp"]), [0.0, 1.0, 1.0, 1.0]);
     assert_eq!(with(&["Forest"; 3]), [0.0; 4]);
     // the spell costs one more
@@ -216,6 +226,10 @@ fn the_colours_have_to_be_there() {
         with(&["Swamp", "Forest", "Sphere of Resistance"]),
         [0.0, 1.0, 1.0, 1.0]
     );
+    // a Petal makes it, but not once it costs the Forest's mana itself
+    assert_eq!(holding(&["Forest"], "Lotus Petal"), [0.0, 1.0, 1.0, 1.0]);
+    let taxed = ["Forest", "Sphere of Resistance"];
+    assert_eq!(holding(&taxed, "Lotus Petal"), [0.0; 4]);
 }
 
 /// Nothing is left to pay for: assembled now, with no mana at all.
