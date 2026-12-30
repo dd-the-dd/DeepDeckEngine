@@ -6,6 +6,7 @@
 
 use crate::build::copied_spells::copies_next;
 use crate::build::counters::exiled_cards;
+use crate::build::mass_returns::mass_return;
 use crate::build::time_counters::{counters_of, in_set_aside};
 use crate::cards::card_fields::{is_digits, symbols};
 use crate::cards::cast_profile::{TURNS_AHEAD, entering_options};
@@ -1597,6 +1598,10 @@ impl<'a> CardWalker<'a> {
     }
 
     pub fn effects(&mut self, effects: &Ir, path: &str, optional: bool) {
+        if let Some(all) = mass_return(effects) {
+            let exile = ir!({"kind": "exile"});
+            self.bind(all.binding, ir!({"zone": exile, "where": all.where_}));
+        }
         for (e, effect) in effects
             .items()
             .iter()

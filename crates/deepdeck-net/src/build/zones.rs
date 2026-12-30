@@ -2096,7 +2096,9 @@ impl Builder {
             {
                 continue;
             }
-            let aimed = text_or(t.told("picks").or(t.told("target")));
+            // (the card that entered, not one its own trigger finds)
+            let aimed = t.told("entered").or(t.told("picks")).or(t.told("target"));
+            let aimed = text_or(aimed);
             let card = aimed
                 .strip_prefix("stolen:")
                 .map(Sym::new)

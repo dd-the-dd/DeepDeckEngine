@@ -6,8 +6,11 @@
 use crate::build::combat_moves::shielded;
 use crate::build::core::{Builder, EachDestroyed, TARGET_POWER, creatures};
 use crate::build::declared::unread_condition;
+use crate::build::mass_returns::mass_return;
 use crate::build::time_counters::in_set_aside;
-use crate::build::tools::{Entry, effect_at, one, path_of, rule_at, text_of, text_or, tok};
+use crate::build::tools::{
+    Entry, as_numbered, effect_at, one, path_of, rule_at, text_of, text_or, tok,
+};
 use crate::cards::face_down::FACE_DOWN;
 use crate::cards::game_pieces::GIVEN_UP;
 use crate::cards::graph::other;
@@ -607,6 +610,8 @@ struct Reading {
     give: Option<Give>,
     exiled: Option<Exiled>,
     swapped: bool,
+    /// Exiles cards of every graveyard and puts them onto the battlefield (`mass_returns`).
+    returned: bool,
 }
 
 impl Builder {
@@ -787,6 +792,7 @@ impl Builder {
             give: gives(&rule),
             exiled: exiled_to_play(&rule),
             swapped: swap(&rule).is_some(),
+            returned: mass_return(rule.get("effects")).is_some(),
             card,
             rules,
             rule,
@@ -859,6 +865,9 @@ impl Builder {
             let size = self.rule_place(sym!("earthSize:{side}"), side);
             outputs.push((size, self.quantity(&r.earth, side)));
         }
+        if r.returned {
+            outputs.push(self.mass_return_asked(side, name, index));
+        }
         if let Some(dig) = &r.dig {
             outputs.extend(self.dig_asked(dig, side, name, index));
         }
@@ -919,7 +928,11 @@ impl Builder {
                     if entire { "hand" } else { "top" },
                     if exiled.lasts { "next" } else { "now" },
                 );
-                let request = self.rule_place(sym!("exileReq:{side}:{what}:{when}"), side);
+                let request = if exiled.filtered() {
+                    self.exile_filtered(side, name, index, exiled)
+                } else {
+                    self.rule_place(sym!("exileReq:{side}:{what}:{when}"), side)
+                };
                 let amount = if entire {
                     one()
                 } else {
@@ -1001,6 +1014,9 @@ impl Builder {
             .is_some_and(|dig| dig.nodes.contains(&done.ident()))
         {
             return; // looked at, taken, the rest put away: one request (`dig_requests`)
+        }
+        if r.returned && !at.contains(".costs[") {
+            return; // one request (`mass_returns`)
         }
         if r.swapped && !at.contains(".costs[") {
             return; // a permanent for a card of a graveyard: `swap_variants`
@@ -2316,12 +2332,10 @@ impl Builder {
     /// gives the opponent's arc, and both players' when it reads the target as either: the variant keeps one of them. The
     /// effects aimed at one chosen player move together (one variant, not one per effect).
     ///
-    /// (Python tells the arcs apart by identity; here an arc equal to a noted one is taken for it.)
+    /// An arc equal to a noted one is taken for it; once a number is chosen, one arc for each noted: another effect may do
+    /// as much with that number alone.
     pub fn player_variants(&mut self, t: &Transition, side: Sym, name: Sym) -> Vec<Transition> {
         let mut out = vec![t.clone()];
-        if t.renumbered() {
-            return out;
-        }
         let prefix = format!("ability:{side}:{name}");
         let foe = other(side);
         for (ability, groups) in &self.player_arcs {
@@ -2340,23 +2354,28 @@ impl Builder {
                 }
                 let mut variants: Vec<Transition> = Vec::new();
                 for base in out {
-                    let there: Arcs = base
-                        .outputs
-                        .iter()
-                        .filter(|arc| foes.contains(arc))
-                        .copied()
-                        .collect();
-                    if there.iter().all(|f| self.copy_arcs.contains(f)) {
+                    let written = |arcs: &[(Sym, Expr)]| -> Arcs {
+                        arcs.iter().map(|arc| as_numbered(&base, *arc)).collect()
+                    };
+                    let (foes, owns) = (&written(foes)[..], &written(owns)[..]);
+                    let split = |arcs: &Arcs, noted: &[(Sym, Expr)]| -> (Arcs, Arcs) {
+                        let mut left = noted.to_vec();
+                        arcs.iter().copied().partition(|arc| {
+                            let at = left.iter().position(|one| one == arc);
+                            if let Some(at) = at.filter(|_| base.renumbered()) {
+                                left.swap_remove(at);
+                            }
+                            at.is_some()
+                        })
+                    };
+                    let there = split(&base.outputs, foes).0;
+                    let copies = written(&self.copy_arcs);
+                    if there.iter().all(|f| copies.contains(f)) {
                         // a variant aimed at a creature dropped the player's arc, not its storm copies'
                         variants.push(base);
                         continue;
                     }
-                    let without = |arcs: &Arcs, gone: &[(Sym, Expr)]| -> Arcs {
-                        arcs.iter()
-                            .filter(|arc| !gone.contains(arc))
-                            .copied()
-                            .collect()
-                    };
+                    let without = |arcs: &Arcs, gone: &[(Sym, Expr)]| split(arcs, gone).1;
                     let mut aimed = without(&base.outputs, foes);
                     for foe in &there {
                         // the same effect on its controller: the walker's own arc, else the foe's mirrored

@@ -11,11 +11,13 @@ use crate::build::core::str_or;
 use crate::build::countered_spells::mana_owed;
 use crate::build::event_counts::{CAST_FROM_HAND, cast_from_hand};
 use crate::build::mana::typed_place;
+use crate::build::mana_colors::{CHOSEN_COLOR, color_place};
 use crate::build::statics::WEAKENED;
 use crate::build::step_mana::main_phase_marks;
 use crate::build::tapped_arrivals::tapped_newcomers;
 use crate::build::tools::{parts, text_of, text_or};
 use crate::build::turn::set_phase;
+use crate::cards::cast_profile::matches;
 use crate::cards::readers::{
     PROTECTED, RETURNED_AS, definition, impending_name, keywords, main_deck, no_creature, node_at,
     number, weakened_by,
@@ -196,6 +198,16 @@ fn chosen_type(card: &Ir, definition: &Ir) -> Option<Sym> {
     Some(text_or(kept.get("value"))).filter(|kind| !kind.is_empty())
 }
 
+/// The colour a permanent keeps ("as this land enters, choose a color"). None: not told, and it makes no mana of it.
+fn chosen_color(card: &Ir, definition: &Ir) -> Option<Sym> {
+    let colors = |value: &&Ir| value.get("decisionId").text() == CHOSEN_COLOR;
+    let kept = maps(definition, "rules")
+        .filter(|r| r.kind() == "storedDecisionValue")
+        .find(colors)
+        .or_else(|| maps(card, "chosenValues").find(colors))?;
+    Some(text_or(kept.get("value")))
+}
+
 /// The marking of the visible state of one Engine decision, as an agent receives it: `{"playerId", "observation", ...}`
 /// (the observation is `Decision.game.raw`). My library is my list less what is visible; the opponent's hand and library are
 /// counts. Thresholds are set from now: life lost 0 against the current life, cards removed 0 against the current library. A
@@ -273,7 +285,8 @@ fn read_decision(
         })
         .collect();
     // the cards a spell exiled, by the player who may play them (`play_exiled`), and the last turn they may be played
-    let playable: Map<(Sym, Sym), f64> = maps(observation, "permissions")
+    // (and the filter the card must pass: "you may cast it if it's an instant or sorcery spell")
+    let playable: Map<(Sym, Sym), (f64, &Ir)> = maps(observation, "permissions")
         .filter(|p| {
             matches!(p.get("action").text(), "play" | "cast")
                 && !p.get("expiresAfterTurn").is_null()
@@ -283,7 +296,8 @@ fn read_decision(
         })
         .map(|p| {
             let last = number(p.get("expiresAfterTurn")).trunc();
-            ((instance_of(p), text_of(p.get("playerId"))), last)
+            let whose = (instance_of(p), text_of(p.get("playerId")));
+            (whose, (last, p.get("where")))
         })
         .collect();
     let players: Vec<&Ir> = maps(observation, "players").collect();
@@ -871,13 +885,21 @@ fn read_decision(
                     }
                     continue;
                 }
-                let last = playable.get(&(instance, whose)).copied().unwrap_or(0.0);
+                one_more("exiled"); // (a card that may be cast from there: `exiled_by_name`)
+                let permitted = playable.get(&(instance, whose));
+                let accepts = |where_: &Ir| matches(card.get("definition"), where_);
+                let permitted = permitted.filter(|(_, where_)| accepts(where_));
+                let last = permitted.map_or(0.0, |(last, _)| *last);
                 let may_play = last >= turn_number && turn_number > 0.0 && one_more("playable");
                 if castable_from_exile.contains(&instance) {
                     one_more("recast"); // its owner may cast it from there (`recast_casts`)
                 }
                 // an adventurer exiled on an adventure (castable from there), not one exiled otherwise
                 let adventurer = on_adventure.contains(&instance) && one_more("adventure");
+                let soon = sym!("playableSoon:{side}:{name}");
+                if may_play && last == turn_number + 1.0 && active_now == whose && net.has(soon) {
+                    marking.add(soon, 1.0); // through the other player's turn alone
+                }
                 if may_play {
                     marking.add(
                         sym!("playableNext:{side}:{name}"),
@@ -1024,6 +1046,7 @@ fn read_decision(
                 && !(blocks_now && (side == me) != (active_now == me_id))
                 && !info.is_some_and(|info| info.keywords.has("haste"))
                 && !hasted.contains(&instance)
+                && !card.get("flags").get("suspendedCastHaste").truthy() // (CR 702.62a)
                 && !keywords(&definition).iter().any(|k| *k == "haste");
             let mut zone = if card.get("tapped").truthy() {
                 "tapped"
@@ -1145,6 +1168,14 @@ fn read_decision(
                 // (a type no card of the list has pays for none of them)
                 let kind = chosen_type(card, &definition).unwrap_or("any".into());
                 let told = typed_place(side, name, kind);
+                if net.has(told) {
+                    marking.add(told, 1.0);
+                }
+            }
+            if net.has(color_place(side, name, "any".into()))
+                && let Some(color) = chosen_color(card, &definition)
+            {
+                let told = color_place(side, name, color);
                 if net.has(told) {
                     marking.add(told, 1.0);
                 }

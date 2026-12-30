@@ -1,6 +1,7 @@
 //! Port of `graph.py`: nodes, edges and the pure builder of a two-deck effect graph.
 
-use crate::cards::cast_profile::cast_profile;
+use crate::build::mana_colors::commander_colors;
+use crate::cards::cast_profile::cast_profile_in;
 use crate::cards::game_pieces::as_read;
 use crate::cards::quantities::evaluate_quantity;
 use crate::cards::routes::find_routes;
@@ -249,6 +250,7 @@ pub fn build_effect_graph(deck_a: &[Ir], deck_b: &[Ir]) -> Ir {
     for (side, deck) in SIDES.into_iter().zip([deck_a, deck_b]) {
         let side = Sym::from(side);
         let main = main_deck(deck);
+        let identity = commander_colors(deck);
         if !main.is_empty() {
             add_rules_level(&mut builder, side);
         }
@@ -261,7 +263,7 @@ pub fn build_effect_graph(deck_a: &[Ir], deck_b: &[Ir]) -> Ir {
             }
             builder.cards.insert(key, ir!({
                 "side": side, "name": name, "copies": 1_i64, "typeLine": definition.get("typeLine"),
-                "manaCost": definition.get("manaCost"), "power": definition.get("power"), "profile": cast_profile(definition)
+                "manaCost": definition.get("manaCost"), "power": definition.get("power"), "profile": cast_profile_in(definition, identity.as_deref())
             }));
             walk_card(&mut builder, side, definition);
         }

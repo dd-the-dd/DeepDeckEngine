@@ -3,6 +3,7 @@
 
 use super::commanders::is_commander;
 use crate::build::legends::tokens_not_legendary;
+use crate::build::player_amounts::has_x_counters;
 use crate::build::statics::card_types;
 use crate::build::tools::Entry;
 use crate::build::turn::rules_net;
@@ -494,6 +495,8 @@ pub struct Builder {
     pub reflexes: Vec<(Sym, Sym, Sym)>,
     /// The enter triggers owed by a cast (`enters_then_aims`).
     pub entered: Vec<Sym>,
+    /// Every enter trigger waits until its permanent is there (`mass_returns_there`).
+    pub enters_wait: bool,
     pub etb: Map<Sym, Vec<Entry>>,
     pub etb_if: Map<Sym, Vec<(Entry, (Sym, f64))>>,
     /// The permanents a spell untaps by targeting them (`chosen_untaps`).
@@ -543,6 +546,8 @@ pub struct Builder {
     pub given_time: Map<(Sym, Sym), i64>,
     pub offered: Map<Sym, (Sym, Sym, Ir, i64)>,
     pub gives: Map<Sym, (Sym, Sym, crate::cards::readers::Give)>,
+    /// The cards exiled from a library that may be played only when a filter accepts them (`filtered_exiles`), whose.
+    pub filtered_exiles: Map<Sym, (Sym, crate::cards::readers::Exiled)>,
     pub nth_draws: Map<Sym, (Sym, i64)>,
     pub nth_casts: Map<Sym, (Sym, i64)>,
     pub free_when: Vec<(Sym, Sym, Sym, Ir)>,
@@ -670,6 +675,10 @@ pub struct Builder {
     pub given_types: Vec<(Sym, Sym, Ir)>,
     /// The statics that change what a land tapped for mana makes: the marker of their source, the modifier (`land_mana_replaced`).
     pub land_mana: Vec<(Sym, Ir)>,
+    /// Per side, the colours of its commanders' identities (`mana_colors::commander_colors`).
+    pub commander_colors: Map<Sym, Option<Vec<Sym>>>,
+    /// The permanents that keep a colour chosen as they enter, with the colours to choose from (`colors_kept`).
+    pub dyed: Map<(Sym, Sym), Vec<Sym>>,
     /// The permanents that enter tapped by a static of their own (`sources_enter_tapped`).
     pub tapped_themselves: Vec<(Sym, Sym)>,
     pub mana_multipliers: Vec<crate::build::mana_multiplied::ManaMultiplier>,
@@ -762,6 +771,8 @@ impl Builder {
         let decks = [deck_a, deck_b];
         let mut in_play: Map<Sym, Vec<Ir>> = Map::default();
         for (side, deck) in sides.into_iter().zip(decks) {
+            b.commander_colors
+                .insert(side, super::mana_colors::commander_colors(deck));
             // a token given with the lists (one in play): a kind of its own, in no library
             let (tokens, main): (Vec<Ir>, Vec<Ir>) = read::main_deck(deck)
                 .into_iter()
@@ -1289,6 +1300,9 @@ impl Builder {
         if let Some(bound) = self.bound_quantity(quantity, side) {
             return bound;
         }
+        if let Some(amount) = self.player_amount(quantity, side) {
+            return amount;
+        }
         if kind == "integer" {
             if let value @ (Ir::Int(_) | Ir::Float(_)) = quantity.get("value") {
                 return constant(value.num().unwrap_or(0.0));
@@ -1724,7 +1738,10 @@ impl Builder {
         let decision: Sym = quantity.get("decisionId").py_str().into();
         let id: Sym = quantity.get("id").py_str().into();
         let asked = kind == "decisionResult";
-        if asked && decision == X_DECISION && (paid_x(&scoped) || read::spell_x(&scoped)) {
+        if asked
+            && decision == X_DECISION
+            && (paid_x(&scoped) || read::spell_x(&scoped) || has_x_counters(&scoped))
+        {
             return Some(tokens(sym!("bound:chosen:{X_DECISION}"), 1.0)); // one value per variant (`chosen_variants`)
         }
         if asked

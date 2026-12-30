@@ -8,6 +8,7 @@ use super::destructions::DESTROYED_BY_FOE;
 use super::effects::times;
 use super::life_payments::{paid_life, pays_life};
 use super::locks::PUT_TAPPED;
+use super::revealed_cards::reveals_always;
 use super::statics::IN_PLAY;
 use super::tools::{
     Entry, none_in, one, parts, path_of, rest_after, some_in, tag, terms_of, text_of, text_or, tok,
@@ -1353,6 +1354,7 @@ impl Builder {
                 let price = price_of_trigger(rule).is_some();
                 if (!self.ability_counters.is_empty()
                     || waits_there
+                    || self.enters_wait
                     || price
                     || unless_paid(rule).is_some())
                     && (condition.is_null() || price)
@@ -2234,7 +2236,7 @@ impl Builder {
                 .items()
                 .iter()
                 .any(|e| OPTIONAL_EFFECTS.contains(&e.kind()));
-        let may = optional(rule) && !stays;
+        let may = optional(rule) && !stays && !reveals_always(rule);
         if !attach.is_empty()
             && item.kind() == "permanentEntered"
             && self.net.equipment.contains_key(&(side, name))

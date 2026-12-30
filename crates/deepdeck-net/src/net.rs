@@ -261,8 +261,8 @@ impl Transition {
     pub fn is(&self, kind: &str) -> bool {
         self.kind == *kind
     }
-    /// A number was chosen for it (`chosen_variants`): Python made all its arcs anew, so none is any more, by identity, an arc
-    /// the builder noted (a player's, a face's, a storm copy's).
+    /// A number was chosen for it (`chosen_variants`): the arcs the builder noted before have that number in them now
+    /// (`as_numbered`).
     pub fn renumbered(&self) -> bool {
         self.provenance.has("chosen")
     }
