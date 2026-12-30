@@ -28,6 +28,10 @@ name = "duel"
 path = "tests/duel.rs"
 
 [[test]]
+name = "long_game"
+path = "tests/long_game.rs"
+
+[[test]]
 name = "pacts"
 path = "tests/pacts.rs"
 

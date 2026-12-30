@@ -3203,7 +3203,7 @@ impl TurnTree {
     }
 
     /// The shares count from `root`: the scores read already hold only for a root that counts them alike. The moves a
-    /// position allows (`vus`) depend on no root: they stay from one decision to the next.
+    /// position allows (`vus`) depend on no root: they stay from one decision to the next of a turn.
     pub fn compte(&self, root: &Marking) {
         let refuses: Vec<Vec<Sym>> = self
             .net
@@ -3234,6 +3234,11 @@ impl TurnTree {
             self.coups.borrow_mut().clear();
             *held = Some(k);
         }
+    }
+
+    /// `TreeAgent::turned`
+    pub fn turned(&self) {
+        self.vus.take();
     }
 
     fn possibles(&self, seat: &Seat, m: &Marking, k: &MarkingKey) -> Rc<RefCell<Possibles>> {

@@ -278,6 +278,8 @@ pub struct TreeAgent {
     pub stood: RefCell<(i64, Set<MarkingKey>)>,
     /// The turns played to their end from the turn's last decision (`all_in`).
     pub deal: Cell<usize>,
+    /// The turn of the last decision (`turned`).
+    pub present: Cell<i64>,
     /// The ids of the cards each seat brought.
     pub ids: RefCell<Map<Sym, Set<Sym>>>,
     /// The net the decision was read on.
@@ -380,6 +382,7 @@ impl TreeAgent {
             on_stack: RefCell::default(),
             went: RefCell::default(),
             stood: RefCell::default(),
+            present: Cell::default(),
             deal: Cell::new(0),
             ids: RefCell::default(),
             at: RefCell::default(),
@@ -517,6 +520,21 @@ impl TreeAgent {
     }
 
     // -- a decision
+
+    /// Another turn begins: what the tables hold by position goes. A net plays on for turns, and the positions of a turn do not
+    /// come back in the next one: kept, they were gigabytes in a long game. The same is worked out again if one does.
+    pub fn turned(&self) {
+        for (_, search) in self.searches.borrow().values() {
+            search.e.turned();
+        }
+        for (_, tree) in self.trees.borrow().values() {
+            tree.e.turned(); // (its search may be gone from `searches`)
+            tree.turned();
+        }
+        for held in [&self.planner.andor, &self.planner.across] {
+            held.borrow().values().for_each(|seat| seat.turned());
+        }
+    }
 
     /// `NetValueAgent.make_decision`
     pub fn decide_in_time(&self, decision: &Decision) -> Ir {
