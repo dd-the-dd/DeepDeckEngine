@@ -2006,6 +2006,10 @@ fn program_declared_target(effects: &[super::LocalEffectNode]) -> Option<Declare
                 super::ChoiceDomainNode::DeclaredTargets(targets) => Some(targets),
                 _ => None,
             },
+            // `You may choose new targets for target instant or sorcery
+            // spell. Then copy that spell.` (CR 115.7, 608.2c): the spell
+            // whose targets changed is still on the stack.
+            super::LocalEffectNode::Retarget(node) => Some(&node.target),
             _ => None,
         };
         if let Some(targets) = targets {
@@ -2111,6 +2115,31 @@ fn publish_produced_antecedent(
 pub(in crate::oracle::canonical) fn preposed_condition_subject(
     condition: &super::ConditionNode,
 ) -> Option<PermanentEffectReference> {
+    sole_condition_object(condition).filter(|object| {
+        matches!(
+            object,
+            PermanentEffectReference::Source(_)
+                | PermanentEffectReference::Attached(_)
+                | PermanentEffectReference::Target(_)
+        )
+    })
+}
+
+/// Whether a preposed condition is about the permanent whose entry
+/// triggered the ability (`If that enchantment is an Aura, ... it ...`):
+/// it is then the nearest antecedent of the clause the condition gates,
+/// before any object an earlier action of the program produced (CR 608.2c).
+pub(in crate::oracle::canonical) fn condition_names_entering_permanent(
+    condition: &super::ConditionNode,
+) -> bool {
+    sole_condition_object(condition)
+        == Some(PermanentEffectReference::Observed(
+            TypedObservedEventObject::EnteringPermanent,
+        ))
+}
+
+/// The one permanent every object atom of `condition` names.
+fn sole_condition_object(condition: &super::ConditionNode) -> Option<PermanentEffectReference> {
     fn subjects(
         condition: &super::ConditionNode,
         found: &mut Vec<Option<PermanentEffectReference>>,
@@ -2151,15 +2180,7 @@ pub(in crate::oracle::canonical) fn preposed_condition_subject(
     subjects(condition, &mut found);
     let mut named = found.into_iter().flatten();
     let first = named.next()?;
-    if !named.all(|reference| reference == first) {
-        return None;
-    }
-    match first {
-        PermanentEffectReference::Source(_)
-        | PermanentEffectReference::Attached(_)
-        | PermanentEffectReference::Target(_) => Some(first),
-        _ => None,
-    }
+    named.all(|reference| reference == first).then_some(first)
 }
 
 /// Whether a preposed condition names its object only through cast facts or
@@ -2253,6 +2274,30 @@ pub(in crate::oracle::canonical) fn publish_preposed_condition_antecedent(
                 selector: TargetSelector::Player(super::PlayerPredicate::Any),
             });
             cursor.replace_binding_environment(Some(std::sync::Arc::new(environment)));
+        }
+        return;
+    }
+    // `create a token. If that enchantment is an Aura, attach it to the
+    // token`: the condition restates the entering permanent after an action
+    // made another object the nearest antecedent.
+    if condition_names_entering_permanent(condition) {
+        let installed = installed_binding_environment(cursor);
+        if installed.local_object_scope {
+            let selector = installed
+                .frame
+                .event_object
+                .as_ref()
+                .map(|slot| TargetSelector::Object(slot.predicate.clone()));
+            publish_produced_antecedent(
+                cursor,
+                ObjectSubjectAntecedent {
+                    reference: PermanentEffectReference::Observed(
+                        TypedObservedEventObject::EnteringPermanent,
+                    ),
+                    selector,
+                },
+                ObjectProducer::PreposedCondition,
+            );
         }
         return;
     }

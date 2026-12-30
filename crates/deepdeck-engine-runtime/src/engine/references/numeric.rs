@@ -621,7 +621,10 @@ impl GameEngine {
                         .stack
                         .iter()
                         .find(|object| object.id == stack_id)
-                        .map(|object| mana_value(&object.card.definition)),
+                        // CR 202.3e: X on the stack is the announced value.
+                        .map(|object| {
+                            mana_value_with_decisions(&object.card.definition, &object.decisions)
+                        }),
                     TargetRef::Player { .. } => None,
                 }
             }
