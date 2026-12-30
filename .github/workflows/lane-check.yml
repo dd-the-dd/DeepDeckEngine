@@ -1,0 +1,37 @@
+name: Lane check
+
+# A throwaway branch: never in a pull request.
+on:
+  push:
+    branches: ["migration/try-*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lane-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_BUILD_JOBS: 2
+  RUST_MIN_STACK: 16777216
+  RUSTFLAGS: -Awarnings
+
+jobs:
+  lane:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: rustup show
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: false
+      - run: cargo check --locked --all-targets -p deepdeck-net -p deepdeck-agent-v5 -p deepdeck-engine-runtime
+      - run: cargo test --locked --no-fail-fast -p deepdeck-net --test engine --test rules
+        if: success() || failure()
+      - run: cargo test --locked --no-fail-fast -p deepdeck-agent-v5 --test engine
+        if: success() || failure()
+      - run: cargo test --locked --no-fail-fast -p deepdeck-engine-runtime --lib -- mana color
+        if: success() || failure()
