@@ -123,13 +123,22 @@ impl TreeAgent {
             |player: &Ir| player.kind() == "controllerOf" && player.get("object").kind() == "self";
         match then.kind() {
             "counterSpell" | "counterStackObject" => {
-                let targets = held?.get("targets").clone();
+                let left = beneath(decision, stack);
+                let Some(held) = held else {
+                    // (the Engine passes for who has nothing to do: I was asked nothing while it was there. Its controller
+                    // pays, so it is aimed at something of mine: the only one, or it is not told which)
+                    let mut mine = left.iter().rev().enumerate().filter(|(_, item)| {
+                        item.get("controller").py_str() == decision.player_id.as_str()
+                    });
+                    let (at, _) = mine.next()?;
+                    return mine.next().is_none().then_some(Else::Countered(at));
+                };
+                let targets = held.get("targets").clone();
                 let aimed: Vec<String> = targets
                     .walk()
                     .into_iter()
                     .flat_map(|node| node.entries().iter().map(|(_, value)| value.py_str()))
                     .collect();
-                let left = beneath(decision, stack);
                 let hit = |item: &Ir| aimed.contains(&item.get("id").py_str());
                 let at = left.iter().rev().position(hit)?;
                 Some(Else::Countered(at))
