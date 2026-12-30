@@ -71,7 +71,7 @@ fn there(state: &GameState) -> Vec<String> {
         .filter_map(|c| {
             let size = sizes.get(&c.instance_id)?;
             let (power, toughness) = (size.current_power?, size.current_toughness?);
-            Some(format!("{power}/{toughness} -{}", c.damage))
+            Some(format!("{power}/{toughness} -{}", c.damage_marked))
         })
         .collect();
     held.sort();
@@ -84,8 +84,15 @@ fn held(net: &Live, marking: &Marking) -> Vec<String> {
     for ((side, kind), info) in net.kinds.iter().filter(|((side, _), _)| *side == me) {
         let places = in_play_places(net, *side, *kind);
         let count: f64 = places.iter().map(|p| marking.at(*p)).sum();
-        let hurt = marking.at(sym!("dmg:me:{kind}")) + marking.at(sym!("dmgEach:me:{kind}"));
-        for _ in 0..count as usize {
+        // what each of them has, and what one of them has more
+        let each = marking.at(sym!("dmgEach:me:{kind}"));
+        for n in 0..count as usize {
+            let hurt = each
+                + if n == 0 {
+                    marking.at(sym!("dmg:me:{kind}"))
+                } else {
+                    0.0
+                };
             held.push(format!(
                 "{}/{} -{hurt}",
                 power_of(me, *kind, info).value(marking),
