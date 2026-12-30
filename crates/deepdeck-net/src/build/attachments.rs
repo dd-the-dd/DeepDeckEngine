@@ -15,6 +15,7 @@ use crate::zones::{BATTLEFIELD_ZONES, IDLE_ZONES, IN_PLAY_ZONES, sorcery_window}
 use crate::{
     Arcs, Guard, Ir, Map, Set, Sym, Transition, constant, expr::carried_const, ir, least, lin, sym,
 };
+use std::sync::Arc;
 
 /// `_sacrifices_when_unattached`: an attachment whose own trigger on becoming unattached sacrifices the permanent.
 pub fn sacrifices_when_unattached(definition: &Ir) -> bool {
@@ -1382,10 +1383,7 @@ impl Builder {
             .collect();
         let paid = ir!({"costs": Ir::list(costs.iter().cloned())});
         let (inputs, mut outputs, mut reads, generic, _) = self.costs(side, name, &paid);
-        let costs_paid = Paid {
-            inputs: inputs.clone(),
-            outputs: outputs.clone(),
-        };
+        let costs_paid = Paid::of(&inputs, &outputs);
         outputs.extend(self.attach_request(side, name));
         reads.extend([
             (sorcery_window(&side), one()),
@@ -1399,6 +1397,7 @@ impl Builder {
             reads,
             guards,
             generic,
+            paid: Some(Arc::new(costs_paid)),
             provenance: ir!({"card": name, "ability": index, "path": format!("rules[{index}].ability")}),
             ..Transition::new(
                 sym!("equip:{side}:{name}"),
@@ -1408,7 +1407,6 @@ impl Builder {
                 sym!("{side} equips {name}"),
             )
         }];
-        let asked = out[0].clone();
         for cost in costs
             .iter()
             .filter(|c| c.kind() == "sacrificePermanent" && c.has("where"))
@@ -1418,8 +1416,7 @@ impl Builder {
                 .flat_map(|t| self.own_sacrifices(t, side, name, cost.get("where"), false, true))
                 .collect();
         }
-        for mut variant in out {
-            variant.paid = variant.paid_from(&asked, &costs_paid);
+        for variant in out {
             self.net.add(variant);
         }
     }

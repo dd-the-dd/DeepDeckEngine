@@ -1142,7 +1142,12 @@ pub(in crate::oracle::canonical) fn recognize_zone_change_effect_with_policy(
                         operand => {
                             let action =
                                 cursor.require_value(action, "a populated zone-change action")?;
-                            return recognize_untargeted_zone_change(cursor, action, operand);
+                            let node = recognize_untargeted_zone_change(cursor, action, operand)?;
+                            return if airbend {
+                                airbend_untargeted_exile(cursor, node)
+                            } else {
+                                Ok(node)
+                            };
                         }
                     }
                 } else {
@@ -1162,10 +1167,6 @@ pub(in crate::oracle::canonical) fn recognize_zone_change_effect_with_policy(
                     && exiled_spell_selector(&slot.selector)
                 {
                     cursor.enter("effect.zone-change.target.exiled-spell");
-                    // Airbending a spell exiles it from the stack; the cast
-                    // permission over a card that left the stack has no
-                    // lowering yet.
-                    cursor.require(!airbend, "an airbended permanent, not a spell")?;
                     cursor.require(
                         slot.cardinality.maximum == 1
                             || support == ZoneChangeTargetSupport::TargetCollection,
@@ -1177,13 +1178,18 @@ pub(in crate::oracle::canonical) fn recognize_zone_change_effect_with_policy(
                     )?;
                     target = Some(targets);
                     cursor.enter("effect.zone-change.complete");
-                    return Ok(LocalEffectNode::ZoneChange(ZoneChangeEffectNode {
+                    let node = ZoneChangeEffectNode {
                         action: cursor.require_value(action, "a populated zone-change action")?,
                         target: cursor.require_value(target, "a populated zone-change target")?,
                         regeneration: ZoneChangeRegenerationPolicy::Allowed,
                         until: None,
                         related: None,
-                    }));
+                    };
+                    return Ok(if airbend {
+                        LocalEffectNode::Airbend(node)
+                    } else {
+                        LocalEffectNode::ZoneChange(node)
+                    });
                 }
                 cursor.enter("effect.zone-change.target.validation");
                 // CR 601.2c: one instruction may name several target slots
@@ -1219,11 +1225,15 @@ pub(in crate::oracle::canonical) fn recognize_zone_change_effect_with_policy(
                     && targets.slots[0].cardinality.maximum == 1
                     && matches!(
                         action,
-                        Some(ZoneChangeAction::Move(ZoneChangeDestination::OwnerHand))
+                        Some(
+                            ZoneChangeAction::Move(ZoneChangeDestination::OwnerHand)
+                                | ZoneChangeAction::Exile
+                        )
                     )
                 {
                     // Preserve the prior permanent-only language/IR fastpath.
-                    // Only Return opts into the bounded spell/permanent union.
+                    // Return and Exile opt into the bounded spell/permanent
+                    // union.
                     if !selector.is_permanent_target() {
                         super::validate_spell_or_permanent_target(selector).map_err(|error| {
                             cursor.enter(match error {
@@ -1231,7 +1241,7 @@ pub(in crate::oracle::canonical) fn recognize_zone_change_effect_with_policy(
                                 super::TargetDomainProjectionError::TooManyAlternatives => "effect.zone-change.target.domain-complexity-support",
                                 _ => "effect.zone-change.target.domain-support",
                             });
-                            cursor.fail("a positively grounded spell/permanent return target without unproved numeric stack filters")
+                            cursor.fail("a positively grounded spell/permanent target without unproved numeric stack filters")
                         })?;
                     }
                 } else {
@@ -1406,6 +1416,30 @@ pub(in crate::oracle::canonical) fn recognize_zone_change_effect_with_policy(
     }
 }
 
+/// `airbend REFERENCE | all QUERY | a QUERY` (CR 701.65a): the exile of the
+/// same operand, marked so its lowering adds the {2} cast permission of every
+/// exiled card. An operand whose exile cannot record the exiled cards fails
+/// here: the permission is never dropped.
+fn airbend_untargeted_exile(
+    cursor: &mut OracleTokenCursor<'_>,
+    node: LocalEffectNode,
+) -> MachineResult<LocalEffectNode> {
+    cursor.enter("effect.zone-change.airbend.operand");
+    match node {
+        LocalEffectNode::ReferencedPermanentAction(mut node) if node.partitive.is_none() => {
+            node.airbend = true;
+            Ok(LocalEffectNode::ReferencedPermanentAction(node))
+        }
+        LocalEffectNode::SelectedPermanents(mut node) => {
+            node.airbend = true;
+            Ok(LocalEffectNode::SelectedPermanents(node))
+        }
+        _ => Err(cursor.fail(
+            "a bound permanent, a collection or a choice of permanents, whose exile records the airbended cards",
+        )),
+    }
+}
+
 /// The zone action over a non-target operand of the shared verb operand:
 /// a bound reference, a universal collection, a resolution choice, declared
 /// card targets from an explicit origin, or a library position. Each pair
@@ -1429,6 +1463,7 @@ fn recognize_untargeted_zone_change(
                     action: Referenced::Destroy,
                     until: None,
                     partitive: None,
+                    airbend: false,
                 },
             ))
         }
@@ -1447,6 +1482,7 @@ fn recognize_untargeted_zone_change(
                     action: Referenced::ReturnToOwnerHand,
                     until: None,
                     partitive: None,
+                    airbend: false,
                 },
             ))
         }
@@ -1459,6 +1495,7 @@ fn recognize_untargeted_zone_change(
                     action: Referenced::Exile,
                     until: None,
                     partitive: None,
+                    airbend: false,
                 },
             ))
         }
@@ -1490,6 +1527,7 @@ fn recognize_untargeted_zone_change(
                     },
                     until: None,
                     partitive: Some(selection),
+                    airbend: false,
                 },
             ))
         }
@@ -1510,6 +1548,7 @@ fn recognize_untargeted_zone_change(
                     action: super::SelectedPermanentAction::Destroy { cannot_regenerate },
                     operand,
                     until: None,
+                    airbend: false,
                 },
             ))
         }
@@ -1545,6 +1584,7 @@ fn recognize_untargeted_zone_change(
                         definite_superlative: false,
                     },
                     until: None,
+                    airbend: false,
                 },
             ))
         }
@@ -1560,6 +1600,7 @@ fn recognize_untargeted_zone_change(
                     action: super::SelectedPermanentAction::ReturnToOwnerHand,
                     operand,
                     until: None,
+                    airbend: false,
                 },
             ))
         }
@@ -1576,6 +1617,7 @@ fn recognize_untargeted_zone_change(
                         definite_superlative: false,
                     },
                     until: None,
+                    airbend: false,
                 },
             ))
         }
@@ -1587,6 +1629,7 @@ fn recognize_untargeted_zone_change(
                     action: super::SelectedPermanentAction::Exile,
                     operand,
                     until: None,
+                    airbend: false,
                 },
             ))
         }
@@ -1669,6 +1712,7 @@ fn recognize_preposed_owner_hand_return(
             action: super::SelectedPermanentAction::ReturnToOwnerHand,
             operand,
             until: None,
+            airbend: false,
         },
     ))
 }

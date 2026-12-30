@@ -1432,7 +1432,7 @@ fn ids_of(value: &Ir) -> Vec<Sym> {
         .collect()
 }
 
-fn candidates(choice: &Ir) -> Vec<Sym> {
+pub fn candidates(choice: &Ir) -> Vec<Sym> {
     ids_of(choice.get("candidateCardInstanceIds"))
 }
 

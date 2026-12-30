@@ -54,6 +54,7 @@ use std::collections::BinaryHeap;
 use std::rc::Rc;
 use std::sync::Arc;
 
+mod discards;
 mod optional;
 mod targets;
 pub use optional::Performed;
@@ -1027,6 +1028,9 @@ impl TreeAgent {
             {
                 return counted;
             }
+        }
+        if let Some(own) = self.discards(decision) {
+            return own;
         }
         if decision.is("resolutionChoice") {
             // (never Playbook v2's: what is not read is answered by a stated rule, and counted)
@@ -4276,7 +4280,7 @@ fn after_first(net: &Rc<Live>, root: &Marking, steps: &[Step]) -> Option<(Markin
     let mut m = root.clone();
     for (i, step) in steps[..=at + aims].iter().enumerate() {
         let t = net.transitions.need(step.transition);
-        if i < at && !t.is("mana") {
+        if i < at && !t.is("mana") && !t.is("offer") {
             return None; // (a later step's play)
         }
         for _ in 0..step.times.max(1) {

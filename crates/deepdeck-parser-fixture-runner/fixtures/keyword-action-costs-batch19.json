@@ -298,15 +298,8 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
-          {
-            "abilityIndex": 1,
-            "code": "oracle_context_binding_failure",
-            "state": "binding.additional-cost-paid.source"
-          }
-        ],
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilities": [
           {
             "index": 0,
@@ -329,6 +322,14 @@
                 "equals": true
               }
             ]
+          },
+          {
+            "index": 1,
+            "status": "canonical"
+          },
+          {
+            "index": 2,
+            "status": "canonical"
           }
         ]
       }

@@ -167,6 +167,7 @@ pub(super) fn spell_cast_modifiers_supported(event: &Value) -> bool {
         && event
             .get("duringControllerTurn")
             .is_none_or(Value::is_boolean)
+        && event.get("duringCombat").is_none_or(Value::is_boolean)
         && event.get("targets").is_none_or(|targets| {
             targets["only"].is_boolean()
                 // `only a single`: only with `only` (CR 115.1).
@@ -437,6 +438,9 @@ impl GameEngine {
             || *active_player_id != source.controller;
         let controller_turn_matches = event["duringControllerTurn"].as_bool() != Some(true)
             || *active_player_id == source.controller;
+        // `during combat` (CR 506.1): the combat phase of any turn.
+        let combat_matches = event["duringCombat"].as_bool() != Some(true)
+            || super::condition_durations::in_combat_phase(&self.state.step);
         let own_zone_matches = event["fromOwnZone"].as_bool() != Some(true)
             || record.owner == Some(source.controller.as_str());
         // `your second spell each turn` counts the caster's spells; `the
@@ -551,6 +555,7 @@ impl GameEngine {
             && from_zone_matches
             && turn_matches
             && controller_turn_matches
+            && combat_matches
             && ordinal_matches
             && other_than_source
             && starting_deck_matches
@@ -582,6 +587,9 @@ const BARGAIN_FLAG: &str = "castChoice:bargain";
 /// The record flag of a spell cast with its foretell permission (CR
 /// 702.143c-d).
 const FORETELL_FLAG: &str = "castChoice:foretell";
+/// The spell's optional additional cost was paid (CR 601.2b): the announced
+/// `additionalCostMode`, or a waterbend cost's own decision.
+const ADDITIONAL_COST_FLAG: &str = "castChoice:additionalCost";
 
 /// CR 702.166b: a spell is bargained when its controller declared the
 /// intention to pay its bargain cost: the optional additional cost of the
@@ -651,7 +659,7 @@ fn optional_cost_announced(condition: &Value, decisions: &BTreeMap<String, Value
 pub(super) fn cast_choice_supported(condition: &Value) -> bool {
     value_kind(&condition["spell"]) == Some("self")
         && match condition["choice"].as_str() {
-            Some("gift" | "teamwork" | "escape" | "bargain" | "foretell") => {
+            Some("gift" | "teamwork" | "escape" | "bargain" | "foretell" | "additionalCost") => {
                 condition.get("mode").is_none() && condition.get("manaCost").is_none()
             }
             Some("revealedCard" | "stateAsCast") => {
@@ -685,6 +693,7 @@ pub(super) fn cast_choice_flag(condition: &Value) -> Option<String> {
         "escape" => Some(ESCAPE_FLAG.to_string()),
         "bargain" => Some(BARGAIN_FLAG.to_string()),
         "foretell" => Some(FORETELL_FLAG.to_string()),
+        "additionalCost" => Some(ADDITIONAL_COST_FLAG.to_string()),
         "revealedCard" | "stateAsCast" => Some(state_condition_atoms::as_cast_flag(
             &state_condition_atoms::as_cast_key(condition),
         )),
@@ -724,6 +733,13 @@ impl GameEngine {
         }
         if decisions.get("useForetell").and_then(Value::as_bool) == Some(true) {
             flags.push(FORETELL_FLAG.to_string());
+        }
+        if state_condition_atoms::additional_cost_announced(decisions)
+            || decisions
+                .iter()
+                .any(|(id, paid)| id.starts_with("waterbendPaid:") && paid.as_bool() == Some(true))
+        {
+            flags.push(ADDITIONAL_COST_FLAG.to_string());
         }
         // The cast-time facts fixed as the spell became cast (CR 601.2i).
         flags.extend(state_condition_atoms::as_cast_flags(decisions));

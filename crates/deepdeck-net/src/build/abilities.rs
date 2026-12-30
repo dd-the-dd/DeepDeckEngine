@@ -2,6 +2,7 @@
 
 use super::attachments::enchants_own;
 use super::core::{Builder, card_of};
+use super::counters::any_exiled;
 use super::effects::times;
 use super::tools::{
     Entry, none_in, one, parts, path_of, rest_after, some_in, tag, terms_of, text_of, text_or, tok,
@@ -23,8 +24,8 @@ use crate::cards::walker::{TRIGGERING_OBJECTS, types_in};
 use crate::expr::Node;
 use crate::kinds::{EARTH, UNKNOWN_KINDS, in_play_places, owner_of, power_of, toughness_of};
 use crate::net::{
-    APPROX_PREFIX, BIG_GUARD, Family, MoveKey, Op, Paid, arc_difference, bind_arcs,
-    guard_difference, move_key, renamed_arcs, split_arcs,
+    APPROX_PREFIX, BIG_GUARD, Family, MoveKey, Op, Paid, PaidKey, arc_difference, bind_arcs,
+    guard_difference, move_key, paid_key, renamed_arcs, split_arcs,
 };
 use crate::zones::{
     BATTLEFIELD_ZONES, IDLE_ZONES, IN_PLAY_ZONES, SACRIFICE_ZONES, engine_step, instant_window,
@@ -34,6 +35,7 @@ use crate::{
     Arcs, Expr, Guard, Ir, Kind, Map, Set, Sym, Transition, constant, expr::carried_const, ir,
     least, lin, sym, unless,
 };
+use std::sync::Arc;
 
 /// The exceptions of a token copy the net reads (CR 707.9b): its body, not legendary, no mana cost; a type or subtype
 /// added changes nothing the net reads.
@@ -552,6 +554,16 @@ impl Builder {
             own_costs.outputs.extend_from_slice(&also.outputs);
         }
         reads.retain(|arc| !ins.contains(arc)); // the card it moves is there (`returns_itself`)
+        for cost in rule.get("costs").items() {
+            if let Some(number) = any_exiled(rule, cost) {
+                // each card is asked as those an escape exiles (`delves`): one move per card, not per set of cards and target
+                let number = constant(number as f64);
+                let asked = (self.rule_place(sym!("delveReq:{side}"), side), number);
+                own_costs.outputs.push(asked);
+                outputs.push(asked);
+                reads.push((sym!("gy:{side}"), number));
+            }
+        }
         let costs = rule.get("costs").items();
         if ins.is_empty() && picks.is_empty() && costs.iter().all(|c| c.kind() == "payMana") {
             self.holdable.insert((side, name, index));
@@ -584,7 +596,7 @@ impl Builder {
             )
         };
         t.guards.extend(self.life_costs(side, rule));
-        t.paid = t.paid_from(&t, &own_costs);
+        t.paid = Some(Arc::new(Paid::of(&own_costs.inputs, &own_costs.outputs)));
         let condition = rule.get("activationCondition");
         if condition.is_map() {
             self.activation_conditions
@@ -640,7 +652,7 @@ impl Builder {
         if t.outputs.is_empty() && !untaps && !pays_counters {
             self.said("activated:noProduct");
         }
-        let mut seen: Set<MoveKey> = Set::default();
+        let mut seen: Set<(MoveKey, PaidKey)> = Set::default();
         let mut colored: Vec<Transition> = by_color
             .into_iter()
             .map(|(color, n)| {
@@ -664,15 +676,18 @@ impl Builder {
         for (chosen, numbers) in cases {
             self.chosen = numbers; // the targets' damage reads the chosen number too
             for picked in self.expand_picks(&chosen, &picks) {
-                let own_costs = with_cards_paid(&own_costs, index, &picks, &picked, &chosen);
+                let mut picked = picked;
+                picked.paid = chosen
+                    .paid
+                    .as_ref()
+                    .map(|paid| Arc::new(with_cards_paid(paid, index, &picks, &picked, &chosen)));
                 for aimed in self.player_variants(&picked, side, name) {
                     for made in self.each_target_player(&aimed, side, name, rule) {
                         for paid in self.paid_variants(&made, side, name, rule, untaps) {
-                            if !seen.insert(move_key(&paid)) {
+                            if !seen.insert((move_key(&paid), paid_key(&paid))) {
                                 continue; // the same move by other choices (sacrifices in another order)
                             }
                             let mut paid = paid;
-                            paid.paid = paid.paid_from(&made, &own_costs);
                             paid.transfers.extend(taps.iter().copied());
                             paid.id = self.net.add(paid.clone());
                             self.derive_target_base(&paid, &made);
@@ -695,7 +710,7 @@ impl Builder {
         let mut out = vec![];
         for returned in self.return_variants(made, side, rule) {
             for paid in self.sacrifice_variants(&returned, side, name, rule) {
-                for discarded in self.discard_variants(&paid, side, rule) {
+                for discarded in self.card_variants(&paid, side, rule) {
                     for countered in self.counter_variants(&discarded, side, rule) {
                         let ready = if untaps {
                             self.untap_variants(&countered, side, rule)

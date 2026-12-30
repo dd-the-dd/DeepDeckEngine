@@ -25,6 +25,15 @@
                                     ]
                     },
                     {
+                        "canonicalId":  "airbend",
+                        "category":  "keywordAction",
+                        "lexemes":  [
+                                        "Airbend",
+                                        "airbends",
+                                        "airbent"
+                                    ]
+                    },
+                    {
                         "canonicalId":  "alliance",
                         "category":  "abilityWord",
                         "lexemes":  [
@@ -496,6 +505,7 @@
                         "category":  "keywordAbility",
                         "lexemes":  [
                                         "Firebending",
+                                        "firebend",
                                         "firebends",
                                         "firebent"
                                     ]
