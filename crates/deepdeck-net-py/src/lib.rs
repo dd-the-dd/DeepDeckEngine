@@ -125,6 +125,12 @@ impl Net {
         .map_err(|stop| stopped(stop, &raised))
     }
 
+    /// What each stage of the last builds took on this thread: name, ms, moves after.
+    #[staticmethod]
+    fn stages() -> Vec<(&'static str, f64, usize)> {
+        deepdeck_net::build::builder::TIMES.take()
+    }
+
     fn reader(&self) -> Reader {
         Reader(self.0.lock().expect("no panic holds it").fork())
     }
