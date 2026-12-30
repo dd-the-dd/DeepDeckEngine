@@ -177,7 +177,11 @@ fn life_gain_prohibition_is_one_player_set_primitive() {
     assert!(!engine.player_action_prohibited("player-0", "gainLife"));
     assert!(
         engine
-            .prepare_life_gain("player-1", 3)
+            .prepare_life_gain(
+                "player-1",
+                3,
+                &mut super::super::quantity_replacement::OptionalQuantityProvider(None)
+            )
             .expect("prepared gain")
             .is_some_and(|plan| plan.prevented)
     );

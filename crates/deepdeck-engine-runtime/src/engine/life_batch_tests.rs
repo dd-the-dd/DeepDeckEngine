@@ -323,7 +323,7 @@ fn direct_loss_defers_elimination_until_the_complete_effect_sequence_boundary() 
     assert_eq!(engine.state.players[1].life, -1);
     assert!(!engine.state.players[1].has_lost);
     assert!(engine.state.outcome.is_none());
-    engine.gain_life("p1", 3).unwrap();
+    engine.gain_life("p1", 3, None).unwrap();
     engine.check_life_totals();
     assert_eq!(engine.state.players[1].life, 2);
     assert!(!engine.state.players[1].has_lost);
