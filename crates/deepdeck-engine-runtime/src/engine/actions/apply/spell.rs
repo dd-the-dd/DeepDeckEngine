@@ -719,7 +719,7 @@ impl GameEngine {
         self.apply_nonmana_alternative_cost(action, &spell_definition, Some(&mut *provider))?;
         let optional_sacrifice_count =
             self.apply_optional_casting_sacrifices(action, Some(&mut *provider))?;
-        self.apply_casting_land_sacrifices(action, Some(&mut *provider))?;
+        self.apply_half_lands_sacrifice(action, &spell_definition, provider)?;
         let conspire_count = self.apply_conspire_costs(action, &spell_definition)?;
         let casualty_count =
             self.apply_casualty_costs(action, &spell_definition, Some(&mut *provider))?;

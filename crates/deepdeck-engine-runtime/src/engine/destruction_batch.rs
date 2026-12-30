@@ -200,6 +200,28 @@ impl GameEngine {
         }
         let death_trigger_sources = self.capture_death_trigger_source_snapshot();
         let destruction_trigger_sources = death_trigger_sources.sources();
+        // CR 603.10a: which observers of a permanent destroyed by an
+        // opponent's spell or ability match each member, read before any
+        // member leaves.
+        let mut observed_destructions = BTreeSet::new();
+        for entry in &planned {
+            for observer in destruction_trigger_sources {
+                for (rule_index, rule) in observer.rules.iter().enumerate() {
+                    if value_kind(&rule["event"]) == Some("opponentDestroyedControlledPermanent")
+                        && self.permanent_matches_effective_filter(
+                            &entry.permanent,
+                            &rule["event"]["where"],
+                        )
+                    {
+                        observed_destructions.insert((
+                            entry.permanent.instance_id.clone(),
+                            observer.source.instance_id.clone(),
+                            rule_index,
+                        ));
+                    }
+                }
+            }
+        }
         let mut destroyed_ids = Vec::new();
         let mut publications = Vec::new();
 
@@ -331,13 +353,12 @@ impl GameEngine {
                 if trigger_source.source.controller != publication.permanent.controller {
                     continue;
                 }
-                for rule in trigger_source.rules.iter().filter(|rule| {
-                    value_kind(&rule["event"]) == Some("opponentDestroyedControlledPermanent")
-                }) {
-                    if !matches_card_filter(
-                        &publication.permanent.definition,
-                        &rule["event"]["where"],
-                    ) {
+                for (rule_index, rule) in trigger_source.rules.iter().enumerate() {
+                    if !observed_destructions.contains(&(
+                        publication.permanent.instance_id.clone(),
+                        trigger_source.source.instance_id.clone(),
+                        rule_index,
+                    )) {
                         continue;
                     }
                     self.put_triggered_ability_on_stack_with_multiplicity(

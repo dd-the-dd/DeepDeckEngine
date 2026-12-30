@@ -109,6 +109,11 @@ fn supports_known_effect(effect: &Value) -> bool {
                         value_kind(&effect["action"]) == Some("cast")
                             && super::stack_casting::cast_graveyard_exile_supported(replacement)
                     })
+                // CR 601.3e: the characteristics the permitted spell is cast
+                // with (`if it's an instant or sorcery spell`).
+                && effect["action"].get("where").is_none_or(|limit| {
+                    value_kind(&effect["action"]) == Some("cast") && card_filter_supported(limit)
+                })
                 // CR 601.2f: the increase each spell cast this way carries.
                 && effect["action"]
                     .get("castCostIncrease")
@@ -469,6 +474,9 @@ impl GameEngine {
                     }
                     if let Some(allowance) = effect["action"].get("spendManaAsThough") {
                         permission["spendManaAsThough"] = allowance.clone();
+                    }
+                    if let Some(limit) = effect["action"].get("where") {
+                        permission["where"] = limit.clone();
                     }
                     if let Some(cost) = effect["action"].get("alternativeManaCost") {
                         permission["alternativeManaCost"] = cost.clone();

@@ -1,0 +1,346 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "entry-choices-and-copy-exceptions",
+  "cases": [
+    {
+      "id": "banner-of-kinship",
+      "request": {
+        "cardName": "Banner of Kinship",
+        "typeLine": "Artifact",
+        "manaCost": "{5}",
+        "oracleText": "As this artifact enters, choose a creature type. This artifact enters with a fellowship counter on it for each creature you control of the chosen type.\nCreatures you control of the chosen type get +1/+1 for each fellowship counter on this artifact.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"chooseCreatureType\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"putEnteringCounters\""
+              }
+            ]
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"chosenCreatureType\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "stenn-chosen-card-type",
+      "request": {
+        "cardName": "Stenn, Paranoid Partisan",
+        "typeLine": "Legendary Creature — Human Wizard",
+        "manaCost": "{W}{U}",
+        "oracleText": "As Stenn enters, choose a card type other than creature or land.\nSpells you cast of the chosen type cost {1} less to cast.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"chooseCardType\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"Instant\""
+              }
+            ]
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"chosenCardType\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sheriff-entry-counters",
+      "request": {
+        "cardName": "Sheriff of Safe Passage",
+        "typeLine": "Creature — Human Knight",
+        "manaCost": "{2}{W}",
+        "oracleText": "This creature enters with a +1/+1 counter on it plus an additional +1/+1 counter on it for each other creature you control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"putEnteringCounters\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "realmwalker",
+      "request": {
+        "cardName": "Realmwalker",
+        "typeLine": "Creature — Shapeshifter",
+        "manaCost": "{2}{G}",
+        "oracleText": "Changeling (This card is every creature type.)\nAs this creature enters, choose a creature type.\nYou may look at the top card of your library any time.\nYou may cast creature spells of the chosen type from the top of your library.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"chooseCreatureType\""
+              }
+            ]
+          },
+          {
+            "index": 3,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"playCardsFromTopLibrary\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"chosenCreatureType\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "spark-double",
+      "request": {
+        "cardName": "Spark Double",
+        "typeLine": "Creature — Illusion",
+        "manaCost": "{3}{U}",
+        "oracleText": "You may have this creature enter as a copy of a creature or planeswalker you control, except it enters with an additional +1/+1 counter on it if it's a creature, it enters with an additional loyalty counter on it if it's a planeswalker, and it isn't legendary.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"copyEnteringPermanent\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"counters\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"loyalty\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sakashima-the-impostor",
+      "request": {
+        "cardName": "Sakashima the Impostor",
+        "typeLine": "Legendary Creature — Human Rogue",
+        "manaCost": "{2}{U}{U}",
+        "oracleText": "You may have Sakashima the Impostor enter as a copy of any creature on the battlefield, except its name is Sakashima the Impostor, it's legendary in addition to its other types, and it has \"{2}{U}{U}: Return Sakashima the Impostor to its owner's hand at the beginning of the next end step.\"",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"copyEnteringPermanent\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"activatedAbility\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "littjara-mirrorlake",
+      "request": {
+        "cardName": "Littjara Mirrorlake",
+        "typeLine": "Land",
+        "manaCost": "",
+        "oracleText": "This land enters tapped.\n{T}: Add {U}.\n{2}{G}{G}{U}, {T}, Sacrifice this land: Create a token that's a copy of target creature you control, except it enters with an additional +1/+1 counter on it. Activate only as a sorcery.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"createTokens\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"counters\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "the-jolly-balloon-man",
+      "request": {
+        "cardName": "The Jolly Balloon Man",
+        "typeLine": "Legendary Creature — Human Clown",
+        "manaCost": "{1}{R}{W}",
+        "oracleText": "Haste\n{1}, {T}: Create a token that's a copy of another target creature you control, except it's a 1/1 red Balloon creature in addition to its other colors and types and it has flying and haste. Sacrifice it at the beginning of the next end step. Activate only as a sorcery.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"createTokens\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"addColors\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-excluded-card-type",
+      "request": {
+        "cardName": "Quiet Prism",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "As this artifact enters, choose a card type other than artifact or land.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"chooseCardType\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"Creature\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-copy-counter",
+      "request": {
+        "cardName": "Quiet Mirror",
+        "typeLine": "Creature — Shapeshifter",
+        "manaCost": "{2}",
+        "oracleText": "You may have this creature enter as a copy of any creature on the battlefield, except it enters with an additional +1/+1 counter on it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"copyEnteringPermanent\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"counters\""
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

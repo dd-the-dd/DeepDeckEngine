@@ -176,3 +176,76 @@ pub(super) fn record_affected_collections_when_read(
     }
     Ok(())
 }
+
+/// The binding of the mana value the spell countered by action `producer`
+/// had on the stack.
+fn countered_mana_value_binding(producer: usize) -> String {
+    format!("counteredSpellManaValue{producer}")
+}
+
+/// `Counter target spell. ... that spell's mana value` (CR 608.2h, 701.6a):
+/// the countered spell is a card in another zone when a later action
+/// measures it, so its mana value is recorded as the counter action begins,
+/// while it is still a spell with its announced X (CR 202.3e). Each later
+/// read of it, including one of a delayed trigger the program creates, reads
+/// that record. A read whose counter action is no top-level action of the
+/// program is refused.
+pub(super) fn record_countered_mana_values_when_read(
+    cursor: &mut OracleTokenCursor<'_>,
+    sequence: &EffectSequenceNode,
+    target_bindings: &[(TargetBinding, String)],
+    action_starts: &mut [(usize, usize)],
+    effects: &mut Vec<Value>,
+) -> Result<(), EffectSequenceLoweringFailure> {
+    for producer in (0..sequence.effects.len()).rev() {
+        if !matches!(
+            &sequence.effects[producer],
+            LocalEffectNode::CounterSpell(counter)
+                if !counter.event_spell && counter.bound.is_none()
+        ) {
+            continue;
+        }
+        let Some((_, target_id)) = target_bindings
+            .iter()
+            .find(|(binding, _)| binding.effect_index == producer && binding.slot_index == 0)
+        else {
+            continue;
+        };
+        let read = json!({"kind": "manaValueOf", "object": super::chosen_target(target_id)});
+        if !effects.iter().any(|effect| contains_value(effect, &read)) {
+            continue;
+        }
+        cursor.enter("lower.counter.recorded-mana-value");
+        let from = action_starts.get(producer).map(|(start, _)| *start);
+        let Some(from) = from.filter(|from| {
+            effects.get(*from).is_some_and(|effect| {
+                effect["kind"] == "counterSpell"
+                    && effect["spell"] == super::chosen_target(target_id)
+            })
+        }) else {
+            return Err(EffectSequenceLoweringFailure::UnsupportedSupportLimit(
+                cursor.fail("a top-level counter action whose spell a later action measures"),
+            ));
+        };
+        let binding = countered_mana_value_binding(producer);
+        let recorded = json!({"kind": "boundValue", "id": binding});
+        effects
+            .iter_mut()
+            .for_each(|effect| replace_json_value(effect, &read, &recorded));
+        effects.insert(from, json!({"kind": "bind", "id": binding, "value": read}));
+        action_starts
+            .iter_mut()
+            .skip(producer + 1)
+            .for_each(|(start, _)| *start += 1);
+    }
+    Ok(())
+}
+
+fn contains_value(value: &Value, expected: &Value) -> bool {
+    value == expected
+        || match value {
+            Value::Array(values) => values.iter().any(|value| contains_value(value, expected)),
+            Value::Object(object) => object.values().any(|value| contains_value(value, expected)),
+            _ => false,
+        }
+}

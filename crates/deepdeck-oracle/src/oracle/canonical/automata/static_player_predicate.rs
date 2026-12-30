@@ -738,6 +738,13 @@ fn recognize_prohibited_player_action(
         // controls`) names the member who would cast the spell (CR 101.2):
         // the acting player of this prohibition. A single subject (`you`)
         // distributes over no one, so `that player` keeps no antecedent.
+        // `you can't cast additional spells this turn` (CR 101.2): the
+        // prohibition starts now, so the spells already cast this turn are
+        // the ones the others are additional to.
+        let additional = word_is(cursor, 0, "additional");
+        if additional {
+            consume_current(cursor)?;
+        }
         let spells = if matches!(subject, StaticPlayerSubjectNode::Players(_)) {
             super::read_with_acting_player(cursor, super::recognize_prohibited_spell_collection)?
         } else {
@@ -747,6 +754,13 @@ fn recognize_prohibited_player_action(
             spells.caster.is_none(),
             "an unqualified spell collection; the prohibited players are its casters",
         )?;
+        if additional {
+            cursor.enter("static.player.prohibition.cast-additional.lifetime");
+            cursor.require(
+                word_is(cursor, 0, "this") && word_is(cursor, 1, "turn"),
+                "`this turn` after a prohibition of additional spells",
+            )?;
+        }
         let window = recognize_optional_cast_window(cursor)?;
         return Ok(ProhibitedPlayerActionNode::CastSpells { spells, window });
     }

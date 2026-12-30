@@ -32,7 +32,8 @@ struct ChoiceReference {
 
 /// `of the chosen color` reads a color; `N mana of the chosen color`
 /// produces it; `of the chosen type` reads the subtype chosen as the
-/// permanent entered, a creature type or a basic land type (CR 205.3).
+/// permanent entered, a creature type or a basic land type (CR 205.3), or
+/// the card type it chose (CR 205.2), then read as a card type.
 const CHOICE_REFERENCES: [ChoiceReference; 8] = [
     // `the chosen player`, `the chosen player's hand`.
     ChoiceReference {
@@ -72,7 +73,11 @@ const CHOICE_REFERENCES: [ChoiceReference; 8] = [
     ChoiceReference {
         reference_kind: "chosenCreatureType",
         resolution_id: RESOLUTION_CREATURE_TYPE_DECISION,
-        producer_kinds: &["chooseCreatureType", "chooseBasicLandType"],
+        producer_kinds: &[
+            "chooseCreatureType",
+            "chooseBasicLandType",
+            "chooseCardType",
+        ],
     },
     // `with the chosen name` reads the card name stored as it entered.
     ChoiceReference {
@@ -136,20 +141,31 @@ fn count_kind_with(value: &Value, kind: &str, field: &str, id: &str) -> usize {
     }
 }
 
-fn rebind(value: &mut Value, reference: &ChoiceReference, decision_id: &str) {
+/// The predicate that reads a value of the producing choice: `of the chosen
+/// type` over a stored card type is a card-type predicate.
+fn bound_reference_kind(reference: &ChoiceReference, producer_kind: &str) -> &'static str {
+    if reference.reference_kind == "chosenCreatureType" && producer_kind == "chooseCardType" {
+        "chosenCardType"
+    } else {
+        reference.reference_kind
+    }
+}
+
+fn rebind(value: &mut Value, reference: &ChoiceReference, decision_id: &str, bound_kind: &str) {
     if value["kind"].as_str() == Some(reference.reference_kind)
         && value["decisionId"].as_str() == Some(reference.resolution_id)
     {
+        value["kind"] = Value::String(bound_kind.to_string());
         value["decisionId"] = Value::String(decision_id.to_string());
         return;
     }
     match value {
         Value::Object(values) => values
             .values_mut()
-            .for_each(|value| rebind(value, reference, decision_id)),
+            .for_each(|value| rebind(value, reference, decision_id, bound_kind)),
         Value::Array(values) => values
             .iter_mut()
-            .for_each(|value| rebind(value, reference, decision_id)),
+            .for_each(|value| rebind(value, reference, decision_id, bound_kind)),
         _ => {}
     }
 }
@@ -272,13 +288,19 @@ pub(crate) fn bind_entry_choices(abilities: &mut [ParsedOracleAbility]) {
                             .iter()
                             .any(|kind| *kind == choice.kind)
                 })
-                .map(|choice| (choice.decision_id.as_str(), choice.trigger))
+                .map(|choice| {
+                    (
+                        choice.decision_id.as_str(),
+                        choice.trigger,
+                        bound_reference_kind(reference, &choice.kind),
+                    )
+                })
                 .collect::<Vec<_>>();
             producers.sort_unstable();
             producers.dedup();
-            if let [(decision_id, trigger)] = producers.as_slice() {
+            if let [(decision_id, trigger, bound_kind)] = producers.as_slice() {
                 let decision_id = (*decision_id).to_string();
-                rebind(rule, reference, &decision_id);
+                rebind(rule, reference, &decision_id, bound_kind);
                 persisted_triggers.extend(*trigger);
             }
         }

@@ -139,6 +139,25 @@ struct LastKnownEventObject {
     toughness: i32,
 }
 
+/// The token a death or departure event is about, as it last existed.
+const CEASED_EVENT_TOKEN: &str = "triggeringPermanentToken";
+
+/// Records the token itself with the event it left the battlefield by: it
+/// ceases to exist (CR 111.7), so no zone holds it when the trigger resolves
+/// and reads it as it last existed there (CR 603.10a, 608.2h). A card is
+/// found in the zone it went to, and needs no copy.
+pub(super) fn record_ceased_token(
+    decisions: &mut BTreeMap<String, Value>,
+    departed: &CardInstance,
+) {
+    if departed.definition.is_token {
+        decisions.insert(
+            CEASED_EVENT_TOKEN.to_string(),
+            serde_json::to_value(departed).unwrap_or(Value::Null),
+        );
+    }
+}
+
 /// The death record's last-known event object, rebuilt from the record's
 /// own captures over the card it became. `None` without a death record.
 fn last_known_event_object(
@@ -439,9 +458,16 @@ impl GameEngine {
                 let instance_id = stack_object.decisions["triggeringPermanentId"]
                     .as_str()
                     .ok_or_else(|| EngineError::new("a death record without its permanent"))?;
-                let card = self.card_outside_battlefield(instance_id).ok_or_else(|| {
-                    EngineError::new("a dead event object whose card cannot be found")
-                })?;
+                let ceased = stack_object
+                    .decisions
+                    .get(CEASED_EVENT_TOKEN)
+                    .and_then(|token| serde_json::from_value::<CardInstance>(token.clone()).ok());
+                let card = ceased
+                    .as_ref()
+                    .or_else(|| self.card_outside_battlefield(instance_id))
+                    .ok_or_else(|| {
+                        EngineError::new("a dead event object whose card cannot be found")
+                    })?;
                 last_known_event_object(card, &stack_object.decisions)
                     .map(ConditionSubject::LastKnown)
                     .ok_or_else(|| EngineError::new("an incomplete death record"))

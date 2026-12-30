@@ -8,7 +8,7 @@ use crate::oracle::syntax::{NameResolutionFailure, ResolvedNameLink};
 use super::super::{MachineResult, OracleTokenCursor};
 use super::{
     EffectDurationNode, EffectRecognitionContext, PermanentOperandNode, TargetCardinality,
-    recognize_contextual_permanent_operand, recognize_effect_duration,
+    recognize_contextual_permanent_operand, recognize_play_window_duration,
     source_control_duration_starts,
 };
 
@@ -179,7 +179,9 @@ pub(in crate::oracle::canonical) fn recognize_control_change_effect(
             name_links,
             name_failure,
         )?),
-        (None, true) => Some(recognize_effect_duration(cursor)?),
+        // `until the end of your next turn` (CR 611.2a, 514.2) is one of the
+        // windows a control change has.
+        (None, true) => Some(recognize_play_window_duration(cursor)?),
         (None, false) => None,
     };
     Ok(ControlChangeEffectNode {

@@ -424,6 +424,29 @@ pub(in crate::oracle::canonical) fn recognize_entry_modifiers(
                             .is_some_and(|raw| raw.eq_ignore_ascii_case(word))
                     })
                 {
+                    // `under the control of that creature's owner`: the
+                    // player the binding environment names (CR 608.2c). The
+                    // lowering proves that player owns the moved cards.
+                    let mut named = cursor.clone();
+                    named.consume_phrase(&["the", "control", "of"])?;
+                    let names_moved_card = named.peek_ahead(1).is_some_and(|raw| {
+                        ["card's", "card\u{2019}s"]
+                            .iter()
+                            .any(|form| raw.eq_ignore_ascii_case(form))
+                    });
+                    if !names_moved_card
+                        && super::object_related_player_head_length(&named).is_some()
+                    {
+                        named.enter("collection.destination.controller.named-owner");
+                        let environment = super::installed_binding_environment(&named);
+                        let player =
+                            super::recognize_bound_player_reference(&mut named, &environment)?;
+                        *cursor = named;
+                        modifiers.controller =
+                            CardMoveOwnerNode::Player(LocalPlayerReference::Bound(player));
+                        modifiers.explicit_controller = true;
+                        continue;
+                    }
                     cursor.enter("collection.destination.controller.moved-card-owner");
                     cursor.consume_phrase(&["the", "control", "of", "that"])?;
                     let possessive = cursor

@@ -79,10 +79,20 @@ pub(in crate::oracle::canonical) fn try_parse_static_land_mana_replacement(
     if !land_mana_replacement_starts_at(&cursor, 0) {
         return ReplacementFrameAttempt::NotClaimed;
     }
-    let lowered = recognize_land_mana_replacement(&mut cursor).and_then(|node| {
-        cursor.finish()?;
-        lower_land_mana_replacement(&mut cursor, &node)
-    });
+    let lowered = match try_recognize_mana_multiplication(&mut cursor) {
+        Ok(Some(factor)) => cursor.finish().map(|()| {
+            json!({
+                "kind": "multiplyManaProduction",
+                "player": controller(),
+                "factor": factor,
+            })
+        }),
+        Ok(None) => recognize_land_mana_replacement(&mut cursor).and_then(|node| {
+            cursor.finish()?;
+            lower_land_mana_replacement(&mut cursor, &node)
+        }),
+        Err(failure) => Err(failure),
+    };
     match lowered {
         Ok(modifier) => ReplacementFrameAttempt::Parsed(draft(
             json!({

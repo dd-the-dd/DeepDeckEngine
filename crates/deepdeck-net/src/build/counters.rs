@@ -66,7 +66,7 @@ pub fn exiled_cards(rule: &Ir, cost: &Ir) -> Option<(&'static str, usize, Ir)> {
 type OnTarget = (Ir, bool, bool);
 
 /// `{str(d.get("id")): d for d in rule["declaration"]["decisions"]}`.
-fn decisions_of(rule: &Ir) -> Map<Sym, &Ir> {
+pub fn decisions_of(rule: &Ir) -> Map<Sym, &Ir> {
     rule.get("declaration")
         .get("decisions")
         .items()
@@ -76,7 +76,7 @@ fn decisions_of(rule: &Ir) -> Map<Sym, &Ir> {
         .collect()
 }
 /// A decision by the id of the object it chose, or of the choice of several it is one of (`decision:0`, `decision:1`).
-fn decision_of<'a>(decisions: &Map<Sym, &'a Ir>, id: &Ir) -> Option<&'a Ir> {
+pub fn decision_of<'a>(decisions: &Map<Sym, &'a Ir>, id: &Ir) -> Option<&'a Ir> {
     let id = text_of(id);
     let front = Sym::from(
         id.as_str()
@@ -1037,9 +1037,29 @@ impl Builder {
         where_: &Ir,
         left_out: Option<Sym>,
     ) -> Vec<Transition> {
+        self.given_as_cost(t, side, where_, left_out, false)
+    }
+    /// `returned_as_cost`, or (`exiled`) the same with the permanent exiled.
+    pub fn given_as_cost(
+        &self,
+        t: &Transition,
+        side: Sym,
+        where_: &Ir,
+        left_out: Option<Sym>,
+        exiled: bool,
+    ) -> Vec<Transition> {
         let mut ways: Vec<(Sym, &str, Arcs, Arcs)> = Vec::new();
-        let back =
-            |owner: Sym, card: Sym, token: bool| -> Arcs { gone_to("hand", owner, card, token) };
+        let back = |owner: Sym, card: Sym, token: bool| -> Arcs {
+            if exiled {
+                // (a token goes there and ceases to exist: none more, but it did not die)
+                vec![(
+                    sym!("exile:{owner}"),
+                    constant(if token { 0.0 } else { 1.0 }),
+                )]
+            } else {
+                gone_to("hand", owner, card, token)
+            }
+        };
         for ((q, kind), info) in self.sorted_kinds() {
             if q != side
                 || UNKNOWN_KINDS.contains(&kind.as_str())
@@ -1076,13 +1096,18 @@ impl Builder {
         }
         ways.into_iter()
             .map(|(kind, zone, taken, back)| {
+                let (tag, verb, told) = if exiled {
+                    ("~exiling:", "exiling", "exilesCost")
+                } else {
+                    (RETURNING, "returning", "returnsCost")
+                };
                 let mut paid = Transition {
-                    id: sym!("{}{RETURNING}{kind}{}", t.id, at_zone(zone)),
-                    label: sym!("{}, returning {kind}", t.label),
+                    id: sym!("{}{tag}{kind}{}", t.id, at_zone(zone)),
+                    label: sym!("{}, {verb} {kind}", t.label),
                     ..t.clone()
                 };
                 paid.pays(&taken, &back);
-                paid.tell("returnsCost", kind);
+                paid.tell(told, kind);
                 paid
             })
             .collect()

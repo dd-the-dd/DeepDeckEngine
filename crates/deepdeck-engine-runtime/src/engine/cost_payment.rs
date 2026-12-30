@@ -218,9 +218,10 @@ impl GameEngine {
         controller_id: &str,
         source_instance_id: &str,
         targets: &BTreeMap<String, TargetRef>,
+        decisions: &BTreeMap<String, Value>,
     ) -> bool {
         self.activated_sacrifice_costs_are_payable(rule, controller_id, source_instance_id, targets)
-            && self.activated_player_counter_costs_are_payable(rule, controller_id)
+            && self.activated_player_counter_costs_are_payable(rule, controller_id, decisions)
             && self.activated_random_discard_costs_are_payable(
                 rule,
                 controller_id,
@@ -239,6 +240,7 @@ impl GameEngine {
         &self,
         rule: &Value,
         controller_id: &str,
+        decisions: &BTreeMap<String, Value>,
     ) -> bool {
         let Ok(player_index) = self.player_index(controller_id) else {
             return false;
@@ -250,14 +252,12 @@ impl GameEngine {
             .flatten()
             .filter(|cost| value_kind(cost) == Some("payPlayerCounters"))
         {
-            let (Some(counter), Some(count)) =
-                (cost["counter"].as_str(), integer_value(&cost["count"]))
-            else {
+            let (Some(counter), Some(count)) = (
+                cost["counter"].as_str(),
+                activated_cost_count(&cost["count"], decisions),
+            ) else {
                 return false;
             };
-            if count < 0 {
-                return false;
-            }
             let total = required.entry(counter.to_string()).or_default();
             let Some(sum) = total.checked_add(count) else {
                 return false;
@@ -418,10 +418,9 @@ impl GameEngine {
                     let counter = cost["counter"]
                         .as_str()
                         .ok_or_else(|| EngineError::new("player counter cost has no kind"))?;
-                    let count = integer_value(&cost["count"])
-                        .filter(|count| *count >= 0)
+                    let count = activated_cost_count(&cost["count"], &action.decisions)
                         .ok_or_else(|| {
-                            EngineError::new("player counter cost is not a nonnegative literal")
+                            EngineError::new("player counter cost has no announced count")
                         })?;
                     costs.push(PreparedActivatedCost::PayPlayerCounters {
                         counter: counter.to_string(),
@@ -445,9 +444,15 @@ impl GameEngine {
                 _ => {}
             }
         }
-        if !self.activated_player_counter_costs_are_payable(rule, &action.player_id)
-            || !self.activated_random_discard_costs_are_payable(rule, &action.player_id, &source_id)
-        {
+        if !self.activated_player_counter_costs_are_payable(
+            rule,
+            &action.player_id,
+            &action.decisions,
+        ) || !self.activated_random_discard_costs_are_payable(
+            rule,
+            &action.player_id,
+            &source_id,
+        ) {
             return Err(EngineError::new(
                 "player cannot pay activated ability counter or discard costs",
             ));
@@ -721,8 +726,9 @@ impl GameEngine {
         &mut self,
         player_id: &str,
         rule: &Value,
+        decisions: &BTreeMap<String, Value>,
     ) -> Result<(), EngineError> {
-        if !self.activated_player_counter_costs_are_payable(rule, player_id) {
+        if !self.activated_player_counter_costs_are_payable(rule, player_id, decisions) {
             return Err(EngineError::new(
                 "mana ability player counter cost cannot be paid",
             ));
@@ -736,7 +742,7 @@ impl GameEngine {
             let counter = cost["counter"]
                 .as_str()
                 .ok_or_else(|| EngineError::new("player counter cost has no kind"))?;
-            let count = integer_value(&cost["count"])
+            let count = activated_cost_count(&cost["count"], decisions)
                 .ok_or_else(|| EngineError::new("player counter cost has no count"))?;
             self.pay_player_counters_as_cost(player_id, counter, count)?;
         }
@@ -907,7 +913,7 @@ impl GameEngine {
                         Some(source_id.clone()),
                         json!({ "amount": amount, "source": source_id, "cause": "cost" }),
                     );
-                    self.enqueue_life_loss_observers(&player_id, amount, None);
+                    self.enqueue_life_loss_observers(&player_id, amount, None, true);
                     if finalize_life {
                         self.check_life_totals();
                     }

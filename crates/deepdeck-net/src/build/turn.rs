@@ -214,7 +214,8 @@ pub fn step_pass(
             .extend(lasting.into_iter().filter(|p| lasts_until(*p, "next")));
         t.resets
             .extend(players.iter().map(|q| sym!("creaturesDied:{q}")));
-        let counts = ["creaturesLeft", "drawnThisTurn", "damaged"];
+        t.resets.extend(starting(net, &["counteredSpells:"]));
+        let counts = ["creaturesLeft", "drawnThisTurn", "damaged", "gyArrived"];
         t.resets.extend(
             std::iter::once(sym!("exiledThisTurn"))
                 .chain(

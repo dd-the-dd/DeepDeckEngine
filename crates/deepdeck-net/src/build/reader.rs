@@ -61,6 +61,13 @@ fn truth(holds: bool) -> f64 {
     if holds { 1.0 } else { 0.0 }
 }
 
+/// Whether this text is somewhere in a value.
+fn says(value: &Ir, text: Sym) -> bool {
+    value.sym() == Some(text)
+        || value.items().iter().any(|each| says(each, text))
+        || value.entries().iter().any(|(_, each)| says(each, text))
+}
+
 /// (Aura's side, Aura, creature's side, kind) -> the derived kind the Aura's cast moves a creature of that kind to, read
 /// from the casts themselves (a creature leaves `bf:q:kind` for `bf:q:derived`, the Aura enchanting the derived kind).
 pub fn aura_kinds(net: &PetriNet) -> AuraKinds {
@@ -621,6 +628,29 @@ fn read_decision(
         let searched = sym!("searched:{side}");
         if net.has(searched) {
             marking.set(searched, events("librarySearched"));
+        }
+        let arrived = sym!("gyArrived:{side}");
+        if net.has(arrived) {
+            // the cards put into its graveyard, however many at once
+            let cards = own_events
+                .iter()
+                .filter(|e| e.kind() == "cardsEnteredGraveyard")
+                .map(|e| e.get("detail").get("cardIds").items().len() as f64);
+            marking.set(arrived, cards.sum());
+        }
+        let front = format!("counteredSpells:{side}:");
+        for place in net.places.keys().filter(|p| p.starts_with(&front)) {
+            // its spells of that type another player countered
+            let kind = Sym::new(&place.as_str()[front.len()..]);
+            let countered = turn_events.iter().filter(|e| {
+                let detail = e.get("detail");
+                e.kind() == "spellCountered"
+                    && detail.get("casterId").sym() == Some(whose)
+                    && detail.get("counterSourceControllerId").truthy()
+                    && detail.get("counterSourceControllerId").sym() != Some(whose)
+                    && detail.get("typeLine").text().contains(kind.as_str())
+            });
+            marking.set(*place, countered.count() as f64);
         }
         let left = sym!("creaturesLeft:{side}");
         if net.has(left) {
@@ -1260,6 +1290,32 @@ fn read_decision(
         });
         if let Some(place) = place {
             marking.add(*place, 1.0);
+        }
+    }
+    // the creatures a delayed trigger will sacrifice or exile (CR 603.7c): the very ones it named as it was made
+    // (`delayed_exile_moves`)
+    for modifier in maps(observation, "ruleModifiers").filter(|m| m.kind() == "delayedStepTrigger")
+    {
+        let leaves = |e: &&Ir| match e.kind() {
+            "sacrificePermanents" | "sacrificePermanent" | "exilePermanent" => true,
+            "moveCards" => e.get("to").kind() == "exile",
+            _ => false,
+        };
+        let owed = modifier.get("effects").walk().iter().any(leaves);
+        let Some(step) = engine_step(modifier.get("step").text()).filter(|_| owed) else {
+            continue;
+        };
+        let side = if text_of(modifier.get("controllerId")) == me_id {
+            "me"
+        } else {
+            "opponent"
+        };
+        let named = ["capturedBindings", "effects"].map(|key| modifier.get(key));
+        for (instance, (_, kind)) in &placed {
+            let place = sym!("delayed:{side}:{kind}:{step}");
+            if net.has(place) && named.iter().any(|held| says(held, *instance)) {
+                marking.add(place, 1.0);
+            }
         }
     }
     // a regeneration shield on a creature (CR 701.15a): on its kind, when the net reads shields
