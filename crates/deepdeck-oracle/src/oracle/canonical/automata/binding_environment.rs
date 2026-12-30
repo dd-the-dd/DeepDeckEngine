@@ -3606,6 +3606,21 @@ pub(in crate::oracle::canonical) fn with_combat_defending_player<T>(
     with_installed_environment(cursor, environment, read)
 }
 
+/// Reads a static ability of a source attached as `role` proves:
+/// `enchanted|equipped NOUN` names the permanent it is attached to.
+pub(in crate::oracle::canonical) fn with_attached_source<T>(
+    cursor: &mut OracleTokenCursor<'_>,
+    role: Option<AttachedObjectRole>,
+    read: impl FnOnce(&mut OracleTokenCursor<'_>) -> T,
+) -> T {
+    if role.is_none() {
+        return read(cursor);
+    }
+    let mut environment = installed_binding_environment(cursor);
+    environment.source_attachment = role;
+    with_installed_environment(cursor, environment, read)
+}
+
 /// Reads the amount of a static change of the source's own power or
 /// toughness: `defending player` in it is the player the source attacks.
 pub(in crate::oracle::canonical) fn with_attacked_player_amount<T>(

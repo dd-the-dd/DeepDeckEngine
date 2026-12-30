@@ -3388,6 +3388,7 @@ fn lower_fixed_player_event(
             | PlayerEventAction::Exert
             | PlayerEventAction::CompleteDungeon
             | PlayerEventAction::CounterSpell
+            | PlayerEventAction::DestroyPermanent
             | PlayerEventAction::BecomeMonarch
             | PlayerEventAction::SearchLibrary
             | PlayerEventAction::CopySpell

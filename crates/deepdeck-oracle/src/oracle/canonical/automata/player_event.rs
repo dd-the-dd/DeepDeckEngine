@@ -176,6 +176,10 @@ pub(in crate::oracle::canonical) enum PlayerEventAction {
     /// acting player countered a spell; the countered spell is the event's
     /// card object and the countering object its cause.
     CounterSpell,
+    /// `STACK-OBJECT destroys a PERMANENT` (CR 701.8): a spell or ability
+    /// of the acting player destroyed a permanent; the permanent is the
+    /// event's card object and the destroying object its cause.
+    DestroyPermanent,
     /// `become(s) the monarch` (CR 724.1): the player became the monarch.
     BecomeMonarch,
     /// `search(es) their library` (CR 701.23): the player searched their own
@@ -279,6 +283,7 @@ impl PlayerEventAction {
                 | Self::Exert
                 | Self::ActivateAbility(_)
                 | Self::BeDealtDamage(_)
+                | Self::DestroyPermanent
                 | Self::BecomeMonarch
                 | Self::SearchLibrary
                 | Self::GetEnergy
@@ -848,6 +853,59 @@ pub(in crate::oracle::canonical) fn recognize_stack_object_counter_event(
     Ok(LocalTriggerEventNode::PlayerEvent {
         actor,
         actions: vec![PlayerEventAction::CounterSpell],
+        one_or_more: false,
+        card: Some(PlayerEventCardObject {
+            zone: None,
+            query,
+            exclude_source: false,
+            selection: PlayerEventCardSelection::One,
+            cause: Some(cause),
+        }),
+        permanent: None,
+        first_time_each_turn: false,
+    })
+}
+
+/// Reads `STACK-OBJECT destroys a PERMANENT you control` (CR 701.8): a
+/// spell or ability of an opponent destroying a permanent of the ability's
+/// controller, the occurrence the destruction service records. The
+/// destroying object is the shared targeting-stack selector and the cause
+/// of the occurrence; its controller is the acting player.
+pub(in crate::oracle::canonical) fn recognize_stack_object_destruction_event(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<LocalTriggerEventNode> {
+    cursor.enter("event.destroy.destroying-object");
+    let cause = super::recognize_targeting_stack_selector(cursor)?;
+    cursor.enter("event.destroy.verb");
+    consume_lemma(
+        cursor,
+        VerbLemma::Destroy,
+        VerbAgreement::ThirdPersonSingular,
+    )?;
+    cursor.enter("event.destroy.destroyed-article");
+    let article = cursor
+        .peek()
+        .map(str::to_ascii_lowercase)
+        .filter(|raw| raw == "a" || raw == "an")
+        .ok_or_else(|| cursor.fail("`a` or `an` before the destroyed permanent"))?;
+    cursor.consume(&article)?;
+    cursor.enter("event.destroy.destroyed-permanent");
+    let query = recognize_object_query(cursor)?;
+    cursor.require(
+        query.denotes_battlefield_permanents()
+            && query.controller == Some(super::ObjectControllerScope::AbilityController)
+            && !query.exclude_source,
+        "one permanent you control",
+    )?;
+    cursor.enter("event.destroy.actor");
+    cursor.require(
+        cause.controller == Some(super::ObjectControllerScope::OpponentOfAbilityController),
+        "a spell or ability an opponent controls",
+    )?;
+    cursor.enter("event.destroy.complete");
+    Ok(LocalTriggerEventNode::PlayerEvent {
+        actor: EventActorScope::Opponent,
+        actions: vec![PlayerEventAction::DestroyPermanent],
         one_or_more: false,
         card: Some(PlayerEventCardObject {
             zone: None,

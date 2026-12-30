@@ -1301,7 +1301,7 @@ fn read_occurrence_alternatives(
         // `a source you control deals damage ...` (CR 120.1).
         super::recognize_damage_source_event,
     ];
-    let player_readers: [PlayerReader; 6] = [
+    let player_readers: [PlayerReader; 7] = [
         recognize_ordinal_card_drawn_event,
         recognize_card_drawn_event,
         recognize_land_played_event,
@@ -1310,6 +1310,9 @@ fn read_occurrence_alternatives(
         super::recognize_caused_player_event,
         // `a spell or ability you control counters a spell`.
         super::recognize_stack_object_counter_event,
+        // `a spell or ability an opponent controls destroys a permanent you
+        // control`.
+        super::recognize_stack_object_destruction_event,
     ];
     for reader in local_readers {
         match reader(cursor, name_links, name_failure) {

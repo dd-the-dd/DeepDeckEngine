@@ -691,6 +691,13 @@ fn lower_self_cast_permission(
         "activeWhile":{"kind":"inZone", "object":self_ref(), "zone":{"kind":zone}},
         "modifiers":[modifier],
     });
+    if let Some(alternative) = node.alternative_origin {
+        // One permission per zone; the ability functions from both.
+        let mut second = rule["modifiers"][0].clone();
+        second["sourceZone"] = json!(alternative.ir_name());
+        rule["activeWhile"]["zone"]["kind"] = json!("graveyardOrExile");
+        rule["modifiers"] = json!([rule["modifiers"][0], second]);
+    }
     if let Some(condition) = condition {
         rule["condition"] = condition;
     }

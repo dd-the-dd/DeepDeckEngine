@@ -1397,6 +1397,15 @@ pub(in crate::oracle::canonical) fn recognize_cast_record_spell(
             return Ok(super::CastSpellReference::EventSpell);
         }
         cursor.enter("numeric.cast-record.source-pronoun");
+        if !pronoun.eq_ignore_ascii_case("it") {
+            // `her`, `him`: Oracle text uses the personal pronoun only for
+            // the object that has the ability (CR 201.5), whatever target an
+            // earlier instruction of the sentence declared.
+            cursor.consume(&pronoun)?;
+            return Ok(super::CastSpellReference::Source(
+                super::LocalObjectReference::SourceSelf,
+            ));
+        }
         let antecedent = super::resolve_possessive_antecedent(&environment)
             .map_err(|expected| cursor.fail(expected))?;
         cursor.require(
