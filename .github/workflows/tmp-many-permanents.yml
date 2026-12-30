@@ -52,6 +52,7 @@ jobs:
           path: '*.exe'
           retention-days: 2
       - run: |
+          set +eo pipefail
           for i in before after before after; do echo "== $i"; timeout 900 ./$i.exe a_landfall_chain --nocapture --test-threads=1 2>&1 | grep -v "^$" | tail -120; done
           for i in before after; do echo "== bench $i"; DEEPDECK_PERF_BENCH=1 timeout 900 ./$i.exe legal_priority_benchmark --nocapture --test-threads=1 2>&1 | grep "bench\]\|result"; done
           DEEPDECK_PERF_BENCH=1 timeout 1500 ./after.exe the_pruned_payment --nocapture --test-threads=1 2>&1 | tail -20

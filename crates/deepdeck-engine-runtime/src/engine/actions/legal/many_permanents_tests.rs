@@ -262,13 +262,17 @@ fn report(name: &str, player: &Landfall, engine: &GameEngine) {
     );
     if std::env::var_os("DEEPDECK_PERF_WAITS").is_some() {
         for (decision, wait) in &player.waits {
-            println!("[landfall]   {decision} {:.1} ms", wait.as_secs_f64() * 1000.0);
+            println!(
+                "[landfall]   {decision} {:.1} ms",
+                wait.as_secs_f64() * 1000.0
+            );
         }
     }
 }
 
 #[test]
 fn a_landfall_chain_on_a_wide_board() {
+    let mut projected = Vec::new();
     for (name, copies, payments) in [("few", 4, 2), ("wide", 36, 3)] {
         let mut engine = landfall_board(copies);
         let land = engine.state.players[0].hand[0].instance_id.clone();
@@ -290,10 +294,14 @@ fn a_landfall_chain_on_a_wide_board() {
         // every combination until its budget of 4,096 worlds ran out, each
         // time a player received priority.
         println!("[landfall] {name}: {worlds} projected worlds");
-        assert!(worlds <= 40, "{name}: {worlds} projected worlds");
+        projected.push(worlds);
     }
     for (name, mut engine, _) in recorded_states() {
         let player = landfall(&mut engine, None, 3);
         report(&name, &player, &engine);
     }
+    assert!(
+        projected.iter().all(|worlds| *worlds <= 40),
+        "{projected:?}"
+    );
 }
