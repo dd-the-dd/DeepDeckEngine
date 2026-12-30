@@ -113,7 +113,7 @@ impl Builder {
         }
     }
 
-    fn kind_mut(&mut self, side: Sym, kind: Sym) -> &mut Kind {
+    pub fn kind_mut(&mut self, side: Sym, kind: Sym) -> &mut Kind {
         self.net
             .kinds_mut()
             .get_mut(&(side, kind))
