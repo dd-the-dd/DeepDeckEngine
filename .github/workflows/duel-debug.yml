@@ -24,7 +24,7 @@ jobs:
         run: |
           cp crates/deepdeck-agent-v5/tests/engine/figures.rs /tmp/figures.rs
           mkdir out
-          for arm in "before 2c6d6905b027f63e917b31d0a4c59bfd959a15e9" "after b0be85574272afabea0ebded4f9f79f74dda74bb"; do
+          for arm in "before 896bb0a569406cafef05db37852189b400813d11" "after b52238938d15778b07564a3215b804c5e6a360be"; do
             set -- $arm
             git checkout -q -f $2
             cp /tmp/figures.rs crates/deepdeck-agent-v5/tests/engine/figures.rs
@@ -47,6 +47,7 @@ jobs:
       matrix:
         deck: [lands, reanimator, sneak, painter, cephalid, aluren, storm]
         foe: [fast, slow]
+        part: ["0 4", "5 6", "7 8"]
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -54,7 +55,7 @@ jobs:
       - name: Both arms on this machine, by turns
         run: |
           chmod +x before after
-          for shard in 0 1 2 3; do
+          for shard in $PART; do
             for arm in before after; do
               echo "ARM $arm"
               SHARD=$shard ./$arm figures::figures --nocapture || echo "ARMFAILED $arm $shard"
@@ -63,6 +64,7 @@ jobs:
         env:
           DECK: ${{ matrix.deck }}
           FOE: ${{ matrix.foe }}
+          PART: ${{ matrix.part }}
           GAMES: "50"
           WORK: "10"
           FIRST: "200"

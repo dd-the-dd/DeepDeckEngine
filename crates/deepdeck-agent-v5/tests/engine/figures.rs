@@ -80,7 +80,7 @@ const SPOTS: &[Spot] = &[
     Spot { deck: "storm", name: "two rituals", there: &["Swamp"], hand: &["Swamp", "Dark Ritual", "Dark Ritual", "Lotus Petal", "Night's Whisper", "Tendrils of Agony"] },
     Spot { deck: "storm", name: "draw", there: &["Swamp", "Swamp"], hand: &["Dark Ritual", "Night's Whisper", "Night's Whisper", "Lotus Petal", "Swamp"] },
 ];
-const THEM: [&str; 4] = ["Flying Men", "Merfolk of the Pearl Trident", "Hill Giant", "Island"];
+const THEM: [&str; 5] = ["Flying Men", "Merfolk of the Pearl Trident", "Hill Giant", "Island", "Plains"];
 
 fn seen(state: &GameState, request: &EngineDecisionRequest) -> Decision {
     let mut all = serde_json::to_value(state).expect("a state");
@@ -118,7 +118,7 @@ impl DecisionProvider for Table {
     fn choose(&mut self, state: &GameState, request: &EngineDecisionRequest) -> Result<usize, EngineError> {
         if request.options.len() == 1 { return Ok(0); }
         self.asked += 1;
-        if self.asked > 600 { return Err(EngineError::new("too long")); }
+        if self.asked > 6000 { return Err(EngineError::new("too long")); }
         let me = request.player_id == "me";
         let agent = if me { &self.mine } else { &self.theirs };
         let start = Instant::now();
@@ -162,7 +162,7 @@ fn figures() {
                 let mut x = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ 0xD1B5_4A32_D192_ED03;
                 let mut roll = |n: usize| { x ^= x << 13; x ^= x >> 7; x ^= x << 17; (x % n as u64) as usize };
                 for i in (1..library.len()).rev() { library.swap(i, roll(i + 1)); }
-                let mut other: Vec<&str> = THEM.iter().enumerate().flat_map(|(i, n)| vec![*n; if slow { [3, 3, 1, 29] } else { [8, 8, 6, 14] }[i]]).collect();
+                let mut other: Vec<&str> = THEM.iter().enumerate().flat_map(|(i, n)| vec![*n; if slow { [3, 3, 1, 16, 13] } else { [8, 8, 6, 14, 0] }[i]]).collect();
                 for i in (1..other.len()).rev() { other.swap(i, roll(i + 1)); }
                 let c = |names: &[&str]| -> Vec<Value> { names.iter().map(|n| at(n, json!({}))).collect() };
                 let there = json!({"turnNumber": 5, "activePlayerId": "me", "step": "precombatMain", "players": [
