@@ -2322,12 +2322,10 @@ impl Builder {
     /// gives the opponent's arc, and both players' when it reads the target as either: the variant keeps one of them. The
     /// effects aimed at one chosen player move together (one variant, not one per effect).
     ///
-    /// (Python tells the arcs apart by identity; here an arc equal to a noted one is taken for it.)
+    /// An arc equal to a noted one is taken for it; once a number is chosen, one arc for each noted: another effect may do
+    /// as much with that number alone.
     pub fn player_variants(&mut self, t: &Transition, side: Sym, name: Sym) -> Vec<Transition> {
         let mut out = vec![t.clone()];
-        if t.renumbered() {
-            return out;
-        }
         let prefix = format!("ability:{side}:{name}");
         let foe = other(side);
         for (ability, groups) in &self.player_arcs {
@@ -2350,24 +2348,24 @@ impl Builder {
                         arcs.iter().map(|arc| as_numbered(&base, *arc)).collect()
                     };
                     let (foes, owns) = (&written(foes)[..], &written(owns)[..]);
-                    let there: Arcs = base
-                        .outputs
-                        .iter()
-                        .filter(|arc| foes.contains(arc))
-                        .copied()
-                        .collect();
+                    let split = |arcs: &Arcs, noted: &[(Sym, Expr)]| -> (Arcs, Arcs) {
+                        let mut left = noted.to_vec();
+                        arcs.iter().copied().partition(|arc| {
+                            let at = left.iter().position(|one| one == arc);
+                            if let Some(at) = at.filter(|_| base.renumbered()) {
+                                left.swap_remove(at);
+                            }
+                            at.is_some()
+                        })
+                    };
+                    let there = split(&base.outputs, foes).0;
                     let copies = written(&self.copy_arcs);
                     if there.iter().all(|f| copies.contains(f)) {
                         // a variant aimed at a creature dropped the player's arc, not its storm copies'
                         variants.push(base);
                         continue;
                     }
-                    let without = |arcs: &Arcs, gone: &[(Sym, Expr)]| -> Arcs {
-                        arcs.iter()
-                            .filter(|arc| !gone.contains(arc))
-                            .copied()
-                            .collect()
-                    };
+                    let without = |arcs: &Arcs, gone: &[(Sym, Expr)]| split(arcs, gone).1;
                     let mut aimed = without(&base.outputs, foes);
                     for foe in &there {
                         // the same effect on its controller: the walker's own arc, else the foe's mirrored
