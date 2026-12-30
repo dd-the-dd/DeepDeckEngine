@@ -647,6 +647,9 @@ pub fn build_petri_net(
     breath: &crate::stop::Breath,
 ) -> PetriNet {
     let mut legend_marks: Set<Sym> = Set::default();
+    // Temporary: (ms, moves, kinds, seeded) of each build
+    let told = std::cell::RefCell::new(Vec::<(f64, usize, usize, usize)>::new());
+    let base = std::cell::RefCell::new(Set::<(Sym, Sym)>::default());
     let mut made = |seed: Option<&Map<(Sym, Sym), Kind>>, graph: Option<&Ir>| {
         loop {
             let mut builder =
@@ -654,7 +657,15 @@ pub fn build_petri_net(
             builder.net.most = most;
             builder.net.breath = breath.clone();
             builder.legend_marks = legend_marks.clone();
+            let began = std::time::Instant::now();
             let net = builder.build();
+            told.borrow_mut().push((
+                1000.0 * began.elapsed().as_secs_f64(),
+                net.transitions.len(),
+                net.kinds.len(),
+                seed.map_or(0, |s| s.len()),
+            ));
+            *base.borrow_mut() = net.builder_base_kinds.clone();
             if builder.legend_missed.is_empty() {
                 return (net, builder.graph);
             }
@@ -664,16 +675,26 @@ pub fn build_petri_net(
     };
     let (mut net, graph) = made(None, None);
     let mut known: Set<(Sym, Sym)> = net.builder_base_kinds.clone();
+    let mut last: Map<(Sym, Sym), Kind> = Map::default();
     for _ in 1..KIND_PASSES {
         if net.kinds.keys().all(|key| known.contains(key)) {
             break;
         }
         let seed = net.kinds.clone();
         known = seed.keys().copied().collect();
+        last = seed.clone();
         drop(std::mem::take(&mut net)); // (one net at a time in memory)
         net = made(Some(&seed), Some(&graph)).0;
     }
     net.most = None;
+    let old_marks = legend_marks.clone();
+    grown(
+        (deck_a, deck_b, zero_test_library, known_depth, most, breath),
+        &net,
+        &graph,
+        (&last, &old_marks, &base.into_inner()),
+        told.into_inner(),
+    );
     let cards: Vec<Ir> = deck_a.iter().chain(deck_b).cloned().collect();
     net.unread = text_gaps(&cards);
     for told in [unmapped(&graph), answers(&cards, None).0] {
@@ -704,4 +725,163 @@ pub fn entering_power(definition: &Ir) -> f64 {
             0.0
         }
     })
+}
+
+type Asked<'a> = (
+    &'a [Ir],
+    &'a [Ir],
+    bool,
+    usize,
+    Option<usize>,
+    &'a crate::stop::Breath,
+);
+struct Before {
+    cards: std::collections::BTreeSet<(usize, String)>,
+    depth: usize,
+    kinds: Map<(Sym, Sym), Kind>,
+    marks: Set<Sym>,
+}
+
+/// Temporary: what a build that starts from the kinds of the net made before with the most cards of this one would give.
+fn grown(
+    (deck_a, deck_b, zero, depth, most, breath): Asked<'_>,
+    net: &PetriNet,
+    graph: &Ir,
+    (seed, marks, base): (&Map<(Sym, Sym), Kind>, &Set<Sym>, &Set<(Sym, Sym)>),
+    told: Vec<(f64, usize, usize, usize)>,
+) {
+    static BEFORE: std::sync::Mutex<Vec<Before>> = std::sync::Mutex::new(vec![]);
+    let cards: std::collections::BTreeSet<(usize, String)> = [deck_a, deck_b]
+        .iter()
+        .enumerate()
+        .flat_map(|(i, deck)| {
+            deck.iter()
+                .map(move |c| (i, c.get("name").py_str().to_string()))
+        })
+        .collect();
+    let mut before = BEFORE.lock().unwrap_or_else(|held| held.into_inner());
+    let near = before
+        .iter()
+        .max_by_key(|b| {
+            let both = b.cards.intersection(&cards).count() as i64;
+            both - b.cards.difference(&cards).count() as i64
+        })
+        .filter(|b| b.cards.intersection(&cards).count() > 0);
+    let mut out = String::from("null");
+    if let Some(near) = near {
+        let names: Set<String> = cards.iter().map(|c| c.1.clone()).collect();
+        // the kinds of cards that are not here go
+        let there: Map<(Sym, Sym), Kind> = near
+            .kinds
+            .iter()
+            .filter(|(_, k)| {
+                k.card.is_none_or(|c| {
+                    let c = c.as_str();
+                    names.iter().any(|n| {
+                        n == c
+                            || n.starts_with(&format!("{c} //"))
+                            || n.ends_with(&format!("// {c}"))
+                    }) || net
+                        .kinds
+                        .values()
+                        .any(|k| k.card.is_some_and(|o| o.as_str() == c))
+                })
+            })
+            .map(|(k, v)| (*k, v.clone()))
+            .collect();
+        let new = net.kinds.keys().filter(|k| !base.contains(*k)).count();
+        let lacking = net
+            .kinds
+            .keys()
+            .filter(|k| !base.contains(*k) && !there.contains_key(*k))
+            .count();
+        let extra = there.keys().filter(|k| !net.kinds.contains_key(*k)).count();
+        let apart = there
+            .iter()
+            .filter(|(k, v)| !base.contains(*k) && seed.get(*k).is_some_and(|s| s != *v))
+            .count();
+        let mut tried = String::from("null");
+        if net.transitions.len() < 12_000 {
+            let mut marks_now = near.marks.clone();
+            let mut from = there.clone();
+            let mut passes = vec![];
+            let mut last;
+            loop {
+                let began = std::time::Instant::now();
+                let mut builder =
+                    Builder::new(deck_a, deck_b, zero, Some(&from), depth, Some(graph));
+                builder.net.most = most;
+                builder.net.breath = breath.clone();
+                builder.legend_marks = marks_now.clone();
+                last = builder.build();
+                passes.push(format!("{:.1}", 1000.0 * began.elapsed().as_secs_f64()));
+                if passes.len() > 6 {
+                    break;
+                }
+                if !builder.legend_missed.is_empty() {
+                    marks_now.extend(builder.legend_missed);
+                    continue;
+                }
+                if last
+                    .kinds
+                    .keys()
+                    .all(|k| from.contains_key(k) || last.builder_base_kinds.contains(k))
+                {
+                    break;
+                }
+                from = last.kinds.clone();
+            }
+            let moves = |n: &PetriNet| -> std::collections::HashMap<Sym, String> {
+                n.transitions
+                    .iter()
+                    .map(|(id, t)| (id, t.to_ir().json(false)))
+                    .collect()
+            };
+            let (mine, theirs) = (moves(net), moves(&last));
+            let gone = mine.keys().filter(|k| !theirs.contains_key(*k)).count();
+            let more = theirs.keys().filter(|k| !mine.contains_key(*k)).count();
+            let other = mine
+                .iter()
+                .filter(|(k, v)| theirs.get(*k).is_some_and(|t| t != *v))
+                .count();
+            let order = net
+                .transitions
+                .iter()
+                .map(|(id, _)| id)
+                .eq(last.transitions.iter().map(|(id, _)| id));
+            let marking = net.to_ir().json(false) == last.to_ir().json(false);
+            tried = format!(
+                "{{\"ms\":[{}],\"gone\":{gone},\"more\":{more},\"other\":{other},\"sameOrder\":{order},\"samePrint\":{marking},\"kinds\":{},\"sameKinds\":{}}}",
+                passes.join(","),
+                last.kinds.len(),
+                net.kinds.len() == last.kinds.len()
+                    && net.kinds.keys().all(|k| last.kinds.contains_key(k))
+            );
+        }
+        out = format!(
+            "{{\"added\":{},\"left\":{},\"sameDepth\":{},\"derived\":{new},\"lacking\":{lacking},\"extra\":{extra},\"apart\":{apart},\"tried\":{tried}}}",
+            cards.difference(&near.cards).count(),
+            near.cards.difference(&cards).count(),
+            near.depth == depth
+        );
+    }
+    let list: Vec<String> = told
+        .iter()
+        .map(|(ms, moves, kinds, from)| format!("[{ms:.1},{moves},{kinds},{from}]"))
+        .collect();
+    println!(
+        "PASSES|{{\"cards\":{},\"builds\":[{}],\"marks\":{},\"old\":{out}}}",
+        cards.len(),
+        list.join(","),
+        marks.len()
+    );
+    if before.len() == 12 {
+        before.remove(0);
+    }
+    before.push(Before {
+        cards,
+        depth,
+        kinds: net.kinds.clone(),
+        marks: marks.clone(),
+    });
 }

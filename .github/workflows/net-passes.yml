@@ -1,0 +1,28 @@
+# Temporary: the builds each net takes, and what the kinds of the net before would save. Never merged.
+name: Build passes
+on:
+  push:
+    branches: ["feat/net-passes-measure"]
+permissions:
+  contents: read
+jobs:
+  games:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        knows: [discover, known]
+        pair: ["white creatures|blue tempo", "green toolbox|locus ramp"]
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup show
+      - run: cargo build --locked --release -p deepdeck-agent-v5 --example match_nets
+      - shell: bash
+        run: |
+          set +e
+          IFS='|' read -r A B <<< "${{ matrix.pair }}"
+          for seed in 1 2 3; do
+            timeout 700 target/release/examples/match_nets "$A" "$B" steady ${{ matrix.knows }} $seed 600 | grep -a "PASSES|\|MATCH|" || echo "MATCH|failed"
+          done
+          true
