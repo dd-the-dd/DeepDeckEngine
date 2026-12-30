@@ -107,7 +107,11 @@ impl TreeAgent {
         for (_, place) in &offered {
             for t in tree.offerts(*place).iter().filter(|t| t.is("cast")) {
                 let steps = [Step::new(t.id)];
-                if read.contains_key(&t.id) || tree.paye(&root, &steps).is_none() {
+                // (one of its ways may be closed here: its enter triggers stopped, or not, by what is in play)
+                if read.contains_key(&t.id)
+                    || !tree.net.enabled(&root, t)
+                    || tree.paye(&root, &steps).is_none()
+                {
                     continue;
                 }
                 let own = self.offered(decision, &seat.net, &steps);
