@@ -36,13 +36,17 @@ impl GameEngine {
     /// This boundary deliberately excludes combat, unprevented redirection to
     /// permanents and untyped legacy aggregate observers. It fails before any
     /// damage, counter, event or trigger mutation, rather than approximating.
-    pub(super) fn prepare_player_set_damage(
+    /// Each damaged player orders the replacements of their own part of the
+    /// event with `provider` (CR 616.1).
+    pub(super) fn prepare_player_set_damage_with(
         &self,
         recipients: &[String],
         amount: i32,
         source: &str,
         source_profile: Option<&super::source_lki::ResolvedDamageSource>,
+        provider: Option<&mut dyn DecisionProvider>,
     ) -> Result<PreparedPlayerDamageBatch, EngineError> {
+        let mut provider = super::quantity_replacement::OptionalQuantityProvider(provider);
         let source_card = if let Some(profile) = source_profile {
             if profile.card.instance_id != source {
                 return Err(EngineError::new(
@@ -144,7 +148,7 @@ impl GameEngine {
                 false,
                 source_profile,
                 events,
-                &mut super::quantity_replacement::OptionalQuantityProvider(None),
+                &mut provider,
             )? {
                 PreparedDamage::Prevented {
                     events,
@@ -186,6 +190,7 @@ impl GameEngine {
                             &player_id,
                             frame.amount,
                             Some(&source_controller),
+                            &mut provider,
                         )?;
                         poison_before
                             .checked_add(poison)
@@ -355,12 +360,35 @@ impl GameEngine {
         Ok(())
     }
 
+    #[cfg(test)]
+    pub(super) fn prepare_player_set_damage(
+        &self,
+        recipients: &[String],
+        amount: i32,
+        source: &str,
+        source_profile: Option<&super::source_lki::ResolvedDamageSource>,
+    ) -> Result<PreparedPlayerDamageBatch, EngineError> {
+        self.prepare_player_set_damage_with(recipients, amount, source, source_profile, None)
+    }
+
+    #[cfg(test)]
     pub(super) fn execute_player_set_damage(
         &mut self,
         effect: &Value,
         stack: &StackObject,
         bindings: &BTreeMap<String, RuntimeBinding>,
         decisions: &BTreeMap<String, Value>,
+    ) -> Result<bool, EngineError> {
+        self.execute_player_set_damage_with(effect, stack, bindings, decisions, None)
+    }
+
+    pub(super) fn execute_player_set_damage_with(
+        &mut self,
+        effect: &Value,
+        stack: &StackObject,
+        bindings: &BTreeMap<String, RuntimeBinding>,
+        decisions: &BTreeMap<String, Value>,
+        provider: Option<&mut dyn DecisionProvider>,
     ) -> Result<bool, EngineError> {
         if value_kind(effect) != Some("dealDamage")
             || !matches!(
@@ -415,7 +443,13 @@ impl GameEngine {
         } else {
             None
         };
-        let batch = self.prepare_player_set_damage(&players, amount, &source, profile.as_ref())?;
+        let batch = self.prepare_player_set_damage_with(
+            &players,
+            amount,
+            &source,
+            profile.as_ref(),
+            provider,
+        )?;
         self.commit_player_set_damage(batch)?;
         Ok(true)
     }

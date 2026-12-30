@@ -73,7 +73,8 @@ fn it_takes_the_creature_worth_the_most() {
         let theirs =
             order.map(|name| (name, creature(name, if name == "Elf" { "1" } else { "5" })));
         let agent = agent(&deck, Rc::default());
-        assert_eq!(chosen(&agent, &aims(apparition(), &theirs)), "Wurm");
+        let took = chosen(&agent, &aims(apparition(), &theirs));
+        assert_eq!(took, "Wurm", "{:?}", agent.explanation.borrow());
         assert_eq!(counted(&agent, "triggerTargets.weighed"), 1);
         assert_eq!(
             counted(&agent, "triggerTargets.unread.Skyclave Apparition"),

@@ -230,7 +230,7 @@ fn origin_counter_name_controller_and_subject_filters_remain_independent() {
 }
 
 #[test]
-fn duplicate_modifiers_are_distinct_programs_and_refused_choice_is_not_a_default() {
+fn duplicate_modifiers_are_distinct_programs_and_need_no_order() {
     let mut engine = engine();
     install(
         &mut engine,
@@ -247,21 +247,21 @@ fn duplicate_modifiers_are_distinct_programs_and_refused_choice_is_not_a_default
             counter: "+1/+1",
         },
     };
+    // Either order adds two: nothing is asked (CR 616.1), both apply.
     let prior = engine.branching_decision_sequence.get();
-    assert!(
-        engine
-            .resolve_quantity_event(event, &mut RefuseChoices)
-            .is_err()
-    );
-    assert_eq!(engine.branching_decision_sequence.get(), prior);
-    let mut provider = PickSource {
-        first: "two-additions".to_string(),
-        expected_player: "player-0".to_string(),
-        calls: 0,
-    };
-    let result = engine.resolve_quantity_event(event, &mut provider).unwrap();
+    let result = engine
+        .resolve_quantity_event(event, &mut RefuseChoices)
+        .unwrap();
     assert_eq!(result.amount, 3);
     assert_eq!(result.applied.len(), 2);
+    assert_ne!(result.applied[0], result.applied[1]);
+    assert_eq!(engine.branching_decision_sequence.get(), prior);
+    // A third replacement whose place matters is a real choice, and a
+    // refused one is not a default.
+    install(&mut engine, "doubling", vec![counter_doubling()]);
+    let refused = engine.resolve_quantity_event(event, &mut RefuseChoices);
+    assert!(refused.is_err());
+    assert_eq!(engine.branching_decision_sequence.get(), prior);
 }
 
 #[test]
@@ -1428,4 +1428,76 @@ fn infect_and_toxic_poison_go_through_player_counter_replacements() {
         .unwrap();
     assert_eq!(engine.state.players[0].life, 18);
     assert_eq!(engine.state.players[0].counters.get("poison"), Some(&2));
+}
+
+/// Poison counters of combat damage and of damage dealt to a set of players:
+/// the damaged player orders two replacements whose order matters, and two
+/// doublers need no order even where nobody can be asked.
+#[test]
+fn the_damaged_player_orders_the_replacements_of_poison_counters() {
+    let opponents_double =
+        || performed_counter_doubling(json!({"kind":"opponentsOf","player":controller_of_self()}));
+    let infect_source = |engine: &mut GameEngine| {
+        let mut card = card_instance("player-1", &definition("source", "Creature"), 7);
+        card.instance_id = "source".to_string();
+        card.definition.rules = vec![
+            json!({"kind":"keywordAbility","source":{"kind":"self"},"ability":{"kind":"infect"}}),
+        ];
+        engine.state.players[1].battlefield.push(card);
+    };
+    fn strike(
+        engine: &mut GameEngine,
+        provider: Option<&mut dyn DecisionProvider>,
+    ) -> Result<i32, EngineError> {
+        engine.deal_damage_amount_with_kind_and_origin(
+            TargetRef::Player {
+                player_id: "player-0".to_string(),
+            },
+            2,
+            "source",
+            true,
+            QuantityOrigin::RuleAction,
+            provider,
+        )
+    }
+    for together in [false, true] {
+        // (2 + 1) * 2 or 2 * 2 + 1 (CR 616.1).
+        for (first, expected) in [("addition", 6), ("doubling", 5)] {
+            let mut engine = engine();
+            install(&mut engine, "addition", vec![player_counter_addition()]);
+            install(&mut engine, "doubling", vec![opponents_double()]);
+            infect_source(&mut engine);
+            let mut provider = PickSource {
+                first: first.to_string(),
+                expected_player: "player-0".to_string(),
+                calls: 0,
+            };
+            if together {
+                let batch = engine
+                    .prepare_player_set_damage_with(
+                        &["player-0".to_string()],
+                        2,
+                        "source",
+                        None,
+                        Some(&mut provider),
+                    )
+                    .unwrap();
+                engine.commit_player_set_damage(batch).unwrap();
+            } else {
+                strike(&mut engine, Some(&mut provider)).unwrap();
+            }
+            assert_eq!(provider.calls, 1);
+            assert_eq!(
+                engine.state.players[0].counters.get("poison"),
+                Some(&expected),
+                "{first} first, together: {together}"
+            );
+        }
+    }
+    let mut engine = engine();
+    install(&mut engine, "first-doubling", vec![opponents_double()]);
+    install(&mut engine, "second-doubling", vec![opponents_double()]);
+    infect_source(&mut engine);
+    strike(&mut engine, None).unwrap();
+    assert_eq!(engine.state.players[0].counters.get("poison"), Some(&8));
 }
