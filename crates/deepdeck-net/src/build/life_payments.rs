@@ -3,8 +3,9 @@
 
 use super::core::{Builder, worked_out};
 use super::tools::text_of;
+use crate::expr::Term;
 use crate::net::{BIG_GUARD, Op};
-use crate::{Expr, Guard, Ir, Sym, Term, constant, least, lin, sym};
+use crate::{Expr, Guard, Ir, Sym, constant, least, lin, sym};
 
 /// The listeners of the life a player pays (`Builder::listeners`).
 pub fn paid_life(side: Sym) -> Sym {
