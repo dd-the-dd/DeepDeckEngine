@@ -3,6 +3,7 @@
 
 use crate::picks::Caster;
 use crate::{Match, Printed, at};
+use deepdeck_agent_v5::agent::value::TreeAgent;
 use serde_json::{Value, json};
 use std::cell::Cell;
 use std::rc::Rc;
@@ -58,8 +59,13 @@ fn all_that_is_weighed_for_a_question_shares_its_time() {
     assert!(!agent.late());
 }
 
-/// What the spell takes, the seconds its answers took by a clock that `step`s each time it is read, and the counters.
-fn taken(spell: Printed, library: &[&str], hand: &[&str], step: f64) -> (Vec<String>, f64, String) {
+/// What the spell takes, the seconds its answers took by the agent's clock, and the counters.
+fn taken(
+    spell: Printed,
+    library: &[&str],
+    hand: &[&str],
+    agent: impl Fn(&Match, Rc<Cell<f64>>) -> TreeAgent,
+) -> (Vec<String>, f64, String) {
     let bears = bears();
     let mut mine = vec![spell, WURM, FOREST];
     mine.extend(&bears);
@@ -75,7 +81,7 @@ fn taken(spell: Printed, library: &[&str], hand: &[&str], step: f64) -> (Vec<Str
         ],
     });
     let clock = Rc::new(Cell::new(0.0));
-    let mut caster = Caster::new(cards.clocked_agent(SECONDS, clock.clone(), step), spell.0);
+    let mut caster = Caster::new(agent(&cards, clock.clone()), spell.0);
     caster.clock = Some(clock);
     let counters = caster.plays(&cards, &there);
     (caster.taken.clone(), caster.longest, counters)
@@ -89,7 +95,7 @@ fn a_card_is_searched_for_within_the_time() {
     library.push("Great Wurm");
     // (a clock ten times slower, then one that leaves no time after the first look)
     for step in [0.0001, 0.001, 0.01, 0.1] {
-        let (taken, longest, counters) = taken(ORDER, &library, &[], step);
+        let (taken, longest, counters) = taken(ORDER, &library, &[], slow(step));
         println!("BENCH search, step {step}: {taken:?} in {longest:.3} s");
         assert_eq!(taken, ["Great Wurm"], "step {step}: {counters}");
         assert!(
@@ -104,12 +110,37 @@ fn cards_are_discarded_within_the_time() {
     let bears = bears();
     let hand: Vec<&str> = bears[..5].iter().map(|bear| bear.0).collect();
     for step in [0.001, 0.05] {
-        let (_, longest, counters) = taken(LOOT, &["Forest"; 8], &hand, step);
+        let (_, longest, counters) = taken(LOOT, &["Forest"; 8], &hand, slow(step));
         println!("BENCH discard, step {step}: {longest:.3} s, {counters}");
         assert!(counters.contains("discard.weighed"), "{counters}");
         assert!(
             longest <= SECONDS + 10.0 * step,
             "step {step}: {longest} s, {counters}"
+        );
+    }
+}
+
+/// An agent whose clock goes on by `step` each time it is read.
+fn slow(step: f64) -> impl Fn(&Match, Rc<Cell<f64>>) -> TreeAgent {
+    move |cards, clock| cards.clocked_agent(SECONDS, clock, step)
+}
+
+/// Each reading waits for a net, one after the other: together they have one decision's time.
+#[test]
+fn the_readings_of_a_question_do_not_each_wait_for_a_net() {
+    let bears = bears();
+    let mut library = vec!["Forest"; 6];
+    library.extend(bears.iter().map(|bear| bear.0));
+    library.push("Great Wurm");
+    let hand: Vec<&str> = bears[..5].iter().map(|bear| bear.0).collect();
+    for (spell, library, hand) in [(ORDER, library, vec![]), (LOOT, vec!["Forest"; 8], hand)] {
+        let (_, longest, counters) = taken(spell, &library, &hand, |cards, clock| {
+            cards.netless_agent(SECONDS, clock)
+        });
+        println!("BENCH no net, {}: {longest:.3} s, {counters}", spell.0);
+        assert!(
+            longest > 0.0 && longest <= SECONDS,
+            "{longest} s, {counters}"
         );
     }
 }

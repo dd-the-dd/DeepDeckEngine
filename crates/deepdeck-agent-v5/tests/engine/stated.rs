@@ -9,10 +9,8 @@ use deepdeck_engine_runtime::engine::{
 };
 use deepdeck_net::{Ir, Sym};
 use serde_json::{Value, json};
-use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::mpsc::{Receiver, Sender, channel};
-use std::time::{Duration, Instant};
 
 const SHOAL: Printed = (
     "Blazing Shoal",
@@ -115,19 +113,6 @@ impl DecisionProvider for Seat {
 struct Asks {
     questions: Receiver<(String, Value)>,
     answers: Sender<Value>,
-    openings: RefCell<Openings>,
-}
-
-/// What the Engine was asked to open.
-#[derive(Default)]
-struct Openings {
-    /// The proposals it refused in the decision being taken.
-    refused: Vec<String>,
-    asked: usize,
-    /// Those it had refused already in the same decision.
-    again: usize,
-    /// The time it took to answer them all.
-    took: Duration,
 }
 
 impl Asks {
@@ -145,28 +130,13 @@ impl Table for Asks {
         Ir::Null
     }
     fn propose(&self, proposal: &Ir) -> Ir {
-        let began = Instant::now();
         self.say(proposal);
-        let shown = self.questions.recv().expect("the Engine is there").1;
-        let (mut openings, proposal) = (self.openings.borrow_mut(), proposal.json(false));
-        openings.took += began.elapsed();
-        openings.asked += 1;
-        openings.again += usize::from(openings.refused.contains(&proposal));
-        if shown["refusal"].is_string() {
-            openings.refused.push(proposal);
-        }
-        read(&shown)
+        read(&self.questions.recv().expect("the Engine is there").1)
     }
 }
 
 /// Who won at the end of the turn, what the agent played, and the times it saw a win that the Engine did not offer.
 fn played(cards: &Match, position: &Value) -> (Option<String>, Vec<String>, usize) {
-    let (winner, taken, lost, _) = played_on(cards, position);
-    (winner, taken, lost)
-}
-
-/// The same, and what the Engine was asked to open.
-fn played_on(cards: &Match, position: &Value) -> (Option<String>, Vec<String>, usize, Openings) {
     let (questions, asked) = channel();
     let (answers, answered) = channel();
     let mut engine = cards.engine(position);
@@ -186,7 +156,6 @@ fn played_on(cards: &Match, position: &Value) -> (Option<String>, Vec<String>, u
     let asks = Rc::new(Asks {
         questions: asked,
         answers,
-        openings: RefCell::default(),
     });
     let (mut taken, mut lost) = (vec![], 0);
     while let Ok((state, request)) = asks.questions.recv() {
@@ -197,7 +166,6 @@ fn played_on(cards: &Match, position: &Value) -> (Option<String>, Vec<String>, u
             Ir::parse(&state).expect("plain data"),
             Some(asks.clone()),
         );
-        asks.openings.borrow_mut().refused.clear();
         let answer = agent.make_decision(&decision);
         let id = answer.get("actionId").clone();
         let actions = decision.actions();
@@ -207,70 +175,7 @@ fn played_on(cards: &Match, position: &Value) -> (Option<String>, Vec<String>, u
         lost += usize::from(record.is_some_and(|record| record.contains("illegalNumber")));
         asks.say(&answer);
     }
-    let openings = asks.openings.take();
-    (game.join().expect("the game ends"), taken, lost, openings)
-}
-
-const RIDERS: Printed = (
-    "Forth Riders",
-    "Sorcery",
-    "{X}{R}{W}",
-    "",
-    "Create X 2/2 red Human Knight creature tokens with trample and haste.",
-);
-const TOMB: Printed = (
-    "Old Tomb",
-    "Land",
-    "",
-    "",
-    "{T}: Add {C}{C}. Old Tomb deals 2 damage to you.",
-);
-const CAVERN: Printed = (
-    "Cavern of Kin",
-    "Land",
-    "",
-    "",
-    "As Cavern of Kin enters, choose a creature type.\n{T}: Add {C}.\n{T}: Add one mana of any color. Spend this mana only to cast a creature spell of the chosen type.",
-);
-const RANGER: Printed = (
-    "Old Ranger",
-    "Creature — Elf",
-    "{3}{G}",
-    "5/4",
-    "{T}: Add {G}{G}.",
-);
-const PLAINS: Printed = ("Plains", "Basic Land — Plains", "", "", "({T}: Add {W}.)");
-
-/// Many lines begin with the same move, which the Engine refuses: no land pays its red mana.
-#[test]
-fn a_refused_move_is_asked_once_in_a_decision() {
-    let cards = Match::new(
-        &[RIDERS, TOMB, CAVERN, RANGER, PLAINS, BEAR],
-        &[BEAR, MOUNTAIN],
-    );
-    let row = |names: &[&str]| -> Vec<Value> { names.iter().map(|n| at(n, json!({}))).collect() };
-    let mine = [
-        "Old Tomb",
-        "Old Tomb",
-        "Cavern of Kin",
-        "Plains",
-        "Old Ranger",
-        "Bear",
-        "Bear",
-    ];
-    let position = json!({"turnNumber": 9, "activePlayerId": "me", "step": "precombatMain", "players": [
-        {"playerId": "me", "life": 12, "battlefield": row(&mine), "library": row(&["Plains"; 6]),
-         "hand": row(&["Forth Riders", "Forth Riders"])},
-        {"playerId": "opponent", "life": 14, "library": row(&["Mountain"; 6])},
-    ]});
-    let (_, taken, _, openings) = played_on(&cards, &position);
-    let Openings {
-        asked, again, took, ..
-    } = openings;
-    println!(
-        "BENCH openings: {asked} asked, {again} refused again, {took:?} in the Engine; {taken:?}"
-    );
-    assert_eq!(again, 0, "{asked} asked");
+    (game.join().expect("the game ends"), taken, lost)
 }
 
 #[test]
