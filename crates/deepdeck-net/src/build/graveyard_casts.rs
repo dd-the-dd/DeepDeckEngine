@@ -5,14 +5,16 @@
 
 use crate::build::combat_moves::{dies, one, to_graveyard, tok};
 use crate::build::core::{Builder, card_of};
-use crate::build::tools::{tag, waits_for, who};
+use crate::build::tools::{some_in, tag, waits_for, who};
 use crate::cards::cast_profile::cast_profile;
 use crate::cards::readers::{flashback_grants, is_type, own_graveyard_casts};
 use crate::expr::{Node, Term};
 use crate::kinds::{UNKNOWN_KINDS, owner_of};
 use crate::net::Family;
 use crate::zones::{IDLE_ZONES, PRIORITY_MOVES, instant_window, sorcery_window};
-use crate::{Arcs, Expr, Guard, Ir, Kind, Map, Set, Sym, Transition, constant, ir, lin, sym};
+use crate::{
+    Arcs, Expr, Guard, Ir, Kind, Map, Set, Sym, Transition, constant, ir, least, lin, sym,
+};
 
 impl Builder {
     /// The casts of the cards an effect lets be cast from the graveyard. Those it may give flashback to ("target instant or
@@ -96,10 +98,11 @@ impl Builder {
     /// condition. One the net does not read is said, and gives no such cast. Run once every kind is registered.
     pub fn own_graveyard_gates(&mut self) {
         for t in self.net.transitions.all() {
-            let Some(side) = t
-                .side
-                .filter(|_| t.is("cast") && t.id.contains("@fromGraveyard"))
-            else {
+            let Some(side) = t.side.filter(|_| {
+                t.is("cast")
+                    && t.id.contains("@fromGraveyard")
+                    && !t.id.contains("@fromGraveyard@turn")
+            }) else {
                 continue;
             };
             let name = who(t.card);
@@ -122,6 +125,81 @@ impl Builder {
                 None => {
                     self.net.transitions.remove(t.id);
                 }
+            }
+        }
+    }
+
+    /// While the cards that would go to a graveyard are exiled for a turn (`graveyard_replaced`), those that were there as the
+    /// effect came stay: `stays:side:card` counts them, one fewer for each that leaves. One more in the graveyard than that
+    /// goes on to exile. Run once every move is built.
+    pub fn graveyard_stays(&mut self) {
+        for q in self.net.players.clone() {
+            let mark = sym!("gyExileEot:{q}");
+            if !self.net.has(mark) {
+                continue;
+            }
+            let cards: Vec<(Sym, Sym, Sym)> = self
+                .sorted_definitions(q)
+                .into_iter()
+                .map(|(c, _)| (c, sym!("gy:{q}:{c}"), sym!("stays:{q}:{c}")))
+                .filter(|(_, there, stays)| self.net.has(*there) && self.net.has(*stays))
+                .collect();
+            let staying: Map<Sym, Sym> = cards.iter().map(|(_, y, s)| (*y, *s)).collect();
+            for t in self.net.transitions.all() {
+                let begins = t.outputs.iter().any(|(p, _)| *p == mark);
+                let mut taken: Arcs = vec![];
+                for (place, weight) in &t.inputs {
+                    if let Some(stays) = staying.get(place) {
+                        taken.push((*stays, least(*weight, tok(*stays))));
+                    }
+                }
+                let mut emptied: Vec<Sym> = t
+                    .resets
+                    .iter()
+                    .chain(t.transfers.iter().map(|(from, _)| from))
+                    .filter_map(|p| staying.get(p).copied())
+                    .collect();
+                let mut kept: Arcs = vec![];
+                if begins {
+                    // every card there now stays, but one the move itself takes
+                    for (_, there, stays) in &cards {
+                        let gone: f64 = t
+                            .inputs
+                            .iter()
+                            .filter(|(p, _)| p == there)
+                            .filter_map(|(_, w)| w.constant())
+                            .sum();
+                        kept.push((*stays, lin(-gone, [(1.0, *there, false)], 0.0)));
+                        emptied.push(*stays);
+                    }
+                    taken.clear();
+                }
+                if taken.is_empty() && kept.is_empty() && emptied.is_empty() {
+                    continue;
+                }
+                let listed = self.at(t.id);
+                listed.inputs.extend(taken);
+                listed.outputs.extend(kept);
+                listed.resets.extend(emptied);
+            }
+            for (card, there, stays) in cards {
+                self.net.add(Transition {
+                    inputs: vec![(there, one()), (sym!("gy:{q}"), one())],
+                    guards: vec![
+                        some_in(mark),
+                        Guard::ge(there, lin(1.0, [(1.0, stays, false)], 0.0)),
+                    ],
+                    outputs: vec![(sym!("exile:{q}"), one())],
+                    urgent: true,
+                    provenance: ir!({"card": card, "path": "replaceGraveyardDestination"}),
+                    ..Transition::new(
+                        sym!("exileInstead:{q}:{card}@turn"),
+                        "replacement",
+                        Some(q),
+                        Some(card),
+                        sym!("{card} is exiled instead"),
+                    )
+                });
             }
         }
     }

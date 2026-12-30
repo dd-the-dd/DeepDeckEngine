@@ -8,6 +8,7 @@ use super::tools::{
     waits_for, who,
 };
 use crate::cards::cast_profile::walk;
+use crate::cards::face_down::FACE_DOWN;
 use crate::cards::graph::other;
 use crate::cards::readers::{
     WAS_CAST, is_type, keywords, kicker_branch, mana_value, node_at, number, target_controllers,
@@ -401,6 +402,7 @@ impl Builder {
                             if !sides.contains(&q)
                                 || UNKNOWN_KINDS.contains(&kind.as_str())
                                 || info.token
+                                || !info.card_copy // (it comes back face up: a card not known here)
                                 || (where_.truthy()
                                     && !self.kind_accepts(
                                         Some(&self.definition_of(q, kind, &info)),
@@ -1296,6 +1298,39 @@ impl Builder {
         }
     }
 
+    /// A move that puts the top `n` cards of a library onto the battlefield face down has a second one for a library that holds
+    /// fewer, so that the first says how many there are (`enters_attached` asks for a number).
+    pub fn arrivals_from_no_library(&mut self) {
+        for t in self.net.transitions.all() {
+            for side in self.net.players.clone() {
+                let (library, hidden) = (sym!("lib:{side}"), sym!("new:{side}:{FACE_DOWN}"));
+                let Some((_, there)) = t.outputs.iter().find(|(p, _)| *p == hidden).copied() else {
+                    continue;
+                };
+                let asked = match there.node() {
+                    Node::Least(asked, held) if *held == tok(library) => asked.constant(),
+                    _ => None,
+                };
+                let Some(n) = asked else {
+                    continue; // (a number the move reads)
+                };
+                let mut fewer = (*t).clone();
+                fewer.id = sym!("{}:noLibrary", t.id);
+                fewer.label = sym!("{} (too few cards in the library)", t.label);
+                fewer.guards.push(Guard::le(library, constant(n - 1.0)));
+                fewer.tell("noLibrary", true);
+                self.net.add(fewer);
+                let all = self.at(t.id);
+                all.guards.push(Guard::ge(library, constant(n)));
+                for (_, weight) in all.inputs.iter_mut().chain(&mut all.outputs) {
+                    if *weight == there {
+                        *weight = constant(n);
+                    }
+                }
+            }
+        }
+    }
+
     /// `draws_at_once`: a draw a step, spell or ability asks for happens as it is asked (CR 121.1, 608.2).
     pub fn draws_at_once(&mut self) {
         let mut waits: Vec<Guard> = self
@@ -1486,6 +1521,74 @@ impl Builder {
             }
         }
         // the discards are made as the effect resolves: no player gets priority (CR 608.2) until the last one
+        self.nobody_before(&requests.into_iter().map(waits_for).collect::<Vec<_>>());
+    }
+
+    /// The cards an effect discards at random (`randomDiscard:`), one at a time once it has given its own: each card of the
+    /// hand by name, by chance (`chance`); the opponent's unnamed. No player gets priority before the last one.
+    pub fn random_discards(&mut self) {
+        let requests = self.net.places_from("randomDiscard:");
+        for request in requests.iter().copied() {
+            let (_, q, _) = parts(request);
+            let q = Sym::new(q);
+            let hand = sym!("hand:{q}");
+            let after = self.after_draws(q);
+            let base = format!("discard:{q}@random");
+            let discards = |id: String, card: Option<Sym>, label: Sym| Transition {
+                inputs: vec![(request, one()), (hand, one())],
+                outputs: vec![(sym!("gy:{q}"), one()), (sym!("discarded:{q}"), one())],
+                guards: after.into_iter().collect(),
+                provenance: ir!({"request": request}),
+                ..Transition::new(id, "discard", Some(q), card, label)
+            };
+            let empty = discards(
+                format!("{base}:none"),
+                None,
+                sym!("{q} has no card left to discard"),
+            );
+            self.net.add(Transition {
+                inputs: vec![(request, one())],
+                outputs: vec![],
+                guards: [none_in(hand)].into_iter().chain(after).collect(),
+                urgent: true,
+                ..empty
+            });
+            if q != "me" {
+                self.net.add(Transition {
+                    urgent: true,
+                    ..discards(base, None, sym!("{q} discards a card at random"))
+                });
+                continue;
+            }
+            let names: Vec<Sym> = self
+                .sorted_definitions(q)
+                .into_iter()
+                .map(|(c, _)| c)
+                .filter(|c| self.net.has(sym!("{hand}:{c}")))
+                .collect();
+            let held = names.iter().map(|c| (1.0, sym!("{hand}:{c}"), false));
+            let mut hidden = discards(
+                format!("{base}:hidden"),
+                None,
+                sym!("{q} discards at random a card the net does not name"),
+            );
+            hidden.guards.push(Guard::ge(hand, lin(1.0, held, 0.0)));
+            hidden.tell("chance", true);
+            self.net.add(hidden);
+            for c in names {
+                let yard = self.net.place(sym!("gy:{q}:{c}"), "card", Some(q));
+                let mut t = discards(
+                    format!("{base}:{c}"),
+                    Some(c),
+                    sym!("{q} discards {c} at random"),
+                );
+                t.inputs.push((sym!("{hand}:{c}"), one()));
+                t.outputs.push((yard, one()));
+                t.tell("discards", c);
+                t.tell("chance", true);
+                self.net.add(t);
+            }
+        }
         self.nobody_before(&requests.into_iter().map(waits_for).collect::<Vec<_>>());
     }
 
@@ -2154,9 +2257,11 @@ impl Builder {
     }
 
     /// `_library_reordered`: "shuffle" when the move's rule shuffles its controller's library for sure, "order" when
-    /// it puts cards of it back in an order its controller chooses or may shuffle it.
+    /// it puts cards of it back in an order its controller chooses or may shuffle it. Not for cards put back one by one from
+    /// a hand (`put_back_requests`): each says what lies on top then, and the cards known before are drawn first.
     pub fn library_reordered(&self, t: &Transition) -> Option<&'static str> {
         let mut out = None;
+        let one_by_one = t.outputs.iter().any(|(p, _)| p.starts_with("putBackReq:"));
         for rule in self.rules_of_move(t) {
             for (effect, optional) in library_effects(rule.get("effects"), false) {
                 let zone = effect.get("zone").or(effect.get("to"));
@@ -2171,7 +2276,8 @@ impl Builder {
                 if shuffles && !optional {
                     return Some("shuffle");
                 }
-                if shuffles || (effect.kind() == "moveCards" && effect.get("order").truthy()) {
+                let moved = effect.kind() == "moveCards" && effect.get("order").truthy();
+                if shuffles || moved && !one_by_one {
                     out = Some("order");
                 }
             }

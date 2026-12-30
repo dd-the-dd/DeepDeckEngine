@@ -51,7 +51,7 @@ fn attacking(name: &str, id: &str) -> Value {
         json!({"localId": id, "attacking": "opponent", "tapped": true}),
     )
 }
-const HAND: [&str; 4] = ["hand:me", "perms:me", "creatures:me", "lifeLost:opponent"];
+const HAND: [&str; 4] = ["hand:me", "perms:me", "creatures:me", "life:opponent"];
 
 const LACKEY: Printed = (
     "Goblin Lackey",
@@ -95,11 +95,13 @@ pub const ASCENSION: Printed = (
 );
 #[test]
 fn waterbender_ascension_draws_from_its_fourth_counter() {
-    for quest in [0, 3] {
+    let quests = format!("pctr:me:{}:quest", ASCENSION.0);
+    let places: Vec<&str> = HAND.into_iter().chain([quests.as_str()]).collect();
+    for quest in [0, 2, 3, 4] {
         let mine = vec![
             attacking(BEARS.0, "bears"),
             at(ASCENSION.0, json!({"counters": {"quest": quest}})),
         ];
-        agrees(&[ASCENSION, BEARS], mine, &[], &HAND, 1);
+        agrees(&[ASCENSION, BEARS], mine, &[], &places, 1);
     }
 }

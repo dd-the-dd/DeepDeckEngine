@@ -507,6 +507,7 @@ impl GameEngine {
             let condition_met = ability.get("condition").is_none_or(|condition| {
                 self.condition_value(condition, controller_id, &BTreeMap::new())
             });
+            let announced_x = action_selection_frame::stated_number(self, card, "xValue");
             let mut expanded = Vec::new();
             for assignment in assignments {
                 let mut normal = assignment.clone();
@@ -517,16 +518,15 @@ impl GameEngine {
                 if can_pay_life && condition_met {
                     for exile_id in &exile_candidates {
                         // A declared X replaces the mana X choice: it is
-                        // read from one assignment, never once per X.
-                        if exile_id
-                            .as_ref()
-                            .is_some_and(|choice| choice.x_value.is_some())
-                            && assignment
-                                .decisions
-                                .get("xValue")
-                                .and_then(Value::as_i64)
-                                .unwrap_or(0)
-                                != 0
+                        // read from one assignment, never once per X. When
+                        // the player announced X, that is the only one.
+                        if let Some(declared) = exile_id.as_ref().and_then(|c| c.x_value)
+                            && (announced_x.is_some_and(|x| x != declared)
+                                || assignment
+                                    .decisions
+                                    .get("xValue")
+                                    .and_then(Value::as_i64)
+                                    .is_some_and(|x| x != announced_x.unwrap_or(0)))
                         {
                             continue;
                         }

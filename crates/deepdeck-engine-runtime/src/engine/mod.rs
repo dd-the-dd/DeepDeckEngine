@@ -144,9 +144,11 @@ mod mana_activation_execution;
 mod mana_checked_discovery;
 mod mana_declaration_budget;
 mod mana_discovery_session;
+mod mana_distribution;
 #[cfg(test)]
 mod mana_legacy_test_adapter;
 mod mana_payment;
+mod mana_payment_flow;
 mod static_affected_object;
 mod static_damage_prevention;
 mod static_modifier_site;
@@ -178,6 +180,7 @@ mod mana_public_path_tests;
 mod mana_retention;
 mod mana_spend_prohibition;
 mod mana_spending_policy;
+mod mana_tapped_others;
 mod mana_value_execution;
 mod nominal_choices;
 mod numeric_aggregate;
@@ -329,6 +332,7 @@ mod stack;
 mod statics;
 mod support;
 mod targeting;
+mod triggered_mana;
 mod triggers;
 mod turn;
 mod zones;
@@ -347,6 +351,7 @@ pub use decisions::{
     DecisionProvider, RandomAi, decision_number_bounds, stated_card_name,
     validate_decision_card_instance_ids,
 };
+use decisions::{ObjectChoice, ObjectSets, SetOrder};
 pub use deepdeck_engine_state::{
     ActionSelection, EngineError, OpenNumber, OpenPayment, OpenedCard, PaymentProposal,
     PaymentSource, PlayableCard, PriorityProposal, PriorityProposalRequest, ProposalRefusal,

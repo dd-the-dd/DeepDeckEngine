@@ -18104,7 +18104,7 @@ fn generic_affinity_and_conditional_power_bonus_execute_from_canonical_rules() {
         1
     );
     engine
-        .gain_life("player-0", 1)
+        .gain_life("player-0", 1, None)
         .expect("life gain records the condition event");
     assert_eq!(
         engine.current_power(&engine.state.players[0].battlefield[infusion_index]),
@@ -21296,6 +21296,8 @@ mod stack_and_damage_cells_runtime;
 mod static_frame_runtime;
 #[path = "tests/trigger_count_limit_runtime.rs"]
 mod trigger_count_limit_runtime;
+#[path = "tests/triggered_mana_runtime.rs"]
+mod triggered_mana_runtime;
 #[path = "tests/where_x_declaration_runtime.rs"]
 mod where_x_declaration_runtime;
 
@@ -21471,5 +21473,7 @@ mod pay_by_hand_runtime;
 mod prevention_rider_runtime;
 #[path = "tests/repeated_loop_choices_runtime.rs"]
 mod repeated_loop_choices_runtime;
+#[path = "tests/tapped_others_payment_runtime.rs"]
+mod tapped_others_payment_runtime;
 #[path = "tests/tribute_and_enlist_runtime.rs"]
 mod tribute_and_enlist_runtime;

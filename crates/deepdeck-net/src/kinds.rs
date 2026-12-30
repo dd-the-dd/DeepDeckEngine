@@ -12,6 +12,8 @@ use std::sync::Arc;
 
 pub const BLOCKS_ONLY_FLYERS: &str = "blocksOnlyFlyers";
 pub const DESTROYS_DAMAGED: &str = "destroysDamaged";
+/// "This creature can only attack alone" (`attacks_alone`).
+pub const ATTACKS_ALONE: &str = "attacksAlone";
 pub const LIFE_ON_DAMAGE: &str = "lifeOnDamage";
 pub const ALL_MUST_BLOCK: &str = "allMustBlockIfAble";
 pub const RESTRICTIONS: [&str; 3] = [BLOCKS_ONLY_FLYERS, "cantBlock", "cantAttack"];
@@ -32,12 +34,13 @@ pub const SHOWN_KEYWORDS: [&str; 12] = [
     "infect",
     "wither",
 ];
-const UNSHOWN: [&str; 5] = [
+const UNSHOWN: [&str; 6] = [
     "haste",
     "unblockable",
     "maxOneBlocker",
     LIFE_ON_DAMAGE,
     DESTROYS_DAMAGED,
+    ATTACKS_ALONE,
 ];
 pub const PROTECTION: &str = "protection:";
 pub const COLORLESS: char = 'C';
@@ -389,6 +392,8 @@ pub struct Body {
     pub power: f64,
     pub toughness: f64,
     pub pumped: bool,
+    /// `Kind::colors_set`: two creatures of one card and body that differ by their colour are two nodes.
+    pub colors_set: Option<Keywords>,
 }
 
 /// `same_kind`: a kind of `side` that is this node already.
@@ -406,6 +411,7 @@ pub fn same_kind(net: &PetriNet, side: Sym, body: &Body) -> Option<Sym> {
                 && info.power == body.power
                 && info.toughness == toughness
                 && info.pumped == body.pumped
+                && info.colors_set == body.colors_set
         })
         .map(|((_, other), _)| *other)
 }
@@ -465,6 +471,7 @@ pub fn derive_kind(
         power,
         toughness,
         pumped: info.pumped,
+        colors_set: info.colors_set.clone(),
     };
     if let Some(other) = same_kind(net, side, &body).filter(|k| *k != kind) {
         if let Some(held) = net
@@ -490,6 +497,7 @@ pub fn derive_kind(
     if let Some(held) = net.kinds_mut().get_mut(&(side, derived)) {
         (held.card_copy, held.token, held.parents) = (info.card_copy, info.token, parents);
         held.pumped = info.pumped;
+        held.colors_set = info.colors_set;
     }
     derived
 }
@@ -512,6 +520,7 @@ pub fn pumped_kind(net: &mut PetriNet, side: Sym, kind: Sym, pump: (f64, f64)) -
             (held.card_copy, held.token, held.pumped) = (info.card_copy, info.token, true);
             held.parents = lineage(kind, &info);
             held.base = Some(info.ends_as(kind));
+            held.colors_set = info.colors_set;
         }
     }
     name
@@ -535,6 +544,7 @@ pub fn counted_kind(net: &mut PetriNet, side: Sym, kind: Sym, counters: i64) -> 
         if let Some(held) = net.kinds_mut().get_mut(&(side, name)) {
             (held.card_copy, held.token) = (info.card_copy, info.token);
             (held.counted, held.uncounted) = (Some(counters), Some(kind));
+            held.colors_set = info.colors_set;
         }
     }
     name
@@ -574,8 +584,9 @@ fn best_kind(net: &PetriNet, side: Sym, kind: Sym, shown: impl IntoIterator<Item
     let info = &net.kinds[&(side, kind)];
     let (own, line) = (&apart(&info.keywords), lineage(kind, info));
     let root = line[line.len() - 1];
+    // (what an Equipment gives without the Engine listing it too, as "can't be blocked"; haste only lifts summoning sickness)
     let want = own.with(shown.into_iter().filter(|k| {
-        SHOWN_KEYWORDS.contains(&k.as_str())
+        in_combat_keywords(k) && *k != *"haste"
             || k.len() > PROTECTION.len() && k.starts_with(PROTECTION)
     }));
     let length = |k: Sym| -(k.chars().count() as i64);

@@ -3,10 +3,16 @@
 //! Owns `marking_from_decision` (where every card, creature, counter and combat step of an observed game stands in the net's
 //! places) and `known_library_depth`.
 
+use crate::build::attack_declarations::DECLARED;
+use crate::build::chosen_types::ANY_TYPE;
 use crate::build::combat_moves::strike_steps;
+use crate::build::copied_spells::copies_owed;
 use crate::build::core::str_or;
+use crate::build::countered_spells::mana_owed;
+use crate::build::event_counts::{CAST_FROM_HAND, cast_from_hand};
 use crate::build::mana::typed_place;
 use crate::build::step_mana::main_phase_marks;
+use crate::build::tapped_arrivals::tapped_newcomers;
 use crate::build::tools::{parts, text_of, text_or};
 use crate::build::turn::set_phase;
 use crate::cards::readers::{
@@ -22,9 +28,9 @@ use crate::pynum::floor_div_f;
 use crate::zones::{BATTLEFIELD_ZONES, COLORS, KNOWN_DEPTH, KNOWN_DEPTH_CAP, STEPS, engine_step};
 use crate::{Arcs, Guard, Ir, Map, Marking, PetriNet, Set, Sym, sym};
 
-/// The ids of the Engine's once-per-turn activation limits (CR 602.5b, CR 606.3): a permanent whose ability with such a
+/// The ids of the Engine's once-per-turn activation limits (CR 602.5b, 606.3, 702.142a): a permanent whose ability with such a
 /// limit was activated this turn carries the flag `<id>:turn:<turn>`.
-const ONCE_PER_TURN_FLAGS: [&str; 2] = ["activationRestriction", "loyaltyAbility"];
+const ONCE_PER_TURN_FLAGS: [&str; 3] = ["activationRestriction", "loyaltyAbility", "boast"];
 
 /// (Aura's side, Aura, creature's side, kind) -> the derived kind.
 type AuraKinds = Map<(Sym, Sym, Sym, Sym), Sym>;
@@ -144,6 +150,7 @@ pub fn stolen_aura_kind(
             power: info.power,
             toughness: info.toughness,
             pumped: false,
+            colors_set: info.colors_set.clone(),
         },
     )
 }
@@ -625,6 +632,18 @@ fn read_decision(
                     .fold(0.0, |sum, e| sum + number(e.get("detail").get("amount"))),
             );
         }
+        let discarded = sym!("discardedAtTurn:{side}");
+        if net.has(discarded) {
+            marking.set(discarded, -events("cardDiscarded")); // (below the counter's 0 too)
+        }
+        let from_hand = sym!("{CAST_FROM_HAND}{side}");
+        if net.has(from_hand) {
+            let casts = own_events.iter().filter(|e| e.kind() == "spellCast");
+            marking.set(
+                from_hand,
+                casts.filter(|e| cast_from_hand(e)).count() as f64,
+            );
+        }
         let searched = sym!("searched:{side}");
         if net.has(searched) {
             marking.set(searched, events("librarySearched"));
@@ -762,7 +781,7 @@ fn read_decision(
                 counters
                     .entries()
                     .iter()
-                    .filter(|(k, _)| *k != "poison")
+                    .filter(|(k, _)| !["poison", super::speed::SPEED].contains(&k.as_str()))
                     .fold(0.0, |sum, (_, v)| sum + number(v)),
             );
         }
@@ -988,6 +1007,10 @@ fn read_decision(
             } else {
                 "bf"
             };
+            let newcomers = tapped_newcomers(side, name);
+            if sick && zone == "tapped" && net.has(newcomers) {
+                marking.add(newcomers, 1.0); // untapped this turn, it can't attack yet (`tapped_arrivals`)
+            }
             permanents.insert(instance, (side, kind));
             zones.insert(instance, zone);
             if creature && attacking.contains(&instance) {
@@ -1013,6 +1036,10 @@ fn read_decision(
             if net.has(loyalty) && counters.has("loyalty") {
                 marking.add(loyalty, number(counters.get("loyalty")));
                 marking.set(sym!("loyaltyKnown:{side}:{name}"), 1.0); // `walkers_die`
+            }
+            let bare = sym!("lock:{side}:{name}:0");
+            if counters.entries().is_empty() && net.has(bare) {
+                marking.add(bare, 1.0); // (without a counter, it counters what costs nothing)
             }
             for (counter, amount) in counters.entries() {
                 let amount = number(amount);
@@ -1088,6 +1115,16 @@ fn read_decision(
                 let told = typed_place(side, name, kind);
                 if net.has(told) {
                     marking.add(told, 1.0);
+                }
+            }
+            if let Some((counter, pools)) = net.chosen_types.get(&(side, name)) {
+                // the counters of the type it chose (`typed_counters`)
+                let chosen = chosen_type(card, &definition);
+                let pool = chosen
+                    .and_then(|kind| pools.get(&kind))
+                    .or_else(|| pools.get(&Sym::from(ANY_TYPE)));
+                if let Some(pool) = pool {
+                    marking.add(*pool, number(counters.get(counter.as_str())));
                 }
             }
             if let Some(places) = named_by.get(&(side, name)) {
@@ -1274,6 +1311,13 @@ fn read_decision(
             marking.set(place, BIG_GUARD);
         }
     }
+    for modifier in
+        maps(observation, "ruleModifiers").filter(|m| m.kind() == "delayedSpellCastTrigger")
+    {
+        let mine = text_of(modifier.get("playerId")) == me_id;
+        let side = if mine { "me" } else { "opponent" };
+        copies_owed(net, &mut marking, side.into(), modifier);
+    }
     // a delayed trigger that waits for its step and stands on its own (`later_triggers`)
     for modifier in maps(observation, "ruleModifiers").filter(|m| m.kind() == "delayedStepTrigger")
     {
@@ -1282,6 +1326,7 @@ fn read_decision(
         } else {
             "opponent"
         };
+        mana_owed(net, &mut marking, side.into(), modifier); // (a countered spell's)
         let source = modifier.get("sourceCard").get("definition");
         let name = text_of(source.get("name"));
         let name = faces.get(&name).copied().unwrap_or(name);
@@ -1350,6 +1395,24 @@ fn read_decision(
         if net.has(place) {
             marking.add(place, 1.0);
         }
+        // its bonus is on the kind that wears it (`equipment_moves`): one derived from that kind until end of turn reads it
+        // there, and leaves it there. Not when another creature is in that kind: it would have it too
+        if let Some((_, kind)) = carrier.filter(|(q, _)| *q == side)
+            && let (Some(info), Some(gear)) = (
+                net.kinds.get(&(side, kind)),
+                net.equipment.get(&(side, name)),
+            )
+            && let Some(ends) = info.base.filter(|b| !b.is_empty() && *b != kind)
+            && info.parents.contains(&ends)
+            && !placed.values().any(|held| *held == (side, ends))
+        {
+            for (zone, more) in [("boost", gear.power), ("tough", gear.toughness)] {
+                if more != 0.0 {
+                    marking.add(sym!("{zone}:{side}:{ends}"), more);
+                    marking.add(sym!("{zone}:{side}:{kind}"), -more);
+                }
+            }
+        }
     }
     for (side, name, holder) in auras {
         // an Aura on a creature of a kind (`auras_fall` sends it to the graveyard with it), or on a land by name
@@ -1381,6 +1444,7 @@ fn read_decision(
     main_phase_marks(net, &mut marking, &turn_events, &|event| {
         permanents.get(&instance_of(event)).copied()
     });
+    super::speed::speed_marks(net, &mut marking, &turn_events, active, &sides);
     let active_player = player_of(&sides, active);
     let remaining = active_player.get("landPlaysRemaining");
     let drops = if matches!(remaining, Ir::Int(_) | Ir::Float(_) | Ir::Bool(_)) {
@@ -1406,18 +1470,28 @@ fn read_decision(
             // on the stack once the declaration is done, CR 508.3a)
             let mut declared: Vec<Sym> = attacking.iter().copied().collect();
             declared.sort();
-            for (side, kind) in declared.iter().filter_map(|instance| placed.get(instance)) {
+            // (in turn: what counts the attackers already there reads those declared before)
+            let holders: Vec<_> = declared
+                .iter()
+                .filter_map(|instance| placed.get(instance))
+                .collect();
+            let mut before = marking.clone();
+            for (side, kind) in &holders {
+                before.set(sym!("atk:{side}:{kind}"), 0.0);
+            }
+            for (side, kind) in holders {
                 let Some(attack) = net.transitions.get(sym!("attack:{side}:{kind}")) else {
                     continue;
                 };
                 for (place, weight) in attack
                     .outputs
                     .iter()
-                    .filter(|(place, _)| place.starts_with("trig:"))
+                    .filter(|(place, _)| place.starts_with("trig:") || place.starts_with(DECLARED))
                 {
-                    let more = weight.value(&marking);
+                    let more = weight.value(&before);
                     marking.add(*place, more);
                 }
+                before.add(sym!("atk:{side}:{kind}"), 1.0);
             }
         }
     }
@@ -1480,6 +1554,34 @@ fn read_decision(
                     })
                     .count() as f64,
             );
+        }
+    }
+    // a graveyard replaced by exile for the turn (`graveyard_stays`): the cards there now were there before
+    for (q, player) in &sides {
+        let mark = sym!("gyExileEot:{q}");
+        if !net.has(mark) {
+            continue;
+        }
+        let owner = text_of(player.get("id"));
+        let turn = number(observation.get("turnNumber"));
+        let installed = maps(observation, "ruleModifiers").filter(|m| {
+            let (replacement, by) = (m.get("replacement"), text_of(m.get("controllerId")));
+            m.kind() == "createdGraveyardDestinationReplacement"
+                && !m.has("objectIds")
+                && number(m.get("expiresAfterTurn")) >= turn
+                && replacement.get("to").kind() == "exile"
+                && match replacement.get("graveyardOwners").kind() {
+                    "controllerOf" => by == owner,
+                    "opponentsOf" => by != owner,
+                    _ => true,
+                }
+        });
+        let installed = installed.count() as f64;
+        marking.set(mark, installed);
+        let front = format!("stays:{q}:");
+        for place in net.places.keys().filter(|p| p.starts_with(&front)) {
+            let there = marking.at(sym!("gy:{q}:{}", &place.as_str()[front.len()..]));
+            marking.set(*place, if installed >= 1.0 { there } else { 0.0 });
         }
     }
     for (product, (casts, there)) in &net.per_cast {

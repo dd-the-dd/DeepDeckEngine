@@ -11,6 +11,13 @@ use crate::cards::readers::is_type;
 use crate::net::BIG_GUARD;
 use crate::zones::{COLORS, IN_PLAY_ZONES};
 use crate::{Arcs, Expr, Guard, Ir, Sym, Transition, least, lin, sym, unless};
+use std::collections::HashSet;
+
+/// The card, its controller, what is done with it and which ability: what one ability or spell is in every state of its source.
+type Aimed = (Option<Sym>, Option<Sym>, Sym, Ir);
+fn ability_of(t: &Transition) -> Aimed {
+    (t.card, t.side, t.kind, t.told("ability").clone())
+}
 
 impl Builder {
     /// "Whenever this creature becomes the target of a spell or ability" (`becameTarget`): every move aimed at a kind of its
@@ -60,6 +67,17 @@ impl Builder {
                     }
                 }
             }
+            // the abilities and spells the net already aims at one of these kinds: what is added below is all `:targeted`
+            let aimed_there: HashSet<Aimed> = self
+                .net
+                .transitions
+                .values()
+                .filter(|o| {
+                    o.told("target").sym().is_some_and(|k| kinds.contains(&k))
+                        && !o.id.contains(":targeted")
+                })
+                .map(|o| ability_of(o))
+                .collect();
             for id in self.net.transitions.ids() {
                 let t = self.net.transitions.need(id);
                 if !t.side.is_some_and(|q| players.contains(&q))
@@ -96,7 +114,10 @@ impl Builder {
                         let made = self.target_triggers(place, first);
                         self.at(id).outputs.extend(made);
                     }
-                } else if (t.is("activate") || t.is("cast")) && !t.provenance.has("target") {
+                } else if (t.is("activate") || t.is("cast"))
+                    && !t.provenance.has("target")
+                    && !aimed_there.contains(&ability_of(&t))
+                {
                     for kind in self.unread_aims(&t, side, &kinds) {
                         let there: Vec<(f64, Sym, bool)> = IN_PLAY_ZONES[1..]
                             .iter()
@@ -112,6 +133,7 @@ impl Builder {
                         );
                         v.label = sym!("{} -> {kind}", t.label);
                         v.tell("target", kind);
+                        v.tell("targetSide", side);
                         v.guards.push(Guard::ge(
                             sym!("bf:{side}:{kind}"),
                             lin(1.0, there, -BIG_GUARD),
@@ -169,7 +191,8 @@ impl Builder {
         }
     }
 
-    /// The kinds the ability or the spell `t` may target though the net reads nothing it does to them.
+    /// The kinds the ability or the spell `t` may target though the net reads nothing it does to them. Not asked for one the
+    /// net already aims at such a kind.
     pub fn unread_aims(&self, t: &Transition, side: Sym, kinds: &[Sym]) -> Vec<Sym> {
         let definition = self.card_of_move(t);
         let rules = definition.get("rules").items();
@@ -188,16 +211,7 @@ impl Builder {
         } else {
             vec![]
         };
-        if mine.is_empty()
-            || self.net.transitions.values().any(|o| {
-                o.card == t.card
-                    && o.side == t.side
-                    && o.kind == t.kind
-                    && o.told("ability") == index
-                    && o.told("target").sym().is_some_and(|k| kinds.contains(&k))
-                    && !o.id.contains(":targeted")
-            })
-        {
+        if mine.is_empty() {
             return vec![];
         }
         let mut found: Vec<Sym> = Vec::new();

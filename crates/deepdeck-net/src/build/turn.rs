@@ -5,6 +5,8 @@ use super::combat_moves::{
     FIRST_STRIKE_PASS, add_combat, block_requirements, combat_pass_arcs, first_strikers_in_combat,
     lasting_counters, one, rest_of, tok,
 };
+use super::copied_spells::NEXT_COPIED;
+use super::event_counts::CAST_FROM_HAND;
 use crate::net::BIG_GUARD;
 use crate::zones::{
     COLORS, IDLE_ZONES, SORCERY_STEPS, STEPS, instant_window, is_priority_step, phase_place,
@@ -222,7 +224,8 @@ pub fn step_pass(
             .extend(lasting.into_iter().filter(|p| lasts_until(*p, "next")));
         t.resets
             .extend(players.iter().map(|q| sym!("creaturesDied:{q}")));
-        t.resets.extend(starting(net, &["counteredSpells:"]));
+        t.resets
+            .extend(starting(net, &["counteredSpells:", CAST_FROM_HAND]));
         let counts = ["creaturesLeft", "drawnThisTurn", "damaged", "gyArrived"];
         t.resets.extend(
             std::iter::once(sym!("exiledThisTurn"))
@@ -234,14 +237,20 @@ pub fn step_pass(
                 .filter(|place| net.has(*place)),
         );
         for q in &players {
-            let gained = sym!("gainedAtTurn:{q}");
-            if net.has(gained) {
-                // the life gained so far, as `lostAtTurn` for the life lost
-                t.resets.push(gained);
-                t.outputs.push((gained, tok(sym!("lifeGained:{q}"))));
+            // the life gained and the cards discarded so far, as `lostAtTurn` for the life lost
+            for (start, total) in [
+                ("gainedAtTurn", "lifeGained"),
+                ("discardedAtTurn", "discarded"),
+            ] {
+                let start = sym!("{start}:{q}");
+                if net.has(start) {
+                    t.resets.push(start);
+                    t.outputs.push((start, tok(sym!("{total}:{q}"))));
+                }
             }
         }
         t.resets.extend(starting(net, &["fired:"])); // "once each turn" triggers
+        super::speed::speed_of_the_turn(net, &mut t, p);
         // the life each player has lost so far: "life lost this turn" counts from here
         t.resets
             .extend(players.iter().map(|q| sym!("lostAtTurn:{q}")));
@@ -332,7 +341,15 @@ pub fn step_pass(
         t.resets.extend(starting(net, &["team:", "indestEot:"]));
         t.resets.extend(starting(
             net,
-            &["untapLands:", "granted:", "equipped:", "installed:"],
+            &[
+                "untapLands:",
+                "granted:",
+                "equipped:",
+                "installed:",
+                NEXT_COPIED,
+                "gyExileEot:",
+                "stays:",
+            ],
         ));
         let lasting = starting(net, &["lasting:"]); // "this turn" (`lasting_statics`)
         t.resets

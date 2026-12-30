@@ -8,7 +8,7 @@ use super::{V5, front, py_name, ranked};
 use crate::agent::adversary::card_name;
 use crate::agent::decision::{Decision, text, whole};
 use crate::agent::value::{Found, TreeAgent, me, signed};
-use crate::search::turn_tree::{Tirage, TurnTree};
+use crate::search::turn_tree::{Ordre, Tirage, TurnTree};
 use deepdeck_net::pynum::first_max;
 use deepdeck_net::{Ir, Map, Marking, Sym, ir, sym};
 use std::rc::Rc;
@@ -23,6 +23,8 @@ enum Zone {
     Exile,
     /// Its top.
     Library,
+    /// Its bottom.
+    Bottom,
 }
 
 /// Where the cards of a set go.
@@ -33,18 +35,24 @@ struct Goes {
     rest: Zone,
     /// The other cards of my library and graveyard are exiled.
     alone: bool,
+    /// Where the other cards that were looked at go, if they leave the top of my library.
+    away: Option<Zone>,
 }
+
+/// The position a set leaves in this deal, and the libraries; `true`: as the search of the sets sees it.
+pub(super) type After = Rc<dyn Fn(&[Sym], &Tirage, bool) -> (Marking, Ordre)>;
 
 /// A card taken: the zone it leaves, and its name.
 type Card = (&'static str, Sym);
 
-/// The zone an instruction moves cards to. None: another player's, the battlefield, the bottom of a library.
+/// The zone an instruction moves cards to. None: the battlefield, or one that is not told.
 fn zone(to: &Ir) -> Option<Zone> {
     match to.kind() {
         "hand" => Some(Zone::Hand),
         "graveyard" => Some(Zone::Graveyard),
         "exile" => Some(Zone::Exile),
         "library" if *to.get("position") == *"top" => Some(Zone::Library),
+        "library" if *to.get("position") == *"bottom" => Some(Zone::Bottom),
         _ => None,
     }
 }
@@ -69,22 +77,37 @@ fn goes(rule: &Ir, asked: Sym) -> Option<Goes> {
         .filter(|n| n.kind() == "chooseOrder" && of(n.get("objects"), asked));
     named.extend(orders.map(|n| text(n.get("id"))));
     let whole_set = moves(&|cards| named.iter().any(|id| of(cards, *id)));
+    // the other cards that were looked at, or once they are ordered
+    let looked = |node: &Ir| without(node, asked) && node.get("left").kind() == "boundObjects";
+    let ordered: Vec<Sym> = nodes
+        .iter()
+        .filter(|n| n.kind() == "chooseOrder" && looked(n.get("objects")))
+        .map(|n| text(n.get("id")))
+        .collect();
+    let away = moves(&|cards| looked(cards) || ordered.iter().any(|id| of(cards, *id)));
+    let away = match away[..] {
+        [] | [Some(Zone::Library)] => None,
+        [Some(to)] => Some(to),
+        _ => return None,
+    };
     // the other cards of my library
-    let others = moves(&|cards| without(cards, asked) && !of(cards.get("left"), asked));
+    let others =
+        moves(&|cards| without(cards, asked) && !looked(cards) && !of(cards.get("left"), asked));
     let alone = match others[..] {
         [] => false,
         [Some(Zone::Exile)] => true,
         _ => return None,
     };
     if let [to] = whole_set[..] {
-        let rest = to?;
+        let rest = to.filter(|to| *to != Zone::Bottom)?; // (a card on the bottom is worth nothing here)
         return (!alone || rest == Zone::Library).then_some(Goes {
             split: None,
             rest,
             alone,
+            away,
         });
     }
-    if !whole_set.is_empty() || alone {
+    if !whole_set.is_empty() || alone || away.is_some() {
         return None;
     }
     let mut choices = nodes
@@ -110,10 +133,14 @@ fn goes(rule: &Ir, asked: Sym) -> Option<Goes> {
     let ([there], [rest]) = (&there[..], &rest[..]) else {
         return None;
     };
+    if [*there, *rest].contains(&Some(Zone::Bottom)) {
+        return None;
+    }
     Some(Goes {
         split: Some((usize::try_from(count).ok()?, (*there)?)),
         rest: (*rest)?,
         alone,
+        away,
     })
 }
 
@@ -145,7 +172,7 @@ fn put(tree: &TurnTree, m: &mut Marking, cards: &[Card], to: Zone) {
         Zone::Hand => "hand",
         Zone::Graveyard => "gy",
         Zone::Exile => "exile",
-        Zone::Library => "lib",
+        Zone::Library | Zone::Bottom => "lib",
     };
     for (from, name) in cards {
         step(sym!("{from}:me"), -1.0);
@@ -156,6 +183,33 @@ fn put(tree: &TurnTree, m: &mut Marking, cards: &[Card], to: Zone) {
         step(sym!("{to}:me"), 1.0);
         step(sym!("{to}:me:{name}"), 1.0);
     }
+}
+
+/// The position once the cards looked at have left the top of my library, and its order: `left` go there, the others are taken.
+fn put_away(
+    tree: &TurnTree,
+    m: Marking,
+    order: &mut Ordre,
+    taken: &[Card],
+    left: &[Card],
+    to: Zone,
+) -> Marking {
+    let mut m: Marking = m
+        .iter()
+        .filter(|(p, _)| *p != *"known:me" && !p.starts_with("top:me:"))
+        .collect();
+    let mine = order.entry(me()).or_default();
+    for (_, name) in taken.iter().chain(left) {
+        if let Some(at) = mine.iter().position(|card| card == name) {
+            mine.remove(at);
+        }
+    }
+    if to == Zone::Bottom {
+        mine.extend(left.iter().map(|(_, name)| *name));
+    } else {
+        put(tree, &mut m, left, to);
+    }
+    m
 }
 
 /// The position with my library and graveyard exiled.
@@ -240,46 +294,51 @@ impl TreeAgent {
         // a position does not tell which card is drawn next)
         let after = {
             let (tree, root) = (tree.clone(), root.clone());
-            Rc::new(move |taken: &[Card], deal: &Tirage, seen: bool| {
-                let (mut m, mut order) = tree.melange(&root, deal);
-                *tree.root.borrow_mut() = root.clone();
-                let on_top = goes.rest == Zone::Library && goes.split.is_none();
-                let m = if on_top && seen {
-                    put(&tree, &mut m, taken, Zone::Hand);
-                    tree.net.settle(&m)
-                } else if let Some((count, there)) = goes.split {
-                    let ways = splits(taken.len(), count).into_iter().map(|way| {
-                        let mut m = m.clone();
-                        for (i, card) in taken.iter().enumerate() {
-                            let to = if way.contains(&i) { there } else { goes.rest };
-                            put(&tree, &mut m, &[*card], to);
-                        }
-                        let m = tree.net.settle(&m);
-                        (tree.note(&root, &m, me()), m)
-                    });
-                    let worst = first_max(ways, |(value, _)| -value);
-                    worst.expect("there is a way to choose").1
-                } else {
-                    if goes.alone {
-                        exiled(&tree, &mut m);
-                        for (_, name) in taken {
-                            put(&tree, &mut m, &[("exile", *name)], Zone::Library);
-                        }
-                    } else {
-                        put(&tree, &mut m, taken, goes.rest);
+            Rc::new(
+                move |taken: &[Card], left: &[Card], deal: &Tirage, seen: bool| {
+                    let (mut m, mut order) = tree.melange(&root, deal);
+                    *tree.root.borrow_mut() = root.clone();
+                    if let Some(to) = goes.away {
+                        m = put_away(&tree, m, &mut order, taken, left, to);
                     }
-                    tree.net.settle(&m)
-                };
-                if on_top && !seen {
-                    // (drawn in the order they were wanted: how they are ordered is asked afterwards)
-                    let mut top: Vec<Sym> = taken.iter().map(|(_, name)| *name).collect();
-                    let held = order.entry(me()).or_default();
-                    top.append(held);
-                    *held = top;
-                }
-                let left = under.iter().map(|p| &*p.obj);
-                (tree.pile(m, left, &root, &mut order), order)
-            })
+                    let on_top = goes.rest == Zone::Library && goes.split.is_none();
+                    let m = if on_top && seen {
+                        put(&tree, &mut m, taken, Zone::Hand);
+                        tree.net.settle(&m)
+                    } else if let Some((count, there)) = goes.split {
+                        let ways = splits(taken.len(), count).into_iter().map(|way| {
+                            let mut m = m.clone();
+                            for (i, card) in taken.iter().enumerate() {
+                                let to = if way.contains(&i) { there } else { goes.rest };
+                                put(&tree, &mut m, &[*card], to);
+                            }
+                            let m = tree.net.settle(&m);
+                            (tree.note(&root, &m, me()), m)
+                        });
+                        let worst = first_max(ways, |(value, _)| -value);
+                        worst.expect("there is a way to choose").1
+                    } else {
+                        if goes.alone {
+                            exiled(&tree, &mut m);
+                            for (_, name) in taken {
+                                put(&tree, &mut m, &[("exile", *name)], Zone::Library);
+                            }
+                        } else {
+                            put(&tree, &mut m, taken, goes.rest);
+                        }
+                        tree.net.settle(&m)
+                    };
+                    if on_top && !seen {
+                        // (drawn in the order they were wanted: how they are ordered is asked afterwards)
+                        let mut top: Vec<Sym> = taken.iter().map(|(_, name)| *name).collect();
+                        let held = order.entry(me()).or_default();
+                        top.append(held);
+                        *held = top;
+                    }
+                    let left = under.iter().map(|p| &*p.obj);
+                    (tree.pile(m, left, &root, &mut order), order)
+                },
+            )
         };
         if goes
             .split
@@ -287,11 +346,29 @@ impl TreeAgent {
         {
             return Ok(None);
         }
-        let of = |ids: &[Sym]| -> Vec<Card> { ids.iter().map(|id| cards[id]).collect() };
-        let deals = self.deals(&bare, &root);
+        let after: After = Rc::new(move |ids: &[Sym], deal: &Tirage, seen: bool| {
+            let taken: Vec<Card> = ids.iter().map(|id| cards[id]).collect();
+            let left = cards.iter().filter(|(id, _)| !ids.contains(id));
+            let left: Vec<Card> = left.map(|(_, card)| *card).collect();
+            after(&taken, &left, deal, seen)
+        });
+        self.sets_played(decision, name, among, &bare, (&tree, &root), after)
+    }
+
+    /// The set worth the most, by the position that `after` says it leaves: those that look best are played out.
+    pub(super) fn sets_played(
+        &self,
+        decision: &Decision,
+        name: Sym,
+        among: &Among,
+        bare: &Decision,
+        (tree, root): (&Rc<TurnTree>, &Rc<Marking>),
+        after: After,
+    ) -> Found<Option<Vec<Sym>>> {
+        let deals = self.deals(bare, root);
         let first = deals.get(0);
         let looked = among.looked(
-            &mut |ids| tree.note(&root, &after(&of(ids), &first, true).0, me()),
+            &mut |ids| tree.note(root, &after(ids, &first, true).0, me()),
             &self.searching(),
         );
         if looked.is_empty() {
@@ -306,25 +383,16 @@ impl TreeAgent {
             .iter()
             .map(|(key, i)| (*key, called(decision, &played[*i].0)))
             .collect();
-        let taken: Vec<Rc<Vec<Card>>> = played.iter().map(|(ids, _)| Rc::new(of(ids))).collect();
+        let taken: Vec<Rc<Vec<Sym>>> = played.iter().map(|(ids, _)| Rc::new(ids.clone())).collect();
         let found = if prior.len() < 2 {
             None
         } else {
             let play = |key: Sym, deal: &Rc<Tirage>| {
                 let (after, deal, taken) =
                     (after.clone(), deal.clone(), taken[index[&key]].clone());
-                self.game_of(&tree, &root, move || after(&taken, &deal, false))
+                self.game_of(tree, root, move || after(&taken, &deal, false))
             };
-            self.explore(
-                &tree,
-                &prior,
-                &play,
-                &bare,
-                &root,
-                &labels,
-                None,
-                Some(&deals),
-            )
+            self.explore(tree, &prior, &play, bare, root, &labels, None, Some(&deals))
         };
         let valued = found.as_ref().map_or(0, Map::len);
         let found = found.unwrap_or_else(|| prior.clone());
@@ -381,6 +449,7 @@ mod tests {
             split: None,
             rest: Zone::Graveyard,
             alone: false,
+            away: None,
         };
         assert_eq!(
             goes(&rule(vec![to(set.clone(), "graveyard")]), asked),
@@ -390,6 +459,17 @@ mod tests {
             goes(&rule(vec![to(set.clone(), "battlefield")]), asked),
             None
         );
+        // one of the cards looked at on top of my library, the others under it
+        let looked = ir!({"kind": "boundObjects", "binding": "lookedCards"});
+        let others = ir!({"kind": "setDifference", "left": looked, "right": set.clone()});
+        let place = |cards: Ir, position: &str| ir!({"kind": "moveCards", "cards": cards, "to": ir!({"kind": "library", "position": position})});
+        let on_top = Goes {
+            rest: Zone::Library,
+            away: Some(Zone::Bottom),
+            ..all
+        };
+        let effects = vec![place(set.clone(), "top"), place(others, "bottom")];
+        assert_eq!(goes(&rule(effects), asked), Some(on_top));
         // the opponent chooses one for my hand, the rest goes to my graveyard
         let one = ir!({"kind": "decisionResult", "decisionId": "cardsForHand"});
         let choice = ir!({

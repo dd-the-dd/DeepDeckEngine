@@ -103,8 +103,8 @@ const LIVES: [&str; 5] = [
     "creatures:me",
     "perms:me",
     "gy:me",
-    "lifeLost:opponent",
-    "lifeGained:me",
+    "life:opponent",
+    "life:me",
 ];
 
 #[test]

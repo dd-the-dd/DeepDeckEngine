@@ -8,6 +8,9 @@ use crate::zones::PRIORITY_MOVES;
 use crate::{Arcs, Guard, Ir, Kind, Sym, Transition, constant, sym};
 use std::sync::Arc;
 
+/// Where what is said of no card in particular is listed.
+pub const THE_DECKS: &str = "(the decks)";
+
 /// `str(x)` of a name that may be None.
 pub fn who(name: Option<Sym>) -> Sym {
     name.unwrap_or_else(|| "None".into())
@@ -26,12 +29,7 @@ pub fn text_or(value: &Ir) -> Sym {
 }
 /// `place.split(':', 2)`: the zone, the side and the rest; "" for what is missing.
 pub fn parts(place: Sym) -> (&'static str, &'static str, &'static str) {
-    let mut it = place.as_str().splitn(3, ':');
-    (
-        it.next().unwrap_or_default(),
-        it.next().unwrap_or_default(),
-        it.next().unwrap_or_default(),
-    )
+    place.parts()
 }
 /// `place.split(':')[n]`; "" when missing.
 pub fn part(place: Sym, n: usize) -> Sym {
@@ -40,7 +38,7 @@ pub fn part(place: Sym, n: usize) -> Sym {
 /// `place.split(':', 2)[1:] == [side, kind]`.
 pub fn holds(place: Sym, side: Sym, kind: Sym) -> bool {
     let (_, q, rest) = parts(place);
-    side == *q && kind == *rest && place.matches(':').count() >= 2
+    side == *q && kind == *rest && place.colons() >= 2
 }
 /// `'' if zone == 'bf' else '@' + zone`.
 pub fn tag(zone: &str) -> String {
@@ -168,6 +166,10 @@ impl Builder {
             .cloned()
             .unwrap_or_else(Ir::empty)
     }
+    /// Whether a card of either side is one of these: a pass about none of the cards goes through no move.
+    pub fn any_card(&self, is: impl Fn(&Ir) -> bool) -> bool {
+        self.definitions.values().flat_map(|d| d.values()).any(is)
+    }
     /// The card of a move: `self.definitions.get(str(t.side), {}).get(str(t.card)) or {}`.
     pub fn card_of_move(&self, t: &Transition) -> Ir {
         self.card_def(who(t.side), who(t.card))
@@ -206,22 +208,48 @@ impl Builder {
     pub fn rule_place(&mut self, id: Sym, side: Sym) -> Sym {
         self.net.place(id, "rule", Some(side))
     }
-    /// `self.net.unclassified[key] += 1`, and the part of the card being read it is about (`PetriNet.unread`): a loss is
-    /// told with its card. A pick with no card to take in these decks (`:noMatch`) is no loss.
+    /// What keeps this spell from being countered while it holds: nothing for a spell that can always be countered, None
+    /// for one that never can.
+    pub fn uncountered_by(&self, side: Sym, card: Sym) -> Option<Vec<Sym>> {
+        let mut out = vec![];
+        for held in self.net.uncounterable.iter().filter(|u| u.side == side) {
+            let is_it = held.card.map_or_else(
+                || {
+                    self.defined(side, card)
+                        .is_some_and(|d| self.matches(d, &held.where_))
+                },
+                |own| own == card,
+            );
+            if is_it {
+                out.push(held.place?);
+            }
+        }
+        Some(out)
+    }
+
+    /// `self.net.unclassified[key] += 1`, and the same of the card it is said of, among what the net does not read of it
+    /// (`build_petri_net` keeps there what stands once the net is whole), alone and with the rule it is in when that is
+    /// known. `THE_DECKS`: the card is not known here. A pick with no card to take in these decks (`:noMatch`) is no loss.
     pub fn said(&mut self, key: impl Into<Sym>) {
         let key: Sym = key.into();
         crate::net::count(&mut self.net.unclassified, key);
-        let Some((card, rule)) = self.reading else {
+        let scope = self.scope.map(|(_, name)| name);
+        let card = self.reading.map(|(card, _)| card).or(scope);
+        let held = self
+            .net
+            .unread
+            .entry(card.unwrap_or_else(|| THE_DECKS.into()));
+        let held = held.or_default();
+        if !held.contains(&key) {
+            held.push(key);
+        }
+        let Some((card, rule)) = self.reading.filter(|(_, rule)| *rule >= 0) else {
             return;
         };
         if key.ends_with(":noMatch") {
             return;
         }
-        let part = if rule < 0 {
-            key
-        } else {
-            sym!("{key}@rules[{rule}]")
-        };
+        let part = sym!("{key}@rules[{rule}]");
         if !self.unread_parts.contains(&(card, part)) {
             self.unread_parts.push((card, part));
         }

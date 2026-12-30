@@ -124,8 +124,8 @@ impl Seat {
         (1.0, theirs, killed - theirs_lost, -hurt)
     }
 
-    /// `_best_walk`, on a position where blocks may be declared.
-    pub fn best_walk(&self, marking: &Marking) -> BestWalk {
+    /// Every declaration from `marking`, found one at a time, those that stop the most damage first.
+    pub fn open_walk(&self, marking: &Marking) -> BestWalk {
         let order = self.able_blocks(&self.blocks, marking);
         let mut takes: Vec<Vec<(Sym, f64)>> = Vec::new();
         let mut blockers: Vec<Sym> = Vec::new();
@@ -148,7 +148,12 @@ impl Seat {
         blockers.sort_unstable();
         blockers.dedup();
         let gains = order.iter().map(|t| self.block_gain(marking, t)).collect();
-        let mut walk = BestWalk::new(marking, order, gains, takes, limited.then_some(blockers));
+        BestWalk::new(marking, order, gains, takes, limited.then_some(blockers))
+    }
+
+    /// `_best_walk`, on a position where blocks may be declared.
+    pub fn best_walk(&self, marking: &Marking) -> BestWalk {
+        let mut walk = self.open_walk(marking);
         let Some(every) =
             self.every_block_set(marking, &self.blocks, Some(self.verify_block_sets.get()))
         else {

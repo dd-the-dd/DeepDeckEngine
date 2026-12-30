@@ -383,6 +383,16 @@ pub struct Ask {
     pub times: Expr,
 }
 
+/// Spells of a player that can't be countered (CR 701.6): those `where_` accepts, or this card alone, while a token is in
+/// `place` when there is one.
+#[derive(Clone, Debug)]
+pub struct Uncounterable {
+    pub side: Sym,
+    pub card: Option<Sym>,
+    pub where_: Ir,
+    pub place: Option<Sym>,
+}
+
 /// The net of a deck pair. The large tables are shared by the nets pruned from it (`prune::pruned`).
 #[derive(Clone, Debug, Default)]
 pub struct PetriNet {
@@ -409,6 +419,7 @@ pub struct PetriNet {
     pub poison_keywords: Map<(Sym, Sym), (f64, Vec<Sym>)>,
     pub asks: Map<Sym, Vec<Ask>>,
     pub aimless: Set<Sym>,
+    pub uncounterable: Vec<Uncounterable>,
     /// Those of `aimless` whose target is on the stack: no player's choice there (`Mover`). A reader of the stack pays for
     /// one by naming it.
     pub needs_stack: Set<Sym>,
@@ -419,6 +430,9 @@ pub struct PetriNet {
     pub counted: Map<Sym, Expr>,
     pub counted_per: Map<Sym, f64>,
     pub count_unborn: Vec<(Sym, Sym, Sym, f64)>,
+    /// Per (side, card) that chooses a creature type as it enters: the counters it has for that type, and per type the place
+    /// that holds them (`Builder::typed_counters`; `any`: a type not listed).
+    pub chosen_types: Map<(Sym, Sym), (Sym, Map<Sym, Sym>)>,
     /// What a tax "for each other spell that player has cast this turn" counts (`perCast:`): the place of the spells cast, and
     /// those of its source's copies in play. It holds the product of the two (`Builder::taxes_per_spell`).
     pub per_cast: Map<Sym, (Sym, Vec<Sym>)>,

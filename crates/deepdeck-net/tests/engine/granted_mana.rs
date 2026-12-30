@@ -116,7 +116,7 @@ fn said(table: &Table) -> bool {
 }
 
 /// My main phase with these permanents, these cards in my hand and my graveyard; the other player's permanents.
-fn main_phase(mine: Vec<Value>, foes: Vec<Value>, hand: &[&str], graveyard: &[&str]) -> Value {
+pub fn main_phase(mine: Vec<Value>, foes: Vec<Value>, hand: &[&str], graveyard: &[&str]) -> Value {
     let named = |cards: &[&str]| -> Vec<Value> {
         cards.iter().map(|c| json!({"definitionId": c})).collect()
     };
@@ -191,7 +191,7 @@ fn shown(moves: &BTreeSet<String>) -> String {
     names.join(", ")
 }
 /// What I may cast at my first priority, the same in the Engine and in the net.
-fn cast(table: &Table, position: &Value) -> String {
+pub fn cast(table: &Table, position: &Value) -> String {
     let asked = table.try_turns(position, 1, |_, request| {
         (!mine(request)).then(|| idle(request))
     });
@@ -367,7 +367,8 @@ fn a_card_gives_the_ability_from_the_graveyard() {
 
 #[test]
 fn one_choice_whatever_gives_the_ability() {
-    let deck = [RITE, VITALITY, BEAR, FOREST].map(|c| [c; 4]).concat();
+    let mut deck = [RITE, VITALITY, BEAR, FOREST].map(|c| [c; 4]).concat();
+    deck.extend([SWAMP; 12]);
     let table = Table::new(&deck, &[SWAMP; 24]);
     let there = |givers: &[&str]| {
         let mine = givers.iter().chain(&["Grizzly Bears"]).map(|n| one(n));

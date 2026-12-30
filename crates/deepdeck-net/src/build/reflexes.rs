@@ -193,6 +193,19 @@ impl Builder {
     /// Once every guard is known: nothing is left owed. The ability that finds nothing to sacrifice only costs, the trigger
     /// that has no target leaves the stack (CR 603.3d), and nobody has priority before the one owed is there.
     pub fn reflexes_end(&mut self) {
+        for (made, left) in std::mem::take(&mut self.paid_first) {
+            for t in self.net.transitions.all() {
+                if t.takes(made) {
+                    self.at(t.id).guards.push(waits_for(left));
+                }
+            }
+        }
+        let mut made = std::mem::take(&mut self.once_paid);
+        made.sort();
+        made.dedup();
+        for (place, side, name) in made {
+            self.no_target(sym!("{place}~none"), place, side, name);
+        }
         let mut reflexes = std::mem::take(&mut self.reflexes);
         reflexes.sort();
         reflexes.dedup();

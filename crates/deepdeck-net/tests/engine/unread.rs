@@ -1,20 +1,20 @@
 //! What the Engine plays and the net does not hold is told with the card and the rule it is in (`PetriNet.unread`), and an
 //! ability whose cost the net cannot pay is not there for nothing (CR 118.3).
 
-use super::lasting::{KARN, Scene, deck, idle};
+use super::lasting::{KARN, Scene, deck};
 use super::names::transforming;
+use super::whole_cards::ends;
 use super::*;
-use deepdeck_engine_runtime::engine::DecisionKind;
 
 const BEARS: Printed = ("Grizzly Bears", "Creature — Bear", "{1}{G}", "2/2", "");
 
 /// The net of a deck with this card, and what it says it does not read of it.
-fn told(card: Printed) -> (Table, Vec<Sym>) {
+pub fn told(card: Printed) -> (Table, Vec<Sym>) {
     let table = Table::new(&deck(&[card, BEARS]), &deck(&[BEARS]));
     let parts = table.net.unread.get(&Sym::from(card.0)).cloned();
     (table, parts.unwrap_or_default())
 }
-fn tells(card: Printed, part: &str) {
+pub fn tells(card: Printed, part: &str) {
     let (_, parts) = told(card);
     assert!(
         parts.iter().any(|p| p.starts_with(part)),
@@ -206,19 +206,6 @@ fn the_zones_spells_may_not_be_cast_from() {
     );
 }
 #[test]
-fn spells_that_cannot_be_countered_for_a_turn() {
-    tells(
-        (
-            "Veil of Summer",
-            "Instant",
-            "{G}",
-            "",
-            "Draw a card if an opponent has cast a blue or black spell this turn. Spells you control can't be countered this turn. You and permanents you control gain hexproof from blue and from black until end of turn. (You and they can't be the targets of blue or black spells or abilities your opponents control.)",
-        ),
-        "lasting:cantBeCountered",
-    );
-}
-#[test]
 fn an_artifact_taken_from_outside_the_game_or_exile() {
     tells(KARN, "activated:noProduct@rules[2]");
 }
@@ -249,16 +236,60 @@ fn a_card_played_from_outside_the_game() {
     );
 }
 
-/// Nothing is lost there: each instant or sorcery card that leaves my graveyard makes the Dragon bigger, as in the Engine.
+const MURKTIDE: Printed = (
+    "Murktide Regent",
+    "Creature — Dragon",
+    "{5}{U}{U}",
+    "3/3",
+    "Delve (Each card you exile from your graveyard while casting this spell pays for {1}.)\nFlying\nThis creature enters with a +1/+1 counter on it for each instant and sorcery card exiled with it.\nWhenever an instant or sorcery card leaves your graveyard, put a +1/+1 counter on this creature.",
+);
+const REGROWTH: Printed = (
+    "Eternal Witness",
+    "Creature — Human Shaman",
+    "{1}{G}{G}",
+    "2/1",
+    "When this creature enters, you may return target card from your graveyard to your hand.",
+);
+const WHISPER: Printed = (
+    "Night's Whisper",
+    "Sorcery",
+    "{1}{B}",
+    "",
+    "You draw two cards and you lose 2 life.",
+);
+
+/// An instant or sorcery card that leaves my graveyard makes the Dragon bigger, a creature card does not, as in the Engine.
 #[test]
-fn murktide_regent_grows_as_cards_leave_my_graveyard() {
-    let murktide: Printed = (
-        "Murktide Regent",
-        "Creature — Dragon",
-        "{5}{U}{U}",
-        "3/3",
-        "Delve (Each card you exile from your graveyard while casting this spell pays for {1}.)\nFlying\nThis creature enters with a +1/+1 counter on it for each instant and sorcery card exiled with it.\nWhenever an instant or sorcery card leaves your graveyard, put a +1/+1 counter on this creature.",
+fn murktide_regent_grows_as_a_card_leaves_my_graveyard() {
+    let table = Table::new(
+        &deck(&[MURKTIDE, REGROWTH, WHISPER, BEARS]),
+        &deck(&[BEARS]),
     );
+    let mut position = Scene {
+        pool: &["G", "G", "G"],
+        hand: &[REGROWTH.0],
+        // (a land: the Engine gives no priority to a player who can do nothing)
+        mine: [MURKTIDE.0, "Swamp"].map(|c| at(c, json!({}))).to_vec(),
+        ..Scene::default()
+    }
+    .position();
+    let dead = [WHISPER.0, BEARS.0].map(|c| json!({"definitionId": c}));
+    position["players"][0]["graveyard"] = json!(dead);
+    let places = [
+        "boost:me:Murktide Regent",
+        "tough:me:Murktide Regent",
+        "ctr:me:Murktide Regent",
+        "hand:me:Night's Whisper",
+        "hand:me:Grizzly Bears",
+    ];
+    let (engine, net) = ends(&table, &position, REGROWTH.0, 0, &places);
+    // it takes the sorcery, the creature, or nothing
+    assert_eq!(engine.len(), 3, "{engine:?}");
+    assert_eq!(net, engine);
+}
+/// A move that empties a graveyard is not seen by the Dragon: the net says so when a card of either deck makes one.
+#[test]
+fn murktide_regent_and_a_graveyard_exiled_whole() {
     let crypt: Printed = (
         "Tormod's Crypt",
         "Artifact",
@@ -266,56 +297,15 @@ fn murktide_regent_grows_as_cards_leave_my_graveyard() {
         "",
         "{T}, Sacrifice this artifact: Exile target player's graveyard.",
     );
-    let whisper: Printed = (
-        "Night's Whisper",
-        "Sorcery",
-        "{1}{B}",
-        "",
-        "You draw two cards and you lose 2 life.",
-    );
-    let table = Table::new(&deck(&[murktide, crypt, whisper, BEARS]), &deck(&[BEARS]));
-    let mut position = Scene {
-        // (a land: the Engine gives no priority to a player who can do nothing)
-        mine: [murktide.0, crypt.0, "Swamp"]
-            .map(|c| at(c, json!({})))
-            .to_vec(),
-        ..Scene::default()
-    }
-    .position();
-    let dead = [whisper.0, whisper.0, BEARS.0].map(|c| json!({"definitionId": c}));
-    position["players"][0]["graveyard"] = json!(dead);
-    let size = ["boost", "tough", "ctr"].map(|p| format!("{p}:me:{}", murktide.0));
-    let size = size.each_ref().map(String::as_str);
-    let mut start = None;
-    let (state, _) = table.play(&position, |state, request| {
-        if request.kind != DecisionKind::Priority || request.player_id != "me" {
-            return Some(idle(request));
-        }
-        if start.is_none() {
-            start = Some(table.marking(state, "me"));
-            let mine = |target: &TargetRef| matches!(target, TargetRef::Player { player_id } if player_id == "me");
-            let used = request.options.iter().position(|o| {
-                o.kind == ActionKind::ActivateAbility && o.targets.values().any(mine)
-            });
-            return Some(used.expect("it exiles my graveyard"));
-        }
-        (!state.stack.is_empty()).then(|| idle(request))
-    });
-    let dragon = state.players[0]
-        .battlefield
-        .iter()
-        .find(|c| c.definition.name == murktide.0)
-        .expect("the Dragon");
-    assert_eq!(dragon.counters.get("+1/+1"), Some(&2));
-    let start = start.expect("my priority");
-    let engine = held(&table.marking(&state, "me"), &size);
-    assert_ne!(engine, held(&start, &size));
-    let moves = table.net.enabled_transitions(&start).into_iter();
-    let net: BTreeSet<_> = moves
-        .filter(|t| t.is("activate") && t.card == Some(crypt.0.into()))
-        .map(|t| table.net.resolve_held(&table.net.fire(&start, &t)))
-        .filter(|after| after.of("gy:me") == 0.0)
-        .map(|after| held(&after, &size))
-        .collect();
-    assert_eq!(net, BTreeSet::from([engine]));
+    let whole = "trigger:cardsLeftGraveyard:wholeGraveyard";
+    let parts = |theirs: &[Printed]| {
+        let table = Table::new(&deck(&[MURKTIDE, WHISPER]), &deck(theirs));
+        let parts = table.net.unread.get(&Sym::from(MURKTIDE.0)).cloned();
+        parts.unwrap_or_default()
+    };
+    let told = parts(&[crypt]);
+    assert!(told.iter().any(|p| p.starts_with(whole)), "{told:?}");
+    let told = parts(&[BEARS]);
+    let left = "trigger:cardsLeftGraveyard";
+    assert!(!told.iter().any(|p| p.starts_with(left)), "{told:?}");
 }

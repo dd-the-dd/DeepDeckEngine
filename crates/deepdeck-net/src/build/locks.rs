@@ -98,15 +98,16 @@ impl Builder {
             }
             return;
         }
-        let countered = t
+        let is_spell = t
             .card
             .and_then(|card| self.defined(side, card))
-            .is_some_and(|spell| {
-                !is_type(spell, "Land".into())
-                    && !spell.get("rules").repr().contains("cantBeCountered")
-            });
-        if !countered {
+            .is_some_and(|spell| !is_type(spell, "Land".into()));
+        let saved = t.card.and_then(|card| self.uncountered_by(side, card));
+        let Some(saved) = saved.filter(|_| is_spell) else {
             return;
+        };
+        if !saved.is_empty() {
+            self.said("counter:manaSpent:cantBeCountered"); // (the guard below does not say so)
         }
         let colored = asked == "colored";
         let paid: Vec<Sym> = if colored {
@@ -811,7 +812,7 @@ impl Builder {
     }
 
     /// Is {T} in the cost of this mana ability? (a basic land type's has no rule of its own)
-    fn taps_for_mana(&self, t: &Transition) -> bool {
+    pub fn taps_for_mana(&self, t: &Transition) -> bool {
         self.activated_mana(t)
             .is_none_or(|(_, _, rule)| rule.get("costs").items().iter().any(|c| c.kind() == "tap"))
     }

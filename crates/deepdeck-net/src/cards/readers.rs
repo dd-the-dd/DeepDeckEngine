@@ -10,7 +10,8 @@ use crate::cards::graph::{in_main, other};
 use crate::cards::own_subtypes::with_own_subtypes;
 use crate::expr::constant;
 use crate::kinds::{
-    BLOCKS_ONLY_FLYERS, DESTROYS_DAMAGED, Keywords, granted, is_combat_keyword, protection_choices,
+    ATTACKS_ALONE, BLOCKS_ONLY_FLYERS, DESTROYS_DAMAGED, Keywords, granted, is_combat_keyword,
+    protection_choices,
 };
 use crate::pynum::pymax;
 use crate::{Guard, Ir, Map, Set, Sym, ir, sym};
@@ -61,8 +62,9 @@ pub const FLAG_KEYWORDS: [&str; 5] = [
 /// The name suffix of a card that came back with other types ("it's an enchantment").
 pub const RETURNED_AS: &str = " (no creature)";
 /// The value an event gives its triggers ("that much"), by the decision id they read it from.
-pub const EVENT_AMOUNTS: [(&str, &str); 2] = [
+pub const EVENT_AMOUNTS: [(&str, &str); 3] = [
     ("lifeGained", "lifeGainedAmount"),
+    ("lifeLost", "lifeLostAmount"),
     ("combatDamageToPlayer", "damageAmount"),
 ];
 pub const OWN_REMOVALS: [&str; 4] = [
@@ -112,6 +114,16 @@ pub fn keyword_counter(counter: &str) -> Option<&'static str> {
     })
 }
 
+/// "Put a flying counter on target creature": (the target, the keyword).
+pub fn keyword_on_target(effect: &Ir) -> Option<(Sym, &'static str)> {
+    let on = effect.get("permanent");
+    if effect.kind() != "putCounters" || on.kind() != "chosenTarget" {
+        return None;
+    }
+    let keyword = keyword_counter(effect.get("counter").text())?;
+    Some((on.get("id").sym()?, keyword))
+}
+
 /// `str(value)`.
 fn text(value: &Ir) -> Sym {
     value.py_str().into()
@@ -132,7 +144,7 @@ fn maps(value: &Ir) -> Vec<&Ir> {
     value.items().iter().filter(|e| e.is_map()).collect()
 }
 /// `rule.get("activeFaceIndex", 0) in (0, None)`.
-fn on_front(rule: &Ir) -> bool {
+pub fn on_front(rule: &Ir) -> bool {
     let face = rule.get("activeFaceIndex");
     face.is_null() || *face == Ir::Int(0)
 }
@@ -140,7 +152,7 @@ fn creature() -> Ir {
     ir!({"kind": "cardTypeContains", "value": "Creature"})
 }
 /// "it would enter the battlefield", of the card itself.
-fn enters_itself(rule: &Ir) -> bool {
+pub fn enters_itself(rule: &Ir) -> bool {
     let event = rule.get("event");
     rule.kind() == "replacementEffect"
         && event.kind() == "wouldEnterBattlefield"
@@ -459,6 +471,25 @@ pub fn animation(definition: &Ir) -> Option<(i64, f64, f64, Set<Sym>)> {
     None
 }
 
+/// The colours the ability `animation` reads gives ("becomes a 2/1 blue Faerie creature"), with the path of the effect. None
+/// when it gives none, or some that are not stated: the creature keeps those of its card.
+pub fn animation_colors(definition: &Ir) -> Option<(Sym, Keywords)> {
+    let (index, ..) = animation(definition)?;
+    let effects = definition.get("rules").items()[index as usize].get("effects");
+    let mut given = effects.items().iter().enumerate().filter(|(_, e)| {
+        e.kind() == "setColors"
+            && e.get("object").kind() == "self"
+            && e.get("duration").kind() == "untilEndOfCurrentTurn"
+            && e.get("colors").is_list()
+    });
+    let (at, effect) = given.next()?;
+    let colors = effect.get("colors").items().iter().filter_map(Ir::sym);
+    given
+        .next()
+        .is_none()
+        .then(|| (sym!("rules[{index}].effects[{at}]"), colors.collect()))
+}
+
 /// What a permanent an ability chooses becomes (`animates_target`).
 #[derive(Clone, Debug)]
 pub struct Animated {
@@ -614,10 +645,23 @@ pub fn keywords(definition: &Ir) -> Set<Sym> {
         {
             found.insert(BLOCKS_ONLY_FLYERS.into());
         }
+        if rule
+            .get("modifiers")
+            .items()
+            .iter()
+            .any(|m| attacks_alone(m) && m.get("object").kind() == "self")
+        {
+            found.insert(ATTACKS_ALONE.into());
+        }
     }
     found
 }
 
+/// "can only attack alone", said of the permanent itself or of the one an Aura enchants.
+pub fn attacks_alone(modifier: &Ir) -> bool {
+    modifier.kind() == "attackAlone"
+        && matches!(modifier.get("object").kind(), "self" | "attachedPermanent")
+}
 pub fn blocks_only_flyers(modifier: &Ir) -> bool {
     modifier.kind() == "blockRestriction"
         && modifier
@@ -2498,8 +2542,16 @@ pub fn target_controllers(definition: &Ir, path: Sym) -> Set<Sym> {
             sides(&["foe"])
         }
         "you" | "controllerOf" if !object.truthy() || object.kind() == "self" => sides(&["own"]),
+        // "a permanent that player controls": who controls what destroyed one of yours
+        "triggeringPlayer" if destroyed_by_foe(definition, path) => sides(&["foe"]),
         _ => sides(&["foe", "own"]),
     }
+}
+/// Is `path` in a rule that triggers on what an opponent destroys?
+fn destroyed_by_foe(definition: &Ir, path: Sym) -> bool {
+    let rule = path.as_str().split('.').next().unwrap_or("");
+    let event = node_at(definition.get("rules"), rule.into());
+    event.get("event").kind() == "opponentDestroyedControlledPermanent"
 }
 
 /// What becomes of a target exiled by an effect that also returns it (`flicker`).

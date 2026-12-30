@@ -561,11 +561,13 @@ fn a_temporary_gain_life_prohibition_lasts_this_turn() {
     install_created(&mut engine, &rule, 0, "skullcrack");
     let life = life_of(&engine, "player-1");
     engine
-        .gain_life("player-1", 3)
+        .gain_life("player-1", 3, None)
         .expect("the gain is attempted");
     assert_eq!(life_of(&engine, "player-1"), life, "no player gains life");
     engine.state.turn_number += 1;
-    engine.gain_life("player-1", 3).expect("the gain applies");
+    engine
+        .gain_life("player-1", 3, None)
+        .expect("the gain applies");
     assert_eq!(life_of(&engine, "player-1"), life + 3, "the rule ended");
 }
 
@@ -588,12 +590,14 @@ fn a_temporary_prohibition_lasts_through_the_end_of_the_next_turn() {
     // This turn, the opponent's turn and the controller's next turn.
     for _ in 0..3 {
         engine
-            .gain_life("player-1", 3)
+            .gain_life("player-1", 3, None)
             .expect("the gain is attempted");
         assert_eq!(life_of(&engine, "player-1"), life, "no player gains life");
         engine.state.turn_number += 1;
     }
-    engine.gain_life("player-1", 3).expect("the gain applies");
+    engine
+        .gain_life("player-1", 3, None)
+        .expect("the gain applies");
     assert_eq!(life_of(&engine, "player-1"), life + 3, "the rule ended");
 }
 

@@ -5,18 +5,22 @@
 
 use crate::build::combat_moves::shielded;
 use crate::build::core::{Builder, EachDestroyed, TARGET_POWER, creatures};
+use crate::build::declared::unread_condition;
 use crate::build::mass_returns::mass_return;
+use crate::build::time_counters::in_set_aside;
 use crate::build::tools::{Entry, effect_at, one, path_of, rule_at, text_of, text_or, tok};
+use crate::cards::face_down::FACE_DOWN;
 use crate::cards::game_pieces::GIVEN_UP;
 use crate::cards::graph::other;
 use crate::cards::readers::{
     Dig, Exiled, FLAG_KEYWORDS, Give, LEAVE_EVENTS, OWN_REMOVALS, X_DECISION, amassed, animation,
     army_counters, bends_earth, copied_keywords, counter_unless, counters_put_before, dig,
     earthbent, effect_paths, exiled_to_play, flashback_grants, found_by, gives, graveyard_keyword,
-    is_type, keywords, kicker, kicker_branch, looked_cards, modal_effects, node_at, number,
-    optional_cost, own_counter, permanent_types, read_in_flicker, sacrifices_itself,
-    sacrifices_linked, searches, selection_mode, sends_itself, shrink, swap, target_controllers,
-    target_decision, target_power_life, target_pump, token_key, unless_escaped, walk_effects,
+    is_type, keyword_on_target, keywords, kicker, kicker_branch, looked_cards, modal_effects,
+    node_at, number, optional_cost, own_counter, permanent_types, read_in_flicker,
+    sacrifices_itself, sacrifices_linked, searches, selection_mode, sends_itself, shrink, swap,
+    target_controllers, target_decision, target_power_life, target_pump, token_key, unless_escaped,
+    walk_effects,
 };
 use crate::cards::repeated_process::{processes, read_process};
 use crate::expr::{Term, carried_const};
@@ -294,6 +298,7 @@ pub fn in_delayed_leave(definition: &Ir, path: Sym) -> bool {
             .iter()
             .any(|(at, effect)| {
                 effect.kind() == "createTokens"
+                    && effect.get("token").kind() != "copyOf" // (a copy has no kind of its own to leave)
                     && effect
                         .get("bind")
                         .sym()
@@ -412,10 +417,17 @@ pub fn in_delayed_trigger(definition: &Ir, path: Sym) -> bool {
     }
     ends.iter().any(|end| {
         let node = node_at(definition.get("rules"), path.as_str()[..*end].into());
+        // ("when that creature dies this turn, ...": not done as the ability resolves. The land of an earthbend, which
+        // comes back, has its reading with it)
         matches!(
             node.kind(),
             "installDelayedStepTrigger" | "installCreatedTrigger"
-        )
+        ) || node.kind() == "installDelayedZoneChangeTrigger"
+            && !node
+                .get("effects")
+                .walk()
+                .iter()
+                .any(|e| e.kind() == "moveTriggeringCard")
     })
 }
 
@@ -573,7 +585,12 @@ impl Builder {
     /// reanimation) are returned apart, to expand by card.
     pub fn effect_arcs(&mut self, side: Sym, name: Sym, index: i64) -> Entry {
         self.scope = Some((side, name));
+        let told = self.reading;
+        if told.is_some_and(|(_, rule)| rule < 0) {
+            self.now_reading(side, name, index); // (a spell's cast reads the whole card)
+        }
         let read = self.effect_arcs_effects(side, name, index);
+        self.reading = told;
         self.scope = None;
         self.put_before = Map::default();
         read
@@ -751,7 +768,7 @@ impl Builder {
             // for the X that meet it, once X is bound (`chosen_variants`)
             let at = path_of(edge);
             let gate = x_gate(&r.card, at).or_else(|| self.branch_taken(&r.card, at, side));
-            let (n_in, n_out) = (inputs.len(), outputs.len());
+            let (n_in, n_out, n_picks) = (inputs.len(), outputs.len(), picks.len());
             self.put_before = counters_put_before(r.card.get("rules"), at);
             self.edge_arcs(&r, edge, &mut inputs, &mut outputs, &mut picks);
             if let Some(gate) = gate {
@@ -765,6 +782,12 @@ impl Builder {
                 // "if it was a <filter>": done on the target variants whose card matches
                 let done = outputs.split_off(n_out);
                 self.departed_arcs[&ability].push((target, where_, done));
+            } else if inputs.len() + outputs.len() + picks.len() > n_in + n_out + n_picks
+                && r.amassed.is_none()
+                && !processes(&r.card).iter().any(|(i, _)| *i == index)
+            {
+                // (an army is made if there is none, a process has a reading of its own)
+                self.done_whatever(&r.card, at, side);
             }
             if at.starts_with(&format!("rules[{index}].costs["))
                 && node_at(&r.rules, at).get("permanent").get("id").text() != GIVEN_UP
@@ -837,7 +860,7 @@ impl Builder {
                 }
                 // (`give`: what the picks read of it)
                 let told = if free {
-                    ir!({"where": &give.where_})
+                    ir!({"where": &give.where_, "zone": give.zone()})
                 } else {
                     Ir::Null
                 };
@@ -1102,6 +1125,8 @@ impl Builder {
                     ));
                 }
             }
+            // a flying counter on a target: the creature's, not its controller's (`counter_variants_of`)
+            "counters" if keyword_on_target(&made).is_some() => {}
             "counters" => {
                 let poison = edge.get("counter").text() == "poison";
                 outputs.push((
@@ -1169,6 +1194,7 @@ impl Builder {
                 self.stack_copies.insert(place, (side, name, where_, anew));
                 outputs.push((place, one()));
             }
+            "stack" if in_set_aside(&r.card, &at) => {} // the casts that fire it do both (`spells_set_aside`)
             _ => self.said(sym!("edge:produces:{resource}")),
         }
     }
@@ -1379,6 +1405,17 @@ impl Builder {
             let arc = (sym!("drawReq:{owner}"), amount);
             outputs.push(arc);
             self.note_player_arc(r.ability, side, name, edge, owner, arc);
+        } else if resource == "hand"
+            && effect == "discardCards"
+            && discards_at_random(&node_at(&r.rules, at))
+        {
+            // each player's place, as below
+            for q in self.net.players.clone() {
+                self.rule_place(sym!("randomDiscard:{q}"), q);
+            }
+            let arc = (sym!("randomDiscard:{owner}"), amount);
+            outputs.push(arc);
+            self.note_player_arc(r.ability, side, name, edge, owner, arc);
         } else if resource == "hand" && effect == "discardCards" {
             // a target player discards as the effect resolves, after its draws ("draw three, then discard two"): a
             // request on that player, which `discard_requests` resolves card by card; "unless they discard a land" has a
@@ -1524,6 +1561,32 @@ impl Builder {
         names
     }
 
+    /// The top cards of `side`'s library put onto the battlefield face down: they leave the library as milled cards do, no
+    /// name known, and no more of them than it holds (`arrivals_from_no_library`).
+    fn put_face_down(
+        &mut self,
+        side: Sym,
+        done: &Ir,
+        quantity: &Ir,
+        inputs: &mut Arcs,
+        outputs: &mut Arcs,
+    ) {
+        let kind = Sym::from(FACE_DOWN);
+        let given = done.get("to").get("faceDownAbilities");
+        if self.card_def(side, kind).get("rules").items() != given.items() {
+            self.said("faceDown:abilities"); // one cloaked, one manifested: the same name, not the same abilities
+        }
+        self.said("faceDown:turnedUp"); // its controller may turn it face up: no move does
+        let library = sym!("lib:{side}");
+        let there = least(self.asked(quantity, side), tok(library));
+        inputs.push((library, there));
+        for count in ["libOut", "creatures", "perms"] {
+            outputs.push((sym!("{count}:{side}"), there));
+        }
+        outputs.push((sym!("new:{side}:{kind}"), there));
+        outputs.extend(self.tokens_enter(side, kind, there, &["Creature".into()]));
+    }
+
     /// A `moves` edge.
     fn moved(
         &mut self,
@@ -1539,8 +1602,15 @@ impl Builder {
         let (owner_to, target) = resource_of(edge.get("to"));
         let q = edge.get("quantity");
         let done = node_at(&r.rules, at);
+        if edge.get("faceDown").truthy() {
+            self.put_face_down(owner, &done, q, inputs, outputs);
+            return;
+        }
         let all = q.kind() == "all";
         let same = owner == owner_to;
+        if done.kind() == "playLandsFromGraveyard" {
+            return; // a permission, no land put onto the battlefield (`land_play`)
+        }
         if source == "exile" && read_in_flicker(&r.card, at) {
             return; // the exiled target comes back: read on each of its variants (`expand_targets`)
         }
@@ -1549,6 +1619,17 @@ impl Builder {
         }
         if source == "hand" && target == "lands" && all && same {
             self.lands_enter(owner, inputs, outputs);
+            return;
+        }
+        if source == "hand"
+            && target == "graveyard"
+            && same
+            && !at.contains(".costs[")
+            && discards_at_random(&done)
+        {
+            // a draw, not a choice, among the cards held once the effect has given its own (`random_discards`)
+            let request = self.rule_place(sym!("randomDiscard:{owner}"), owner);
+            outputs.push((request, self.asked(q, owner)));
             return;
         }
         let whole_hand = source == "hand"
@@ -1880,7 +1961,8 @@ impl Builder {
                 place = sym!("{APPROX_PREFIX}Keywords");
             } else if !self.net.has(place) {
                 if keyword == "hexproof" {
-                    self.untargetable.push((side, place, creatures(), None));
+                    self.untargetable
+                        .push((side, place, creatures(), None, false));
                 } else {
                     self.keyword_flags
                         .push((place, keyword, side, creatures(), None, None));
@@ -1995,6 +2077,20 @@ impl Builder {
                 .into_iter()
                 .try_fold(one(), |met, test| test.map(|test| least(met, test)));
         }
+        let where_ = condition.get("where");
+        if kind == "objectMatchesFilter"
+            && condition.get("object").kind() == "self"
+            && where_.kind() == "hasCounter"
+            && where_.get("maximum").is_null()
+        {
+            // "if it has four or more quest counters on it": as many of that counter on the source, or none is read
+            let counted = ir!({
+                "kind": "compare", "operator": ">=",
+                "left": ir!({"kind": "countCounters", "object": ir!({"kind": "self"}), "counter": where_.get("counter").clone()}),
+                "right": ir!({"kind": "integer", "value": where_.find("minimum").map_or(1.0, number) as i64})
+            });
+            return self.when(&counted, side, holds);
+        }
         let told = condition.get("operator").text();
         let against = opposite(told).filter(|_| kind == "compare")?;
         let op = if holds { told } else { against };
@@ -2023,10 +2119,29 @@ impl Builder {
         })
     }
 
+    /// The effect at `path` is done here: the conditions above it that no pass reads (`unread_condition`) are said, as the
+    /// net does it whether they hold or not.
+    pub fn done_whatever(&mut self, card: &Ir, path: Sym, side: Sym) {
+        for (start, then) in branches(path) {
+            let node = node_at(card.get("rules"), path.as_str()[..start].into());
+            if !matches!(node.kind(), "conditional" | "conditionalEffect") {
+                continue;
+            }
+            let Some(kind) = unread_condition(node.get("condition")) else {
+                continue;
+            };
+            if self.when(node.get("condition"), side, then).is_none() {
+                self.said(sym!("condition:{kind}"));
+            }
+        }
+    }
+
     /// A weight that holds nothing back (`BIG_GUARD`) while the effect at `path` is on the branch its conditions on counts
     /// choose ("then if your library has no card, you win the game"); None when no such condition stands above it.
     pub fn branch_taken(&mut self, card: &Ir, path: Sym, side: Sym) -> Option<Expr> {
         let rules = card.get("rules");
+        // (a condition may count the counters the ability has just put, CR 608.2c)
+        self.put_before = counters_put_before(rules, path);
         let mut gate: Option<Expr> = None;
         for (start, then) in branches(path) {
             let node = node_at(rules, path.as_str()[..start].into());
@@ -2496,4 +2611,9 @@ impl Builder {
         }
         out
     }
+}
+
+/// Are the cards an effect has its player discard taken at random?
+fn discards_at_random(effect: &Ir) -> bool {
+    effect.kind() == "discardCards" && effect.get("selectionProvenance").kind() == "random"
 }

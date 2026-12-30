@@ -5,13 +5,14 @@
 
 use super::core::{Builder, counters_entered_with};
 use super::tools::{parts, text_of, type_line};
-use super::unread::{answers, text_gaps, unmapped};
+use super::unread::{answers, color_changes, text_gaps, unmapped};
 use crate::cards::cast_profile::{TURNS_AHEAD, entering_options};
+use crate::cards::face_down::FACE_DOWN;
 use crate::cards::graph::other;
 use crate::cards::readers::{
-    animation, counter_lock, counter_tax, damage_lifegain, earthbent, effect_paths, free_lock,
-    is_type, keywords, number, own_counter, power, split_faces, toughness, untaps_entered,
-    x_entering,
+    animation, animation_colors, counter_lock, counter_tax, damage_lifegain, earthbent,
+    effect_paths, free_lock, is_type, keywords, number, own_counter, power, split_faces, toughness,
+    untaps_entered, x_entering,
 };
 use crate::expr::Node;
 use crate::kinds::{
@@ -175,6 +176,8 @@ impl Builder {
             );
             if definition.get("transformedFrom").truthy() {
                 self.kind_mut(side, name).card = Some(text_of(definition.get("transformedFrom"))); // dies as its card
+            } else if name == *FACE_DOWN {
+                self.kind_mut(side, name).card_copy = false; // a card, but which one is not known (`gone_to`)
             } else if self.is_piece(side, name)
                 || definition.get("isToken").truthy()
                 || type_line(definition)
@@ -203,6 +206,7 @@ impl Builder {
             );
             let kind = self.kind_mut(side, creature);
             (kind.base, kind.animated) = (Some(name), true);
+            kind.colors_set = animation_colors(definition).map(|(_, colors)| colors);
         }
     }
 
@@ -273,6 +277,8 @@ impl Builder {
         }
         self.classify_statics();
         self.net.breath.stage("classify_statics", &self.net);
+        self.cards_given_time();
+        self.net.breath.stage("cards_given_time", &self.net);
         for side in sides {
             for (name, definition) in self.cards_of(side) {
                 if definition.get("rules").items().iter().any(damage_lifegain) {
@@ -348,6 +354,8 @@ impl Builder {
                 }
             }
         }
+        self.declared_parts();
+        self.net.breath.stage("declared_parts", &self.net);
         for side in sides {
             for (name, definition) in self.cards_of(side) {
                 let rules = rules_of(&definition);
@@ -390,6 +398,8 @@ impl Builder {
         self.granted_flashbacks();
         self.net.breath.stage("granted_flashbacks", &self.net);
         self.settle_bases();
+        self.given_time_suspends();
+        self.net.breath.stage("given_time_suspends", &self.net);
         self.given_casts();
         self.net.breath.stage("given_casts", &self.net);
         self.settle_bases();
@@ -440,7 +450,10 @@ impl Builder {
         self.net.breath.stage("blank_moves", &self.net);
         self.prowess();
         self.net.breath.stage("prowess", &self.net);
+        self.enchanted_costs_less();
+        self.net.breath.stage("enchanted_costs_less", &self.net);
         self.equipment_moves();
+        self.shrouded_equips();
         self.net.breath.stage("equipment_moves", &self.net);
         self.exile_instead();
         self.net.breath.stage("exile_instead", &self.net);
@@ -452,6 +465,8 @@ impl Builder {
         self.net.breath.stage("add_land_untaps", &self.net);
         self.poison_grants();
         self.net.breath.stage("poison_grants", &self.net);
+        self.speeds();
+        self.net.breath.stage("speeds", &self.net);
         self.kind_colors();
         self.net.breath.stage("kind_colors", &self.net);
         self.graveyard_types();
@@ -464,6 +479,8 @@ impl Builder {
         self.net.breath.stage("time_counters", &self.net);
         self.later_triggers();
         self.net.breath.stage("later_triggers", &self.net);
+        self.mana_of_the_countered();
+        self.net.breath.stage("mana_of_the_countered", &self.net);
         self.target_mana_values();
         self.net.breath.stage("target_mana_values", &self.net);
         self.converge_targets();
@@ -472,6 +489,8 @@ impl Builder {
         self.net.breath.stage("blocked_targets", &self.net);
         self.sweep_fates();
         self.net.breath.stage("sweep_fates", &self.net);
+        self.typed_bonus_fades();
+        self.net.breath.stage("typed_bonus_fades", &self.net);
         self.convoke_taps();
         self.net.breath.stage("convoke_taps", &self.net);
         self.waterbend_taps();
@@ -510,6 +529,8 @@ impl Builder {
         self.net.breath.stage("power_block_restrictions", &self.net);
         self.combat_restrictions();
         self.net.breath.stage("combat_restrictions", &self.net);
+        self.attacks_alone();
+        self.net.breath.stage("attacks_alone", &self.net);
         self.regenerations();
         self.net.breath.stage("regenerations", &self.net);
         self.zero_toughness_dies();
@@ -538,6 +559,8 @@ impl Builder {
         self.net.breath.stage("auras_leave", &self.net);
         self.count_bonuses();
         self.net.breath.stage("count_bonuses", &self.net);
+        self.enchanted_sizes_kept();
+        self.net.breath.stage("enchanted_sizes_kept", &self.net);
         self.artifacts_leave();
         self.net.breath.stage("artifacts_leave", &self.net);
         self.permanent_counters_leave();
@@ -554,6 +577,12 @@ impl Builder {
         self.net.breath.stage("activation_gates", &self.net);
         self.free_cost_gates();
         self.net.breath.stage("free_cost_gates", &self.net);
+        self.casts_counted();
+        self.net.breath.stage("casts_counted", &self.net);
+        self.spells_set_aside();
+        self.net.breath.stage("spells_set_aside", &self.net);
+        self.next_spells_copied();
+        self.net.breath.stage("next_spells_copied", &self.net);
         self.own_graveyard_gates();
         self.net.breath.stage("own_graveyard_gates", &self.net);
         self.mana_while();
@@ -564,6 +593,8 @@ impl Builder {
         self.net.breath.stage("emptied_sources", &self.net);
         self.stay_tapped();
         self.net.breath.stage("stay_tapped", &self.net);
+        self.copies_aimed();
+        self.net.breath.stage("copies_aimed", &self.net);
         let keepable = self.keepable_spells();
         self.enters_then_aims();
         self.net.breath.stage("enters_then_aims", &self.net);
@@ -586,6 +617,7 @@ impl Builder {
         self.targeting_paid();
         self.net.breath.stage("targeting_paid", &self.net);
         self.discard_requests();
+        self.random_discards();
         self.net.breath.stage("discard_requests", &self.net);
         self.put_back_requests();
         self.net.breath.stage("put_back_requests", &self.net);
@@ -605,6 +637,8 @@ impl Builder {
         self.net.breath.stage("own_entries", &self.net);
         self.counted_entries();
         self.net.breath.stage("counted_entries", &self.net);
+        self.arrivals_from_no_library();
+        self.net.breath.stage("arrivals_from_no_library", &self.net);
         self.enters_attached();
         self.net.breath.stage("enters_attached", &self.net);
         self.owed_picks_first();
@@ -641,6 +675,10 @@ impl Builder {
         self.net.breath.stage("installed_signals", &self.net);
         self.combat_signals();
         self.net.breath.stage("combat_signals", &self.net);
+        self.attack_declarations();
+        self.net.breath.stage("attack_declarations", &self.net);
+        self.destructions_watched();
+        self.net.breath.stage("destructions_watched", &self.net);
         self.life_gain_bonuses();
         self.net.breath.stage("life_gain_bonuses", &self.net);
         self.player_signals();
@@ -671,6 +709,8 @@ impl Builder {
         self.net.breath.stage("attach_at_once", &self.net);
         self.untaps_at_once();
         self.net.breath.stage("untaps_at_once", &self.net);
+        self.chosen_untaps();
+        self.net.breath.stage("chosen_untaps", &self.net);
         self.annihilators();
         self.net.breath.stage("annihilators", &self.net);
         self.symbol_ways();
@@ -699,8 +739,12 @@ impl Builder {
         self.net.breath.stage("delves", &self.net);
         self.manaless_casts();
         self.net.breath.stage("manaless_casts", &self.net);
+        self.graveyard_stays();
+        self.net.breath.stage("graveyard_stays", &self.net);
         self.graveyard_leave_counters();
         self.net.breath.stage("graveyard_leave_counters", &self.net);
+        self.life_payments();
+        self.net.breath.stage("life_payments", &self.net);
         self.attacks_declared_first();
         self.net.breath.stage("attacks_declared_first", &self.net);
         self.conditions_read_after_costs();
@@ -711,10 +755,14 @@ impl Builder {
         self.net.breath.stage("marks_follow", &self.net);
         self.read_flags();
         self.net.breath.stage("read_flags", &self.net);
+        self.sources_enter_tapped();
+        self.net.breath.stage("sources_enter_tapped", &self.net);
         self.enters_tapped();
         self.net.breath.stage("enters_tapped", &self.net);
         self.untaps_entered();
         self.net.breath.stage("untaps_entered", &self.net);
+        self.tapped_arrivals();
+        self.net.breath.stage("tapped_arrivals", &self.net);
         self.life_gain_prohibited();
         self.net.breath.stage("life_gain_prohibited", &self.net);
         // the presence, count and tally guards: every kind of the card is now known
@@ -738,6 +786,8 @@ impl Builder {
         self.net.breath.stage("counter_locks", &self.net);
         self.locks();
         self.net.breath.stage("locks", &self.net);
+        self.mana_multiplied();
+        self.net.breath.stage("mana_multiplied", &self.net);
         self.land_mana_replaced();
         self.net.breath.stage("land_mana_replaced", &self.net);
         self.free_locks();
@@ -754,6 +804,10 @@ impl Builder {
         self.net.breath.stage("legendary_spells", &self.net);
         self.mana_spent();
         self.net.breath.stage("mana_spent", &self.net);
+        self.typed_counters();
+        self.net.breath.stage("typed_counters", &self.net);
+        self.marks_leave();
+        self.net.breath.stage("marks_leave", &self.net);
         self.stack_waits();
         self.net.breath.stage("stack_waits", &self.net);
         self.draws_atomic();
@@ -780,6 +834,7 @@ impl Builder {
         self.net.breath.stage("combat_is_over", &self.net);
         self.whole_zones_left();
         self.net.breath.stage("whole_zones_left", &self.net);
+        self.nameless_places();
         for (card, part) in std::mem::take(&mut self.unread_parts) {
             self.net.unread.entry(card).or_default().push(part);
         }
@@ -788,6 +843,22 @@ impl Builder {
         crate::moves::attach(&mut self.net);
         self.net.builder_base_kinds = std::mem::take(&mut self.base_kinds);
         std::mem::take(&mut self.net)
+    }
+
+    /// A place whose zone has no name is a mistake of the net: what goes there is nowhere any move looks for it. Each is
+    /// said, as what is not read is.
+    fn nameless_places(&mut self) {
+        let lost: Vec<Sym> = self
+            .net
+            .places
+            .keys()
+            .copied()
+            .filter(|place| place.starts_with(':'))
+            .collect();
+        debug_assert!(lost.is_empty(), "places without a zone: {lost:?}");
+        for place in lost {
+            self.said(sym!("no zone{place}"));
+        }
     }
 }
 
@@ -988,14 +1059,34 @@ fn built(
     }
     net.most = None;
     let cards: Vec<Ir> = deck_a.iter().chain(deck_b).cloned().collect();
-    let said = std::mem::replace(&mut net.unread, text_gaps(&cards));
-    for told in [unmapped(&graph), answers(&cards, None).0, said] {
+    // what the build said of each card, but what it took back since, and a search no card of the deck answers: that is read
+    let mut said = std::mem::replace(&mut net.unread, text_gaps(&cards));
+    for parts in said.values_mut() {
+        parts.retain(|part| {
+            let key = part.split("@rules[").next().unwrap_or_default();
+            !key.ends_with(":noMatch")
+                && net
+                    .unclassified
+                    .get(&Sym::from(key))
+                    .is_some_and(|n| *n > 0)
+        });
+    }
+    said.retain(|_, parts| !parts.is_empty());
+    for told in [
+        unmapped(&graph),
+        color_changes(&cards),
+        answers(&cards, None).0,
+        said,
+    ] {
         for (name, parts) in told {
             let held = net.unread.entry(name).or_default();
-            // (a part of a rule the graph told already, by its whole path)
+            // (a part of a rule the graph told already, by its whole path; the part alone stays)
             let new: Vec<Sym> = parts
                 .into_iter()
-                .filter(|part| !held.iter().any(|known| known.starts_with(part.as_str())))
+                .filter(|part| {
+                    let told = |known: &Sym| known.starts_with(part.as_str());
+                    !held.contains(part) && !(part.contains("@rules[") && held.iter().any(told))
+                })
                 .collect();
             held.extend(new);
         }

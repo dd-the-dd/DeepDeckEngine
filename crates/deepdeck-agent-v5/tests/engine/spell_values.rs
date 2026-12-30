@@ -2,7 +2,7 @@
 //! that value, and says when it does not know it.
 
 use crate::{Match, Printed, asked, at, nothing};
-use deepdeck_agent_v5::agent::stack::{Ways, read_stack, value_unread, ways};
+use deepdeck_agent_v5::agent::stack::{Ways, player_unread, read_stack, value_unread, ways};
 use deepdeck_agent_v5::search::turn_tree::TurnTree;
 use deepdeck_agent_v5::search::win_share::WinShare;
 use deepdeck_engine_runtime::engine::{DecisionKind, EngineDecisionRequest, GameState};
@@ -143,7 +143,7 @@ fn the_value_of_the_spell_says_whether_the_card_may_be_cast() {
         let first = played(spell, false, |state, request| {
             let (tree, marking, raw) = read(state, request);
             let found = ways(&tree, &marking, &trigger(&raw), me());
-            assert!(found.value_unread.is_none());
+            assert!(found.unread.is_none());
             assert!(place(&found).ends_with(&format!(":0@{value}")));
             offers = found.moves.iter().any(|(_, effect)| {
                 let after = tree.net.settle(&tree.net.fire(&marking, effect));
@@ -189,7 +189,7 @@ fn a_value_that_is_not_told_is_counted() {
             let item = trigger(&raw).with("decisions", told);
             let found = ways(&tree, &marking, &item, me());
             assert!(found.moves.is_empty());
-            assert_eq!(found.value_unread, Some("Powerbalance".into()));
+            assert_eq!(found.unread, Some(value_unread("Powerbalance".into())));
             let stack = raw.get("stack").items().iter().map(|o| {
                 if o.get("abilityKind").truthy() {
                     item.clone()
@@ -205,9 +205,8 @@ fn a_value_that_is_not_told_is_counted() {
     });
 }
 
-/// A trigger of any player's spells that acts on that player has a place for the other player's: the caster says which.
-#[test]
-fn the_caster_says_which_place_when_the_trigger_tells_the_players_apart() {
+/// The decks with the trigger of any player's spells, which also acts on that player; and its rule.
+fn of_any_player() -> (Match, Ir) {
     let mut cards = cards();
     let mut rule = Value::Null;
     for card in cards.decks.iter_mut().flatten() {
@@ -222,17 +221,27 @@ fn the_caster_says_which_place_when_the_trigger_tells_the_players_apart() {
         rule = card.rules[0].clone();
     }
     let rule = Ir::parse(&rule.to_string()).expect("a rule");
+    (cards, rule)
+}
+
+/// This trigger, its card's one rule another.
+fn with_rule(item: &Ir, rule: &Ir) -> Ir {
+    let card = item.get("card");
+    let rules = Ir::list([rule.clone()]);
+    let definition = card.get("definition").with("rules", rules);
+    item.with("card", card.with("definition", definition))
+        .with("abilityRule", rule.clone())
+}
+
+/// A trigger of any player's spells that acts on that player has a place for the other player's: the caster says which.
+#[test]
+fn the_caster_says_which_place_when_the_trigger_tells_the_players_apart() {
+    let (cards, rule) = of_any_player();
     // (the position is the Engine's, the trigger that waits there is the changed one)
     played("Hill Giant", false, |state, request| {
         let (tree, marking, raw) = read_with(&cards, state, request);
         let item = trigger(&raw);
-        let card = item.get("card");
-        let definition = card
-            .get("definition")
-            .with("rules", Ir::list([rule.clone()]));
-        let item = item
-            .with("card", card.with("definition", definition))
-            .with("abilityRule", rule.clone());
+        let item = with_rule(&item, &rule);
         for (caster, end) in [("opponent", ":0:opponent@4"), ("me", ":0@4")] {
             let told = item.get("decisions").with("triggeringPlayerId", caster);
             let found = ways(&tree, &marking, &item.with("decisions", told), me());
@@ -241,6 +250,35 @@ fn the_caster_says_which_place_when_the_trigger_tells_the_players_apart() {
         let told = ir!({"triggeringSpellManaValue": 4_i64});
         let found = ways(&tree, &marking, &item.with("decisions", told), me());
         assert!(found.moves.is_empty());
-        assert_eq!(found.value_unread, Some("Powerbalance".into()));
+        assert_eq!(found.unread, Some(player_unread("Powerbalance".into())));
+    });
+}
+
+/// The player first, then the value: `index:player@v`. Each pair has its one place, and what is missing is what is counted.
+#[test]
+fn the_player_and_the_value_name_one_place() {
+    let (cards, rule) = of_any_player();
+    played("Hill Giant", false, |state, request| {
+        let (tree, marking, raw) = read_with(&cards, state, request);
+        let item = with_rule(&trigger(&raw), &rule);
+        let found = |caster: &str, value: i64| {
+            let told = ir!({"triggeringPlayerId": caster, "triggeringSpellManaValue": value});
+            ways(&tree, &marking, &item.with("decisions", told), me())
+        };
+        for (caster, player) in [("me", ""), ("opponent", ":opponent")] {
+            // (a Goblin Piker's, a Hill Giant's)
+            for value in [2, 4] {
+                let one = found(caster, value);
+                assert!(one.unread.is_none());
+                assert_eq!(
+                    place(&one),
+                    format!("trig:me:Powerbalance:0{player}@{value}")
+                );
+            }
+            // (no spell of these decks)
+            let none = found(caster, 77);
+            assert!(none.moves.is_empty());
+            assert_eq!(none.unread, Some(value_unread("Powerbalance".into())));
+        }
     });
 }
