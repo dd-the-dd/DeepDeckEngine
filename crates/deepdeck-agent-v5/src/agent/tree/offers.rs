@@ -128,7 +128,9 @@ impl TreeAgent {
         }
         let none = actions.iter().find(|a| !a.is("castSpell"));
         let raw = &decision.game.raw;
-        let beneath = read_stack(&tree, &root, raw, decision.player_id);
+        let beneath = read_stack(&tree, &root, raw, decision.player_id, &|what| {
+            self.count(what)
+        });
         if beneath.is_none() {
             self.count("offer.stackUnread");
         }

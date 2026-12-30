@@ -321,6 +321,7 @@ impl TreeAgent {
             &root,
             &raw.with("stack", Ir::list(under)),
             decision.player_id,
+            &|what| self.count(what),
         );
         if under.is_none() {
             self.count("look.stackUnread");

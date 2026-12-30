@@ -25,6 +25,7 @@ mod nomads;
 mod now;
 mod opening;
 mod order;
+mod other_player;
 mod payments;
 mod picks;
 mod repeats;
