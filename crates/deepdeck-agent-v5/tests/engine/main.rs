@@ -4,6 +4,7 @@
 mod copies;
 mod countered;
 mod discards;
+mod entries;
 mod exiled;
 mod nomads;
 mod repeats;

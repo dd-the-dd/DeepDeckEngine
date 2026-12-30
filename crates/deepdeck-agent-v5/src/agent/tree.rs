@@ -55,6 +55,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 mod discards;
+mod entries;
 mod optional;
 mod targets;
 pub use optional::Performed;
@@ -1075,7 +1076,7 @@ impl TreeAgent {
             if !entering {
                 return or_v2(or_note(&|| self.mana_chosen(decision)));
             }
-            return or_v2(self.entered(decision));
+            return or_v2(self.entered(decision).or_else(|| self.entry_paid(decision)));
         }
         let hands = self.hands.borrow().clone();
         match hands {
