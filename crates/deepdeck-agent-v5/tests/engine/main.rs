@@ -6,6 +6,7 @@ mod countered;
 mod discards;
 mod exile_costs;
 mod exiled;
+mod figures;
 mod flashbacks;
 mod nomads;
 mod now;
