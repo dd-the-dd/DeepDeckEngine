@@ -175,6 +175,12 @@ pub(in crate::oracle::canonical) struct CardCollectionMemory {
     /// him to the battlefield transformed`): an exile of the source in that
     /// sequence binds the card it became (CR 400.7).
     continuation_returns_source: bool,
+    /// A type the enclosing sequence chose before the `you may` sentence
+    /// being lowered (CR 608.2d), which that sentence may read.
+    enclosing_type_chosen: bool,
+    /// The collections this program exiled from the top of one library until
+    /// a card matched: `that library` still names where they came from.
+    exiled_until_match: Vec<String>,
     /// The player targets the enclosing scope declared, keyed by the
     /// inherited binding a sequence of this scope names them with
     /// (`player_antecedent::inherited_player_binding`): an `If you do` body
@@ -370,6 +376,20 @@ impl CardCollectionMemory {
     /// from exile after the sequence lowered next.
     pub(in crate::oracle::canonical) fn set_continuation_returns_source(&mut self, returns: bool) {
         self.continuation_returns_source = returns;
+    }
+
+    /// Records whether the sequence enclosing the `you may` sentence lowered
+    /// next chose a type before it; returns the previous record.
+    pub(in crate::oracle::canonical) fn replace_enclosing_type_chosen(
+        &mut self,
+        chosen: bool,
+    ) -> bool {
+        std::mem::replace(&mut self.enclosing_type_chosen, chosen)
+    }
+
+    /// Whether an enclosing sequence already chose the program's type.
+    pub(in crate::oracle::canonical) fn enclosing_type_chosen(&self) -> bool {
+        self.enclosing_type_chosen
     }
 
     /// Whether the outcome body continuing the sequence being lowered
@@ -802,6 +822,18 @@ pub(in crate::oracle::canonical) fn defined_binding_names(
 fn value_kind_name(value: &Value) -> Option<&str> {
     value.get("kind").and_then(Value::as_str)
 }
+
+/// The binding of the observed collection every card of `cards` belongs to,
+/// through the filters and complements of it.
+fn observed_collection(cards: &Value) -> Option<&str> {
+    match cards["kind"].as_str()? {
+        "boundObjects" => cards["binding"].as_str(),
+        "setDifference" => observed_collection(&cards["left"]),
+        "filterObjects" => observed_collection(&cards["objects"]),
+        _ => None,
+    }
+}
+
 fn bound(name: &str) -> Value {
     json!({"kind":"boundObjects", "binding":name})
 }
@@ -1761,6 +1793,12 @@ impl CardCollectionMemory {
                     None,
                 ));
             }
+            CardCollectionReferenceNode::LinkedOwned => {
+                return Ok((
+                    json!({"kind":"cardsExiledWithSource", "link": "face", "owner": controller()}),
+                    None,
+                ));
+            }
             CardCollectionReferenceNode::Exiled
                 if self.view.is_none() || self.view_verb != Some(CardCollectionVerb::Exiled) =>
             {
@@ -1842,6 +1880,7 @@ impl CardCollectionMemory {
             CardCollectionReferenceNode::Exiled
             | CardCollectionReferenceNode::Linked
             | CardCollectionReferenceNode::LinkedOther
+            | CardCollectionReferenceNode::LinkedOwned
             | CardCollectionReferenceNode::Revealed => {
                 unreachable!("linked, exiled and revealed references are resolved above")
             }
@@ -2190,10 +2229,21 @@ impl CardCollectionMemory {
             self.mention(value.clone());
             return Ok(value);
         }
-        if let CardOperandNode::CommandZone { .. } = operand {
-            // Only a cast reads the command zone (CR 903.8); no other verb
-            // has a command-zone writer.
-            return Err(cursor.fail("the command zone only as the origin of a cast"));
+        if let CardOperandNode::CommandZone { predicate } = operand {
+            // `your commander` in the command zone (CR 903.3): one of the
+            // commanders its owner has there, chosen as the effect resolves
+            // when they have two (CR 903.3c, 608.2d).
+            let from = json!({
+                "kind": "cardsInZone",
+                "zone": {"kind": "commandZone", "player": controller()},
+                "where": your_commander_filter(cursor, predicate)?,
+            });
+            let id = self.allocate_selection_id("chosenCommander");
+            effects.push(json!({"kind":"chooseCards", "id":id, "player":controller(),
+                "from":from, "minimum":integer(1), "maximum":integer(1)}));
+            let value = (decision_result(&id), Some(1));
+            self.mention(value.clone());
+            return Ok(value);
         }
         if let CardOperandNode::ObjectAntecedent { reference, object } = operand {
             // The object this program already exiled is the card it became
@@ -3101,6 +3151,7 @@ impl CardCollectionMemory {
         reference: CardCollectionReferenceNode,
     ) -> MachineResult<CardZoneName> {
         let linked_exile = reference == CardCollectionReferenceNode::Linked
+            || reference == CardCollectionReferenceNode::LinkedOwned
             || (reference == CardCollectionReferenceNode::Exiled
                 && (self.last_exiled.is_some()
                     || self.view.is_none()
@@ -3355,14 +3406,7 @@ impl CardCollectionMemory {
             // and the caster's ownership are the cards' filter.
             CardOperandNode::CommandZone { predicate } => {
                 cursor.enter("lower.card-action.resolution-cast.command-zone");
-                cursor.require(
-                    *predicate
-                        == ObjectPredicate::Intersection(vec![
-                            ObjectPredicate::IsCommander,
-                            ObjectPredicate::OwnedByAbilityController { negated: false },
-                        ]),
-                    "your commander as the card cast from the command zone",
-                )?;
+                your_commander_filter(cursor, predicate)?;
                 mandatory = false;
                 (None, Some(1), vec!["commandZone"])
             }
@@ -3825,6 +3869,7 @@ impl CardCollectionMemory {
                 self.observe(&id, None);
                 self.view_verb = Some(CardCollectionVerb::Exiled);
                 self.view_zone = Some(CardZoneName::Exile);
+                self.exiled_until_match.push(id.clone());
                 self.last_exiled = Some((bound(&id), None));
                 self.selected.push(bound(&hit));
                 self.complement_exclusions.push(bound(&hit));
@@ -4130,10 +4175,28 @@ impl CardCollectionMemory {
                     permit.origin.is_none(),
                     "a stated origin only for a cast while the effect resolves",
                 )?;
-                cursor.require(
-                    permit.spell_limit.is_none(),
-                    "a resulting-spell limit only on a cast while the effect resolves",
-                )?;
+                // `Until your next turn, you may cast it if it's an instant
+                // or sorcery spell` (CR 601.3e): the later cast is judged on
+                // the characteristics it is cast with. Only properties
+                // printed on the spell are read then; an amount of this
+                // ability has no value any more.
+                let spell_limit = match &permit.spell_limit {
+                    Some(limit) => {
+                        cursor.enter("lower.card-action.permit.spell-limit");
+                        cursor.require(
+                            permit.verb == CardPermissionVerb::Cast
+                                && !matches!(permit.cards, CardOperandNode::HiddenChoice(_))
+                                && !matches!(permit.cards, CardOperandNode::ZoneCollection(_))
+                                && !limit.contains_numeric_comparison(),
+                            "a cast of bound cards limited by the characteristics of its spell",
+                        )?;
+                        Some(cursor.require_value(
+                            lower_spell_object_predicate(limit),
+                            "a resulting-spell limit the permission reads",
+                        )?)
+                    }
+                    None => None,
+                };
                 // A window permission is a player's later choice to cast;
                 // a substituted cost has no runtime on it yet.
                 if matches!(
@@ -4408,6 +4471,9 @@ impl CardCollectionMemory {
                     }
                     None => {}
                 }
+                if let Some(limit) = spell_limit {
+                    action["where"] = limit;
+                }
                 if let Some(replacement) = graveyard_exile {
                     action["exileInsteadOfGraveyard"] = replacement;
                 }
@@ -4463,8 +4529,13 @@ impl CardCollectionMemory {
                             .view_relocated
                             .or(self.view_zone)
                             .is_none_or(|zone| zone == CardZoneName::Library);
+                    // `put the exiled cards that weren't cast this way on the
+                    // bottom of that library`: exiled from one library by
+                    // this program, whose owner owns them all (CR 108.3).
+                    let exiled_from_library = observed_collection(&cards)
+                        .is_some_and(|id| self.exiled_until_match.iter().any(|known| known == id));
                     cursor.require(
-                        (self.view_from_library_top || chosen_in_library)
+                        (self.view_from_library_top || chosen_in_library || exiled_from_library)
                             && matches!(
                                 operand,
                                 CardOperandNode::Reference(_)
@@ -5081,6 +5152,23 @@ fn replace_exported_values(value: &mut Value, exports: &[(Value, Value)]) {
     }
 }
 
+/// The filter of `your commander` in the command zone, which holds only the
+/// cards its player owns (CR 408.1, 903.3).
+fn your_commander_filter(
+    cursor: &OracleTokenCursor<'_>,
+    predicate: &ObjectPredicate,
+) -> MachineResult<Value> {
+    cursor.require(
+        *predicate
+            == ObjectPredicate::Intersection(vec![
+                ObjectPredicate::IsCommander,
+                ObjectPredicate::OwnedByAbilityController { negated: false },
+            ]),
+        "your commander as the card of your command zone",
+    )?;
+    Ok(json!({"kind":"isCommander"}))
+}
+
 fn is_choice_result(cards: &Value) -> bool {
     match value_kind_name(cards) {
         Some("decisionResult") => true,
@@ -5263,6 +5351,10 @@ pub(in crate::oracle::canonical) fn card_target_declaration(
         CardTargetZoneOwner::AnyPlayer
         | CardTargetZoneOwner::OnePlayer
         | CardTargetZoneOwner::Opponent => json!({"kind":"anyGraveyard"}),
+        // The declared player: the program's declaration pass replaces the
+        // placeholder and orders the player before these cards
+        // (`declare_embedded_player_targets`).
+        CardTargetZoneOwner::TargetPlayer(player) => graveyard(super::lower_related_player(player)),
         _ => return Err(cursor.fail("a bound target-card zone owner")),
     };
     let mut decision = json!({"id":id,"kind":"chooseTargets",

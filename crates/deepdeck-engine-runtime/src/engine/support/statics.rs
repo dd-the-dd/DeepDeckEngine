@@ -510,6 +510,18 @@ pub(in crate::engine) fn battlefield_static_modifier_supported(modifier: &Value)
                     .get("duringControllerTurnOnly")
                     .is_none_or(Value::is_boolean)
                 && modifier.get("linkedToSource").is_none_or(Value::is_boolean)
+                // `cards exiled with this creature` (CR 607.2a).
+                && modifier.get("cards").is_none_or(|cards| {
+                    value_kind(cards) == Some("cardsExiledWithSource")
+                        && linked_exile_owner_supported(cards)
+                        && modifier["sourceZone"].as_str() == Some("exile")
+                })
+                && modifier
+                    .get("action")
+                    .is_none_or(|action| action.as_str() == Some("playLand"))
+                && modifier
+                    .get("spendManaAsThough")
+                    .is_none_or(mana_spending_policy::spend_as_though_supported)
                 && modifier.get("onceEachTurn").is_none_or(Value::is_boolean)
                 // `using its bestow ability`: only the keyword's casts.
                 && modifier

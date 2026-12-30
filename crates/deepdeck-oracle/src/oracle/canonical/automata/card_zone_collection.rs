@@ -600,6 +600,39 @@ pub(in crate::oracle::canonical) fn recognize_card_location(
     Ok(CardLocationNode::LinkedExile)
 }
 
+/// `cards [you own] exiled with` at `offset`. Lexical lookahead only.
+pub(in crate::oracle::canonical) fn linked_exile_card_set_starts(
+    cursor: &OracleTokenCursor<'_>,
+    offset: usize,
+) -> bool {
+    let is = |at: usize, word: &str| {
+        cursor
+            .peek_ahead(offset + at)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case(word))
+    };
+    let owned = if is(1, "you") && is(2, "own") { 2 } else { 0 };
+    is(0, "cards") && is(owned + 1, "exiled") && is(owned + 2, "with")
+}
+
+/// `cards [you own] exiled with SOURCE` (CR 607.2a, 108.3): every card the
+/// source's linked abilities exiled, or only those the ability's controller
+/// owns (`true`).
+pub(in crate::oracle::canonical) fn recognize_linked_exile_card_set(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<bool> {
+    cursor.enter("collection.linked-exile.card-set");
+    cursor.consume("cards")?;
+    let owned = cursor
+        .peek()
+        .is_some_and(|raw| raw.eq_ignore_ascii_case("you"));
+    if owned {
+        cursor.enter("collection.linked-exile.card-set.owner");
+        cursor.consume_phrase(&["you", "own"])?;
+    }
+    let CardLocationNode::LinkedExile = recognize_card_location(cursor)?;
+    Ok(owned)
+}
+
 /// Offset of `exiled with` after a card noun phrase at the cursor, within
 /// the clause: the linked-exile collection as a countable (`cards exiled
 /// with it`, `creature cards exiled with this artifact`). The words before

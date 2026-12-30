@@ -667,7 +667,8 @@ impl GameEngine {
                 ))
             }
             Some("opponentExtremum") => {
-                self.opponent_extremum(expression, &stack_object.controller)
+                let anchor = self.resolve_player(&expression["player"], stack_object, bindings)?;
+                self.opponent_extremum(expression, &anchor)
             }
             Some("colorsOfManaSpentToCastSource") => {
                 Some(mana_colors_spent_from_cast_decisions(decisions))

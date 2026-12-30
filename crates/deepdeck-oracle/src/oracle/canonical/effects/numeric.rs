@@ -968,6 +968,11 @@ fn lower_numeric_quantity(quantity: &NumericQuantity) -> Option<Value> {
         // CR 102.1-102.3: the members of a restricted population, counted
         // by the engine's player count over the same `filterPlayers` node.
         NumericQuantity::Players(query) => {
+            // `for each opponent who drew a card this way`: each member's
+            // own result, recorded by the preceding action's player loop.
+            if let Some(PlayerRelativePredicate::ActionResult(result)) = &query.predicate {
+                return super::pending_member_result_count(query, result);
+            }
             let players = lower_player_population_query(query, None).ok()?;
             // `players in the game` (CR 102.1): an unrestricted population of
             // every player is the bare player count.
@@ -1002,6 +1007,25 @@ fn lower_numeric_quantity(quantity: &NumericQuantity) -> Option<Value> {
             "kind": "highestCommanderTax",
             "player": controller(),
         })),
+        // CR 903.4: the colors of the commanders the controller owns.
+        NumericQuantity::CommanderIdentityColors => Some(json!({
+            "kind": "commanderColorIdentityCount",
+            "player": controller(),
+        })),
+        // One named player's records of the turn.
+        NumericQuantity::PlayerHistory(node) => {
+            let player = super::lower_related_player(node.player);
+            if player["kind"].as_str() == Some("unresolvedRelatedPlayer") {
+                return None;
+            }
+            let mut count = lower_event_history_count(
+                &node.pattern,
+                HistoryScope::ThisTurn,
+                HistoryAggregate::Total,
+            );
+            count["player"] = player;
+            Some(count)
+        }
         // One measure of the ability's controller.
         NumericQuantity::ControllerMeasure(measure) => {
             Some(lower_player_measure(measure, controller()))

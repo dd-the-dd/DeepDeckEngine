@@ -320,7 +320,9 @@ impl CollectionScope {
         // A linked set is not an observation of this program (CR 607.2a).
         if matches!(
             reference,
-            CardCollectionReferenceNode::Linked | CardCollectionReferenceNode::LinkedOther
+            CardCollectionReferenceNode::Linked
+                | CardCollectionReferenceNode::LinkedOther
+                | CardCollectionReferenceNode::LinkedOwned
         ) {
             return Ok(None);
         }
@@ -346,6 +348,7 @@ impl CollectionScope {
             | CardCollectionReferenceNode::Exiled
             | CardCollectionReferenceNode::Linked
             | CardCollectionReferenceNode::LinkedOther
+            | CardCollectionReferenceNode::LinkedOwned
             | CardCollectionReferenceNode::Revealed => {
                 unreachable!("structurally outside the checked scope slice")
             }

@@ -206,8 +206,52 @@ pub(in crate::oracle::canonical) fn declare_embedded_player_targets(
             _ => {}
         }
     }
+    /// Replaces the placeholder of one declaration's candidates: the
+    /// relation of the earlier declared player (CR 601.2c), as the candidate
+    /// query of a slot relative to an earlier slot carries it.
+    fn replace_candidate(value: &mut Value, site: usize, id: &str) {
+        if value["kind"].as_str() == Some(EMBEDDED_PLAYER_TARGET) {
+            if value["site"].as_u64() == Some(site as u64) {
+                *value = json!({ "kind": "controllerOf", "object": chosen_target(id) });
+            }
+            return;
+        }
+        if let Value::Object(values) = value {
+            values
+                .values_mut()
+                .for_each(|value| replace_candidate(value, site, id));
+        }
+    }
     // Object targets numeric operands declare share this program pass.
     super::declare_embedded_object_targets(effects, decisions)?;
+    // `X target cards from target player's graveyard` (CR 601.2c): the
+    // player is declared before the slot whose candidates read it.
+    let mut position = 0;
+    while position < decisions.len() {
+        let mut possessors = Vec::new();
+        collect(&decisions[position]["candidates"], &mut possessors);
+        for (binding, opponent, site) in possessors {
+            let key = PlayerTargetBinding {
+                effect_index: binding,
+            };
+            if declared.iter().any(|(declared, _)| *declared == key) {
+                return Err("one declared player for one action of the program");
+            }
+            let selector = TargetSelector::Player(if opponent {
+                PlayerPredicate::Opponent
+            } else {
+                PlayerPredicate::Any
+            });
+            let (_, candidates) = lower_target_selector_candidates(&selector)
+                .ok_or("a supported player target selector")?;
+            let id = format!("possessorTargetPlayer{binding}at{site}");
+            replace_candidate(&mut decisions[position]["candidates"], site, &id);
+            decisions.insert(position, target_decision(&id, candidates, 1, 1));
+            position += 1;
+            declared.push((key, id));
+        }
+        position += 1;
+    }
     let mut found = Vec::new();
     effects
         .iter()

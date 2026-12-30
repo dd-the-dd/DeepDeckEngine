@@ -234,6 +234,7 @@ fn require_ward_cost_bounds(
         | Cost::ReturnToHand { .. }
         | Cost::ExilePermanent { .. }
         | Cost::DiscardCard { .. }
+        | Cost::DiscardHand
         | Cost::Blight { .. }
         | Cost::TapObjects(_)
         | Cost::ChosenObjects(_)

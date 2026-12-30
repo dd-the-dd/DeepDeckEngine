@@ -674,6 +674,11 @@ pub(in crate::oracle::canonical) struct BindingEnvironment {
     /// object subject (`recognize_object_set_reference` defers to it). The
     /// program parent publishes it (`publish_program_antecedents`).
     pub players: Option<PlayerSetAntecedent>,
+    /// The population action immediately before the action being read, whose
+    /// members' performance a counted player's relative restates (`for each
+    /// opponent who drew a card this way`, CR 608.2c). The program parent
+    /// publishes it (`publish_program_antecedents`).
+    pub performance_producer: Option<super::PopulationPerformanceProducer>,
     /// The latest singular target of the program whose selector admits a
     /// player (`target player`, `target opponent`, `target player or
     /// planeswalker`). The program parent publishes it from its earlier
@@ -756,6 +761,12 @@ pub(in crate::oracle::canonical) struct BindingEnvironment {
     /// operands only (`player_subject::with_acting_player`); the lowering
     /// binds it to the action's player slot.
     pub acting_player: bool,
+    /// The one player other than the event's player and a declared player
+    /// who performed the sentence a postposed definition closes (`enchanted
+    /// player mills X cards, where X is the number of cards in their
+    /// graveyard`): the nearest antecedent of `their` (CR 608.2c).
+    /// Installed by the sentence parent around that definition only.
+    pub sentence_player: Option<BoundPlayerReference>,
     /// A structural producer of the clause being read published `object`
     /// (a preposed condition's subject, a created trigger's event subject,
     /// the possessor of a performer subject): it is the nearest antecedent
@@ -938,6 +949,7 @@ pub(in crate::oracle::canonical) fn publish_program_antecedents(
 ) -> BindingEnvironment {
     environment.player_target = program_player_target(effects);
     environment.players = program_player_set(effects);
+    environment.performance_producer = super::population_performance_producer(effects);
     environment.result_object = super::permanent_subject::program_action_result(effects);
     environment.declared_target = program_declared_target(effects);
     environment.restated_damage_recipient = restated_damage_recipient(effects);
@@ -3128,6 +3140,8 @@ impl BindingEnvironment {
             subject_declaration: None,
             effect_index: context.current_effect_index,
             action_result: None,
+            performance_producer: None,
+            sentence_player: None,
             number: None,
             objects: None,
             players: None,
@@ -3376,6 +3390,9 @@ pub(in crate::oracle::canonical) enum BoundPlayerReference {
     /// `that source's controller` (CR 120.1, 603.2): the player who
     /// controlled the source of the damage the event records.
     DamageSourceController,
+    /// `their` after `enchanted player VERBs` (CR 303.4): the player the
+    /// source Aura is attached to.
+    EnchantedPlayer,
 }
 
 impl BoundPlayerReference {
@@ -3391,7 +3408,8 @@ impl BoundPlayerReference {
             Self::EventSpellController
             | Self::DefendingPlayer
             | Self::ActingPlayer
-            | Self::DamageSourceController => None,
+            | Self::DamageSourceController
+            | Self::EnchantedPlayer => None,
         }
     }
 }
@@ -3845,6 +3863,16 @@ pub(in crate::oracle::canonical) fn recognize_that_player(
             object,
         });
     }
+    // `Whenever a permanent an opponent owns enters under your control,
+    // they ...`: the other player the object's ownership relation named.
+    if let Some(object) = other_player_owned_event_object(environment) {
+        cursor.enter("player-subject.object-owner");
+        cursor.enter("player-subject.complete");
+        return Ok(BoundPlayerReference::ObjectRelation {
+            relation: ObjectPlayerRelation::Owner,
+            object,
+        });
+    }
     // `deals damage to each player equal to the number of lands that player
     // controls`: the player of the action whose operand is being read.
     if environment.acting_player {
@@ -4105,6 +4133,35 @@ fn controlled_object_player(environment: &BindingEnvironment) -> Option<Permanen
         // land an opponent controls enters`).
         event.filter(|reference| *reference == antecedent.reference)
     })
+}
+
+/// The event's object written `a NOUN an opponent owns` or `a NOUN you
+/// don't own` (CR 108.3), when no controller relation names another player:
+/// its owner is `that player`. Another object named since is nearer.
+fn other_player_owned_event_object(
+    environment: &BindingEnvironment,
+) -> Option<PermanentEffectReference> {
+    fn owned_by_another(predicate: &ObjectPredicate) -> bool {
+        match predicate {
+            ObjectPredicate::OwnedByAbilityController { negated } => *negated,
+            ObjectPredicate::Intersection(operands) => operands.iter().any(owned_by_another),
+            ObjectPredicate::Union(branches) => {
+                !branches.is_empty() && branches.iter().all(owned_by_another)
+            }
+            _ => false,
+        }
+    }
+    let slot = environment.frame.event_object.as_ref()?;
+    let nearest = environment
+        .object
+        .as_ref()
+        .is_none_or(|antecedent| antecedent.reference == slot.reference);
+    (nearest
+        && slot.subject
+        && !slot.controller.is_some_and(names_other_player)
+        && relation_supported(slot.reference)
+        && owned_by_another(&slot.predicate))
+    .then_some(slot.reference)
 }
 
 /// The program's singular declared target that is no battlefield permanent

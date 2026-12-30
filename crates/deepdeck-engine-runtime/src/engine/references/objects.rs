@@ -265,7 +265,14 @@ impl GameEngine {
                                 == Some(stack_object.card.instance_id.as_str())
                     })
                     .filter_map(|modifier| modifier["cardInstanceId"].as_str())
-                    .filter(|instance_id| self.card_zone_owner_id(instance_id, "exile").is_some())
+                    // A card's exile zone is its owner's (CR 400.3).
+                    .filter(|instance_id| {
+                        self.card_zone_owner_id(instance_id, "exile")
+                            .is_some_and(|owner| {
+                                expression.get("owner").is_none()
+                                    || owner == stack_object.controller
+                            })
+                    })
                     .map(ToOwned::to_owned)
                     .collect(),
             ),

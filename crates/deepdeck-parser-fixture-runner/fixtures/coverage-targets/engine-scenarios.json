@@ -1972,10 +1972,7 @@
         "diagnostics": [
           {
             "abilityIndex": 2,
-            "code": "oracle_machine_failure",
-            "automaton": "static-casting-permission",
-            "state": "permission.origin.zone",
-            "found": "among"
+            "code": "oracle_machine_failure"
           }
         ]
       }

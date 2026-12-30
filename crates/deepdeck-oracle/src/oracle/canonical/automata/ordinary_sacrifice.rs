@@ -241,6 +241,10 @@ pub(in crate::oracle::canonical) fn recognize_selected_sacrifice_operand(
                         "a source exclusion among the permanents of the source's controller",
                     )?;
                     leading_exclusion = true;
+                } else if owner == SacrificeOperandOwner::AbilityController {
+                    // `three other nonland permanents`: the source exclusion
+                    // after a stated number (CR 109.2).
+                    leading_exclusion = recognize_optional_source_exclusion(cursor)?;
                 }
                 SelectionCount::Exactly(count)
             }

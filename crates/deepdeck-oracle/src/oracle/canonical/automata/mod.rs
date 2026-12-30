@@ -3106,8 +3106,9 @@ pub(in crate::oracle::canonical) use performer::{
     controller_reference_failure, damage_source_controller_at, genitive_base,
     object_relation_declaration_starts, performer_description, performer_modality,
     permission_sentence_end, person_shifted_permission_tokens, person_shifted_tokens,
-    population_permission_end, recognize_damage_source_controller, recognize_declaring_performer,
-    recognize_object_relation_declaration, recognize_performer, same_controller_set_player,
+    population_own_exiles_move, population_permission_end, recognize_damage_source_controller,
+    recognize_declaring_performer, recognize_object_relation_declaration, recognize_performer,
+    same_controller_set_player,
 };
 pub(in crate::oracle::canonical) use referenced_permanent_action::{
     OwnerLibraryPlacement, PartitiveSelectionNode, ReferencedPermanentAction,

@@ -710,6 +710,34 @@ impl RecognizedObjectQuery {
         })
     }
 
+    /// The subject of a zone-change event (`a permanent an opponent owns
+    /// enters under your control`). Every player but the ability's controller
+    /// is an opponent (CR 102.2), so an object an opponent owns is one the
+    /// controller does not own: the relation the event's record keeps
+    /// (CR 108.3). Any other relation reads as for a control consumer.
+    pub(in crate::oracle::canonical) fn into_event_subject_query(
+        mut self,
+        cursor: &mut OracleTokenCursor<'_>,
+    ) -> MachineResult<super::ObjectQueryNode> {
+        let opponent_owned = self.relations.owner.as_ref().is_some_and(|owner| {
+            owner.scope == QuerySubjectScope::OpponentOfAbilityController && !owner.site.past
+        });
+        if !opponent_owned {
+            return self.into_object_query(cursor);
+        }
+        self.relations.owner = None;
+        let mut query = self.into_object_query(cursor)?;
+        let owned = SelectorPredicate::OwnedByAbilityController { negated: true };
+        query.predicate = match query.predicate {
+            SelectorPredicate::Intersection(mut operands) => {
+                operands.push(owned);
+                SelectorPredicate::Intersection(operands)
+            }
+            predicate => SelectorPredicate::Intersection(vec![predicate, owned]),
+        };
+        Ok(query)
+    }
+
     /// The objects an event record describes (`a permanent you controlled
     /// left the battlefield this turn`): the control relation is the one the
     /// record keeps, the player who controlled the object as the event
@@ -891,6 +919,15 @@ pub(in crate::oracle::canonical) fn recognize_object_query(
     cursor: &mut OracleTokenCursor<'_>,
 ) -> MachineResult<super::ObjectQueryNode> {
     recognize_object_noun_query(cursor, ObjectQueryContext::ORDINARY)?.into_object_query(cursor)
+}
+
+/// The object query of a zone-change event's subject (see
+/// [`RecognizedObjectQuery::into_event_subject_query`]).
+pub(in crate::oracle::canonical) fn recognize_event_subject_query(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<super::ObjectQueryNode> {
+    recognize_object_noun_query(cursor, ObjectQueryContext::ORDINARY)?
+        .into_event_subject_query(cursor)
 }
 
 /// The ordinary object query of an event record, whose control relation may
@@ -4794,14 +4831,15 @@ fn stack_item_selector_starts(cursor: &OracleTokenCursor<'_>) -> bool {
             || raw.eq_ignore_ascii_case("triggered")
             || raw.eq_ignore_ascii_case("colorless")
             || raw.eq_ignore_ascii_case("ability")
-            || (raw.eq_ignore_ascii_case("spell")
-                && cursor
-                    .peek_ahead(1)
-                    .is_some_and(|s| s.eq_ignore_ascii_case("or"))
+            || raw.eq_ignore_ascii_case("abilities")
+            || ((raw.eq_ignore_ascii_case("spell") || raw.eq_ignore_ascii_case("spells"))
+                && cursor.peek_ahead(1).is_some_and(|s| {
+                    s.eq_ignore_ascii_case("or") || s.eq_ignore_ascii_case("and/or")
+                })
                 && cursor.peek_ahead(2).is_some_and(|s| {
                     matches!(
                         s.to_ascii_lowercase().as_str(),
-                        "ability" | "activated" | "triggered" | "colorless"
+                        "ability" | "abilities" | "activated" | "triggered" | "colorless"
                     )
                 }))
     })
@@ -4823,11 +4861,16 @@ fn recognize_stack_item_selector(
             }
             StackItemSelectorState::ConnectorOrComplete => {
                 cursor.enter("selector.stack-item.connector-or-complete");
-                if cursor
+                // `spells and/or abilities`: each member of the declaration
+                // is one or the other, the same union as `or` (CR 115.1).
+                if let Some(connector) = cursor
                     .peek()
-                    .is_some_and(|raw| raw.eq_ignore_ascii_case("or"))
+                    .filter(|raw| {
+                        raw.eq_ignore_ascii_case("or") || raw.eq_ignore_ascii_case("and/or")
+                    })
+                    .map(str::to_owned)
                 {
-                    cursor.consume("or")?;
+                    cursor.consume(&connector)?;
                     StackItemSelectorState::Branch
                 } else {
                     StackItemSelectorState::Complete
@@ -5004,12 +5047,12 @@ fn recognize_stack_item_branch(
 ) -> MachineResult<StackItemPredicate> {
     cursor.enter("selector.stack-item.branch-start");
     match cursor.peek().map(str::to_ascii_lowercase).as_deref() {
-        Some("spell") => {
-            cursor.consume("spell")?;
+        Some(noun @ ("spell" | "spells")) => {
+            cursor.consume(noun)?;
             Ok(StackItemPredicate::Spell)
         }
-        Some("ability") => {
-            cursor.consume("ability")?;
+        Some(noun @ ("ability" | "abilities")) => {
+            cursor.consume(noun)?;
             Ok(StackItemPredicate::Union(vec![
                 StackItemPredicate::Ability(StackAbilityKind::Activated),
                 StackItemPredicate::Ability(StackAbilityKind::Triggered),
@@ -5036,7 +5079,10 @@ fn recognize_stack_item_branch(
                 });
             if !shares_following_head {
                 cursor.enter("selector.stack-item.ability-noun");
-                cursor.consume("ability")?;
+                let plural = cursor
+                    .peek()
+                    .is_some_and(|raw| raw.eq_ignore_ascii_case("abilities"));
+                cursor.consume(if plural { "abilities" } else { "ability" })?;
             }
             Ok(StackItemPredicate::Ability(kind))
         }

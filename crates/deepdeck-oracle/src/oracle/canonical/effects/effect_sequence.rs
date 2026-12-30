@@ -657,7 +657,8 @@ fn lower_local_effect_sequence_with_collections(
     let mut action_starts = Vec::with_capacity(sequence.effects.len() + 1);
     // A reference to the creature type chosen on resolution must follow its
     // choice in program order (CR 608.2d); it is never borrowed backwards.
-    let mut creature_type_chosen = false;
+    // A `you may` sentence also reads the type its enclosing program chose.
+    let mut creature_type_chosen = collections.enclosing_type_chosen();
     let mut unbound_creature_type_from = 0_usize;
     // A card-type or land-type choice owns the program's chosen-type
     // references; they are rebound to it once the program is lowered.
@@ -1612,12 +1613,15 @@ fn lower_local_effect_sequence_with_collections(
                             .iter()
                             .any(returns_source_from_exile),
                 );
+                let outer_type_chosen =
+                    collections.replace_enclosing_type_chosen(creature_type_chosen);
                 let lowered = lower_local_effect_sequence_with_collections(
                     cursor,
                     body,
                     context,
                     collections,
                 );
+                collections.replace_enclosing_type_chosen(outer_type_chosen);
                 collections.set_continuation_returns_source(outer_returns_source);
                 collections.set_later_step_shuffles_library(outer_later_shuffles);
                 collections.leave_nested_object_scope(enclosing_objects);
@@ -4528,6 +4532,8 @@ fn lower_local_effect_sequence_with_collections(
         },
     )?;
     action_starts.push((effects.len(), decisions.len()));
+    super::bind_member_result_counts(cursor, &action_starts, &mut effects)
+        .map_err(EffectSequenceLoweringFailure::UnsupportedSupportLimit)?;
     let result_object_plans = plan_action_result_objects(
         sequence,
         &action_starts,
@@ -6828,6 +6834,8 @@ fn apply_performer(
         // event's record keeps for its source (`performer_lowering.rs`).
         PerformerNode::DamageSourceController => super::damage_source_controller_performer(),
         PerformerNode::TurnPlayer => super::turn_player_performer(),
+        // CR 303.4: the player the source Aura is attached to.
+        PerformerNode::EnchantedPlayer => super::enchanted_player(),
         // CR 608.2d: the controller chooses one player of the population on
         // resolution; every primitive of the action (and of the verbs that
         // continue it) names the same choice. The choice is the shared

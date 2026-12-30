@@ -9294,24 +9294,15 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilityCount": 1,
         "abilities": [
           {
             "index": 0,
-            "status": "unsupported",
+            "status": "canonical",
             "recognizer": "native",
             "abilityType": "spellAbility"
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "automaton": "contextual-effect-program",
-            "state": "sequence.connector-or-end",
-            "found": "from"
           }
         ]
       }
@@ -11906,18 +11897,14 @@
         "abilities": [
           {
             "index": 0,
-            "status": "unsupported",
-            "recognizer": "native",
-            "abilityType": "staticAbility"
+            "status": "unsupported"
           }
         ],
         "diagnostics": [
           {
             "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "automaton": "ability-frame",
-            "state": "ability-frame.permission.action",
-            "found": "cast"
+            "code": "oracle_card_composition_failure",
+            "state": "binding.linked-exile.producer"
           }
         ]
       }

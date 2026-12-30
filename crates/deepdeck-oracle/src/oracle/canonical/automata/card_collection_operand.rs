@@ -20,6 +20,9 @@ pub(in crate::oracle::canonical) enum CardCollectionReferenceNode {
     /// `each other card exiled with this NOUN|it` (CR 607.2a): the linked
     /// cards except the ones this program exiled.
     LinkedOther,
+    /// `cards you own exiled with this NOUN|it` (CR 607.2a, 108.3): the
+    /// linked cards the ability's controller owns.
+    LinkedOwned,
     /// `the revealed card(s)`: the cards the most recent reveal action of
     /// this program revealed. The lowerer proves that reveal exists.
     Revealed,
@@ -145,6 +148,17 @@ pub(in crate::oracle::canonical) fn try_recognize_card_collection_reference(
             } else {
                 CardCollectionReferenceNode::Linked
             }
+        }
+        Some("cards")
+            if trial
+                .peek_ahead(1)
+                .is_some_and(|raw| raw.eq_ignore_ascii_case("you"))
+                && super::linked_exile_card_set_starts(&trial, 0) =>
+        {
+            if let Err(f) = super::recognize_linked_exile_card_set(&mut trial) {
+                return CollectionOperandAttempt::RejectedCandidate(f);
+            }
+            CardCollectionReferenceNode::LinkedOwned
         }
         Some("cards") => {
             if let Err(f) = recognize_exiled_with_source(&mut trial) {

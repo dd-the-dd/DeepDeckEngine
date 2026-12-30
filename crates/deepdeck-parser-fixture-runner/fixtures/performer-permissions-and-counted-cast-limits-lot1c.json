@@ -1,0 +1,284 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "performer-permissions-and-counted-cast-limits-lot1c",
+  "cases": [
+    {
+      "id": "performer-permission.stardew-valley",
+      "request": {
+        "cardName": "Stardew Valley",
+        "typeLine": "Land",
+        "manaCost": "",
+        "oracleText": "{T}: Add {C}.\n{2}, {T}, Tap an untapped creature you control: Create a Food token.\n{3}, {T}: Choose target permanent you control. Draw a card, then another player of your choice may gain control of that permanent. Activate only as a sorcery.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "drawCards"
+              },
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "choosePlayers"
+              },
+              {
+                "pointer": "/effects/1/candidates/kind",
+                "equals": "opponentsOf"
+              },
+              {
+                "pointer": "/effects/2/kind",
+                "equals": "optionalEffects"
+              },
+              {
+                "pointer": "/effects/2/effects/0/kind",
+                "equals": "gainControlPermanent"
+              },
+              {
+                "pointer": "/effects/2/effects/0/permanent/kind",
+                "equals": "chosenTarget"
+              },
+              {
+                "pointer": "/effects/2/effects/0/permanent/id",
+                "equals": "targetPermanent"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "performer-permission.opponent-sibling",
+      "request": {
+        "cardName": "Fixture Bargain",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{U}",
+        "oracleText": "Choose target artifact. An opponent of your choice may gain control of that artifact.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "choosePlayers"
+              },
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "optionalEffects"
+              },
+              {
+                "pointer": "/effects/1/effects/0/kind",
+                "equals": "gainControlPermanent"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "counted-cast-limit.solstice-revelations",
+      "request": {
+        "cardName": "Solstice Revelations",
+        "typeLine": "Instant — Lesson",
+        "manaCost": "{2}{R}",
+        "oracleText": "Exile cards from the top of your library until you exile a nonland card. You may cast that card without paying its mana cost if the spell's mana value is less than the number of Mountains you control. If you don't cast that card this way, put it into your hand.\nFlashback {6}{R} (You may cast this card from your graveyard for its flashback cost. Then exile it.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "exileFromTopUntil"
+              },
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "optionalAction"
+              },
+              {
+                "pointer": "/effects/1/action/kind",
+                "equals": "castAnyNumber"
+              },
+              {
+                "pointer": "/effects/1/action/spellWhere/kind",
+                "equals": "compare"
+              },
+              {
+                "pointer": "/effects/1/action/spellWhere/operator",
+                "equals": "<"
+              },
+              {
+                "pointer": "/effects/1/action/spellWhere/right/kind",
+                "equals": "countPermanents"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "counted-cast-limit.creatures-sibling",
+      "request": {
+        "cardName": "Fixture Revel",
+        "typeLine": "Instant",
+        "manaCost": "{2}{G}",
+        "oracleText": "Exile cards from the top of your library until you exile a nonland card. You may cast that card without paying its mana cost if that spell's mana value is less than or equal to the number of creatures you control. If you don't cast that card this way, put it into your hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "exileFromTopUntil"
+              },
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "optionalAction"
+              },
+              {
+                "pointer": "/effects/1/action/kind",
+                "equals": "castAnyNumber"
+              },
+              {
+                "pointer": "/effects/1/action/spellWhere/operator",
+                "equals": "<="
+              },
+              {
+                "pointer": "/effects/1/action/spellWhere/right/kind",
+                "equals": "countPermanents"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "own-exiles.living-death",
+      "request": {
+        "cardName": "Living Death",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}{B}{B}",
+        "oracleText": "Each player exiles all creature cards from their graveyard, then sacrifices all creatures they control, then puts all cards they exiled this way onto the battlefield.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "forEachPlayer"
+              },
+              {
+                "pointer": "/effects/0/collect/bind",
+                "equals": "exiledObject"
+              },
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "forEachPlayer"
+              },
+              {
+                "pointer": "/effects/1/effects/0/kind",
+                "equals": "sacrificePermanents"
+              },
+              {
+                "pointer": "/effects/2/kind",
+                "equals": "moveCards"
+              },
+              {
+                "pointer": "/effects/2/cards/kind",
+                "equals": "boundObjects"
+              },
+              {
+                "pointer": "/effects/2/cards/binding",
+                "equals": "exiledObject"
+              },
+              {
+                "pointer": "/effects/2/to/kind",
+                "equals": "battlefield"
+              },
+              {
+                "pointer": "/effects/2/to/player/kind",
+                "equals": "ownerOf"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "own-exiles.artifacts-sibling",
+      "request": {
+        "cardName": "Fixture Reforging",
+        "typeLine": "Sorcery",
+        "manaCost": "{4}",
+        "oracleText": "Each player exiles all artifact cards from their graveyard, then puts all cards they exiled this way onto the battlefield tapped.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "forEachPlayer"
+              },
+              {
+                "pointer": "/effects/0/collect/bind",
+                "equals": "exiledObject"
+              },
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "moveCards"
+              },
+              {
+                "pointer": "/effects/1/to/kind",
+                "equals": "battlefield"
+              },
+              {
+                "pointer": "/effects/1/to/tapped",
+                "equals": true
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

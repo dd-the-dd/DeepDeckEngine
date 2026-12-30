@@ -280,30 +280,115 @@ pub(in crate::oracle::canonical) struct CardPermissionNode {
     pub spell_limit: Option<ObjectPredicate>,
 }
 
-/// `if that spell's mana value ...` right after a cast: the resulting-spell
+/// `if that|the spell's mana value ...` right after a cast: the resulting-spell
 /// limit of the cast. Pure lookahead.
 fn resulting_spell_limit_starts(cursor: &OracleTokenCursor<'_>) -> bool {
     peek_word(cursor, 0, "if")
-        && peek_word(cursor, 1, "that")
+        && (peek_word(cursor, 1, "that") || peek_word(cursor, 1, "the"))
         && cursor.peek_ahead(2).is_some_and(|raw| {
             raw.eq_ignore_ascii_case("spell's") || raw.eq_ignore_ascii_case("spell\u{2019}s")
         })
         && numeric_property_starts_at(cursor, 3)
 }
 
-/// `if that spell's PROPERTY is COMPARISON`: the shared numeric property and
-/// its literal comparison tail, over the spell the cast creates.
+/// `if that|the spell's PROPERTY is COMPARISON`: the shared numeric property
+/// and its comparison tail, over the spell the cast creates. The compared
+/// amount is evaluated once, as the cast is offered (CR 608.2c, 608.2h).
 fn recognize_resulting_spell_limit(
     cursor: &mut OracleTokenCursor<'_>,
 ) -> MachineResult<ObjectPredicate> {
     cursor.enter("card-action.permit.spell-limit");
     let possessive = cursor.peek_ahead(2).unwrap_or("spell's").to_owned();
-    cursor.consume_phrase(&["if", "that"])?;
+    let determiner = cursor.peek_ahead(1).unwrap_or("that").to_owned();
+    cursor.consume_phrase(&["if", &determiner])?;
     cursor.consume(&possessive)?;
     let property = recognize_selector_numeric_property(cursor)?;
     cursor.enter("card-action.permit.spell-limit.copula");
     cursor.consume("is")?;
-    recognize_numeric_property_comparison_tail(cursor, property)
+    super::recognize_admitted_property_comparison_tail(
+        cursor,
+        property,
+        super::ComparisonRhsAdmission::ResolvingObjectCondition,
+    )
+}
+
+/// `if it's a|an [QUERY] spell [with lesser mana value]` right after a cast:
+/// the resulting spell itself, not the card, has to match (CR 601.3e, 709.3).
+/// A cast performed while the effect resolves keeps the plain form as the
+/// condition of its sentence, so only a cast with a stated window and a
+/// comparison with an antecedent are claimed here. Pure lookahead.
+fn resulting_spell_class_starts(cursor: &OracleTokenCursor<'_>, windowed: bool) -> bool {
+    if !(peek_word(cursor, 0, "if")
+        && (peek_word(cursor, 1, "it's") || peek_word(cursor, 1, "it\u{2019}s"))
+        && (peek_word(cursor, 2, "a") || peek_word(cursor, 2, "an")))
+    {
+        return false;
+    }
+    let Some(noun) = (3..12)
+        .take_while(|offset| {
+            cursor
+                .peek_ahead(*offset)
+                .is_some_and(|raw| !matches!(raw, "." | "," | ";"))
+        })
+        .find(|offset| peek_word(cursor, *offset, "spell"))
+    else {
+        return false;
+    };
+    let mut after = cursor.clone();
+    if after.advance_to(cursor.position() + noun + 1).is_err() {
+        return false;
+    }
+    spell_comparison_starts(&after) || (windowed && matches!(after.peek(), None | Some(".")))
+}
+
+/// `if it's a|an [QUERY] spell [with ...]`: the shared spell query and its
+/// mana-value comparison, over the spell the cast creates.
+fn recognize_resulting_spell_class(
+    cursor: &mut OracleTokenCursor<'_>,
+    frame: CardActionReadContext<'_>,
+) -> MachineResult<ObjectPredicate> {
+    cursor.enter("card-action.permit.spell-class");
+    cursor.consume("if")?;
+    let copula = cursor.peek().unwrap_or("it's").to_owned();
+    cursor.consume(&copula)?;
+    let (phrase, comparison) =
+        recognize_permitted_noun_phrase(cursor, frame, &[ObjectKind::Spell])?;
+    cursor.enter("card-action.permit.spell-class.query");
+    cursor.require(
+        phrase.domain == Some(ObjectKind::Spell)
+            && !phrase.exclude_source
+            && phrase.query.relations().is_empty(),
+        "an unscoped spell query",
+    )?;
+    let predicate = phrase.query.predicate().clone();
+    Ok(match comparison {
+        Some(comparison) => intersect_predicate(predicate, comparison),
+        None => predicate,
+    })
+}
+
+/// `if the two spells have the same mana value` (CR 202.3): the spell the
+/// cast creates and the spell of the triggering cast. Pure lookahead.
+fn two_spells_limit_starts(cursor: &OracleTokenCursor<'_>) -> bool {
+    ["if", "the", "two", "spells", "have"]
+        .iter()
+        .enumerate()
+        .all(|(offset, word)| peek_word(cursor, offset, word))
+}
+
+fn recognize_two_spells_limit(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<ObjectPredicate> {
+    cursor.enter("card-action.permit.two-spells");
+    cursor.consume_phrase(&[
+        "if", "the", "two", "spells", "have", "the", "same", "mana", "value",
+    ])?;
+    cursor.enter("card-action.permit.two-spells.antecedent");
+    Ok(ObjectPredicate::NumericComparison {
+        left: SelectorNumericProperty::ManaValue,
+        operator: NumericComparisonOperator::Equal,
+        right: Box::new(antecedent_spell_mana_value(cursor)?),
+    })
 }
 
 /// `. A|Each spell cast [by an opponent] this way costs MANA more to cast`:
@@ -783,6 +868,7 @@ fn card_pronoun_object_antecedent(
         | CardCollectionReferenceNode::Exiled
         | CardCollectionReferenceNode::Linked
         | CardCollectionReferenceNode::LinkedOther
+        | CardCollectionReferenceNode::LinkedOwned
         | CardCollectionReferenceNode::Revealed => None,
     }
 }
@@ -1084,6 +1170,26 @@ pub(in crate::oracle::canonical) fn recognize_card_action(
             return Ok(Some(moved_cards(cursor, cards, destination)));
         }
     }
+    if let Some(origin) = your_commander_move_origin(cursor) {
+        // `put your commander into your hand from the command zone` (CR
+        // 408.1, 903.3): the origin closes the clause, after the destination.
+        cursor.enter("card-action.move.your-commander");
+        let predicate = recognize_your_commander(cursor)?;
+        let destination = cursor.bounded(origin, |cursor| {
+            recognize_card_action_destination(cursor, "put")
+        })?;
+        cursor.enter("card-action.move.your-commander.destination");
+        cursor.require(
+            destination.zone == CardZoneName::Hand,
+            "your hand as the destination of your commander",
+        )?;
+        cursor.consume_phrase(&COMMAND_ZONE_ORIGIN)?;
+        return Ok(Some(moved_cards(
+            cursor,
+            CardOperandNode::CommandZone { predicate },
+            destination,
+        )));
+    }
     let cards = operand(cursor)?;
     // `put that card onto the battlefield or into your hand`: the move's
     // destination may be a per-card destination choice (CR 608.2d).
@@ -1136,6 +1242,30 @@ pub(in crate::oracle::canonical) fn try_recognize_card_action_outcome(
         Ok(None) => CollectionOperandAttempt::NotClaimed,
         Err(failure) => CollectionOperandAttempt::RejectedCandidate(failure),
     }
+}
+
+const COMMAND_ZONE_ORIGIN: [&str; 4] = ["from", "the", "command", "zone"];
+
+/// The position of `from the command zone` after `your commander` in the
+/// clause at the cursor. Lexical lookahead only.
+fn your_commander_move_origin(cursor: &OracleTokenCursor<'_>) -> Option<usize> {
+    if !your_commander_starts(cursor) {
+        return None;
+    }
+    (2..10)
+        .take_while(|offset| {
+            cursor
+                .peek_ahead(*offset)
+                .is_some_and(|raw| !matches!(raw, "." | "," | ";"))
+        })
+        .find(|offset| {
+            COMMAND_ZONE_ORIGIN.iter().enumerate().all(|(at, word)| {
+                cursor
+                    .peek_ahead(offset + at)
+                    .is_some_and(|raw| raw.eq_ignore_ascii_case(word))
+            })
+        })
+        .map(|offset| cursor.position() + offset)
 }
 
 /// One card move. A declared target a pronoun puts onto the battlefield
@@ -2355,7 +2485,7 @@ fn recognize_permitted_spells_anaphor(cursor: &mut OracleTokenCursor<'_>) -> Mac
 /// player's (`you may spend`), the passive one has no actor (`mana of any
 /// type can be spent`). The scope restates the permitted casts; a
 /// scope-less allowance is not this permission's.
-fn recognize_spending_clause(
+pub(in crate::oracle::canonical) fn recognize_spending_clause(
     cursor: &mut OracleTokenCursor<'_>,
 ) -> MachineResult<ManaSpendAllowanceNode> {
     cursor.enter("card-action.permit.spending.actor");
@@ -2556,6 +2686,7 @@ fn recognize_permitted_card_origin(
                 CardCollectionReferenceNode::Antecedent
                     | CardCollectionReferenceNode::Exiled
                     | CardCollectionReferenceNode::Linked
+                    | CardCollectionReferenceNode::LinkedOwned
             ),
             "them, those cards, the exiled cards or cards exiled with the source",
         )?;
@@ -3263,6 +3394,13 @@ fn recognize_reveal_until(
     // a comparison may read the source's numeric facts where the frame
     // proves its source, and a relative `with lesser mana value` reads the
     // clause's antecedent (`relative_comparison_antecedent`).
+    // `until you reveal a number of Zombie creature cards equal to AMOUNT`
+    // (CR 107.1): the shared deferred quantity, closed after the query.
+    let deferred = if active {
+        recognize_deferred_quantity(cursor)?
+    } else {
+        None
+    };
     let (phrase, comparison) = recognize_permitted_noun_phrase(cursor, frame, &[ObjectKind::Card])?;
     if !active {
         // `is|are revealed`: the participle of the action's own verb, the
@@ -3278,11 +3416,15 @@ fn recognize_reveal_until(
         cursor.consume(if singular { "is" } else { "are" })?;
         cursor.consume(verb.participle())?;
     }
-    let quantity = match phrase.determiner {
-        Some(ObjectDeterminer::Chosen {
-            quantity: ChosenObjectQuantity::Exactly(quantity),
-            another: false,
-        }) if !phrase.exclude_source => quantity,
+    let quantity = match (deferred, phrase.determiner) {
+        (Some(opened), None) if !phrase.exclude_source => opened.close(cursor, None)?,
+        (
+            None,
+            Some(ObjectDeterminer::Chosen {
+                quantity: ChosenObjectQuantity::Exactly(quantity),
+                another: false,
+            }),
+        ) if !phrase.exclude_source => quantity,
         _ => return Err(cursor.fail("`a` or a count of revealed cards")),
     };
     if let NumericExpression::Atom(NumericAtom::Integer(value)) = &quantity {
@@ -3859,6 +4001,10 @@ fn recognize_card_permission_frame(
     let mut spending = recognize_coordinated_spending(cursor)?;
     let spell_limit = if resulting_spell_limit_starts(cursor) {
         Some(recognize_resulting_spell_limit(cursor)?)
+    } else if two_spells_limit_starts(cursor) {
+        Some(recognize_two_spells_limit(cursor)?)
+    } else if resulting_spell_class_starts(cursor, duration.is_some() || window.is_some()) {
+        Some(recognize_resulting_spell_class(cursor, frame)?)
     } else {
         None
     };

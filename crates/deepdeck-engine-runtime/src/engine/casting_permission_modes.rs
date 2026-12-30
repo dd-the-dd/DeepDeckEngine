@@ -72,6 +72,26 @@ pub(super) fn static_casting_life_cost(decisions: &BTreeMap<String, Value>) -> i
 fn ordinary_base(decisions: &BTreeMap<String, Value>) -> bool {
     CastingMode::of(decisions).uses_ordinary_base()
 }
+/// CR 305.9: a cast permission admits no land card and a land permission
+/// (`action: playLand`) nothing else. A modal double-faced card is admitted
+/// when one of its faces is what the action needs (CR 712.12).
+fn permitted_action_admits(modifier: &Value, definition: &CardDefinition) -> bool {
+    let plays_land = modifier["action"].as_str() == Some("playLand");
+    let faces = split_face_definitions(definition);
+    if faces.is_empty() {
+        is_land(definition) == plays_land
+    } else {
+        faces.iter().any(|face| is_land(face) == plays_land)
+    }
+}
+
+/// Whether a `castingPermission` reaches the cards exiled with its source
+/// (`cards: cardsExiledWithSource`, CR 607.2a).
+pub(super) fn linked_exile_permission(modifier: &Value) -> bool {
+    modifier["linkedToSource"].as_bool() == Some(true)
+        || value_kind(&modifier["cards"]) == Some("cardsExiledWithSource")
+}
+
 impl GameEngine {
     /// The one scope check for a permission that names a card: whether it
     /// currently lets `player_id` use that card. It resolves the permitted
@@ -194,8 +214,7 @@ impl GameEngine {
                 }
             }
             "exile"
-                if own(&player.exile)
-                    && card.owner == player.id
+                if self.card_in_permission_zone(&card.instance_id, "exile")
                     && self
                         .battlefield_casting_permission(&player.id, card, "exile")
                         .is_some() =>
@@ -385,6 +404,25 @@ impl GameEngine {
         });
     }
 
+    /// The cards in any player's exile that a linked static permission of
+    /// `player_id` may let them play (CR 607.2a). Each is still admitted by
+    /// its casting route.
+    pub(in crate::engine) fn linked_exile_permission_cards(
+        &self,
+        player_id: &str,
+    ) -> Vec<&CardInstance> {
+        let mut cards = Vec::new();
+        for (source, modifier) in self.shared_battlefield_static_modifiers().iter() {
+            if source.controller == player_id
+                && value_kind(modifier) == Some("castingPermission")
+                && linked_exile_permission(modifier)
+            {
+                cards.extend(self.cards_exiled_with(source));
+            }
+        }
+        cards
+    }
+
     pub(super) fn static_casting_permission_applies(
         &self,
         source: &CardInstance,
@@ -406,7 +444,14 @@ impl GameEngine {
             }
             && matches_card_filter(&card.definition, &modifier["where"])
             && static_player_permissions::casting_permission_admits_card(modifier, source, card)
-            && (!modifier["linkedToSource"].as_bool().unwrap_or(false)
+            && permitted_action_admits(modifier, &card.definition)
+            // A personal exile zone is its owner's; only a linked set reaches
+            // the cards of every player (CR 607.2a).
+            && (source_zone != "exile"
+                || linked_exile_permission(modifier)
+                || card.owner == player_id)
+            && (modifier["cards"].get("owner").is_none() || card.owner == source.controller)
+            && (!linked_exile_permission(modifier)
                 || self.state.rule_modifiers.iter().any(|link| {
                     value_kind(link) == Some("exiledWithSource")
                         && link["sourceCardInstanceId"].as_str()

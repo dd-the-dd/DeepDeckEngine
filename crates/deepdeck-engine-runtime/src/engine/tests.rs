@@ -21422,6 +21422,22 @@ mod counted_statics_and_cost_changes_runtime;
 
 #[path = "tests/entry_choices_and_copy_exceptions_runtime.rs"]
 mod entry_choices_and_copy_exceptions_runtime;
+#[path = "tests/lot1c_choices_and_casts_runtime.rs"]
+mod lot1c_choices_and_casts_runtime;
+#[path = "tests/lot1c_costs_and_colors_runtime.rs"]
+mod lot1c_costs_and_colors_runtime;
+#[path = "tests/lot1c_counts_and_graveyards_runtime.rs"]
+mod lot1c_counts_and_graveyards_runtime;
+#[path = "tests/lot1c_linked_exile_permissions_runtime.rs"]
+mod lot1c_linked_exile_permissions_runtime;
+#[path = "tests/lot1c_other_players_and_wands_runtime.rs"]
+mod lot1c_other_players_and_wands_runtime;
+#[path = "tests/lot1c_owned_entries_and_exhaust_runtime.rs"]
+mod lot1c_owned_entries_and_exhaust_runtime;
+#[path = "tests/lot1c_play_support.rs"]
+mod lot1c_play_support;
+#[path = "tests/lot1c_spell_limits_and_chosen_types_runtime.rs"]
+mod lot1c_spell_limits_and_chosen_types_runtime;
 
 #[path = "tests/alternative_activation_costs_runtime.rs"]
 mod alternative_activation_costs_runtime;
