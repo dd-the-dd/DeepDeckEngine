@@ -4,4 +4,5 @@ mod attack_declaration;
 mod offers;
 mod optional;
 mod payments;
+mod protection;
 mod whole;

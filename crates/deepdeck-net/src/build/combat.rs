@@ -4,12 +4,13 @@ use super::combat_moves::{dies, gains_life, to_graveyard};
 use super::core::{Builder, EachDestroyed, card_of, counters_entered_with};
 use super::tools::{none_in, one, parts, some_in, tag, terms_of, text_of, tok, who};
 use crate::cards::card_fields::is_digits;
+use crate::cards::cast_profile::card_colors;
 use crate::cards::graph::other;
 use crate::cards::readers::{counted_value, is_type, kind_matches, mana_value, number, x_entering};
 use crate::expr::carried_const;
 use crate::kinds::{
-    LIFE_ON_DAMAGE, UNKNOWN_KINDS, lasting, lineage, made_token, owner_of, power_of, present,
-    toughness_left, toughness_of,
+    LIFE_ON_DAMAGE, PROTECTION, UNKNOWN_KINDS, lasting, lineage, made_token, owner_of, power_of,
+    present, protected_colors, toughness_left, toughness_of,
 };
 use crate::net::{BIG_GUARD, Op};
 use crate::zones::{BATTLEFIELD_ZONES, COMBAT_SCRATCH, IDLE_ZONES, sorcery_window};
@@ -83,12 +84,24 @@ fn minus(constant: f64, places: impl IntoIterator<Item = Sym>, floor: f64) -> Ex
 }
 /// `place.split(":", 3)[3]`: the blockers of a pair place.
 fn blockers_of(pair: Sym) -> &'static str {
-    pair.as_str().splitn(4, ':').nth(3).unwrap_or("")
+    crate::zones::pair_blockers(pair.as_str())
+}
+/// The blockers of a pair place, in a move's name.
+fn blockers_tag(pair: Sym) -> String {
+    tagged(blockers_of(pair))
+}
+/// Part of a place in a move's name.
+fn tagged(text: &str) -> String {
+    text.replace(':', "@").replace("protection@", PROTECTION)
 }
 /// Whether two parts of a place in a row name the side and the kind.
 fn names(place: Sym, q: Sym, kind: Sym) -> bool {
-    let held: Vec<&str> = place.as_str().split(':').collect();
-    (1..held.len().saturating_sub(1)).any(|i| q == *held[i] && kind == *held[i + 1])
+    // (a kind may have a `:` of its own: `<kind>+protection:R`)
+    let named = format!(":{q}:{kind}");
+    place
+        .as_str()
+        .match_indices(&named)
+        .any(|(at, _)| matches!(place.as_bytes().get(at + named.len()), None | Some(b':')))
 }
 /// One of the kind's blocked attackers leaves (`blockedKind`).
 fn unblocked(q: Sym, kind: Sym) -> (Sym, Expr) {
@@ -859,7 +872,11 @@ impl Builder {
     /// each (`dmgEach`) as its own; a move of every creature of a kind (transfers) takes all of it. Run once every move is
     /// made.
     pub fn marks_follow(&mut self) {
+        let pairs = self.net.pairs.clone();
         let kind_of = |place: Sym| -> Option<(Sym, Sym)> {
+            if let Some(attacker) = pairs.get(&place) {
+                return Some(*attacker); // a blocked attacker
+            }
             let (zone, q, kind) = parts(place);
             ((BATTLEFIELD_ZONES.contains(&zone) || matches!(zone, "struck" | "done"))
                 && place.matches(':').count() >= 2)
@@ -884,12 +901,29 @@ impl Builder {
                 .collect();
             let (mut inputs, mut outputs, mut transfers): (Arcs, Arcs, Vec<(Sym, Sym)>) =
                 (vec![], vec![], vec![]);
+            // how many of each kind come (more than leave), so that a creature that only taps to pay is not the one that
+            // changes kind
+            let more = |k: &(Sym, Sym)| -> f64 {
+                let count = |arcs: &Arcs| -> f64 {
+                    arcs.iter()
+                        .filter(|(p, _)| kind_of(*p) == Some(*k))
+                        .map(|(_, w)| w.constant().unwrap_or(1.0))
+                        .sum()
+                };
+                count(&t.outputs) - count(&t.inputs)
+            };
             let mut paired: Set<(Sym, Sym)> = Set::default();
             for a in &taken {
-                let b = put.iter().find(|k| {
-                    !taken.contains(*k) && !paired.contains(*k) && self.same_object_moved(*a, **k)
-                });
-                let Some(b) = b.copied() else { continue };
+                let b = if more(a) < 0.0 {
+                    put.iter()
+                        .find(|k| {
+                            more(k) > 0.0 && !paired.contains(*k) && self.same_object_moved(*a, **k)
+                        })
+                        .copied()
+                } else {
+                    None
+                };
+                let Some(b) = b else { continue };
                 paired.insert(b);
                 let ((q, kind), (to_q, to_kind)) = (*a, b);
                 let (marked, carried_to) = (sym!("dmg:{q}:{kind}"), sym!("dmg:{to_q}:{to_kind}"));
@@ -993,11 +1027,21 @@ impl Builder {
                 .iter()
                 .copied()
                 .partition(|(p, _)| self.sweep_filters.contains_key(p));
+            let colors = match (t.side, t.card) {
+                (Some(side), Some(card)) => card_colors(&self.card_def(side, card)),
+                _ => Set::default(),
+            };
             for (place, weight) in pending {
                 let (q, where_) = (Sym::new(parts(place).1), self.sweep_filters[&place].clone());
                 for ((side, kind), info) in self.sorted_kinds() {
                     if side != q || UNKNOWN_KINDS.contains(&kind.as_str()) {
                         continue;
+                    }
+                    if protected_colors(info.keywords.iter())
+                        .iter()
+                        .any(|c| colors.contains(&Sym::from(c.to_string())))
+                    {
+                        continue; // its damage is prevented (CR 702.16e)
                     }
                     let card = card_of(&info, kind);
                     let definition = self
@@ -1174,7 +1218,7 @@ impl Builder {
                 }
                 let mut variant = super::tools::variant(
                     &t,
-                    sym!("{stem}@blocked@{}", rest.replace(':', "@")),
+                    sym!("{stem}@blocked@{}", tagged(rest)),
                     sym!("{} (blocked)", t.label),
                 );
                 variant.resets = t.resets.clone();
@@ -1274,7 +1318,7 @@ impl Builder {
                 .collect();
             for place in pairs {
                 let mut variant = (*t).clone();
-                variant.id = sym!("{stem}@{}", blockers_of(place).replace(':', "@"));
+                variant.id = sym!("{stem}@{}", blockers_tag(place));
                 variant
                     .reads
                     .iter_mut()
@@ -1317,7 +1361,7 @@ impl Builder {
             wheres.extend(
                 out.iter()
                     .filter(|p| p.starts_with(&front))
-                    .map(|p| (blockers_of(*p).replace(':', "@"), *p)),
+                    .map(|p| (blockers_tag(*p), *p)),
             );
             for (zone, place) in wheres {
                 let mut made = super::tools::variant(
@@ -1336,11 +1380,9 @@ impl Builder {
                 if place.starts_with("pair:") {
                     // the attacker leaves combat: its blocker no longer blocks and returns to the battlefield, untapped
                     // (the Engine's reading)
-                    let held: Vec<&str> = place.as_str().split(':').collect();
-                    made.transfers.push((
-                        sym!("blocking:{}:{}", held[3], held[4]),
-                        sym!("bf:{}:{}", held[3], held[4]),
-                    ));
+                    let blocker = blockers_of(place);
+                    made.transfers
+                        .push((sym!("blocking:{blocker}"), sym!("bf:{blocker}")));
                 }
                 made.provenance = t.provenance.with("regenerated", true);
                 let id = self.net.add(made);
@@ -1388,11 +1430,11 @@ impl Builder {
             let (q, kind) = (Sym::new(q), Sym::new(kind));
             let shield = sym!("shield:{q}:{kind}");
             let there = |p: Sym| {
-                let mut held = p.as_str().split(':');
-                held.next()
-                    .is_some_and(|zone| zone == "pair" || BATTLEFIELD_ZONES.contains(&zone))
-                    && held.next().is_some_and(|s| q == *s)
-                    && held.next().is_some_and(|k| kind == *k)
+                let zone = parts(p).0;
+                (zone == "pair" || BATTLEFIELD_ZONES.contains(&zone))
+                    && p.as_str()[zone.len()..]
+                        .strip_prefix(&*format!(":{q}:{kind}"))
+                        .is_some_and(|rest| rest.is_empty() || rest.starts_with(':'))
             };
             let where_ = t.inputs.iter().map(|(p, _)| *p).find(|p| there(*p));
             let Some(where_) = where_.filter(|_| self.net.has(shield)) else {
@@ -1571,7 +1613,7 @@ impl Builder {
                 }
                 let paired = self.net.pairs.contains_key(&where_);
                 let how = if paired {
-                    blockers_of(where_).replace(':', "@")
+                    blockers_tag(where_)
                 } else {
                     parts(where_).0.to_string()
                 };

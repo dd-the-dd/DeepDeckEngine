@@ -31,12 +31,13 @@ use crate::agent::value::{
 use crate::deck::card_sets::admits;
 use crate::search::combat_search::CombatSearch;
 use crate::search::comparator::ON_BATTLEFIELD;
+use crate::search::debts::on_scale;
 use crate::search::premove::{Plan, Point, once_less};
 use crate::search::relevant::postponed;
 use crate::search::scenarios::{Choice, Line, PLAYS};
 use crate::search::step::Step;
 use crate::search::turn_tree::{Bras, Objet, Ordre, Ouvre, Partie, Tirage, TurnTree};
-use crate::search::win_share::EPS;
+use crate::search::win_share::{EPS, WinShare};
 use deepdeck_net::build::reader::marking_from_decision;
 use deepdeck_net::cards::readers::{dig, mana_value};
 use deepdeck_net::holdings::Holdings;
@@ -2404,7 +2405,12 @@ impl TreeAgent {
         if main {
             *self.looked.borrow_mut() = Some((decision.game.turn(), decision.game.step()));
         }
-        if self.max_ms.get() < self.full_ms || !decision.is("priority") || !main {
+        let search = self.search(&seat.net, &seat.andor);
+        // (what a card asks for later is told by the turns to come, whatever the step: they are played out)
+        let owes = search.e.has_debts()
+            && decision.is("priority")
+            && self.offers_debt(&search.e, &seat.net, marking);
+        if !decision.is("priority") || !owes && (self.max_ms.get() < self.full_ms || !main) {
             return self.perished(read(seconds), decision, seat, marking);
         }
         let choice = self.perished(
@@ -2436,6 +2442,18 @@ impl TreeAgent {
                 choice.clone()
             },
         )
+    }
+
+    /// Whether a card in my hand asks its player for something later, or loses it the game.
+    fn offers_debt(&self, e: &WinShare, net: &Live, marking: &Marking) -> bool {
+        net.transitions.values().any(|t| {
+            t.is("cast")
+                && t.side == Some(me())
+                && t.inputs
+                    .iter()
+                    .any(|(p, _)| p.starts_with("hand:me:") && marking.at(*p) >= 1.0)
+                && e.makes_debt(t)
+        })
     }
 
     /// `choice` with the moves that leave nothing but cards spent, once this step is over, valued as the pass they are otherwise
@@ -2517,7 +2535,11 @@ impl TreeAgent {
         let root = Rc::new(marking.clone());
         self.stand(decision, &root);
         let all_in = self.all_in(&tree, decision, &root);
-        let mut choice = self.every_move(choice, &tree, seat, &root);
+        let mut choice = if decision.game.step().contains("Main") {
+            self.every_move(choice, &tree, seat, &root)
+        } else {
+            choice.clone()
+        };
         if let Some(game) = all_in.as_ref().and_then(|a| a.sure.as_ref()) {
             // what wins with nothing drawn is a line like another, its answers read by the playouts
             let steps = game.steps.clone().unwrap_or_default();
@@ -2997,7 +3019,7 @@ impl TreeAgent {
             .map(|li| li.value);
         let until = self.now() + self.left() * TURN_SHARE;
         tree.compte(root);
-        let over = tree.acquis(root, root, me());
+        let over = on_scale(tree.acquis(root, root, me()));
         let idle = first_max(held, |v| *v);
         // a line of plays read already keeps its value; a longer one is worth it, and what its other moves add
         let mut known: Vec<&Line> = choice.lines.iter().collect();
@@ -3037,12 +3059,18 @@ impl TreeAgent {
                     e.deadline
                         .set((!new || !line.steps.is_empty()).then_some(until));
                     for coup in reached {
+                        let acquired = on_scale(coup.acquise);
+                        let grown = if coup.acquise < -1.0 {
+                            acquired // (it will lose to what it owes, whatever it does first)
+                        } else {
+                            line.value + acquired - worth
+                        };
                         let moves: Vec<Step> =
                             line.steps.iter().chain(&coup.etapes).copied().collect();
                         let names = aimed_plays(net, &moves);
                         let known = read.get(&names);
                         let longer = Line {
-                            value: known.map_or(line.value + coup.acquise - worth, |k| k.value),
+                            value: known.map_or(grown, |k| k.value),
                             plays: line.plays + 1,
                             weighed: known.map_or(line.weighed, |k| k.weighed),
                             ..Line::new(moves.clone(), coup.apres.clone(), e.label(&moves))
@@ -3061,7 +3089,7 @@ impl TreeAgent {
                                 hope: coup.note,
                                 order: count,
                                 line: longer,
-                                worth: coup.acquise,
+                                worth: acquired,
                             });
                             count += 1;
                         }
@@ -4225,8 +4253,13 @@ fn ended(tree: &TurnTree, root: &Marking, game: &Played) -> f64 {
     if game.won {
         return 1.0;
     }
-    first_max(game.ends.iter().map(|m| tree.acquis(root, m, me())), |v| *v)
-        .expect("the turn ended somewhere")
+    first_max(
+        game.ends
+            .iter()
+            .map(|m| on_scale(tree.acquis(root, m, me()))),
+        |v| *v,
+    )
+    .expect("the turn ended somewhere")
 }
 
 /// `_kind`: the kind of permanent a card of mine is in the net.

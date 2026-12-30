@@ -96,10 +96,7 @@ pub fn zone_suffix(place: Sym, pairs: &Pairs) -> String {
     if place.starts_with("bf:") {
         String::new()
     } else if pairs.contains_key(&place) {
-        format!(
-            "@blocked:{}",
-            place.as_str().splitn(4, ':').nth(3).unwrap_or("")
-        )
+        format!("@blocked:{}", crate::zones::pair_blockers(place.as_str()))
     } else {
         format!("@{}", parts(place).0)
     }

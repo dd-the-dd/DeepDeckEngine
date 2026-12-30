@@ -487,6 +487,15 @@ pub fn counted_kind(net: &mut PetriNet, side: Sym, kind: Sym, counters: i64) -> 
     name
 }
 
+/// Each protection from a colour apart, to tell which of two sets is in the other.
+fn apart(keywords: &Keywords) -> Keywords {
+    let plain = keywords.iter().filter(|k| !k.starts_with(PROTECTION));
+    let colors = protected_colors(keywords.iter()).into_iter();
+    plain
+        .chain(colors.map(|c| protection_keyword([c])))
+        .collect()
+}
+
 /// `_keyword_kind`: the kind a creature is in when the Engine shows it with the keywords `shown`.
 pub fn keyword_kind(
     net: &PetriNet,
@@ -495,26 +504,28 @@ pub fn keyword_kind(
     shown: impl IntoIterator<Item = Sym>,
 ) -> Sym {
     let info = &net.kinds[&(side, kind)];
-    let (own, line) = (&info.keywords, lineage(kind, info));
+    let (own, line) = (&apart(&info.keywords), lineage(kind, info));
     let root = line[line.len() - 1];
-    let want = own.with(
-        shown
-            .into_iter()
-            .filter(|k| SHOWN_KEYWORDS.contains(&k.as_str())),
-    );
+    let want = own.with(shown.into_iter().filter(|k| {
+        SHOWN_KEYWORDS.contains(&k.as_str())
+            || k.len() > PROTECTION.len() && k.starts_with(PROTECTION)
+    }));
     let length = |k: Sym| -(k.chars().count() as i64);
     let (mut best, mut rank) = (kind, (true, own.len(), length(kind)));
     for ((q, other), info) in net.kinds.iter() {
+        if *q != side {
+            continue;
+        }
         let line = lineage(*other, info);
-        if *q != side
-            || !own.within(&info.keywords)
-            || own.len() == info.keywords.len()
-            || !info.keywords.within(&want)
+        let held = apart(&info.keywords);
+        if !own.within(&held)
+            || own.len() == held.len()
+            || !held.within(&want)
             || line[line.len() - 1] != root
         {
             continue;
         }
-        let candidate = (line.contains(&kind), info.keywords.len(), length(*other));
+        let candidate = (line.contains(&kind), held.len(), length(*other));
         if candidate > rank || best == kind {
             (best, rank) = (*other, candidate);
         }
