@@ -451,6 +451,7 @@ impl Builder {
         self.turn_draws();
         self.net.breath.stage("turn_draws", &self.net);
         super::turn::add_control_net(&mut self.net);
+        self.second_main_phases();
         self.time_counters();
         self.net.breath.stage("time_counters", &self.net);
         self.later_triggers();

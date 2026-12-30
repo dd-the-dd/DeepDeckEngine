@@ -8,7 +8,9 @@ use crate::search::scenarios::{
 };
 use crate::search::seat::Seat;
 use crate::search::step::Step;
-use crate::search::win_share::{ATTACKS, Answer, BLOCKED, Event, NATURAL, Reading, WinShare};
+use crate::search::win_share::{
+    ATTACKS, Answer, BLOCKED, Event, NATURAL, Reading, VARIANTS, WinShare,
+};
 use deepdeck_net::holdings::Holdings;
 use deepdeck_net::pynum::{first_max, pymax};
 use deepdeck_net::{Live, Map, Marking, MarkingKey, Set, Sym, Transition, marking_key, sym};
@@ -519,6 +521,7 @@ impl Declares for Block<'_> {
                     value,
                     events: vec![block(label)],
                     bounded: true,
+                    unread: true,
                     taken: value,
                 };
                 let line = Line {
@@ -782,7 +785,7 @@ impl CombatSearch {
             answer: None,
         };
         let reading = |end: &Marking, start: &Marking, made: Option<Event>| {
-            let (value, after, bounded, taken) = e.after(e.opponent, end, start, 2, &[]);
+            let (value, after, left, taken) = e.after(e.opponent, end, start, 2, &[]);
             let events = [block.clone()]
                 .into_iter()
                 .chain(made)
@@ -791,20 +794,26 @@ impl CombatSearch {
             Reading {
                 value: -value + 0.0,
                 events,
-                bounded,
+                bounded: left.any,
+                unread: left.theirs,
                 taken,
             }
         };
         let (end, start) = one.end.as_ref().expect("a combat that was fought");
         let base = reading(end, start, None);
         let least = base.value;
+        // (an answer over the cap is not read here)
+        let mut unread = base.unread || self.s.answers_left_out();
         let mut scenarios = vec![Scenario::new(1, None, 1.0, base.value, base)];
         for group in tricks {
             let mut worst: Option<Reading> = None;
             for answer in &group.answers {
-                for (steps, child) in e.ways(answer, &one.position) {
+                let ways = e.ways(answer, &one.position);
+                unread |= ways.len() >= VARIANTS;
+                for (steps, child) in ways {
                     let (end, start) = e.fight(e.opponent, &child, root);
                     let found = reading(&end, &start, Some(made(e, answer, &steps)));
+                    unread |= found.unread;
                     if worst.as_ref().is_none_or(|w| found.value < w.value) {
                         worst = Some(found);
                     }
@@ -820,6 +829,7 @@ impl CombatSearch {
                 ));
             }
         }
+        one.line.unread = unread;
         ScenarioSearch::expected(&mut one.line, scenarios);
     }
 }
