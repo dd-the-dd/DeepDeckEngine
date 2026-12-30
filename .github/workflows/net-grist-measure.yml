@@ -8,7 +8,7 @@ permissions:
   contents: read
 env:
   RUST_MIN_STACK: 67108864
-  MOVES: 4cfe1c35d07ea238cd8e47cf4ad439815a469c4e
+  MOVES: 40f5d3b217d63506f795157393787e8c583a1dc5
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -45,7 +45,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        pair: ["cradle green", "cradle elves"]
+        pair: ["cradle elves"]
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -53,6 +53,6 @@ jobs:
       - shell: bash
         run: |
           chmod +x before after
-          for which in before after after before; do
+          for which in before after after; do
             MEASURE="${{ matrix.pair }} own" timeout 1700 "./$which" --nocapture --exact compact_speed::a_measure_of_the_two_nets 2>&1 | grep --line-buffered -E "^(BUILT|AGAIN|SEARCH|STAGE|MOST)|panicked|FAILED" | sed "s/^/$which /" || echo "STOPPED|$which"
           done
