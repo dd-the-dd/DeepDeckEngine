@@ -4,13 +4,16 @@
 mod copies;
 mod countered;
 mod discards;
+mod exile_costs;
 mod exiled;
 mod flashbacks;
+mod legends;
 mod nomads;
 mod now;
 mod order;
 mod picks;
 mod repeats;
+mod wide;
 
 use deepdeck_agent_v5::agent::ahead::{Ahead, Brought, Counted, Made, Want};
 use deepdeck_agent_v5::agent::decision::{Decision, Table};
@@ -32,6 +35,7 @@ use serde_json::{Value, json};
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
+use std::time::Instant;
 
 /// A card as printed: name, type line, mana cost, power and toughness or loyalty ("" for none), Oracle text.
 pub type Printed = (
@@ -105,14 +109,27 @@ impl Match {
             positions: 20,
             hands: 6,
         };
+        self.agent_with(AtOnce::default(), 10.0, Some(work))
+    }
+
+    /// The same with so many seconds for a decision, on a real clock.
+    pub fn timed_agent(&self, seconds: f64) -> TreeAgent {
+        let nets = AtOnce {
+            began: Some(Instant::now()),
+            ..AtOnce::default()
+        };
+        self.agent_with(nets, seconds, None)
+    }
+
+    fn agent_with(&self, nets: AtOnce, seconds: f64, work: Option<Counted>) -> TreeAgent {
         let agent = TreeAgent::new(
             Rc::new(Quiet),
-            Rc::<AtOnce>::default(),
+            Rc::new(nets),
             &Options::default(),
-            10.0,
+            seconds,
             "known".into(),
             TURNS,
-            Some(work),
+            work,
         );
         agent.face(&Map::default(), vec![], false);
         let deck: Vec<Ir> = read(&self.decks[0])
@@ -283,15 +300,17 @@ impl Table for Quiet {
     }
 }
 
-/// Every net is made when it is asked.
+/// Every net is made when it is asked. Without `began`, no time goes by.
 #[derive(Default)]
 struct AtOnce {
+    began: Option<Instant>,
     done: RefCell<Vec<Made>>,
 }
 
 impl Ahead for AtOnce {
     fn now(&self) -> f64 {
-        0.0
+        self.began
+            .map_or(0.0, |began| began.elapsed().as_secs_f64())
     }
     fn ask(&self, want: Want, _: bool) {
         let net = want.make(&Breath::default());

@@ -2397,7 +2397,10 @@ impl Builder {
                     ..(**t).clone()
                 };
                 cast.outputs.push((request, exiled));
-                cast.guards.push(Guard::ge(sym!("gy:{side}"), exiled));
+                // (cast from the graveyard, it is no longer there)
+                let itself = t.inputs.iter().any(|(p, _)| *p == sym!("gy:{side}"));
+                let there = constant((k + i64::from(itself)) as f64);
+                cast.guards.push(Guard::ge(sym!("gy:{side}"), there));
                 if let Some(lowers) = lowers {
                     // (each card exiled pays for a {1} still asked)
                     let by = -lowers.coef;

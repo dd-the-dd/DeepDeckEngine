@@ -585,6 +585,11 @@ pub struct Builder {
     pub locked: Option<bool>,
     pub highest: Option<i64>,
     pub chosen: Map<Sym, f64>,
+    /// The X a spell has when it is cast by exiling a card whose mana value it is; None when X is paid.
+    pub pitched_x: Option<Vec<i64>>,
+    /// Per ability (side, card, rule) that makes a chosen permanent a creature: per permanent card it may choose (side, card)
+    /// the kind it becomes, None when it has no toughness (`targets_animated`).
+    pub animating: Map<(Sym, Sym, i64), Map<(Sym, Sym), Option<Sym>>>,
     pub grant_pump: bool,
     pub bare_pumps: Set<Sym>,
     pub convoke_colors: Map<Sym, Set<Sym>>,
@@ -596,12 +601,16 @@ pub struct Builder {
     pub named_moves: Map<(Sym, Sym), Map<Sym, Set<Sym>>>,
     pub reducers: Map<Sym, Vec<(Ir, (f64, Sym, bool))>>,
     pub bans: Vec<(Sym, Sym, Sym, Ir)>,
+    /// What counts its source in play, its player, and the static that gives permanents a card type.
+    pub given_types: Vec<(Sym, Sym, Ir)>,
     /// The statics that change what a land tapped for mana makes: the marker of their source, the modifier (`land_mana_replaced`).
     pub land_mana: Vec<(Sym, Ir)>,
     /// Per `perCast:` place: the spells it counts, and the marker of its source (`taxes_per_spell`).
     pub taxed_per_cast: Map<Sym, (Sym, Sym)>,
     pub holds: Vec<(Sym, Sym, Sym, Sym, i64, Ir)>,
     pub flash: Map<Sym, Vec<(Ir, Sym)>>,
+    /// Per side and card, what its effects let happen, or forbid, for a time: (path of the effect, the place it fills).
+    pub lasting: Map<(Sym, Sym), Vec<(Sym, Sym)>>,
     pub prohibited: Map<Sym, Vec<Sym>>,
     pub attached_prohibitions: Vec<(Sym, Sym)>,
     pub attack_filters: Map<Sym, Ir>,
@@ -625,6 +634,11 @@ pub struct Builder {
     pub legend_swaps: Map<Sym, (Vec<Sym>, Sym)>,
     pub legend_plain: Map<Sym, (Sym, Sym)>,
     pub legend_choices: Map<Sym, (Sym, Option<Sym>)>,
+    /// The arrivals of a copy (`legendIn:`) that an earlier build of the same net saw (`legend_rule`).
+    pub legend_marks: Set<Sym>,
+    /// The arrivals this build wrote no move for, and those of them that a later stage turned out to make.
+    pub legend_skipped: Set<Sym>,
+    pub legend_missed: Set<Sym>,
     pub seed_kinds: Map<(Sym, Sym), crate::Kind>,
     pub known_depth: usize,
     pub main: Map<Sym, Vec<Ir>>,
@@ -909,6 +923,27 @@ impl Builder {
                         .with("rules", kept),
                 );
                 b.returned_as[side].insert(back, name);
+            }
+        }
+        // a card cast for its impending cost (CR 702.176): a permanent of its own for each number of time counters left
+        for (side, deck) in &decks {
+            for definition in deck {
+                let name = name_of(definition);
+                let Some((_, counters)) = read::impending(definition) else {
+                    continue;
+                };
+                for n in 1..=counters {
+                    let waiting = read::impending_name(name, n);
+                    if !b.defines(*side, waiting) {
+                        let whole = n == counters;
+                        b.piece(
+                            *side,
+                            waiting,
+                            read::impending_definition(definition, n, whole),
+                        );
+                        b.returned_as[side].insert(waiting, name);
+                    }
+                }
             }
         }
         b.graph = match graph {
@@ -1641,7 +1676,7 @@ impl Builder {
         power: Option<f64>,
         toughness: Option<f64>,
     ) -> Sym {
-        let root = info.base.filter(|b| !b.is_empty()).unwrap_or(kind);
+        let root = info.ends_as(kind);
         let (p, t) = (
             power.unwrap_or(info.power),
             toughness.unwrap_or(info.toughness),
@@ -1692,7 +1727,7 @@ impl Builder {
         );
         self.net.kinds_mut()[&(q, derived)]
             .base
-            .get_or_insert(info.base.filter(|b| !b.is_empty()).unwrap_or(kind));
+            .get_or_insert(info.ends_as(kind));
         derived
     }
     pub fn count_guard(&mut self, side: Sym, kind: Sym, op: Op, n: f64) -> Guard {
