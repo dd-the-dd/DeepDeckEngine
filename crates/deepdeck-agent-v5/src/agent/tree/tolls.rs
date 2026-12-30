@@ -298,7 +298,7 @@ impl TreeAgent {
                 let way = &paid[at].0;
                 if let Some(named) = &way.named {
                     let next = sym!("{}{OBJECTS}", decision.request_id);
-                    *self.owed.borrow_mut() = Some((next, named.clone()));
+                    *self.to_give.borrow_mut() = Some((next, named.clone()));
                 }
                 &way.action
             }

@@ -146,7 +146,7 @@ fn many_different_creatures_are_weighed_in_time() {
                 .iter()
                 .find(|c| c.definition.name == "Phyrexian Dreadnought");
             let creature = &creature.expect("it entered").instance_id;
-            if let Some((_, given)) = &*agent.owed.borrow() {
+            if let Some((_, given)) = &*agent.to_give.borrow() {
                 // (it pays for itself, and goes as when nothing is given up)
                 assert!(
                     !given.iter().any(|id| *id == *creature.as_str()),
@@ -154,7 +154,7 @@ fn many_different_creatures_are_weighed_in_time() {
                 );
             }
             assert!(
-                taken.kind == ActionKind::DeclinePayment || agent.owed.borrow().is_some(),
+                taken.kind == ActionKind::DeclinePayment || agent.to_give.borrow().is_some(),
                 "nothing is to be given up"
             );
             let said = format!("{:?}", agent.explanation.borrow());

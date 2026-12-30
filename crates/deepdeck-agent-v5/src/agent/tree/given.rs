@@ -128,7 +128,7 @@ impl TreeAgent {
                 .min(from.len())
         };
         let (least, most) = (bound("minimum", 0), bound("maximum", from.len()));
-        let owed = self.owed.borrow().clone();
+        let owed = self.to_give.borrow().clone();
         if let Some((_, set)) = owed.filter(|(asked, _)| *asked == decision.request_id) {
             let legal = (least..=most).contains(&set.len())
                 && set.iter().all(|id| from.contains(id))
