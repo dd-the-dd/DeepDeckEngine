@@ -1837,7 +1837,8 @@ impl Builder {
         }
     }
 
-    /// The `spendRestriction`s with `key` of the mana `t` adds, read in its rule.
+    /// The `spendRestriction`s with `key` of the mana `t` adds, read in its rule: said of the effect, or of its mana ("one mana
+    /// of any color. Spend this mana only to ...").
     pub fn mana_rule(&self, t: &Transition, key: Sym) -> Vec<Ir> {
         let Some(index) = ability_of(t).filter(|index| *index >= 0) else {
             return vec![];
@@ -1846,7 +1847,12 @@ impl Builder {
             .walk()
             .into_iter()
             .filter(|n| n.kind() == "addMana")
-            .map(|n| n.get("spendRestriction"))
+            .flat_map(|n| {
+                [
+                    n.get("spendRestriction"),
+                    n.get("mana").get("spendRestriction"),
+                ]
+            })
             .filter(|r| r.is_map() && r.get(&key).truthy())
             .cloned()
             .collect()
@@ -1898,6 +1904,9 @@ impl Builder {
             ) {
                 self.said(sym!("mana:only:{}", restriction.get("kind").py_str()));
                 continue;
+            }
+            if restriction.get("chosenCreatureTypeFromSource").truthy() {
+                self.said("mana:only:chosenType"); // (any creature: the type chosen is not known here)
             }
             let known = filters
                 .iter()
