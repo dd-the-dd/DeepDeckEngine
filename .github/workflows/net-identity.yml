@@ -1,0 +1,14 @@
+# Temporary: the cases of two like creatures, against the Engine. Never merged.
+name: Net identity
+on:
+  push:
+    branches: ["feat/net-identity-probe"]
+permissions:
+  contents: read
+jobs:
+  identity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo test --locked --no-fail-fast -p deepdeck-net --test engine -- --nocapture --test-threads 1 identity like_creatures
