@@ -35,7 +35,7 @@ impl Price {
     pub fn total(&self) -> i64 {
         self.generic + self.pips.iter().sum::<i64>()
     }
-    fn plus(&self, other: &Price) -> Price {
+    pub fn plus(&self, other: &Price) -> Price {
         let mut sum = *self;
         sum.generic += other.generic;
         (0..5).for_each(|i| sum.pips[i] += other.pips[i]);
