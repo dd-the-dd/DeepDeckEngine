@@ -3,7 +3,7 @@
 
 use super::*;
 use deepdeck_engine_runtime::engine::DecisionKind;
-use deepdeck_net::sym;
+use deepdeck_net::{Transition, sym};
 
 const GIVER: Printed = (
     "Giver of Runes",
@@ -430,9 +430,10 @@ fn equips(gears: &[(Printed, Option<usize>)], bears: usize, taken: Option<usize>
     let swamps = vec![json!({"definitionId": "Swamp"}); 8];
     let mut mine: Vec<Printed> = gears.iter().map(|(gear, _)| *gear).collect();
     mine.extend(vec![BEARS; bears]);
-    mine.push(SWAMP);
-    let theft = if taken.is_some() { TAKE } else { SWAMP };
-    let table = Table::new(&mine, &[SWAMP, theft]);
+    mine.extend([SWAMP; 12]);
+    let mut yours = vec![SWAMP; 12];
+    yours.push(if taken.is_some() { TAKE } else { SWAMP });
+    let table = Table::new(&mine, &yours);
     let (mut field, mut theirs) = (vec![at(SWAMP.0, json!({}))], vec![]);
     for n in 0..bears {
         let id = format!("bear {n}");
