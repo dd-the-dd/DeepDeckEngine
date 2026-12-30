@@ -46,6 +46,7 @@ use deepdeck_net::net::NAMING;
 use deepdeck_net::pynum::{first_max, first_min, pymax, round_int, round_to};
 use deepdeck_net::pyrandom::Random;
 use deepdeck_net::stop::{Stop, catching, raise};
+use deepdeck_net::zones::STEPS;
 use deepdeck_net::{Ir, Live, Map, Marking, PetriNet, Set, Sym, Transition, ir, sym};
 use std::cell::RefCell;
 use std::cmp::Ordering;
@@ -72,6 +73,8 @@ pub const ALL_IN_PRIOR: f64 = 8.0;
 pub const ALL_IN_SHARE: f64 = 1.0 / 3.0;
 /// What a land played adds to a score when the moves are ranked: enough to break a tie, no more.
 pub const LAND_DROP: f64 = 0.005;
+/// What a sure win loses when it waits for a later move of the same turn: less than a turn (`win_share::LATER`).
+pub const WAITED: f64 = 1e-4;
 pub const FIRST_SHARE: f64 = 0.3;
 pub const FIRST_SECONDS: f64 = 3.0;
 pub const ELSEWHERE_MS: f64 = 1000.0;
@@ -2516,7 +2519,12 @@ impl TreeAgent {
         });
         match read {
             Ok(Some(lines)) => {
-                let best = Some(first_line(&lines, marking, &Set::default()));
+                let best = Some(first_line(
+                    &lines,
+                    marking,
+                    &Set::default(),
+                    &Set::default(),
+                ));
                 Choice {
                     lines,
                     best,
@@ -2644,7 +2652,12 @@ impl TreeAgent {
         let Some(means) = means else {
             self.count("tree.short");
             choice.lines = self.no_way_back(&tree, &root, choice.lines);
-            let best = Some(first_line(&choice.lines, &root, &drops(net, &choice.lines)));
+            let best = Some(first_line(
+                &choice.lines,
+                &root,
+                &drops(net, &choice.lines),
+                &wins_later(&tree, &root, &choice.lines),
+            ));
             let lines = moves.values().cloned().collect();
             return self.gone_for(
                 Choice { best, ..choice },
@@ -2674,7 +2687,12 @@ impl TreeAgent {
             })
             .collect();
         let lines = self.no_way_back(&tree, &root, lines);
-        let best = Some(first_line(&lines, &root, &drops(net, &lines)));
+        let best = Some(first_line(
+            &lines,
+            &root,
+            &drops(net, &lines),
+            &wins_later(&tree, &root, &lines),
+        ));
         self.gone_for(
             Choice {
                 lines: lines.clone(),
@@ -2734,12 +2752,15 @@ impl TreeAgent {
         let Some(idle) = first_max(idle, |v| *v) else {
             return lines;
         };
+        // (as good as waiting is not enough when both win: a move that leads back would be made for ever)
+        let sure = idle > OPEN + EPS;
+        let back = if sure { idle - 2.0 * WAITED } else { idle };
         let stood = self.stood.borrow();
         let here = stood_at(root);
         lines
             .into_iter()
             .map(|mut li| {
-                while li.value > idle
+                while (li.value > idle || sure && li.value >= idle)
                     && let Some((there, made)) = after_first(net, root, &li.steps)
                 {
                     let there = stood_at(&there);
@@ -2749,7 +2770,7 @@ impl TreeAgent {
                     self.count("line.back");
                     let rest = li.steps[made..].to_vec();
                     if there != here || !rest.iter().any(|s| is_play(net, s.transition)) {
-                        return Line { value: idle, ..li };
+                        return Line { value: back, ..li };
                     }
                     // (what follows it is played from here as well)
                     li = Line {
@@ -2847,7 +2868,12 @@ impl TreeAgent {
         }
         self.count("allIn.scored");
         let new = self.no_way_back(tree, root, new);
-        let best = Some(first_line(&new, root, &drops(net, &new)));
+        let best = Some(first_line(
+            &new,
+            root,
+            &drops(net, &new),
+            &wins_later(tree, root, &new),
+        ));
         Choice {
             lines: new,
             best,
@@ -4322,11 +4348,13 @@ fn exiled_twin(tree: &TurnTree, root: &Marking, line: &Line) -> Option<Line> {
 
 /// `_first`: the line with the best score. Between equal ones the land is played: its drop is lost with the turn. And a card that
 /// changes nothing is kept: it may still be of use later. Then the one that plays less: a play worth nothing is not made.
-fn first_line(lines: &[Line], root: &Marking, drops: &Set<usize>) -> Line {
+/// A win by waiting (`later`) comes after a win by a move made now: the other player may act before the next one.
+fn first_line(lines: &[Line], root: &Marking, drops: &Set<usize>, later: &Set<usize>) -> Line {
     let key = |(i, li): &(usize, &Line)| {
         let drop = if drops.contains(i) { LAND_DROP } else { 0.0 };
+        let late = if later.contains(i) { WAITED } else { 0.0 };
         (
-            round_to(li.value + drop, 9),
+            round_to(li.value + drop - late, 9),
             Choice::rank(li),
             or_root(&li.position, root).of("hand:me"),
             -li.plays,
@@ -4336,6 +4364,25 @@ fn first_line(lines: &[Line], root: &Marking, drops: &Set<usize>) -> Line {
         .expect("there are lines")
         .1
         .clone()
+}
+
+/// The lines that pass now and still win for sure: a play made later does it, for no attack is under way that would.
+fn wins_later(tree: &TurnTree, root: &Marking, lines: &[Line]) -> Set<usize> {
+    let step = usize::try_from(tree.e.where_(root).1).ok();
+    let fights = step.and_then(|i| STEPS.get(i)).is_some_and(|step| {
+        [
+            "declareAttackers",
+            "declareBlockers",
+            "firstStrikeDamage",
+            "combatDamage",
+        ]
+        .contains(step)
+    });
+    let waiting = lines
+        .iter()
+        .enumerate()
+        .filter(|(_, li)| !fights && li.value > OPEN + EPS && waits(&tree.net, li));
+    waiting.map(|(i, _)| i).collect()
 }
 
 /// The lines that play a land.
