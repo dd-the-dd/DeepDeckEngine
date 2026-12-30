@@ -254,6 +254,12 @@ fn a_cost_paid_with_chosen_objects_names_its_action() {
             "Activate Test Source (return a creature to hand): Add {G}",
             "To pay the cost: return a creature you control to hand",
         ),
+        (
+            "Artifact \u{2014} Vehicle",
+            "Crew 2",
+            "Activate Test Source",
+            "To pay the cost: tap creatures you control with total power 2 or more",
+        ),
     ] {
         assert_eq!(
             label(type_line, text),

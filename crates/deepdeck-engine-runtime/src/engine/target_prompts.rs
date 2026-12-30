@@ -10,7 +10,8 @@ use super::*;
 
 impl GameEngine {
     /// The prompt of each target the decision's actions declare, keyed by
-    /// action id, then by target key (`targetOrder`). Actions without
+    /// action id, then by target key (`targetOrder`), and of the creatures
+    /// that crew, keyed by their decision. Actions without
     /// targets, or whose declaring rule is not found, are left out.
     pub fn offered_target_prompts(
         state: &GameState,
@@ -24,6 +25,13 @@ impl GameEngine {
                     .target_order
                     .iter()
                     .chain(action.targets.keys())
+                    // Crew names its creatures in the decision alone.
+                    .chain(action.decisions.iter().filter_map(|(key, value)| {
+                        value
+                            .as_array()
+                            .is_some_and(|ids| ids.first().is_some_and(Value::is_string))
+                            .then_some(key)
+                    }))
                     .collect::<BTreeSet<_>>();
                 if keys.is_empty() {
                     return None;
@@ -125,6 +133,20 @@ fn target_prompt(rules: &[Value], key: &str) -> Option<String> {
     }
     if let Some(cost) = rules.iter().find_map(|rule| chosen_cost(rule, key)) {
         return Some(format!("To pay the cost: {}", cost.phrase(true)));
+    }
+    if let Some(cost) = rules.iter().find_map(|rule| {
+        find_node(rule, &|node| {
+            value_kind(node) == Some("tapPermanentsWithTotalPower")
+                && node["decisionId"].as_str() == Some(key)
+        })
+    }) {
+        let noun = plural(&type_noun(&cost["where"]).unwrap_or_else(|| "permanent".to_string()));
+        return Some(match cost["minimumPower"]["value"].as_u64() {
+            Some(power) => {
+                format!("To pay the cost: tap {noun} you control with total power {power} or more")
+            }
+            None => format!("To pay the cost: tap {noun} you control"),
+        });
     }
     rules.iter().find_map(|rule| {
         let decision = target_decision(rule, key)?;
