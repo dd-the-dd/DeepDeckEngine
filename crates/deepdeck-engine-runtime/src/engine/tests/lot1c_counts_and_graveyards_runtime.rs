@@ -22,6 +22,58 @@ fn at_player(action: &LegalAction, player: &str) -> bool {
         .any(|target| matches!(target, TargetRef::Player { player_id } if player_id == player))
 }
 
+/// Whether the cast announces X = `value`.
+fn announces(action: &LegalAction, value: i64) -> bool {
+    action.decisions.get("xValue").and_then(Value::as_i64) == Some(value)
+}
+
+/// Answers the target slot a cast stages (CR 601.2c) with `wanted`, and
+/// records the cards each staged choice offered.
+struct StagedCards {
+    wanted: Vec<String>,
+    offered: Vec<Vec<String>>,
+}
+
+impl StagedCards {
+    fn new(wanted: &[&str]) -> Self {
+        Self {
+            wanted: wanted.iter().map(|id| (*id).to_string()).collect(),
+            offered: Vec::new(),
+        }
+    }
+}
+
+impl DecisionProvider for StagedCards {
+    fn choose(
+        &mut self,
+        state: &GameState,
+        request: &EngineDecisionRequest,
+    ) -> Result<usize, EngineError> {
+        EmeritusDecisionProvider.choose(state, request)
+    }
+
+    fn choose_card_instance_ids(
+        &mut self,
+        state: &GameState,
+        request: &EngineDecisionRequest,
+    ) -> Result<Vec<String>, EngineError> {
+        if !request.id.starts_with("castingTargets:") {
+            return EmeritusDecisionProvider.choose_card_instance_ids(state, request);
+        }
+        let Some(DecisionChoice::CardSelection {
+            candidate_card_instance_ids,
+            ..
+        }) = &request.choice
+        else {
+            panic!("a staged slot asks for a card selection: {request:?}");
+        };
+        let mut offered = candidate_card_instance_ids.clone();
+        offered.sort_unstable();
+        self.offered.push(offered);
+        Ok(self.wanted.clone())
+    }
+}
+
 #[test]
 fn only_spells_cast_from_outside_the_hand_are_drawn_for() {
     for (from_graveyard, drawn) in [(0, 0), (1, 1), (2, 2)] {
@@ -163,25 +215,32 @@ fn each_card_exiled_from_the_targeted_graveyard_drains_its_player() {
     let suffer = compiled("suffer", "Instant", "{X}{B}", None, SUFFER);
     engine.state.players[0].hand = vec![card_of(suffer, 0)];
     engine.state.players[0].graveyard = vanilla("mine", "Instant", 0, 2);
-    engine.state.players[1].graveyard = vanilla("theirs", "Instant", 1, 2);
+    engine.state.players[1].graveyard = vanilla("theirs", "Instant", 1, 3);
     admit(&mut engine);
-    // Every declaration takes its cards from the targeted player's graveyard.
-    for action in offers(&engine, 0, "suffer").iter().filter(|a| is_cast(a)) {
-        let prefix = if at_player(action, "player-1") {
-            "theirs"
-        } else {
-            "mine"
-        };
-        assert!(action.targets.values().all(|target| match target {
-            TargetRef::Card { instance_id } => instance_id.starts_with(prefix),
-            _ => true,
-        }));
-    }
-    play(&mut engine, 0, "suffer", |action| {
-        is_cast(action) && at_player(action, "player-1") && action.targets.len() == 3
-    });
-    assert!(engine.state.players[1].graveyard.is_empty());
-    assert_eq!(engine.state.players[1].exile.len(), 2);
+    // Three targets exist in the second player's graveyard only.
+    let offered = offers(&engine, 0, "suffer");
+    let mut three = offered
+        .iter()
+        .filter(|action| is_cast(action) && announces(action, 3))
+        .peekable();
+    assert!(three.peek().is_some());
+    assert!(three.all(|action| at_player(action, "player-1")));
+    let mut provider = StagedCards::new(&["theirs-0", "theirs-2"]);
+    act(
+        &mut engine,
+        0,
+        "suffer",
+        |action| is_cast(action) && at_player(action, "player-1") && announces(action, 2),
+        &mut provider,
+    );
+    settle(&mut engine, &mut provider);
+    // The choice offers the cards of the targeted player's graveyard alone.
+    assert_eq!(provider.offered, [["theirs-0", "theirs-1", "theirs-2"]]);
+    assert_eq!(ids(&engine.state.players[1].graveyard), ["theirs-1"]);
+    assert_eq!(
+        ids(&engine.state.players[1].exile),
+        ["theirs-0", "theirs-2"]
+    );
     assert_eq!(engine.state.players[0].exile.len(), 0);
     assert_eq!(engine.state.players[1].life, 18);
     assert_eq!(engine.state.players[0].life, 22);
@@ -192,18 +251,30 @@ fn the_chosen_artifact_cards_go_on_top_of_their_owners_library() {
     let mut engine = table(1);
     let restoration = compiled("restoration", "Sorcery", "{U}", None, RESTORATION);
     engine.state.players[0].hand = vec![card_of(restoration, 0)];
-    engine.state.players[1].graveyard = vanilla("relic", "Artifact", 1, 2);
+    engine.state.players[0].graveyard = vanilla("mine", "Artifact", 0, 1);
+    engine.state.players[1].graveyard = vanilla("relic", "Artifact", 1, 3);
     engine.state.players[1]
         .graveyard
         .extend(vanilla("bear", "Creature \u{2014} Bear", 1, 1));
     let before = engine.state.players[1].library.len();
-    play(&mut engine, 0, "restoration", |action| {
-        is_cast(action) && at_player(action, "player-1") && action.targets.len() == 3
-    });
+    let mut provider = StagedCards::new(&["relic-0", "relic-1"]);
+    act(
+        &mut engine,
+        0,
+        "restoration",
+        |action| is_cast(action) && at_player(action, "player-1"),
+        &mut provider,
+    );
+    settle(&mut engine, &mut provider);
+    // Neither the creature card nor the other player's artifact is offered.
+    assert_eq!(provider.offered, [["relic-0", "relic-1", "relic-2"]]);
     let library = &engine.state.players[1].library;
     assert_eq!(library.len(), before + 2);
     assert_eq!(ids(&library[before..]), ["relic-0", "relic-1"]);
-    assert_eq!(ids(&engine.state.players[1].graveyard), ["bear-0"]);
+    assert_eq!(
+        ids(&engine.state.players[1].graveyard),
+        ["bear-0", "relic-2"]
+    );
 }
 
 #[test]
