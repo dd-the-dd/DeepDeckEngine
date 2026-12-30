@@ -1,5 +1,6 @@
 //! Temporary: whole games of v5 against itself on lists of well-known public cards, and what its nets were for each decision.
 //! `match_nets <mine> <theirs> <both|whole|near> <known|discover> <seed> <seconds of play>`
+use deepdeck_agent_v5::agent::ahead::{Ahead, Brought, Counted, Made, Want};
 use deepdeck_agent_v5::agent::decision::{Decision, Table};
 use deepdeck_agent_v5::agent::foreseen;
 use deepdeck_agent_v5::agent::tree::{DeckList, TURNS};
@@ -11,14 +12,75 @@ use deepdeck_engine_runtime::engine::{
     CardDefinition, DecisionProvider, EngineDecisionRequest, EngineError, GameEngine, GameSetup,
     GameState, PlayerDeck,
 };
+use deepdeck_net::stop::Breath;
 use deepdeck_net::{Ir, Map, Sym, ir};
 use serde_json::{Value, json};
+use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Instant;
 
 struct Quiet;
+
+/// Nets that arrive after so many times they were looked for, never after so many seconds: the same game each time it is played.
+struct Steady {
+    asked: RefCell<Vec<(usize, Want)>>,
+    tick: Cell<usize>,
+    lists: Ir,
+}
+
+impl Ahead for Steady {
+    fn now(&self) -> f64 {
+        0.0
+    }
+    fn ask(&self, want: Want, _: bool) {
+        let mut asked = self.asked.borrow_mut();
+        if !asked.iter().any(|(_, w)| w.key == want.key) {
+            let after = if want.near { 6 } else { 60 };
+            asked.push((self.tick.get() + after, want));
+        }
+    }
+    fn wait(&self, _: Sym, _: f64) -> bool {
+        false
+    }
+    fn finished(&self) -> Vec<Made> {
+        self.tick.set(self.tick.get() + 1);
+        let mut out = vec![];
+        self.asked.borrow_mut().retain(|(due, want)| {
+            if *due > self.tick.get() {
+                return true;
+            }
+            out.push(Made {
+                key: want.key,
+                net: want.make(&Breath::default()),
+                ms: 1.0,
+                near: want.near,
+            });
+            false
+        });
+        out
+    }
+    fn busy(&self, _: Sym, _: bool) -> bool {
+        false
+    }
+    fn remaining(&self, _: Sym) -> f64 {
+        0.0
+    }
+    fn spent(&self, _: Sym) -> f64 {
+        0.0
+    }
+    fn hold(&self, _: bool) {}
+    fn forget(&self) {
+        self.asked.borrow_mut().clear();
+    }
+    fn make_now(&self, want: &Want, _: Option<f64>) -> Result<Brought, Sym> {
+        want.make(&Breath::default())
+    }
+    fn rules(&self, deck: Sym, _: bool) -> Option<Vec<Ir>> {
+        Some(self.lists.get(&deck).items().to_vec())
+    }
+}
 
 /// The MB this process has asked for and holds.
 fn held_mb() -> f64 {
@@ -119,6 +181,12 @@ impl Seats {
         let mb = held_mb();
         let answer = agent.make_decision(&decision);
         self.free[seat].0 = Instant::now();
+        println!(
+            "ANSWER|{} {} {}",
+            self.asked,
+            state.turn_number,
+            answer.get("actionId").py_str()
+        );
         let told = foreseen::told();
         if !told.is_empty() {
             let free = std::mem::take(&mut self.free[seat].1).round();
@@ -192,6 +260,7 @@ fn play() {
     let [mine, theirs, first, knows, seed, most] = &args[..] else {
         panic!("six arguments")
     };
+    let steady = first == "steady";
     let first = match first.as_str() {
         "both" => First::Both,
         "whole" => First::Whole,
@@ -233,14 +302,29 @@ fn play() {
         let all = lists_ir.clone();
         let loads: Loads = Arc::new(move |deck| Some(all.get(&deck).items().to_vec()));
         let beside = Beside::new(&failures, || true, first, false, Some(loads));
+        let beside: Rc<dyn Ahead> = if steady {
+            Rc::new(Steady {
+                asked: RefCell::default(),
+                tick: Cell::new(0),
+                lists: lists_ir.clone(),
+            })
+        } else {
+            Rc::new(beside)
+        };
         let agent = TreeAgent::new(
             Rc::new(Quiet),
-            Rc::new(beside),
+            beside,
             &Options::default(),
             2.0,
             knows.as_str().into(),
             TURNS,
-            None,
+            steady.then_some(Counted {
+                readings: 200,
+                turns: 40,
+                all_in: 4,
+                positions: 20,
+                hands: 6,
+            }),
         );
         let library = lists_ir
             .entries()

@@ -169,6 +169,60 @@ impl Want {
                 (id, hash.finish())
             })
             .collect();
+        // of the same cards with the same names: what tells two nets apart
+        type Text = (
+            Vec<(&'static str, Sym)>,
+            usize,
+            String,
+            HashMap<Sym, String>,
+        );
+        static TEXTS: std::sync::Mutex<Vec<Text>> = std::sync::Mutex::new(vec![]);
+        if moves.len() < 5000 {
+            let texts: HashMap<Sym, String> = net
+                .transitions
+                .iter()
+                .map(|(id, t)| (id, t.to_ir().json(false)))
+                .collect();
+            let given: String = (self.mine.iter())
+                .chain(self.ways.iter().flat_map(|way| way.theirs.iter()))
+                .map(|c| c.json(false) + "\n")
+                .collect();
+            let mut held = TEXTS.lock().expect("told");
+            for (_, depth, was, old) in held.iter().filter(|t| t.0 == cards) {
+                let apart: Vec<String> = texts
+                    .iter()
+                    .filter(|(id, text)| old.get(*id).is_some_and(|o| o != *text))
+                    .take(2)
+                    .map(|(id, text)| format!("{id}: {} => {text}", old[id]))
+                    .collect();
+                if apart.is_empty() && old.len() == texts.len() {
+                    continue;
+                }
+                let lines = |a: &str, b: &str| {
+                    let gone = a.lines().filter(|l| !b.lines().any(|x| x == *l));
+                    gone.take(3)
+                        .map(|l| l.chars().take(1500).collect::<String>())
+                        .collect::<Vec<_>>()
+                };
+                println!(
+                    "APART|near {} depth {depth} => {} ways {:?} moves {} => {}\nAPART|moves {apart:?}\nAPART|cards before {:?}\nAPART|cards after {:?}",
+                    self.near,
+                    self.depth,
+                    self.ways
+                        .iter()
+                        .map(|w| (w.limit, w.most))
+                        .collect::<Vec<_>>(),
+                    old.len(),
+                    texts.len(),
+                    lines(was, &given),
+                    lines(&given, was)
+                );
+            }
+            if held.len() == 40 {
+                held.remove(0);
+            }
+            held.push((cards.clone(), self.depth, given, texts));
+        }
         let mut before = BEFORE.lock().expect("told");
         let near = before
             .iter()

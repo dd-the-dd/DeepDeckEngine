@@ -1241,7 +1241,11 @@ impl TreeAgent {
                 .copied()
                 .chain([Sym::new(AT_HAND)])
                 .chain(seen.iter().map(|c| sym!("seen:{}", name(c))))
-                .chain([sym!("knownDepth:{depth}")]),
+                .chain([sym!("knownDepth:{depth}")])
+                .chain(
+                    (size == Size::Now && std::env::var_os("TWO_KEYS").is_some())
+                        .then(|| sym!("{AT_HAND}:now")),
+                ),
         );
         There {
             key,

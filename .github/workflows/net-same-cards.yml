@@ -1,0 +1,38 @@
+# Temporary: nets of the same cards that differ, and the same games with one key or two. Never merged.
+name: Same cards
+on:
+  push:
+    branches: ["feat/net-same-cards-measure"]
+permissions:
+  contents: read
+jobs:
+  games:
+    runs-on: windows-latest
+    timeout-minutes: 80
+    strategy:
+      fail-fast: false
+      matrix:
+        what: [apart, same]
+        knows: [discover, known]
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup show
+      - run: cargo build --locked --release -p deepdeck-agent-v5 --example match_nets
+      - if: matrix.what == 'apart'
+        shell: bash
+        run: |
+          for seed in 1 2 3 4; do
+            timeout 300 target/release/examples/match_nets "white creatures" "blue tempo" near ${{ matrix.knows }} $seed 240 | grep -a "APART|\|MATCH|" || echo "MATCH|failed $?"
+          done
+      - if: matrix.what == 'same'
+        shell: bash
+        run: |
+          for pair in "white creatures|blue tempo" "green toolbox|locus ramp"; do IFS='|' read -r A B <<< "$pair"; for seed in 1 2 3; do
+            timeout 400 target/release/examples/match_nets "$A" "$B" steady ${{ matrix.knows }} $seed 380 > one.txt || echo "failed $?"
+            TWO_KEYS=1 timeout 400 target/release/examples/match_nets "$A" "$B" steady ${{ matrix.knows }} $seed 380 > two.txt || echo "failed $?"
+            timeout 400 target/release/examples/match_nets "$A" "$B" steady ${{ matrix.knows }} $seed 380 > again.txt || echo "failed $?"
+            for f in one two again; do grep -a "ANSWER|" $f.txt > $f.a; done
+            n=$(wc -l < one.a); m=$(wc -l < two.a); k=$(( n < m ? n : m )); a=$(wc -l < again.a); j=$(( n < a ? n : a ))
+            echo "SAME|$A $seed one $n two $m apart $(diff <(head -$k one.a) <(head -$k two.a) | grep -c '^<') again $a apart $(diff <(head -$j one.a) <(head -$j again.a) | grep -c '^<') nets $(grep -ac 'GREW|' one.txt) $(grep -ac 'GREW|' two.txt)"
+            diff <(head -$k one.a) <(head -$k two.a) | head -6 || true
+          done; done
