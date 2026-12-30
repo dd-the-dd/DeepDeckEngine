@@ -9,9 +9,9 @@ use crate::analytics::{
 use crate::engine::{
     ActionKind, ActionSelection, CalculatedPermanentStats, DecisionChoice, DecisionKind,
     DecisionProvider, EngineDecisionRequest, EngineError, GameEngine, GameMode, GamePosition,
-    GameSetup, GameState, LegalAction, OpenedCard, PlayableCard, PlayerDeck, PriorityProposal,
-    PriorityProposalRequest, ProposalRefusal, RandomAi, decision_number_bounds, deck_card_instance,
-    stated_card_name, validate_decision_card_instance_ids,
+    GameSetup, GameState, LegalAction, LibraryTopAudience, OpenedCard, PlayableCard, PlayerDeck,
+    PriorityProposal, PriorityProposalRequest, ProposalRefusal, RandomAi, decision_number_bounds,
+    deck_card_instance, stated_card_name, validate_decision_card_instance_ids,
 };
 use crate::game_rules::{
     LEGACY_MAXIMUM_SIDEBOARD_SIZE, LEGACY_MINIMUM_DECK_SIZE, TRAINING2_FREE_MULLIGANS,
@@ -414,6 +414,10 @@ pub struct GameSessionView {
     /// instance id, then by decision id. Filled by the per-viewer projection.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub chosen_values: BTreeMap<String, BTreeMap<String, String>>,
+    /// The players whose library shows its top card, and to whom (CR 401.5).
+    /// A local view holds every library: its table shows only these tops.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub library_tops: BTreeMap<String, LibraryTopAudience>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub decision: Option<EngineDecisionRequest>,
     /// Set when the pending decision is a priority decision of a seat of
@@ -552,18 +556,30 @@ impl SharedSession {
             .match_state
             .clone();
         let mut public_state = serde_json::to_value(state).expect("game state serializes");
-        // Spectators may see hands, not the order of libraries or private sideboards.
+        let library_tops = GameEngine::shown_library_tops(state);
+        // Spectators may see hands, not the order of libraries or private
+        // sideboards. A top card a player sees stays, like the hands: the
+        // frame says who sees it (`libraryTops`).
         if let Some(players) = public_state
             .get_mut("players")
             .and_then(|v| v.as_array_mut())
         {
             for player in players {
+                let shown_top = player["id"]
+                    .as_str()
+                    .filter(|id| library_tops.contains_key(*id))
+                    .and_then(|_| player["library"].as_array()?.last().cloned());
                 for zone in ["library", "sideboard"] {
                     if let Some(cards) = player.get_mut(zone).and_then(|v| v.as_array_mut()) {
                         for card in cards {
                             *card = serde_json::Value::Null;
                         }
                     }
+                }
+                if let Some(top) = shown_top
+                    && let Some(slot) = player["library"].as_array_mut().and_then(|v| v.last_mut())
+                {
+                    *slot = top;
                 }
             }
         }
@@ -592,6 +608,7 @@ impl SharedSession {
             "sequence": stream.sequence, "revision": stream.sequence,
             "state": public_state, "matchState": match_state,
             "calculatedStats": calculated_stats,
+            "libraryTops": library_tops,
             "decision": request.map(|r| serde_json::json!({"id": r.id, "kind": r.kind, "playerId": r.player_id})),
             "selectedAction": selected,
         });
@@ -663,6 +680,7 @@ impl SharedSession {
             decision.id.clone(),
             view.calculated_stats.clone(),
         ));
+        view.library_tops = GameEngine::shown_library_tops(state);
         view.cast_costs = GameEngine::offered_cast_costs(state, decision);
         view.target_prompts = GameEngine::offered_target_prompts(state, decision);
         view.decision = Some(decision.clone());
@@ -698,6 +716,7 @@ impl SharedSession {
         let mut view = self.view.lock().expect("session view lock");
         view.revision += 1;
         view.state = state.clone();
+        view.library_tops = GameEngine::shown_library_tops(state);
         view.calculated_stats = GameEngine::calculated_permanent_stats(state);
         view.cast_costs = BTreeMap::new();
         view.target_prompts = BTreeMap::new();
@@ -2081,6 +2100,7 @@ impl GameSessionManager {
             cast_costs: BTreeMap::new(),
             target_prompts: BTreeMap::new(),
             chosen_values: BTreeMap::new(),
+            library_tops: GameEngine::shown_library_tops(engine.state()),
             decision: None,
             playable_cards: None,
             error: None,
