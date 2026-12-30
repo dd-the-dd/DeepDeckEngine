@@ -845,6 +845,7 @@ pub fn route_local_app(
 #[cfg(test)]
 mod tests {
     use super::{LocalSession, compile_session_deck, merge_selected_card_with_fallback};
+    use crate::engine::{GameEngine, GameSetup, PlayerDeck};
     use serde_json::json;
 
     /// Without `data/cards-minimized.json` (CI), look printings up in the
@@ -1047,5 +1048,49 @@ mod tests {
             .find_map(|rule| rule["transformFaces"].as_array())
             .expect("transform faces are retained");
         assert_eq!(faces[1]["loyalty"], "2");
+    }
+
+    #[test]
+    fn a_saved_deck_without_printed_loyalty_starts_a_game_with_it() {
+        // What the website stores: a name as typed, a type and a text, no loyalty.
+        let session = LocalSession {
+            id: "karn-session".to_string(),
+            name: "Karn deck".to_string(),
+            creator: "dd-the-dd".to_string(),
+            is_meta_deck: false,
+            updated_at: "1".to_string(),
+            state: json!({
+                "cards": [{
+                    "name": "karn, the great creator",
+                    "quantity": 7,
+                    "typeLine": "Legendary Planeswalker \u{2014} Karn",
+                    "manaCost": "{4}",
+                    "oracleText": "+1: Until your next turn, up to one target noncreature artifact becomes an artifact creature with power and toughness each equal to its mana value."
+                }]
+            }),
+        };
+        let deck = compile_session_deck(&session, 0).expect("the deck compiles");
+        let player = |id: &str| PlayerDeck {
+            id: id.to_string(),
+            name: id.to_string(),
+            starting_life: 20,
+            cards: deck.cards.clone(),
+        };
+        let engine = GameEngine::new(
+            GameSetup {
+                players: vec![player("a"), player("b")],
+                opening_hand_size: 7,
+                starting_player: 0,
+            },
+            1,
+        )
+        .expect("the game starts");
+        let player = &engine.state().players[0];
+        let karn = player.library.iter().chain(&player.hand).next();
+        assert!(
+            karn.expect("a card").definition.rules.iter().any(|rule| {
+                rule["startingLoyalty"] == json!({ "kind": "integer", "value": 5 })
+            })
+        );
     }
 }

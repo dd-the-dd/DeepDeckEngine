@@ -549,6 +549,7 @@ impl GameEngine {
             let choice = self.choose_action(
                 provider,
                 EngineDecisionRequest {
+                    decided_by_player_id: None,
                     id: format!("readAhead:{}", card.instance_id),
                     kind: DecisionKind::ReplacementChoice,
                     player_id: card.controller.clone(),

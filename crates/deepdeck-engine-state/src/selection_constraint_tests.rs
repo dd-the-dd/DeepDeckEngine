@@ -78,6 +78,7 @@ fn a_set_is_read_as_a_whole() {
 #[test]
 fn a_decision_states_its_constraints_and_refuses_an_illegal_set() {
     let request = EngineDecisionRequest {
+        decided_by_player_id: None,
         id: "resolution:stack:1:searchedCards".to_string(),
         kind: DecisionKind::ResolutionChoice,
         player_id: "player-0".to_string(),

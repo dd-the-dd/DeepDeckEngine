@@ -278,6 +278,11 @@ pub(in crate::engine) fn battlefield_static_modifier_supported(modifier: &Value)
             life::prohibited_player_set_supported(&modifier["controllers"])
                 && modifier["action"].as_str() == Some("searchOwnLibrary")
         }
+        // CR 724.2, 701.23: Opposition Agent (`player_control.rs`).
+        Some("controlSearchingPlayers") => {
+            life::prohibited_player_set_supported(&modifier["players"])
+        }
+        Some("exileCardsFoundInLibrary") => player_control::exile_found_cards_supported(modifier),
         Some("removeLegendaryFromTokenCopy") => true,
         Some("retainChosenBasicLandType") => modifier["decisionId"].is_string(),
         Some("retainUnspentMana") => {

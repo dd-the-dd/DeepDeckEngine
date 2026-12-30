@@ -288,13 +288,6 @@ impl GameEngine {
                 else {
                     return Ok(());
                 };
-                let recipient_is_creature = self.permanent_is_creature(
-                    &self.state.players[recipient_player].battlefield[recipient_index],
-                );
-                let recipient_is_land = self.permanent_has_card_type(
-                    &self.state.players[recipient_player].battlefield[recipient_index],
-                    "Land",
-                );
                 let mut attached_ids = Vec::new();
                 for attachment_id in attachment_ids {
                     if let Some((player_index, card_index)) =
@@ -303,17 +296,16 @@ impl GameEngine {
                         // CR 701.3b/701.3c: an object that cannot legally be
                         // attached to the recipient stays where it is, and an
                         // object never becomes attached to itself. Only an
-                        // Aura, Equipment or Fortification can be attached; an
-                        // Equipment only to a creature (CR 301.5c) and a
-                        // Fortification only to a land (CR 301.6).
-                        let type_line = &self.state.players[player_index].battlefield[card_index]
-                            .definition
-                            .type_line;
-                        let attachable = type_line_contains(type_line, "Aura")
-                            || (type_line_contains(type_line, "Equipment")
-                                && recipient_is_creature)
-                            || (type_line_contains(type_line, "Fortification")
-                                && recipient_is_land);
+                        // Aura, Equipment or Fortification can be attached.
+                        let attachment = &self.state.players[player_index].battlefield[card_index];
+                        let attachable = self
+                            .gear_can_be_attached(
+                                &self.state.players[recipient_player].battlefield[recipient_index],
+                                attachment,
+                            )
+                            .unwrap_or_else(|| {
+                                type_line_contains(&attachment.definition.type_line, "Aura")
+                            });
                         if attachment_id == instance_id || !attachable {
                             continue;
                         }
@@ -402,6 +394,7 @@ impl GameEngine {
                     let action = self.choose_action(
                         provider,
                         EngineDecisionRequest {
+                            decided_by_player_id: None,
                             id: format!("castOne:{}", stack_object.id),
                             kind: DecisionKind::ResolutionChoice,
                             player_id,
@@ -1016,6 +1009,7 @@ impl GameEngine {
             let action = self.choose_action(
                 provider,
                 EngineDecisionRequest {
+                    decided_by_player_id: None,
                     id: format!("castAnyNumber:{}:{performed}", stack_object.id),
                     kind: DecisionKind::ResolutionChoice,
                     player_id: player_id.clone(),

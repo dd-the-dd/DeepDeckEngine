@@ -71,6 +71,8 @@ impl GameEngine {
             .flat_map(|player| &mut player.cards)
         {
             adventure::restore_linked_spell_card_characteristics(card);
+            // The engine, not its caller, guarantees what a card prints.
+            restore_printed_values(card);
         }
         if !(2..=4).contains(&setup.players.len()) {
             return Err(EngineError::new(

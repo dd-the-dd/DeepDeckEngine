@@ -421,6 +421,7 @@ impl GameEngine {
                         let choice = self.choose_action(
                             provider,
                             EngineDecisionRequest {
+                                decided_by_player_id: None,
                                 id: format!("reflexiveTargets:{}", stack_object.id),
                                 kind: DecisionKind::ResolutionChoice,
                                 player_id: player_id.clone(),

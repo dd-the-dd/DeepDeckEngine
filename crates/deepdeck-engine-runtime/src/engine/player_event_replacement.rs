@@ -17,6 +17,10 @@
 //! loseGame   CR 104.3: a state-based loss (CR 704.5a-c, 704.6c) or an
 //!            effect stating that the player loses the game. A player who
 //!            can't lose the game (CR 104.3e) has no loss to replace.
+//! beginTurn  CR 500.11, 614.10: a turn the player is due to take is
+//!            skipped. The program is the first thing that happens in the
+//!            next turn actually taken (CR 614.10b), so `extra_turn.rs`
+//!            performs it once that turn is known.
 //! ```
 use super::draw_replacement::{ReplacedDrawProgram, already_applying, replacement_identity};
 use super::replacement_pipeline::{ReplacementProposal, RequiredReplacementChoiceProvider};
@@ -25,8 +29,18 @@ use super::*;
 const STATIC_KIND: &str = "replacePlayerEvent";
 const CREATED_KIND: &str = "createdPlayerEventReplacement";
 
+/// The decision family of these replacements.
+const REQUEST: &str = "playerEventReplacement";
+
+/// The program a player performs for a turn they skipped, once the next
+/// turn is known.
+pub(super) struct SkippedTurnProgram {
+    proposal: ReplacementProposal<ReplacedDrawProgram>,
+    player_id: String,
+}
+
 /// The player events this module replaces.
-const REPLACEABLE_EVENTS: &[&str] = &["loseGame"];
+const REPLACEABLE_EVENTS: &[&str] = &["loseGame", "beginTurn"];
 
 fn replaced_event_supported(event: &Value) -> bool {
     value_kind(event).is_some_and(|kind| REPLACEABLE_EVENTS.contains(&kind))
@@ -169,15 +183,32 @@ impl GameEngine {
         provider: &mut dyn DecisionProvider,
     ) -> Result<bool, EngineError> {
         let proposals = self.player_event_replacement_proposals(event, player_id);
-        if proposals.is_empty() {
-            return Ok(false);
-        }
-        let request = "playerEventReplacement";
         let Some(proposal) =
-            self.select_program_replacement(proposals, player_id, request, provider)?
+            self.select_player_event_replacement(event, player_id, proposals, provider)?
         else {
-            // Every applicable replacement was declined: the event happens.
             return Ok(false);
+        };
+        self.perform_replacement_program(&proposal, player_id, REQUEST, provider)?;
+        Ok(true)
+    }
+
+    /// Chooses which of `proposals` replaces `player_id`'s `event` and
+    /// records it; `None` when none applies or every one was declined, so
+    /// that the event happens. The caller performs the program.
+    fn select_player_event_replacement(
+        &mut self,
+        event: &str,
+        player_id: &str,
+        proposals: Vec<ReplacementProposal<ReplacedDrawProgram>>,
+        provider: &mut dyn DecisionProvider,
+    ) -> Result<Option<ReplacementProposal<ReplacedDrawProgram>>, EngineError> {
+        if proposals.is_empty() {
+            return Ok(None);
+        }
+        let Some(proposal) =
+            self.select_program_replacement(proposals, player_id, REQUEST, provider)?
+        else {
+            return Ok(None);
         };
         self.record_event(
             "playerEventReplaced",
@@ -185,8 +216,48 @@ impl GameEngine {
             None,
             json!({ "event": event, "replacementSourceId": proposal.source_id }),
         );
-        self.perform_replacement_program(&proposal, player_id, request, provider)?;
-        Ok(true)
+        Ok(Some(proposal))
+    }
+
+    /// CR 614.10: the replacement by which `player_id` skips the turn they
+    /// are due to take, if one applies and is accepted. `used` holds the
+    /// situations in which one was already used since the last turn ended:
+    /// skipping again from the same situation would only repeat it, and a
+    /// player can't choose to continue such a loop forever (CR 732.5), so
+    /// that replacement is not offered again there.
+    pub(super) fn select_skipped_turn_replacement(
+        &mut self,
+        player_id: &str,
+        used: &mut BTreeSet<String>,
+        provider: &mut dyn DecisionProvider,
+    ) -> Result<Option<SkippedTurnProgram>, EngineError> {
+        let mut proposals = self.player_event_replacement_proposals("beginTurn", player_id);
+        if proposals.is_empty() {
+            return Ok(None);
+        }
+        // The turns still to come are all written in the rule modifiers.
+        let to_come = Value::Array(self.state.rule_modifiers.clone()).to_string();
+        let situation = |id: &str| format!("{player_id}|{id}|{to_come}");
+        proposals.retain(|proposal| !used.contains(&situation(&proposal.id)));
+        let selected =
+            self.select_player_event_replacement("beginTurn", player_id, proposals, provider)?;
+        Ok(selected.map(|proposal| {
+            used.insert(situation(&proposal.id));
+            SkippedTurnProgram {
+                proposal,
+                player_id: player_id.to_string(),
+            }
+        }))
+    }
+
+    /// CR 614.10b: the program that follows a skipped turn, performed as
+    /// the first thing of the next turn actually taken.
+    pub(super) fn perform_skipped_turn_program(
+        &mut self,
+        skipped: &SkippedTurnProgram,
+        provider: &mut dyn DecisionProvider,
+    ) -> Result<(), EngineError> {
+        self.perform_replacement_program(&skipped.proposal, &skipped.player_id, REQUEST, provider)
     }
 
     /// CR 104.3, 614.1a: the players among `losers` whose game loss no

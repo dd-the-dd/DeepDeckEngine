@@ -14,6 +14,7 @@
 //! its turn number; the rules bound to the created turn (a lifetime `during
 //! that turn`, a step `of that turn`) apply only while the marker does.
 
+use super::player_event_replacement::SkippedTurnProgram;
 use super::*;
 
 const EXTRA_TURN: &str = "extraTurnForPlayer";
@@ -32,20 +33,61 @@ impl GameEngine {
     /// Chooses the active player of the next turn once the current turn has
     /// ended: the player of the most recent extra turn created for the turn
     /// just completed, else the player whose normal turn was interrupted by a
-    /// chain of extra turns, else the next live player in turn order. The
-    /// caller still advances the turn number. A player who must skip their
-    /// next turn (CR 500.11) does not take it: the turn after it is chosen the
-    /// same way, from that player, and what was pending after the skipped turn
-    /// (older extra turns of the chain, the resume marker) is pending now.
-    pub(super) fn advance_to_next_turn_player(&mut self) {
+    /// chain of extra turns, else the next live player in turn order. A
+    /// player who must skip their next turn (CR 500.11) does not take it: the
+    /// turn after it is chosen the same way, from that player, and what was
+    /// pending after the skipped turn (older extra turns of the chain, the
+    /// resume marker) is pending now.
+    ///
+    /// A replacement by which that player skips the turn (`If you would
+    /// begin your turn while ..., you may skip that turn instead`) is offered
+    /// before a scheduled skip is used: the player chooses between them
+    /// (CR 616.1), and the scheduled one then waits for their next turn.
+    /// Returns the programs those replacements still owe (CR 614.10b).
+    fn advance_to_next_turn_player(
+        &mut self,
+        provider: &mut dyn DecisionProvider,
+    ) -> Result<Vec<SkippedTurnProgram>, EngineError> {
+        let mut owed = Vec::new();
+        let mut used = BTreeSet::new();
         loop {
             self.select_next_turn_player();
             let player_id = self.state.players[self.state.active_player].id.clone();
-            if !self.consume_skipped_turn_part(&player_id, "turn") {
-                return;
+            if let Some(skipped) =
+                self.select_skipped_turn_replacement(&player_id, &mut used, provider)?
+            {
+                self.record_event(
+                    "turnPartSkipped",
+                    Some(player_id),
+                    None,
+                    json!({ "part": "turn" }),
+                );
+                owed.push(skipped);
+            } else if !self.consume_skipped_turn_part(&player_id, "turn") {
+                // CR 724.1b: a control of the player's next turn waited for
+                // the turn they actually take.
+                self.begin_controlled_turn(&player_id);
+                return Ok(owed);
             }
             self.rekey_turn_succession_after_skipped_turn();
         }
+    }
+
+    /// Passes from the turn that just ended to the next one: its player and
+    /// its number, then what a skipped turn's replacement performs as the
+    /// first thing of it (CR 614.10b).
+    pub(super) fn pass_to_next_turn(
+        &mut self,
+        provider: &mut dyn DecisionProvider,
+    ) -> Result<(), EngineError> {
+        self.with_quantity_transaction(|engine| {
+            let owed = engine.advance_to_next_turn_player(provider)?;
+            engine.state.turn_number += 1;
+            for skipped in &owed {
+                engine.perform_skipped_turn_program(skipped, provider)?;
+            }
+            Ok(())
+        })
     }
 
     /// The skipped turn never happens, so the extra turns and the resume

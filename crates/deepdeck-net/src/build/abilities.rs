@@ -2774,19 +2774,25 @@ impl Builder {
     /// `countered_triggers`: a spell that counters a triggered ability (Stifle): one cast per trigger that can wait, which
     /// it takes away. A trigger with nothing to choose resolves at once unless a player holds such a spell.
     pub fn countered_triggers(&mut self) {
-        if self.ability_counters.is_empty() {
-            return;
-        }
         let mut waiting: Map<Sym, Vec<Sym>> = Map::default();
         for t in self.net.transitions.values().filter(|t| t.is("trigger")) {
             for (p, _) in t.inputs.iter().filter(|(p, _)| p.starts_with("trig:")) {
                 waiting.entry(*p).or_default().push(t.id);
             }
         }
+        self.counter_waiting(waiting);
+    }
+
+    /// `countered_triggers` for these: each trigger's place, and what resolves it.
+    pub fn counter_waiting(&mut self, mut waiting: Map<Sym, Vec<Sym>>) {
+        if self.ability_counters.is_empty() || waiting.is_empty() {
+            return;
+        }
         waiting.sort_keys();
         for t in self.net.transitions.all() {
             if !t.is("cast")
                 || t.side.is_none()
+                || t.told("countersTrigger").truthy()
                 || !self.ability_counters.contains(&(who(t.side), who(t.card)))
             {
                 continue;

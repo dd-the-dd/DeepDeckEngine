@@ -1078,10 +1078,9 @@ impl Builder {
         place
     }
 
-    /// A creature a player owes to an opponent's "each target player sacrifices a creature" (`edict:side`): the player
-    /// sacrifices it at once, their choice. Mine is read as my weakest kind first (the order of the urgent moves). The
-    /// opponent's is theirs to make: their sacrifices are not urgent, each one an answer the search must cover
-    /// (`AndOrSearch` branches over them before anything else). One with no creature owes nothing.
+    /// A permanent a player owes to an opponent's "sacrifices a creature" (`edict_place`): which one is that player's
+    /// choice, so these moves are not urgent, mine no more than the opponent's: a search weighs each of them
+    /// (`WinShare::given_up`). One with nothing the filter accepts owes nothing.
     pub fn edicts(&mut self) {
         let mut filters: Vec<(Sym, Ir)> = self
             .edict_filters
@@ -1109,7 +1108,6 @@ impl Builder {
                 }
                 for zone in IDLE_ZONES.into_iter().chain(["atk"]) {
                     self.net.add(Transition {
-                        urgent: side != "opponent",
                         inputs: [(owed, one()), (sym!("{zone}:{side}:{kind}"), one())]
                             .into_iter()
                             .chain(dies(side))
@@ -1128,7 +1126,6 @@ impl Builder {
             }
             // "a creature or planeswalker": what else the filter accepts
             let other = Transition {
-                urgent: side != "opponent",
                 inputs: vec![(owed, one()), (sym!("perms:{side}"), one())],
                 provenance: ir!({"edict": true, "owes": owed}),
                 ..Transition::new(

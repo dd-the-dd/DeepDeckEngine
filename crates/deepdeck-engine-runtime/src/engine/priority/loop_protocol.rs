@@ -602,6 +602,7 @@ fn request_signature(request: &EngineDecisionRequest) -> String {
 /// replay never builds: what the body's checks read of a priority request.
 fn bare_priority_request(player_id: &str) -> EngineDecisionRequest {
     EngineDecisionRequest {
+        decided_by_player_id: None,
         id: String::new(),
         kind: DecisionKind::Priority,
         player_id: player_id.to_string(),

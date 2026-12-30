@@ -281,7 +281,14 @@ fn compile_recognized_trigger_program(
     // Unique per ability on this face: the runtime counts per source and id,
     // within the turn or over the game object's lifetime (CR 400.7).
     match node.limit {
-        Some(TriggerLimitNode::OnceEachTurn) => {
+        Some(TriggerLimitNode::EachTurn(count)) if count > 1 => {
+            rule["triggerLimit"] = json!({
+                "kind": "timesEachTurn",
+                "count": count,
+                "id": format!("timesEachTurn:{}", input.source.line_start),
+            });
+        }
+        Some(TriggerLimitNode::EachTurn(_)) => {
             rule["triggerLimit"] = json!({
                 "kind": "onceEachTurn",
                 "id": format!("onceEachTurn:{}", input.source.line_start),

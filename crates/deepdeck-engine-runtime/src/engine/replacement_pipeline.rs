@@ -175,6 +175,7 @@ impl GameEngine {
         provider: &mut dyn DecisionProvider,
     ) -> Result<String, EngineError> {
         let request = EngineDecisionRequest {
+            decided_by_player_id: None,
             id: format!(
                 "{request_prefix}:{}:{}:{step}",
                 self.state.turn_number,
@@ -233,6 +234,7 @@ impl GameEngine {
             blocker_id: None,
         };
         let request = EngineDecisionRequest {
+            decided_by_player_id: None,
             id: format!(
                 "{request_prefix}:optional:{}:{}:{}",
                 self.state.turn_number,

@@ -125,6 +125,9 @@ impl Builder {
             if !self.target_bases.contains_key(&t.id) {
                 continue;
             }
+            if t.told("pumpedKind").truthy() {
+                continue; // (it stays in combat, and stays blocked: `blocked_grants`)
+            }
             let Some(at) = t.inputs.iter().position(|(p, _)| p.starts_with("atk:")) else {
                 continue;
             };
@@ -1118,8 +1121,8 @@ impl Builder {
         }
     }
 
-    /// `blocked_grants`: a keyword until end of turn on my attacker once it is blocked (CR 509.1h): each grant made on an
-    /// attacker gets a variant per block pair of the kind, which moves the pair to the derived kind's pair with the same
+    /// `blocked_grants`: a keyword until end of turn, or +X/+Y on it alone (`pumpedKind`), on an attacker once it is blocked:
+    /// it stays blocked (CR 509.1h). Each grant made on an attacker gets a variant per block pair of the kind, which moves the pair to the derived kind's pair with the same
     /// blockers, and the attacker's combat bookkeeping with it. That bookkeeping is shared by the kind's blocked
     /// attackers, so with two of one kind blocked it moves with the first; a pair the derived kind has no place for gets
     /// no variant. Run right after the combat net.
@@ -1133,10 +1136,18 @@ impl Builder {
             .collect();
         places.sort();
         for t in self.net.transitions.all() {
-            let Some(kind) = t.told("kind").sym().filter(|_| t.told("grant").truthy()) else {
+            let grown = t.told("pumpedKind").truthy();
+            let from = |p: &Sym| p.starts_with("atk:").then(|| Sym::new(parts(*p).2));
+            let kind = if grown {
+                t.inputs.iter().find_map(|(p, _)| from(p))
+            } else {
+                t.told("kind").sym().filter(|_| t.told("grant").truthy())
+            };
+            let Some(kind) = kind else {
                 continue;
             };
-            let Some(stem) = t.id.as_str().strip_suffix("@atk") else {
+            let stem = t.id.as_str().strip_suffix("@atk");
+            let Some(stem) = stem.or(grown.then_some(t.id.as_str())) else {
                 continue;
             };
             let attacking = t
@@ -1205,7 +1216,10 @@ impl Builder {
                     .outputs
                     .extend([(moved, one()), (sym!("blockedKind:{q}:{derived}"), one())]);
                 variant.tell("blocked", rest);
-                self.net.add(variant);
+                let id = self.net.add(variant);
+                if self.target_bases.contains_key(&t.id) {
+                    self.same_base(id, t.id);
+                }
             }
         }
     }

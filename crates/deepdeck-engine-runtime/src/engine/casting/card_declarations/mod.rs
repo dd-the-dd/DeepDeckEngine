@@ -12,6 +12,7 @@ impl GameEngine {
         card: &CardDefinition,
         controller_id: &str,
         casting_source: Option<&CardInstance>,
+        targeting: TargetingSource<'_>,
         staging: Option<TargetStaging<'_>>,
         resolve_budget: &mut B,
     ) -> Result<Vec<CastingDeclaration>, declaration_result::DeclarationReadFailure<E>>
@@ -89,7 +90,7 @@ impl GameEngine {
                 casting_source,
             ) && assignment.target_order.iter().all(|target_id| {
                 assignment.targets.get(target_id).is_some_and(|target| {
-                    self.declared_target_is_legal(card, controller_id, target)
+                    self.declared_target_is_legal(targeting, controller_id, target)
                 })
             })
         });

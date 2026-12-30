@@ -2076,8 +2076,10 @@ impl TreeAgent {
     /// for nothing. An ability that costs mana is one the Engine may not offer yet: the net's is read.
     fn covered(&self, decision: &Decision, net: &Rc<Live>, move_: &Move, given: &[Step]) -> bool {
         let offered = |card: &Card| {
-            if self.makes.borrow().0 != Some(decision.request_id) {
-                *self.makes.borrow_mut() = (Some(decision.request_id), Map::default());
+            // (the Engine's id is that of the turn's first priority again at each step)
+            let here = Some(sym!("{}:{}", decision.request_id, spot(decision)));
+            if self.makes.borrow().0 != here {
+                *self.makes.borrow_mut() = (here, Map::default());
             }
             let known = self.makes.borrow().1.get(&card.id()).cloned();
             let made = known.unwrap_or_else(|| {
@@ -3541,14 +3543,14 @@ impl TreeAgent {
         }
         let floor = |played: Option<&Line>| played.map_or(idle, |line| line.value);
         if decision.deferred() {
-            let opened = decision.raw().ident();
+            let opened = decision.replaced();
             let other = self
                 .unread_offered(decision, seat, marking, &own, idle, floor(played))
                 .filter(|(_, a)| !a.is_empty());
             if let Some(other) = other {
                 unread = vec![other];
             } else if let Some(line) =
-                played.filter(|line| decision.raw().ident() != opened && acts(net, line))
+                played.filter(|line| decision.replaced() != opened && acts(net, line))
             {
                 actions = self.offered(decision, net, &line.steps).unwrap_or_default(); // (another card was opened since)
             }
@@ -3557,6 +3559,17 @@ impl TreeAgent {
         if let Some((_, theirs)) = top.filter(|top| top.0 > floor(played)) {
             (played, actions) = (None, theirs.clone());
             self.count("score.unread");
+        }
+        if !actions.is_empty() || played.is_some() {
+            let now = decision.still_offered(&actions);
+            if now.is_empty() {
+                // what was chosen is not offered any more: its plan is dropped, and it is told
+                self.count("offer.gone");
+                let name = actions.first().map(Action::name);
+                missed.push(ir!({"line": Ir::from(name), "why": "gone"}));
+                (played, top) = (None, None);
+            }
+            actions = now;
         }
         if actions.is_empty() {
             let Some(passing) = passing else {

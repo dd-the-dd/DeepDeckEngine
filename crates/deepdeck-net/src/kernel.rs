@@ -715,6 +715,7 @@ impl Live {
     }
 
     /// The marking after `t` fires, which must be enabled (`enabled` is tested, as in Python).
+    #[track_caller]
     pub fn fire(&self, marking: &Marking, t: &Transition) -> Marking {
         match self.row(t) {
             Some(row) => self.work(marking, |w| {

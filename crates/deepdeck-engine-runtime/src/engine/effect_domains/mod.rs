@@ -182,7 +182,9 @@ fn domain(effect: &Value) -> Option<Domain> {
             | "shuffleLibrariesHolding",
         ) => Some(Domain::Movement),
         Some("returnCardsFromGraveyard") => Some(Domain::GraveyardReanimation),
-        Some("moveCards" | "moveCard" | "move" | "moveTargetCard") => Some(Domain::CardMovement),
+        Some("moveCards" | "moveCard" | "move" | "moveTargetCard" | "gatherPile") => {
+            Some(Domain::CardMovement)
+        }
         Some("moveAbilitySourceToBattlefield" | "putCardsFromHandOntoBattlefield") => {
             Some(Domain::BattlefieldDeployment)
         }
@@ -347,6 +349,7 @@ fn domain(effect: &Value) -> Option<Domain> {
             | "loseGame"
             | "winGame"
             | "grantExtraTurn"
+            | "controlPlayer"
             | "ventureDungeon"
             | "restrictPlayerActions"
             | "endTurn",
