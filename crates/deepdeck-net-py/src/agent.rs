@@ -8,6 +8,7 @@ use deepdeck_agent_v5::agent::ahead::Counted;
 use deepdeck_agent_v5::agent::decision::{Decision, Table, attempt};
 use deepdeck_agent_v5::agent::tree::{DeckList, TURNS};
 use deepdeck_agent_v5::agent::value::TreeAgent;
+use deepdeck_agent_v5::later;
 use deepdeck_agent_v5::native::beside::{Beside, Loads};
 use deepdeck_agent_v5::native::line::{Failures, First, STACK, owned_by};
 use deepdeck_agent_v5::outside::Options;
@@ -18,7 +19,7 @@ use pyo3::prelude::*;
 use std::cell::RefCell;
 use std::panic::resume_unwind;
 use std::rc::Rc;
-use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::mpsc::{Receiver, Sender, TryRecvError, channel};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
@@ -107,6 +108,18 @@ impl Table for Caller {
     }
 }
 
+/// The next order. Until it comes, what the agent no longer uses is given back: a decision has no time for it.
+fn next(orders: &Receiver<Order>) -> Option<Order> {
+    loop {
+        match orders.try_recv() {
+            Ok(order) => return Some(order),
+            Err(TryRecvError::Disconnected) => return None,
+            Err(TryRecvError::Empty) if later::give() => {}
+            Err(TryRecvError::Empty) => return orders.recv().ok(),
+        }
+    }
+}
+
 fn runs(
     orders: Receiver<Order>,
     said: Sender<Said>,
@@ -120,14 +133,18 @@ fn runs(
         explanation: RefCell::new(Ir::Null),
         began: Instant::now(),
     });
+    later::waits();
     let agent = make(caller.clone());
     loop {
         let instead = caller.instead.borrow_mut().take();
         let order = match instead {
             Some(order) => order,
-            None => match caller.orders.recv() {
-                Ok(order) => order,
-                Err(_) => return,
+            None => match next(&caller.orders) {
+                Some(order) => order,
+                None => {
+                    later::give_all();
+                    return;
+                }
             },
         };
         let done = match order {
@@ -140,6 +157,7 @@ fn runs(
         };
         if starved() {
             drop(agent);
+            later::give_all();
             reserve();
             failures
                 .lock()
@@ -149,6 +167,7 @@ fn runs(
             return;
         }
         if caller.instead.borrow().is_none() && caller.said.send(Said::Done(done)).is_err() {
+            later::give_all();
             return;
         }
     }

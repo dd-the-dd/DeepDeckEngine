@@ -27,7 +27,7 @@ pub struct Debts {
 impl Debts {
     /// `TreeAgent::turned`
     pub fn turned(&self) {
-        self.doomed.take();
+        crate::later::drops(self.doomed.take());
     }
 }
 

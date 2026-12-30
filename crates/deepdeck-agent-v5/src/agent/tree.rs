@@ -30,6 +30,7 @@ use crate::agent::value::{
     scenarios, signed,
 };
 use crate::deck::card_sets::admits;
+use crate::later;
 use crate::search::combat_search::CombatSearch;
 use crate::search::comparator::{ON_BATTLEFIELD, compare, view};
 use crate::search::debts::on_scale;
@@ -996,6 +997,7 @@ impl TreeAgent {
 
     /// `TurnTreeAgent.make_decision`
     pub fn make_decision(&self, decision: &Decision) -> Ir {
+        self.comes();
         *self.tree.borrow_mut() = None;
         *self.at.borrow_mut() = None;
         self.after.borrow_mut().clear();
@@ -1018,6 +1020,7 @@ impl TreeAgent {
         } else {
             self.full_ms.min(ELSEWHERE_MS)
         });
+        self.begins();
         let response = self.decide_in_time(decision);
         if decision.is("priority") {
             let id = action_id(&response);
@@ -1049,7 +1052,24 @@ impl TreeAgent {
             *self.explanation.borrow_mut() = Some(base.with("netPlan", plan.with("tree", tree)));
         }
         self.forget();
+        self.tell_time(decision);
         response
+    }
+
+    /// How long the answer took, from the question on, and how much of it the Engine took to say what cards offer.
+    fn tell_time(&self, decision: &Decision) {
+        if self.counted.is_some() {
+            return; // (the same on any PC)
+        }
+        let Some(told) = self.explanation.borrow().clone() else {
+            return;
+        };
+        let plan = mapping(told.get("netPlan")).clone();
+        let plan = if plan.is_map() { plan } else { Ir::empty() };
+        let (waited, opened) = decision.asked_for();
+        let time = ir!({"ms": round_to(1000.0 * (self.now() - self.came.get()), 1),
+                        "engineMs": round_to(1000.0 * waited, 1), "opened": opened as i64});
+        *self.explanation.borrow_mut() = Some(told.with("netPlan", plan.with("time", time)));
     }
 
     /// `TurnTreeAgent._answer`
@@ -1194,12 +1214,6 @@ impl TreeAgent {
     fn opening_cards(decision: &Decision, hands: &Hands) -> Vec<Sym> {
         let hand = decision.game.my_zone("hand");
         hand.iter().map(|c| hands.named(c.name())).collect()
-    }
-
-    /// The clock of a choice asked as a card resolves.
-    fn begins(&self) {
-        self.started.set(self.now());
-        self.budget.set(self.allowed());
     }
 
     /// "You may pay 2 life. If you don't, it enters tapped": as the line that put the land into play has it.
@@ -1455,7 +1469,8 @@ impl TreeAgent {
             })
         };
         let first = |made: Sym| tree.note(&root, &holding(made, &root), me());
-        let prior: Map<Sym, f64> = offered.iter().map(|made| (*made, first(*made))).collect();
+        let prior = self.in_time(offered.iter().copied(), first);
+        let prior: Map<Sym, f64> = prior.into_iter().collect();
         self.count("mana.weighed");
         let named = |made: Sym| sym!("Add {made}");
         let names = offered.iter().map(|k| (*k, named(*k))).collect();
@@ -2298,13 +2313,24 @@ impl TreeAgent {
                 .as_ref()
                 .is_some_and(|tried| Rc::ptr_eq(&tried.net, &net))
             {
-                *self.tried.borrow_mut() = None;
+                later::drops(self.tried.take());
             }
             let id = net_id(&net);
-            self.planner.andor.borrow_mut().shift_remove(&id);
-            self.planner.across.borrow_mut().shift_remove(&id);
-            self.searches.borrow_mut().shift_remove(&id);
-            self.trees.borrow_mut().shift_remove(&id);
+            for held in [&self.planner.andor, &self.planner.across] {
+                if let Some(seat) = held.borrow_mut().shift_remove(&id) {
+                    seat.turned();
+                    later::drops([seat]);
+                }
+            }
+            if let Some((_, search)) = self.searches.borrow_mut().shift_remove(&id) {
+                search.e.turned();
+                later::drops([search]);
+            }
+            if let Some((_, tree)) = self.trees.borrow_mut().shift_remove(&id) {
+                tree.e.turned();
+                tree.turned();
+                later::drops([tree]);
+            }
         }
     }
 

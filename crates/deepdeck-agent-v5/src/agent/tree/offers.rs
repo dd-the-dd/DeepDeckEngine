@@ -164,16 +164,17 @@ impl TreeAgent {
         let first = deals.get(0);
         let no_key = Sym::new(NO);
         let cast_of = move |key: Sym| (key != no_key).then_some(key);
-        let prior: Map<Sym, f64> = read
-            .keys()
-            .copied()
-            .chain(none.map(|_| no_key))
-            .map(|key| {
-                let (m, order) = tree.melange(&root, &first);
-                let (m, _) = after(&tree, &root, m, order, cast_of(key));
-                (key, tree.note(&root, &m, me()))
-            })
-            .collect();
+        // (none is looked at first, so that it is always compared, and comes last: of equals, a cast is made)
+        let keys = none.map(|_| no_key).into_iter();
+        let mut prior = self.in_time(keys.chain(read.keys().copied()), |key| {
+            let (m, order) = tree.melange(&root, &first);
+            let (m, _) = after(&tree, &root, m, order, cast_of(key));
+            tree.note(&root, &m, me())
+        });
+        if none.is_some() {
+            prior.rotate_left(1);
+        }
+        let prior: Map<Sym, f64> = prior.into_iter().collect();
         let labels: Map<Sym, Sym> = prior
             .keys()
             .map(|key| {

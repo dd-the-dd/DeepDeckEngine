@@ -2,6 +2,7 @@
 //! The cards are compiled from their Oracle text, as for a match.
 
 mod carpets;
+mod choice_time;
 mod copies;
 mod countered;
 mod delved;
@@ -56,7 +57,7 @@ use deepdeck_net::stop::Breath;
 use deepdeck_net::{Ir, Live, Map, Sym};
 use deepdeck_oracle::oracle::OracleCardParseRequest;
 use serde_json::{Value, json};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Instant;
@@ -161,6 +162,16 @@ impl Match {
     pub fn timed_agent(&self, seconds: f64) -> TreeAgent {
         let nets = AtOnce {
             began: Some(Instant::now()),
+            ..AtOnce::default()
+        };
+        self.agent_with(Rc::new(nets), seconds, None)
+    }
+
+    /// The same on a clock of the test's own: `step` more seconds each time it is read.
+    pub fn clocked_agent(&self, seconds: f64, clock: Rc<Cell<f64>>, step: f64) -> TreeAgent {
+        let nets = AtOnce {
+            clock: Some(clock),
+            step,
             ..AtOnce::default()
         };
         self.agent_with(Rc::new(nets), seconds, None)
@@ -438,12 +449,19 @@ impl Table for Quiet {
 #[derive(Default)]
 struct AtOnce {
     began: Option<Instant>,
+    /// The clock is this one, and goes on by `step` each time it is read.
+    clock: Option<Rc<Cell<f64>>>,
+    step: f64,
     at_hand: bool,
     done: RefCell<Vec<Made>>,
 }
 
 impl Ahead for AtOnce {
     fn now(&self) -> f64 {
+        if let Some(clock) = &self.clock {
+            clock.set(clock.get() + self.step);
+            return clock.get();
+        }
         self.began
             .map_or(0.0, |began| began.elapsed().as_secs_f64())
     }

@@ -6,6 +6,8 @@ use deepdeck_engine_runtime::engine::{
     DecisionKind, DecisionProvider, EngineDecisionRequest, EngineError, GameState,
 };
 use serde_json::{Value, json};
+use std::cell::Cell;
+use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 const ORDER: Printed = (
@@ -32,6 +34,9 @@ pub struct Caster {
     pub taken: Vec<String>,
     /// The time of the last answer.
     spent: Duration,
+    /// The agent's clock when it is the test's own, and the longest answer by it.
+    pub clock: Option<Rc<Cell<f64>>>,
+    pub longest: f64,
 }
 
 impl Caster {
@@ -42,6 +47,8 @@ impl Caster {
             cast: false,
             taken: vec![],
             spent: Duration::ZERO,
+            clock: None,
+            longest: 0.0,
         }
     }
 
@@ -100,18 +107,22 @@ impl DecisionProvider for Caster {
         // (the first answer makes the net, the second is timed)
         self.agent.make_decision(&asked(state, request));
         let began = Instant::now();
+        let now = |clock: &Option<Rc<Cell<f64>>>| clock.as_ref().map_or(0.0, |clock| clock.get());
+        let came = now(&self.clock);
         let answer = self.agent.make_decision(&asked(state, request));
         self.spent = began.elapsed();
+        self.longest = self.longest.max(now(&self.clock) - came);
         let ids: Vec<String> = answer
             .get("cardInstanceIds")
             .items()
             .iter()
             .map(|id| id.py_str())
             .collect();
-        let library = &state.players[0].library;
+        let mine = &state.players[0];
         self.taken.extend(ids.iter().map(|id| {
-            let card = library.iter().find(|c| c.instance_id == *id);
-            card.expect("a card of the library").definition.name.clone()
+            let mut there = mine.library.iter().chain(&mine.hand);
+            let card = there.find(|c| c.instance_id == *id);
+            card.expect("a card of mine").definition.name.clone()
         }));
         Ok(ids)
     }

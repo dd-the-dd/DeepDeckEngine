@@ -200,6 +200,10 @@ pub struct TreeAgent {
     pub parts: Cell<bool>,
 
     // the decision
+    /// When the Engine's question came: all that is weighed to answer it has the same time.
+    pub came: Cell<f64>,
+    /// The milliseconds added to its time for a net made on the spot (`give_back`).
+    lent: Cell<f64>,
     pub started: Cell<f64>,
     /// When the Engine stops waiting for the decision to come.
     pub answer_by: Cell<Option<f64>>,
@@ -344,6 +348,8 @@ impl TreeAgent {
             turns,
             knows,
             parts: Cell::new(true),
+            came: Cell::new(0.0),
+            lent: Cell::new(0.0),
             started: Cell::new(0.0),
             answer_by: Cell::new(None),
             budget: Cell::new(1000.0 * seconds),
@@ -541,6 +547,7 @@ impl TreeAgent {
     /// Another turn begins: what the tables hold by position goes. A net plays on for turns, and the positions of a turn do not
     /// come back in the next one: kept, they were gigabytes in a long game. The same is worked out again if one does.
     pub fn turned(&self) {
+        crate::later::give_all(); // (what no pause was long enough for: two turns are never held)
         for (_, search) in self.searches.borrow().values() {
             search.e.turned();
         }
@@ -582,8 +589,7 @@ impl TreeAgent {
         self.made_size.set([0; 3]);
         self.waited.set(0.0);
         *self.had.borrow_mut() = self.plan.borrow().clone();
-        self.started.set(self.now());
-        self.budget.set(self.allowed());
+        self.begins();
         *self.before.borrow_mut() = self.value_counters.borrow().clone();
         self.count("decisions");
         self.read_as.borrow_mut().clear();
@@ -916,6 +922,30 @@ impl TreeAgent {
         found
     }
 
+    /// A question comes: its time begins.
+    pub fn comes(&self) {
+        self.came.set(self.now());
+        self.lent.set(0.0);
+        self.begins();
+    }
+
+    /// Something is weighed for the question: it has what is left of the question's time (`max_ms`), whatever was weighed for
+    /// it before.
+    pub fn begins(&self) {
+        self.started.set(self.came.get());
+        let most = self
+            .last_moment()
+            .filter(|_| self.counted.is_none())
+            .map_or(f64::INFINITY, |last| 1000.0 * (last - self.came.get()));
+        self.budget
+            .set((self.allowed() + self.lent.get()).min(most.max(0.0)));
+    }
+
+    /// Whether the question's time is over: what is weighed so far answers it.
+    pub fn late(&self) -> bool {
+        self.counted.is_none() && self.left() <= 0.0
+    }
+
     /// The seconds the decision still has for its search.
     pub fn left(&self) -> f64 {
         self.remaining() - self.budget.get().min(self.max_ms.get()) * RESERVE / 1000.0
@@ -1158,8 +1188,9 @@ impl TreeAgent {
         if over > 0.0 {
             let most = last.map_or(f64::INFINITY, |last| 1000.0 * (last - self.started.get()));
             let budget = self.budget.get();
-            self.budget
-                .set(budget.max((budget + 1000.0 * over).min(most)));
+            let longer = budget.max((budget + 1000.0 * over).min(most));
+            self.lent.set(self.lent.get() + longer - budget);
+            self.budget.set(longer);
         }
     }
 

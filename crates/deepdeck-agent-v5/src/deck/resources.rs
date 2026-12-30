@@ -396,7 +396,7 @@ impl Resources {
 
     /// `TreeAgent::turned`
     pub fn turned(&self) {
-        self.memo.take();
+        crate::later::drops(self.memo.take());
     }
 
     /// What `flow` reads, as Python writes it: with the turn not `q`'s, what is ready is left out though it is read.
