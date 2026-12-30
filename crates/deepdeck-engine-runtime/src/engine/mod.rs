@@ -332,6 +332,7 @@ mod stack;
 mod statics;
 mod support;
 mod targeting;
+mod triggered_mana;
 mod triggers;
 mod turn;
 mod zones;

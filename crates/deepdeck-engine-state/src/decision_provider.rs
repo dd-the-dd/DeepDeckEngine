@@ -83,6 +83,9 @@ pub struct OpenPayment {
     /// The whole mana cost, for a cast.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cost: Option<String>,
+    /// What is left of that cost once `paid` is spent on it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cost_left: Option<String>,
     /// The mana already there that pays part of it.
     pub paid: Vec<String>,
     /// The mana abilities chosen so far.

@@ -761,6 +761,8 @@ impl GameEngine {
         mana_source: &CardInstance,
         produced_mana: &[String],
     ) {
+        // CR 605.4a: a triggered mana ability added its mana already.
+        let resolved = self.mana_triggers_resolved_at_once(mana_source, produced_mana);
         // Permanents with their rules, then the cards in a graveyard or the
         // command zone with the rules that function there (`Whenever a
         // player taps a land for mana` on a plane, CR 113.6).
@@ -803,6 +805,9 @@ impl GameEngine {
                 .iter()
                 .filter(|rule| {
                     triggered_rule_supported(rule)
+                        && !resolved
+                            .iter()
+                            .any(|(id, done)| *id == trigger_source.instance_id && done == *rule)
                         && triggered_event_variants(&rule["event"])
                             .iter()
                             .any(|event| match value_kind(event) {
@@ -847,6 +852,6 @@ impl GameEngine {
                 }
             }
         }
-        self.publish_created_mana_ability_triggers(mana_source, &decisions);
+        self.publish_created_mana_ability_triggers(mana_source, &decisions, &resolved);
     }
 }

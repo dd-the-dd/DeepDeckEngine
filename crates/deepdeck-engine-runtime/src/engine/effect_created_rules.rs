@@ -583,6 +583,19 @@ impl GameEngine {
             .collect()
     }
 
+    /// The created triggers in force that stay once they trigger, each with
+    /// the object that observes for it.
+    pub(super) fn lasting_created_triggers(&self) -> Vec<(CardInstance, Value)> {
+        self.active_created_triggers()
+            .into_iter()
+            .filter(|(_, _, _, one_shot)| !one_shot)
+            .filter_map(|(_, source, rule, _)| {
+                self.created_trigger_observer(&source, &rule)
+                    .map(|observer| (observer, rule))
+            })
+            .collect()
+    }
+
     /// A one-shot created trigger leaves once it triggered (CR 603.7c).
     fn consume_created_triggers(&mut self, ids: &[u64]) {
         if ids.is_empty() {

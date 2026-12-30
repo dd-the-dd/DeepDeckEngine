@@ -51,6 +51,7 @@ fn option(source: &str, declared_output: &[&str]) -> OrderedManaChoice {
             intrinsic_symbols: None,
             origin: Some(ManaProgramOrigin::Native { rule_index: 0 }),
             symbols: declared_output.iter().map(|s| (*s).into()).collect(),
+            triggered: Vec::new(),
             snow: false,
             life_cost: 0,
             spend_restriction: None,

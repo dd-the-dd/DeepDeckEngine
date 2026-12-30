@@ -83,6 +83,42 @@ fn pool_symbols(action: &LegalAction, floating: usize) -> Vec<String> {
         .collect()
 }
 
+/// What is left of `cost` once `paid` is spent on it: on a symbol of that mana
+/// first, then on one that also takes something else, then on generic mana, so
+/// that what is left is the easiest to pay. `None` when nothing is paid, or
+/// when a unit pays a symbol it does not match.
+pub(in crate::engine) fn cost_left(cost: &str, paid: &[String]) -> Option<String> {
+    let mut symbols = cost
+        .split(['{', '}'])
+        .filter(|symbol| !symbol.is_empty())
+        .map(str::to_string)
+        .collect::<Vec<_>>();
+    for unit in paid {
+        let exact = symbols.iter().position(|symbol| symbol == unit);
+        let flexible = || {
+            symbols
+                .iter()
+                .position(|symbol| symbol.split('/').any(|part| part == unit))
+        };
+        if let Some(index) = exact.or_else(flexible) {
+            symbols.remove(index);
+            continue;
+        }
+        let (index, generic) = symbols.iter().enumerate().find_map(|(index, symbol)| {
+            let generic = symbol.parse::<u64>().ok().filter(|count| *count > 0)?;
+            Some((index, generic))
+        })?;
+        symbols[index] = (generic - 1).to_string();
+    }
+    symbols.retain(|symbol| symbol != "0");
+    (!paid.is_empty() && !symbols.is_empty()).then(|| {
+        symbols
+            .iter()
+            .map(|symbol| format!("{{{symbol}}}"))
+            .collect()
+    })
+}
+
 /// Everything `action` states but how its mana is paid.
 fn statement(action: &LegalAction) -> ActionSelection {
     ActionSelection {
@@ -125,13 +161,16 @@ impl GameEngine {
             && world
                 .engine
                 .payment_matters(player_index, &world, &offered, &crews)?;
+        let cost = self.offered_cast_cost(action);
+        let paid = pool_symbols(
+            &world.action,
+            world.engine.state.players[player_index].mana_pool.len(),
+        );
         Ok(Some(OpenPayment {
             action_id: action.id.clone(),
-            cost: self.offered_cast_cost(action),
-            paid: pool_symbols(
-                &world.action,
-                world.engine.state.players[player_index].mana_pool.len(),
-            ),
+            cost_left: cost.as_deref().and_then(|cost| cost_left(cost, &paid)),
+            cost,
+            paid,
             steps: world.steps.iter().map(payment_source).collect(),
             sources: offered
                 .iter()

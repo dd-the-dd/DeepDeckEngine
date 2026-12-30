@@ -682,10 +682,12 @@ fn feeding_order(
 }
 
 fn units_of(choice: &ManaChoice) -> Vec<Unit> {
+    let own = choice.own_symbols().len();
     choice
         .symbols
         .iter()
-        .map(|symbol| (symbol.clone(), choice.snow))
+        .enumerate()
+        .map(|(index, symbol)| (symbol.clone(), choice.snow && index < own))
         .collect()
 }
 
@@ -867,6 +869,7 @@ fn crewed_sources(
                     spend_restriction: None,
                     activation_requirement: ManaRequirement::default(),
                     sacrifices_source: false,
+                    triggered: Vec::new(),
                 },
                 units: vec![seat(group)],
                 price: ONE_TAP + 2 * u64::from(makes_mana) + u64::from(ready(id)),

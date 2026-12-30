@@ -34,7 +34,7 @@ const EARTHCRAFT: Printed = (
 const FOREST: Printed = ("Forest", "Basic Land — Forest", "", "", "");
 
 fn table() -> Table {
-    let deck = [DRUID, LLANOWAR, DRUM, EARTHCRAFT, FOREST].repeat(4);
+    let deck = [DRUID, LLANOWAR, DRUM, EARTHCRAFT, FOREST].repeat(8);
     Table::new(&deck, &deck)
 }
 

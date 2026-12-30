@@ -4,6 +4,7 @@
 mod cast_facts;
 mod compact;
 mod equipment;
+mod face_down;
 mod falls_and_shroud;
 mod graveyard_pick;
 mod impending;
@@ -16,6 +17,7 @@ mod payments;
 mod protection;
 #[path = "../shared/same_moves.rs"]
 mod same_moves;
+mod speed;
 mod tapped_costs;
 mod tolls;
 

@@ -20,3 +20,5 @@ pub(in crate::engine) use loop_negotiation::is_damage_shield;
 pub(in crate::engine) use loop_protocol::*;
 pub(in crate::engine) use loop_replay::*;
 pub(in crate::engine) use loop_shortcut::*;
+#[cfg(test)]
+pub(in crate::engine) use payment_choice::cost_left;
