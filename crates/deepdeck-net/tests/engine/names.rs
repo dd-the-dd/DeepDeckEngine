@@ -73,7 +73,11 @@ fn transforming(name: &str, faces: [Printed; 2]) -> CardDefinition {
     })
     .unwrap_or_else(|error| panic!("{name}: {error}"));
     assert_eq!(compilation.unexecutable_rule_count, 0, "{name}");
-    compilation.card
+    // (a deck list has the whole name, the Engine shows the face that is up)
+    CardDefinition {
+        name: name.into(),
+        ..compilation.card
+    }
 }
 
 /// My main phase, one Island up and a Delver in hand, once the opponent's Flute has named a card in my draw step: whether
