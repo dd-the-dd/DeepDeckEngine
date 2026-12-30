@@ -3,7 +3,7 @@
 
 use super::lasting::option_of;
 use super::*;
-use deepdeck_engine_runtime::engine::DecisionKind;
+use deepdeck_engine_runtime::engine::{DecisionKind, GameStep};
 use deepdeck_net::kinds::{in_play_places, power_of, toughness_of};
 use deepdeck_net::sym;
 
@@ -280,4 +280,235 @@ fn a_deck_without_it_has_nothing_of_it() {
     let kept = ["faded:", "typedCounters:"];
     let mut places = table.net.places.keys();
     assert!(!places.any(|p| kept.iter().any(|zone| p.starts_with(zone))));
+}
+
+const WITHER: Printed = (
+    "Plain Wither",
+    "Instant",
+    "{0}",
+    "",
+    "Put two -1/-1 counters on target creature you control.",
+);
+const TAKE: Printed = (
+    "Plain Theft",
+    "Instant",
+    "{0}",
+    "",
+    "Gain control of target creature.",
+);
+
+/// A creature that lived by the bonus alone has no toughness without it (CR 704.5f).
+#[test]
+fn a_creature_with_no_toughness_left_dies_with_the_bonus() {
+    let small = ["me Plain Bear x1 1/1"];
+    both(&[BEAR], &[KIN, WITHER], "Bear", "Bear", &small, &[]);
+    both(
+        &[BEAR],
+        &[KIN, WITHER, SHATTER],
+        "Bear",
+        "Bear",
+        &["opponent Plain Bear x1 2/2"],
+        &["me Plain Bear", "typedCounters", "faded"],
+    );
+}
+/// The bonus is for the creatures its controller has now (CR 611.3a): one I take has mine.
+#[test]
+fn a_creature_i_take_has_my_bonus() {
+    // (my own creature is killed first: the other player's is the only target left)
+    for form in [Form::Agent, Form::Compact] {
+        let end = follows(form, &[BEAR], &[KIN, KILL, TAKE], "Bear", "Bear");
+        let there: Vec<_> = end.iter().filter(|held| held.contains(" x1 ")).collect();
+        let mine = |held: &String| held.starts_with("me ") && held.contains(" x1 3/3");
+        assert!(there.len() == 1 && mine(there[0]), "{form:?}: {end:?}");
+    }
+}
+/// And one I take from the player whose bonus it had loses it.
+#[test]
+fn a_creature_taken_loses_the_bonus_of_the_other_player() {
+    for form in [Form::Agent, Form::Compact] {
+        let mine = [[TAKE, BEAR].as_slice(), &[SWAMP; 12]].concat();
+        let table = Table::formed(
+            form,
+            &mine,
+            &[[KIN, BEAR].as_slice(), &[SWAMP; 12]].concat(),
+        );
+        let library = vec![json!({"definitionId": "Swamp"}); 6];
+        let position = json!({"turnNumber": 3, "activePlayerId": "opponent", "step": "precombatMain", "players": [
+            {"playerId": "me", "life": 20, "hand": [{"definitionId": TAKE.0}], "library": library,
+             "battlefield": [at("Swamp", json!({}))]},
+            {"playerId": "opponent", "life": 20, "hand": [{"definitionId": KIN.0}], "library": library,
+             "battlefield": [at("Swamp", json!({"localId": "theirs"})), at(BEAR.0, json!({}))]},
+        ]});
+        let mut before: Option<GameState> = None;
+        let (after, _) = table.play(&position, |state, request| {
+            let find = |is: &dyn Fn(&LegalAction) -> bool| request.options.iter().position(is);
+            if request.kind != DecisionKind::Priority {
+                return find(&|o| o.label == "Choose Bear").or(Some(0));
+            }
+            let pass = find(&|o| o.kind == ActionKind::PassPriority).or(Some(0));
+            if !state.stack.is_empty() {
+                return pass;
+            }
+            if before.is_some() {
+                return None; // (it has resolved)
+            }
+            if request.player_id != "me" {
+                return option_of(state, request, KIN.0).or(pass);
+            }
+            before = Some(state.clone());
+            let take = option_of(state, request, TAKE.0);
+            Some(take.expect("the Engine offers it"))
+        });
+        let before = before.expect("I had priority");
+        let read =
+            |state: &GameState| table.whole(|| sizes(table.net(), &table.marking(state, "me")));
+        let has = |held: &[String], who: &str, size: &str| {
+            held.iter()
+                .any(|one| one.starts_with(who) && one.contains(&format!(" x1 {size} ")))
+        };
+        let (was, expected) = (read(&before), read(&after));
+        assert!(has(&was, "opponent", "3/3"), "{form:?}: {was:?}");
+        assert!(has(&expected, "me", "2/2"), "{form:?}: {expected:?}");
+        let ends = table.whole(|| {
+            let (net, start) = (table.net(), table.marking(&before, "me"));
+            net.enabled_transitions(&start)
+                .iter()
+                .filter(|t| t.is("cast") && t.card == Some(Sym::from(TAKE.0)))
+                .map(|t| sizes(net, &net.settle(&net.fire(&start, t))))
+                .collect::<BTreeSet<_>>()
+        });
+        assert_eq!(ends, BTreeSet::from([expected]), "{form:?}");
+    }
+}
+
+/// The type decides the game: I have three Bears, a Cat, all 2/2 and ready to attack, and the Banner in hand, at the start
+/// of my main phase. The other player has 17 life and no creature. Bear: three 5/5 and a 2/2, 17 damage. Cat: three 2/2
+/// and a 3/3, 9 damage.
+pub fn the_type_wins_the_game(form: Form) -> (Table, Value) {
+    let cards = [[KIN, BEAR, BEAR, BEAR, CAT].as_slice(), &[SWAMP; 12]].concat();
+    let table = Table::formed(form, &cards, &[SWAMP; 12]);
+    let library = vec![json!({"definitionId": "Swamp"}); 6];
+    let bear = |id: &str| at(BEAR.0, json!({"localId": id}));
+    let position = json!({"turnNumber": 3, "activePlayerId": "me", "step": "precombatMain", "players": [
+        {"playerId": "me", "life": 20, "hand": [{"definitionId": KIN.0}], "library": library,
+         "battlefield": [at("Swamp", json!({})), bear("bear 1"), bear("bear 2"), bear("bear 3"),
+                         at(CAT.0, json!({}))]},
+        {"playerId": "opponent", "life": 17, "library": library,
+         "battlefield": [at("Swamp", json!({"localId": "theirs"}))]},
+    ]});
+    (table, position)
+}
+/// The least life the other player may have once my combat is over, I casting nothing more: every attack is followed.
+fn least_life(net: &Live, start: &Marking) -> f64 {
+    let mut least = f64::INFINITY;
+    let mut waiting = vec![start.clone()];
+    let mut seen = BTreeSet::new();
+    while let Some(marking) = waiting.pop() {
+        let left = life(&marking, "opponent");
+        if left <= 0.0 || marking.of("phase:me:main2") > 0.0 {
+            least = least.min(left);
+            continue;
+        }
+        assert!(seen.len() < 20_000, "the net does not come to the end");
+        for t in net.enabled_transitions(&marking) {
+            if ["cast", "activate", "mana", "land"].iter().any(|k| t.is(k)) {
+                continue;
+            }
+            let after = net.settle(&net.fire(&marking, &t));
+            if seen.insert(format!("{:?}", deepdeck_net::marking::marking_key(&after))) {
+                waiting.push(after);
+            }
+        }
+    }
+    least
+}
+#[test]
+fn the_type_chosen_wins_the_game_or_not() {
+    for form in [Form::Agent, Form::Compact] {
+        let (table, position) = the_type_wins_the_game(form);
+        for (chosen, left) in [("Bear", 0.0), ("Cat", 8.0)] {
+            let wanted = format!("Choose {chosen}");
+            let mut start: Option<GameState> = None;
+            let (end, _) = table.play(&position, |state, request| {
+                let find = |is: &dyn Fn(&LegalAction) -> bool| request.options.iter().position(is);
+                let kind = |kind: ActionKind| find(&|o| o.kind == kind);
+                match request.kind {
+                    DecisionKind::Priority if request.player_id == "me" && start.is_none() => {
+                        start = Some(state.clone());
+                        let cast = option_of(state, request, KIN.0);
+                        Some(cast.expect("the Engine offers it"))
+                    }
+                    DecisionKind::Priority => {
+                        let over = state.step == GameStep::PostcombatMain;
+                        (!over).then(|| kind(ActionKind::PassPriority).unwrap_or(0))
+                    }
+                    // (everything attacks)
+                    DecisionKind::Attackers => kind(ActionKind::DeclareAttacker)
+                        .or_else(|| kind(ActionKind::FinishAttackers))
+                        .or(Some(0)),
+                    _ => find(&|o| o.label == wanted).or(Some(0)),
+                }
+            });
+            let engine = f64::from(end.players[1].life);
+            assert_eq!(engine, left, "the Engine, {chosen} chosen");
+            let start = start.expect("my first priority");
+            let net = table.whole(|| {
+                let (net, before) = (table.net(), table.marking(&start, "me"));
+                let moves = net.enabled_transitions(&before);
+                let mut casts = moves
+                    .iter()
+                    .filter(|t| t.is("cast") && t.told("chosenType").text() == chosen);
+                let cast = casts.next().expect("the net offers this type");
+                assert!(casts.next().is_none(), "one move for each type");
+                least_life(net, &net.settle(&net.fire(&before, cast)))
+            });
+            assert_eq!(net, engine, "{form:?}, {chosen} chosen");
+        }
+    }
+}
+
+/// From the net alone: the counter, and the place that holds it for each type a move that puts the Banner there offers. The
+/// types that take the same creatures are one move, named by one of them, and one place. `any` has a place only when a
+/// creature is every type: with none it gives no counter.
+#[test]
+fn the_net_tells_the_place_of_each_type_it_offers() {
+    for (creatures, offers, others) in [
+        (
+            vec![BEAR, SCOUT, CAT, SHIFTER],
+            vec!["Bear", "Cat", "Scout", "any"],
+            vec![],
+        ),
+        (vec![BEAR, CAT], vec!["Bear", "Cat", "any"], vec![]),
+        // (Bear and Scout are the same choice)
+        (vec![SCOUT], vec!["Bear", "any"], vec!["Scout"]),
+    ] {
+        let every = creatures.contains(&SHIFTER);
+        let mine = [creatures, vec![KIN], vec![SWAMP; 12]].concat();
+        let table = Table::new(&mine, &[SWAMP; 12]);
+        let key = (Sym::from("me"), Sym::from(KIN.0));
+        let (counter, places) = &table.net.chosen_types[&key];
+        assert!(*counter == *"fellowship");
+        let mut offered = BTreeSet::new();
+        for t in table.net.transitions.values() {
+            let chosen = t.told("chosenType").text();
+            if chosen.is_empty() {
+                continue;
+            }
+            offered.insert(chosen);
+            assert_eq!((t.side, t.card), (Some(key.0), Some(key.1)), "{}", t.id);
+            let place = places.get(&Sym::from(chosen)).copied();
+            assert_eq!(place.is_some(), chosen != "any" || every, "{chosen}");
+            if let Some(place) = place {
+                assert!(table.net.places.contains_key(&place), "{place}");
+                assert!(t.outputs.iter().any(|(p, _)| *p == place), "{}", t.id);
+            }
+        }
+        assert_eq!(offered, offers.into_iter().collect::<BTreeSet<_>>());
+        for other in others {
+            assert_eq!(
+                places.get(&Sym::from(other)),
+                places.get(&Sym::from("Bear"))
+            );
+        }
+    }
 }
