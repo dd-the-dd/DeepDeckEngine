@@ -1,7 +1,7 @@
 //! A draw that a card of the graveyard may replace: the agent dredges when that is worth more than a card of its library.
 
 use crate::{Match, Printed, answer, asked, at, nothing};
-use deepdeck_agent_v5::search::turn_tree::{Ordre, TurnTree};
+use deepdeck_agent_v5::search::turn_tree::Ordre;
 use deepdeck_engine_runtime::engine::DecisionKind;
 use deepdeck_net::{Marking, Sym};
 use serde_json::{Value, json};
@@ -83,8 +83,20 @@ fn the_card_that_wins_is_drawn() {
     assert!(!told.contains("draws.unread"), "{told}");
 }
 
-/// What a draw of mine leaves in the search of the turns, from this library.
-fn foreseen(library: &'static str) -> (Rc<TurnTree>, Marking, Ordre) {
+/// The same position with these twelve cards in my library, in an order I do not know.
+fn unknown_order(seen: &Marking, library: &str) -> Marking {
+    let told = ["lib:me:", "top:me:", "known:me", "libSeen:me", "topGone:me"];
+    let mut m: Marking = seen
+        .iter()
+        .filter(|(p, _)| !told.iter().any(|start| p.starts_with(start)))
+        .collect();
+    m.set("lib:me".into(), 12.0);
+    m.set(Sym::from(format!("lib:me:{library}")), 12.0);
+    m
+}
+
+/// What a draw of mine leaves in the search of the turns, from this library: the position, and how many cards are left in order.
+fn foreseen(library: &'static str) -> (Marking, usize) {
     let cards = Match::new(&[THUG, SHOCK, SWAMP], &[SWAMP]);
     let agent = cards.agent();
     let found = RefCell::new(None);
@@ -96,16 +108,16 @@ fn foreseen(library: &'static str) -> (Rc<TurnTree>, Marking, Ordre) {
         let decision = asked(state, request).bare();
         let seat = agent.seat(&decision).expect("a net");
         let tree = agent.turn_tree(&seat, &decision);
-        let orders = [("me", library), ("opponent", "Swamp")];
-        let orders: Ordre = orders
+        let orders: Ordre = [("me", library), ("opponent", "Swamp")]
             .into_iter()
             .map(|(q, card)| (Sym::new(q), vec![Sym::new(card); 12]))
             .collect();
-        *tree.root.borrow_mut() = Rc::new(seat.marking.clone());
-        let (mut m, mut order) = tree.melange(&seat.marking, &(Marking::default(), orders));
+        let root = unknown_order(&seat.marking, library);
+        *tree.root.borrow_mut() = Rc::new(root.clone());
+        let (mut m, mut order) = tree.melange(&root, &(Marking::default(), orders));
         m.add("drawReq:me".into(), 1.0);
         let m = tree.pioche(m, &mut order);
-        *found.borrow_mut() = Some((tree, m, order));
+        *found.borrow_mut() = Some((m, order[&Sym::new("me")].len()));
         None
     });
     found.take().expect("I have priority")
@@ -113,17 +125,17 @@ fn foreseen(library: &'static str) -> (Rc<TurnTree>, Marking, Ordre) {
 
 #[test]
 fn a_draw_to_come_is_replaced_in_the_search_too() {
-    let (_, m, order) = foreseen("Swamp");
+    let (m, left) = foreseen("Swamp");
     assert_eq!(m.at("hand:me:Small Thug".into()), 1.0, "{m:?}");
     assert_eq!(m.at("gy:me:Swamp".into()), 2.0, "{m:?}");
     assert_eq!(m.at("lib:me:Swamp".into()), 10.0, "{m:?}");
-    assert_eq!(order[&Sym::new("me")].len(), 10);
+    assert_eq!(left, 10);
 }
 
 #[test]
 fn a_draw_worth_more_is_not_replaced_in_the_search() {
-    let (_, m, order) = foreseen("Shock");
+    let (m, left) = foreseen("Shock");
     assert_eq!(m.at("hand:me:Shock".into()), 1.0, "{m:?}");
     assert_eq!(m.at("gy:me:Small Thug".into()), 1.0, "{m:?}");
-    assert_eq!(order[&Sym::new("me")].len(), 11);
+    assert_eq!(left, 11);
 }
