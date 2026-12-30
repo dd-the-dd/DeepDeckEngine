@@ -2,6 +2,7 @@
 //! The cards are compiled from their Oracle text, as for a match.
 
 mod copies;
+mod protection;
 mod size;
 
 use deepdeck_card_compiler::{PlayableCardInput, compile_playable_card};
