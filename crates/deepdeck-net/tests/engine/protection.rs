@@ -256,7 +256,7 @@ impl Case {
                     && t.id.contains(&letter)
                     && t.id.contains(subject)
             })
-            .unwrap_or_else(|| panic!("the net has no such grant on {subject}"))
+            .unwrap_or_else(|| panic!("{NO_GRANT} on {subject}"))
     }
     fn go(&self, marking: &Marking, t: &Transition) -> Marking {
         let net = &self.table.net;
@@ -376,6 +376,8 @@ fn net_blockers(case: &Case, marking: &Marking) -> String {
 struct Row(String, String, String, String);
 
 const STOPPED: &str = "stopped: ";
+/// An answer: the move the question starts with is not in the net.
+const NO_GRANT: &str = "the net has no such grant";
 
 /// What `ask` says, or how it stopped.
 fn tried(ask: impl FnOnce() -> String) -> String {
@@ -384,7 +386,12 @@ fn tried(ask: impl FnOnce() -> String) -> String {
             .downcast_ref::<String>()
             .cloned()
             .or_else(|| error.downcast_ref::<&str>().map(|s| s.to_string()));
-        format!("{STOPPED}{}", said.unwrap_or_default())
+        let said = said.unwrap_or_default();
+        if said.starts_with(NO_GRANT) {
+            said
+        } else {
+            format!("{STOPPED}{said}")
+        }
     })
 }
 
@@ -730,7 +737,7 @@ fn each_part_of_protection_is_as_the_engine_plays_it() {
             )),
         }
     }
-    let (mut wrong, mut right, mut stopped) = (0, 0, 0);
+    let (mut wrong, mut right, mut stopped, mut lacking) = (0, 0, 0, 0);
     for Row(name, rule, engine, net) in &rows {
         let said = match (engine == rule, net == rule) {
             (true, true) => "right",
@@ -745,6 +752,7 @@ fn each_part_of_protection_is_as_the_engine_plays_it() {
         // (a question that stopped has no answer: never a known gap)
         let unanswered = [engine, net].iter().any(|a| a.starts_with(STOPPED));
         stopped += usize::from(unanswered);
+        lacking += usize::from(net.starts_with(NO_GRANT));
         right += usize::from(engine == rule && net == rule);
         if engine != rule || net != rule && (unanswered || !known) {
             wrong += 1;
@@ -760,7 +768,8 @@ fn each_part_of_protection_is_as_the_engine_plays_it() {
     // (read in the log of a test that passes too)
     let _ = writeln!(
         std::io::stderr(),
-        "PROTECTION: {} asked, {right} right, {gaps} known gaps, {wrong} wrong, {stopped} of them without an answer",
+        "PROTECTION: {} asked, {right} right, {gaps} known gaps, {wrong} wrong; the net has no such grant for \
+         {lacking}, {stopped} without an answer",
         rows.len()
     );
     assert_eq!(wrong, 0, "of {}", rows.len());
