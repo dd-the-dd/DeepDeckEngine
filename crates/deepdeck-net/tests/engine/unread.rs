@@ -126,9 +126,9 @@ fn a_part_the_net_forgets_without_a_word_is_found() {
     ));
     assert_eq!(of(&whisper), Vec::<Sym>::new());
     // an effect no rule of the net knows, nor says
-    let more = ir!({"kind": "spellAbility", "source": {"kind": "self"}, "effects": Ir::list([
-        ir!({"kind": "whistleATune", "player": {"kind": "controllerOf", "object": {"kind": "self"}}}),
-    ])});
+    let me = json!({"kind": "controllerOf", "object": {"kind": "self"}});
+    let more = json!({"kind": "spellAbility", "source": {"kind": "self"}, "effects": [{"kind": "whistleATune", "player": me}]});
+    let more = Ir::parse(&more.to_string()).expect("a rule");
     let rules: Vec<Ir> = whisper
         .get("rules")
         .items()

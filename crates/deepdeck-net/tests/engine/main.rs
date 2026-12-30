@@ -68,6 +68,8 @@ pub fn compiled((name, type_line, cost, size, text): Printed) -> CardDefinition 
     })
     .unwrap_or_else(|error| panic!("{name}: {error}"));
     assert_eq!(compilation.unexecutable_rule_count, 0, "{name}");
+    // (an ability the parser refuses gives no rule at all: a card with one would play without a word)
+    assert_eq!(compilation.unsupported_ability_count, 0, "{name}");
     compilation.card
 }
 
