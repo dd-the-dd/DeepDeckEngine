@@ -82,6 +82,25 @@ pub(super) fn bind_stored_choice(definition: &mut CardDefinition, decision_id: &
     }
 }
 
+/// `value` with every reference to a choice already made for this entry
+/// bound to the chosen value (CR 614.12): the entry program reads the
+/// choice before it is stored on the permanent.
+pub(super) fn bind_made_choices(value: &Value, decisions: &BTreeMap<String, Value>) -> Value {
+    let mut bound = value.clone();
+    for (decision_id, chosen) in decisions {
+        let chosen = chosen.as_str().or_else(|| {
+            chosen
+                .as_array()
+                .and_then(|values| values.first())
+                .and_then(Value::as_str)
+        });
+        if let Some(chosen) = chosen {
+            bind(&mut bound, decision_id, chosen);
+        }
+    }
+    bound
+}
+
 /// `N mana of the chosen color` (`storedColor`): the color its source
 /// stored as it entered. A source without that stored color produces no
 /// option (CR 106.5: it can't produce mana of an undefined type).

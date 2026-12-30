@@ -300,6 +300,50 @@ pub(in crate::oracle::canonical) fn recognize_source_entry_counters(
                         "a literal counter quantity multiplied by `for each`",
                     )?);
                 }
+                // `plus an additional KIND counter on it for each NOUN`
+                // (CR 122.6): one placement whose amount is the sum.
+                if cursor
+                    .peek()
+                    .is_some_and(|raw| raw.eq_ignore_ascii_case("plus"))
+                {
+                    cursor.enter("replacement.entry-counters.addend");
+                    cursor.require(
+                        alternatives.is_empty(),
+                        "one counter kind before `plus an additional` counter",
+                    )?;
+                    cursor.consume("plus")?;
+                    // The shared placement reader starts at its own `with`.
+                    let atom = recognize_numeric_atom(cursor)?;
+                    cursor.consume("additional")?;
+                    let kind = recognize_counter_name(cursor)?;
+                    cursor.require(
+                        Some(&kind) == counter.as_ref(),
+                        "the counter kind of the placement it adds to",
+                    )?;
+                    let singular = matches!(atom, NumericAtom::Integer(1));
+                    cursor.consume(if singular { "counter" } else { "counters" })?;
+                    cursor.consume_phrase(&["on", "it"])?;
+                    cursor.enter("replacement.entry-counters.addend.scale");
+                    let mut addend = NumericExpression::Atom(atom);
+                    if for_each_count_starts(cursor) {
+                        let counted = super::with_clause_subject(
+                            cursor,
+                            Some(super::PermanentEffectReference::Source(
+                                super::LocalObjectReference::SourceSelf,
+                            )),
+                            recognize_count_multiplier,
+                        )?;
+                        addend = cursor.require_value(
+                            scale_by_for_each_count(&addend, counted),
+                            "a literal counter quantity multiplied by `for each`",
+                        )?;
+                    }
+                    let base = cursor.require_value(count.take(), "a counter quantity")?;
+                    count = Some(NumericExpression::Add {
+                        left: Box::new(base),
+                        right: Box::new(addend),
+                    });
+                }
                 // `with X +1/+1 counters on it, where X is EXPR` (CR 107.3):
                 // the shared postposed definition replaces the X it defines.
                 if count.as_ref().is_some_and(NumericExpression::uses_x)

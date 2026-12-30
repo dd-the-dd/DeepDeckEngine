@@ -78,10 +78,11 @@ fn lower_entry_choice_decision(choice: &EntryChoiceNode) -> Value {
         }
         EntryChoiceDomain::CreatureType => {}
         EntryChoiceDomain::BasicLandType => decision["options"] = json!(BASIC_LAND_TYPES),
-        EntryChoiceDomain::CardType => {
+        EntryChoiceDomain::CardType { excluded } => {
             decision["options"] = json!(
                 ORACLE_CARD_TYPES
                     .iter()
+                    .filter(|card_type| !excluded.contains(card_type))
                     .map(|card_type| card_type.ir_name())
                     .collect::<Vec<_>>()
             );

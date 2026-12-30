@@ -102,8 +102,10 @@ pub(in crate::oracle::canonical) enum EntryChoiceDomain {
     CreatureType,
     /// `a basic land type` (CR 205.3i).
     BasicLandType,
-    /// `a card type` (CR 205.2a).
-    CardType,
+    /// `a card type [other than TYPE [or TYPE]]` (CR 205.2a).
+    CardType {
+        excluded: Vec<super::ObjectCardType>,
+    },
     /// `a player` / `an opponent` (CR 102.1, 102.3).
     Player { opponents_only: bool },
     /// `a number`, `a number between A and B` (both included) or `a number
@@ -659,7 +661,9 @@ pub(in crate::oracle::canonical) fn recognize_entry_choice(
         EntryChoiceDomain::BasicLandType
     } else if word_at(cursor, 0, "card") && word_at(cursor, 1, "type") {
         cursor.consume_phrase(&["card", "type"])?;
-        EntryChoiceDomain::CardType
+        EntryChoiceDomain::CardType {
+            excluded: recognize_excluded_card_types(cursor)?,
+        }
     } else if let Some(domain) = super::entry_player_number::recognize_player_or_number(cursor)? {
         domain
     } else {
@@ -671,6 +675,65 @@ pub(in crate::oracle::canonical) fn recognize_entry_choice(
         player: LocalPlayerReference::Controller,
         domain,
     })
+}
+
+/// `other than TYPE [or TYPE]` after a card-type domain: the types the
+/// choice leaves out.
+fn recognize_excluded_card_types(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<Vec<super::ObjectCardType>> {
+    use crate::oracle::characteristic_vocabulary::{AcceptedForms, lookup_card_type};
+    let mut excluded = Vec::new();
+    if !(word_at(cursor, 0, "other") && word_at(cursor, 1, "than")) {
+        return Ok(excluded);
+    }
+    cursor.enter("replacement.entry-choice.card-type-exclusion");
+    cursor.consume_phrase(&["other", "than"])?;
+    loop {
+        let stated = cursor
+            .peek()
+            .and_then(|raw| lookup_card_type(raw, AcceptedForms::SingularOnly));
+        excluded.push(cursor.require_value(stated, "a card type the choice excludes")?);
+        cursor.advance_to(cursor.position() + 1)?;
+        if !word_at(cursor, 0, "or") {
+            return Ok(excluded);
+        }
+        cursor.consume("or")?;
+    }
+}
+
+/// `SOURCE|It enters STATE.` after `As SOURCE enters, choose DOMAIN.`
+/// (CR 614.1c, 614.12): the state is applied by the same entry, so its
+/// amounts read the choice.
+fn recognize_state_after_entry_choice(
+    cursor: &mut OracleTokenCursor<'_>,
+    frame: &mut EntryFrameNode,
+    name_links: &[ResolvedNameLink],
+    name_failure: Option<&NameResolutionFailure>,
+) -> MachineResult<()> {
+    cursor.enter("replacement.entry-frame.state-after-choice");
+    if word_at(cursor, 0, "it") {
+        cursor.consume("it")?;
+    } else {
+        let source = recognize_entering_source(cursor, name_links, name_failure)?;
+        cursor.require(
+            source == LocalObjectReference::SourceSelf,
+            "the current source entering the battlefield",
+        )?;
+    }
+    recognize_entry_verb(cursor, false)?;
+    let state = recognize_entering_state(cursor, name_links, name_failure)?;
+    cursor.enter("replacement.entry-frame.state-after-choice.shape");
+    cursor.require(
+        state.copy.is_none() && state.condition.is_none(),
+        "an unconditional entering state after the choice",
+    )?;
+    frame.tapped = state.tapped;
+    frame.counters = state.counters;
+    frame.keywords = state.keywords;
+    frame.abilities = state.abilities;
+    cursor.enter("replacement.entry-frame.state-after-choice.terminator");
+    cursor.consume(".")
 }
 
 /// `if` / `unless` CONDITION, checked as the permanent enters. No effect has
@@ -1251,6 +1314,9 @@ fn recognize_as_enters_frame(
         frame.choice = Some(recognize_entry_choice(cursor)?);
         cursor.enter("replacement.entry-choice.terminator");
         cursor.consume(".")?;
+        if cursor.peek().is_some_and(|raw| raw != "(") {
+            recognize_state_after_entry_choice(cursor, &mut frame, name_links, name_failure)?;
+        }
     } else if word_at(cursor, 0, "you") && word_at(cursor, 1, "may") {
         frame.optional_cost = Some(recognize_optional_entry_cost(
             cursor,

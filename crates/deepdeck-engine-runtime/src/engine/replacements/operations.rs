@@ -73,7 +73,10 @@ impl GameEngine {
                         })
                         .or_else(|| {
                             self.numeric_expression_with_source_and_decisions(
-                                &operation["count"],
+                                &stored_choice_binding::bind_made_choices(
+                                    &operation["count"],
+                                    decisions,
+                                ),
                                 &card.controller,
                                 Some(card),
                                 decisions,
