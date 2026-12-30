@@ -256,10 +256,16 @@ impl TreeAgent {
                 return Some((rule.clone(), index));
             }
         }
+        // (never seen on the stack: the only one of its card that asks in this form)
+        let form = if decision.request_id.contains("optionalAction:") {
+            "optionalAction"
+        } else {
+            "optionalEffects"
+        };
         let mut asks = rules
             .iter()
             .enumerate()
-            .filter(|(_, rule)| rule.walk().iter().any(|node| is_may(node)));
+            .filter(|(_, rule)| rule.walk().iter().any(|node| node.kind() == form));
         let (index, rule) = asks.next()?;
         asks.next().is_none().then(|| (rule.clone(), index))
     }
