@@ -55,6 +55,25 @@ pub(in crate::oracle::canonical) fn lower_game_state_condition(
             let fact = json!({ "kind": "sourceFlagSet", "flag": "tributePaid" });
             if *held { fact } else { not(fact) }
         }
+        // Each action the player performed left its own completed-action
+        // record this turn (`abilityPerformed`).
+        GameStateConditionNode::AllEventActionsPerformed { actions } => and(actions
+            .iter()
+            .map(|action| {
+                json!({
+                    "kind": "compare",
+                    "operator": ">=",
+                    "left": {
+                        "kind": "countEventsThisTurn",
+                        "event": "abilityPerformed",
+                        "player": controller(),
+                        "where": Value::Null,
+                        "detail": { "abilityId": action },
+                    },
+                    "right": { "kind": "integer", "value": 1 },
+                })
+            })
+            .collect()),
         GameStateConditionNode::RingBearerChosen { excludes_source } => {
             let mut atom = json!({ "kind": "ringBearerChosen", "player": controller() });
             if *excludes_source {

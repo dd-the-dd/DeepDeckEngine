@@ -972,7 +972,7 @@ impl Builder {
                     && (!where_.truthy() || self.matches(definition, where_))
             })
             .map(|(card, definition)| {
-                let token = self.is_piece(side, *card)
+                let token = self.is_piece(side, *card) && self.returned(side, *card).is_none()
                     || str_or(definition.get("typeLine")).contains("Token");
                 (*card, type_counts(side, definition), token)
             })
@@ -1027,7 +1027,8 @@ impl Builder {
                         .into_iter()
                         .chain(counts.iter().copied())
                         .collect();
-                    ways.push((card, zone, taken, back(side, card, token)));
+                    let whole = self.returned(side, card).unwrap_or(card);
+                    ways.push((card, zone, taken, back(side, whole, token)));
                 }
             }
         }
@@ -1353,12 +1354,13 @@ impl Builder {
                         }
                     }
                 }
+                let whole = self.returned(side, card).unwrap_or(card);
                 let gone: Arcs = std::iter::once((place, one()))
                     .chain(counts.iter().copied())
                     .collect();
                 let dead = [
                     (sym!("gy:{side}"), one()),
-                    (sym!("gy:{side}:{card}"), one()),
+                    (sym!("gy:{side}:{whole}"), one()),
                 ];
                 paid.pays(&gone, &dead[if token { 2 } else { 0 }..]);
                 paid.tell("sacrifices", card);

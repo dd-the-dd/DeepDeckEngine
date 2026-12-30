@@ -9,11 +9,12 @@ use crate::build::mana::typed_place;
 use crate::build::tools::{parts, text_of, text_or};
 use crate::build::turn::set_phase;
 use crate::cards::readers::{
-    PROTECTED, RETURNED_AS, definition, keywords, main_deck, node_at, number,
+    PROTECTED, RETURNED_AS, definition, impending_name, keywords, main_deck, no_creature, node_at,
+    number,
 };
 use crate::kinds::{
-    ANIMATED, Body, EARTH, UNKNOWN_KIND, UNKNOWN_TOKEN, color_word, keyword_kind, land_aura_kind,
-    lineage, protection_keyword, same_kind, toughness_left,
+    Body, COLORLESS, EARTH, UNKNOWN_KIND, UNKNOWN_TOKEN, animated_kinds, color_word, keyword_kind,
+    land_aura_kind, lineage, protection_keyword, same_kind, toughness_left,
 };
 use crate::net::{BIG_GUARD, count};
 use crate::pynum::floor_div_f;
@@ -28,6 +29,9 @@ const ONCE_PER_TURN_FLAGS: [&str; 2] = ["activationRestriction", "loyaltyAbility
 type AuraKinds = Map<(Sym, Sym, Sym, Sym), Sym>;
 /// The (side, kind) of each permanent, by its instance.
 type Placed = Map<Sym, (Sym, Sym)>;
+
+/// The parts of a unit an average is read in: a power of two.
+const GRID: f64 = 1_048_576.0;
 
 /// The maps of a list.
 fn maps<'a>(owner: &'a Ir, key: &str) -> impl DoubleEndedIterator<Item = &'a Ir> + Clone {
@@ -377,6 +381,7 @@ fn read_decision(
     // the keywords an Equipment gives move with it (`equipment_moves`): the creature it is on is in its kind with them,
     // whether the Engine shows them or not
     let mut worn: Map<Sym, Vec<Sym>> = Map::default();
+    let mut hasted: Set<Sym> = Set::default(); // the creatures an Equipment gives haste
     for side in net.players.iter().copied() {
         for card in maps(player_of(&sides, side), "battlefield") {
             let name = named_as(card);
@@ -387,14 +392,15 @@ fn read_decision(
                         .or_default()
                         .push((side, name));
                 }
-                if let Some(gear) = net
-                    .equipment
-                    .get(&(side, name))
-                    .filter(|gear| !gear.keywords.is_empty())
-                {
-                    worn.entry(holder_of(card))
-                        .or_default()
-                        .extend(&gear.keywords);
+                if let Some(gear) = net.equipment.get(&(side, name)) {
+                    if !gear.keywords.is_empty() {
+                        worn.entry(holder_of(card))
+                            .or_default()
+                            .extend(&gear.keywords);
+                    }
+                    if gear.hasty {
+                        hasted.insert(holder_of(card));
+                    }
                 }
             }
             // a keyword it has while an opponent is poisoned enough (the Engine may not show it)
@@ -576,6 +582,25 @@ fn read_decision(
                     })
                     .count() as f64,
             );
+        }
+        // what an effect lets happen, or forbids, for a time (`lasting_statics`): those still in force
+        let front = format!("lasting:{side}:");
+        for place in net.places.keys().filter(|p| p.starts_with(&front)) {
+            let mut said = place.as_str().splitn(5, ':').skip(2);
+            let (kind, _, of) = (said.next(), said.next(), said.next().unwrap_or(""));
+            let n = maps(observation, "events")
+                .filter(|e| {
+                    by(e) == whose
+                        && in_force(e, turn)
+                        && e.get("detail")
+                            .get("modifiers")
+                            .items()
+                            .iter()
+                            .any(|m| Some(m.kind()) == kind)
+                        && source_named(e, of.split(":rules[").next().unwrap_or(""))
+                })
+                .count();
+            marking.set(*place, n as f64);
         }
         let gone = events("permanentLeftBattlefield");
         if gone != 0.0 {
@@ -824,10 +849,22 @@ fn read_decision(
             {
                 (name, creature) = (sym!("{name}{RETURNED_AS}"), false); // returned as no creature (`returned_as`)
             }
-            let (earth, awake) = (sym!("{name}{EARTH}"), sym!("{name}{ANIMATED}"));
+            let time = number(card.get("counters").get("time")) as i64;
+            if creature
+                && time > 0
+                && flags(card).any(|(flag, on)| on && flag == *"impendingCostPaid")
+            {
+                (name, creature) = (impending_name(name, time), false); // no creature yet (CR 702.176)
+            }
+            let earth = sym!("{name}{EARTH}");
+            let lively = if is_kind(name) {
+                vec![]
+            } else {
+                animated_kinds(net, side, name)
+            };
             // a land or an artifact turned into a creature: the Engine writes "Creature" in its type line, but no kind has
             // its bare name (`Forest+earth`, `animated_variants`); it is read below, not as an unknown one
-            let turned = creature && !is_kind(name) && (is_kind(earth) || is_kind(awake));
+            let turned = creature && !is_kind(name) && (is_kind(earth) || !lively.is_empty());
             creature = creature && !turned;
             let owner = text_or(card.get("owner"));
             let taken = sym!("stolen:{name}");
@@ -868,7 +905,7 @@ fn read_decision(
             }
             let live = stats.get(&instance);
             // a noncreature permanent the Engine shows with a power is a creature now (`_animation`)
-            let animated = !creature && is_kind(awake) && (turned || live.has("currentPower"));
+            let animated = !creature && !lively.is_empty() && (turned || live.has("currentPower"));
             let earthbent = !creature && is_kind(earth) && (plus != 0.0 || turned && !animated);
             let arrived =
                 card.get("summoningSick").truthy() || card.get("summoningSickness").truthy();
@@ -876,6 +913,19 @@ fn read_decision(
             if earthbent {
                 (kind, creature) = (earth, true); // an earthbent land, whatever counters it has left
             } else if animated {
+                // by which ability: one whose source is there, as far as the position shows
+                let made_by = |kind: &Sym| {
+                    let makers = &net.kinds[&(side, *kind)].animators;
+                    makers.is_empty()
+                        || makers.iter().any(|(q, maker)| {
+                            let theirs =
+                                players.iter().filter(|p| id_of(*q) == text_of(p.get("id")));
+                            theirs
+                                .flat_map(|p| maps(p, "battlefield"))
+                                .any(|c| named_as(c) == *maker)
+                        })
+                };
+                let awake = lively.iter().copied().find(made_by).unwrap_or(lively[0]);
                 (kind, creature) = (awake, true);
             } else if !creature && net.has(fresh) && arrived {
                 marking.add(fresh, 1.0); // it entered this turn (`animated_variants`)
@@ -893,14 +943,15 @@ fn read_decision(
                 kind = keyword_kind(net, side, kind, keywords_on);
             }
             // summoning sickness holds back a creature only, and not one with haste (CR 302.6, 702.10): a land or an
-            // artifact that entered this turn taps at once; the haste of its kind, or of the card as the Engine shows it (a
-            // haste granted this turn); as blocks are declared, the defending player's creatures block, sick or not (CR
-            // 302.6)
+            // artifact that entered this turn taps at once; the haste of its kind, of its Equipment, or of the card as the
+            // Engine shows it (a haste granted this turn); as blocks are declared, the defending player's creatures block,
+            // sick or not (CR 302.6)
             let info = net.kinds.get(&(side, kind));
             let sick = arrived
                 && creature
                 && !(blocks_now && (side == me) != (active_now == me_id))
                 && !info.is_some_and(|info| info.keywords.has("haste"))
+                && !hasted.contains(&instance)
                 && !keywords(&definition).iter().any(|k| *k == "haste");
             let mut zone = if card.get("tapped").truthy() {
                 "tapped"
@@ -996,9 +1047,7 @@ fn read_decision(
                 ("Creature", "creatures"),
                 ("Artifact", "artifacts"),
             ] {
-                if line.contains(card_type)
-                    && !(card_type == "Creature" && name.ends_with(RETURNED_AS))
-                {
+                if line.contains(card_type) && !(card_type == "Creature" && no_creature(&name)) {
                     marking.add(sym!("{counted}:{side}"), 1.0);
                 }
             }
@@ -1060,7 +1109,10 @@ fn read_decision(
                 }
             }
         }
-        let mean = |values: &[f64]| values.iter().fold(0.0, |sum, v| sum + v) / values.len() as f64;
+        // (a third has no exact float: three times it would fall short of the whole, and an exact attack of the life left. On
+        // this grid sums are exact: a power is rounded up and a toughness down, so what is reached together counts as reached)
+        let mean =
+            |values: &[f64]| GRID * values.iter().fold(0.0, |sum, v| sum + v) / values.len() as f64;
         for (kind, values) in &boosts {
             // one kind, one power: the creatures' live power differs from the kind's by its average; the side's anthem, which
             // the net adds itself, is out of a live power
@@ -1069,7 +1121,7 @@ fn read_decision(
             } else {
                 0.0
             };
-            let bonus = mean(values) - anthem;
+            let bonus = mean(values).ceil() / GRID - anthem;
             // the live value replaces what a static's presence put on the kind (an anthem whose condition does not hold now
             // adds nothing), a zero too
             let place = sym!("boost:{side}:{kind}");
@@ -1097,7 +1149,7 @@ fn read_decision(
         for (kind, values) in &toughs {
             let place = sym!("tough:{side}:{kind}");
             if values.iter().any(|v| *v != 0.0) || marking.at(place) != 0.0 {
-                marking.set(place, mean(values));
+                marking.set(place, mean(values).floor() / GRID);
             }
         }
         for kind in boosts.keys() {
@@ -1644,6 +1696,14 @@ pub fn hidden_card(card: &Ir) -> bool {
 
 /// The colour of a protection's quality: a printed one is a word, one chosen as the ability resolves a test of the source.
 fn quality_color(quality: &Ir) -> Option<char> {
+    // colourless, when chosen: "it has no colours"
+    if quality.kind() == "compare"
+        && quality.get("operator").text() == "=="
+        && quality.get("left").kind() == "colorCountOf"
+        && number(quality.get("right").get("value")) == 0.0
+    {
+        return Some(COLORLESS);
+    }
     let chosen = quality.kind() == "colorContains";
     let word = if chosen {
         quality.get("value")
@@ -1776,4 +1836,24 @@ pub fn card_name(card: &Ir) -> Sym {
         Some(plain) if own.get("isToken").truthy() => plain.into(), // a token set up by a position: "Saproling Token"
         _ => name,
     }
+}
+
+/// An effect that changes the rules for a time, installed and not over yet (the Engine says when it ends).
+fn in_force(event: &Ir, turn: &Ir) -> bool {
+    let detail = event.get("detail");
+    let (last, before) = (detail.get("expiresAfterTurn"), detail.get("endsBeforeTurn"));
+    event.kind() == "temporaryStaticModifiersInstalled"
+        && (last.is_null() || number(turn) <= number(last))
+        && (before.is_null() || number(turn) < number(before))
+}
+/// Is the card an effect came from called `name` in the net: by its own name, its whole card's or a face's?
+fn source_named(event: &Ir, name: &str) -> bool {
+    let source = event.get("detail").get("sourceCard");
+    let held = [
+        source.get("definition").get("name").text(),
+        source.get("name").text(),
+    ];
+    held.iter()
+        .any(|own| *own == name || own.split(" // ").any(|face| face == name))
+        || name.split(" // ").any(|face| held.contains(&face))
 }

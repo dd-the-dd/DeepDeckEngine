@@ -95,6 +95,16 @@ fn may_be_completed(constraint: &Ir, ids: &[Sym]) -> bool {
     }
 }
 
+/// The same for every constraint the choice states.
+pub fn may_grow(choice: &Ir, ids: &[Sym]) -> bool {
+    choice
+        .get("setConstraints")
+        .items()
+        .iter()
+        .filter(|each| each.is_map())
+        .all(|each| may_be_completed(each, ids))
+}
+
 /// `legal_set`'s search of a set of one size.
 struct Search<'a> {
     choice: &'a Ir,

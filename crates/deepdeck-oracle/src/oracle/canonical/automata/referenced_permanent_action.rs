@@ -21,6 +21,9 @@ pub(in crate::oracle::canonical) struct ReferencedPermanentActionNode {
     /// applies to members chosen among the bound set `object` names, not to
     /// every member. `None` acts on the reference itself.
     pub partitive: Option<PartitiveSelectionNode>,
+    /// The exile is an airbend (CR 701.65a): the exiled card carries its
+    /// owner's {2} cast permission and the player airbent.
+    pub airbend: bool,
 }
 
 /// `N of REFERENCE [chosen at random]`: `count` members of a bound object
@@ -273,6 +276,7 @@ pub(in crate::oracle::canonical) fn recognize_referenced_permanent_action(
         action,
         until: None,
         partitive: None,
+        airbend: false,
     })
 }
 

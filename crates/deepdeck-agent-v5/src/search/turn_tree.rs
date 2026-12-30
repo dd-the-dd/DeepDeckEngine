@@ -188,10 +188,7 @@ impl Possibles {
         for t in &pool {
             if !PLAYS.contains(&t.kind.as_str())
                 || net.aimless.contains(&t.id)
-                || !mover
-                    .needs
-                    .get(&t.id)
-                    .is_none_or(|needs| needs.iter().all(|p| ici.contains(p)))
+                || !mover.within(t, &ici)
             {
                 continue;
             }

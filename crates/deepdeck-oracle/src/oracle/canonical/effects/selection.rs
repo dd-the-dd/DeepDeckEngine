@@ -260,7 +260,8 @@ pub(in crate::oracle::canonical) fn lower_zone_change_slot_candidates(
 ) -> Option<(&'static str, Value, i64, i64)> {
     let (id, mut candidates) = if slot.selector.is_permanent_target() {
         lower_target_selector_candidates(&slot.selector)?
-    } else if effect.action == ZoneChangeAction::Move(ZoneChangeDestination::OwnerHand)
+    } else if (effect.action == ZoneChangeAction::Move(ZoneChangeDestination::OwnerHand)
+        || super::exiles_spell_or_permanent(effect))
         && effect.target.slots.len() == 1
         && slot.cardinality.maximum == 1
     {
