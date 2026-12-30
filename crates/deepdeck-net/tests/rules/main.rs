@@ -3,6 +3,7 @@
 
 mod attacked_this_turn;
 mod convoke_delve;
+mod costs_apart;
 mod counters_then_counted;
 mod enter_target;
 mod escape;
