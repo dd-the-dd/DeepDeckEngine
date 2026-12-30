@@ -328,7 +328,7 @@ impl GameEngine {
             }
             if !counterfactual
                 && !include_nontrivial_costs
-                && !mana_ability_execution::automatic_payment_capability(rule).is_safe()
+                && !mana_ability_execution::automatic_payment_activates(rule)
             {
                 continue;
             }
@@ -342,18 +342,6 @@ impl GameEngine {
                         return false;
                     };
                     permanent.flags.get(&flag) == Some(&true)
-                })
-            {
-                continue;
-            }
-            if !counterfactual
-                && !include_nontrivial_costs
-                && rule["costs"].as_array().is_some_and(|costs| {
-                    costs.iter().any(|cost| {
-                        !matches!(value_kind(cost), Some("tap" | "payLife" | "payMana"))
-                            && !(value_kind(cost) == Some("sacrificePermanent")
-                                && value_kind(&cost["permanent"]) == Some("self"))
-                    })
                 })
             {
                 continue;

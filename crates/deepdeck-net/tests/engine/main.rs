@@ -6,6 +6,7 @@ mod graveyard_pick;
 mod impending;
 mod lasting;
 mod mill_until;
+mod names;
 mod offers;
 mod protection;
 
@@ -88,8 +89,10 @@ pub struct Table {
 
 impl Table {
     pub fn new(mine: &[Printed], theirs: &[Printed]) -> Self {
-        let decks =
-            [mine, theirs].map(|cards| cards.iter().map(|c| compiled(*c)).collect::<Vec<_>>());
+        Self::of([mine, theirs].map(|cards| cards.iter().map(|c| compiled(*c)).collect()))
+    }
+
+    pub fn of(decks: [Vec<CardDefinition>; 2]) -> Self {
         let [me, opponent] = decks.each_ref().map(|cards| {
             let json = serde_json::to_string(cards).expect("definitions");
             Ir::parse(&json).expect("definitions").items().to_vec()

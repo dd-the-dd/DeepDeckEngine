@@ -450,9 +450,23 @@ fn choice_taps_its_source(choice: &ManaChoice, source: &CardInstance) -> bool {
     }
 }
 
+/// Whether the ordered planner reads every mana ability of this permanent,
+/// one with a followup being executed in order; otherwise it reads those an
+/// automatic payment activates (`GameEngine::ordered_mana_activation_plan`).
+fn has_ordered_followup(permanent: &CardInstance) -> bool {
+    permanent
+        .definition
+        .printed_rules()
+        .iter()
+        .filter(|rule| value_kind(rule) == Some("manaAbility"))
+        .any(automatic_drawback_producer)
+}
+
 /// `mana_abilities_are_once_per_source` for one permanent. An ability of
 /// another zone (Simian Spirit Guide's, from the hand) is none of the
-/// permanent's.
+/// permanent's, and one no payment ever activates (Phyrexian Tower's
+/// `{T}, Sacrifice a creature`, which waits for the creature to be chosen)
+/// adds nothing to what the payment can reach.
 fn mana_abilities_are_once_per_source_of(
     permanent: &CardInstance,
     mana_costs: bool,
@@ -462,9 +476,11 @@ fn mana_abilities_are_once_per_source_of(
         mana_costs,
         root: true,
     };
+    let ordered_followup = has_ordered_followup(permanent);
     permanent.definition.printed_rules().iter().all(|rule| {
         value_kind(rule) != Some("manaAbility")
             || !activated_rule_usable_from_zone(rule, "battlefield")
+            || (!ordered_followup && !mana_ability_execution::automatic_payment_activates(rule))
             || fixed_production_rule(rule, scope, types_fixed)
             || (permanent.tapped && rule_taps_its_source(rule))
     })
@@ -721,13 +737,7 @@ impl GameEngine {
         spending_card: Option<&CardDefinition>,
         context: &mana_projection_context::ManaProjectionContext<'_>,
     ) -> Result<mana_checked_discovery::CheckedManaActivationPlan, EngineError> {
-        let ordered_followup = source
-            .definition
-            .printed_rules()
-            .iter()
-            .filter(|rule| value_kind(rule) == Some("manaAbility"))
-            .any(automatic_drawback_producer);
-        if ordered_followup
+        if has_ordered_followup(source)
             && let Ok(plan) = self.checked_mana_activation_plan_in_context(
                 source,
                 spending_card,

@@ -15,6 +15,7 @@ pub mod proof_table;
 pub mod proof_tree;
 pub mod relevant;
 pub mod relevant_numbers;
+pub mod repeats;
 pub mod scenarios;
 pub mod seat;
 pub mod step;

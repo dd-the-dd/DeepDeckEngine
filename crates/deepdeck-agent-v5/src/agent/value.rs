@@ -1,7 +1,7 @@
 //! Port of `net_value.py`: the budget of a decision, the nets it is read on, the plan it follows, the combat, and what is
 //! said of it. What `net_tree.py` overrides is in `tree.rs`, and only there.
 
-use crate::agent::ahead::{Ahead, Brought, Counted, Made, Tables};
+use crate::agent::ahead::{Ahead, Brought, Counted, Made, Tables, Want};
 use crate::agent::decision::{Action, Decision, Table, action_id, attempt, mapping, text};
 use crate::agent::loop_shortcut::LoopMeter;
 use crate::agent::mulligan::Hands;
@@ -1290,15 +1290,18 @@ impl TreeAgent {
             let cut = now && self.near_wide.borrow().is_some() && self.ahead.busy(name, true);
             *self.near_wide.borrow_mut() = (!now).then_some(name);
             self.ahead.ask(
-                self.planner.want(
-                    name,
-                    &there.deck,
-                    &there.mine,
-                    &there.seen,
-                    there.depth,
-                    true,
-                    None,
-                ),
+                Want {
+                    wide: !now,
+                    ..self.planner.want(
+                        name,
+                        &there.deck,
+                        &there.mine,
+                        &there.seen,
+                        there.depth,
+                        true,
+                        None,
+                    )
+                },
                 cut,
             );
             return Some(name);
