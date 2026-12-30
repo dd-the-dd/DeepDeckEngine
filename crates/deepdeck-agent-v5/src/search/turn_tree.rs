@@ -7,6 +7,7 @@
 use crate::search::debts::in_debt;
 use crate::search::mover::{Mover, aimed_apart, move_id};
 use crate::search::relevant_numbers::{Doubt, Watch, order};
+use crate::search::repeats::PLAYED;
 use crate::search::scenarios::{Line, PLAYS};
 use crate::search::seat::Seat;
 use crate::search::step::Moved;
@@ -4253,6 +4254,9 @@ impl TurnTree {
         let mut m = self.pioche(m, &mut ordre);
         let mut mv: Vec<Step> = vec![];
         let mut vises = 0; // the targets chosen with the move just played
+        let des_salles = steps
+            .iter()
+            .any(|x| net.transitions.need(x.transition).told("room").truthy());
         'coup: for (i, x) in steps.iter().enumerate() {
             let t = net.transitions.need(x.transition);
             if vises > 0 {
@@ -4303,6 +4307,10 @@ impl TurnTree {
                 mv.clear();
                 etapes.borrow_mut().push(m.clone());
                 continue;
+            }
+            if des_salles && !PLAYED.iter().any(|k| t.is(k)) && !net.enabled(&m, &t) {
+                mv.clear();
+                continue; // answered already, as the room resolved (a scry)
             }
             let fois = x.times.max(1) as usize;
             for z in mv.iter().chain(std::iter::repeat_n(x, fois)) {
