@@ -556,7 +556,7 @@ impl Builder {
             .get(&(side, kind))
             .map_or(kind, |info| card_of(info, kind))
     }
-    fn prohibitions(&self, what: Sym) -> Vec<Guard> {
+    pub fn prohibitions(&self, what: Sym) -> Vec<Guard> {
         self.prohibited
             .get(&what)
             .into_iter()
@@ -616,6 +616,9 @@ impl Builder {
         if let Some(cost) = unpayable_cost(rule) {
             return self.said(sym!("cost:{cost}"));
         }
+        if rule.get("activationCondition").kind() == "ninjutsuTiming" {
+            return self.ninjutsu(side, name, index, rule);
+        }
         let (mut inputs, mut outputs, mut reads, generic, _) = self.costs(side, name, rule);
         let mut own_costs = Paid {
             inputs: inputs.clone(),
@@ -654,6 +657,7 @@ impl Builder {
         let costs_end = (inputs.len(), outputs.len());
         inputs.extend(ins);
         outputs.extend(outs);
+        outputs.extend(self.emblem_sizes(side, rule));
         let mut t = Transition {
             inputs,
             outputs,

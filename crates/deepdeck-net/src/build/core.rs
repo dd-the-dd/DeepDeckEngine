@@ -11,7 +11,9 @@ use crate::cards::face_down::{FACE_DOWN, face_down_card};
 use crate::cards::game_pieces::{game_piece, inline_tokens, named_tokens, popped};
 use crate::cards::graph::{build_effect_graph, other};
 use crate::cards::quantities::evaluate_quantity;
-use crate::cards::readers::{self as read, RETURNED_AS, X_DECISION, own_counter_elsewhere};
+use crate::cards::readers::{
+    self as read, RETURNED_AS, X_DECISION, creature_on_own_turn, is_type, own_counter_elsewhere,
+};
 use crate::cards::walker::battlefield_resource;
 use crate::expr::{Node, Term, constant, least, lin, tokens};
 use crate::kinds::{
@@ -71,6 +73,18 @@ pub fn str_or(value: &Ir) -> String {
 }
 /// A card's definition with the colours an effect set on its kind, for `card_colors`.
 pub fn colored(definition: &Ir, info: &Kind) -> Ir {
+    let own_turn = info.until.and_then(|_| creature_on_own_turn(definition));
+    let seen = own_turn.map(|body| {
+        // (no planeswalker while it is a creature: its card types are set)
+        let subtypes: Vec<&str> = body.subtypes.iter().map(|s| s.as_str()).collect();
+        let legendary = is_type(definition, "Legendary".into());
+        let front = if legendary { "Legendary " } else { "" };
+        let line = format!("{front}Creature \u{2014} {}", subtypes.join(" "));
+        definition
+            .with("typeLine", line)
+            .with("types", Ir::list(["Creature"]))
+    });
+    let definition = seen.as_ref().unwrap_or(definition);
     match &info.colors_set {
         Some(colors) => definition.with("colorsSet", Ir::list(colors.iter())),
         None => definition.clone(),
@@ -1253,6 +1267,23 @@ impl Builder {
             false,
         ))
     }
+    /// "For each opponent who lost life this turn" (`countPlayers`): the one opponent, once they lost any.
+    fn opponents_who_lost_life(&mut self, quantity: &Ir, side: Sym) -> Option<Expr> {
+        let chosen = quantity.get("players");
+        let test = chosen.get("where");
+        let lost = test.get("left");
+        let read = chosen.kind() == "filterPlayers"
+            && chosen.get("players").kind() == "opponentsOf"
+            && test.kind() == "compare"
+            && test.get("operator").text() == ">="
+            && *test.get("right") == ir!({"kind": "integer", "value": 1_i64})
+            && lost.kind() == "lifeLostThisTurn"
+            && lost.get("player").kind() == "quantifiedPlayer";
+        let opponent = ir!({"kind": "opponentsOf"});
+        let theirs = ir!({"kind": "lifeLostThisTurn", "player": opponent});
+        read.then(|| least(constant(1.0), self.quantity(&theirs, side)))
+    }
+
     pub fn quantity(&mut self, quantity: &Ir, side: Sym) -> Expr {
         if !quantity.is_map() {
             return constant(1.0);
@@ -1285,6 +1316,11 @@ impl Builder {
             && let Some(read) = self.objects_counted(quantity, side)
         {
             return read;
+        }
+        if kind == "countPlayers"
+            && let Some(lost) = self.opponents_who_lost_life(quantity, side)
+        {
+            return lost;
         }
         let who = quantity.get("player").kind();
         let mine = matches!(who, "controllerOf" | "you");

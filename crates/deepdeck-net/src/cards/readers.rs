@@ -419,6 +419,79 @@ pub fn is_type(definition: &Ir, card_type: Sym) -> bool {
     }
 }
 
+/// A planeswalker that is a creature during its controller's turn while it has loyalty, and nothing else then ("during your
+/// turn, as long as he has one or more loyalty counters on him, he's a 3/4 Ninja creature and has hexproof").
+#[derive(Clone, Debug, PartialEq)]
+pub struct OwnTurnBody {
+    pub rule: i64,
+    pub power: f64,
+    pub toughness: f64,
+    pub keywords: Set<Sym>,
+    pub subtypes: Vec<Sym>,
+}
+pub fn creature_on_own_turn(definition: &Ir) -> Option<OwnTurnBody> {
+    if !is_type(definition, "Planeswalker".into()) || is_type(definition, "Creature".into()) {
+        return None;
+    }
+    let loyal = |test: &Ir| {
+        let held = test.get("where");
+        test.kind() == "objectMatchesFilter"
+            && test.get("object").kind() == "self"
+            && held.kind() == "hasCounter"
+            && held.get("counter").text() == "loyalty"
+    };
+    let mine =
+        |test: &Ir| test.kind() == "duringControllerTurn" && controller_of_self(test.get("player"));
+    let rules = definition.get("rules").items().iter().enumerate();
+    rules
+        .filter(|(_, rule)| {
+            let condition = rule.get("condition");
+            let tests = condition.get("operands").items();
+            rule.kind() == "staticAbility"
+                && condition.kind() == "and"
+                && tests.len() == 2
+                && tests.iter().any(mine)
+                && tests.iter().any(loyal)
+        })
+        .find_map(|(index, rule)| {
+            let mut body = OwnTurnBody {
+                rule: index as i64,
+                power: 0.0,
+                toughness: 0.0,
+                keywords: Set::default(),
+                subtypes: vec![],
+            };
+            let (mut creature, mut sized) = (false, false);
+            for modifier in rule.get("modifiers").items() {
+                if modifier.get("objects").kind() != "self" {
+                    return None;
+                }
+                match modifier.kind() {
+                    "setCardTypes" => {
+                        let [only] = modifier.get("cardTypes").items() else {
+                            return None;
+                        };
+                        creature = only.text() == "Creature";
+                    }
+                    "modifySubtypeSet" if modifier.get("mode").text() == "replace" => {
+                        body.subtypes
+                            .extend(modifier.get("subtypes").items().iter().map(text));
+                    }
+                    "setBasePowerToughness" => {
+                        body.power = whole(modifier.get("power"))? as f64;
+                        body.toughness = whole(modifier.get("toughness"))? as f64;
+                        sized = body.toughness > 0.0;
+                    }
+                    "grantKeyword" if modifier.get("keyword").truthy() => {
+                        body.keywords.insert(text(modifier.get("keyword")));
+                    }
+                    _ => return None,
+                }
+            }
+            (creature && sized).then_some(body)
+        })
+}
+
 pub fn animation(definition: &Ir) -> Option<(i64, f64, f64, Set<Sym>)> {
     if is_type(definition, "Creature".into()) {
         return None;

@@ -12,9 +12,9 @@ use crate::cards::cast_profile::card_colors;
 use crate::cards::graph::other;
 use crate::cards::readers::{
     FLAG_KEYWORDS, PROTECTED, attacks_alone, blocks_only_flyers, casts_itself_from_graveyard,
-    controller_of_self, counter_tax, creature_count_guards, effect_paths, events_this_turn,
-    gives_free_casts, is_type, keyword_abilities, land_color, number, own_counter_elsewhere,
-    threshold_guards, uncounterable, weakens_attackers,
+    controller_of_self, counter_tax, creature_count_guards, creature_on_own_turn, effect_paths,
+    events_this_turn, gives_free_casts, is_type, keyword_abilities, land_color, number,
+    own_counter_elsewhere, threshold_guards, uncounterable, weakens_attackers,
 };
 use crate::expr::{Term, carried_const};
 use crate::kinds::{
@@ -1421,6 +1421,10 @@ impl Builder {
         self.net.uncounterable.clear();
         for (at, (side, name, rule)) in self.statics.clone().into_iter().enumerate() {
             let index = self.rule_index(side, name, &rule);
+            let own_turn = creature_on_own_turn(&self.card_def(side, name));
+            if own_turn.is_some_and(|body| body.rule == index) {
+                continue; // (`own_turn_creatures`)
+            }
             self.now_reading(side, name, index);
             if tokens_not_legendary(&rule) {
                 self.family("legendary:notAsToken"); // (`copy_kind`)

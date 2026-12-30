@@ -153,7 +153,7 @@ fn rays() -> Vec<&'static str> {
 }
 
 /// What the net lets me cast once I made any of the mana my permanents make.
-fn paid(net: &Live, marking: &Marking) -> BTreeSet<String> {
+pub fn paid(net: &Live, marking: &Marking) -> BTreeSet<String> {
     let mut found = BTreeSet::new();
     let mut waiting = vec![net.settle(marking)];
     let mut seen = BTreeSet::new();

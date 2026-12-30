@@ -2525,6 +2525,9 @@ impl<'a> CardWalker<'a> {
                     .filter(|(_, a)| a.is_map())
                 {
                     for (m, modifier) in ability.get("modifiers").items().iter().enumerate() {
+                        if modifier.kind() == "modifyPowerToughness" {
+                            continue; // (`Builder::emblem_sizes`)
+                        }
                         self.modifier(modifier, &format!("{path}.abilities[{a}].modifiers[{m}]"));
                     }
                     self.effects(

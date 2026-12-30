@@ -10,9 +10,9 @@ use crate::cards::cast_profile::{TURNS_AHEAD, entering_options};
 use crate::cards::face_down::FACE_DOWN;
 use crate::cards::graph::other;
 use crate::cards::readers::{
-    animation, animation_colors, counter_lock, counter_tax, damage_lifegain, earthbent,
-    effect_paths, free_lock, is_type, keywords, number, own_counter, power, split_faces, toughness,
-    untaps_entered, x_entering,
+    animation, animation_colors, counter_lock, counter_tax, creature_on_own_turn, damage_lifegain,
+    earthbent, effect_paths, free_lock, is_type, keywords, number, own_counter, power, split_faces,
+    toughness, untaps_entered, x_entering,
 };
 use crate::expr::Node;
 use crate::kinds::{
@@ -207,6 +207,20 @@ impl Builder {
             let kind = self.kind_mut(side, creature);
             (kind.base, kind.animated) = (Some(name), true);
             kind.colors_set = animation_colors(definition).map(|(_, colors)| colors);
+        } else if let Some(body) = creature_on_own_turn(definition).filter(|_| !borrowed) {
+            // a planeswalker that is a creature until its opponent's turn begins (`own_turn_creatures`)
+            let until = other(side);
+            let creature = register_kind(
+                &mut self.net,
+                side,
+                sym!("{name}{ANIMATED} (until {until})"),
+                body.power,
+                body.toughness,
+                body.keywords,
+                Some(name),
+            );
+            let kind = self.kind_mut(side, creature);
+            (kind.base, kind.animated, kind.until) = (Some(name), true, Some(until));
         }
     }
 
@@ -412,6 +426,8 @@ impl Builder {
         self.settle_bases();
         self.animated_variants();
         self.net.breath.stage("animated_variants", &self.net);
+        self.own_turn_creatures();
+        self.net.breath.stage("own_turn_creatures", &self.net);
         self.settle_bases();
         self.installed_triggers();
         self.net.breath.stage("installed_triggers", &self.net);

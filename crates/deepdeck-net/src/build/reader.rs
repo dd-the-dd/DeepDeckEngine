@@ -1236,6 +1236,23 @@ fn read_decision(
                 marking.set(place, mean(values).floor() / GRID);
             }
         }
+        // what an emblem adds to the kinds no creature shows now
+        let owned = maps(observation, "ruleModifiers")
+            .filter(|m| m.kind() == "commandZoneEmblem" && m.get("playerId") == player.get("id"));
+        for rule in owned.flat_map(|m| maps(m.get("emblem").get("definition"), "rules")) {
+            let known = net.emblems.get(&side).into_iter().flatten();
+            for (_, sizes) in known
+                .filter(|(held, _)| held == rule.get("modifiers"))
+                .take(1)
+            {
+                for (kind, power, toughness) in sizes {
+                    if !boosts.contains_key(kind) {
+                        marking.add(sym!("boost:{side}:{kind}"), *power);
+                        marking.add(sym!("tough:{side}:{kind}"), *toughness);
+                    }
+                }
+            }
+        }
         for kind in boosts.keys() {
             // a derived kind's power also reads its parents' lasting bonuses (`lineage`): its own place holds what the live
             // value adds to them (set order; `toughs` has the same kinds)

@@ -6,6 +6,7 @@
 use crate::build::combat_moves::{one, tok};
 use crate::build::core::{Builder, card_of, parts_of, str_or};
 use crate::build::counters::{decision_of, decisions_of, type_counts};
+use crate::build::statics::IN_PLAY;
 use crate::build::tools::{node, none_in, part, some_in, text_of, text_or, waits_for, who};
 use crate::build::turn::life_payable;
 use crate::cards::card_fields::symbols;
@@ -14,8 +15,9 @@ use crate::cards::cast_profile::{
 };
 use crate::cards::graph::other;
 use crate::cards::readers::{
-    creatures_may_match, exiled_for_mana, graveyard_cast, imprint, is_type, keyword_abilities,
-    keywords, land_color, mana_added, mana_value, number, own_counter, unpayable_cost, with_bound,
+    creature_on_own_turn, creatures_may_match, exiled_for_mana, graveyard_cast, imprint, is_type,
+    keyword_abilities, keywords, land_color, mana_added, mana_value, number, own_counter,
+    unpayable_cost, with_bound,
 };
 use crate::cards::walker::types_in;
 use crate::kinds::{UNKNOWN_KINDS, counted_kind, in_play_places};
@@ -1283,6 +1285,14 @@ impl Builder {
         let Some(ready) = t.reads.iter().position(|arc| arc.0 == place) else {
             return vec![t.clone()];
         };
+        if creature_on_own_turn(&self.card_def(side, name)).is_some() {
+            // (a creature or not)
+            t.reads.remove(ready);
+            t.guards
+                .push(Guard::ge(sym!("{IN_PLAY}:{side}:{name}"), one()));
+            t.tell("sourceAnywhere", true);
+            return vec![t.clone()];
+        }
         let creature = self.net.kinds.contains_key(&(side, name));
         let holds = ability_of(t).is_some_and(|index| self.holdable.contains(&(side, name, index)));
         // (`once`: a use of it)

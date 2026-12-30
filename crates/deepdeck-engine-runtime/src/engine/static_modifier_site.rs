@@ -55,7 +55,7 @@ fn grants_mana(modifier: &Value) -> bool {
 
 /// Whether a filter reads only card types, subtypes, supertypes, names,
 /// token status and counters.
-fn reads_only_named_traits(filter: &Value) -> bool {
+pub(super) fn reads_only_named_traits(filter: &Value) -> bool {
     granted_mana_program::filter_reads(filter, &mut BTreeSet::new())
 }
 

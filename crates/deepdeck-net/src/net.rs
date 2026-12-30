@@ -24,6 +24,8 @@ pub const NAMING: &str = "#naming:";
 
 /// `(place, weight)`.
 pub type Arcs = Vec<(Sym, Expr)>;
+/// A kind, and the power and toughness an emblem adds to it.
+pub type EmblemSize = (Sym, f64, f64);
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Place {
@@ -429,6 +431,8 @@ pub struct PetriNet {
     pub shields: Map<(Sym, Sym), Vec<(Sym, bool)>>,
     /// Per attacking side: (place, the power each of its attackers loses while it is marked) (`kinds::attack_power`).
     pub weakened: Map<Sym, Vec<(Sym, f64)>>,
+    /// Per player: the modifiers of an emblem of theirs, and what it adds to the size of each kind (`emblem_sizes`).
+    pub emblems: Map<Sym, Vec<(Ir, Vec<EmblemSize>)>>,
     pub counted: Map<Sym, Expr>,
     pub counted_per: Map<Sym, f64>,
     pub count_unborn: Vec<(Sym, Sym, Sym, f64)>,

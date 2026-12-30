@@ -129,6 +129,37 @@ impl GameEngine {
         }
     }
 
+    /// The selector of a static that changes sizes (layer 7), read on the
+    /// types the permanent has once layer 4 applied (CR 613.1): a land that
+    /// became a creature is one of "creatures you control".
+    fn size_selector_matches(
+        &self,
+        source: &CardInstance,
+        selector: &Value,
+        permanent: &CardInstance,
+    ) -> bool {
+        if value_kind(selector) != Some("permanents")
+            || !static_modifier_site::reads_only_named_traits(&selector["where"])
+        {
+            return self.static_or_related_selector_matches(source, selector, permanent);
+        }
+        Self::static_selector_relations_match(source, selector, permanent)
+            && !(selector["excludeSource"].as_bool().unwrap_or(false)
+                && source.instance_id == permanent.instance_id)
+            && self.permanent_matches_effective_filter(permanent, &selector["where"])
+    }
+
+    /// The same for a filter with no source.
+    fn size_filter_matches(&self, permanent: &CardInstance, filter: &Value) -> bool {
+        if static_modifier_site::reads_only_named_traits(filter) {
+            return self.permanent_matches_effective_filter(permanent, filter);
+        }
+        matches_card_filter(
+            object_predicate::DefinitionView::for_permanent(permanent),
+            filter,
+        )
+    }
+
     pub(in crate::engine) fn static_power_toughness_bonus(
         &self,
         permanent: &CardInstance,
@@ -138,11 +169,7 @@ impl GameEngine {
             .iter()
             .filter(|(source, modifier)| {
                 value_kind(modifier) == Some("modifyPowerToughness")
-                    && self.static_or_related_selector_matches(
-                        source,
-                        &modifier["objects"],
-                        permanent,
-                    )
+                    && self.size_selector_matches(source, &modifier["objects"], permanent)
                     && modifier.get("condition").is_none_or(|condition| {
                         self.condition_value_with_source(
                             condition,
@@ -199,10 +226,7 @@ impl GameEngine {
             .filter(|modifier| {
                 value_kind(modifier) == Some("emblemPermanentModifier")
                     && modifier["playerId"].as_str() == Some(permanent.controller.as_str())
-                    && matches_card_filter(
-                        object_predicate::DefinitionView::for_permanent(permanent),
-                        &modifier["where"],
-                    )
+                    && self.size_filter_matches(permanent, &modifier["where"])
             })
             .fold((0, 0), |(power, toughness), modifier| {
                 (

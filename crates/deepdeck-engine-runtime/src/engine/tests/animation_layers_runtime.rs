@@ -241,3 +241,30 @@ fn collection_animation_applies_to_each_locked_in_land() {
         assert!(engine.permanent_has_effective_keyword(&live(&engine, land), "haste"));
     }
 }
+
+/// An anthem is a layer 7 effect: it reads the types layer 4 left (CR 613.1),
+/// not the printed ones.
+#[test]
+fn an_anthem_reads_the_types_a_land_became() {
+    let animation = parsed_rule(
+        "Restless Reef",
+        "Land",
+        "{2}{U}{B}: Until end of turn, this land becomes a 4/4 blue and black Shark creature with deathtouch. It's still a land.",
+    );
+    for (text, animated) in [
+        ("Creatures you control get +1/+1.", (5, 5)),
+        ("Shark creatures you control get +1/+1.", (5, 5)),
+        ("Bird creatures you control get +1/+1.", (4, 4)),
+        ("Creatures your opponents control get +1/+1.", (4, 4)),
+    ] {
+        let mut engine = test_engine(2);
+        let mut anthem = test_definition("anthem", "Enchantment");
+        anthem.rules = vec![parsed_rule("Anthem", "Enchantment", text)];
+        engine.state.players[0]
+            .battlefield
+            .push(test_instance("anthem", anthem, "player-0"));
+        let reef = place(&mut engine, "reef", "Land");
+        resolve(&mut engine, &animation, &reef, None);
+        assert_eq!(stats(&engine, "reef"), animated, "{text}");
+    }
+}

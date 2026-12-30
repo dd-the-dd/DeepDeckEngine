@@ -29,6 +29,7 @@ pub mod locks;
 pub mod mana;
 pub mod mana_multiplied;
 pub mod names;
+pub mod own_turn;
 pub mod processes;
 pub mod reader;
 pub mod reflexes;
