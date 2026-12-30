@@ -15,6 +15,7 @@ mod exiled;
 mod faces;
 mod flashbacks;
 mod given;
+mod ignored;
 mod kicked;
 mod last_blocker;
 mod legends;
