@@ -1149,7 +1149,7 @@ impl TreeAgent {
         let taken = first_max(actions.iter(), |action| {
             named(action).map_or(0.0, |kind| listed_of_type(&deck, &kind))
         })?;
-        let card = decision.raw().get("sourceCard").get("definition");
+        let card = decision.raw().get("sourceCard").get("definition").clone();
         let name = Sym::from(card.get("name").py_str());
         self.count(&format!("type.unread.{name}"));
         self.say(
