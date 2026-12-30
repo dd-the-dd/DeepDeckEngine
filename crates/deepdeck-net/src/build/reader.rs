@@ -1025,6 +1025,7 @@ fn read_decision(
                 && !(blocks_now && (side == me) != (active_now == me_id))
                 && !info.is_some_and(|info| info.keywords.has("haste"))
                 && !hasted.contains(&instance)
+                && !card.get("flags").get("suspendedCastHaste").truthy() // (CR 702.62a)
                 && !keywords(&definition).iter().any(|k| *k == "haste");
             let mut zone = if card.get("tapped").truthy() {
                 "tapped"
