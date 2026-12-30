@@ -31,16 +31,20 @@ jobs:
         shell: bash
         run: |
           free -m
+          ulimit -v 13000000 # (a net too large ends its own process, not the machine)
           while read -r mine theirs how builds; do
-            /usr/bin/time -f "MEMORY|$mine vs $theirs, $how|%M KB|%e s" timeout 900 target/release/examples/net_size "$mine" "$theirs" "$how" "$builds" 2>&1 || echo "FAILED|$mine vs $theirs, $how|$?"
+            /usr/bin/time -f "MEMORY|$mine vs $theirs, $how|%M KB|%e s" timeout 600 target/release/examples/net_size "$mine" "$theirs" "$how" "$builds" 2>&1 || echo "FAILED|$mine vs $theirs, $how|$?"
           done <<'LISTS'
           green green plain 3
           breakfast green bare 3
           breakfast green plain 3
           breakfast green told 3
+          breakfast green one 3
+          breakfast green four 3
           taxes green bare 3
           taxes green plain 3
           taxes green told 3
+          taxes green one 3
           breakfast taxes bare 1
           breakfast taxes plain 1
           taxes taxes bare 1
