@@ -1,0 +1,68 @@
+name: Windows builds
+
+# Optimised Windows builds of main, ready to download: the Python module of the
+# v5 agent and the engine server. Nobody has to compile them on their own PC.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'crates/**'
+      - 'src/**'
+      - 'data/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'rust-toolchain.toml'
+      - '.cargo/**'
+      - '.github/workflows/windows-builds.yml'
+  pull_request:
+    paths: ['.github/workflows/windows-builds.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Only the newest main is worth finishing.
+concurrency:
+  group: windows-builds-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: v5-module
+            args: -p deepdeck-net-py
+            built: deepdeck_net_rs.dll
+            file: deepdeck_net_rs.pyd
+          - name: engine-server
+            args: --bin mtg-engine-server
+            built: mtg-engine-server.exe
+            file: mtg-engine-server.exe
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install pinned Rust toolchain
+        run: rustup show
+      - name: Cache Cargo registry and dependencies
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: ${{ matrix.name }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Build
+        run: cargo build --locked --release ${{ matrix.args }}
+      - name: Collect the file, its commit and its checksum
+        shell: bash
+        run: |
+          mkdir out
+          cp "target/release/${{ matrix.built }}" "out/${{ matrix.file }}"
+          git rev-parse HEAD > out/commit.txt
+          (cd out && sha256sum "${{ matrix.file }}" > sha256.txt && cat sha256.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}
+          path: out
+          if-no-files-found: error
+          retention-days: 14

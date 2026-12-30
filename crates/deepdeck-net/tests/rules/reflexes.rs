@@ -58,6 +58,25 @@ fn a_sacrifice_then_its_trigger_reach_what_the_pairs_of_choices_do() {
     );
     println!("TWO MOVES|said {:?}", two.unclassified);
     assert!(two.transitions.len() < one.transitions.len());
+    // countered, the ability has cost its loyalty and nothing was sacrificed (CR 602.2b, 608.2)
+    let told = |t: &&Arc<Transition>| !t.told("reflex").is_null();
+    let costs: Vec<_> = two.transitions.values().filter(told).collect();
+    assert!(!costs.is_empty(), "it has the ability");
+    for t in costs {
+        let paid = t.paid.as_ref().expect("its cost is told apart");
+        let places: Vec<Sym> = paid.inputs.iter().map(|(p, _)| *p).collect();
+        assert!(
+            places.iter().any(|p| p.starts_with("loyalty:")),
+            "{}: {places:?}",
+            t.id
+        );
+        let creature = |p: &Sym| t.inputs.iter().any(|(q, _)| q == p) && p.starts_with("bf:");
+        assert!(
+            !places.iter().any(|p| creature(p) && !p.contains(MINSC)),
+            "{}: {places:?}",
+            t.id
+        );
+    }
     let boards: [&[(&str, i32)]; 12] = [
         &[],
         &[("bf:me:Bear", 1)],

@@ -12,8 +12,8 @@ use super::tools::{
 use crate::cards::cast_profile::walk;
 use crate::cards::graph::other;
 use crate::cards::readers::{
-    self, Swap, castable_from_exile, counted_value, counters_put_before, flicker, is_type,
-    mana_value, mentions_x, node_at, number, permanent_types, shrink, target_controllers,
+    self, Swap, X_DECISION, castable_from_exile, counted_value, counters_put_before, flicker,
+    is_type, mana_value, mentions_x, node_at, number, permanent_types, shrink, target_controllers,
     target_decision, target_pump, walk_effects,
 };
 use crate::kinds::{
@@ -261,6 +261,32 @@ fn multisets(n: usize, x: usize, mut each: impl FnMut(&[usize]) -> bool) {
         let next = held[at] + 1;
         held[at..].fill(next);
     }
+}
+
+/// A filter with the number chosen for X in place of the choice ("mana value X or less").
+fn with_x(where_: &Ir, x: &Ir) -> Ir {
+    match where_ {
+        Ir::Map(_)
+            if where_.kind() == "decisionResult"
+                && where_.get("decisionId").text() == X_DECISION =>
+        {
+            ir!({"kind": "integer", "value": x})
+        }
+        Ir::Map(_) => Ir::map(where_.entries().iter().map(|(k, v)| (*k, with_x(v, x)))),
+        Ir::List(_) => Ir::list(where_.items().iter().map(|v| with_x(v, x))),
+        _ => where_.clone(),
+    }
+}
+
+/// `condition` asks for a mode, and it is one of those `t` chose.
+fn mode_chosen(t: &Transition, condition: &Ir) -> bool {
+    let modes = t.told("mode");
+    condition.kind() == "selectionContains"
+        && !modes.is_null()
+        && modes
+            .text()
+            .split('+')
+            .any(|m| m.split('*').next() == Some(condition.get("value").text()))
 }
 
 impl Builder {
@@ -1236,6 +1262,15 @@ impl Builder {
         {
             self.settle_bases();
         }
+        // (the X of the move, in what its target must be)
+        let x = base.told("x");
+        let numbered;
+        let edge = if !x.is_null() && mentions_x(edge.get("filter")) {
+            numbered = edge.with("filter", with_x(edge.get("filter"), x));
+            &numbered
+        } else {
+            edge
+        };
         let to = text_of(edge.get("to"));
         let resource = parts(to).2;
         let effect = text_of(edge.get("effect"));
@@ -1297,11 +1332,20 @@ impl Builder {
         let owned = *candidates.get("ownership") == *"owned";
         // a target it must have, and an effect on it that always happens: no move without one, its damage on its
         // own controller's creatures too
+        let modal = decision.get("condition").truthy();
         let mandatory = decision.kind() == "chooseTargets"
             && decision.find("minimum").is_none_or(|m| number(m) >= 1.0)
             && candidates.kind() == "permanents"
-            && !decision.get("condition").truthy()
-            && !conditional_at(&source, path);
+            && if modal {
+                // (a mode's target, once the mode is chosen: its effect is behind that condition alone)
+                mode_chosen(&base, decision.get("condition"))
+                    && effect_at(&path).is_some_and(|(_, _, at)| {
+                        *node(&source, at).get("condition") == *decision.get("condition")
+                            && path.as_str()[at.len()..].matches('.').count() == 1
+                    })
+            } else {
+                !conditional_at(&source, path)
+            };
         // damage to "any target" (CR 115.4): a creature of its controller's is one too
         let any_target = candidates.kind() == "anyTarget";
         let foe = Sym::new(if side == "me" { "opponent" } else { "me" });
@@ -1762,6 +1806,14 @@ impl Builder {
             if let Some(alone) = alone {
                 out.insert(0, alone);
             }
+        } else if mandatory
+            && modal
+            && matches!(
+                effect.as_str(),
+                "destroyPermanent" | "exilePermanent" | "returnToOwnersHand"
+            )
+        {
+            out.clear(); // no card of the game may be the target of the mode chosen
         }
         out
     }

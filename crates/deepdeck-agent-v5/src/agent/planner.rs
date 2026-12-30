@@ -128,6 +128,34 @@ pub fn sacrificed_state(t: &Transition) -> Option<&'static str> {
         .last()
 }
 
+/// The zones of the Engine a card is played from, by the net's.
+const PLAYED_FROM: [(&str, &str); 8] = [
+    ("hand", "hand"),
+    ("gy", "graveyard"),
+    ("flash", "graveyard"),
+    ("mayCast", "graveyard"),
+    ("exile", "exile"),
+    ("playable", "exile"),
+    ("recast", "exile"),
+    ("adventure", "exile"),
+];
+
+/// The zones the move takes its own card from, as the Engine names them.
+pub fn played_from(net: &PetriNet, t: &Transition) -> Vec<&'static str> {
+    let (side, wanted) = (side_of(t), names(acting_card(net, t)));
+    t.inputs
+        .iter()
+        .filter_map(|(place, _)| {
+            let parts: Vec<&str> = place.as_str().splitn(3, ':').collect();
+            let [zone, q, card] = parts[..] else {
+                return None;
+            };
+            let (_, from) = PLAYED_FROM.iter().find(|(z, _)| *z == zone)?;
+            (side == *q && meet(&names(Some(Sym::new(card))), &wanted)).then_some(*from)
+        })
+        .collect()
+}
+
 /// The state of the permanent an ability is activated from, when the move takes or reads it on the battlefield.
 pub fn source_state(net: &PetriNet, t: &Transition) -> Option<&'static str> {
     if !t.is("activate") && !t.is("mana") {
@@ -328,6 +356,8 @@ pub fn shared(a: &[Sym], b: &[Sym]) -> usize {
 /// What the net of an observation is built from.
 pub struct Listed {
     pub key: NetKey,
+    /// The key by how many assumed decks the net has the cards of: it names what the net holds, and no card left out.
+    pub keys: Vec<(i64, NetKey)>,
     /// My tokens in play.
     pub mine: Vec<Ir>,
     /// The opponent's cards seen.
@@ -641,11 +671,12 @@ impl Planner {
 
     /// `_TreePlanner._listed`: with the cards the opponent's deck is taken to play.
     pub fn listed(&self, raw: &Ir, player_id: Sym) -> Listed {
-        let (mut key, mine, seen) = self.listed_seen(raw, player_id);
+        let (key, mine, seen) = self.listed_seen(raw, player_id);
         let front = |name: &str| fold(crate::agent::tree::front(name));
         let name_of = |card: &Ir| crate::agent::decision::text(card.get("name"));
         let shown: Set<Sym> = seen.iter().map(|c| front(&name_of(c))).collect();
         let mut cards: Map<Sym, Ir> = Map::default();
+        let mut ranks: Map<Sym, i64> = Map::default();
         for (rank, deck) in self.assumed.borrow().iter().enumerate() {
             for card in deck.listed().iter().flat_map(|cards| cards.iter()) {
                 let name = card.get("name").py_str();
@@ -663,12 +694,14 @@ impl Planner {
                         rank as i64 + 1
                     };
                     self.place.borrow_mut().insert(card.ident(), place);
+                    ranks.insert(fold(&name), place);
                 }
             }
         }
         if cards.is_empty() {
             return Listed {
                 key: net_key(key),
+                keys: vec![],
                 mine,
                 seen,
             };
@@ -683,9 +716,17 @@ impl Planner {
                 cards.insert(fold(&name), card);
             }
         }
-        key.extend(cards.keys().copied());
+        let holding = |limit: i64| {
+            let there = cards
+                .keys()
+                .copied()
+                .filter(|name| ranks.get(name).is_none_or(|rank| *rank <= limit));
+            net_key(key.iter().copied().chain(there))
+        };
+        let limits = self.limits_tried();
         Listed {
-            key: net_key(key),
+            key: holding(limits[0]),
+            keys: limits.into_iter().map(|n| (n, holding(n))).collect(),
             mine,
             seen: cards.into_values().collect(),
         }
@@ -693,6 +734,21 @@ impl Planner {
 
     fn assumed_ids(&self) -> Vec<Sym> {
         self.assumed.borrow().iter().map(|d| d.id).collect()
+    }
+
+    /// How many of the assumed decks a net is made with: as many as there was room for, then the likeliest one, then none.
+    fn limits_tried(&self) -> Vec<i64> {
+        let ids = self.assumed_ids();
+        let room = self.limits.borrow().get(&ids).copied();
+        let limit = room.unwrap_or(ids.len() as i64);
+        let mut out = vec![limit];
+        if limit > 1 {
+            out.push(1);
+        }
+        if limit > 0 {
+            out.push(0);
+        }
+        out
     }
 
     /// `_TreePlanner._built` as a job: the net with the cards of as many assumed decks as it had room for, then with the
@@ -708,30 +764,17 @@ impl Planner {
         near: bool,
         most: Option<usize>,
     ) -> Want {
-        let ids = self.assumed_ids();
-        let limit = self
-            .limits
-            .borrow()
-            .get(&ids)
-            .copied()
-            .unwrap_or(ids.len() as i64);
         let place = self.place.borrow();
         let rank = |c: &Ir| place.get(&c.ident()).copied().unwrap_or(0);
-        let mut limits = vec![limit];
-        if limit > 1 {
-            limits.push(1);
-        }
-        if limit > 0 {
-            limits.push(0);
-        }
-        let ways = limits
-            .iter()
+        let ways = self
+            .limits_tried()
+            .into_iter()
             .map(|limit| {
-                let theirs: Vec<Ir> = seen.iter().filter(|c| rank(c) <= *limit).cloned().collect();
-                let guessed = *limit > 0 && theirs.iter().any(|c| rank(c) != 0);
+                let theirs: Vec<Ir> = seen.iter().filter(|c| rank(c) <= limit).cloned().collect();
+                let guessed = limit > 0 && theirs.iter().any(|c| rank(c) != 0);
                 Try {
                     theirs,
-                    limit: *limit,
+                    limit,
                     most: if guessed {
                         2 * LARGE
                     } else {
@@ -935,12 +978,10 @@ impl Planner {
             let fused = t.told("fused").truthy();
             actions.retain(|a| a.decisions().get("fused").truthy() == fused);
         }
-        if t.is("land") {
-            let zone = if t.id.ends_with("@gy") {
-                "graveyard"
-            } else {
-                "hand"
-            };
+        if t.is("cast") || t.is("land") {
+            // the copy of the zone the net takes it from: one in hand is not one exiled that may be played
+            let from = played_from(net, t);
+            let zone = from.first().copied().unwrap_or("hand");
             actions = or_all(actions, |a| {
                 a.decisions()
                     .find("castSourceZone")

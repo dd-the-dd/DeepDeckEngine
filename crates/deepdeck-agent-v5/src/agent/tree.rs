@@ -7,7 +7,7 @@ use crate::agent::decision::{
     Action, Card, Decision, action_id, attempt, mapping, played, text, whole,
 };
 use crate::agent::loop_shortcut::{
-    LOOP_SHORTCUT_ITERATIONS, PROPOSE_LOOP_SHORTCUT, loop_shortcut_response,
+    LOOP_SHORTCUT_ITERATIONS, PROPOSE_LOOP_SHORTCUT, loop_shortcut_response, repeats_allowed,
 };
 use crate::agent::mulligan::{
     HAND, Hands, HandsAtHand, OpeningHands, PLAYOUTS, SMALLEST, cards_it_finds, clearly_worse,
@@ -20,7 +20,7 @@ use crate::agent::naming::{
 use crate::agent::pending_stack::until_resolved;
 use crate::agent::planner::{
     PASSES, Planner, acting_card, kind_name, meet, names, net_id, or_all, permanent_state,
-    source_state, stacked_spells, tally,
+    played_from, source_state, stacked_spells, tally,
 };
 use crate::agent::playouts::{PRIOR, exact, fitted, scores};
 use crate::agent::stack::{Act, LEAST_GAIN, nothing_new, play_out, read_stack, seen_on, weigh};
@@ -31,12 +31,13 @@ use crate::agent::value::{
 use crate::deck::card_sets::admits;
 use crate::search::combat_search::CombatSearch;
 use crate::search::comparator::ON_BATTLEFIELD;
+use crate::search::debts::on_scale;
 use crate::search::premove::{Plan, Point, once_less};
 use crate::search::relevant::postponed;
 use crate::search::scenarios::{Choice, Line, PLAYS};
 use crate::search::step::Step;
 use crate::search::turn_tree::{Bras, Objet, Ordre, Ouvre, Partie, Tirage, TurnTree};
-use crate::search::win_share::EPS;
+use crate::search::win_share::{EPS, OPEN, WinShare};
 use deepdeck_net::build::reader::marking_from_decision;
 use deepdeck_net::cards::readers::{dig, mana_value};
 use deepdeck_net::holdings::Holdings;
@@ -51,6 +52,9 @@ use std::cmp::Ordering;
 use std::collections::BinaryHeap;
 use std::rc::Rc;
 use std::sync::Arc;
+
+mod optional;
+pub use optional::Performed;
 
 pub const V5: &str = "turn-tree-v5";
 pub const CANDIDATES: usize = 8;
@@ -89,7 +93,6 @@ pub const GUESSES: usize = 2;
 pub const SURE: f64 = 0.25;
 /// The part of the time left that finds the best name of a card about to be played.
 pub const NAMING_SHARE: f64 = 1.0 / 3.0;
-const ZONES: [(&str, &str); 3] = [("hand", "hand"), ("gy", "graveyard"), ("exile", "exile")];
 const OPEN_STEPS: [&str; 6] = [
     "upkeep",
     "draw",
@@ -967,6 +970,7 @@ impl TreeAgent {
         *self.at.borrow_mut() = None;
         self.after.borrow_mut().clear();
         self.meter.borrow_mut().observe(decision);
+        self.remember_stack(decision);
         if let Err(error) = attempt(|| self.learn(&decision.game.raw, decision.player_id)) {
             self.note(error); // the cards seen are enough to play
         }
@@ -1007,6 +1011,10 @@ impl TreeAgent {
     }
 
     fn answer_or_ask(&self, decision: &Decision) -> Ir {
+        if let Some(allowed) = repeats_allowed(decision) {
+            self.count("loop.repeatsAllowed");
+            return allowed;
+        }
         if *decision.choice().get("decisionId") == LOOP_SHORTCUT_ITERATIONS {
             if let Some(counted) =
                 loop_shortcut_response(decision, Some(&mut *self.meter.borrow_mut()))
@@ -1014,11 +1022,21 @@ impl TreeAgent {
                 return counted;
             }
         }
-        let response = self.answer_planned(decision);
-        // Playbook v2's choice stands when one of these cannot be read
+        if decision.is("resolutionChoice") {
+            // (never Playbook v2's: what is not read is answered by a stated rule, and counted)
+            if let Some(own) = self
+                .paid_or_lost(decision)
+                .or_else(|| self.optional(decision))
+            {
+                return own;
+            }
+        }
+        // Playbook v2's choice stands when one of these cannot be read; it is asked only then, but for what follows the games
+        let early = (!decision.is("resolutionChoice")).then(|| self.answer_planned(decision));
         let or_v2 = |own: Option<Ir>| {
             own.inspect(|_| self.planner.asked.set(false))
-                .unwrap_or(response.clone())
+                .or_else(|| early.clone())
+                .unwrap_or_else(|| self.answer_planned(decision))
         };
         let or_note = |work: &dyn Fn() -> Found<Option<Ir>>| match attempt(work) {
             Ok(Ok(found)) => found,
@@ -1057,7 +1075,7 @@ impl TreeAgent {
             Some(_) if decision.is("mulliganBottom") => {
                 or_v2(or_note(&|| Ok(self.sent_down(decision))))
             }
-            _ => response,
+            _ => or_v2(None),
         }
     }
 
@@ -1790,7 +1808,7 @@ impl TreeAgent {
             .map(|i| Sym::from(i.py_str()))
             .collect();
         let Some((index, j)) =
-            found.filter(|_| decision.is("resolutionChoice") && shown.len() >= 2)
+            found.filter(|_| decision.is("resolutionChoice") && !shown.is_empty())
         else {
             return Ok(None);
         };
@@ -1811,6 +1829,7 @@ impl TreeAgent {
             .find("maximum")
             .map_or(1, |n| whole(n).expect("a count"));
         let count = most.min(shown.len() as i64);
+        let least = choice.find("minimum").and_then(whole).unwrap_or(count);
         let known = tree.fouilles.get(&dug).and_then(|by| by.get(&j));
         let Some(moves) = known.filter(|moves| {
             count >= 1 && shown.iter().all(|i| moves.contains_key(&Some(named[i])))
@@ -1824,12 +1843,25 @@ impl TreeAgent {
                 .collect(),
         );
         let mut options: Map<Sym, Vec<Sym>> = Map::default();
-        for at in combinations(shown.len(), count as usize) {
+        // ("up to": taking fewer, or none, is a choice as well)
+        let sets = (least.min(count)..=count).rev().flat_map(|n| {
+            if n == 0 {
+                vec![vec![]]
+            } else {
+                combinations(shown.len(), n as usize)
+            }
+        });
+        for at in sets {
             let ids: Vec<Sym> = at.iter().map(|i| shown[*i]).collect();
             if admits(&choice, &ids) {
                 let mut names: Vec<&str> = ids.iter().map(|i| named[i].as_str()).collect();
                 names.sort_unstable();
-                options.insert(Sym::from(names.join(" + ")), ids);
+                let key = if names.is_empty() {
+                    Sym::new("nothing")
+                } else {
+                    Sym::from(names.join(" + "))
+                };
+                options.insert(key, ids);
             }
         }
         if options.len() < 2 {
@@ -1852,9 +1884,12 @@ impl TreeAgent {
                     .iter()
                     .filter(|(p, _)| *p != *"known:me" && !p.starts_with("top:me:"))
                     .collect();
-                m.set(sym!("digReq:{dug}:{j}"), count as f64);
-                m.set(sym!("digLeft:{dug}"), count as f64);
-                if moves[&took[0]].told("milled").truthy() {
+                m.set(sym!("digReq:{dug}:{j}"), took.len() as f64);
+                m.set(sym!("digLeft:{dug}"), took.len() as f64);
+                if took
+                    .first()
+                    .is_some_and(|n| moves[n].told("milled").truthy())
+                {
                     // milled already: the net takes them from the library as it mills
                     for name in &took {
                         for (place, step) in [
@@ -1869,6 +1904,9 @@ impl TreeAgent {
                 }
                 for name in &took {
                     m = t.net.fire(&m, &moves[name]);
+                }
+                if moves.values().any(|t| t.told("milled").truthy()) {
+                    return (t.net.settle(&m), order); // (they had left the library already)
                 }
                 let mine = &mut order[&me()];
                 for name in all.iter() {
@@ -2373,7 +2411,12 @@ impl TreeAgent {
         if main {
             *self.looked.borrow_mut() = Some((decision.game.turn(), decision.game.step()));
         }
-        if self.max_ms.get() < self.full_ms || !decision.is("priority") || !main {
+        let search = self.search(&seat.net, &seat.andor);
+        // (what a card asks for later is told by the turns to come, whatever the step: they are played out)
+        let owes = search.e.has_debts()
+            && decision.is("priority")
+            && self.offers_debt(&search.e, &seat.net, marking);
+        if !decision.is("priority") || !owes && (self.max_ms.get() < self.full_ms || !main) {
             return self.perished(read(seconds), decision, seat, marking);
         }
         let choice = self.perished(
@@ -2405,6 +2448,18 @@ impl TreeAgent {
                 choice.clone()
             },
         )
+    }
+
+    /// Whether a card in my hand asks its player for something later, or loses it the game.
+    fn offers_debt(&self, e: &WinShare, net: &Live, marking: &Marking) -> bool {
+        net.transitions.values().any(|t| {
+            t.is("cast")
+                && t.side == Some(me())
+                && t.inputs
+                    .iter()
+                    .any(|(p, _)| p.starts_with("hand:me:") && marking.at(*p) >= 1.0)
+                && e.makes_debt(t)
+        })
     }
 
     /// `choice` with the moves that leave nothing but cards spent, once this step is over, valued as the pass they are otherwise
@@ -2486,7 +2541,11 @@ impl TreeAgent {
         let root = Rc::new(marking.clone());
         self.stand(decision, &root);
         let all_in = self.all_in(&tree, decision, &root);
-        let mut choice = self.every_move(choice, &tree, seat, &root);
+        let mut choice = if decision.game.step().contains("Main") {
+            self.every_move(choice, &tree, seat, &root)
+        } else {
+            choice.clone()
+        };
         if let Some(game) = all_in.as_ref().and_then(|a| a.sure.as_ref()) {
             // what wins with nothing drawn is a line like another, its answers read by the playouts
             let steps = game.steps.clone().unwrap_or_default();
@@ -2521,6 +2580,7 @@ impl TreeAgent {
             moves.entry(key).or_insert_with(|| line.clone());
             called.entry(key).or_insert(name);
         }
+        let moves = self.from_exile(decision, &tree, &root, moves, &mut called);
         let moves = self.best_naming(&tree, seat, decision, &root, moves);
         // of a move's numbers (an X), those that change nothing in kind come after every other move
         let held: Vec<Line> = moves.values().cloned().collect();
@@ -2583,7 +2643,7 @@ impl TreeAgent {
         );
         let Some(means) = means else {
             self.count("tree.short");
-            choice.lines = self.no_way_back(net, &root, choice.lines);
+            choice.lines = self.no_way_back(&tree, &root, choice.lines);
             let best = Some(first_line(&choice.lines, &root, &drops(net, &choice.lines)));
             let lines = moves.values().cloned().collect();
             return self.gone_for(
@@ -2613,7 +2673,7 @@ impl TreeAgent {
                 },
             })
             .collect();
-        let lines = self.no_way_back(net, &root, lines);
+        let lines = self.no_way_back(&tree, &root, lines);
         let best = Some(first_line(&lines, &root, &drops(net, &lines)));
         self.gone_for(
             Choice {
@@ -2629,6 +2689,32 @@ impl TreeAgent {
         )
     }
 
+    /// The moves, and beside each one that casts a card from my hand the same with its copy in exile that I may play: that one
+    /// is lost if it waits, the other is not. What follows is the same, so their playouts tell the copies apart, not how far
+    /// each line was searched.
+    fn from_exile(
+        &self,
+        decision: &Decision,
+        tree: &Rc<TurnTree>,
+        root: &Marking,
+        moves: Map<Sym, Line>,
+        called: &mut Map<Sym, Sym>,
+    ) -> Map<Sym, Line> {
+        let mut out: Map<Sym, Line> = Map::default();
+        for (key, line) in &moves {
+            if let Some(twin) = exiled_twin(tree, root, line)
+                && let Some((other, name)) = self.move_of(decision, &tree.net, &twin)
+                && other != *key
+                && moves.get(&other).is_none_or(|own| twin.value > own.value)
+            {
+                called.entry(other).or_insert(name);
+                out.entry(other).or_insert(twin);
+            }
+            out.entry(*key).or_insert_with(|| line.clone());
+        }
+        out
+    }
+
     /// Notes the position of this decision among those of the turn.
     fn stand(&self, decision: &Decision, root: &Marking) {
         let mut stood = self.stood.borrow_mut();
@@ -2639,26 +2725,41 @@ impl TreeAgent {
     }
 
     /// The lines, a first move that only leads back to a position this turn was already at being worth no more than waiting:
-    /// all that can be done from there can be done without it. A move that changes anything (a card milled, a counter, a
+    /// all that can be done from there can be done without it. One that changes nothing before others that do is left out, the
+    /// others keep their value. A move that changes anything (a card milled, a counter, a
     /// trigger) leads somewhere else and keeps its value.
-    fn no_way_back(&self, net: &Rc<Live>, root: &Marking, lines: Vec<Line>) -> Vec<Line> {
+    fn no_way_back(&self, tree: &TurnTree, root: &Marking, lines: Vec<Line>) -> Vec<Line> {
+        let net = &tree.net;
         let idle = lines.iter().filter(|li| waits(net, li)).map(|li| li.value);
         let Some(idle) = first_max(idle, |v| *v) else {
             return lines;
         };
         let stood = self.stood.borrow();
+        let here = stood_at(root);
         lines
             .into_iter()
-            .map(|li| {
-                let back = li.value > idle
-                    && after_first(net, root, &li.steps)
-                        .is_some_and(|there| stood.1.contains(&stood_at(&there)));
-                if back {
+            .map(|mut li| {
+                while li.value > idle
+                    && let Some((there, made)) = after_first(net, root, &li.steps)
+                {
+                    let there = stood_at(&there);
+                    if !stood.1.contains(&there) {
+                        break;
+                    }
                     self.count("line.back");
-                    Line { value: idle, ..li }
-                } else {
-                    li
+                    let rest = li.steps[made..].to_vec();
+                    if there != here || !rest.iter().any(|s| is_play(net, s.transition)) {
+                        return Line { value: idle, ..li };
+                    }
+                    // (what follows it is played from here as well)
+                    li = Line {
+                        label: tree.e.label(&rest),
+                        steps: rest,
+                        plays: li.plays - 1,
+                        ..li
+                    };
                 }
+                li
             })
             .collect()
     }
@@ -2745,7 +2846,7 @@ impl TreeAgent {
             return choice;
         }
         self.count("allIn.scored");
-        let new = self.no_way_back(net, root, new);
+        let new = self.no_way_back(tree, root, new);
         let best = Some(first_line(&new, root, &drops(net, &new)));
         Choice {
             lines: new,
@@ -2966,7 +3067,7 @@ impl TreeAgent {
             .map(|li| li.value);
         let until = self.now() + self.left() * TURN_SHARE;
         tree.compte(root);
-        let over = tree.acquis(root, root, me());
+        let over = on_scale(tree.acquis(root, root, me()));
         let idle = first_max(held, |v| *v);
         // a line of plays read already keeps its value; a longer one is worth it, and what its other moves add
         let mut known: Vec<&Line> = choice.lines.iter().collect();
@@ -3006,12 +3107,18 @@ impl TreeAgent {
                     e.deadline
                         .set((!new || !line.steps.is_empty()).then_some(until));
                     for coup in reached {
+                        let acquired = on_scale(coup.acquise);
+                        let grown = if coup.acquise < -1.0 {
+                            acquired // (it will lose to what it owes, whatever it does first)
+                        } else {
+                            line.value + acquired - worth
+                        };
                         let moves: Vec<Step> =
                             line.steps.iter().chain(&coup.etapes).copied().collect();
                         let names = aimed_plays(net, &moves);
                         let known = read.get(&names);
                         let longer = Line {
-                            value: known.map_or(line.value + coup.acquise - worth, |k| k.value),
+                            value: known.map_or(grown, |k| k.value),
                             plays: line.plays + 1,
                             weighed: known.map_or(line.weighed, |k| k.weighed),
                             ..Line::new(moves.clone(), coup.apres.clone(), e.label(&moves))
@@ -3030,7 +3137,7 @@ impl TreeAgent {
                                 hope: coup.note,
                                 order: count,
                                 line: longer,
-                                worth: coup.acquise,
+                                worth: acquired,
                             });
                             count += 1;
                         }
@@ -3556,6 +3663,21 @@ impl TreeAgent {
             missed.push(ir!({"line": line.label, "value": round_to(line.value, 4), "why": Ir::from(self.refused.get())}));
         }
         let floor = |played: Option<&Line>| played.map_or(idle, |line| line.value);
+        // a line that wins for sure, with no move of the Engine's for it, and nothing as good played: a fault to look for
+        let wins = |value: f64| value > OPEN + 1e-6;
+        let lost_win = missed
+            .iter()
+            .find(|lost| lost.get("value").num().is_some_and(wins))
+            .filter(|_| !played.is_some_and(|line| wins(line.value)))
+            .cloned();
+        if let Some(lost) = &lost_win {
+            self.count("score.winUnmapped");
+            self.note(format!(
+                "a winning line was not offered: {} ({})",
+                lost.get("line").py_str(),
+                lost.get("why").py_str()
+            ));
+        }
         if decision.deferred() {
             let opened = decision.replaced();
             let other = self
@@ -3634,6 +3756,9 @@ impl TreeAgent {
         plan = plan.with("unread", Ir::list(shown));
         if !missed.is_empty() {
             plan = plan.with("notOffered", Ir::list(missed));
+        }
+        if let Some(lost) = lost_win {
+            plan = plan.with("winNotOffered", lost);
         }
         self.say(decision, label, format!("{label}: {why}"), plan);
         out
@@ -4134,8 +4259,8 @@ fn stood_at(m: &Marking) -> MarkingKey {
     out.compact().key()
 }
 
-/// The position once the first play of these steps has resolved; None when there is none, or when it cannot be told.
-fn after_first(net: &Rc<Live>, root: &Marking, steps: &[Step]) -> Option<Marking> {
+/// The position once the first play of these steps has resolved, and how many of them it took; None when there is none, or when it cannot be told.
+fn after_first(net: &Rc<Live>, root: &Marking, steps: &[Step]) -> Option<(Marking, usize)> {
     let at = steps.iter().position(|s| is_play(net, s.transition))?;
     let aims = steps[at + 1..]
         .iter()
@@ -4151,10 +4276,47 @@ fn after_first(net: &Rc<Live>, root: &Marking, steps: &[Step]) -> Option<Marking
             m = net.settle(&net.try_fire(&m, &t)?);
         }
     }
-    Some(if net.waiting(&m).is_empty() {
-        m
-    } else {
-        net.resolve_held(&m)
+    if !net.waiting(&m).is_empty() {
+        m = net.resolve_held(&m);
+    }
+    Some((m, at + aims + 1))
+}
+
+/// The line whose first play casts, from exile, the copy of the card it casts from my hand. None when there is no such copy.
+fn exiled_twin(tree: &TurnTree, root: &Marking, line: &Line) -> Option<Line> {
+    let net = &tree.net;
+    let at = line.steps.iter().position(|s| is_play(net, s.transition))?;
+    let t = net.transitions.need(line.steps[at].transition);
+    let card = t.card.filter(|_| t.is("cast"))?;
+    let [held, playable, next] =
+        ["hand", "playable", "playableNext"].map(|zone| sym!("{zone}:me:{card}"));
+    if !t.takes(held) || root.at(playable) < 1.0 {
+        return None;
+    }
+    let way = t.id.as_str().strip_prefix(&format!("cast:me:{card}"))?;
+    let twin = net
+        .transitions
+        .get(sym!("cast:me:{card}@exiled{way}"))
+        .filter(|twin| twin.takes(playable))?;
+    let mut steps = line.steps.clone();
+    steps[at].transition = twin.id;
+    let mut position = line.position.clone();
+    for (place, n) in [
+        (held, 1.0),
+        (sym!("hand:me"), 1.0),
+        (playable, -1.0),
+        (sym!("exile:me"), -1.0),
+    ] {
+        position.set(place, pymax(position.at(place) + n, 0.0));
+    }
+    if position.at(next) > position.at(playable) {
+        position.set(next, position.at(playable));
+    }
+    Some(Line {
+        label: tree.e.label(&steps),
+        steps,
+        position,
+        ..line.clone()
     })
 }
 
@@ -4194,8 +4356,13 @@ fn ended(tree: &TurnTree, root: &Marking, game: &Played) -> f64 {
     if game.won {
         return 1.0;
     }
-    first_max(game.ends.iter().map(|m| tree.acquis(root, m, me())), |v| *v)
-        .expect("the turn ended somewhere")
+    first_max(
+        game.ends
+            .iter()
+            .map(|m| on_scale(tree.acquis(root, m, me()))),
+        |v| *v,
+    )
+    .expect("the turn ended somewhere")
 }
 
 /// `_kind`: the kind of permanent a card of mine is in the net.
@@ -4412,14 +4579,7 @@ fn may_answer(decision: &Decision) -> bool {
 /// the battlefield are one, but for those an effect lets me play.
 fn sources(decision: &Decision, net: &PetriNet, move_: &Transition) -> Vec<Card> {
     let wanted = names(acting_card(net, move_));
-    let taken = move_.inputs.iter().filter_map(|(place, _)| {
-        let parts: Vec<&str> = place.as_str().splitn(3, ':').collect();
-        let zone = ZONES
-            .iter()
-            .find(|(z, _)| parts.len() == 3 && *z == parts[0])?
-            .1;
-        (parts[1] == "me" && meet(&names(Some(Sym::new(parts[2]))), &wanted)).then_some(zone)
-    });
+    let taken = played_from(net, move_).into_iter();
     let first = if move_.is("activate") || move_.is("mana") {
         "battlefield"
     } else {
@@ -4443,6 +4603,13 @@ fn sources(decision: &Decision, net: &PetriNet, move_: &Transition) -> Vec<Card>
         .items()
         .iter()
         .filter(|p| p.is_map() && matches!(p.get("action").py_str().as_str(), "play" | "cast"))
+        .filter(|p| {
+            // (mine, begun, and not over)
+            let turn = decision.game.turn();
+            p.get("playerId").py_str() == decision.player_id.as_str()
+                && whole(p.get("expiresAfterTurn")).is_none_or(|last| last >= turn)
+                && whole(p.get("startsOnTurn")).is_none_or(|first| first <= turn)
+        })
         .map(|p| {
             (
                 Sym::from(p.get("cardInstanceId").py_str()),

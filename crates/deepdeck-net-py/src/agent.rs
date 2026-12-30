@@ -206,6 +206,7 @@ struct Caller {
     /// An order that came instead of a reply: the decision is given up.
     instead: RefCell<Option<Order>>,
     explanation: RefCell<Ir>,
+    began: Instant,
 }
 
 impl Caller {
@@ -244,6 +245,9 @@ impl Table for Caller {
             .get("decision")
             .clone()
     }
+    fn now(&self) -> f64 {
+        self.began.elapsed().as_secs_f64()
+    }
 }
 
 fn runs(
@@ -257,6 +261,7 @@ fn runs(
         said,
         instead: RefCell::default(),
         explanation: RefCell::new(Ir::Null),
+        began: Instant::now(),
     });
     let agent = make(caller.clone());
     loop {

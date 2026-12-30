@@ -45,4 +45,4 @@ jobs:
       - name: The attack that protection makes lethal
         if: always()
         run: |
-          cargo test --locked --release -p deepdeck-agent-v5 --test search -- protection:: --include-ignored --nocapture
+          cargo test --locked --release -p deepdeck-agent-v5 --test search -- protection:: --nocapture

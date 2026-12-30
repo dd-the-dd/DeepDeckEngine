@@ -10,7 +10,7 @@ use crate::kinds::{
     Body, Keywords, Kind, LIFE_ON_DAMAGE, RESTRICTIONS, UNKNOWN_KINDS, derive_kind, is_model,
     land_aura_kind, lineage, owner_of, present, protected_colors, same_kind,
 };
-use crate::net::{Family, renamed_arcs};
+use crate::net::{Family, Paid, renamed_arcs};
 use crate::zones::{BATTLEFIELD_ZONES, IDLE_ZONES, IN_PLAY_ZONES, sorcery_window};
 use crate::{
     Arcs, Guard, Ir, Map, Set, Sym, Transition, constant, expr::carried_const, ir, least, lin, sym,
@@ -591,6 +591,7 @@ impl Builder {
                         }
                         made.outputs = renamed_arcs(&t.outputs, &mine);
                         made.reads = renamed_arcs(&t.reads, &mine);
+                        made.paid = t.paid_renamed(&mine);
                         made.reads.push((link(kind), one()));
                         made.tell("grantedTo", kind);
                         made.tell("grantedBy", aura);
@@ -1386,6 +1387,10 @@ impl Builder {
             .collect();
         let paid = ir!({"costs": Ir::list(costs.iter().cloned())});
         let (inputs, mut outputs, mut reads, generic, _) = self.costs(side, name, &paid);
+        let costs_paid = Paid {
+            inputs: inputs.clone(),
+            outputs: outputs.clone(),
+        };
         outputs.extend(self.attach_request(side, name));
         reads.extend([
             (sorcery_window(&side), one()),
@@ -1408,6 +1413,7 @@ impl Builder {
                 sym!("{side} equips {name}"),
             )
         }];
+        let asked = out[0].clone();
         for cost in costs
             .iter()
             .filter(|c| c.kind() == "sacrificePermanent" && c.has("where"))
@@ -1417,7 +1423,8 @@ impl Builder {
                 .flat_map(|t| self.own_sacrifices(t, side, name, cost.get("where"), false, true))
                 .collect();
         }
-        for variant in out {
+        for mut variant in out {
+            variant.paid = variant.paid_from(&asked, &costs_paid);
             self.net.add(variant);
         }
     }

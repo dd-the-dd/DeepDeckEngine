@@ -4,6 +4,7 @@
 //! A spell of the net is cut in two (`TurnTree::coupe`): what is paid as it is announced, and what it does when it
 //! resolves. In between, the other player may answer (`parole`), and so on until both pass.
 
+use crate::search::debts::in_debt;
 use crate::search::mover::{Mover, aimed_apart, move_id};
 use crate::search::relevant_numbers::{Doubt, Watch, order};
 use crate::search::scenarios::{Line, PLAYS};
@@ -14,7 +15,7 @@ use crate::search::win_share::{ATTACKS, WinShare, no_landmarks, put_off};
 use deepdeck_net::cards::cast_profile::{matches, parse_cost};
 use deepdeck_net::cards::repeated_process::passes_again;
 use deepdeck_net::expr::{constant, lin};
-use deepdeck_net::net::{GENERIC_FIRST, Op, bind_arcs};
+use deepdeck_net::net::{GENERIC_FIRST, Op, bind_arcs, split_arcs};
 use deepdeck_net::pynum::{crc32, first_max, first_min, float_repr, pymax, pymin};
 use deepdeck_net::pyrandom::Random;
 use deepdeck_net::zones::{BATTLEFIELD_ZONES, STEPS, phase_place};
@@ -562,7 +563,11 @@ impl Partie {
             .borrow()
             .iter()
             .enumerate()
-            .map(|(j, m)| put_off(self.arbre.note(&root, m, self.arbre.moi), j as i64))
+            .map(|(j, m)| {
+                let (e, moi) = (&self.arbre.e, self.arbre.moi);
+                let value = self.arbre.note(&root, m, moi);
+                put_off(e.with_debt(value, m, moi, e.doomed(m)), j as i64)
+            })
             .collect()
     }
 
@@ -982,11 +987,14 @@ fn replique(t: &Transition, prix: &Prix, n: i64) -> Transition {
 pub enum Objet {
     Attend(Move),
     Effet(Move, Move),
+    /// Its player chooses as it resolves (the card a search finds): each way, and what it does.
+    Choix(Vec<(Move, Move)>),
 }
 impl Objet {
     pub fn coup(&self) -> &Move {
         match self {
             Self::Attend(t) | Self::Effet(t, _) => t,
+            Self::Choix(ways) => &ways[0].0,
         }
     }
 }
@@ -2310,7 +2318,8 @@ impl TurnTree {
     /// The score after the next combats, each blocked for the best: what a threat will do, not only that it is there.
     pub fn loin(&self, root: &Marking, m: &Marking, q: Sym) -> f64 {
         if self.combats.get() == 0 {
-            return self.note(root, m, q);
+            let v = self.note(root, m, q);
+            return self.e.with_debt(v, m, q, self.e.doomed_yet(m));
         }
         let k = (true, marking_key(m));
         let known = self.notes.borrow().get(&k).copied();
@@ -2347,8 +2356,14 @@ impl TurnTree {
             return known.clone();
         }
         let q = t.side.expect("a spell has its player");
+        // an activated ability says itself what its cost takes and gives; a card its effect takes from a graveyard, a hand
+        // or exile is a target or a choice of its resolution, no part of its cost
+        let (dit_i, dit_o) = t.paid.as_ref().map_or((vec![], vec![]), |paid| {
+            (paid.inputs.clone(), paid.outputs.clone())
+        });
         let mien = |p: Sym| {
             joueur(&p) == q.as_str()
+                && !(t.paid.is_some() && matches!(zone(&p), "hand" | "gy" | "exile"))
                 && matches!(
                     zone(&p),
                     "hand"
@@ -2388,11 +2403,18 @@ impl TurnTree {
                 mains.insert(sym!("hand:{q}:{c}"));
             }
         }
-        let (mut ci, mut ei): (Vec<_>, Vec<_>) = t
-            .inputs
-            .iter()
-            .copied()
+        let (mut ci, suite) = split_arcs(&t.inputs, &dit_i);
+        let (siens, mut ei): (Vec<_>, Vec<_>) = suite
+            .into_iter()
             .partition(|(p, _)| mien(*p) || terre.contains(p));
+        ci.extend(siens);
+        // what the cost gives and the effect takes back, or the other way: in the whole move they cancel out
+        let (absents_i, absents_o) = (
+            split_arcs(&dit_i, &t.inputs).1,
+            split_arcs(&dit_o, &t.outputs).1,
+        );
+        ci.extend(absents_i.iter().copied());
+        ei.extend(absents_o.iter().copied());
         if t.told("entryPaid").truthy() {
             // the card discarded to enter: as it resolves, not as it is cast
             let main = sym!("hand:{q}");
@@ -2412,13 +2434,17 @@ impl TurnTree {
         }
         let (perdue, au_tour) = (sym!("lifeLost:{q}"), sym!("lostAtTurn:{q}"));
         let autrement = t.id.contains("@alt");
-        let (tete, reste): (Vec<_>, Vec<_>) = t.outputs.iter().copied().partition(|(p, _)| {
+        let (mut tete, suite) = split_arcs(&t.outputs, &dit_o);
+        let (siens, mut reste): (Vec<_>, Vec<_>) = suite.into_iter().partition(|(p, _)| {
             autrement && (*p == perdue || *p == au_tour)
                 || p.starts_with("storm:")
                 || p.starts_with("perCast:")
                 || p.starts_with("giveReq:") && p.ends_with(":cascade")
                 || mains.contains(p)
         });
+        tete.extend(siens);
+        tete.extend(absents_o);
+        reste.extend(absents_i);
         let cout = Transition {
             id: sym!("{}~cout", t.id),
             inputs: ci,
@@ -2492,25 +2518,79 @@ impl TurnTree {
         if self.e.result(m, self.moi).is_some() {
             return Some(m.clone()); // the game is over: what is left on the stack does not resolve
         }
-        let Objet::Effet(t, b) = obj else {
-            return Some(self.net.resolve_held(m));
+        let there = |b: &Move| {
+            b.inputs.iter().all(|(p, w)| {
+                let w = w.value(m);
+                m.at(*p) >= w && w > 0.0 || w <= 0.0
+            })
         };
-        if b.inputs.iter().all(|(p, w)| {
-            let w = w.value(m);
-            m.at(*p) >= w && w > 0.0 || w <= 0.0
-        }) {
+        let (t, b) = match obj {
+            Objet::Attend(_) => return Some(self.net.resolve_held(m)),
+            Objet::Effet(t, b) => (t, b),
+            Objet::Choix(ways) => {
+                // (chosen here, where the library is known: read before that, a search finds nothing)
+                let q = obj.coup().side.expect("an object has its player");
+                let root = self.root.borrow().clone();
+                let ends = ways.iter().filter(|(_, b)| there(b)).filter_map(|(t, b)| {
+                    let after = self.net.settle(&self.net.try_fire(m, b)?);
+                    Some((self.note(&root, &after, q), t.id, after))
+                });
+                return Some(match first_max(ends, |x| (x.0, x.1)) {
+                    Some((_, _, after)) => after,
+                    None => self.net.settle(&self.cimetiere(m, obj.coup())),
+                });
+            }
+        };
+        if there(b) {
             return self.net.try_fire(m, b).map(|n| self.net.settle(&n));
         }
         Some(self.net.settle(&self.cimetiere(m, t))) // no target any more: the spell does nothing
     }
     pub fn resout(&self, m: &Marking, obj: &Objet) -> Marking {
-        self.resout_si(m, obj).unwrap_or_else(|| {
-            let id = if let Objet::Effet(_, b) = obj {
-                b.id
-            } else {
-                obj.coup().id
-            };
-            panic!("{id} is not enabled")
+        self.resout_si(m, obj)
+            .or_else(|| self.autrement(m, obj))
+            .unwrap_or_else(|| {
+                let id = if let Objet::Effet(_, b) = obj {
+                    b.id
+                } else {
+                    obj.coup().id
+                };
+                panic!("{id} is not enabled")
+            })
+    }
+
+    /// A trigger on the stack that no longer does what it did when it was read (what resolved before it changed the position):
+    /// what the same trigger does now to the same target, or nothing (CR 608.2b). None for any other object.
+    fn autrement(&self, m: &Marking, obj: &Objet) -> Option<Marking> {
+        let Objet::Effet(t, _) = obj else {
+            return None;
+        };
+        if !t.is("trigger") {
+            return None;
+        }
+        let mut attend = t
+            .inputs
+            .iter()
+            .map(|(p, _)| *p)
+            .filter(|p| p.starts_with("trig:"));
+        let waits = attend.next()?;
+        let there = m.with(waits, m.at(waits) + 1.0);
+        let same = |x: &Transition| {
+            x.is("trigger")
+                && x.takes(waits)
+                && ["target", "mode"].iter().all(|k| x.told(k) == t.told(k))
+        };
+        let mut now: Vec<Arc<Transition>> = self
+            .net
+            .transitions
+            .values()
+            .filter(|x| same(x) && self.net.enabled(&there, x))
+            .cloned()
+            .collect();
+        now.sort_by_key(|x| x.id);
+        Some(match now.first() {
+            Some(x) => self.net.settle(&self.net.fire(&there, x)),
+            None => self.net.settle(m),
         })
     }
 
@@ -2907,7 +2987,7 @@ impl TurnTree {
                     continue;
                 };
                 let y = match ob {
-                    Objet::Effet(..) => self.resout(&self.resout(&x, &ob), obj),
+                    Objet::Effet(..) | Objet::Choix(_) => self.resout(&self.resout(&x, &ob), obj),
                     Objet::Attend(_) => self.resout(&x, obj),
                 };
                 choix.push((
@@ -3113,7 +3193,16 @@ impl TurnTree {
     /// q's score if it plays nothing more this turn. `note` counts what it may still play: the two do not compare, and
     /// doing nothing would be worth as much there as playing its land.
     pub fn acquis(&self, root: &Marking, m: &Marking, q: Sym) -> f64 {
-        self.note(root, &self.ferme(m, q), q)
+        let closed = self.ferme(m, q);
+        let v = self.note(root, &closed, q);
+        if !self.e.has_debts() {
+            return v;
+        }
+        match self.e.doomed(&closed) {
+            Some(loser) if loser == q => in_debt(v),
+            None if v <= -1.0 => in_debt(v),
+            loser => self.e.with_debt(v, &closed, q, loser),
+        }
     }
 
     /// The shares count from `root`: the scores read already hold only for a root that counts them alike. The moves a
@@ -3556,6 +3645,7 @@ impl TurnTree {
     /// follows, but for a chance (`gout`, one per move and game), without spending that of the spell the game aims at.
     /// None comes back to a position seen this turn.
     fn fougue(&self, seat: &Seat, m: &Marking, q: Sym) -> Option<Rc<Elan>> {
+        self.passees.borrow_mut().insert(marking_key(m)); // (nor one that leaves this one as it is)
         let coups: Vec<Rc<Elan>> = self
             .elans(seat, m, q)
             .iter()
@@ -4125,6 +4215,7 @@ impl TurnTree {
                 continue;
             }
             if t.is("draw") || t.is("trigger") {
+                mv.clear();
                 continue; // done already, with the card drawn
             }
             if t.is("mana") {

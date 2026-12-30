@@ -169,8 +169,17 @@ impl Builder {
         first
             .outputs
             .extend(gave.iter().map(|(p, gave)| (*gave, tok(*p))));
+        // The cost is what `t` says it is: what is sacrificed goes as the ability resolves. With another cost to choose, the
+        // two are not told apart.
+        let alone = self.paid_variants(&none, side, name, &without, false);
+        if alone.len() != 1 || move_key(&alone[0]) != move_key(&none) {
+            first.paid = None;
+        }
         let mut paid = self.paid_variants(&first, side, name, rule, false);
-        paid.extend(self.paid_variants(&none, side, name, &without, false));
+        paid.extend(alone.into_iter().map(|mut t| {
+            t.paid.clone_from(&first.paid);
+            t
+        }));
         for mut t in paid {
             if seen.insert(move_key(&t)) {
                 t.resets.clone_from(if t.told("exit").is_null() {

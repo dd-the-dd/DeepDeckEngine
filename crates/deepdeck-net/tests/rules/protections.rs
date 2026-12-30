@@ -92,8 +92,12 @@ fn text(t: &Transition) -> String {
         .iter()
         .map(|(a, b)| format!("{} -> {}", name(a), name(b)))
         .collect());
+    let paid = t
+        .paid
+        .as_ref()
+        .map(|cost| format!("{} giving {}", arcs(&cost.inputs), arcs(&cost.outputs)));
     format!(
-        "{} {:?} urgent {} {} batch {} most {:?} generic {:?} said {}\n   in {}\n   read {}\n   out {}\n   guard {guards}\n   reset {resets}\n   move {transfers}",
+        "{} {:?} urgent {} {} batch {} most {:?} generic {:?} said {}\n   in {}\n   read {}\n   out {}\n   guard {guards}\n   reset {resets}\n   move {transfers}\n   paid {paid:?}",
         t.kind,
         t.side,
         t.urgent,

@@ -4,6 +4,7 @@ use crate::agent::pending_stack::told;
 use crate::agent::planner::{meet, names};
 use crate::search::step::Step;
 use crate::search::turn_tree::{Objet, Ordre, Tirage, TurnTree};
+use deepdeck_net::cards::readers::node_at;
 use deepdeck_net::pynum::first_max;
 use deepdeck_net::{Ir, Map, Marking, Set, Sym, Transition, constant, sym};
 use std::rc::Rc;
@@ -13,19 +14,6 @@ type Move = Arc<Transition>;
 
 /// What an answer must add, as everywhere in the playouts (`TurnTree::parole`).
 pub const LEAST_GAIN: f64 = 0.01;
-/// Where the source of an ability on the stack was, or went, as its cost was paid.
-const SOURCE_ZONES: [&str; 9] = [
-    "bf",
-    "tapped",
-    "new",
-    "gy",
-    "exile",
-    "perms",
-    "lands",
-    "creatures",
-    "artifacts",
-];
-
 /// An object of the stack: what is left to do when it resolves (`TurnTree::resout`).
 #[derive(Clone)]
 pub struct Pending {
@@ -92,47 +80,6 @@ fn aimed(ways: &[Move], item: &Ir, cards: &Map<Sym, Sym>) -> Vec<Move> {
     if hit.is_empty() { ways.to_vec() } else { hit }
 }
 
-/// An activated ability once its cost is paid: only what it does is left.
-fn paid(tree: &TurnTree, way: &Move, rule: &Ir) -> Move {
-    let effect = tree.coupe(way).1.clone();
-    let (side, card) = (
-        crate::agent::planner::said(way.side),
-        crate::agent::planner::said(way.card),
-    );
-    let mine: Set<Sym> = SOURCE_ZONES
-        .iter()
-        .flat_map(|z| [sym!("{z}:{side}"), sym!("{z}:{side}:{card}")])
-        .collect();
-    let life: Vec<Option<f64>> = rule
-        .get("costs")
-        .items()
-        .iter()
-        .filter(|c| c.kind() == "payLife")
-        .map(|c| c.get("amount").get("value").num())
-        .collect();
-    let lost = sym!("lifeLost:{side}");
-    let source = effect.inputs.iter().any(|(p, _)| mine.contains(p));
-    let outputs = effect
-        .outputs
-        .iter()
-        .filter(|(p, w)| {
-            !(source && mine.contains(p)) && !(*p == lost && life.contains(&w.constant()))
-        })
-        .copied()
-        .collect();
-    let inputs = effect
-        .inputs
-        .iter()
-        .filter(|(p, _)| !mine.contains(p))
-        .copied()
-        .collect();
-    Arc::new(Transition {
-        inputs,
-        outputs,
-        ..(*effect).clone()
-    })
-}
-
 fn rule_index(item: &Ir) -> Option<usize> {
     let rule = item.get("abilityRule");
     if !rule.is_map() {
@@ -146,8 +93,43 @@ fn rule_index(item: &Ir) -> Option<usize> {
         .position(|r| r == rule)
 }
 
+/// A delayed trigger that stands on its own ("at the beginning of your next upkeep, pay ..."): it resolves the way its
+/// player chooses then (`TurnTree::pioche`).
+fn delayed(mine: &[Move], item: &Ir) -> Vec<(Move, Move)> {
+    let rules = item.get("card").get("definition").get("rules");
+    let does = item.get("abilityRule").get("effects");
+    let mut out: Vec<(Move, Move)> = vec![];
+    for t in mine
+        .iter()
+        .filter(|t| t.is("trigger") && t.told("later").truthy())
+    {
+        let Some(path) = t.told("path").sym() else {
+            continue;
+        };
+        let waits = t.inputs.iter().map(|(p, _)| *p);
+        let Some(fired) = waits
+            .into_iter()
+            .find(|p| p.starts_with("trig:") && p.contains(":later:"))
+        else {
+            continue;
+        };
+        if !does.truthy()
+            || node_at(rules, path).get("effects") != does
+            || out.iter().any(|(_, e)| e.outputs[0].0 == fired)
+        {
+            continue;
+        }
+        let effect = Transition {
+            outputs: vec![(fired, constant(1.0))],
+            ..Transition::new(sym!("{}~stack", t.id), "trigger", t.side, t.card, t.label)
+        };
+        out.push((t.clone(), Arc::new(effect)));
+    }
+    out
+}
+
 /// The net's moves that may be this object, each with what it has left to do.
-fn ways(tree: &TurnTree, marking: &Marking, item: &Ir, side: Sym) -> Vec<(Move, Move)> {
+pub fn ways(tree: &TurnTree, marking: &Marking, item: &Ir, side: Sym) -> Vec<(Move, Move)> {
     let own = names(Some(text(item.get("card").get("definition").get("name"))));
     let mine: Vec<Move> = tree
         .net
@@ -176,14 +158,14 @@ fn ways(tree: &TurnTree, marking: &Marking, item: &Ir, side: Sym) -> Vec<(Move, 
             .collect();
     }
     let Some(index) = rule_index(item) else {
-        return vec![];
+        return delayed(&mine, item);
     };
     if *kind == "activatedAbility" {
         return mine
             .into_iter()
             .filter(|t| t.is("activate") && *t.told("ability") == Ir::Int(index as i64))
             .map(|t| {
-                let effect = paid(tree, &t, item.get("abilityRule"));
+                let effect = tree.coupe(&t).1.clone(); // (its cost is paid already)
                 (t, effect)
             })
             .collect();
@@ -300,11 +282,26 @@ fn read(
         item,
         cards,
     );
+    let kept: Vec<(Move, Move)> = ways
+        .iter()
+        .filter(|(way, _)| kept.iter().any(|t| t.id == way.id))
+        .cloned()
+        .collect();
+    // a card found in a library: which one is chosen as it resolves, and only then is the library known
+    let named = |b: &Move| {
+        let mut places = b.inputs.iter().map(|(p, _)| p);
+        places.any(|p| p.starts_with("lib:") && p.matches(':').count() == 2)
+    };
+    if kept.iter().any(|(_, effect)| named(effect)) {
+        return Some(Pending {
+            side,
+            name,
+            obj: Rc::new(Objet::Choix(kept)),
+            read: true,
+        });
+    }
     let mut found: Vec<(f64, Sym, Objet)> = vec![];
-    for (way, effect) in ways {
-        if !kept.iter().any(|t| t.id == way.id) {
-            continue;
-        }
+    for (way, effect) in kept {
         let id = way.id;
         let obj = Objet::Effet(way, effect);
         if let Some(after) = tree.resout_si(marking, &obj) {
@@ -539,6 +536,7 @@ pub fn nothing_new(objects: &[Pending]) -> bool {
                     .iter()
                     .any(|(place, _)| place.contains("Req:"))
         }
+        Objet::Choix(_) => false, // (a library is searched)
         Objet::Attend(_) => true,
     })
 }

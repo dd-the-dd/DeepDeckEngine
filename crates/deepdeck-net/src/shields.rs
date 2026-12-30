@@ -16,7 +16,7 @@ use crate::expr::{Expr, Node, Term, constant, least, lin, unless};
 use crate::ir::Ir;
 use crate::kinds::{ANY, Keywords, Kind, PROTECTION, PROTECTIONS, is_model, protection_keyword};
 use crate::moves::{Moves, Numbers};
-use crate::net::{Family, Guard, PetriNet, Transition};
+use crate::net::{Arcs, Family, Guard, Paid, PetriNet, Transition};
 use crate::stop::{Stop, raise};
 use crate::sym;
 use crate::sym::Sym;
@@ -1282,6 +1282,8 @@ impl Writer<'_> {
 
         // the creatures taken, in order
         let mut taken: FxHashMap<Key, usize> = FxHashMap::default();
+        // where what is written of each arc begins: of what it takes, reads and makes
+        let mut begins: Vec<Vec<usize>> = Vec::with_capacity(3);
         for (from, to, back) in [
             (&t.inputs, &mut new.inputs, false),
             (&t.reads, &mut new.reads, false),
@@ -1297,7 +1299,9 @@ impl Writer<'_> {
                 back && self.several(from.iter().map(|(p, _)| *p).filter(|p| {
                     !HERE.contains(&zone(*p)) && zone(*p) != "firstB" && zone(*p) != "owedB"
                 })) && gives == 0;
+            let mut begin = Vec::with_capacity(from.len() + 1);
             for (at, (p, w)) in from.iter().enumerate() {
+                begin.push(to.len());
                 let spots = self.models.spots(*p);
                 if spots.is_empty() {
                     to.push((*p, self.weight(*w, env)));
@@ -1407,7 +1411,15 @@ impl Writer<'_> {
                     to.push((self.place(*p, &case), self.weight(*w, &read)));
                 }
             }
+            begin.push(to.len());
+            begins.push(begin);
         }
+        new.paid = t.paid.as_ref().map(|paid| {
+            Arc::new(Paid {
+                inputs: self.cost(&paid.inputs, &t.inputs, &new.inputs, &begins[0], env),
+                outputs: self.cost(&paid.outputs, &t.outputs, &new.outputs, &begins[2], env),
+            })
+        });
 
         let guards = |zones: Vec<Sym>| self.several(zones.into_iter());
         let all = guards(
@@ -1483,6 +1495,36 @@ impl Writer<'_> {
         new.label = self.label(env, &spots);
         new.provenance = self.renamed(&t.provenance, env);
         new
+    }
+
+    /// The arcs of the cost, for these states: what is written of the same arcs of the move. `begins`: where what is `written`
+    /// of each arc of the move, `all`, begins. An arc the effect undoes is in no move, and it is about the source.
+    fn cost(
+        &self,
+        paid: &[(Sym, Expr)],
+        all: &[(Sym, Expr)],
+        written: &[(Sym, Expr)],
+        begins: &[usize],
+        env: &Env,
+    ) -> Arcs {
+        let mut used = vec![false; all.len()];
+        let mut out: Arcs = Vec::with_capacity(paid.len());
+        for arc in paid {
+            let free = |n: &usize| !used[*n] && all[*n] == *arc;
+            if let Some(at) = (0..all.len()).find(free) {
+                used[at] = true;
+                out.extend_from_slice(&written[begins[at]..begins[at + 1]]);
+                continue;
+            }
+            let mut its = *env;
+            for b in &self.bound {
+                if let Some(mask) = b.at(Role::Source) {
+                    its = with(&its, b.key, mask);
+                }
+            }
+            out.push((self.place(arc.0, &its), self.weight(arc.1, env)));
+        }
+        out
     }
 
     /// The model kinds the move's name holds. A blocker's strike names the blockers last, after the attacker of the other
