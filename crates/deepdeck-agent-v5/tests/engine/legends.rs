@@ -111,8 +111,15 @@ fn lands_d_rush() {
     let mut library = c(&["Dark Depths", "Thespian's Stage", "Ancient Tomb", "Yavimaya, Cradle of Growth"]);
     library.extend(c(&["Forest"; 14])); library.extend(c(&["Regrowth"; 16])); library.extend(c(&["Sphere of Resistance"; 8]));
     let places = [
-        ("G1", c(&["Thespian's Stage", "Sphere of Resistance", "Yavimaya, Cradle of Growth"]), c(&["Crop Rotation", "Regrowth", "Sphere of Resistance", "Exploration", "Regrowth"])),
-        ("G2", c(&["Ancient Tomb", "Expedition Map"]), c(&["Exploration", "Crop Rotation", "Regrowth"])),
+        ("wait", c(&["Thespian's Stage", "Sphere of Resistance", "Yavimaya, Cradle of Growth"]), c(&["Crop Rotation", "Crop Rotation", "Regrowth", "Sphere of Resistance", "Exploration", "Regrowth"])),
+        ("Depths-Yavimaya", c(&["Thespian's Stage", "Sphere of Resistance", "Dark Depths"]), c(&["Crop Rotation", "Regrowth", "Sphere of Resistance", "Exploration", "Regrowth"])),
+        ("Depths-Stage", c(&["Yavimaya, Cradle of Growth", "Sphere of Resistance", "Dark Depths"]), c(&["Crop Rotation", "Regrowth", "Sphere of Resistance", "Exploration", "Regrowth"])),
+        ("Tomb-Yavimaya", c(&["Thespian's Stage", "Sphere of Resistance", "Ancient Tomb"]), c(&["Crop Rotation", "Regrowth", "Sphere of Resistance", "Exploration", "Regrowth"])),
+        ("Depths+2 lands", c(&["Thespian's Stage", "Sphere of Resistance", "Dark Depths", "Forest", "Forest"]), c(&["Crop Rotation", "Regrowth", "Sphere of Resistance", "Exploration", "Regrowth"])),
+        ("Tomb+2 lands", c(&["Thespian's Stage", "Sphere of Resistance", "Ancient Tomb", "Forest", "Forest"]), c(&["Crop Rotation", "Regrowth", "Sphere of Resistance", "Exploration", "Regrowth"])),
+        ("G2 Depths", c(&["Ancient Tomb", "Dark Depths"]), c(&["Exploration", "Crop Rotation", "Regrowth"])),
+        ("G2 Stage", c(&["Ancient Tomb", "Thespian's Stage"]), c(&["Exploration", "Crop Rotation", "Regrowth"])),
+        ("G2 Yavimaya", c(&["Ancient Tomb", "Yavimaya, Cradle of Growth"]), c(&["Exploration", "Crop Rotation", "Regrowth"])),
     ];
     for (name, battlefield, hand) in places {
         let there = json!({"turnNumber": 7, "activePlayerId": "me", "step": "precombatMain", "players": [
@@ -129,11 +136,11 @@ fn lands_d_rush() {
                 let took = agent.make_decision(&decision).get("actionId").py_str();
                 if request.options.len() > 1 {
                     println!("D {name} charge={charge} {:?} {:?} -> {took}\n    {}", state.step, request.kind, agent.last_decision_explanation().get("reason").py_str());
-                    if n < 2 && let Some(r) = agent.decision_record() { println!("    REC {}", r.json(false).chars().take(6000).collect::<String>()); }
+                    if n < 1 && let Some(r) = agent.decision_record() { println!("    REC {}", r.json(false).chars().take(6000).collect::<String>()); }
                     println!("    BF {:?}", state.players[0].battlefield.iter().map(|c| format!("{} t{}", c.definition.name, c.tapped)).collect::<Vec<_>>());
                 }
                 n += 1;
-                if n > 12 { return None; }
+                if n > 0 { return None; }
                 Some(request.options.iter().position(|o| o.id == took).unwrap_or_else(|| nothing(request)))
             });
         }
