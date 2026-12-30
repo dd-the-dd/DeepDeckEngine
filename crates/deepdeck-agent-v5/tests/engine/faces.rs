@@ -201,7 +201,7 @@ fn numbers(card: &CardDefinition, back: bool) -> Result<[Set<i64>; 2], String> {
     let made = made
         .filter_map(|t| {
             t.id.as_str()
-                .split_once(&format!(":{name}:")).or_else(|| t.id.as_str().split_once(&format!(":{full}:")).filter(|_| index == 0))
+                .split_once(&format!(":{name}:"))
                 .map(|(_, rest)| rest)
         })
         .filter_map(|rest| rest.split([':', '@']).next()?.parse().ok())
