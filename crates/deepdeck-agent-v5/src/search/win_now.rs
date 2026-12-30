@@ -4,9 +4,10 @@
 //!
 //! The answers of the other player are not read here. A line found is a line to play: its playouts say how often it goes through.
 
+use crate::search::mover::move_id;
 use crate::search::seat::Seat;
 use crate::search::step::Step;
-use crate::search::turn_tree::{Elan, Ordre, REQUESTS, TurnTree};
+use crate::search::turn_tree::{Elan, Ordre, REQUESTS, Tenu, TurnTree};
 use deepdeck_net::{Marking, MarkingKey, Sym, marking_key};
 use rustc_hash::{FxHashMap, FxHashSet};
 use std::cell::{Cell, RefCell};
@@ -159,6 +160,7 @@ impl TurnTree {
             .into_iter()
             .map(|q| (q, vec![]))
             .collect();
+        let _tenu = Tenu::new(&self.offre_tenue, true);
         let n = self.pioche(m.clone(), &mut ordre);
         (!attend(&n, &[])).then_some(n)
     }
@@ -201,12 +203,40 @@ impl TurnTree {
         }
     }
 
+    /// My moves here. A card given to me is cast or left before anything else.
+    fn coups_du_gain(&self, seat: &Seat, m: &Marking) -> Rc<Vec<Rc<Elan>>> {
+        let Some(offres) = self.offres(m) else {
+            return self.elans(seat, m, self.moi());
+        };
+        let coups = offres.iter().filter_map(|t| {
+            let apres = self.net.settle(&self.net.try_fire(m, t)?);
+            let etapes = vec![Step::new(t.id)];
+            Some(Rc::new(Elan {
+                id: move_id(&self.net, &etapes),
+                gagne: self.e.result(&apres, self.moi()) == Some(1.0),
+                etapes,
+                mana: 0.0,
+                apres,
+            }))
+        });
+        Rc::new(coups.collect())
+    }
+
+    /// In a playout of this turn: what a line that wins does with the card given to me here.
+    pub(super) fn gain_offert(&self, m: &Marking) -> Option<Rc<Elan>> {
+        if !self.ce_tour.get() || self.gains.eteint.get() {
+            return None;
+        }
+        let k = marking_key(&self.vu_de_moi(m));
+        self.gains.suites.borrow().get(&k).cloned()
+    }
+
     /// Whether a move of this position wins; else the positions they lead to are kept to be read.
     fn lit(&self, seat: &Seat, quete: &RefCell<Quete>, rang: usize) -> bool {
         let m = quete.borrow().noeuds[rang].m.clone();
         self.compter("positions du gain", 1);
         let mut suites = vec![];
-        for x in self.elans(seat, &m, self.moi()).iter() {
+        for x in self.coups_du_gain(seat, &m).iter() {
             self.e.check();
             let Some(apres) = self.sans_hasard(&x.apres) else {
                 continue;
@@ -310,7 +340,7 @@ impl TurnTree {
         let k = marking_key(&self.vu_de_moi(m));
         let x = gains.suites.borrow().get(&k).cloned()?;
         // (the same move with what this deal hides)
-        let ici = self.elans(seat, m, self.moi());
+        let ici = self.coups_du_gain(seat, m);
         ici.iter()
             .find(|y| y.id == x.id && y.etapes == x.etapes)
             .cloned()
