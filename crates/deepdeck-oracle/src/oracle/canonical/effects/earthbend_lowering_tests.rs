@@ -4,9 +4,7 @@ use serde_json::json;
 
 #[test]
 fn effect_index_allocates_distinct_target_bindings() {
-    let action = EarthbendActionNode {
-        quantity: NumericAtom::Integer(2),
-    };
+    let action = EarthbendActionNode::new(NumericAtom::Integer(2));
     let first_id = earthbend_target_id(0);
     let second_id = earthbend_target_id(1);
     let first = lower_earthbend_action(&action, &first_id, json!({ "kind": "permanents" }), 1, 1);

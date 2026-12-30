@@ -166,7 +166,7 @@
       }
     },
     {
-      "id": "near-miss-permanent-trigger-reads-its-additional-cost",
+      "id": "permanent-trigger-reads-its-additional-cost",
       "request": {
         "cardName": "Cost Probe",
         "typeLine": "Creature — Goblin",
@@ -176,15 +176,8 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
-          {
-            "abilityIndex": 1,
-            "code": "oracle_context_binding_failure",
-            "state": "binding.additional-cost-paid.source"
-          }
-        ]
+        "outcome": "success",
+        "cardStatus": "canonical"
       }
     },
     {

@@ -10,7 +10,9 @@ use crate::local_app::{
     compiled_local_deck, local_deck_for_validation, local_deck_session_exists,
     local_meta_deck_session_ids, route_local_app,
 };
-use crate::model::{add_starting_loyalty_marker, playable_rules_for_face};
+use crate::model::{
+    add_starting_loyalty_marker, playable_rules_for_face, unexecutable_modal_face_rule_count,
+};
 use crate::oracle::{OracleCardParseRequest, parse_oracle_card};
 use crate::remote_ai::controller_catalog;
 use crate::session::{
@@ -2217,7 +2219,8 @@ fn compact_oracle_rules(request: OracleCardParseRequest, loyalty: Option<&str>) 
         .iter()
         .filter(|rule| rule_is_executable(rule))
         .count();
-    let unexecutable_rule_count = candidate_rules.len() - executable_rule_count;
+    let unexecutable_rule_count =
+        candidate_rules.len() - executable_rule_count + unexecutable_modal_face_rule_count(&result);
     let rule_coverage = candidate_rules
         .iter()
         .enumerate()

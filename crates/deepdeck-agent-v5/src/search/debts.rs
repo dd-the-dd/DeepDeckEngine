@@ -24,6 +24,13 @@ pub struct Debts {
     doomed: RefCell<FxHashMap<MarkingKey, Option<Sym>>>,
 }
 
+impl Debts {
+    /// `TreeAgent::turned`
+    pub fn turned(&self) {
+        self.doomed.take();
+    }
+}
+
 fn loses(t: &Transition) -> bool {
     t.told("loses").truthy()
 }
