@@ -4,6 +4,7 @@
 mod copies;
 mod countered;
 mod discards;
+mod entries;
 mod exile_costs;
 mod exiled;
 mod flashbacks;
@@ -14,6 +15,7 @@ mod now;
 mod order;
 mod picks;
 mod repeats;
+mod repeats_win;
 mod unless;
 mod wide;
 
