@@ -1,18 +1,19 @@
 //! The same moves played by the Engine and by the net, from the same position: what each allows and what each gives.
 //! The cards are compiled from their Oracle text, as for a match.
 
+mod equipment;
 mod graveyard_pick;
 mod protection;
 
 use deepdeck_card_compiler::{PlayableCardInput, compile_playable_card};
 use deepdeck_engine_runtime::engine::{
-    CardDefinition, DecisionProvider, EngineDecisionRequest, EngineError, GameEngine, GamePosition,
-    GameSetup, GameState, LegalAction, PlayerDeck, TargetRef,
+    ActionKind, CardDefinition, DecisionProvider, EngineDecisionRequest, EngineError, GameEngine,
+    GamePosition, GameSetup, GameState, LegalAction, PlayerDeck, TargetRef,
 };
 use deepdeck_net::build::builder::build_petri_net;
 use deepdeck_net::build::reader::marking_from_decision;
 use deepdeck_net::stop::Breath;
-use deepdeck_net::{Ir, Live, Marking, ir};
+use deepdeck_net::{Ir, Live, Marking, Sym, ir};
 use deepdeck_oracle::oracle::OracleCardParseRequest;
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -102,6 +103,19 @@ impl Table {
         position: &Value,
         pick: impl FnMut(&GameState, &EngineDecisionRequest) -> Option<usize>,
     ) -> (GameState, EngineDecisionRequest) {
+        self.play_turns(position, 1, pick)
+    }
+    /// `play`, for that many turns.
+    pub fn play_turns(
+        &self,
+        position: &Value,
+        turns: u32,
+        pick: impl FnMut(&GameState, &EngineDecisionRequest) -> Option<usize>,
+    ) -> (GameState, EngineDecisionRequest) {
+        let played = self.try_turns(position, turns, pick);
+        played.expect("a decision is asked")
+    }
+    fn engine_at(&self, position: &Value) -> (GameEngine, GamePosition) {
         let position: GamePosition = serde_json::from_value(position.clone()).expect("a position");
         let players = ["me", "opponent"].into_iter().zip(&self.decks);
         let setup = GameSetup {
@@ -120,24 +134,43 @@ impl Table {
         engine
             .configure_game_position(&position)
             .expect("a legal position");
+        (engine, position)
+    }
+    /// `play_turns`; None when no player had anything to decide (the Engine passes for a player who can do nothing).
+    pub fn try_turns(
+        &self,
+        position: &Value,
+        turns: u32,
+        pick: impl FnMut(&GameState, &EngineDecisionRequest) -> Option<usize>,
+    ) -> Option<(GameState, EngineDecisionRequest)> {
+        let (mut engine, position) = self.engine_at(position);
         let mut script = Script {
             pick,
             left: None,
             last: None,
         };
-        let ended = engine.run_next_turn_dyn(&mut script, position.turn_number);
+        let last_turn = position.turn_number + turns - 1;
+        let mut ended = engine.run_next_turn_dyn(&mut script, last_turn);
+        for _ in 1..turns {
+            if ended.is_err() || script.left.is_some() {
+                break;
+            }
+            ended = engine.run_next_turn_dyn(&mut script, last_turn);
+        }
         let Script { left, last, .. } = script;
-        left.unwrap_or_else(|| {
+        if left.is_none() {
             assert!(ended.is_ok(), "the game stopped: {ended:?}");
-            let step = engine.state().step.clone();
-            let last = last.unwrap_or_else(|| panic!("no decision was asked: {ended:?}, {step:?}"));
-            (engine.state().clone(), last)
-        })
+        }
+        left.or_else(|| Some((engine.state().clone(), last?)))
     }
 
     /// The marking the net reads of a decision of the Engine's.
     pub fn marking(&self, state: &GameState, viewer: &str) -> Marking {
-        let json = serde_json::to_string(state).expect("a state");
+        let mut shown = serde_json::to_value(state).expect("a state");
+        // what a player sees of it has the power and toughness computed (`calculatedStats`)
+        let stats = GameEngine::calculated_permanent_stats(state);
+        shown["calculatedStats"] = serde_json::to_value(stats).expect("stats");
+        let json = shown.to_string();
         let observation = Ir::parse(&json).expect("a state");
         marking_from_decision(
             &self.net,
