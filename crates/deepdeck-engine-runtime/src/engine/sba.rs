@@ -319,7 +319,7 @@ impl GameEngine {
                 replacement_pipeline::reborrow_chooser(&mut provider),
             )?;
         }
-        let unattached = self.unattach_from_protected_permanents();
+        let unattached = self.unattach_from_illegal_hosts();
         self.put_superseded_roles_into_graveyard(replacement_pipeline::reborrow_chooser(
             &mut provider,
         ))?;
