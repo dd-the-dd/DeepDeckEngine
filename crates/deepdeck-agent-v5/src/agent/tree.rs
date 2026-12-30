@@ -67,6 +67,7 @@ mod order;
 mod picks;
 mod replaced;
 pub(crate) mod sets;
+mod shares;
 mod taken;
 mod targets;
 mod tolls;
@@ -133,6 +134,8 @@ type Move = Arc<Transition>;
 pub type Games = Map<usize, (Rc<Tirage>, Rc<Partie>)>;
 /// A move played on a deal.
 type Play<'a> = &'a dyn Fn(Sym, &Rc<Tirage>) -> Rc<Partie>;
+/// The next move to play out beside the others: its first score and its name. None when there is no other.
+type More<'a> = &'a mut dyn FnMut() -> Option<(Sym, f64, Sym)>;
 
 /// The playouts of the last decision, for the next one if the game went as they had it.
 pub struct Tried {
@@ -1346,7 +1349,8 @@ impl TreeAgent {
         if offered.len() < 2 || offered.len() != actions.len() {
             return Ok(None);
         }
-        let (best, told) = self.mana_weighed(decision, offered.keys().copied().collect())?;
+        let every = offered.keys().copied().collect();
+        let (best, told, _) = self.mana_weighed(decision, every, None)?;
         self.say(
             decision,
             offered[&best].label(),
@@ -1381,28 +1385,43 @@ impl TreeAgent {
         let Some(first) = types.first() else {
             return Ok(None);
         };
-        // (only a few ways are played out often enough to tell them apart: one for each lot of cards of my hand they pay for)
         let hand = decision.game.my_zone("hand");
         let costs: Vec<Ir> = hand.iter().map(|card| card.definition().clone()).collect();
-        let shares = paying(&costs, &taken, shares_of(&types, left));
-        let made: Vec<Sym> = shares
-            .iter()
-            .map(|share| sym!("{taken}{}", share.concat()))
-            .collect();
-        let (best, told) = self.mana_weighed(decision, made.clone())?;
-        let share = &shares[made.iter().position(|m| *m == best).expect("one of them")];
+        let mut shares = shares::in_order(&costs, &taken, &types, left);
+        let mut shared: Map<Sym, Vec<String>> = Map::default();
+        let mut next = || {
+            let share = shares.next()?;
+            let made = sym!("{taken}{}", share.concat());
+            shared.insert(made, share);
+            Some(made)
+        };
+        // (two to begin with, to compare them; the others follow as long as there is time)
+        let begun = std::iter::from_fn(&mut next).take(2).collect();
+        let (best, told, tried) = self.mana_weighed(decision, begun, Some(&mut next))?;
+        let untried = (shares::ways(types.len(), left) - tried as f64).max(0.0);
+        self.untried("mana", untried);
+        let share = &shared[&best];
         let count = share.iter().filter(|unit| *unit == first).count() as i64;
         self.say(
             decision,
             format!("{count} of {first}"),
-            format!("Add {best}: {told}."),
-            ir!({"model": V5}),
+            format!(
+                "Add {best}: {told}; {tried} tried, {} not.",
+                sets::told(untried)
+            ),
+            ir!({"model": V5, "tried": tried as i64, "untried": untried}),
         );
         Ok(Some(decision.choose_number(count)))
     }
 
-    /// The best of some lots of mana added now, and what the best ones are worth.
-    fn mana_weighed(&self, decision: &Decision, offered: Vec<Sym>) -> Found<(Sym, String)> {
+    /// The best of these lots of mana, and of those `more` gives while there is time; what is said of them; how many were
+    /// played out.
+    fn mana_weighed(
+        &self,
+        decision: &Decision,
+        offered: Vec<Sym>,
+        more: Option<&mut dyn FnMut() -> Option<Sym>>,
+    ) -> Found<(Sym, String, usize)> {
         self.begins();
         let bare = decision.bare();
         let seat = self.seat(&bare)?;
@@ -1427,22 +1446,35 @@ impl TreeAgent {
                 (t.net.settle(&holding(made, &m)), order)
             })
         };
-        let prior: Map<Sym, f64> = offered
-            .iter()
-            .map(|made| (*made, tree.note(&root, &holding(*made, &root), me())))
-            .collect();
+        let first = |made: Sym| tree.note(&root, &holding(made, &root), me());
+        let prior: Map<Sym, f64> = offered.iter().map(|made| (*made, first(*made))).collect();
         self.count("mana.weighed");
-        let names = offered.iter().map(|k| (*k, sym!("Add {k}"))).collect();
-        let found = self
-            .explore(&tree, &prior, &play, &bare, &root, &names, None, None)
-            .unwrap_or(prior);
+        let named = |made: Sym| sym!("Add {made}");
+        let names = offered.iter().map(|k| (*k, named(*k))).collect();
+        let mut opens = more.map(|more| {
+            let (first, named) = (&first, &named);
+            move || more().map(|made| (made, first(made), named(made)))
+        });
+        let opens = opens.as_mut().map(|opens| opens as More);
+        let played = self.explore_on(
+            &tree, &prior, &play, &bare, &root, &names, None, None, opens,
+        );
+        let tried = played.as_ref().map_or(0, Map::len);
+        let found = played.unwrap_or(prior);
         let best = *first_max(found.keys(), |k| found[*k]).expect("something is offered");
         let shown: Vec<String> = ranked(&found)
             .iter()
             .take(4)
             .map(|(k, v)| format!("{v:+.3} ({k})"))
             .collect();
-        Ok((best, shown.join(", ")))
+        Ok((best, shown.join(", "), tried))
+    }
+
+    /// Counts what was left when the time ended, of a question whose answers are tried one after the other.
+    fn untried(&self, what: &str, left: f64) {
+        // (a sum of these still fits)
+        let left = left.min(1e12) as i64;
+        tally(&self.value_counters, &format!("{what}.untried"), left);
     }
 
     /// The copy of a legendary permanent to keep (CR 704.5j): each one played out over the next turns, the others in their
@@ -3505,6 +3537,28 @@ impl TreeAgent {
         lines: Option<&Map<Sym, Vec<Step>>>,
         deals: Option<&Rc<Deals>>,
     ) -> Option<Map<Sym, f64>> {
+        self.explore_on(tree, prior, play, decision, root, names, lines, deals, None)
+    }
+
+    /// The same, for more moves than are known to fit in the time: once those of `prior` have their `LEAST` playouts, half of the
+    /// turns played go to the next move `more` gives, until it has as many, the other half to the most promising ones. One the
+    /// time ends on before that is not scored.
+    #[expect(clippy::too_many_arguments)]
+    fn explore_on(
+        &self,
+        tree: &Rc<TurnTree>,
+        prior: &Map<Sym, f64>,
+        play: Play,
+        decision: &Decision,
+        root: &Rc<Marking>,
+        names: &Map<Sym, Sym>,
+        lines: Option<&Map<Sym, Vec<Step>>>,
+        deals: Option<&Rc<Deals>>,
+        mut more: Option<More>,
+    ) -> Option<Map<Sym, f64>> {
+        let (mut prior, mut names) = (prior.clone(), names.clone());
+        let asked: Set<Sym> = prior.keys().copied().collect();
+        let (mut opening, mut deepening) = (0_i64, 0_i64);
         let began = self.now();
         let deals = deals.cloned().unwrap_or_else(|| self.deals(decision, root));
         tree.compte(root);
@@ -3518,7 +3572,7 @@ impl TreeAgent {
             .collect();
         let again: usize = games.values().map(Map::len).sum();
         tally(&self.value_counters, "tree.reused", again as i64);
-        let centre = exact::mean(&prior.values().copied().collect::<Vec<f64>>());
+        let mut centre = exact::mean(&prior.values().copied().collect::<Vec<f64>>());
         let turns = self.turns as i64;
         let mut played = 0_i64;
         let mut ends: Map<Sym, Map<i64, Vec<f64>>> =
@@ -3580,12 +3634,27 @@ impl TreeAgent {
                 };
                 let behind =
                     *first_min(far.keys(), |k| (far[*k], -prior[*k])).expect("there are moves");
-                let key = if far[&behind] < least * turns {
+                let short = far[&behind] < least * turns;
+                let key = if short {
                     behind
                 } else {
                     *first_max(got.keys(), |k| interest(k)).expect("there are moves")
                 };
-                if got[&key].len() >= DEALS || settled(&got) {
+                let done = got[&key].len() >= DEALS || settled(&got);
+                if (!short && opening <= deepening || done)
+                    && let Some((key, first, name)) = more.as_mut().and_then(|more| more())
+                {
+                    prior.insert(key, first);
+                    names.insert(key, name);
+                    centre = exact::mean(&prior.values().copied().collect::<Vec<f64>>());
+                    games.insert(key, Games::default());
+                    ends.insert(key, Map::default());
+                    over.insert(key, Set::default());
+                    got.insert(key, vec![]);
+                    far.insert(key, 0);
+                    continue;
+                }
+                if done {
                     break;
                 }
                 let n = (0..)
@@ -3599,6 +3668,11 @@ impl TreeAgent {
                 let game = games[&key][&n].1.clone();
                 game.avance();
                 played += 1;
+                if !short {
+                    deepening += 1;
+                } else if !asked.contains(&key) {
+                    opening += 1;
+                }
                 read(key, n, &game, &mut ends, &mut over, &mut got, &mut far);
                 let done: i64 = over.values().map(|held| held.len() as i64).sum();
                 if stake != 0.0
@@ -3608,8 +3682,11 @@ impl TreeAgent {
                         .all(|held| held.len() as i64 >= STAKE_PLAYOUTS)
                 {
                     ask = (done + 1).max((done as f64 * 1.1).ceil() as i64); // (reading them all takes longer the more there are)
-                    let fit = fitted(&ends, &over, prior, turns);
-                    if fit.is_some_and(|fit| fit.varied && fit.at_stake() / 2.0 < stake) {
+                    let fit = fitted(&ends, &over, &prior, turns);
+                    // (nothing is clear while there are others to try)
+                    if more.is_none()
+                        && fit.is_some_and(|fit| fit.varied && fit.at_stake() / 2.0 < stake)
+                    {
                         self.count("tree.clear"); // (values go from -1 to 1)
                         break;
                     }
@@ -3654,12 +3731,16 @@ impl TreeAgent {
                 moves,
             });
         }
-        let Some(found) = scores(&ends, &over, prior, turns) else {
+        let Some(found) = scores(&ends, &over, &prior, turns) else {
             *self.tree.borrow_mut() = Some(told);
             return None;
         };
         self.count("tree.weighed");
-        let means: Map<Sym, f64> = found.iter().map(|(k, x)| (*k, x.mean)).collect();
+        let means: Map<Sym, f64> = found
+            .iter()
+            .filter(|(k, _)| asked.contains(*k) || far[*k] >= least * turns)
+            .map(|(k, x)| (*k, x.mean))
+            .collect();
         let order = ranked(&means);
         let shown = order.iter().map(|(k, mean)| {
             Ir::list([
@@ -5157,91 +5238,6 @@ fn settled(got: &Map<Sym, Vec<f64>>) -> bool {
 
 // Not used by v5, not ported: `_plan_passes` (always None), `prefer` (the live `_decide` gives none), `submits`, `store` and `_trace`
 // (the caller's), `_named`
-
-/// The ways to share `left` units between `types`: all of them while they are few, else the ones that repeat a sharing of
-/// fewer units, the odd ones going to the first types of it.
-fn shares_of(types: &[String], left: usize) -> Vec<Vec<String>> {
-    const MOST: usize = 126;
-    fn each(types: &[String], units: usize) -> Vec<Vec<String>> {
-        match types {
-            [] => vec![],
-            [last] => vec![vec![last.clone(); units]],
-            [first, rest @ ..] => (0..=units)
-                .flat_map(|n| {
-                    each(rest, units - n).into_iter().map(move |more| {
-                        let mut all = vec![first.clone(); n];
-                        all.extend(more);
-                        all
-                    })
-                })
-                .collect(),
-        }
-    }
-    // (the number of ways to share n units between k types, by Pascal's rule)
-    let ways = |n: usize| {
-        let mut row = vec![1_usize; n + 1];
-        for _ in 1..types.len() {
-            for i in 1..=n {
-                row[i] = row[i].saturating_add(row[i - 1]);
-            }
-        }
-        row[n]
-    };
-    let units = (1..=left)
-        .take_while(|n| ways(*n) <= MOST)
-        .last()
-        .unwrap_or(left.min(1));
-    let mut out = vec![];
-    for few in each(types, units) {
-        let mut all: Vec<String> = few.iter().cycle().take(left).cloned().collect();
-        all.sort_by_key(|unit| types.iter().position(|kind| kind == unit));
-        if !out.contains(&all) {
-            out.push(all);
-        }
-    }
-    out
-}
-
-/// Of these ways to share the mana, `taken` beside it, those that pay the colours of different cards, or pairs of cards: for each
-/// lot of them the one with the most types, the dearest lots first.
-fn paying(cards: &[Ir], taken: &str, mut shares: Vec<Vec<String>>) -> Vec<Vec<String>> {
-    const PLAYED_OUT: usize = 8;
-    let asks = |card: &Ir| -> String {
-        let cost = card.get("manaCost").py_str();
-        let symbols = cost.split(['{', '}']);
-        symbols
-            .filter(|s| ["W", "U", "B", "R", "G"].contains(s))
-            .collect()
-    };
-    let mut lots: Vec<(String, f64)> = vec![];
-    for (i, card) in cards.iter().enumerate() {
-        lots.push((asks(card), mana_value(card)));
-        for other in &cards[i + 1..] {
-            let both = format!("{}{}", asks(card), asks(other));
-            lots.push((both, mana_value(card) + mana_value(other)));
-        }
-    }
-    let count = |text: &str, colour: char| text.chars().filter(|c| *c == colour).count();
-    let kinds = |share: &Vec<String>| share.iter().collect::<Set<&String>>().len();
-    shares.sort_by_key(|share| std::cmp::Reverse(kinds(share)));
-    let mut out: Map<Vec<bool>, (f64, Vec<String>)> = Map::default();
-    for share in shares {
-        let made = format!("{taken}{}", share.concat());
-        let pays = |(asked, _): &(String, f64)| {
-            "WUBRG"
-                .chars()
-                .all(|colour| count(&made, colour) >= count(asked, colour))
-        };
-        let paid: Vec<bool> = lots.iter().map(pays).collect();
-        let dearest = lots.iter().zip(&paid).filter(|(_, paid)| **paid);
-        let dearest = dearest.map(|((_, worth), _)| *worth).fold(0.0, f64::max);
-        out.entry(paid).or_insert((dearest, share));
-    }
-    let mut out: Vec<(f64, Vec<String>)> = out.into_values().collect();
-    out.sort_by(|a, b| b.0.total_cmp(&a.0));
-    out.truncate(PLAYED_OUT);
-    out.into_iter().map(|(_, share)| share).collect()
-}
 
 #[cfg(test)]
 mod tests {

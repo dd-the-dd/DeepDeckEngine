@@ -137,6 +137,18 @@ impl Match {
         self.agent_with(nets, 10.0, Some(work))
     }
 
+    /// The same, whose playouts of one decision have so many turns in all.
+    pub fn agent_playing(&self, turns: i64) -> TreeAgent {
+        let work = Counted {
+            readings: 200,
+            turns,
+            all_in: 4,
+            positions: 20,
+            hands: 6,
+        };
+        self.agent_with(AtOnce::default(), 10.0, Some(work))
+    }
+
     /// The same with so many seconds for a decision, on a real clock.
     pub fn timed_agent(&self, seconds: f64) -> TreeAgent {
         let nets = AtOnce {

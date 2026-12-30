@@ -63,6 +63,75 @@ impl DecisionProvider for Sharing<'_> {
     }
 }
 
+/// How much blue the agent shares, with these cards in hand beside the ritual.
+fn blue_shared(cards: &Match, agent: &TreeAgent, hand: &[&str]) -> i32 {
+    let mut held = vec![at("Seven Colors", json!({}))];
+    held.extend(hand.iter().map(|name| at(name, json!({}))));
+    let there = json!({
+        "turnNumber": 5, "activePlayerId": "me", "step": "precombatMain",
+        "players": [
+            {"playerId": "me", "life": 20, "hand": held,
+             "library": vec![at("Mountain", json!({})); 10], "battlefield": [at("Mountain", json!({}))]},
+            {"playerId": "opponent", "life": 20, "library": vec![at("Mountain", json!({})); 10]},
+        ],
+    });
+    let mut engine = cards.engine(&there);
+    let last = engine.state().turn_number + 1;
+    let mut sharing = Sharing {
+        agent,
+        said: vec![],
+    };
+    let _ = engine.run_next_turn_dyn(&mut sharing, last);
+    let blue = sharing.said.iter().find(|(id, _)| id.ends_with(":U"));
+    blue.map_or(0, |(_, number)| *number)
+}
+
+/// Ten dearer cards, each paid for by its own share of the seven mana, come before the one that wins: its share is tried too.
+#[test]
+fn the_share_that_wins_is_found_behind_many_others() {
+    const PAID: [&str; 10] = [
+        "WWWWWWW", "BBBBBBB", "RRRRRRR", "GGGGGGG", "WWWWWWB", "WWWWWWR", "WWWWWWG", "BBBBBBR",
+        "BBBBBBG", "RRRRRRG",
+    ];
+    fn kept(text: String) -> &'static str {
+        Box::leak(text.into_boxed_str())
+    }
+    let idle: Vec<Printed> = PAID
+        .iter()
+        .map(|colours| -> Printed {
+            let cost: String = colours.chars().map(|c| format!("{{{c}}}")).collect();
+            let name = kept(format!("Idle {colours}"));
+            (name, "Enchantment", kept(cost), "", "")
+        })
+        .collect();
+    let giant = (
+        "Blue Giant",
+        "Creature — Giant",
+        "{U}{U}{U}{U}{U}{U}",
+        "9/9",
+        "",
+    );
+    let mut mine = vec![RITUAL, giant, MOUNTAIN];
+    mine.extend(&idle);
+    let cards = Match::new(&mine, &[MOUNTAIN]);
+    let agent = cards.agent_playing(500);
+    let mut hand: Vec<&str> = idle.iter().map(|card| card.0).collect();
+    hand.push("Blue Giant");
+    let blue = blue_shared(&cards, &agent, &hand);
+    let counters = agent.value_counters.borrow();
+    assert!(
+        blue >= 6,
+        "{blue} {counters:?} {:?} {:?}",
+        agent.explanation.borrow(),
+        agent.value_errors.borrow()
+    );
+    // (the ways not tried are counted)
+    assert!(
+        format!("{counters:?}").contains("mana.untried"),
+        "{counters:?}"
+    );
+}
+
 #[test]
 fn the_mana_shared_pays_for_the_card_in_hand() {
     let cards = Match::new(&[RITUAL, GIANT, MOUNTAIN], &[MOUNTAIN]);

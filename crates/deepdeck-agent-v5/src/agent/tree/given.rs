@@ -1,7 +1,7 @@
 //! The objects given up when the Engine asks for a set of them and not for one of its options: they were too many to list. A
 //! payment already weighed (`tolls`) has its set. For another one, and for "you may sacrifice any number of creatures" as a
-//! creature enters, each set is the position it leaves: the sets are searched (`sets`), and the best ones are played out over the
-//! next turns, beside a few that are always tried: none, all, those that bring more than they are.
+//! creature enters, each set is the position it leaves, played out over the next turns: none, those that bring more than they are,
+//! all; then those the search of the sets (`sets`) found, the best first; then every other one, as long as there is time.
 
 use super::entries::entered;
 use super::sets::{Among, told};
@@ -15,13 +15,12 @@ use crate::search::turn_tree::Tirage;
 use deepdeck_net::cards::cast_profile::amount;
 use deepdeck_net::cards::readers::mana_value;
 use deepdeck_net::pynum::{first_max, round_to};
-use deepdeck_net::{Ir, Map, Marking, Sym, ir, sym};
+use deepdeck_net::{Ir, Map, Marking, Set, Sym, ir, sym};
+use std::cell::RefCell;
 use std::rc::Rc;
 
 /// The end of the Engine's name of a question that asks for the objects of a payment.
 pub(super) const OBJECTS: &str = ":objects";
-/// The sets played out at most.
-const PLAYED_OUT: usize = 5;
 
 /// Where the objects chosen go, or what becomes of them.
 fn goes(rules: &Ir, entering: bool) -> Option<&'static str> {
@@ -225,7 +224,7 @@ impl TreeAgent {
             },
             &self.searching(),
         );
-        // the sets played out: those always tried, then the best ones by the position alone
+        // the order they are tried in: these always, then the best ones by the position alone, then the rest
         let power = |id: &Sym| {
             let card = decision.game.card(Some(*id));
             card.map_or(0, |card| card.power()) as f64
@@ -237,91 +236,108 @@ impl TreeAgent {
             .sum();
         let all: Vec<Sym> = among.cards().collect();
         let less = all.iter().copied().filter(|id| power(id) < grows);
-        let tried = [vec![], less.collect(), all.clone()].into_iter();
-        let mut sets: Vec<Vec<Sym>> = tried.filter(|set| among.allows(set)).collect();
-        let sorted = |set: &[Sym]| {
-            let mut set = set.to_vec();
-            set.sort();
-            set
-        };
-        for (set, _) in found.into_iter().take(PLAYED_OUT) {
-            if !sets.iter().any(|held| sorted(held) == sorted(&set)) {
-                sets.push(set);
+        let always = [vec![], less.collect(), all.clone()].into_iter();
+        let known = always
+            .filter(|set| among.allows(set))
+            .chain(found.into_iter().map(|(set, _)| set));
+        let mut order = known.map(Some).chain(among.one_by_one());
+        let (mut seen, mut ended): (Set<Vec<Sym>>, bool) = (Set::default(), false);
+        let sets: RefCell<Map<Sym, Vec<Sym>>> = RefCell::default();
+        let there: Rc<RefCell<Map<Sym, Rc<Marking>>>> = Rc::default();
+        let mut next = || {
+            loop {
+                let Some(set) = order.next() else {
+                    ended = true;
+                    return None;
+                };
+                if let Some(set) = set {
+                    let mut told = set.clone();
+                    told.sort();
+                    if seen.insert(told) {
+                        let key = sym!("gives {}", seen.len());
+                        let left = self.planner.marking(&seat.net, &bare.at(left(&set)));
+                        there.borrow_mut().insert(key, Rc::new(left));
+                        sets.borrow_mut().insert(key, set);
+                        return Some(key);
+                    }
+                }
+                if self.counted.is_none() && self.left() <= 0.0 {
+                    return None;
+                }
             }
-        }
-        sets.truncate(PLAYED_OUT);
-        // (worth the same: the fewest objects, told first)
-        sets.sort_by_key(Vec::len);
-        sets.dedup();
-        if sets.is_empty() {
+        };
+        // (two to begin with, to compare them)
+        let begun: Vec<Sym> = std::iter::from_fn(&mut next).take(2).collect();
+        if begun.is_empty() {
             return Ok(None);
         }
-        let there: Map<Sym, Rc<Marking>> = sets
-            .iter()
-            .enumerate()
-            .map(|(at, set)| {
-                let there = self.planner.marking(&seat.net, &bare.at(left(set)));
-                (sym!("gives {at}"), Rc::new(there))
-            })
-            .collect();
-        let there = Rc::new(there);
         // (what it entered with has left the stack, or what asks is resolving: the rest is still to resolve)
         let under = self.under(decision, &tree, &root, "given");
         let after = {
             let (tree, root, there) = (tree.clone(), root.clone(), there.clone());
             Rc::new(move |key: Sym, deal: &Tirage| {
                 *tree.root.borrow_mut() = root.clone();
-                let (m, mut order) = tree.melange(&there[&key], deal);
+                let from = there.borrow()[&key].clone();
+                let (m, mut order) = tree.melange(&from, deal);
                 let left = under.iter().map(|object| &*object.obj);
                 (tree.pile(m, left, &root, &mut order), order)
             })
         };
         let deals = self.deals(&bare, &root);
         let first = deals.get(0);
-        let prior: Map<Sym, f64> = there
-            .keys()
-            .map(|key| (*key, tree.note(&root, &after(*key, &first).0, me())))
-            .collect();
-        let labels: Map<Sym, Sym> = there
-            .keys()
-            .zip(&sets)
-            .map(|(key, set)| (*key, sym!("give up {}", set.len())))
-            .collect();
+        let noted = |key: Sym| tree.note(&root, &after(key, &first).0, me());
+        let named = |key: Sym| sym!("give up {}", sets.borrow()[&key].len());
+        let prior: Map<Sym, f64> = begun.iter().map(|key| (*key, noted(*key))).collect();
+        let labels: Map<Sym, Sym> = begun.iter().map(|key| (*key, named(*key))).collect();
+        let mut more = || next().map(|key| (key, noted(key), named(key)));
         let play = |key: Sym, deal: &Rc<Tirage>| {
             let (after, deal) = (after.clone(), deal.clone());
             self.game_of(&tree, &root, move || after(key, &deal))
         };
-        let played = self
-            .explore(
-                &tree,
-                &prior,
-                &play,
-                &bare,
-                &root,
-                &labels,
-                None,
-                Some(&deals),
-            )
-            .unwrap_or_else(|| prior.clone());
-        let score = |key: &Sym| {
-            let score = played.get(key).copied();
-            round_to(score.unwrap_or(f64::NEG_INFINITY), 9)
+        let played = self.explore_on(
+            &tree,
+            &prior,
+            &play,
+            &bare,
+            &root,
+            &labels,
+            None,
+            Some(&deals),
+            Some(&mut more),
+        );
+        let tried = played.as_ref().map_or(0, Map::len);
+        let played = played.unwrap_or(prior);
+        // (they were made in the order they are tried)
+        let made = sets.borrow();
+        let untried = if ended && tried == made.len() {
+            0.0
+        } else {
+            (among.count() - tried as f64).max(0.0)
         };
-        let keys = there.keys().zip(&sets);
-        let (key, set) = first_max(keys, |(key, _)| score(key)).expect("a set is played out");
-        let worth = score(key);
+        self.untried("given", untried);
+        // (worth the same: the fewest objects)
+        let mut keys: Vec<&Sym> = played.keys().collect();
+        keys.sort_by_key(|key| made[*key].len());
+        let score = |key: &Sym| round_to(played[key], 9);
+        let key = *first_max(keys, |key| score(key)).expect("a set is played out");
+        let set = &made[&key];
+        let place = made.get_index_of(&key).map_or(0, |i| i + 1);
+        let worth = score(&key);
         self.count("given.weighed");
         let name = text(source.get("definition").get("name"));
         self.say(
             decision,
             called(decision, set),
             format!(
-                "{name}: {} given up ({}); {looked} sets looked at, {} offered.",
+                "{name}: {} given up ({}); {tried} sets tried, {} not.",
                 set.len(),
                 signed(worth),
-                told(among.count())
+                told(untried)
             ),
-            ir!({"model": V5, "looked": i64::from(looked), "sets": among.count()}),
+            ir!({
+                "model": V5, "looked": i64::from(looked), "sets": among.count(), "tried": tried as i64, "untried": untried,
+                "place": place as i64
+            }),
         );
         Ok(Some(set.clone()))
     }
