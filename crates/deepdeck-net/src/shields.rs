@@ -682,7 +682,7 @@ impl Env {
     fn push(&mut self, one: (Key, u8)) {
         assert!(
             (self.n as usize) < self.held.len(),
-            "a move that names more than {} creatures given protection: the net cannot write it",
+            "more than {} creatures given protection taken by one move: the net cannot write it",
             self.held.len()
         );
         self.held[self.n as usize] = one;
@@ -707,7 +707,7 @@ impl FromIterator<(Key, u8)> for Env {
         out
     }
 }
-fn held(env: &Env, key: Key) -> Option<u8> {
+fn held(env: &[(Key, u8)], key: Key) -> Option<u8> {
     env.iter().find(|(k, _)| *k == key).map(|(_, m)| *m)
 }
 
@@ -1166,11 +1166,12 @@ impl Writer<'_> {
         })
     }
 
-    /// The states made by the move: a model kind it puts somewhere without taking it.
-    fn made(&self, env: &Env) -> Env {
+    /// The states made by the move: a model kind it puts somewhere without taking it. As many as there are kinds, when it
+    /// gives something to each creature.
+    fn made(&self, env: &Env) -> Vec<(Key, u8)> {
         let t = self.t;
         let gives = mask_of(t.told(GIVES).text());
-        let mut out = Env::new();
+        let mut out: Vec<(Key, u8)> = Vec::new();
         let mut meet = |place: Sym| {
             for spot in self.models.spots(place) {
                 if held(env, spot.key).is_some() || held(&out, spot.key).is_some() {

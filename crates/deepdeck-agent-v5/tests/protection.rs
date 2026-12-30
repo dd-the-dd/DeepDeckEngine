@@ -147,6 +147,7 @@ fn peak() -> Option<u64> {
 /// protection, and a state is written when it first reaches one (it begins again then, on the net that has it). The move and
 /// its value are those of the net where every state of these creatures was written before.
 #[test]
+#[ignore = "a measure on two whole decks, for an optimised build"]
 fn a_search_that_writes_what_it_reaches_answers_the_same() {
     const WHITE: [&str; 17] = [
         "Aether Vial",
