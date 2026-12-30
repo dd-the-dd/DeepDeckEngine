@@ -117,6 +117,7 @@ fn winner_with(cards: &Match, there: &Value, at_hand: bool) -> (Option<String>, 
         let read_on = agent
             .decision_record()
             .map(|record| record.get("net").py_str());
+        println!("\nWHY {} {}", request.options[option].label, format!("{:?}", agent.explanation.borrow()).chars().take(1800).collect::<String>());
         taken.push(format!(
             "{:?} {} {read_on:?}",
             request.kind, request.options[option].label

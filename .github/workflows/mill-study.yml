@@ -1,0 +1,31 @@
+name: Mill study
+on:
+  push:
+    branches: ['study/mill-top']
+permissions:
+  contents: read
+env:
+  RUST_MIN_STACK: 16777216
+  CARGO_PROFILE_DEV_OPT_LEVEL: 1
+jobs:
+  rust:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0}
+      - run: rustup show
+      - shell: bash {0}
+        run: |
+          T="cargo test --locked --no-fail-fast -p deepdeck-agent-v5"
+          Z="--test engine -- zz_many --nocapture --test-threads 1"
+          sed -i 's/enough::NEGLIGIBLE)/std::env::var("GAP").map_or(enough::NEGLIGIBLE, |g| g.parse().unwrap()))/' crates/deepdeck-agent-v5/src/agent/tree.rs
+          $T --test engine --no-run > out.txt 2>&1
+          W="--test engine -- a_card_put_on_top --nocapture --test-threads 1"
+          for g in 0.02 0.02; do echo "=== GAP $g" >> out.txt; GAP=$g $T $Z 2>/dev/null >> out.txt; done
+          git checkout -q 59d8211b91fede57e2747cc2ee49bd52d5cac325 -- crates/deepdeck-agent-v5/src
+          echo "=== OLD" >> out.txt; $T $Z 2>&1 >> out.txt
+          echo "=== OLD" >> out.txt; $T $Z 2>/dev/null >> out.txt
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: {name: out, path: out.txt}

@@ -26,6 +26,7 @@ mod now;
 mod offers;
 mod opening;
 mod order;
+mod leap;
 mod other_player;
 mod payments;
 mod picks;
