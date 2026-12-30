@@ -128,6 +128,34 @@ pub fn sacrificed_state(t: &Transition) -> Option<&'static str> {
         .last()
 }
 
+/// The zones of the Engine a card is played from, by the net's.
+const PLAYED_FROM: [(&str, &str); 8] = [
+    ("hand", "hand"),
+    ("gy", "graveyard"),
+    ("flash", "graveyard"),
+    ("mayCast", "graveyard"),
+    ("exile", "exile"),
+    ("playable", "exile"),
+    ("recast", "exile"),
+    ("adventure", "exile"),
+];
+
+/// The zones the move takes its own card from, as the Engine names them.
+pub fn played_from(net: &PetriNet, t: &Transition) -> Vec<&'static str> {
+    let (side, wanted) = (side_of(t), names(acting_card(net, t)));
+    t.inputs
+        .iter()
+        .filter_map(|(place, _)| {
+            let parts: Vec<&str> = place.as_str().splitn(3, ':').collect();
+            let [zone, q, card] = parts[..] else {
+                return None;
+            };
+            let (_, from) = PLAYED_FROM.iter().find(|(z, _)| *z == zone)?;
+            (side == *q && meet(&names(Some(Sym::new(card))), &wanted)).then_some(*from)
+        })
+        .collect()
+}
+
 /// The state of the permanent an ability is activated from, when the move takes or reads it on the battlefield.
 pub fn source_state(net: &PetriNet, t: &Transition) -> Option<&'static str> {
     if !t.is("activate") && !t.is("mana") {
@@ -950,12 +978,10 @@ impl Planner {
             let fused = t.told("fused").truthy();
             actions.retain(|a| a.decisions().get("fused").truthy() == fused);
         }
-        if t.is("land") {
-            let zone = if t.id.ends_with("@gy") {
-                "graveyard"
-            } else {
-                "hand"
-            };
+        if t.is("cast") || t.is("land") {
+            // the copy of the zone the net takes it from: one in hand is not one exiled that may be played
+            let from = played_from(net, t);
+            let zone = from.first().copied().unwrap_or("hand");
             actions = or_all(actions, |a| {
                 a.decisions()
                     .find("castSourceZone")

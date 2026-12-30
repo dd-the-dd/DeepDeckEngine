@@ -249,15 +249,19 @@ fn read_decision(
             )
         })
         .collect();
-    // the cards a spell exiled for its controller to play (`play_exiled`), and the last turn they may be played
-    let playable: Map<Sym, f64> = maps(observation, "permissions")
+    // the cards a spell exiled, by the player who may play them (`play_exiled`), and the last turn they may be played
+    let playable: Map<(Sym, Sym), f64> = maps(observation, "permissions")
         .filter(|p| {
             matches!(p.get("action").text(), "play" | "cast")
                 && !p.get("expiresAfterTurn").is_null()
+                && number(p.get("startsOnTurn")) <= number(observation.get("turnNumber"))
                 && !matches!(p.get("normalCostsApply"), Ir::Bool(false))
                 && !p.get("alternativeManaCost").truthy()
         })
-        .map(|p| (instance_of(p), number(p.get("expiresAfterTurn")).trunc()))
+        .map(|p| {
+            let last = number(p.get("expiresAfterTurn")).trunc();
+            ((instance_of(p), text_of(p.get("playerId"))), last)
+        })
         .collect();
     let players: Vec<&Ir> = maps(observation, "players").collect();
     let sides: Map<Sym, Ir> = players
@@ -759,7 +763,7 @@ fn read_decision(
                     }
                     continue;
                 }
-                let last = playable.get(&instance).copied().unwrap_or(0.0);
+                let last = playable.get(&(instance, whose)).copied().unwrap_or(0.0);
                 let may_play = last >= turn_number && turn_number > 0.0 && one_more("playable");
                 if castable_from_exile.contains(&instance) {
                     one_more("recast"); // its owner may cast it from there (`recast_casts`)
