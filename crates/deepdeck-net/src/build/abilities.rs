@@ -45,6 +45,8 @@ const COPY_EXCEPTIONS: [&str; 5] = [
     "addCardTypes",
 ];
 /// The object an event names: the card, or the permanent it was as it left (CR 400.7, 707.2).
+/// The most sets of cards of one size written out for "discard up to N cards, then draw that many".
+const DISCARD_SETS: usize = 5000;
 const EVENT_OBJECTS: [&str; 2] = ["triggeringCard", "triggeringPermanent"];
 
 /// Player events the net signals (`player_signals`), with their trigger label.
@@ -2075,7 +2077,7 @@ impl Builder {
                     }
                 }
             }
-            self.two_discards(&t, side, most);
+            self.more_discards(&t, side, most);
         }
         if let Some(how) =
             turns_over_when_won(rule).filter(|_| self.backs[&side].contains_key(&name))
@@ -2152,58 +2154,74 @@ impl Builder {
         }
     }
 
-    /// Beside the trigger that discards one card to draw one, those that discard two to draw two: one per pair of cards of
-    /// their controller's list.
-    fn two_discards(&mut self, t: &Transition, side: Sym, most: i64) {
-        if most > 2 {
-            self.said("discardsToDraw:more");
-        }
-        if most < 2 {
-            return;
-        }
+    /// Beside the trigger that discards one card to draw one, those that discard two or more to draw as many: one per set of
+    /// cards of their controller's list. The sizes whose sets are too many to write are counted (`discardsToDraw:more`).
+    fn more_discards(&mut self, t: &Transition, side: Sym, most: i64) {
         let (hand, yard) = (sym!("hand:{side}"), sym!("gy:{side}"));
         let (gone, drawn) = (sym!("discarded:{side}"), sym!("drawReq:{side}"));
         let mut base = t.clone();
         base.inputs.retain(|(p, _)| *p != hand);
         base.outputs
             .retain(|(p, _)| ![yard, gone, drawn].contains(p));
-        base.inputs.push((hand, constant(2.0)));
-        base.outputs
-            .extend([yard, gone, drawn].map(|p| (p, constant(2.0))));
         base.tell("discardNamed", side);
         let names: Vec<Sym> = self
             .whole_cards(side)
             .into_iter()
             .filter(|name| self.net.has(sym!("hand:{side}:{name}")))
             .collect();
-        let mut hidden = variant(
-            &base,
-            sym!("{}~discards:hidden", t.id),
-            sym!("{}, discarding two", t.label),
-        );
-        let named = names
-            .iter()
-            .map(|card| (1.0, sym!("hand:{side}:{card}"), false));
-        hidden.guards.push(Guard::ge(hand, lin(2.0, named, 0.0)));
-        self.net.add(hidden);
-        for (at, first) in names.iter().enumerate() {
-            for second in &names[at..] {
+        let mut sets: Vec<Vec<usize>> = (0..names.len()).map(|at| vec![at]).collect();
+        for size in 2..=most {
+            // (in the order of the list, a card again or a later one)
+            sets = sets
+                .iter()
+                .flat_map(|set| {
+                    let last = set[set.len() - 1];
+                    (last..names.len()).map(move |at| {
+                        let mut set = set.clone();
+                        set.push(at);
+                        set
+                    })
+                })
+                .take(DISCARD_SETS + 1)
+                .collect();
+            if sets.len() > DISCARD_SETS {
+                self.said("discardsToDraw:more");
+                return;
+            }
+            let mut base = base.clone();
+            base.inputs.push((hand, constant(size as f64)));
+            base.outputs
+                .extend([yard, gone, drawn].map(|p| (p, constant(size as f64))));
+            let mut hidden = variant(
+                &base,
+                sym!("{}~discards:hidden{size}", t.id),
+                sym!("{}, discarding {size}", t.label),
+            );
+            let named = names
+                .iter()
+                .map(|card| (1.0, sym!("hand:{side}:{card}"), false));
+            hidden
+                .guards
+                .push(Guard::ge(hand, lin(size as f64, named, 0.0)));
+            self.net.add(hidden);
+            for set in &sets {
+                let cards: Vec<Sym> = set.iter().map(|at| names[*at]).collect();
+                let told: Vec<&str> = cards.iter().map(|card| card.as_str()).collect();
                 let mut made = variant(
                     &base,
-                    sym!("{}~discards:{first}+{second}", t.id),
-                    sym!("{}, discarding {first} and {second}", t.label),
+                    sym!("{}~discards:{}", t.id, told.join("+")),
+                    sym!("{}, discarding {}", t.label, told.join(" and ")),
                 );
-                let cards: Vec<(Sym, Expr)> = if first == second {
-                    vec![(*first, constant(2.0))]
-                } else {
-                    vec![(*first, one()), (*second, one())]
-                };
-                for (card, n) in cards {
-                    let to = self.net.place(sym!("gy:{side}:{card}"), "card", Some(side));
-                    made.inputs.push((sym!("hand:{side}:{card}"), n));
-                    made.outputs.push((to, n));
+                let mut each: Map<Sym, f64> = Map::default();
+                for card in &cards {
+                    *each.entry(*card).or_insert(0.0) += 1.0;
                 }
-                made.tell("discardsBoth", Ir::list([*first, *second]));
+                for (card, n) in each {
+                    let to = self.net.place(sym!("gy:{side}:{card}"), "card", Some(side));
+                    made.inputs.push((sym!("hand:{side}:{card}"), constant(n)));
+                    made.outputs.push((to, constant(n)));
+                }
+                made.tell("discardsBoth", Ir::list(cards));
                 self.net.add(made);
             }
         }

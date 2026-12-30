@@ -45,6 +45,8 @@ jobs:
         run: |
           cargo check --locked --all-targets
           cargo check --locked -p deepdeck-net-py
+          # The tests of the net and of the agent too: the first line covers the root package only.
+          cargo check --locked --all-targets -p deepdeck-net -p deepdeck-agent-v5
       - name: Verify unit-test inventory and integration harnesses
         shell: pwsh
         run: ./scripts/check-unit-test-partitions.ps1
@@ -79,7 +81,7 @@ jobs:
           }
           # Card-domain, card-catalog, engine-state and card-compiler libraries and
           # the fixture runners' own self-tests.
-          cargo test --locked -p deepdeck-card-domain -p deepdeck-card-catalog -p deepdeck-engine-state -p deepdeck-card-compiler -p deepdeck-parser-fixture-runner -p deepdeck-contract-fixture-runner -p deepdeck-runtime-fixture-runner -p deepdeck-net -p deepdeck-agent-v5
+          cargo test --locked --no-fail-fast -p deepdeck-card-domain -p deepdeck-card-catalog -p deepdeck-engine-state -p deepdeck-card-compiler -p deepdeck-parser-fixture-runner -p deepdeck-contract-fixture-runner -p deepdeck-runtime-fixture-runner -p deepdeck-net -p deepdeck-agent-v5
           if ($LASTEXITCODE -ne 0) {
             exit $LASTEXITCODE
           }
