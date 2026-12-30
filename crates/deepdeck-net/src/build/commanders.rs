@@ -103,7 +103,7 @@ impl Builder {
             }
             let id = self.back_to_command(side, name, "top", &[]);
             self.at(id).tell("toBottom", side);
-            self.stays(side, name, "top");
+            self.commander_stays(side, name, "top", &[]);
         }
     }
 
@@ -132,10 +132,7 @@ impl Builder {
             )
         })
     }
-    fn stays(&mut self, side: Sym, name: Sym, zone: &str) {
-        self.stays_with(side, name, zone, &[]);
-    }
-    fn stays_with(&mut self, side: Sym, name: Sym, zone: &str, marks: &[Sym]) {
+    fn commander_stays(&mut self, side: Sym, name: Sym, zone: &str, marks: &[Sym]) {
         let waits = owed_with(side, name, zone, marks);
         let told = ir!({"card": name, "edict": true, "owes": waits, "commander": "stays"});
         self.net.add(Transition {
@@ -261,7 +258,7 @@ impl Builder {
         for (side, name, zone, marks) in written {
             if zone != "top" {
                 self.back_to_command(side, name, zone, &marks);
-                self.stays_with(side, name, zone, &marks);
+                self.commander_stays(side, name, zone, &marks);
             }
         }
         let mut waits: Vec<Sym> = waits.into_iter().collect();
