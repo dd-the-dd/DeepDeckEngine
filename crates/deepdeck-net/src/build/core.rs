@@ -1283,6 +1283,14 @@ impl Builder {
                 1.0,
             );
         }
+        if kind == "countPlayerCounters" && quantity.get("counter").text() == super::speed::SPEED {
+            let whose = if mine { side } else { other(side) };
+            let place = sym!("{}:{whose}", super::speed::SPEED);
+            return tokens(
+                self.net.place_as(place, "counter", Some(whose), "", false),
+                1.0,
+            );
+        }
         if kind == "countEventsThisTurn" && event == "lifeLost" && amount && !where_.truthy() {
             // the life a player lost this turn: what the net counts lost, less what it had lost when the turn started
             let q = if mine {
