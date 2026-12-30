@@ -56,6 +56,7 @@ use std::collections::BinaryHeap;
 use std::rc::Rc;
 use std::sync::Arc;
 
+mod copy_targets;
 mod discards;
 mod entries;
 mod looks;
@@ -1056,6 +1057,7 @@ impl TreeAgent {
                 .paid_or_lost(decision)
                 .or_else(|| self.unless_paid(decision))
                 .or_else(|| self.trigger_targets(decision))
+                .or_else(|| self.copy_target(decision))
                 .or_else(|| self.optional(decision))
                 .or_else(|| self.looked(decision))
                 .or_else(|| self.trigger_order(decision))
