@@ -3,7 +3,7 @@ name: Lane check
 # Temporary: removed before the lane becomes a pull request.
 on:
   push:
-    branches: ["migration/lot1-*"]
+    branches: ["feat/migration-batch-1"]
 
 permissions:
   contents: read
@@ -36,3 +36,8 @@ jobs:
         if: success() || failure()
       - run: cargo test --locked --no-fail-fast -p deepdeck-oracle-engine-contracts -p deepdeck-card-compiler -p deepdeck-net -p deepdeck-agent-v5 --tests
         if: success() || failure()
+      - run: cargo test --locked -p deepdeck-net --test engine what_the_net_does_of_each_card -- --nocapture
+        if: success() || failure()
+        env:
+          LOT_FILES: "antecedent-producers-consumers-batch19.json audits/oracle-ground-truth.json bending-family.json card-action-copy-lowering-batch22.json casting-origins-and-attachment-costs.json caused-and-paid-event-triggers.json chosen-type-cards-and-alternative-counts-lot1c.json color-counts-and-announced-player-counters-lot1c.json condition-atoms-action-outcomes-batch23.json counted-attachment-and-attack-statics.json coverage-targets/backend-contract.json coverage-targets/engine-scenarios.json earlier-object-anaphora-lot1.json entry-choices-and-copy-exceptions.json joined-reminders-and-owned-entries-lot1c.json keyword-action-costs-batch19.json linked-exile-permissions-lot1c.json member-result-player-counts-lot1c.json multiplied-mana-and-counted-damage.json other-players-exclusions-and-that-library-lot1c.json payer-hand-stack-unions-and-command-zone-lot1c.json per-card/fabled_passage_fsm.json performer-permissions-and-counted-cast-limits-lot1c.json player-history-and-commander-counts-lot1c.json resulting-spell-limits-lot1c.json reveal-until-deferred-counts-lot1c.json sacrifice-zone-move-operands-batch15.json static-player-permissions.json target-players-graveyard-cards-lot1c.json"
+          LOT_NAMES: "Vraska the Unseen|Plasm Capture|Surge of Brilliance|Jaxis, the Troublemaker|Fated Firepower|Tectonic Split|Ozai, the Phoenix King|The Unagi of Kyoshi Island|Storm King's Thunder|Toph, Greatest Earthbender|Haunting Voyage|Squee, the Immortal|Strong Back|Watery Grasp|Karmic Justice|Treasure Nabber|Ainok Strike Leader|Font of Agonies|Tale of Katara and Toph|Norin the Wary|Komainu Battle Armor|Kindred Summons|For the Ancestors|Tarnation Vista|HELIOS One|The Biblioplex|Timber Paladin|Yuan-Ti Malison|Errantry|Traxos, Scourge of Kroog|Elturel Survivors|Aeve, Progenitor Ooze|Delney, Streetwise Lookout|Tajuru Preserver|Taigam, Master Opportunist|Redoubled Stormsinger|Suspend|Epochrasite|Mana Drain|Wild Ricochet|Animist's Awakening|Ajani's Chosen|Mageta the Lion|Rising Waters|Reincarnation|Mysterious Limousine|Banner of Kinship|Stenn, Paranoid Partisan|Sheriff of Safe Passage|Realmwalker|Spark Double|Sakashima the Impostor|Littjara Mirrorlake|The Jolly Balloon Man|Bitter Work|Brainstealer Dragon|Rogue Class|Nightveil Specter|Azula, Cunning Usurper|Boiling Rock Rioter|Cut a Deal|Mana Reflection|Battle Angels of Tyr|Scavenger's Talent|Conduit of Worlds|Chaos Wand|Perplex|Katara's Reversal|Command Beacon|Stardew Valley|Solstice Revelations|Living Death|Outlaw Stitcher|War Room|Dream Salvage|Fraying Sanity|Nivix, Aerie of the Firemind|Rashmi, Eternities Crafter|Powerbalance|Empty the Laboratory|Living End|Suffer the Past|Drafna's Restoration"
