@@ -447,13 +447,10 @@ fn ask_all(case: &Case, rows: &mut Vec<Row>) {
             }
         };
         let name = |part: &str| format!("{quality}|{how}|{part}");
-        let attack = case.position(
-            "me",
-            "declareAttackers",
-            attacking(subject, &[]),
-            theirs(),
-            &spells,
-        );
+        // (two Givers: one may always aim at the other, so I am always asked, whatever they may not aim at)
+        let mut mine = attacking(subject, &[]);
+        mine.push(at(GIVER, json!({"localId": "another Giver"})));
+        let attack = case.position("me", "declareAttackers", mine, theirs(), &spells);
         // the net's own way there, from before the protection
         let own = |position: &Value| {
             let (state, _) = case.play(position, Plan::default(), Until::Start);
@@ -630,7 +627,7 @@ fn ask_all(case: &Case, rows: &mut Vec<Row>) {
         );
         // 5. the damage in combat, of a creature it blocks
         let duel = |foe: &str| {
-            // (two Givers: one may always aim at the other, so I am always asked)
+            // (two Givers, as above)
             let mine = vec![
                 at(subject, json!({"blocking": foe})),
                 at(GIVER, json!({})),
