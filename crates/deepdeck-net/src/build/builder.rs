@@ -210,6 +210,7 @@ impl Builder {
             for (name, definition) in self.cards_of(side) {
                 self.card_and_kind(side, name, &definition);
             }
+            self.targets_animated(side);
             for unknown in UNKNOWN_KINDS {
                 register_kind(&mut self.net, side, unknown.into(), 0.0, 1.0, [], None);
             }
@@ -379,6 +380,8 @@ impl Builder {
         self.play_exiled();
         self.settle_bases();
         self.entry_discards();
+        self.settle_bases();
+        self.animations();
         self.settle_bases();
         self.animated_variants();
         self.settle_bases();

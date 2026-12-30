@@ -125,6 +125,32 @@ pub fn add_control_net(net: &mut PetriNet) {
     lasting_counters(net);
 }
 
+/// Is this the place of what an effect lets happen, or forbids, until then (`lasting:side:kind:until:…`)?
+fn lasts_until(place: Sym, until: &str) -> bool {
+    place.as_str().split(':').nth(3) == Some(until)
+}
+
+/// The permanents that were creatures until `player`'s next turn (`animations`) are none as it begins, before they untap (CR
+/// 502.1). The places they leave.
+fn no_longer_animated(net: &PetriNet, t: &mut Transition, player: Sym) -> Vec<Sym> {
+    let mut left = vec![];
+    for ((side, kind), info) in net.kinds.iter() {
+        let Some(base) = info.base.filter(|_| info.until == Some(player)) else {
+            continue;
+        };
+        let zones = ["bf", "tapped", "new"].map(|zone| sym!("{zone}:{side}:{kind}"));
+        for (zone, place) in ["bf", "tapped", "new"].into_iter().zip(zones) {
+            let stays = zone == "tapped" && *side != player;
+            let to = if stays { "tapped" } else { "bf" };
+            t.transfers.push((place, sym!("{to}:{side}:{base}")));
+        }
+        let gone = lin(0.0, zones.map(|place| (1.0, place, false)), 0.0);
+        t.inputs.push((sym!("creatures:{side}"), gone));
+        left.extend(zones);
+    }
+    left
+}
+
 /// `_step_pass`: the pass of `player`'s `step` into `nxt_player`'s `nxt_step` with its arcs.
 pub fn step_pass(
     net: &mut PetriNet,
@@ -183,6 +209,9 @@ pub fn step_pass(
             .extend(players.iter().map(|q| sym!("leftThisTurn:{q}")));
         t.resets
             .extend(starting(net, &[&format!("playableNext:{p}:")])); // their last turn (`play_exiled`)
+        let lasting = starting(net, &[&format!("lasting:{p}:")]); // "until your next turn" (`lasting_statics`)
+        t.resets
+            .extend(lasting.into_iter().filter(|p| lasts_until(*p, "next")));
         t.resets
             .extend(players.iter().map(|q| sym!("creaturesDied:{q}")));
         let counts = ["creaturesLeft", "drawnThisTurn", "damaged"];
@@ -216,9 +245,13 @@ pub fn step_pass(
             sym!("landDrops:{p}"),
             lin(1.0, [(1.0, sym!("extraLand:{p}"), false)], 0.0),
         ));
+        let over = no_longer_animated(net, &mut t, p);
         let (tapped, new) = (format!("tapped:{p}:"), format!("new:{p}:"));
         let (once, fresh) = (format!("once:{p}:"), format!("fresh:{p}:"));
         for place in net.places.keys().copied() {
+            if over.contains(&place) {
+                continue;
+            }
             if place.starts_with(&tapped) || place.starts_with(&new) {
                 t.transfers.push((place, sym!("bf:{p}:{}", rest_of(place))));
             } else if place.starts_with(&once) {
@@ -292,8 +325,14 @@ pub fn step_pass(
             net,
             &["untapLands:", "granted:", "equipped:", "installed:"],
         ));
+        let lasting = starting(net, &["lasting:"]); // "this turn" (`lasting_statics`)
+        t.resets
+            .extend(lasting.into_iter().filter(|p| lasts_until(*p, "turn")));
         // a keyword granted until end of turn ends: the creature is its base kind again
         for ((side, kind), info) in net.kinds.iter() {
+            if info.until.is_some() {
+                continue; // (until that player's next turn: `no_longer_animated`)
+            }
             if let Some(base) = info.base.filter(|b| !b.is_empty()) {
                 // (a permanent that was a creature is no summoning-sick one: it is ready again)
                 t.transfers.extend(["bf", "tapped", "new"].map(|zone| {
