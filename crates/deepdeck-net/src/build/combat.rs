@@ -878,13 +878,32 @@ impl Builder {
                 return Some(*attacker); // a blocked attacker
             }
             let (zone, q, kind) = parts(place);
-            ((BATTLEFIELD_ZONES.contains(&zone) || matches!(zone, "struck" | "done"))
-                && place.matches(':').count() >= 2)
+            ((place.on_battlefield() || matches!(zone, "struck" | "done")) && place.colons() >= 2)
                 .then(|| (q.into(), kind.into()))
+        };
+        // the same as text (no name is looked up)
+        let seat_of = |place: Sym| -> Option<(&'static str, &'static str)> {
+            if let Some((q, kind)) = pairs.get(&place) {
+                return Some((q.as_str(), kind.as_str()));
+            }
+            let (zone, q, kind) = parts(place);
+            ((place.on_battlefield() || matches!(zone, "struck" | "done")) && place.colons() >= 2)
+                .then_some((q, kind))
         };
         for t in self.net.transitions.all() {
             if t.is("die") {
                 continue;
+            }
+            if t.transfers.is_empty() && t.told(crate::shields::GIVES).is_null() {
+                // nothing taken, nothing put, or one kind taken and put back: no creature changes kind
+                let mut taken = t.inputs.iter().filter_map(|(p, _)| seat_of(*p));
+                let mut put = t.outputs.iter().filter_map(|(p, _)| seat_of(*p));
+                let (Some(one), Some(back)) = (taken.next(), put.next()) else {
+                    continue;
+                };
+                if one == back && taken.chain(put).all(|k| k == one) {
+                    continue;
+                }
             }
             let taken: Set<(Sym, Sym)> = t.inputs.iter().filter_map(|(p, _)| kind_of(*p)).collect();
             let put: Set<(Sym, Sym)> = t.outputs.iter().filter_map(|(p, _)| kind_of(*p)).collect();
