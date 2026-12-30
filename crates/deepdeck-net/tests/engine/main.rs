@@ -18,7 +18,6 @@ mod granted_mana;
 mod graveyard_pick;
 mod impending;
 mod lasting;
-mod lot1_measure;
 mod mana_multiplied;
 mod mill_until;
 mod mobilize;
