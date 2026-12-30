@@ -13,13 +13,14 @@ use deepdeck_engine_runtime::engine::{
 use deepdeck_net::build::builder::{build_petri_net, build_short_net};
 use deepdeck_net::build::reader::marking_from_decision;
 use deepdeck_net::expr::Node;
+use deepdeck_net::shields::{grow, written_for};
 use deepdeck_net::stop::{Breath, Stop, catching, raise};
 use deepdeck_net::{Arcs, Expr, Ir, Live, Marking, Sym, Transition, ir, marking_key};
 use deepdeck_oracle::oracle::OracleCardParseRequest;
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::{Rc, Weak};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 type Printed = (
@@ -573,6 +574,17 @@ fn parts_of(t: &Transition) -> Vec<(&'static str, Vec<Sym>)> {
         ("guards", guards),
         ("outputs", arcs(&t.outputs)),
         ("resets", t.resets.clone()),
+        (
+            "transfers",
+            t.transfers.iter().flat_map(|(a, b)| [*a, *b]).collect(),
+        ),
+        ("generic", {
+            let mut out = vec![];
+            if let Some((_, w)) = t.generic {
+                read_by(w, &mut out);
+            }
+            out
+        }),
     ]
 }
 /// What growing changed in the moves that were there: how many, and by what they read or write more, by zone.
@@ -586,9 +598,58 @@ struct Changes {
     changed: usize,
     most: usize,
     by: BTreeMap<String, (usize, Sym)>,
+    /// By the parts that differ, whatever they name.
+    parts: BTreeMap<String, usize>,
+    /// Seconds to grow, to grow the net alone (the rest is its kernel), to write it all again and prepare it.
+    growing: f64,
+    alone: f64,
+    whole: f64,
+    /// Rows written again by the kernel, items of room they left.
+    lost: usize,
+}
+/// Seconds spent in each stage of the writing of a net, since the last look.
+static STAGES: Mutex<BTreeMap<&'static str, f64>> = Mutex::new(BTreeMap::new());
+static LAST: Mutex<Option<Instant>> = Mutex::new(None);
+fn stages(what: &str) {
+    let held = std::mem::take(&mut *STAGES.lock().unwrap());
+    let told: Vec<String> = held
+        .iter()
+        .map(|(name, s)| format!("{name} {s:.3} s"))
+        .collect();
+    println!("STAGES|{what}|{}", told.join("|"));
+}
+/// The whole net written for the states of `after`: the seconds it takes, and the same net.
+fn anew(before: &Live, after: &Live) -> (f64, f64) {
+    let states = after.states.as_ref().expect("states");
+    let held = std::mem::take(&mut *STAGES.lock().unwrap());
+    let clock = Instant::now();
+    let whole = Live::new(Arc::new(written_for(
+        &states.base,
+        &states.models,
+        &states.held,
+    )));
+    let whole_in = clock.elapsed().as_secs_f64();
+    let (a, b) = (&after.transitions, &whole.transitions);
+    assert_eq!(a.len(), b.len(), "as many moves");
+    assert!(
+        a.values().zip(b.values()).all(|(a, b)| a == b),
+        "the same moves in order"
+    );
+    assert!(after.places.keys().eq(whole.places.keys()), "places");
+    let clock = Instant::now();
+    let alone = grow(before.net(), &states.held);
+    let alone_in = clock.elapsed().as_secs_f64();
+    drop(alone);
+    *STAGES.lock().unwrap() = held;
+    (whole_in, alone_in)
 }
 impl Changes {
-    fn see(&mut self, before: &Live, after: &Live) {
+    fn see(&mut self, before: &Live, after: &Live, took: f64) {
+        let (whole, alone) = anew(before, after);
+        self.whole += whole;
+        self.alone += alone;
+        self.growing += took;
+        self.lost = after.lost();
         let held = |net: &Live| net.states.as_ref().map_or(0, |s| s.held.len());
         self.grown += 1;
         self.states += held(after) - held(before);
@@ -606,6 +667,19 @@ impl Changes {
             }
             changed += 1;
             let mut why = BTreeSet::new();
+            let parts = [
+                ("inputs", was.inputs != t.inputs),
+                ("reads", was.reads != t.reads),
+                ("guards", was.guards != t.guards),
+                ("outputs", was.outputs != t.outputs),
+                ("resets", was.resets != t.resets),
+                ("transfers", was.transfers != t.transfers),
+                ("generic", was.generic != t.generic),
+                ("told", was.provenance != t.provenance),
+                ("paid", was.paid != t.paid),
+            ];
+            let differ: Vec<&str> = parts.iter().filter(|(_, d)| *d).map(|(p, _)| *p).collect();
+            *self.parts.entry(differ.join("+")).or_insert(0) += 1;
             for ((part, old), (_, new)) in parts_of(was).into_iter().zip(parts_of(t)) {
                 let more = |a: &[Sym], b: &[Sym], sign: &str, why: &mut BTreeSet<String>| {
                     let b: BTreeSet<Sym> = b.iter().copied().collect();
@@ -643,6 +717,17 @@ impl Changes {
             self.changed,
             self.most,
         );
+        println!(
+            "GROWTH|{what}|growing {:.3} s, of which its kernel {:.3} s|written whole and prepared each time {:.3} s|\
+             room lost {} items",
+            self.growing,
+            self.growing - self.alone,
+            self.whole,
+            self.lost
+        );
+        for (parts, n) in &self.parts {
+            println!("PARTS|{what}|{n}|{parts}");
+        }
         let mut by: Vec<_> = self.by.iter().collect();
         by.sort_by_key(|(_, (n, _))| std::cmp::Reverse(*n));
         for (why, (n, one)) in by.into_iter().take(25) {
@@ -737,11 +822,24 @@ fn search(what: &str, start: &Rc<Live>, places: &[(&str, &str)], most: f64) -> R
                 lost += begun.elapsed().as_secs_f64() - ready.get();
                 again += 1;
                 let wrote = Instant::now();
+                *LAST.lock().unwrap() = Some(wrote);
                 let before = net.clone();
                 net = Rc::new(net.grown());
-                writing += wrote.elapsed().as_secs_f64();
+                let took = wrote.elapsed().as_secs_f64();
+                writing += took;
+                stages(what);
                 if let Some(changes) = &mut changes {
-                    changes.see(&before, &net);
+                    changes.see(&before, &net, took);
+                    println!(
+                        "GREW|{what}|time {again}|{took:.3} s|so far: {:.3} s, of which the kernel {:.3} s, whole each time {:.3} s|\
+                         moves {}|changed {}, added {}",
+                        changes.growing,
+                        changes.growing - changes.alone,
+                        changes.whole,
+                        net.transitions.len(),
+                        changes.changed,
+                        changes.added
+                    );
                 }
             }
             Err(stop) => raise(stop),
@@ -764,6 +862,13 @@ fn a_measure_of_the_two_nets() {
     } else {
         build_short_net
     };
+    // (`LAST` is set as a net begins to grow; writing one whole does not set it, and is not kept)
+    let breath = Breath::default().looking(|name, _| {
+        let now = Instant::now();
+        if let Some(last) = LAST.lock().unwrap().replace(now) {
+            *STAGES.lock().unwrap().entry(name).or_insert(0.0) += (now - last).as_secs_f64();
+        }
+    });
     let clock = Instant::now();
     let net = build(
         &read(&definitions(mine)),
@@ -771,7 +876,7 @@ fn a_measure_of_the_two_nets() {
         false,
         0,
         None,
-        &Breath::default(),
+        &breath,
     );
     let built = clock.elapsed().as_secs_f64();
     let clock = Instant::now();
@@ -782,6 +887,7 @@ fn a_measure_of_the_two_nets() {
         net.transitions.len(),
         peak()
     );
+    STAGES.lock().unwrap().clear();
     let places: Vec<(&str, &str)> = board(mine)
         .iter()
         .map(|c| ("me", *c))
