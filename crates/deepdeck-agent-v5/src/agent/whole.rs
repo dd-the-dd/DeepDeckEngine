@@ -68,6 +68,17 @@ pub fn brought_back(raw: &Ir, player_id: Sym) -> Set<Sym> {
     out
 }
 
+/// The names of the cards this player knows on top of their library, the Engine listing its top last.
+pub fn known_on_top(raw: &Ir, player_id: Sym) -> Set<Sym> {
+    let players = raw.get("players").items().iter().filter(|p| p.is_map());
+    players
+        .filter(|p| text(p.get("id")) == player_id)
+        .flat_map(|p| p.get("library").items().iter().rev())
+        .take_while(|card| card.is_map() && !hidden_card(card))
+        .flat_map(|card| names(Some(text(card.get("definition").get("name")))))
+        .collect()
+}
+
 /// The graveyards this rule chooses cards in to bring them back, with what it asks of them.
 fn returns(rule: &Ir) -> Vec<(&Ir, &Ir)> {
     let nodes = rule.walk();

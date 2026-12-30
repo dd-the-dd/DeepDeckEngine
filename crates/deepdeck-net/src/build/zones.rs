@@ -2154,9 +2154,11 @@ impl Builder {
     }
 
     /// `_library_reordered`: "shuffle" when the move's rule shuffles its controller's library for sure, "order" when
-    /// it puts cards of it back in an order its controller chooses or may shuffle it.
+    /// it puts cards of it back in an order its controller chooses or may shuffle it. Not for cards put back one by one from
+    /// a hand (`put_back_requests`): each says what lies on top then, and the cards known before are drawn first.
     pub fn library_reordered(&self, t: &Transition) -> Option<&'static str> {
         let mut out = None;
+        let one_by_one = t.outputs.iter().any(|(p, _)| p.starts_with("putBackReq:"));
         for rule in self.rules_of_move(t) {
             for (effect, optional) in library_effects(rule.get("effects"), false) {
                 let zone = effect.get("zone").or(effect.get("to"));
@@ -2171,7 +2173,8 @@ impl Builder {
                 if shuffles && !optional {
                     return Some("shuffle");
                 }
-                if shuffles || (effect.kind() == "moveCards" && effect.get("order").truthy()) {
+                let moved = effect.kind() == "moveCards" && effect.get("order").truthy();
+                if shuffles || moved && !one_by_one {
                     out = Some("order");
                 }
             }

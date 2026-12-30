@@ -1345,6 +1345,24 @@ fn read_decision(
         if net.has(place) {
             marking.add(place, 1.0);
         }
+        // its bonus is on the kind that wears it (`equipment_moves`): one derived from that kind until end of turn reads it
+        // there, and leaves it there. Not when another creature is in that kind: it would have it too
+        if let Some((_, kind)) = carrier.filter(|(q, _)| *q == side)
+            && let (Some(info), Some(gear)) = (
+                net.kinds.get(&(side, kind)),
+                net.equipment.get(&(side, name)),
+            )
+            && let Some(ends) = info.base.filter(|b| !b.is_empty() && *b != kind)
+            && info.parents.contains(&ends)
+            && !placed.values().any(|held| *held == (side, ends))
+        {
+            for (zone, more) in [("boost", gear.power), ("tough", gear.toughness)] {
+                if more != 0.0 {
+                    marking.add(sym!("{zone}:{side}:{ends}"), more);
+                    marking.add(sym!("{zone}:{side}:{kind}"), -more);
+                }
+            }
+        }
     }
     for (side, name, holder) in auras {
         // an Aura on a creature of a kind (`auras_fall` sends it to the graveyard with it), or on a land by name
