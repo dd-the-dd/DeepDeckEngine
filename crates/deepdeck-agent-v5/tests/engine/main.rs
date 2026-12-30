@@ -5,6 +5,7 @@ mod copies;
 mod countered;
 mod discards;
 mod exiled;
+mod flashbacks;
 mod nomads;
 mod repeats;
 
@@ -65,7 +66,7 @@ pub fn compiled((name, type_line, cost, size, text): Printed) -> CardDefinition 
     compilation.card
 }
 
-fn read<T: serde::Serialize + ?Sized>(value: &T) -> Ir {
+pub fn read<T: serde::Serialize + ?Sized>(value: &T) -> Ir {
     Ir::parse(&serde_json::to_string(value).expect("plain data")).expect("plain data")
 }
 
@@ -146,6 +147,27 @@ impl Match {
             }
             assert!(ended.is_ok(), "the game stopped: {:?}", ended.err());
         }
+    }
+
+    /// Plays a position to the end of its turn: who won, if someone did.
+    pub fn outcome(
+        &self,
+        position: &Value,
+        mut pick: impl FnMut(&GameState, &EngineDecisionRequest) -> usize,
+    ) -> Option<String> {
+        let mut engine = self.engine(position);
+        let last = engine.state().turn_number + 1;
+        let mut script = Script {
+            pick: |state: &GameState, request: &EngineDecisionRequest| Some(pick(state, request)),
+            over: false,
+        };
+        let ended = engine.run_next_turn_dyn(&mut script, last);
+        assert!(ended.is_ok(), "the game stopped: {:?}", ended.err());
+        engine
+            .state()
+            .outcome
+            .clone()
+            .and_then(|outcome| outcome.winner)
     }
 
     /// The game at this position.
