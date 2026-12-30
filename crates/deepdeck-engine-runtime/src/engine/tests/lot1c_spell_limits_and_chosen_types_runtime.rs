@@ -182,3 +182,31 @@ fn the_ability_is_activated_with_none_or_seven_cards_in_hand() {
         }
     }
 }
+
+/// The number of matching cards that ends the reveal is stated after the
+/// query (CR 107.1), here by the sacrifice of the same resolution.
+#[test]
+fn as_many_zombies_enter_as_were_sacrificed() {
+    let mut engine = table(2);
+    let laboratory = compiled(
+        "laboratory",
+        "Sorcery",
+        "{X}{U}{U}",
+        None,
+        "Sacrifice X Zombies, then reveal cards from the top of your library until you reveal a number of Zombie creature cards equal to the number of Zombies sacrificed this way. Put those cards onto the battlefield and the rest on the bottom of your library in a random order.",
+    );
+    let zombie = "Creature \u{2014} Zombie";
+    engine.state.players[0].battlefield = vanilla("old", zombie, 0, 2);
+    let mut library = vanilla("deep", zombie, 0, 1);
+    library.extend(vanilla("new", zombie, 0, 2));
+    library.extend(vanilla("relic", "Artifact", 0, 1));
+    engine.state.players[0].library = library;
+    engine.state.players[0].hand = vec![card_of(laboratory, 0)];
+    play(&mut engine, 0, "laboratory", |action| {
+        is_cast(action) && action.decisions.get("xValue") == Some(&json!(2))
+    });
+    let player = &engine.state.players[0];
+    assert_eq!(ids(&player.battlefield), vec!["new-0", "new-1"]);
+    assert_eq!(ids(&player.library), vec!["deep-0", "relic-0"]);
+    assert_eq!(player.library[1].instance_id, "deep-0", "relic goes below");
+}

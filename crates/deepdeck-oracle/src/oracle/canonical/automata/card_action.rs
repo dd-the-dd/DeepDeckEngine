@@ -3387,6 +3387,13 @@ fn recognize_reveal_until(
     // a comparison may read the source's numeric facts where the frame
     // proves its source, and a relative `with lesser mana value` reads the
     // clause's antecedent (`relative_comparison_antecedent`).
+    // `until you reveal a number of Zombie creature cards equal to AMOUNT`
+    // (CR 107.1): the shared deferred quantity, closed after the query.
+    let deferred = if active {
+        recognize_deferred_quantity(cursor)?
+    } else {
+        None
+    };
     let (phrase, comparison) = recognize_permitted_noun_phrase(cursor, frame, &[ObjectKind::Card])?;
     if !active {
         // `is|are revealed`: the participle of the action's own verb, the
@@ -3402,11 +3409,15 @@ fn recognize_reveal_until(
         cursor.consume(if singular { "is" } else { "are" })?;
         cursor.consume(verb.participle())?;
     }
-    let quantity = match phrase.determiner {
-        Some(ObjectDeterminer::Chosen {
-            quantity: ChosenObjectQuantity::Exactly(quantity),
-            another: false,
-        }) if !phrase.exclude_source => quantity,
+    let quantity = match (deferred, phrase.determiner) {
+        (Some(opened), None) if !phrase.exclude_source => opened.close(cursor, None)?,
+        (
+            None,
+            Some(ObjectDeterminer::Chosen {
+                quantity: ChosenObjectQuantity::Exactly(quantity),
+                another: false,
+            }),
+        ) if !phrase.exclude_source => quantity,
         _ => return Err(cursor.fail("`a` or a count of revealed cards")),
     };
     if let NumericExpression::Atom(NumericAtom::Integer(value)) = &quantity {

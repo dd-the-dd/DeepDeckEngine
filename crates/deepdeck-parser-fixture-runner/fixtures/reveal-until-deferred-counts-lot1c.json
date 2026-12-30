@@ -1,0 +1,87 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "reveal-until-deferred-counts-lot1c",
+  "cases": [
+    {
+      "id": "reveal-until-a-number.empty-the-laboratory",
+      "request": {
+        "cardName": "Empty the Laboratory",
+        "typeLine": "Sorcery",
+        "manaCost": "{X}{U}{U}",
+        "oracleText": "Sacrifice X Zombies, then reveal cards from the top of your library until you reveal a number of Zombie creature cards equal to the number of Zombies sacrificed this way. Put those cards onto the battlefield and the rest on the bottom of your library in a random order.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": {
+                  "effects": [
+                    {
+                      "kind": "sacrificePermanents",
+                      "bind": "actionResult:0"
+                    },
+                    {
+                      "kind": "revealFromTopUntilCount",
+                      "count": {
+                        "kind": "countBoundObjectsLastKnown",
+                        "binding": "actionResult:0"
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "reveal-until-a-number.sibling",
+      "request": {
+        "cardName": "Fixture Survey",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{G}",
+        "oracleText": "Reveal cards from the top of your library until you reveal a number of land cards equal to the number of creatures you control. Put those cards into your hand and the rest on the bottom of your library in a random order.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": {
+                  "effects": [
+                    {
+                      "kind": "revealFromTopUntilCount",
+                      "count": {
+                        "kind": "countPermanents"
+                      },
+                      "where": {
+                        "kind": "cardTypeContains",
+                        "value": "Land"
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}
