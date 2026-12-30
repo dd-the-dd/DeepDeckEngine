@@ -57,14 +57,29 @@ impl TreeAgent {
         let name = text(card.get("definition").get("name"));
         let read = attempt(|| {
             self.entry_weighed(decision, &card, life, pay, keep)
-                .ok()
-                .flatten()
+                .unwrap_or_else(|_| {
+                    self.note("entry: no net".into());
+                    None
+                })
         });
-        read.unwrap_or_else(|error| {
+        let own = read.unwrap_or_else(|error| {
             self.note(error);
-            self.count(&format!("entry.unread.{name}"));
             None
-        })
+        });
+        Some(own.unwrap_or_else(|| {
+            // (a stated rule: the life is kept)
+            self.count(&format!("entry.unread.{name}"));
+            self.say(
+                decision,
+                keep.label(),
+                format!(
+                    "{}: the position is not read, and the life is kept.",
+                    keep.label()
+                ),
+                ir!({"model": V5, "unread": name}),
+            );
+            decision.choose(keep)
+        }))
     }
 
     fn entry_weighed(

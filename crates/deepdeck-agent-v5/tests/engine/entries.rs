@@ -54,7 +54,8 @@ fn said(hand: &str, theirs: i64) -> String {
     let counters = agent.value_counters.borrow().clone();
     assert!(
         counters.keys().any(|k| *k == *"entry.weighed"),
-        "{counters:?} {seen:#?}"
+        "{counters:?} {:?} {seen:#?}",
+        agent.value_errors.borrow()
     );
     out.expect("it is asked")
 }
