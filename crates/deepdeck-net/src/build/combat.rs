@@ -1,7 +1,7 @@
 //! Port of `petri_build_combat.py`: what cards add to combat and damage.
 
 use super::combat_moves::{dies, gains_life, to_graveyard};
-use super::core::{Builder, EachDestroyed, card_of, counters_entered_with, name_of};
+use super::core::{Builder, EachDestroyed, card_of, colored, counters_entered_with, name_of};
 use super::flags::{counted_entry, reads_places};
 use super::legends::is_legendary;
 use super::tools::{none_in, one, parts, some_in, tag, terms_of, text_of, tok, who};
@@ -1416,7 +1416,8 @@ impl Builder {
                         .filter(|d| d.truthy())
                         .or_else(|| self.defined(other(q), card));
                     if !definition.is_some_and(|d| {
-                        kind_matches(d, &info.keywords, &where_, &|d, w| self.matches(d, w))
+                        let d = colored(d, &info);
+                        kind_matches(&d, &info.keywords, &where_, &|d, w| self.matches(d, w))
                     }) {
                         continue;
                     }
