@@ -232,14 +232,8 @@
         ]
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure"
-          }
-        ]
+        "outcome": "success",
+        "cardStatus": "canonical"
       }
     },
     {
@@ -258,7 +252,7 @@
       }
     },
     {
-      "id": "near-miss-airbend-target-spell",
+      "id": "airbend-target-spell",
       "request": {
         "cardName": "Synthetic Spell Gust",
         "typeLine": "Instant",
@@ -268,12 +262,18 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
           {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure"
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "exileStackObjects"
+              }
+            ]
           }
         ]
       }

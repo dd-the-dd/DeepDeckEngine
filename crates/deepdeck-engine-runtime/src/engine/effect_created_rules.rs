@@ -35,6 +35,11 @@ const CREATED_TRIGGER: &str = "effectCreatedTrigger";
 /// object (CR 603.7c, 400.7).
 const FOLLOWED_OBJECT: &str = "followedObject";
 
+/// The rule field naming the only objects whose event a created trigger
+/// observes, each with its incarnation (`dealt damage this way`, CR 608.2c,
+/// 400.7).
+const EVENT_OBJECTS: &str = "eventObjects";
+
 /// The rule object a created-trigger site matched: a created trigger, or
 /// the triggered rule of an emblem in the command zone.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -158,6 +163,31 @@ fn created_rule(effect: &Value, effects: Value) -> Value {
     rule
 }
 
+/// `eventObjects: damagedThisResolution`: the permanents the creating
+/// object dealt damage to. Only the zone-change site compares an occurrence
+/// with them.
+fn event_objects_supported(effect: &Value) -> bool {
+    effect.get(EVENT_OBJECTS).is_none_or(|objects| {
+        value_kind(objects) == Some("damagedThisResolution")
+            && triggered_event_variants(&effect["event"])
+                .iter()
+                .all(|variant| zone_change_variant_published(variant))
+    })
+}
+
+/// Whether `object` is one of the objects a created trigger's event is
+/// limited to, as the same incarnation.
+fn event_object_admitted(rule: &Value, object: &CardInstance) -> bool {
+    rule.get(EVENT_OBJECTS)
+        .and_then(Value::as_object)
+        .is_none_or(|objects| {
+            objects
+                .get(&object.instance_id)
+                .and_then(Value::as_str)
+                .is_some_and(|identity| GameEngine::tracked_zone_identity(object) == Some(identity))
+        })
+}
+
 /// The followed object of a created trigger is one captured single object.
 fn followed_object_captured(effect: &Value) -> bool {
     effect[FOLLOWED_OBJECT].as_str().is_some_and(|binding| {
@@ -237,6 +267,7 @@ pub(super) fn created_rule_effect_supported(effect: &Value) -> Option<bool> {
                     super::captured_binding::captured_program(effect).into_owned(),
                 ))
                 && declaration_shape_supported(effect)
+                && event_objects_supported(effect)
                 && effect
                     .get("captureReferences")
                     .is_none_or(super::captured_binding::captured_references_supported),
@@ -416,6 +447,19 @@ impl GameEngine {
             super::captured_binding::captured_program(effect).into_owned(),
         );
         rule[CREATED_DECISIONS] = Value::Object(captured);
+        if effect.get(EVENT_OBJECTS).is_some() {
+            let objects = self
+                .permanents_damaged_by_resolving_object(stack_object)
+                .into_iter()
+                .filter_map(|instance_id| {
+                    let (player_index, card_index) = self.permanent_position(&instance_id)?;
+                    let live = &self.state.players[player_index].battlefield[card_index];
+                    let identity = Self::tracked_zone_identity(live)?.to_string();
+                    Some((instance_id, Value::String(identity)))
+                })
+                .collect::<serde_json::Map<_, _>>();
+            rule[EVENT_OBJECTS] = Value::Object(objects);
+        }
         let mut modifier = json!({
             "kind": CREATED_TRIGGER,
             "createdRuleId": self.next_created_rule_id(),
@@ -649,7 +693,8 @@ impl GameEngine {
         decisions: &BTreeMap<String, Value>,
     ) {
         let triggers = self.take_created_triggers(|engine, source, rule| {
-            engine.rule_matches_zone_change(rule, group, record, source)
+            event_object_admitted(rule, record.object)
+                && engine.rule_matches_zone_change(rule, group, record, source)
         });
         for (source, rule) in triggers {
             self.publish_triggered_ability(

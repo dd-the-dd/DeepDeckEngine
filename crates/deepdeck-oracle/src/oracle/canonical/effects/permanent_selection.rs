@@ -7,6 +7,28 @@ pub(in crate::oracle::canonical) fn lower_selected_permanents_effects(
     declarations: TargetlessDeclarationSupport,
     scope: Option<&str>,
 ) -> Result<Vec<Value>, TargetlessLoweringError> {
+    let mut effects = lower_selected_permanents_move(effect, declarations, scope)?;
+    if effect.airbend {
+        let binding = scope.map_or_else(
+            || "airbendedCards".to_string(),
+            |scope| format!("{scope}:airbendedCards"),
+        );
+        effects
+            .last_mut()
+            .filter(|_| effect.action == SelectedPermanentAction::Exile && effect.until.is_none())
+            .ok_or(TargetlessLoweringError::UnsupportedEffect)?["bind"] = json!(binding);
+        effects.extend(super::airbended_card_effects(&[
+            json!({"kind":"boundObjects", "binding":binding}),
+        ]));
+    }
+    Ok(effects)
+}
+
+fn lower_selected_permanents_move(
+    effect: &SelectedPermanentsEffectNode,
+    declarations: TargetlessDeclarationSupport,
+    scope: Option<&str>,
+) -> Result<Vec<Value>, TargetlessLoweringError> {
     let operand = &effect.operand;
     // A chosen operand ranked within its own candidates (`the creature with
     // the least power`) is the choice's extremum, not a candidate filter.

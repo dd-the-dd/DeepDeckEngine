@@ -48,12 +48,16 @@ pub(super) fn unit_attributes_supported(restriction: &Value) -> bool {
                                 | "cantBeCountered"
                                 | CANT_BE_COUNTERED_SPELLS
                                 | SPENT_ON_SPELL_GAINS
+                                | super::mana_provenance::SPENT_ON_SPELL_TRIGGER
                         )
                     })
             }))
         && restriction
             .get(SPENT_ON_SPELL_GAINS)
             .is_none_or(spent_on_spell_gains_supported)
+        && restriction
+            .get(super::mana_provenance::SPENT_ON_SPELL_TRIGGER)
+            .is_none_or(super::mana_provenance::spent_on_spell_trigger_supported)
         && restriction
             .get(CANT_BE_COUNTERED_SPELLS)
             .is_none_or(|spells| {

@@ -32,6 +32,9 @@ pub(super) fn player_iteration_supported(effect: &Value) -> Option<bool> {
                     && object_expression_supported(&collect["objects"])
             })
             && effect
+                .get("turnOrder")
+                .is_none_or(super::choice_procedures::turn_order_supported)
+            && effect
                 .get("recordMemberValues")
                 .is_none_or(|records| member_records_supported(records, effect["bind"].as_str())),
     )
@@ -389,7 +392,12 @@ impl GameEngine {
             .as_str()
             .filter(|id| !id.is_empty())
             .ok_or_else(|| EngineError::new("player iteration requires a binding"))?;
-        let players = self.player_iteration_ids(&effect["players"], stack_object, bindings)?;
+        let mut players = self.player_iteration_ids(&effect["players"], stack_object, bindings)?;
+        // `Starting with you`: the written first player instead of the
+        // active player (CR 101.4).
+        if let Some(order) = effect.get("turnOrder") {
+            self.order_players_from(order, &mut players, stack_object, bindings)?;
+        }
         let mut collected = Vec::new();
         let mut seen = BTreeSet::new();
         // `record`: the members who performed the body's instruction, for a

@@ -90,7 +90,7 @@ fn step_ordinal(step: &GameStep) -> u8 {
 const LAST_COMBAT_STEP: u8 = 7;
 
 /// Whether `step` is one of the combat phase's steps.
-fn in_combat_phase(step: &GameStep) -> bool {
+pub(super) fn in_combat_phase(step: &GameStep) -> bool {
     (step_ordinal(&GameStep::BeginningOfCombat)..=LAST_COMBAT_STEP).contains(&step_ordinal(step))
 }
 

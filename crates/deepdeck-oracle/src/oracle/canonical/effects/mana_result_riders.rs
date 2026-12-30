@@ -86,6 +86,14 @@ pub(in crate::oracle::canonical) fn lower_mana_result_riders(
             "duration": "untilEndOfTurn",
         });
     }
+    // CR 106.6, 603.1: a unit that pays for a matching spell triggers the
+    // producer's ability (`spentOnSpellTrigger`).
+    if let Some((predicate, effects)) = &policy.spent_on_spell_trigger {
+        attributes["spentOnSpellTrigger"] = json!({
+            "spells": lower_spell_object_predicate(predicate).unwrap_or(Value::Null),
+            "effects": effects,
+        });
+    }
     if policy.retained_until_end_of_turn {
         attributes["retainedUntilEndOfTurn"] = json!(true);
     }

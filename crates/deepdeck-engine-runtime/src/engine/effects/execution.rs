@@ -802,7 +802,7 @@ impl GameEngine {
         if self.execute_ascend_effect(effect, stack_object, bindings)? {
             return Ok(());
         }
-        if self.execute_ability_signal_effect(effect, stack_object, bindings)? {
+        if self.execute_ability_signal_effect(effect, stack_object, bindings, decisions)? {
             return Ok(());
         }
         if self.execute_direct_life_effect(effect, stack_object, bindings, decisions)? {

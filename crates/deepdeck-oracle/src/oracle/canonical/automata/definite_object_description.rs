@@ -71,6 +71,9 @@ pub(in crate::oracle::canonical) enum DescribedObject {
     /// Only the antecedent registry produces it, inside a spell-population
     /// cost amount (`BindingEnvironment::costed_spell`).
     CostedSpell,
+    /// `your commander` (CR 903.3): the commanders the ability controller
+    /// owns, wherever they are. A relation reads their characteristics.
+    OwnCommanders,
 }
 
 /// The kind of producer a description restates (`docs`: the reader never
