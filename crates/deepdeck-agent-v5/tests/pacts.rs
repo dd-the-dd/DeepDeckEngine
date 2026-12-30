@@ -74,6 +74,8 @@ const MOUNTAIN: Printed = (
 const BEAR: Printed = ("Bear", "Creature — Bear", "{1}{G}", "2/2", "");
 const WURM: Printed = ("Wurm", "Creature — Wurm", "{4}{G}{G}", "6/4", "");
 const BOAR: Printed = ("Boar", "Creature — Boar", "{1}{G}", "3/2", "Haste");
+const RITUAL: Printed = ("Ritual", "Instant", "{G}", "", "Add {G}{G}{G}.");
+const GLIMPSE: Printed = ("Glimpse", "Instant", "{G}", "", "Draw a card.");
 const AXE: Printed = (
     "Lava Axe",
     "Sorcery",
@@ -407,6 +409,7 @@ impl Game {
         if !state["outcome"].is_null() {
             seats.out.said.push(state["outcome"].to_string());
         }
+        println!("{}\n", seats.out.told());
         seats.out
     }
 }
@@ -487,6 +490,37 @@ fn a_pact_that_wins_this_turn_is_cast_whatever_it_costs_later() {
     }
     .play();
     assert_eq!(played.winner.as_deref(), Some("me"), "{}", played.told());
+}
+
+/// My main phase, a pact in hand.
+fn mine(lands: usize, others: Vec<&'static str>) -> Played {
+    Game {
+        active: "me",
+        step: "precombatMain",
+        mine: vec![FOREST, SUMMONER, BEAR, RITUAL, GLIMPSE],
+        hand: [vec!["Summoner's Pact"], others].concat(),
+        next: vec!["Bear", "Bear", "Bear"],
+        lands,
+        turns: 3,
+        ..Game::default()
+    }
+    .play()
+}
+
+#[test]
+fn a_debt_is_remembered_until_it_is_paid() {
+    // on my own turn, with too few lands: the debt is two turns away
+    let short = mine(2, vec![]);
+    assert!(!short.cast("Summoner's Pact"), "{}", short.told());
+    // whatever I do with it, I do not lose: a land to play, a spell that makes the mana, one that would spend it
+    for (lands, others) in [
+        (3, vec!["Forest"]),
+        (2, vec!["Ritual"]),
+        (4, vec!["Glimpse", "Glimpse"]),
+    ] {
+        let played = mine(lands, others);
+        assert_eq!(played.winner, None, "{}", played.told());
+    }
 }
 
 /// Their Lava Axe, my Pact of Negation.
