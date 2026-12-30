@@ -1071,6 +1071,8 @@ pub struct TurnTree {
     /// Where what is owed is asked for.
     attentes: FxHashSet<Sym>,
     tirs: Vec<Move>,
+    /// The cards of each player's graveyard that may replace its draws.
+    dragues: Map<Sym, Vec<Move>>,
     legendes: bool,
     exils: Map<Sym, Vec<Move>>,
     /// A process that may start again: its request -> (yes, no).
@@ -1162,6 +1164,12 @@ impl TurnTree {
             })
             .cloned()
             .collect();
+        let mut dragues: Map<Sym, Vec<Move>> = Map::default();
+        for t in tous.iter().filter(|t| t.is("dredge")) {
+            if let Some(q) = t.side {
+                dragues.entry(q).or_default().push(t.clone());
+            }
+        }
         let mut exils: Map<Sym, Vec<Move>> = Map::default();
         let mut encore = Map::default();
         let mut fouilles: Map<Sym, Map<i64, Map<Option<Sym>, Move>>> = Map::default();
@@ -1354,6 +1362,7 @@ impl TurnTree {
             dus,
             attentes,
             tirs,
+            dragues,
             exils,
             encore,
             fouilles,
@@ -1489,6 +1498,24 @@ impl TurnTree {
             apres.add(sym!("paid:{q}"), v);
         }
         apres
+    }
+
+    /// The draw q was asked for made, or replaced by this card of its graveyard: the cards milled for it are the next ones of
+    /// the order. None when the net has no such move here.
+    pub fn pige_ou_drague(
+        &self,
+        m: &Marking,
+        q: Sym,
+        carte: Option<Sym>,
+        ordre: &mut Ordre,
+    ) -> Option<Marking> {
+        let Some(carte) = carte else {
+            return self.tire(m, q, ordre);
+        };
+        let voies = self.dragues.get(&q)?;
+        let t = voies.iter().find(|t| t.card == Some(carte))?;
+        let n = self.net.settle(&self.net.try_fire(m, t)?);
+        Some(self.meule(n, ordre))
     }
 
     fn tire(&self, m: &Marking, q: Sym, ordre: &mut Ordre) -> Option<Marking> {
