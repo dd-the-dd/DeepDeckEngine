@@ -35,6 +35,7 @@ pub(super) struct DormantOutput {
     /// The mana units its activation spends at least.
     pub spent: usize,
     pub cost_tier: u8,
+    pub choice: ManaChoice,
 }
 
 pub(super) struct OrderedManaState {
@@ -247,6 +248,19 @@ fn shrinking_condition(condition: &Value) -> bool {
     }
 }
 
+/// An amount nothing a payment does can enlarge: such a count, or the
+/// counters on the source itself (Everflowing Chalice), since no producer
+/// admitted beside it puts any.
+fn settled_amount(expression: &Value) -> bool {
+    shrinking_count(expression)
+        || (value_kind(expression) == Some("countCounters")
+            && value_kind(&expression["object"]) == Some("self")
+            && expression["counter"].is_string()
+            && expression
+                .as_object()
+                .is_some_and(|fields| fields.len() == 3))
+}
+
 /// `{C} for each Locus on the battlefield`, `{C}. If you control ..., add
 /// {C}{C}{C} instead`: the output evaluated now holds every output any later
 /// moment of the payment gives.
@@ -254,7 +268,7 @@ fn shrinking_output(mana: &Value) -> bool {
     match value_kind(mana) {
         Some("fixedMana") => {
             mana["symbol"].is_string()
-                && shrinking_count(&mana["amount"])
+                && settled_amount(&mana["amount"])
                 && mana.as_object().is_some_and(|fields| fields.len() == 3)
         }
         Some("conditionalMana") => {
@@ -1308,38 +1322,36 @@ impl GameEngine {
         };
         let mut open_producers = Vec::new();
         let mut planned_outputs = Vec::new();
-        if let Some(types_fixed) = fixed_world {
-            for permanent in &player.battlefield {
-                let plan = plans
-                    .get(&permanent.instance_id)
-                    .map(Vec::as_slice)
-                    .unwrap_or(&[]);
-                let usable = |choice: &&ManaChoice| {
-                    !(permanent.tapped && choice_taps_its_source(choice, permanent))
-                };
-                if !mana_abilities_are_once_per_source_of(permanent, mana_costs, types_fixed)
+        for permanent in &player.battlefield {
+            let plan = plans
+                .get(&permanent.instance_id)
+                .map(Vec::as_slice)
+                .unwrap_or(&[]);
+            let usable = |choice: &&ManaChoice| {
+                !(permanent.tapped && choice_taps_its_source(choice, permanent))
+            };
+            if let Some(types_fixed) = fixed_world
+                && (!mana_abilities_are_once_per_source_of(permanent, mana_costs, types_fixed)
                     || !plan
                         .iter()
                         .filter(usable)
-                        .all(|choice| fixed_production(choice, permanent, scope, types_fixed))
-                {
-                    open_producers.push(permanent.instance_id.clone());
-                }
-                planned_outputs.extend(plan.iter().filter(usable).map(|choice| PlannedOutput {
-                    source_id: permanent.instance_id.clone(),
-                    spent: mana_payment::mana_units_spent(&choice.activation_requirement),
-                    pays_life: choice.life_cost > 0,
-                    pays_mana: !choice.activation_requirement.is_empty(),
-                    taps_source: choice_taps_its_source(choice, permanent),
-                    sacrifices_source: choice.sacrifices_source,
-                    cost_tier: mana_payment::mana_cost_tier(
-                        choice,
-                        automatically_pure(choice, permanent),
-                    ),
-                    symbols: choice.symbols.clone(),
-                    spend_restriction: choice.spend_restriction.clone(),
-                }));
+                        .all(|choice| fixed_production(choice, permanent, scope, types_fixed)))
+            {
+                open_producers.push(permanent.instance_id.clone());
             }
+            planned_outputs.extend(plan.iter().filter(usable).map(|choice| PlannedOutput {
+                source_id: permanent.instance_id.clone(),
+                spent: mana_payment::mana_units_spent(&choice.activation_requirement),
+                pays_life: choice.life_cost > 0,
+                pays_mana: !choice.activation_requirement.is_empty(),
+                taps_source: choice_taps_its_source(choice, permanent),
+                sacrifices_source: choice.sacrifices_source,
+                cost_tier: mana_payment::mana_cost_tier(
+                    choice,
+                    automatically_pure(choice, permanent),
+                ),
+                choice: choice.clone(),
+            }));
         }
         Ok(OrderedWorldProjection {
             departed: BTreeSet::new(),
@@ -1591,8 +1603,7 @@ impl GameEngine {
 #[derive(Clone, Debug)]
 struct PlannedOutput {
     source_id: String,
-    symbols: Vec<String>,
-    spend_restriction: Option<Value>,
+    choice: ManaChoice,
     spent: usize,
     pays_life: bool,
     /// Its activation pays mana, Phyrexian mana included.
@@ -1932,7 +1943,7 @@ impl OrderedWorldProjection {
                 && !(output.sacrifices_source && spending.excluded_sources.keeps(&output.source_id))
         }) {
             let spendable = produced_mana_can_pay(
-                &output.spend_restriction,
+                &output.choice.spend_restriction,
                 spending.spending_card,
                 spending.ability_source,
                 spending.spending_source_zone,
@@ -1943,9 +1954,10 @@ impl OrderedWorldProjection {
             if output.spent > 0 && spendable {
                 dormant_outputs.push(DormantOutput {
                     source_id: output.source_id.clone(),
-                    symbols: output.symbols.clone(),
+                    symbols: output.choice.symbols.clone(),
                     spent: output.spent,
                     cost_tier: output.cost_tier,
+                    choice: output.choice.clone(),
                 });
             }
         }

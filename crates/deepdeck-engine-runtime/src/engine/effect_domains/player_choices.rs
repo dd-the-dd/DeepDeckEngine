@@ -87,7 +87,7 @@ impl GameEngine {
         stack_object: &StackObject,
         bindings: &mut BTreeMap<String, RuntimeBinding>,
         decisions: &mut BTreeMap<String, Value>,
-        _provider: &mut dyn DecisionProvider,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<bool, EngineError> {
         match value_kind(effect) {
             Some("loseUnspentMana") => self.lose_unspent_mana(effect, stack_object, bindings)?,
@@ -95,10 +95,16 @@ impl GameEngine {
                 self.remove_all_player_counters(effect, stack_object, bindings)?;
             }
             Some("exchangeLifeTotals") => {
-                self.exchange_life_totals(effect, stack_object, bindings)?;
+                self.exchange_life_totals(effect, stack_object, bindings, provider)?;
             }
             Some("exchangeLifeTotalWithStat") => {
-                self.exchange_life_total_with_stat(effect, stack_object, bindings, decisions)?;
+                self.exchange_life_total_with_stat(
+                    effect,
+                    stack_object,
+                    bindings,
+                    decisions,
+                    provider,
+                )?;
             }
             _ => {
                 return Err(EngineError::new(format!(
@@ -180,12 +186,7 @@ impl GameEngine {
             return Ok(true);
         }
         if total > current {
-            let gain = total
-                .checked_sub(current)
-                .ok_or_else(|| EngineError::new("life-total exchange gain overflow"))?;
-            return Ok(self
-                .prepare_life_gain(player_id, gain)?
-                .is_some_and(|plan| !plan.prevented));
+            return Ok(!self.life_gain_is_prevented(player_id));
         }
         // The loss is checked by the same preparation the loss itself runs
         // (`life_loss_is_possible`), so a rule that forbids losing life
@@ -203,13 +204,14 @@ impl GameEngine {
         player_id: &str,
         total: i32,
         stack_object: &StackObject,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<(), EngineError> {
         let current = self.state.players[self.player_index(player_id)?].life;
         if total > current {
             let gained = total
                 .checked_sub(current)
                 .ok_or_else(|| EngineError::new("life-total exchange gain overflow"))?;
-            self.gain_life(player_id, gained)?;
+            self.gain_life(player_id, gained, Some(provider))?;
         } else if total < current {
             let lost = current
                 .checked_sub(total)
@@ -233,6 +235,7 @@ impl GameEngine {
         effect: &Value,
         stack_object: &StackObject,
         bindings: &BTreeMap<String, RuntimeBinding>,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<(), EngineError> {
         let (Some(first), Some(second)) = (
             self.resolve_player(&effect["player"], stack_object, bindings),
@@ -250,8 +253,8 @@ impl GameEngine {
         {
             return Ok(());
         }
-        self.change_life_total_to(&first, second_life, stack_object)?;
-        self.change_life_total_to(&second, first_life, stack_object)?;
+        self.change_life_total_to(&first, second_life, stack_object, provider)?;
+        self.change_life_total_to(&second, first_life, stack_object, provider)?;
         self.record_event(
             "lifeTotalsExchanged",
             Some(stack_object.controller.clone()),
@@ -270,6 +273,7 @@ impl GameEngine {
         stack_object: &StackObject,
         bindings: &BTreeMap<String, RuntimeBinding>,
         decisions: &BTreeMap<String, Value>,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<(), EngineError> {
         let Some(player_id) = self.resolve_player(&effect["player"], stack_object, bindings) else {
             return Ok(());
@@ -295,7 +299,7 @@ impl GameEngine {
         if !self.life_total_can_become(&player_id, value)? {
             return Ok(());
         }
-        self.change_life_total_to(&player_id, value, stack_object)?;
+        self.change_life_total_to(&player_id, value, stack_object, provider)?;
         // The life change can't move the object, but a replacement or a
         // state-based action is not run here; re-read its position anyway.
         let Some((owner_index, card_index)) = self.permanent_position(instance_id) else {

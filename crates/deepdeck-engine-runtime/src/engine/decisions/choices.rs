@@ -34,6 +34,33 @@ impl GameEngine {
         prompt: String,
         source_card_instance_id: Option<String>,
     ) -> Result<i32, EngineError> {
+        self.choose_number_about(
+            provider,
+            request_id,
+            player_id,
+            decision_id,
+            minimum,
+            maximum,
+            prompt,
+            source_card_instance_id,
+            BTreeMap::new(),
+        )
+    }
+
+    /// The same, `decisions` telling what the number is part of.
+    #[allow(clippy::too_many_arguments)]
+    pub(in crate::engine) fn choose_number_about(
+        &self,
+        provider: &mut dyn DecisionProvider,
+        request_id: String,
+        player_id: String,
+        decision_id: String,
+        minimum: i32,
+        maximum: i32,
+        prompt: String,
+        source_card_instance_id: Option<String>,
+        decisions: BTreeMap<String, Value>,
+    ) -> Result<i32, EngineError> {
         self.check_quantity_failure()?;
         if maximum < minimum {
             return Err(EngineError::new(
@@ -60,7 +87,7 @@ impl GameEngine {
                 label: prompt,
                 card_instance_id: source_card_instance_id,
                 payment_sources: Vec::new(),
-                decisions: BTreeMap::new(),
+                decisions,
                 targets: BTreeMap::new(),
                 target_order: Vec::new(),
                 attacker_id: None,

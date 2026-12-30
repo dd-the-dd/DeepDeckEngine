@@ -22,6 +22,17 @@ impl GameEngine {
         maximum: usize,
         constraints: &[SelectionConstraint],
     ) -> Vec<Vec<String>> {
+        Self::legal_selections_within(objects, count, maximum, constraints).0
+    }
+
+    /// `legal_selections`, and whether the search was not cut short by its
+    /// budget: what it found below `maximum` is then every legal selection.
+    pub(in crate::engine) fn legal_selections_within(
+        objects: &[String],
+        count: usize,
+        maximum: usize,
+        constraints: &[SelectionConstraint],
+    ) -> (Vec<Vec<String>>, bool) {
         struct Search<'a> {
             objects: &'a [String],
             constraints: &'a [SelectionConstraint],
@@ -58,10 +69,10 @@ impl GameEngine {
             }
         }
         if constraints.is_empty() {
-            return Self::resolution_selections(objects, count, maximum);
+            return (Self::resolution_selections(objects, count, maximum), true);
         }
         if count > objects.len() || maximum == 0 {
-            return Vec::new();
+            return (Vec::new(), true);
         }
         let mut search = Search {
             objects,
@@ -72,7 +83,7 @@ impl GameEngine {
             found: Vec::new(),
         };
         extend(&mut search, 0, count);
-        search.found
+        (search.found, search.budget > 0)
     }
 
     /// The legal selections offered for a choice of `minimum` to `maximum`

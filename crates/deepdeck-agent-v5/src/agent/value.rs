@@ -285,6 +285,8 @@ pub struct TreeAgent {
     /// What I played last: the Engine asks what pays for it before the observation shows it.
     pub playing: RefCell<Option<Action>>,
     pub on_stack: RefCell<Map<Sym, Ir>>,
+    /// The objects a payment was weighed with, and the question that will ask for them.
+    pub to_give: RefCell<Option<(Sym, Vec<Sym>)>>,
     pub went: RefCell<Vec<Played>>,
     /// The positions this turn's decisions were taken at (`stood_at`), and the turn.
     pub stood: RefCell<(i64, Set<MarkingKey>)>,
@@ -397,6 +399,7 @@ impl TreeAgent {
             just_ordered: RefCell::default(),
             first_to_last: RefCell::default(),
             on_stack: RefCell::default(),
+            to_give: RefCell::default(),
             went: RefCell::default(),
             stood: RefCell::default(),
             present: Cell::default(),

@@ -11,10 +11,12 @@
 //! is asked, unless a prevention does something besides (CR 615.5): then the
 //! order is asked, for it decides whether that prevention applies. Prevention
 //! programs do not apply to damage that can't be prevented, except that such
-//! an additional effect still happens (CR 615.12). No Oracle text is
-//! interpreted here.
+//! an additional effect still happens (CR 615.12). The prevention shields of
+//! resolved effects (CR 615.7) apply to the same event and are ordered with
+//! the rest. No Oracle text is interpreted here.
 use serde::Deserialize;
-use serde_json::Value;
+use serde_json::{Value, json};
+use std::collections::BTreeSet;
 
 use super::prevention_rider::{PreventionRider, prevention_rider_supported};
 use super::quantity_replacement::{OptionalQuantityProvider, QuantityExpression};
@@ -24,9 +26,10 @@ use super::{
     permanent_filter_supported, value_kind,
 };
 
-/// Bounded order analysis: beyond this many simultaneous programs an order
-/// that changes the result is always asked rather than enumerated.
-const MAX_ENUMERATED_PROGRAMS: usize = 5;
+/// Bounded order analysis: beyond this many positions the order is asked
+/// without knowing whether it changes the result, and what each answer leads
+/// to is not told with the question.
+const MOST_POSITIONS_READ: usize = 4096;
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -207,6 +210,8 @@ pub(super) struct AppliedDamagePrevention {
     pub amount: i32,
     /// The prevention's additional effect and the object it comes from.
     pub rider: Option<(PreventionRider, CardInstance)>,
+    /// The shield that applied, as it stands in the rule modifiers.
+    pub shield: Option<Value>,
 }
 
 pub(super) struct DamageReplacementOutcome {
@@ -215,6 +220,8 @@ pub(super) struct DamageReplacementOutcome {
     /// Some applied program changed the amount by a modification (not a
     /// prevention); fixed-order legacy amount effects then can't be combined.
     pub modified: bool,
+    /// Some applied effect is a program, not a shield.
+    pub programs_applied: bool,
     pub applied: Vec<String>,
 }
 
@@ -222,6 +229,107 @@ struct ActiveProgram {
     id: String,
     source: CardInstance,
     program: DamageProgram,
+}
+
+/// One effect that can apply to a damage event.
+enum ActiveEffect {
+    Program(Box<ActiveProgram>),
+    /// A prevention shield that applies to the event (CR 615.7).
+    Shield {
+        id: String,
+        /// What it can still prevent; `None` is all of the damage.
+        remaining: Option<i32>,
+        shield: Value,
+    },
+}
+
+impl ActiveEffect {
+    fn shield(shield: Value) -> Self {
+        Self::Shield {
+            id: format!("damagePreventionShield:{}", shield["shieldId"]),
+            remaining: shield["remaining"]
+                .as_i64()
+                .map(|remaining| i32::try_from(remaining).unwrap_or(i32::MAX)),
+            shield,
+        }
+    }
+
+    fn id(&self) -> &str {
+        match self {
+            Self::Program(program) => &program.id,
+            Self::Shield { id, .. } => id,
+        }
+    }
+
+    /// The object it comes from and its name; a shield may know neither.
+    fn source(&self) -> (String, String) {
+        match self {
+            Self::Program(program) => (
+                program.source.instance_id.clone(),
+                program.source.definition.name.to_string(),
+            ),
+            Self::Shield {
+                remaining, shield, ..
+            } => (
+                shield["riderSourceId"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .to_string(),
+                match remaining {
+                    Some(remaining) => format!("the prevention of the next {remaining} damage"),
+                    None => "the prevention of all of the damage".to_string(),
+                },
+            ),
+        }
+    }
+
+    fn is_shield(&self) -> bool {
+        matches!(self, Self::Shield { .. })
+    }
+
+    /// Whether it does something besides changing the amount (CR 615.5).
+    fn has_rider(&self) -> bool {
+        match self {
+            Self::Program(program) => program.rider().is_some(),
+            Self::Shield { shield, .. } => !shield["rider"].is_null(),
+        }
+    }
+
+    /// The amount after it, and the part it prevented.
+    fn apply(&self, amount: i32, can_prevent: bool) -> Result<(i32, i32), EngineError> {
+        match self {
+            Self::Program(program) => program.apply(amount, can_prevent),
+            Self::Shield { .. } if !can_prevent => Ok((amount, 0)),
+            Self::Shield { remaining, .. } => {
+                let prevented = remaining.unwrap_or(amount).clamp(0, amount.max(0));
+                Ok((amount - prevented, prevented))
+            }
+        }
+    }
+
+    /// What preventing `prevented` uses up: that much of a finite shield, or
+    /// a `next time` shield as a whole.
+    fn uses_up(&self, prevented: i32) -> i32 {
+        match self {
+            Self::Shield {
+                remaining: Some(_), ..
+            } => prevented,
+            Self::Shield { shield, .. } if shield["nextTimeOnly"].as_bool() == Some(true) => {
+                prevented.min(1)
+            }
+            _ => 0,
+        }
+    }
+}
+
+/// One way a damage event can end: the amount dealt, and what it uses up of
+/// each shield.
+type DamageResult = (i32, Vec<i32>);
+
+/// The results the effects left can come to, in every order.
+struct DamageReach {
+    seen: BTreeSet<(Vec<bool>, DamageResult)>,
+    results: BTreeSet<DamageResult>,
 }
 
 impl ActiveProgram {
@@ -387,6 +495,25 @@ impl GameEngine {
             }
     }
 
+    fn damage_effect_applies(
+        &self,
+        active: &ActiveEffect,
+        event: &DamageEventView<'_>,
+        amount: i32,
+        can_prevent: bool,
+    ) -> bool {
+        match active {
+            ActiveEffect::Program(program) => {
+                self.damage_program_applies(program, event, amount, can_prevent)
+            }
+            // Its restrictions were read when it was collected: none of them
+            // depends on the amount.
+            ActiveEffect::Shield { remaining, .. } => {
+                can_prevent && amount > 0 && remaining.is_none_or(|remaining| remaining > 0)
+            }
+        }
+    }
+
     fn active_damage_programs(&self) -> Vec<ActiveProgram> {
         self.battlefield_static_modifiers()
             .into_iter()
@@ -454,61 +581,109 @@ impl GameEngine {
             .collect()
     }
 
-    /// Every final amount reachable by applying the applicable programs in
-    /// some order, re-checking applicability after each step.
-    fn reachable_damage_amounts(
+    /// Every result reachable by applying the applicable effects in some
+    /// order, re-checking applicability after each step. Returns whether all
+    /// of them were read.
+    #[allow(clippy::too_many_arguments)]
+    fn visit_damage_results(
         &self,
-        programs: &[ActiveProgram],
+        effects: &[ActiveEffect],
         used: &mut Vec<bool>,
         event: &DamageEventView<'_>,
-        amount: i32,
+        reached: DamageResult,
         can_prevent: bool,
-        results: &mut Vec<i32>,
-    ) -> Result<(), EngineError> {
+        reach: &mut DamageReach,
+    ) -> Result<bool, EngineError> {
+        if !reach.seen.insert((used.clone(), reached.clone())) {
+            return Ok(true);
+        }
+        if reach.seen.len() > MOST_POSITIONS_READ {
+            return Ok(false);
+        }
+        let (amount, prevented_by) = &reached;
         let mut any = false;
-        for index in 0..programs.len() {
+        for index in 0..effects.len() {
             if used[index]
-                || !self.damage_program_applies(&programs[index], event, amount, can_prevent)
+                || !self.damage_effect_applies(&effects[index], event, *amount, can_prevent)
             {
                 continue;
             }
             any = true;
-            let (next, _) = programs[index].apply(amount, can_prevent)?;
+            let (next, prevented) = effects[index].apply(*amount, can_prevent)?;
+            let mut prevented_by = prevented_by.clone();
+            prevented_by[index] = effects[index].uses_up(prevented);
             used[index] = true;
-            self.reachable_damage_amounts(programs, used, event, next, can_prevent, results)?;
+            let read = self.visit_damage_results(
+                effects,
+                used,
+                event,
+                (next, prevented_by),
+                can_prevent,
+                reach,
+            )?;
             used[index] = false;
+            if !read {
+                return Ok(false);
+            }
         }
-        if !any && !results.contains(&amount) {
-            results.push(amount);
+        if !any {
+            reach.results.insert(reached);
         }
-        Ok(())
+        Ok(true)
     }
 
-    /// Apply the static damage replacements and preventions to one event.
+    /// The results from `amount` once the `used` effects have applied;
+    /// `None` when they are too many to read.
+    fn reachable_damage_results(
+        &self,
+        effects: &[ActiveEffect],
+        used: &mut Vec<bool>,
+        event: &DamageEventView<'_>,
+        reached: DamageResult,
+        can_prevent: bool,
+    ) -> Result<Option<BTreeSet<DamageResult>>, EngineError> {
+        let mut reach = DamageReach {
+            seen: BTreeSet::new(),
+            results: BTreeSet::new(),
+        };
+        let read =
+            self.visit_damage_results(effects, used, event, reached, can_prevent, &mut reach)?;
+        Ok(read.then_some(reach.results))
+    }
+
+    /// Apply the static damage replacements and preventions, and the
+    /// prevention `shields` that apply to it, to one event.
     pub(super) fn apply_damage_replacements(
         &self,
         event: &DamageEventView<'_>,
         amount: i32,
         can_prevent: bool,
+        shields: Vec<Value>,
         provider: &mut OptionalQuantityProvider<'_>,
     ) -> Result<DamageReplacementOutcome, EngineError> {
-        let programs = self.active_damage_programs();
         let mut outcome = DamageReplacementOutcome {
             amount,
             preventions: Vec::new(),
             modified: false,
+            programs_applied: false,
             applied: Vec::new(),
         };
-        if programs.is_empty() || amount <= 0 {
+        let effects = self
+            .active_damage_programs()
+            .into_iter()
+            .map(|program| ActiveEffect::Program(Box::new(program)))
+            .chain(shields.into_iter().map(ActiveEffect::shield))
+            .collect::<Vec<_>>();
+        if effects.is_empty() || amount <= 0 {
             return Ok(outcome);
         }
-        let mut used = vec![false; programs.len()];
+        let mut used = vec![false; effects.len()];
         loop {
-            let applicable = (0..programs.len())
+            let applicable = (0..effects.len())
                 .filter(|index| {
                     !used[*index]
-                        && self.damage_program_applies(
-                            &programs[*index],
+                        && self.damage_effect_applies(
+                            &effects[*index],
                             event,
                             outcome.amount,
                             can_prevent,
@@ -518,56 +693,78 @@ impl GameEngine {
             let Some(&first) = applicable.first() else {
                 break;
             };
-            let index = if applicable.len() == 1
-                || (applicable.len() <= MAX_ENUMERATED_PROGRAMS
-                    && applicable
-                        .iter()
-                        .all(|index| programs[*index].rider().is_none())
-                    && {
-                        let mut results = Vec::new();
-                        let mut trial = used.clone();
-                        self.reachable_damage_amounts(
-                            &programs,
-                            &mut trial,
+            // Shields alone are used up in the order they were created: the
+            // damage is the same.
+            let in_order = applicable.len() == 1
+                || applicable.iter().all(|index| effects[*index].is_shield())
+                || (applicable.iter().all(|index| !effects[*index].has_rider())
+                    && self
+                        .reachable_damage_results(
+                            &effects,
+                            &mut used.clone(),
                             event,
-                            outcome.amount,
+                            (outcome.amount, vec![0; effects.len()]),
                             can_prevent,
-                            &mut results,
-                        )?;
-                        results.len() == 1
-                    }) {
+                        )?
+                        .is_some_and(|results| results.len() == 1));
+            let index = if in_order {
                 first
             } else {
-                self.choose_damage_replacement(&programs, &applicable, event, &outcome, provider)?
+                self.choose_damage_replacement(
+                    &effects,
+                    &used,
+                    &applicable,
+                    event,
+                    &outcome,
+                    can_prevent,
+                    provider,
+                )?
             };
-            let (next, prevented) = programs[index].apply(outcome.amount, can_prevent)?;
-            if programs[index].is_prevention() {
-                outcome.preventions.push(AppliedDamagePrevention {
-                    program_id: programs[index].id.clone(),
-                    replaced: outcome.amount,
-                    amount: prevented,
-                    rider: programs[index]
+            let effect = &effects[index];
+            let (next, prevented) = effect.apply(outcome.amount, can_prevent)?;
+            let prevention = |rider, shield| AppliedDamagePrevention {
+                program_id: effect.id().to_string(),
+                replaced: outcome.amount,
+                amount: prevented,
+                rider,
+                shield,
+            };
+            match effect {
+                ActiveEffect::Program(program) if !program.is_prevention() => {
+                    outcome.modified |= next != outcome.amount;
+                    outcome.programs_applied = true;
+                }
+                ActiveEffect::Program(program) => {
+                    let rider = program
                         .rider()
-                        .map(|rider| (rider.clone(), programs[index].source.clone())),
-                });
-            } else {
-                outcome.modified |= next != outcome.amount;
+                        .map(|rider| (rider.clone(), program.source.clone()));
+                    let prevention = prevention(rider, None);
+                    outcome.preventions.push(prevention);
+                    outcome.programs_applied = true;
+                }
+                ActiveEffect::Shield { shield, .. } => {
+                    let prevention = prevention(None, Some(shield.clone()));
+                    outcome.preventions.push(prevention);
+                }
             }
             outcome.amount = next;
             used[index] = true;
-            outcome.applied.push(programs[index].id.clone());
+            outcome.applied.push(effect.id().to_string());
         }
         Ok(outcome)
     }
 
     /// CR 616.1: the affected player, or the affected permanent's controller,
     /// chooses which applicable replacement or prevention to apply next.
+    #[allow(clippy::too_many_arguments)]
     fn choose_damage_replacement(
         &self,
-        programs: &[ActiveProgram],
+        effects: &[ActiveEffect],
+        used: &[bool],
         applicable: &[usize],
         event: &DamageEventView<'_>,
         outcome: &DamageReplacementOutcome,
+        can_prevent: bool,
         provider: &mut OptionalQuantityProvider<'_>,
     ) -> Result<usize, EngineError> {
         if provider.0.is_none() {
@@ -575,14 +772,13 @@ impl GameEngine {
                 "damage replacements whose order changes the result require the affected player's choice",
             ));
         }
-        let player = match event.target {
-            TargetRef::Player { player_id } => player_id.clone(),
+        let (player, recipient, recipient_id) = match event.target {
+            TargetRef::Player { player_id } => (player_id.clone(), "playerId", player_id),
             TargetRef::Permanent { instance_id } => self
                 .permanent_position(instance_id)
                 .map(|(player_index, card_index)| {
-                    self.state.players[player_index].battlefield[card_index]
-                        .controller
-                        .clone()
+                    let permanent = &self.state.players[player_index].battlefield[card_index];
+                    (permanent.controller.clone(), "permanentId", instance_id)
                 })
                 .ok_or_else(|| EngineError::new("damaged permanent has no controller"))?,
             _ => {
@@ -591,17 +787,40 @@ impl GameEngine {
                 ));
             }
         };
-        let options = applicable
+        let sources = applicable
             .iter()
-            .map(|index| {
-                let program = &programs[*index];
-                ReplacementChoiceOption {
-                    id: &program.id,
-                    source_id: &program.source.instance_id,
-                    source_name: &program.source.definition.name,
-                }
-            })
+            .map(|index| effects[*index].source())
             .collect::<Vec<_>>();
+        let mut options = Vec::with_capacity(applicable.len());
+        for (index, (source_id, source_name)) in applicable.iter().zip(&sources) {
+            let (next, prevented) = effects[*index].apply(outcome.amount, can_prevent)?;
+            let mut then = used.to_vec();
+            then[*index] = true;
+            let mut prevented_by = vec![0; effects.len()];
+            prevented_by[*index] = effects[*index].uses_up(prevented);
+            let results = self.reachable_damage_results(
+                effects,
+                &mut then,
+                event,
+                (next, prevented_by),
+                can_prevent,
+            )?;
+            options.push(ReplacementChoiceOption {
+                id: effects[*index].id(),
+                source_id,
+                source_name,
+                outcomes: results.map(|results| {
+                    let results = results
+                        .iter()
+                        .map(|(amount, prevented_by)| {
+                            let used = prevented_by.iter().map(|by| i64::from(*by));
+                            json!({ "amount": amount, "shieldUsed": used.sum::<i64>() })
+                        })
+                        .collect::<Vec<_>>();
+                    json!({ "event": "damage", recipient: recipient_id, "results": results })
+                }),
+            });
+        }
         let chosen = self.choose_replacement(
             &player,
             "damage-replacement",
@@ -613,7 +832,7 @@ impl GameEngine {
         applicable
             .iter()
             .copied()
-            .find(|index| programs[*index].id == chosen)
+            .find(|index| effects[*index].id() == chosen)
             .ok_or_else(|| EngineError::new("damage replacement choice has no matching program"))
     }
 }
