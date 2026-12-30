@@ -1510,7 +1510,7 @@ impl TurnTree {
         ordre: &mut Ordre,
     ) -> Option<Marking> {
         let Some(carte) = carte else {
-            return self.tire(m, q, ordre);
+            return self.pige(m, q, ordre);
         };
         let voies = self.dragues.get(&q)?;
         let t = voies.iter().find(|t| t.card == Some(carte))?;
@@ -1518,7 +1518,49 @@ impl TurnTree {
         Some(self.meule(n, ordre))
     }
 
+    /// The card of its graveyard q would rather have back than a card of its library, if there is one. It does not know what it
+    /// would mill: that is read on the last cards of the order, which say nothing of the next ones.
+    fn drague(&self, m: &Marking, q: Sym, ordre: &Ordre) -> Option<Sym> {
+        let voies = self.dragues.get(&q)?;
+        let mut voies = voies.iter().filter(|t| self.net.enabled(m, t)).peekable();
+        voies.peek()?;
+        let demande = sym!("drawReq:{q}");
+        let fini = m.with(demande, m.at(demande) - 1.0);
+        let noms = Self::noms_en_bibliotheque(m, q);
+        let dessus = self.dessus(m, q, ordre.get(&q)?);
+        let pigee = if let Some(i) = dessus.filter(|_| m.at(sym!("known:{q}")) >= 1.0) {
+            self.tenue(&fini, q, ordre[&q][i])
+        } else if noms.is_empty() {
+            return None;
+        } else {
+            self.moyenne(&fini, q, &noms)
+        };
+        let root = self.root.borrow().clone();
+        let mut fin = ordre.clone();
+        fin.get_mut(&q)?.reverse();
+        let offres: Vec<(f64, Sym)> = voies
+            .filter_map(|t| {
+                let carte = t.card?;
+                let n = self.pige_ou_drague(m, q, Some(carte), &mut fin.clone())?;
+                Some((self.note(&root, &n, q), carte))
+            })
+            .collect();
+        let (mieux, carte) = first_max(offres, |(v, c)| (*v, *c))?;
+        (mieux > pigee).then_some(carte)
+    }
+
+    /// The draw q was asked for, replaced when q has better.
     fn tire(&self, m: &Marking, q: Sym, ordre: &mut Ordre) -> Option<Marking> {
+        if let Some(carte) = self.drague(m, q, ordre)
+            && let Some(n) = self.pige_ou_drague(m, q, Some(carte), ordre)
+        {
+            self.compter("pioches remplacees", 1);
+            return Some(n);
+        }
+        self.pige(m, q, ordre)
+    }
+
+    fn pige(&self, m: &Marking, q: Sym, ordre: &mut Ordre) -> Option<Marking> {
         let mut n = self.une_pioche(m, q, ordre)?;
         n.add(sym!("drew:{q}"), 1.0);
         Some(n)
