@@ -1193,7 +1193,7 @@ impl Builder {
     /// it stays blocked (CR 509.1h). Each grant made on an attacker gets a variant per block pair of the kind, which moves the pair to the derived kind's pair with the same
     /// blockers, and the attacker's combat bookkeeping with it. That bookkeeping is shared by the kind's blocked
     /// attackers, so with two of one kind blocked it moves with the first; a pair the derived kind has no place for gets
-    /// no variant. Run right after the combat net.
+    /// no variant (flying given to an attacker blocked by a creature that cannot block one with flying): it is said. Run right after the combat net.
     pub fn blocked_grants(&mut self) {
         let mut places: Vec<Sym> = self
             .net
@@ -1255,6 +1255,7 @@ impl Builder {
                 };
                 let moved = sym!("pair:{q}:{derived}:{rest}");
                 if !self.net.has(moved) {
+                    self.said("blockedGrants:noSuchPair");
                     continue;
                 }
                 let mut variant = super::tools::variant(

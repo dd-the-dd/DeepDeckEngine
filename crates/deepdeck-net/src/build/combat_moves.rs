@@ -133,7 +133,8 @@ pub fn protected(creature: &Kind, source: &Kind) -> bool {
 }
 
 /// `b` may not block `a`, but may have blocked it before `a` was given protection from its colour: the attacker stays
-/// blocked. It had the other keywords it has now: one with flying was not blocked by a creature that could block it without.
+/// blocked. It had the other keywords it has now: one with flying was not blocked by a creature that could block it without
+/// (given flying once blocked, it stays blocked too, CR 509.1h: no net holds that, `Builder::blocked_grants` says it).
 /// Only for the kinds of the proof (`Builder::written`): a model kind is blocked by both (`shields`).
 fn blocked_before(net: &PetriNet, p: Sym, a: &Kind, b: &Kind) -> bool {
     let plain = |info: &Kind| -> Keywords {
