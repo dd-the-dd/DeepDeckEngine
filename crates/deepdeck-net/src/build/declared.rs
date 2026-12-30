@@ -5,6 +5,7 @@
 use super::core::Builder;
 use super::effects::{in_delayed_leave, in_later_trigger, unless_discard};
 use super::flags::counted_entry;
+use super::mana_colors::READ_COLORS;
 use crate::cards::readers::{controller_of_self, effect_paths, read_in_flicker};
 use crate::{Ir, Sym, sym};
 
@@ -214,8 +215,15 @@ fn unread_effect(definition: &Ir, rule: &Ir, path: Sym, node: &Ir) -> Option<Sym
         "changeTargets" => Some(kind.into()),
         "addMana" => {
             let mana = node.get("mana");
-            (mana.is_map() && !READ_MANA.contains(&mana.kind()))
-                .then(|| sym!("addMana:{}", mana.kind()))
+            // (the colours that depend on the game are read, or told, with a mana ability: `mana_of_colors`)
+            let read = |kind: &str| {
+                READ_MANA.contains(&kind)
+                    || rule.kind() == "manaAbility" && READ_COLORS.contains(&kind)
+            };
+            std::iter::once(mana)
+                .chain(mana.get("options").items())
+                .find(|m| m.is_map() && !read(m.kind()))
+                .map(|m| sym!("addMana:{}", m.kind()))
         }
         // "if its mana value is less than the number of Mountains you control": a filter of a card is matched alone
         "castAnyNumber" => node

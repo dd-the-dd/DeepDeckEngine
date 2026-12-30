@@ -557,6 +557,8 @@ impl Builder {
         self.net.breath.stage("mana_while", &self.net);
         self.mana_counted();
         self.net.breath.stage("mana_counted", &self.net);
+        self.mana_colors();
+        self.net.breath.stage("mana_colors", &self.net);
         self.emptied_sources();
         self.net.breath.stage("emptied_sources", &self.net);
         self.stay_tapped();
@@ -725,6 +727,8 @@ impl Builder {
         self.net.breath.stage("land_names", &self.net);
         self.restricted_mana();
         self.net.breath.stage("restricted_mana", &self.net);
+        self.colors_kept();
+        self.net.breath.stage("colors_kept", &self.net);
         self.mana_kept();
         self.net.breath.stage("mana_kept", &self.net);
         self.searches_forgotten();

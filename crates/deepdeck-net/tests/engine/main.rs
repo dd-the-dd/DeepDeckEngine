@@ -12,6 +12,7 @@ mod granted_mana;
 mod graveyard_pick;
 mod impending;
 mod lasting;
+mod mana_colors;
 mod mill_until;
 mod mobilize;
 mod names;

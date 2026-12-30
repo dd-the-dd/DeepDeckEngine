@@ -47,6 +47,18 @@ struct Holder {
 /// A card that gives it, the place marked while it is where it does, and what else must hold.
 type Giving<'a> = (&'a ManaGrant, Sym, Option<Guard>);
 
+/// A mana ability given to lands of a player (`mana_given_to_lands`).
+pub struct GivenToLands {
+    pub holder: Sym,
+    pub piece: Sym,
+    pub ability: Ir,
+    /// Marked while the card that gives it is where it does.
+    pub marker: Sym,
+    /// Its condition: while it holds, while it does not.
+    pub gate: Option<(Guard, Guard)>,
+    pub lands: Vec<Sym>,
+}
+
 /// Has this object no other field than these?
 fn only(node: &Ir, known: &[&str]) -> bool {
     let mut fields = node.entries().iter();
@@ -320,6 +332,44 @@ impl Builder {
             }
         }
         self.mana_grants = grants;
+    }
+
+    /// The lands that have a mana ability from a static the net plays, and while what: what `mana_colors` reads of them.
+    pub fn mana_given_to_lands(&mut self) -> Vec<GivenToLands> {
+        let mut out = vec![];
+        for grant in self.mana_grants.clone() {
+            let Some((marker, _)) = self.gives_now(&grant) else {
+                continue; // (declared with its modifier)
+            };
+            let mut lands: Vec<Sym> = vec![];
+            for holder in self.mana_holders(grant.holder) {
+                let itself = (grant.side, grant.name) == (grant.holder, holder.card);
+                if !is_type(&holder.definition, "Land".into())
+                    || lands.contains(&holder.card)
+                    || !self.has_given(&grant, grant.holder, &holder)
+                {
+                    continue;
+                }
+                if itself && grant.objects.get("excludeSource").truthy() {
+                    self.said("manaColors:anotherSource"); // (two of them give it to each other)
+                    continue;
+                }
+                lands.push(holder.card);
+            }
+            if lands.is_empty() {
+                continue;
+            }
+            let rules = self.card_def(grant.holder, grant.piece);
+            out.push(GivenToLands {
+                holder: grant.holder,
+                piece: grant.piece,
+                ability: rules.get("rules").items()[0].clone(),
+                marker,
+                gate: self.static_gate(grant.side, &grant.condition),
+                lands,
+            });
+        }
+        out
     }
 
     /// The place that is marked while the card is where it gives the ability, and what else must hold; None when the net

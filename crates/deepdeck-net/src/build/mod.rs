@@ -17,6 +17,7 @@ pub mod legends;
 pub mod lines;
 pub mod locks;
 pub mod mana;
+pub mod mana_colors;
 pub mod names;
 pub mod processes;
 pub mod reader;

@@ -636,6 +636,10 @@ pub struct Builder {
     pub given_types: Vec<(Sym, Sym, Ir)>,
     /// The statics that change what a land tapped for mana makes: the marker of their source, the modifier (`land_mana_replaced`).
     pub land_mana: Vec<(Sym, Ir)>,
+    /// Per side, the colours of its commanders' identities (`mana_colors::commander_colors`).
+    pub commander_colors: Map<Sym, Option<Vec<Sym>>>,
+    /// The permanents that keep a colour chosen as they enter, with the colours to choose from (`colors_kept`).
+    pub dyed: Map<(Sym, Sym), Vec<Sym>>,
     /// Per `perCast:` place: the spells it counts, and the marker of its source (`taxes_per_spell`).
     pub taxed_per_cast: Map<Sym, (Sym, Sym)>,
     pub holds: Vec<(Sym, Sym, Sym, Sym, i64, Ir)>,
@@ -713,6 +717,8 @@ impl Builder {
         let decks = [deck_a, deck_b];
         let mut in_play: Map<Sym, Vec<Ir>> = Map::default();
         for (side, deck) in sides.into_iter().zip(decks) {
+            b.commander_colors
+                .insert(side, super::mana_colors::commander_colors(deck));
             // a token given with the lists (one in play): a kind of its own, in no library
             let (tokens, main): (Vec<Ir>, Vec<Ir>) = read::main_deck(deck)
                 .into_iter()

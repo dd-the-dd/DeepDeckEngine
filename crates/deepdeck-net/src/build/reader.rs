@@ -6,6 +6,7 @@
 use crate::build::combat_moves::strike_steps;
 use crate::build::core::str_or;
 use crate::build::mana::typed_place;
+use crate::build::mana_colors::{CHOSEN_COLOR, color_place};
 use crate::build::step_mana::main_phase_marks;
 use crate::build::tools::{parts, text_of, text_or};
 use crate::build::turn::set_phase;
@@ -186,6 +187,16 @@ fn chosen_type(card: &Ir, definition: &Ir) -> Option<Sym> {
         .find(types)
         .or_else(|| maps(card, "chosenValues").find(types))?;
     Some(text_or(kept.get("value"))).filter(|kind| !kind.is_empty())
+}
+
+/// The colour a permanent keeps ("as this land enters, choose a color"). None: not told, and it makes no mana of it.
+fn chosen_color(card: &Ir, definition: &Ir) -> Option<Sym> {
+    let colors = |value: &&Ir| value.get("decisionId").text() == CHOSEN_COLOR;
+    let kept = maps(definition, "rules")
+        .filter(|r| r.kind() == "storedDecisionValue")
+        .find(colors)
+        .or_else(|| maps(card, "chosenValues").find(colors))?;
+    Some(text_or(kept.get("value")))
 }
 
 /// The marking of the visible state of one Engine decision, as an agent receives it: `{"playerId", "observation", ...}`
@@ -1081,6 +1092,14 @@ fn read_decision(
                 // (a type no card of the list has pays for none of them)
                 let kind = chosen_type(card, &definition).unwrap_or("any".into());
                 let told = typed_place(side, name, kind);
+                if net.has(told) {
+                    marking.add(told, 1.0);
+                }
+            }
+            if net.has(color_place(side, name, "any".into()))
+                && let Some(color) = chosen_color(card, &definition)
+            {
+                let told = color_place(side, name, color);
                 if net.has(told) {
                     marking.add(told, 1.0);
                 }
