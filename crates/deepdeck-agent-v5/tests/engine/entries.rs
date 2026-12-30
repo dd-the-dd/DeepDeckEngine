@@ -30,7 +30,10 @@ fn said(hand: &str, theirs: i64) -> String {
     ]});
     let agent = cards.agent();
     let mut out = None;
+    let mut seen: Vec<String> = vec![];
     cards.play(&there, |state, request| {
+        let labels: Vec<&str> = request.options.iter().map(|o| o.label.as_str()).collect();
+        seen.push(format!("{} {}: {labels:?}", request.player_id, request.id));
         if request.player_id != "me" {
             return Some(nothing(request));
         }
@@ -51,7 +54,7 @@ fn said(hand: &str, theirs: i64) -> String {
     let counters = agent.value_counters.borrow().clone();
     assert!(
         counters.keys().any(|k| *k == *"entry.weighed"),
-        "{counters:?}"
+        "{counters:?} {seen:#?}"
     );
     out.expect("it is asked")
 }
