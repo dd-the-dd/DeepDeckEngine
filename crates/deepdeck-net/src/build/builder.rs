@@ -1025,10 +1025,13 @@ fn built(
     for told in [unmapped(&graph), answers(&cards, None).0, said] {
         for (name, parts) in told {
             let held = net.unread.entry(name).or_default();
-            // (a part of a rule the graph told already, by its whole path)
+            // (a part of a rule the graph told already, by its whole path; the part alone stays)
             let new: Vec<Sym> = parts
                 .into_iter()
-                .filter(|part| !held.iter().any(|known| known.starts_with(part.as_str())))
+                .filter(|part| {
+                    let told = |known: &Sym| known.starts_with(part.as_str());
+                    !held.contains(part) && !(part.contains("@rules[") && held.iter().any(told))
+                })
                 .collect();
             held.extend(new);
         }

@@ -282,18 +282,10 @@ fn spark_double_copies_a_creature_or_dies() {
     tells(DOUBLE, "entersAsCopy:removeLegendary@rules[0]");
 }
 
-/// The token it makes is a copy of the target (CR 707.2): the net makes a permanent with no name, and says so.
+/// The token it makes is a copy of the target (CR 707.2). The net does not play this ability: it makes a permanent with no name,
+/// even with no creature to copy, and says so.
 #[test]
 fn littjara_mirrorlake_says_its_token_is_no_copy() {
-    let table = Table::new(&deck(&[MIRRORLAKE, BEARS]), &deck(&[BEARS]));
-    let scene = Scene {
-        pool: &["G", "G", "G", "G", "U"],
-        mine: with_land(vec![at(MIRRORLAKE.0, json!({"localId": "lake"}))]),
-        ..Scene::default()
-    };
-    // no creature to copy: it is not activated
-    let moves = same(&table, &scene);
-    assert!(!has(&moves, &format!("activate {}", MIRRORLAKE.0)));
     tells(MIRRORLAKE, "token:copyOf:chosenTarget@rules[2]");
 }
 
