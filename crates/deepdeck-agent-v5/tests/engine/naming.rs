@@ -199,7 +199,7 @@ fn chosen_type(card: Printed, hand: &str) -> (String, String) {
          "battlefield": [at("Swamp", json!({}))], "library": vec![at("Swamp", json!({})); 12]},
         {"playerId": "opponent", "life": 2, "battlefield": [at("Blind Brute", json!({}))], "library": vec![at("Swamp", json!({})); 12]},
     ]});
-    let mut named = None;
+    let (mut named, mut read) = (None, String::new());
     cards.play(&position, |state, request| {
         let typed = |o: &deepdeck_engine_runtime::engine::LegalAction| {
             o.decisions.contains_key("chosenCreatureType")
@@ -210,6 +210,10 @@ fn chosen_type(card: Printed, hand: &str) -> (String, String) {
                     .label
                     .clone(),
             );
+            let marking = agent
+                .seat(&asked(state, request).bare())
+                .map(|s| s.marking.clone());
+            read = format!("{:?} {marking:?}", agent.explanation.borrow());
             return None;
         }
         let plays = |o: &deepdeck_engine_runtime::engine::LegalAction| {
@@ -220,8 +224,38 @@ fn chosen_type(card: Printed, hand: &str) -> (String, String) {
         let found = request.options.iter().position(plays);
         Some(found.unwrap_or_else(|| nothing(request)))
     });
-    let told = format!("{:?}", agent.value_counters.borrow());
+    let mut told = format!("{:?} {:?}", agent.value_counters.borrow(), read);
+    for kind in ["Merfolk", "Human"] {
+        told += &format!("; {kind}: {}", played_on(&cards, card, &position, kind));
+    }
     (named.expect("a type is asked"), told)
+}
+
+/// What the agent plays this turn once this type is chosen.
+fn played_on(cards: &Match, card: Printed, position: &Value, kind: &str) -> String {
+    let agent = cards.agent();
+    let mut did = vec![];
+    cards.play(position, |state, request| {
+        if request.player_id != "me" {
+            return Some(nothing(request));
+        }
+        let labels: Vec<&str> = request.options.iter().map(|o| o.label.as_str()).collect();
+        let on_the_way = |label: &&str| {
+            label.contains(card.0)
+                && !state.players[0]
+                    .battlefield
+                    .iter()
+                    .any(|p| p.definition.name == card.0)
+        };
+        let taken = labels
+            .iter()
+            .position(|l| *l == format!("Choose {kind}"))
+            .or_else(|| labels.iter().position(|l| on_the_way(l)))
+            .unwrap_or_else(|| answer(&agent, state, request));
+        did.push(labels[taken].to_owned());
+        Some(taken)
+    });
+    format!("{did:?} {:?}", agent.explanation.borrow())
 }
 
 #[test]
