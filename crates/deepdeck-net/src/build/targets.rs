@@ -2753,7 +2753,7 @@ impl Builder {
             let path = path_of(edge);
             let rule = node(&source, path.as_str().split('.').next().unwrap_or_default());
             let trigger = rule.kind() == "triggeredAbility";
-            let may = self.may_choose_none(base, edge) || trigger && optional(rule);
+            let may = self.may_choose_none(base, edge) || trigger && optional(&rule);
             if walk_effects(rule.get("effects"))
                 .iter()
                 .any(|e| e.kind() == "mill")
