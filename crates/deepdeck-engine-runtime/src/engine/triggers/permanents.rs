@@ -112,14 +112,6 @@ impl GameEngine {
                     && self.battlefield_observer_rule_active(source, rule)
                     && value_kind(&rule["event"]) == Some("permanentTapped")
                     && value_kind(&rule["event"]["object"]) == Some("self")
-                    && rule.get("condition").is_none_or(|condition| {
-                        self.condition_value_with_source(
-                            condition,
-                            &source.controller,
-                            &BTreeMap::new(),
-                            Some(source),
-                        )
-                    })
             })
             .cloned()
             .collect::<Vec<_>>();

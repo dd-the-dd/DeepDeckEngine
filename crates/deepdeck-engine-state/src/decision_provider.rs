@@ -354,12 +354,16 @@ pub trait DecisionProvider {
 
     fn begin_loop_iteration(&mut self, _player_id: &str, _action_id: &str) {}
 
+    /// Whether the player's last answer inside a repeated action is repeated
+    /// (option 0) or asked again in every iteration (option 1). A player that
+    /// does not say so repeats nothing. A repeated answer still comes back to
+    /// the player once the decision offers something new.
     fn choose_loop_shortcut_policy(
         &mut self,
         _state: &GameState,
         _request: &EngineDecisionRequest,
     ) -> Result<usize, EngineError> {
-        Ok(0)
+        Ok(1)
     }
 }
 

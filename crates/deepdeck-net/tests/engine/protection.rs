@@ -700,14 +700,10 @@ fn ask_all(case: &Case, rows: &mut Vec<Row>) {
 }
 
 /// What the net still gets wrong where the Engine is right: the questions by parts of their name, and why.
-const KNOWN: [(&str, &str); 5] = [
+const KNOWN: [(&str, &str); 3] = [
     (
         "white|*|another Giver",
         "CR 702.16b: the net lets an ability that grants something aim at a creature protected from its source's colour",
-    ),
-    (
-        "colorless|",
-        "CR 105.2c: the net gives and reads protection from the five colours only",
     ),
     (
         "|after blocks|",
@@ -717,10 +713,6 @@ const KNOWN: [(&str, &str); 5] = [
     (
         "|given|it blocks *, played",
         "CR 702.16e: a creature that already blocks cannot be given protection: the grants reach no blocker of a pair",
-    ),
-    (
-        "|an Equipment on it",
-        "CR 702.16d, 704.5n: the net leaves it attached",
     ),
 ];
 
