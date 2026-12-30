@@ -4,7 +4,6 @@
 //! A spell of the net is cut in two (`TurnTree::coupe`): what is paid as it is announced, and what it does when it
 //! resolves. In between, the other player may answer (`parole`), and so on until both pass.
 
-use crate::agent::stack::AMOUNT;
 use crate::search::debts::in_debt;
 use crate::search::mover::{Mover, aimed_apart, move_id};
 use crate::search::relevant_numbers::{Doubt, Watch, order};
@@ -44,6 +43,8 @@ const GIVEN: [&str; 5] = [
     "givenReady:",
     "copied:",
 ];
+/// What the way of a trigger on the stack tells of the amount its event told (`TurnTree::autrement`).
+pub const AMOUNT: &str = "eventAmount";
 const INFINI: f64 = f64::INFINITY;
 
 type Move = Arc<Transition>;

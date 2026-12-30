@@ -3,13 +3,14 @@
 
 use crate::{Match, Printed, asked, at, nothing};
 use deepdeck_agent_v5::agent::stack::{amount_unread, read_stack, ways};
-use deepdeck_agent_v5::search::turn_tree::TurnTree;
+use deepdeck_agent_v5::search::turn_tree::{Objet, TurnTree};
 use deepdeck_agent_v5::search::win_share::WinShare;
 use deepdeck_engine_runtime::engine::{DecisionKind, EngineDecisionRequest, GameState};
-use deepdeck_net::{Ir, Marking, Sym};
+use deepdeck_net::{Ir, Marking, Sym, constant};
 use serde_json::{Value, json};
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::sync::Arc;
 
 const ISLAND: Printed = ("Island", "Basic Land — Island", "", "", "{T}: Add {U}.");
 const PLAINS: Printed = ("Plains", "Basic Land — Plains", "", "", "{T}: Add {W}.");
@@ -178,6 +179,26 @@ fn as_much_life_is_lost_as_was_gained() {
             );
         }
     }
+}
+
+/// What it did when it was read cannot be done any more: what the same trigger does now has the same amount (CR 608.2h).
+#[test]
+fn a_trigger_read_again_keeps_its_amount() {
+    let cards = cards();
+    let place = gaining("me", BLESSING.0);
+    played(&cards, &place, BLESSING.0, |state, request| {
+        let (tree, marking, raw) = read(&cards, state, request);
+        let ways = ways(&tree, &marking, &trigger(&raw), "me".into());
+        assert!(!ways.moves.is_empty());
+        for (way, effect) in &ways.moves {
+            let mut never = (**effect).clone();
+            never.reads.push(("nothing:here".into(), constant(1.0)));
+            let object = Objet::Effet(way.clone(), Arc::new(never));
+            assert!(tree.resout_si(&marking, &object).is_none(), "{}", way.id);
+            let after = tree.resout(&marking, &object);
+            assert_eq!(lost(&marking, &after), [0.0, 5.0], "{}", way.id);
+        }
+    });
 }
 
 /// Two like triggers, each of its own amount: they are not one object read twice.

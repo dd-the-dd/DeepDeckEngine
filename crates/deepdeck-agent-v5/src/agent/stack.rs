@@ -3,7 +3,7 @@
 use crate::agent::pending_stack::told;
 use crate::agent::planner::{meet, names};
 use crate::search::step::Step;
-use crate::search::turn_tree::{Objet, Ordre, Tirage, TurnTree};
+use crate::search::turn_tree::{AMOUNT, Objet, Ordre, Tirage, TurnTree};
 use deepdeck_net::cards::readers::{EVENT_AMOUNTS, node_at};
 use deepdeck_net::net::{arc_difference, bind_arcs, bind_guards, guard_difference};
 use deepdeck_net::pynum::first_max;
@@ -175,9 +175,6 @@ fn set_off(tree: &TurnTree, item: &Ir, side: Sym, places: Set<Sym>) -> Option<Se
 pub fn amount_unread(card: Sym) -> String {
     format!("stack.triggerAmountUnread.{card}")
 }
-
-/// What a way tells of the amount its event told (`TurnTree::autrement`).
-pub const AMOUNT: &str = "eventAmount";
 
 /// The amounts an object may tell of its event ("that much", CR 608.2h), by the names the Engine gives them.
 fn amounts_of(item: &Ir) -> [&Ir; EVENT_AMOUNTS.len()] {
