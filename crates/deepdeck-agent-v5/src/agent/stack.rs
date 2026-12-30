@@ -484,6 +484,33 @@ pub fn weigh(
         let (mut total, mut won) = (0.0, true);
         for deal in deals {
             let (end, _) = play_out(tree, root, deal, objects, act, later)?;
+            let shown: Vec<String> = end
+                .iter()
+                .filter(|(p, n)| {
+                    *n > 0.0
+                        && [
+                            "bf:",
+                            "tapped:",
+                            "hand:",
+                            "gy:",
+                            "lands:",
+                            "lifeLost:",
+                            "stack",
+                        ]
+                        .iter()
+                        .any(|z| p.starts_with(z))
+                })
+                .map(|(p, n)| format!("{p}={n}"))
+                .collect();
+            let p = tree.e.potential.as_ref();
+            let of = |q: &str| p.map(|p| p.worths(&end, root, q.into()));
+            println!(
+                "PILE|{}|{later}|{:.4}|{:?}|{:?}|{shown:?}",
+                act.map_or("pass".into(), |a| a.name),
+                tree.loin(root, &end, me()),
+                of("me"),
+                of("opponent")
+            );
             total += tree.loin(root, &end, me());
             won = won && tree.e.result(&end, me()).unwrap_or(0.0) > 0.0;
         }
