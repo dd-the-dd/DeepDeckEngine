@@ -2,7 +2,7 @@
 //! Shared planner accepts a fallible value resolver. The historical activation
 //! adapter is genuinely Infallible; the counterfactual evaluator is not yet wired.
 
-use super::mana_projection_context::mana_type_symbol;
+use super::mana_projection_context::mana_type_symbol as symbol_of;
 use super::*;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -714,7 +714,7 @@ impl GameEngine {
                 .commander_identity_colors(controller_id)
                 .unwrap_or_default()
                 .into_iter()
-                .map(|color| vec![mana_type_symbol(color).to_string(); amount])
+                .map(|color| vec![symbol_of(color).to_string(); amount])
                 .collect();
         }
         if value_kind(value) == Some("eachColorAmongPermanents") {
