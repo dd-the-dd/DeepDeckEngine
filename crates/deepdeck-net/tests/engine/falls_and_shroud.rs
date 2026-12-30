@@ -243,26 +243,17 @@ fn an_aura_that_falls_takes_what_it_gave() {
             all.len(),
             falls.count()
         );
-        for (what, word, letter, flies, pacified, attacks) in [
-            ("Pacifism, white given", "white", 'W', false, 1, &both),
-            ("Pacifism, blue given", "blue", 'U', false, 1, &ogre),
-            ("Pacifism twice, white given", "white", 'W', false, 2, &both),
+        for (what, word, letter, flies, attacks) in [
+            ("Pacifism, white given", "white", 'W', false, &both),
+            ("Pacifism, blue given", "blue", 'U', false, &ogre),
             (
                 "Pacifism and Flight, white given",
                 "white",
                 'W',
                 true,
-                1,
                 &both,
             ),
-            (
-                "Pacifism and Flight, blue given",
-                "blue",
-                'U',
-                true,
-                1,
-                &ogre,
-            ),
+            ("Pacifism and Flight, blue given", "blue", 'U', true, &ogre),
         ] {
             for (kind, asked) in [
                 ("attack", DecisionKind::Attackers),
@@ -270,11 +261,7 @@ fn an_aura_that_falls_takes_what_it_gave() {
             ] {
                 let mut mine = vec![there(GIVER), there(BEAR), there(OGRE)];
                 mine.extend(flies.then(|| on(FLIGHT, BEAR)));
-                let aura = |n: usize| {
-                    let id = format!("Pacifism {n}");
-                    at(PACIFISM.0, json!({"localId": id, "attachedTo": BEAR.0}))
-                };
-                let mut theirs: Vec<Value> = (1..=pacified).map(aura).collect();
+                let mut theirs = vec![on(PACIFISM, BEAR)];
                 let place = if kind == "attack" {
                     position("me", "precombatMain", &[], &[], mine, theirs)
                 } else {
@@ -585,6 +572,37 @@ fn a_creature_an_aura_falls_off_keeps_its_damage_and_its_counters() {
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// KNOWN, and told: two copies of one Aura on one creature. The net knows how many are on the creatures of a kind, not on
+/// which: it lets one fall at once, as if its creature had left. The Engine keeps both until white is given, then none.
+/// (When this fails since nothing falls any more, the case belongs in `an_aura_that_falls_takes_what_it_gave`.)
+#[test]
+fn two_copies_of_an_aura_on_one_creature_are_not_read() {
+    for form in [Form::Agent, Form::Compact] {
+        let table = Table::formed(form, &four(&[GIVER, BEAR]), &four(&[PACIFISM]));
+        let aura = |id: &str| at(PACIFISM.0, json!({"localId": id, "attachedTo": BEAR.0}));
+        let mine = vec![there(GIVER), there(BEAR)];
+        let theirs = vec![aura("Pacifism 1"), aura("Pacifism 2")];
+        let place = position("me", "precombatMain", &[], &[], mine, theirs);
+        let fallen = |times: usize| {
+            let state = give_white(&table, &place, times);
+            (state.players[1].graveyard.len(), state)
+        };
+        let ((before, state), (after, _)) = (fallen(0), fallen(1));
+        assert_eq!((before, after), (0, 2), "Pacifism, in the Engine");
+        table.whole(|| {
+            let net = table.net();
+            let moves = net.enabled_transitions(&table.marking(&state, "me"));
+            assert!(
+                moves.iter().any(|t| t.is("fall")),
+                "{form:?}: none falls any more"
+            );
+        });
+        let told = &table.net().unclassified;
+        let key = Sym::from("aura:severalOnOneCreature");
+        assert!(told.contains_key(&key), "{told:?}");
+    }
 }
 
 /// The protection ends with the turn: the creature Pacifism fell off keeps the flying of its other Aura, no more no less.

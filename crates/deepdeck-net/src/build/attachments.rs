@@ -893,11 +893,19 @@ impl Builder {
                 let Some(worn) = links.get(&source) else {
                     continue;
                 };
+                // one more protection for a creature in a model kind: another state of the same kind (`shields`)
+                let again = !t.told(crate::shields::GIVES).is_null()
+                    && t.told("kind").sym() == Some(source.1)
+                    && put.contains(&source)
+                    && self.net.kinds.get(&source).is_some_and(is_model);
                 // the same card as another kind: not a creature entering alongside
-                let Some(target) = put
-                    .iter()
-                    .find(|k| !taken.contains(k) && card(self, k) == card(self, &source))
-                else {
+                let Some(target) = put.iter().find(|k| {
+                    if again {
+                        **k == source
+                    } else {
+                        !taken.contains(k) && card(self, k) == card(self, &source)
+                    }
+                }) else {
                     continue;
                 };
                 for (side, aura) in worn {
@@ -983,6 +991,11 @@ impl Builder {
                 guards: vec![Guard::ge(place, left)],
                 ..falls.clone()
             });
+            let held = self.counts.get(&side);
+            if held.is_none_or(|held| held.get(&aura) != Some(&1)) {
+                // two copies on one creature look like one on a creature that has left: one of them falls
+                self.said("aura:severalOnOneCreature");
+            }
             let Some(info) = self.net.kinds.get(&(q, kind)) else {
                 continue;
             };
