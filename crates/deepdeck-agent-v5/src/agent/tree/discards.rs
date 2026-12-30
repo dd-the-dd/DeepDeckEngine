@@ -186,7 +186,7 @@ impl TreeAgent {
         let bare = decision.bare();
         let limit = attempt(|| {
             let seat = self.seat(&bare).ok()?;
-            Some(seat.marking.at("handLimit:me"))
+            Some(seat.marking.at(Sym::new("handLimit:me")))
         });
         let limit = limit.ok().flatten().filter(|n| *n > 0.0).unwrap_or(7.0);
         held.saturating_sub(limit as usize).max(1)
