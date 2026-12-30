@@ -268,6 +268,17 @@ impl GameEngine {
             &mut phyrexian_life_paid,
             &mut failed_states,
         );
+        if found {
+            keep_only_needed_mana(
+                &pool_options,
+                &sources,
+                &requirement,
+                &mut pool_indices,
+                &mut selected,
+                self.state.players[player_index].life,
+                phyrexian_life_paid,
+            );
+        }
         if selected
             .iter()
             .any(|activation| !activation.activation_requirement.is_empty())
@@ -718,68 +729,8 @@ impl GameEngine {
                 ));
             }
 
-            // Reuse the existing allocator with no hypothetical sources. It
-            // handles hybrid, snow and Phyrexian requirements from the actual
-            // final pool and remaining life. Activation costs are already paid.
-            let mut used_pool = vec![false; state.available_mana.len()];
-            let mut used_sources = Vec::new();
-            let mut selected_pool = Vec::new();
-            let mut selected_sources = Vec::new();
-            let mut mana = Vec::new();
-            let mut phyrexian_life_paid = 0;
-            let mut failed_states = BTreeSet::new();
-            if search_payment(
-                &state.available_mana,
-                &[],
-                requirement,
-                &mut used_pool,
-                &mut used_sources,
-                &mut selected_pool,
-                &mut selected_sources,
-                &mut mana,
-                state.available_life,
-                &mut phyrexian_life_paid,
-                &mut failed_states,
-            ) {
-                let pool_symbols = selected_pool
-                    .iter()
-                    .map(|index| {
-                        state
-                            .available_mana
-                            .iter()
-                            .find(|(pool_index, _, _)| pool_index == index)
-                            .expect("allocator selected an index from its pool options")
-                            .1
-                            .clone()
-                    })
-                    .collect();
-                let cant_be_countered = selected_pool.iter().any(|index| {
-                    state
-                        .available_mana_cant_be_countered_indices
-                        .contains(index)
-                });
-                let mut spent_spell_keywords = Vec::<String>::new();
-                for index in &selected_pool {
-                    for keyword in state
-                        .available_mana_spent_keywords
-                        .get(index)
-                        .into_iter()
-                        .flatten()
-                    {
-                        if !spent_spell_keywords.contains(keyword) {
-                            spent_spell_keywords.push(keyword.clone());
-                        }
-                    }
-                }
-                return Ok(Some(ManaPayment {
-                    spent_spell_keywords,
-                    activations: prefix.clone(),
-                    phyrexian_life_paid,
-                    pool_indices: selected_pool,
-                    pool_symbols,
-                    cant_be_countered,
-                    ordered: true,
-                }));
+            if let Some(payment) = payment_from_world(requirement, prefix, &state) {
+                return Ok(Some(payment));
             }
 
             // In closed production the activations made, whatever their
@@ -979,13 +930,310 @@ impl GameEngine {
                 max_tier,
                 &mut skipped,
             );
+            if let Ok(Some(payment)) = outcome {
+                return without_needless_activations(requirement, payment, project).map(Some);
+            }
             // A pass that skipped nothing explored the whole search.
-            if !skipped || max_tier == 2 || matches!(outcome, Ok(Some(_))) {
+            if !skipped || max_tier == 2 {
                 return outcome;
             }
         }
         unreachable!("the last pass admits every cost tier")
     }
+}
+
+/// The payment `state`, the world after `prefix`, can make from its pool. The
+/// ordinary allocator, given no hypothetical source, reads hybrid, snow and
+/// Phyrexian requirements from the actual final pool and remaining life; the
+/// activation costs are already paid.
+fn payment_from_world(
+    requirement: &ManaRequirement,
+    prefix: &[ManaActivation],
+    state: &OrderedManaState,
+) -> Option<ManaPayment> {
+    let mut selected_pool = Vec::new();
+    let mut selected_sources = Vec::new();
+    let mut phyrexian_life_paid = 0;
+    if !search_payment(
+        &state.available_mana,
+        &[],
+        requirement,
+        &mut vec![false; state.available_mana.len()],
+        &mut Vec::new(),
+        &mut selected_pool,
+        &mut selected_sources,
+        &mut Vec::new(),
+        state.available_life,
+        &mut phyrexian_life_paid,
+        &mut BTreeSet::new(),
+    ) {
+        return None;
+    }
+    keep_only_needed_mana(
+        &state.available_mana,
+        &[],
+        requirement,
+        &mut selected_pool,
+        &mut selected_sources,
+        state.available_life,
+        phyrexian_life_paid,
+    );
+    let pool_symbols = selected_pool
+        .iter()
+        .map(|index| {
+            state
+                .available_mana
+                .iter()
+                .find(|(pool_index, _, _)| pool_index == index)
+                .expect("allocator selected an index from its pool options")
+                .1
+                .clone()
+        })
+        .collect();
+    let cant_be_countered = selected_pool.iter().any(|index| {
+        state
+            .available_mana_cant_be_countered_indices
+            .contains(index)
+    });
+    let mut spent_spell_keywords = Vec::<String>::new();
+    for index in &selected_pool {
+        for keyword in state
+            .available_mana_spent_keywords
+            .get(index)
+            .into_iter()
+            .flatten()
+        {
+            if !spent_spell_keywords.contains(keyword) {
+                spent_spell_keywords.push(keyword.clone());
+            }
+        }
+    }
+    Some(ManaPayment {
+        spent_spell_keywords,
+        activations: prefix.to_vec(),
+        phyrexian_life_paid,
+        pool_indices: selected_pool,
+        pool_symbols,
+        cant_be_countered,
+        ordered: true,
+    })
+}
+
+/// The order in which a payment gives up what it does not need: what costs
+/// more than a tap first, then in the order it was chosen.
+fn costliest_first(activations: &[ManaActivation]) -> Vec<usize> {
+    let mut order = (0..activations.len()).collect::<Vec<_>>();
+    order.sort_by_key(|index| {
+        let activation = &activations[*index];
+        std::cmp::Reverse((
+            activation.sacrifices_source || !activation.activation_requirement.is_empty(),
+            activation.life_cost,
+        ))
+    });
+    order
+}
+
+/// Drops from a payment found every pool unit and activation it can still pay
+/// without, for no more life. The depth-first search stops at the first
+/// payable selection, so it can hold a source tried before the one that pays
+/// (an Island before the Forest that pays `{G/W}`).
+fn keep_only_needed_mana(
+    pool_options: &[(usize, String, bool)],
+    sources: &[(String, Vec<ManaChoice>)],
+    requirement: &ManaRequirement,
+    selected_pool: &mut Vec<usize>,
+    selected: &mut Vec<ManaActivation>,
+    life: i32,
+    phyrexian_life_paid: i32,
+) {
+    let snow = selected
+        .iter()
+        .map(|activation| {
+            sources
+                .iter()
+                .filter(|(source_id, _)| *source_id == activation.source_id)
+                .flat_map(|(_, choices)| choices)
+                .any(|choice| {
+                    choice.snow
+                        && choice.origin == activation.origin
+                        && choice.symbols == activation.symbols
+                })
+        })
+        .collect::<Vec<_>>();
+    let pays = |pool: &[bool], kept: &[bool]| {
+        let mut total = requirement.clone();
+        let mut life = life;
+        let mut mana = selected_pool
+            .iter()
+            .zip(pool)
+            .filter(|(_, kept)| **kept)
+            .filter_map(|(index, _)| pool_options.iter().find(|(option, _, _)| option == index))
+            .map(|(_, symbol, snow)| (symbol.clone(), *snow))
+            .collect::<Vec<_>>();
+        for (position, activation) in selected.iter().enumerate() {
+            if kept[position] {
+                total.add(&activation.activation_requirement);
+                life -= activation.life_cost;
+                mana.extend(
+                    activation
+                        .symbols
+                        .iter()
+                        .map(|symbol| (symbol.clone(), snow[position])),
+                );
+            }
+        }
+        phyrexian_life_payment(&mana, &total, life).is_some_and(|paid| paid <= phyrexian_life_paid)
+    };
+    let mut pool = vec![true; selected_pool.len()];
+    let mut kept = vec![true; selected.len()];
+    if every_unit_is_spent(
+        requirement,
+        selected_pool.len(),
+        selected,
+        phyrexian_life_paid,
+    ) {
+        return;
+    }
+    for index in costliest_first(selected) {
+        kept[index] = false;
+        kept[index] = !pays(&pool, &kept);
+    }
+    for index in 0..pool.len() {
+        pool[index] = false;
+        pool[index] = !pays(&pool, &kept);
+    }
+    let mut kept = kept.into_iter();
+    selected.retain(|_| kept.next() == Some(true));
+    let mut pool = pool.into_iter();
+    selected_pool.retain(|_| pool.next() == Some(true));
+}
+
+/// Whether a payment holds exactly as many units as its costs spend, so that
+/// it can give up none of them.
+fn every_unit_is_spent(
+    requirement: &ManaRequirement,
+    pool_units: usize,
+    activations: &[ManaActivation],
+    phyrexian_life_paid: i32,
+) -> bool {
+    let held = pool_units
+        + activations
+            .iter()
+            .map(|activation| activation.symbols.len())
+            .sum::<usize>();
+    let phyrexian = |requirement: &ManaRequirement| {
+        requirement
+            .phyrexian
+            .values()
+            .map(|amount| usize::try_from(*amount).unwrap_or(0))
+            .sum::<usize>()
+    };
+    let spent = std::iter::once(requirement)
+        .chain(
+            activations
+                .iter()
+                .map(|activation| &activation.activation_requirement),
+        )
+        .map(|cost| mana_units_spent(cost) + phyrexian(cost))
+        .sum::<usize>();
+    // Every activation gives something: one with no mana may be needless.
+    activations
+        .iter()
+        .all(|activation| !activation.symbols.is_empty())
+        && held + usize::try_from(phyrexian_life_paid / 2).unwrap_or(0) == spent
+}
+
+/// `payment` without the activations it can do without. The depth-first
+/// search takes producers in battlefield order and stops at the first world
+/// that pays, so it can pass through sources the cost never uses: an
+/// Overgrown Tomb's {B} and a Cavern of Souls before the Forest that pays {G}.
+/// Which ones can go is counted from the initial pool and the declared
+/// outputs, then the payment left is projected once for real. If that world
+/// does not pay, because the order or a side effect mattered, each removal is
+/// projected on its own.
+fn without_needless_activations<P>(
+    requirement: &ManaRequirement,
+    payment: ManaPayment,
+    project: &mut P,
+) -> Result<ManaPayment, EngineError>
+where
+    P: FnMut(&[ManaActivation]) -> Result<OrderedManaState, EngineError>,
+{
+    // The search looked at the world with nothing activated first.
+    if payment.activations.len() < 2 {
+        return Ok(payment);
+    }
+    let activations = payment.activations.clone();
+    let only = |kept: &[bool]| {
+        activations
+            .iter()
+            .zip(kept)
+            .filter(|(_, kept)| **kept)
+            .map(|(activation, _)| activation.clone())
+            .collect::<Vec<_>>()
+    };
+    let life_paid = payment.phyrexian_life_paid;
+    let root = project(&[])?;
+    let mut projected = |kept: &[bool]| {
+        let trial = only(kept);
+        // A world that cannot be read is no better payment.
+        let state = project(&trial).ok()?;
+        payment_from_world(requirement, &trial, &state)
+            .filter(|payment| payment.phyrexian_life_paid <= life_paid)
+    };
+    let order = costliest_first(&activations);
+    // A declared output does not tell whether its mana is snow mana.
+    if requirement.snow <= 0 {
+        if every_unit_is_spent(
+            requirement,
+            root.available_mana.len(),
+            &activations,
+            life_paid,
+        ) {
+            return Ok(payment);
+        }
+        let pays = |kept: &[bool]| {
+            let mut total = requirement.clone();
+            let mut life = root.available_life;
+            let mut mana = root
+                .available_mana
+                .iter()
+                .map(|(_, symbol, snow)| (symbol.clone(), *snow))
+                .collect::<Vec<_>>();
+            for (activation, _) in activations.iter().zip(kept).filter(|(_, kept)| **kept) {
+                total.add(&activation.activation_requirement);
+                life -= activation.life_cost;
+                mana.extend(
+                    activation
+                        .symbols
+                        .iter()
+                        .map(|symbol| (symbol.clone(), false)),
+                );
+            }
+            phyrexian_life_payment(&mana, &total, life).is_some_and(|paid| paid <= life_paid)
+        };
+        let mut kept = vec![true; activations.len()];
+        for index in &order {
+            kept[*index] = false;
+            kept[*index] = !pays(&kept);
+        }
+        if kept.iter().all(|kept| *kept) {
+            return Ok(payment);
+        }
+        if let Some(exact) = projected(&kept) {
+            return Ok(exact);
+        }
+    }
+    let mut payment = payment;
+    let mut kept = vec![true; activations.len()];
+    for index in order {
+        kept[index] = false;
+        match projected(&kept) {
+            Some(smaller) => payment = smaller,
+            None => kept[index] = true,
+        }
+    }
+    Ok(payment)
 }
 
 /// The mana units a mana ability's own cost spends at least: every
