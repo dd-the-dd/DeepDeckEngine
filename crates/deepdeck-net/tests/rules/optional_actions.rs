@@ -120,9 +120,15 @@ fn a_flip_won_may_turn_it_over() {
         .expect("the card");
     for (side, _) in SEATS {
         let (place, won) = (format!("bf:{side}:{ral}"), format!("won:{side}:{ral}:1"));
-        let (_, found) = waiting(&net, side, &ral, 1, &[(&place, 1.0)]);
+        // (a creature on the battlefield is counted among the permanents and the creatures too)
+        let there = [
+            (&place[..], 1.0),
+            ("perms:SIDE", 1.0),
+            ("creatures:SIDE", 1.0),
+        ];
+        let (_, found) = waiting(&net, side, &ral, 1, &there);
         assert!(!found.iter().any(|t| t.told("turnsOver").truthy()));
-        let (marking, found) = waiting(&net, side, &ral, 1, &[(&place, 1.0), (&won, 1.0)]);
+        let (marking, found) = waiting(&net, side, &ral, 1, &[&there[..], &[(&won, 1.0)]].concat());
         let turned = found
             .iter()
             .find(|t| t.told("turnsOver").truthy())
