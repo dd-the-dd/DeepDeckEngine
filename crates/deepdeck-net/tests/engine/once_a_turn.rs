@@ -23,7 +23,7 @@ const BEAR: Printed = ("Bear", "Creature — Bear", "{1}{G}", "2/2", "");
 /// an empty stack, from the attack on.
 #[track_caller]
 fn uses_seen(name: &'static str) -> Vec<bool> {
-    let deck = [RAIDER, PINGER, BEAR].repeat(4);
+    let deck = [RAIDER, PINGER, BEAR].repeat(8);
     let table = Table::new(&deck, &deck);
     let bear = |i: usize| {
         let mut bear = at("Bear", json!({}));
