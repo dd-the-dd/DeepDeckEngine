@@ -964,6 +964,12 @@ impl Potential {
         card_of_kind(&self.net, side, kind)
     }
 
+    /// The card a permanent that entered as a copy is a copy of.
+    fn copied(&self, side: Sym, kind: Sym) -> Option<Sym> {
+        let info = self.net.kinds.get(&(side, kind))?;
+        info.form.map(|form| form.copied)
+    }
+
     /// `side`'s permanents by kind (blocked attackers included).
     pub fn in_play(&self, marking: &Marking, side: Sym) -> Map<Sym, i64> {
         let mut out: Map<Sym, i64> = Map::default();
@@ -1025,7 +1031,10 @@ impl Potential {
         }
         let kinds = self.in_play(marking, me);
         for (kind, count) in &kinds {
-            *seen.play.entry(self.card(me, *kind)).or_insert(0) += count;
+            // (a copy is its card, and the piece of a line that the card it copied is)
+            for card in std::iter::once(self.card(me, *kind)).chain(self.copied(me, *kind)) {
+                *seen.play.entry(card).or_insert(0) += count;
+            }
         }
         seen.unknown =
             (marking.at(sym!("hand:{me}")) as i64 - seen.hand.values().sum::<i64>()).max(0);
@@ -1133,7 +1142,9 @@ impl Potential {
                 size = impact(&Push::default(), &attack, &targets, hits);
             }
             let card = self.card(player, kind);
-            size = pymax(size, goals.get(&card).copied().unwrap_or(0.0));
+            for piece in std::iter::once(card).chain(self.copied(player, kind)) {
+                size = pymax(size, goals.get(&piece).copied().unwrap_or(0.0));
+            }
             if size > 0.0 {
                 out.extend(std::iter::repeat_n((card, size), count.max(0) as usize));
             }
@@ -1305,12 +1316,11 @@ impl Potential {
     }
 }
 
-/// The card a permanent's kind is of.
+/// The card a permanent's kind is of: what it goes back to being off the battlefield, for a copy.
 pub(crate) fn card_of_kind(net: &Live, side: Sym, kind: Sym) -> Sym {
-    let known = net
-        .kinds
-        .get(&(side, kind))
-        .and_then(|info| info.card)
+    let info = net.kinds.get(&(side, kind));
+    let known = info
+        .and_then(|info| info.form.map_or(info.card, |form| Some(form.card)))
         .filter(|card| !card.is_empty());
     known.unwrap_or_else(|| kind.as_str().split('+').next().unwrap_or("").into())
 }
