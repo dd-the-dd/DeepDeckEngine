@@ -76,9 +76,9 @@ pub enum First {
     /// Both at once, each on its thread.
     Both,
     /// The net of the whole decks, then the smaller ones.
-    #[default]
     Whole,
     /// The smallest net of the cards at hand, then the whole decks', then the wider one of the cards at hand.
+    #[default]
     Near,
 }
 
@@ -352,5 +352,48 @@ impl Line {
         drop(work);
         self.free(before);
         over
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn side(works: bool, held: bool, wide: bool) -> Side {
+        Side { works, held, wide }
+    }
+
+    /// Whether the whole decks' line goes on, and the one of the cards at hand.
+    fn go(first: First, sides: [Side; 2]) -> [bool; 2] {
+        let share = Share {
+            first,
+            ..Share::default()
+        };
+        share.set(|now| *now = sides);
+        [0, 1].map(|i| share.go[i].load(Ordering::SeqCst))
+    }
+
+    #[test]
+    fn one_line_works_at_a_time() {
+        for wide in [false, true] {
+            let both = || [side(true, false, false), side(true, false, wide)];
+            assert_eq!(go(First::Both, both()), [true, true]);
+            assert_eq!(go(First::Whole, both()), [true, false]);
+            assert_eq!(go(First::Near, both()), [wide, !wide]);
+        }
+    }
+
+    #[test]
+    fn a_line_goes_on_when_the_other_has_nothing_to_do_or_stands_still() {
+        for first in [First::Whole, First::Near] {
+            for wide in [false, true] {
+                let idle = side(false, false, false);
+                assert!(go(first, [idle, side(true, false, wide)])[1]);
+                let near_held = [side(true, false, false), side(true, true, wide)];
+                assert_eq!(go(first, near_held), [true, false]);
+                let whole_held = [side(true, true, false), side(true, false, wide)];
+                assert_eq!(go(first, whole_held), [false, true]);
+            }
+        }
     }
 }
