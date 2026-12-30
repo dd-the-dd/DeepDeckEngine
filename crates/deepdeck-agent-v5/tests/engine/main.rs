@@ -8,6 +8,7 @@ mod countered;
 mod delved;
 mod discards;
 mod dredged;
+mod elves;
 mod entries;
 mod exile_costs;
 mod exiled;

@@ -104,6 +104,15 @@ fn groups_of(value: &Value, scalar: &dyn Fn(&Value) -> Option<i32>) -> Option<Ve
     }
 }
 
+/// How many of the units an action makes its triggers add (`manaTriggered`).
+fn triggered_units(action: &LegalAction) -> usize {
+    action
+        .decisions
+        .get("manaTriggered")
+        .and_then(Value::as_array)
+        .map_or(0, Vec::len)
+}
+
 impl GameEngine {
     /// The mana of a resolving effect whose combinations are too many to list,
     /// asked group by group; `None` when they are few.
@@ -243,6 +252,8 @@ impl GameEngine {
         let made = action.decisions["manaProduced"]
             .as_array()
             .map_or(&[][..], Vec::as_slice);
+        // The mana its triggers add is not the ability's to share.
+        let made = &made[..made.len().saturating_sub(triggered_units(action))];
         let units = made.len();
         if units <= 5 {
             return Ok(None);
@@ -294,6 +305,7 @@ impl GameEngine {
                     .filter_map(Value::as_str)
                     .map(|symbol| format!("{{{symbol}}}"))
                     .collect::<Vec<_>>();
+                let listed = &listed[..listed.len().saturating_sub(triggered_units(&action))];
                 let any = types
                     .iter()
                     .map(|symbol| format!("{{{symbol}}}"))
