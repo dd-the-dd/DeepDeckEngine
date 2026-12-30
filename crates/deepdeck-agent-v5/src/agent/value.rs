@@ -275,6 +275,10 @@ pub struct TreeAgent {
     pub cost: Cell<f64>,
     pub tried: RefCell<Option<Tried>>,
     pub gone: Cell<(usize, i64)>,
+    /// Whether a line that wins this turn is looked for (`win_now`); off only to measure what that costs.
+    pub seeks: Cell<bool>,
+    /// The positions read for it in this decision.
+    pub sought: Cell<i64>,
     /// The optional action being done (`tree::optional`), and the objects seen on the stack, by id.
     pub performed: RefCell<Option<Performed>>,
     /// The order chosen for the cards kept on top of my library.
@@ -396,6 +400,8 @@ impl TreeAgent {
             cost: Cell::new(0.15),
             tried: RefCell::default(),
             gone: Cell::new((0, 0)),
+            seeks: Cell::new(true),
+            sought: Cell::new(0),
             performed: RefCell::default(),
             discarding: RefCell::default(),
             playing: RefCell::default(),

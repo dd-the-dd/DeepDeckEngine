@@ -11,6 +11,7 @@ use crate::search::scenarios::{Line, PLAYS};
 use crate::search::seat::Seat;
 use crate::search::step::Moved;
 use crate::search::step::Step;
+use crate::search::win_now::Gains;
 use crate::search::win_share::{ATTACKS, OPEN, WinShare, no_landmarks, put_off};
 use deepdeck_net::cards::cast_profile::{matches, parse_cost};
 use deepdeck_net::cards::repeated_process::passes_again;
@@ -500,6 +501,7 @@ impl Partie {
         let root = self.root.borrow().clone();
         *a.root.borrow_mut() = root.clone();
         a.tient.set(self.tient && self.faits() == 0);
+        a.ce_tour.set(self.faits() == 0);
         a.fonce.set(self.fonce.get() == Some(self.faits()));
         if a.fonce.get() {
             a.tente(self.fonce.get().is_some_and(|k| k > 0));
@@ -1126,6 +1128,25 @@ pub struct TurnTree {
     pub combats: Cell<i64>,
     pub paires: Cell<usize>,
     watch: Rc<OnceCell<Watch>>,
+    /// The lines that win this turn (`win_now`).
+    pub gains: Gains,
+    /// The turn played is the one of the decision, not one to come.
+    pub(super) ce_tour: Cell<bool>,
+    /// A card given to me to cast waits for the move that casts it or leaves it: `pioche` does not choose.
+    pub(super) offre_tenue: Cell<bool>,
+}
+
+/// A switch on until its holder ends, stopped or not.
+pub(super) struct Tenu<'a>(&'a Cell<bool>, bool);
+impl<'a> Tenu<'a> {
+    pub(super) fn new(cell: &'a Cell<bool>, on: bool) -> Self {
+        Self(cell, cell.replace(on))
+    }
+}
+impl Drop for Tenu<'_> {
+    fn drop(&mut self) {
+        self.0.set(self.1);
+    }
 }
 
 /// `block_sets` put back when its reader ends, stopped or not.
@@ -1421,6 +1442,9 @@ impl TurnTree {
             combats: Cell::new(3),
             paires: Cell::new(4),
             watch: Rc::default(),
+            gains: Gains::default(),
+            ce_tour: Cell::new(false),
+            offre_tenue: Cell::new(false),
             net,
         })
     }
@@ -2011,6 +2035,21 @@ impl TurnTree {
             .find(|(p, v)| *v >= 1.0 && plain(p, &GIVEN) && p.matches(':').count() >= 2);
         if let Some((r, _)) = offerte {
             let q = Sym::new(joueur(&r));
+            if q == self.moi {
+                if self.offre_tenue.get() {
+                    return None; // (a move like another: who plays the line makes it)
+                }
+                if let Some(x) = self.gain_offert(m) {
+                    // (a line that wins goes through it; the other player may answer)
+                    let t = net.transitions.need(x.id);
+                    let apres = if t.is("cast") {
+                        self.annonce(q, m, &x.etapes, &root, 0)
+                    } else {
+                        self.fire_settled(m, &t)
+                    };
+                    return Some(Self::sien(q, m, apres, None));
+                }
+            }
             let mut choix = vec![];
             for t in self.offertes.get(&r).into_iter().flatten() {
                 let Some(c) = net.try_fire(m, t) else {
@@ -2120,6 +2159,11 @@ impl TurnTree {
         Some(net.settle(&garde_ce_qui(n, |k| {
             k != connues && !k.starts_with(&dessus)
         })))
+    }
+
+    /// Whether what this place asks for is done outside the net: a payment of objects, or cards given from a library.
+    pub(super) fn dit_ailleurs(&self, p: Sym) -> bool {
+        self.dons.contains_key(&p) || self.e.is_toll(p)
     }
 
     /// The card on top exiled, playable from there. None: nothing of the kind is asked for.
@@ -2999,7 +3043,7 @@ impl TurnTree {
     // -- what each believes of the other's hand
 
     /// As q sees it, who does not see the other hand: the chance that the other can counter t.
-    fn risque(&self, q: Sym, m: &Marking, t: &Transition) -> f64 {
+    pub(super) fn risque(&self, q: Sym, m: &Marking, t: &Transition) -> f64 {
         let o = self.autre(q);
         if self.contres[&o].is_empty() {
             return 0.0;
@@ -3556,7 +3600,9 @@ impl TurnTree {
         if held.as_ref().is_none_or(|(_, before)| *before != refuses) {
             self.vus.borrow_mut().clear();
             self.coups.borrow_mut().clear();
+            self.gains.clear();
         }
+        self.gains.commence(self.e.work());
         let k = (self.e.root_key(root), refuses);
         if held.as_ref() != Some(&k) {
             self.notes.borrow_mut().clear();
@@ -3569,6 +3615,7 @@ impl TurnTree {
     /// `TreeAgent::turned`
     pub fn turned(&self) {
         crate::later::drops(self.vus.take());
+        self.gains.clear();
     }
 
     fn possibles(&self, seat: &Seat, m: &Marking, k: &MarkingKey) -> Rc<RefCell<Possibles>> {
@@ -3760,7 +3807,7 @@ impl TurnTree {
 
     /// The mana q may still spend, that of its pool and that of its untapped sources, each by what its colour may pay in
     /// its deck.
-    fn reserve(&self, m: &Marking, q: Sym) -> f64 {
+    pub(super) fn reserve(&self, m: &Marking, q: Sym) -> f64 {
         let c = self.couleurs(q);
         let pre = format!("mana:{q}:");
         let known = self.sources.borrow().get(&q).cloned();
@@ -4197,6 +4244,20 @@ impl TurnTree {
         first_max(paris, |p| (p.0, p.1.id))
     }
 
+    /// Whether going on with a line that wins is worth more to q than staying here, seen without the other hand: the chance that
+    /// this move is countered counts for what it then leaves.
+    fn vaut_le_risque(&self, q: Sym, m: &Marking, root: &Marking, x: &Elan, v0: f64) -> bool {
+        let t = self.net.transitions.need(x.id);
+        if !self.actif.get() || !t.is("cast") {
+            return true;
+        }
+        let Some((n, obj)) = self.paye(m, &x.etapes) else {
+            return true;
+        };
+        let p = self.risque(q, &n, &t);
+        p == 0.0 || (1.0 - p) + p * self.acquis(root, &self.contre(&n, &obj), q) > v0
+    }
+
     /// The position after q makes this move, the answers of the other included.
     fn joue(
         &self,
@@ -4279,8 +4340,16 @@ impl TurnTree {
             }
             if principale && joue {
                 let seuil = |t: &Transition| if t.is("land") { 0.0 } else { 0.001 };
-                let coups = self.liste(&seat, &m, q, root);
                 let v0 = self.acquis(root, &m, q);
+                if mien
+                    && self.ce_tour.get()
+                    && let Some(x) = self.va_gagner(&seat, &m)
+                    && self.vaut_le_risque(q, &m, root, &x, v0)
+                {
+                    m = self.joue(q, &m, x.id, &x.etapes, &x.apres, root, ordre);
+                    continue;
+                }
+                let coups = self.liste(&seat, &m, q, root);
                 let mut rang: Vec<&Rc<Coup>> = coups
                     .iter()
                     .filter(|x| x.acquise > v0 + seuil(&net.transitions.need(x.id)))
@@ -4575,6 +4644,7 @@ impl TurnTree {
                     mv.extend(suite[..vises].iter().cloned());
                 }
                 let after = self.annonce(self.moi, &m, &mv, root, 0);
+                let _tenu = Tenu::new(&self.offre_tenue, self.prend_une_offre(&steps[i + 1..]));
                 m = self.pioche(Self::sien(self.moi, &m, after, None), &mut ordre);
                 mv.clear();
                 etapes.borrow_mut().push(m.clone());
@@ -4594,6 +4664,29 @@ impl TurnTree {
             etapes.borrow_mut().push(m.clone());
         }
         (m, ordre)
+    }
+
+    /// Whether the next move of these steps casts a card given to me.
+    fn prend_une_offre(&self, steps: &[Step]) -> bool {
+        let next = steps
+            .iter()
+            .map(|x| self.net.transitions.need(x.transition))
+            .find(|t| {
+                t.told("declined").truthy() || !["mana", "draw", "trigger"].iter().any(|k| t.is(k))
+            });
+        let next = next.filter(|t| !t.told("declined").truthy());
+        next.is_some_and(|t| t.inputs.iter().any(|(p, _)| self.offertes.contains_key(p)))
+    }
+
+    /// The ways to answer the card given to me that waits here, if one does: cast it, or leave it.
+    pub(super) fn offres(&self, m: &Marking) -> Option<&[Move]> {
+        let (r, _) = m.iter().find(|(p, v)| {
+            *v >= 1.0
+                && plain(p, &GIVEN)
+                && p.matches(':').count() >= 2
+                && joueur(p) == self.moi.as_str()
+        })?;
+        Some(self.offerts(r))
     }
 
     /// The position with the hidden cards of this deal.

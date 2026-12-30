@@ -49,6 +49,7 @@ mod unless;
 mod unread;
 mod wide;
 mod wills;
+mod win_now;
 
 use deepdeck_agent_v5::agent::ahead::{Ahead, Brought, Counted, Made, Want};
 use deepdeck_agent_v5::agent::decision::{Decision, Table};
@@ -138,6 +139,22 @@ impl Match {
     /// The v5 agent with my deck, its work counted: the same answer on any machine.
     pub fn agent(&self) -> TreeAgent {
         self.counted_agent(false)
+    }
+
+    /// The same, that knows both decks, as when the lists are open.
+    pub fn knowing_agent(&self) -> TreeAgent {
+        let agent = self.agent();
+        let [me, opponent] = self.decks.each_ref().map(|cards| {
+            let cards = read(cards);
+            let listed = cards.items().iter();
+            let listed = listed.map(|c| c.with("quantity", COPIES as i64).with("section", "main"));
+            listed.collect::<Vec<Ir>>()
+        });
+        let known = [("me", me.clone()), ("opponent", opponent)];
+        let known = known.into_iter().map(|(id, cards)| (Sym::new(id), cards));
+        agent.face(&known.collect(), vec![], false);
+        agent.use_deck(&me);
+        agent
     }
 
     /// The same; `at_hand`: the nets of whole decks are never made, as when they are too large.
@@ -340,6 +357,27 @@ pub fn asked(state: &GameState, request: &EngineDecisionRequest) -> Decision {
         let library = player["library"].as_array_mut().expect("cards");
         for (i, card) in library.iter_mut().enumerate() {
             *card = json!({"instanceId": format!("hidden:{i}")});
+        }
+    }
+    Decision::new(
+        Sym::new(&request.id),
+        Sym::new(&request.player_id),
+        read(request),
+        read(&shown),
+        None,
+    )
+}
+
+/// The same, my own library hidden too: its cards are known, not their order. Those the question names (a search) are shown.
+pub fn asked_unseen(state: &GameState, request: &EngineDecisionRequest) -> Decision {
+    let mut shown = serde_json::to_value(state).expect("plain data");
+    let question = serde_json::to_string(request).expect("plain data");
+    for player in shown["players"].as_array_mut().expect("players") {
+        let library = player["library"].as_array_mut().expect("cards");
+        for (i, card) in library.iter_mut().enumerate() {
+            if !question.contains(&card["instanceId"].to_string()) {
+                *card = json!({"instanceId": format!("hidden:{i}")});
+            }
         }
     }
     Decision::new(
