@@ -85,6 +85,13 @@ const RAIN: Printed = (
 const RING: Printed = ("Sol Ring", "Artifact", "{1}", "", "{T}: Add {C}{C}.");
 const PEARL: Printed = ("Mox Pearl", "Artifact", "{0}", "", "{T}: Add {W}.");
 
+const WAYFINDER: Printed = (
+    "Civic Wayfinder",
+    "Creature — Elf Warrior Druid",
+    "{2}{G}",
+    "2/2",
+    "When this creature enters, you may search your library for a basic land card, reveal it, put it into your hand, then shuffle.",
+);
 const WELDER: Printed = (
     "Goblin Welder",
     "Creature — Goblin Artificer",
@@ -164,12 +171,14 @@ fn names_it(value: &Value, id: &str) -> bool {
 /// the last stack I see, against what the Engine does.
 fn check(case: &str, casts: &[(Printed, &[On])], copy: &[On], mine: Value, theirs: Value) {
     let spells: Vec<Printed> = casts.iter().map(|(card, _)| *card).collect();
-    let bodies = [BEAR, GIANT, WURM, PLAINS, ISLAND, REACH, RING, PEARL];
+    let bodies = [
+        BEAR, GIANT, WURM, PLAINS, ISLAND, REACH, RING, PEARL, WAYFINDER,
+    ];
     let their: Vec<Printed> = spells
         .iter()
         .copied()
         .chain([
-            BEAR, GIANT, WURM, PLAINS, ISLAND, SWAMP, MOUNTAIN, RING, PEARL,
+            BEAR, GIANT, WURM, PLAINS, ISLAND, SWAMP, MOUNTAIN, RING, PEARL, WAYFINDER,
         ])
         .collect();
     let cards = Match::new(&bodies, &their);
@@ -514,6 +523,16 @@ fn a_spell_whose_target_is_not_read_may_still_be_countered() {
         "{targets:?}\n{taken} {why}"
     );
     assert!(taken.contains("Counterspell"), "{targets:?}\n{taken} {why}");
+}
+
+/// The card its trigger finds is not the target.
+#[test]
+fn a_reanimation_is_on_the_creature_that_searches_as_it_enters() {
+    let there = || json!({"graveyard": [at(WAYFINDER.0, json!({})), at(BEAR.0, json!({}))]});
+    for player in ["me", "opponent"] {
+        let on = On::Card(player, "graveyard", WAYFINDER.0, false);
+        check(player, &[(REANIMATE, &[on])], &[], there(), there());
+    }
 }
 
 /// An artifact and the card that enters in its place: two targets, of the same player.
