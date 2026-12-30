@@ -166,6 +166,13 @@ pub fn tables(mine: &[Printed], theirs: &[Printed]) -> [Table; 2] {
     [Form::Agent, Form::Compact].map(|form| Table::formed(form, &deck(mine), &deck(theirs)))
 }
 
+/// Does it leave me alone? (A spell that says "target player" is for the other one.)
+fn spares_me(option: &LegalAction) -> bool {
+    let me =
+        |target: &TargetRef| matches!(target, TargetRef::Player { player_id } if player_id == "me");
+    !option.targets.values().any(me)
+}
+
 /// The spells or abilities `names` played one after the other from this position, `target` naming what the last one aims at:
 /// what these places hold then in the Engine, and all they may hold in the net, read just before the last one.
 pub fn compared(
@@ -185,19 +192,23 @@ pub fn compared(
             return Some(idle(request));
         }
         let name = left.next()?;
-        if left.peek().is_some() {
-            return Some(option_of(state, request, name).expect("it may be played"));
+        let target = target.filter(|_| left.peek().is_none());
+        if left.peek().is_none() {
+            before = Some(state.clone());
         }
-        before = Some(state.clone());
-        let mut options = request.options.iter();
-        let chosen = options.position(|o| {
+        let chosen = request.options.iter().position(|o| {
             let own = matches!(o.kind, ActionKind::CastSpell | ActionKind::ActivateAbility)
                 && o.card_instance_id
                     .as_ref()
                     .is_some_and(|id| name_of(state, id) == name);
-            own && target.is_none_or(|target| targeted(state, o).iter().any(|t| t == target))
+            own && spares_me(o)
+                && target.is_none_or(|target| targeted(state, o).iter().any(|t| t == target))
         });
-        Some(chosen.unwrap_or_else(|| panic!("{name} may be played")))
+        Some(chosen.unwrap_or_else(|| {
+            let options = request.options.iter();
+            let listed: Vec<_> = options.map(|o| (&o.label, targeted(state, o))).collect();
+            panic!("{name} may be played: {listed:?}")
+        }))
     });
     let last = names[names.len() - 1];
     let before = before.expect("my priority");
@@ -303,8 +314,16 @@ fn attack(table: &Table, position: &Value, names: &[&str], place: &str) -> (f64,
             let moves = net.enabled_transitions(&marking);
             let mut moves = moves.iter();
             let declared = moves.find(|t| t.is("attack") && t.card.is_some_and(|c| c == *name));
-            let declared = declared.unwrap_or_else(|| panic!("{name} attacks in the net"));
-            marking = net.fire(&marking, declared);
+            let declared = declared.unwrap_or_else(|| {
+                let ids: Vec<Sym> = net
+                    .enabled_transitions(&marking)
+                    .iter()
+                    .map(|t| t.id)
+                    .collect();
+                panic!("{name} attacks in the net: {ids:?}")
+            });
+            // (what one attacker sets off is done before the net declares the next)
+            marking = net.resolve_held(&net.fire(&marking, declared));
         }
         ends(net, &marking, &[place])
     });

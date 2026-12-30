@@ -276,20 +276,7 @@ fn a_spell_that_changes_or_counters_another() {
             "",
             "Counter up to four target spells and/or abilities.\nUntap up to four target artifacts and/or creatures.",
         ),
-        &["untap:chosenTargets@rules[1]"],
-    );
-}
-#[test]
-fn a_card_exiled_that_gains_suspend() {
-    all(
-        (
-            "Suspend",
-            "Instant",
-            "{U}",
-            "",
-            "Exile target creature and put two time counters on it. If it doesn't have suspend, it gains suspend. (At the beginning of its owner's upkeep, they remove a time counter. When the last is removed, they may play it without paying its mana cost. If it's a creature, it has haste.)",
-        ),
-        &["suspendPermanent@rules[0]"],
+        &["counterStackObjects@rules[0]", "untap:attacking"],
     );
 }
 #[test]

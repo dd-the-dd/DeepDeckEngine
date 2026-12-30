@@ -215,7 +215,11 @@ fn unread_effect(definition: &Ir, rule: &Ir, path: Sym, node: &Ir) -> Option<Sym
         {
             Some(sym!("gainControl:{}", node.get("permanent").kind()))
         }
-        "untapPermanents" if node.get("objects").kind() == "chosenTargets" => {
+        // (the targets of a spell, untapped by an effect of its own: `untap_targets`, or told there)
+        "untapPermanents"
+            if node.get("objects").kind() == "chosenTargets"
+                && (rule.kind() != "spellAbility" || path.split('.').count() > 2) =>
+        {
             Some(sym!("untap:chosenTargets"))
         }
         "changeTargets" => Some(kind.into()),

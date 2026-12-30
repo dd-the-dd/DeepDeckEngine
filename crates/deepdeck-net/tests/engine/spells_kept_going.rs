@@ -369,7 +369,7 @@ fn a_token_exiled_with_time_counters_is_gone() {
             "suspended:me:Grizzly Bears:2",
             "gy:me",
         ];
-        let after = agrees(&table, &place, &names, Some("Soldier"), &places);
+        let after = agrees(&table, &place, &names, Some("Soldier Token"), &places);
         assert_eq!(
             after,
             [
@@ -441,7 +441,6 @@ fn a_deck_without_them_has_nothing_of_theirs() {
             let moves = net.transitions.ids();
             assert!(!moves.iter().any(|id| id.starts_with(front)), "{front}");
         }
-        let marked = net.unread.keys().count();
-        assert_eq!(marked, 0, "nothing of these cards is unread");
+        assert!(net.unread.is_empty(), "{:?}", net.unread);
     }
 }

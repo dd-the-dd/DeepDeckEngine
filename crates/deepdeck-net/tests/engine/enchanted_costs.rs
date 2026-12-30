@@ -105,9 +105,11 @@ fn it_changes_nothing_for_another_player() {
 #[test]
 fn it_grows_for_each_attachment_and_shrinks_without_them() {
     let table = table();
-    let hand = [STRONG.0, MANTLE.0, BREAK.0];
+    let hand = [MANTLE.0, BREAK.0, STRONG.0];
     let grown = |strong, cards: &[(&str, &str)]| {
-        let scene = scene(strong, &["G"; 9], &hand);
+        // (my one Strong Back is in hand or in play)
+        let held = if strong == Some("me") { 2 } else { 3 };
+        let scene = scene(strong, &["G"; 9], &hand[..held]);
         let mut seen = after(&table, &scene, cards, sizes);
         assert_eq!(seen.pop().as_deref(), Some("me Hill Giant x1: 3/3"));
         seen.pop().expect("the Bears")

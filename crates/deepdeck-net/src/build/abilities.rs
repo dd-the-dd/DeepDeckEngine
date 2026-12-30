@@ -1584,7 +1584,7 @@ impl Builder {
                 } else {
                     self.combat_watchers.push((place, side, name, where_));
                 }
-            } else if kind == "controlledCreaturesAttacked" {
+            } else if kind == "controlledCreaturesAttacked" && declared.is_none() {
                 self.attack_triggers
                     .push((place, side, item.get("where").clone()));
             } else if let Some(block) = block.filter(|_| blocks) {
