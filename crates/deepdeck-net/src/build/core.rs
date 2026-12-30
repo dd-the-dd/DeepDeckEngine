@@ -176,18 +176,20 @@ pub fn granted_abilities(definition: &Ir) -> Vec<(Ir, Set<Sym>)> {
     found
 }
 
+/// The rules a card has with this face shown, each at the place the Engine gives it (`abilityRuleIndex`): it keeps those of the
+/// face, and those that name none.
 pub fn face_rules(definition: &Ir, face: i64) -> Vec<Ir> {
     definition
         .get("rules")
         .items()
         .iter()
         .filter(|r| r.is_map())
-        .map(|r| {
-            if (*r.get("activeFaceIndex") == Ir::Int(1)) == (face == 1) {
-                r.without(&["activeFaceIndex"])
-            } else {
-                ir!({"kind": "rulesMarker", "marker": "otherFace"})
-            }
+        .filter_map(|r| match r.find("activeFaceIndex") {
+            Some(own) if *own == Ir::Int(face) => Some(r.without(&["activeFaceIndex"])),
+            Some(_) => None,
+            // (a rule of both faces is the front's here, and keeps its place)
+            None if face == 0 => Some(r.clone()),
+            None => Some(ir!({"kind": "rulesMarker", "marker": "otherFace"})),
         })
         .collect()
 }
@@ -574,6 +576,8 @@ pub struct Builder {
     /// By place (`edict_place`): what may be sacrificed.
     pub edict_filters: Map<Sym, Ir>,
     pub discard_unless: Map<Sym, (Sym, Expr, Ir)>,
+    /// The payments of chosen objects a trigger asks for as it resolves (`toll`).
+    pub tolls: Vec<super::tolls::Toll>,
     pub later: Map<Sym, (Sym, Sym, i64, Sym, Sym, bool)>,
     pub delayed_how: Map<(Sym, Sym, Sym), Sym>,
     pub combat_triggers: Vec<(Sym, Sym, Sym, Sym)>,
