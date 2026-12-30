@@ -1867,6 +1867,7 @@ impl Builder {
             token: info.token,
             stolen: true,
             keywords: info.keywords.clone(),
+            worn: info.worn.clone(),
             power: info.power,
             toughness: info.toughness,
             pumped: false,
@@ -1900,6 +1901,7 @@ impl Builder {
         let made = &mut self.net.kinds_mut()[&(side, name)];
         made.token = info.token;
         made.card_copy = info.card_copy;
+        made.worn = info.worn;
         if !parents.is_empty() {
             made.parents = parents;
         }

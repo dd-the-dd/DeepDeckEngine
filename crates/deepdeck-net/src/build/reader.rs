@@ -13,8 +13,9 @@ use crate::cards::readers::{
     number,
 };
 use crate::kinds::{
-    Body, COLORLESS, EARTH, UNKNOWN_KIND, UNKNOWN_TOKEN, animated_kinds, color_word, keyword_kind,
-    land_aura_kind, lineage, protection_keyword, same_kind, toughness_left,
+    Body, COLORLESS, EARTH, PROTECTION, UNKNOWN_KIND, UNKNOWN_TOKEN, animated_kinds, color_word,
+    keyword_kind, kind_worn, land_aura_kind, lineage, protection_keyword, same_kind,
+    toughness_left,
 };
 use crate::net::{BIG_GUARD, count};
 use crate::pynum::floor_div_f;
@@ -133,6 +134,7 @@ pub fn stolen_aura_kind(
             token: info.token,
             stolen: true,
             keywords: info.keywords.clone(),
+            worn: info.worn.clone(),
             power: info.power,
             toughness: info.toughness,
             pumped: false,
@@ -374,6 +376,8 @@ fn read_decision(
     // whether the Engine shows them or not
     let mut worn: Map<Sym, Vec<Sym>> = Map::default();
     let mut hasted: Set<Sym> = Set::default(); // the creatures an Equipment gives haste
+    // those with a protection, each apart: what is worn is not what is given until end of turn (`Kind::worn`)
+    let mut warding: Map<Sym, Vec<&[Sym]>> = Map::default();
     for side in net.players.iter().copied() {
         for card in maps(player_of(&sides, side), "battlefield") {
             let name = named_as(card);
@@ -386,9 +390,16 @@ fn read_decision(
                 }
                 if let Some(gear) = net.equipment.get(&(side, name)) {
                     if !gear.keywords.is_empty() {
-                        worn.entry(holder_of(card))
-                            .or_default()
-                            .extend(&gear.keywords);
+                        if gear.keywords.iter().any(|k| k.starts_with(PROTECTION)) {
+                            warding
+                                .entry(holder_of(card))
+                                .or_default()
+                                .push(&gear.keywords);
+                        } else {
+                            worn.entry(holder_of(card))
+                                .or_default()
+                                .extend(&gear.keywords);
+                        }
                     }
                     if gear.hasty {
                         hasted.insert(holder_of(card));
@@ -921,6 +932,11 @@ fn read_decision(
                 (kind, creature) = (awake, true);
             } else if !creature && net.has(fresh) && arrived {
                 marking.add(fresh, 1.0); // it entered this turn (`animated_variants`)
+            }
+            for given in warding.get(&instance).into_iter().flatten() {
+                if creature && is_kind(kind) {
+                    kind = kind_worn(net, side, kind, given).unwrap_or(kind);
+                }
             }
             let keywords_on: Vec<Sym> = live
                 .get("keywords")

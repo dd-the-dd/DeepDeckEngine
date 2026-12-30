@@ -14,7 +14,7 @@ use crate::cards::readers::{
 use crate::expr::{Term, carried_const};
 use crate::kinds::{
     BLOCKS_ONLY_FLYERS, UNKNOWN_KINDS, UNTARGETABLE, color_word, derive_kind, granted,
-    is_combat_keyword, lineage, power_of, protects,
+    is_combat_keyword, lineage, power_of, protection_choices, protects,
 };
 use crate::net::{BIG_GUARD, count};
 use crate::zones::{
@@ -1802,6 +1802,19 @@ impl Builder {
                 None,
                 left_out,
             ));
+        } else if kind == "grantProtection"
+            && objects.kind() == "attachedPermanent"
+            && !gate
+            && !modifier.has("sparesAuras")
+            && let Some(&[given]) = protection_choices(
+                &ir!({"kind": "protection", "from": modifier.get("from").clone()}),
+                &[],
+            )
+            .as_deref()
+        {
+            // the creature that wears it has it as long as it does (`Kind::worn`)
+            self.family("attached:grantProtection");
+            self.give_attached(side, name, |held| Self::attached_keyword(held, given));
         } else if objects.kind() == "attachedPermanent" && matches!(kind, PUMP | "grantKeyword") {
             // an Aura's bonus goes to the creature it enchants (`attach_variants`), not to all
             self.family(sym!("attached:{kind}"));
