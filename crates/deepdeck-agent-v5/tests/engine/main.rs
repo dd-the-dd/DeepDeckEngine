@@ -18,6 +18,7 @@ mod nomads;
 mod now;
 mod opening;
 mod order;
+mod payments;
 mod picks;
 mod repeats;
 mod repeats_win;
