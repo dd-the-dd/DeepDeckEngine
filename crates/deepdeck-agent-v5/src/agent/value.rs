@@ -276,6 +276,8 @@ pub struct TreeAgent {
     pub first_to_last: RefCell<Vec<Sym>>,
     /// The cards still to discard of those chosen at once at the end of the turn.
     pub discarding: RefCell<Vec<Sym>>,
+    /// What I played last: the Engine asks what pays for it before the observation shows it.
+    pub playing: RefCell<Option<Action>>,
     pub on_stack: RefCell<Map<Sym, Ir>>,
     /// The objects a payment was weighed with, and the question that will ask for them.
     pub to_give: RefCell<Option<(Sym, Vec<Sym>)>>,
@@ -384,6 +386,7 @@ impl TreeAgent {
             gone: Cell::new((0, 0)),
             performed: RefCell::default(),
             discarding: RefCell::default(),
+            playing: RefCell::default(),
             on_top: RefCell::default(),
             just_ordered: RefCell::default(),
             first_to_last: RefCell::default(),

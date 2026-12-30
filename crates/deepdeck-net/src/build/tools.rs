@@ -26,12 +26,7 @@ pub fn text_or(value: &Ir) -> Sym {
 }
 /// `place.split(':', 2)`: the zone, the side and the rest; "" for what is missing.
 pub fn parts(place: Sym) -> (&'static str, &'static str, &'static str) {
-    let mut it = place.as_str().splitn(3, ':');
-    (
-        it.next().unwrap_or_default(),
-        it.next().unwrap_or_default(),
-        it.next().unwrap_or_default(),
-    )
+    place.parts()
 }
 /// `place.split(':')[n]`; "" when missing.
 pub fn part(place: Sym, n: usize) -> Sym {
@@ -40,7 +35,7 @@ pub fn part(place: Sym, n: usize) -> Sym {
 /// `place.split(':', 2)[1:] == [side, kind]`.
 pub fn holds(place: Sym, side: Sym, kind: Sym) -> bool {
     let (_, q, rest) = parts(place);
-    side == *q && kind == *rest && place.matches(':').count() >= 2
+    side == *q && kind == *rest && place.colons() >= 2
 }
 /// `'' if zone == 'bf' else '@' + zone`.
 pub fn tag(zone: &str) -> String {
@@ -167,6 +162,10 @@ impl Builder {
             .and_then(|cards| cards.get(&name))
             .cloned()
             .unwrap_or_else(Ir::empty)
+    }
+    /// Whether a card of either side is one of these: a pass about none of the cards goes through no move.
+    pub fn any_card(&self, is: impl Fn(&Ir) -> bool) -> bool {
+        self.definitions.values().flat_map(|d| d.values()).any(is)
     }
     /// The card of a move: `self.definitions.get(str(t.side), {}).get(str(t.card)) or {}`.
     pub fn card_of_move(&self, t: &Transition) -> Ir {
