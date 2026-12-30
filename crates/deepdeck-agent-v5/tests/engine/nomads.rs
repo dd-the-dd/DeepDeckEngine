@@ -3,11 +3,13 @@
 
 use crate::flashbacks::RETURN;
 use crate::{Match, Printed, answer, asked, at, nothing};
+use deepdeck_agent_v5::agent::ahead::Counted;
 use deepdeck_agent_v5::agent::value::TreeAgent;
 use deepdeck_engine_runtime::engine::{
     DecisionKind, DecisionProvider, EngineDecisionRequest, EngineError, GameState, LegalAction,
 };
 use serde_json::{Value, json};
+use std::rc::Rc;
 
 pub const NOMADS: Printed = (
     "Nomads en-Kor",
@@ -97,6 +99,19 @@ fn play(
     hand: &[&str],
     library: &[&str],
 ) -> (Vec<(String, usize)>, GameState) {
+    play_with(cards.agent(), cards, active, turns, mine, hand, library)
+}
+
+/// The same with this agent.
+fn play_with(
+    agent: TreeAgent,
+    cards: &Match,
+    active: &str,
+    turns: u32,
+    mine: &[&str],
+    hand: &[&str],
+    library: &[&str],
+) -> (Vec<(String, usize)>, GameState) {
     let row = |names: &[&str]| -> Vec<Value> { names.iter().map(|n| at(n, json!({}))).collect() };
     let there = json!({
         "turnNumber": 5, "activePlayerId": active, "step": "precombatMain",
@@ -113,7 +128,7 @@ fn play(
     });
     let mut engine = cards.engine(&there);
     let mut turn = Turn {
-        agent: cards.agent(),
+        agent,
         aimed: vec![],
     };
     for _ in 0..turns {
@@ -199,4 +214,34 @@ fn the_loop_does_not_empty_a_library_that_brings_nothing() {
     let mine = ["Nomads en-Kor", "Cephalid Illusionist"];
     let (aimed, after) = play(&cards, "me", 1, &mine, &[], &["Island"; 18]);
     assert!(after.players[0].library.len() >= 12, "{aimed:?}");
+}
+
+/// The turn found once is tried again first, whatever the loop has milled: with one game of it a decision, the search loses
+/// no win it had found.
+#[test]
+fn a_turn_that_won_is_tried_again() {
+    let cards = Match::new(&[NOMADS, ILLUSIONIST, NARCOMOEBA, ORACLE, ISLAND], &[GIANT]);
+    let mut lost = vec![];
+    for left in (9..=18).rev() {
+        for first in 0..3 {
+            let names = ["Narcomoeba", "Island", "Island"];
+            let library: Vec<&str> = (0..left).map(|n| names[(n + first) % 3]).collect();
+            let work = Counted {
+                readings: 200,
+                turns: 40,
+                all_in: 1,
+                positions: 20,
+                hands: 6,
+            };
+            let agent = cards.agent_with(Rc::new(crate::AtOnce::default()), 10.0, Some(work));
+            let mine = ["Nomads en-Kor", "Cephalid Illusionist", "Island", "Island"];
+            let hand = ["Thassa's Oracle"];
+            let (aimed, after) = play_with(agent, &cards, "me", 1, &mine, &hand, &library);
+            let won = after.outcome.and_then(|outcome| outcome.winner);
+            if won.as_deref() != Some("me") {
+                lost.push((left, first, aimed));
+            }
+        }
+    }
+    assert!(lost.is_empty(), "{} lost: {lost:?}", lost.len());
 }

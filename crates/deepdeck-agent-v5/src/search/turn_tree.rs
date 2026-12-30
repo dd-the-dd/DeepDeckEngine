@@ -24,6 +24,7 @@ use deepdeck_net::{
 };
 use rustc_hash::{FxHashMap, FxHashSet};
 use std::cell::{Cell, OnceCell, RefCell};
+use std::collections::VecDeque;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -333,6 +334,8 @@ pub struct Bras {
     pub apres: bool,
     pub vise: bool,
     pub gout: Rc<RefCell<FxHashMap<Sym, f64>>>,
+    /// The moves it begins with, for as long as each is legal when it comes.
+    pub suite: Vec<Sym>,
     pub parties: Cell<i64>,
     pub gagnees: Cell<i64>,
 }
@@ -1102,6 +1105,10 @@ pub struct TurnTree {
     /// The ways to play tried, this turn's and my next one's.
     pub bras: RefCell<[Vec<Rc<Bras>>; 2]>,
     pub bras_joue: RefCell<Option<Rc<Bras>>>,
+    /// The ways to try before any other: what is left of the games that won at the last decision.
+    pub reprises: RefCell<VecDeque<Rc<Bras>>>,
+    /// The moves the game under way still has to follow (`Bras::suite`).
+    suivie: RefCell<VecDeque<Sym>>,
     pub suite_jouee: RefCell<Vec<Step>>,
     pub hasard: Cell<bool>,
     pub presse: Cell<bool>,
@@ -1394,6 +1401,8 @@ impl TurnTree {
             gout: RefCell::default(),
             bras: RefCell::default(),
             bras_joue: RefCell::default(),
+            reprises: RefCell::default(),
+            suivie: RefCell::default(),
             suite_jouee: RefCell::default(),
             hasard: Cell::new(false),
             presse: Cell::new(false),
@@ -3736,6 +3745,14 @@ impl TurnTree {
         if coups.is_empty() {
             return None;
         }
+        let suivant = self.suivie.borrow_mut().pop_front();
+        if let Some(id) = suivant {
+            if let Some(x) = coups.iter().find(|x| x.id == id) {
+                self.passees.borrow_mut().insert(marking_key(&x.apres));
+                return Some(x.clone());
+            }
+            self.suivie.borrow_mut().clear(); // (no longer legal: the turn goes on as any other)
+        }
         let coups = self.reserve_pour(coups, self.reserve(m, q));
         let b = first_max(coups, |x| (x.gagne, x.mana + self.envie(x.id), x.id))
             .expect("turn_tree.py:1012: no move leaves the mana aimed at");
@@ -3798,7 +3815,10 @@ impl TurnTree {
         });
         let gagnees: i64 = bras.iter().map(|b| b.gagnees.get()).sum();
         let mut choisie = neuve;
-        if gagnees != 0 {
+        let reprise = (!apres).then(|| self.reprises.borrow_mut().pop_front());
+        if let Some(reprise) = reprise.flatten() {
+            choisie = reprise;
+        } else if gagnees != 0 {
             let n: i64 = bras.iter().map(|b| b.parties.get()).sum();
             let p = (1 + gagnees) as f64 / (2 + n) as f64;
             let mut sort = self.sort.borrow_mut();
@@ -3821,6 +3841,7 @@ impl TurnTree {
             }
         }
         *self.gout.borrow_mut() = choisie.gout.clone();
+        *self.suivie.borrow_mut() = choisie.suite.iter().copied().collect();
         *self.bras_joue.borrow_mut() = Some(choisie);
     }
 

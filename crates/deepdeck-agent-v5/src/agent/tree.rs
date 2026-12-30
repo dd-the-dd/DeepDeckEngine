@@ -52,7 +52,7 @@ use deepdeck_net::zones::STEPS;
 use deepdeck_net::{Ir, Live, Map, Marking, PetriNet, Set, Sym, Transition, ir, sym};
 use std::cell::RefCell;
 use std::cmp::Ordering;
-use std::collections::BinaryHeap;
+use std::collections::{BinaryHeap, VecDeque};
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -3224,6 +3224,7 @@ impl TreeAgent {
         if self.gone.get() != turn {
             self.gone.set(turn);
             *tree.bras.borrow_mut() = Default::default();
+            tree.reprises.borrow_mut().clear();
             self.deal.set(0);
             self.went.borrow_mut().clear();
         }
@@ -3238,6 +3239,11 @@ impl TreeAgent {
         tree.presse.set(true);
         let _hurried = Hurried(tree);
         let mut went = self.through(root);
+        *tree.reprises.borrow_mut() = if went.iter().any(|game| game.won) {
+            VecDeque::new()
+        } else {
+            self.left_of_the_wins(tree, root)
+        };
         // (a way to play is judged on what it did from here)
         for ways in tree.bras.borrow_mut().iter_mut() {
             for way in ways.iter() {
@@ -3353,6 +3359,39 @@ impl TreeAgent {
             firsts,
             sure,
         })
+    }
+
+    /// The ways to go on as the games that won at the last decision did, when none came through this position: what they
+    /// drew or milled was a guess. The most of each game first, from its second move on. They are candidates, played on
+    /// other deals like any way.
+    fn left_of_the_wins(&self, tree: &Rc<TurnTree>, root: &Marking) -> VecDeque<Rc<Bras>> {
+        let now: Set<Sym> = tree
+            .elans(&tree.e.seat(me()), root, me())
+            .iter()
+            .map(|elan| elan.id)
+            .collect();
+        let went = self.went.borrow();
+        let won: Vec<&Played> = went.iter().filter(|game| game.won).collect();
+        let longest = won.iter().map(|game| game.path.len()).max().unwrap_or(0);
+        let mut out: VecDeque<Rc<Bras>> = VecDeque::new();
+        for from in (1..longest).chain([0]) {
+            for game in &won {
+                let left = game.path.iter().skip(from);
+                let moves: Vec<Sym> = left.map(|(_, id, _)| *id).collect();
+                if moves.first().is_some_and(|id| now.contains(id))
+                    && out.iter().all(|way| way.suite != moves)
+                {
+                    out.push_back(Rc::new(Bras {
+                        vise: game.way.vise,
+                        gout: game.way.gout.clone(),
+                        suite: moves,
+                        ..Bras::default()
+                    }));
+                }
+            }
+        }
+        tally(&self.value_counters, "allIn.retried", out.len() as i64);
+        out
     }
 
     /// The last decision's turns that came through this position, from here on.
