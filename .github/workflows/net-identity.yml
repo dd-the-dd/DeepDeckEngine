@@ -12,3 +12,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: cargo test --locked --no-fail-fast -p deepdeck-net --test engine -- --nocapture --test-threads 1 identity like_creatures
+      - name: What v5 decides
+        if: ${{ !cancelled() }}
+        run: cargo test --locked --no-fail-fast -p deepdeck-agent-v5 --test engine -- --nocapture --test-threads 1 alike
