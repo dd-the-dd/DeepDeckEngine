@@ -11,7 +11,7 @@ const GRIST: Printed = (
     "Grist, the Hunger Tide",
     "Legendary Planeswalker — Grist",
     "{1}{B}{G}",
-    "",
+    "3",
     "As long as Grist isn't on the battlefield, it's a 1/1 Insect creature in addition to its other types.\n+1: Create a 1/1 black and green Insect creature token, then mill a card. If an Insect card was milled this way, put a loyalty counter on Grist and repeat this process.\n−2: You may sacrifice a creature. When you do, destroy target creature or planeswalker.\n−5: Each opponent loses life equal to the number of creature cards in your graveyard.",
 );
 /// What follows reads the creature given up.
@@ -19,7 +19,7 @@ const HURLER: Printed = (
     "Beast Hurler",
     "Legendary Planeswalker — Hurler",
     "{2}{R}",
-    "",
+    "3",
     "−2: Sacrifice a creature. When you do, Beast Hurler deals X damage to any target, where X is that creature's power.",
 );
 /// At instant speed, so in response to itself too: made in one move.
@@ -194,7 +194,7 @@ fn an_ability_of_instant_speed_stays_in_one_move() {
 fn grist_on_the_battlefield_is_no_creature() {
     let table = Table::new(&four(&[GRIST, BEAR]), &[BEAR]);
     let mut there = position("me", GRIST, &[], &[]);
-    there["players"][0]["hand"] = json!([at(GRIST.0, json!({}))]);
+    there["players"][0]["hand"] = json!([{"definitionId": GRIST.0}]);
     let me = &table.placed(&there).players[0];
     let is_creature = |types: &str| types.contains("Creature");
     assert!(!is_creature(&me.battlefield[0].definition.type_line));

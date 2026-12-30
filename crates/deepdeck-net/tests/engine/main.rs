@@ -36,7 +36,9 @@ mod walkers;
 mod waterbend;
 mod whole_cards;
 
-use deepdeck_card_compiler::{PlayableCardInput, compile_playable_card};
+use deepdeck_card_compiler::{
+    PlayableCardInput, add_starting_loyalty_marker, compile_playable_card,
+};
 use deepdeck_engine_runtime::engine::{
     ActionKind, CardDefinition, DecisionProvider, EngineDecisionRequest, EngineError, GameEngine,
     GamePosition, GameSetup, GameState, LegalAction, PlayerDeck, TargetRef,
@@ -51,7 +53,7 @@ use std::cell::Cell;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-/// A card as printed: name, type line, mana cost, power and toughness ("" for none), Oracle text.
+/// A card as printed: name, type line, mana cost, power and toughness or loyalty ("" for none), Oracle text.
 pub type Printed = (
     &'static str,
     &'static str,
@@ -64,7 +66,7 @@ pub fn compiled((name, type_line, cost, size, text): Printed) -> CardDefinition 
     let (power, toughness) = size
         .split_once('/')
         .map_or((None, None), |(p, t)| (Some(p.into()), Some(t.into())));
-    let compilation = compile_playable_card(PlayableCardInput {
+    let mut compilation = compile_playable_card(PlayableCardInput {
         id: name.into(),
         face_id: None,
         is_token: false,
@@ -85,6 +87,8 @@ pub fn compiled((name, type_line, cost, size, text): Printed) -> CardDefinition 
     assert_eq!(compilation.unexecutable_rule_count, 0, "{name}");
     // (an ability the parser refuses gives no rule at all: a card with one would play without a word)
     assert_eq!(compilation.unsupported_ability_count, 0, "{name}");
+    let loyalty = (!size.is_empty()).then_some(size);
+    add_starting_loyalty_marker(&mut compilation.card.rules, type_line, loyalty);
     compilation.card
 }
 
