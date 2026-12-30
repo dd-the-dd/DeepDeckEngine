@@ -561,6 +561,7 @@ impl PetriNet {
     }
 
     /// The marking after `t` fires. It must be enabled.
+    #[track_caller]
     pub fn fire(&self, before: &Marking, t: &Transition) -> Marking {
         assert!(self.enabled(before, t), "{} is not enabled", t.id);
         let mut after = before.clone();

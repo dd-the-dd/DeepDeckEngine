@@ -244,11 +244,16 @@ fn key(m: &Bound<'_, PyDict>) -> PyResult<Vec<(&'static str, f64)>> {
         .collect())
 }
 
+/// What a caller may count on in `Agent`, one more each time that changes. 1: an answer is always one the Engine offers.
+/// 2: no decision is weighed on a net that lacks a card of the position; `record` says `lacks`, `unread` and `setAside` by name.
+const AGENT_REVISION: i64 = 2;
+
 #[pymodule]
 fn deepdeck_net_rs(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<Net>()?;
     m.add_class::<Reader>()?;
     m.add_class::<agent::Agent>()?;
+    m.add("AGENT_REVISION", AGENT_REVISION)?;
     m.add("NetTooLarge", m.py().get_type::<NetTooLarge>())?;
     m.add("OutOfTime", m.py().get_type::<OutOfTime>())?;
     m.add_function(wrap_pyfunction!(kept, m)?)?;

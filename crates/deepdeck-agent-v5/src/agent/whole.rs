@@ -3,7 +3,7 @@
 //! A decision is read on no net made for another position when that net lacks a card in play, in my hand, on the stack to answer, or
 //! of a move the Engine offers. What even the net made for the position does not read (`unread`) is told with the decision.
 
-use crate::agent::decision::{Decision, text};
+use crate::agent::decision::{Card, Decision, text};
 use crate::agent::planner::{acting_card, declare, is_mine, kind_name, names, stacked_spells};
 use deepdeck_net::build::reader::hidden_card;
 use deepdeck_net::{Ir, Map, PetriNet, Set, Sym};
@@ -15,7 +15,7 @@ const MOVES: [(&str, &str); 3] = [
 ];
 
 /// Each move the Engine offers that is no mana ability: its kind in the net, and its card with whether it is mine.
-fn offered(decision: &Decision) -> Vec<(&'static str, Sym, bool)> {
+fn offered(decision: &Decision) -> Vec<(&'static str, Card, bool)> {
     let mut out = vec![];
     for (kind, what) in MOVES {
         for action in decision.actions_of(kind) {
@@ -24,7 +24,7 @@ fn offered(decision: &Decision) -> Vec<(&'static str, Sym, bool)> {
             }
             if let Some(card) = decision.card_for(&action) {
                 let mine = card.owner().is_empty() || card.owner() == decision.player_id;
-                out.push((what, card.name(), mine));
+                out.push((what, card, mine));
             }
         }
     }
@@ -35,12 +35,52 @@ fn offered(decision: &Decision) -> Vec<(&'static str, Sym, bool)> {
 pub fn offered_cards(decision: &Decision) -> Set<Sym> {
     offered(decision)
         .into_iter()
-        .flat_map(|(_, card, _)| names(Some(card)))
+        .flat_map(|(_, card, _)| names(Some(card.name())))
         .collect()
+}
+
+/// The cards in play, in my hand and on the stack to answer: the definition of each, and whether it is mine (its owner's side).
+pub fn present(raw: &Ir, player_id: Sym) -> Vec<(Ir, bool)> {
+    let mut out = vec![];
+    for player in raw.get("players").items().iter().filter(|p| p.is_map()) {
+        let whose = text(player.get("id"));
+        let hand = (whose == player_id).then_some("hand");
+        for card in ["battlefield"]
+            .into_iter()
+            .chain(hand)
+            .flat_map(|zone| player.get(zone).items())
+        {
+            if !card.is_map() || hidden_card(card) {
+                continue;
+            }
+            let owner = text(card.get("owner"));
+            let owner = if owner.is_empty() { whose } else { owner };
+            out.push((card.get("definition").clone(), owner == player_id));
+        }
+    }
+    out.extend(
+        stacked_spells(raw, player_id)
+            .into_iter()
+            .map(|c| (c, false)),
+    );
+    out
+}
+
+/// The cards a net has to have for this decision to be read on it: those that are there, and those of the moves offered.
+pub fn needed(decision: &Decision) -> Vec<(Ir, bool)> {
+    let mut out = present(&decision.game.raw, decision.player_id);
+    let offered = offered(decision).into_iter();
+    out.extend(offered.map(|(_, card, mine)| (card.definition().clone(), mine)));
+    out
 }
 
 /// The cards of the position that are not in the net, by the side of their owner.
 pub fn lacking(net: &PetriNet, decision: &Decision) -> Set<Sym> {
+    absent(net, &needed(decision))
+}
+
+/// Those of these cards the net does not have on their side. (One with no name to go by is not said to be missing.)
+pub fn absent(net: &PetriNet, needed: &[(Ir, bool)]) -> Set<Sym> {
     let mut known: [Set<Sym>; 2] = Default::default(); // the opponent's, mine
     let mut knows =
         |side: &str, name: Sym| known[usize::from(side == "me")].extend(names(Some(name)));
@@ -53,39 +93,15 @@ pub fn lacking(net: &PetriNet, decision: &Decision) -> Set<Sym> {
         knows(side.as_str(), *kind);
         knows(side.as_str(), kind_name(net, *side, *kind));
     }
-    let mut out = Set::default();
-    let mut there = |name: Sym, mine: bool| {
-        let called = names(Some(name));
-        if !called.is_empty() && !called.iter().any(|n| known[usize::from(mine)].contains(n)) {
-            out.insert(name);
-        }
-    };
-    for player in decision.game.players() {
-        let whose = text(player.get("id"));
-        let hand = (whose == decision.player_id).then_some("hand");
-        for card in ["battlefield"]
-            .into_iter()
-            .chain(hand)
-            .flat_map(|zone| player.get(zone).items())
-        {
-            if !card.is_map() || hidden_card(card) {
-                continue;
-            }
-            let owner = text(card.get("owner"));
-            let owner = if owner.is_empty() { whose } else { owner };
-            there(
-                text(card.get("definition").get("name")),
-                owner == decision.player_id,
-            );
-        }
-    }
-    for card in stacked_spells(&decision.game.raw, decision.player_id) {
-        there(text(card.get("name")), false);
-    }
-    for (_, card, mine) in offered(decision) {
-        there(card, mine);
-    }
-    out
+    needed
+        .iter()
+        .map(|(card, mine)| (text(card.get("name")), *mine))
+        .filter(|(name, mine)| {
+            let called = names(Some(*name));
+            !called.is_empty() && !called.iter().any(|n| known[usize::from(*mine)].contains(n))
+        })
+        .map(|(name, _)| name)
+        .collect()
 }
 
 /// The moves the Engine offers that the net has none for, though it has their card (`cast:Card`).
@@ -111,6 +127,7 @@ pub fn unread(net: &PetriNet, decision: &Decision) -> Set<Sym> {
         })
         .collect();
     for (what, card, _) in offered {
+        let card = card.name();
         let read = has
             .get(&Sym::new(what))
             .is_some_and(|cards| names(Some(card)).iter().any(|n| cards.contains(n)));

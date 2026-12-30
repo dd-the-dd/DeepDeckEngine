@@ -6,7 +6,8 @@ use crate::agent::decision::{Action, Decision, Table, action_id, attempt, mappin
 use crate::agent::loop_shortcut::LoopMeter;
 use crate::agent::mulligan::Hands;
 use crate::agent::planner::{
-    self, Combat, NetKey, PLANNED, Planner, net_id, net_key, shared, stacked_spells, tally,
+    self, Combat, NetKey, PLANNED, Planner, meet, names, net_id, net_key, shared, stacked_spells,
+    tally,
 };
 use crate::agent::playbook_readers::sacrificed_as_cost;
 use crate::agent::tree::{DeckList, Played, Tried};
@@ -104,6 +105,8 @@ pub struct Seat {
 struct Job {
     deck: Rc<Vec<Ir>>,
     key: NetKey,
+    /// The keys of what it may be made with instead (`Listed::keys`).
+    keys: Vec<(i64, NetKey)>,
     ids: Vec<Sym>,
     near: bool,
 }
@@ -119,7 +122,7 @@ pub struct Switches {
     pub investment: bool,
     /// What is coming is read against the life left at the end of the line.
     pub clock: bool,
-    /// Weigh the lines on another net while the position's is being made; off: Playbook v2 decides.
+    /// Weigh the lines on another net while the position's is being made; off: no line is weighed then (`without`).
     pub stale: bool,
     /// Read the simplest lines before all are listed, and always leave a reading `EARLY_MS`.
     pub early: bool,
@@ -173,7 +176,8 @@ impl Drop for Held<'_> {
     }
 }
 
-/// Playbook v5: `NetValueAgent` and `TurnTreeAgent` in one, around a caller that answers for Playbook v2 (`Table`).
+/// Playbook v5: `NetValueAgent` and `TurnTreeAgent` in one, around a caller that answers for the Engine and, for the choices no net
+/// is read for yet, for Playbook v2 (`Table`).
 pub struct TreeAgent {
     /// The bridge to the Engine.
     pub planner: Planner,
@@ -202,10 +206,18 @@ pub struct TreeAgent {
     pub explanation: RefCell<Option<Ir>>,
     pub choice: RefCell<Option<Rc<Choice>>>,
     pub recorded: RefCell<Option<Ir>>,
+    /// Why the decision was made without weighing its position, and how (`without`).
+    pub unweighed: Cell<Option<(&'static str, &'static str)>>,
+    /// The plan the decision began with.
+    had: RefCell<Option<Rc<Plan>>>,
     /// The nets the decision was read on, other than the full net of its position (`reads`).
     pub read_as: RefCell<Set<Sym>>,
-    /// What the position has and the net it was read on does not (`whole`).
+    /// The cards the position has and the net it was read on does not (`whole::lacking`): none, or the decision is a fault.
     pub lacks: RefCell<Set<Sym>>,
+    /// The moves offered that the net it was read on has none for (`whole::unread`).
+    pub unread: RefCell<Set<Sym>>,
+    /// The cards some net was not read for, as it lacked them.
+    pub set_aside: RefCell<Set<Sym>>,
     before: RefCell<Map<Sym, i64>>,
     pub plan: RefCell<Option<Rc<Plan>>>,
     /// The move that is being played when it is only the mana for the line's first one (`offered`).
@@ -311,8 +323,12 @@ impl TreeAgent {
             explanation: RefCell::default(),
             choice: RefCell::default(),
             recorded: RefCell::default(),
+            unweighed: Cell::default(),
+            had: RefCell::default(),
             read_as: RefCell::default(),
             lacks: RefCell::default(),
+            unread: RefCell::default(),
+            set_aside: RefCell::default(),
             before: RefCell::default(),
             plan: RefCell::default(),
             floated: Cell::new(None),
@@ -456,7 +472,7 @@ impl TreeAgent {
             .unwrap_or_else(|| self.planner.explanation.borrow().clone())
     }
 
-    /// What the last planned decision weighed (`Choice::explain`); None when Playbook v2 decided alone.
+    /// What the last planned decision weighed (`Choice::explain`); None when nothing was weighed.
     pub fn explain(&self) -> Option<Ir> {
         self.choice
             .borrow()
@@ -496,17 +512,27 @@ impl TreeAgent {
 
     /// `NetValueAgent._answer`
     pub fn answer_planned(&self, decision: &Decision) -> Ir {
-        if !PLANNED.contains(&decision.kind().as_str()) || self.planner.my_deck().is_empty() {
-            // a choice a played step asks as it resolves, or anything Playbook v2 owns
+        if !PLANNED.contains(&decision.kind().as_str()) {
+            // a choice a played step asks as it resolves, or one no net is read for yet
             return self.planner.make_decision(decision);
         }
+        if decision.is("priority") {
+            *self.planner.combat.borrow_mut() = None; // (nobody has priority while attackers or blockers are declared)
+        }
+        self.unweighed.set(None);
+        *self.had.borrow_mut() = self.plan.borrow().clone();
         self.started.set(self.now());
         self.budget.set(self.allowed());
         *self.before.borrow_mut() = self.value_counters.borrow().clone();
         self.count("decisions");
         self.read_as.borrow_mut().clear();
-        self.lacks.borrow_mut().clear();
+        for held in [&self.lacks, &self.unread, &self.set_aside] {
+            held.borrow_mut().clear();
+        }
         let answered = attempt(|| -> Result<Ir, &'static str> {
+            if self.planner.my_deck().is_empty() {
+                return Err("noDeck");
+            }
             if self.budget.get() <= 0.0 {
                 return Err("late");
             }
@@ -519,15 +545,11 @@ impl TreeAgent {
         });
         let out = match answered {
             Ok(Ok(response)) => response,
-            Ok(Err(why)) => {
-                *self.plan.borrow_mut() = None;
-                self.fall_back(decision, why)
-            }
+            Ok(Err(why)) => self.without(decision, why),
             Err(error) => {
                 self.note(error);
                 *self.planner.combat.borrow_mut() = None;
-                *self.plan.borrow_mut() = None;
-                self.fall_back(decision, "error")
+                self.without(decision, "error")
             }
         };
         let ms = 1000.0 * (self.now() - self.started.get());
@@ -540,16 +562,24 @@ impl TreeAgent {
             out
         };
         let (read_as, lacks) = (listed(&self.read_as), listed(&self.lacks));
+        let (unread, set_aside) = (listed(&self.unread), listed(&self.set_aside));
         for how in &read_as {
             self.count(&format!("reads.{how}"));
         }
         if !lacks.is_empty() {
             self.count("reads.lacks");
         }
+        if !unread.is_empty() {
+            self.count("reads.unread");
+        }
+        if !set_aside.is_empty() {
+            self.count("reads.setAside");
+        }
         *self.recorded.borrow_mut() = Some(ir!({
-            "net": Ir::list(read_as), "lacks": Ir::list(lacks),
+            "net": Ir::list(read_as), "lacks": Ir::list(lacks), "unread": Ir::list(unread), "setAside": Ir::list(set_aside),
             "turn": decision.game.turn(), "step": decision.game.step(), "kind": decision.kind(),
-            "ms": round_to(ms, 1), "budget": round_to(self.budget.get(), 1)
+            "ms": round_to(ms, 1), "budget": round_to(self.budget.get(), 1),
+            "without": self.unweighed.get().map(|(why, how)| Ir::list([why, how]))
         }));
         out
     }
@@ -592,20 +622,100 @@ impl TreeAgent {
         Some(out)
     }
 
-    /// Playbook v2 decides alone (the planner's plain fallback: no search, no veto).
-    pub fn fall_back(&self, decision: &Decision, reason: &str) -> Ir {
-        self.count(&format!("fallback.{reason}"));
-        let response = self.planner.fall_back(decision, Some(reason));
-        let base = self.planner.explanation.borrow().clone();
-        let base = if base.is_map() { base } else { Ir::empty() };
-        *self.explanation.borrow_mut() =
-            Some(base.with("netPlan", ir!({"model": MODEL, "fallback": reason})));
+    /// The answer when the position could not be weighed: `why` is `noNet` (none was ready that lacks nothing), `late`, `error`,
+    /// `noLine`, `noScore`, `stack` or `noDeck`. The plan's next move when the game is where the plan has it and the Engine offers
+    /// it (`plan`); else the best line this decision weighed before it stopped (`weighed`); else what commits the least (`least`).
+    pub fn without(&self, decision: &Decision, why: &'static str) -> Ir {
+        let bare = !decision.game.raw.get("stack").truthy();
+        let read = |work: &dyn Fn() -> Option<Ir>| {
+            attempt(work).unwrap_or_else(|error| {
+                self.note(error);
+                None
+            })
+        };
+        let (how, response) = if let Some(next) = read(&|| {
+            if !bare || !decision.is("priority") {
+                return None;
+            }
+            self.plan_goes_on(decision)
+        }) {
+            ("plan", next)
+        } else {
+            *self.plan.borrow_mut() = None;
+            match read(&|| self.weighed_before(decision, bare)) {
+                Some(best) => ("weighed", best),
+                None => ("least", self.planner.least(decision)),
+            }
+        };
+        self.count(&format!("without.{how}"));
+        self.count(&format!("without.why.{why}"));
+        self.unweighed.set(Some((why, how)));
+        let id = action_id(&response);
+        let label = decision
+            .actions()
+            .iter()
+            .find(|a| Some(a.id()) == id)
+            .map(Action::label)
+            .or(id);
+        let said = label.map_or_else(|| "None".to_owned(), |l| l.to_string());
+        let told = match how {
+            "plan" => "the plan's next move, its position not weighed again",
+            "weighed" => "the best of what was weighed before it stopped",
+            _ => "nothing was weighed, it commits the least",
+        };
+        self.say(
+            decision,
+            said.clone(),
+            format!("{said}: {told} ({why})."),
+            ir!({"model": MODEL, "without": Ir::list([why, how])}),
+        );
         response
+    }
+
+    /// The next move of the plan, read on the plan's own net.
+    fn plan_goes_on(&self, decision: &Decision) -> Option<Ir> {
+        let plan = self
+            .had
+            .borrow()
+            .clone()
+            .filter(|plan| self.holds(&plan.net, decision))?;
+        *self.plan.borrow_mut() = Some(plan.clone());
+        let seat = self.seat_on(plan.net.clone(), decision);
+        let point = self.found_planned(decision, &seat)?; // (in a main phase not weighed yet too: it cannot be)
+        self.goes_on(decision, &seat, &plan, &point)
+    }
+
+    /// The best line of this decision that the Engine offers.
+    fn weighed_before(&self, decision: &Decision, bare: bool) -> Option<Ir> {
+        let choice = self.choice.borrow().clone()?;
+        let best = choice.best.clone()?;
+        let net = self.at.borrow().clone()?;
+        if !decision.is("priority") {
+            let best = self.offered_best(decision, &net, &choice);
+            let steps = declaration(decision, &net, &best);
+            let key = combat_key(decision);
+            let combat = declarations(key, &net, &steps, choice.clone(), said(&best));
+            *self.planner.combat.borrow_mut() = Some(combat);
+            return Some(self.planner.combat_step(decision).0);
+        }
+        if !bare {
+            return None;
+        }
+        if !acts(&net, &best) {
+            return decision
+                .first("passPriority")
+                .map(|pass| decision.choose(&pass));
+        }
+        let actions = self.offered(decision, &net, &best.steps)?;
+        Some(self.planner.one_of(decision, &actions))
     }
 
     /// The decision's position on the net.
     pub fn seat(&self, decision: &Decision) -> Found<Seat> {
-        let net = self.net_of(decision)?;
+        Ok(self.seat_on(self.net_of(decision)?, decision))
+    }
+
+    fn seat_on(&self, net: Rc<Live>, decision: &Decision) -> Seat {
         let andor = self.planner.searcher(&net);
         if self.on.early {
             self.search(&net, &andor).e.warm(); // (nothing in it can be stopped: not in a reading's time)
@@ -614,13 +724,13 @@ impl TreeAgent {
         let observed = self.planner.observed(&net, decision, &marking);
         let mut skip: Set<Sym> = hidden_keys(&decision.game.raw, &decision.player_id);
         skip.insert(Sym::new("triggers:"));
-        Ok(Seat {
+        Seat {
             net,
             andor,
             marking,
             observed,
             skip: skip.into_iter().collect(),
-        })
+        }
     }
 
     /// The lines of the decision's position, weighed in the time that is left; None when none could be. `going_on`: the
@@ -771,10 +881,21 @@ impl TreeAgent {
     /// The net the decision is read on (`net_for`), and what is to be told of it.
     pub fn net_of(&self, decision: &Decision) -> Found<Rc<Live>> {
         let net = self.net_for(decision)?;
-        let mut lacks = self.lacks.borrow_mut();
-        lacks.extend(whole::lacking(&net, decision));
-        lacks.extend(whole::unread(&net, decision));
+        let lacks = whole::lacking(&net, decision);
+        debug_assert!(lacks.is_empty(), "read on a net with no {lacks:?}");
+        self.lacks.borrow_mut().extend(lacks);
+        self.unread
+            .borrow_mut()
+            .extend(whole::unread(&net, decision));
         Ok(net)
+    }
+
+    /// Whether the net has every card of the position; it is not read when it lacks one, and that is told.
+    fn holds(&self, net: &Live, decision: &Decision) -> bool {
+        let lacks = whole::lacking(net, decision);
+        let all = lacks.is_empty();
+        self.set_aside.borrow_mut().extend(lacks);
+        all
     }
 
     /// Told with the decision: it was not read on the full net of its position, with every deck assumed.
@@ -783,21 +904,21 @@ impl TreeAgent {
     }
 
     /// The full net to read the decision on: its own, made ahead or waited for; while its own is being made, the last one
-    /// that lacks nothing of the position (`stale`), else the net of the cards at hand.
+    /// that lacks nothing of the position (`stale`), else the net of the cards at hand. None that lacks a card is read.
     fn net_for(&self, decision: &Decision) -> Found<Rc<Live>> {
         self.collect();
         let (raw, player_id) = (&decision.game.raw, decision.player_id);
-        let key = self.planner.listed(raw, player_id).key;
-        let closest = || {
+        let mut key = self.planner.listed(raw, player_id).key;
+        let closest = |key: &NetKey| {
             if self.on.stale {
-                self.closest(&key, decision)
+                self.closest(key, decision)
             } else {
                 None
             }
         };
         if let Some(job) = self.asked(raw, player_id) {
             let left = WAITING * self.left();
-            let mut known = closest();
+            let mut known = closest(&key);
             // (one that has taken longer than that already is no closer to its end: the cards at hand are read)
             let wait = if known.is_some() {
                 self.ahead.remaining(job) <= left
@@ -808,7 +929,9 @@ impl TreeAgent {
                 self.ahead.wait(job, left);
                 self.count("net.waited");
                 self.collect();
-                known = closest();
+                // (it may have been made without the cards there was no room for)
+                key = self.planner.listed(raw, player_id).key;
+                known = closest(&key);
             }
             if !self.has_net(&key) && !self.failed.borrow().contains(&key) {
                 let known = self.instead(known, decision)?;
@@ -817,7 +940,7 @@ impl TreeAgent {
             }
         }
         let own = self.planner.nets.borrow().get(&key).cloned();
-        if let Some(net) = own {
+        if let Some(net) = own.filter(|net| self.holds(net, decision)) {
             if self.planner.fewer_decks() {
                 self.reads("fewerDecks");
             }
@@ -826,8 +949,8 @@ impl TreeAgent {
             }
             return self.with_stack(net, decision);
         }
-        // (it could not be made: failing again here would only take time)
-        let known = self.instead(closest(), decision)?;
+        // (it could not be made, and failing again here would only take time; or it lacks a card)
+        let known = self.instead(closest(&key), decision)?;
         self.with_stack(known, decision)
     }
 
@@ -872,9 +995,10 @@ impl TreeAgent {
         }
         let (raw, player_id) = (&decision.game.raw, decision.player_id);
         let also = whole::offered_cards(decision);
+        let needed = whole::needed(decision);
         let [now, near] =
-            [Size::Now, Size::Near].map(|size| self.there(raw, player_id, size, &also));
-        let largest = wide.then(|| self.there(raw, player_id, Size::Wide, &also));
+            [Size::Now, Size::Near].map(|size| self.there(raw, player_id, size, &also, &needed));
+        let largest = wide.then(|| self.there(raw, player_id, Size::Wide, &also, &needed));
         let most = largest.as_ref().unwrap_or(&near);
         if !self.has_net(&most.key) {
             if let Some(job) = self.ask_near(&near, most) {
@@ -887,9 +1011,13 @@ impl TreeAgent {
             }
             self.collect_near();
         }
+        let ready = |size: &&There| {
+            let net = self.planner.nets.borrow().get(&size.key).cloned();
+            net.is_some_and(|net| self.holds(&net, decision))
+        };
         let mut key = [most, &near, &now]
             .into_iter()
-            .find(|size| self.has_net(&size.key))
+            .find(ready)
             .map(|size| size.key.clone());
         if key.is_none() {
             let made: Vec<NetKey> = self
@@ -906,8 +1034,8 @@ impl TreeAgent {
                 let known = shared(k, &near.key);
                 (shared(k, &now.cards), known, -((k.len() - known) as i64))
             });
-            if key.is_none() {
-                key = self.made_now(&now);
+            if key.is_none() && !self.has_net(&now.key) {
+                key = self.made_now(&now).filter(|_| ready(&&now));
             }
         }
         let key = key?;
@@ -937,7 +1065,7 @@ impl TreeAgent {
         let ids = self.planner.deck_ids();
         let out = match attempt(|| catching(|| self.ahead.make_now(&want, until))) {
             Ok(Ok(Ok(brought))) => {
-                self.adopt(&there.key, brought, ids);
+                self.adopt(&there.key, &[], brought, ids);
                 Some(there.key.clone())
             }
             Ok(Err(Stop::OutOfTime)) => {
@@ -957,6 +1085,7 @@ impl TreeAgent {
                 None
             }
         };
+        self.made_in(1000.0 * (self.now() - began));
         let over = self.now() - began - left.max(0.0);
         if over > 0.0 {
             let most = last.map_or(f64::INFINITY, |last| 1000.0 * (last - self.started.get()));
@@ -969,8 +1098,15 @@ impl TreeAgent {
 
     /// The cards that are there, by `size`. `Now`: all my hand, both players' cards in play, and `also`, the cards of the moves the
     /// Engine offers. `Near`: with my deck's lands of a basic land type (what a fetch finds). `Wide`: every zone I see, and all
-    /// my deck's lands.
-    fn there(&self, raw: &Ir, player_id: Sym, size: Size, also: &Set<Sym>) -> There {
+    /// my deck's lands. And whatever is `needed` that no list has (a card from outside the game, one the other player has of mine).
+    fn there(
+        &self,
+        raw: &Ir,
+        player_id: Sym,
+        size: Size,
+        also: &Set<Sym>,
+        needed: &[(Ir, bool)],
+    ) -> There {
         let players = || raw.get("players").items().iter().filter(|p| p.is_map());
         let none = Ir::Null;
         let mine = players()
@@ -1014,18 +1150,33 @@ impl TreeAgent {
             .collect();
         let listed = self.planner.listed(raw, player_id);
         stacked.iter().for_each(|c| shown.extend(faces(c)));
-        let seen: Vec<Ir> = listed
+        let mut seen: Vec<Ir> = listed
             .seen
             .iter()
             .filter(|c| among(&shown, c))
             .cloned()
             .collect();
+        let mut mine = listed.mine;
+        for (card, is_mine) in needed {
+            let called = known_as(card);
+            let is_it = |c: &&Ir| meet(&known_as(c), &called);
+            if *is_mine {
+                if !called.is_empty() && !deck.iter().chain(&mine).any(|c| is_it(&c)) {
+                    let wished = self.planner.wished.borrow();
+                    let card = wished.iter().find(is_it).unwrap_or(card);
+                    mine.push(card.with("isSideboard", false));
+                }
+            } else if !called.is_empty() && !seen.iter().any(|c| is_it(&c)) {
+                let whose = listed.seen.iter().find(is_it).unwrap_or(card);
+                seen.push(whose.clone());
+            }
+        }
         let depth = self.planner.known_depth.get();
         let name = |c: &Ir| c.get("name").py_str();
         let cards = net_key(
             deck.iter()
                 .map(|c| Sym::from(name(c)))
-                .chain(listed.mine.iter().map(|c| sym!("token:{}", name(c)))),
+                .chain(mine.iter().map(|c| sym!("token:{}", name(c)))),
         );
         let key = net_key(
             cards
@@ -1040,14 +1191,14 @@ impl TreeAgent {
             key,
             cards,
             deck,
-            mine: listed.mine,
+            mine,
             seen,
             depth,
         }
     }
 
     /// The name of the job of this net, for the deck I have.
-    fn job(&self, key: &NetKey, near: bool) -> Sym {
+    fn job(&self, key: &NetKey, keys: Vec<(i64, NetKey)>, near: bool) -> Sym {
         let deck = self.planner.my_deck();
         let mut jobs = self.jobs.borrow_mut();
         if let Some((name, _)) = jobs
@@ -1063,6 +1214,7 @@ impl TreeAgent {
             Job {
                 deck,
                 key: key.clone(),
+                keys,
                 ids: self.planner.deck_ids(),
                 near,
             },
@@ -1077,7 +1229,7 @@ impl TreeAgent {
             if self.has_net(&there.key) || self.near_failed.borrow().contains(&there.key) {
                 continue;
             }
-            let name = self.job(&there.key, true);
+            let name = self.job(&there.key, vec![], true);
             let cut = now && self.near_wide.borrow().is_some() && self.ahead.busy(name, true);
             *self.near_wide.borrow_mut() = (!now).then_some(name);
             self.ahead.ask(
@@ -1100,6 +1252,7 @@ impl TreeAgent {
     /// The nets done, each to its line.
     fn receive(&self) {
         for made in self.ahead.finished() {
+            self.made_in(made.ms);
             if made.near {
                 &self.made_near
             } else {
@@ -1110,6 +1263,15 @@ impl TreeAgent {
         }
     }
 
+    /// Counts the time a net took: `net.madeMs` in all, `net.slowestMs` the longest.
+    fn made_in(&self, ms: f64) {
+        self.count("net.made");
+        let mut counters = self.value_counters.borrow_mut();
+        *counters.entry(Sym::new("net.madeMs")).or_insert(0) += ms as i64;
+        let most = counters.entry(Sym::new("net.slowestMs")).or_insert(0);
+        *most = (*most).max(ms as i64);
+    }
+
     fn collect_near(&self) {
         self.receive();
         for made in self.made_near.take() {
@@ -1117,7 +1279,7 @@ impl TreeAgent {
                 continue;
             };
             match made.net {
-                Ok(brought) => self.adopt(&job.key, brought, job.ids),
+                Ok(brought) => self.adopt(&job.key, &job.keys, brought, job.ids),
                 Err(error) => {
                     self.near_failed.borrow_mut().insert(job.key);
                     self.note(error.to_string());
@@ -1152,7 +1314,7 @@ impl TreeAgent {
         if self.has_net(&listed.key) || self.failed.borrow().contains(&listed.key) {
             return None;
         }
-        let name = self.job(&listed.key, false);
+        let name = self.job(&listed.key, listed.keys, false);
         let deck = self.planner.my_deck();
         self.ahead.ask(
             self.planner.want(
@@ -1177,7 +1339,7 @@ impl TreeAgent {
                 continue;
             };
             match made.net {
-                Ok(brought) => self.adopt(&job.key, brought, job.ids),
+                Ok(brought) => self.adopt(&job.key, &job.keys, brought, job.ids),
                 Err(error) => {
                     if !self.has_net(&job.key) {
                         self.failed.borrow_mut().insert(job.key);
@@ -1189,8 +1351,10 @@ impl TreeAgent {
         }
     }
 
-    /// Puts what a thread made where the decisions look for it.
-    fn adopt(&self, key: &NetKey, (packed, limit): Brought, ids: Vec<Sym>) {
+    /// Puts what a thread made where the decisions look for it: under the key that names what it holds (`keys`).
+    fn adopt(&self, key: &NetKey, keys: &[(i64, NetKey)], (packed, limit): Brought, ids: Vec<Sym>) {
+        let held = keys.iter().find(|(n, _)| Some(*n) == limit);
+        let key = held.map_or(key, |(_, key)| key);
         self.count("net.ahead");
         self.planner.made_with(ids, limit);
         let Tables { net, seats } = packed.open();
@@ -1206,12 +1370,11 @@ impl TreeAgent {
         }
         let done = attempt(|| {
             let coming = resolved(raw, player_id);
+            let there = whole::present(&coming, player_id);
             let whole = || {
-                self.planner
-                    .nets
-                    .borrow()
-                    .keys()
-                    .any(|k| !k.contains(&Sym::new(AT_HAND)))
+                self.planner.nets.borrow().iter().any(|(k, net)| {
+                    !k.contains(&Sym::new(AT_HAND)) && whole::absent(net, &there).is_empty()
+                })
             };
             if self.asked(&coming, player_id).is_some()
                 && self.on.stale
@@ -1220,8 +1383,8 @@ impl TreeAgent {
                 && !whole()
             {
                 self.ask_near(
-                    &self.there(&coming, player_id, Size::Near, &Set::default()),
-                    &self.there(&coming, player_id, Size::Wide, &Set::default()),
+                    &self.there(&coming, player_id, Size::Near, &Set::default(), &there),
+                    &self.there(&coming, player_id, Size::Wide, &Set::default(), &there),
                 );
             }
         });
@@ -1308,7 +1471,7 @@ impl TreeAgent {
         *self.plan.borrow_mut() = Some(Rc::new(plan));
     }
 
-    fn premoved(&self, decision: &Decision, plan: &Plan, response: Ir, base: Ir) -> Ir {
+    fn premoved(&self, decision: &Decision, plan: &Plan, response: Ir) -> Ir {
         plan.played(self.floated.get());
         self.count("premoved");
         let id = action_id(&response);
@@ -1324,12 +1487,28 @@ impl TreeAgent {
             "reason": format!("{said}: the next move of the plan ({}, {}); nothing unexpected.", plan.label, signed(plan.value)),
             "netPlan": ir!({"model": MODEL, "premoved": true, "line": plan.label, "value": round_to(plan.value, 4)})
         });
-        *self.explanation.borrow_mut() = Some(if base.is_map() {
-            base.merged(&told)
-        } else {
-            told
-        });
+        *self.explanation.borrow_mut() = Some(told);
         response
+    }
+
+    /// The plan's move at `point`; None when there is none left, or the Engine does not offer it.
+    fn goes_on(&self, decision: &Decision, seat: &Seat, plan: &Plan, point: &Point) -> Option<Ir> {
+        if point.kind == END {
+            return None;
+        }
+        if let Some(passing) = decision
+            .first("passPriority")
+            .filter(|_| point.kind == PASS)
+        {
+            // (what else there was to do was weighed with the plan)
+            self.floated.set(None);
+            return Some(self.premoved(decision, plan, decision.choose(&passing)));
+        }
+        let actions = self
+            .offered(decision, &seat.net, &point.steps)
+            .filter(|a| !a.is_empty())?;
+        let played = self.planner.one_of(decision, &actions);
+        Some(self.premoved(decision, plan, played))
     }
 
     /// `NetValueAgent._priority`
@@ -1356,7 +1535,7 @@ impl TreeAgent {
             if self.has_plan() {
                 self.lost("stack");
             }
-            return Ok(self.fall_back(decision, "stack")); // the net has no stack
+            return Ok(self.without(decision, "stack")); // the net has no stack
         }
         if let Some(passing) = passing
             .as_ref()
@@ -1377,22 +1556,9 @@ impl TreeAgent {
         if let (Some(held), Some(point)) = (plan.clone(), point.as_ref()) {
             if point.kind == END {
                 self.lost("horizon");
-            } else if let Some(passing) = passing.as_ref().filter(|_| point.kind == PASS) {
-                // (what else there was to do was weighed with the plan)
-                self.floated.set(None);
-                return Ok(self.premoved(decision, &held, decision.choose(passing), Ir::Null));
+            } else if let Some(next) = self.goes_on(decision, &seat, &held, point) {
+                return Ok(next);
             } else {
-                let actions = self
-                    .offered(decision, &seat.net, &point.steps)
-                    .unwrap_or_default();
-                if let Some(first) = actions.first() {
-                    let (mut played, mut base) = (decision.choose(first), Ir::Null);
-                    if actions.len() > 1 {
-                        played = self.planner.ask_fallback(&decision.narrowed(&actions));
-                        base = self.planner.table.fallback_said();
-                    }
-                    return Ok(self.premoved(decision, &held, played, base));
-                }
                 self.lost("unmapped");
                 plan = None; // the Engine is not where the plan thinks
             }
@@ -1424,21 +1590,20 @@ impl TreeAgent {
     /// The best line's declaration, settled at the combat's first decision and declared one creature at a time by the planner
     /// (`Planner::combat_step`).
     fn combat(&self, decision: &Decision) -> Found<Ir> {
-        let key = sym!("{}:{}", decision.kind(), decision.game.turn());
+        let key = combat_key(decision);
         if self
             .planner
             .combat
             .borrow()
             .as_ref()
-            .is_none_or(|combat| combat.key != key)
+            .is_none_or(|combat| combat.key != key || combat.over)
         {
             let held = whole::held_back(decision);
             let asked = held.as_ref().unwrap_or(decision);
             let seat = self.seat(asked)?;
             self.found(asked, &seat); // (never a point: the plan does not choose who attacks and who blocks)
             let Some(choice) = self.weigh(asked, &seat, None, None) else {
-                *self.plan.borrow_mut() = None;
-                return Ok(self.fall_back(decision, "noLine"));
+                return Ok(self.without(decision, "noLine"));
             };
             let best = &self.offered_best(decision, &seat.net, &choice);
             let steps = declaration(decision, &seat.net, best);
@@ -1610,7 +1775,13 @@ fn declarations(
         net: Some(net.clone()),
         choice: Some(choice),
         reason,
+        over: false,
     }
+}
+
+/// The combat a decision belongs to, with `Combat::over`: a turn may have several.
+fn combat_key(decision: &Decision) -> Sym {
+    sym!("{}:{}", decision.kind(), decision.game.turn())
 }
 
 /// The steps of the best line that this decision declares: my attacks before the pass, or my blocks in the line's reading
@@ -1665,6 +1836,11 @@ pub fn scenarios(line: &Line) -> String {
         })
         .collect();
     format!("Scenarios: {}.", told.join("; "))
+}
+
+/// The names a card goes by (`names`).
+fn known_as(card: &Ir) -> Set<Sym> {
+    names(Some(text(card.get("name"))))
 }
 
 /// `_faces`: the names of a card, a face each.

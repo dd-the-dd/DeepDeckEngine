@@ -2,33 +2,35 @@
 
 use deepdeck_agent_v5::agent::ahead::{Ahead, Brought, Counted, Made, Want};
 use deepdeck_agent_v5::agent::decision::{Decision, Table};
+use deepdeck_agent_v5::agent::planner::LARGE;
 use deepdeck_agent_v5::agent::tree::TURNS;
 use deepdeck_agent_v5::agent::value::TreeAgent;
 use deepdeck_agent_v5::agent::whole::{lacking, unread};
 use deepdeck_agent_v5::outside::Options;
 use deepdeck_net::build::builder::build_petri_net;
 use deepdeck_net::stop::Breath;
-use deepdeck_net::{Ir, Map, Sym, ir};
+use deepdeck_net::{Ir, Live, Map, Sym, ir};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
+use std::sync::Arc;
 
-fn none() -> Ir {
+pub fn none() -> Ir {
     Ir::list(Vec::<Ir>::new())
 }
 
-fn creature(name: &str, size: &str) -> Ir {
+pub fn creature(name: &str, size: &str) -> Ir {
     ir!({"id": name, "name": name, "typeLine": "Creature — Test", "manaCost": "{1}{R}", "power": size, "toughness": size,
          "colors": Ir::list(["R"]), "rules": none()})
 }
-fn mountain() -> Ir {
+pub fn mountain() -> Ir {
     ir!({"id": "Mountain", "name": "Mountain", "typeLine": "Basic Land — Mountain", "manaCost": "", "rules": none()})
 }
 
-fn card(id: &str, definition: Ir, owner: &str) -> Ir {
+pub fn card(id: &str, definition: Ir, owner: &str) -> Ir {
     ir!({"instanceId": id, "owner": owner, "controller": owner, "tapped": false, "definition": definition})
 }
 
-fn position(
+pub fn position(
     step: &str,
     life: i64,
     hand: Vec<Ir>,
@@ -49,7 +51,7 @@ fn position(
          "players": Ir::list(vec![seat("p1", 20, hand, mine), seat("p2", life, vec![], theirs)])})
 }
 
-fn asked(kind: &str, options: Vec<Ir>, observation: Ir) -> Decision {
+pub fn asked(kind: &str, options: Vec<Ir>, observation: Ir) -> Decision {
     let raw = ir!({"id": "d", "kind": kind, "playerId": "p1", "options": Ir::list(options)});
     Decision::new("d".into(), "p1".into(), raw, observation, None)
 }
@@ -65,7 +67,7 @@ fn offer(kind: &str, id: &str) -> Ir {
     ir!({"id": format!("{kind}:{id}"), "kind": kind, "label": "a move", "cardInstanceId": id})
 }
 
-/// Playbook v2 is asked nothing here.
+/// Playbook v2 decides no priority, no attack and no block.
 struct Quiet;
 
 impl Table for Quiet {
@@ -80,11 +82,12 @@ impl Table for Quiet {
     }
 }
 
-/// Every net is made when it is asked, but for those of whole decks while `slow`.
+/// Every net is made when it is asked, but for those of whole decks while `slow`, and none at all while `late`.
 #[derive(Default)]
-struct AtOnce {
+pub struct AtOnce {
     done: RefCell<Vec<Made>>,
     slow: Cell<bool>,
+    late: Cell<bool>,
 }
 
 impl Ahead for AtOnce {
@@ -92,7 +95,7 @@ impl Ahead for AtOnce {
         0.0
     }
     fn ask(&self, want: Want, _: bool) {
-        if self.slow.get() && !want.near {
+        if self.late.get() || self.slow.get() && !want.near {
             return;
         }
         let net = want.make(&Breath::default());
@@ -123,6 +126,9 @@ impl Ahead for AtOnce {
         self.done.borrow_mut().clear();
     }
     fn make_now(&self, want: &Want, _: Option<f64>) -> Result<Brought, Sym> {
+        if self.late.get() {
+            return Err("no time is left".into());
+        }
         want.make(&Breath::default())
     }
     fn rules(&self, _: Sym, _: bool) -> Option<Vec<Ir>> {
@@ -130,7 +136,7 @@ impl Ahead for AtOnce {
     }
 }
 
-fn agent(deck: &[Ir], ahead: Rc<AtOnce>) -> TreeAgent {
+pub fn agent(deck: &[Ir], ahead: Rc<AtOnce>) -> TreeAgent {
     let work = Counted {
         readings: 200,
         turns: 40,
@@ -156,11 +162,11 @@ fn agent(deck: &[Ir], ahead: Rc<AtOnce>) -> TreeAgent {
     agent
 }
 
-fn chosen(agent: &TreeAgent, decision: &Decision) -> String {
+pub fn chosen(agent: &TreeAgent, decision: &Decision) -> String {
     agent.make_decision(decision).get("actionId").py_str()
 }
 
-fn counted(agent: &TreeAgent, what: &str) -> i64 {
+pub fn counted(agent: &TreeAgent, what: &str) -> i64 {
     agent
         .value_counters
         .borrow()
@@ -297,4 +303,214 @@ fn the_attack_is_made_of_what_the_engine_offers() {
     let left = vec![attack(refused, "the one refused"), finish()];
     assert_eq!(chosen(&two, &at(left, &[other])), "finish");
     assert_eq!(counted(&two, "combat.ignored"), 1);
+}
+
+/// What a decision that was not weighed says of it: why, and how it was made.
+fn without(agent: &TreeAgent) -> Vec<String> {
+    told(agent, "without")
+}
+
+#[test]
+fn with_no_whole_net_what_commits_the_least_is_answered() {
+    let ahead = Rc::new(AtOnce::default());
+    ahead.late.set(true);
+    let agent = agent(&[creature("Bear", "2"), mountain()], ahead.clone());
+    let mine = || vec![card("b1", creature("Bear", "2"), "p1")];
+    let at = |kind: &str, options: Vec<Ir>, step: &str| {
+        asked(
+            kind,
+            options,
+            position(step, 2, vec![], mine(), vec![], &[]),
+        )
+    };
+    let pass = || ir!({"id": "pass", "kind": "passPriority", "label": "Pass priority"});
+    let main = at(
+        "priority",
+        vec![offer("activateAbility", "b1"), pass()],
+        "precombatMain",
+    );
+    assert_eq!(chosen(&agent, &main), "pass");
+    assert_eq!(without(&agent), ["noNet", "least"]);
+    let attackers = at(
+        "attackers",
+        vec![attack("b1", "Bear"), finish()],
+        "declareAttackers",
+    );
+    assert_eq!(chosen(&agent, &attackers), "finish");
+    // (an attack the Engine requires is made)
+    let required = at("attackers", vec![attack("b1", "Bear")], "declareAttackers");
+    assert_eq!(chosen(&agent, &required), "attack:b1");
+    assert_eq!(counted(&agent, "without.least"), 3);
+    assert_eq!(counted(&agent, "without.why.noNet"), 3);
+    // once the nets are there, it is weighed
+    ahead.late.set(false);
+    assert_eq!(chosen(&agent, &attackers), "attack:b1");
+    assert!(without(&agent).is_empty());
+}
+
+#[test]
+fn with_no_whole_net_the_plan_goes_on() {
+    let ahead = Rc::new(AtOnce::default());
+    let agent = agent(&[creature("Bear", "2"), mountain()], ahead.clone());
+    let pass = || ir!({"id": "pass", "kind": "passPriority", "label": "Pass priority"});
+    let land = |id: &str| card(id, mountain(), "p1");
+    // one land in play, one in hand: the land, then the Bear it pays for
+    let before = position(
+        "precombatMain",
+        20,
+        vec![card("h1", creature("Bear", "2"), "p1"), land("l2")],
+        vec![land("l1")],
+        vec![],
+        &[],
+    );
+    let first = asked("priority", vec![offer("playLand", "l2"), pass()], before);
+    assert_eq!(chosen(&agent, &first), "playLand:l2");
+    assert!(without(&agent).is_empty());
+    ahead.late.set(true);
+    agent.planner.nets.borrow_mut().clear();
+    let after = position(
+        "precombatMain",
+        20,
+        vec![card("h1", creature("Bear", "2"), "p1")],
+        vec![land("l1"), land("l2")],
+        vec![],
+        &[],
+    );
+    let played = |player: &Ir| player.with("landPlaysRemaining", 0_i64);
+    let players = after
+        .get("players")
+        .items()
+        .iter()
+        .map(played)
+        .collect::<Vec<Ir>>();
+    let after = after.with("players", Ir::list(players));
+    let next = asked("priority", vec![offer("castSpell", "h1"), pass()], after);
+    assert_eq!(chosen(&agent, &next), "castSpell:h1");
+    assert_eq!(without(&agent), ["noNet", "plan"]);
+}
+
+#[test]
+fn a_second_combat_of_the_turn_is_planned_too() {
+    let deck = [creature("Bear", "2"), mountain()];
+    let at = |options: Vec<Ir>, life: i64, attacking: &[&str]| {
+        let mine = vec![card("b1", creature("Bear", "2"), "p1")];
+        asked(
+            "attackers",
+            options,
+            position("declareAttackers", life, vec![], mine, vec![], attacking),
+        )
+    };
+    let agent = agent(&deck, Rc::default());
+    assert_eq!(
+        chosen(&agent, &at(vec![attack("b1", "Bear"), finish()], 4, &[])),
+        "attack:b1"
+    );
+    assert_eq!(chosen(&agent, &at(vec![finish()], 4, &["b1"])), "finish");
+    assert_eq!(
+        chosen(&agent, &at(vec![attack("b1", "Bear"), finish()], 2, &[])),
+        "attack:b1"
+    );
+    assert_eq!(chosen(&agent, &at(vec![finish()], 2, &["b1"])), "finish");
+    assert_eq!(counted(&agent, "combat"), 2);
+    assert_eq!(counted(&agent, "combat.ignored"), 0);
+}
+
+/// My only attacker, a Bear, against a player at 2 life with these creatures.
+fn bear_against(theirs: Vec<Ir>) -> Decision {
+    let mine = vec![card("b1", creature("Bear", "2"), "p1")];
+    asked(
+        "attackers",
+        vec![attack("b1", "Bear"), finish()],
+        position("declareAttackers", 2, vec![], mine, theirs, &[]),
+    )
+}
+
+/// Two lists whose whole net has more than `LARGE` transitions, a Bear in mine and a Wurm in theirs.
+fn large_pair() -> (Vec<Ir>, Vec<Ir>) {
+    let list = |first: Vec<Ir>, name: &str, n: usize| {
+        let more = (0..n).map(|i| creature(&format!("{name} {i}"), "3"));
+        first.into_iter().chain(more).collect::<Vec<Ir>>()
+    };
+    let mut n = 16;
+    loop {
+        let mine = list(vec![creature("Bear", "2"), mountain()], "Ogre", n);
+        let theirs = list(vec![creature("Wurm", "5")], "Giant", n);
+        let net = build_petri_net(&mine, &theirs, false, 0, None, &Breath::default());
+        if net.transitions.len() > LARGE {
+            return (mine, theirs);
+        }
+        n += 8;
+    }
+}
+
+#[test]
+fn a_listed_card_there_was_no_room_for_is_read_once_it_is_played() {
+    let (mine, theirs) = large_pair();
+    let ahead = Rc::new(AtOnce::default());
+    let agent = agent(&mine, ahead.clone());
+    let decks = [("p1", &mine), ("p2", &theirs)].map(|(p, list)| (Sym::new(p), list.clone()));
+    agent.face(&decks.into_iter().collect(), vec![], false);
+    // their list is known, and there is no room for it: the net has the cards seen, and there is no blocker
+    assert_eq!(chosen(&agent, &bear_against(vec![])), "attack:b1");
+    assert_eq!(told(&agent, "net"), ["fewerDecks"]);
+    // the Wurm of that list is played: the next decision has it on its net
+    let wurm = || vec![card("w1", creature("Wurm", "5"), "p2")];
+    *agent.planner.combat.borrow_mut() = None; // (another combat)
+    assert_eq!(chosen(&agent, &bear_against(wurm())), "finish");
+    assert_eq!(told(&agent, "net"), ["fewerDecks"]);
+    assert!(told(&agent, "lacks").is_empty() && told(&agent, "setAside").is_empty());
+    // a Giant comes too, and its net is not made in time: the cards at hand are read, never the net without it
+    ahead.slow.set(true);
+    let both = [wurm(), vec![card("g1", creature("Giant 1", "3"), "p2")]].concat();
+    *agent.planner.combat.borrow_mut() = None;
+    assert_eq!(chosen(&agent, &bear_against(both)), "finish");
+    assert_eq!(told(&agent, "net"), ["atHand"]);
+    assert!(told(&agent, "lacks").is_empty());
+    assert_eq!(counted(&agent, "reads.lacks"), 0);
+}
+
+#[test]
+fn a_net_that_lacks_a_card_of_the_position_is_refused() {
+    let ahead = Rc::new(AtOnce::default());
+    ahead.slow.set(true);
+    let deck = [creature("Bear", "2"), mountain()];
+    let agent = agent(&deck, ahead.clone());
+    let next = bear_against(vec![card("w1", creature("Wurm", "5"), "p2")]);
+    // a net with no Wurm, kept as if it were the position's own
+    let blind = || {
+        let net = build_petri_net(&deck, &[], false, 0, None, &Breath::default());
+        let key = agent.planner.listed(&next.game.raw, "p1".into()).key;
+        let mut nets = agent.planner.nets.borrow_mut();
+        nets.insert(key, Rc::new(Live::new(Arc::new(net))));
+    };
+    blind();
+    assert_eq!(chosen(&agent, &next), "finish");
+    assert_eq!(told(&agent, "net"), ["atHand"]);
+    assert_eq!(told(&agent, "setAside"), ["Wurm"]);
+    assert!(told(&agent, "lacks").is_empty());
+    // no other net can be made: nothing is weighed
+    ahead.late.set(true);
+    agent.planner.nets.borrow_mut().clear();
+    blind();
+    *agent.planner.combat.borrow_mut() = None;
+    assert_eq!(chosen(&agent, &next), "finish");
+    assert_eq!(without(&agent), ["noNet", "least"]);
+    assert!(told(&agent, "lacks").is_empty());
+}
+
+#[test]
+fn a_card_from_outside_my_deck_is_read_with_the_cards_at_hand() {
+    let agent = agent(&[creature("Bear", "2"), mountain()], Rc::default());
+    let pass = ir!({"id": "pass", "kind": "passPriority", "label": "Pass priority"});
+    let ogre = card("o1", creature("Ogre", "3"), "p1");
+    let lands = vec![card("l1", mountain(), "p1"), card("l2", mountain(), "p1")];
+    let at = position("precombatMain", 20, vec![ogre], lands, vec![], &[]);
+    chosen(
+        &agent,
+        &asked("priority", vec![offer("castSpell", "o1"), pass], at),
+    );
+    assert!(without(&agent).is_empty());
+    assert_eq!(told(&agent, "net"), ["atHand"]);
+    assert_eq!(told(&agent, "setAside"), ["Ogre"]);
+    assert!(told(&agent, "lacks").is_empty() && told(&agent, "unread").is_empty());
 }

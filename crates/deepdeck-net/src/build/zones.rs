@@ -2,7 +2,7 @@
 //! discards, draws, dredge, and the known order of a library's top cards.
 
 use super::core::{Builder, TARGET_MANA, card_of, token_extra};
-use super::effects::pay_or_lose;
+use super::effects::{loses_outright, pay_or_lose};
 use super::tools::{
     Entry, less, none_in, one, part, parts, some_in, tag, text_of, text_or, tok, type_line,
     waits_for, who,
@@ -1926,15 +1926,21 @@ impl Builder {
                     sym!("{name}: its delayed trigger ({step})"),
                 )
             };
-            let due = pay_or_lose(&node_at(self.card_def(side, name).get("rules"), path));
+            let node = node_at(self.card_def(side, name).get("rules"), path);
+            let due = pay_or_lose(&node);
+            let won = sym!("wins:{}", other(side));
+            if loses_outright(&node) {
+                let won = self.net.place(won, "victory", Some(other(side)));
+                base.outputs.push((won, one()));
+                base.tell("loses", true);
+            }
             if !due.is_null() {
-                let won =
-                    self.net
-                        .place(sym!("wins:{}", other(side)), "victory", Some(other(side)));
+                let won = self.net.place(won, "victory", Some(other(side)));
                 let mut unpaid = base.clone();
                 unpaid.id = sym!("{}:unpaid", base.id);
                 unpaid.label = sym!("{name}: {side} does not pay and loses the game");
                 unpaid.outputs = vec![(won, one())];
+                unpaid.tell("loses", true);
                 unpaid.tell("declined", true);
                 self.net.add(unpaid);
                 let (arcs, generic) = self.mana_cost_arcs(side, &due, &[], false);

@@ -7,10 +7,12 @@ use crate::build::combat_moves::strike_steps;
 use crate::build::core::str_or;
 use crate::build::tools::{parts, text_of, text_or};
 use crate::build::turn::set_phase;
-use crate::cards::readers::{PROTECTED, RETURNED_AS, definition, keywords, main_deck, number};
+use crate::cards::readers::{
+    PROTECTED, RETURNED_AS, definition, keywords, main_deck, node_at, number,
+};
 use crate::kinds::{
-    ANIMATED, Body, EARTH, UNKNOWN_KIND, UNKNOWN_TOKEN, keyword_kind, land_aura_kind, lineage,
-    same_kind, toughness_left,
+    ANIMATED, Body, EARTH, UNKNOWN_KIND, UNKNOWN_TOKEN, color_word, keyword_kind, land_aura_kind,
+    lineage, protection_keyword, same_kind, toughness_left,
 };
 use crate::net::{BIG_GUARD, count};
 use crate::pynum::floor_div_f;
@@ -247,15 +249,19 @@ fn read_decision(
             )
         })
         .collect();
-    // the cards a spell exiled for its controller to play (`play_exiled`), and the last turn they may be played
-    let playable: Map<Sym, f64> = maps(observation, "permissions")
+    // the cards a spell exiled, by the player who may play them (`play_exiled`), and the last turn they may be played
+    let playable: Map<(Sym, Sym), f64> = maps(observation, "permissions")
         .filter(|p| {
             matches!(p.get("action").text(), "play" | "cast")
                 && !p.get("expiresAfterTurn").is_null()
+                && number(p.get("startsOnTurn")) <= number(observation.get("turnNumber"))
                 && !matches!(p.get("normalCostsApply"), Ir::Bool(false))
                 && !p.get("alternativeManaCost").truthy()
         })
-        .map(|p| (instance_of(p), number(p.get("expiresAfterTurn")).trunc()))
+        .map(|p| {
+            let last = number(p.get("expiresAfterTurn")).trunc();
+            ((instance_of(p), text_of(p.get("playerId"))), last)
+        })
         .collect();
     let players: Vec<&Ir> = maps(observation, "players").collect();
     let sides: Map<Sym, Ir> = players
@@ -757,7 +763,7 @@ fn read_decision(
                     }
                     continue;
                 }
-                let last = playable.get(&instance).copied().unwrap_or(0.0);
+                let last = playable.get(&(instance, whose)).copied().unwrap_or(0.0);
                 let may_play = last >= turn_number && turn_number > 0.0 && one_more("playable");
                 if castable_from_exile.contains(&instance) {
                     one_more("recast"); // its owner may cast it from there (`recast_casts`)
@@ -869,6 +875,7 @@ fn read_decision(
                 .iter()
                 .map(text_of)
                 .chain(worn.get(&instance).into_iter().flatten().copied())
+                .chain(protections_given(observation, card, instance))
                 .collect();
             if creature && !keywords_on.is_empty() && is_kind(kind) {
                 // a keyword the Engine shows on it (granted this turn), or its Equipment gives: the kind derived for it
@@ -1169,6 +1176,29 @@ fn read_decision(
             .filter(|p| net.has(*p))
         {
             marking.set(place, BIG_GUARD);
+        }
+    }
+    // a delayed trigger that waits for its step and stands on its own (`later_triggers`)
+    for modifier in maps(observation, "ruleModifiers").filter(|m| m.kind() == "delayedStepTrigger")
+    {
+        let side = if text_of(modifier.get("controllerId")) == me_id {
+            "me"
+        } else {
+            "opponent"
+        };
+        let source = modifier.get("sourceCard").get("definition");
+        let name = text_of(source.get("name"));
+        let name = faces.get(&name).copied().unwrap_or(name);
+        let front = format!("later:{side}:{name}:");
+        let place = net.places.keys().find(|p| {
+            p.strip_prefix(&front).is_some_and(|path| {
+                let installed = node_at(source.get("rules"), path.into());
+                installed.get("effects").truthy()
+                    && installed.get("effects") == modifier.get("effects")
+            })
+        });
+        if let Some(place) = place {
+            marking.add(*place, 1.0);
         }
     }
     // a regeneration shield on a creature (CR 701.15a): on its kind, when the net reads shields
@@ -1482,13 +1512,22 @@ pub fn combat_progress(
             }
             continue;
         };
+        // blocked by what the net has no pair for: it still does not hit the player (CR 509.1h)
+        let stays_blocked = |marking: &mut Marking| {
+            let done = sym!("done:{p}:{a}");
+            if net.has(done) {
+                marking.add(free, -1.0);
+                marking.add(done, 1.0);
+            }
+        };
         let blockers: Vec<(Sym, Sym)> = blocked_by
             .iter()
             .filter_map(|b| placed.get(b))
             .copied()
             .collect();
         if blockers.len() != blocked_by.len() || blockers.iter().any(|(q, _)| *q != blockers[0].0) {
-            continue; // a blocker no kind names: the pair is not in the net
+            stays_blocked(marking); // a blocker no kind names
+            continue;
         }
         let q = blockers[0].0;
         let names: Vec<Sym> = blockers.iter().map(|(_, b)| *b).collect();
@@ -1510,6 +1549,7 @@ pub fn combat_progress(
                 .join("+")
         };
         let Some(order) = heads.find(|o| net.has(sym!("pair:{p}:{a}:{q}:{}", label(o)))) else {
+            stays_blocked(marking);
             continue;
         };
         let mut helpers = names.clone();
@@ -1522,6 +1562,7 @@ pub fn combat_progress(
             .iter()
             .any(|b| !net.has(sym!("help:{p}:{a}:{q}:{b}")))
         {
+            stays_blocked(marking);
             continue;
         }
         let label = label(&order);
@@ -1580,6 +1621,58 @@ pub fn known_library_depth(observation: &Ir) -> usize {
 pub fn hidden_card(card: &Ir) -> bool {
     text_of(card.get("instanceId")).starts_with("hidden:")
         || matches!(card_name(card).as_str(), "" | "Hidden card")
+}
+
+/// The colour of a protection's quality: a printed one is a word, one chosen as the ability resolves a test of the source.
+fn quality_color(quality: &Ir) -> Option<char> {
+    let chosen = quality.kind() == "colorContains";
+    let word = if chosen {
+        quality.get("value")
+    } else {
+        quality
+    };
+    color_word(&word.text().to_lowercase())
+}
+
+/// The protections from a colour this creature has now (CR 702.16): the Engine shows that it has protection among its
+/// keywords, and keeps what it is from with the effect, or among the card's rules when the ability is given to it.
+fn protections_given<'a>(
+    observation: &'a Ir,
+    card: &'a Ir,
+    instance: Sym,
+) -> impl Iterator<Item = Sym> + 'a {
+    let turn = number(observation.get("turnNumber"));
+    maps(observation, "ruleModifiers")
+        .filter(move |m| {
+            m.kind() == "temporaryProtection" && text_of(m.get("cardInstanceId")) == instance
+        })
+        // (a permanent that left and came back is a new one, CR 400.7)
+        .filter(move |m| {
+            let bound = m.get("zoneIdentity");
+            let mut held = flags(card).filter_map(|(flag, on)| {
+                on.then(|| flag.as_str().strip_prefix("trackedZoneObject:"))?
+            });
+            !m.has("zoneIdentity") || held.next().unwrap_or("") == bound.text()
+        })
+        .filter(move |m| {
+            m.get("expiresAfterTurn").is_null() || number(m.get("expiresAfterTurn")) >= turn
+        })
+        .flat_map(|m| m.get("from").items())
+        .chain(
+            card.get("definition")
+                .get("rules")
+                .items()
+                .iter()
+                .flat_map(|rule| {
+                    let alone = (rule.kind() == "keywordAbility").then(|| rule.get("ability"));
+                    let group = rule.get("abilities").items().iter();
+                    let held = alone.into_iter().chain(group);
+                    held.filter(|a| a.kind() == "protection")
+                        .flat_map(|a| a.get("from").items())
+                }),
+        )
+        .filter_map(quality_color)
+        .map(|color| protection_keyword([color]))
 }
 
 /// The flags of a card, set or not.

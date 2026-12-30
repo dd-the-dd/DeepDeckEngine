@@ -4,6 +4,7 @@
 //! A spell of the net is cut in two (`TurnTree::coupe`): what is paid as it is announced, and what it does when it
 //! resolves. In between, the other player may answer (`parole`), and so on until both pass.
 
+use crate::search::debts::in_debt;
 use crate::search::mover::{Mover, aimed_apart, move_id};
 use crate::search::relevant_numbers::{Doubt, Watch, order};
 use crate::search::scenarios::{Line, PLAYS};
@@ -562,7 +563,11 @@ impl Partie {
             .borrow()
             .iter()
             .enumerate()
-            .map(|(j, m)| put_off(self.arbre.note(&root, m, self.arbre.moi), j as i64))
+            .map(|(j, m)| {
+                let (e, moi) = (&self.arbre.e, self.arbre.moi);
+                let value = self.arbre.note(&root, m, moi);
+                put_off(e.with_debt(value, m, moi, e.doomed(m)), j as i64)
+            })
             .collect()
     }
 
@@ -1398,6 +1403,7 @@ impl TurnTree {
     fn autre(&self, q: Sym) -> Sym {
         if q == self.moi { self.lui } else { self.moi }
     }
+    #[track_caller]
     fn fire_settled(&self, m: &Marking, t: &Transition) -> Marking {
         self.net.settle(&self.net.fire(m, t))
     }
@@ -2312,7 +2318,8 @@ impl TurnTree {
     /// The score after the next combats, each blocked for the best: what a threat will do, not only that it is there.
     pub fn loin(&self, root: &Marking, m: &Marking, q: Sym) -> f64 {
         if self.combats.get() == 0 {
-            return self.note(root, m, q);
+            let v = self.note(root, m, q);
+            return self.e.with_debt(v, m, q, self.e.doomed_yet(m));
         }
         let k = (true, marking_key(m));
         let known = self.notes.borrow().get(&k).copied();
@@ -2884,7 +2891,8 @@ impl TurnTree {
         self.joue_carte(t.card);
         let Some((n, obj)) = paid else {
             self.compter("non coupes", 1);
-            return self.regle(self.fire_settled(m, &t));
+            // (a card suspended: its mana is made first, then it is done at once)
+            return self.regle(self.net.settle(&self.apres(m, &mv[..mv.len() - 1], &t)));
         };
         self.compter("annonces", 1);
         self.parole(self.autre(q), &n, &obj, root, prof)
@@ -3148,7 +3156,16 @@ impl TurnTree {
     /// q's score if it plays nothing more this turn. `note` counts what it may still play: the two do not compare, and
     /// doing nothing would be worth as much there as playing its land.
     pub fn acquis(&self, root: &Marking, m: &Marking, q: Sym) -> f64 {
-        self.note(root, &self.ferme(m, q), q)
+        let closed = self.ferme(m, q);
+        let v = self.note(root, &closed, q);
+        if !self.e.has_debts() {
+            return v;
+        }
+        match self.e.doomed(&closed) {
+            Some(loser) if loser == q => in_debt(v),
+            None if v <= -1.0 => in_debt(v),
+            loser => self.e.with_debt(v, &closed, q, loser),
+        }
     }
 
     /// The shares count from `root`: the scores read already hold only for a root that counts them alike. The moves a
@@ -3591,6 +3608,7 @@ impl TurnTree {
     /// follows, but for a chance (`gout`, one per move and game), without spending that of the spell the game aims at.
     /// None comes back to a position seen this turn.
     fn fougue(&self, seat: &Seat, m: &Marking, q: Sym) -> Option<Rc<Elan>> {
+        self.passees.borrow_mut().insert(marking_key(m)); // (nor one that leaves this one as it is)
         let coups: Vec<Rc<Elan>> = self
             .elans(seat, m, q)
             .iter()
@@ -4160,6 +4178,7 @@ impl TurnTree {
                 continue;
             }
             if t.is("draw") || t.is("trigger") {
+                mv.clear();
                 continue; // done already, with the card drawn
             }
             if t.is("mana") {
