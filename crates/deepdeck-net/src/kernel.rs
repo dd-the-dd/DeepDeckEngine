@@ -302,6 +302,7 @@ impl NetKernel {
     pub fn grown(&self, net: &PetriNet, grown: &Grown) -> Self {
         let mut out = self.clone();
         debug_assert_eq!(out.len(), grown.first as usize);
+        net.breath.stage("states: kernel copied", net);
         out.write(net, &grown.changed);
         out
     }

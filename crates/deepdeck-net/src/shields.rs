@@ -2061,6 +2061,30 @@ pub fn grow(net: &PetriNet, more: &[State]) -> (PetriNet, Grown) {
     written(Some(net), &held.base, &held.models, &all)
 }
 
+/// MEASURE ONLY: by what a rewritten move changed (or "new"), how many and the seconds spent writing them.
+pub static CAUSES: Mutex<std::collections::BTreeMap<String, (usize, f64)>> =
+    Mutex::new(std::collections::BTreeMap::new());
+fn caused(why: String, since: std::time::Instant) {
+    let mut held = CAUSES.lock().unwrap_or_else(PoisonError::into_inner);
+    let one = held.entry(why).or_insert((0, 0.0));
+    one.0 += 1;
+    one.1 += since.elapsed().as_secs_f64();
+}
+fn differ(a: &Transition, b: &Transition) -> String {
+    let parts = [
+        (
+            "arcs",
+            a.inputs != b.inputs || a.reads != b.reads || a.outputs != b.outputs,
+        ),
+        ("guards", a.guards != b.guards),
+        ("resets", a.resets != b.resets),
+        ("transfers", a.transfers != b.transfers),
+        ("generic", a.generic != b.generic),
+    ];
+    let parts: Vec<&str> = parts.iter().filter(|(_, d)| *d).map(|(p, _)| *p).collect();
+    parts.join("+")
+}
+
 fn written(
     from: Option<&PetriNet>,
     base: &Arc<PetriNet>,
@@ -2171,6 +2195,8 @@ fn written(
             if last.as_ref() == Some(&pick) {
                 continue; // (the second of one choice, written with the first)
             }
+            let since = std::time::Instant::now();
+            let mut why = String::from("written again, the same");
             let (written, read) = one.write(&pick);
             for (letters, mut new) in written {
                 let of = |place: &usize| ranks[there.row(*place)].1 == letters;
@@ -2178,18 +2204,21 @@ fn written(
                 let i = there.row(place);
                 reads[i] = Some(read.clone());
                 if **moves.at_row(i) != new {
+                    why = differ(moves.at_row(i), &new);
                     new.age = Age(Some(age));
                     open |= !new.told(OPEN).is_null();
                     moves.rewrite(i, Arc::new(new));
                     changed.push(i as u32);
                 }
             }
+            caused(why, since);
             last = Some(pick);
         }
         if !taken {
             continue;
         }
         for pick in one.picks(from.map(|_| &new[..])) {
+            let since = std::time::Instant::now();
             let (written, read) = one.write(&pick);
             for (letters, mut new) in written {
                 new.age = Age(Some(age));
@@ -2198,6 +2227,7 @@ fn written(
                 ranks.push((row as u32, letters));
                 reads.push(Some(read.clone()));
             }
+            caused("new".into(), since);
         }
     }
     if from.is_some() && moves.len() > first {

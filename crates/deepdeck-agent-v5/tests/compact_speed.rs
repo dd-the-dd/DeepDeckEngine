@@ -13,7 +13,7 @@ use deepdeck_engine_runtime::engine::{
 use deepdeck_net::build::builder::{build_petri_net, build_short_net};
 use deepdeck_net::build::reader::marking_from_decision;
 use deepdeck_net::expr::Node;
-use deepdeck_net::shields::{grow, written_for};
+use deepdeck_net::shields::{CAUSES, grow, written_for};
 use deepdeck_net::stop::{Breath, Stop, catching, raise};
 use deepdeck_net::{Arcs, Expr, Ir, Live, Marking, Sym, Transition, ir, marking_key};
 use deepdeck_oracle::oracle::OracleCardParseRequest;
@@ -617,11 +617,19 @@ fn stages(what: &str) {
         .map(|(name, s)| format!("{name} {s:.3} s"))
         .collect();
     println!("STAGES|{what}|{}", told.join("|"));
+    // (all since the search began)
+    let causes = CAUSES.lock().unwrap();
+    let told: Vec<String> = causes
+        .iter()
+        .map(|(why, (n, s))| format!("{why} {n} in {s:.3} s"))
+        .collect();
+    println!("CAUSES|{what}|{}", told.join("|"));
 }
 /// The whole net written for the states of `after`: the seconds it takes, and the same net.
 fn anew(before: &Live, after: &Live) -> (f64, f64) {
     let states = after.states.as_ref().expect("states");
     let held = std::mem::take(&mut *STAGES.lock().unwrap());
+    let causes = CAUSES.lock().unwrap().clone();
     let clock = Instant::now();
     let whole = Live::new(Arc::new(written_for(
         &states.base,
@@ -641,6 +649,7 @@ fn anew(before: &Live, after: &Live) -> (f64, f64) {
     let alone_in = clock.elapsed().as_secs_f64();
     drop(alone);
     *STAGES.lock().unwrap() = held;
+    *CAUSES.lock().unwrap() = causes;
     (whole_in, alone_in)
 }
 impl Changes {
@@ -739,6 +748,7 @@ impl Changes {
 /// The same search begun again on a grown net each time a state is missing, for this many seconds. They count from the first
 /// time the net is ready to be read, as an agent is ready before its first decision; beginning again counts in them.
 fn search(what: &str, start: &Rc<Live>, places: &[(&str, &str)], most: f64) -> Rc<Live> {
+    CAUSES.lock().unwrap().clear();
     let mut net = start.clone();
     let (mut lost, mut again, mut writing, mut preparing) = (0.0, 0, 0.0, 0.0);
     let mut first = 0.0;
@@ -813,6 +823,19 @@ fn search(what: &str, start: &Rc<Live>, places: &[(&str, &str)], most: f64) -> R
                     net.transitions.len(),
                     peak()
                 );
+                // how many places each part names, and how many of the transfers are of a fight
+                let mut parts: BTreeMap<&str, usize> = BTreeMap::new();
+                for t in net.transitions.values() {
+                    for (part, places) in parts_of(t) {
+                        *parts.entry(part).or_insert(0) += places.len();
+                    }
+                    let fight = t.transfers.iter().filter(|(a, _)| {
+                        let zone = a.as_str().split(':').next().unwrap_or("");
+                        deepdeck_net::zones::COMBAT_SCRATCH.contains(&zone)
+                    });
+                    *parts.entry("transfers of a fight").or_insert(0) += 2 * fight.count();
+                }
+                println!("NAMED|{what}|places {}|{parts:?}", net.places.len());
                 if let Some(changes) = &changes {
                     changes.tell(what, &net);
                 }

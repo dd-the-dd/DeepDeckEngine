@@ -43,7 +43,7 @@ jobs:
       - shell: bash
         run: |
           chmod +x probe
-          CHANGES=1 MEASURE="${{ matrix.pair }} short" timeout 2400 ./probe --nocapture --exact compact_speed::a_measure_of_the_two_nets 2>&1 | grep --line-buffered -E "^(BUILT|SEARCH|STAGES|GROWTH|GREW|PARTS|CHANGES|WHY|PROGRESS)|panicked|FAILED" || echo "STOPPED|${{ matrix.pair }}"
+          CHANGES=1 MEASURE="${{ matrix.pair }} short" timeout 2400 ./probe --nocapture --exact compact_speed::a_measure_of_the_two_nets 2>&1 | grep --line-buffered -E "^(BUILT|SEARCH|STAGES|CAUSES|NAMED|GROWTH|GREW|PARTS|CHANGES|WHY|PROGRESS)|panicked|FAILED" || echo "STOPPED|${{ matrix.pair }}"
   timing:
     name: timing (${{ matrix.pair }})
     needs: build
@@ -60,4 +60,4 @@ jobs:
       - shell: bash
         run: |
           chmod +x probe
-          MEASURE="${{ matrix.pair }} short" timeout 2400 ./probe --nocapture --exact compact_speed::a_measure_of_the_two_nets 2>&1 | grep --line-buffered -E "^(BUILT|SEARCH|STAGES|PROGRESS)|panicked|FAILED" || echo "STOPPED|${{ matrix.pair }}"
+          MEASURE="${{ matrix.pair }} short" timeout 2400 ./probe --nocapture --exact compact_speed::a_measure_of_the_two_nets 2>&1 | grep --line-buffered -E "^(BUILT|SEARCH|STAGES|CAUSES|NAMED|PROGRESS)|panicked|FAILED" || echo "STOPPED|${{ matrix.pair }}"
