@@ -4,6 +4,7 @@
 mod cast_facts;
 mod compact;
 mod equipment;
+mod falls_size;
 mod graveyard_pick;
 mod impending;
 mod lasting;
