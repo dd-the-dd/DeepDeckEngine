@@ -585,6 +585,8 @@ pub struct Builder {
     pub locked: Option<bool>,
     pub highest: Option<i64>,
     pub chosen: Map<Sym, f64>,
+    /// The X a spell has when it is cast by exiling a card whose mana value it is; None when X is paid.
+    pub pitched_x: Option<Vec<i64>>,
     /// Per ability (side, card, rule) that makes a chosen permanent a creature: per permanent card it may choose (side, card)
     /// the kind it becomes, None when it has no toughness (`targets_animated`).
     pub animating: Map<(Sym, Sym, i64), Map<(Sym, Sym), Option<Sym>>>,
@@ -599,6 +601,8 @@ pub struct Builder {
     pub named_moves: Map<(Sym, Sym), Map<Sym, Set<Sym>>>,
     pub reducers: Map<Sym, Vec<(Ir, (f64, Sym, bool))>>,
     pub bans: Vec<(Sym, Sym, Sym, Ir)>,
+    /// What counts its source in play, its player, and the static that gives permanents a card type.
+    pub given_types: Vec<(Sym, Sym, Ir)>,
     /// The statics that change what a land tapped for mana makes: the marker of their source, the modifier (`land_mana_replaced`).
     pub land_mana: Vec<(Sym, Ir)>,
     /// Per `perCast:` place: the spells it counts, and the marker of its source (`taxes_per_spell`).

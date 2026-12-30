@@ -12,8 +12,8 @@ use crate::cards::readers::{
     GIVEN, GRAVEYARD_CASTS, WAS_CAST, X_DECISION, cascade, controller_of_self, counter_lock,
     entry_discard, event_cost, exiled_to_play, gives_free_casts, graveyard_cast, impending,
     impending_name, is_type, keyword_abilities, keywords, kicker, mana_value, mentions_x,
-    modal_effects, number, of_opponent, selection_mode, sends_itself, spell_x, split_faces,
-    toughness, walk_effects, x_counters, x_entering, x_in_costs,
+    modal_effects, number, of_opponent, own_graveyard_casts, selection_mode, sends_itself, spell_x,
+    split_faces, toughness, walk_effects, x_counters, x_entering, x_in_costs,
 };
 use crate::cards::walker::types_in;
 use crate::expr::Node;
@@ -27,6 +27,7 @@ use crate::{
     Arcs, Expr, Guard, Ir, Map, Marking, Set, Sym, Transition, constant, ir, least, lin, sym,
     unless,
 };
+use std::sync::Arc;
 
 /// In a cast's name: the card of my hand its alternative cost exiles; the lands it sacrifices.
 pub const EXILING: &str = "~exiling:";
@@ -693,6 +694,32 @@ impl Builder {
                     (sym!("@alt{at}{how}"), reads.clone(), taken, cost.clone())
                 })
                 .collect();
+            if alt.get("pitchX").text() == "manaValue" {
+                // X is the mana value of the card exiled, and nothing is paid for it (CR 107.3c, 118.9)
+                let mut values: Vec<(Sym, i64)> = self
+                    .own_cards(side)
+                    .into_iter()
+                    .filter(|(_, d)| self.matches(d, pitched))
+                    .map(|(c, d)| (c, mana_value(&d) as i64))
+                    .collect();
+                values.sort_by_key(|(_, value)| *value);
+                for way in &ways {
+                    let exiled = |c: &Sym| way.2.contains(&(sym!("hand:{side}:{c}"), one()));
+                    let mut given: Vec<i64> = values
+                        .iter()
+                        .filter(|(c, _)| side != "me" || exiled(c))
+                        .map(|(_, value)| *value)
+                        .collect();
+                    given.dedup();
+                    self.pitched_x = Some(given);
+                    self.cast_way(side, name, definition, way);
+                }
+                self.pitched_x = None;
+                continue;
+            } else if alt.has("pitchX") {
+                self.said("alternativeCost:declaresX");
+                continue;
+            }
             if alt.get("returnLand").truthy() {
                 ways = self.returning(side, alt.get("returnLand"), ways);
             }
@@ -727,9 +754,34 @@ impl Builder {
             variants.extend(ways);
         }
         let paid = kicker(definition);
+        let from_graveyard = own_graveyard_casts(definition).next().is_some();
         for way in variants {
             self.cast_way(side, name, definition, &way);
             let (suffix, reads, extra, cost) = way;
+            if from_graveyard {
+                // "you may cast this card from your graveyard": the same cast from there (`own_graveyard_gates`)
+                if suffix.is_empty() || suffix.starts_with("@flash") {
+                    self.cast(
+                        side,
+                        name,
+                        definition,
+                        sym!("{suffix}@fromGraveyard"),
+                        &reads,
+                        &extra,
+                        &cost,
+                        "gy".into(),
+                        "graveyard".into(),
+                        None,
+                        &[],
+                        None,
+                    );
+                    if paid.is_some() {
+                        self.said("castFromGraveyard:kicker");
+                    }
+                } else if !suffix.starts_with("@free") {
+                    self.said("castFromGraveyard:otherCost");
+                }
+            }
             if let Some((mana, sacrifices, where_)) = paid
                 .as_ref()
                 .filter(|_| suffix.is_empty() || suffix.starts_with("@flash"))
@@ -833,6 +885,23 @@ impl Builder {
             for id in self.net.transitions.ids() {
                 if id.starts_with(prefix.as_str()) && self.net.transitions.need(id).is("cast") {
                     self.at(id).guards.extend(&guards);
+                }
+            }
+            // the casts the targeted ones were made from: what both have is the cast's, not its resolution's
+            // (`held_targets`)
+            let mut bases: Map<Sym, Arc<Transition>> = Map::default();
+            let made: Vec<Sym> = self.target_bases.keys().copied().collect();
+            for id in made {
+                let base = self.target_bases[&id].clone();
+                let listed = !self.own_bases.contains_key(&id)
+                    && self.net.transitions.listed(base.id).is_some();
+                if !listed && base.is("cast") && base.id.starts_with(prefix.as_str()) {
+                    let gated = bases.entry(base.id).or_insert_with(|| {
+                        let mut gated = (*base).clone();
+                        gated.guards.extend(&guards);
+                        Arc::new(gated)
+                    });
+                    self.target_bases.insert(id, gated.clone());
                 }
             }
         }
@@ -2721,7 +2790,12 @@ impl Builder {
         // the choices that take and make nothing (X = 0 of an ability with no other cost): left out, unless every
         // choice is one
         let (mut out, mut idle) = (vec![], vec![]);
-        for n in least..=most {
+        let given = self
+            .pitched_x
+            .clone()
+            .filter(|_| binding == X_DECISION && x_in_cost != 0);
+        let paid = given.is_none(); // (an X the exiled card gives costs nothing)
+        for n in given.unwrap_or_else(|| (least..=most).collect()) {
             let stats = Map::from_iter([(placeholder, constant(n as f64))]);
             let mut t = variant(
                 base,
@@ -2752,7 +2826,7 @@ impl Builder {
                     }
                 }
             }
-            if let Some((per_x, color)) = x_cost.filter(|_| is_x && n != 0) {
+            if let Some((per_x, color)) = x_cost.filter(|_| is_x && paid && n != 0) {
                 let paid = (per_x * n) as f64;
                 if let Some(color) = color {
                     t.inputs.extend([

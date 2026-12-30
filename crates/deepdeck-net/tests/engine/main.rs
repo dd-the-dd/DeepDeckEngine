@@ -6,6 +6,7 @@ mod graveyard_pick;
 mod impending;
 mod lasting;
 mod names;
+mod offers;
 mod protection;
 
 use deepdeck_card_compiler::{PlayableCardInput, compile_playable_card};
