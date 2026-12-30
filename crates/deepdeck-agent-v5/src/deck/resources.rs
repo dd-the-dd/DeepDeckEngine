@@ -320,7 +320,9 @@ impl Resources {
             let Some((zone, rest)) = place.as_str().split_once(':').filter(|_| n > 0.0) else {
                 continue;
             };
-            if !matches!(zone, "lib" | "hand" | "playable") && !IN_PLAY_ZONES.contains(&zone) {
+            if !matches!(zone, "lib" | "hand" | "playable" | "command")
+                && !IN_PLAY_ZONES.contains(&zone)
+            {
                 continue;
             }
             let Some(name) = rest
@@ -338,6 +340,11 @@ impl Resources {
                 "playable" => {
                     exiled.insert(name, n);
                 }
+                "command" => {
+                    // (what its earlier casts from there add to its cost)
+                    let casts = marking.at(sym!("commandCasts:{q}:{name}"));
+                    at.command.push((name, n, 2.0 * casts));
+                }
                 _ => {
                     *at.play.entry(name).or_insert(0.0) += n;
                     if zone == "bf" || zone == "new" && side.lands.contains(&name) {
@@ -346,6 +353,7 @@ impl Resources {
                 }
             }
         }
+        at.command.sort_by_key(|(card, ..)| *card);
         // (a card about to be drawn is one)
         at.total = marking.at(sym!("hand:{q}")) + marking.at(sym!("drawReq:{q}"));
         let step = STEPS
@@ -449,6 +457,8 @@ impl Resources {
             5,
             &mut at.brief.iter().map(|(c, (_, longer))| (*c, *longer)),
         );
+        list(6, &mut at.command.iter().map(|(c, n, _)| (*c, *n)));
+        list(7, &mut at.command.iter().map(|(c, _, tax)| (*c, *tax)));
         pairs.sort_unstable();
         let mut found: Vec<Sym> = at
             .play
@@ -598,6 +608,19 @@ impl Resources {
                 held.extend(std::iter::repeat_n(spell, times));
             }
         }
+        for (card, n, tax) in &at.command {
+            if !side.costs.contains_key(card) {
+                continue;
+            }
+            let (mana, taken) = side.cost(*card, &landed, hand);
+            let spell = Held {
+                each: makes(*card, &board, true),
+                once: makes(*card, &board, false),
+                others: taken as f64,
+                ..Held::new(1.0, mana + tax, TURNS)
+            };
+            held.extend(std::iter::repeat_n(spell, *n as usize));
+        }
         for (card, n) in &at.buried {
             lands.extend(std::iter::repeat_n(
                 (makes(*card, &with_it(*card), true), TURNS),
@@ -709,6 +732,8 @@ struct Position {
     brief: Map<Sym, (f64, f64)>,
     more: f64,
     buried: Vec<(Sym, f64)>,
+    /// The commanders in the command zone: how many, and what each costs more there.
+    command: Vec<(Sym, f64, f64)>,
 }
 
 /// Takes the cards the spell exiles, the ones that cost the most first; false when there are not enough.

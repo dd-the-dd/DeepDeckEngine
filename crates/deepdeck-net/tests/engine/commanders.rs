@@ -72,13 +72,16 @@ fn led(chief: Printed, mine: &[Printed], theirs: &[Printed]) -> Table {
     let read =
         |cards: Vec<Printed>| -> Vec<CardDefinition> { cards.into_iter().map(compiled).collect() };
     let mut mine = read(deck(mine));
-    let mut first = compiled(chief);
-    first.is_commander = true;
-    mine.push(first);
+    mine.push(leader(chief));
     Table::of([mine, read(deck(theirs))])
 }
+fn leader(chief: Printed) -> CardDefinition {
+    let mut first = compiled(chief);
+    first.is_commander = true;
+    first
+}
 fn swamp() -> Value {
-    json!({"battlefield": [at("Swamp", json!({}))]})
+    json!({"battlefield": [at("Swamp", json!({"localId": "their swamp"}))]})
 }
 
 #[test]
@@ -194,25 +197,77 @@ fn its_owner_chooses_the_zone_it_goes_to() {
 }
 
 #[test]
-fn a_commander_exiled_from_a_graveyard_or_until_something_leaves() {
-    let hound = HOUND.0;
-    let places = ["gy:me", "exile:me", "command:me", "creatures:me"];
-    let table = led(HOUND, &[CRYPT], &[BEAR]);
-    let zones = [
-        json!({"graveyard": [card(hound)], "battlefield": [at(CRYPT.0, json!({})), at("Swamp", json!({}))]}),
-        json!({}),
-    ];
-    let place = position("precombatMain", &[], zones);
-    let (engine, net) = ends(&table, &place, CRYPT.0, 0, &places);
-    assert_eq!(net, engine, "{}", CRYPT.0);
+fn a_commander_exiled_until_something_leaves() {
     let table = led(HOUND, &[RING], &[BEAR]);
     let zones = [
-        json!({"hand": [card(RING.0)], "battlefield": [at(hound, json!({})), at("Swamp", json!({}))]}),
+        json!({"hand": [card(RING.0)], "battlefield": [at(HOUND.0, json!({})), at("Swamp", json!({}))]}),
         json!({}),
     ];
     let place = position("precombatMain", &["W", "W", "W"], zones);
+    let places = ["exile:me", "command:me", "creatures:me"];
     let (engine, net) = ends(&table, &place, RING.0, 0, &places);
-    assert_eq!(net, engine, "{}", RING.0);
+    assert_eq!(net, engine);
+    assert_eq!(engine.len(), 2, "{engine:?}");
+}
+
+/// Their commander, left in the graveyard, is exiled with it: its owner chooses again.
+#[test]
+fn a_commander_exiled_with_its_graveyard() {
+    let read = |cards: Vec<Printed>| cards.into_iter().map(compiled).collect::<Vec<_>>();
+    let mut theirs = read(deck(&[BEAR]));
+    theirs.push(leader(HOUND));
+    let table = Table::of([read(deck(&[CRYPT])), theirs]);
+    let zones = [
+        json!({"battlefield": [at(CRYPT.0, json!({})), at("Swamp", json!({}))]}),
+        json!({"graveyard": [card(HOUND.0), card(BEAR.0)]}),
+    ];
+    let place = position("precombatMain", &[], zones);
+    let places = ["gy:opponent", "exile:opponent", "command:opponent"];
+    let mut engine = BTreeSet::new();
+    let mut before = None;
+    for back in [true, false] {
+        let mut asked = 0;
+        let (state, _) = table.play(&place, |state, request| {
+            if request.kind == DecisionKind::ReplacementChoice {
+                asked += 1;
+                let wanted = if back && asked == 2 {
+                    ActionKind::MoveCommanderToCommandZone
+                } else {
+                    ActionKind::LeaveCommanderInZone
+                };
+                return request.options.iter().position(|o| o.kind == wanted);
+            }
+            if request.player_id != "me" || !state.stack.is_empty() {
+                return Some(idle(request));
+            }
+            if asked == 2 {
+                return None;
+            }
+            before = Some(state.clone());
+            request.options.iter().position(|o| {
+                let theirs = |t: &TargetRef| matches!(t, TargetRef::Player { player_id } if player_id == "opponent");
+                o.kind == ActionKind::ActivateAbility && o.targets.values().any(theirs)
+            })
+        });
+        assert_eq!(asked, 2);
+        engine.insert(held(&table.marking(&state, "me"), &places));
+    }
+    let start = table.marking(&before.expect("my priority"), "me");
+    let net = table.net();
+    let mut found = BTreeSet::new();
+    for t in net.enabled_transitions(&start) {
+        if t.is("activate") && t.card == Some(CRYPT.0.into()) {
+            found.extend(super::turn_events::ends(
+                net,
+                &net.fire(&start, &t),
+                &places,
+            ));
+        }
+    }
+    // (the Crypt aimed at me leaves theirs)
+    found.retain(|end| end[0] == "gy:opponent=0");
+    assert_eq!(found, engine);
+    assert_eq!(engine.len(), 2, "{engine:?}");
 }
 
 /// Four attacks of `FIST` on a player at 40 life: whether that player has lost, in the Engine and in the net read as the
@@ -297,4 +352,9 @@ fn a_deck_without_a_commander_keeps_its_net() {
     let found = pairs.map(|(mine, theirs)| digest(&deck(mine), &deck(theirs)));
     assert_eq!(found, KEPT);
 }
-const KEPT: [(usize, u64); 4] = [(0, 0); 4];
+const KEPT: [(usize, u64); 4] = [
+    (402, 5876171494594571820),
+    (19808, 12446615817760396122),
+    (468, 5715261987471680646),
+    (620, 13728632185839158588),
+];

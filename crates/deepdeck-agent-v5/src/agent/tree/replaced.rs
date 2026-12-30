@@ -155,67 +155,12 @@ impl TreeAgent {
         asked: &Asked,
         amounts: &[i64],
     ) -> Found<Option<Ir>> {
-        self.begins();
         let bare = decision.bare();
-        let seat = self.seat(&bare)?;
-        let tree = self.turn_tree(&seat, decision);
-        let root = Rc::new(seat.marking.clone());
-        // (what gains the life or deals the damage has left the stack: all that is there is still to resolve)
-        let under = read_stack(
-            &tree,
-            &root,
-            &decision.game.raw,
-            decision.player_id,
-            &|what| self.count(what),
-        );
-        if under.is_none() {
-            self.count("replaced.stackUnread");
-        }
-        let under = Rc::new(under.unwrap_or_default());
-        let there: Map<Sym, Rc<Marking>> = amounts
-            .iter()
-            .map(|amount| {
-                let change = if asked.gains { *amount } else { -amount };
-                let marking = self
-                    .planner
-                    .marking(&seat.net, &bare.at(lives(&bare, change)));
-                (sym!("{amount}"), Rc::new(marking))
-            })
-            .collect();
-        let there = Rc::new(there);
-        let after = {
-            let (root, there) = (root.clone(), there.clone());
-            Rc::new(move |tree: &TurnTree, key: Sym, deal: &Tirage| {
-                *tree.root.borrow_mut() = root.clone();
-                let (m, mut order) = tree.melange(&there[&key], deal);
-                let left = under.iter().map(|object| &*object.obj);
-                (tree.pile(m, left, &root, &mut order), order)
-            })
-        };
-        let deals = self.deals(&bare, &root);
-        let first = deals.get(0);
-        let prior: Map<Sym, f64> = there
-            .keys()
-            .map(|key| (*key, tree.note(&root, &after(&tree, *key, &first).0, me())))
-            .collect();
-        let labels: Map<Sym, Sym> = there.keys().map(|key| (*key, *key)).collect();
-        let play = |key: Sym, deal: &Rc<Tirage>| {
-            let (after, held, deal) = (after.clone(), tree.clone(), deal.clone());
-            self.game_of(&tree, &root, move || after(&held, key, &deal))
-        };
-        self.count("replaced.weighed");
-        let found = self
-            .explore(
-                &tree,
-                &prior,
-                &play,
-                &bare,
-                &root,
-                &labels,
-                None,
-                Some(&deals),
-            )
-            .unwrap_or_else(|| prior.clone());
+        let there = amounts.iter().map(|amount| {
+            let change = if asked.gains { *amount } else { -amount };
+            (sym!("{amount}"), lives(&bare, change))
+        });
+        let found = self.positions_weighed(decision, &there.collect(), "replaced")?;
         let worth = |amount: &i64| {
             let value = found.get(&sym!("{amount}")).copied();
             (
@@ -240,5 +185,72 @@ impl TreeAgent {
             ir!({"model": V5}),
         );
         Ok(Some(decision.choose(action)))
+    }
+
+    /// What each of these positions, the ones my answers leave, is worth over the next turns, the stack resolved first.
+    pub(super) fn positions_weighed(
+        &self,
+        decision: &Decision,
+        there: &Map<Sym, Ir>,
+        what: &str,
+    ) -> Found<Map<Sym, f64>> {
+        self.begins();
+        let bare = decision.bare();
+        let seat = self.seat(&bare)?;
+        let tree = self.turn_tree(&seat, decision);
+        let root = Rc::new(seat.marking.clone());
+        // (what asks has left the stack: all that is there is still to resolve)
+        let under = read_stack(
+            &tree,
+            &root,
+            &decision.game.raw,
+            decision.player_id,
+            &|key| self.count(key),
+        );
+        if under.is_none() {
+            self.count(&format!("{what}.stackUnread"));
+        }
+        let under = Rc::new(under.unwrap_or_default());
+        let there: Map<Sym, Rc<Marking>> = there
+            .iter()
+            .map(|(key, raw)| {
+                let marking = self.planner.marking(&seat.net, &bare.at(raw.clone()));
+                (*key, Rc::new(marking))
+            })
+            .collect();
+        let there = Rc::new(there);
+        let after = {
+            let (root, there) = (root.clone(), there.clone());
+            Rc::new(move |tree: &TurnTree, key: Sym, deal: &Tirage| {
+                *tree.root.borrow_mut() = root.clone();
+                let (m, mut order) = tree.melange(&there[&key], deal);
+                let left = under.iter().map(|object| &*object.obj);
+                (tree.pile(m, left, &root, &mut order), order)
+            })
+        };
+        let deals = self.deals(&bare, &root);
+        let first = deals.get(0);
+        let prior: Map<Sym, f64> = there
+            .keys()
+            .map(|key| (*key, tree.note(&root, &after(&tree, *key, &first).0, me())))
+            .collect();
+        let labels: Map<Sym, Sym> = there.keys().map(|key| (*key, *key)).collect();
+        let play = |key: Sym, deal: &Rc<Tirage>| {
+            let (after, held, deal) = (after.clone(), tree.clone(), deal.clone());
+            self.game_of(&tree, &root, move || after(&held, key, &deal))
+        };
+        self.count(&format!("{what}.weighed"));
+        Ok(self
+            .explore(
+                &tree,
+                &prior,
+                &play,
+                &bare,
+                &root,
+                &labels,
+                None,
+                Some(&deals),
+            )
+            .unwrap_or_else(|| prior.clone()))
     }
 }

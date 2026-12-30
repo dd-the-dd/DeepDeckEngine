@@ -4,11 +4,13 @@ use deepdeck_net::Ir;
 use deepdeck_net::pynum::{pymax, pymin};
 
 pub const LIFE: f64 = 20.0;
+/// The starting life of a player whose deck has a commander (CR 903.7).
+pub const COMMANDER_LIFE: f64 = 40.0;
 pub const POISON: f64 = 10.0;
 pub const OPENING_HAND: i64 = 7;
 pub const CLOCK_HITS: i64 = 3;
 
-/// `win.py:32`, without Commander's own thresholds: v5 never names a commander.
+/// `win.py:32`. The 21 combat damage of one commander is counted by commander (`Potential::commander_share`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct WinTargets {
     pub life: f64,
@@ -18,9 +20,9 @@ pub struct WinTargets {
 
 impl WinTargets {
     /// The opponent is assumed to play a deck of the same size as mine.
-    pub fn for_deck(deck_size: i64) -> WinTargets {
+    pub fn for_deck(deck_size: i64, led: bool) -> WinTargets {
         WinTargets {
-            life: LIFE,
+            life: if led { COMMANDER_LIFE } else { LIFE },
             poison: POISON,
             library: (deck_size - OPENING_HAND).max(1) as f64,
         }

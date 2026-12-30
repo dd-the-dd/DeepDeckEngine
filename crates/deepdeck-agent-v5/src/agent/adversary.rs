@@ -136,7 +136,7 @@ impl Planner {
             *mine.entry(Sym::from(name)).or_insert(0) += 1;
         }
         let mut seen: Map<Sym, i64> = Map::default();
-        for zone in ["battlefield", "graveyard", "exile"] {
+        for zone in ["battlefield", "graveyard", "exile", "commandZone"] {
             for card in theirs.get(zone).items().iter().filter(|c| c.is_map()) {
                 *seen
                     .entry(text(definition(card).get("name").or(card.get("name"))))
@@ -154,6 +154,12 @@ impl Planner {
                     .copied()
                     .filter(|n| *n != 0)
                     .unwrap_or(PLAYSET);
+                // (a commander is one card)
+                let held = if net.has(sym!("command:opponent:{name}")) {
+                    1
+                } else {
+                    held
+                };
                 (
                     name,
                     (held - seen.get(&name).copied().unwrap_or(0)).max(0) as f64,

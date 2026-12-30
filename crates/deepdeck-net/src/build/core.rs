@@ -1,6 +1,7 @@
 //! Port of `petri_build_core.py`: the state every rule family shares, the IR quantities as arc weights, the
 //! filters on cards and kinds, the enter and event signals, and what a permanent leaving takes with it.
 
+use super::commanders::is_commander;
 use crate::build::legends::tokens_not_legendary;
 use crate::build::statics::card_types;
 use crate::build::tools::Entry;
@@ -702,6 +703,8 @@ pub struct Builder {
     pub yard_ways: Map<Sym, Vec<(Sym, Ir, Sym)>>,
     /// While the casts from the graveyard of a cast from the hand are made (`cast`).
     pub in_yard: bool,
+    /// Per side, the commanders of its deck.
+    pub commanders: Map<Sym, Vec<Sym>>,
     pub gated_grants: Vec<(Sym, Sym, Vec<Sym>, (Guard, Guard))>,
     pub counter_plus: Map<Sym, f64>,
     pub branches: Map<Sym, bool>,
@@ -788,6 +791,18 @@ impl Builder {
                 cards.iter().map(|d| (name_of(d), d.clone())).collect(),
             );
             in_play.insert(side, tokens);
+            let chiefs: Set<Sym> = deck
+                .iter()
+                .filter(|c| is_commander(c) && !c.get("isSideboard").truthy())
+                .map(|c| {
+                    name_of(if c.get("definition").is_map() {
+                        c.get("definition")
+                    } else {
+                        c
+                    })
+                })
+                .collect();
+            b.commanders.insert(side, chiefs.into_iter().collect());
             b.main.insert(side, main);
             b.wished.insert(side, copies);
             b.decks.insert(side, cards);

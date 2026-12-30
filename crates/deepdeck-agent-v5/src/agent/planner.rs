@@ -10,6 +10,7 @@ use crate::agent::tree::DeckList;
 use crate::search::block_answers::block_parts;
 use crate::search::seat::Seat;
 use crate::search::step::Step;
+use deepdeck_net::build::commanders::is_commander;
 use deepdeck_net::build::reader::known_library_depth;
 use deepdeck_net::cards::readers::{IMPENDING, card_called, wished};
 use deepdeck_net::kinds::{COLORLESS, protected_colors};
@@ -130,7 +131,7 @@ pub fn sacrificed_state(t: &Transition) -> Option<&'static str> {
 }
 
 /// The zones of the Engine a card is played from, by the net's.
-const PLAYED_FROM: [(&str, &str); 8] = [
+const PLAYED_FROM: [(&str, &str); 9] = [
     ("hand", "hand"),
     ("gy", "graveyard"),
     ("flash", "graveyard"),
@@ -139,7 +140,16 @@ const PLAYED_FROM: [(&str, &str); 8] = [
     ("playable", "exile"),
     ("recast", "exile"),
     ("adventure", "exile"),
+    ("command", "commandZone"),
 ];
+
+/// The commanders of a list, in one order.
+fn names_of_commanders(deck: &[Ir]) -> Vec<String> {
+    let led = deck.iter().filter(|c| is_commander(c));
+    let mut names: Vec<String> = led.map(|c| c.get("name").py_str()).collect();
+    names.sort();
+    names
+}
 
 /// The zones the move takes its own card from, as the Engine names them.
 pub fn played_from(net: &PetriNet, t: &Transition) -> Vec<&'static str> {
@@ -535,7 +545,9 @@ impl Planner {
             .cloned()
             .collect();
         let held = self.my_deck();
+        let leads = |deck: &[Ir]| names_of_commanders(deck);
         if !held.is_empty()
+            && leads(&main) == leads(&held)
             && crate::agent::tree::same_counts(
                 &crate::agent::tree::names_of(&main),
                 &crate::agent::tree::names_of(&held),
@@ -640,8 +652,15 @@ impl Planner {
         let rules = self.rules.borrow();
         let show = |seen: &mut Map<Sym, Ir>, definition: &Ir| {
             let name = fold(&definition.get("name").py_str());
-            seen.entry(name)
-                .or_insert_with(|| rules.get(&name).unwrap_or(definition).clone());
+            seen.entry(name).or_insert_with(|| {
+                let known = rules.get(&name).unwrap_or(definition);
+                let led = is_commander(definition);
+                if is_commander(known) == led {
+                    return known.clone();
+                }
+                // (the commander of one deck, a card of the other)
+                known.with("isCommander", led).with("section", "main")
+            });
         };
         for player in raw.get("players").items().iter().filter(|p| p.is_map()) {
             if player.get("id").py_str() == player_id.as_str() {
@@ -662,7 +681,7 @@ impl Planner {
                 }
                 continue;
             }
-            for zone in ["battlefield", "graveyard", "exile"] {
+            for zone in ["battlefield", "graveyard", "exile", "commandZone"] {
                 for card in player.get(zone).items() {
                     let definition = card.get("definition");
                     if definition.is_map() && definition.get("name").truthy() {

@@ -832,6 +832,16 @@ fn read_decision(
                 count(&mut seen, named_as(card));
             }
         }
+        for card in maps(player, "commandZone") {
+            count(&mut seen, named_as(card));
+        }
+        super::commanders::read_commanders(net, &mut marking, observation, side, player, &|id| {
+            Sym::from(if text_of(id) == me_id {
+                "me"
+            } else {
+                "opponent"
+            })
+        });
         for card_zone in ["graveyard", "exile"] {
             let buried = card_zone == "graveyard";
             marking.set(

@@ -49,7 +49,7 @@ const PERMANENTS: [&str; 6] = [
     "Planeswalker",
     "Battle",
 ];
-const MY_ZONES: [&str; 5] = ["hand", "battlefield", "graveyard", "exile", "command"];
+const MY_ZONES: [&str; 5] = ["hand", "battlefield", "graveyard", "exile", "commandZone"];
 const BASIC_LAND_TYPES: [&str; 5] = ["Plains", "Island", "Swamp", "Mountain", "Forest"];
 
 /// The decision's net is still being made, and there is no other to read it on (`_NoNet`).
@@ -1291,7 +1291,7 @@ impl TreeAgent {
         let zones: &[&str] = if size == Size::Wide {
             &MY_ZONES
         } else {
-            &["hand", "battlefield", "command"]
+            &["hand", "battlefield", "commandZone"]
         };
         names(mine, zones, &mut there);
         let open: Vec<&str> = zones
