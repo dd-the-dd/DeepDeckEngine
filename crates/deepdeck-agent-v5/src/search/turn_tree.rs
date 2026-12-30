@@ -3568,7 +3568,7 @@ impl TurnTree {
 
     /// `TreeAgent::turned`
     pub fn turned(&self) {
-        self.vus.take();
+        crate::later::drops(self.vus.take());
     }
 
     fn possibles(&self, seat: &Seat, m: &Marking, k: &MarkingKey) -> Rc<RefCell<Possibles>> {
