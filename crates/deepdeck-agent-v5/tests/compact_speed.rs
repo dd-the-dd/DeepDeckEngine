@@ -15,11 +15,11 @@ use deepdeck_net::build::reader::marking_from_decision;
 use deepdeck_net::stop::{Breath, Stop, catching, raise};
 use deepdeck_net::{Ir, Live, Marking, Sym, ir, marking_key};
 use deepdeck_oracle::oracle::OracleCardParseRequest;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::BTreeSet;
 use std::rc::Rc;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 type Printed = (
     &'static str,
@@ -537,48 +537,64 @@ fn board(name: &str) -> &'static [&'static str] {
 
 type Best = Option<(bool, f64, Vec<Sym>)>;
 
-/// The same search begun again on a grown net each time a state is missing, until `end`.
-fn search(what: &str, start: &Rc<Live>, places: &[(&str, &str)], end: Instant) {
-    let clock = Instant::now();
-    let (mut net, mut lost, mut again, mut writing) = (start.clone(), 0i64, 0, 0.0);
+/// The same search begun again on a grown net each time a state is missing, for this many seconds. They count from the first
+/// time the net is ready to be read, as an agent is ready before its first decision; beginning again counts in them.
+fn search(what: &str, start: &Rc<Live>, places: &[(&str, &str)], most: f64) -> Rc<Live> {
+    let mut net = start.clone();
+    let (mut lost, mut again, mut writing, mut preparing) = (0.0, 0, 0.0, 0.0);
+    let mut first = 0.0;
+    let mut clock: Option<Instant> = None;
     loop {
+        let begun = Instant::now();
         let held: RefCell<Option<Rc<WinShare>>> = RefCell::new(None);
+        let ready: Cell<f64> = Cell::new(0.0);
+        let since: Cell<Option<Instant>> = Cell::new(clock);
         let made = catching(|| {
             let mut root = position(&net, "me", "opponent", places);
             root.set("lifeLost:opponent".into(), 6.0);
-            let now = Rc::new(move || if Instant::now() < end { 0.0 } else { 2.0 });
             let seat = Rc::new(Seat::new(net.clone(), "me".into(), None, None, None));
+            let zero = begun;
+            let now = Rc::new(move || zero.elapsed().as_secs_f64());
             let share = Rc::new(WinShare::new(seat, None, now));
             *held.borrow_mut() = Some(share.clone());
             let lines = Rc::new(ScenarioSearch::new(share, 2, 64, 32, 6, false));
+            ready.set(begun.elapsed().as_secs_f64());
+            let from = since.get().unwrap_or_else(Instant::now);
+            since.set(Some(from));
+            let left = (most - from.elapsed().as_secs_f64()).max(0.0);
             let read = lines.choose(
-                &root, None, false, None, true, 1.0, None, None, true, false, false,
+                &root, None, false, None, true, left, None, None, true, false, false,
             );
-            read.best.map(|best| {
-                let steps = best.steps.iter().map(|s| s.transition).collect();
+            let stopped = read.cut;
+            let best = read.best.map(|best| {
+                let steps: Vec<Sym> = best.steps.iter().map(|s| s.transition).collect();
                 (best.sure, best.value, steps)
-            })
+            });
+            (stopped, read.lines.len(), best)
         });
+        clock = since.get();
+        if again == 0 {
+            first = ready.get();
+        } else {
+            preparing += ready.get();
+        }
         let readings = held.borrow().as_ref().map_or(0, |s| s.readings.get());
         match made {
-            Ok(best) => {
+            Ok((stopped, lines, best)) => {
                 let best: Best = best;
                 println!(
-                    "SEARCH|{what}|{}|{:.3} s|positions read {readings}|read before beginning again {lost}|begun again {again}|\
-                     growing {writing:.3} s|moves {}|peak {} MiB|{best:?}",
-                    if Instant::now() < end {
-                        "finished"
-                    } else {
-                        "out of time"
-                    },
-                    clock.elapsed().as_secs_f64(),
+                    "SEARCH|{what}|{}|{:.3} s|positions read {readings}|lines {lines}|ready first {first:.3} s, again {preparing:.3} s|\
+                     begun again {again}, {lost:.3} s of reading lost|growing {writing:.3} s|moves {}|peak {} MiB|{best:?}",
+                    if stopped { "cut" } else { "finished" },
+                    clock.expect("it was ready").elapsed().as_secs_f64(),
                     net.transitions.len(),
                     peak()
                 );
-                return;
+                return net;
             }
             Err(Stop::Unwritten) => {
-                (lost, again) = (lost + readings, again + 1);
+                lost += begun.elapsed().as_secs_f64() - ready.get();
+                again += 1;
                 let wrote = Instant::now();
                 net = Rc::new(net.grown());
                 writing += wrote.elapsed().as_secs_f64();
@@ -626,9 +642,23 @@ fn a_measure_of_the_two_nets() {
         .map(|c| ("me", *c))
         .chain(board(theirs).iter().map(|c| ("opponent", *c)))
         .collect();
-    let within = |s: u64| Instant::now() + Duration::from_secs(s);
-    search(&format!("{what}, 2 s"), &net, &places, within(2));
-    search(&format!("{what}, to its end"), &net, &places, within(300));
+    search(&format!("{what}, 2 s"), &net, &places, 2.0);
+    let grown = search(&format!("{what}, to its end"), &net, &places, 300.0);
+    if form == "short" {
+        // what it had to write is there from the start
+        search(
+            &format!("{what}, written before, 2 s"),
+            &grown,
+            &places,
+            2.0,
+        );
+        search(
+            &format!("{what}, written before, to its end"),
+            &grown,
+            &places,
+            300.0,
+        );
+    }
 }
 
 /// Any choice, the same for the same seed.
