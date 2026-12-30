@@ -86,9 +86,9 @@ fn told_on(tree: &TurnTree, t: &Transition, cards_only: bool) -> Vec<Sym> {
     if let Some(enters) = t.told("swapped").sym() {
         return t.told("target").sym().into_iter().chain([enters]).collect();
     }
-    // (a card taken from a graveyard is the one the move picks)
+    // (a card taken from a graveyard is the one the move brings back, before one its trigger finds, or the one it picks)
     let keys: &[&str] = if cards_only {
-        &["picks", "target"]
+        &["entered", "picks", "target"]
     } else {
         &[
             "target", "enchants", "granted", "counters", "shield", "kind",
@@ -100,7 +100,7 @@ fn told_on(tree: &TurnTree, t: &Transition, cards_only: bool) -> Vec<Sym> {
     };
     let said = keys.iter().find_map(|key| {
         let kind = t.told(key).sym().filter(|k| !k.is_empty())?;
-        (["picks", "target", "enchants"].contains(key) || known(&kind)).then_some(kind)
+        (["entered", "picks", "target", "enchants"].contains(key) || known(&kind)).then_some(kind)
     });
     said.into_iter().collect()
 }
