@@ -11,6 +11,7 @@ use crate::agent::value::{Found, TreeAgent, me, signed};
 use crate::deck::card_sets::admits;
 use crate::search::tolls::{Toll, Way, objects_of, way_of};
 use crate::search::turn_tree::{Tirage, TurnTree};
+use deepdeck_net::cards::game_pieces::paid_then_triggers;
 use deepdeck_net::cards::readers::unless_paid;
 use deepdeck_net::kinds::power_of;
 use deepdeck_net::pynum::{first_max, round_to};
@@ -95,10 +96,12 @@ impl TreeAgent {
             .position(|r| rule.as_ref().is_some_and(|rule| rule == r))
             .or_else(|| {
                 // (never seen on the stack: the only one of its card)
-                let mut asks = (0..rules.len()).filter(|at| unless_paid(&rules[*at]).is_some());
+                let mut asks = (0..rules.len()).filter(|at| asks_for(&rules[*at]));
                 asks.next().filter(|_| asks.next().is_none())
             })?;
-        unless_paid(&rules[index])?;
+        if !asks_for(&rules[index]) {
+            return None;
+        }
         let (offers, free) = (offers(decision, &actions), Free::of(decision, &actions));
         if offers.is_empty() && free.is_none() {
             return None; // (mana, life: no choice of objects)
@@ -323,6 +326,11 @@ impl TreeAgent {
         );
         Ok(Some(decision.choose(action)))
     }
+}
+
+/// "Unless you sacrifice ...", and "you may sacrifice ... When you do, ...": both are paid with a choice of objects.
+fn asks_for(rule: &Ir) -> bool {
+    unless_paid(rule).is_some() || paid_then_triggers(rule).is_some()
 }
 
 /// An object given up: its card, whether it is tapped, its power.

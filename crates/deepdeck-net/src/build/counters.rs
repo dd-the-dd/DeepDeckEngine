@@ -6,12 +6,13 @@
 use crate::build::combat_moves::{dies, one, to_graveyard, tok};
 use crate::build::core::{Builder, card_of, parts_of, str_or};
 use crate::build::mana::{joined, picks, tallied};
+use crate::build::targets::{combat_zones, without_combat};
 use crate::build::tools::{none_in, some_in, text_of, variant, who};
 use crate::cards::game_pieces::GIVEN_UP;
 use crate::cards::graph::other;
 use crate::cards::readers::{
     army_counters, bends_earth, controller_of_self, creatures_may_match, events_this_turn, is_type,
-    keyword_abilities, number,
+    keyword_abilities, keyword_on_target, number,
 };
 use crate::cards::walker::types_in;
 use crate::expr::{Term, carried_const};
@@ -423,8 +424,17 @@ impl Builder {
         let mut out = vec![base.clone()];
         for effect in effects.walk() {
             let counter = effect.get("counter").text();
+            let sized = matches!(counter, "+1/+1" | "-1/-1");
+            // (a keyword counter goes with the sized ones put on the same target)
+            let keyword = keyword_on_target(effect).filter(|(target, _)| {
+                !effects.walk().into_iter().any(|e| {
+                    e.kind() == "putCounters"
+                        && matches!(e.get("counter").text(), "+1/+1" | "-1/-1")
+                        && e.get("permanent").get("id").sym() == Some(*target)
+                })
+            });
             if effect.kind() != "putCounters"
-                || !matches!(counter, "+1/+1" | "-1/-1")
+                || !sized && keyword.is_none()
                 || skip.contains(&effect.ident())
                 || army_counters(effect)
                 || bends_earth(effect)
@@ -458,7 +468,11 @@ impl Builder {
             let Some(decision) = decision.filter(|_| fixed) else {
                 continue;
             };
-            let amount = number(count.get("value")) * sign;
+            let amount = if sized {
+                number(count.get("value")) * sign
+            } else {
+                0.0
+            };
             let candidates = decision.get("candidates");
             let sides = if candidates.get("controller").truthy() {
                 vec![side]
@@ -466,10 +480,25 @@ impl Builder {
                 vec![side, other(side)]
             };
             let aimed = (target.kind() == "chosenTarget").then(|| text_of(target.get("id")));
+            let beside: Vec<(Sym, f64)> = effects
+                .walk()
+                .into_iter()
+                .filter(|e| aimed.is_some() && keyword_on_target(e).map(|k| k.0) == aimed)
+                .map(|e| {
+                    (
+                        e.get("counter").text().into(),
+                        number(e.get("count").get("value")),
+                    )
+                })
+                .collect();
             let condition = aimed.and_then(|_| conditions.get(&effect.ident()));
             let mut variants: Vec<Transition> = Vec::new();
             for t in &out {
-                let kept = uncounted(&t.outputs);
+                let kept = if sized {
+                    uncounted(&t.outputs)
+                } else {
+                    t.outputs.clone()
+                };
                 let mut countered: Set<Sym> = Set::default();
                 for (suffix, extra, plus) in self.plus_cases(&sides) {
                     variants.extend(self.counters_on_kinds(
@@ -481,6 +510,7 @@ impl Builder {
                         &plus,
                         candidates,
                         amount,
+                        &beside,
                         aimed,
                         condition,
                         &mut countered,
@@ -523,11 +553,21 @@ impl Builder {
         plus: &[Guard],
         candidates: &Ir,
         amount: f64,
+        beside: &[(Sym, f64)],
         aimed: Option<Sym>,
         condition: Option<&OnTarget>,
         countered: &mut Set<Sym>,
     ) -> Vec<Transition> {
-        let where_ = candidates.get("where");
+        // "target attacking creature": where those are
+        let fighting = combat_zones(candidates.get("where"));
+        let where_ = &without_combat(candidates.get("where"));
+        let zones: Vec<&str> = BATTLEFIELD_ZONES
+            .into_iter()
+            .filter(|zone| match &fighting {
+                Some(fighting) => fighting.contains(&Sym::new(zone)),
+                None => IDLE_ZONES.contains(zone),
+            })
+            .collect();
         let mut variants: Vec<Transition> = Vec::new();
         for ((q, kind), info) in self.sorted_kinds() {
             if !sides.contains(&q) || UNKNOWN_KINDS.contains(&kind.as_str()) {
@@ -553,8 +593,10 @@ impl Builder {
             countered.insert(sym!("{q}:{kind}"));
             let own = sym!("ctrPlus:{q}");
             let held = sym!("{}:{q}:{kind}", if placed > 0.0 { "ctr" } else { "mctr" });
-            for zone in IDLE_ZONES {
-                self.net.place(held, "rule", Some(q));
+            for zone in &zones {
+                if amount != 0.0 {
+                    self.net.place(held, "rule", Some(q));
+                }
                 let mut there = variant(
                     t,
                     sym!("{}#{q}:{kind}{}{suffix}", t.id, at_zone(zone)),
@@ -565,11 +607,18 @@ impl Builder {
                     .guards
                     .extend(extreme.iter().chain(plus.iter().filter(|g| g.place == own)));
                 there.outputs = kept.to_vec();
-                there.outputs.extend([
-                    (sym!("boost:{q}:{kind}"), carried_const(placed)),
-                    (sym!("tough:{q}:{kind}"), carried_const(placed)),
-                    (held, constant(if placed > 0.0 { placed } else { -placed })),
-                ]);
+                if amount != 0.0 {
+                    there.outputs.extend([
+                        (sym!("boost:{q}:{kind}"), carried_const(placed)),
+                        (sym!("tough:{q}:{kind}"), carried_const(placed)),
+                        (held, constant(if placed > 0.0 { placed } else { -placed })),
+                    ]);
+                }
+                for (counter, n) in beside {
+                    let own = sym!("pctr:{q}:{}:{counter}", info.card.unwrap_or(kind));
+                    let own = self.net.place(own, "counter", Some(q));
+                    there.outputs.push((own, constant(*n)));
+                }
                 there.tell("counters", kind);
                 if let Some(aimed) = aimed {
                     there.tell("countersTarget", aimed);

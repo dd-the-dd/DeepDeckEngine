@@ -12,10 +12,11 @@ use crate::cards::readers::{
     Dig, Exiled, FLAG_KEYWORDS, Give, LEAVE_EVENTS, OWN_REMOVALS, X_DECISION, amassed, animation,
     army_counters, bends_earth, copied_keywords, counter_unless, counters_put_before, dig,
     earthbent, effect_paths, exiled_to_play, flashback_grants, found_by, gives, graveyard_keyword,
-    is_type, keywords, kicker, kicker_branch, looked_cards, modal_effects, node_at, number,
-    optional_cost, own_counter, permanent_types, read_in_flicker, sacrifices_itself,
-    sacrifices_linked, searches, selection_mode, sends_itself, shrink, swap, target_controllers,
-    target_decision, target_power_life, target_pump, token_key, unless_escaped, walk_effects,
+    is_type, keyword_on_target, keywords, kicker, kicker_branch, looked_cards, modal_effects,
+    node_at, number, optional_cost, own_counter, permanent_types, read_in_flicker,
+    sacrifices_itself, sacrifices_linked, searches, selection_mode, sends_itself, shrink, swap,
+    target_controllers, target_decision, target_power_life, target_pump, token_key, unless_escaped,
+    walk_effects,
 };
 use crate::cards::repeated_process::{processes, read_process};
 use crate::expr::{Term, carried_const};
@@ -1067,6 +1068,8 @@ impl Builder {
                     ));
                 }
             }
+            // a flying counter on a target: the creature's, not its controller's (`counter_variants_of`)
+            "counters" if keyword_on_target(&made).is_some() => {}
             "counters" => {
                 let poison = edge.get("counter").text() == "poison";
                 outputs.push((
