@@ -1,0 +1,18 @@
+# Temporary study, never merged.
+name: v5 memory study
+on:
+  push:
+    branches: ["study/v5-memory*"]
+permissions:
+  contents: read
+env:
+  RUST_MIN_STACK: 67108864
+jobs:
+  play:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup show
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: time cargo test -p deepdeck-agent-v5 --test long_game -- --nocapture

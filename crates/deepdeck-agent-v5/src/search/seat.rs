@@ -49,7 +49,7 @@ pub struct Seat {
     pub(crate) declared: RefCell<FxHashMap<(MarkingKey, i64), Option<Rc<Declared>>>>,
     pub(crate) declared_size: Cell<usize>,
     pub(crate) every_reply: OnceCell<Rc<Mover>>,
-    pub(crate) reply_choices: OnceCell<Vec<Arc<Transition>>>,
+    pub(crate) reply_choices: OnceCell<rustc_hash::FxHashSet<Sym>>,
     pub(crate) stops: RefCell<FxHashMap<Sym, Rc<(Vec<Arc<Transition>>, Vec<Arc<Transition>>)>>>,
 }
 
@@ -159,18 +159,6 @@ impl Seat {
         }
         held.insert(key, result.clone());
         result
-    }
-
-    /// `TreeAgent::turned`
-    pub fn turned(&self) {
-        self.h.take();
-        self.declared.take();
-        self.declared_size.set(0);
-        self.all_my_moves.turned();
-        self.their_moves.turned();
-        if let Some(replies) = self.every_reply.get() {
-            replies.turned();
-        }
     }
 
     pub fn my_turn(&self, marking: &Marking) -> bool {
