@@ -47,7 +47,7 @@ pub struct NetCost {
 }
 
 /// The choices of `k` of these, in the order given (`combinations`, or `combinations_with_replacement` when `again`).
-fn picks(items: &[Sym], k: usize, again: bool) -> Vec<Vec<Sym>> {
+pub fn picks(items: &[Sym], k: usize, again: bool) -> Vec<Vec<Sym>> {
     if k == 0 {
         return vec![vec![]];
     }
@@ -62,14 +62,14 @@ fn picks(items: &[Sym], k: usize, again: bool) -> Vec<Vec<Sym>> {
         .collect()
 }
 /// `Counter(items)`.
-fn tallied(items: impl IntoIterator<Item = Sym>) -> Map<Sym, i64> {
+pub fn tallied(items: impl IntoIterator<Item = Sym>) -> Map<Sym, i64> {
     let mut out: Map<Sym, i64> = Map::default();
     for item in items {
         count(&mut out, item);
     }
     out
 }
-fn joined(items: &[Sym], by: &str) -> String {
+pub fn joined(items: &[Sym], by: &str) -> String {
     items
         .iter()
         .map(|s| s.as_str())
@@ -99,6 +99,10 @@ fn ability_of(t: &Transition) -> Option<i64> {
         Ir::Int(index) => Some(*index),
         _ => None,
     }
+}
+/// The copies of `name` that chose this creature type.
+pub fn typed_place(side: Sym, name: Sym, kind: Sym) -> Sym {
+    sym!("typed:{side}:{name}:{kind}")
 }
 fn sorted(names: impl IntoIterator<Item = Sym>) -> Vec<Sym> {
     let mut names: Vec<Sym> = names.into_iter().collect();
@@ -1097,8 +1101,7 @@ impl Builder {
                                 sym!("{}@tap:{}", base.id, joined(&pick, "+")),
                                 sym!("{} tapping {}", base.label, joined(&pick, ", ")),
                             );
-                            paid.inputs.extend(arcs("bf"));
-                            paid.outputs.extend(arcs("tapped"));
+                            paid.pays(&arcs("bf"), &arcs("tapped"));
                             paid.tell("tapped", Ir::list(pick));
                             paid
                         })
@@ -1192,7 +1195,7 @@ impl Builder {
         let creature = self.net.kinds.contains_key(&(side, name));
         let creatures = sym!("creatures:{side}");
         if creature && !t.inputs.iter().any(|arc| arc.0 == creatures) {
-            t.inputs.push((creatures, one()));
+            t.pays(&[(creatures, one())], &[]);
         }
         let zones = if creature {
             &SACRIFICE_ZONES[..]
@@ -1203,6 +1206,12 @@ impl Builder {
             .chain(zones.iter().filter(|z| **z != "bf").map(|zone| {
                 let mut there = made_from(t, sym!("{}@{zone}", t.id), sym!("{} ({zone})", t.label));
                 there.inputs[ready] = (sym!("{zone}:{side}:{name}"), one());
+                if let Some(paid) = &mut there.paid {
+                    let mut arcs = Arc::make_mut(paid).inputs.iter_mut();
+                    if let Some(arc) = arcs.find(|arc| arc.0 == place) {
+                        *arc = there.inputs[ready];
+                    }
+                }
                 there.tell("from", *zone);
                 there
             }))
@@ -1837,7 +1846,8 @@ impl Builder {
         }
     }
 
-    /// The `spendRestriction`s with `key` of the mana `t` adds, read in its rule.
+    /// The `spendRestriction`s with `key` of the mana `t` adds, read in its rule: said of the effect, or of its mana ("one mana
+    /// of any color. Spend this mana only to ...").
     pub fn mana_rule(&self, t: &Transition, key: Sym) -> Vec<Ir> {
         let Some(index) = ability_of(t).filter(|index| *index >= 0) else {
             return vec![];
@@ -1846,16 +1856,83 @@ impl Builder {
             .walk()
             .into_iter()
             .filter(|n| n.kind() == "addMana")
-            .map(|n| n.get("spendRestriction"))
+            .flat_map(|n| {
+                [
+                    n.get("spendRestriction"),
+                    n.get("mana").get("spendRestriction"),
+                ]
+            })
             .filter(|r| r.is_map() && r.get(&key).truthy())
             .cloned()
             .collect()
+    }
+
+    /// "Spend this mana only to cast a creature spell of the chosen type": one move per type a creature of the player has, read
+    /// where a copy chose it (`typed:side:name:type`), and one while the choice is still to come (`typed:side:name:any`: the
+    /// permanent entered in this reading, its player chooses what it needs). The moves of a type, by id. Two copies that chose
+    /// different types give mana of either, as often as there are copies.
+    fn typed_mana(&mut self) -> Map<Sym, Sym> {
+        let mut out: Map<Sym, Sym> = Map::default();
+        let mut sources: Set<(Sym, Sym)> = Set::default();
+        for t in self.net.transitions.all() {
+            let (Some(side), Some(name)) = (t.side.filter(|_| t.is("mana")), t.card) else {
+                continue;
+            };
+            let chosen = "chosenCreatureTypeFromSource";
+            if self.mana_rule(&t, chosen.into()).is_empty() {
+                continue;
+            }
+            sources.insert((side, name));
+            for kind in self.creature_types(side) {
+                let place = self
+                    .net
+                    .place(typed_place(side, name, kind), "rule", Some(side));
+                let mut of = (*t).clone();
+                of.id = sym!("{}~of:{kind}", t.id);
+                of.label = sym!("{} for a {kind}", t.label);
+                of.reads.push((place, one()));
+                out.insert(of.id, kind);
+                self.net.add(of);
+            }
+            let any = self
+                .net
+                .place(typed_place(side, name, "any".into()), "rule", Some(side));
+            self.at(t.id).reads.push((any, one()));
+        }
+        for (side, name) in sources {
+            let here = [sym!("bf:{side}:{name}"), sym!("tapped:{side}:{name}")];
+            for t in self.net.transitions.all() {
+                let held = |arcs: &[(Sym, Expr)]| arcs.iter().any(|(p, _)| here.contains(p));
+                if held(&t.outputs) && !held(&t.inputs) {
+                    let any = typed_place(side, name, "any".into());
+                    self.at(t.id).outputs.push((any, one()));
+                }
+            }
+        }
+        out
+    }
+
+    /// The creature types printed on the cards of a side.
+    fn creature_types(&self, side: Sym) -> Vec<Sym> {
+        let mut found: Set<Sym> = Set::default();
+        for (_, definition) in self.cards_of(side) {
+            let line = definition.get("typeLine").py_str();
+            for face in line.split(" // ") {
+                if let Some((types, own)) = face.split_once('—')
+                    && types.contains("Creature")
+                {
+                    found.extend(own.split_whitespace().map(Sym::new));
+                }
+            }
+        }
+        sorted(found)
     }
 
     /// Mana some moves only may spend ("spend this mana only to cast a creature spell", CR 106.6): it is in the pool with
     /// the rest, and counted apart (`only:side:n`). A move it may pay for spends it first; any other must find its whole
     /// cost beside it. It is lost with the pool. And mana kept until end of turn (`retained:side:symbol`, `mana_kept`).
     pub fn restricted_mana(&mut self) {
+        let of_type = self.typed_mana();
         let mut filters: Map<Sym, (Sym, Ir)> = Map::default();
         for t in self.net.transitions.all() {
             let Some(side) = t.side.filter(|_| {
@@ -1889,15 +1966,26 @@ impl Builder {
                     self.at(t.id).outputs.push((place, *w));
                 }
             }
-            let Some(restriction) = self.mana_rule(&t, "kind".into()).into_iter().next() else {
+            let Some(mut restriction) = self.mana_rule(&t, "kind".into()).into_iter().next() else {
                 continue;
             };
+            if let Some(chosen) = of_type.get(&t.id) {
+                let asked = restriction.get("where").clone();
+                let chosen = ir!({"kind": "subtypeContains", "value": *chosen});
+                restriction = restriction.with(
+                    "where",
+                    ir!({"kind": "and", "operands": Ir::list([asked, chosen])}),
+                );
+            }
             if !matches!(
                 restriction.kind(),
                 "castSpell" | "castSpellOrActivateAbility"
             ) {
                 self.said(sym!("mana:only:{}", restriction.get("kind").py_str()));
                 continue;
+            }
+            if restriction.get("chosenCreatureTypeFromSource").truthy() {
+                self.said("mana:only:chosenType"); // (any creature: the type chosen is not known here)
             }
             let known = filters
                 .iter()
@@ -2309,7 +2397,10 @@ impl Builder {
                     ..(**t).clone()
                 };
                 cast.outputs.push((request, exiled));
-                cast.guards.push(Guard::ge(sym!("gy:{side}"), exiled));
+                // (cast from the graveyard, it is no longer there)
+                let itself = t.inputs.iter().any(|(p, _)| *p == sym!("gy:{side}"));
+                let there = constant((k + i64::from(itself)) as f64);
+                cast.guards.push(Guard::ge(sym!("gy:{side}"), there));
                 if let Some(lowers) = lowers {
                     // (each card exiled pays for a {1} still asked)
                     let by = -lowers.coef;

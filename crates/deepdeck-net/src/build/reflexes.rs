@@ -169,17 +169,15 @@ impl Builder {
         first
             .outputs
             .extend(gave.iter().map(|(p, gave)| (*gave, tok(*p))));
-        // The cost is what `t` says it is: what is sacrificed goes as the ability resolves. With another cost to choose, the
-        // two are not told apart.
+        // The cost is what `t` says it is: what is sacrificed goes as the ability resolves, it is not paid. With another cost
+        // to choose, the two are not told apart.
+        let told = first.paid.take();
         let alone = self.paid_variants(&none, side, name, &without, false);
-        if alone.len() != 1 || move_key(&alone[0]) != move_key(&none) {
-            first.paid = None;
-        }
+        let as_said = |t: &Transition| t.inputs == none.inputs && t.outputs == none.outputs;
+        let told = told.filter(|_| alone.iter().all(as_said));
         let mut paid = self.paid_variants(&first, side, name, rule, false);
-        paid.extend(alone.into_iter().map(|mut t| {
-            t.paid.clone_from(&first.paid);
-            t
-        }));
+        paid.iter_mut().for_each(|t| t.paid.clone_from(&told));
+        paid.extend(alone);
         for mut t in paid {
             if seen.insert(move_key(&t)) {
                 t.resets.clone_from(if t.told("exit").is_null() {

@@ -3,16 +3,33 @@
 
 mod copies;
 mod countered;
+mod discards;
+mod entries;
+mod exile_costs;
 mod exiled;
+mod faces;
+mod flashbacks;
+mod legends;
+mod may;
+mod naming;
 mod nomads;
+mod now;
+mod order;
+mod picks;
 mod repeats;
+mod repeats_win;
+mod storm;
+mod unless;
+mod wide;
 
 use deepdeck_agent_v5::agent::ahead::{Ahead, Brought, Counted, Made, Want};
 use deepdeck_agent_v5::agent::decision::{Decision, Table};
 use deepdeck_agent_v5::agent::tree::TURNS;
 use deepdeck_agent_v5::agent::value::TreeAgent;
 use deepdeck_agent_v5::outside::Options;
-use deepdeck_card_compiler::{PlayableCardInput, compile_playable_card};
+use deepdeck_card_compiler::{
+    PlayableCardInput, add_starting_loyalty_marker, compile_playable_card,
+};
 use deepdeck_engine_runtime::engine::{
     CardDefinition, DecisionProvider, EngineDecisionRequest, EngineError, GameEngine, GamePosition,
     GameSetup, GameState, PlayerDeck,
@@ -25,8 +42,9 @@ use serde_json::{Value, json};
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
+use std::time::Instant;
 
-/// A card as printed: name, type line, mana cost, power and toughness ("" for none), Oracle text.
+/// A card as printed: name, type line, mana cost, power and toughness or loyalty ("" for none), Oracle text.
 pub type Printed = (
     &'static str,
     &'static str,
@@ -39,7 +57,7 @@ pub fn compiled((name, type_line, cost, size, text): Printed) -> CardDefinition 
     let (power, toughness) = size
         .split_once('/')
         .map_or((None, None), |(p, t)| (Some(p.into()), Some(t.into())));
-    let compilation = compile_playable_card(PlayableCardInput {
+    let mut compilation = compile_playable_card(PlayableCardInput {
         id: name.into(),
         face_id: None,
         is_token: false,
@@ -58,10 +76,11 @@ pub fn compiled((name, type_line, cost, size, text): Printed) -> CardDefinition 
     })
     .unwrap_or_else(|error| panic!("{name}: {error}"));
     assert_eq!(compilation.unexecutable_rule_count, 0, "{name}");
+    add_starting_loyalty_marker(&mut compilation.card.rules, type_line, Some(size));
     compilation.card
 }
 
-fn read<T: serde::Serialize + ?Sized>(value: &T) -> Ir {
+pub fn read<T: serde::Serialize + ?Sized>(value: &T) -> Ir {
     Ir::parse(&serde_json::to_string(value).expect("plain data")).expect("plain data")
 }
 
@@ -90,6 +109,11 @@ impl Match {
 
     /// The v5 agent with my deck, its work counted: the same answer on any machine.
     pub fn agent(&self) -> TreeAgent {
+        self.counted_agent(false)
+    }
+
+    /// The same; `at_hand`: the nets of whole decks are never made, as when they are too large.
+    pub fn counted_agent(&self, at_hand: bool) -> TreeAgent {
         let work = Counted {
             readings: 200,
             turns: 40,
@@ -97,14 +121,31 @@ impl Match {
             positions: 20,
             hands: 6,
         };
+        let nets = AtOnce {
+            at_hand,
+            ..AtOnce::default()
+        };
+        self.agent_with(nets, 10.0, Some(work))
+    }
+
+    /// The same with so many seconds for a decision, on a real clock.
+    pub fn timed_agent(&self, seconds: f64) -> TreeAgent {
+        let nets = AtOnce {
+            began: Some(Instant::now()),
+            ..AtOnce::default()
+        };
+        self.agent_with(nets, seconds, None)
+    }
+
+    fn agent_with(&self, nets: AtOnce, seconds: f64, work: Option<Counted>) -> TreeAgent {
         let agent = TreeAgent::new(
             Rc::new(Quiet),
-            Rc::<AtOnce>::default(),
+            Rc::new(nets),
             &Options::default(),
-            10.0,
+            seconds,
             "known".into(),
             TURNS,
-            Some(work),
+            work,
         );
         agent.face(&Map::default(), vec![], false);
         let deck: Vec<Ir> = read(&self.decks[0])
@@ -142,6 +183,39 @@ impl Match {
             }
             assert!(ended.is_ok(), "the game stopped: {:?}", ended.err());
         }
+    }
+
+    /// Plays a position to the end of its turn: who won, if someone did.
+    pub fn outcome(
+        &self,
+        position: &Value,
+        pick: impl FnMut(&GameState, &EngineDecisionRequest) -> usize,
+    ) -> Option<String> {
+        self.outcome_in(position, 1, pick)
+    }
+
+    /// The same, over several turns.
+    pub fn outcome_in(
+        &self,
+        position: &Value,
+        turns: u32,
+        mut pick: impl FnMut(&GameState, &EngineDecisionRequest) -> usize,
+    ) -> Option<String> {
+        let mut engine = self.engine(position);
+        let last = engine.state().turn_number + turns;
+        let mut script = Script {
+            pick: |state: &GameState, request: &EngineDecisionRequest| Some(pick(state, request)),
+            over: false,
+        };
+        for _ in 0..turns {
+            let ended = engine.run_next_turn_dyn(&mut script, last);
+            assert!(ended.is_ok(), "the game stopped: {:?}", ended.err());
+        }
+        engine
+            .state()
+            .outcome
+            .clone()
+            .and_then(|outcome| outcome.winner)
     }
 
     /// The game at this position.
@@ -254,17 +328,24 @@ impl Table for Quiet {
     }
 }
 
-/// Every net is made when it is asked.
+/// Every net is made when it is asked, but for those of whole decks when only the cards `at_hand` are read. Without `began`, no
+/// time goes by.
 #[derive(Default)]
 struct AtOnce {
+    began: Option<Instant>,
+    at_hand: bool,
     done: RefCell<Vec<Made>>,
 }
 
 impl Ahead for AtOnce {
     fn now(&self) -> f64 {
-        0.0
+        self.began
+            .map_or(0.0, |began| began.elapsed().as_secs_f64())
     }
     fn ask(&self, want: Want, _: bool) {
+        if self.at_hand && !want.near {
+            return;
+        }
         let net = want.make(&Breath::default());
         self.done.borrow_mut().push(Made {
             key: want.key,

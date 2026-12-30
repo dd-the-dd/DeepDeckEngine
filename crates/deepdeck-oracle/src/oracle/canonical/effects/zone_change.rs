@@ -199,6 +199,17 @@ pub(in crate::oracle::canonical) fn lower_zone_change_targets(
     Ok((decisions, json!({"kind":"union", "sets": members})))
 }
 
+/// `exile target creature or spell` (CR 115.1, 406.2): the one declared slot
+/// may name a permanent or an object on the stack.
+pub(in crate::oracle::canonical) fn exiles_spell_or_permanent(
+    effect: &ZoneChangeEffectNode,
+) -> bool {
+    effect.action == ZoneChangeAction::Exile
+        && matches!(effect.target.slots.as_slice(), [slot]
+            if !slot.selector.is_permanent_target()
+                && !crate::oracle::canonical::automata::exiled_spell_selector(&slot.selector))
+}
+
 pub(in crate::oracle::canonical) fn lower_targeted_zone_change_node(
     cursor: &mut OracleTokenCursor<'_>,
     effect: &ZoneChangeEffectNode,
@@ -230,6 +241,13 @@ pub(in crate::oracle::canonical) fn lower_targeted_zone_change_node(
             "objects": target,
         }));
     }
+    // The spell/permanent union needs two instructions: only the program
+    // parent that emits both lowers it (`effect_sequence.rs`).
+    cursor.enter("lower.zone-change.spell-or-permanent");
+    cursor.require(
+        !exiles_spell_or_permanent(effect),
+        "a parent that exiles both a permanent and a stack object",
+    )?;
     let target = match &effect.related {
         None => target,
         Some(related) => lower_target_with_related_collection(cursor, effect, target, related)?,

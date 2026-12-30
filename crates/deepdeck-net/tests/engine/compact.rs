@@ -1,4 +1,5 @@
-//! The compact net against the whole one, for what may change around a protected creature: an Aura on it, damage of a colour
+//! The compact net against the whole one, for what may change around a protected creature: an Aura or an
+//! Equipment on it, damage of a colour
 //! that targets nothing, a permanent that becomes a creature, a creature of another colour, a colourless one, and a
 //! creature the grant itself cannot target.
 
@@ -73,6 +74,28 @@ const ENCHANTRESS: Printed = (
     "Shroud\nWhenever you cast an enchantment spell, draw a card.",
 );
 
+const PLAIN: Printed = (
+    "Plain Gear",
+    "Artifact — Equipment",
+    "{1}",
+    "",
+    "Equipped creature gets +1/+1.\nEquip {5}",
+);
+const FLYING: Printed = (
+    "Flying Gear",
+    "Artifact — Equipment",
+    "{1}",
+    "",
+    "Equipped creature gets +1/+1 and has flying.\nEquip {5}",
+);
+const WHITE: Printed = (
+    "White Gear",
+    "Artifact — Equipment",
+    "{W}",
+    "",
+    "Equipped creature gets +1/+1 and has flying.\nEquip {5}",
+);
+
 fn four(cards: &[Printed]) -> Vec<Ir> {
     let read = |card: &Printed| {
         let json = serde_json::to_string(&compiled(*card)).expect("a definition");
@@ -81,26 +104,29 @@ fn four(cards: &[Printed]) -> Vec<Ir> {
     cards.iter().flat_map(read).collect()
 }
 
-/// Both ways: the protected creature is mine, then the other player's.
-fn same(what: &str, mine: &[Printed], theirs: &[Printed]) {
+/// The moves that differ, both ways: the protected creature is mine, then the other player's.
+fn wrong(what: &str, mine: &[Printed], theirs: &[Printed]) -> usize {
     let (mine, theirs) = (four(mine), four(theirs));
-    let wrong = compare(what, &mine, &theirs, 1)
-        + compare(&format!("{what}, the other way"), &theirs, &mine, 1);
-    assert_eq!(wrong, 0, "{what}: moves that differ");
+    compare(what, &mine, &theirs, 1) + compare(&format!("{what}, the other way"), &theirs, &mine, 1)
+}
+fn same(what: &str, mine: &[Printed], theirs: &[Printed]) {
+    assert_eq!(wrong(what, mine, theirs), 0, "{what}: moves that differ");
 }
 
 #[test]
 fn an_aura_on_a_protected_creature() {
-    same(
+    // (each pair is told before any fails)
+    let theirs = wrong(
         "an Aura of the other player's",
         &[GIVER, BEAR],
         &[PACIFISM, OGRE],
     );
-    same(
+    let mine = wrong(
         "an Aura of its controller's",
         &[GIVER, BEAR, STRENGTH],
         &[OGRE],
     );
+    assert_eq!((theirs, mine), (0, 0), "moves that differ");
 }
 
 #[test]
@@ -151,4 +177,15 @@ fn a_colourless_creature() {
 fn a_creature_the_grant_cannot_target() {
     same("hexproof", &[GIVER, SCOUT], &[OGRE]);
     same("shroud", &[GIVER, ENCHANTRESS], &[OGRE]);
+}
+
+#[test]
+fn an_equipment_on_a_protected_creature() {
+    let each = [
+        ("an Equipment that gives no keyword", PLAIN),
+        ("an Equipment that gives one", FLYING),
+        ("a white Equipment", WHITE),
+    ]
+    .map(|(what, gear)| wrong(what, &[GIVER, BEAR, gear], &[OGRE]));
+    assert_eq!(each, [0, 0, 0], "moves that differ");
 }

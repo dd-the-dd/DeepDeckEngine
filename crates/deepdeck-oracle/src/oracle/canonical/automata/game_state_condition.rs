@@ -72,6 +72,9 @@ pub(in crate::oracle::canonical) enum GameStateConditionNode {
     /// `tribute was|wasn't paid` (CR 702.104b): whether the opponent chosen
     /// as the source entered put its tribute counters on it.
     TributePaid { held: bool },
+    /// `you've done all four this turn`: the controller performed every
+    /// named action of the triggering event's union this turn.
+    AllEventActionsPerformed { actions: Vec<&'static str> },
 }
 
 impl GameStateConditionNode {
@@ -80,9 +83,9 @@ impl GameStateConditionNode {
             Self::ControllerPhase { .. } | Self::Phase { .. } | Self::FirstTurnOfGame { .. } => {
                 ConditionFamily::TurnOwnership
             }
-            Self::RingBearerChosen { .. } | Self::TributePaid { .. } => {
-                ConditionFamily::EventHistory
-            }
+            Self::RingBearerChosen { .. }
+            | Self::TributePaid { .. }
+            | Self::AllEventActionsPerformed { .. } => ConditionFamily::EventHistory,
         }
     }
 }
@@ -150,6 +153,12 @@ pub(in crate::oracle::canonical) fn try_recognize_game_state_atom(
     if let Some(perfect) = performed_action_perfect_at(cursor) {
         return recognize_performed_action_atom(cursor, perfect).map(Some);
     }
+    if super::contraction_is(cursor, 0, "you", "ve")
+        && word_is(cursor, 1, "done")
+        && word_is(cursor, 2, "all")
+    {
+        return recognize_all_event_actions_atom(cursor).map(Some);
+    }
     if ring_bearer_atom_starts(cursor) {
         return recognize_ring_bearer_atom(cursor, context).map(Some);
     }
@@ -157,6 +166,29 @@ pub(in crate::oracle::canonical) fn try_recognize_game_state_atom(
         return recognize_superlative_atom(cursor).map(Some);
     }
     Ok(None)
+}
+
+/// `you've done all N this turn`: N restates the number of named actions the
+/// triggering event's union offers.
+fn recognize_all_event_actions_atom(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<ConditionAtom> {
+    cursor.enter("condition.game-state.all-event-actions");
+    consume_words(cursor, 3)?;
+    let count = cursor.peek().and_then(parse_number_word);
+    let actions = cursor
+        .binding_environment()
+        .map(|environment| environment.frame.event_named_actions.clone())
+        .unwrap_or_default();
+    cursor.require(
+        actions.len() > 1 && count == i64::try_from(actions.len()).ok(),
+        "the number of named actions in the triggering event's union",
+    )?;
+    consume_words(cursor, 1)?;
+    cursor.consume_phrase(&["this", "turn"])?;
+    Ok(ConditionAtom::GameState(
+        GameStateConditionNode::AllEventActionsPerformed { actions },
+    ))
 }
 
 /// `tribute was paid`, `tribute wasn't paid`: the words read and whether the

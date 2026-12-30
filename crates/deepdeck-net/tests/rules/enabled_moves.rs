@@ -19,7 +19,10 @@ fn by_the_whole_net(net: &Live, marking: &Marking) -> Vec<Sym> {
 fn full(net: &Live, side: &str, step: &str) -> Marking {
     let mut marking = with_mana(initial(net, side, step), side);
     for place in net.places.keys() {
-        let (zone, rest) = place.as_str().split_once(':').unwrap_or((place.as_str(), ""));
+        let (zone, rest) = place
+            .as_str()
+            .split_once(':')
+            .unwrap_or((place.as_str(), ""));
         let named = rest.contains(':');
         if named && matches!(zone, "bf" | "tapped" | "hand" | "gy") {
             marking.set(*place, 1.0);

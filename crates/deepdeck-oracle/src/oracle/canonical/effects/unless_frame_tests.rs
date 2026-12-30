@@ -215,6 +215,23 @@ fn the_single_sentence_counter_tax_keeps_its_promoted_ir() {
     assert_eq!(rule["effects"][1]["then"][0]["kind"], "counterStackObject");
 }
 
+/// The entering source is the only object the condition's `it` can denote
+/// (CR 603.2, 608.2c).
+#[test]
+fn the_event_source_is_the_pronoun_of_an_unless_condition() {
+    let rule = rule(
+        "Creature — Zombie",
+        "When this creature enters, sacrifice it unless it's attacking.",
+    );
+    let source = serde_json::json!({"kind": "self"});
+    assert_eq!(
+        rule["effects"][0]["condition"]["operand"],
+        serde_json::json!({"kind": "isAttacking", "object": source}),
+        "{rule:#}"
+    );
+    assert_eq!(rule["effects"][0]["then"][0]["permanent"], source);
+}
+
 #[test]
 fn unsupported_unless_shapes_stay_explicit_failures() {
     for (type_line, text, state) in [
@@ -225,10 +242,9 @@ fn unsupported_unless_shapes_stay_explicit_failures() {
         ),
         (
             "Creature — Zombie",
-            "When this creature enters, sacrifice it unless it's attacking.",
-            // Read as a state condition; its `it` has no proven antecedent.
-            // (`unless it escaped` reads the source's cast record and is
-            // supported: `escape_cast_record_guards_the_entry_sacrifice`.)
+            "When this creature enters, destroy target creature unless it's attacking.",
+            // Read as a state condition; its `it` has no proven antecedent
+            // beside a declared target.
             "condition.sentence.object.antecedent",
         ),
         // `that player` without a triggering player, a declared player or

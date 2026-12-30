@@ -1,4 +1,4 @@
-# A measure, never merged: one search on two public decks, before and after the last commit's change of the kernel.
+# A measure, never merged: one search on two public decks, before and after "Ask only the moves that may be enabled" (#355).
 name: Net measure
 
 on:
@@ -10,23 +10,52 @@ permissions:
 
 env:
   RUST_MIN_STACK: 67108864
+  CASE: cargo test --locked --release -p deepdeck-agent-v5 --test search -- --exact protection::a_measure_of_one_search --nocapture
 
 jobs:
-  measure:
-    name: Before and after
+  search:
+    name: ${{ matrix.kernel }}
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        kernel: [before, after]
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 2
       - name: Install pinned Rust toolchain
         run: rustup show
-      - name: After
-        if: always()
-        run: cargo test --locked --release -p deepdeck-agent-v5 --test search -- protection::a_search --nocapture
-      - name: Before
-        if: always()
-        run: |
-          git checkout HEAD~1 -- crates/deepdeck-net/src/kernel.rs
-          cargo test --locked --release -p deepdeck-agent-v5 --test search -- protection::a_search --nocapture
+      - name: Take the change out
+        if: matrix.kernel == 'before'
+        run: git apply -R .github/measure/kernel.patch
+      - name: Compile
+        run: cargo test --locked --release -p deepdeck-agent-v5 --test search --no-run
+      - name: Cut to the position, states written when met
+        timeout-minutes: 5
+        env: { MEASURE: reduced, SECONDS: "270" }
+        run: $CASE
+      - name: Two whole decks, states written when met
+        if: ${{ !cancelled() }}
+        timeout-minutes: 5
+        env: { MEASURE: whole, SECONDS: "270" }
+        run: $CASE
+      - name: Cut to the position, every state written before
+        if: ${{ !cancelled() }}
+        timeout-minutes: 5
+        env: { MEASURE: every, SECONDS: "270" }
+        run: $CASE
+
+  own:
+    name: The net v5 reads
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install pinned Rust toolchain
+        run: rustup show
+      - name: Compile
+        run: cargo test --locked --release -p deepdeck-agent-v5 --test search --no-run
+      - name: Two whole decks
+        timeout-minutes: 10
+        env: { MEASURE: own, SECONDS: "560" }
+        run: $CASE

@@ -1,6 +1,7 @@
 //! Port of `petri_build_targets.py`: the expansion of a move by the card it picks and by the creature kind it
 //! targets, keyword grants and pumps until end of turn, and a creature's pump on itself.
 
+use super::abilities::optional;
 use super::combat_moves::defender_of;
 use super::core::Builder;
 use super::effects::delayed_leave;
@@ -2457,10 +2458,11 @@ impl Builder {
                     .filter(|(t, _)| is(t))
                     .map(|(_, place)| (sym!("{place}:{q}"), one()))
                     .collect();
-                let buried: Arcs = if self.is_piece(q, *name) {
+                let card = self.returned(q, *name).unwrap_or(*name);
+                let buried: Arcs = if self.is_piece(q, *name) && card == *name {
                     vec![]
                 } else {
-                    vec![(sym!("gy:{q}"), one()), (sym!("gy:{q}:{name}"), one())]
+                    vec![(sym!("gy:{q}"), one()), (sym!("gy:{q}:{card}"), one())]
                 };
                 leaving.extend(
                     ["bf", "tapped"]
@@ -2736,6 +2738,36 @@ impl Builder {
         }
         if zone != "lib" && mentions_x(edge.get("quantity")) {
             return self.x_picks(base, &out, owner);
+        }
+        if zone == "gy" && base.is("cast") {
+            // the permanent enters whatever its own trigger finds there (CR 603.3d), and "you may" takes none
+            let source = self.card_of_move(base);
+            let path = path_of(edge);
+            let rule = node(&source, path.as_str().split('.').next().unwrap_or_default());
+            let trigger = rule.kind() == "triggeredAbility";
+            let may = self.may_choose_none(base, edge) || trigger && optional(&rule);
+            if walk_effects(rule.get("effects"))
+                .iter()
+                .any(|e| e.kind() == "mill")
+            {
+                self.said("pick:graveyard:milledFirst"); // (a card it has just milled is not picked)
+            }
+            if trigger || may {
+                let mut none = base.clone();
+                none.tell("picks", Ir::Null);
+                if !may {
+                    let mut names: Vec<Sym> =
+                        out.iter().map(|t| text_of(t.told("picks"))).collect();
+                    names.sort();
+                    names.dedup();
+                    none.guards.extend(
+                        names
+                            .iter()
+                            .map(|name| Guard::le(sym!("gy:{owner}:{name}"), constant(0.0))),
+                    );
+                }
+                out.push(none);
+            }
         }
         for name in left {
             // the top card is another one: it stays there

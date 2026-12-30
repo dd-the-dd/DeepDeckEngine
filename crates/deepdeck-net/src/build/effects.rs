@@ -6,6 +6,7 @@
 use crate::build::combat_moves::shielded;
 use crate::build::core::{Builder, EachDestroyed, TARGET_POWER, creatures};
 use crate::build::tools::{Entry, effect_at, one, path_of, rule_at, text_of, text_or, tok};
+use crate::cards::game_pieces::GIVEN_UP;
 use crate::cards::graph::other;
 use crate::cards::readers::{
     Dig, Exiled, FLAG_KEYWORDS, Give, LEAVE_EVENTS, OWN_REMOVALS, X_DECISION, amassed, animation,
@@ -740,7 +741,9 @@ impl Builder {
                 let done = outputs.split_off(n_out);
                 self.departed_arcs[&ability].push((target, where_, done));
             }
-            if at.starts_with(&format!("rules[{index}].costs[")) {
+            if at.starts_with(&format!("rules[{index}].costs["))
+                && node_at(&r.rules, at).get("permanent").get("id").text() != GIVEN_UP
+            {
                 let paid = &mut self.cost_arcs[&ability];
                 paid.inputs.extend_from_slice(&inputs[n_in..]);
                 paid.outputs.extend_from_slice(&outputs[n_out..]);
@@ -863,6 +866,7 @@ impl Builder {
         }
         outputs.extend(self.proliferate(side, name, index));
         outputs.extend(self.installs(side, name, index, true));
+        outputs.extend(self.lasts(side, name, index));
         for (k, effect) in r.rule.get("effects").items().iter().enumerate() {
             if let Some((step, own)) = later_step(effect) {
                 let path = sym!("rules[{index}].effects[{k}]");
@@ -2179,6 +2183,7 @@ impl Builder {
                             resets: base.resets.clone(),
                             transfers: base.transfers.clone(),
                             max_fires: base.max_fires,
+                            paid: base.paid.clone(),
                             provenance: base.provenance.with("targetPlayer", who),
                             ..Transition::new(id, base.kind.as_str(), base.side, base.card, label)
                         };

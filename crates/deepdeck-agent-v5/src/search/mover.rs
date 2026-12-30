@@ -31,6 +31,11 @@ pub type Kinds = Map<u32, (i64, Rc<Vec<Arc<Transition>>>)>;
 /// A payment, and whether there are others.
 pub type Paid = (Option<Vec<Step>>, bool);
 
+/// The place that counts what was given up for a cast that sacrifices several permanents (`graveyard_casts.rs`).
+fn is_offered(place: &str) -> bool {
+    place.starts_with("offered:")
+}
+
 fn is_choice(t: &Transition) -> bool {
     CHOICES.contains(&t.kind.as_str())
 }
@@ -242,6 +247,8 @@ pub struct Mover {
     pub needs: Map<Sym, Set<Sym>>,
     pub taps: Map<Sym, Sym>,
     pub tapped_by: Map<Sym, Map<usize, Arc<Transition>>>,
+    /// By the place that counts them (`offered:side:card`), the permanents that may be given up for a cast.
+    offers: Map<Sym, Vec<Arc<Transition>>>,
     pub anchors: Map<Sym, Vec<(usize, Arc<Transition>)>>,
     pub free: Vec<(usize, Arc<Transition>)>,
     pub numbers: Option<Arc<Numbers>>,
@@ -306,6 +313,7 @@ impl Mover {
                     !t.urgent
                         && !is_choice(t)
                         && !t.is("resolve")
+                        && !t.is("offer") // (made with the cast it pays for)
                         && !t.told("edict").truthy()
                         && !t.told("owes").truthy()
                 })
@@ -417,6 +425,12 @@ impl Mover {
                     .or_insert_with(|| m.clone());
             }
         }
+        let mut offers: Map<Sym, Vec<Arc<Transition>>> = Map::default();
+        for t in listed().filter(|t| t.is("offer") && t.side == Some(player)) {
+            for (place, _) in t.outputs.iter().filter(|(p, _)| is_offered(p)) {
+                offers.entry(*place).or_default().push(t.clone());
+            }
+        }
         let mut sharing: FxHashMap<Sym, i64> = FxHashMap::default();
         for t in choices.iter().chain(&forced) {
             for p in &needs[&t.id] {
@@ -434,7 +448,8 @@ impl Mover {
             {
                 orders.insert(t.id, order);
             }
-            match needs[&t.id].iter().min_by_key(|p| (sharing[*p], **p)) {
+            let there = needs[&t.id].iter().filter(|p| !offers.contains_key(*p));
+            match there.min_by_key(|p| (sharing[*p], **p)) {
                 Some(anchor) => anchors.entry(*anchor).or_default().push((order, t.clone())),
                 None => free.push((order, t.clone())),
             }
@@ -470,6 +485,7 @@ impl Mover {
             needs,
             taps,
             tapped_by,
+            offers,
             anchors,
             free,
             numbers,
@@ -545,6 +561,11 @@ impl Mover {
     /// `mover._sources_now = None`: another position may have been read since.
     pub fn forget_sources(&self) {
         *self.sources_now.borrow_mut() = None;
+    }
+
+    /// `TreeAgent::turned`
+    pub fn turned(&self) {
+        self.settled.take();
     }
 
     pub fn settle(&self, marking: &Marking) -> Marking {
@@ -1579,16 +1600,22 @@ impl Mover {
 
     pub fn first_taps(&self, marking: &Marking, t: &Transition) -> Vec<Moved> {
         let mut ways: Vec<Moved> = vec![(vec![], marking.clone())];
-        let mut lacking: Vec<Sym> = self
-            .needs
-            .get(&t.id)
-            .into_iter()
-            .flatten()
-            .copied()
-            .filter(|p| marking.at(*p) <= 0.0)
-            .collect();
-        lacking.sort_unstable();
-        for place in lacking {
+        for place in self.lacking(marking, t) {
+            if let Some((_, count)) = t
+                .inputs
+                .iter()
+                .find(|(p, _)| *p == place && self.offers.contains_key(p))
+            {
+                ways = ways
+                    .iter()
+                    .flat_map(|(steps, current)| {
+                        self.offerings(current, place, count.value(current))
+                            .into_iter()
+                            .map(|(made, after)| (joined(steps, &made), after))
+                    })
+                    .collect();
+                continue;
+            }
             let abilities = self.tapped_by.get(&place);
             ways = ways
                 .iter()
@@ -1614,10 +1641,59 @@ impl Mover {
             .any(|(_, current)| self.with_mana(current, t).is_some())
     }
 
-    fn within(&self, t: &Transition, held: &Set<Sym>) -> bool {
-        self.needs
+    /// Whether all that `t` needs is `held`, but what it is paid with on the way (`offers`).
+    pub fn within(&self, t: &Transition, held: &Set<Sym>) -> bool {
+        self.needs.get(&t.id).is_none_or(|needs| {
+            needs
+                .iter()
+                .all(|p| held.contains(p) || self.offers.contains_key(p))
+        })
+    }
+
+    /// The places `t` needs that `marking` does not hold yet: the creatures offered for it count up to those it asks.
+    fn lacking(&self, marking: &Marking, t: &Transition) -> Vec<Sym> {
+        let least = |p: &Sym| {
+            if !self.offers.contains_key(p) {
+                return 0.0;
+            }
+            let asked = t.inputs.iter().find(|(q, _)| q == p);
+            asked.map_or(0.0, |(_, w)| w.value(marking) - 0.5)
+        };
+        let mut lacking: Vec<Sym> = self
+            .needs
             .get(&t.id)
-            .is_none_or(|needs| needs.iter().all(|p| held.contains(p)))
+            .into_iter()
+            .flatten()
+            .copied()
+            .filter(|p| marking.at(*p) <= least(p))
+            .collect();
+        lacking.sort_unstable();
+        lacking
+    }
+
+    /// Every choice of the permanents given up one by one for a cast that sacrifices several (`offered:side:card`), once each.
+    fn offerings(&self, marking: &Marking, place: Sym, count: f64) -> Vec<Moved> {
+        let mut ways: Vec<Moved> = vec![(vec![], marking.clone())];
+        while ways
+            .first()
+            .is_some_and(|(_, current)| current.at(place) < count)
+        {
+            let mut reached: FxHashSet<MarkingKey> = FxHashSet::default();
+            let mut next: Vec<Moved> = vec![];
+            for (steps, current) in &ways {
+                for t in self.offers.get(&place).into_iter().flatten() {
+                    self.ticks();
+                    let Some(after) = self.net.try_fire(current, t) else {
+                        continue;
+                    };
+                    if reached.insert(marking_key(&after)) {
+                        next.push((joined(steps, &[Step::new(t.id)]), after));
+                    }
+                }
+            }
+            ways = next;
+        }
+        ways
     }
 
     pub fn payable(&self, marking: &Marking, forced: bool) -> Vec<Arc<Transition>> {
@@ -1710,13 +1786,7 @@ impl Mover {
         after: Option<Sym>,
         greedy_only: bool,
     ) -> Vec<Moved> {
-        if self
-            .needs
-            .get(&t.id)
-            .into_iter()
-            .flatten()
-            .any(|p| marking.at(*p) <= 0.0)
-        {
+        if !self.lacking(marking, t).is_empty() {
             let mut floated: Vec<Moved> = Vec::new();
             if self.open(t, after) {
                 for (taps, current) in self.first_taps(marking, t) {

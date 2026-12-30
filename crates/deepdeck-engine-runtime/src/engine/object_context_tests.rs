@@ -137,6 +137,7 @@ fn departed_source_keeps_controller_and_identity_after_same_id_returns() {
             }),
             &stack,
             &bindings,
+            &BTreeMap::new(),
         )
         .expect("completion uses captured object context");
     let event = engine
@@ -193,7 +194,7 @@ fn another_absent_object_cannot_borrow_source_lki_or_publish_a_false_signal() {
     let before = engine.state.events.len();
     assert!(engine.execute_ability_signal_effect(&json!({
         "kind":"emitAbilitySignal","abilityId":"explore","player":{"kind":"abilityController"},"object":object,
-    }), &stack, &BTreeMap::new()).is_err());
+    }), &stack, &BTreeMap::new(), &BTreeMap::new()).is_err());
     assert_eq!(engine.state.events.len(), before);
 }
 
@@ -215,7 +216,7 @@ fn explicit_subject_changes_event_identity_but_old_signals_remain_exact() {
     engine.execute_ability_signal_effect(&json!({
         "kind":"emitAbilitySignal","abilityId":"explore","player":{"kind":"controllerOfObject","object":{"kind":"chosenTarget","id":"explorer"}},
         "object":{"kind":"chosenTarget","id":"explorer"},
-    }), &stack, &BTreeMap::new()).expect("explicit subject");
+    }), &stack, &BTreeMap::new(), &BTreeMap::new()).expect("explicit subject");
     let event = engine.state.events.last().expect("subject event");
     assert_eq!(
         event.card_instance_id.as_deref(),
@@ -224,7 +225,7 @@ fn explicit_subject_changes_event_identity_but_old_signals_remain_exact() {
     assert_eq!(event.player_id.as_deref(), Some("player-1"));
     engine.execute_ability_signal_effect(&json!({
         "kind":"emitAbilitySignal","abilityId":"surveil","player":{"kind":"abilityController"},"payload":{"inspected":2},
-    }), &stack, &BTreeMap::new()).expect("legacy signal contract");
+    }), &stack, &BTreeMap::new(), &BTreeMap::new()).expect("legacy signal contract");
     let event = engine.state.events.last().expect("surveil event");
     assert_eq!(
         event.card_instance_id.as_deref(),

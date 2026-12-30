@@ -967,6 +967,17 @@ impl Planner {
             .or_else(|| self.planned_picks(decision))
     }
 
+    /// The target the plan's step had in mind, when a trigger may still have it. None when it is gone, or was never named.
+    pub fn planned_target(&self, decision: &Decision) -> Option<Ir> {
+        let (_, card, _) = self.planned.borrow().aimed.clone()?;
+        let there = decision.actions().iter().any(|a| {
+            chosen_ids(decision, a)
+                .iter()
+                .any(|i| same_card(Some(card), card_name(decision, *i)))
+        });
+        there.then(|| self.planned_aimed(decision)).flatten()
+    }
+
     /// The target the planned card's trigger chooses as it resolves.
     fn planned_aimed(&self, decision: &Decision) -> Option<Ir> {
         if !decision.is("resolutionChoice") {
@@ -1421,7 +1432,7 @@ fn ids_of(value: &Ir) -> Vec<Sym> {
         .collect()
 }
 
-fn candidates(choice: &Ir) -> Vec<Sym> {
+pub fn candidates(choice: &Ir) -> Vec<Sym> {
     ids_of(choice.get("candidateCardInstanceIds"))
 }
 
@@ -2032,6 +2043,108 @@ pub fn named(net: &PetriNet, t: &Transition) -> Vec<Named> {
         out.extend(t.told("tapped").items().iter().map(|k| card(side, k)));
     }
     out
+}
+
+/// How a move of the net agrees with the targets of an option.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Fit {
+    /// Each target is one the move names, in the state it names it in.
+    Exact,
+    /// The cards and their sides only.
+    ByName,
+    No,
+}
+
+/// Whether the move `t` of a trigger does what it does to the targets of `action`: every target is one it names, and it names
+/// no other. A player it does not name is the other one.
+pub fn fits_targets(decision: &Decision, net: &PetriNet, t: &Transition, action: &Action) -> Fit {
+    let ids = named_ids(action.targets(), true);
+    let (cards, players): (Vec<Sym>, Vec<Sym>) = ids
+        .into_iter()
+        .partition(|id| decision.game.card(Some(*id)).is_some());
+    let modes = action.decisions().get("chosenModes");
+    if modes.truthy() && t.told("mode").truthy() {
+        let mut asked: Vec<String> = modes.items().iter().map(Ir::py_str).collect();
+        let told = t.told("mode").py_str();
+        let mut told: Vec<&str> = told.split('+').collect();
+        asked.sort();
+        told.sort_unstable();
+        if asked != told {
+            return Fit::No;
+        }
+    }
+    // the players
+    let aimed = t.provenance.get("targetPlayer");
+    let wanted = if *aimed == *"me" { me() } else { opponent() };
+    let side_of_player = |id: Sym| {
+        if id == decision.player_id {
+            me()
+        } else {
+            opponent()
+        }
+    };
+    if players.iter().any(|id| side_of_player(*id) != wanted)
+        || players.is_empty() && aimed.truthy()
+    {
+        return Fit::No;
+    }
+    // the cards
+    let mut named: Vec<(Sym, Option<Sym>, Option<i64>)> = vec![];
+    let creature = |side: Option<Sym>, kind: Sym| {
+        let sides = side.map_or_else(|| vec![opponent(), me()], |side| vec![side]);
+        let found = sides.into_iter().find_map(|q| kind_of(net, q, kind));
+        (card_or(found, kind), side, found.and_then(|i| i.counted))
+    };
+    if let Some(picked) = t.told("picks").sym() {
+        for (name, count) in pick_names(picked) {
+            named.extend((0..count).map(|_| (name, None, None)));
+        }
+    }
+    let both = t.told("targets");
+    if !named.is_empty() && named.len() == cards.len() {
+        // (the cards it takes are the whole choice: what else it tells is its own source)
+    } else if both.is_list() && both.items().len() > 1 {
+        let kinds = both.items().iter().map(|k| Sym::from(k.py_str()));
+        named.extend(kinds.map(|kind| creature(Some(opponent()), kind)));
+    } else {
+        let kind = [
+            "target", "enchants", "kind", "granted", "counters", "shield",
+        ]
+        .iter()
+        .find_map(|key| {
+            t.told(key)
+                .sym()
+                .filter(|k| !k.is_empty())
+                .map(|k| (*key, k))
+        });
+        if let Some((key, kind)) = kind {
+            let side = match key {
+                "counters" => counters_side(t),
+                "shield" => shield_side(t),
+                "enchants" => enchants_side(t),
+                "target" => target_side(net, t, kind),
+                _ => None,
+            };
+            named.push(creature(side, kind));
+        }
+    }
+    if named.len() != cards.len() {
+        return Fit::No;
+    }
+    let mut left = cards;
+    let mut exact = true;
+    for (name, side, counters) in named {
+        let hit = left.iter().position(|id| {
+            decision.game.card(Some(*id)).is_some_and(|card| {
+                same_card(Some(name), Some(card.name()))
+                    && side.is_none_or(|q| side_of_player(holder(&card)) == q)
+            })
+        });
+        let Some(hit) = hit else { return Fit::No };
+        let card = decision.game.card(Some(left.remove(hit)));
+        exact &= counters.unwrap_or(0) as f64 == plus_counters(card.as_ref());
+    }
+    if exact { Fit::Exact } else { Fit::ByName }
 }
 
 /// Each named card is a distinct one of these instances, on its side; with `counted`, one with the counters of its kind.

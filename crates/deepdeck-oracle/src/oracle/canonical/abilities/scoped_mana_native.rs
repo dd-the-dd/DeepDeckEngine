@@ -52,6 +52,20 @@ pub(in crate::oracle::canonical) fn parse_promoted_tap_scoped_mana(
             unreachable!("the commander-domain automaton cannot emit a land-color domain")
         }
     };
+    let mut effect = json!({
+        "kind": "addMana",
+        "player": {
+            "kind": "controllerOf",
+            "object": self_ref(),
+        },
+        "mana": {
+            "kind": mana_kind,
+            "amount": ability.effect.amount,
+        },
+    });
+    if let Some(riders) = &ability.riders {
+        effect["spendRestriction"] = lower_mana_result_riders(riders);
+    }
     let trace = cursor
         .transitions()
         .iter()
@@ -67,17 +81,7 @@ pub(in crate::oracle::canonical) fn parse_promoted_tap_scoped_mana(
                 "kind": "tap",
                 "object": self_ref(),
             }],
-            "effects": [{
-                "kind": "addMana",
-                "player": {
-                    "kind": "controllerOf",
-                    "object": self_ref(),
-                },
-                "mana": {
-                    "kind": mana_kind,
-                    "amount": ability.effect.amount,
-                },
-            }],
+            "effects": [effect],
         }),
         &[
             "Recognize one tap-cost activation envelope from the shared token stream",

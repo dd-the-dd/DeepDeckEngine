@@ -3,6 +3,7 @@
 
 mod attacked_this_turn;
 mod convoke_delve;
+mod costs_apart;
 mod counters_then_counted;
 mod enabled_moves;
 mod enter_target;
@@ -11,9 +12,11 @@ mod free_spells;
 mod graveyard_permission;
 mod hand_exile;
 mod land_mana;
+mod legend_arrivals;
 mod life_this_turn;
 mod mana_condition;
 mod may_put_from_hand;
+mod one_spell;
 mod optional_actions;
 mod protections;
 mod reflexes;

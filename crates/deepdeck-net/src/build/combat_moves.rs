@@ -3,7 +3,7 @@
 
 use crate::kinds::{
     ALL_MUST_BLOCK, BLOCKS_ONLY_FLYERS, COUNTER_DAMAGE, DESTROYS_DAMAGED, Keywords, LIFE_ON_DAMAGE,
-    MUST_BE_BLOCKED, owner_of, power_of, protected_colors, toughness_left, toughness_of,
+    MUST_BE_BLOCKED, PROTECTION, owner_of, power_of, protects, toughness_left, toughness_of,
 };
 use crate::net::count;
 use crate::pynum::pymax;
@@ -125,25 +125,28 @@ pub fn can_block(attacker: &Kind, blocker: &Kind) -> bool {
     !a.has("flying") || b.has("flying") || b.has("reach")
 }
 
-/// Whether a creature has protection from a colour of the source's: that source's damage to it is prevented (CR 702.16e).
+/// Whether a creature has protection from a colour of the source's, or from its having none: that source's damage to it is
+/// prevented (CR 702.16e). A source whose colours the net does not know is not protected from.
 pub fn protected(creature: &Kind, source: &Kind) -> bool {
-    let from = protected_colors(creature.keywords.iter());
-    source
-        .colors
-        .iter()
-        .flat_map(|held| held.iter())
-        .any(|c| from.iter().any(|p| c == *p.to_string().as_str()))
+    let colors = source.colors.as_ref();
+    colors.is_some_and(|held| protects(&creature.keywords, held.iter().map(|c| c.as_str())))
 }
 
 /// `b` may not block `a`, but may have blocked it before `a` was given protection from its colour: the attacker stays
-/// blocked. Only for the kinds of the proof (`Builder::written`): a model kind is blocked by both (`shields`).
+/// blocked. It had the other keywords it has now: one with flying was not blocked by a creature that could block it without
+/// (given flying once blocked, it stays blocked too, CR 509.1h: no net holds that, `Builder::blocked_grants` says it).
+/// Only for the kinds of the proof (`Builder::written`): a model kind is blocked by both (`shields`).
 fn blocked_before(net: &PetriNet, p: Sym, a: &Kind, b: &Kind) -> bool {
+    let plain = |info: &Kind| -> Keywords {
+        let held = info.keywords.iter();
+        held.filter(|k| !k.starts_with(PROTECTION)).collect()
+    };
     net.written
         && protected(a, b)
         && a.parents
             .iter()
             .filter_map(|parent| net.kinds.get(&(p, *parent)))
-            .any(|before| can_block(before, b))
+            .any(|before| plain(before) == plain(a) && can_block(before, b))
 }
 
 /// `block_requirements`: the declare-blockers step of `p`'s combat ends only once each attacker that must be

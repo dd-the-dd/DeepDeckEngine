@@ -194,18 +194,7 @@ impl GameEngine {
             .iter()
             .cloned()
             .chain(keyword_triggered_rules(source))
-            .filter(|rule| {
-                triggered_rule_supported(rule)
-                    && rule_trigger_zone(rule) == source_zone
-                    && rule.get("condition").is_none_or(|condition| {
-                        self.condition_value_with_source(
-                            condition,
-                            &source.controller,
-                            &BTreeMap::new(),
-                            Some(source),
-                        )
-                    })
-            })
+            .filter(|rule| triggered_rule_supported(rule) && rule_trigger_zone(rule) == source_zone)
             .flat_map(|rule| {
                 let occurrences = triggered_event_variants(&rule["event"])
                     .iter()

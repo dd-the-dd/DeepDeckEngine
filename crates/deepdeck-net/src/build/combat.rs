@@ -10,7 +10,7 @@ use crate::cards::readers::{counted_value, is_type, kind_matches, mana_value, nu
 use crate::expr::carried_const;
 use crate::kinds::{
     LIFE_ON_DAMAGE, PROTECTION, UNKNOWN_KINDS, is_model, lasting, lineage, made_token, owner_of,
-    power_of, present, protected_colors, toughness_left, toughness_of,
+    power_of, present, protects, toughness_left, toughness_of,
 };
 use crate::net::{BIG_GUARD, Op};
 use crate::zones::{BATTLEFIELD_ZONES, COMBAT_SCRATCH, IDLE_ZONES, sorcery_window};
@@ -1039,6 +1039,7 @@ impl Builder {
                 .iter()
                 .copied()
                 .partition(|(p, _)| self.sweep_filters.contains_key(p));
+            let known = t.side.is_some() && t.card.is_some();
             let colors = match (t.side, t.card) {
                 (Some(side), Some(card)) => card_colors(&self.card_def(side, card)),
                 _ => Set::default(),
@@ -1049,10 +1050,7 @@ impl Builder {
                     if side != q || UNKNOWN_KINDS.contains(&kind.as_str()) {
                         continue;
                     }
-                    if protected_colors(info.keywords.iter())
-                        .iter()
-                        .any(|c| colors.contains(&Sym::from(c.to_string())))
-                    {
+                    if known && protects(&info.keywords, colors.iter().map(|c| c.as_str())) {
                         continue; // its damage is prevented (CR 702.16e)
                     }
                     let card = card_of(&info, kind);
@@ -1076,7 +1074,13 @@ impl Builder {
             let t = self.at(t.id);
             t.outputs = kept;
             if modeled {
-                t.tell(crate::shields::SWEEPS, crate::shields::letters(&colors));
+                // (a source whose colours are not known: nothing is protected from it)
+                let from = if known {
+                    crate::shields::letters(&colors)
+                } else {
+                    "".into()
+                };
+                t.tell(crate::shields::SWEEPS, from);
             }
         }
         spread.sort();
@@ -1189,7 +1193,7 @@ impl Builder {
     /// it stays blocked (CR 509.1h). Each grant made on an attacker gets a variant per block pair of the kind, which moves the pair to the derived kind's pair with the same
     /// blockers, and the attacker's combat bookkeeping with it. That bookkeeping is shared by the kind's blocked
     /// attackers, so with two of one kind blocked it moves with the first; a pair the derived kind has no place for gets
-    /// no variant. Run right after the combat net.
+    /// no variant (flying given to an attacker blocked by a creature that cannot block one with flying): it is said. Run right after the combat net.
     pub fn blocked_grants(&mut self) {
         let mut places: Vec<Sym> = self
             .net
@@ -1199,8 +1203,18 @@ impl Builder {
             .filter(|p| COMBAT_SCRATCH.contains(&parts(*p).0) || parts(*p).0 == "pair")
             .collect();
         places.sort();
-        // the bookkeeping of each creature: the place, its first part, what follows the creature's name
-        let mut kept: Map<String, Vec<(Sym, String, String)>> = Map::default();
+        // per `{side}:{kind}` their names go on with after the prefix, those places in order: what follows it
+        let mut named: Map<&'static str, Vec<(Sym, &'static str)>> = Map::default();
+        for place in &places {
+            let tail = place.as_str().split_once(':').map_or("", |(_, tail)| tail);
+            let ends = tail.match_indices(':').map(|(at, _)| at);
+            for at in ends.chain([tail.len()]) {
+                named
+                    .entry(&tail[..at])
+                    .or_default()
+                    .push((*place, &tail[at..]));
+            }
+        }
         for t in self.net.transitions.all() {
             let grown = t.told("pumpedKind").truthy();
             let from = |p: &Sym| p.starts_with("atk:").then(|| Sym::new(parts(*p).2));
@@ -1233,23 +1247,15 @@ impl Builder {
             };
             let (_, q, derived) = parts(ending);
             let base = format!("{q}:{kind}");
-            let front = format!("pair:{base}:");
-            let kept = kept.entry(base.clone()).or_insert_with(|| {
-                places
-                    .iter()
-                    .filter_map(|place| {
-                        let (prefix, tail) = place.as_str().split_once(':')?;
-                        let ends = tail.strip_prefix(&base)?;
-                        let its = ends.is_empty() || ends.starts_with(':');
-                        (its && !matches!(prefix, "pair" | "blockedKind"))
-                            .then(|| (*place, prefix.to_string(), ends.to_string()))
-                    })
-                    .collect()
-            });
-            for pair in places.iter().filter(|p| p.starts_with(&front)) {
-                let rest = &pair.as_str()[front.len()..];
+            let of_base = named.get(base.as_str()).map_or(&[][..], Vec::as_slice);
+            for (pair, ends) in of_base {
+                let Some(rest) = ends.strip_prefix(':').filter(|_| pair.starts_with("pair:"))
+                else {
+                    continue;
+                };
                 let moved = sym!("pair:{q}:{derived}:{rest}");
                 if !self.net.has(moved) {
+                    self.said("blockedGrants:noSuchPair");
                     continue;
                 }
                 let mut variant = super::tools::variant(
@@ -1259,9 +1265,13 @@ impl Builder {
                 );
                 variant.resets = t.resets.clone();
                 variant.transfers = t.transfers.clone();
-                for (place, prefix, ends) in kept.iter() {
+                for (place, ends) in of_base {
+                    let prefix = parts(*place).0;
+                    if matches!(prefix, "pair" | "blockedKind") {
+                        continue;
+                    }
                     let after = ends.strip_prefix(':').unwrap_or("");
-                    if matches!(prefix.as_str(), "owedA" | "owedB")
+                    if matches!(prefix, "owedA" | "owedB")
                         && !(after == rest
                             || after
                                 .strip_prefix(rest)

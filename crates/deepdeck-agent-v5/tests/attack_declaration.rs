@@ -86,7 +86,7 @@ pub(super) fn position(net: &Live, side: &str, other: &str, board: &[(&str, &str
     net.settle(&marking)
 }
 
-fn seat(net: &Rc<Live>, side: &str) -> Rc<Seat> {
+pub(super) fn seat(net: &Rc<Live>, side: &str) -> Rc<Seat> {
     Rc::new(Seat::new(net.clone(), side.into(), None, None, None))
 }
 

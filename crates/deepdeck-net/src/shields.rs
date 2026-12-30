@@ -10,7 +10,8 @@
 //! - `GIVES`: the letters a grant adds;
 //! - `AGAINST`: the letters of the source of a move that targets the creature: not made for a creature protected from one;
 //! - `SWEEPS`: the letters of the source of damage dealt to each creature, which leaves out one protected from it;
-//! - `NEEDS`: the move is made only for a creature protected from one of these (an Aura that falls off).
+//! - `NEEDS`: the move is made only for a creature protected from one of these (an Aura or an
+//!   Equipment that falls off).
 
 use crate::expr::{Expr, Node, Term, constant, least, lin, unless};
 use crate::ir::Ir;
@@ -93,11 +94,12 @@ fn text_of(mask: u8) -> String {
         .map(|(_, c)| c)
         .collect()
 }
-/// The letters of a kind's colours: 0 when they are not known.
+/// The letters of a kind's colours, `C` for a colourless one: 0 when they are not known.
 fn colors_of(info: &Kind) -> u8 {
     match &info.colors {
-        Some(held) if !held.is_empty() => held.iter().fold(0, |m, c| m | mask_of(&c)),
-        _ => 0,
+        Some(held) if held.is_empty() => mask_of("C"),
+        Some(held) => held.iter().fold(0, |m, c| m | mask_of(&c)),
+        None => 0,
     }
 }
 
@@ -355,13 +357,22 @@ impl Models {
             for (p, _) in &t.outputs {
                 for spot in self.spots(*p) {
                     let kind = self.kinds[spot.key as usize].kind;
-                    if !out.contains(&spot.key) && t.id.contains(kind.as_str()) {
+                    if !out.contains(&spot.key) && self.names(t.id, kind) {
                         out.push(spot.key);
                     }
                 }
             }
         }
         out
+    }
+
+    /// Whether `id` names `kind`, and not only a kind whose name begins with its own.
+    fn names(&self, id: Sym, kind: Sym) -> bool {
+        let id = id.as_str();
+        id.match_indices(kind.as_str()).any(|(at, _)| {
+            let mut longer = self.kinds.iter().filter(|m| m.kind.len() > kind.len());
+            !longer.any(|m| id[at..].starts_with(m.kind.as_str()))
+        })
     }
 
     fn weight_names(&self, w: Expr, met: &mut FxHashMap<Expr, bool>) -> bool {
@@ -489,7 +500,7 @@ impl Models {
         let info = net.kinds.get(&(side, kind))?;
         let at = |kind: Sym| self.keys.get(&(side, kind)).copied();
         let of = |key: Key| State { key, mask: 0 };
-        // the model derived from it, its plain keywords the same
+        // the model derived from it, its size and plain keywords the same
         let plain = |info: &Kind| -> Keywords {
             let held = info.keywords.iter();
             held.filter(|k| !k.starts_with(PROTECTION)).collect()
@@ -499,7 +510,10 @@ impl Models {
             let mut models = self.kinds.iter().filter(|m| m.side == side);
             let model = models.find(|m| {
                 let its = &net.kinds[&(side, m.kind)];
-                its.parents.contains(&kind) && plain(its) == mine
+                its.parents.contains(&kind)
+                    && (its.power, its.toughness, its.pumped)
+                        == (info.power, info.toughness, info.pumped)
+                    && plain(its) == mine
             })?;
             at(model.kind).map(of)
         })
@@ -902,6 +916,8 @@ impl Writer<'_> {
         attacker: Option<(Sym, u8)>,
     ) -> Vec<Term> {
         let mut out = Vec::with_capacity(terms.len());
+        // the creatures one Aura may be on: every one of them counts, whichever the move is about
+        let links = terms.iter().filter(|t| zone(t.place) == "enchants").count() > 1;
         for t in terms {
             if let Some((foe, mask)) = attacker
                 && let Some(who) = self.whose(t.place)
@@ -958,7 +974,8 @@ impl Writer<'_> {
             };
             let none = Env::new();
             let here = HERE.contains(&zone(t.place));
-            for env in self.cases(if all && here { &none } else { &its }, &[t.place]) {
+            let each = all && here || links && zone(t.place) == "enchants";
+            for env in self.cases(if each { &none } else { &its }, &[t.place]) {
                 out.push(Term {
                     place: self.place(t.place, &env),
                     ..*t
@@ -1132,10 +1149,13 @@ impl Writer<'_> {
         }
         // no damage to each creature reaches one protected from every source of it: nothing becomes of it
         if t.id.starts_with("swept:")
-            && let Some((_, spot)) = t.inputs.iter().find_map(|(p, _)| {
-                let spot = self.models.spots(*p).first()?;
-                (zone(*p) == "swept").then_some((p, spot))
-            })
+            && let Some(spot) = t
+                .inputs
+                .iter()
+                .map(|(p, _)| *p)
+                .chain(t.guards.iter().map(|g| g.place))
+                .filter(|p| zone(*p) == "swept")
+                .find_map(|p| self.models.spots(p).first())
             && let Some(mask) = self.mask(&env, spot.key)
         {
             let has = self.whole(spot.key, mask);

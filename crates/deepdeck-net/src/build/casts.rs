@@ -10,10 +10,10 @@ use crate::cards::game_pieces::in_order;
 use crate::cards::graph::other;
 use crate::cards::readers::{
     GIVEN, GRAVEYARD_CASTS, WAS_CAST, X_DECISION, cascade, controller_of_self, counter_lock,
-    entry_discard, event_cost, exiled_to_play, gives_free_casts, graveyard_cast, is_type,
-    keyword_abilities, keywords, kicker, mana_value, mentions_x, modal_effects, number,
-    of_opponent, selection_mode, sends_itself, spell_x, split_faces, toughness, walk_effects,
-    x_counters, x_entering, x_in_costs,
+    entry_discard, event_cost, exiled_to_play, gives_free_casts, graveyard_cast, impending,
+    impending_name, is_type, keyword_abilities, keywords, kicker, mana_value, mentions_x,
+    modal_effects, number, of_opponent, own_graveyard_casts, selection_mode, sends_itself, spell_x,
+    split_faces, toughness, walk_effects, x_counters, x_entering, x_in_costs,
 };
 use crate::cards::walker::types_in;
 use crate::expr::Node;
@@ -27,6 +27,7 @@ use crate::{
     Arcs, Expr, Guard, Ir, Map, Marking, Set, Sym, Transition, constant, ir, least, lin, sym,
     unless,
 };
+use std::sync::Arc;
 
 /// In a cast's name: the card of my hand its alternative cost exiles; the lands it sacrifices.
 pub const EXILING: &str = "~exiling:";
@@ -515,8 +516,6 @@ impl Asking {
     }
 }
 
-/// The largest life payment written out for "any amount of life": the life a game starts with.
-const LIFE_WRITTEN: i64 = 20;
 impl Builder {
     /// The cards of a side that are cast or played as themselves: no token, no face.
     fn own_cards(&self, side: Sym) -> Vec<(Sym, Ir)> {
@@ -623,16 +622,19 @@ impl Builder {
         }
         let abilities = keyword_abilities(definition);
         self.suspend(side, name, definition, window);
+        self.impending(side, name, definition, window);
         if payable && !instant {
             let flash = self
                 .flash
                 .get(&side)
                 .into_iter()
                 .flatten()
-                .find(|(source, _)| self.matches(definition, source));
-            if let Some((_, place)) = flash {
+                .filter(|(source, _)| self.matches(definition, source));
+            for (n, (_, place)) in flash.enumerate() {
+                // each of them may be the only one there
+                let again = if n == 0 { String::new() } else { n.to_string() };
                 variants.push((
-                    "@flash".into(),
+                    sym!("@flash{again}"),
                     vec![(instant_window(&side), one()), (*place, one())],
                     vec![],
                     printed.clone(),
@@ -692,6 +694,32 @@ impl Builder {
                     (sym!("@alt{at}{how}"), reads.clone(), taken, cost.clone())
                 })
                 .collect();
+            if alt.get("pitchX").text() == "manaValue" {
+                // X is the mana value of the card exiled, and nothing is paid for it (CR 107.3c, 118.9)
+                let mut values: Vec<(Sym, i64)> = self
+                    .own_cards(side)
+                    .into_iter()
+                    .filter(|(_, d)| self.matches(d, pitched))
+                    .map(|(c, d)| (c, mana_value(&d) as i64))
+                    .collect();
+                values.sort_by_key(|(_, value)| *value);
+                for way in &ways {
+                    let exiled = |c: &Sym| way.2.contains(&(sym!("hand:{side}:{c}"), one()));
+                    let mut given: Vec<i64> = values
+                        .iter()
+                        .filter(|(c, _)| side != "me" || exiled(c))
+                        .map(|(_, value)| *value)
+                        .collect();
+                    given.dedup();
+                    self.pitched_x = Some(given);
+                    self.cast_way(side, name, definition, way);
+                }
+                self.pitched_x = None;
+                continue;
+            } else if alt.has("pitchX") {
+                self.said("alternativeCost:declaresX");
+                continue;
+            }
             if alt.get("returnLand").truthy() {
                 ways = self.returning(side, alt.get("returnLand"), ways);
             }
@@ -726,12 +754,37 @@ impl Builder {
             variants.extend(ways);
         }
         let paid = kicker(definition);
+        let from_graveyard = own_graveyard_casts(definition).next().is_some();
         for way in variants {
             self.cast_way(side, name, definition, &way);
             let (suffix, reads, extra, cost) = way;
+            if from_graveyard {
+                // "you may cast this card from your graveyard": the same cast from there (`own_graveyard_gates`)
+                if suffix.is_empty() || suffix.starts_with("@flash") {
+                    self.cast(
+                        side,
+                        name,
+                        definition,
+                        sym!("{suffix}@fromGraveyard"),
+                        &reads,
+                        &extra,
+                        &cost,
+                        "gy".into(),
+                        "graveyard".into(),
+                        None,
+                        &[],
+                        None,
+                    );
+                    if paid.is_some() {
+                        self.said("castFromGraveyard:kicker");
+                    }
+                } else if !suffix.starts_with("@free") {
+                    self.said("castFromGraveyard:otherCost");
+                }
+            }
             if let Some((mana, sacrifices, where_)) = paid
                 .as_ref()
-                .filter(|_| suffix.is_empty() || suffix == "@flash")
+                .filter(|_| suffix.is_empty() || suffix.starts_with("@flash"))
             {
                 // its kicker paid too: its mana with the spell's, the permanent it sacrifices (`cast`), the kicked
                 // branch of its effects (CR 702.33d)
@@ -832,6 +885,23 @@ impl Builder {
             for id in self.net.transitions.ids() {
                 if id.starts_with(prefix.as_str()) && self.net.transitions.need(id).is("cast") {
                     self.at(id).guards.extend(&guards);
+                }
+            }
+            // the casts the targeted ones were made from: what both have is the cast's, not its resolution's
+            // (`held_targets`)
+            let mut bases: Map<Sym, Arc<Transition>> = Map::default();
+            let made: Vec<Sym> = self.target_bases.keys().copied().collect();
+            for id in made {
+                let base = self.target_bases[&id].clone();
+                let listed = !self.own_bases.contains_key(&id)
+                    && self.net.transitions.listed(base.id).is_some();
+                if !listed && base.is("cast") && base.id.starts_with(prefix.as_str()) {
+                    let gated = bases.entry(base.id).or_insert_with(|| {
+                        let mut gated = (*base).clone();
+                        gated.guards.extend(&guards);
+                        Arc::new(gated)
+                    });
+                    self.target_bases.insert(id, gated.clone());
                 }
             }
         }
@@ -1250,8 +1320,77 @@ impl Builder {
         }
     }
 
+    /// Impending (CR 702.176): the card cast for that cost, a creature spell still, enters with its time counters.
+    fn impending(&mut self, side: Sym, name: Sym, definition: &Ir, window: Sym) {
+        let Some((cost, counters)) = impending(definition) else {
+            let mut abilities = keyword_abilities(definition).into_iter();
+            if abilities.any(|a| a.kind() == "impending") {
+                self.said("keyword:impending");
+            }
+            return;
+        };
+        let waiting = impending_name(name, counters);
+        self.cast(
+            side,
+            waiting,
+            &self.card_def(side, waiting),
+            "".into(),
+            &[(window, one())],
+            &[],
+            &cost,
+            "hand".into(),
+            "graveyard".into(),
+            Some(name),
+            &[],
+            None,
+        );
+    }
+
+    /// At the beginning of its controller's end step, a permanent cast for its impending cost loses a time counter; with the
+    /// last, it is the creature, tapped or not as it was.
+    fn impending_counters(&mut self) {
+        for side in self.net.players.clone() {
+            let end = phase_place(&side, "end");
+            for (name, definition) in self.own_cards(side) {
+                let Some((_, counters)) = impending(&definition) else {
+                    continue;
+                };
+                let shown = |b: &Self, name: Sym| {
+                    let held = b.net.cards.get(&sym!("{side}:{name}"));
+                    held.map_or(0, |c| c.presence.len())
+                };
+                if shown(self, name) != shown(self, impending_name(name, counters)) {
+                    self.said("impending:statics"); // what it does as a creature only
+                }
+                for t in self.net.transitions.all() {
+                    if !t.is("pass") || !t.outputs.iter().any(|(p, _)| *p == end) {
+                        continue;
+                    }
+                    for zone in ["bf", "tapped", "new"] {
+                        let place = |name: Sym| sym!("{zone}:{side}:{name}");
+                        let last = place(impending_name(name, 1));
+                        if !self.net.has(last) {
+                            continue;
+                        }
+                        self.net.place(place(name), "card", Some(side));
+                        let t = self.at(t.id);
+                        t.outputs.push((sym!("creatures:{side}"), tok(last)));
+                        t.transfers.push((last, place(name)));
+                        t.transfers.extend((2..=counters).map(|n| {
+                            (
+                                place(impending_name(name, n)),
+                                place(impending_name(name, n - 1)),
+                            )
+                        }));
+                    }
+                }
+            }
+        }
+    }
+
     /// Each suspended card loses a time counter as its owner's upkeep begins. Run once the passes are built.
     pub fn time_counters(&mut self) {
+        self.impending_counters();
         let mut suspended: Vec<((Sym, Sym), i64)> =
             self.suspended.iter().map(|(key, n)| (*key, *n)).collect();
         suspended.sort();
@@ -2110,7 +2249,14 @@ impl Builder {
             );
             self.quiet = false;
         }
-        let reducers = self.reducers_of(side, definition);
+        // a card cast for its impending cost is a creature spell until it enters
+        let as_cast = definition.get("castAs");
+        let spell = if as_cast.truthy() {
+            definition.with("typeLine", as_cast.clone())
+        } else {
+            definition.clone()
+        };
+        let reducers = self.reducers_of(side, &spell);
         let abilities = keyword_abilities(definition);
         let convoke = abilities.iter().any(|a| a.kind() == "convoke");
         let (mana_arcs, generic) = self.mana_cost_arcs(side, mana_cost, &reducers, convoke);
@@ -2300,7 +2446,7 @@ impl Builder {
                 _ => put(&[("gy", true), ("gy", false)]),
             }
         }
-        t.outputs.extend(self.cast_signal(side, definition));
+        t.outputs.extend(self.cast_signal(side, &spell));
         for _ in abilities.iter().filter(|a| a.kind() == "cascade") {
             let request = self.rule_place(sym!("giveReq:{side}:{name}:cascade"), side);
             self.gives
@@ -2544,6 +2690,7 @@ impl Builder {
     ) -> Vec<(Transition, Map<Sym, f64>)> {
         let mut choices: Vec<(Sym, i64, i64, Option<(Sym, f64)>)> = vec![];
         let mut x_cost: Option<(i64, Option<Sym>)> = None;
+        let mut from_life = false;
         let all = Ir::list(rules.iter().cloned());
         for rule in rules {
             let effects: Vec<&Ir> = rule
@@ -2592,8 +2739,9 @@ impl Builder {
                 if high.kind() == "integer" {
                     choices.push((bind, least, number(high.get("value")) as i64, None));
                 } else if high.kind() == "lifeTotal" && controller_of_self(high.get("player")) {
-                    // (paying more life than there is loses the game in the net as at the table: no way to a higher score)
-                    choices.push((bind, least, LIFE_WRITTEN, None));
+                    // (no maximum but the life there is: `life_payable`)
+                    from_life = choices.is_empty(); // (only the first choice is written)
+                    choices.push((bind, least, self.written(&all), None));
                 } else if high.kind() == "countPlayerCounters"
                     && controller_of_self(high.get("player"))
                 {
@@ -2636,13 +2784,18 @@ impl Builder {
             return vec![(base.clone(), Map::default())];
         };
         // no maximum but what pays for it (`moves`)
-        let free = x_cost.is_some_and(|(per_x, _)| per_x != 0) || offset.is_some();
+        let free = x_cost.is_some_and(|(per_x, _)| per_x != 0) || offset.is_some() || from_life;
         let placeholder = sym!("bound:chosen:{binding}");
         let is_x = binding == X_DECISION && x_cost.is_some();
         // the choices that take and make nothing (X = 0 of an ability with no other cost): left out, unless every
         // choice is one
         let (mut out, mut idle) = (vec![], vec![]);
-        for n in least..=most {
+        let given = self
+            .pitched_x
+            .clone()
+            .filter(|_| binding == X_DECISION && x_in_cost != 0);
+        let paid = given.is_none(); // (an X the exiled card gives costs nothing)
+        for n in given.unwrap_or_else(|| (least..=most).collect()) {
             let stats = Map::from_iter([(placeholder, constant(n as f64))]);
             let mut t = variant(
                 base,
@@ -2651,6 +2804,7 @@ impl Builder {
             );
             t.inputs = bind_arcs(&base.inputs, &stats);
             t.outputs = bind_arcs(&base.outputs, &stats);
+            t.paid = base.paid_bound(&stats);
             if let Some((place, given)) = offset {
                 let at = |arcs: &Arcs, test: &dyn Fn(Expr) -> bool| -> Vec<usize> {
                     arcs.iter()
@@ -2672,7 +2826,7 @@ impl Builder {
                     }
                 }
             }
-            if let Some((per_x, color)) = x_cost.filter(|_| is_x && n != 0) {
+            if let Some((per_x, color)) = x_cost.filter(|_| is_x && paid && n != 0) {
                 let paid = (per_x * n) as f64;
                 if let Some(color) = color {
                     t.inputs.extend([
@@ -2695,6 +2849,9 @@ impl Builder {
                 .iter()
                 .map(|g| Guard::new(g.place, g.op, g.rhs.bound_to(&stats), g.family))
                 .collect();
+            if from_life {
+                t.guards.extend(life_payable(side, &[constant(n as f64)]));
+            }
             let noop = t.generic.is_none()
                 && base.resets.is_empty()
                 && base.transfers.is_empty()

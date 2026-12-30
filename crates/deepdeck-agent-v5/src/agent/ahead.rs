@@ -98,6 +98,8 @@ pub struct Want {
     pub depth: usize,
     /// One of the nets of the cards at hand.
     pub near: bool,
+    /// The wider one of them.
+    pub wide: bool,
     pub refused: Refused,
 }
 

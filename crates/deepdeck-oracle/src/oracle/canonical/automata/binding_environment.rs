@@ -93,6 +93,11 @@ pub(in crate::oracle::canonical) struct FrameBindings {
     /// The object the event record binds (`that creature`, `that land's
     /// controller` when no lexical antecedent has that nominal).
     pub event_object: Option<EventObjectSlot>,
+    /// The named actions of the event's verb union, in written order
+    /// (`Whenever you waterbend, earthbend, firebend, or airbend`): what
+    /// `you've done all four this turn` counts. Only the trigger parent sets
+    /// it; empty otherwise.
+    pub event_named_actions: Vec<&'static str>,
     /// The event is the cast of one spell (`that spell`).
     pub event_spell: bool,
     /// The event is the cast or the copy of one spell (`Whenever you cast or

@@ -415,6 +415,22 @@ pub(in crate::oracle::canonical) fn try_recognize_permanent_action(
     ) else {
         return PermanentActionAttempt::NotClaimed;
     };
+    if predicate == PermanentPredicate::KeywordGrant
+        && action_offset == 0
+        && all_basic_land_types_follow(&subject_end)
+    {
+        if let Some(failure) = subject_context_failure(cursor, &subject, &subject_end, context) {
+            return PermanentActionAttempt::FailedCommitted(failure);
+        }
+        let mut trial = subject_end.clone();
+        return match recognize_all_basic_land_types_gain(&mut trial, subject, context) {
+            Ok(node) => {
+                *cursor = trial;
+                PermanentActionAttempt::Parsed(LocalEffectNode::BecomeTypes(node))
+            }
+            Err(failure) => PermanentActionAttempt::FailedCommitted(failure),
+        };
+    }
     if lifetime_read
         && matches!(
             predicate,
@@ -682,6 +698,56 @@ fn classify_permanent_predicate(
         return Some(PermanentPredicate::ModifyStats);
     }
     None
+}
+
+/// Whether `gain(s) all basic land types` stands at the end of the subject.
+fn all_basic_land_types_follow(subject_end: &OracleTokenCursor<'_>) -> bool {
+    ["all", "basic", "land", "types"]
+        .iter()
+        .enumerate()
+        .all(|(offset, word)| {
+            subject_end
+                .peek_ahead(offset + 1)
+                .is_some_and(|raw| raw.eq_ignore_ascii_case(word))
+        })
+}
+
+/// `gain(s) all basic land types [DURATION]`: the subject has each of the
+/// five basic land types (CR 305.6) in addition to its other types, the
+/// same characteristic change as `becomes a Plains Island Swamp Mountain
+/// Forest in addition to its other types`.
+fn recognize_all_basic_land_types_gain(
+    cursor: &mut OracleTokenCursor<'_>,
+    subject: PermanentOperandNode,
+    context: &EffectRecognitionContext,
+) -> Result<BecomeTypesNode<PermanentOperandNode>, MachineFailure> {
+    use crate::oracle::characteristic_vocabulary::BasicLandSubtype;
+    cursor.enter("permanent-action.gain-basic-land-types");
+    cursor.advance_to(cursor.position() + 1)?;
+    cursor.consume_phrase(&["all", "basic", "land", "types"])?;
+    let mut node = BecomeTypesNode::empty(subject);
+    node.subtypes = [
+        BasicLandSubtype::Plains,
+        BasicLandSubtype::Island,
+        BasicLandSubtype::Swamp,
+        BasicLandSubtype::Mountain,
+        BasicLandSubtype::Forest,
+    ]
+    .map(super::TypeChangeSubtype::BasicLand)
+    .to_vec();
+    node.retention = super::TypeChangeRetention::InAdditionToOtherTypes;
+    cursor.enter("permanent-action.gain-basic-land-types.duration");
+    if context.preposed_duration.is_some()
+        || cursor
+            .peek()
+            .is_some_and(|raw| raw.eq_ignore_ascii_case("until"))
+    {
+        node.duration = Some(super::recognize_trailing_or_supplied_duration(
+            cursor,
+            context.preposed_duration.as_ref(),
+        )?);
+    }
+    Ok(node)
 }
 
 /// `fights OBJECT` (CR 701.14) after a recognized permanent subject. The

@@ -123,7 +123,7 @@ fn case((word, letter, other): (&'static str, char, char), form: Form) -> Case {
         letter,
         other,
         printed,
-        table: Table::new(form, &mine, &theirs),
+        table: Table::formed(form, &mine, &theirs),
     }
 }
 
@@ -718,24 +718,19 @@ fn ask_all(case: &Case, rows: &mut Vec<Row>) {
     }
 }
 
-/// What the net still gets wrong where the Engine is right: the questions by parts of their name, and why.
-const KNOWN: [(&str, &str); 4] = [
-    (
-        "colorless|",
-        "CR 105.2c: the net gives and reads protection from the five colours only",
-    ),
+/// What the net still gets wrong where the Engine is right: the questions by parts of their name, why, and whether the
+/// compact net does too.
+const KNOWN: [(&str, &str, bool); 2] = [
     (
         "|after blocks|",
         "CR 509.1h, 702.16e: a blocked attacker cannot be given protection from its blocker's colour; writing every such \
          pair ahead takes a net of three cards from 29,169 moves to over 100,000",
+        false,
     ),
     (
         "|given|it blocks *, played",
         "CR 702.16e: a creature that already blocks cannot be given protection: the grants reach no blocker of a pair",
-    ),
-    (
-        "|an Equipment on it",
-        "CR 702.16d, 704.5n: the net leaves it attached",
+        true,
     ),
 ];
 
@@ -749,6 +744,11 @@ fn each_part_of_protection_is_the_same_in_the_compact_net() {
 }
 
 fn ask_the_engine(form: Form) {
+    let marks: Vec<_> = KNOWN
+        .iter()
+        .filter(|(_, _, both)| *both || matches!(form, Form::Agent))
+        .map(|(parts, why, _)| (*parts, *why))
+        .collect();
     let mut rows = vec![];
     for quality in QUALITIES {
         match catch_unwind(AssertUnwindSafe(|| case(quality, form))) {
@@ -770,7 +770,7 @@ fn ask_the_engine(form: Form) {
             (false, false) => "BOTH WRONG",
         };
         println!("PROTECTION|{form:?}|{name}|{said}|rule {rule}|engine {engine}|net {net}");
-        let known = KNOWN
+        let known = marks
             .iter()
             .any(|(parts, _)| parts.split('*').all(|part| name.contains(part)));
         // (a question that stopped has no answer: never a known gap)
@@ -787,7 +787,7 @@ fn ask_the_engine(form: Form) {
         let mut asked = rows.iter().filter(|r| r.3 != r.1);
         asked.any(|r| parts.split('*').all(|part| r.0.contains(part)))
     };
-    let stale: Vec<_> = KNOWN.iter().filter(|(parts, _)| !needed(parts)).collect();
+    let stale: Vec<_> = marks.iter().filter(|(parts, _)| !needed(parts)).collect();
     let gaps = rows.len() - right - wrong;
     // (read in the log of a test that passes too)
     let _ = writeln!(

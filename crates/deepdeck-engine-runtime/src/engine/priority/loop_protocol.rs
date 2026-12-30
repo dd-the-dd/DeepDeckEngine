@@ -342,7 +342,7 @@ impl LoopReplay {
     }
 }
 
-fn stack_size(state: &GameState) -> i64 {
+pub(super) fn stack_size(state: &GameState) -> i64 {
     i64::try_from(state.stack.len()).unwrap_or(i64::MAX)
 }
 
@@ -536,7 +536,7 @@ fn repeated_cycle(
     })
 }
 
-fn request_signature(request: &EngineDecisionRequest) -> String {
+pub(super) fn request_signature(request: &EngineDecisionRequest) -> String {
     let choice = match &request.choice {
         None => "none".to_string(),
         Some(DecisionChoice::CardSelection {
@@ -600,7 +600,7 @@ fn request_signature(request: &EngineDecisionRequest) -> String {
 
 /// A priority decision of `player_id` without its options, which the
 /// replay never builds: what the body's checks read of a priority request.
-fn bare_priority_request(player_id: &str) -> EngineDecisionRequest {
+pub(super) fn bare_priority_request(player_id: &str) -> EngineDecisionRequest {
     EngineDecisionRequest {
         decided_by_player_id: None,
         id: String::new(),
@@ -625,7 +625,7 @@ fn option_sources(request: &EngineDecisionRequest) -> Vec<String> {
     sources
 }
 
-fn option_identities(request: &EngineDecisionRequest) -> BTreeSet<String> {
+pub(super) fn option_identities(request: &EngineDecisionRequest) -> BTreeSet<String> {
     if request.kind != DecisionKind::Priority {
         return BTreeSet::new();
     }
@@ -896,6 +896,11 @@ impl<'a> LoopProtocol<'a> {
                 .find_map(|period| repeated_cycle(&self.log, track, player_id, period, on_stack))
         });
         self.offer.is_some()
+    }
+
+    /// See `LoopShortcutDecisionProvider::tell_unlisted_actions`.
+    pub(in crate::engine) fn tell_unlisted_actions(&mut self, actions: Option<BTreeSet<String>>) {
+        self.inner.tell_unlisted_actions(actions);
     }
 
     /// The answer a repeated action's iteration reuses for `player_id`'s
