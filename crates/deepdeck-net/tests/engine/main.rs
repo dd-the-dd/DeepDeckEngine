@@ -7,6 +7,7 @@ mod equipment;
 mod graveyard_pick;
 mod impending;
 mod lasting;
+mod like_creatures;
 mod mill_until;
 mod names;
 mod offers;
