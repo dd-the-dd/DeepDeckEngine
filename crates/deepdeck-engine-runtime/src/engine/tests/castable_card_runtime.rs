@@ -74,7 +74,17 @@ fn a_legendary_sorcery_asks_for_a_legendary_creature_or_planeswalker() {
         engine.state.active_player = 0;
         engine.state.priority_player = Some(0);
         let mut definition = test_definition("spell", spell);
-        definition.mana_cost = "{0}".to_string();
+        if !spell.ends_with("Artifact") {
+            definition.rules = vec![json!({
+                "kind": "spellAbility",
+                "source": { "kind": "self" },
+                "effects": [{
+                    "kind": "drawCards",
+                    "player": { "kind": "controllerOf", "object": { "kind": "self" } },
+                    "count": { "kind": "integer", "value": 1 },
+                }],
+            })];
+        }
         engine.state.players[0].hand = vec![test_instance("spell", definition, "player-0")];
         engine.state.players[controller]
             .battlefield
