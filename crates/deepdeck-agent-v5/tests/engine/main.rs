@@ -7,6 +7,7 @@ mod discards;
 mod entries;
 mod exile_costs;
 mod exiled;
+mod faces;
 mod flashbacks;
 mod legends;
 mod naming;
@@ -15,7 +16,6 @@ mod now;
 mod picks;
 mod repeats;
 mod repeats_win;
-mod returned;
 mod storm;
 mod wide;
 
