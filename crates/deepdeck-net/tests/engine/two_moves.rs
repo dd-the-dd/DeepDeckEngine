@@ -7,12 +7,12 @@ use serde_json::{Value, json};
 use std::collections::BTreeSet;
 
 /// The sacrifice may be refused.
-const GRISTLY: Printed = (
-    "Hive Speaker",
-    "Legendary Planeswalker — Speaker",
+const GRIST: Printed = (
+    "Grist, the Hunger Tide",
+    "Legendary Planeswalker — Grist",
     "{1}{B}{G}",
     "",
-    "−2: You may sacrifice a creature. When you do, destroy target creature or planeswalker.",
+    "As long as Grist isn't on the battlefield, it's a 1/1 Insect creature in addition to its other types.\n+1: Create a 1/1 black and green Insect creature token, then mill a card. If an Insect card was milled this way, put a loyalty counter on Grist and repeat this process.\n−2: You may sacrifice a creature. When you do, destroy target creature or planeswalker.\n−5: Each opponent loses life equal to the number of creature cards in your graveyard.",
 );
 /// What follows reads the creature given up.
 const HURLER: Printed = (
@@ -51,8 +51,13 @@ fn owed(marking: &Marking) -> bool {
     places.any(|(p, n)| n != 0.0 && p.starts_with("owed:") && p.contains(":reflex:"))
 }
 
+/// A move of the ability that sacrifices: in one move, the first of two, or the one that sacrifices nothing.
 fn ability(t: &Transition, side: &str, card: Printed) -> bool {
-    t.is("activate") && t.of(side) && t.card.is_some_and(|c| *c == *card.0)
+    let told = ["sacrifices", "reflex", "exit"];
+    t.is("activate")
+        && t.of(side)
+        && t.card.is_some_and(|c| *c == *card.0)
+        && told.iter().any(|key| t.told(key).truthy())
 }
 
 /// `active` has the card and these creatures, the other player those.
@@ -118,7 +123,7 @@ fn the_agents_net_reaches_in_two_moves_what_the_pairs_of_choices_do() {
             &[tapped(ELK), one(OGRE)],
         ),
     ];
-    for card in [GRISTLY, HURLER] {
+    for card in [GRIST, HURLER] {
         let deck = [card, BEAR, ELK, OGRE];
         let two = Table::new(&deck, &deck);
         let pairs = Table::formed(Form::Together, &deck, &deck);
@@ -146,7 +151,7 @@ fn the_agents_net_reaches_in_two_moves_what_the_pairs_of_choices_do() {
 /// With no creature the ability can still be activated: it costs its loyalty (CR 602.2, 608.2c).
 #[test]
 fn nothing_to_sacrifice_leaves_nothing_owed() {
-    for card in [GRISTLY, HURLER] {
+    for card in [GRIST, HURLER] {
         let deck = [card, BEAR, OGRE];
         let table = Table::new(&deck, &deck);
         let there = position("me", card, &[], &[at(OGRE.0, json!({}))]);
