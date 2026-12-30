@@ -4,6 +4,7 @@
 mod copies;
 mod countered;
 mod discards;
+mod entries;
 mod exile_costs;
 mod exiled;
 mod flashbacks;
@@ -12,6 +13,7 @@ mod nomads;
 mod now;
 mod picks;
 mod repeats;
+mod repeats_win;
 mod tolls;
 mod wide;
 

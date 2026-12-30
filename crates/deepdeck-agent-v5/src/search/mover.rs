@@ -563,6 +563,11 @@ impl Mover {
         *self.sources_now.borrow_mut() = None;
     }
 
+    /// `TreeAgent::turned`
+    pub fn turned(&self) {
+        self.settled.take();
+    }
+
     pub fn settle(&self, marking: &Marking) -> Marking {
         let key = marking_key(marking);
         if let Some(done) = self.settled.borrow().get(&key) {

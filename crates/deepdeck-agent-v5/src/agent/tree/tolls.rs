@@ -10,7 +10,7 @@ use crate::search::tolls::{Toll, Way, way_of};
 use crate::search::turn_tree::{Tirage, TurnTree};
 use deepdeck_net::cards::readers::unless_paid;
 use deepdeck_net::kinds::power_of;
-use deepdeck_net::pynum::first_max;
+use deepdeck_net::pynum::{first_max, round_to};
 use deepdeck_net::{Ir, Map, Marking, Sym, ir, sym};
 use std::rc::Rc;
 
@@ -76,6 +76,18 @@ impl TreeAgent {
         }))
     }
 
+    /// No other object pays: the one that asks goes.
+    fn nothing_to_give(&self, decision: &Decision, name: Sym, no: &Action) -> Ir {
+        self.count("toll.nothingToGive");
+        self.say(
+            decision,
+            no.label(),
+            format!("{name}: nothing else there pays what it asks for."),
+            ir!({"model": V5}),
+        );
+        decision.choose(no)
+    }
+
     fn toll_weighed(
         &self,
         decision: &Decision,
@@ -111,7 +123,7 @@ impl TreeAgent {
             m
         };
         let Some(among) = toll.among(&asked) else {
-            return Ok(None);
+            return Ok(Some(self.nothing_to_give(decision, name, no)));
         };
         // what resolves after the object that asks
         let under = self.under(decision, &tree, &root, "toll");
@@ -142,6 +154,9 @@ impl TreeAgent {
             },
             &self.searching(),
         );
+        if found.is_empty() {
+            return Ok(Some(self.nothing_to_give(decision, name, no)));
+        }
         let given = given_by(&tree, &toll, &root);
         let paid: Vec<(Paid, f64)> = found
             .into_iter()
@@ -164,7 +179,13 @@ impl TreeAgent {
             ways.insert(key, Some(Rc::new(way.set.clone())));
             prior.push((key, *worth));
         }
-        prior.sort_by(|a, b| b.1.total_cmp(&a.1));
+        // (worth the same: the fewest objects given up first)
+        let size = |key: &Sym| ways[key].as_ref().map_or(0, |set| set.len());
+        let same = |worth: f64| round_to(worth, 9);
+        prior.sort_by(|a, b| {
+            let worth = same(b.1).total_cmp(&same(a.1));
+            worth.then_with(|| size(&a.0).cmp(&size(&b.0)))
+        });
         let prior: Map<Sym, f64> = prior.into_iter().collect();
         let labels: Map<Sym, Sym> = ways
             .iter()
@@ -201,7 +222,8 @@ impl TreeAgent {
             )
             .unwrap_or_else(|| prior.clone());
         let score = |key: &Sym| found.get(key).copied().unwrap_or(f64::NEG_INFINITY);
-        let best = *first_max(prior.keys(), |key| score(key)).expect("refusing is always possible");
+        let better = |key: &&Sym| (same(score(key)), std::cmp::Reverse(size(key)));
+        let best = *first_max(prior.keys(), better).expect("refusing is always possible");
         let action = match best.strip_prefix("pays ").map(str::parse::<usize>) {
             Some(Ok(at)) => &paid[at].0.action,
             _ => no,
@@ -215,7 +237,7 @@ impl TreeAgent {
             decision,
             labels[&best],
             format!(
-                "{name}: {}: {} over the next turns; {looked} sets looked at, {} there are, {} played out.",
+                "{name}: {}: {} over the next turns; {looked} sets looked at of {} at most, {} played out.",
                 labels[&best],
                 shown.join(", "),
                 told(count),

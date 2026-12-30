@@ -14,8 +14,8 @@ pub struct Way {
     mark: Sym,
     /// The cards of a hand that are not known, beside those that are.
     beside: bool,
-    /// Another copy of the permanent that asks, which stays.
-    other: bool,
+    /// A copy of the permanent that asks. That one is no payment: "another", or it goes as when nothing is paid.
+    itself: bool,
     worth: Expr,
 }
 
@@ -56,7 +56,7 @@ impl Toll {
                     held,
                     mark: t.told("tollMark").sym()?,
                     beside: t.told("tollBeside").truthy(),
-                    other: t.told("tollOther").truthy(),
+                    itself: t.told("tollItself").truthy(),
                     worth: worth.map_or(constant(0.0), |(_, w)| *w),
                     choose: t,
                 });
@@ -96,8 +96,8 @@ impl Toll {
                 *n -= known;
             }
         }
-        // (the one that asks stays: it has just come, or any of them is it)
-        let mut copies = (0..there.len()).filter(|i| self.ways[*i].other && there[*i] > 0);
+        // (the one that asks is not given up: it has just come, or any of them is it)
+        let mut copies = (0..there.len()).filter(|i| self.ways[*i].itself && there[*i] > 0);
         let new = |i: &usize| self.ways[*i].held.starts_with("new:");
         let asks = copies.clone().find(new).or_else(|| copies.next());
         if let Some(asks) = asks {

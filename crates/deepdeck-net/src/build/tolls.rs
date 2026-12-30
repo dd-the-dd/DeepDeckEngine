@@ -51,6 +51,8 @@ struct Way {
     beside: Vec<Sym>,
     /// Another copy of the permanent that asks, which may not be chosen ("another").
     copy: bool,
+    /// A copy of the permanent that asks, when giving that one up is what refusing does too.
+    itself: bool,
     name: Sym,
     taken: Arcs,
     given: Arcs,
@@ -227,7 +229,7 @@ impl Builder {
             choose.tell("tollHeld", way.held);
             choose.tell("tollMark", marks[n]);
             choose.tell("tollBeside", !way.beside.is_empty());
-            choose.tell("tollOther", way.copy);
+            choose.tell("tollItself", way.copy || way.itself);
             self.net.add(choose);
         }
         // paying is not begun with too few objects there
@@ -344,11 +346,12 @@ impl Builder {
             };
             let name: Sym = parts(held).2.into();
             let info = self.net.kinds.get(&(side, name)).cloned();
+            let same = info.as_ref().map_or(name, |info| card_of(info, name)) == toll.card;
             ways.push(Way {
                 held,
                 beside: vec![],
-                copy: toll.others
-                    && info.as_ref().map_or(name, |info| card_of(info, name)) == toll.card,
+                copy: toll.others && same,
+                itself: toll.action == *"sacrifice" && same,
                 name,
                 worth: self.toll_worth(toll, side, name, info.as_ref()),
                 taken: t.inputs,
@@ -414,6 +417,7 @@ impl Builder {
                 held,
                 beside: vec![],
                 copy: false,
+                itself: false,
                 name: card,
                 taken: vec![(held, one()), (all, one())],
                 given: goes(Some(card)),
@@ -432,6 +436,7 @@ impl Builder {
                 held: all,
                 beside: named,
                 copy: false,
+                itself: false,
                 name: "a card".into(),
                 taken: vec![(all, one())],
                 given: goes(None),

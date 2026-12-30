@@ -138,7 +138,25 @@ fn many_different_creatures_are_weighed_in_time() {
         };
         if request.kind == DecisionKind::ResolutionChoice {
             assert!(request.options.len() > 1000, "{}", request.options.len());
-            timed();
+            let taken = &request.options[timed()];
+            let creature = state.players[0]
+                .battlefield
+                .iter()
+                .find(|c| c.definition.name == "Phyrexian Dreadnought");
+            let creature = &creature.expect("it entered").instance_id;
+            let given = serde_json::to_string(taken).expect("an option");
+            // (it pays for itself, and goes as when nothing is given up)
+            let itself = given.contains(&format!("\"{creature}\""));
+            assert!(
+                taken.kind == ActionKind::DeclinePayment || !itself,
+                "{given}"
+            );
+            let said = format!("{:?}", agent.explanation.borrow());
+            assert!(said.contains("give up Bear"), "{said}");
+            assert!(
+                !said.contains("+ Phyrexian") && !said.contains("up Phyrexian"),
+                "{said}"
+            );
             seen = true;
             return None;
         }
