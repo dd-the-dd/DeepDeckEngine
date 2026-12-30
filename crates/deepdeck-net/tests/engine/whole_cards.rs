@@ -282,11 +282,44 @@ fn spark_double_copies_a_creature_or_dies() {
     tells(DOUBLE, "entersAsCopy:removeLegendary@rules[0]");
 }
 
-/// The token it makes is a copy of the target (CR 707.2). The net does not play this ability: it makes a permanent with no name,
-/// even with no creature to copy, and says so.
+/// A comparison the net is known to lose: what it answers today, to the letter. It fails once the net answers as the Engine
+/// (the mark is no longer needed) or otherwise wrong.
+fn known_gap(table: &Table, scene: &Scene, name: &str, places: &[&str], today: &[&str]) {
+    let (engine, net) = ends(table, &scene.position(), name, 0, places);
+    let today: Vec<String> = today.iter().map(|p| (*p).to_owned()).collect();
+    assert_ne!(net, engine, "{name}: nothing needs this mark");
+    assert_eq!(net, BTreeSet::from([today]), "{name}: another wrong answer");
+}
+
+/// KNOWN GAP: the token is a copy of the target (CR 707.2), and the net makes a permanent with no name, not a creature. It says
+/// so. The ability is used only with a creature to copy (CR 602.2b).
 #[test]
-fn littjara_mirrorlake_says_its_token_is_no_copy() {
+fn littjara_mirrorlake_makes_a_token_of_a_creature() {
+    let table = Table::new(&deck(&[MIRRORLAKE, BEARS]), &deck(&[BEARS]));
+    let scene = |others: usize, foes: usize| {
+        let mut mine = bears(others);
+        mine.push(at(MIRRORLAKE.0, json!({"localId": "lake"})));
+        let foe = |n: usize| at(BEARS.0, json!({"localId": format!("foe {n}")}));
+        Scene {
+            pool: &["G", "G", "G", "G", "U"],
+            mine: with_land(mine),
+            foes: (0..foes).map(foe).collect(),
+            ..Scene::default()
+        }
+    };
+    let places = ["creatures:me", "perms:me", "gy:me"];
+    let (engine, _) = ends(&table, &scene(1, 0).position(), MIRRORLAKE.0, 0, &places);
+    let right = ["creatures:me=2", "perms:me=3", "gy:me=1"].map(str::to_owned);
+    assert_eq!(engine, BTreeSet::from([right.to_vec()]));
+    let today = ["creatures:me=1", "perms:me=3", "gy:me=1"];
+    known_gap(&table, &scene(1, 0), MIRRORLAKE.0, &places, &today);
     tells(MIRRORLAKE, "token:copyOf:chosenTarget@rules[2]");
+    // a creature of mine to copy, or it is not activated: the other player's is no target
+    let activated = format!("activate {}", MIRRORLAKE.0);
+    for (others, foes) in [(1, 0), (2, 1), (0, 0), (0, 1)] {
+        let moves = same(&table, &scene(others, foes));
+        assert_eq!(has(&moves, &activated), others > 0, "{others} {foes}");
+    }
 }
 
 /// "When that creature dies this turn": nothing comes back as the spell resolves, and the net says what it does not do.
