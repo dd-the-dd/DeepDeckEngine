@@ -62,12 +62,12 @@ impl Builder {
                 } else {
                     return None;
                 };
-                let mut colors: Set<Sym> = Set::default();
-                for (_, definition) in self.cards_of(q) {
-                    if is_commander(&definition) {
-                        colors.extend(identity(&definition));
-                    }
+                let mut commanders = self.cards_of(q);
+                commanders.retain(|(_, definition)| is_commander(definition));
+                if commanders.is_empty() {
+                    return None; // no list says who the commander is: told as not read (a colorless one counts 0)
                 }
+                let colors: Set<Sym> = commanders.iter().flat_map(|(_, d)| identity(d)).collect();
                 Some(constant(colors.len() as f64))
             }
             "totalRecordedMemberValue" => self.opponent_draws(quantity.get("record"), side),

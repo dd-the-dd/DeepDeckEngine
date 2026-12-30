@@ -97,7 +97,13 @@ fn played(
 
 /// The tree, what it reads of the position, and the trigger's object on the stack.
 fn read(state: &GameState, request: &EngineDecisionRequest) -> (Rc<TurnTree>, Rc<Marking>, Ir) {
-    let cards = cards();
+    read_with(&cards(), state, request)
+}
+fn read_with(
+    cards: &Match,
+    state: &GameState,
+    request: &EngineDecisionRequest,
+) -> (Rc<TurnTree>, Rc<Marking>, Ir) {
     let (net, agent) = (cards.net(), cards.agent());
     let decision = asked(state, request);
     let marking = Rc::new(agent.planner.marking(&net, &decision));
@@ -196,5 +202,45 @@ fn a_value_that_is_not_told_is_counted() {
             read_stack(&tree, &marking, &raw, me(), &count);
             assert_eq!(*counted.borrow(), [value_unread("Powerbalance".into())]);
         }
+    });
+}
+
+/// A trigger of any player's spells that acts on that player has a place for the other player's: the caster says which.
+#[test]
+fn the_caster_says_which_place_when_the_trigger_tells_the_players_apart() {
+    let mut cards = cards();
+    let mut rule = Value::Null;
+    for card in cards.decks.iter_mut().flatten() {
+        if card.name != "Powerbalance" {
+            continue;
+        }
+        card.rules[0]["event"] = json!({"kind": "spellCast", "anyPlayer": true, "where": null});
+        let effects = card.rules[0]["effects"].as_array_mut().expect("effects");
+        effects.push(json!({
+            "kind": "loseLife", "player": {"kind": "triggeringPlayer"}, "amount": {"kind": "integer", "value": 1}
+        }));
+        rule = card.rules[0].clone();
+    }
+    let rule = Ir::parse(&rule.to_string()).expect("a rule");
+    // (the position is the Engine's, the trigger that waits there is the changed one)
+    played("Hill Giant", false, |state, request| {
+        let (tree, marking, raw) = read_with(&cards, state, request);
+        let item = trigger(&raw);
+        let card = item.get("card");
+        let definition = card
+            .get("definition")
+            .with("rules", Ir::list([rule.clone()]));
+        let item = item
+            .with("card", card.with("definition", definition))
+            .with("abilityRule", rule.clone());
+        for (caster, end) in [("opponent", ":0:opponent@4"), ("me", ":0@4")] {
+            let told = item.get("decisions").with("triggeringPlayerId", caster);
+            let found = ways(&tree, &marking, &item.with("decisions", told), me());
+            assert!(place(&found).ends_with(end), "{caster}");
+        }
+        let told = ir!({"triggeringSpellManaValue": 4_i64});
+        let found = ways(&tree, &marking, &item.with("decisions", told), me());
+        assert!(found.moves.is_empty());
+        assert_eq!(found.value_unread, Some("Powerbalance".into()));
     });
 }

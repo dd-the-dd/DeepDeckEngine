@@ -153,15 +153,34 @@ pub fn value_unread(card: Sym) -> String {
 }
 
 /// The one place of a trigger that reads the mana value of the spell that made it trigger (`trig:side:card:index@v`, or
-/// `@v:xN` for a spell cast with X = N, `v` without X), and the moves that take it. None when the value is not told, or
+/// `@v:xN` for a spell cast with X = N, `v` without X; `index:player@v` for a spell of the other player's, when the
+/// trigger tells the players apart), and the moves that take it. None when the value is not told, or
 /// names no place or several.
 fn place_by_value(
     tree: &TurnTree,
     item: &Ir,
+    side: Sym,
     places: &Set<Sym>,
     mine: &[Move],
 ) -> Option<(Sym, Vec<Move>)> {
     let told = item.get("decisions");
+    let theirs = format!(":{}", if side == me() { opponent() } else { me() });
+    let apart = mine.iter().any(|t| {
+        t.is("trigger")
+            && t.inputs.iter().any(|(p, _)| {
+                places.iter().any(|place| {
+                    let rest = p.strip_prefix(place.as_str());
+                    let rest = rest.and_then(|rest| rest.strip_prefix(theirs.as_str()));
+                    rest.is_some_and(|rest| rest.starts_with('@'))
+                })
+            })
+    });
+    let caster = told.get("triggeringPlayerId");
+    if apart && !caster.truthy() {
+        return None;
+    }
+    let own = caster.py_str() == item.get("controller").py_str();
+    let whose = if apart && !own { theirs.as_str() } else { "" };
     let value = told.get("triggeringSpellManaValue").num()? as i64;
     let x = told.get("triggeringSpellXValue").num().unwrap_or(0.0) as i64;
     let cost = text(told.get("triggeringSpellManaCost"));
@@ -169,10 +188,10 @@ fn place_by_value(
     let signs = own.matches("{X}").count() as i64;
     let mut names = vec![];
     if signs > 0 {
-        names.push(format!("@{}:x{x}", value - signs * x));
+        names.push(format!("{whose}@{}:x{x}", value - signs * x));
     }
     if signs == 0 || x == 0 {
-        names.push(format!("@{value}")); // (a spell cast without paying its cost names no X)
+        names.push(format!("{whose}@{value}")); // (a spell cast without paying its cost names no X)
     }
     let taking = |place: Sym| -> Vec<Move> {
         let takes = |t: &Move| t.is("trigger") && t.takes(place);
@@ -256,14 +275,16 @@ pub fn ways(tree: &TurnTree, marking: &Marking, item: &Ir, side: Sym) -> Ways {
     // (the `@` right after the index: rule 1 is not rule 10)
     let valued = |p: &Sym| {
         places.iter().any(|place| {
-            p.strip_prefix(place.as_str())
-                .is_some_and(|rest| rest.starts_with('@'))
+            p.strip_prefix(place.as_str()).is_some_and(|rest| {
+                let players = [":me@", ":opponent@"];
+                rest.starts_with('@') || players.iter().any(|q| rest.starts_with(q))
+            })
         })
     };
     let mut takes = |t: &Move| t.is("trigger") && t.inputs.iter().any(|(p, _)| valued(p));
     let by_value = mine.iter().any(&mut takes);
     let resolved: Vec<(Move, Sym)> = if by_value {
-        let Some((place, moves)) = place_by_value(tree, item, &places, &mine) else {
+        let Some((place, moves)) = place_by_value(tree, item, side, &places, &mine) else {
             return Ways {
                 moves: vec![],
                 value_unread: Some(text(item.get("card").get("definition").get("name"))),
@@ -397,7 +418,7 @@ pub fn read_stack(
         }
     }
     *tree.root.borrow_mut() = marking.clone();
-    let mut known: Vec<([&Ir; 5], Sym, Sym, Option<Pending>)> = vec![];
+    let mut known: Vec<([&Ir; 6], Sym, Sym, Option<Pending>)> = vec![];
     let mut out = vec![];
     for item in raw.get("stack").items().iter().rev() {
         let side = if item.get("controller").py_str() == player.as_str() {
@@ -408,9 +429,13 @@ pub fn read_stack(
         let name = text(item.get("card").get("definition").get("name"));
         let name = if name.is_empty() { Sym::new("?") } else { name };
         let [kind, rule, targets] = ["abilityKind", "abilityRule", "targets"].map(|k| item.get(k));
-        let [value, x] = ["triggeringSpellManaValue", "triggeringSpellXValue"]
-            .map(|k| item.get("decisions").get(k));
-        let key = [kind, rule, targets, value, x];
+        let [value, x, caster] = [
+            "triggeringSpellManaValue",
+            "triggeringSpellXValue",
+            "triggeringPlayerId",
+        ]
+        .map(|k| item.get("decisions").get(k));
+        let key = [kind, rule, targets, value, x, caster];
         let found = match known
             .iter()
             .find(|(k, s, n, _)| *k == key && *s == side && *n == name)

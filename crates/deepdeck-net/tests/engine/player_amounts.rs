@@ -33,6 +33,8 @@ const TOWER: Printed = (
     "{T}: Add {C}.\n{1}, {T}: You get {E} (an energy counter).\n{3}, {T}, Pay X {E}, Sacrifice this land: Destroy target nonland permanent with mana value X. Activate only as a sorcery.",
 );
 
+const UNREAD: &str = "quantity:commanderColorIdentityCount";
+
 fn deck(cards: &[Printed]) -> Vec<CardDefinition> {
     let mut all: Vec<_> = cards.iter().map(|c| compiled(*c)).collect();
     all.extend((0..40).map(|_| compiled(ISLAND)));
@@ -77,15 +79,13 @@ fn no_mana(_: &GameState, option: &LegalAction) -> bool {
 
 #[test]
 fn the_life_paid_is_the_colors_of_the_commander() {
-    for (cost, colors) in [(None, 0.0), (Some("{2}{G}{U}"), 2.0)] {
+    for (cost, colors) in [("{4}", 0.0), ("{2}{G}{U}", 2.0)] {
         let mut mine = deck(&[COUNSEL]);
-        if let Some(cost) = cost {
-            let mut leader =
-                compiled(("Quiet Leader", "Legendary Creature — Elf", cost, "2/2", ""));
-            leader.is_commander = true;
-            mine.push(leader);
-        }
-        let table = Table::of([mine, deck(&[COUNSEL])]);
+        let mut leader = compiled(("Quiet Leader", "Legendary Creature — Elf", cost, "2/2", ""));
+        leader.is_commander = true;
+        mine.push(leader);
+        let table = Table::of([mine.clone(), mine]);
+        assert!(!table.net.unclassified.contains_key(&Sym::from(UNREAD)));
         let position = position("War Room", &["C", "C", "C"], 9);
         let (state, _) = table.play(&position, |_, _| None);
         let (net, start) = (table.net, table.marking(&state, "me"));
@@ -101,6 +101,24 @@ fn the_life_paid_is_the_colors_of_the_commander() {
         for t in ways {
             assert_eq!(life(&net.fire(&start, t)), life(&engine), "{}", t.id);
         }
+    }
+}
+
+/// A list that marks no commander does not say how much is paid: the net tells it.
+#[test]
+fn a_commander_that_is_not_marked_is_told() {
+    let marked = |is: bool| {
+        let mut cards = deck(&[COUNSEL]);
+        let mut leader = compiled(("Quiet Leader", "Legendary Creature — Elf", "{4}", "2/2", ""));
+        leader.is_commander = is;
+        cards.push(leader);
+        cards
+    };
+    for (mine, theirs) in [(false, false), (true, false), (false, true)] {
+        let table = Table::of([marked(mine), marked(theirs)]);
+        assert!(table.net.unclassified.contains_key(&Sym::from(UNREAD)));
+        let parts = table.net.unread.get(&Sym::from("War Room"));
+        assert!(parts.is_some_and(|parts| parts.iter().any(|p| p.starts_with(UNREAD))));
     }
 }
 
