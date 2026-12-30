@@ -684,7 +684,9 @@ impl Builder {
             for (name, definition) in self.sorted_definitions(side) {
                 for (count, sign) in counted_entry(&definition) {
                     if !self.net.kinds.contains_key(&(side, name)) || !reads_places(&count) {
+                        self.now_reading(side, name, -1);
                         self.said("entersWith:counters");
+                        self.reading = None;
                         continue;
                     }
                     let amount = self.board_number(&count, side);
@@ -1141,7 +1143,9 @@ impl Builder {
                         .iter()
                         .any(|e| e.get("permanent").kind() == "chosenTarget")
                     {
+                        self.now_reading(side, name, index as i64);
                         self.said("untap:withTarget"); // (another effect chose the target already)
+                        self.reading = None;
                         continue;
                     }
                     if moves.is_empty() {
@@ -1165,12 +1169,14 @@ impl Builder {
                                 "self" | "eachPermanent" | "decisionResult"
                             )
                         });
+                    self.now_reading(side, name, index as i64);
                     for effect in &found {
                         moves = moves
                             .into_iter()
                             .flat_map(|t| self.untapping(t, side, name, rule, effect))
                             .collect();
                     }
+                    self.reading = None;
                     for id in if forced { moves } else { vec![] } {
                         self.at(id).urgent = true;
                     }

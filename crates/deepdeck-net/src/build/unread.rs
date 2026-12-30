@@ -6,7 +6,7 @@
 
 use super::tools::{text_of, text_or};
 use crate::cards::card_rest::paragraphs;
-use crate::{Ir, Map, Sym, sym};
+use crate::{Ir, Map, Sym, ir, sym};
 use sha2::{Digest, Sha256};
 
 /// `card.get("definition") or card`.
@@ -136,7 +136,8 @@ fn parts_of_card(node: &Ir, steps: &mut Steps, found: &mut Vec<(Sym, Steps)>) {
         }
     }
 }
-/// The card with the item at `steps` taken out of its list.
+/// The card with the item at `steps` taken out of its list. A rule or an effect leaves one that does nothing in its place:
+/// the others keep the place their moves and what is said of them are named by.
 fn without(node: &Ir, steps: &[(Sym, Option<usize>)]) -> Ir {
     let [(key, index), rest @ ..] = steps else {
         return node.clone();
@@ -147,7 +148,15 @@ fn without(node: &Ir, steps: &[(Sym, Option<usize>)]) -> Ir {
     };
     let mut items = held.items().to_vec();
     if rest.is_empty() {
-        items.remove(*index);
+        match key.as_str() {
+            "rules" => items[*index] = ir!({"kind": "rulesMarker", "text": ""}),
+            "effects" | "then" | "else" | "instructions" | "otherwise" => {
+                items[*index] = ir!({"kind": "storeDecision"});
+            }
+            _ => {
+                items.remove(*index);
+            }
+        }
     } else {
         items[*index] = without(&items[*index], rest);
     }
@@ -191,10 +200,13 @@ pub fn silent_parts(card: &Ir, around: &[Ir], breath: &crate::stop::Breath) -> V
             .map(|(key, index)| index.map_or(key.to_string(), |n| format!("{key}[{n}]")))
             .collect::<Vec<_>>()
             .join(".");
-        // told of the part, or of the rule it is in
+        // told of the part, of the rule it is in, or of what it holds (whose other parts are asked in their turn)
         let said = told.iter().any(|t| {
             let at = t.as_str().split('@').nth(1).unwrap_or_default();
-            !at.is_empty() && (path == at || path.starts_with(&format!("{at}.")))
+            !at.is_empty()
+                && (path == at
+                    || path.starts_with(&format!("{at}."))
+                    || at.starts_with(&format!("{path}.")))
         });
         if said {
             continue;

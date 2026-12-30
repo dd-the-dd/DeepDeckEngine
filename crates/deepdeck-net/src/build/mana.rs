@@ -244,6 +244,16 @@ pub fn delve_counted(definition: &Ir) -> Ir {
         })
 }
 
+/// "Exile target player's graveyard": an effect that moves every card of a graveyard to exile, none named.
+fn exiles_a_whole_graveyard(effect: &Ir) -> bool {
+    let cards = effect.get("cards");
+    effect.kind() == "moveCards"
+        && effect.get("to").kind() == "exile"
+        && cards.kind() == "cardsInZone"
+        && cards.get("zone").kind() == "graveyard"
+        && !cards.get("where").truthy()
+}
+
 /// No mana may be spent to cast this card (`prohibitManaPayment` on itself).
 fn no_mana_spent(definition: &Ir) -> bool {
     definition
@@ -2742,7 +2752,7 @@ impl Builder {
     pub fn graveyard_leave_counters(&mut self) {
         for side in self.net.players.clone() {
             for (name, definition) in self.cards_of(side) {
-                for rule in definition.get("rules").items() {
+                for (index, rule) in definition.get("rules").items().iter().enumerate() {
                     let event = rule.get("event");
                     let [effect] = rule.get("effects").items() else {
                         continue;
@@ -2781,6 +2791,22 @@ impl Builder {
                     self.unread_parts.retain(|(card, part)| {
                         *card != name || !part.starts_with("trigger:cardsLeftGraveyard")
                     });
+                    if self
+                        .definitions
+                        .values()
+                        .flat_map(|held| held.values())
+                        .any(|d| {
+                            d.get("rules")
+                                .walk()
+                                .into_iter()
+                                .any(exiles_a_whole_graveyard)
+                        })
+                    {
+                        // the moves that do are given what they empty later (`graveyards_exiled`)
+                        self.now_reading(side, name, index as i64);
+                        self.said("trigger:cardsLeftGraveyard:wholeGraveyard");
+                        self.reading = None;
+                    }
                     let own = sym!("delveReq:{side}@{name}");
                     // where a counter goes, while a creature of the kind is there
                     let mut grown: Vec<(Sym, Expr)> = Vec::new();

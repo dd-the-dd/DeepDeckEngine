@@ -6,6 +6,7 @@ mod combat_rules;
 mod compact;
 mod counter_tax;
 mod damage_watchers;
+mod declared;
 mod equipment;
 mod granted_mana;
 mod graveyard_pick;
@@ -23,6 +24,7 @@ mod tolls;
 mod trap_costs;
 mod unread;
 mod waterbend;
+mod whole_cards;
 
 use deepdeck_card_compiler::{PlayableCardInput, compile_playable_card};
 use deepdeck_engine_runtime::engine::{
@@ -361,10 +363,18 @@ pub fn outcomes(
     }
     found
 }
-/// What these places hold.
+/// What these places hold; `life:<player>` is a player's life.
 pub fn held(marking: &Marking, places: &[&str]) -> Vec<String> {
-    let each = places.iter().map(|p| format!("{p}={}", marking.of(p)));
-    each.collect()
+    let value = |p: &str| {
+        p.strip_prefix("life:")
+            .map_or_else(|| marking.of(p), |player| life(marking, player))
+    };
+    places.iter().map(|p| format!("{p}={}", value(p))).collect()
+}
+/// A player's life: the Engine gives it whole, the net counts what was lost and gained since.
+pub fn life(marking: &Marking, player: &str) -> f64 {
+    marking.at(sym!("startLife:{player}")) + marking.at(sym!("lifeGained:{player}"))
+        - marking.at(sym!("lifeLost:{player}"))
 }
 
 struct Script<F> {

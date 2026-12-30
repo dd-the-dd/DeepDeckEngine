@@ -347,6 +347,8 @@ impl Builder {
                 }
             }
         }
+        self.declared_parts();
+        self.net.breath.stage("declared_parts", &self.net);
         for side in sides {
             for (name, definition) in self.cards_of(side) {
                 let rules = rules_of(&definition);
