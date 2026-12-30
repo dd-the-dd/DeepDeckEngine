@@ -4,7 +4,8 @@
 use crate::deck::cast_report::Condition;
 use crate::deck::deck_lines::{DeckLine, Need, Way};
 use crate::deck::land_play::{Behaviour, card_behaviour};
-use crate::deck::lines::{PieceSearch, card_of, whole};
+use crate::deck::lines::{PieceSearch, card_of};
+use crate::deck::paying::Price;
 use crate::deck::win::{CLOCK_HITS, Push, impact};
 use deepdeck_net::cards::cast_profile::matches;
 use deepdeck_net::cards::readers::{event_cost, searches};
@@ -24,10 +25,7 @@ pub const CHEAP: i64 = 2;
 
 impl PieceSearch {
     fn way(&self, name: Sym) -> Way {
-        Way::new(
-            name,
-            whole(self.cards[&name].get("profile").get("cost").get("total")),
-        )
+        Way::cast(name, Price::of(&self.cost(name)))
     }
 
     fn permanent(&self, name: Sym) -> bool {
@@ -61,7 +59,7 @@ impl PieceSearch {
                 || !self.cards.contains_key(&name)
                 || name == card
                 || self.permanent(name)
-                || self.way(name).mana > CHEAP
+                || self.way(name).mana() > CHEAP
                 || edge.get("filter").truthy() && !matches(&self.cards[&card], edge.get("filter"))
             {
                 continue;
@@ -115,7 +113,7 @@ impl PieceSearch {
                 .filter(|n| {
                     *n != name
                         && !self.permanent(*n)
-                        && self.way(*n).mana <= CHEAP
+                        && self.way(*n).mana() <= CHEAP
                         && self.behaviour(*n).draw
                 })
                 .collect();
@@ -131,7 +129,7 @@ impl PieceSearch {
                 .map(|(n, _)| *n)
                 .collect();
             let copy = Need {
-                ways: vec![Way::new(name, 0)],
+                ways: vec![Way::cast(name, Price::default())],
                 stays: false,
                 binned: vec![],
             };
