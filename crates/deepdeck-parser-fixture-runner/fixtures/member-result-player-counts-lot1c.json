@@ -21,20 +21,16 @@
             "status": "canonical",
             "ruleAssertions": [
               {
-                "pointer": "",
-                "contains": {
-                  "effects": [
-                    {
-                      "kind": "forEachPlayer"
-                    },
-                    {
-                      "kind": "drawCards",
-                      "count": {
-                        "kind": "totalRecordedMemberValue"
-                      }
-                    }
-                  ]
-                }
+                "pointer": "/effects/0/kind",
+                "equals": "forEachPlayer"
+              },
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "drawCards"
+              },
+              {
+                "pointer": "/effects/1/count/kind",
+                "equals": "totalRecordedMemberValue"
               }
             ]
           }
@@ -60,20 +56,16 @@
             "status": "canonical",
             "ruleAssertions": [
               {
-                "pointer": "",
-                "contains": {
-                  "effects": [
-                    {
-                      "kind": "forEachPlayer"
-                    },
-                    {
-                      "kind": "drawCards",
-                      "count": {
-                        "kind": "totalRecordedMemberValue"
-                      }
-                    }
-                  ]
-                }
+                "pointer": "/effects/0/kind",
+                "equals": "forEachPlayer"
+              },
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "drawCards"
+              },
+              {
+                "pointer": "/effects/1/count/kind",
+                "equals": "totalRecordedMemberValue"
               }
             ]
           }

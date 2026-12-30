@@ -21,26 +21,24 @@
             "status": "canonical",
             "ruleAssertions": [
               {
-                "pointer": "",
-                "contains": {
-                  "effects": [
-                    {
-                      "kind": "chooseCreatureType"
-                    },
-                    {
-                      "kind": "bind"
-                    },
-                    {
-                      "kind": "revealFromTopUntilCount"
-                    },
-                    {
-                      "kind": "moveCards",
-                      "to": {
-                        "kind": "battlefield"
-                      }
-                    }
-                  ]
-                }
+                "pointer": "/effects/0/kind",
+                "equals": "chooseCreatureType"
+              },
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "bind"
+              },
+              {
+                "pointer": "/effects/2/kind",
+                "equals": "revealFromTopUntilCount"
+              },
+              {
+                "pointer": "/effects/3/kind",
+                "equals": "moveCards"
+              },
+              {
+                "pointer": "/effects/3/to/kind",
+                "equals": "battlefield"
               }
             ]
           }
@@ -66,31 +64,28 @@
             "status": "canonical",
             "ruleAssertions": [
               {
-                "pointer": "",
-                "contains": {
-                  "effects": [
-                    {
-                      "kind": "chooseCreatureType"
-                    },
-                    {
-                      "kind": "lookAtTopCards"
-                    },
-                    {
-                      "kind": "bind"
-                    },
-                    {
-                      "kind": "optionalEffects",
-                      "effects": [
-                        {
-                          "kind": "chooseCards",
-                          "where": {
-                            "kind": "chosenCreatureType"
-                          }
-                        }
-                      ]
-                    }
-                  ]
-                }
+                "pointer": "/effects/0/kind",
+                "equals": "chooseCreatureType"
+              },
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "lookAtTopCards"
+              },
+              {
+                "pointer": "/effects/2/kind",
+                "equals": "bind"
+              },
+              {
+                "pointer": "/effects/3/kind",
+                "equals": "optionalEffects"
+              },
+              {
+                "pointer": "/effects/3/effects/0/kind",
+                "equals": "chooseCards"
+              },
+              {
+                "pointer": "/effects/3/effects/0/where/kind",
+                "equals": "chosenCreatureType"
               }
             ]
           }
@@ -116,23 +111,20 @@
             "status": "canonical",
             "ruleAssertions": [
               {
-                "pointer": "",
-                "contains": {
-                  "effects": [
-                    {
-                      "kind": "chooseCreatureType"
-                    },
-                    {
-                      "kind": "moveCards",
-                      "cards": {
-                        "kind": "cardsInZone",
-                        "where": {
-                          "kind": "chosenCreatureType"
-                        }
-                      }
-                    }
-                  ]
-                }
+                "pointer": "/effects/0/kind",
+                "equals": "chooseCreatureType"
+              },
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "moveCards"
+              },
+              {
+                "pointer": "/effects/1/cards/kind",
+                "equals": "cardsInZone"
+              },
+              {
+                "pointer": "/effects/1/cards/where/kind",
+                "equals": "chosenCreatureType"
               }
             ]
           }
@@ -158,26 +150,24 @@
             "status": "canonical",
             "ruleAssertions": [
               {
-                "pointer": "",
-                "contains": {
-                  "activationCondition": {
-                    "kind": "or",
-                    "operands": [
-                      {
-                        "operator": "==",
-                        "right": {
-                          "value": 2
-                        }
-                      },
-                      {
-                        "operator": "==",
-                        "right": {
-                          "value": 4
-                        }
-                      }
-                    ]
-                  }
-                }
+                "pointer": "/activationCondition/kind",
+                "equals": "or"
+              },
+              {
+                "pointer": "/activationCondition/operands/0/operator",
+                "equals": "=="
+              },
+              {
+                "pointer": "/activationCondition/operands/0/right/value",
+                "equals": 2
+              },
+              {
+                "pointer": "/activationCondition/operands/1/operator",
+                "equals": "=="
+              },
+              {
+                "pointer": "/activationCondition/operands/1/right/value",
+                "equals": 4
               }
             ]
           }

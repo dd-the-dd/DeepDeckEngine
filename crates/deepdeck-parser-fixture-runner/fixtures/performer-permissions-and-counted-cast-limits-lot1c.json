@@ -21,32 +21,32 @@
             "status": "canonical",
             "ruleAssertions": [
               {
-                "pointer": "",
-                "contains": {
-                  "effects": [
-                    {
-                      "kind": "drawCards"
-                    },
-                    {
-                      "kind": "choosePlayers",
-                      "candidates": {
-                        "kind": "opponentsOf"
-                      }
-                    },
-                    {
-                      "kind": "optionalEffects",
-                      "effects": [
-                        {
-                          "kind": "gainControlPermanent",
-                          "permanent": {
-                            "kind": "chosenTarget",
-                            "id": "targetPermanent"
-                          }
-                        }
-                      ]
-                    }
-                  ]
-                }
+                "pointer": "/effects/0/kind",
+                "equals": "drawCards"
+              },
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "choosePlayers"
+              },
+              {
+                "pointer": "/effects/1/candidates/kind",
+                "equals": "opponentsOf"
+              },
+              {
+                "pointer": "/effects/2/kind",
+                "equals": "optionalEffects"
+              },
+              {
+                "pointer": "/effects/2/effects/0/kind",
+                "equals": "gainControlPermanent"
+              },
+              {
+                "pointer": "/effects/2/effects/0/permanent/kind",
+                "equals": "chosenTarget"
+              },
+              {
+                "pointer": "/effects/2/effects/0/permanent/id",
+                "equals": "targetPermanent"
               }
             ]
           }
@@ -72,22 +72,16 @@
             "status": "canonical",
             "ruleAssertions": [
               {
-                "pointer": "",
-                "contains": {
-                  "effects": [
-                    {
-                      "kind": "choosePlayers"
-                    },
-                    {
-                      "kind": "optionalEffects",
-                      "effects": [
-                        {
-                          "kind": "gainControlPermanent"
-                        }
-                      ]
-                    }
-                  ]
-                }
+                "pointer": "/effects/0/kind",
+                "equals": "choosePlayers"
+              },
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "optionalEffects"
+              },
+              {
+                "pointer": "/effects/1/effects/0/kind",
+                "equals": "gainControlPermanent"
               }
             ]
           }
@@ -113,27 +107,28 @@
             "status": "canonical",
             "ruleAssertions": [
               {
-                "pointer": "",
-                "contains": {
-                  "effects": [
-                    {
-                      "kind": "exileFromTopUntil"
-                    },
-                    {
-                      "kind": "optionalAction",
-                      "action": {
-                        "kind": "castAnyNumber",
-                        "spellWhere": {
-                          "kind": "compare",
-                          "operator": "<",
-                          "right": {
-                            "kind": "countPermanents"
-                          }
-                        }
-                      }
-                    }
-                  ]
-                }
+                "pointer": "/effects/0/kind",
+                "equals": "exileFromTopUntil"
+              },
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "optionalAction"
+              },
+              {
+                "pointer": "/effects/1/action/kind",
+                "equals": "castAnyNumber"
+              },
+              {
+                "pointer": "/effects/1/action/spellWhere/kind",
+                "equals": "compare"
+              },
+              {
+                "pointer": "/effects/1/action/spellWhere/operator",
+                "equals": "<"
+              },
+              {
+                "pointer": "/effects/1/action/spellWhere/right/kind",
+                "equals": "countPermanents"
               }
             ]
           }
@@ -159,26 +154,24 @@
             "status": "canonical",
             "ruleAssertions": [
               {
-                "pointer": "",
-                "contains": {
-                  "effects": [
-                    {
-                      "kind": "exileFromTopUntil"
-                    },
-                    {
-                      "kind": "optionalAction",
-                      "action": {
-                        "kind": "castAnyNumber",
-                        "spellWhere": {
-                          "operator": "<=",
-                          "right": {
-                            "kind": "countPermanents"
-                          }
-                        }
-                      }
-                    }
-                  ]
-                }
+                "pointer": "/effects/0/kind",
+                "equals": "exileFromTopUntil"
+              },
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "optionalAction"
+              },
+              {
+                "pointer": "/effects/1/action/kind",
+                "equals": "castAnyNumber"
+              },
+              {
+                "pointer": "/effects/1/action/spellWhere/operator",
+                "equals": "<="
+              },
+              {
+                "pointer": "/effects/1/action/spellWhere/right/kind",
+                "equals": "countPermanents"
               }
             ]
           }
@@ -204,38 +197,40 @@
             "status": "canonical",
             "ruleAssertions": [
               {
-                "pointer": "",
-                "contains": {
-                  "effects": [
-                    {
-                      "kind": "forEachPlayer",
-                      "collect": {
-                        "bind": "exiledObject"
-                      }
-                    },
-                    {
-                      "kind": "forEachPlayer",
-                      "effects": [
-                        {
-                          "kind": "sacrificePermanents"
-                        }
-                      ]
-                    },
-                    {
-                      "kind": "moveCards",
-                      "cards": {
-                        "kind": "boundObjects",
-                        "binding": "exiledObject"
-                      },
-                      "to": {
-                        "kind": "battlefield",
-                        "player": {
-                          "kind": "ownerOf"
-                        }
-                      }
-                    }
-                  ]
-                }
+                "pointer": "/effects/0/kind",
+                "equals": "forEachPlayer"
+              },
+              {
+                "pointer": "/effects/0/collect/bind",
+                "equals": "exiledObject"
+              },
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "forEachPlayer"
+              },
+              {
+                "pointer": "/effects/1/effects/0/kind",
+                "equals": "sacrificePermanents"
+              },
+              {
+                "pointer": "/effects/2/kind",
+                "equals": "moveCards"
+              },
+              {
+                "pointer": "/effects/2/cards/kind",
+                "equals": "boundObjects"
+              },
+              {
+                "pointer": "/effects/2/cards/binding",
+                "equals": "exiledObject"
+              },
+              {
+                "pointer": "/effects/2/to/kind",
+                "equals": "battlefield"
+              },
+              {
+                "pointer": "/effects/2/to/player/kind",
+                "equals": "ownerOf"
               }
             ]
           }
@@ -261,24 +256,24 @@
             "status": "canonical",
             "ruleAssertions": [
               {
-                "pointer": "",
-                "contains": {
-                  "effects": [
-                    {
-                      "kind": "forEachPlayer",
-                      "collect": {
-                        "bind": "exiledObject"
-                      }
-                    },
-                    {
-                      "kind": "moveCards",
-                      "to": {
-                        "kind": "battlefield",
-                        "tapped": true
-                      }
-                    }
-                  ]
-                }
+                "pointer": "/effects/0/kind",
+                "equals": "forEachPlayer"
+              },
+              {
+                "pointer": "/effects/0/collect/bind",
+                "equals": "exiledObject"
+              },
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "moveCards"
+              },
+              {
+                "pointer": "/effects/1/to/kind",
+                "equals": "battlefield"
+              },
+              {
+                "pointer": "/effects/1/to/tapped",
+                "equals": true
               }
             ]
           }

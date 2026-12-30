@@ -519,6 +519,16 @@ pub(in crate::oracle::canonical) fn try_recognize_casting_permission(
             }
             continue;
         }
+        // `..., and you may spend mana as though it were mana of any color to
+        // cast those spells` (CR 609.4b): the allowance of the same casts.
+        if let Some(PlayerPermissionNode::Act(node)) = nodes.last_mut()
+            && conjoined_spending_follows(&trial)
+        {
+            if let Err(failure) = recognize_conjoined_spending(&mut trial, node) {
+                return CastingPermissionRecognition::FailedCommitted(failure);
+            }
+            continue;
+        }
         trial.enter("permission.conjunction");
         if peek_is(&trial, 0, ",") {
             if let Err(failure) = trial.consume(",") {
@@ -599,6 +609,46 @@ fn recognize_conjoined_flash_manner(
     consume_words(cursor, &CONJOINED_FLASH_MANNER)?;
     permission.as_though_flash = true;
     Ok(())
+}
+
+/// `[,] and you may spend`. Pure lookahead.
+fn conjoined_spending_follows(cursor: &OracleTokenCursor<'_>) -> bool {
+    let offset = usize::from(peek_is(cursor, 0, ","));
+    ["and", "you", "may", "spend"]
+        .iter()
+        .enumerate()
+        .all(|(at, word)| peek_is(cursor, offset + at, word))
+}
+
+fn recognize_conjoined_spending(
+    cursor: &mut OracleTokenCursor<'_>,
+    permission: &mut CastingPermissionNode,
+) -> MachineResult<()> {
+    cursor.enter("permission.conjunction.spending");
+    require_linked_exile_spending(cursor, permission)?;
+    if peek_is(cursor, 0, ",") {
+        cursor.consume(",")?;
+    }
+    cursor.consume("and")?;
+    permission.spending = Some(recognize_spending_clause(cursor)?);
+    Ok(())
+}
+
+/// A spending allowance is stated once, for spells the permission casts from
+/// the linked exile.
+fn require_linked_exile_spending(
+    cursor: &OracleTokenCursor<'_>,
+    permission: &CastingPermissionNode,
+) -> MachineResult<()> {
+    cursor.require(
+        permission.spending.is_none()
+            && matches!(permission.origin, PermissionOriginNode::LinkedExile { .. })
+            && permission
+                .actions
+                .iter()
+                .any(|action| matches!(action, PermittedActionNode::Cast { .. })),
+        "one spending allowance of the spells cast from the linked exile",
+    )
 }
 
 /// `[,] and you may` / `[,] and PLAYERS may` after a complete clause.
@@ -811,14 +861,7 @@ fn recognize_permission_follow_ups(
         peek_is(cursor, 0, "you") && peek_is(cursor, 1, "may") && peek_is(cursor, 2, "spend");
     if active_spending || mana_spend_allowance_starts(cursor) {
         cursor.enter("permission.follow-up.spending");
-        cursor.require(
-            matches!(permission.origin, PermissionOriginNode::LinkedExile { .. })
-                && permission
-                    .actions
-                    .iter()
-                    .any(|action| matches!(action, PermittedActionNode::Cast { .. })),
-            "a spending allowance of the spells cast from the linked exile",
-        )?;
+        require_linked_exile_spending(cursor, permission)?;
         permission.spending = Some(recognize_spending_clause(cursor)?);
         return cursor.consume(".");
     }

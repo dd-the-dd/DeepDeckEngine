@@ -28,7 +28,14 @@ fn on_battlefield(engine: &GameEngine, player: usize, id: &str) -> bool {
 fn only_monocolored_permanents_give_their_colors() {
     let mut engine = table(0);
     let vista = card_of(compiled("vista", "Land", "", None, VISTA), 0);
-    let value = vista.definition.rules[2]["effects"][0]["mana"].clone();
+    let value = vista
+        .definition
+        .rules
+        .iter()
+        .map(|rule| &rule["effects"][0]["mana"])
+        .find(|mana| mana["kind"] == "eachColorAmongPermanents")
+        .expect("the ability of the permanents' colors")
+        .clone();
     engine.state.players[0].battlefield = vec![
         vista,
         permanent("red", "Artifact", "{1}{R}", 0),
@@ -88,7 +95,12 @@ fn spells_and_abilities_are_countered_together() {
     act(&mut engine, 0, "relic", is_activation, &mut provider);
     assert_eq!(engine.state.stack.len(), 2);
     play(&mut engine, 0, "reversal", |action| {
-        is_cast(action) && action.targets.len() == 2
+        let countered = action
+            .targets
+            .values()
+            .filter(|target| matches!(target, TargetRef::StackObject { .. }))
+            .count();
+        is_cast(action) && countered == 2
     });
     assert_eq!(engine.state.players[0].life, 20, "neither one resolved");
     assert_eq!(engine.state.players[0].graveyard.len(), 2);

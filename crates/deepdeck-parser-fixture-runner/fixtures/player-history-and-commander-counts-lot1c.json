@@ -43,7 +43,7 @@
         "cardName": "Probe Rising",
         "typeLine": "Sorcery",
         "manaCost": "{1}{U}",
-        "oracleText": "You gain 1 life for each spell you've cast this turn from your graveyard.",
+        "oracleText": "You gain 1 life for each spell you've cast this turn from a graveyard.",
         "layout": "normal",
         "faces": []
       },

@@ -21,24 +21,24 @@
             "status": "canonical",
             "ruleAssertions": [
               {
-                "pointer": "",
-                "contains": {
-                  "effects": [
-                    {
-                      "kind": "addMana",
-                      "mana": {
-                        "kind": "eachColorAmongPermanents",
-                        "where": {
-                          "kind": "compare",
-                          "operator": "==",
-                          "left": {
-                            "kind": "colorCountOf"
-                          }
-                        }
-                      }
-                    }
-                  ]
-                }
+                "pointer": "/effects/0/kind",
+                "equals": "addMana"
+              },
+              {
+                "pointer": "/effects/0/mana/kind",
+                "equals": "eachColorAmongPermanents"
+              },
+              {
+                "pointer": "/effects/0/mana/where/kind",
+                "equals": "compare"
+              },
+              {
+                "pointer": "/effects/0/mana/where/operator",
+                "equals": "=="
+              },
+              {
+                "pointer": "/effects/0/mana/where/left/kind",
+                "equals": "colorCountOf"
               }
             ]
           }
@@ -64,21 +64,20 @@
             "status": "canonical",
             "ruleAssertions": [
               {
-                "pointer": "",
-                "contains": {
-                  "effects": [
-                    {
-                      "kind": "addMana",
-                      "mana": {
-                        "kind": "eachColorAmongPermanents",
-                        "where": {
-                          "kind": "compare",
-                          "operator": ">="
-                        }
-                      }
-                    }
-                  ]
-                }
+                "pointer": "/effects/0/kind",
+                "equals": "addMana"
+              },
+              {
+                "pointer": "/effects/0/mana/kind",
+                "equals": "eachColorAmongPermanents"
+              },
+              {
+                "pointer": "/effects/0/mana/where/kind",
+                "equals": "compare"
+              },
+              {
+                "pointer": "/effects/0/mana/where/operator",
+                "equals": ">="
               }
             ]
           }
@@ -125,21 +124,28 @@
             "status": "canonical",
             "ruleAssertions": [
               {
-                "pointer": "",
-                "contains": {
-                  "costs": [
-                    {},
-                    {},
-                    {
-                      "kind": "payPlayerCounters",
-                      "counter": "energy",
-                      "count": {
-                        "kind": "decisionResult",
-                        "decisionId": "xValue"
-                      }
-                    }
-                  ]
-                }
+                "pointer": "/costs/0/kind",
+                "equals": "payMana"
+              },
+              {
+                "pointer": "/costs/1/kind",
+                "equals": "tap"
+              },
+              {
+                "pointer": "/costs/2/kind",
+                "equals": "payPlayerCounters"
+              },
+              {
+                "pointer": "/costs/2/counter",
+                "equals": "energy"
+              },
+              {
+                "pointer": "/costs/2/count/kind",
+                "equals": "decisionResult"
+              },
+              {
+                "pointer": "/costs/2/count/decisionId",
+                "equals": "xValue"
               }
             ]
           }
@@ -165,18 +171,16 @@
             "status": "canonical",
             "ruleAssertions": [
               {
-                "pointer": "",
-                "contains": {
-                  "costs": [
-                    {
-                      "kind": "payPlayerCounters",
-                      "count": {
-                        "kind": "decisionResult",
-                        "decisionId": "xValue"
-                      }
-                    }
-                  ]
-                }
+                "pointer": "/costs/0/kind",
+                "equals": "payPlayerCounters"
+              },
+              {
+                "pointer": "/costs/0/count/kind",
+                "equals": "decisionResult"
+              },
+              {
+                "pointer": "/costs/0/count/decisionId",
+                "equals": "xValue"
               }
             ]
           }

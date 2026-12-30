@@ -21,22 +21,24 @@
             "status": "canonical",
             "ruleAssertions": [
               {
-                "pointer": "",
-                "contains": {
-                  "effects": [
-                    {
-                      "kind": "sacrificePermanents",
-                      "bind": "actionResult:0"
-                    },
-                    {
-                      "kind": "revealFromTopUntilCount",
-                      "count": {
-                        "kind": "countBoundObjectsLastKnown",
-                        "binding": "actionResult:0"
-                      }
-                    }
-                  ]
-                }
+                "pointer": "/effects/0/kind",
+                "equals": "sacrificePermanents"
+              },
+              {
+                "pointer": "/effects/0/bind",
+                "equals": "actionResult:0"
+              },
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "revealFromTopUntilCount"
+              },
+              {
+                "pointer": "/effects/1/count/kind",
+                "equals": "countBoundObjectsLastKnown"
+              },
+              {
+                "pointer": "/effects/1/count/binding",
+                "equals": "actionResult:0"
               }
             ]
           }
@@ -62,21 +64,20 @@
             "status": "canonical",
             "ruleAssertions": [
               {
-                "pointer": "",
-                "contains": {
-                  "effects": [
-                    {
-                      "kind": "revealFromTopUntilCount",
-                      "count": {
-                        "kind": "countPermanents"
-                      },
-                      "where": {
-                        "kind": "cardTypeContains",
-                        "value": "Land"
-                      }
-                    }
-                  ]
-                }
+                "pointer": "/effects/0/kind",
+                "equals": "revealFromTopUntilCount"
+              },
+              {
+                "pointer": "/effects/0/count/kind",
+                "equals": "countPermanents"
+              },
+              {
+                "pointer": "/effects/0/where/kind",
+                "equals": "cardTypeContains"
+              },
+              {
+                "pointer": "/effects/0/where/value",
+                "equals": "Land"
               }
             ]
           }

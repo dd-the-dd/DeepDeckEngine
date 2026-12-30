@@ -21,52 +21,72 @@
             "status": "canonical",
             "ruleAssertions": [
               {
-                "pointer": "",
-                "contains": {
-                  "effects": [
-                    {
-                      "kind": "conditional",
-                      "condition": {
-                        "kind": "compare",
-                        "operator": ">",
-                        "right": {
-                          "kind": "opponentExtremum",
-                          "extremum": "greatest",
-                          "player": {
-                            "kind": "triggeringPlayer"
-                          }
-                        }
-                      }
-                    },
-                    {
-                      "kind": "conditional",
-                      "condition": {
-                        "kind": "compare",
-                        "operator": ">",
-                        "right": {
-                          "kind": "greatestOpponentPermanentCount",
-                          "player": {
-                            "kind": "triggeringPlayer"
-                          }
-                        }
-                      }
-                    },
-                    {
-                      "kind": "conditional",
-                      "condition": {
-                        "kind": "compare",
-                        "operator": ">",
-                        "right": {
-                          "kind": "opponentExtremum",
-                          "extremum": "greatest",
-                          "player": {
-                            "kind": "triggeringPlayer"
-                          }
-                        }
-                      }
-                    }
-                  ]
-                }
+                "pointer": "/effects/0/kind",
+                "equals": "conditional"
+              },
+              {
+                "pointer": "/effects/0/condition/kind",
+                "equals": "compare"
+              },
+              {
+                "pointer": "/effects/0/condition/operator",
+                "equals": ">"
+              },
+              {
+                "pointer": "/effects/0/condition/right/kind",
+                "equals": "opponentExtremum"
+              },
+              {
+                "pointer": "/effects/0/condition/right/extremum",
+                "equals": "greatest"
+              },
+              {
+                "pointer": "/effects/0/condition/right/player/kind",
+                "equals": "triggeringPlayer"
+              },
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "conditional"
+              },
+              {
+                "pointer": "/effects/1/condition/kind",
+                "equals": "compare"
+              },
+              {
+                "pointer": "/effects/1/condition/operator",
+                "equals": ">"
+              },
+              {
+                "pointer": "/effects/1/condition/right/kind",
+                "equals": "greatestOpponentPermanentCount"
+              },
+              {
+                "pointer": "/effects/1/condition/right/player/kind",
+                "equals": "triggeringPlayer"
+              },
+              {
+                "pointer": "/effects/2/kind",
+                "equals": "conditional"
+              },
+              {
+                "pointer": "/effects/2/condition/kind",
+                "equals": "compare"
+              },
+              {
+                "pointer": "/effects/2/condition/operator",
+                "equals": ">"
+              },
+              {
+                "pointer": "/effects/2/condition/right/kind",
+                "equals": "opponentExtremum"
+              },
+              {
+                "pointer": "/effects/2/condition/right/extremum",
+                "equals": "greatest"
+              },
+              {
+                "pointer": "/effects/2/condition/right/player/kind",
+                "equals": "triggeringPlayer"
               }
             ]
           }
@@ -92,25 +112,28 @@
             "status": "canonical",
             "ruleAssertions": [
               {
-                "pointer": "",
-                "contains": {
-                  "effects": [
-                    {
-                      "kind": "conditional",
-                      "condition": {
-                        "kind": "compare",
-                        "operator": "<",
-                        "right": {
-                          "kind": "opponentExtremum",
-                          "extremum": "least",
-                          "player": {
-                            "kind": "triggeringPlayer"
-                          }
-                        }
-                      }
-                    }
-                  ]
-                }
+                "pointer": "/effects/0/kind",
+                "equals": "conditional"
+              },
+              {
+                "pointer": "/effects/0/condition/kind",
+                "equals": "compare"
+              },
+              {
+                "pointer": "/effects/0/condition/operator",
+                "equals": "<"
+              },
+              {
+                "pointer": "/effects/0/condition/right/kind",
+                "equals": "opponentExtremum"
+              },
+              {
+                "pointer": "/effects/0/condition/right/extremum",
+                "equals": "least"
+              },
+              {
+                "pointer": "/effects/0/condition/right/player/kind",
+                "equals": "triggeringPlayer"
               }
             ]
           }
@@ -136,21 +159,20 @@
             "status": "canonical",
             "ruleAssertions": [
               {
-                "pointer": "",
-                "contains": {
-                  "effects": [
-                    {
-                      "kind": "optionalAction",
-                      "action": {
-                        "kind": "sacrificePermanents",
-                        "count": {
-                          "value": 3
-                        },
-                        "excludeSource": true
-                      }
-                    }
-                  ]
-                }
+                "pointer": "/effects/0/kind",
+                "equals": "optionalAction"
+              },
+              {
+                "pointer": "/effects/0/action/kind",
+                "equals": "sacrificePermanents"
+              },
+              {
+                "pointer": "/effects/0/action/count/value",
+                "equals": 3
+              },
+              {
+                "pointer": "/effects/0/action/excludeSource",
+                "equals": true
               }
             ]
           }
@@ -176,21 +198,20 @@
             "status": "canonical",
             "ruleAssertions": [
               {
-                "pointer": "",
-                "contains": {
-                  "effects": [
-                    {
-                      "kind": "optionalAction",
-                      "action": {
-                        "kind": "sacrificePermanents",
-                        "count": {
-                          "value": 2
-                        },
-                        "excludeSource": true
-                      }
-                    }
-                  ]
-                }
+                "pointer": "/effects/0/kind",
+                "equals": "optionalAction"
+              },
+              {
+                "pointer": "/effects/0/action/kind",
+                "equals": "sacrificePermanents"
+              },
+              {
+                "pointer": "/effects/0/action/count/value",
+                "equals": 2
+              },
+              {
+                "pointer": "/effects/0/action/excludeSource",
+                "equals": true
               }
             ]
           }
@@ -216,12 +237,8 @@
             "status": "canonical",
             "ruleAssertions": [
               {
-                "pointer": "",
-                "contains": {
-                  "activationCondition": {
-                    "kind": "sorceryTiming"
-                  }
-                }
+                "pointer": "/activationCondition/kind",
+                "equals": "sorceryTiming"
               }
             ]
           }
@@ -247,22 +264,16 @@
             "status": "canonical",
             "ruleAssertions": [
               {
-                "pointer": "",
-                "contains": {
-                  "effects": [
-                    {
-                      "kind": "installTemporaryStaticModifiers",
-                      "modifiers": [
-                        {
-                          "kind": "prohibitCast"
-                        }
-                      ]
-                    },
-                    {
-                      "kind": "drawCards"
-                    }
-                  ]
-                }
+                "pointer": "/effects/0/kind",
+                "equals": "installTemporaryStaticModifiers"
+              },
+              {
+                "pointer": "/effects/0/modifiers/0/kind",
+                "equals": "prohibitCast"
+              },
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "drawCards"
               }
             ]
           }
@@ -288,27 +299,28 @@
             "status": "canonical",
             "ruleAssertions": [
               {
-                "pointer": "",
-                "contains": {
-                  "effects": [
-                    {
-                      "kind": "exileFromTopUntil"
-                    },
-                    {
-                      "kind": "castAnyNumber"
-                    },
-                    {
-                      "kind": "moveCards",
-                      "cards": {
-                        "kind": "setDifference"
-                      },
-                      "to": {
-                        "kind": "library",
-                        "position": "bottom"
-                      }
-                    }
-                  ]
-                }
+                "pointer": "/effects/0/kind",
+                "equals": "exileFromTopUntil"
+              },
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "castAnyNumber"
+              },
+              {
+                "pointer": "/effects/2/kind",
+                "equals": "moveCards"
+              },
+              {
+                "pointer": "/effects/2/cards/kind",
+                "equals": "setDifference"
+              },
+              {
+                "pointer": "/effects/2/to/kind",
+                "equals": "library"
+              },
+              {
+                "pointer": "/effects/2/to/position",
+                "equals": "bottom"
               }
             ]
           }

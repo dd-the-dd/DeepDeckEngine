@@ -21,16 +21,16 @@
             "status": "canonical",
             "ruleAssertions": [
               {
-                "pointer": "",
-                "contains": {
-                  "abilityClass": "exhaust",
-                  "activationLimit": {
-                    "kind": "oncePerGameObjectAbility"
-                  },
-                  "activationCondition": {
-                    "kind": "duringControllerTurn"
-                  }
-                }
+                "pointer": "/abilityClass",
+                "equals": "exhaust"
+              },
+              {
+                "pointer": "/activationLimit/kind",
+                "equals": "oncePerGameObjectAbility"
+              },
+              {
+                "pointer": "/activationCondition/kind",
+                "equals": "duringControllerTurn"
               }
             ]
           }
@@ -56,13 +56,12 @@
             "status": "canonical",
             "ruleAssertions": [
               {
-                "pointer": "",
-                "contains": {
-                  "abilityClass": "exhaust",
-                  "activationLimit": {
-                    "kind": "oncePerGameObjectAbility"
-                  }
-                }
+                "pointer": "/abilityClass",
+                "equals": "exhaust"
+              },
+              {
+                "pointer": "/activationLimit/kind",
+                "equals": "oncePerGameObjectAbility"
               }
             ]
           }
@@ -88,24 +87,24 @@
             "status": "canonical",
             "ruleAssertions": [
               {
-                "pointer": "",
-                "contains": {
-                  "event": {
-                    "kind": "permanentEntered",
-                    "ownership": "notOwned"
-                  },
-                  "effects": [
-                    {
-                      "kind": "loseLife",
-                      "amount": {
-                        "kind": "manaValueOf"
-                      },
-                      "performer": {
-                        "kind": "ownerOf"
-                      }
-                    }
-                  ]
-                }
+                "pointer": "/event/kind",
+                "equals": "permanentEntered"
+              },
+              {
+                "pointer": "/event/ownership",
+                "equals": "notOwned"
+              },
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "loseLife"
+              },
+              {
+                "pointer": "/effects/0/amount/kind",
+                "equals": "manaValueOf"
+              },
+              {
+                "pointer": "/effects/0/performer/kind",
+                "equals": "ownerOf"
               }
             ]
           }
@@ -131,21 +130,20 @@
             "status": "canonical",
             "ruleAssertions": [
               {
-                "pointer": "",
-                "contains": {
-                  "event": {
-                    "kind": "permanentEntered",
-                    "ownership": "notOwned"
-                  },
-                  "effects": [
-                    {
-                      "kind": "loseLife",
-                      "player": {
-                        "kind": "ownerOf"
-                      }
-                    }
-                  ]
-                }
+                "pointer": "/event/kind",
+                "equals": "permanentEntered"
+              },
+              {
+                "pointer": "/event/ownership",
+                "equals": "notOwned"
+              },
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "loseLife"
+              },
+              {
+                "pointer": "/effects/0/player/kind",
+                "equals": "ownerOf"
               }
             ]
           }

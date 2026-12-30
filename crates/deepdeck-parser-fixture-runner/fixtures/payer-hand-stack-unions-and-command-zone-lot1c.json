@@ -21,17 +21,12 @@
             "status": "canonical",
             "ruleAssertions": [
               {
-                "pointer": "",
-                "contains": {
-                  "effects": [
-                    {
-                      "kind": "tryPayCost",
-                      "cost": {
-                        "kind": "discardHand"
-                      }
-                    }
-                  ]
-                }
+                "pointer": "/effects/0/kind",
+                "equals": "tryPayCost"
+              },
+              {
+                "pointer": "/effects/0/cost/kind",
+                "equals": "discardHand"
               }
             ]
           }
@@ -57,17 +52,12 @@
             "status": "canonical",
             "ruleAssertions": [
               {
-                "pointer": "",
-                "contains": {
-                  "effects": [
-                    {
-                      "kind": "tryPayCost",
-                      "cost": {
-                        "kind": "discardHand"
-                      }
-                    }
-                  ]
-                }
+                "pointer": "/effects/0/kind",
+                "equals": "tryPayCost"
+              },
+              {
+                "pointer": "/effects/0/cost/kind",
+                "equals": "discardHand"
               }
             ]
           }
@@ -93,17 +83,12 @@
             "status": "canonical",
             "ruleAssertions": [
               {
-                "pointer": "",
-                "contains": {
-                  "effects": [
-                    {
-                      "kind": "optionalAction",
-                      "action": {
-                        "kind": "discardHand"
-                      }
-                    }
-                  ]
-                }
+                "pointer": "/effects/0/kind",
+                "equals": "optionalAction"
+              },
+              {
+                "pointer": "/effects/0/action/kind",
+                "equals": "discardHand"
               }
             ]
           }
@@ -129,17 +114,12 @@
             "status": "canonical",
             "ruleAssertions": [
               {
-                "pointer": "",
-                "contains": {
-                  "declaration": {
-                    "decisions": [
-                      {
-                        "minimum": 0,
-                        "maximum": 4
-                      }
-                    ]
-                  }
-                }
+                "pointer": "/declaration/decisions/0/minimum",
+                "equals": 0
+              },
+              {
+                "pointer": "/declaration/decisions/0/maximum",
+                "equals": 4
               }
             ]
           }
@@ -165,17 +145,12 @@
             "status": "canonical",
             "ruleAssertions": [
               {
-                "pointer": "",
-                "contains": {
-                  "declaration": {
-                    "decisions": [
-                      {
-                        "minimum": 2,
-                        "maximum": 2
-                      }
-                    ]
-                  }
-                }
+                "pointer": "/declaration/decisions/0/minimum",
+                "equals": 2
+              },
+              {
+                "pointer": "/declaration/decisions/0/maximum",
+                "equals": 2
               }
             ]
           }
@@ -201,29 +176,28 @@
             "status": "canonical",
             "ruleAssertions": [
               {
-                "pointer": "",
-                "contains": {
-                  "effects": [
-                    {
-                      "kind": "chooseCards",
-                      "from": {
-                        "kind": "cardsInZone",
-                        "zone": {
-                          "kind": "commandZone"
-                        },
-                        "where": {
-                          "kind": "isCommander"
-                        }
-                      }
-                    },
-                    {
-                      "kind": "moveCards",
-                      "to": {
-                        "kind": "hand"
-                      }
-                    }
-                  ]
-                }
+                "pointer": "/effects/0/kind",
+                "equals": "chooseCards"
+              },
+              {
+                "pointer": "/effects/0/from/kind",
+                "equals": "cardsInZone"
+              },
+              {
+                "pointer": "/effects/0/from/zone/kind",
+                "equals": "commandZone"
+              },
+              {
+                "pointer": "/effects/0/from/where/kind",
+                "equals": "isCommander"
+              },
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "moveCards"
+              },
+              {
+                "pointer": "/effects/1/to/kind",
+                "equals": "hand"
               }
             ]
           }
@@ -249,20 +223,16 @@
             "status": "canonical",
             "ruleAssertions": [
               {
-                "pointer": "",
-                "contains": {
-                  "effects": [
-                    {
-                      "kind": "chooseCards"
-                    },
-                    {
-                      "kind": "moveCards",
-                      "to": {
-                        "kind": "hand"
-                      }
-                    }
-                  ]
-                }
+                "pointer": "/effects/0/kind",
+                "equals": "chooseCards"
+              },
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "moveCards"
+              },
+              {
+                "pointer": "/effects/1/to/kind",
+                "equals": "hand"
               }
             ]
           }

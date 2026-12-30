@@ -11,6 +11,8 @@ pub(in crate::oracle::canonical) fn try_parse_casting_permission(
     input: &AbilityInput<'_>,
 ) -> CastingPermissionProgramAttempt {
     let mut cursor = OracleTokenCursor::new("static-casting-permission", input.tokens);
+    // `cards exiled with SOURCE` may name the source by its card name.
+    cursor.replace_source_names(Some(input.name_links.into()));
     // Spell instructions containing `you may cast` belong to resolution
     // parents. A card's own casting permission is a static ability of any
     // card (CR 113.6), so it is the one kind read on a spell face, written

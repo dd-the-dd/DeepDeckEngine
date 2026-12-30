@@ -56,12 +56,8 @@
             "status": "canonical",
             "ruleAssertions": [
               {
-                "pointer": "",
-                "contains": {
-                  "activationCondition": {
-                    "kind": "or"
-                  }
-                }
+                "pointer": "/activationCondition/kind",
+                "equals": "or"
               }
             ]
           }

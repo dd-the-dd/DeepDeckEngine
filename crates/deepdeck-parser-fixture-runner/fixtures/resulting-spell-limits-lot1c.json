@@ -21,35 +21,44 @@
             "status": "canonical",
             "ruleAssertions": [
               {
-                "pointer": "",
-                "contains": {
-                  "effects": [
-                    {},
-                    {},
-                    {
-                      "kind": "grantPermission",
-                      "action": {
-                        "kind": "cast",
-                        "where": {
-                          "kind": "or",
-                          "operands": [
-                            {
-                              "kind": "cardTypeContains",
-                              "value": "Instant"
-                            },
-                            {
-                              "kind": "cardTypeContains",
-                              "value": "Sorcery"
-                            }
-                          ]
-                        }
-                      },
-                      "duration": {
-                        "kind": "untilNextTurn"
-                      }
-                    }
-                  ]
-                }
+                "pointer": "/effects/0/kind",
+                "equals": "bind"
+              },
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "moveCards"
+              },
+              {
+                "pointer": "/effects/2/kind",
+                "equals": "grantPermission"
+              },
+              {
+                "pointer": "/effects/2/action/kind",
+                "equals": "cast"
+              },
+              {
+                "pointer": "/effects/2/action/where/kind",
+                "equals": "or"
+              },
+              {
+                "pointer": "/effects/2/action/where/operands/0/kind",
+                "equals": "cardTypeContains"
+              },
+              {
+                "pointer": "/effects/2/action/where/operands/0/value",
+                "equals": "Instant"
+              },
+              {
+                "pointer": "/effects/2/action/where/operands/1/kind",
+                "equals": "cardTypeContains"
+              },
+              {
+                "pointer": "/effects/2/action/where/operands/1/value",
+                "equals": "Sorcery"
+              },
+              {
+                "pointer": "/effects/2/duration/kind",
+                "equals": "untilNextTurn"
               }
             ]
           }
@@ -75,25 +84,28 @@
             "status": "canonical",
             "ruleAssertions": [
               {
-                "pointer": "",
-                "contains": {
-                  "effects": [
-                    {},
-                    {},
-                    {
-                      "kind": "grantPermission",
-                      "action": {
-                        "where": {
-                          "kind": "cardTypeContains",
-                          "value": "Creature"
-                        }
-                      },
-                      "duration": {
-                        "kind": "untilEndOfCurrentTurn"
-                      }
-                    }
-                  ]
-                }
+                "pointer": "/effects/0/kind",
+                "equals": "bind"
+              },
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "moveCards"
+              },
+              {
+                "pointer": "/effects/2/kind",
+                "equals": "grantPermission"
+              },
+              {
+                "pointer": "/effects/2/action/where/kind",
+                "equals": "cardTypeContains"
+              },
+              {
+                "pointer": "/effects/2/action/where/value",
+                "equals": "Creature"
+              },
+              {
+                "pointer": "/effects/2/duration/kind",
+                "equals": "untilEndOfCurrentTurn"
               }
             ]
           }
@@ -119,36 +131,40 @@
             "status": "canonical",
             "ruleAssertions": [
               {
-                "pointer": "",
-                "contains": {
-                  "effects": [
-                    {},
-                    {
-                      "kind": "revealCards"
-                    },
-                    {
-                      "kind": "optionalAction",
-                      "action": {
-                        "kind": "castAnyNumber",
-                        "spellWhere": {
-                          "kind": "compare",
-                          "operator": "<",
-                          "right": {
-                            "kind": "triggeringSpellManaValue"
-                          }
-                        }
-                      },
-                      "onDeclined": [
-                        {
-                          "kind": "moveCards",
-                          "to": {
-                            "kind": "hand"
-                          }
-                        }
-                      ]
-                    }
-                  ]
-                }
+                "pointer": "/effects/0/kind",
+                "equals": "bind"
+              },
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "revealCards"
+              },
+              {
+                "pointer": "/effects/2/kind",
+                "equals": "optionalAction"
+              },
+              {
+                "pointer": "/effects/2/action/kind",
+                "equals": "castAnyNumber"
+              },
+              {
+                "pointer": "/effects/2/action/spellWhere/kind",
+                "equals": "compare"
+              },
+              {
+                "pointer": "/effects/2/action/spellWhere/operator",
+                "equals": "<"
+              },
+              {
+                "pointer": "/effects/2/action/spellWhere/right/kind",
+                "equals": "triggeringSpellManaValue"
+              },
+              {
+                "pointer": "/effects/2/onDeclined/0/kind",
+                "equals": "moveCards"
+              },
+              {
+                "pointer": "/effects/2/onDeclined/0/to/kind",
+                "equals": "hand"
               }
             ]
           }
@@ -174,26 +190,24 @@
             "status": "canonical",
             "ruleAssertions": [
               {
-                "pointer": "",
-                "contains": {
-                  "effects": [
-                    {
-                      "kind": "optionalAction",
-                      "onPerformed": [
-                        {
-                          "kind": "castAnyNumber",
-                          "spellWhere": {
-                            "kind": "compare",
-                            "operator": "==",
-                            "right": {
-                              "kind": "triggeringSpellManaValue"
-                            }
-                          }
-                        }
-                      ]
-                    }
-                  ]
-                }
+                "pointer": "/effects/0/kind",
+                "equals": "optionalAction"
+              },
+              {
+                "pointer": "/effects/0/onPerformed/0/kind",
+                "equals": "castAnyNumber"
+              },
+              {
+                "pointer": "/effects/0/onPerformed/0/spellWhere/kind",
+                "equals": "compare"
+              },
+              {
+                "pointer": "/effects/0/onPerformed/0/spellWhere/operator",
+                "equals": "=="
+              },
+              {
+                "pointer": "/effects/0/onPerformed/0/spellWhere/right/kind",
+                "equals": "triggeringSpellManaValue"
               }
             ]
           }

@@ -21,24 +21,24 @@
             "status": "canonical",
             "ruleAssertions": [
               {
-                "pointer": "",
-                "contains": {
-                  "effects": [
-                    {
-                      "kind": "forEachPlayer"
-                    },
-                    {
-                      "kind": "forEachPlayer"
-                    },
-                    {
-                      "kind": "moveCards",
-                      "cards": {
-                        "kind": "boundObjects",
-                        "binding": "exiledObject"
-                      }
-                    }
-                  ]
-                }
+                "pointer": "/effects/0/kind",
+                "equals": "forEachPlayer"
+              },
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "forEachPlayer"
+              },
+              {
+                "pointer": "/effects/2/kind",
+                "equals": "moveCards"
+              },
+              {
+                "pointer": "/effects/2/cards/kind",
+                "equals": "boundObjects"
+              },
+              {
+                "pointer": "/effects/2/cards/binding",
+                "equals": "exiledObject"
               }
             ]
           }
@@ -64,24 +64,24 @@
             "status": "canonical",
             "ruleAssertions": [
               {
-                "pointer": "",
-                "contains": {
-                  "effects": [
-                    {
-                      "kind": "forEachPlayer"
-                    },
-                    {
-                      "kind": "forEachPlayer"
-                    },
-                    {
-                      "kind": "moveCards",
-                      "cards": {
-                        "kind": "boundObjects",
-                        "binding": "exiledObject"
-                      }
-                    }
-                  ]
-                }
+                "pointer": "/effects/0/kind",
+                "equals": "forEachPlayer"
+              },
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "forEachPlayer"
+              },
+              {
+                "pointer": "/effects/2/kind",
+                "equals": "moveCards"
+              },
+              {
+                "pointer": "/effects/2/cards/kind",
+                "equals": "boundObjects"
+              },
+              {
+                "pointer": "/effects/2/cards/binding",
+                "equals": "exiledObject"
               }
             ]
           }

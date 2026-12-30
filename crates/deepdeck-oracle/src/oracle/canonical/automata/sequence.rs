@@ -3072,12 +3072,19 @@ fn recognize_effect_sequence_attempt_scoped(
                 {
                     attempt_frame.commit();
                     cursor.enter("sequence.for-each.preposed-action");
-                    let continues = !memory.distributed.is_empty()
+                    // Each action reads the count when it is performed, so
+                    // only a count no action of the sentence can change (the
+                    // objects an earlier action affected) scales several.
+                    let coordinates = !memory.distributed.is_empty()
                         || cursor
                             .peek()
                             .is_some_and(|raw| raw.eq_ignore_ascii_case("and"));
+                    let continues = coordinates
+                        && matches!(count, super::NumericExpression::ActionResultCount { .. });
                     cursor.require(
-                        continues || matches!(cursor.peek(), None | Some(".") | Some("(")),
+                        continues
+                            || !coordinates
+                                && matches!(cursor.peek(), None | Some(".") | Some("(")),
                         "one action ending the sentence of a preposed `for each`",
                     )?;
                     cursor.require(

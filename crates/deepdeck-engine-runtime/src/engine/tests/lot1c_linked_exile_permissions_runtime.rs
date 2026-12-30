@@ -8,6 +8,7 @@ const SPECTER: &str = "Flying\nWhenever this creature deals combat damage to a p
 const AZULA: &str = "When Azula enters, target opponent exiles a nontoken creature they control, then they exile a nonland card from their graveyard.\nDuring your turn, you may cast cards exiled with Azula and you may cast them as though they had flash. Mana of any type can be spent to cast those spells.";
 const VAULT: &str =
     "{T}: Exile target card from a graveyard.\nYou may play cards exiled with this artifact.";
+const ROGUE_CLASS: &str = "(Gain the next level as a sorcery to add its ability.)\nWhenever a creature you control deals combat damage to a player, exile the top card of that player's library face down. You may look at it for as long as it remains exiled.\n{1}{U}{B}: Level 2\nCreatures you control have menace.\n{2}{U}{B}: Level 3\nYou may play cards exiled with this Class, and you may spend mana as though it were mana of any color to cast those spells.";
 
 /// `player`'s card in exile, exiled with `source`.
 fn exiled_with(engine: &mut GameEngine, source: &str, player: usize, card: CardDefinition) {
@@ -118,4 +119,49 @@ fn a_card_exiled_by_the_ability_is_linked_and_playable_until_the_source_leaves()
         offers(&engine, 0, "buried").is_empty(),
         "no source, no permission"
     );
+}
+
+/// A face-down exiled card is played for its own characteristics (CR
+/// 406.3a), only from the level that grants the permission (CR 717.4).
+#[test]
+fn the_cards_a_class_exiled_face_down_are_played_from_its_third_level() {
+    let mut engine = table(0);
+    let class = compiled(
+        "class",
+        "Enchantment \u{2014} Class",
+        "{U}{B}",
+        None,
+        ROGUE_CLASS,
+    );
+    engine.state.players[0].battlefield = vec![card_of(class, 0)];
+    engine.state.players[0]
+        .battlefield
+        .extend(vanilla("thief", "Creature \u{2014} Rogue", 0, 1));
+    engine.state.players[0].mana_pool = vec![FloatingMana {
+        symbol: "B".to_string(),
+        spend_restriction: None,
+    }];
+    engine.state.players[1].library = vec![card_of(spell("stolen", "{G}"), 1)];
+    admit(&mut engine);
+    engine
+        .deal_damage_amount_with_kind_and_origin(
+            TargetRef::Player {
+                player_id: "player-1".to_string(),
+            },
+            2,
+            "thief-0",
+            true,
+            QuantityOrigin::Effect,
+            None,
+        )
+        .expect("the damage is dealt");
+    settle(&mut engine, &mut EmeritusDecisionProvider);
+    assert_eq!(ids(&engine.state.players[1].exile), ["stolen"]);
+    engine.state.priority_player = Some(0);
+    assert!(offers(&engine, 0, "stolen").is_empty(), "level 1");
+    engine.state.players[0].battlefield[0]
+        .counters
+        .insert("classLevel".to_string(), 3);
+    play(&mut engine, 0, "stolen", is_cast);
+    assert_eq!(engine.state.players[0].life, 21);
 }
