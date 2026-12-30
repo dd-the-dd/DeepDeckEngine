@@ -4,7 +4,7 @@ use deepdeck_agent_v5::agent::ahead::{Ahead, Brought, Counted, Made, Want};
 use deepdeck_agent_v5::agent::decision::{Decision, Table};
 use deepdeck_agent_v5::agent::planner::LARGE;
 use deepdeck_agent_v5::agent::tree::TURNS;
-use deepdeck_agent_v5::agent::value::TreeAgent;
+use deepdeck_agent_v5::agent::value::{TreeAgent, best_of};
 use deepdeck_agent_v5::agent::whole::{lacking, unread};
 use deepdeck_agent_v5::outside::Options;
 use deepdeck_net::build::builder::build_petri_net;
@@ -558,6 +558,20 @@ fn the_same_cards_at_hand_make_one_net() {
     let (made, nets) = at_hand_twice(&[bear(), mountain(), forest]);
     assert_eq!((made, nets.len()), (2, 2));
     assert_ne!(nets[0], nets[1]);
+}
+
+/// Several nets may stand in for one that is not made: the choice does not hang on which is stored first.
+#[test]
+fn of_the_nets_that_fit_the_most_complete_then_the_last_made_is_read() {
+    // (its name, how well it fits, its moves), in the order they were made
+    let read = |nets: &[(&'static str, i64, usize)]| {
+        best_of(nets.iter().copied(), |net| net.1, |net| net.2).map(|net| net.0)
+    };
+    assert_eq!(read(&[("a", 1, 900), ("b", 2, 700)]), Some("b"));
+    assert_eq!(read(&[("a", 2, 709), ("b", 2, 714)]), Some("b"));
+    assert_eq!(read(&[("a", 2, 714), ("b", 2, 709)]), Some("a"));
+    assert_eq!(read(&[("a", 2, 709), ("b", 2, 709)]), Some("b"));
+    assert_eq!(read(&[]), None);
 }
 
 /// The Engine asks how many more times a move just chosen again may be made; 0 would make it a pass.
