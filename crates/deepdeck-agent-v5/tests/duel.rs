@@ -36,6 +36,21 @@ type Printed = (
 
 const PLAINS: Printed = ("Plains", "Basic Land — Plains", "", "", "({T}: Add {W}.)");
 const FOREST: Printed = ("Forest", "Basic Land — Forest", "", "", "({T}: Add {G}.)");
+const ISLAND: Printed = ("Island", "Basic Land — Island", "", "", "({T}: Add {U}.)");
+const HEATH: Printed = (
+    "Windswept Heath",
+    "Land",
+    "",
+    "",
+    "{T}, Pay 1 life, Sacrifice this land: Search your library for a Forest or Plains card, put it onto the battlefield, then shuffle.",
+);
+const STIFLE: Printed = (
+    "Stifle",
+    "Instant",
+    "{U}",
+    "",
+    "Counter target activated or triggered ability. (Mana abilities can't be targeted.)",
+);
 const BEAR: Printed = ("Bear", "Creature — Bear", "{1}{G}", "2/2", "");
 const OGRE: Printed = ("Ogre", "Creature — Ogre", "{1}{R}", "2/2", "");
 const GIVER: Printed = (
@@ -247,7 +262,9 @@ impl DecisionProvider for Seats<'_> {
                     ["pass", "finish", "done"].iter().any(|w| id.contains(w))
                 };
                 let options = &request.options;
-                let wanted = options.iter().find(attack);
+                let cracks =
+                    |o: &&LegalAction| o.id.starts_with("activate") && !o.id.contains("mana");
+                let wanted = options.iter().find(cracks).or(options.iter().find(attack));
                 let taken = wanted.or(options.iter().find(idle)).unwrap_or(&options[0]);
                 if options.len() > 1 {
                     let said = format!("  them {:?}: {}", request.kind, taken.id);
@@ -291,6 +308,8 @@ struct Turn {
     mine: Vec<Printed>,
     hand: Vec<Printed>,
     theirs: Vec<Printed>,
+    /// The cards of the opponent's hand.
+    held: Vec<Printed>,
 }
 
 impl Turn {
@@ -310,7 +329,7 @@ impl Turn {
                 .collect()
         };
         let mine = deck([&self.mine[..], &self.hand[..]].concat(), PLAINS);
-        let theirs = deck(self.theirs.clone(), FOREST);
+        let theirs = deck([&self.theirs[..], &self.held[..]].concat(), FOREST);
         let list = |cards: &[CardDefinition]| -> Vec<Ir> {
             let text = serde_json::to_string(cards).expect("definitions");
             let cards = Ir::parse(&text).expect("JSON").items().to_vec();
@@ -323,7 +342,7 @@ impl Turn {
         let library = |land: Printed| cards(&vec![land; LIBRARY]);
         let position = json!({"turnNumber": 5, "activePlayerId": self.active, "step": "precombatMain", "players": [
             {"playerId": "me", "life": 20, "battlefield": cards(&self.mine), "hand": cards(&self.hand), "library": library(PLAINS)},
-            {"playerId": "opponent", "life": self.life, "battlefield": cards(&self.theirs), "library": library(FOREST)}]});
+            {"playerId": "opponent", "life": self.life, "battlefield": cards(&self.theirs), "hand": cards(&self.held), "library": library(FOREST)}]});
         let position = serde_json::from_value(position).expect("a position");
         let mut path: Vec<usize> = vec![];
         let mut out = vec![];
@@ -427,6 +446,7 @@ fn turn(
         mine,
         hand,
         theirs,
+        held: vec![],
     }
 }
 
@@ -673,4 +693,29 @@ fn bowmasters_now_or_later() {
         .join()
         .expect("played");
     println!("HOLD|{}", said.join("\n"));
+}
+
+/// The opponent cracks a fetch land, and I hold Stifle with an Island (printed).
+#[test]
+fn stifle_on_a_fetch_land() {
+    let thread = std::thread::Builder::new().stack_size(256 << 20);
+    let play = || {
+        let lands = [HEATH, FOREST, FOREST, FOREST, FOREST, FOREST];
+        [("only land", 1), ("second land", 2), ("sixth land", 6)].map(|(name, n)| {
+            let turn = Turn {
+                active: "opponent",
+                held: vec![BEAR, BEAR, BEAST],
+                ..turn(name, 20, &[ISLAND], &[STIFLE], &lands[..n])
+            };
+            turn.failed(&|_| false)
+        })
+    };
+    let said = thread
+        .spawn(play)
+        .expect("a thread")
+        .join()
+        .expect("played");
+    said.iter()
+        .flatten()
+        .for_each(|said| println!("STIFLE|{said}"));
 }
