@@ -7,6 +7,7 @@ use crate::agent::adversary::{given_up, sacrifice_keys};
 use crate::agent::ahead::{Refused, Try, Want};
 use crate::agent::decision::{Action, Decision, Table, action_id, fold, mapping};
 use crate::agent::tree::DeckList;
+use crate::agent::wearing::{Fighter, Wearing, wearing, wears};
 use crate::search::block_answers::block_parts;
 use crate::search::seat::Seat;
 use crate::search::step::Step;
@@ -171,6 +172,22 @@ pub fn source_state(net: &PetriNet, t: &Transition) -> Option<&'static str> {
         let state = ["bf", "tapped", "new"].into_iter().find(|s| *s == zone)?;
         (side == *q && meet(&names(Some(kind_name(net, side, Sym::new(kind)))), &wanted))
             .then_some(state)
+    })
+}
+
+/// The kind of the permanent an ability is activated from, when the move takes or reads it on the battlefield.
+pub fn source_kind(net: &PetriNet, t: &Transition) -> Option<Sym> {
+    if !t.is("activate") && !t.is("mana") {
+        return None;
+    }
+    let (side, wanted) = (side_of(t), names(acting_card(net, t)));
+    t.inputs.iter().chain(&t.reads).find_map(|(place, _)| {
+        let mut parts = place.as_str().splitn(3, ':');
+        let (zone, q, kind) = (parts.next()?, parts.next()?, Sym::new(parts.next()?));
+        (["bf", "tapped", "new"].contains(&zone)
+            && side == *q
+            && meet(&names(Some(kind_name(net, side, kind))), &wanted))
+        .then_some(kind)
     })
 }
 
@@ -388,6 +405,10 @@ pub struct EquipAim {
     pub from: Option<Sym>,
     /// Whether the move says which of the two it is.
     pub held: bool,
+    /// Whether it is aimed at the creature it is on (the move takes it from nowhere).
+    pub again: bool,
+    /// The creature it is on, when the move takes it off that one itself: whose, and its kind.
+    pub leaves: Option<(Sym, Sym)>,
     /// The state of the creature it moves to.
     pub state: Option<&'static str>,
 }
@@ -398,6 +419,8 @@ pub struct Planned {
     /// The card of the creature the last chosen step sacrifices, and the state it is in.
     pub sacrifice: Option<Sym>,
     pub sacrifice_state: Option<&'static str>,
+    /// The Equipment on it.
+    pub sacrifice_wears: Option<Wearing>,
     /// The colour the step's protection is from, chosen as it resolves.
     pub colour: Option<char>,
     /// The target the step's trigger picks as it resolves: (the cards it may be of, the target's card, it is theirs).
@@ -421,13 +444,13 @@ pub struct Planned {
 /// The declarations of one combat (`_declarations`).
 pub struct Combat {
     pub key: Sym,
-    /// (attacker's card, blocker's card, block): None for a token or a creature no list names.
-    pub todo: Vec<(Option<Sym>, Option<Sym>, i64)>,
+    /// (attacker, blocker, block); an attack has no blocker.
+    pub todo: Vec<(Fighter, Option<Fighter>, i64)>,
     pub listed: Set<Sym>,
     /// The attackers blocked so far, by block.
     pub taken: Map<Sym, i64>,
     /// The attackers declared so far, and the instance chosen last.
-    pub declared: Vec<Option<Sym>>,
+    pub declared: Vec<Fighter>,
     pub last: Option<Sym>,
     /// The attackers the Engine offers but did not take.
     pub barred: Set<Sym>,
@@ -854,11 +877,12 @@ impl Planner {
 
     /// `NetPlannerAgent._planned_sacrifice`: a choice made as an effect resolves of the permanent to sacrifice.
     pub fn sacrificed(&self, decision: &Decision) -> Option<Ir> {
-        let (wanted, state) = {
+        let (wanted, state, on) = {
             let planned = self.planned.borrow();
             (
                 planned.sacrifice.filter(|c| !c.is_empty())?,
                 planned.sacrifice_state,
+                planned.sacrifice_wears.clone(),
             )
         };
         if !decision.is("resolutionChoice") {
@@ -883,6 +907,10 @@ impl Planner {
                 named.push((action, ids));
             }
         }
+        // of copies, the one that wears what the plan's does
+        let named = or_all(named, |(_, ids)| {
+            ids.iter().all(|i| wears(decision, on.as_ref(), *i))
+        });
         let first = named.first()?.clone();
         let fitting = named.into_iter().find(|(_, ids)| {
             state.is_none() || ids.iter().all(|i| permanent_state(decision, *i) == state)
@@ -895,6 +923,7 @@ impl Planner {
             let mut planned = self.planned.borrow_mut();
             planned.sacrifice = None;
             planned.sacrifice_state = None;
+            planned.sacrifice_wears = None;
         }
         self.count("planned.sacrifice");
         self.explain_choice(
@@ -955,6 +984,7 @@ impl Planner {
             let mut planned = self.planned.borrow_mut();
             planned.sacrifice = sacrificed.map(|kind| kind_name(net, Sym::new("me"), kind));
             planned.sacrifice_state = sacrificed_state(t);
+            planned.sacrifice_wears = sacrificed.and_then(|kind| wearing(net, side_of(t), kind));
             planned.colour = match protected_colors(t.told("grant").sym())[..] {
                 [colour] => Some(colour),
                 _ => None,
@@ -1013,6 +1043,13 @@ impl Planner {
                     .is_some_and(|i| permanent_state(decision, i) == Some(state))
             });
         }
+        if let Some(on) = source_kind(net, t).and_then(|kind| wearing(net, side_of(t), kind)) {
+            // the one that wears what the move's does
+            actions = self.wearing_as(decision, actions, |a| {
+                a.card_instance_id()
+                    .is_some_and(|i| wears(decision, Some(&on), i))
+            });
+        }
         actions
     }
 
@@ -1026,16 +1063,20 @@ impl Planner {
         let mut held = self.combat.borrow_mut();
         let combat = held.as_mut().expect("the combat was planned");
         for index in 0..combat.todo.len() {
-            let (attacker, blocker, block) = combat.todo[index];
+            let (attacker, blocker, block) = combat.todo[index].clone();
             if let Some(action) = declare(
                 decision,
-                attacker,
-                blocker,
+                &attacker,
+                blocker.as_ref(),
                 &combat.listed,
                 &combat.taken,
                 block,
             ) {
                 combat.todo.remove(index);
+                let blocks = action.blocker_id().or_else(|| action.card_instance_id());
+                let found = attacker.wears(decision, action.attacker_id())
+                    && blocker.is_none_or(|b| b.wears(decision, blocks));
+                self.wearer_found(decision, found);
                 if let Some(id) = action.attacker_id() {
                     combat.taken.insert(id, block);
                 }
@@ -1062,12 +1103,12 @@ impl Planner {
         (decision.choose(&finish), Some(finish.name()))
     }
 
-    /// `(attacker's card, blocker's card, block)` per blocker. The number of the block says which blockers share an attacker.
+    /// `(attacker, blocker, block)` per blocker. The number of the block says which blockers share an attacker.
     pub fn block_declarations(
         net: &PetriNet,
         steps: &[Step],
         need: &dyn Fn(Sym) -> std::sync::Arc<Transition>,
-    ) -> Vec<(Option<Sym>, Option<Sym>, i64)> {
+    ) -> Vec<(Fighter, Option<Fighter>, i64)> {
         let mut todo = vec![];
         let mut last: Map<(Sym, Sym), i64> = Map::default();
         let mut count = 0;
@@ -1084,8 +1125,8 @@ impl Planner {
                 let block = last[&(p, a)];
                 todo.extend(blockers.iter().map(|b| {
                     (
-                        kind_card(net, p, a),
-                        kind_card(net, Sym::new("me"), *b),
+                        Fighter::of(net, p, a),
+                        Some(Fighter::of(net, Sym::new("me"), *b)),
                         block,
                     )
                 }));
@@ -1107,21 +1148,17 @@ pub fn kind_card(net: &PetriNet, side: Sym, kind: Sym) -> Option<Sym> {
 /// whose card no list names. `taken`: the attackers blocked already, by block.
 pub fn declare(
     decision: &Decision,
-    attacker: Option<Sym>,
-    blocker: Option<Sym>,
+    attacker: &Fighter,
+    blocker: Option<&Fighter>,
     listed: &Set<Sym>,
     taken: &Map<Sym, i64>,
     block: i64,
 ) -> Option<Action> {
-    let fits = |name: Option<Sym>, wanted: Option<Sym>| match wanted {
-        Some(_) => same_card(wanted, name),
-        None => !meet(&names(name), listed),
-    };
     if decision.is("attackers") {
         let options: Vec<Action> = decision
             .actions_of("declareAttacker")
             .into_iter()
-            .filter(|a| fits(decision.name_for(a), attacker))
+            .filter(|a| attacker.is(decision, a.attacker_id(), listed))
             .collect();
         return or_all(options, |a| {
             a.targets()
@@ -1140,8 +1177,9 @@ pub fn declare(
     };
     // the net gives the creatures it cannot name one power, their average: any of them is the one it blocks, and what
     // gets through is the least when that is the strongest
+    let blocking = |a: &Action| a.blocker_id().or_else(|| a.card_instance_id());
     let mut choices = decision.actions_of("declareBlocker");
-    if attacker.is_none() {
+    if attacker.card.is_none() {
         choices.sort_by_key(|a| std::cmp::Reverse(power(a)));
     }
     choices.into_iter().find(|action| {
@@ -1155,11 +1193,8 @@ pub fn declare(
         } {
             return false;
         }
-        let attacking = action
-            .attacker_id()
-            .and_then(|id| decision.game.card(Some(id)))
-            .map(|c| c.name());
-        fits(decision.name_for(action), blocker) && fits(attacking, attacker)
+        blocker.is_none_or(|b| b.is(decision, blocking(action), listed))
+            && attacker.is(decision, action.attacker_id(), listed)
     })
 }
 

@@ -300,9 +300,7 @@ impl Builder {
                 .filter_map(Ir::sym)
                 .collect();
             let (power, toughness) = (number(held.get("power")), number(held.get("toughness")));
-            if is_type(&self.card_def(side, name), "Equipment".into())
-                && (power != 0.0 || toughness != 0.0 || !given.is_empty())
-            {
+            if is_type(&self.card_def(side, name), "Equipment".into()) {
                 // the combat keywords it gives move with it (haste only lifts summoning sickness)
                 let mut kept: Vec<Sym> = given
                     .iter()
@@ -320,6 +318,14 @@ impl Builder {
                         hasty,
                     },
                 );
+            }
+        }
+        for side in sides {
+            for (name, definition) in self.cards_of(side) {
+                if is_type(&definition, "Equipment".into()) {
+                    // one that gives nothing of these is on a creature too
+                    self.net.equipment.entry((side, name)).or_default();
+                }
             }
         }
         self.watch_enters();
@@ -406,6 +412,7 @@ impl Builder {
         self.blank_moves();
         self.prowess();
         self.equipment_moves();
+        self.net.worn_told = true;
         self.exile_instead();
         self.sweeps();
         self.destroy_each();

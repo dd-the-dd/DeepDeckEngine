@@ -15,7 +15,7 @@ use crate::build::turn::life_payable;
 use crate::cards::graph::other;
 use crate::cards::readers::{ACTIVATED, SPELL, TRIGGERED, counter_unless, is_type, number};
 use crate::expr::Term;
-use crate::kinds::lineage;
+
 use crate::net::BIG_GUARD;
 use crate::{Arcs, Expr, Guard, Ir, Set, Sym, Transition, constant, ir, lin, sym};
 
@@ -129,41 +129,20 @@ impl Builder {
     }
 
     /// The creatures an Aura or Equipment of `side`'s may be on: whose, their kinds, and how many of it they wear. Which
-    /// creature of a kind wears it is not told apart: each one of the kind is warded while one wears it.
+    /// creature of a kind wears an Aura is not told apart: each one of the kind is warded while one wears it.
     pub fn wearers(&self, side: Sym, source: Sym) -> Vec<(Sym, Set<Sym>, Expr)> {
-        let extra = self
-            .net
-            .equipment
-            .get(&(side, source))
-            .map_or(&[][..], |gear| gear.keywords.as_slice());
-        let (enchants, carry) = (
-            format!("enchants:{side}:{source}:"),
-            format!("carry:{side}:{source}:"),
-        );
+        let enchants = format!("enchants:{side}:{source}:");
         let mut out = Vec::new();
         for place in self.sorted_places() {
             if let Some(held) = place.as_str().strip_prefix(&enchants) {
                 let (q, kind) = held.split_once(':').unwrap_or((held, ""));
                 out.push((q.into(), Set::from_iter([Sym::from(kind)]), tok(place)));
-            } else if let Some(kind) = place.as_str().strip_prefix(&carry) {
-                // kept on the base kind, worn by it with what it gives
-                let kind = Sym::from(kind);
-                let worn = self
-                    .net
-                    .kinds
-                    .iter()
-                    .filter(|((q, k), info)| {
-                        *q == side
-                            && !info.parents.is_empty()
-                            && lineage(*k, info).last() == Some(&kind)
-                            && extra.iter().all(|keyword| info.keywords.has(keyword))
-                    })
-                    .map(|((_, k), _)| *k);
-                out.push((
-                    side,
-                    std::iter::once(kind).chain(worn).collect(),
-                    tok(place),
-                ));
+            }
+        }
+        for ((q, kind), info) in self.sorted_kinds() {
+            let copies = info.wears(side, source);
+            if copies > 0 {
+                out.push((q, Set::from_iter([kind]), constant(copies as f64)));
             }
         }
         out

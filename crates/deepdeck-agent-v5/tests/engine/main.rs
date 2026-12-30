@@ -20,6 +20,7 @@ mod repeats;
 mod repeats_win;
 mod storm;
 mod unless;
+mod wearing;
 mod wide;
 
 use deepdeck_agent_v5::agent::ahead::{Ahead, Brought, Counted, Made, Want};

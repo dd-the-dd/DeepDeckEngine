@@ -11,6 +11,7 @@ use crate::agent::planner::{
 };
 use crate::agent::playbook_readers::sacrificed_as_cost;
 use crate::agent::tree::{DeckList, Performed, Played, Tried};
+use crate::agent::wearing::Fighter;
 use crate::agent::whole;
 use crate::deck::deck_lines::{DeckLines, MAX_LINES, Potential, SEARCH_SECONDS};
 use crate::outside::Options;
@@ -1758,7 +1759,7 @@ impl TreeAgent {
             })
             .collect();
         let open = decision.narrowed(&free);
-        let left: Vec<Option<Sym>> = combat.todo.iter().map(|(card, ..)| *card).collect();
+        let left: Vec<Fighter> = combat.todo.iter().map(|(one, ..)| one.clone()).collect();
         if ignored.is_some() || !whole::all_offered(&open, &left, &combat.listed) {
             self.count("combat.again");
             let rest = |line: &Line| {
@@ -1790,15 +1791,15 @@ pub fn others(decision: &Decision) -> Vec<Action> {
         .collect()
 }
 
-/// The card of each attacker of these steps (`planner::kind_card`).
-pub fn attackers(net: &PetriNet, steps: &[Step]) -> Vec<Option<Sym>> {
+/// Each attacker of these steps.
+pub fn attackers(net: &PetriNet, steps: &[Step]) -> Vec<Fighter> {
     let mut out = vec![];
     for step in steps {
         let t = net.transitions.need(step.transition);
         if t.is("attack") {
             let kind = t.id.as_str().splitn(3, ':').nth(2);
-            let card = planner::kind_card(net, me(), Sym::new(kind.expect("a kind attacks")));
-            out.extend((0..step.times).map(|_| card));
+            let one = Fighter::of(net, me(), Sym::new(kind.expect("a kind attacks")));
+            out.extend((0..step.times).map(|_| one.clone()));
         }
     }
     out
@@ -1821,7 +1822,7 @@ fn declarations(
     choice: Rc<Choice>,
     reason: String,
 ) -> Combat {
-    let mut todo: Vec<(Option<Sym>, Option<Sym>, i64)> = attackers(net, steps)
+    let mut todo: Vec<(Fighter, Option<Fighter>, i64)> = attackers(net, steps)
         .into_iter()
         .map(|card| (card, None, 0))
         .collect();

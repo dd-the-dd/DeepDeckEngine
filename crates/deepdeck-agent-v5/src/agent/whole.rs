@@ -5,6 +5,7 @@
 
 use crate::agent::decision::{Card, Decision, text};
 use crate::agent::planner::{acting_card, declare, is_mine, kind_name, names, stacked_spells};
+use crate::agent::wearing::Fighter;
 use deepdeck_net::build::names::naming;
 use deepdeck_net::build::reader::hidden_card;
 use deepdeck_net::{Ir, Map, PetriNet, Set, Sym};
@@ -210,12 +211,12 @@ pub fn held_back(decision: &Decision) -> Option<Decision> {
 }
 
 /// Whether the Engine offers an attack to each of these, one creature each.
-pub fn all_offered(decision: &Decision, cards: &[Option<Sym>], listed: &Set<Sym>) -> bool {
+pub fn all_offered(decision: &Decision, cards: &[Fighter], listed: &Set<Sym>) -> bool {
     let mut left = decision.actions_of("declareAttacker");
     cards.iter().all(|card| {
         let one = declare(
             &decision.narrowed(&left),
-            *card,
+            card,
             None,
             listed,
             &Map::default(),
@@ -230,7 +231,7 @@ pub fn all_offered(decision: &Decision, cards: &[Option<Sym>], listed: &Set<Sym>
 }
 
 /// What is left of `cards` once `done` is taken out; None when one of `done` is not among them.
-pub fn less(cards: &[Option<Sym>], done: &[Option<Sym>]) -> Option<Vec<Option<Sym>>> {
+pub fn less(cards: &[Fighter], done: &[Fighter]) -> Option<Vec<Fighter>> {
     let mut left = cards.to_vec();
     for card in done {
         let at = left.iter().position(|c| c == card)?;

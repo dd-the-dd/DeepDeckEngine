@@ -3921,11 +3921,12 @@ impl Builder {
                     }
                     let links: Vec<(f64, Sym, bool)> = [sym!("enchants:{side}:{name}:{q}:{kind}")]
                         .into_iter()
-                        .chain((q == *side).then(|| sym!("carry:{side}:{name}:{kind}")))
                         .filter(|p| self.net.has(*p))
                         .map(|p| (1.0, p, false))
                         .collect();
-                    if links.is_empty() || q != *side && enchants_own(&self.card_def(*side, *name))
+                    let worn = info.wears(*side, *name) as f64;
+                    if worn == 0.0 && links.is_empty()
+                        || worn == 0.0 && q != *side && enchants_own(&self.card_def(*side, *name))
                     {
                         continue; // not attached, or an Aura on its controller's creatures only
                     }
@@ -3943,7 +3944,7 @@ impl Builder {
                         fired = split;
                     }
                     let t = self.at(t.id);
-                    t.outputs.push((fired, least(one(), lin(0.0, links, 0.0))));
+                    t.outputs.push((fired, least(one(), lin(worn, links, 0.0))));
                     fires(t, fired);
                 }
             }
