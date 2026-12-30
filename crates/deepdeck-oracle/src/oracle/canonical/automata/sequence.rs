@@ -4166,6 +4166,15 @@ fn recognize_effect_sequence_attempt_scoped(
                             && let Some(reminded) =
                                 memory.effects.iter().rev().find_map(reminded_library_look)
                         {
+                            // `(Look at ... . Activate each exhaust ability
+                            // only once.)`: the activation that asked for its
+                            // annotations owns the joined parenthetical.
+                            if stop_before_activation_annotation
+                                && super::joined_restriction_reminder_starts(cursor)
+                            {
+                                cursor.enter("sequence.library-look-reminder.joined");
+                                return Ok(memory.into_sequence());
+                            }
                             let (action, count) = reminded;
                             recognize_library_look_reminder(cursor, action, count)?;
                             cursor.enter("sequence.library-look-reminder.complete");

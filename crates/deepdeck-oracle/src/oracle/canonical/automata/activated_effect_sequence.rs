@@ -443,6 +443,15 @@ fn joined_restriction_sentence(cursor: &OracleTokenCursor<'_>) -> Option<JoinedR
     })
 }
 
+/// Whether the parenthetical at the cursor joins the reminder of a mechanic
+/// with a final `Activate ...` sentence: only the activation trailer, which
+/// knows the labeling keyword, reads both halves. Lexical lookahead only.
+pub(in crate::oracle::canonical) fn joined_restriction_reminder_starts(
+    cursor: &OracleTokenCursor<'_>,
+) -> bool {
+    cursor.peek() == Some("(") && joined_restriction_sentence(cursor).is_some()
+}
+
 /// Reads both halves of joined reminders, each as the parenthetical it is
 /// when printed alone (CR 207.2): the mechanic's typed reminder, then the
 /// keyword's restated restrictions, which must equal its definition.
