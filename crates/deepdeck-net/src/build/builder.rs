@@ -433,6 +433,7 @@ impl Builder {
         self.prowess();
         self.net.breath.stage("prowess", &self.net);
         self.equipment_moves();
+        self.shrouded_equips();
         self.net.breath.stage("equipment_moves", &self.net);
         self.exile_instead();
         self.net.breath.stage("exile_instead", &self.net);

@@ -1841,7 +1841,8 @@ impl Builder {
                 place = sym!("{APPROX_PREFIX}Keywords");
             } else if !self.net.has(place) {
                 if keyword == "hexproof" {
-                    self.untargetable.push((side, place, creatures(), None));
+                    self.untargetable
+                        .push((side, place, creatures(), None, false));
                 } else {
                     self.keyword_flags
                         .push((place, keyword, side, creatures(), None, None));
