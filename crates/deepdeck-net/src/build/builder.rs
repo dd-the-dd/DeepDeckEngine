@@ -535,6 +535,8 @@ impl Builder {
         self.net.breath.stage("activation_gates", &self.net);
         self.free_cost_gates();
         self.net.breath.stage("free_cost_gates", &self.net);
+        self.own_graveyard_gates();
+        self.net.breath.stage("own_graveyard_gates", &self.net);
         self.mana_while();
         self.net.breath.stage("mana_while", &self.net);
         self.mana_counted();

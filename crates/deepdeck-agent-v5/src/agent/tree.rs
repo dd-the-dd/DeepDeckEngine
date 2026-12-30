@@ -15,8 +15,8 @@ use crate::agent::mulligan::{
     combinations, prepare_at_hand,
 };
 use crate::agent::naming::{
-    self, LOOKED, NONE, STATED, among, applied, entering, meets, nameable, target_of, what_it_does,
-    with_name,
+    self, LOOKED, NONE, Reach, STATED, among, applied, entering, meets, nameable, stated_as,
+    target_of, what_it_does, with_name,
 };
 use crate::agent::pending_stack::until_resolved;
 use crate::agent::planner::{
@@ -31,10 +31,11 @@ use crate::agent::value::{
 };
 use crate::deck::card_sets::admits;
 use crate::search::combat_search::CombatSearch;
-use crate::search::comparator::ON_BATTLEFIELD;
+use crate::search::comparator::{ON_BATTLEFIELD, compare, view};
 use crate::search::debts::on_scale;
 use crate::search::premove::{Plan, Point, once_less};
 use crate::search::relevant::postponed;
+use crate::search::repeats::{Effort, repeated_win};
 use crate::search::scenarios::{Choice, Line, PLAYS};
 use crate::search::step::Step;
 use crate::search::turn_tree::{Bras, Objet, Ordre, Ouvre, Partie, Tirage, TurnTree};
@@ -56,11 +57,17 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 mod discards;
+mod entries;
 mod optional;
+mod picks;
+mod sets;
+mod taken;
 mod targets;
 pub use optional::Performed;
 
 pub const V5: &str = "turn-tree-v5";
+/// The part of a decision's time spent looking for a move that repeats.
+const REPEAT_SHARE: f64 = 0.05;
 pub const CANDIDATES: usize = 8;
 pub const TURNS: usize = 4;
 /// The playouts per move aimed at before the most promising ones have the rest.
@@ -975,6 +982,10 @@ impl TreeAgent {
         *self.tree.borrow_mut() = None;
         *self.at.borrow_mut() = None;
         self.after.borrow_mut().clear();
+        let turn = decision.game.turn();
+        if self.present.replace(turn) != turn {
+            self.turned();
+        }
         self.meter.borrow_mut().observe(decision);
         self.remember_stack(decision);
         if let Err(error) = attempt(|| self.learn(&decision.game.raw, decision.player_id)) {
@@ -1046,7 +1057,9 @@ impl TreeAgent {
             }
         }
         // Playbook v2's choice stands when one of these cannot be read; it is asked only then, but for what follows the games
-        let early = (!decision.is("resolutionChoice")).then(|| self.answer_planned(decision));
+        let entering = decision.is("replacementChoice");
+        let early =
+            (!entering && !decision.is("resolutionChoice")).then(|| self.answer_planned(decision));
         let or_v2 = |own: Option<Ir>| {
             own.inspect(|_| self.planner.asked.set(false))
                 .or_else(|| early.clone())
@@ -1064,9 +1077,8 @@ impl TreeAgent {
             }
         };
         if decision.choice().kind() == "cardSelection" {
-            return or_v2(or_note(&|| self.dug(decision)));
+            return or_v2(or_note(&|| self.dug(decision)).or_else(|| self.picked(decision)));
         }
-        let entering = decision.is("replacementChoice");
         if entering || decision.is("resolutionChoice") {
             let named = or_note(&|| match self.legend_kept(decision)? {
                 Some(kept) => Ok(Some(kept)),
@@ -1076,9 +1088,11 @@ impl TreeAgent {
                 return or_v2(named);
             }
             if !entering {
-                return or_v2(or_note(&|| self.mana_chosen(decision)));
+                return or_v2(
+                    or_note(&|| self.mana_chosen(decision)).or_else(|| self.picked(decision)),
+                );
             }
-            return or_v2(self.entered(decision));
+            return or_v2(self.entered(decision).or_else(|| self.entry_paid(decision)));
         }
         let hands = self.hands.borrow().clone();
         match hands {
@@ -1416,6 +1430,19 @@ impl TreeAgent {
                 )
             })
             .collect();
+        if let Some(kept) = self.legend_planned(&seat, &roots) {
+            self.count("legend.planned");
+            self.say(
+                decision,
+                kept,
+                format!(
+                    "Keep the copy that is {}: the plan goes on with it.",
+                    told[&kept]
+                ),
+                ir!({"model": V5}),
+            );
+            return Ok(Some(decision.choose(&offered[&kept])));
+        }
         let play = |key: Sym, deal: &Rc<Tirage>| {
             let (t, r, d) = (tree.clone(), roots[&key].clone(), deal.clone());
             self.game_of(&tree, &root, move || t.melange(&r, &d))
@@ -1457,6 +1484,33 @@ impl TreeAgent {
             ir!({"model": V5}),
         );
         Ok(Some(decision.choose(&offered[&best])))
+    }
+
+    /// The copy the plan goes on with: with it alone, what the choice changes is as in the next position the plan expects.
+    fn legend_planned(&self, seat: &Seat, roots: &Map<Sym, Rc<Marking>>) -> Option<Sym> {
+        let plan = self.plan.borrow().clone()?;
+        if !Rc::ptr_eq(&plan.net, &seat.net) {
+            return None;
+        }
+        let points = plan.points.borrow();
+        let next = view(&seat.net, &points.get(plan.index.get())?.marking);
+        let left: Vec<_> = roots
+            .iter()
+            .map(|(kept, root)| (*kept, view(&seat.net, &seat.net.settle(root))))
+            .collect();
+        // (which lands the Engine tapped, and the life one of them cost, is the same whichever copy stays)
+        let changed: Set<Sym> = left
+            .iter()
+            .flat_map(|(_, there)| compare(&left[0].1, there, None, &seat.skip))
+            .map(|d| d.quantity)
+            .collect();
+        let mut fits = left.iter().filter(|(_, there)| {
+            compare(&next, there, None, &seat.skip)
+                .iter()
+                .all(|d| !changed.contains(&d.quantity) || d.quantity.starts_with("manaLeft:"))
+        });
+        let (kept, _) = fits.next()?;
+        fits.next().is_none().then_some(*kept)
     }
 
     /// The card name (or the creature type) a card of mine asks for: the one that adds the most to the net's score
@@ -1510,6 +1564,7 @@ impl TreeAgent {
                     .map(|(k, c)| (*k, c.clone())),
             );
             for k in nameable(&source, &cards) {
+                let k = stated_as(k, &cards[&k], does);
                 answers
                     .entry(k)
                     .or_insert_with(|| played(sym!("{STATED}{k}")));
@@ -1562,6 +1617,21 @@ impl TreeAgent {
             })
             .collect();
         let score = |k: &Sym| found.get(k).copied().unwrap_or(0.0);
+        // what each name reaches: the opponent's cards whose spells or abilities it changes, over the deals looked at
+        let reach = (does == "keeps").then(|| Reach::of(&tree.net, name));
+        let held: Map<Sym, f64> = answers
+            .keys()
+            .map(|k| {
+                let n = match &reach {
+                    Some(reach) => self.reached(reach, *k, &root, &deals),
+                    None => (0..LOOKED).filter(|i| met(*k, &deals.get(*i))).count() as f64,
+                };
+                (*k, n)
+            })
+            .collect();
+        let alike = answers
+            .keys()
+            .all(|k| round_to(score(k), 6) == round_to(score(&names[0]), 6));
         let (best, told) = match planned
             .filter(|(card, held)| found.is_empty() && *card == name && answers.contains_key(held))
         {
@@ -1570,14 +1640,15 @@ impl TreeAgent {
                 format!("{held}: the name the play of {name} was made for."),
             ),
             None => {
-                // between names the score does not tell apart, the opponent's card met the most often
+                // between names the score does not tell apart, the one that changes the most cards of the opponent's
                 let best = *first_max(answers.keys(), |k| {
-                    let often = (0..LOOKED).filter(|i| met(**k, &deals.get(*i))).count();
+                    let whose = theirs.contains(*k) || does == "shrinks";
                     (
                         round_to(score(k), 6),
                         planned == Some((name, **k)),
-                        theirs.contains(*k) || does == "shrinks",
-                        often,
+                        reach.as_ref().map_or(whose, |reach| reach.changes(**k)),
+                        held[*k],
+                        whose,
                         **k,
                     )
                 })
@@ -1587,14 +1658,39 @@ impl TreeAgent {
                     .take(4)
                     .map(|(k, v)| format!("{k} {v:+.3}"))
                     .collect();
-                (
-                    best,
+                let told = if !alike {
                     format!(
                         "{best}: {:+.3} against no name. {}",
                         score(&best),
                         shown.join(", ")
-                    ),
-                )
+                    )
+                } else if planned == Some((name, best)) {
+                    format!(
+                        "{best}: every name has the same score here; it is the one the play of {name} was made for."
+                    )
+                } else if does != "keeps" {
+                    format!(
+                        "{best}: every name has the same score here; it is the one met the most often."
+                    )
+                } else if held[&best] > 0.0 {
+                    let mut most: Vec<(Sym, f64)> = ranked(&held);
+                    most.retain(|(k, n)| *k != best && *n > 0.0);
+                    let others: Vec<String> = most
+                        .iter()
+                        .take(3)
+                        .map(|(k, n)| format!("{k} {n:.1}"))
+                        .collect();
+                    format!(
+                        "{best}: every name has the same score here; it reaches the most cards they have or draw soon, {:.1}. {}",
+                        held[&best],
+                        others.join(", ")
+                    )
+                } else {
+                    format!(
+                        "{best}: every name has the same score here, and none reaches a card they have or draw soon."
+                    )
+                };
+                (best, told)
             }
         };
         self.count("name.weighed");
@@ -1672,6 +1768,12 @@ impl TreeAgent {
                 )
             })
             .collect()
+    }
+
+    /// The opponent's cards a name changes something for, less mine, on average over the deals looked at.
+    fn reached(&self, reach: &Reach, name: Sym, root: &Marking, deals: &Rc<Deals>) -> f64 {
+        let each = (0..LOOKED).map(|i| reach.cards(name, root, &deals.get(i), self.turns));
+        each.sum::<f64>() / LOOKED as f64
     }
 
     /// The moves, a card of mine that chooses a name as it enters choosing its best one: the card is worth what that name makes
@@ -1763,6 +1865,7 @@ impl TreeAgent {
                     self.turns,
                 )
             };
+            let deals = self.deals(decision, root);
             let found = {
                 let _budget = Back(&self.budget, self.budget.get());
                 self.budget
@@ -1771,15 +1874,22 @@ impl TreeAgent {
                     tree,
                     root,
                     &names,
-                    &self.deals(decision, root),
+                    &deals,
                     &followed,
                     &met,
                     decision,
                     Some(card),
                 )
             };
-            let Some((best, _)) = first_max(found.iter(), |(_, v)| **v).filter(|(_, v)| **v > 0.0)
-            else {
+            let reach = Reach::of(net, card);
+            let Some((best, _)) = first_max(found.iter(), |(k, v)| {
+                (
+                    round_to(**v, 6),
+                    self.reached(&reach, **k, root, &deals),
+                    **k,
+                )
+            })
+            .filter(|(_, v)| **v > 0.0) else {
                 continue;
             };
             *self.naming.borrow_mut() = Some((card, *best));
@@ -2466,6 +2576,37 @@ impl TreeAgent {
         )
     }
 
+    /// A move that is there again once it has resolved, played until it wins: a line like another, longer than those the turn's
+    /// search reads; its answers are read by the playouts.
+    fn repeated(&self, decision: &Decision, tree: &TurnTree, root: &Marking) -> Option<Line> {
+        if !decision.is("priority") || decision.game.raw.get("stack").truthy() {
+            return None;
+        }
+        let until = self.now() + REPEAT_SHARE * self.left();
+        let more = || self.counted.is_some() || self.now() < until;
+        let found = repeated_win(&tree.net, root, me(), Effort::default(), &more)?;
+        // (a first element with no move of mine is an answer to what waits: not here, the stack is empty)
+        let steps: Vec<Step> = found
+            .line
+            .iter()
+            .flatten()
+            .map(|id| Step::new(*id))
+            .collect();
+        let mut end = root.clone();
+        for step in &steps {
+            let t = tree.net.transitions.need(step.transition);
+            end = tree.net.settle(&tree.net.try_fire(&end, &t)?);
+        }
+        self.count("repeat.found");
+        let first = tree.net.transitions.need(steps.first()?.transition).label;
+        Some(Line {
+            value: 1.0,
+            plays: found.line.len() as i64,
+            weighed: true,
+            ..Line::new(steps, end, sym!("{first}, {} times", found.line.len()))
+        })
+    }
+
     /// Whether a card in my hand asks its player for something later, or loses it the game.
     fn offers_debt(&self, e: &WinShare, net: &Live, marking: &Marking) -> bool {
         net.transitions.values().any(|t| {
@@ -2583,6 +2724,7 @@ impl TreeAgent {
                 ..Line::new(steps, end, label)
             });
         }
+        choice.lines.extend(self.repeated(decision, &tree, &root));
         let mut moves: Map<Sym, Line> = Map::default();
         let mut called: Map<Sym, Sym> = Map::default();
         // v3.2 stops at the moves two turns cannot make better than its best one: over four turns they may be
@@ -4803,11 +4945,15 @@ fn announced(cast: &Transition) -> Map<Sym, i64> {
     .collect()
 }
 
-/// Whether a card of the position bears this name: an Engine without `statedCardNames` takes no other name.
+/// Whether a card of the position bears this name (a card with two faces, that of its front): an Engine without
+/// `statedCardNames` takes no other name.
 fn in_sight(marking: &Marking, name: Sym) -> bool {
-    let end = format!(":{name}");
+    let (end, front) = (format!(":{name}"), format!(":{name} // "));
     marking.iter().any(|(p, v)| {
-        v > 0.0 && p.ends_with(&end) && !p.starts_with("lib:") && !p.starts_with("named:")
+        v > 0.0
+            && (p.ends_with(&end) || p.contains(&front))
+            && !p.starts_with("lib:")
+            && !p.starts_with("named:")
     })
 }
 

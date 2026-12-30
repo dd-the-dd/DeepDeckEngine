@@ -7,9 +7,9 @@ use crate::build::core::{Builder, STATIC_FLAGS, TOKEN_TIMES, card_of, parts_of, 
 use crate::cards::cast_profile::card_colors;
 use crate::cards::graph::other;
 use crate::cards::readers::{
-    FLAG_KEYWORDS, PROTECTED, blocks_only_flyers, controller_of_self, creature_count_guards,
-    effect_paths, events_this_turn, gives_free_casts, is_type, keyword_abilities, land_color,
-    number, own_counter_elsewhere, threshold_guards,
+    FLAG_KEYWORDS, PROTECTED, blocks_only_flyers, casts_itself_from_graveyard, controller_of_self,
+    creature_count_guards, effect_paths, events_this_turn, gives_free_casts, is_type,
+    keyword_abilities, land_color, number, own_counter_elsewhere, threshold_guards,
 };
 use crate::expr::{Term, carried_const};
 use crate::kinds::{
@@ -1246,6 +1246,7 @@ impl Builder {
     /// taxes become arc terms; timing adds a flash cast.
     pub fn classify_statics(&mut self) {
         self.bans.clear();
+        self.given_types.clear();
         self.land_mana.clear();
         self.taxed_per_cast.clear();
         self.holds.clear();
@@ -1526,6 +1527,8 @@ impl Builder {
                         .insert(sym!("landsFromGraveyard:{side}"), place);
                     presence.push((place, one));
                 }
+                // (cast from the graveyard: `own_graveyard_gates`)
+                _ if casts_itself_from_graveyard(modifier) => {}
                 // (free casts: `free_casts`)
                 _ if !gives_free_casts(modifier) || conditional => {
                     self.said(sym!("permission:{kind}:noArc"))
@@ -1937,6 +1940,10 @@ impl Builder {
             self.family("mana:landReplaced");
             self.land_mana.push((here, modifier.clone()));
         } else {
+            if kind == "addCardType" && objects.kind() == "permanents" && !conditional {
+                // (what bans the abilities of that type reads it: `lock`; the rest does not)
+                self.given_types.push((here, side, modifier.clone()));
+            }
             self.said(sym!("modifier:{kind}"));
         }
     }

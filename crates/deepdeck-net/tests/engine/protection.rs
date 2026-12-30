@@ -123,7 +123,7 @@ fn case((word, letter, other): (&'static str, char, char), form: Form) -> Case {
         letter,
         other,
         printed,
-        table: Table::of(form, &mine, &theirs),
+        table: Table::formed(form, &mine, &theirs),
     }
 }
 

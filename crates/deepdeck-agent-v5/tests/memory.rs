@@ -67,6 +67,7 @@ fn want(key: &str) -> Want {
         ways: vec![way],
         depth: 0,
         near: false,
+        wide: false,
         refused: Refused::default(),
     }
 }

@@ -5,6 +5,7 @@
 
 use crate::agent::decision::{Card, Decision, text};
 use crate::agent::planner::{acting_card, declare, is_mine, kind_name, names, stacked_spells};
+use deepdeck_net::build::names::naming;
 use deepdeck_net::build::reader::hidden_card;
 use deepdeck_net::{Ir, Map, PetriNet, Set, Sym};
 
@@ -66,9 +67,25 @@ pub fn present(raw: &Ir, player_id: Sym) -> Vec<(Ir, bool)> {
     out
 }
 
-/// The cards a net has to have for this decision to be read on it: those that are there, and those of the moves offered.
+/// The permanent that asks for the card name it will keep (Disruptor Flute): it has left the stack and is not in play yet, so
+/// in no zone. A net without it has no place for the name, and every name is worth nothing there.
+fn naming_card(decision: &Decision) -> Option<(Ir, bool)> {
+    let raw = decision.raw();
+    let card = raw.get("sourceCard");
+    let definition = card.get("definition");
+    if hidden_card(card) || naming(definition).is_none() {
+        return None;
+    }
+    let owner = text(card.get("owner"));
+    let mine = owner.is_empty() || owner == decision.player_id;
+    Some((definition.clone(), mine))
+}
+
+/// The cards a net has to have for this decision to be read on it: those that are there, those of the moves offered, and the
+/// one that asks for a card name.
 pub fn needed(decision: &Decision) -> Vec<(Ir, bool)> {
     let mut out = present(&decision.game.raw, decision.player_id);
+    out.extend(naming_card(decision));
     let offered = offered(decision).into_iter();
     out.extend(offered.map(|(_, card, mine)| (card.definition().clone(), mine)));
     out

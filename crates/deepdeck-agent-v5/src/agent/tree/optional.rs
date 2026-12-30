@@ -104,7 +104,7 @@ fn value_of(item: &Ir) -> f64 {
 
 impl TreeAgent {
     /// The objects of the stack as they are seen, for when one is asked about after it left it.
-    pub(super) fn remember_stack(&self, decision: &Decision) {
+    pub fn remember_stack(&self, decision: &Decision) {
         let mut held = self.on_stack.borrow_mut();
         if held.len() > 200 {
             held.clear();

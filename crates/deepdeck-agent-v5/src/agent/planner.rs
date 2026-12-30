@@ -25,7 +25,8 @@ pub const NOT_ACTIONS: [&str; 14] = [
 ];
 /// Plan steps played by passing priority.
 pub const PASSES: [&str; 2] = ["pass", "resolve"];
-const GRAVEYARD_SUFFIXES: [&str; 6] = [
+const GRAVEYARD_SUFFIXES: [&str; 7] = [
+    "@fromGraveyard",
     "@flashback",
     "@escape",
     "@jumpStart",
@@ -809,6 +810,7 @@ impl Planner {
             ways,
             depth: depth.max(0) as usize,
             near,
+            wide: false,
             refused: self.refused.clone(),
         }
     }

@@ -14,7 +14,7 @@ use crate::cards::graph::other;
 use crate::cards::readers::{free_lock, is_type, mana_value, number};
 use crate::expr::{Node, Term, tokens, unless};
 use crate::kinds::in_play_places;
-use crate::net::{BIG_GUARD, Family, paid_first};
+use crate::net::{BIG_GUARD, Family, Op, paid_first};
 use crate::zones::{STEPS, phase_place, sorcery_window};
 use crate::{
     Arcs, Expr, Guard, Ir, Map, PetriNet, Set, Sym, Transition, constant, ir, least, lin, sym,
@@ -449,11 +449,17 @@ impl Builder {
             let where_ = abilities
                 .get("sourceWhere")
                 .or(abilities.get("sources").get("where"));
-            if self
-                .source_of(&t)
-                .is_some_and(|source| self.matches(&source, where_))
-            {
+            let Some(source) = self.source_of(&t) else {
+                return;
+            };
+            if self.matches(&source, where_) {
                 self.at(id).guards.push(absent(there));
+                return;
+            }
+            for giver in self.made_type(who(t.side), &source, where_) {
+                // closed while both are there ("all permanents are artifacts")
+                let guard = Guard::le(there, unless_there(giver));
+                self.at(id).guards.push(guard.family(Family::Prohibition));
             }
             return;
         }
@@ -565,6 +571,32 @@ impl Builder {
             _ => return,
         };
         self.at(id).guards.push(guard.family(Family::Prohibition));
+    }
+
+    /// What counts each static in play that makes a permanent of `controller` one a filter accepts, by the card type it gives
+    /// (CR 613.1d): "all permanents are artifacts in addition to their other types".
+    fn made_type(&self, controller: Sym, definition: &Ir, where_: &Ir) -> Vec<Sym> {
+        let given = self.given_types.iter().filter(|(there, side, modifier)| {
+            let objects = modifier.get("objects");
+            let reached = match objects.get("controller").kind() {
+                "opponentsOf" | "opponent" => controller != *side,
+                "controllerOf" | "you" => controller == *side,
+                _ => true,
+            };
+            let itself = objects.get("excludeSource").truthy()
+                && parts(*there).2 == definition.get("name").text();
+            let accepted = objects.get("where");
+            let line = sym!(
+                "{} {}",
+                modifier.get("cardType").text(),
+                definition.get("typeLine").text()
+            );
+            reached
+                && !itself
+                && (!accepted.truthy() || self.matches(definition, accepted))
+                && self.matches(&definition.with("typeLine", line), where_)
+        });
+        given.map(|(there, _, _)| *there).collect()
     }
 
     /// "Each spell that would cost less than three mana to cast costs three": a cast of its own while it holds.
@@ -856,6 +888,7 @@ impl Builder {
             if let Some((_, w)) = &mut t.generic {
                 *w = sources.read(&mut self.net, *w);
             }
+            let mut more: Vec<Guard> = vec![];
             for guard in &mut t.guards {
                 let rhs = sources.read(&mut self.net, guard.rhs);
                 if !asks_a_source(guard.place) {
@@ -864,6 +897,17 @@ impl Builder {
                 }
                 let places = sources.places(&mut self.net, guard.place);
                 let sum = rhs.as_lin().expect("a prohibition's guard reads a sum");
+                if places.len() > 1
+                    && guard.op == Op::Le
+                    && !sum.terms.is_empty()
+                    && sum.floor >= 0.0
+                {
+                    // "none, or else": asked of each place, for the amount never goes under its floor
+                    let each = |p: &Sym| guard.renamed(*p, rhs);
+                    more.extend(places[1..].iter().map(each));
+                    *guard = guard.renamed(places[0], rhs);
+                    continue;
+                }
                 let rest = places[1..].iter().map(|p| Term {
                     coef: -1.0,
                     place: *p,
@@ -878,6 +922,7 @@ impl Builder {
                     ),
                 );
             }
+            t.guards.extend(more);
             *self.at(id) = t;
         }
     }

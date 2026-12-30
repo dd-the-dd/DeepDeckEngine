@@ -6,6 +6,8 @@ mod equipment;
 mod graveyard_pick;
 mod impending;
 mod lasting;
+mod names;
+mod offers;
 mod protection;
 #[path = "../shared/same_moves.rs"]
 mod same_moves;
@@ -100,11 +102,19 @@ pub struct Table {
 impl Table {
     /// With the net the agent reads.
     pub fn new(mine: &[Printed], theirs: &[Printed]) -> Self {
-        Self::of(Form::Agent, mine, theirs)
+        Self::formed(Form::Agent, mine, theirs)
     }
-    pub fn of(form: Form, mine: &[Printed], theirs: &[Printed]) -> Self {
-        let decks =
-            [mine, theirs].map(|cards| cards.iter().map(|c| compiled(*c)).collect::<Vec<_>>());
+    /// With the net of this form.
+    pub fn formed(form: Form, mine: &[Printed], theirs: &[Printed]) -> Self {
+        let read = |cards: &[Printed]| cards.iter().map(|c| compiled(*c)).collect();
+        Self::made(form, [read(mine), read(theirs)])
+    }
+
+    /// The same, of definitions.
+    pub fn of(decks: [Vec<CardDefinition>; 2]) -> Self {
+        Self::made(Form::Agent, decks)
+    }
+    fn made(form: Form, decks: [Vec<CardDefinition>; 2]) -> Self {
         let [me, opponent] = decks.each_ref().map(|cards| {
             let json = serde_json::to_string(cards).expect("definitions");
             Ir::parse(&json).expect("definitions").items().to_vec()
