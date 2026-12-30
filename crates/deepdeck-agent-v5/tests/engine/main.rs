@@ -7,6 +7,7 @@ mod discards;
 mod exiled;
 mod nomads;
 mod repeats;
+mod storm;
 
 use deepdeck_agent_v5::agent::ahead::{Ahead, Brought, Counted, Made, Want};
 use deepdeck_agent_v5::agent::decision::{Decision, Table};
