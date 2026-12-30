@@ -1,9 +1,11 @@
 //! A card in a graveyard that a walker brings back wins the game: it is read with the cards at hand.
 
 use crate::faces::{TAMIYO, two_faced};
-use crate::{Match, Printed, answer, asked, at, nothing};
+use crate::{Match, Printed, answer_to, asked, at, nothing, read};
+use deepdeck_agent_v5::agent::decision::Decision;
 use deepdeck_agent_v5::agent::whole::brought_back;
-use deepdeck_engine_runtime::engine::DecisionKind;
+use deepdeck_engine_runtime::engine::{DecisionKind, EngineDecisionRequest, GameState};
+use deepdeck_net::Sym;
 use serde_json::{Value, json};
 
 const TRAP: Printed = (
@@ -80,6 +82,30 @@ fn winner(there: &Value, at_hand: bool) -> (Option<String>, Vec<String>) {
     winner_with(&cards(), there, at_hand)
 }
 
+/// The question as a player sees it: the Islands of my library and all of theirs are cards nobody knows.
+fn unseen(state: &GameState, request: &EngineDecisionRequest) -> Decision {
+    let mut shown = serde_json::to_value(state).expect("plain data");
+    for player in shown["players"].as_array_mut().expect("players") {
+        for (i, card) in player["library"]
+            .as_array_mut()
+            .expect("cards")
+            .iter_mut()
+            .enumerate()
+        {
+            if ["Island", "Forest"].contains(&card["definition"]["name"].as_str().unwrap_or("")) {
+                *card = json!({"instanceId": format!("hidden:{i}")});
+            }
+        }
+    }
+    Decision::new(
+        Sym::new(&request.id),
+        Sym::new(&request.player_id),
+        read(request),
+        read(&shown),
+        None,
+    )
+}
+
 fn winner_with(cards: &Match, there: &Value, at_hand: bool) -> (Option<String>, Vec<String>) {
     let agent = cards.counted_agent(at_hand);
     let mut taken = vec![];
@@ -87,7 +113,7 @@ fn winner_with(cards: &Match, there: &Value, at_hand: bool) -> (Option<String>, 
         if request.player_id != "me" {
             return nothing(request);
         }
-        let option = answer(&agent, state, request);
+        let option = answer_to(&agent, &unseen(state, request), request);
         let read_on = agent
             .decision_record()
             .map(|record| record.get("net").py_str());

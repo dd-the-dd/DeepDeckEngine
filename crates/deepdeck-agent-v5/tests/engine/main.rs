@@ -278,7 +278,12 @@ pub fn asked(state: &GameState, request: &EngineDecisionRequest) -> Decision {
 
 /// The option the agent takes.
 pub fn answer(agent: &TreeAgent, state: &GameState, request: &EngineDecisionRequest) -> usize {
-    let taken = agent.make_decision(&asked(state, request));
+    answer_to(agent, &asked(state, request), request)
+}
+
+/// The option the agent takes when it is asked this.
+pub fn answer_to(agent: &TreeAgent, decision: &Decision, request: &EngineDecisionRequest) -> usize {
+    let taken = agent.make_decision(decision);
     let cards: Vec<String> = taken
         .get("cardInstanceIds")
         .items()
