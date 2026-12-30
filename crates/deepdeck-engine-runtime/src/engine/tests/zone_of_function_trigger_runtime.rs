@@ -331,12 +331,16 @@ fn a_graveyard_card_observes_an_opponents_life_gain() {
     engine.state.players[0].graveyard = vec![fire];
     engine.state.players[0].mana_pool = pool(&["R"]);
     admit(&mut engine);
-    engine.gain_life("player-0", 2, None).expect("own life gain");
+    engine
+        .gain_life("player-0", 2, None)
+        .expect("own life gain");
     assert!(
         engine.state.stack.is_empty(),
         "its owner's gain is not observed"
     );
-    engine.gain_life("player-1", 2, None).expect("opponent life gain");
+    engine
+        .gain_life("player-1", 2, None)
+        .expect("opponent life gain");
     assert_eq!(engine.state.stack.len(), 1);
     resolve_stack(&mut engine);
     assert!(in_zone(&engine.state.players[0].hand, "fire"));

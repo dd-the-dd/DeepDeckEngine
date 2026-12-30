@@ -93,7 +93,9 @@ fn gaining_three_life_puts_that_many_counters() {
     engine
         .admit_explicit_test_fixture_objects()
         .expect("fixture objects are admitted");
-    engine.gain_life("player-0", 3, None).expect("life is gained");
+    engine
+        .gain_life("player-0", 3, None)
+        .expect("life is gained");
     engine
         .resolve_top_stack(&mut EmeritusDecisionProvider)
         .expect("the trigger resolves");
