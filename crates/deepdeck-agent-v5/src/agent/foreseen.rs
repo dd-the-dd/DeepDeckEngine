@@ -57,6 +57,71 @@ fn apart(a: &Marking, b: &Marking) -> Vec<(Sym, f64, f64)> {
     out
 }
 
+/// What a turn's beginning sets, or only counts what other places hold: no reason to say a position was not foreseen.
+fn passing(place: Sym) -> bool {
+    let counts = ["hand:me", "hand:opponent", "gy:me", "gy:opponent"];
+    let of_a_turn = [
+        "phase:",
+        "window:",
+        "libSize:",
+        "libOut:",
+        "landDrops:",
+        "leftThisTurn:",
+        "lostAtTurn:",
+        "drew:",
+        "storm:",
+        "creaturesDied:",
+        "lifeLost:",
+        "attacked:",
+        "once:",
+        "mana:",
+    ];
+    counts.contains(&place.as_str()) || of_a_turn.iter().any(|p| place.starts_with(p))
+}
+
+/// Over all that was foreseen, of the best move and of any, by place names (another net may name the same cards): how many
+/// playouts stood where the game now is but for the cards I drew, and the nearest one.
+fn loosely(last: &Last, now: &Marking) -> Value {
+    let mut out = serde_json::Map::new();
+    for (whose, best) in [("best", true), ("any", false)] {
+        let mut near: Option<(usize, usize, Vec<(Sym, f64, f64)>)> = None;
+        let mut hit: BTreeMap<usize, usize> = BTreeMap::new();
+        let mut all: BTreeMap<usize, usize> = BTreeMap::new();
+        let moves = if best { 1 } else { last.stood.len() };
+        for (_, _, stood) in last.stood.iter().take(moves) {
+            for (turn, m) in stood {
+                let mut away = apart(m, now);
+                away.retain(|(p, ..)| !passing(*p));
+                let n = away
+                    .iter()
+                    .filter(|(p, had, has)| !(p.starts_with("hand:me:") && has > had))
+                    .count();
+                *all.entry(*turn).or_default() += 1;
+                if n == 0 {
+                    *hit.entry(*turn).or_default() += 1;
+                }
+                if near.as_ref().is_none_or(|x| n < x.0) {
+                    near = Some((n, *turn, away));
+                }
+            }
+        }
+        let shown = near.map(|(n, turn, away)| {
+            let what: Vec<String> = away
+                .iter()
+                .take(25)
+                .map(|(p, a, b)| format!("{p} {a}>{b}"))
+                .collect();
+            json!({"away": n, "turn": turn, "what": what})
+        });
+        out.insert(
+            whose.into(),
+            json!({"hit": hit.iter().map(|(t, n)| (t.to_string(), json!(n))).collect::<serde_json::Map<_, _>>(),
+                "of": all.iter().map(|(t, n)| (t.to_string(), json!(n))).collect::<serde_json::Map<_, _>>(), "near": shown}),
+        );
+    }
+    Value::Object(out)
+}
+
 pub fn asked(agent: usize, tree: &Rc<TurnTree>, root: &Marking, kept: usize) {
     let now = seen(root);
     let place = tree.e.where_(root);
@@ -67,7 +132,7 @@ pub fn asked(agent: usize, tree: &Rc<TurnTree>, root: &Marking, kept: usize) {
         };
         let same = apart(&seen(&last.root), &now).is_empty();
         if !Rc::ptr_eq(&last.tree, tree) {
-            return json!({"otherNet": true, "same": same});
+            return json!({"otherNet": true, "same": same, "loose": loosely(last, &now)});
         }
         let mut near: Option<(usize, usize, Vec<(Sym, f64, f64)>)> = None;
         let mut by: BTreeMap<String, usize> = BTreeMap::new();
@@ -108,7 +173,7 @@ pub fn asked(agent: usize, tree: &Rc<TurnTree>, root: &Marking, kept: usize) {
                 (turn.to_string(), n)
             })
             .collect();
-        json!({"same": same, "by": by, "stood": stood, "near": near.map(|(n, turn, away)| json!({
+        json!({"loose": loosely(last, &now), "same": same, "by": by, "stood": stood, "near": near.map(|(n, turn, away)| json!({
             "away": n, "turn": turn,
             "what": away.iter().take(12).map(|(p, a, b)| format!("{p} {a}>{b}")).collect::<Vec<_>>()}))})
     });

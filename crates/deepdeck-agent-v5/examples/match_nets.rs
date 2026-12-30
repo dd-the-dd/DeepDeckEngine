@@ -20,6 +20,24 @@ use std::time::Instant;
 
 struct Quiet;
 
+/// The MB this process has asked for and holds.
+fn held_mb() -> f64 {
+    #[cfg(windows)]
+    {
+        #[link(name = "kernel32")]
+        unsafe extern "system" {
+            fn GetCurrentProcess() -> isize;
+            fn K32GetProcessMemoryInfo(process: isize, out: *mut [usize; 9], size: u32) -> i32;
+        }
+        let mut out = [0usize; 9];
+        // SAFETY: `out` is as large as the structure (72 bytes), whose eighth word is `PagefileUsage`.
+        unsafe { K32GetProcessMemoryInfo(GetCurrentProcess(), &mut out, 72) };
+        out[7] as f64 / 1e6
+    }
+    #[cfg(not(windows))]
+    0.0
+}
+
 fn idle(actions: &[(String, String)]) -> String {
     let calm = |id: &str| {
         ["pass", "finish", "done", "keep"]
@@ -98,6 +116,7 @@ impl Seats {
         );
         let began = Instant::now();
         self.free[seat].1 += 1000.0 * (began - self.free[seat].0).as_secs_f64();
+        let mb = held_mb();
         let answer = agent.make_decision(&decision);
         self.free[seat].0 = Instant::now();
         let told = foreseen::told();
@@ -105,7 +124,7 @@ impl Seats {
             let free = std::mem::take(&mut self.free[seat].1).round();
             println!(
                 "FORESEEN|{}",
-                json!({"seat": seat, "turn": state.turn_number, "freeMs": free, "searches": told})
+                json!({"seat": seat, "turn": state.turn_number, "freeMs": free, "searches": told, "mb": [mb.round(), held_mb().round()]})
             );
         }
         self.ms.push(1000.0 * began.elapsed().as_secs_f64());
