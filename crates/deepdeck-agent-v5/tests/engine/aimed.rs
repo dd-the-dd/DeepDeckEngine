@@ -92,6 +92,34 @@ const WAYFINDER: Printed = (
     "2/2",
     "When this creature enters, you may search your library for a basic land card, reveal it, put it into your hand, then shuffle.",
 );
+const SKATEBOARD: Printed = (
+    "Skateboard",
+    "Artifact — Equipment",
+    "{1}",
+    "",
+    "When this Equipment enters, tap target permanent.\nEquipped creature gets +1/+0 and has haste.\nEquip {1} ({1}: Attach to target creature you control. Equip only as a sorcery.)",
+);
+const CUTTER: Printed = (
+    "Cori-Steel Cutter",
+    "Artifact — Equipment",
+    "{1}{R}",
+    "",
+    "Equipped creature gets +1/+1 and has trample and haste.\nFlurry — Whenever you cast your second spell each turn, create a 1/1 white Monk creature token with prowess. You may attach this Equipment to it. (Whenever you cast a noncreature spell, the token gets +1/+1 until end of turn.)\nEquip {1}{R}",
+);
+const TEZZERET: Printed = (
+    "Tezzeret, Cruel Captain",
+    "Legendary Planeswalker — Tezzeret",
+    "{3}",
+    "4",
+    "Whenever an artifact you control enters, put a loyalty counter on Tezzeret.\n0: Untap target artifact or creature. If it's an artifact creature, put a +1/+1 counter on it.\n−3: Search your library for an artifact card with mana value 1 or less, reveal it, put it into your hand, then shuffle.\n−7: You get an emblem with \"At the beginning of combat on your turn, put three +1/+1 counters on target artifact you control. If it's not a creature, it becomes a 0/0 Robot artifact creature.\"",
+);
+const ORNITHOPTER: Printed = (
+    "Ornithopter",
+    "Artifact Creature — Thopter",
+    "{0}",
+    "0/2",
+    "Flying",
+);
 const WELDER: Printed = (
     "Goblin Welder",
     "Creature — Goblin Artificer",
@@ -178,7 +206,17 @@ fn check(case: &str, casts: &[(Printed, &[On])], copy: &[On], mine: Value, their
         .iter()
         .copied()
         .chain([
-            BEAR, GIANT, WURM, PLAINS, ISLAND, SWAMP, MOUNTAIN, RING, PEARL, WAYFINDER,
+            BEAR,
+            GIANT,
+            WURM,
+            PLAINS,
+            ISLAND,
+            SWAMP,
+            MOUNTAIN,
+            RING,
+            PEARL,
+            WAYFINDER,
+            ORNITHOPTER,
         ])
         .collect();
     let cards = Match::new(&bodies, &their);
@@ -555,5 +593,33 @@ fn a_swap_is_on_the_artifact_and_on_the_card() {
             let theirs = there(&[WELDER, RING, PEARL]);
             check(&case, &[(WELDER, on)], &[], there(&[RING, PEARL]), theirs);
         }
+    }
+}
+
+/// The Equipment goes to that creature, tapped or not.
+#[test]
+fn an_equip_is_on_the_creature_it_targets() {
+    for gear in [SKATEBOARD, CUTTER] {
+        for (name, tapped) in [(BEAR.0, false), (BEAR.0, true), (GIANT.0, false)] {
+            let theirs = json!({"battlefield": [
+                at(gear.0, json!({})), at(BEAR.0, json!({"tapped": name == BEAR.0 && tapped})), at(GIANT.0, json!({}))
+            ]});
+            let on = On::Card("opponent", "battlefield", name, tapped);
+            let case = format!("{} on {name}, tapped: {tapped}", gear.0);
+            check(&case, &[(gear, &[on])], &[], json!({}), theirs);
+        }
+    }
+}
+
+/// A creature, a card that is none, and an artifact creature, which gets a counter too.
+#[test]
+fn an_untap_is_on_the_permanent_it_targets() {
+    for name in [BEAR.0, RING.0, ORNITHOPTER.0] {
+        let tapped = |c: Printed| at(c.0, json!({"tapped": true}));
+        let theirs = json!({"battlefield": [
+            at(TEZZERET.0, json!({"counters": {"loyalty": 4}})), tapped(BEAR), tapped(RING), tapped(ORNITHOPTER)
+        ]});
+        let on = On::Card("opponent", "battlefield", name, true);
+        check(name, &[(TEZZERET, &[on])], &[], json!({}), theirs);
     }
 }

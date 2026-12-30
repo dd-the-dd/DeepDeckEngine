@@ -91,7 +91,7 @@ fn told_on(tree: &TurnTree, t: &Transition, cards_only: bool) -> Vec<Sym> {
         &["entered", "picks", "target"]
     } else {
         &[
-            "target", "enchants", "granted", "counters", "shield", "kind",
+            "target", "enchants", "attach", "granted", "counters", "shield", "kind", "untaps",
         ]
     };
     let known = |k: &Sym| {
@@ -100,7 +100,10 @@ fn told_on(tree: &TurnTree, t: &Transition, cards_only: bool) -> Vec<Sym> {
     };
     let said = keys.iter().find_map(|key| {
         let kind = t.told(key).sym().filter(|k| !k.is_empty())?;
-        (["entered", "picks", "target", "enchants"].contains(key) || known(&kind)).then_some(kind)
+        // (what untaps may be no creature; its own source is not its target)
+        let named = ["entered", "picks", "target", "enchants"].contains(key)
+            || *key == "untaps" && Some(kind) != t.card;
+        (named || known(&kind)).then_some(kind)
     });
     said.into_iter().collect()
 }
@@ -398,7 +401,48 @@ fn rule_index(item: &Ir) -> Option<usize> {
     if !rule.is_map() {
         return None;
     }
-    number_as_read(item.get("card").get("definition"), rule)
+    let definition = item.get("card").get("definition");
+    number_as_read(definition, rule).or_else(|| {
+        // (the Engine writes what an equip does, not the keyword the card has)
+        let does = rule.get("effects").items();
+        let equips = does.len() == 1
+            && does[0].kind() == "attachPermanent"
+            && does[0].get("to").get("id").py_str() == "equipTarget";
+        let mut printed = definition.get("rules").items().iter();
+        printed
+            .position(|r| r.get("ability").kind() == "equip")
+            .filter(|_| equips)
+    })
+}
+
+/// An equip that resolves: the Equipment goes to a creature, from where it is. One way per creature kind and place; none
+/// when it goes nowhere.
+fn attached(tree: &TurnTree, marking: &Marking, mine: &[Move], equip: &Move) -> Vec<(Move, Move)> {
+    let effect = tree.coupe(equip).1.clone();
+    let asks = effect.outputs.iter().map(|(p, _)| *p);
+    let Some(request) = asks.into_iter().find(|p| p.starts_with("equipReq:")) else {
+        return vec![(equip.clone(), effect)];
+    };
+    let there = marking.with(request, marking.at(request) + 1.0);
+    let goes = |t: &&Move| {
+        t.is("attach")
+            && t.takes(request)
+            && *t.told("attach") != *"stays"
+            && tree.net.enabled(&there, t)
+    };
+    let made = mine.iter().filter(goes).map(|t| {
+        let inputs = t.inputs.iter().filter(|(p, _)| *p != request);
+        let outputs = effect.outputs.iter().filter(|(p, _)| *p != request);
+        let whole = Arc::new(Transition {
+            id: sym!("{}~{}", equip.id, t.id),
+            inputs: inputs.copied().collect(),
+            outputs: outputs.chain(&t.outputs).copied().collect(),
+            urgent: false,
+            ..(**t).clone()
+        });
+        (whole.clone(), whole)
+    });
+    made.collect()
 }
 
 /// A delayed trigger that stands on its own ("at the beginning of your next upkeep, pay ..."): it resolves the way its
@@ -535,13 +579,11 @@ pub fn ways(tree: &TurnTree, marking: &Marking, item: &Ir, side: Sym) -> Ways {
         return delayed(&mine, item).into();
     };
     if *kind == "activatedAbility" {
+        // (its cost is paid already)
         return mine
-            .into_iter()
+            .iter()
             .filter(|t| t.is("activate") && *t.told("ability") == Ir::Int(index as i64))
-            .map(|t| {
-                let effect = tree.coupe(&t).1.clone(); // (its cost is paid already)
-                (t, effect)
-            })
+            .flat_map(|t| attached(tree, marking, &mine, t))
             .collect::<Vec<_>>()
             .into();
     }
