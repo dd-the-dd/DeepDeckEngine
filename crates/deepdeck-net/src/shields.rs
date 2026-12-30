@@ -294,7 +294,7 @@ impl Models {
                 };
                 let end = start + name.len();
                 if text.get(start..end) == Some(name)
-                    && (start == 0 || b":+@^~ (".contains(&text.as_bytes()[start - 1]))
+                    && (start == 0 || b":+@^~> (".contains(&text.as_bytes()[start - 1]))
                     && best.is_none_or(|(s, e, _)| end - start > e - s)
                 {
                     best = Some((start, end, model.kind));
