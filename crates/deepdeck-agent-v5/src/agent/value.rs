@@ -1944,3 +1944,36 @@ pub fn resolved(raw: &Ir, player_id: Sym) -> Ir {
 // Not used by v5, not ported: `_decide`, `_starts`, `_casts`, `_outcome`, `_plan_passes`, `_read_on`, `_asked` and `_there`'s
 // position (`tree.rs` has the live ones), the arbiter, `_refit`, `_fitted`, `_strangers` (nothing is pruned), `_think_on` and `_Rest`
 // (`ponder` off), `turn_ms`, `_share`, `_quick`, `summary`, `FirstToWinAgent`; `background` and `fast` are always on
+
+impl TreeAgent {
+    /// What each structure holds; with `shed`, it is emptied before `f` is told.
+    pub fn weigh(&self, shed: bool, f: &mut dyn FnMut(&str, usize)) {
+        f("nets(count)", self.planner.nets.borrow().len());
+        f("trees(count)", self.trees.borrow().len());
+        f("searches(count)", self.searches.borrow().len());
+        f("andor(count)", self.planner.andor.borrow().len());
+        f("across(count)", self.planner.across.borrow().len());
+        let trees: Vec<_> = self.trees.borrow().values().map(|(_, t)| t.clone()).collect();
+        for t in &trees { t.weigh(shed, f); }
+        drop(trees);
+        let all: Vec<_> = self.searches.borrow().values().map(|(_, s)| s.e.clone()).collect();
+        for e in &all { e.weigh(shed, f); }
+        drop(all);
+        for held in [&self.planner.andor, &self.planner.across] {
+            for seat in held.borrow().values() { seat.weigh(shed, f); }
+        }
+        if shed {
+            *self.tried.borrow_mut() = None; self.went.borrow_mut().clear(); *self.stood.borrow_mut() = Default::default(); f("tried+went+stood", 0);
+            *self.plan.borrow_mut() = None; *self.had.borrow_mut() = None; *self.choice.borrow_mut() = None; *self.performed.borrow_mut() = None; f("plans", 0);
+            *self.owed.borrow_mut() = None; self.after.borrow_mut().clear();
+            let n = self.trees.borrow().len(); self.trees.borrow_mut().clear(); f("trees", n);
+            *self.hands.borrow_mut() = None; *self.hands_first.borrow_mut() = None; *self.hand_net.borrow_mut() = None; f("hands", 0);
+            let n = self.searches.borrow().len(); self.searches.borrow_mut().clear(); f("searches", n);
+            self.planner.andor.borrow_mut().clear(); self.planner.across.borrow_mut().clear(); f("seats", 0);
+            *self.at.borrow_mut() = None;
+            let n = self.planner.nets.borrow().len(); self.planner.nets.borrow_mut().clear(); f("nets", n);
+            self.made.borrow_mut().clear(); self.made_near.borrow_mut().clear(); self.jobs.borrow_mut().clear(); f("made+jobs", 0);
+            self.on_stack.borrow_mut().clear(); self.game.borrow_mut().clear(); f("seen", 0);
+        }
+    }
+}

@@ -204,3 +204,14 @@ impl Seat {
         })
     }
 }
+
+impl Seat {
+    pub fn weigh(&self, shed: bool, f: &mut dyn FnMut(&str, usize)) {
+        { let n = self.h.borrow().len(); if shed { *self.h.borrow_mut() = Default::default(); } f("seat.h", n); }
+        { let n = self.declared.borrow().len(); if shed { *self.declared.borrow_mut() = Default::default(); } f("seat.declared", n); }
+        { let n = self.stops.borrow().len(); if shed { *self.stops.borrow_mut() = Default::default(); } f("seat.stops", n); }
+        self.all_my_moves.weigh(shed, f);
+        self.their_moves.weigh(shed, f);
+        if let Some(m) = self.every_reply.get() { m.weigh(shed, f); }
+    }
+}

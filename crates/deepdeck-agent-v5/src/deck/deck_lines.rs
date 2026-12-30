@@ -1316,3 +1316,12 @@ pub(crate) fn card_of_kind(net: &Live, side: Sym, kind: Sym) -> Sym {
 }
 
 // Not used by v5, not ported: Potential.piece_value
+
+impl Potential {
+    pub fn weigh(&self, shed: bool, f: &mut dyn FnMut(&str, usize)) {
+        { let n = self.split.borrow().len(); if shed { *self.split.borrow_mut() = Default::default(); } f("potential.split", n); }
+        { let n = self.line_worths.borrow().len(); if shed { *self.line_worths.borrow_mut() = Default::default(); } f("potential.line_worths", n); }
+        if let Some(r) = &self.resources { r.weigh(shed, f); }
+        { let n = self.lines.odds.borrow().len(); if shed { self.lines.odds.borrow_mut().clear(); } f("lines.odds", n); }
+    }
+}

@@ -4363,3 +4363,26 @@ impl Iterator for AuFur {
 
 // Not ported: `_Base.tour`, `_Base.suite`, `_Base.depart` and `TurnTree.depart` (the first two are overridden, nothing
 // calls the last two), the `journal`, `trace` and `coince` of a study run (v5 sets none of them).
+
+impl TurnTree {
+    pub fn weigh(&self, shed: bool, f: &mut dyn FnMut(&str, usize)) {
+        let (mut read, mut after, mut left) = (0, 0, 0);
+        for p in self.vus.borrow().values() {
+            let p = p.borrow();
+            read += p.lus.len();
+            after += p.lus.iter().map(|x| x.len()).sum::<usize>();
+            left += p.suite.len() + p.reste.as_ref().map_or(0, Vec::len) + p.avant.len();
+        }
+        f("tree.vus.read(count)", read);
+        f("tree.vus.positions(count)", after);
+        f("tree.vus.arcs(count)", left);
+        { let mut c = self.coups.borrow_mut();
+          let n = c.listes.len(); if shed { c.listes = Default::default(); } f("tree.coups.listes", n);
+          let n = c.elans.len(); if shed { c.elans = Default::default(); } f("tree.coups.elans", n);
+          let n = c.rapides.len(); if shed { c.rapides = Default::default(); } f("tree.coups.rapides", n);
+          let n = c.paires.len() + c.esperes.len(); if shed { c.clear(); } f("tree.coups.others", n); }
+        let n = self.vus.borrow().len(); if shed { *self.vus.borrow_mut() = Default::default(); } f("tree.vus", n);
+        let n = self.notes.borrow().len(); if shed { *self.notes.borrow_mut() = Default::default(); } f("tree.notes", n);
+        let n = self.bras.borrow().iter().map(Vec::len).sum(); if shed { *self.bras.borrow_mut() = Default::default(); } f("tree.bras", n);
+    }
+}

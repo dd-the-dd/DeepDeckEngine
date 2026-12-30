@@ -1102,3 +1102,9 @@ impl Side {
             .unwrap_or(0.0)
     }
 }
+
+impl Resources {
+    pub fn weigh(&self, shed: bool, f: &mut dyn FnMut(&str, usize)) {
+        { let n = self.memo.borrow().len(); if shed { *self.memo.borrow_mut() = Default::default(); } f("resources.memo", n); }
+    }
+}

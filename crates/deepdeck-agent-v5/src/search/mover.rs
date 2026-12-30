@@ -2172,3 +2172,19 @@ pub fn mana_classes(
 }
 
 // Not ported: unlockers (only the proof search's filtered mover, `SearchState.my_moves`, asks for it).
+
+impl Mover {
+    pub fn weigh(&self, shed: bool, f: &mut dyn FnMut(&str, usize)) {
+        { let n = self.settled.borrow().len(); if shed { *self.settled.borrow_mut() = Default::default(); } f("mover.settled", n); }
+        { let n = self.ways.borrow().len(); if shed { *self.ways.borrow_mut() = Default::default(); } f("mover.ways", n); }
+        { let n = self.paid_for.borrow().len(); if shed { *self.paid_for.borrow_mut() = Default::default(); } f("mover.paid_for", n); }
+        { let n = self.there.borrow().len(); if shed { *self.there.borrow_mut() = Default::default(); } f("mover.there", n); }
+        { let n = self.makes_now.borrow().len(); if shed { *self.makes_now.borrow_mut() = Default::default(); } f("mover.makes_now", n); }
+        { let n = self.kind_ids.borrow().len(); if shed { *self.kind_ids.borrow_mut() = Default::default(); } f("mover.kind_ids", n); }
+        { let n = self.bounds.borrow().len(); if shed { *self.bounds.borrow_mut() = Default::default(); } f("mover.bounds", n); }
+        { let n = self.asked.borrow().len(); if shed { *self.asked.borrow_mut() = Default::default(); } f("mover.asked", n); }
+        { let n = self.tapped.borrow().len(); if shed { *self.tapped.borrow_mut() = Default::default(); } f("mover.tapped", n); }
+        { let n = self.costs.borrow().len(); if shed { *self.costs.borrow_mut() = Default::default(); } f("mover.costs", n); }
+        { let n = self.cost_ids.borrow().len(); if shed { *self.cost_ids.borrow_mut() = Default::default(); } f("mover.cost_ids", n); }
+    }
+}

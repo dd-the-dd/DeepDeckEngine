@@ -1482,3 +1482,13 @@ impl WinShare {
         self.leaf(root, marking, attacker, &[], false)
     }
 }
+
+impl WinShare {
+    pub fn weigh(&self, shed: bool, f: &mut dyn FnMut(&str, usize)) {
+        { let n = self.turns.borrow().len(); if shed { *self.turns.borrow_mut() = Default::default(); } f("share.turns", n); }
+        { let n = self.steps.borrow().len(); if shed { *self.steps.borrow_mut() = Default::default(); } f("share.steps", n); }
+        { let n = self.leaves.borrow().len(); if shed { *self.leaves.borrow_mut() = Default::default(); } f("share.leaves", n); }
+        for seat in self.seats.borrow().values() { seat.weigh(shed, f); }
+        if let Some(p) = &self.potential { p.weigh(shed, f); }
+    }
+}
