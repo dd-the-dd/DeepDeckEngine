@@ -36,6 +36,7 @@ mod offers;
 mod opening;
 mod order;
 mod other_player;
+mod own_legend;
 mod payments;
 mod picks;
 mod repeats;
