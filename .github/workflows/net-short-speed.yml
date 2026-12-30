@@ -1,4 +1,5 @@
-# MEASURE ONLY, never merged: the net v5 reads against the compact one, searched on the same positions.
+# MEASURE ONLY, never merged: the net v5 reads against the compact one, searched on the same positions. One job a pair of decks
+# (both nets on one machine), and the games apart, so that each is read as soon as it is done.
 name: Net short speed
 on:
   push:
@@ -7,28 +8,57 @@ permissions:
   contents: read
 env:
   RUST_MIN_STACK: 67108864
-  RUN: cargo test --locked --release -p deepdeck-agent-v5 --test search -- --nocapture --exact
 jobs:
-  speed:
+  build:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - run: rustup show
-      - run: cargo test --locked --release -p deepdeck-agent-v5 --test search --no-run
-        id: made
-      - name: One machine, both nets, one after the other
+      - name: Compile once
         shell: bash
         run: |
-          for pair in "post green" "elves green" "breakfast green" "taxes green"; do
-            for form in own short; do
-              MEASURE="$pair $form" timeout 700 $RUN compact_speed::a_measure_of_the_two_nets 2>&1 | grep -E "^(BUILT|SEARCH)|panicked|^error|FAILED" || echo "STOPPED|$pair $form"
-            done
-          done
-      - name: Along games
-        if: ${{ !cancelled() && steps.made.outcome == 'success' }}
-        shell: bash
+          cargo test --locked --release -p deepdeck-agent-v5 --test search --no-run --message-format=json-render-diagnostics > made.json
+          cp "$(jq -r 'select(.reason == "compiler-artifact" and .target.name == "search" and .executable != null) | .executable' made.json | tail -1)" probe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: probe
+          path: probe
+          retention-days: 3
+  speed:
+    name: speed (${{ matrix.pair }})
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        pair: ["taxes green", "breakfast green", "elves green", "post green"]
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: probe
+      - shell: bash
         run: |
-          for pair in "taxes green" "taxes breakfast" "elves green"; do
-            GAMES="$pair" timeout 600 $RUN compact_speed::a_measure_along_games 2>&1 | grep -E "^(START|TURN)|panicked|^error|FAILED" || echo "STOPPED|$pair"
+          chmod +x probe
+          for form in own short; do
+            MEASURE="${{ matrix.pair }} $form" timeout 700 ./probe --nocapture --exact compact_speed::a_measure_of_the_two_nets 2>&1 | grep --line-buffered -E "^(BUILT|SEARCH)|panicked|FAILED" || echo "STOPPED|${{ matrix.pair }} $form"
           done
+  games:
+    name: games (${{ matrix.pair }})
+    needs: [build, speed]
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        pair: ["taxes green", "taxes breakfast", "elves green"]
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: probe
+      - shell: bash
+        run: |
+          chmod +x probe
+          GAMES="${{ matrix.pair }}" timeout 1200 ./probe --nocapture --exact compact_speed::a_measure_along_games 2>&1 | grep --line-buffered -E "^(START|TURN)|panicked|FAILED" || echo "STOPPED|${{ matrix.pair }}"
