@@ -461,14 +461,13 @@ impl GameEngine {
         let stack_id = format!("stack:{}", self.stack_sequence);
         let card_id = card.instance_id.clone();
         let spell_definition = card.definition.clone();
+        // CR 702.40a: every spell cast before it this turn, by any player.
         let storm_copy_count = if has_keyword(&spell_definition, "storm") {
             self.state
                 .events
                 .iter()
                 .filter(|event| {
-                    event.turn_number == self.state.turn_number
-                        && event.kind == "spellCast"
-                        && event.player_id.as_deref() == Some(action.player_id.as_str())
+                    event.turn_number == self.state.turn_number && event.kind == "spellCast"
                 })
                 .count()
         } else {
