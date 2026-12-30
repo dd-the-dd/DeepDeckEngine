@@ -1218,7 +1218,7 @@ impl WinShare {
                 for step in seat.all_my_moves.with_mana(marking, t)? {
                     let mana = self.net.transitions.need(step.transition);
                     for _ in 0..step.times {
-                        m = self.net.fire(&m, mana);
+                        m = self.net.fire(&m, &mana);
                     }
                 }
                 Some(self.net.settle(&self.net.fire(&m, t)))
