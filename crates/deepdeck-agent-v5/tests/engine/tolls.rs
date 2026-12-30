@@ -144,7 +144,7 @@ fn many_different_creatures_are_weighed_in_time() {
                 .iter()
                 .find(|c| c.definition.name == "Phyrexian Dreadnought");
             let creature = &creature.expect("it entered").instance_id;
-            let given = serde_json::to_string(taken).expect("an option");
+            let given = serde_json::to_string(&taken.decisions).expect("a choice");
             // (it pays for itself, and goes as when nothing is given up)
             let itself = given.contains(&format!("\"{creature}\""));
             assert!(
