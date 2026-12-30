@@ -1,7 +1,7 @@
 //! The order of triggers put on the stack together (CR 603.3b): every order that is not the same as another is one choice,
 //! played out over the next turns; the questions that follow have the answers of the order chosen.
 
-use super::looks::orders;
+use super::ways::{from_best, swapped};
 use super::{V5, ranked};
 use crate::agent::decision::{Decision, attempt, text};
 use crate::agent::stack::{Pending, read_stack};
@@ -12,9 +12,6 @@ use deepdeck_net::{Ir, Map, Sym, ir, sym};
 use std::rc::Rc;
 
 const ASKED: &str = "triggerOrder:";
-/// The most triggers whose orders are all told apart (120 orders). Of more, each is tried first, the others as they came: the
-/// Engine asks again for those left.
-const ORDERED: usize = 5;
 
 fn waits_for_its_place(item: &Ir) -> bool {
     *item.get("abilityKind") == *"triggeredAbility"
@@ -66,11 +63,7 @@ impl TreeAgent {
             None
         });
         if let Some(action) = order.as_ref().and_then(|order| choose(*order.first()?)) {
-            *self.first_to_last.borrow_mut() = if ids.len() > ORDERED {
-                vec![]
-            } else {
-                order.unwrap_or_default()
-            };
+            *self.first_to_last.borrow_mut() = order.unwrap_or_default();
             return Some(decision.choose(action));
         }
         self.count("order.unread");
@@ -148,46 +141,18 @@ impl TreeAgent {
         if own.iter().all(|object| !object.read) {
             return Ok(None);
         }
-        let places: Vec<Sym> = (0..ids.len()).map(|i| sym!("{i}")).collect();
-        let tried: Vec<Vec<Sym>> = if ids.len() <= ORDERED {
-            orders(&places)
-        } else {
-            self.count("order.firstOnly");
-            (0..places.len())
-                .map(|i| {
-                    let mut order = places.clone();
-                    let first = order.remove(i);
-                    order.insert(0, first);
-                    order
-                })
-                .collect()
-        };
         let looks: Vec<String> = mine.iter().map(|item| look(item)).collect();
-        let mut apart: Map<Vec<&String>, Vec<usize>> = Map::default();
-        for order in tried {
-            let order: Vec<usize> = order
-                .iter()
-                .map(|place| place.parse().expect("a place"))
-                .collect();
-            let seen = order.iter().map(|i| &looks[*i]).collect();
-            apart.entry(seen).or_insert(order);
-        }
-        let ways: Map<Sym, Vec<usize>> = apart
-            .into_values()
-            .enumerate()
-            .map(|(i, order)| (sym!("order {i}"), order))
-            .collect();
         let named = |order: &[usize]| -> Vec<Sym> { order.iter().map(|i| ids[*i]).collect() };
-        if let [only] = &ways.values().collect::<Vec<_>>()[..] {
-            return Ok(Some(named(only)));
+        let given: Vec<usize> = (0..ids.len()).collect();
+        if looks.iter().all(|look| *look == looks[0]) {
+            return Ok(Some(named(&given)));
         }
-        let (objects, ways) = (Rc::new(objects), Rc::new(ways));
+        let objects = Rc::new(objects);
         let resolved = {
-            let (tree, root, ways) = (tree.clone(), root.clone(), ways.clone());
-            Rc::new(move |key: Sym, deal: &Tirage| {
+            let (tree, root) = (tree.clone(), root.clone());
+            Rc::new(move |way: &[usize], deal: &Tirage| {
                 let (m, mut order) = tree.melange(&root, deal);
                 *tree.root.borrow_mut() = root.clone();
-                let way = &ways[&key];
                 let (first, rest) = objects.split_at(over);
                 let (own, last) = rest.split_at(way.len());
                 let all = first
@@ -199,24 +164,38 @@ impl TreeAgent {
             })
         };
         let deals = self.deals(&bare, &root);
-        let first = deals.get(0);
-        let mut prior: Vec<(Sym, f64)> = ways
-            .keys()
-            .map(|key| (*key, tree.note(&root, &resolved(*key, &first).0, me())))
+        let deal = deals.get(0);
+        let time = self.searching();
+        let looked = from_best(
+            given,
+            &|order| -> Vec<&String> { order.iter().map(|i| &looks[*i]).collect() },
+            &|order| swapped(order),
+            &mut |order| tree.note(&root, &resolved(order, &deal).0, me()),
+            &|looked| time(1.0, looked),
+        );
+        if !looked.every {
+            self.count("order.outOfTime");
+        }
+        // (between equal ones, as they came)
+        let played = looked.ways.iter().take(self.within_reach()).enumerate();
+        let ways: Map<Sym, (Rc<Vec<usize>>, f64)> = played
+            .map(|(i, (order, worth))| (sym!("order {i}"), (Rc::new(order.clone()), *worth)))
             .collect();
-        prior.sort_by(|a, b| b.1.total_cmp(&a.1)); // (between equal ones, as they came)
-        let prior: Map<Sym, f64> = prior.into_iter().collect();
+        let prior: Map<Sym, f64> = ways
+            .iter()
+            .map(|(key, (_, worth))| (*key, *worth))
+            .collect();
         let labels: Map<Sym, Sym> = ways
             .iter()
-            .map(|(key, order)| {
+            .map(|(key, (order, _))| {
                 let names: Vec<String> =
                     order.iter().map(|i| called(mine[*i]).to_string()).collect();
                 (*key, Sym::from(names.join(", then ")))
             })
             .collect();
         let play = |key: Sym, deal: &Rc<Tirage>| {
-            let (resolved, deal) = (resolved.clone(), deal.clone());
-            self.game_of(&tree, &root, move || resolved(key, &deal))
+            let (resolved, deal, way) = (resolved.clone(), deal.clone(), ways[&key].0.clone());
+            self.game_of(&tree, &root, move || resolved(&way, &deal))
         };
         self.count("order.weighed");
         let found = self
@@ -242,12 +221,13 @@ impl TreeAgent {
             decision,
             labels[&best],
             format!(
-                "{}: {} over the next turns.",
+                "{}: {} over the next turns; {}.",
                 labels[&best],
-                shown.join(", ")
+                shown.join(", "),
+                looked.told(ways.len())
             ),
             ir!({"model": V5}),
         );
-        Ok(Some(named(&ways[&best])))
+        Ok(Some(named(&ways[&best].0)))
     }
 }
