@@ -582,6 +582,7 @@ impl Builder {
         self.step("combat_is_over", Self::combat_is_over);
         self.step("whole_zones_left", Self::whole_zones_left);
         self.step("merge_duplicates", |b| merge_duplicates(&mut b.net));
+        self.step("close", |b| b.net.transitions.close());
         self.step("attach", |b| crate::moves::attach(&mut b.net));
         self.net.builder_base_kinds = std::mem::take(&mut self.base_kinds);
         std::mem::take(&mut self.net)
