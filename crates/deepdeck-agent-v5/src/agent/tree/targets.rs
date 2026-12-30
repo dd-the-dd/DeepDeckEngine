@@ -98,9 +98,10 @@ impl TreeAgent {
             return Some(decision.choose(only));
         }
         let read = attempt(|| {
-            self.targets_weighed(decision, item.as_ref()?, name, &options)
-                .ok()
-                .flatten()
+            let weighed =
+                self.way_weighed(decision, item.as_ref()?, name, &options, "triggerTargets");
+            let best = weighed.ok().flatten()?;
+            Some(decision.choose(&options[best]))
         });
         let own = read.unwrap_or_else(|error| {
             self.note(error);
@@ -152,19 +153,20 @@ impl TreeAgent {
             .clone()
     }
 
-    fn targets_weighed(
+    /// Which of these options, each the cards and players it names, is worth the most: what `item` does to them is done, and the
+    /// rest played out. None when the net has no move that does it to any of them. `kind` names the counters.
+    pub(super) fn way_weighed(
         &self,
         decision: &Decision,
         item: &Ir,
         name: Sym,
         options: &[Action],
-    ) -> Found<Option<Ir>> {
+        kind: &str,
+    ) -> Found<Option<usize>> {
         let raw = &decision.game.raw;
         let (card, rule) = (item.get("card"), item.get("abilityRule"));
         let rules = card.get("definition").get("rules").items();
-        let Some(index) = rules.iter().position(|r| r == rule) else {
-            return Ok(None);
-        };
+        let index = rules.iter().position(|r| r == rule);
         self.max_ms.set(self.full_ms); // (as much as a play: its target may be the reason of the play)
         self.begins();
         let bare = decision.bare();
@@ -179,7 +181,11 @@ impl TreeAgent {
         } else {
             Sym::new("opponent")
         };
-        let Some(there) = dealt(&tree, side, rule, card, index, raw) else {
+        let there = match index {
+            Some(index) => dealt(&tree, side, rule, card, index, raw),
+            None => Some(vec![]),
+        };
+        let Some(there) = there else {
             return Ok(None);
         };
         let holding = |m: &Marking| {
@@ -190,7 +196,7 @@ impl TreeAgent {
         let at = holding(&root);
         // the net's moves of this trigger, and those that take the targets of each option
         let moves = ways(&tree, &at, item, side);
-        let mut read: Map<Sym, (Rc<Objet>, Action)> = Map::default();
+        let mut read: Map<Sym, (Rc<Objet>, usize)> = Map::default();
         let mut unread = 0;
         for (i, action) in options.iter().enumerate() {
             let fit = |wanted: Fit| {
@@ -210,7 +216,7 @@ impl TreeAgent {
             }
             match first_max(found, |(value, id, _)| (*value, *id)) {
                 Some((_, _, doing)) => {
-                    read.insert(sym!("target {i}"), (Rc::new(doing), action.clone()));
+                    read.insert(sym!("target {i}"), (Rc::new(doing), i));
                 }
                 None => unread += 1,
             }
@@ -219,7 +225,7 @@ impl TreeAgent {
             return Ok(None);
         }
         if unread > 0 {
-            self.count(&format!("triggerTargets.partly.{name}"));
+            self.count(&format!("{kind}.partly.{name}"));
         }
         // what is on the stack over it resolves before it, the rest after
         let stack = raw.get("stack").items();
@@ -239,7 +245,7 @@ impl TreeAgent {
             decision.player_id,
         );
         if others.is_none() {
-            self.count("triggerTargets.stackUnread");
+            self.count(&format!("{kind}.stackUnread"));
         }
         let others = Rc::new(others.unwrap_or_default());
         let place = place.unwrap_or(0).min(others.len());
@@ -270,9 +276,9 @@ impl TreeAgent {
         let prior: Map<Sym, f64> = prior.into_iter().collect();
         let labels: Map<Sym, Sym> = prior
             .keys()
-            .map(|key| (*key, self.aimed_at(decision, &read[key].1)))
+            .map(|key| (*key, self.aimed_at(decision, &options[read[key].1])))
             .collect();
-        self.count("triggerTargets.weighed");
+        self.count(&format!("{kind}.weighed"));
         let found = if prior.len() < 2 {
             prior.clone()
         } else {
@@ -294,7 +300,6 @@ impl TreeAgent {
         };
         let score = |key: &Sym| found.get(key).copied().unwrap_or(f64::NEG_INFINITY);
         let best = *first_max(prior.keys(), |key| score(key)).expect("one is read");
-        let action = &read[&best].1;
         let shown: Vec<String> = ranked(&found)
             .iter()
             .take(4)
@@ -309,13 +314,13 @@ impl TreeAgent {
             decision,
             labels[&best],
             format!(
-                "{name} aims at {}: {} over the next turns.{more}",
+                "{name}: {}, {} over the next turns.{more}",
                 labels[&best],
                 shown.join(", ")
             ),
             ir!({"model": V5}),
         );
-        Ok(Some(decision.choose(action)))
+        Ok(Some(read[&best].1))
     }
 
     /// What the targets of an option are called.

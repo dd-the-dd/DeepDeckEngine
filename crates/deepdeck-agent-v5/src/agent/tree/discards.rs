@@ -142,17 +142,11 @@ impl TreeAgent {
                 seen.entry(names_of(decision, &ids)).or_insert(ids);
             }
         } else {
-            let mut kinds: Map<Sym, Vec<Sym>> = Map::default();
-            for id in &from {
-                kinds.entry(name_of(decision, *id)).or_default().push(*id);
-            }
-            let kinds: Vec<Vec<Sym>> = kinds.into_values().collect();
-            for count in least..=most {
-                each_set(&kinds, count, &mut vec![], &mut |ids| {
-                    if cleanup || admits(&choice, ids) {
-                        seen.insert(names_of(decision, ids), ids.to_vec());
-                    }
-                });
+            let sets = sets_among(&from, (least, most), &|id| name_of(decision, id), &|ids| {
+                cleanup || admits(&choice, ids)
+            });
+            for ids in sets {
+                seen.insert(names_of(decision, &ids), ids);
             }
         }
         let of: Vec<Vec<Sym>> = seen.into_values().collect();
@@ -341,6 +335,29 @@ fn without(tree: &TurnTree, mut m: Marking, side: Sym, names: &[Sym]) -> Marking
         step(sym!("discarded:{side}"), 1.0);
     }
     m
+}
+
+/// The sets of `least` to `most` of these cards that are allowed; of cards of one name, which one is no matter.
+pub(super) fn sets_among(
+    from: &[Sym],
+    (least, most): (usize, usize),
+    name: &dyn Fn(Sym) -> Sym,
+    allowed: &dyn Fn(&[Sym]) -> bool,
+) -> Vec<Vec<Sym>> {
+    let mut kinds: Map<Sym, Vec<Sym>> = Map::default();
+    for id in from {
+        kinds.entry(name(*id)).or_default().push(*id);
+    }
+    let kinds: Vec<Vec<Sym>> = kinds.into_values().collect();
+    let mut out = vec![];
+    for count in least..=most {
+        each_set(&kinds, count, &mut vec![], &mut |ids| {
+            if allowed(ids) {
+                out.push(ids.to_vec());
+            }
+        });
+    }
+    out
 }
 
 /// Each way to take `count` cards, so many of each kind.
