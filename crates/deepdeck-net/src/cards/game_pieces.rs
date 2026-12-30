@@ -167,7 +167,7 @@ fn reflexes_apart(definition: &Ir) -> Ir {
 }
 
 /// What a trigger may be paid, and the trigger that makes, when it does nothing else.
-fn paid_then_triggers(rule: &Ir) -> Option<(Ir, Ir)> {
+pub fn paid_then_triggers(rule: &Ir) -> Option<(Ir, Ir)> {
     let [first] = rule.get("effects").items() else {
         return None;
     };

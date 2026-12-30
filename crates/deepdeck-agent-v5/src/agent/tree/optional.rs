@@ -352,8 +352,7 @@ impl TreeAgent {
             self.turn_tree(&seat, decision),
             Rc::new(seat.marking.clone()),
         );
-        // (the net asks no mana for what a trigger offers to pay: the lands are tapped before it is done. The counters it takes
-        // are the move's own)
+        // (the lands are tapped as the Engine says before it is done. The counters it takes are the move's own)
         let paid = if yes.decisions().find("manaPayment").is_some() {
             let raw = once_paid(&bare.game.raw, decision.player_id, yes);
             Rc::new(self.planner.marking(&seat.net, &bare.at(raw)))
@@ -363,6 +362,7 @@ impl TreeAgent {
         let beneath = read_stack(&tree, &root, raw, decision.player_id);
         // what the net's transitions of this ability take beside the hand and the board
         let own = names(Some(text(card.get("definition").get("name"))));
+        let pool = Sym::new("mana:me");
         let mut there: Vec<(Sym, f64)> = vec![];
         for t in tree.net.transitions.values() {
             let Some(called) = t.card.filter(|c| meet(&own, &names(Some(*c)))) else {
@@ -377,6 +377,17 @@ impl TreeAgent {
                     return Ok(None);
                 };
                 there.push((amount, dealt));
+            }
+            // (a move that asks for the mana finds what those lands gave)
+            if yes.decisions().find("manaPayment").is_some()
+                && t.told("paid").truthy()
+                && *t.told("ability") == Ir::Int(index as i64)
+                && !there.iter().any(|(p, _)| *p == pool)
+            {
+                let asked = t.inputs.iter().filter(|(p, _)| *p == pool).map(|(_, w)| *w);
+                let asked = asked.chain(t.generic.map(|(_, w)| w));
+                let mana = asked.map(|w| w.value(&paid)).sum::<f64>();
+                there.push((pool, paid.at(pool) + mana));
             }
             if won && tree.net.has(flip) && !there.iter().any(|(p, _)| *p == flip) {
                 there.push((flip, 1.0));

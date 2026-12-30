@@ -35,9 +35,9 @@ fn row(cards: &[&str]) -> Vec<Value> {
     placed.collect()
 }
 
-/// What each player has at the end, the energy of mine beside.
-fn shown(both: [String; 2], energy: f64) -> String {
-    format!("{} | energy {energy} / {}", both[0], both[1])
+/// What each player has at the end, my energy and the counters on my creatures beside.
+fn shown(both: [String; 2], energy: f64, counters: BTreeSet<String>) -> String {
+    format!("{} | energy {energy} {counters:?} / {}", both[0], both[1])
 }
 
 /// Every way the Engine goes on from `position` once `begun` has taken the first steps: what `begun` does not answer is asked
@@ -77,7 +77,14 @@ fn engine_ends(
         });
         let energy = state.players[0].counters.get("energy").copied();
         let energy = energy.map_or(0.0, |n| n as f64);
-        ends.insert(shown([left(&state, 0), left(&state, 1)], energy));
+        let creatures = state.players[0].battlefield.iter();
+        let counters = creatures.flat_map(|card| {
+            let name = card.definition.name.clone();
+            let counted = card.counters.iter().filter(|(_, n)| **n > 0);
+            counted.map(move |(counter, n)| format!("{name} {counter} {n}"))
+        });
+        let both = [left(&state, 0), left(&state, 1)];
+        ends.insert(shown(both, energy, counters.collect()));
     }
     ends
 }
@@ -92,7 +99,14 @@ fn net_ends(net: &Live, from: Marking, mine: &[Printed]) -> BTreeSet<String> {
         if !waits {
             let both = [("me", mine), ("opponent", &THEIRS[..])];
             let both = both.map(|(side, cards)| net_left(net, &m, cards, side));
-            ends.insert(shown(both, m.at(sym!("counters:me"))));
+            let counted = m.iter().filter(|(_, n)| *n > 0.0);
+            let counters = counted.filter_map(|(p, n)| {
+                let own = p.strip_prefix("ctr:me:").map(|name| (name, "+1/+1"));
+                let (name, counter) =
+                    own.or_else(|| p.strip_prefix("pctr:me:")?.rsplit_once(':'))?;
+                Some(format!("{name} {counter} {n}"))
+            });
+            ends.insert(shown(both, m.at(sym!("counters:me")), counters.collect()));
             continue;
         }
         let next: Vec<_> = net
@@ -189,7 +203,18 @@ fn a_target_is_chosen_once_a_card_or_a_permanent_is_given_up() {
 
 #[test]
 fn an_attack_makes_it_trigger_once() {
-    let text = "Whenever you attack, you may pay {E}{E}. When you do, tap target creature an opponent controls.";
+    // no, or yes and each of the two
+    attacks("tap target creature an opponent controls.", 3);
+    // no, or yes and each of my three attackers
+    let counters = "put two +1/+1 counters and a flying counter on target attacking creature.";
+    attacks(counters, 4);
+    attacks("put a flying counter on target attacking creature.", 4);
+}
+
+#[track_caller]
+fn attacks(then: &str, ways: usize) {
+    let text = format!("Whenever you attack, you may pay {{E}}{{E}}. When you do, {then}");
+    let text = &*Box::leak(text.into_boxed_str());
     let guide = asking("Guide", text);
     let mine: Vec<Printed> = [guide].into_iter().chain(MINE).collect();
     let table = Table::new(&mine.repeat(3), &THEIRS.repeat(3));
@@ -214,8 +239,8 @@ fn an_attack_makes_it_trigger_once() {
     let mut m = table.marking(&state, "me");
     for name in ["Guide", "Cat", "Rat"] {
         let attack = net.transitions.need(sym!("attack:me:{name}"));
-        assert!(net.enabled(&m, attack), "{name} attacks");
-        m = net.fire(&m, attack);
+        assert!(net.enabled(&m, &attack), "{name} attacks");
+        m = net.fire(&m, &attack);
         assert_eq!(
             m.at(sym!("trig:me:Guide:0")),
             1.0,
@@ -229,5 +254,5 @@ fn an_attack_makes_it_trigger_once() {
     };
     let (engine, net) = (board(engine), board(net_ends(net, m, &mine)));
     assert_eq!(net, engine);
-    assert_eq!(engine.len(), 3, "{engine:#?}");
+    assert_eq!(engine.len(), ways, "{engine:#?}");
 }

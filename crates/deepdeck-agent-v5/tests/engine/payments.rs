@@ -96,10 +96,9 @@ fn a_card_is_paid_for_unless_its_mana_wins() {
     }
 }
 
-/// The net does not read a trigger that follows a payment ("when you do") yet: the energy is paid and the greater attacker
-/// chosen by the stated rules, both counted as unread, and Playbook v2 is asked nothing.
+/// "When you do" is weighed with the payment: over three walls, only the Bear with two counters more and flying deals four.
 #[test]
-fn what_follows_a_payment_is_answered_by_the_stated_rules() {
+fn a_payment_and_the_target_that_follows_win_the_game() {
     let cards = Match::new(&[GUIDE, BEAR, MEMNITE, MOUNTAIN], &[WALL]);
     let there = json!({
     "turnNumber": 5, "activePlayerId": "me", "step": "precombatMain", "players": [
@@ -112,10 +111,7 @@ fn what_follows_a_payment_is_answered_by_the_stated_rules() {
     let why = format!("{said:?} {counters:?} {:?}", agent.explanation.borrow());
     assert!(said.iter().any(|s| s.starts_with("Pay")), "{why}");
     assert!(said.iter().any(|s| s.ends_with(" Bear")), "{why}");
-    for unread in ["optional.unread", "reflexiveTargets.unread"] {
-        assert!(
-            counted(&agent, &format!("{unread}.Guide of Souls")),
-            "{why}"
-        );
+    for weighed in ["optional.weighed", "reflexiveTargets.weighed"] {
+        assert!(counted(&agent, weighed), "{why}");
     }
 }
