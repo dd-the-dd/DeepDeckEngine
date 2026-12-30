@@ -154,11 +154,11 @@ const BEARS: Printed = ("Grizzly Bears", "Creature — Bear", "{1}{G}", "2/2", "
 /// The tax is on the card, whatever cost it is cast for.
 #[test]
 fn a_named_card_is_taxed_when_cast_for_its_impending_cost() {
-    let table = Table::new(&[OVERLORD, BEARS], &[FLUTE]);
+    let table = Table::new(&[OVERLORD, OVERLORD, BEARS], &[FLUTE]);
     for (chosen, castable) in [(BEARS.0, true), (OVERLORD.0, false)] {
         let there = json!({"turnNumber": 5, "activePlayerId": "me", "step": "precombatMain", "players": [
             {"playerId": "me", "life": 20, "manaPool": ["B", "B"], "hand": [{"definitionId": OVERLORD.0}],
-             "graveyard": [{"definitionId": BEARS.0}]},
+             "graveyard": [{"definitionId": BEARS.0}, {"definitionId": OVERLORD.0}]},
             {"playerId": "opponent", "life": 20, "hand": [{"definitionId": FLUTE.0}], "manaPool": ["C", "C"]}]});
         let place = sym!("named:opponent:{}:{chosen}", FLUTE.0);
         assert!(table.net.places.contains_key(&place), "{place}");
