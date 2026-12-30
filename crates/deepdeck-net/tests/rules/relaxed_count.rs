@@ -1,7 +1,7 @@
 use super::*;
 use deepdeck_net::build::turn::{add_control_net, rules_net};
-use deepdeck_net::constant;
 use deepdeck_net::relax::{Capped, FIRES_CAP, HResult, Reach, Relaxation};
+use deepdeck_net::{Guard, constant};
 
 /// Each token of a step gives a thousand of the next; the last step's `asked` tokens win.
 fn growing(steps: usize, asked: f64) -> HResult {
