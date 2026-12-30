@@ -488,6 +488,9 @@ pub struct Builder {
     /// A sacrifice made as an ability resolves and the trigger that follows it, in one move for each pair of choices: the
     /// product, for the proof of the two moves (`reflexes`).
     pub together: bool,
+    /// The target of an enter trigger chosen with the payment of the cast, in one move for each pair of them
+    /// (`enters_then_aims`): what the agent's net does.
+    pub aimed_as_cast: bool,
     /// The abilities in two moves: what the first one leaves owed, whose, of which card.
     pub reflexes: Vec<(Sym, Sym, Sym)>,
     /// The enter triggers owed by a cast (`enters_then_aims`).

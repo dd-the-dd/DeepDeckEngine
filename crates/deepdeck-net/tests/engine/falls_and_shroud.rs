@@ -5,7 +5,7 @@
 use super::*;
 use deepdeck_engine_runtime::engine::DecisionKind;
 use deepdeck_net::kinds::lineage;
-use deepdeck_net::{PetriNet, Transition, sym};
+use deepdeck_net::{Transition, sym};
 
 const GIVER: Printed = (
     "Giver of Runes",
@@ -688,11 +688,7 @@ fn what_another_aura_gives_stays_after_the_turn() {
     );
     for form in [Form::Agent, Form::Compact] {
         // (the net as it is built: a compact one names its states once a position needs them)
-        let build = match form {
-            Form::Agent => build_petri_net,
-            Form::Compact => build_short_net,
-        };
-        let net = build(&mine, &theirs, false, 0, None, &Breath::default());
+        let net = form.net(&mine, &theirs);
         let kinds = &net.kinds;
         let bears = |k: &Sym| k.contains(BEAR.0);
         let mut seen = 0;
