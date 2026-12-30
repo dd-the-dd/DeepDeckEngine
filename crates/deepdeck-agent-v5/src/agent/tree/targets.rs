@@ -8,6 +8,7 @@ use crate::agent::planner::{meet, names};
 use crate::agent::stack::{read_stack, ways};
 use crate::agent::value::{Found, TreeAgent, me, signed};
 use crate::search::turn_tree::{Objet, Tirage, TurnTree};
+use deepdeck_net::cards::game_pieces::paid_then_triggers;
 use deepdeck_net::cards::readers::mana_value;
 use deepdeck_net::pynum::first_max;
 use deepdeck_net::{Ir, Map, Marking, Sym, Transition, ir, sym};
@@ -118,6 +119,11 @@ impl TreeAgent {
                 "abilityKind": rule.kind(), "abilityRule": rule.clone(), "card": card.clone(),
                 "controller": decision.player_id, "targets": Ir::empty()
             }))
+        });
+        // (what the net reads as an ability of its own is that one, no more the one that asked for the payment)
+        let item = item.map(|item| match paid_then_triggers(item.get("abilityRule")) {
+            Some((_, made)) if kind == REFLEXES => item.with("abilityRule", made),
+            _ => item,
         });
         let name = text(card.get("definition").get("name"));
         if let [only] = &options[..] {

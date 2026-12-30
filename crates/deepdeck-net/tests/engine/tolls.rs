@@ -51,9 +51,9 @@ fn shown(mut names: Vec<String>) -> String {
     names.join(", ")
 }
 
-/// My board, graveyard, hand and life in the Engine.
-fn left(state: &GameState) -> String {
-    let me = &state.players[0];
+/// The board, graveyard, hand and life of a player in the Engine.
+pub fn left(state: &GameState, seat: usize) -> String {
+    let me = &state.players[seat];
     let named = |cards: &[deepdeck_engine_runtime::engine::CardInstance]| {
         shown(cards.iter().map(|c| c.definition.name.clone()).collect())
     };
@@ -72,14 +72,14 @@ fn left(state: &GameState) -> String {
 }
 
 /// The same in the net.
-fn net_left(net: &Live, m: &Marking, cards: &[Printed]) -> String {
+pub fn net_left(net: &Live, m: &Marking, cards: &[Printed], me: &str) -> String {
     let mut board = vec![];
     let mut put = |name: String, tapped: bool, n: f64| {
         for _ in 0..n as usize {
             board.push(format!("{name}{}", if tapped { " (tapped)" } else { "" }));
         }
     };
-    let me = Sym::new("me");
+    let me = Sym::new(me);
     for ((side, kind), info) in net.kinds.iter().filter(|((side, _), _)| *side == me) {
         for place in in_play_places(net, *side, *kind) {
             let name = info.card.unwrap_or(*kind).to_string();
@@ -94,23 +94,24 @@ fn net_left(net: &Live, m: &Marking, cards: &[Printed]) -> String {
     };
     for name in names.iter().filter(|name| !creature(name)) {
         for zone in ["bf", "tapped"] {
-            let held = m.at(sym!("{zone}:me:{name}"));
+            let held = m.at(sym!("{zone}:{me}:{name}"));
             put(name.to_string(), zone == "tapped", held);
         }
     }
     let cards_in = |zone: &str| {
         let held = names
             .iter()
-            .flat_map(|name| vec![name.to_string(); m.at(sym!("{zone}:me:{name}")) as usize]);
+            .flat_map(|name| vec![name.to_string(); m.at(sym!("{zone}:{me}:{name}")) as usize]);
         shown(held.collect())
     };
-    let life = m.at(sym!("startLife:me")) + m.at(sym!("lifeGained:me")) - m.at(sym!("lifeLost:me"));
+    let life =
+        m.at(sym!("startLife:{me}")) + m.at(sym!("lifeGained:{me}")) - m.at(sym!("lifeLost:{me}"));
     format!(
         "{} | gy {} | hand {} | exile {} | life {}",
         shown(board),
         cards_in("gy"),
         cards_in("hand"),
-        m.at(sym!("exile:me")),
+        m.at(sym!("exile:{me}")),
         life
     )
 }
@@ -178,7 +179,7 @@ fn ends(
                     .expect("the way there"),
             )
         });
-        engine.insert(left(&state));
+        engine.insert(left(&state, 0));
         way += 1;
     }
 
@@ -197,7 +198,7 @@ fn ends(
             .iter()
             .any(|(p, n)| n > 0.0 && (p.starts_with("trig:") || p.starts_with("toll:")));
         if !waits {
-            ended.insert(net_left(net, &m, &cards));
+            ended.insert(net_left(net, &m, &cards, "me"));
             continue;
         }
         let next: Vec<_> = net

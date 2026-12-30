@@ -6,6 +6,7 @@ use crate::build::tools::Entry;
 use crate::build::turn::rules_net;
 use crate::cards::card_fields::symbols;
 use crate::cards::cast_profile::{self, cast_profile};
+use crate::cards::face_down::{FACE_DOWN, face_down_card};
 use crate::cards::game_pieces::{game_piece, inline_tokens, named_tokens, popped};
 use crate::cards::graph::{build_effect_graph, other};
 use crate::cards::quantities::evaluate_quantity;
@@ -537,7 +538,7 @@ pub struct Builder {
     pub targeted: Vec<(Sym, Sym, Sym, Ir)>,
     pub finders: Map<Sym, Sym>,
     pub owed_picks: Map<Sym, (Ir, Sym, Sym, Sym)>,
-    pub untargetable: Vec<(Sym, Sym, Ir, Option<Sym>)>,
+    pub untargetable: Vec<(Sym, Sym, Ir, Option<Sym>, bool)>,
     pub lent: Map<Sym, Map<Sym, Vec<Sym>>>,
     pub lent_by: Map<(Sym, Sym), Sym>,
     pub aura_lent: Map<(Sym, Sym), Vec<(Sym, Sym)>>,
@@ -587,6 +588,8 @@ pub struct Builder {
     pub delayed_flickers: Map<Sym, (Sym, Sym, Sym, Option<Sym>, f64)>,
     pub graveyard_type_counts: Set<Sym>,
     pub type_thresholds: Set<(Sym, i64)>,
+    /// The card whose statics or casts are being read, for what is said of it (`said`); that of an effect is `scope`.
+    pub about: Option<Sym>,
     pub entering: Option<(Sym, Sym)>,
     pub dying: Option<(Sym, Sym)>,
     pub leaving_triggers: Vec<(Sym, Sym, Sym)>,
@@ -595,6 +598,12 @@ pub struct Builder {
     pub discard_unless: Map<Sym, (Sym, Expr, Ir)>,
     /// The payments of chosen objects a trigger asks for as it resolves (`toll`).
     pub tolls: Vec<super::tolls::Toll>,
+    /// The triggers on its controller's attacks: where each waits, whose it is, the attackers it counts.
+    pub attack_triggers: Vec<(Sym, Sym, Ir)>,
+    /// The triggers a payment makes, each with the place of what is paid and has not left yet (`toll_paid`).
+    pub paid_first: Vec<(Sym, Sym)>,
+    /// The triggers a payment makes: where each waits, whose it is, the card.
+    pub once_paid: Vec<(Sym, Sym, Sym)>,
     pub later: Map<Sym, (Sym, Sym, i64, Sym, Sym, bool)>,
     pub delayed_how: Map<(Sym, Sym, Sym), Sym>,
     pub combat_triggers: Vec<(Sym, Sym, Sym, Sym)>,
@@ -620,6 +629,9 @@ pub struct Builder {
     pub copy_arcs: Vec<(Sym, Expr)>,
     pub named_effects: Map<(Sym, Sym), Vec<crate::build::names::NamedEffect>>,
     pub named_moves: Map<(Sym, Sym), Map<Sym, Set<Sym>>>,
+    /// The kind a creature leaves and the one it goes to as an Aura falls off it: one creature, though neither kind is in the
+    /// lineage of the other (`same_object_moved`).
+    pub shed_kinds: Set<((Sym, Sym), (Sym, Sym))>,
     pub reducers: Map<Sym, Vec<(Ir, (f64, Sym, bool))>>,
     pub bans: Vec<(Sym, Sym, Sym, Ir)>,
     /// What counts its source in play, its player, and the static that gives permanents a card type.
@@ -646,6 +658,11 @@ pub struct Builder {
     pub count_filters: Map<Sym, (Vec<Sym>, Ir)>,
     pub count_bonuses_of: Vec<(Sym, Sym, Sym, Sym, f64, f64)>,
     pub gy_exile: Set<Sym>,
+    /// Per side, what an effect lets its player play from their graveyard for a time: the zone's modifier, what it accepts,
+    /// the place that holds while it lasts (`reads_lasting`).
+    pub yard_ways: Map<Sym, Vec<(Sym, Ir, Sym)>>,
+    /// While the casts from the graveyard of a cast from the hand are made (`cast`).
+    pub in_yard: bool,
     pub gated_grants: Vec<(Sym, Sym, Vec<Sym>, (Guard, Guard))>,
     pub counter_plus: Map<Sym, f64>,
     pub branches: Map<Sym, bool>,
@@ -776,6 +793,13 @@ impl Builder {
                     }
                     b.token_kinds.insert((owner, read::token_key(&spec)), name);
                 }
+            }
+        }
+        // a card put there face down: a creature of its own, whatever card it is
+        for (side, deck) in &decks {
+            let hidden = deck.iter().find_map(|d| face_down_card(d.get("rules")));
+            if let Some(hidden) = hidden {
+                b.piece(*side, FACE_DOWN.into(), hidden);
             }
         }
         // tokens given in play: a kind of their own, unless a card makes a token of that name
@@ -1204,7 +1228,7 @@ impl Builder {
             if let value @ (Ir::Int(_) | Ir::Float(_)) = quantity.get("value") {
                 return constant(value.num().unwrap_or(0.0));
             }
-            count(&mut self.net.unclassified, "quantity:integerNotANumber"); // read as 1, like any unknown
+            self.said("quantity:integerNotANumber"); // read as 1, like any unknown
             return constant(1.0);
         }
         if let Some(types) = self.graveyard_types_of(quantity, side) {
@@ -1256,6 +1280,14 @@ impl Builder {
                         whose
                     }
                 ),
+                1.0,
+            );
+        }
+        if kind == "countPlayerCounters" && quantity.get("counter").text() == super::speed::SPEED {
+            let whose = if mine { side } else { other(side) };
+            let place = sym!("{}:{whose}", super::speed::SPEED);
+            return tokens(
+                self.net.place_as(place, "counter", Some(whose), "", false),
                 1.0,
             );
         }
@@ -1392,10 +1424,7 @@ impl Builder {
         ) {
             return constant(round_to(value, 3));
         }
-        count(
-            &mut self.net.unclassified,
-            sym!("quantity:{}", quantity.get("kind").py_str()),
-        );
+        self.said(sym!("quantity:{}", quantity.get("kind").py_str()));
         constant(1.0)
     }
     /// The part of `quantity` that counts permanents, objects or cards; None when no branch reads it.

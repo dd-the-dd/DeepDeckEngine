@@ -11,6 +11,7 @@ use super::tools::{
     text_or, tok, type_line, variant, who,
 };
 use crate::cards::cast_profile::walk;
+use crate::cards::face_down::{FACE_DOWN, gone_to};
 use crate::cards::graph::other;
 use crate::cards::readers::{
     self, Swap, X_DECISION, castable_from_exile, counted_value, counters_put_before, flicker,
@@ -418,6 +419,9 @@ impl Builder {
         let node = node(&self.card_of_move(base), &path_of(edge));
         let until = node.get("until").kind() == "sourceLeavesBattlefield";
         if !node.is_map() || (!node.get("linkToSource").truthy() && !until) {
+            return vec![];
+        }
+        if self.returns_hidden(card) {
             return vec![];
         }
         let side = who(base.side);
@@ -1586,6 +1590,7 @@ impl Builder {
                     }
                     t.guards.push(Guard::le(dmg, below));
                     if loose {
+                        t.tell("targetSide", q); // (no arc of it says whose creature it targets)
                         t.guards.push(present(q, kind));
                     }
                     t.outputs = kept.iter().copied().chain([(dmg, hit)]).collect();
@@ -2157,6 +2162,15 @@ impl Builder {
         vec![there, gone]
     }
 
+    /// A face-down card an effect would bring back: it comes back face up, a card the net does not know.
+    fn returns_hidden(&mut self, card: Sym) -> bool {
+        let hidden = card == *FACE_DOWN;
+        if hidden {
+            self.said("faceDown:returned");
+        }
+        hidden
+    }
+
     /// `_returned_from_exile`: a creature exiled, then returned to the battlefield by the same effect.
     pub fn returned_from_exile(
         &mut self,
@@ -2173,7 +2187,7 @@ impl Builder {
         let found = flicker(source, path).filter(|found| found.step.is_none())?;
         let card = info.card.filter(|c| !c.is_empty()).unwrap_or(kind);
         let owner = owner_of(q, kind);
-        if !self.net.kinds.contains_key(&(owner, card)) {
+        if self.returns_hidden(card) || !self.net.kinds.contains_key(&(owner, card)) {
             return None;
         }
         let types: Set<Sym> = std::iter::once("Creature".into())
@@ -2188,7 +2202,20 @@ impl Builder {
             (sym!("creatures:{owner}"), one()),
             (sym!("perms:{owner}"), one()),
         ];
+        // a new object (CR 400.7): what the one exiled had is gone (`marks_leave`)
+        let anew = self.net.place_as(
+            sym!("anew:{owner}:{card}"),
+            "event",
+            Some(owner),
+            &format!("{card} is back from exile"),
+            true,
+        );
+        out.push((anew, one()));
         if found.counters != 0.0 {
+            out.push((
+                self.rule_place(sym!("anewWith:{owner}:{card}"), owner),
+                constant(found.counters),
+            ));
             out.push((sym!("boost:{owner}:{card}"), carried_const(found.counters)));
             out.push((sym!("tough:{owner}:{card}"), carried_const(found.counters)));
             out.push((
@@ -2216,7 +2243,8 @@ impl Builder {
         let Some(step) = found.step else {
             return vec![];
         };
-        if !self.defines(owner, card)
+        if self.returns_hidden(card)
+            || !self.defines(owner, card)
             || (!found.owner && owner != side)
             || type_line(&self.card_def(owner, card)).contains("Aura")
         {
@@ -2247,7 +2275,7 @@ impl Builder {
         let Some(cost) = castable_from_exile(source, path) else {
             return vec![];
         };
-        if !self.defines(owner, card) || self.is_piece(owner, card) {
+        if self.returns_hidden(card) || !self.defines(owner, card) || self.is_piece(owner, card) {
             return vec![];
         }
         let place = self
@@ -2428,14 +2456,7 @@ impl Builder {
                     continue;
                 }
                 let to = owner_of(q, kind);
-                let buried: Arcs = if info.card_copy {
-                    vec![
-                        (sym!("gy:{to}"), one()),
-                        (sym!("gy:{to}:{}", who(info.card)), one()),
-                    ]
-                } else {
-                    vec![]
-                };
+                let buried = gone_to("gy", to, who(info.card), info.token);
                 let card = info.card.filter(|c| !c.is_empty()).unwrap_or(kind);
                 leaving.extend(BATTLEFIELD_ZONES.map(|zone| {
                     (

@@ -4,6 +4,7 @@ use crate::agent::pending_stack::told;
 use crate::agent::planner::{meet, names};
 use crate::search::step::Step;
 use crate::search::turn_tree::{AMOUNT, Objet, Ordre, Tirage, TurnTree};
+use deepdeck_net::cards::game_pieces::number_as_read;
 use deepdeck_net::cards::readers::{EVENT_AMOUNTS, node_at};
 use deepdeck_net::net::{arc_difference, bind_arcs, bind_guards, guard_difference};
 use deepdeck_net::pynum::first_max;
@@ -86,12 +87,7 @@ fn rule_index(item: &Ir) -> Option<usize> {
     if !rule.is_map() {
         return None;
     }
-    item.get("card")
-        .get("definition")
-        .get("rules")
-        .items()
-        .iter()
-        .position(|r| r == rule)
+    number_as_read(item.get("card").get("definition"), rule)
 }
 
 /// A delayed trigger that stands on its own ("at the beginning of your next upkeep, pay ..."): it resolves the way its
@@ -342,7 +338,7 @@ fn entered(
             && rule.get("declaration").get("decisions").truthy()
     };
     let rules = item.get("card").get("definition").get("rules").items();
-    if !aims(&rules[index]) || rules.iter().filter(|rule| aims(rule)).count() != 1 {
+    if !rules.get(index).is_some_and(aims) || rules.iter().filter(|rule| aims(rule)).count() != 1 {
         return vec![];
     }
     let mut out: Vec<(Move, Move)> = vec![];
