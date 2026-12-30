@@ -147,6 +147,7 @@ impl GameEngine {
             // CR 603.4: the intervening `if` is rechecked on resolution by
             // the same stack-context evaluator as on publication.
             let condition_met = rule.get("condition").is_none_or(|condition| {
+                self.report_unresolved_condition(condition, &stack_object, &bindings, &decisions);
                 self.runtime_condition_value(condition, &stack_object, &bindings, &decisions)
             });
             if condition_met && !self.resolve_training_clock(&stack_object, &rule)? {
