@@ -79,8 +79,9 @@ fn winner(draws: bool) -> (Option<String>, String) {
             answer(&agent, state, request)
         };
         let label = &request.options[taken].label;
+        let why = agent.explanation.borrow();
         did.borrow_mut()
-            .push(format!("{}: {label}", state.turn_number));
+            .push(format!("{}: {label} {why:?}", state.turn_number));
         taken
     });
     (won, did.take().join("; "))
