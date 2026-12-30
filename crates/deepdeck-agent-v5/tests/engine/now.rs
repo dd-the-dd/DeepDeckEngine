@@ -29,10 +29,14 @@ fn the_last_points_are_taken_at_the_first_chance() {
             return Some(nothing(request));
         }
         let taken = answer(&agent, state, request);
-        first = Some(request.options[taken].label.clone());
+        let why = agent.decision_record();
+        first = Some((request.options[taken].label.clone(), why));
         None
     });
-    let first = first.expect("a move");
+    let (first, why) = first.expect("a move");
     // (its mana first, or the spell itself)
-    assert!(!first.to_lowercase().starts_with("pass"), "{first}");
+    assert!(
+        !first.to_lowercase().starts_with("pass"),
+        "{first}: {why:?}"
+    );
 }
