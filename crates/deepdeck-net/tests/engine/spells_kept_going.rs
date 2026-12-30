@@ -108,6 +108,76 @@ fn a_creature_exiled_with_two_time_counters() {
     }
 }
 
+/// Exiled by it, my Bears come back two upkeeps later, cast for free, and may attack at once (CR 702.62a).
+#[test]
+fn the_exiled_creature_comes_back_with_haste() {
+    const BACK: &str = "Grizzly Bears";
+    let places = ["bf:me:Grizzly Bears", "new:me:Grizzly Bears", "exile:me"];
+    for table in tables(&[SUSPEND, BEARS], &[BEARS]) {
+        let mine = json!({"hand": [card("Suspend")], "battlefield": [at(BACK, json!({}))]});
+        let place = position("precombatMain", &["U"], [mine, json!({})]);
+        let (mut exiled, mut last, mut end) = (false, None, None);
+        let mut asked = vec![];
+        let _ = table.try_turns(&place, 5, |state, request| {
+            let mine = request.player_id == "me";
+            let named = |word: &str| request.options.iter().position(|o| o.label.starts_with(word));
+            if mine && !exiled {
+                exiled = true;
+                let own = |o: &LegalAction| {
+                    o.kind == ActionKind::CastSpell
+                        && o.targets.values().any(|target| {
+                            matches!(target, TargetRef::Permanent { instance_id } if name_of(state, instance_id) == BACK)
+                        })
+                };
+                return Some(request.options.iter().position(own).expect("Suspend"));
+            }
+            if state.turn_number == 6 {
+                last = Some(state.clone());
+            }
+            if state.turn_number == 7 && mine {
+                asked.push(request.options.iter().map(|o| o.label.clone()).collect::<Vec<_>>());
+                if state.step == GameStep::PrecombatMain && state.stack.is_empty() {
+                    end.get_or_insert_with(|| state.clone());
+                }
+                if let Some(cast) = named("Cast Grizzly Bears without") {
+                    return Some(cast);
+                }
+            }
+            Some(idle(request))
+        });
+        let (last, end) = (last.expect("turn 6"), end.expect("my main phase"));
+        let back = [
+            "bf:me:Grizzly Bears=1",
+            "new:me:Grizzly Bears=0",
+            "exile:me=0",
+        ];
+        assert_eq!(
+            shown(&table.marking(&end, "me"), &places),
+            back,
+            "{asked:?}"
+        );
+        // the net, from the other player's last turn
+        let net = table.net();
+        let mut marking = net.resolve_held(&table.marking(&last, "me"));
+        assert_eq!(marking.of("suspended:me:Grizzly Bears:1"), 1.0);
+        let mut cast = false;
+        for _ in 0..20 {
+            let ready = net.enabled_transitions(&marking);
+            let free = ready
+                .iter()
+                .find(|t| t.id.starts_with("cast:me:Grizzly Bears@given"));
+            let pass = || ready.iter().find(|t| t.is("pass"));
+            cast = free.is_some();
+            marking = net.resolve_held(&net.fire(&marking, free.or_else(pass).expect("a move")));
+            if cast {
+                break;
+            }
+        }
+        assert!(cast, "it is cast for free");
+        assert_eq!(shown(&marking, &places), back);
+    }
+}
+
 #[test]
 fn the_second_spell_is_copied_and_exiled() {
     for table in tables(&[TAIGAM, WHISPER], &[BEARS]) {
