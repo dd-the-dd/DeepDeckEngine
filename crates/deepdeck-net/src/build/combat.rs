@@ -1084,6 +1084,11 @@ impl Builder {
                         let mut tokens = t.told("destroysTokens").items().to_vec();
                         tokens.push(place.into());
                         t.tell("destroysTokens", Ir::list(tokens));
+                        if !made && !info.token {
+                            // a face-down card: one more in the graveyard, no name known
+                            let count = sym!("gy:{}", owner_of(q, kind));
+                            gone.entry(count).or_default().push(place);
+                        }
                     } else {
                         let owner = owner_of(q, kind);
                         gone.entry(sym!("gy:{owner}")).or_default().push(place);
@@ -1185,6 +1190,9 @@ impl Builder {
                 .any(|k| UNKNOWN_KINDS.contains(&k.as_str()))
         {
             return false;
+        }
+        if self.shed_kinds.contains(&(a, b)) {
+            return true; // an Aura fell off it
         }
         if a.0 == b.0 {
             return lineage(b.1, second).contains(&a.1) || lineage(a.1, first).contains(&b.1);

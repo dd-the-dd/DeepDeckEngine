@@ -1497,7 +1497,10 @@ impl Writer<'_> {
             }
         }
 
-        let all = self.several(t.transfers.iter().map(|(a, _)| *a)) && !t.told("kind").truthy();
+        // (what an Aura or an Equipment falls off is one creature)
+        let one = !t.told(NEEDS).is_null();
+        let all =
+            !one && self.several(t.transfers.iter().map(|(a, _)| *a)) && !t.told("kind").truthy();
         for (a, b) in &t.transfers {
             let none = Env::new();
             // what goes with a creature about those of the other side is about every state of theirs, but its own pair's
@@ -1525,6 +1528,17 @@ impl Writer<'_> {
                 let to = self.place(*b, &after);
                 let from = self.place(*a, &case);
                 new.transfers.push((from, to));
+                // its bonuses are read from the states it may have been in before (`terms`): they go along
+                if one
+                    && crate::zones::BONUS_ZONES.contains(&zone(*a))
+                    && let [spot] = self.models.spots(*a)
+                    && let Some(mask) = self.mask(&case, spot.key)
+                {
+                    for before in self.of(spot.key).filter(|m| *m != mask && m & !mask == 0) {
+                        let from = Self::named(a, &[*spot], |_| Some(before));
+                        new.transfers.push((from, to));
+                    }
+                }
             }
         }
         new.generic = t.generic.map(|(side, w)| (side, self.weight(w, env)));
