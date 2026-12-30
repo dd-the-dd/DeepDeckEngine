@@ -290,8 +290,8 @@ impl GameEngine {
     }
 
     pub(super) fn check_life_totals(&mut self) {
-        // A game-loss replacement that needs a decision fails explicitly on
-        // this provider-less path; the outer transaction reports it.
+        // A game-loss replacement that needs a decision waits for the next
+        // state-based check, which can ask (CR 704.3).
         if let Err(error) = self.check_life_totals_with_provider(None) {
             self.defer_quantity_failure(error);
         }
@@ -366,7 +366,21 @@ impl GameEngine {
             } else {
                 GameEndReason::Poison
             };
-            let losers = self.replace_game_losses(losers, provider)?;
+            let losers = if provider.is_none() && self.game_loss_may_be_replaced(&losers) {
+                // Nobody can be asked here. Whatever the replacement needs
+                // decided is left whole to the next state-based check.
+                let checkpoint = self.clone();
+                match self.replace_game_losses(losers, None) {
+                    Ok(losers) => losers,
+                    Err(_) => {
+                        *self = checkpoint;
+                        self.pending_empty_draws = draw_losers;
+                        return Ok(());
+                    }
+                }
+            } else {
+                self.replace_game_losses(losers, provider)?
+            };
             if !losers.is_empty() {
                 self.eliminate_players(reason, losers);
             }

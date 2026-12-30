@@ -9,6 +9,11 @@ on:
 permissions:
   contents: read
 
+# A new push of a pull request makes its older run useless; every main runs.
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 env:
   CARGO_BUILD_JOBS: 2
   RUST_MIN_STACK: 16777216
