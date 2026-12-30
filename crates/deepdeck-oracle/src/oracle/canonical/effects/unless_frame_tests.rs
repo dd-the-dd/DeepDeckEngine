@@ -223,9 +223,13 @@ fn the_event_source_is_the_pronoun_of_an_unless_condition() {
         "Creature — Zombie",
         "When this creature enters, sacrifice it unless it's attacking.",
     );
-    let text = rule["effects"].to_string();
-    assert!(text.contains("attacking"), "{rule:#}");
-    assert!(text.contains("\"self\""), "{rule:#}");
+    let source = serde_json::json!({"kind": "self"});
+    assert_eq!(
+        rule["effects"][0]["condition"]["operand"],
+        serde_json::json!({"kind": "isAttacking", "object": source}),
+        "{rule:#}"
+    );
+    assert_eq!(rule["effects"][0]["then"][0]["permanent"], source);
 }
 
 #[test]
