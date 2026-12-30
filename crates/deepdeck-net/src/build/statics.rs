@@ -11,6 +11,7 @@ use crate::cards::readers::{
     FLAG_KEYWORDS, PROTECTED, blocks_only_flyers, casts_itself_from_graveyard, controller_of_self,
     counter_tax, creature_count_guards, effect_paths, events_this_turn, gives_free_casts, is_type,
     keyword_abilities, land_color, number, own_counter_elsewhere, threshold_guards, uncounterable,
+    weakens_attackers,
 };
 use crate::expr::{Term, carried_const};
 use crate::kinds::{
@@ -100,6 +101,8 @@ const TIMING: [&str; 4] = [
 pub const TOKEN_COPIES: i64 = 2;
 /// `CONTINUOUS`: not one of the four families, but read as a product: an anthem adds power while it stays.
 const PUMP: &str = "modifyPowerToughness";
+/// What a place of `lasting_statics` holds when attackers lose power until its player's next turn.
+pub const WEAKENED: &str = "attackersWeakened";
 /// The card types (CR 300.1, Tribal the old name of Kindred).
 const CARD_TYPES: [&str; 10] = [
     "Artifact",
@@ -1501,7 +1504,19 @@ impl Builder {
                     if effect.kind() == "installGraveyardDestinationReplacement" {
                         self.graveyard_replaced(side, name, path, &effect);
                     }
-                    if effect.kind() != "installTemporaryStaticModifiers" {
+                    if let Some(less) = weakens_attackers(&effect) {
+                        let place = sym!("lasting:{side}:{WEAKENED}:next:{name}:{path}");
+                        self.loose_place(place, "rule", Some(side));
+                        let held = self.net.weakened.entry(other(side)).or_default();
+                        held.push((place, less));
+                        let filled = self.lasting.entry((side, name)).or_default();
+                        filled.push((path, place));
+                        self.family(sym!("lasting:{WEAKENED}"));
+                        continue;
+                    }
+                    // (an emblem lasts as long as the game, CR 114)
+                    let emblem = effect.kind() == "createEmblem";
+                    if !emblem && effect.kind() != "installTemporaryStaticModifiers" {
                         continue;
                     }
                     let duration = effect.get("duration");
@@ -1509,6 +1524,7 @@ impl Builder {
                         "untilEndOfCurrentTurn" => "turn",
                         "untilNextTurn" if controller_of_self(duration.get("player")) => "next",
                         "restOfGame" => "game",
+                        _ if emblem => "game",
                         _ => "",
                     };
                     for (m, modifier) in effect.get("modifiers").items().iter().enumerate() {
@@ -3610,7 +3626,9 @@ impl Builder {
                 continue;
             }
             let q = crate::build::tools::who(t.side);
-            let attacker = power_of(p, a, info).as_lin().expect("a sum");
+            let attacker = crate::kinds::attack_power(&self.net, p, a, info)
+                .as_lin()
+                .expect("a sum");
             let mut guards: Vec<Guard> = Vec::new();
             for (place, _) in &t.inputs {
                 let (zone, owner, b) = parts_of(*place);
