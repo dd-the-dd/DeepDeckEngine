@@ -24,7 +24,10 @@ use crate::agent::planner::{
     played_from, source_state, stacked_spells, tally,
 };
 use crate::agent::playouts::{PRIOR, exact, fitted, scores};
-use crate::agent::stack::{Act, LEAST_GAIN, nothing_new, play_out, read_stack, seen_on, weigh};
+use crate::agent::stack::{
+    Act, LEAST_GAIN, nothing_new, on_targets, play_out, read_stack, seen, seen_on, target_unread,
+    ways, weigh,
+};
 use crate::agent::value::{
     AT_HAND, Back, Found, NoNet, Seat, Timed, TreeAgent, acts, me, others, percent, said,
     scenarios, signed,
@@ -4552,10 +4555,11 @@ impl TreeAgent {
         if options.is_empty() && !saving {
             return Ok(None);
         }
-        let Some(spell) = spell_of(&tree, &root, top, theirs) else {
+        let count = |what: &str| self.count(what);
+        let Some(spell) = spell_of(&tree, &root, decision, top, theirs, &count) else {
             return Ok(None);
         };
-        let mine = below.map(|below| spell_of(&tree, &root, below, mine_));
+        let mine = below.map(|below| spell_of(&tree, &root, decision, below, mine_, &count));
         if matches!(mine, Some(None)) {
             return Ok(None);
         }
@@ -4684,30 +4688,27 @@ impl TreeAgent {
 }
 
 /// The spell of a stack item, as what is left to do when it resolves; the way its controller likes best.
-fn spell_of(tree: &TurnTree, root: &Rc<Marking>, item: &Ir, side: Sym) -> Option<Rc<Objet>> {
-    let card = mapping(item.get("card"));
-    let name = text(definition(card).get("name"));
-    let mut ways: Vec<Move> = tree
-        .net
-        .transitions
-        .values()
-        .filter(|t| {
-            t.is("cast")
-                && t.side == Some(side)
-                && front(t.card.as_ref().map_or("", |c| c.as_str())) == front(&name)
-        })
-        .cloned()
-        .collect();
-    for ((player, card), t) in &tree.lance {
-        if *player == side && *card == name && !ways.iter().any(|way| way.id == t.id) {
-            ways.push(t.clone());
-        }
-    }
+fn spell_of(
+    tree: &TurnTree,
+    root: &Rc<Marking>,
+    decision: &Decision,
+    item: &Ir,
+    side: Sym,
+    count: &dyn Fn(&str),
+) -> Option<Rc<Objet>> {
     *tree.root.borrow_mut() = root.clone();
-    let found = ways.into_iter().filter_map(|way| {
-        let obj = Objet::Effet(way.clone(), tree.coupe(&way).1.clone());
+    let cards = seen(&decision.game.raw, decision.player_id);
+    let found = on_targets(tree, root, ways(tree, root, item, side).moves, item, &cards);
+    if found.is_none() {
+        let name = item.get("card").get("definition").get("name");
+        count(&target_unread(text(name)));
+    }
+    let found = found?;
+    let found = found.into_iter().filter_map(|(way, effect)| {
+        let id = way.id;
+        let obj = Objet::Effet(way, effect);
         let after = tree.resout_si(root, &obj)?;
-        Some((tree.note(root, &after, side), way.id, Rc::new(obj)))
+        Some((tree.note(root, &after, side), id, Rc::new(obj)))
     });
     first_max(found, |x| (x.0, x.1)).map(|x| x.2)
 }

@@ -1,6 +1,8 @@
 //! Port of `net_stack.py`: the stack as the net plays it. What is worth passing, or acting, while objects wait on it.
 
-use crate::agent::pending_stack::{rules_of, told};
+use crate::agent::adversary::holder;
+use crate::agent::decision::Card;
+use crate::agent::pending_stack::{Target, rules_of, target, told};
 use crate::agent::planner::{meet, names};
 use crate::search::step::Step;
 use crate::search::turn_tree::{Objet, Ordre, Tirage, TurnTree};
@@ -60,26 +62,245 @@ fn text(value: &Ir) -> Sym {
     crate::agent::decision::text(value)
 }
 
-/// The ways on the target the object has, when the net tells them apart.
-pub fn aimed(ways: &[Move], item: &Ir, cards: &Map<Sym, Sym>) -> Vec<Move> {
-    let at: Set<Sym> = item
+/// The zones of the net a permanent may be in, the surest first.
+type Zones = &'static [&'static str];
+
+/// A card the players see: its name, whose it is, and where the net has it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Seen {
+    name: Sym,
+    side: Sym,
+    zones: Zones,
+}
+
+/// What a move says it is on: the kind, or the card, and the key it is told under.
+fn told_on(tree: &TurnTree, t: &Transition, cards_only: bool) -> Vec<Sym> {
+    let both = t.told("targets");
+    if both.items().len() > 1 {
+        return both.items().iter().map(|k| Sym::from(k.py_str())).collect();
+    }
+    // (a card taken from a graveyard is the one the move picks)
+    let keys: &[&str] = if cards_only {
+        &["picks", "target"]
+    } else {
+        &[
+            "target", "enchants", "granted", "counters", "shield", "kind",
+        ]
+    };
+    let known = |k: &Sym| {
+        let mut players = tree.net.players.iter();
+        players.any(|q| tree.net.kinds.contains_key(&(*q, *k)))
+    };
+    let said = keys.iter().find_map(|key| {
+        let kind = t.told(key).sym().filter(|k| !k.is_empty())?;
+        (["picks", "target", "enchants"].contains(key) || known(&kind)).then_some(kind)
+    });
+    said.into_iter().collect()
+}
+
+/// How well a move is on this card, None when it is not: by its name, whose it is, then where it is.
+fn is_on(
+    tree: &TurnTree,
+    marking: &Marking,
+    t: &Transition,
+    kind: Sym,
+    card: &Seen,
+) -> Option<i64> {
+    let info = tree.net.kinds.get(&(card.side, kind));
+    let printed = info.and_then(|i| i.card).filter(|c| !c.is_empty());
+    let called = printed.or_else(|| kind.as_str().split('+').next().map(Sym::new));
+    if !meet(&names(Some(card.name)), &names(called)) {
+        return None;
+    }
+    // (what is asked of the target itself: the damage that kills it, or that it survives)
+    let its = format!(":{}:{kind}", card.side);
+    let asked = t.guards.iter().filter(|g| g.place.ends_with(&its));
+    if !asked.into_iter().all(|g| g.holds(marking)) {
+        return None;
+    }
+    // the places of it the move takes or looks at: `zone:side:kind`
+    let mut places: Vec<(&str, &str, Sym)> = vec![];
+    for (place, _) in t.inputs.iter().chain(&t.reads) {
+        let mut parts = place.as_str().splitn(3, ':');
+        let (Some(zone), Some(side), Some(rest)) = (parts.next(), parts.next(), parts.next())
+        else {
+            continue;
+        };
+        let its = rest == kind.as_str()
+            || zone == "pair"
+                && rest
+                    .strip_prefix(kind.as_str())
+                    .is_some_and(|r| r.starts_with(':'));
+        if its && WHERE.contains(&zone) {
+            places.push((zone, side, *place));
+        }
+    }
+    if places.is_empty() {
+        let side = t.told("targetSide").sym();
+        return side.is_none_or(|side| side == card.side).then_some(0);
+    }
+    // (a way on where it is not is on another one)
+    let here = places
+        .iter()
+        .filter(|(_, side, place)| *side == card.side.as_str() && marking.at(*place) >= 1.0);
+    here.filter_map(|(zone, ..)| {
+        let rank = card.zones.iter().position(|z| z == zone)?;
+        Some((card.zones.len() - rank) as i64)
+    })
+    .max()
+}
+
+/// The zones a target may be in.
+const WHERE: [&str; 11] = [
+    "bf", "tapped", "new", "atk", "struck", "done", "pair", "blocking", "gy", "exile", "hand",
+];
+
+/// The ways that are on the targets the object was given, each with what it has left to do: those that do, best first by where
+/// the target is. None when the net tells its ways apart by their target and has none on this one, or not on all of them.
+pub fn on_targets(
+    tree: &TurnTree,
+    marking: &Marking,
+    ways: Vec<(Move, Move)>,
+    item: &Ir,
+    cards: &Map<Sym, Seen>,
+) -> Option<Vec<(Move, Move)>> {
+    let targets: Vec<Target> = item
         .get("targets")
         .entries()
         .iter()
-        .map(|(_, t)| t.get("instanceId"))
-        .filter(|id| id.truthy())
-        .filter_map(|id| cards.get(&Sym::from(id.py_str())).copied())
-        .flat_map(|card| names(Some(card)))
+        .filter_map(|(_, given)| target(given))
         .collect();
-    let hit: Vec<Move> = ways
+    let players: Set<Sym> = targets
         .iter()
-        .filter(|t| {
-            let target = text(t.told("target"));
-            meet(&at, &names(target.as_str().split('+').next().map(Sym::new)))
+        .filter_map(|t| match t {
+            // (as the net tells it: "me" is the one who aims)
+            Target::Player(id) => Some(if *id == Sym::from(item.get("controller").py_str()) {
+                me()
+            } else {
+                opponent()
+            }),
+            _ => None,
         })
-        .cloned()
         .collect();
-    if hit.is_empty() { ways.to_vec() } else { hit }
+    let aimed: Vec<Option<&Seen>> = targets
+        .iter()
+        .filter_map(|t| match t {
+            // (one that left the battlefield, or the graveyard, is no longer the target: CR 400.7, 608.2b)
+            Target::Permanent(id) => Some(cards.get(id).filter(|c| on_table(c))),
+            Target::Card(id) => Some(cards.get(id).filter(|c| !on_table(c))),
+            _ => None,
+        })
+        .collect();
+    if players.is_empty() && aimed.is_empty() {
+        return Some(ways); // (on nothing, or on an object of the stack)
+    }
+    if aimed.contains(&None) {
+        // (it has left: the net cannot say what the others still get)
+        return (players.is_empty() && aimed.iter().all(Option::is_none))
+            .then(|| gone(tree, &ways));
+    }
+    let aimed: Vec<&Seen> = aimed.into_iter().flatten().collect();
+    let cards_only = aimed.iter().all(|c| !on_table(c));
+    let said: Vec<(Option<Sym>, Vec<Sym>)> = ways
+        .iter()
+        .map(|(way, _)| {
+            (
+                way.told("targetPlayer").sym(),
+                told_on(tree, way, cards_only),
+            )
+        })
+        .collect();
+    // (what no way says, the net does not tell apart)
+    let player_told = said.iter().any(|(player, _)| player.is_some());
+    let card_told = said.iter().any(|(_, kinds)| !kinds.is_empty());
+    let mut found: Vec<(i64, (Move, Move))> = vec![];
+    for ((way, effect), (player, kinds)) in ways.into_iter().zip(said) {
+        let on_player = match player {
+            Some(player) => players.contains(&player),
+            None => players.is_empty() || !player_told,
+        };
+        let (mut left, mut rank) = (aimed.clone(), 0);
+        let on_cards = kinds.iter().all(|kind| {
+            let best = left
+                .iter()
+                .enumerate()
+                .filter_map(|(i, c)| Some((is_on(tree, marking, &way, *kind, c)?, i)))
+                .max_by_key(|(r, i)| (*r, std::cmp::Reverse(*i)));
+            best.is_some_and(|(r, i)| {
+                left.remove(i);
+                rank += r;
+                true
+            })
+        });
+        let effect = taken_from(&way, effect, &aimed);
+        let obj = Objet::Effet(way.clone(), effect.clone());
+        if on_player
+            && on_cards
+            && (left.is_empty() || !card_told)
+            && tree.resout_si(marking, &obj).is_some()
+        {
+            found.push((rank, (way, effect)));
+        }
+    }
+    let best = found.iter().map(|(rank, _)| *rank).max()?;
+    found.retain(|(rank, _)| *rank == best);
+    Some(found.into_iter().map(|(_, way)| way).collect())
+}
+
+/// What is left to do, with the targets the net counted as paid when the spell was cast: a card of its player's own graveyard,
+/// which is there until it resolves.
+fn taken_from(way: &Move, effect: Move, aimed: &[&Seen]) -> Move {
+    let mut more: Vec<(Sym, _)> = vec![];
+    for card in aimed.iter().filter(|c| Some(c.side) == way.side) {
+        for zone in card.zones.iter().filter(|z| ["gy", "exile"].contains(z)) {
+            for place in [
+                sym!("{zone}:{}:{}", card.side, card.name),
+                sym!("{zone}:{}", card.side),
+            ] {
+                let known = |arcs: &[(Sym, _)]| arcs.iter().any(|(p, _)| *p == place);
+                if way.takes(place) && !known(&effect.inputs) && !known(&more) {
+                    more.push((place, constant(1.0)));
+                }
+            }
+        }
+    }
+    if more.is_empty() {
+        return effect;
+    }
+    let mut effect = (*effect).clone();
+    effect.inputs.extend(more);
+    Arc::new(effect)
+}
+
+/// The zones of the battlefield.
+const ON_TABLE: [&str; 5] = ["bf", "tapped", "new", "atk", "blocking"];
+
+fn on_table(card: &Seen) -> bool {
+    ON_TABLE.iter().any(|z| card.zones.contains(z))
+}
+
+/// Each target has left: the object does nothing (CR 608.2b), and a spell goes to the graveyard.
+fn gone(tree: &TurnTree, ways: &[(Move, Move)]) -> Vec<(Move, Move)> {
+    let Some((way, _)) = ways.first() else {
+        return vec![];
+    };
+    let mut outputs = vec![];
+    if let (Some(q), Some(c), true) = (way.side, way.card, way.is("cast")) {
+        let yard = [sym!("gy:{q}:{c}"), sym!("gy:{q}")].into_iter();
+        let known = yard.filter(|p| tree.net.places.contains_key(p));
+        outputs.extend(known.map(|p| (p, constant(1.0))));
+    }
+    let nothing = Transition {
+        outputs,
+        ..Transition::new(
+            sym!("{}~gone", way.id),
+            "trigger",
+            way.side,
+            way.card,
+            way.label,
+        )
+    };
+    vec![(way.clone(), Arc::new(nothing))]
 }
 
 fn rule_index(item: &Ir) -> Option<usize> {
@@ -147,6 +368,11 @@ pub fn player_unread(card: Sym) -> String {
     format!("stack.triggerPlayerUnread.{card}")
 }
 
+/// The counter of an object on a target the net has no way for.
+pub fn target_unread(card: Sym) -> String {
+    format!("stack.targetUnread.{card}")
+}
+
 /// The places of a trigger for the player who set it off (CR 603.2): the net may keep one of its own for the other player
 /// (`trig:side:card:index:player`), where "that player" is known. None when it does and the object does not name the
 /// player, or no place is that player's: the controller's is never taken for it.
@@ -187,6 +413,7 @@ pub fn ways(tree: &TurnTree, marking: &Marking, item: &Ir, side: Sym) -> Ways {
         .collect();
     let kind = item.get("abilityKind");
     if !kind.truthy() {
+        let copy = item.get("card").get("flags").get("isSpellCopy").truthy();
         let mut casts: Vec<Move> = mine.into_iter().filter(|t| t.is("cast")).collect();
         for ((player, card), t) in &tree.lance {
             if *player == side
@@ -200,7 +427,11 @@ pub fn ways(tree: &TurnTree, marking: &Marking, item: &Ir, side: Sym) -> Ways {
             .into_iter()
             .map(|t| {
                 let effect = tree.coupe(&t).1.clone();
-                (t, effect)
+                if copy {
+                    no_card(&t, &effect)
+                } else {
+                    (t, effect)
+                }
             })
             .collect::<Vec<_>>()
             .into();
@@ -276,6 +507,18 @@ pub fn ways(tree: &TurnTree, marking: &Marking, item: &Ir, side: Sym) -> Ways {
     out.into()
 }
 
+/// A copy of a spell is no card (CR 707.10a): none comes from the hand, none goes to the graveyard.
+fn no_card(way: &Move, effect: &Move) -> (Move, Move) {
+    let (mut way, mut effect) = ((**way).clone(), (**effect).clone());
+    if let Some((q, c)) = way.side.zip(way.card) {
+        let hand = [sym!("hand:{q}:{c}"), sym!("hand:{q}")];
+        way.inputs.retain(|(p, _)| !hand.contains(p));
+        let yard = [sym!("gy:{q}:{c}"), sym!("gy:{q}")];
+        effect.outputs.retain(|(p, _)| !yard.contains(p));
+    }
+    (Arc::new(way), Arc::new(effect))
+}
+
 /// The targets of an "as it enters" trigger. The net takes them with the spell that brings the permanent, so the trigger alone is
 /// what each way to cast it does beyond the cast without a target. Nothing for a card with two such triggers, or with an X.
 fn entered(
@@ -310,7 +553,12 @@ fn entered(
             }
         } else {
             let base = t.id.as_str().find(&format!("@{target}"));
-            let base = base.and_then(|at| tree.net.transitions.get(Sym::new(&t.id.as_str()[..at])));
+            let base = base.and_then(|at| {
+                let cast = &t.id.as_str()[..at];
+                // (a target it must have: the cast without one is written apart)
+                let alone = tree.net.transitions.get(Sym::new(cast));
+                alone.or_else(|| tree.net.transitions.get(sym!("{cast}@untargeted")))
+            });
             let Some(base) = base.filter(|_| t.is("cast") && t.told("held").is_null()) else {
                 continue;
             };
@@ -338,16 +586,42 @@ fn entered(
     out
 }
 
-/// The names of the cards both players see, by instance.
-pub fn seen(raw: &Ir) -> Map<Sym, Sym> {
-    let mut cards: Map<Sym, Sym> = Map::default();
+/// The Engine's zones, and where the net has a card of each.
+const PLACES: [(&str, Zones); 4] = [
+    ("battlefield", &["bf", "new"]),
+    ("graveyard", &["gy"]),
+    ("exile", &["exile"]),
+    ("hand", &["hand"]),
+];
+
+/// The cards the players see, by instance; `player`: who I am.
+pub fn seen(raw: &Ir, player: Sym) -> Map<Sym, Seen> {
+    let side_of = |id: Sym| if id == player { me() } else { opponent() };
+    let fights = |key: &str, id: &str, card: Sym| {
+        let mut all = raw.get("combat").get(key).items().iter();
+        all.any(|e| e.get(id).py_str() == card.as_str())
+    };
+    let mut cards: Map<Sym, Seen> = Map::default();
     for p in raw.get("players").items().iter().filter(|p| p.is_map()) {
-        for zone in ["battlefield", "graveyard", "exile", "hand"] {
+        let owner = Sym::from(p.get("id").py_str());
+        for (zone, place) in PLACES {
             for c in p.get(zone).items().iter().filter(|c| c.is_map()) {
-                cards.insert(
-                    Sym::from(c.get("instanceId").py_str()),
-                    text(c.get("definition").get("name")),
-                );
+                let card = Card(c.clone());
+                let id = card.id();
+                let holds = Some(holder(&card)).filter(|q| zone == "battlefield" && !q.is_empty());
+                let sick = ["summoningSick", "summoningSickness"];
+                let zones: Zones = match zone {
+                    "battlefield" if fights("attackers", "attackerId", id) => {
+                        &["atk", "pair", "struck", "done"]
+                    }
+                    "battlefield" if fights("blockers", "blockerId", id) => &["blocking"],
+                    "battlefield" if card.tapped() => &["tapped"],
+                    "battlefield" if sick.iter().any(|k| c.get(k).truthy()) => &["new", "bf"],
+                    _ => place,
+                };
+                let name = text(c.get("definition").get("name"));
+                let side = side_of(holds.unwrap_or(owner));
+                cards.insert(id, Seen { name, side, zones });
             }
         }
     }
@@ -365,7 +639,7 @@ pub fn read_stack(
 ) -> Option<Vec<Pending>> {
     let players = || raw.get("players").items().iter().filter(|p| p.is_map());
     let seats: Vec<Sym> = players().map(|p| Sym::from(p.get("id").py_str())).collect();
-    let cards = seen(raw);
+    let cards = seen(raw, player);
     *tree.root.borrow_mut() = marking.clone();
     let mut known: Vec<([&Ir; 4], Sym, Sym, Option<Pending>)> = vec![];
     let mut out = vec![];
@@ -451,7 +725,7 @@ fn read(
     name: Sym,
     seats: &[Sym],
     player: Sym,
-    cards: &Map<Sym, Sym>,
+    cards: &Map<Sym, Seen>,
     count: &dyn Fn(&str),
 ) -> Option<Pending> {
     let kind = match text(item.get("abilityKind")).as_str() {
@@ -459,23 +733,16 @@ fn read(
         "activatedAbility" => "activate",
         _ => "cast",
     };
-    let Ways {
-        moves: ways,
-        unread,
-    } = ways(tree, marking, item, side);
+    let Ways { moves, unread } = ways(tree, marking, item, side);
     if let Some(what) = unread {
         count(&what);
     }
-    let kept = aimed(
-        &ways.iter().map(|(t, _)| t.clone()).collect::<Vec<Move>>(),
-        item,
-        cards,
-    );
-    let kept: Vec<(Move, Move)> = ways
-        .iter()
-        .filter(|(way, _)| kept.iter().any(|t| t.id == way.id))
-        .cloned()
-        .collect();
+    let kept = on_targets(tree, marking, moves, item, cards);
+    // (on a target the net has no way for: said unread below, never read as on another one)
+    if kept.is_none() {
+        count(&target_unread(name));
+    }
+    let kept = kept.unwrap_or_default();
     // a card found in a library: which one is chosen as it resolves, and only then is the library known
     let named = |b: &Move| {
         let mut places = b.inputs.iter().map(|(p, _)| p);
