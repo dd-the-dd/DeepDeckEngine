@@ -35,6 +35,7 @@ use crate::search::comparator::{ON_BATTLEFIELD, compare, view};
 use crate::search::debts::on_scale;
 use crate::search::premove::{Plan, Point, once_less};
 use crate::search::relevant::postponed;
+use crate::search::repeats::{Effort, repeated_win};
 use crate::search::scenarios::{Choice, Line, PLAYS};
 use crate::search::step::Step;
 use crate::search::turn_tree::{Bras, Objet, Ordre, Ouvre, Partie, Tirage, TurnTree};
@@ -64,6 +65,8 @@ mod targets;
 pub use optional::Performed;
 
 pub const V5: &str = "turn-tree-v5";
+/// The part of a decision's time spent looking for a move that repeats.
+const REPEAT_SHARE: f64 = 0.05;
 pub const CANDIDATES: usize = 8;
 pub const TURNS: usize = 4;
 /// The playouts per move aimed at before the most promising ones have the rest.
@@ -2515,6 +2518,37 @@ impl TreeAgent {
         )
     }
 
+    /// A move that is there again once it has resolved, played until it wins: a line like another, longer than those the turn's
+    /// search reads; its answers are read by the playouts.
+    fn repeated(&self, decision: &Decision, tree: &TurnTree, root: &Marking) -> Option<Line> {
+        if !decision.is("priority") || decision.game.raw.get("stack").truthy() {
+            return None;
+        }
+        let until = self.now() + REPEAT_SHARE * self.left();
+        let more = || self.counted.is_some() || self.now() < until;
+        let found = repeated_win(&tree.net, root, me(), Effort::default(), &more)?;
+        // (a first element with no move of mine is an answer to what waits: not here, the stack is empty)
+        let steps: Vec<Step> = found
+            .line
+            .iter()
+            .flatten()
+            .map(|id| Step::new(*id))
+            .collect();
+        let mut end = root.clone();
+        for step in &steps {
+            let t = tree.net.transitions.need(step.transition);
+            end = tree.net.settle(&tree.net.try_fire(&end, &t)?);
+        }
+        self.count("repeat.found");
+        let first = tree.net.transitions.need(steps.first()?.transition).label;
+        Some(Line {
+            value: 1.0,
+            plays: found.line.len() as i64,
+            weighed: true,
+            ..Line::new(steps, end, sym!("{first}, {} times", found.line.len()))
+        })
+    }
+
     /// Whether a card in my hand asks its player for something later, or loses it the game.
     fn offers_debt(&self, e: &WinShare, net: &Live, marking: &Marking) -> bool {
         net.transitions.values().any(|t| {
@@ -2632,6 +2666,7 @@ impl TreeAgent {
                 ..Line::new(steps, end, label)
             });
         }
+        choice.lines.extend(self.repeated(decision, &tree, &root));
         let mut moves: Map<Sym, Line> = Map::default();
         let mut called: Map<Sym, Sym> = Map::default();
         // v3.2 stops at the moves two turns cannot make better than its best one: over four turns they may be

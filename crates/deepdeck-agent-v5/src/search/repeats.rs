@@ -1,0 +1,286 @@
+//! A move that is there again once it has resolved, played over and over until it wins: Acererak cast for nothing through a
+//! whole dungeon, as many times as the opponent has life. The turn's search plays move by move and sees no further than a few of
+//! them; here the round trip is found, then played on in the net to its end, each time with the same choices.
+//!
+//! What it finds is a line of the net fired from the position to the win, the opponent answering nothing. A line is shown;
+//! none found proves nothing.
+
+use deepdeck_net::pynum::pymax;
+use deepdeck_net::{Live, Marking, Set, Sym, Transition, sym};
+use std::sync::Arc;
+
+/// The moves of a player with priority, against the answers to what a move of its own asks.
+const PLAYED: [&str; 7] = [
+    "cast", "land", "activate", "mana", "attack", "block", "pass",
+];
+/// Times the move is made to come back to where it was: more than the rooms of the longest dungeon.
+const TRIP: usize = 12;
+
+/// The work this may do.
+#[derive(Clone, Copy, Debug)]
+pub struct Effort {
+    /// Positions gone on from to find a round trip.
+    pub positions: usize,
+    /// Moves of one line.
+    pub moves: usize,
+}
+impl Default for Effort {
+    fn default() -> Self {
+        Self {
+            positions: 400,
+            moves: 1000,
+        }
+    }
+}
+
+/// One move, then the answers to what it asks, in order: the transitions fired. (The urgent ones follow by themselves.)
+pub type Played = Vec<Sym>;
+
+/// A line to the win: what is played, move after move. The first may be answers alone, to what waits already.
+#[derive(Clone, Debug)]
+pub struct Repeated {
+    pub line: Vec<Played>,
+    /// The moves of the round trip that is repeated.
+    pub trip: usize,
+}
+
+struct Node {
+    /// The position it comes from, and what was played there.
+    from: Option<(usize, Played)>,
+    depth: usize,
+    m: Marking,
+}
+
+fn life(m: &Marking, q: Sym) -> f64 {
+    m.at(sym!("startLife:{q}")) + m.at(sym!("lifeGained:{q}")) - m.at(sym!("lifeLost:{q}"))
+}
+fn lost(m: &Marking, q: Sym) -> bool {
+    m.at(sym!("Lost:{q}")) >= 1.0 || life(m, q) <= 0.0
+}
+
+/// The ways on from a position where something waits for an answer. None is one to stop at: the player may play again.
+enum Asked {
+    Nothing,
+    Ways(Vec<Arc<Transition>>),
+    /// The opponent chooses: a line that relies on it is none.
+    Theirs,
+}
+
+fn asked(net: &Live, m: &Marking, side: Sym) -> Asked {
+    let ways: Vec<Arc<Transition>> = net
+        .enabled_transitions(m)
+        .into_iter()
+        .filter(|t| !PLAYED.iter().any(|kind| t.is(kind)))
+        .collect();
+    if ways.is_empty() {
+        return Asked::Nothing;
+    }
+    // (what they have one answer to is no choice)
+    let theirs: Vec<_> = ways.iter().filter(|t| t.side != Some(side)).collect();
+    match theirs[..] {
+        [] => {}
+        [only] => return Asked::Ways(vec![only.clone()]),
+        _ => return Asked::Theirs,
+    }
+    // each room is tried; of other choices (a target, a card kept on top) the first will do
+    if ways.iter().all(|t| t.told("choice").truthy()) {
+        return Asked::Ways(ways);
+    }
+    Asked::Ways(ways.into_iter().take(1).collect())
+}
+
+/// Every position after `m` once all that waits is answered, with the answers.
+fn answered(net: &Live, m: Marking, side: Sym, played: Played) -> Vec<(Played, Marking)> {
+    let (mut open, mut out) = (vec![(played, net.settle(&m))], vec![]);
+    while let Some((played, m)) = open.pop() {
+        if played.len() > 40 {
+            continue; // something that never ends
+        }
+        match asked(net, &m, side) {
+            _ if lost(&m, side) => {}
+            Asked::Nothing => out.push((played, m)),
+            Asked::Theirs => {}
+            Asked::Ways(ways) => {
+                for t in ways {
+                    if let Some(next) = net.try_fire(&m, &t) {
+                        let steps = played.iter().copied().chain([t.id]).collect();
+                        open.push((steps, net.settle(&next)));
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+/// `trip` played again from `m`: the same moves and rooms, any card drawn. None when one of them is not there.
+/// It ends as soon as `foe` has lost.
+fn again(
+    net: &Live,
+    m: &Marking,
+    (side, foe): (Sym, Sym),
+    trip: &[Played],
+) -> Option<(Vec<Played>, Marking)> {
+    let (mut m, mut line) = (m.clone(), vec![]);
+    for played in trip {
+        let mut done: Played = vec![];
+        for id in played {
+            let t = net.transitions.need(*id);
+            let there = net.try_fire(&m, &t).map(|next| (t.id, next));
+            let (id, next) = there.or_else(|| {
+                // another card on top than the first time
+                let Asked::Ways(ways) = asked(net, &m, side) else {
+                    return None;
+                };
+                let same = ways
+                    .iter()
+                    .find(|w| w.kind == t.kind && !w.told("choice").truthy())?;
+                Some((same.id, net.try_fire(&m, same)?))
+            })?;
+            done.push(id);
+            m = net.settle(&next);
+        }
+        line.push(done);
+        if lost(&m, foe) {
+            break;
+        }
+        if lost(&m, side) || !matches!(asked(net, &m, side), Asked::Nothing) {
+            return None;
+        }
+    }
+    Some((line, m))
+}
+
+/// A line that repeats one move of `side` until the opponent has lost, the shortest of those found; `side` may play now, or
+/// has to answer what waits. `more` is asked now and then whether there is time left.
+pub fn repeated_win(
+    net: &Live,
+    marking: &Marking,
+    side: Sym,
+    effort: Effort,
+    more: &dyn Fn() -> bool,
+) -> Option<Repeated> {
+    let foe = net.players.iter().copied().find(|q| *q != side)?;
+    let mut nodes: Vec<Node> = answered(net, marking.clone(), side, vec![])
+        .into_iter()
+        .map(|(played, m)| Node {
+            from: Some((usize::MAX, played)).filter(|(_, p)| !p.is_empty()),
+            depth: 0,
+            m,
+        })
+        .collect();
+    let line_to = |nodes: &[Node], mut at: usize, stop: usize| {
+        let mut line: Vec<Played> = vec![];
+        while at != stop {
+            let Some((from, played)) = &nodes[at].from else {
+                break;
+            };
+            line.push(played.clone());
+            if *from == usize::MAX {
+                break;
+            }
+            at = *from;
+        }
+        line.reverse();
+        line
+    };
+    let mut best: Option<Repeated> = None;
+    let mut found_at: Option<usize> = None;
+    let mut keep = |found: Repeated| {
+        if best
+            .as_ref()
+            .is_none_or(|b| found.line.len() < b.line.len())
+        {
+            best = Some(found);
+        }
+    };
+    let mut moves: Option<Set<Sym>> = None; // those that come back, once known
+    let mut at = 0;
+    while at < nodes.len() && at < effort.positions && more() {
+        let (m, depth) = (nodes[at].m.clone(), nodes[at].depth);
+        if found_at.is_some_and(|found| depth > found) {
+            break; // the round trips as long as the one found are all read
+        }
+        if depth < TRIP {
+            let plays: Vec<Arc<Transition>> = net
+                .enabled_transitions(&m)
+                .into_iter()
+                .filter(|t| t.side == Some(side) && (t.is("cast") || t.is("activate")))
+                .filter(|t| moves.as_ref().is_none_or(|known| known.contains(&t.id)))
+                .collect();
+            let mut back = moves.clone().unwrap_or_default();
+            for t in plays {
+                let Some(next) = net.try_fire(&m, &t) else {
+                    continue;
+                };
+                for (played, m) in answered(net, next, side, vec![t.id]) {
+                    let over = lost(&m, foe);
+                    if !over && !net.enabled(&m, &t) {
+                        continue; // it is not there again
+                    }
+                    back.insert(t.id);
+                    nodes.push(Node {
+                        from: Some((at, played)),
+                        depth: depth + 1,
+                        m,
+                    });
+                    if over {
+                        let line = line_to(&nodes, nodes.len() - 1, usize::MAX);
+                        let trip = line.len();
+                        keep(Repeated { line, trip });
+                        found_at.get_or_insert(depth);
+                    }
+                }
+            }
+            if depth == 0 {
+                moves.get_or_insert_default().extend(back);
+            }
+        }
+        // a round trip that ends here: from a position before it, with less life left to them
+        let mut before = nodes[at].from.as_ref().map(|(from, _)| *from);
+        while let Some(start) = before.filter(|b| *b != usize::MAX) {
+            before = nodes[start].from.as_ref().map(|(from, _)| *from);
+            let taken = life(&nodes[start].m, foe) - life(&m, foe);
+            if taken <= 0.0 || !same_rooms(&nodes[start].m, &m, side) {
+                continue;
+            }
+            let trip = line_to(&nodes, at, start);
+            let mut line = line_to(&nodes, at, usize::MAX);
+            let mut now = m.clone();
+            let trips = (pymax(life(&now, foe), 0.0) / taken).ceil() as usize;
+            if line.len() + trips * trip.len() > effort.moves {
+                continue;
+            }
+            for _ in 0..trips {
+                // (its last moves may be too many: the line ends with the win)
+                let Some((played, next)) = again(net, &now, (side, foe), &trip) else {
+                    break;
+                };
+                line.extend(played);
+                now = next;
+                if lost(&now, foe) {
+                    break;
+                }
+            }
+            if lost(&now, foe) {
+                let trip = trip.len();
+                keep(Repeated { line, trip });
+                found_at.get_or_insert(depth);
+            }
+        }
+        at += 1;
+    }
+    best
+}
+
+/// Where a player is in its dungeons: the same in both positions.
+fn same_rooms(a: &Marking, b: &Marking, side: Sym) -> bool {
+    let rooms = |m: &Marking| -> Set<Sym> {
+        let front = format!("room:{side}:");
+        m.iter()
+            .filter(|(p, v)| *v != 0.0 && p.starts_with(&front))
+            .map(|(p, _)| p)
+            .collect()
+    };
+    rooms(a) == rooms(b)
+}
