@@ -160,6 +160,11 @@ impl GameEngine {
             }
         }
         mana_provenance::mark_unit_attributes(&mut floating_restriction, source);
+        mana_provenance::bind_spent_trigger(
+            &mut floating_restriction,
+            source,
+            self.state.events.len(),
+        );
         let mut produced_symbols = choice.symbols.clone();
         if has_tap_cost && !produced_symbols.is_empty() {
             produced_symbols.extend(

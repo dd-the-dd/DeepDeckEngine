@@ -4168,6 +4168,14 @@ fn lower_local_effect_sequence_with_collections(
                 );
                 decisions.push(lowered.decision);
                 effects.extend(lowered.effects);
+                // A later `that land` names the land the action targeted.
+                target_bindings.push((
+                    TargetBinding {
+                        effect_index,
+                        slot_index: 0,
+                    },
+                    target_id,
+                ));
             }
             LocalEffectNode::CreateExplicitTokens(node) if node.body.object_operand().is_some() => {
                 // `create a token that's a copy of OBJECT` / `create a Role

@@ -27,10 +27,13 @@ pub(in crate::oracle::canonical) struct AddScopedManaEffectNode {
     pub domain: ManaChoiceDomain,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(in crate::oracle::canonical) struct SimpleTapScopedManaAbilityNode {
     pub cost: TapSelfCostNode,
     pub effect: AddScopedManaEffectNode,
+    /// The riders of the produced mana (`When that mana is spent to cast
+    /// ...`), as after any other production.
+    pub riders: Option<super::ManaSpendingPolicyNode>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -135,6 +138,7 @@ enum ScopedManaActivationState {
 struct ScopedManaActivationAttemptFrame {
     cost: Option<TapSelfCostNode>,
     effect: Option<AddScopedManaEffectNode>,
+    riders: Option<super::ManaSpendingPolicyNode>,
 }
 
 /// Activated-ability envelope for a tap cost and one scoped mana-production
@@ -159,6 +163,7 @@ pub(in crate::oracle::canonical) fn recognize_simple_tap_scoped_mana_ability(
             ScopedManaActivationState::Effect => {
                 cursor.enter("activation.scoped-mana.effect");
                 frame.effect = Some(recognize_add_scoped_mana_effect(cursor)?);
+                frame.riders = super::recognize_mana_rider_policy(cursor)?;
                 ScopedManaActivationState::Terminator
             }
             ScopedManaActivationState::Terminator => {
@@ -172,6 +177,7 @@ pub(in crate::oracle::canonical) fn recognize_simple_tap_scoped_mana_ability(
                 return Ok(SimpleTapScopedManaAbilityNode {
                     cost: cursor.require_value(frame.cost, "a populated tap cost")?,
                     effect: cursor.require_value(frame.effect, "a populated scoped mana effect")?,
+                    riders: frame.riders,
                 });
             }
         };
