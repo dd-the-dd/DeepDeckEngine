@@ -416,6 +416,8 @@ pub struct PetriNet {
     pub arrivals: Map<(Sym, Sym), Vec<(Sym, Expr, Option<Sym>)>>,
     /// Per (protected player, source side): (place, only combat damage).
     pub shields: Map<(Sym, Sym), Vec<(Sym, bool)>>,
+    /// Per attacking side: (place, the power each of its attackers loses while it is marked) (`kinds::attack_power`).
+    pub weakened: Map<Sym, Vec<(Sym, f64)>>,
     pub counted: Map<Sym, Expr>,
     pub counted_per: Map<Sym, f64>,
     pub count_unborn: Vec<(Sym, Sym, Sym, f64)>,
