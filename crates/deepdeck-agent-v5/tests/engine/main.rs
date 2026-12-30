@@ -1,9 +1,9 @@
 //! The agent asked by the Engine itself: what it plays from a position made of printed cards, and which copy it plays it with.
 //! The cards are compiled from their Oracle text, as for a match.
 
+mod aimed;
 mod attack_limits;
 mod blocks;
-mod aimed;
 mod carpets;
 mod copies;
 mod countered;
