@@ -1,11 +1,7 @@
 //! Port of `graph.py`: nodes, edges and the pure builder of a two-deck effect graph.
 
 use crate::cards::cast_profile::cast_profile;
-use crate::cards::game_pieces::{
-    milled_one_by_one, one_spell_ability, paid_as_it_resolves, separate_modes,
-    with_chapter_abilities,
-};
-use crate::cards::own_subtypes::with_own_subtypes;
+use crate::cards::game_pieces::as_read;
 use crate::cards::quantities::evaluate_quantity;
 use crate::cards::routes::find_routes;
 use crate::cards::walker::walk_card;
@@ -152,9 +148,7 @@ pub fn main_deck(deck: &[Ir]) -> Vec<Ir> {
             let own = definition(c);
             made.entry(own.ident())
                 .or_insert_with(|| {
-                    let read = with_chapter_abilities(&paid_as_it_resolves(&separate_modes(
-                        &milled_one_by_one(&one_spell_ability(&with_own_subtypes(&own))),
-                    )));
+                    let read = as_read(&own);
                     (own.clone(), read)
                 })
                 .1

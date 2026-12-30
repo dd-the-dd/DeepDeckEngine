@@ -1,6 +1,7 @@
 //! Port of `game_pieces.py`: the Engine's predefined tokens, and a card's rules rewritten before they are read.
 
 use crate::cards::card_fields::is_digits;
+use crate::cards::own_subtypes::with_own_subtypes;
 use crate::{Ir, Map, Set, Sym, ir, sym};
 use std::sync::LazyLock;
 
@@ -129,6 +130,13 @@ pub fn one_spell_ability(definition: &Ir) -> Ir {
     } else {
         definition.clone()
     }
+}
+
+/// A card's definition as both the graph and the builder read it: one path names the same effect in the two.
+pub fn as_read(definition: &Ir) -> Ir {
+    let own = one_spell_ability(&with_own_subtypes(definition));
+    let modes = separate_modes(&milled_one_by_one(&own));
+    with_chapter_abilities(&paid_as_it_resolves(&modes))
 }
 
 /// "Reveals cards from the top of their library until they reveal a land card, then puts those cards into their graveyard":
