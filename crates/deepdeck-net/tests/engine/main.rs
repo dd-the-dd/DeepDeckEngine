@@ -10,6 +10,7 @@ mod lasting;
 mod mill_until;
 mod names;
 mod offers;
+mod payments;
 mod protection;
 #[path = "../shared/same_moves.rs"]
 mod same_moves;
