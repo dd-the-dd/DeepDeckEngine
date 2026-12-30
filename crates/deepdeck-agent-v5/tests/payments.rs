@@ -379,3 +379,90 @@ fn a_suspended_card_is_a_choice_then_is_cast_in_the_upkeep() {
         assert_eq!(after.at(sym!("lifeLost:{other}")), 20.0, "{side}");
     }
 }
+
+/// Mana for creature spells only does not pay for another spell (CR 106.6): an Island and two Caverns make no {U}{U}.
+#[test]
+fn mana_for_creature_spells_does_not_pay_for_an_instant() {
+    const SINK: &str = "Sink into Stupor";
+    const CAVERN: &str = "Cavern of Souls";
+    let mut mine = fixture!("one_spell");
+    mine.extend([land("Island"), sphere()]);
+    let net = built(&four(&mine), &four(&mine));
+    for (side, foe) in SEATS {
+        for (card, islands, caverns, may) in [
+            (SINK, 1, 2, false),
+            (SINK, 2, 1, true),
+            (SINK, 3, 0, true),
+            (SINK, 0, 4, false),
+            ("Sphere", 1, 4, true),
+        ] {
+            let more = [
+                (sym!("bf:{side}:Island"), f64::from(islands)),
+                (sym!("bf:{side}:{CAVERN}"), f64::from(caverns)),
+                (sym!("typed:{side}:{CAVERN}:Test"), f64::from(caverns)),
+                (sym!("lands:{side}"), f64::from(islands + caverns)),
+                (sym!("perms:{side}"), f64::from(islands + caverns)),
+                (sym!("hand:{side}"), 1.0),
+                (sym!("hand:{side}:{card}"), 1.0),
+                (sym!("bf:{foe}:Sphere"), 1.0),
+                (sym!("creatures:{foe}"), 1.0),
+                (sym!("perms:{foe}"), 1.0),
+            ];
+            let marking = position(&net, side, "main1", &more);
+            let mover = mover(&net, side, false);
+            let paid: Vec<Sym> = net
+                .transitions
+                .values()
+                .filter(|t| t.is("cast") && t.of(side) && t.card == Some(card.into()))
+                .filter(|t| mover.can_pay(&marking, t))
+                .map(|t| t.id)
+                .collect();
+            assert_eq!(
+                !paid.is_empty(),
+                may,
+                "{side} {card} {islands} {caverns} {paid:?}"
+            );
+        }
+    }
+}
+
+fn sphere() -> Ir {
+    ir!({"name": "Sphere", "typeLine": "Creature — Test", "manaCost": "{5}", "power": "5", "toughness": "5",
+         "rules": Ir::list(Vec::<Ir>::new())})
+}
+
+/// Its mana pays for the creatures of the type chosen as it entered, and for no other (CR 106.6).
+#[test]
+fn mana_for_the_chosen_type_pays_for_no_other_creature() {
+    const CAVERN: &str = "Cavern of Souls";
+    let mut mine = fixture!("one_spell");
+    let elf = sphere()
+        .with("name", "Elf")
+        .with("typeLine", "Creature — Elf Druid");
+    mine.extend([sphere(), elf.with("manaCost", "{G}{G}")]);
+    let net = built(&four(&mine), &four(&mine));
+    for (side, _) in SEATS {
+        for (chosen, may) in [
+            ("Elf", true),
+            ("Druid", true),
+            ("Test", false),
+            ("any", true),
+        ] {
+            let more = [
+                (sym!("bf:{side}:{CAVERN}"), 2.0),
+                (sym!("typed:{side}:{CAVERN}:{chosen}"), 2.0),
+                (sym!("lands:{side}"), 2.0),
+                (sym!("perms:{side}"), 2.0),
+                (sym!("hand:{side}"), 1.0),
+                (sym!("hand:{side}:Elf"), 1.0),
+            ];
+            let marking = position(&net, side, "main1", &more);
+            let mover = mover(&net, side, false);
+            let casts = net.transitions.values();
+            let paid = casts
+                .filter(|t| t.is("cast") && t.of(side) && t.card == Some("Elf".into()))
+                .any(|t| mover.can_pay(&marking, t));
+            assert_eq!(paid, may, "{side} {chosen}");
+        }
+    }
+}

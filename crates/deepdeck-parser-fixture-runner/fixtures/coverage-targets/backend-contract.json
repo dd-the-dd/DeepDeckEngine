@@ -109,8 +109,8 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilityCount": 3,
         "abilities": [
           {
@@ -121,7 +121,7 @@
           },
           {
             "index": 1,
-            "status": "unsupported",
+            "status": "canonical",
             "recognizer": "native",
             "abilityType": "spellAbility"
           },
@@ -130,14 +130,6 @@
             "status": "canonical",
             "recognizer": "native",
             "abilityType": "spellAbility"
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 1,
-            "code": "oracle_context_binding_failure",
-            "automaton": "card-context-binding",
-            "state": "binding.additional-cost-paid.source"
           }
         ]
       }

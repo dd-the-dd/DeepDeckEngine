@@ -207,6 +207,7 @@ pub(in crate::oracle::canonical) fn try_recognize_shuffle_selected_permanents(
         action: SelectedPermanentAction::ShuffleIntoOwnerLibrary,
         operand,
         until: None,
+        airbend: false,
     }))
 }
 
@@ -277,6 +278,7 @@ pub(in crate::oracle::canonical) fn try_recognize_put_selected_permanents_on_lib
         action: SelectedPermanentAction::PutOnOwnerLibrary { bottom },
         operand,
         until: None,
+        airbend: false,
     }))
 }
 

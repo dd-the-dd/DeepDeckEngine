@@ -5,14 +5,15 @@
 
 use crate::build::combat_moves::strike_steps;
 use crate::build::core::str_or;
+use crate::build::mana::typed_place;
 use crate::build::tools::{parts, text_of, text_or};
 use crate::build::turn::set_phase;
 use crate::cards::readers::{
     PROTECTED, RETURNED_AS, definition, keywords, main_deck, node_at, number,
 };
 use crate::kinds::{
-    ANIMATED, Body, EARTH, UNKNOWN_KIND, UNKNOWN_TOKEN, color_word, keyword_kind, land_aura_kind,
-    lineage, protection_keyword, same_kind, toughness_left,
+    ANIMATED, Body, COLORLESS, EARTH, UNKNOWN_KIND, UNKNOWN_TOKEN, color_word, keyword_kind,
+    land_aura_kind, lineage, protection_keyword, same_kind, toughness_left,
 };
 use crate::net::{BIG_GUARD, count};
 use crate::pynum::floor_div_f;
@@ -163,6 +164,16 @@ pub fn chosen_name(card: &Ir, definition: &Ir, observation: &Ir) -> Sym {
         e.kind() == "cardNameChosen" && e.get("cardInstanceId") == card.get("instanceId")
     });
     told.map_or_else(|| "".into(), |e| text_or(e.get("detail").get("name")))
+}
+
+/// The creature type a permanent keeps ("as this land enters, choose a creature type"). None: not told.
+fn chosen_type(card: &Ir, definition: &Ir) -> Option<Sym> {
+    let types = |value: &&Ir| value.get("decisionId").text() == "chosenCreatureType";
+    let kept = maps(definition, "rules")
+        .filter(|r| r.kind() == "storedDecisionValue")
+        .find(types)
+        .or_else(|| maps(card, "chosenValues").find(types))?;
+    Some(text_or(kept.get("value"))).filter(|kind| !kind.is_empty())
 }
 
 /// Whether a chosen name is the listed card's, or one of its faces' (CR 201.4a).
@@ -994,6 +1005,14 @@ fn read_decision(
             if creature && (animated || earthbent) && !turned {
                 marking.add(sym!("creatures:{side}"), 1.0); // its type line does not say it
             }
+            if net.has(typed_place(side, name, "any".into())) {
+                // (a type no card of the list has pays for none of them)
+                let kind = chosen_type(card, &definition).unwrap_or("any".into());
+                let told = typed_place(side, name, kind);
+                if net.has(told) {
+                    marking.add(told, 1.0);
+                }
+            }
             if let Some(places) = named_by.get(&(side, name)) {
                 let chosen = chosen_name(card, &definition, observation);
                 let told = places.iter().find(|p| {
@@ -1625,6 +1644,14 @@ pub fn hidden_card(card: &Ir) -> bool {
 
 /// The colour of a protection's quality: a printed one is a word, one chosen as the ability resolves a test of the source.
 fn quality_color(quality: &Ir) -> Option<char> {
+    // colourless, when chosen: "it has no colours"
+    if quality.kind() == "compare"
+        && quality.get("operator").text() == "=="
+        && quality.get("left").kind() == "colorCountOf"
+        && number(quality.get("right").get("value")) == 0.0
+    {
+        return Some(COLORLESS);
+    }
     let chosen = quality.kind() == "colorContains";
     let word = if chosen {
         quality.get("value")

@@ -68,6 +68,10 @@ fn supports_known_effect(effect: &Value) -> bool {
                 && effect["candidates"]
                     .get("excludeSource")
                     .is_none_or(Value::is_boolean)
+                // `from among POOL`: only members of an already bound pool.
+                && effect["candidates"].get("among").is_none_or(|pool| {
+                    value_kind(pool) == Some("boundObjects") && object_expression_supported(pool)
+                })
                 && effect["candidates"]
                     .get("extremum")
                     .is_none_or(candidate_extremum_supported)
@@ -675,6 +679,10 @@ impl GameEngine {
                 let candidate_controller_id = effect["candidates"]
                     .get("controller")
                     .and_then(|controller| self.resolve_player(controller, stack_object, bindings));
+                let pool = effect["candidates"].get("among").map(|pool| {
+                    self.resolve_runtime_object_ids(pool, stack_object, bindings, decisions)
+                        .unwrap_or_default()
+                });
                 let related_filter =
                     if object_relation_eval::filter_has_relation(&effect["candidates"]["where"]) {
                         Some(self.prepare_relation_leaves(
@@ -692,6 +700,9 @@ impl GameEngine {
                     .flat_map(|player| player.battlefield.iter())
                     .filter(|card| {
                         !card.flags.get("phasedOut").copied().unwrap_or(false)
+                            && pool
+                                .as_ref()
+                                .is_none_or(|pool| pool.contains(&card.instance_id))
                             && candidate_controller_id
                                 .as_ref()
                                 .is_none_or(|controller_id| card.controller == *controller_id)

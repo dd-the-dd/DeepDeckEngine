@@ -11,6 +11,9 @@ mod bound_object_zone_identity;
 #[path = "tests/assist_runtime.rs"]
 mod assist_runtime;
 
+#[path = "tests/bending_runtime.rs"]
+mod bending_runtime;
+
 #[path = "tests/banding_runtime.rs"]
 mod banding_runtime;
 
@@ -426,6 +429,9 @@ mod tap_objects_cost_runtime;
 
 #[path = "tests/payment_cost_contexts_runtime.rs"]
 mod payment_cost_contexts_runtime;
+
+#[path = "tests/chosen_tap_cost_runtime.rs"]
+mod chosen_tap_cost_runtime;
 
 #[path = "tests/cost_activation_frame_runtime.rs"]
 mod cost_activation_frame_runtime;
@@ -21418,15 +21424,23 @@ mod distinct_mode_players_runtime;
 mod equip_cost_runtime;
 #[path = "tests/mana_provenance_runtime.rs"]
 mod mana_provenance_runtime;
+#[path = "tests/minimal_payment_runtime.rs"]
+mod minimal_payment_runtime;
 #[path = "tests/off_timing_cast_runtime.rs"]
 mod off_timing_cast_runtime;
 #[path = "tests/offered_unless_payment_runtime.rs"]
 mod offered_unless_payment_runtime;
+#[path = "tests/own_condition_triggers_runtime.rs"]
+mod own_condition_triggers_runtime;
 #[path = "tests/owned_exile_count_runtime.rs"]
 mod owned_exile_count_runtime;
 #[path = "tests/parsed_card_support.rs"]
 mod parsed_card_support;
+#[path = "tests/pay_by_hand_runtime.rs"]
+mod pay_by_hand_runtime;
 #[path = "tests/prevention_rider_runtime.rs"]
 mod prevention_rider_runtime;
+#[path = "tests/repeated_loop_choices_runtime.rs"]
+mod repeated_loop_choices_runtime;
 #[path = "tests/tribute_and_enlist_runtime.rs"]
 mod tribute_and_enlist_runtime;

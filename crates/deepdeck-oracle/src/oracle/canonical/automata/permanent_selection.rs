@@ -66,6 +66,9 @@ pub(in crate::oracle::canonical) struct SelectedPermanentsEffectNode {
     /// `exile all QUERY until SOURCE leaves the battlefield` (CR 610.3): the
     /// sentence parent's adjunct of an exile; `None` for a lasting move.
     pub until: Option<super::ZoneChangeUntilNode>,
+    /// The exile is an airbend (CR 701.65a): each exiled card carries its
+    /// owner's {2} cast permission and the player airbent.
+    pub airbend: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -200,6 +203,7 @@ pub(in crate::oracle::canonical) fn recognize_untap_permanents_effect(
             action: SelectedPermanentAction::Untap,
             operand,
             until: None,
+            airbend: false,
         },
         end_position: cursor.position(),
     })
@@ -249,6 +253,7 @@ pub(in crate::oracle::canonical) fn recognize_tap_selected_permanents_effect(
             action: SelectedPermanentAction::Tap,
             operand,
             until: None,
+            airbend: false,
         },
         end_position: cursor.position(),
     })
@@ -291,6 +296,7 @@ pub(in crate::oracle::canonical) fn recognize_return_selected_permanents_effect(
             action: SelectedPermanentAction::ReturnToOwnerHand,
             operand,
             until: None,
+            airbend: false,
         },
         end_position: cursor.position(),
     })

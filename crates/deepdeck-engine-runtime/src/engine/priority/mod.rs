@@ -8,6 +8,7 @@ mod loop_replay;
 mod loop_shortcut;
 #[cfg(test)]
 mod loop_stack_tests;
+mod payment_choice;
 mod proposals;
 mod refused_actions;
 mod stack_pass;

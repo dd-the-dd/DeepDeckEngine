@@ -1,0 +1,333 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "bending-family",
+  "cases": [
+    {
+      "id": "exact-avatars-wrath",
+      "request": {
+        "cardName": "Avatar's Wrath",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{W}{W}",
+        "oracleText": "Choose up to one target creature, then airbend all other creatures. (Exile them. While each one is exiled, its owner may cast it for {2} rather than its mana cost.)\nUntil your next turn, your opponents can't cast spells from anywhere other than their hands.\nExile Avatar's Wrath.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/modifiers/0/kind",
+                "equals": "prohibitCastFromZones"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-the-legend-of-kyoshi",
+      "request": {
+        "cardName": "The Legend of Kyoshi // Avatar Kyoshi",
+        "typeLine": "Enchantment — Saga // Legendary Creature — Avatar",
+        "manaCost": null,
+        "oracleText": null,
+        "layout": "transform",
+        "faces": [
+          {
+            "id": "bending-family:0",
+            "name": "The Legend of Kyoshi",
+            "typeLine": "Enchantment — Saga",
+            "manaCost": "{4}{G}{G}",
+            "oracleText": "(As this Saga enters and after your draw step, add a lore counter.)\nI — Draw cards equal to the greatest power among creatures you control.\nII — Earthbend X, where X is the number of cards in your hand. That land becomes an Island in addition to its other types.\nIII — Exile this Saga, then return it to the battlefield transformed under your control.",
+            "power": null,
+            "toughness": null,
+            "loyalty": null
+          },
+          {
+            "id": "bending-family:1",
+            "name": "Avatar Kyoshi",
+            "typeLine": "Legendary Creature — Avatar",
+            "manaCost": "",
+            "oracleText": "Lands you control have trample and hexproof.\n{T}: Add X mana of any one color, where X is the greatest power among creatures you control.",
+            "power": "5",
+            "toughness": "4",
+            "loyalty": null
+          }
+        ]
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-zuko-firebending-master",
+      "request": {
+        "cardName": "Zuko, Firebending Master",
+        "typeLine": "Legendary Creature — Human Noble Ally",
+        "manaCost": "{1}{R}",
+        "oracleText": "First strike\nFirebending X, where X is the number of experience counters you have. (Whenever this creature attacks, add X {R}. This mana lasts until end of combat.)\nWhenever you cast a spell during combat, you get an experience counter.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-reckless-blaze",
+      "request": {
+        "cardName": "Reckless Blaze",
+        "typeLine": "Sorcery — Lesson",
+        "manaCost": "{3}{R}{R}",
+        "oracleText": "Reckless Blaze deals 5 damage to each creature. Whenever a creature you control dealt damage this way dies this turn, add {R}.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/1/eventObjects/kind",
+                "equals": "damagedThisResolution"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-avatar-aang",
+      "request": {
+        "cardName": "Avatar Aang // Aang, Master of Elements",
+        "typeLine": "Legendary Creature — Human Avatar Ally // Legendary Creature — Avatar Ally",
+        "manaCost": null,
+        "oracleText": null,
+        "layout": "transform",
+        "faces": [
+          {
+            "id": "bending-family:0",
+            "name": "Avatar Aang",
+            "typeLine": "Legendary Creature — Human Avatar Ally",
+            "manaCost": "{R}{G}{W}{U}",
+            "oracleText": "Flying, firebending 2\nWhenever you waterbend, earthbend, firebend, or airbend, draw a card. Then if you've done all four this turn, transform Avatar Aang.",
+            "power": "4",
+            "toughness": "4",
+            "loyalty": null
+          },
+          {
+            "id": "bending-family:1",
+            "name": "Aang, Master of Elements",
+            "typeLine": "Legendary Creature — Avatar Ally",
+            "manaCost": "",
+            "oracleText": "Flying\nSpells you cast cost {W}{U}{B}{R}{G} less to cast. (This can reduce generic costs.)\nAt the beginning of each upkeep, you may transform Aang, Master of Elements. If you do, you gain 4 life, draw four cards, put four +1/+1 counters on him, and he deals 4 damage to each opponent.",
+            "power": "6",
+            "toughness": "6",
+            "loyalty": null
+          }
+        ]
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-path-of-ancestry",
+      "request": {
+        "cardName": "Path of Ancestry",
+        "typeLine": "Land",
+        "manaCost": "",
+        "oracleText": "This land enters tapped.\n{T}: Add one mana of any color in your commander's color identity. When that mana is spent to cast a creature spell that shares a creature type with your commander, scry 1. (Look at the top card of your library. You may put that card on the bottom.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/spendRestriction/spentOnSpellTrigger/spells/operands/1/object/kind",
+                "equals": "controllersCommanders"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-katara-seeking-revenge",
+      "request": {
+        "cardName": "Katara, Seeking Revenge",
+        "typeLine": "Legendary Creature — Human Warrior Ally",
+        "manaCost": "{3}{U/B}",
+        "oracleText": "As an additional cost to cast this spell, you may waterbend {2}. (While paying a waterbend cost, you can tap your artifacts and creatures to help. Each one pays for {1}.)\nWhen Katara enters, draw a card, then discard a card unless her additional cost was paid.\nKatara gets +1/+1 for each Lesson card in your graveyard.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-spirit-water-revival",
+      "request": {
+        "cardName": "Spirit Water Revival",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}{U}",
+        "oracleText": "As an additional cost to cast this spell, you may waterbend {6}. (While paying a waterbend cost, you can tap your artifacts and creatures to help. Each one pays for {1}.)\nDraw two cards. If this spell's additional cost was paid, instead shuffle your graveyard into your library, draw seven cards, and you have no maximum hand size for the rest of the game.\nExile Spirit Water Revival.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-toph-hardheaded-teacher",
+      "request": {
+        "cardName": "Toph, Hardheaded Teacher",
+        "typeLine": "Legendary Creature — Human Warrior Ally",
+        "manaCost": "{2}{R}{G}",
+        "oracleText": "When Toph enters, you may discard a card. If you do, return target instant or sorcery card from your graveyard to your hand.\nWhenever you cast a spell, earthbend 1. If that spell is a Lesson, put an additional +1/+1 counter on that land. (Target land you control becomes a 0/0 creature with haste that's still a land. Put a +1/+1 counter on it. When it dies or is exiled, return it to the battlefield tapped.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-bumi-unleashed",
+      "request": {
+        "cardName": "Bumi, Unleashed",
+        "typeLine": "Legendary Creature — Human Noble Ally",
+        "manaCost": "{3}{R}{G}",
+        "oracleText": "Trample\nWhen Bumi enters, earthbend 4.\nWhenever Bumi deals combat damage to a player, untap all lands you control. After this phase, there is an additional combat phase. Only land creatures can attack during that combat phase.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/1/onlyAttackers/kind",
+                "equals": "and"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-energybending",
+      "request": {
+        "cardName": "Energybending",
+        "typeLine": "Instant — Lesson",
+        "manaCost": "{2}",
+        "oracleText": "Lands you control gain all basic land types until end of turn.\nDraw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-two-bends-event",
+      "request": {
+        "cardName": "Synthetic Student",
+        "typeLine": "Creature — Human",
+        "manaCost": "{2}{W}",
+        "oracleText": "Whenever you airbend or earthbend, you gain 1 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-choice-pool-then-destroy",
+      "request": {
+        "cardName": "Synthetic Verdict",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{W}",
+        "oracleText": "Starting with you, each player chooses a creature from among creatures your opponents control. Destroy those creatures.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "near-miss-chooser-opponents-pool",
+      "request": {
+        "cardName": "Synthetic Feud",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{W}",
+        "oracleText": "Each player chooses a creature from among creatures their opponents control. Destroy those creatures.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-damaged-this-way-without-damage",
+      "request": {
+        "cardName": "Synthetic Ember",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{W}",
+        "oracleText": "You gain 1 life. Whenever a creature you control dealt damage this way dies this turn, add {R}.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    }
+  ]
+}

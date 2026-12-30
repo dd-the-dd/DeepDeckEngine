@@ -140,6 +140,9 @@ pub(in crate::oracle::canonical) struct SpellCastEventNode {
     pub targets: Option<SpellTargetsNode>,
     pub origin: Option<SpellOriginNode>,
     pub turn: Option<SpellTurnNode>,
+    /// `during combat` (CR 506.1): the spell is cast in the combat phase of
+    /// any player's turn.
+    pub during_combat: bool,
     /// The cast-record facts the pattern requires, in written order.
     pub record: Vec<SpellCastRecordFact>,
 }
@@ -172,6 +175,7 @@ struct SpellCastEventFrame {
     targets: Option<SpellTargetsNode>,
     origin: Option<SpellOriginNode>,
     turn: Option<SpellTurnNode>,
+    during_combat: bool,
     /// The turn owner was written distributively (`during each opponent's
     /// turn`), which names the turn as the ordinal's counting period.
     distributive_turn: bool,
@@ -702,7 +706,11 @@ fn read_spell_cast_event_atom(
                     let third_person = frame.caster != Some(SpellCastEventCaster::Controller);
                     frame.origin = Some(recognize_spell_origin(cursor, third_person)?);
                 }
-                if peek_word(cursor, 0, "during") {
+                if peek_word(cursor, 0, "during") && peek_word(cursor, 1, "combat") {
+                    cursor.enter("event.spell-cast.during-combat");
+                    cursor.consume_phrase(&["during", "combat"])?;
+                    frame.during_combat = true;
+                } else if peek_word(cursor, 0, "during") {
                     let (owner, distributive) = super::recognize_turn_owner_period(cursor)?;
                     frame.turn = Some(owner);
                     frame.distributive_turn = distributive;
@@ -776,6 +784,7 @@ fn read_spell_cast_event_atom(
                     targets: frame.targets,
                     origin: frame.origin,
                     turn: frame.turn,
+                    during_combat: frame.during_combat,
                     record: frame.record,
                 }));
             }
@@ -860,6 +869,7 @@ fn recognize_turn_ordinal_cast(
         targets: None,
         origin: None,
         turn: None,
+        during_combat: false,
         record: Vec::new(),
     }))
 }

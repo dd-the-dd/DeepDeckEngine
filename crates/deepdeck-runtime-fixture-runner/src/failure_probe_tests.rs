@@ -319,7 +319,7 @@ fn five_successful_callback_delegations_preserve_values_counts_and_default_loop_
             wrapper
                 .choose_loop_shortcut_policy(engine.state(), &request())
                 .unwrap(),
-            0
+            1
         );
         assert_eq!(wrapper.visits.len(), 1);
         assert!(!wrapper.injected);

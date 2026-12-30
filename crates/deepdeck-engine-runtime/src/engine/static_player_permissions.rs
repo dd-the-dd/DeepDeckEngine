@@ -23,7 +23,7 @@
 //! - `activateAsThoughHaste` (CR 302.6): a tap-symbol cost of the selected
 //!   creatures may be paid despite summoning sickness.
 //! - `cantWinGame` (CR 104.2a), `prohibitDraw` (CR 121.1), `skipUntapStep`
-//!   (CR 500.11) and `revealLibraryTop` (CR 401.2) over a player population.
+//!   (CR 500.11) and `revealLibraryTop` (CR 401.5) over a player population.
 use super::zone_of_function::{ZoneOfFunction, static_zone_of_function};
 use super::*;
 
@@ -563,14 +563,29 @@ impl GameEngine {
         }
     }
 
-    /// CR 401.2: the players whose top library card is public.
-    pub(super) fn players_with_revealed_library_top(&self) -> BTreeSet<String> {
-        self.state
+    /// Whose library shows its top card now, and to whom (CR 401.5): read
+    /// from the active static abilities, so a lost ability shows nothing any
+    /// more and a granted one shows the card like a printed one.
+    pub fn shown_library_tops(state: &GameState) -> BTreeMap<String, LibraryTopAudience> {
+        let evaluator = Self::view_evaluator(state);
+        let _static_modifier_frame = super::statics::StaticModifierFrame::enter(&evaluator);
+        evaluator
+            .state
             .players
             .iter()
             .filter(|player| !player.has_lost)
-            .filter(|player| self.player_static_modifier_present(&player.id, "revealLibraryTop"))
-            .map(|player| player.id.clone())
+            .filter_map(|player| {
+                let present =
+                    |kind: &str| evaluator.player_static_modifier_present(&player.id, kind);
+                let audience = if present("revealLibraryTop") {
+                    LibraryTopAudience::Everyone
+                } else if present("lookAtTopLibrary") {
+                    LibraryTopAudience::Owner
+                } else {
+                    return None;
+                };
+                Some((player.id.clone(), audience))
+            })
             .collect()
     }
 }

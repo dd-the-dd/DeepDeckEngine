@@ -58,6 +58,7 @@ fn view_with_face_down_exile(grant_viewer: Option<&str>) -> (GameSessionView, St
             cast_costs: BTreeMap::new(),
             target_prompts: BTreeMap::new(),
             chosen_values: BTreeMap::new(),
+            library_tops: BTreeMap::new(),
             decision: None,
             playable_cards: None,
             error: None,
@@ -337,6 +338,7 @@ fn submit_action(
                 decision_id: decision.id.clone(),
                 open: None,
                 close: false,
+                pay: None,
                 number_value: None,
                 revision: view.revision,
             },
@@ -494,6 +496,7 @@ fn a_searched_hand_and_library_are_shown_to_the_searcher_until_the_search_resolv
                         decision_id: decision.id.clone(),
                         open: None,
                         close: false,
+                        pay: None,
                         number_value: None,
                         revision: view.revision,
                     },
@@ -667,6 +670,7 @@ fn submit_bauble_selection(
                 decision_id: decision.id.clone(),
                 open: None,
                 close: false,
+                pay: None,
                 number_value: None,
                 revision: view.revision,
             },
@@ -1007,4 +1011,262 @@ fn a_controlled_players_decision_and_hand_go_to_the_controller() {
         controlled.state.players[1].hand[0].definition.name, "Spark",
         "the controlled player learns nothing of the controller"
     );
+}
+
+const LOOK_AT_TOP: &str = "You may look at the top card of your library any time.";
+const TOP_REVEALED: &str = "Play with the top card of your library revealed.";
+
+/// Player 1 controls one permanent for each text of `texts`; each library
+/// holds four distinct cards, its last one on top.
+fn view_with_library_tops(texts: &[&str]) -> GameSessionView {
+    let (mut view, _) = view_with_face_down_exile(None);
+    let model = view.state.players[0].exile.remove(0);
+    for player in &mut view.state.players {
+        player.exile.clear();
+        player.library = (0..4)
+            .map(|index| {
+                let mut card = model.clone();
+                card.instance_id = format!("{}:library:{index}", player.id);
+                card.definition.name = format!("Card {index}");
+                card.flags.clear();
+                card
+            })
+            .collect();
+    }
+    for (index, text) in texts.iter().enumerate() {
+        let mut permanent = model.clone();
+        permanent.instance_id = format!("source-{index}");
+        permanent.definition =
+            oracle_definition("source", &format!("Source {index}"), "Artifact", text).into();
+        permanent.flags.clear();
+        view.state.players[0].battlefield.push(permanent);
+    }
+    view
+}
+
+/// The names of the cards of `owner`'s library that `viewer` sees.
+fn seen_library(view: &GameSessionView, viewer: &str, owner: usize) -> Vec<String> {
+    project_session_view(view.clone(), viewer).state.players[owner]
+        .library
+        .iter()
+        .filter(|card| card.flags.get("knownToViewer") == Some(&true))
+        .map(|card| card.definition.name.clone())
+        .collect()
+}
+
+/// CR 401.5: only the controller sees the top card it may look at any time.
+#[test]
+fn a_top_card_to_look_at_any_time_is_shown_to_its_controller_only() {
+    let view = view_with_library_tops(&[LOOK_AT_TOP]);
+    assert_eq!(seen_library(&view, "player-1", 0), ["Card 3"]);
+    assert!(seen_library(&view, "player-2", 0).is_empty());
+    assert!(seen_library(&view, "player-1", 1).is_empty());
+    assert!(seen_library(&view, "player-2", 1).is_empty());
+
+    // The opponent gets a placeholder: neither the name nor the real id.
+    let opponent = project_session_view(view.clone(), "player-2");
+    let top = opponent.state.players[0].library.last().expect("a library");
+    assert_eq!(top.definition.name, "Hidden card");
+    assert_ne!(top.instance_id, "player-1:library:3");
+
+    // An agent decides from the same view.
+    let request = |player: &str| crate::engine::EngineDecisionRequest {
+        decided_by_player_id: None,
+        id: "priority:1".to_string(),
+        kind: crate::engine::DecisionKind::Priority,
+        player_id: player.to_string(),
+        source_card: None,
+        source_card_instance_id: None,
+        choice: None,
+        options: Vec::new(),
+    };
+    let top_name = |player: &str| {
+        project_ai_state(view.state.clone(), &request(player)).players[0]
+            .library
+            .last()
+            .map(|card| card.definition.name.clone())
+    };
+    assert_eq!(top_name("player-1").as_deref(), Some("Card 3"));
+    assert_eq!(top_name("player-2").as_deref(), Some("Hidden card"));
+}
+
+/// CR 401.5: a revealed top card is public, also beside a private look.
+#[test]
+fn a_revealed_top_card_is_shown_to_every_player() {
+    for texts in [&[TOP_REVEALED][..], &[LOOK_AT_TOP, TOP_REVEALED][..]] {
+        let view = view_with_library_tops(texts);
+        assert_eq!(seen_library(&view, "player-1", 0), ["Card 3"]);
+        assert_eq!(seen_library(&view, "player-2", 0), ["Card 3"]);
+        assert!(seen_library(&view, "player-1", 1).is_empty());
+    }
+}
+
+/// The card shown is the one on top now, one card however many permanents
+/// show it, and none once the last of them has lost its ability or left.
+#[test]
+fn the_shown_top_card_follows_the_library_and_the_ability() {
+    let mut view = view_with_library_tops(&[LOOK_AT_TOP, LOOK_AT_TOP]);
+    assert_eq!(seen_library(&view, "player-1", 0), ["Card 3"]);
+
+    // Drawn, milled or shuffled away: the next one shows, the old one hides.
+    let old_top = view.state.players[0].library.pop().expect("a library");
+    assert_eq!(seen_library(&view, "player-1", 0), ["Card 2"]);
+    view.state.players[0].library.insert(0, old_top);
+    assert_eq!(seen_library(&view, "player-1", 0), ["Card 2"]);
+
+    // One of the two loses its abilities, then the other leaves.
+    view.state.rule_modifiers.push(json!({
+        "kind": "loseAllAbilities",
+        "cardInstanceId": "source-0",
+    }));
+    assert_eq!(seen_library(&view, "player-1", 0), ["Card 2"]);
+    view.state.players[0].battlefield.truncate(1);
+    assert!(seen_library(&view, "player-1", 0).is_empty());
+    view.state.rule_modifiers.clear();
+    assert_eq!(seen_library(&view, "player-1", 0), ["Card 2"]);
+
+    view.state.players[0].library.clear();
+    assert!(seen_library(&view, "player-1", 0).is_empty());
+}
+
+/// A local table reads the whole state: the view tells it whose top it shows.
+#[test]
+fn a_view_names_the_libraries_that_show_their_top_card() {
+    let view = view_with_library_tops(&[LOOK_AT_TOP]);
+    let json = serde_json::to_value(project_session_view(view, "player-1")).expect("serializes");
+    assert_eq!(json["libraryTops"], json!({ "player-1": "owner" }));
+    let view = view_with_library_tops(&[TOP_REVEALED]);
+    let json = serde_json::to_value(project_session_view(view, "player-1")).expect("serializes");
+    assert_eq!(json["libraryTops"], json!({ "player-1": "everyone" }));
+    let view = view_with_library_tops(&[]);
+    let json = serde_json::to_value(project_session_view(view, "player-1")).expect("serializes");
+    assert!(json.get("libraryTops").is_none());
+}
+
+/// The payment a told seat is asked for, and answers, over the wire.
+#[test]
+fn a_told_seat_pays_with_the_land_it_names() {
+    thread::Builder::new()
+        .stack_size(HTTP_CONNECTION_STACK_SIZE)
+        .spawn(|| {
+            let mut scout = oracle_definition("scout", "Test Scout", "Sorcery", "You gain 1 life.");
+            scout.mana_cost = "{G}".to_string();
+            let forest =
+                oracle_definition("forest", "Forest", "Basic Land — Forest", "({T}: Add {G}.)");
+            let grove = oracle_definition(
+                "grove",
+                "Test Grove",
+                "Land — Swamp Forest",
+                "({T}: Add {B} or {G}.)",
+            );
+            let deck = |id: &str| crate::engine::PlayerDeck {
+                cards: vec![scout.clone(), grove.clone(), forest.clone(), forest.clone()],
+                id: id.to_string(),
+                name: id.to_string(),
+                starting_life: 20,
+            };
+            let request: CreateGameSessionRequest = serde_json::from_value(json!({
+                "setup": {
+                    "openingHandSize": 7,
+                    "players": [deck("one"), deck("two")],
+                    "startingPlayer": 0,
+                },
+                "seed": 4_242,
+                "gameMode": "free",
+                "bestOf": 1,
+                "humanPlayerIds": ["one", "two"],
+                "playableCardPlayerIds": ["one"],
+                "maxTurns": 20,
+                "waitTimeoutMs": 30_000,
+                "position": {
+                    "turnNumber": 3,
+                    "activePlayerId": "one",
+                    "step": "precombatMain",
+                    "players": [
+                        {
+                            "playerId": "one",
+                            "life": 20,
+                            "hand": [{ "definitionId": "scout" }],
+                            "battlefield": [
+                                { "definitionId": "forest" },
+                                { "definitionId": "grove" },
+                            ],
+                            "library": [{ "definitionId": "forest" }],
+                        },
+                        {
+                            "playerId": "two",
+                            "life": 20,
+                            "library": [{ "definitionId": "forest" }],
+                        },
+                    ],
+                },
+            }))
+            .expect("a session request from a position");
+            let manager = GameSessionManager::new();
+            let told = manager.create(request).expect("the session starts");
+            let scout = told.state.players[0].hand[0].instance_id.clone();
+            let grove = told.state.players[0].battlefield[1].instance_id.clone();
+            let answer = |view: &GameSessionView, mut submission: serde_json::Value| {
+                submission["decisionId"] = json!(view.decision.as_ref().expect("a decision").id);
+                submission["revision"] = json!(view.revision);
+                let submission: SubmitGameSessionAction =
+                    serde_json::from_value(submission).expect("a submission");
+                manager.submit(&view.session_id, submission)
+            };
+            let shown = |view: &GameSessionView| {
+                serde_json::to_value(view.playable_cards.as_ref().expect("told")).unwrap()
+            };
+
+            let opened = answer(&told, json!({ "open": { "cardInstanceId": scout } })).unwrap();
+            assert!(shown(&opened)["opened"].get("payment").is_none());
+            let cast = opened
+                .decision
+                .as_ref()
+                .unwrap()
+                .options
+                .iter()
+                .find(|action| action.kind == crate::engine::ActionKind::CastSpell)
+                .expect("the cast")
+                .id
+                .clone();
+            // One answer at a time.
+            let both = json!({ "actionId": cast, "pay": { "actionId": cast } });
+            assert!(answer(&opened, both).is_err());
+
+            let asked = answer(&opened, json!({ "pay": { "actionId": cast } })).unwrap();
+            let payment = shown(&asked)["opened"]["payment"].clone();
+            assert_eq!(payment["actionId"], json!(cast));
+            assert_eq!(payment["cost"], "{G}");
+            assert_eq!(
+                (&payment["paid"], &payment["steps"]),
+                (&json!([]), &json!([]))
+            );
+            let sources = payment["sources"].as_array().expect("sources");
+            assert_eq!(sources.len(), 2, "{payment}");
+            assert_eq!(sources[1]["cardInstanceId"], json!(grove));
+            assert_eq!(sources[1]["mana"], json!(["G"]));
+            assert_eq!(asked.state.players[0], told.state.players[0]);
+
+            let wrong = json!({ "pay": { "actionId": cast, "steps": ["mana:nothing:0"] } });
+            let refused = answer(&asked, wrong).unwrap();
+            assert!(shown(&refused)["refusal"].is_string());
+            assert_eq!(refused.state.players[0], told.state.players[0]);
+
+            let chosen = json!({
+                "pay": { "actionId": cast, "steps": [sources[1]["actionId"]] },
+            });
+            let paid = answer(&refused, chosen).unwrap();
+            let player = &paid.state.players[0];
+            assert!(player.hand.is_empty());
+            let tapped = player
+                .battlefield
+                .iter()
+                .filter(|permanent| permanent.tapped)
+                .map(|permanent| permanent.instance_id.as_str())
+                .collect::<Vec<_>>();
+            assert_eq!(tapped, [grove.as_str()]);
+        })
+        .expect("test worker starts")
+        .join()
+        .expect("test worker passes");
 }

@@ -9,9 +9,10 @@ use crate::analytics::{
 use crate::engine::{
     ActionKind, ActionSelection, CalculatedPermanentStats, DecisionChoice, DecisionKind,
     DecisionProvider, EngineDecisionRequest, EngineError, GameEngine, GameMode, GamePosition,
-    GameSetup, GameState, LegalAction, OpenedCard, PlayableCard, PlayerDeck, PriorityProposal,
-    PriorityProposalRequest, ProposalRefusal, RandomAi, decision_number_bounds, deck_card_instance,
-    stated_card_name, validate_decision_card_instance_ids,
+    GameSetup, GameState, LegalAction, LibraryTopAudience, OpenedCard, PaymentProposal,
+    PlayableCard, PlayerDeck, PriorityProposal, PriorityProposalRequest, ProposalRefusal, RandomAi,
+    decision_number_bounds, deck_card_instance, stated_card_name,
+    validate_decision_card_instance_ids,
 };
 use crate::game_rules::{
     LEGACY_MAXIMUM_SIDEBOARD_SIZE, LEGACY_MINIMUM_DECK_SIZE, TRAINING2_FREE_MULLIGANS,
@@ -352,6 +353,10 @@ pub struct SubmitGameSessionAction {
     pub open: Option<OpenCard>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub close: bool,
+    /// Takes an action of the opened card and says how its mana is paid, in
+    /// place of `actionId`: asked back when the payment matters.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pay: Option<PaymentProposal>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub number_value: Option<i32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -414,6 +419,10 @@ pub struct GameSessionView {
     /// instance id, then by decision id. Filled by the per-viewer projection.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub chosen_values: BTreeMap<String, BTreeMap<String, String>>,
+    /// The players whose library shows its top card, and to whom (CR 401.5).
+    /// A local view holds every library: its table shows only these tops.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub library_tops: BTreeMap<String, LibraryTopAudience>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub decision: Option<EngineDecisionRequest>,
     /// Set when the pending decision is a priority decision of a seat of
@@ -470,6 +479,7 @@ struct SessionChoice {
     action_id: String,
     open: Option<OpenCard>,
     close: bool,
+    pay: Option<PaymentProposal>,
     card_instance_ids: Option<Vec<String>>,
     decision_id: String,
     number_value: Option<i32>,
@@ -552,18 +562,30 @@ impl SharedSession {
             .match_state
             .clone();
         let mut public_state = serde_json::to_value(state).expect("game state serializes");
-        // Spectators may see hands, not the order of libraries or private sideboards.
+        let library_tops = GameEngine::shown_library_tops(state);
+        // Spectators may see hands, not the order of libraries or private
+        // sideboards. A top card a player sees stays, like the hands: the
+        // frame says who sees it (`libraryTops`).
         if let Some(players) = public_state
             .get_mut("players")
             .and_then(|v| v.as_array_mut())
         {
             for player in players {
+                let shown_top = player["id"]
+                    .as_str()
+                    .filter(|id| library_tops.contains_key(*id))
+                    .and_then(|_| player["library"].as_array()?.last().cloned());
                 for zone in ["library", "sideboard"] {
                     if let Some(cards) = player.get_mut(zone).and_then(|v| v.as_array_mut()) {
                         for card in cards {
                             *card = serde_json::Value::Null;
                         }
                     }
+                }
+                if let Some(top) = shown_top
+                    && let Some(slot) = player["library"].as_array_mut().and_then(|v| v.last_mut())
+                {
+                    *slot = top;
                 }
             }
         }
@@ -592,6 +614,7 @@ impl SharedSession {
             "sequence": stream.sequence, "revision": stream.sequence,
             "state": public_state, "matchState": match_state,
             "calculatedStats": calculated_stats,
+            "libraryTops": library_tops,
             "decision": request.map(|r| serde_json::json!({"id": r.id, "kind": r.kind, "playerId": r.player_id})),
             "selectedAction": selected,
         });
@@ -663,6 +686,7 @@ impl SharedSession {
             decision.id.clone(),
             view.calculated_stats.clone(),
         ));
+        view.library_tops = GameEngine::shown_library_tops(state);
         view.cast_costs = GameEngine::offered_cast_costs(state, decision);
         view.target_prompts = GameEngine::offered_target_prompts(state, decision);
         view.decision = Some(decision.clone());
@@ -698,6 +722,7 @@ impl SharedSession {
         let mut view = self.view.lock().expect("session view lock");
         view.revision += 1;
         view.state = state.clone();
+        view.library_tops = GameEngine::shown_library_tops(state);
         view.calculated_stats = GameEngine::calculated_permanent_stats(state);
         view.cast_costs = BTreeMap::new();
         view.target_prompts = BTreeMap::new();
@@ -969,6 +994,9 @@ impl<P: DecisionProvider> DecisionProvider for HistoryDecisionProvider<P> {
                     serde_json::json!({"kind": "choose", "actionId": action_id})
                 }
                 Ok(PriorityProposal::Close) => serde_json::json!({"kind": "close"}),
+                Ok(PriorityProposal::Pay(payment)) => serde_json::json!({
+                    "kind": "pay", "payment": payment,
+                }),
                 Ok(PriorityProposal::All) => serde_json::json!({"kind": "all"}),
                 Ok(PriorityProposal::Malformed) => serde_json::json!({"kind": "malformed"}),
                 Err(error) => serde_json::json!({"kind": "error", "error": error.to_string()}),
@@ -1535,6 +1563,13 @@ impl DecisionProvider for InteractiveDecisionProvider {
             let choice = self.receive_human_answer(state, decision, Some(playable_cards))?;
             return Ok(if choice.close {
                 PriorityProposal::Close
+            } else if let Some(payment) = choice.pay {
+                // Asked again if the payment matters; settled, it is chosen.
+                self.proposal_outcome = Some(ProposalOutcome {
+                    decision_id: decision.id.clone(),
+                    answer: Ok(ProposedAnswer::Action(payment.action_id.clone())),
+                });
+                PriorityProposal::Pay(payment)
             } else if let Some(OpenCard {
                 card_instance_id,
                 choices,
@@ -2081,6 +2116,7 @@ impl GameSessionManager {
             cast_costs: BTreeMap::new(),
             target_prompts: BTreeMap::new(),
             chosen_values: BTreeMap::new(),
+            library_tops: GameEngine::shown_library_tops(engine.state()),
             decision: None,
             playable_cards: None,
             error: None,
@@ -2570,6 +2606,7 @@ impl GameSessionManager {
             action_id: String::new(),
             open: None,
             close: false,
+            pay: None,
             card_instance_ids: None,
             decision_id: String::new(),
             number_value: None,
@@ -2676,7 +2713,7 @@ impl GameSessionManager {
                 decision.id, submission.decision_id
             )));
         }
-        let browses = submission.open.is_some() || submission.close;
+        let browses = submission.open.is_some() || submission.close || submission.pay.is_some();
         if browses {
             if current.playable_cards.is_none() {
                 return Err(GameSessionError::new(format!(
@@ -2684,7 +2721,13 @@ impl GameSessionManager {
                     decision.id
                 )));
             }
-            if !submission.action_id.is_empty() || (submission.open.is_some() && submission.close) {
+            let answers = [
+                !submission.action_id.is_empty(),
+                submission.open.is_some(),
+                submission.close,
+                submission.pay.is_some(),
+            ];
+            if answers.into_iter().filter(|given| *given).count() > 1 {
                 return Err(GameSessionError::new(
                     "a session choice opens a card, closes it or takes an action, one at a time",
                 ));
@@ -2764,6 +2807,7 @@ impl GameSessionManager {
             action_id: submission.action_id,
             open: submission.open,
             close: submission.close,
+            pay: submission.pay,
             card_instance_ids: submission.card_instance_ids,
             decision_id: submission.decision_id,
             number_value: submission.number_value,
