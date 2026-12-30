@@ -1,5 +1,5 @@
-//! A creature whose own static says that it enters tapped (CR 614.1d, 614.12), and what an effect that untaps it the turn it
-//! came gives: a creature that is untapped and still can't attack (CR 302.6).
+//! A permanent that enters tapped by its own text (CR 614.1d, 614.12), and what an effect that untaps a creature the turn it
+//! came gives: one that is untapped and still can't attack (CR 302.6). A land has its own path (`enter_arcs`, `own_entries`).
 //!
 //! The net holds a creature that came this turn on a place of its own (`new:`) while it is untapped only. So the tapped ones
 //! that came this turn are counted beside them, for these cards (`tappedNew:side:card`): the count follows them until they
@@ -7,8 +7,10 @@
 
 use crate::build::core::{Builder, card_of};
 use crate::build::flags::from_idle;
-use crate::build::tools::{one, parts, some_in, tok};
-use crate::cards::readers::is_type;
+use crate::build::statics::Gates;
+use crate::build::tools::{one, parts, some_in, tok, type_line};
+use crate::cards::cast_profile::holds as holds_at;
+use crate::cards::readers::{enters_itself, is_type, on_front};
 use crate::net::BIG_GUARD;
 use crate::zones::phase_place;
 use crate::{Arcs, Expr, Guard, Ir, Set, Sym, Transition, constant, least, lin, sym};
@@ -20,6 +22,118 @@ pub fn tapped_newcomers(side: Sym, card: Sym) -> Sym {
 /// "It enters tapped", said of the source by a static of its own.
 pub fn enters_tapped_itself(modifier: &Ir) -> bool {
     modifier.kind() == "permanentsEnterTapped" && modifier.get("objects").kind() == "self"
+}
+
+/// The cards a move puts onto the battlefield tapped by their own text.
+const COMES_TAPPED: &str = "comesTapped";
+
+/// When a permanent enters tapped by its own text.
+#[derive(Clone, Debug)]
+enum TappedEntry {
+    Always,
+    /// If this holds as it enters.
+    When(Ir),
+    /// If one of these holds of the X of its cast.
+    AtX(Vec<Ir>),
+    /// By a choice, or with something else the condition governs too.
+    Unread,
+}
+fn taps(effect: &Ir) -> bool {
+    effect.kind() == "setEnteringState" && effect.get("tapped").truthy()
+}
+/// The same, or "enters tapped as a copy of ...", which is not read.
+fn says_tapped(node: &Ir) -> bool {
+    taps(node) || node.kind() == "copyEnteringPermanent" && node.get("tapped").truthy()
+}
+/// "This enters tapped", "... unless you control an artifact", "if X is 3 or more, it enters tapped": None for a permanent
+/// whose own text never says it, and for a land.
+fn tapped_entry(definition: &Ir) -> Option<TappedEntry> {
+    let line = type_line(definition);
+    if line
+        .split(" // ")
+        .next()
+        .is_some_and(|front| front.contains("Land"))
+    {
+        return None;
+    }
+    let mut found: Option<TappedEntry> = None;
+    for rule in definition.get("rules").items() {
+        if !enters_itself(rule)
+            || !on_front(rule)
+            || !rule.walk().iter().any(|node| says_tapped(node))
+        {
+            continue;
+        }
+        let (done, condition) = (rule.get("replacement").items(), rule.get("condition"));
+        let chosen = rule.get("decisions").items().iter().any(|decision| {
+            let kind = decision.kind();
+            kind.is_empty() || kind.starts_with("chooseWhether")
+        });
+        let entry = if done.iter().any(taps) {
+            if chosen {
+                TappedEntry::Unread
+            } else if condition.is_null() {
+                TappedEntry::Always
+            } else if done.len() == 1 {
+                TappedEntry::When(condition.clone())
+            } else {
+                TappedEntry::Unread
+            }
+        } else {
+            let branches: Vec<&Ir> = done
+                .iter()
+                .filter(|effect| effect.walk().iter().any(|node| says_tapped(node)))
+                .collect();
+            let plain = |effect: &&Ir| {
+                let then = effect.get("then").items();
+                matches!(effect.kind(), "conditional" | "conditionalEffect")
+                    && then.len() == 1
+                    && taps(&then[0])
+                    && !effect.get("else").truthy()
+            };
+            let asked: Vec<Ir> = branches
+                .iter()
+                .map(|branch| branch.get("condition").clone())
+                .collect();
+            if chosen || !condition.is_null() || !branches.iter().all(plain) {
+                TappedEntry::Unread
+            } else if asked.iter().all(|asked| holds_at(asked, 0).is_some()) {
+                TappedEntry::AtX(asked)
+            } else if let [asked] = &asked[..] {
+                TappedEntry::When(asked.clone())
+            } else {
+                TappedEntry::Unread
+            }
+        };
+        found = Some(match (found, entry) {
+            (None, entry) => entry,
+            (Some(TappedEntry::Always), _) | (_, TappedEntry::Always) => TappedEntry::Always,
+            _ => TappedEntry::Unread,
+        });
+    }
+    found
+}
+/// Does it enter with stun counters?
+fn stunned(definition: &Ir) -> bool {
+    let mut own = definition.get("rules").items().iter();
+    own.any(|rule| {
+        enters_itself(rule)
+            && rule.walk().iter().any(|node| {
+                node.kind() == "putEnteringCounters" && node.get("counter").text() == "stun"
+            })
+    })
+}
+/// A condition as it is read before its source is there: "another" leaves nothing out.
+fn before_it_is_there(asked: &Ir) -> Ir {
+    if asked.is_map() {
+        let entries = asked.entries().iter();
+        let kept = entries.filter(|(key, _)| *key != "excludeSource");
+        Ir::map(kept.map(|(key, value)| (*key, before_it_is_there(value))))
+    } else if asked.is_list() {
+        Ir::list(asked.items().iter().map(before_it_is_there))
+    } else {
+        asked.clone()
+    }
 }
 
 impl Builder {
@@ -38,10 +152,64 @@ impl Builder {
         bodies.sort();
         bodies
     }
-    /// Each move that puts one of these permanents onto the battlefield puts it there tapped. Run once every move that does
-    /// is made, before what others' permanents say of those that enter (`enters_tapped`).
+    /// The permanents that enter tapped by their own text, for each player who may control one: those of `definitions` and
+    /// those a static of their own says it of (`tapped_themselves`, emptied).
+    fn tapped_cards(&mut self) -> Vec<((Sym, Sym), TappedEntry)> {
+        let mut found: Vec<((Sym, Sym), TappedEntry)> = vec![];
+        let statics = std::mem::take(&mut self.tapped_themselves);
+        for owner in self.net.players.clone() {
+            for (name, definition) in self.sorted_definitions(owner) {
+                let entry = if statics.contains(&(owner, name)) {
+                    TappedEntry::Always
+                } else if let Some(entry) = tapped_entry(&definition) {
+                    entry
+                } else {
+                    continue;
+                };
+                if stunned(&definition) {
+                    self.said("untap:stunCounters"); // (a stun counter goes instead of the untap, CR 122.1d)
+                }
+                for q in self.net.players.clone() {
+                    let known = found.iter().any(|(key, _)| *key == (q, name));
+                    if !known && (q == owner || self.bodies(q, name).len() > 1) {
+                        found.push(((q, name), entry.clone()));
+                    }
+                }
+            }
+        }
+        found
+    }
+    /// The guards that hold while this condition does as the permanent is about to enter, and while it does not. It is not
+    /// there yet, so "another" says nothing of it (CR 614.12).
+    fn entry_gates(&mut self, asked: &Ir, side: Sym, name: Sym) -> Option<Gates> {
+        let asked = before_it_is_there(asked);
+        if let Some((holds, fails)) = self.static_gate(side, &asked) {
+            return Some((vec![holds], vec![fails]));
+        }
+        self.condition_read(&asked, side, name, 0)
+    }
+
+    /// Each move that puts one of these permanents onto the battlefield, whatever it comes from, puts it there tapped (CR
+    /// 614.1d); with a condition of its own, it has a second one where it enters untapped. Run once every move that puts a
+    /// permanent there is made, before what others' permanents say of those that enter (`enters_tapped`).
     pub fn sources_enter_tapped(&mut self) {
-        for (side, name) in self.tapped_themselves.clone() {
+        for ((side, name), entry) in self.tapped_cards() {
+            let gates = match &entry {
+                TappedEntry::Unread => {
+                    self.said("entersTapped:itself:unread");
+                    continue;
+                }
+                TappedEntry::When(asked) => {
+                    let gates = self.entry_gates(asked, side, name);
+                    if gates.is_none() {
+                        self.said("entersTapped:condition");
+                        continue;
+                    }
+                    gates
+                }
+                TappedEntry::Always | TappedEntry::AtX(_) => None,
+            };
+            self.tapped_themselves.push((side, name)); // (`tapped_arrivals`)
             let mut bodies = self.bodies(side, name);
             bodies.retain(|kind| {
                 let info = self.net.kinds.get(&(side, *kind));
@@ -69,8 +237,7 @@ impl Builder {
                 let mut tapped: Set<Sym> = Set::default();
                 for (p, _) in &mut outputs {
                     let kind = Sym::from(parts(*p).2);
-                    if ready(*p) && (!from_idle(&t.inputs, side, kind) || t.told("picks").truthy())
-                    {
+                    if ready(*p) && !self.stays_there(&t, side, kind) {
                         *p = sym!("tapped:{side}:{kind}");
                         tapped.insert(*p);
                     }
@@ -78,10 +245,72 @@ impl Builder {
                 if tapped.is_empty() {
                     continue;
                 }
-                for place in tapped {
-                    self.net.place(place, "card", Some(side));
+                if let TappedEntry::AtX(asked) = &entry {
+                    // the X of its own cast; 0 for one that enters any other way (CR 107.3m)
+                    let own = t.card == Some(name) && matches!(t.kind.as_str(), "cast" | "resolve");
+                    let x = t.told("x").num().filter(|_| own);
+                    if own && x.is_none() {
+                        self.said("entersTapped:x");
+                        continue;
+                    }
+                    let x = x.unwrap_or(0.0) as i64;
+                    if !asked.iter().any(|asked| holds_at(asked, x) == Some(true)) {
+                        continue;
+                    }
                 }
-                self.at(t.id).outputs = outputs;
+                for place in tapped {
+                    self.untaps_as_usual(side, name, place);
+                }
+                if let Some((holds, fails)) = &gates {
+                    let counted = |p: Sym| {
+                        holds.iter().any(|g| {
+                            g.place == p
+                                || g.rhs.places().contains(&p)
+                                || g.late.is_some() && p == perms
+                        })
+                    };
+                    if t.inputs.iter().any(|(p, _)| counted(*p)) {
+                        self.said("entersTapped:afterCosts"); // (what the same move takes away is still counted)
+                    }
+                    self.net.add(Transition {
+                        id: sym!("{}:untapped", t.id),
+                        guards: t.guards.iter().chain(fails).copied().collect(),
+                        provenance: t.provenance.with("untapped", name),
+                        ..(*t).clone()
+                    });
+                }
+                let mut there = t.told(COMES_TAPPED).items().to_vec();
+                there.push(name.into());
+                let t = self.at(t.id);
+                t.outputs = outputs;
+                t.tell(COMES_TAPPED, Ir::list(there));
+                t.guards.extend(gates.iter().flat_map(|(holds, _)| holds));
+            }
+        }
+    }
+    /// Is this creature or permanent the one the move took from the battlefield, changed or under another player's control,
+    /// and no new object (CR 400.7)? One that leaves and comes back is named by its move (`picks`).
+    fn stays_there(&self, t: &Transition, side: Sym, kind: Sym) -> bool {
+        !t.told("picks").truthy()
+            && (from_idle(&t.inputs, side, kind)
+                || t.inputs.iter().any(|(p, _)| {
+                    let (_, q, from) = parts(*p);
+                    p.on_battlefield()
+                        && self.same_object_moved((q.into(), from.into()), (side, kind))
+                }))
+    }
+    /// The place of the tapped ones of a kind; one made here is untapped with those of its card, as its controller's untap
+    /// step begins (CR 502.3).
+    fn untaps_as_usual(&mut self, side: Sym, name: Sym, place: Sym) {
+        if self.net.has(place) {
+            return;
+        }
+        self.net.place(place, "card", Some(side));
+        let ready = sym!("bf:{side}:{}", parts(place).2);
+        let card = sym!("tapped:{side}:{name}");
+        for t in self.net.transitions.all() {
+            if t.is("pass") && t.transfers.iter().any(|(from, _)| *from == card) {
+                self.at(t.id).transfers.push((place, ready));
             }
         }
     }
@@ -91,10 +320,9 @@ impl Builder {
     /// every move that untaps a permanent is made.
     pub fn tapped_arrivals(&mut self) {
         for (side, name) in self.tapped_themselves.clone() {
-            if !self
-                .defined(side, name)
-                .is_some_and(|card| is_type(card, "Creature".into()))
-            {
+            let players = self.net.players.iter();
+            let mut cards = players.filter_map(|q| self.defined(*q, name)); // (its owner's, when it is another player's)
+            if !cards.any(|card| is_type(card, "Creature".into())) {
                 continue; // (summoning sickness holds back a creature only)
             }
             let bodies = self.bodies(side, name);
@@ -165,10 +393,20 @@ impl Builder {
                     continue;
                 }
                 let perms = sym!("perms:{side}");
-                let enters = t.outputs.iter().any(|(p, _)| *p == perms);
+                let older = t.inputs.iter().any(|(p, _)| is(*p, "bf"));
+                let named = t.told(COMES_TAPPED).items().iter();
+                let itself = named.filter_map(Ir::sym).any(|card| card == name);
+                let enters = itself || !older && t.outputs.iter().any(|(p, _)| *p == perms);
                 match (from, to) {
+                    (Some(taken), Some(put)) if itself => {
+                        // it left and came back, or another one came
+                        let gone = least(taken, tok(count));
+                        let t = self.at(t.id);
+                        t.inputs.push((count, gone));
+                        t.outputs.push((count, put));
+                    }
                     (Some(_), Some(_)) if enters => {
-                        self.said("entersTapped:itself:atOnce"); // (it left and came back, or another one came)
+                        self.said("entersTapped:itself:atOnce"); // (tapped by another permanent's text)
                     }
                     (Some(_), Some(_)) => {} // the same one, changed
                     (Some(taken), None) if up => {
@@ -203,9 +441,8 @@ impl Builder {
                         // it comes tapped, or one that came this turn is tapped
                         let mut arcs = t.inputs.iter();
                         let came = arcs.any(|(p, _)| is(*p, "new")) || enters;
-                        let older = t.inputs.iter().any(|(p, _)| is(*p, "bf"));
                         let kind = t.outputs.iter().find(|(p, _)| is(*p, "tapped"));
-                        if came && !older && !kind.is_some_and(|(p, _)| quick(*p)) {
+                        if (came && !older || itself) && !kind.is_some_and(|(p, _)| quick(*p)) {
                             self.at(t.id).outputs.push((count, put));
                         }
                     }

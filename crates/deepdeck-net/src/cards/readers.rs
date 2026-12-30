@@ -133,7 +133,7 @@ fn maps(value: &Ir) -> Vec<&Ir> {
     value.items().iter().filter(|e| e.is_map()).collect()
 }
 /// `rule.get("activeFaceIndex", 0) in (0, None)`.
-fn on_front(rule: &Ir) -> bool {
+pub fn on_front(rule: &Ir) -> bool {
     let face = rule.get("activeFaceIndex");
     face.is_null() || *face == Ir::Int(0)
 }
@@ -141,7 +141,7 @@ fn creature() -> Ir {
     ir!({"kind": "cardTypeContains", "value": "Creature"})
 }
 /// "it would enter the battlefield", of the card itself.
-fn enters_itself(rule: &Ir) -> bool {
+pub fn enters_itself(rule: &Ir) -> bool {
     let event = rule.get("event");
     rule.kind() == "replacementEffect"
         && event.kind() == "wouldEnterBattlefield"

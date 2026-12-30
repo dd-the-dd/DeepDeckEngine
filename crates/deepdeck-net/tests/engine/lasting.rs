@@ -36,6 +36,7 @@ pub struct Scene<'a> {
     pub theirs: bool,
     pub pool: &'a [&'a str],
     pub hand: &'a [&'a str],
+    pub graveyard: &'a [&'a str],
     pub mine: Vec<Value>,
     pub foes: Vec<Value>,
 }
@@ -50,7 +51,7 @@ impl Scene<'_> {
             "activePlayerId": if self.theirs { "opponent" } else { "me" },
             "step": if self.step.is_empty() { "precombatMain" } else { self.step },
             "players": [
-                {"playerId": "me", "life": 20, "manaPool": self.pool, "hand": named(self.hand),
+                {"playerId": "me", "life": 20, "manaPool": self.pool, "hand": named(self.hand), "graveyard": named(self.graveyard),
                  "battlefield": self.mine, "library": library},
                 {"playerId": "opponent", "life": 20, "battlefield": self.foes, "library": library},
             ]
