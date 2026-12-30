@@ -354,6 +354,49 @@ fn an_airbend_without_an_object_is_no_event() {
     }
 }
 
+/// CR 701.65a: a spell is airbent from the stack; it does not resolve, and
+/// its owner may cast it for {2}. A creature is airbent the same way.
+#[test]
+fn a_spell_is_airbent_from_the_stack() {
+    let gust = card(
+        "Broad Gust",
+        "Instant",
+        "{W}",
+        &format!("Airbend up to one target creature or spell. {AIRBEND_REMINDER}"),
+    );
+    let heal = card("Quick Mend", "Instant", "{W}", "You gain 1 life.");
+    for airbent in ["heal", "bear"] {
+        let mut engine = engine_with(
+            vec![
+                instance(&heal, "heal", "player-0"),
+                instance(&gust, "gust", "player-0"),
+            ],
+            "WW",
+            [vec![creature("bear", "player-0", "2", "2")], vec![]],
+        );
+        let life = engine.state.players[0].life;
+        cast(&mut engine, 0, "heal", |_| true);
+        let spell = engine.state.stack[0].id.clone();
+        cast(&mut engine, 0, "gust", |action| {
+            let targets = json!(action.targets).to_string();
+            if airbent == "heal" {
+                targets.contains(&spell)
+            } else {
+                targets.contains("\"bear\"")
+            }
+        });
+        resolve_stack(&mut engine);
+        assert_eq!(
+            engine.state.players[0].life - life,
+            i32::from(airbent != "heal")
+        );
+        assert_eq!(on_battlefield(&engine, "bear").is_none(), airbent == "bear");
+        assert_eq!(performed(&engine, "airbend"), 1);
+        engine.state.players[0].mana_pool = pool("CC");
+        assert!(!casts(&engine, 0, airbent).is_empty(), "{airbent}");
+    }
+}
+
 /// CR 601.2b, 701.67a-c: the paid waterbend cost is an event and a record
 /// that the permanent's own entering ability reads.
 #[test]
