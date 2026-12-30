@@ -741,6 +741,10 @@ impl Builder {
         self.net.breath.stage("sources_in_play", &self.net);
         self.legend_arrivals();
         self.net.breath.stage("legend_arrivals", &self.net);
+        self.legendary_spells();
+        self.net.breath.stage("legendary_spells", &self.net);
+        self.mana_spent();
+        self.net.breath.stage("mana_spent", &self.net);
         self.stack_waits();
         self.net.breath.stage("stack_waits", &self.net);
         self.draws_atomic();

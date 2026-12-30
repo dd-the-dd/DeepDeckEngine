@@ -36,6 +36,17 @@ pub fn is_legendary(definition: &Ir) -> bool {
         .any(|word| word == "Legendary")
 }
 
+/// An instant or sorcery with the supertype legendary: its caster must control a legendary creature or planeswalker.
+fn is_legendary_spell(definition: &Ir) -> bool {
+    let line = type_line(definition);
+    let front = line.as_str().split(" // ").next().unwrap_or_default();
+    let types = front.split('—').next().unwrap_or_default();
+    is_legendary(definition)
+        && types
+            .split_whitespace()
+            .any(|word| matches!(word, "Instant" | "Sorcery"))
+}
+
 /// The permanents of one name `side` may control.
 #[derive(Clone)]
 pub struct Legend {
@@ -152,6 +163,49 @@ impl Builder {
                     .collect()
             }
         }))
+    }
+
+    /// `legendary_spells`: a legendary instant or sorcery is cast only by a player who controls a legendary creature or a
+    /// legendary planeswalker (CR 205.4e).
+    pub fn legendary_spells(&mut self) {
+        for side in self.net.players.clone() {
+            let casts: Vec<Sym> = self
+                .net
+                .transitions
+                .all()
+                .iter()
+                .filter(|t| {
+                    t.is("cast")
+                        && t.side == Some(side)
+                        && is_legendary_spell(&self.card_of_move(t))
+                })
+                .map(|t| t.id)
+                .collect();
+            if casts.is_empty() {
+                continue;
+            }
+            let mut there: Vec<Sym> = vec![];
+            for mut group in self.groups() {
+                // (a kind of the net is a creature)
+                let walker = is_type(&group.definition, "Planeswalker".into());
+                group
+                    .kinds
+                    .retain(|kind| walker || self.net.kinds.contains_key(&(side, *kind)));
+                if group.side == side {
+                    there.extend(self.there(&group));
+                }
+            }
+            there.sort_unstable();
+            there.dedup();
+            if there.is_empty() {
+                there.push(self.rule_place(sym!("none:{side}"), side));
+            }
+            let others = there[1..].iter().map(|p| (-1.0, *p, false));
+            let one_there = Guard::ge(there[0], lin(1.0, others, -BIG_GUARD));
+            for id in casts {
+                self.at(id).guards.push(one_there);
+            }
+        }
     }
 
     /// No "the legend rule doesn't apply" for the group is in play (`legendRuleDoesNotApply`).

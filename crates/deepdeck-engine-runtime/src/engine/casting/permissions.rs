@@ -2,6 +2,20 @@
 
 use super::super::*;
 
+/// An instant or sorcery with the supertype legendary: a player casts it
+/// only while controlling a legendary creature or planeswalker (CR 205.4e).
+/// Only the types of the face being cast count, never its subtypes.
+fn is_legendary_instant_or_sorcery(type_line: &str) -> bool {
+    let types = type_line
+        .split(" // ")
+        .next()
+        .unwrap_or_default()
+        .split_whitespace()
+        .take_while(|word| !matches!(*word, "—" | "-"))
+        .collect::<Vec<_>>();
+    types.contains(&"Legendary") && (types.contains(&"Instant") || types.contains(&"Sorcery"))
+}
+
 impl GameEngine {
     pub(in crate::engine) fn battlefield_casting_permission(
         &self,
@@ -359,11 +373,7 @@ impl GameEngine {
         {
             return true;
         }
-        let legendary_sorcery = card.printed_rules().iter().any(|rule| {
-            value_kind(rule) == Some("rulesMarker")
-                && rule["legendarySorceryRestriction"].as_bool() == Some(true)
-        });
-        (legendary_sorcery
+        (is_legendary_instant_or_sorcery(&card.type_line)
             && !self.state.players.iter().any(|player| {
                 player.battlefield.iter().any(|permanent| {
                     permanent.controller == player_id

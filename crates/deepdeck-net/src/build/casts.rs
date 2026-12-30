@@ -1,7 +1,7 @@
 //! Port of `petri_build_casts.py`: one transition per way to cast a card (its faces, an adventure, from the
 //! graveyard, its modes, X, kicker, a copy) and per land play.
 
-use super::core::Builder;
+use super::core::{Builder, MANA_SPENT, card_of, counts_mana_spent};
 use super::statics::conjuncts;
 use super::tools::{none_in, one, parts, some_in, text_of, text_or, tok, variant, waits_for, who};
 use super::turn::life_payable;
@@ -16,12 +16,13 @@ use crate::cards::readers::{
     split_faces, toughness, walk_effects, x_counters, x_entering, x_in_costs,
 };
 use crate::cards::walker::types_in;
-use crate::expr::Node;
+use crate::expr::{Lin, Node, Term};
 use crate::kinds::{UNKNOWN_KINDS, present};
 use crate::moves::{OPEN, WRITTEN, compared};
 use crate::net::{Ask, BIG_GUARD, Family, Op, bind_arcs};
 use crate::zones::{
-    IDLE_ZONES, PRIORITY_MOVES, RETURNING, instant_window, phase_place, sorcery_window,
+    BATTLEFIELD_ZONES, IDLE_ZONES, PRIORITY_MOVES, RETURNING, instant_window, phase_place,
+    sorcery_window,
 };
 use crate::{
     Arcs, Expr, Guard, Ir, Map, Marking, Set, Sym, Transition, constant, ir, least, lin, sym,
@@ -415,6 +416,32 @@ fn window_of(side: Sym, definition: &Ir) -> Sym {
         instant_window(&side)
     } else {
         sorcery_window(&side)
+    }
+}
+/// `weight`, the mana spent it reads (`MANA_SPENT`) being `amount`, never under the least of it.
+fn with_spent(weight: Expr, amount: Expr) -> Expr {
+    let spent = Sym::from(MANA_SPENT);
+    match weight.node() {
+        Node::Least(a, b) => least(with_spent(*a, amount), with_spent(*b, amount)),
+        Node::Unless(place, inner) => unless(*place, with_spent(*inner, amount)),
+        Node::Lin(read) => {
+            if let ([term], Some(paid)) = (&read.terms[..], amount.as_lin())
+                && term.place == spent
+                && term.coef > 0.0
+                && !paid.terms.is_empty()
+            {
+                let more = paid.terms.iter().map(|t| Term {
+                    coef: term.coef * t.coef,
+                    ..*t
+                });
+                return lin(
+                    read.constant + term.coef * paid.constant,
+                    more,
+                    read.floor.max(read.constant + term.coef * paid.floor),
+                );
+            }
+            weight.bound_to(&Map::from_iter([(spent, amount)]))
+        }
     }
 }
 /// How an asked comparison is held as `>=` and `<=` that hold or not; one entry per case, no two of them together.
@@ -2586,6 +2613,59 @@ impl Builder {
                 }
             }
             self.chosen = Map::default();
+        }
+    }
+    /// `mana_spent`: "the amount of mana spent to cast it" (CR 601.2h) in the move that casts it: its pips and its generic
+    /// part, once every reduction and tax is in them. A creature tapped for convoke is no mana. A permanent put onto the
+    /// battlefield without being cast had none spent.
+    pub fn mana_spent(&mut self) {
+        let spent = Sym::from(MANA_SPENT);
+        let counts = |definition: &Ir| definition.walk().into_iter().any(counts_mana_spent);
+        for t in self.net.transitions.all() {
+            let read = |arcs: &Arcs| arcs.iter().any(|(_, w)| w.places().contains(&spent));
+            if !read(&t.inputs) && !read(&t.outputs) {
+                continue;
+            }
+            let own = t.is("cast") && (counts(&self.card_of_move(&t)) || t.told("copies").truthy());
+            let put = t.outputs.iter().any(|(p, _)| {
+                let (zone, q, kind) = parts(*p);
+                let (q, kind) = (Sym::new(q), Sym::new(kind));
+                let info = self.net.kinds.get(&(q, kind));
+                let card = info.map_or(kind, |info| card_of(info, kind));
+                BATTLEFIELD_ZONES.contains(&zone) && counts(&self.card_def(q, card))
+            });
+            let amount = if own {
+                let pool = sym!("mana:{}", who(t.side));
+                let paid = t
+                    .inputs
+                    .iter()
+                    .filter(|(p, _)| *p == pool)
+                    .map(|(_, w)| *w)
+                    .chain(t.generic.map(|(_, w)| w));
+                paid.map(Expr::as_lin).collect::<Option<Vec<_>>>()
+            } else {
+                put.then(Vec::new)
+            };
+            // (a part is never under its floor)
+            let floor = |part: &&Lin| match part.terms[..] {
+                [] => part.constant.max(part.floor),
+                _ => part.floor,
+            };
+            let amount = match amount {
+                Some(parts) => lin(
+                    parts.iter().map(|part| part.constant).sum(),
+                    parts.iter().flat_map(|part| part.terms.iter().copied()),
+                    parts.iter().map(floor).sum(),
+                ),
+                None => {
+                    self.said("quantity:manaSpentToCast");
+                    one()
+                }
+            };
+            let listed = self.at(t.id);
+            for (_, w) in listed.inputs.iter_mut().chain(&mut listed.outputs) {
+                *w = with_spent(*w, amount);
+            }
         }
     }
     /// `self.etb.get(key) or self.etb_if.get(key)`.
