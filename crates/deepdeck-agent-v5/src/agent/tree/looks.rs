@@ -1,6 +1,6 @@
 //! Scry and surveil: which cards stay on top, and in what order, is one choice, played out over the next turns with those
 //! cards on top of my library. The order asked for after it is the one chosen. An order of cards that go to the bottom or to a
-//! graveyard is kept as it is given.
+//! graveyard is kept as it is given. "You may shuffle" is that order against any other.
 
 use super::{V5, front, py_name, ranked};
 use crate::agent::adversary::{candidates, card_name};
@@ -8,6 +8,7 @@ use crate::agent::decision::{Decision, attempt, text, whole};
 use crate::agent::stack::read_stack;
 use crate::agent::value::{Found, TreeAgent, me};
 use crate::search::turn_tree::Tirage;
+use deepdeck_net::build::reader::hidden_card;
 use deepdeck_net::pynum::first_max;
 use deepdeck_net::{Ir, Map, Marking, Sym, ir, sym};
 use std::rc::Rc;
@@ -22,7 +23,13 @@ enum Away {
     Graveyard,
     /// They all stay.
     Nowhere,
+    /// They all stay, or the library is shuffled (none on top).
+    Shuffled,
 }
+
+/// "You may shuffle", as the Engine asks it.
+const KEEP: &str = "Keep the current order";
+const SHUFFLE: &str = "Shuffle the library";
 
 /// One way to leave the library: the cards on top, the first one drawn first, and those put away.
 #[derive(Clone)]
@@ -53,26 +60,50 @@ fn goes_to_top(decision: &Decision) -> bool {
     })
 }
 
-/// The cards its player draws once the choice is made ("scry 2, then draw a card"). None: how many is not read.
+/// `resolution:stack:7:remainderOrder`: the object that resolves, `resolution:stack:7`.
+fn resolves(decision: &Decision) -> String {
+    let id = decision.request_id.as_str();
+    id.split(':').take(3).collect::<Vec<&str>>().join(":")
+}
+
+/// "You may shuffle."
+fn may_shuffle(effect: &Ir) -> bool {
+    let done = effect.get("effects").items();
+    effect.kind() == "optionalEffects"
+        && matches!(done, [only] if only.kind() == "shuffleZone" && only.get("zone").kind() == "library")
+}
+
+/// The cards its player draws once the choice is made ("scry 2, then draw a card"; the draw of a spell may be its next
+/// paragraph). None: how many is not read.
 fn draws_after(decision: &Decision) -> Option<f64> {
     let raw = decision.raw();
     let asked = asked(decision);
-    let rules = raw.get("sourceCard").get("definition").get("rules");
-    let mut lists = rules
-        .walk()
-        .into_iter()
-        .flat_map(|node| node.entries().iter().map(|(_, value)| value))
-        .filter(|value| value.is_list());
-    let (list, at) = lists.find_map(|list| {
-        let at = list
-            .items()
-            .iter()
-            .position(|effect| effect.is_map() && names(asked, effect.get("id")))?;
-        Some((list, at))
+    let shuffles = asked.starts_with("chooseOption:");
+    let asks = |effect: &Ir| {
+        effect.is_map()
+            && if shuffles {
+                may_shuffle(effect)
+            } else {
+                names(asked, effect.get("id"))
+            }
+    };
+    let rules = raw.get("sourceCard").get("definition").get("rules").items();
+    let (list, at, next) = rules.iter().enumerate().find_map(|(i, rule)| {
+        let nodes = rule.walk().into_iter();
+        let mut lists = nodes
+            .flat_map(|node| node.entries().iter().map(|(_, value)| value))
+            .filter(|value| value.is_list());
+        lists.find_map(|list| Some((list, list.items().iter().position(asks)?, i + 1)))
     })?;
+    let spell = |rule: &&Ir| rule.kind() == "spellAbility";
+    let after = rules[next..]
+        .iter()
+        .filter(|rule| spell(rule) && spell(&&rules[next - 1]))
+        .flat_map(|rule| rule.get("effects").items());
     let mut drawn = 0.0;
     for effect in list.items()[at..]
         .iter()
+        .chain(after)
         .filter(|e| e.kind() == "drawCards")
     {
         let mine = effect.get("player").kind() == "controllerOf";
@@ -103,6 +134,9 @@ impl TreeAgent {
         let choice = decision.choice();
         if choice.kind() == "cardOrder" {
             return self.ordered(decision, &choice);
+        }
+        if let Some(own) = self.shuffled(decision) {
+            return Some(own);
         }
         let asked = asked(decision);
         let away = match asked.rsplit(':').next() {
@@ -189,7 +223,41 @@ impl TreeAgent {
             .map(|top| Left { top, away: vec![] })
             .collect();
         let best = self.left_weighed(decision, ways, Away::Nowhere);
+        *self.just_ordered.borrow_mut() = (resolves(decision), best.top.clone());
         Some(decision.choose_cards(&best.top))
+    }
+
+    /// The order just chosen, or a library shuffled. None for any other question.
+    fn shuffled(&self, decision: &Decision) -> Option<Ir> {
+        let actions = decision.actions();
+        let says = |option: &str| {
+            actions.iter().find(|a| {
+                let said = a.decisions();
+                let mut given = said.entries().iter().map(|(_, v)| v.items());
+                given.any(|v| matches!(v, [only] if *only == *option))
+            })
+        };
+        let (keep, shuffle) = (says(KEEP)?, says(SHUFFLE)?);
+        let (of, mut top) = self.just_ordered.take();
+        if of != resolves(decision) {
+            top.clear();
+        }
+        if top.is_empty() {
+            // (ordered by another player: what I see of my library from the top)
+            let raw = &decision.game.raw;
+            let seats = raw.get("players").items();
+            let seat = seats
+                .iter()
+                .find(|p| *p.get("id") == *decision.player_id.as_str())?;
+            let cards = seat.get("library").items().iter().rev();
+            top = cards
+                .take_while(|card| !hidden_card(card))
+                .map(|card| text(card.get("instanceId")))
+                .collect();
+        }
+        let ways = [top, vec![]].map(|top| Left { top, away: vec![] });
+        let best = self.left_weighed(decision, ways.into(), Away::Shuffled);
+        Some(decision.choose(if best.top.is_empty() { shuffle } else { keep }))
     }
 
     /// The best way to leave the library; ways that look the same count once.
@@ -327,7 +395,8 @@ impl TreeAgent {
                 let top = called(decision, &left.top);
                 let gone = called(decision, &left.away);
                 let label = match away {
-                    Away::Nowhere => format!("{top} on top"),
+                    Away::Shuffled if left.top.is_empty() => "a shuffled library".into(),
+                    Away::Nowhere | Away::Shuffled => format!("{top} on top"),
                     Away::Bottom => format!("{top} on top, {gone} at the bottom"),
                     Away::Graveyard => format!("{top} on top, {gone} in the graveyard"),
                 };
