@@ -106,7 +106,13 @@ impl GameEngine {
                 // `bind`: the permanents this action dealt damage to (CR
                 // 120.3, 608.2c `dealt damage this way`), from its events.
                 let damage_events_from = self.state.events.len();
-                if self.execute_player_set_damage(effect, stack_object, bindings, decisions)? {
+                if self.execute_player_set_damage_with(
+                    effect,
+                    stack_object,
+                    bindings,
+                    decisions,
+                    Some(&mut *provider),
+                )? {
                     self.bind_damaged_permanents(effect, damage_events_from, None, bindings);
                     self.bind_damage_dealt(effect, damage_events_from, bindings);
                     return Ok(());
