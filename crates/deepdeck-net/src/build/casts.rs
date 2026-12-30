@@ -788,6 +788,7 @@ impl Builder {
         let from_graveyard = own_graveyard_casts(definition).next().is_some();
         for way in variants {
             self.cast_way(side, name, definition, &way);
+            self.cast_from_exile(side, name, definition, &way);
             let (suffix, reads, extra, cost) = way;
             if from_graveyard {
                 // "you may cast this card from your graveyard": the same cast from there (`own_graveyard_gates`)
@@ -1182,6 +1183,10 @@ impl Builder {
                 continue; // the move that searches takes the card (`expand_picked`)
             }
             waits.push(request);
+            if give.source == "top" {
+                self.top_revealed(request, side, name, &give);
+                continue;
+            }
             let zone = give.zone();
             let prov =
                 ir!({"card": name, "gives": request, "rest": give.rest, "source": give.source});
@@ -1290,6 +1295,7 @@ impl Builder {
             t.provenance = ir!({"card": card, "declined": true});
             self.net.add(t);
         }
+        self.put_back_on_top();
         self.given_waits = waits.into_iter().map(waits_for).collect();
     }
 

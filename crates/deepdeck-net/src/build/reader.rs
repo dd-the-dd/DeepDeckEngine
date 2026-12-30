@@ -822,6 +822,7 @@ fn read_decision(
                     }
                     continue;
                 }
+                one_more("exiled"); // (a card that may be cast from there: `exiled_by_name`)
                 let last = playable.get(&(instance, whose)).copied().unwrap_or(0.0);
                 let may_play = last >= turn_number && turn_number > 0.0 && one_more("playable");
                 if castable_from_exile.contains(&instance) {
@@ -829,6 +830,10 @@ fn read_decision(
                 }
                 // an adventurer exiled on an adventure (castable from there), not one exiled otherwise
                 let adventurer = on_adventure.contains(&instance) && one_more("adventure");
+                let soon = sym!("playableSoon:{side}:{name}");
+                if may_play && last == turn_number + 1.0 && active_now == whose && net.has(soon) {
+                    marking.add(soon, 1.0); // through the other player's turn alone
+                }
                 if may_play {
                     marking.add(
                         sym!("playableNext:{side}:{name}"),

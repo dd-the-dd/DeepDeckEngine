@@ -357,16 +357,24 @@ pub fn gives_free_casts(modifier: &Ir) -> bool {
 /// "You may cast this card from your graveyard", for its cost and at its timing: the statics of the card that say so there,
 /// each with its place among its rules.
 pub fn own_graveyard_casts(definition: &Ir) -> impl Iterator<Item = (usize, &Ir)> {
+    own_casts_from(definition, "graveyard")
+}
+/// The same, from the graveyard or from exile ("from your graveyard or from exile": one static, a permission per zone).
+pub fn own_casts_from<'a>(
+    definition: &'a Ir,
+    zone: &'static str,
+) -> impl Iterator<Item = (usize, &'a Ir)> {
     let rules = definition.get("rules").items().iter().enumerate();
-    rules.filter(|(_, rule)| {
+    rules.filter(move |(_, rule)| {
         let mut modifiers = rule.get("modifiers").items().iter();
-        rule.get("activeWhile").get("zone").kind() == "graveyard"
-            && modifiers.any(casts_itself_from_graveyard)
+        let works = rule.get("activeWhile").get("zone").kind();
+        (works == zone || works == "graveyardOrExile")
+            && modifiers.any(|modifier| casts_itself_from(modifier, zone))
     })
 }
-pub fn casts_itself_from_graveyard(modifier: &Ir) -> bool {
+pub fn casts_itself_from(modifier: &Ir, zone: &str) -> bool {
     modifier.kind() == "castingPermission"
-        && modifier.get("sourceZone").text() == "graveyard"
+        && modifier.get("sourceZone").text() == zone
         && modifier.get("object").kind() == "self"
         && controller_of_self(modifier.get("players"))
         && ![
@@ -1109,7 +1117,8 @@ pub fn mill_dig(nodes: &[Ir]) -> Option<Dig> {
 
 /// A card an ability lets its controller cast at once without paying its mana cost: where it comes from ("held":
 /// exiled with its source; "until": the first of the library a filter accepts; "random": one of the graveyard;
-/// "search": one its controller searches their library for, `found` the filter of the search).
+/// "search": one its controller searches their library for, `found` the filter of the search; "top": the card on top of
+/// the library, revealed).
 #[derive(Clone, Debug)]
 pub struct Give {
     pub source: Sym,
@@ -1122,6 +1131,8 @@ pub struct Give {
     pub cast: usize,
     pub nodes: Set<usize>,
     pub found: Ir,
+    /// How its mana value compares with that of the spell whose cast made the ability trigger.
+    pub limit: Option<Sym>,
 }
 
 impl Give {
@@ -1137,6 +1148,7 @@ impl Give {
             cast: 0,
             nodes: Set::default(),
             found: Ir::Null,
+            limit: None,
         }
     }
     /// The places its card waits in, until it is cast or left.
@@ -1215,6 +1227,9 @@ pub fn gives(rule: &Ir) -> Option<Give> {
             nodes: done,
             ..base("held", &Ir::Null)
         });
+    }
+    if let Some(top) = crate::build::revealed_cards::top_card(&nodes, cast, named) {
+        return Some(top);
     }
     let made = nodes.iter().find(|e| {
         (is_named(e.get("bind")) || is_named(e.get("stopCardBind"))) && e.ident() != cast.ident()
@@ -1327,6 +1342,19 @@ pub struct Exiled {
     pub lasts: bool,
     pub grant: usize,
     pub nodes: Set<usize>,
+    /// What the permission asks of the card, Null for any.
+    pub where_: Ir,
+    /// It ends as their next turn begins, not as that turn ends.
+    pub until_turn: bool,
+    /// It lets them cast the card, not play it as a land.
+    pub spells: bool,
+}
+
+impl Exiled {
+    /// Whether the card must be read before it may be played (`filtered_exiles`).
+    pub fn filtered(&self) -> bool {
+        self.where_.truthy() || self.until_turn
+    }
 }
 
 pub fn exiled_to_play(rule: &Ir) -> Option<Exiled> {
@@ -1339,8 +1367,10 @@ pub fn exiled_to_play(rule: &Ir) -> Option<Exiled> {
         let lasts = match grant.get("duration").kind() {
             "untilEndOfCurrentTurn" => false,
             "untilEndOfNextTurn" => true,
+            "untilNextTurn" if controller_of_self(grant.get("duration").get("player")) => true,
             _ => continue,
         };
+        let until_turn = grant.get("duration").kind() == "untilNextTurn";
         let named = action.get("card").get("binding");
         if grant.kind() != "grantPermission"
             || !matches!(action.kind(), "play" | "cast")
@@ -1375,10 +1405,15 @@ pub fn exiled_to_play(rule: &Ir) -> Option<Exiled> {
                 lasts,
                 grant: grant.ident(),
                 nodes: done,
+                where_: action.get("where").clone(),
+                until_turn,
+                spells: action.kind() == "cast",
             });
         }
         let cards = away.get("cards");
-        if cards.kind() == "cardsInZone"
+        if !until_turn
+            && !action.get("where").truthy()
+            && cards.kind() == "cardsInZone"
             && !cards.get("where").truthy()
             && cards.get("zone").kind() == "hand"
             && controller_of_self(cards.get("zone").get("player"))
@@ -1400,6 +1435,9 @@ pub fn exiled_to_play(rule: &Ir) -> Option<Exiled> {
                 lasts,
                 grant: grant.ident(),
                 nodes: done,
+                where_: Ir::Null,
+                until_turn: false,
+                spells: false,
             });
         }
     }

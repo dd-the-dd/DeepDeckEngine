@@ -4,6 +4,7 @@ use super::attachments::enchants_own;
 use super::core::{Builder, card_of};
 use super::counters::any_exiled;
 use super::effects::times;
+use super::revealed_cards::reveals_always;
 use super::statics::IN_PLAY;
 use super::tools::{
     Entry, none_in, one, parts, path_of, rest_after, some_in, tag, terms_of, text_of, text_or, tok,
@@ -1275,7 +1276,10 @@ impl Builder {
                     continue;
                 }
                 let added = mana_added(rule);
-                if (!self.ability_counters.is_empty() || waits_there || unless_paid(rule).is_some())
+                if (!self.ability_counters.is_empty()
+                    || waits_there
+                    || self.enters_wait
+                    || unless_paid(rule).is_some())
                     && condition.is_null()
                     && modes.is_none()
                     && copied.is_none()
@@ -2124,7 +2128,7 @@ impl Builder {
                 .items()
                 .iter()
                 .any(|e| OPTIONAL_EFFECTS.contains(&e.kind()));
-        let may = optional(rule) && !stays;
+        let may = optional(rule) && !stays && !reveals_always(rule);
         if !attach.is_empty()
             && item.kind() == "permanentEntered"
             && self.net.equipment.contains_key(&(side, name))

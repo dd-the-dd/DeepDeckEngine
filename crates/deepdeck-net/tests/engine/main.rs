@@ -2,6 +2,7 @@
 //! The cards are compiled from their Oracle text, as for a match.
 
 mod cast_facts;
+mod cast_from_zones;
 mod combat_rules;
 mod compact;
 mod counter_tax;
@@ -12,11 +13,13 @@ mod graveyard_pick;
 mod impending;
 mod lasting;
 mod lot1_measure;
+mod mass_returns;
 mod mill_until;
 mod mobilize;
 mod names;
 mod offers;
 mod protection;
+mod revealed_cards;
 #[path = "../shared/same_moves.rs"]
 mod same_moves;
 mod tolls;

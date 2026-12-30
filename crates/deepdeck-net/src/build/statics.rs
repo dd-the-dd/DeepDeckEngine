@@ -8,7 +8,7 @@ use crate::build::granted_mana::gives_mana;
 use crate::cards::cast_profile::card_colors;
 use crate::cards::graph::other;
 use crate::cards::readers::{
-    FLAG_KEYWORDS, PROTECTED, blocks_only_flyers, casts_itself_from_graveyard, controller_of_self,
+    FLAG_KEYWORDS, PROTECTED, blocks_only_flyers, casts_itself_from, controller_of_self,
     counter_tax, creature_count_guards, effect_paths, events_this_turn, gives_free_casts, is_type,
     keyword_abilities, land_color, number, own_counter_elsewhere, threshold_guards, uncounterable,
 };
@@ -1639,8 +1639,10 @@ impl Builder {
                         .insert(sym!("landsFromGraveyard:{side}"), place);
                     presence.push((place, one));
                 }
-                // (cast from the graveyard: `own_graveyard_gates`)
-                _ if casts_itself_from_graveyard(modifier) => {}
+                // (cast from the graveyard: `own_graveyard_gates`; from exile: `casts_from_exile`)
+                _ if ["graveyard", "exile"]
+                    .iter()
+                    .any(|zone| casts_itself_from(modifier, zone)) => {}
                 // (free casts: `free_casts`)
                 _ if !gives_free_casts(modifier) || conditional => {
                     self.said(sym!("permission:{kind}:noArc"))

@@ -489,6 +489,8 @@ pub struct Builder {
     pub reflexes: Vec<(Sym, Sym, Sym)>,
     /// The enter triggers owed by a cast (`enters_then_aims`).
     pub entered: Vec<Sym>,
+    /// Every enter trigger waits until its permanent is there (`mass_returns_there`).
+    pub enters_wait: bool,
     pub etb: Map<Sym, Vec<Entry>>,
     pub etb_if: Map<Sym, Vec<(Entry, (Sym, f64))>>,
     pub untapped_lands: Set<Sym>,
@@ -534,6 +536,8 @@ pub struct Builder {
     pub suspended: Map<(Sym, Sym), i64>,
     pub offered: Map<Sym, (Sym, Sym, Ir, i64)>,
     pub gives: Map<Sym, (Sym, Sym, crate::cards::readers::Give)>,
+    /// The cards exiled from a library that may be played only when a filter accepts them (`filtered_exiles`), whose.
+    pub filtered_exiles: Map<Sym, (Sym, crate::cards::readers::Exiled)>,
     pub nth_draws: Map<Sym, (Sym, i64)>,
     pub nth_casts: Map<Sym, (Sym, i64)>,
     pub free_when: Vec<(Sym, Sym, Sym, Ir)>,
