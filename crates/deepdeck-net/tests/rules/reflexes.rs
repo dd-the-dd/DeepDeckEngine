@@ -41,7 +41,7 @@ fn owed(marking: &Marking) -> bool {
 fn a_condition_guards_each_activation_once() {
     let cards = Cards::read(include_str!("../fixtures/protections_ir.json"));
     let bears = ["Bear", "Elk", "Ogre"].map(|name| creature(name, "2"));
-    let mine = [vec![cards.get(MINSC).clone(); 4], bears.repeat(4)].concat();
+    let mine = [vec![cards.get(MINSC).clone(); 4], vec![bears; 4].concat()].concat();
     let net = build_net_together(&mine, &mine);
     let window = |t: &Transition| {
         let guards = t.guards.iter();
