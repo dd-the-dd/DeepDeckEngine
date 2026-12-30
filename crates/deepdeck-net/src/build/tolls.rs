@@ -242,7 +242,9 @@ impl Builder {
                 .find(|way| !way.beside.is_empty())
                 .or(ways.first())
             {
-                None if fewest > 0.0 => self.net.transitions.remove(t.id),
+                None if fewest > 0.0 => {
+                    self.net.transitions.remove(t.id);
+                }
                 Some(way) => {
                     let rest = ways
                         .iter()
