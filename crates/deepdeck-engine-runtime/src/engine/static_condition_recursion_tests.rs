@@ -193,6 +193,10 @@ fn may_attack_and_block(name: &str, counters: i32, other_counters: i32) -> (bool
     let attacking = attacker.instance_id.clone();
     engine.state.players[0].battlefield = vec![mine, creature("Bear", "p0", 76, other_counters)];
     engine.state.players[1].battlefield = vec![attacker];
+    // ("another creature" knows its source by the zone it was admitted to)
+    engine
+        .admit_explicit_test_fixture_objects()
+        .expect("fixture objects are admitted");
     engine.state.active_player = 0;
     let attacks = engine
         .legal_attacker_actions(&BTreeSet::new())
