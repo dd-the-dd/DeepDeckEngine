@@ -21414,6 +21414,14 @@ mod batch3_objects_and_zones_runtime;
 
 #[path = "tests/earlier_object_anaphora_runtime.rs"]
 mod earlier_object_anaphora_runtime;
+#[path = "tests/caused_and_paid_event_triggers_runtime.rs"]
+mod caused_and_paid_event_triggers_runtime;
+
+#[path = "tests/counted_statics_and_cost_changes_runtime.rs"]
+mod counted_statics_and_cost_changes_runtime;
+
+#[path = "tests/entry_choices_and_copy_exceptions_runtime.rs"]
+mod entry_choices_and_copy_exceptions_runtime;
 
 #[path = "tests/alternative_activation_costs_runtime.rs"]
 mod alternative_activation_costs_runtime;

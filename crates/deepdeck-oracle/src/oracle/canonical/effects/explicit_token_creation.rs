@@ -233,6 +233,21 @@ pub(in crate::oracle::canonical) fn lower_token_copy_creation(
         "token": { "kind": "copyOf", "object": object, "except": except },
     });
     lower_entry_state(&mut effect, node);
+    // `except it enters with an additional +1/+1 counter on it` (CR 614.1c).
+    let mut counters = Vec::new();
+    for exception in &copy.exceptions.entry_counters {
+        if exception.card_type.is_some() {
+            return Err("counters a token copy enters with whatever its card types");
+        }
+        for counter in &exception.counters {
+            let count = lower_numeric_expression(&counter.count)
+                .ok_or("a counter quantity the token creation can evaluate")?;
+            counters.push(json!({ "counter": counter.counter.as_str(), "count": count }));
+        }
+    }
+    if !counters.is_empty() {
+        effect["counters"] = Value::Array(counters);
+    }
     if let Some(requirement) = &copy.attack_requirement {
         effect["combatRequirement"] = lower_token_attack_requirement(requirement)?;
     }

@@ -25,6 +25,22 @@ fn claims_trigger_multiplicity(input: &AbilityInput<'_>) -> bool {
     occurrence_at(1) || (2..input.tokens.len()).any(|i| word(i, "causes") && occurrence_at(i + 1))
 }
 
+/// Whether every numeric comparison of the predicate reads one property
+/// against a printed number (`power 2 or less`, CR 208.1): the only
+/// comparison the multiplicity query evaluates for its candidate.
+fn compares_fixed_numbers_only(predicate: &ObjectPredicate) -> bool {
+    match predicate {
+        ObjectPredicate::NumericComparison { right, .. } => {
+            lower_numeric_expression(right).is_some_and(|right| right["kind"] == "integer")
+        }
+        ObjectPredicate::Not(operand) => compares_fixed_numbers_only(operand),
+        ObjectPredicate::Intersection(operands) | ObjectPredicate::Union(operands) => {
+            operands.iter().all(compares_fixed_numbers_only)
+        }
+        _ => !predicate.contains_numeric_comparison(),
+    }
+}
+
 /// A battlefield object query as a typed `permanents` selector, with its
 /// controller and owner relations relative to the ability controller.
 fn lower_permanent_query(
@@ -38,7 +54,8 @@ fn lower_permanent_query(
         "a representable permanent predicate",
     )?;
     cursor.require(
-        !query.predicate.contains_numeric_comparison(),
+        !query.predicate.contains_numeric_comparison()
+            || compares_fixed_numbers_only(&query.predicate),
         "a characteristic predicate without an unbound numeric comparison",
     )?;
     let mut selector =

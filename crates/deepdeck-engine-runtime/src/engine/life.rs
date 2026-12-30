@@ -502,7 +502,7 @@ impl GameEngine {
                 }
             }
         }
-        self.enqueue_life_loss_observers(player_id, amount, None);
+        self.enqueue_life_loss_observers(player_id, amount, None, false);
     }
 
     /// The life a player can pay for a spell or an ability: their life total
@@ -598,7 +598,7 @@ impl GameEngine {
         for (player_id, amount, record) in
             std::mem::take(&mut self.event_batches.pending_life_payments)
         {
-            self.enqueue_life_loss_observers(&player_id, amount, Some(record));
+            self.enqueue_life_loss_observers(&player_id, amount, Some(record), true);
             if self.check_quantity_failure().is_err() {
                 return;
             }
@@ -624,14 +624,19 @@ impl GameEngine {
                 self.event_batches
                     .defer_life_loss(batch, player_id, amount, first_record);
             }
-            None => self.enqueue_life_loss_observers(player_id, amount, Some(first_record)),
+            None => self.enqueue_life_loss_observers(player_id, amount, Some(first_record), false),
         }
     }
 
     /// Publishes the losses of an ended simultaneous damage event.
     pub(super) fn flush_life_loss_batch(&mut self, batch: u64) {
         for loss in self.event_batches.take_life_losses(batch) {
-            self.enqueue_life_loss_observers(&loss.player_id, loss.amount, Some(loss.first_record));
+            self.enqueue_life_loss_observers(
+                &loss.player_id,
+                loss.amount,
+                Some(loss.first_record),
+                false,
+            );
             if self.check_quantity_failure().is_err() {
                 return;
             }
@@ -640,18 +645,20 @@ impl GameEngine {
 
     /// `Whenever ... loses life`, for life lost to an effect or to damage
     /// (CR 119.3, 120.3a). `first_record` is where the log of a loss made of
-    /// several damage records begins.
+    /// several damage records begins. `paid` is a payment of life (CR
+    /// 119.4).
     pub(super) fn enqueue_life_loss_observers(
         &mut self,
         player_id: &str,
         amount: i32,
         first_record: Option<usize>,
+        paid: bool,
     ) {
         if amount > 0 {
             // CR 702.179d: the active player's inherent speed ability
             // (`speed.rs`).
             self.enqueue_speed_trigger(player_id);
-            self.enqueue_life_lost_triggers(player_id, amount, first_record);
+            self.enqueue_life_lost_triggers(player_id, amount, first_record, paid);
         }
     }
 }

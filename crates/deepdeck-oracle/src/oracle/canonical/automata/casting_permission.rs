@@ -227,6 +227,9 @@ pub(in crate::oracle::canonical) enum ActivationAllowanceNode {
 pub(in crate::oracle::canonical) struct SelfCastPermissionNode {
     /// `from ZONE`; `None` is the usual zone, the hand (CR 601.2a).
     pub origin: Option<CardZoneName>,
+    /// `from ZONE or from ZONE`: the second zone the permission functions
+    /// from (CR 113.6, 601.3b).
+    pub alternative_origin: Option<CardZoneName>,
     /// `as though it had flash` (CR 702.8a).
     pub as_though_flash: bool,
     /// `if you pay MANA more to cast it`: the cost increase of casting the
@@ -1381,7 +1384,24 @@ fn recognize_spend_as_though_permission(
     })
 }
 
-/// `you may cast SOURCE [from ZONE] [as though it had flash] [CONDITION]`.
+/// `from [your] graveyard` / `from exile`: a zone the card's own casting
+/// permission functions from.
+fn recognize_self_cast_origin(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<CardZoneName> {
+    cursor.enter("permission.self-cast.origin");
+    cursor.consume("from")?;
+    if peek_is(cursor, 0, "your") {
+        cursor.consume("your")?;
+    }
+    let zone = recognize_card_zone_atom(cursor)?;
+    cursor.require(
+        matches!(zone, CardZoneName::Graveyard | CardZoneName::Exile),
+        "a zone the card's own permission functions from: a graveyard or exile",
+    )?;
+    Ok(zone)
+}
+
+/// `you may cast SOURCE [from ZONE [or from ZONE]] [as though it had flash]
+/// [CONDITION]`.
 fn recognize_self_cast_permission(
     cursor: &mut OracleTokenCursor<'_>,
     inputs: &SourcePermissionInputs<'_>,
@@ -1391,22 +1411,18 @@ fn recognize_self_cast_permission(
     cursor.enter("permission.self-cast.source");
     recognize_source_reference(cursor, inputs.name_links, inputs.name_failure)?;
     let mut origin = None;
+    let mut alternative_origin = None;
     if peek_is(cursor, 0, "from") {
-        cursor.enter("permission.self-cast.origin");
-        cursor.consume("from")?;
-        if peek_is(cursor, 0, "your") {
-            cursor.consume("your")?;
+        origin = Some(recognize_self_cast_origin(cursor)?);
+        if peek_is(cursor, 0, "or") && peek_is(cursor, 1, "from") {
+            // `from your graveyard or from exile` (CR 113.6).
+            cursor.consume("or")?;
+            alternative_origin = Some(recognize_self_cast_origin(cursor)?);
         }
-        let zone = recognize_card_zone_atom(cursor)?;
-        cursor.require(
-            matches!(zone, CardZoneName::Graveyard | CardZoneName::Exile),
-            "a zone the card's own permission functions from: a graveyard or exile",
-        )?;
-        origin = Some(zone);
         cursor.enter("permission.self-cast.origin-list");
         cursor.require(
-            !peek_is(cursor, 0, "or") && !peek_is(cursor, 0, ","),
-            "one origin zone; a card permission functioning from several zones is not represented",
+            alternative_origin != origin && !peek_is(cursor, 0, "or") && !peek_is(cursor, 0, ","),
+            "one origin zone, or a graveyard and exile",
         )?;
     }
     let as_though_flash = peek_is(cursor, 0, "as") && peek_is(cursor, 1, "though");
@@ -1464,6 +1480,7 @@ fn recognize_self_cast_permission(
     };
     Ok(PlayerPermissionNode::CastSelf(SelfCastPermissionNode {
         origin,
+        alternative_origin,
         as_though_flash,
         timing_cost,
         condition,
@@ -1578,6 +1595,7 @@ fn recognize_self_flash_statement(
     )?;
     Ok(PlayerPermissionNode::CastSelf(SelfCastPermissionNode {
         origin: None,
+        alternative_origin: None,
         as_though_flash: true,
         timing_cost: None,
         condition: Some(condition),

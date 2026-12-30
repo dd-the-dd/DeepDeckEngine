@@ -568,6 +568,7 @@ impl GameEngine {
         player_id: &str,
         amount: i32,
         first_record: Option<usize>,
+        paid: bool,
     ) {
         let sources = self
             .state
@@ -596,6 +597,7 @@ impl GameEngine {
                             .iter()
                             .any(|event| {
                                 value_kind(event) == Some("lifeLost")
+                                    && (paid || event["paidOnly"].as_bool() != Some(true))
                                     && self.event_player_reference_matches(
                                         &event["player"],
                                         &source,

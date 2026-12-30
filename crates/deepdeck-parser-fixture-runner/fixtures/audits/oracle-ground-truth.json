@@ -10444,24 +10444,21 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilityCount": 1,
         "abilities": [
           {
             "index": 0,
-            "status": "unsupported",
+            "status": "canonical",
             "recognizer": "native",
-            "abilityType": "staticAbility"
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "automaton": "static-source-combat-restriction",
-            "state": "static.combat-restriction.prohibition",
-            "found": "gets"
+            "abilityType": "staticAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"countDefendingPlayerPermanents\""
+              }
+            ]
           }
         ]
       }
@@ -11526,24 +11523,25 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilityCount": 1,
         "abilities": [
           {
             "index": 0,
-            "status": "unsupported",
+            "status": "canonical",
             "recognizer": "native",
-            "abilityType": "staticAbility"
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "automaton": "damage-replacement",
-            "state": "replacement.damage-modification.instead",
-            "found": "amount"
+            "abilityType": "staticAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"countCounters\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"eventQuantity\""
+              }
+            ]
           }
         ]
       }
@@ -11819,24 +11817,21 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilityCount": 1,
         "abilities": [
           {
             "index": 0,
-            "status": "unsupported",
+            "status": "canonical",
             "recognizer": "native",
-            "abilityType": "spellAbility"
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "automaton": "additional-cost",
-            "state": "numeric.atom.start",
-            "found": "half"
+            "abilityType": "spellAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"sacrificeHalfControlledLands\""
+              }
+            ]
           }
         ]
       }
@@ -12125,24 +12120,29 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilityCount": 1,
         "abilities": [
           {
             "index": 0,
-            "status": "unsupported",
+            "status": "canonical",
             "recognizer": "native",
-            "abilityType": "staticAbility"
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "automaton": "static-continuous-effect",
-            "state": "selector.search-card.predicate",
-            "found": "unspent"
+            "abilityType": "staticAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"manaPoolSize\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"flying\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"indestructible\""
+              }
+            ]
           }
         ]
       }
@@ -12589,23 +12589,21 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilityCount": 1,
         "abilities": [
           {
             "index": 0,
-            "status": "unsupported",
+            "status": "canonical",
             "recognizer": "native",
-            "abilityType": "keywordAbility"
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "automaton": "simple-keyword-list",
-            "state": "keyword.ward.reminder.cost-match"
+            "abilityType": "keywordAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"ward\""
+              }
+            ]
           }
         ]
       }

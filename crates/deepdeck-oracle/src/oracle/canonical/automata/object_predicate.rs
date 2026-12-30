@@ -68,6 +68,9 @@ pub(in crate::oracle::canonical) enum ObjectStatus {
     /// `goaded` (CR 701.15b): a goad effect of some player applies to the
     /// creature now. A battlefield state of the permanent.
     Goaded,
+    /// `attacking alone` (CR 506.5): an attacking creature with no other
+    /// attacking creature.
+    AttackingAlone,
     /// `transformed` (CR 712.3, 701.28): a transforming double-faced
     /// permanent whose back face is up.
     Transformed,
@@ -135,6 +138,7 @@ impl ObjectStatus {
             Self::DiscardedThisTurn => ("discardedThisTurn", false),
             Self::CycledThisTurn => ("cycledThisTurn", false),
             Self::Goaded => ("isGoaded", false),
+            Self::AttackingAlone => ("isAttackingAlone", false),
             Self::Transformed => ("isTransformed", false),
             Self::Suspended => ("isSuspended", false),
             Self::FaceUp => ("isFaceUp", false),

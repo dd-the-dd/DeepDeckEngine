@@ -19,9 +19,9 @@
 //! when the Ward trigger resolves, whose source is the warded permanent.
 use super::super::{MachineResult, OracleTokenCursor};
 use super::{
-    ActingSubject, CostListGrammar, NumericAtom, NumericExpression, PayLifeCostNode,
-    PaymentActionNode, ResolutionCostNode, ResourcePaymentNode, project_resolution_cost_sequence,
-    recognize_conjugated_cost_sequence,
+    ActingSubject, CostListGrammar, KeywordActionPaymentNode, NumericAtom, NumericExpression,
+    PayLifeCostNode, PaymentActionNode, ResolutionCostNode, ResourcePaymentNode,
+    project_resolution_cost_sequence, recognize_conjugated_cost_sequence,
 };
 
 /// What the targeting player pays to keep their spell or ability.
@@ -50,6 +50,21 @@ impl WardCostNode {
             ) => left.same_resource(right),
             _ => self == other,
         }
+    }
+
+    /// Whether `paid` is the mana of this waterbend cost (CR 701.67a): the
+    /// reminder of `Ward—Waterbend {N}` states the payment as `pays {N}`,
+    /// then how the payer's artifacts and creatures help.
+    pub(in crate::oracle::canonical) fn waterbends_for(&self, paid: &Self) -> bool {
+        matches!(
+            (self, paid),
+            (
+                Self::Program(ResolutionCostNode::KeywordAction(
+                    KeywordActionPaymentNode::Waterbend { mana, .. }
+                )),
+                Self::Program(ResolutionCostNode::Payment(ResourcePaymentNode::Mana(paid))),
+            ) if paid.same_symbols(mana)
+        )
     }
 }
 

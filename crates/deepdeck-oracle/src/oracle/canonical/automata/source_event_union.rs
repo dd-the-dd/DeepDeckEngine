@@ -766,6 +766,7 @@ pub(in crate::oracle::canonical) fn recognize_source_attack_declaration(
             query,
         },
         source: Some(source),
+        source_alternative: false,
     })
 }
 

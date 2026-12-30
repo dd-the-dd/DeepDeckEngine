@@ -907,7 +907,7 @@ impl GameEngine {
                         Some(source_id.clone()),
                         json!({ "amount": amount, "source": source_id, "cause": "cost" }),
                     );
-                    self.enqueue_life_loss_observers(&player_id, amount, None);
+                    self.enqueue_life_loss_observers(&player_id, amount, None, true);
                     if finalize_life {
                         self.check_life_totals();
                     }

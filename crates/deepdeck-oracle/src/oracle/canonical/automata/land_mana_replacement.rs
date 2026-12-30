@@ -142,6 +142,59 @@ fn recognize_tapping(
     Ok((LandManaTapperNode::AnyPlayer, lands))
 }
 
+/// Whether the event is followed by `it produces twice|N times as much`,
+/// `offset` tokens into the sentence's production. Pure lookahead.
+fn production_factor_at(cursor: &OracleTokenCursor<'_>, offset: usize) -> Option<(u32, usize)> {
+    if word_at(cursor, offset, "twice") {
+        return Some((2, 1));
+    }
+    let factor = cursor
+        .peek_ahead(offset)
+        .and_then(super::super::parse_number_word)
+        .and_then(|value| u32::try_from(value).ok())?;
+    (factor >= 2 && word_at(cursor, offset + 1, "times")).then_some((factor, 2))
+}
+
+/// Reads `if you tap a permanent for mana, it produces twice|N times as
+/// much of that mana instead.` (CR 106.12b, 614.1a): the factor by which
+/// every mana ability of the controller that taps its permanent multiplies
+/// its production. `None` when the produced mana is not a multiple. The
+/// runtime multiplies whatever permanent was tapped, so a narrower
+/// collection fails explicitly.
+pub(in crate::oracle::canonical) fn try_recognize_mana_multiplication(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<Option<u32>> {
+    let multiplied = (0..)
+        .take_while(|index| cursor.peek_ahead(*index).is_some_and(|raw| raw != "."))
+        .any(|index| {
+            word_at(cursor, index, "produces") && production_factor_at(cursor, index + 1).is_some()
+        });
+    if !multiplied {
+        return Ok(None);
+    }
+    cursor.enter("mana-multiplication.envelope");
+    cursor.consume("if")?;
+    let (tapper, permanents) = recognize_tapping(cursor)?;
+    cursor.enter("mana-multiplication.permanents");
+    cursor.require(
+        tapper == LandManaTapperNode::Controller
+            && permanents.predicate == ObjectPredicate::ObjectKind(ObjectKind::Permanent)
+            && permanents.controller.is_none()
+            && !permanents.exclude_source,
+        "`you tap a permanent`",
+    )?;
+    cursor.enter("mana-multiplication.event");
+    cursor.consume_phrase(&["for", "mana", ",", "it", "produces"])?;
+    cursor.enter("mana-multiplication.factor");
+    let factor = production_factor_at(cursor, 0);
+    let (factor, width) = cursor.require_value(factor, "`twice` or `N times`")?;
+    cursor.advance_to(cursor.position() + width)?;
+    cursor.consume_phrase(&["as", "much", "of", "that", "mana", "instead"])?;
+    cursor.enter("mana-multiplication.terminator");
+    cursor.consume(".")?;
+    Ok(Some(factor))
+}
+
 /// `{B}` | `TYPE mana` | `mana of a color of your choice`, after an
 /// optional `one`. The count is `None` for a mana symbol, which names one
 /// mana by itself.

@@ -408,6 +408,19 @@ pub(in crate::oracle::canonical) fn lower_permanent_count(
                         "where": predicate,
                     }));
                 }
+                // `lands defending player controls` in the amount of the
+                // attacking source (CR 506.2, 611.3a).
+                Some(ObjectControllerScope::Player(RelatedPlayer::Bound(
+                    BoundPlayerReference::DefendingPlayer,
+                ))) => {
+                    return (!count.exclude_source).then(|| {
+                        json!({
+                            "kind": "countDefendingPlayerPermanents",
+                            "attacker": self_ref(),
+                            "where": predicate,
+                        })
+                    });
+                }
                 // `target opponent controls`, `its controller controls`:
                 // the permanents of that one player.
                 Some(ObjectControllerScope::Player(player)) => json!({

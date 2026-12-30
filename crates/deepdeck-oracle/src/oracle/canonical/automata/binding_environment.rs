@@ -124,6 +124,11 @@ pub(in crate::oracle::canonical) struct FrameBindings {
     /// creature attacks or would attack (CR 506.2, 508.1c, 509.1b). Only
     /// the static combat-restriction parent sets it.
     pub combat_defending_player: bool,
+    /// The amount being read is that of a static change of the source's own
+    /// power or toughness: `defending player` names the player the source is
+    /// attacking now (CR 506.2, 611.3a). Only the static amount parent sets
+    /// it.
+    pub attacked_player_amount: bool,
     /// The card selector of the permanent an earlier program step put onto
     /// the battlefield, when a following independent step inherits that
     /// moved permanent as its antecedent (`inherit_program_step_antecedents`,
@@ -3535,6 +3540,14 @@ pub(in crate::oracle::canonical) fn object_related_player_head(
     if first.eq_ignore_ascii_case("this") && super::reference::possessive_source_noun(raw(1)?) {
         return player_relation(raw(2)?).map(|relation| (3, relation));
     }
+    // `enchanted creature's owner`, `equipped creature's controller`: the
+    // genitive of the permanent the source is attached to (CR 301.5a,
+    // 303.4a).
+    if (first.eq_ignore_ascii_case("enchanted") || first.eq_ignore_ascii_case("equipped"))
+        && super::genitive_base(raw(1)?).is_some()
+    {
+        return player_relation(raw(2)?).map(|relation| (3, relation));
+    }
     // `that land's controller`, or the definite `the land's controller`,
     // which names the same antecedent (`recognize_definite_object_reference`).
     if (first.eq_ignore_ascii_case("that") || first.eq_ignore_ascii_case("the"))
@@ -3571,6 +3584,12 @@ pub(in crate::oracle::canonical) fn recognize_bound_player_reference(
     environment: &BindingEnvironment,
 ) -> MachineResult<BoundPlayerReference> {
     if defending_player_starts(cursor) {
+        if environment.frame.attacked_player_amount {
+            cursor.enter("player-subject.defending-player");
+            cursor.consume_phrase(&["defending", "player"])?;
+            cursor.enter("player-subject.complete");
+            return Ok(BoundPlayerReference::DefendingPlayer);
+        }
         return recognize_defending_player(cursor, environment.frame.defending_player);
     }
     if that_player_starts(cursor) {
@@ -3672,6 +3691,32 @@ pub(in crate::oracle::canonical) fn with_combat_defending_player<T>(
 ) -> T {
     let mut environment = installed_binding_environment(cursor);
     environment.frame.combat_defending_player = true;
+    with_installed_environment(cursor, environment, read)
+}
+
+/// Reads a static ability of a source attached as `role` proves:
+/// `enchanted|equipped NOUN` names the permanent it is attached to.
+pub(in crate::oracle::canonical) fn with_attached_source<T>(
+    cursor: &mut OracleTokenCursor<'_>,
+    role: Option<AttachedObjectRole>,
+    read: impl FnOnce(&mut OracleTokenCursor<'_>) -> T,
+) -> T {
+    if role.is_none() {
+        return read(cursor);
+    }
+    let mut environment = installed_binding_environment(cursor);
+    environment.source_attachment = role;
+    with_installed_environment(cursor, environment, read)
+}
+
+/// Reads the amount of a static change of the source's own power or
+/// toughness: `defending player` in it is the player the source attacks.
+pub(in crate::oracle::canonical) fn with_attacked_player_amount<T>(
+    cursor: &mut OracleTokenCursor<'_>,
+    read: impl FnOnce(&mut OracleTokenCursor<'_>) -> T,
+) -> T {
+    let mut environment = installed_binding_environment(cursor);
+    environment.frame.attacked_player_amount = true;
     with_installed_environment(cursor, environment, read)
 }
 
@@ -4130,6 +4175,24 @@ pub(in crate::oracle::canonical) fn recognize_object_related_player(
         return Ok(BoundPlayerReference::ObjectRelation {
             relation,
             object: PermanentEffectReference::Source(source),
+        });
+    }
+    // `enchanted creature's owner|controller`: the player of the permanent
+    // the source is attached to, never an antecedent's.
+    if super::reference::attached_object_reference_starts(cursor) {
+        let attachment = installed_binding_environment(cursor).source_attachment;
+        let role =
+            super::reference::recognize_possessive_attached_object_reference(cursor, attachment)?;
+        cursor.enter("player-subject.object-relation.relation");
+        let relation = cursor
+            .peek()
+            .and_then(player_relation)
+            .ok_or_else(|| cursor.fail("`controller` or `owner`"))?;
+        cursor.advance_to(cursor.position() + 1)?;
+        cursor.enter("player-subject.complete");
+        return Ok(BoundPlayerReference::ObjectRelation {
+            relation,
+            object: PermanentEffectReference::Attached(role),
         });
     }
     let nominal = if first.raw.eq_ignore_ascii_case("its") {
@@ -6041,9 +6104,17 @@ fn compared_object(comparison: &super::ConditionComparison) -> Option<PermanentE
             NumericExpression::ObjectProperty { object, .. }
             | NumericExpression::CountCounters { object, .. },
         ) => Some(PermanentEffectReference::Source(*object)),
+        super::ConditionNumber::Expression(NumericExpression::PermanentCount(count)) => {
+            attachment_count_host(&count.predicate)
+        }
         _ => None,
     };
     match (&comparison.left, &comparison.right) {
+        // `an Aura is attached to this creature`: `it` may mean that Aura.
+        (
+            super::ConditionNumber::Expression(NumericExpression::PermanentCount(_)),
+            super::ConditionNumber::Integer(1),
+        ) if comparison.operator == super::NumericComparisonOperator::GreaterThanOrEqual => None,
         (
             super::ConditionNumber::Expression(NumericExpression::Quantity(quantity)),
             super::ConditionNumber::Integer(1),
@@ -6052,6 +6123,22 @@ fn compared_object(comparison: &super::ConditionComparison) -> Option<PermanentE
         | (super::ConditionNumber::Integer(_), object) => object_of(object),
         _ => None,
     }
+}
+
+/// The object whose attachments a count counts (`this creature is enchanted by
+/// exactly one Aura`, CR 303.4, 301.5): the sentence is about that object, the
+/// attachments are its counted complement.
+fn attachment_count_host(predicate: &ObjectPredicate) -> Option<PermanentEffectReference> {
+    let ObjectPredicate::Intersection(operands) = predicate else {
+        return None;
+    };
+    operands.iter().find_map(|operand| match operand {
+        ObjectPredicate::Relation(super::ObjectRelation::Related(super::RelatedObject {
+            kind: super::ObjectRelationKind::AttachedTo,
+            anchor: super::RelationAnchor::Object(reference @ PermanentEffectReference::Source(_)),
+        })) => Some(*reference),
+        _ => None,
+    })
 }
 
 /// Whether the quantity measures only the cards exiled with the source.
