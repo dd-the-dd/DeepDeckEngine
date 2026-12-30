@@ -41,6 +41,7 @@ fn board(played: CardInstance, from_hand: bool) -> GameEngine {
     engine.state.active_player = 0;
     engine.state.priority_player = Some(0);
     engine.state.step = GameStep::PrecombatMain;
+    engine.state.players[0].mana_pool = floating_mana(&["G"]);
     engine.state.players[0].battlefield = vec![
         mine("merfolk-1", "Creature \u{2014} Merfolk"),
         mine("merfolk-2", "Creature \u{2014} Merfolk"),
@@ -242,7 +243,7 @@ fn no_keyword_cost_leaves_a_target_on_the_spell() {
     for cost in [
         "Sacrifice a creature",
         "Discard a card",
-        "Return a land you control to its owner's hand",
+        "{G}, Sacrifice a land",
     ] {
         let text = format!("Kicker\u{2014}{cost}.\nYou gain 1 life.");
         assert_every_payment_resolves("Sorcery", &text, true);
