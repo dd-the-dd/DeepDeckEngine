@@ -2,6 +2,7 @@
 //! Shared planner accepts a fallible value resolver. The historical activation
 //! adapter is genuinely Infallible; the counterfactual evaluator is not yet wired.
 
+use super::mana_projection_context::mana_type_symbol;
 use super::*;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -708,37 +709,12 @@ impl GameEngine {
             let amount = integer_value(&value["amount"])
                 .and_then(|amount| usize::try_from(amount).ok())
                 .unwrap_or(1);
-            let colors = self
-                .state
-                .players
-                .iter()
-                .find(|player| player.id == controller_id)
+            // CR 903.4f: no commander, or an identity that is not known, is no color.
+            return self
+                .commander_identity_colors(controller_id)
+                .unwrap_or_default()
                 .into_iter()
-                .flat_map(|player| {
-                    player
-                        .library
-                        .iter()
-                        .chain(&player.hand)
-                        .chain(&player.battlefield)
-                        .chain(&player.graveyard)
-                        .chain(&player.exile)
-                        .chain(&player.sideboard)
-                        .chain(&player.command_zone)
-                })
-                .filter(|card| is_commander_definition(&card.definition))
-                .flat_map(|card| card_color_symbols(&card.definition))
-                .collect::<BTreeSet<_>>();
-            let colors = if colors.is_empty() {
-                ["W", "U", "B", "R", "G"]
-                    .into_iter()
-                    .map(ToOwned::to_owned)
-                    .collect::<BTreeSet<_>>()
-            } else {
-                colors
-            };
-            return colors
-                .into_iter()
-                .map(|symbol| vec![symbol; amount])
+                .map(|color| vec![mana_type_symbol(color).to_string(); amount])
                 .collect();
         }
         if value_kind(value) == Some("eachColorAmongPermanents") {

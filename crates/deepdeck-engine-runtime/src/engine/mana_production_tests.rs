@@ -190,3 +190,31 @@ fn shared_mana_planner_keeps_attached_trigger_output_with_its_own_source() {
     assert_eq!(hypothetical.len(), 1);
     assert_eq!(hypothetical[0].symbols, vec!["G"]);
 }
+
+/// CR 903.4f: the quality is undefined without a commander, or when its
+/// identity has no color; it is not every color.
+#[test]
+fn commander_color_mana_without_a_color_is_no_mana() {
+    let mana = json!({ "kind": "chooseCommanderColor", "amount": 1 });
+    let options = |engine: &GameEngine| {
+        engine.mana_options_for_value(&mana, "player-0", &BTreeSet::new(), None)
+    };
+    let mut engine = engine();
+    assert!(options(&engine).is_empty());
+    for (identity, expected) in [
+        (json!([]), vec![]),
+        (json!(["U", "R"]), vec![vec!["U"], vec!["R"]]),
+    ] {
+        // (its cost says less than its identity)
+        let mut commander = definition(
+            "commander",
+            "Legendary Creature",
+            vec![
+                json!({ "kind": "rulesMarker", "text": "Color identity", "colorIdentity": identity }),
+            ],
+        );
+        commander.is_commander = true;
+        engine.state.players[0].command_zone = vec![card_instance("player-0", &commander, 0)];
+        assert_eq!(options(&engine), expected);
+    }
+}
