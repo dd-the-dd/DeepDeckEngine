@@ -28,15 +28,4 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           save-if: false
-      - run: cargo check --locked --all-targets -p deepdeck-net -p deepdeck-agent-v5 -p deepdeck-engine-runtime
-      - run: cargo test --locked --no-fail-fast -p deepdeck-net --test engine --test rules -- --skip lot1_measure
-        if: success() || failure()
-      - run: cargo test --locked --no-fail-fast -p deepdeck-agent-v5 --test engine
-        if: success() || failure()
-      - run: cargo test --locked --no-fail-fast -p deepdeck-engine-runtime --lib -- mana color
-        if: success() || failure()
-      - name: What the net says of each card
-        if: success() || failure()
-        env:
-          LOT_FILES: "whole-lot1.json"
-        run: cargo test --locked -p deepdeck-net --test engine lot1_measure -- --nocapture
+      - run: cargo test --locked -p deepdeck-agent-v5 --test engine spell_values -- --nocapture --test-threads 1

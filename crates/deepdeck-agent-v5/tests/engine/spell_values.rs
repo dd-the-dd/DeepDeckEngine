@@ -175,6 +175,17 @@ fn a_spell_cast_with_x_names_its_own_place() {
             });
             let item = trigger(&raw).with("decisions", told);
             let found = ways(&tree, &marking, &item, me());
+            println!("X {x}: unread {:?}, {} moves", found.unread, found.moves.len());
+            for p in tree.net.places.keys().filter(|p| p.starts_with("trig:me:Powerbalance")) {
+                println!("PLACE {p}");
+            }
+            for t in tree.net.transitions.values() {
+                if t.card == Some("Blaze".into()) || t.card == Some("Powerbalance".into()) {
+                    println!("MOVE {} {:?} {:?} {:?}", t.id, t.inputs, t.outputs, t.provenance);
+                }
+            }
+            let numbers = tree.net.transitions.numbers.iter();
+            println!("UNEVEN {:?}", numbers.flat_map(|n| n.uneven.clone()).collect::<Vec<_>>());
             let place = place(&found);
             // (X = 0: a spell of value 1 without X says the same)
             let plain = x == 0 && place.ends_with(":0@1");
