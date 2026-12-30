@@ -62,6 +62,7 @@ mod picks;
 mod sets;
 mod taken;
 mod targets;
+mod ways;
 pub use optional::Performed;
 
 pub const V5: &str = "turn-tree-v5";

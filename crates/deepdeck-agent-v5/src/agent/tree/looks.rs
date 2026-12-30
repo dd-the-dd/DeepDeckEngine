@@ -2,6 +2,7 @@
 //! cards on top of my library. The order asked for after it is the one chosen. An order of cards that go to the bottom or to a
 //! graveyard is kept as it is given.
 
+use super::ways::{from_best, swapped};
 use super::{V5, front, py_name, ranked};
 use crate::agent::adversary::{candidates, card_name};
 use crate::agent::decision::{Decision, attempt, text, whole};
@@ -11,9 +12,6 @@ use crate::search::turn_tree::Tirage;
 use deepdeck_net::pynum::first_max;
 use deepdeck_net::{Ir, Map, Marking, Sym, ir, sym};
 use std::rc::Rc;
-
-/// The most cards whose orders are all told apart: the Engine gives no more either (120 orders).
-const ORDERED: usize = 5;
 
 /// Where the cards that do not stay on top go.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -81,20 +79,38 @@ fn draws_after(decision: &Decision) -> Option<f64> {
     Some(drawn)
 }
 
-fn orders(cards: &[Sym]) -> Vec<Vec<Sym>> {
-    if cards.is_empty() {
-        return vec![vec![]];
-    }
-    (0..cards.len())
-        .flat_map(|i| {
-            let mut rest = cards.to_vec();
-            let first = rest.remove(i);
-            orders(&rest).into_iter().map(move |mut order| {
-                order.insert(0, first);
-                order
-            })
+/// The ways next to this one, `least` to `most` cards put away: two cards on top exchanged, one more put away, one less, or one
+/// exchanged with one on top.
+fn next_to(way: &Left, least: usize, most: usize) -> Vec<Left> {
+    let mut out: Vec<Left> = swapped(&way.top)
+        .into_iter()
+        .map(|top| Left {
+            top,
+            away: way.away.clone(),
         })
-        .collect()
+        .collect();
+    if way.away.len() < most {
+        for i in 0..way.top.len() {
+            let mut next = way.clone();
+            next.away.push(next.top.remove(i));
+            out.push(next);
+        }
+    }
+    for gone in 0..way.away.len() {
+        if way.away.len() > least {
+            for at in 0..=way.top.len() {
+                let mut next = way.clone();
+                next.top.insert(at, next.away.remove(gone));
+                out.push(next);
+            }
+        }
+        for at in 0..way.top.len() {
+            let mut next = way.clone();
+            std::mem::swap(&mut next.top[at], &mut next.away[gone]);
+            out.push(next);
+        }
+    }
+    out
 }
 
 impl TreeAgent {
@@ -114,36 +130,18 @@ impl TreeAgent {
             return None;
         }
         let seen = candidates(&choice);
-        let most = choice
-            .find("maximum")
-            .and_then(whole)
-            .map_or(seen.len(), |n| n.max(0) as usize);
-        let least = choice.find("minimum").and_then(whole).unwrap_or(0).max(0) as usize;
-        let mut ways = vec![];
-        for bits in 0..1_u32 << seen.len().min(16) {
-            let goes = |i: usize| i < 16 && bits & (1 << i) != 0;
-            let cards = |away: bool| -> Vec<Sym> {
-                let these = seen.iter().enumerate().filter(|(i, _)| goes(*i) == away);
-                these.map(|(_, id)| *id).collect()
-            };
-            let (gone, kept) = (cards(true), cards(false));
-            if gone.len() < least || gone.len() > most {
-                continue;
-            }
-            let tops = if kept.len() <= ORDERED {
-                orders(&kept)
-            } else {
-                vec![kept]
-            };
-            ways.extend(tops.into_iter().map(|top| Left {
-                top,
-                away: gone.clone(),
-            }));
-        }
-        if ways.is_empty() {
-            return None;
-        }
-        let best = self.left_weighed(decision, ways, away);
+        let bound = |key: &str, or: usize| {
+            let given = choice.find(key).and_then(whole);
+            given.map_or(or, |n| usize::try_from(n).unwrap_or(0))
+        };
+        let least = bound("minimum", 0).min(seen.len());
+        let most = bound("maximum", seen.len()).clamp(least, seen.len());
+        let (top, gone) = seen.split_at(seen.len() - least);
+        let first = Left {
+            top: top.to_vec(),
+            away: gone.to_vec(),
+        };
+        let best = self.left_weighed(decision, first, &|way| next_to(way, least, most), away);
         *self.on_top.borrow_mut() = best.top;
         Some(decision.choose_cards(&best.away))
     }
@@ -179,37 +177,30 @@ impl TreeAgent {
             );
             return Some(decision.choose_cards(&cards));
         }
-        let ways = if cards.len() <= ORDERED {
-            orders(&cards)
-        } else {
-            vec![cards]
+        let first = Left {
+            top: cards,
+            away: vec![],
         };
-        let ways = ways
-            .into_iter()
-            .map(|top| Left { top, away: vec![] })
-            .collect();
-        let best = self.left_weighed(decision, ways, Away::Nowhere);
+        let best = self.left_weighed(decision, first, &|way| next_to(way, 0, 0), Away::Nowhere);
         Some(decision.choose_cards(&best.top))
     }
 
-    /// The best way to leave the library; ways that look the same count once.
-    fn left_weighed(&self, decision: &Decision, ways: Vec<Left>, away: Away) -> Left {
-        let named = |ids: &[Sym]| -> Vec<Sym> {
-            ids.iter()
-                .map(|id| Sym::new(front(&py_name(card_name(decision, *id)))))
-                .collect()
-        };
-        let mut told: Map<(Vec<Sym>, Vec<Sym>), Left> = Map::default();
-        for way in ways {
-            let mut gone = named(&way.away);
-            gone.sort();
-            told.entry((named(&way.top), gone)).or_insert(way);
-        }
-        let first = told.values().next().expect("a way").clone();
-        if told.len() < 2 {
+    /// The best way to leave the library, from `first` to those `near` gives; ways that look the same count once.
+    fn left_weighed(
+        &self,
+        decision: &Decision,
+        first: Left,
+        near: &dyn Fn(&Left) -> Vec<Left>,
+        away: Away,
+    ) -> Left {
+        let look = named(decision, &first);
+        if near(&first).iter().all(|way| named(decision, way) == look) {
             return first;
         }
-        let read = attempt(|| self.left_played(decision, &told, away).ok().flatten());
+        let read = attempt(|| {
+            let first = first.clone();
+            self.left_played(decision, first, near, away).ok()
+        });
         read.unwrap_or_else(|error| {
             self.note(error);
             None
@@ -229,9 +220,10 @@ impl TreeAgent {
     fn left_played(
         &self,
         decision: &Decision,
-        told: &Map<(Vec<Sym>, Vec<Sym>), Left>,
+        first: Left,
+        near: &dyn Fn(&Left) -> Vec<Left>,
         away: Away,
-    ) -> Found<Option<Left>> {
+    ) -> Found<Left> {
         self.begins();
         let bare = decision.bare();
         let seat = self.seat(&bare)?;
@@ -262,11 +254,6 @@ impl TreeAgent {
             self.count("look.drawsUnread");
             0.0
         });
-        let keys: Vec<(Sym, Rc<(Vec<Sym>, Vec<Sym>)>, Left)> = told
-            .iter()
-            .enumerate()
-            .map(|(i, (names, left))| (sym!("look {i}"), Rc::new(names.clone()), left.clone()))
-            .collect();
         let after = {
             let (tree, root) = (tree.clone(), root.clone());
             Rc::new(move |top: &[Sym], gone: &[Sym], deal: &Tirage| {
@@ -311,19 +298,37 @@ impl TreeAgent {
             })
         };
         let deals = self.deals(&bare, &root);
-        let first = deals.get(0);
-        let mut prior: Vec<(Sym, f64)> = keys
-            .iter()
-            .map(|(key, names, _)| {
-                let there = after(&names.0, &names.1, &first).0;
-                (*key, tree.note(&root, &there, me()))
+        let deal = deals.get(0);
+        let time = self.searching();
+        let looked = from_best(
+            first,
+            &|way| named(decision, way),
+            near,
+            &mut |way| {
+                let (top, gone) = named(decision, way);
+                tree.note(&root, &after(&top, &gone, &deal).0, me())
+            },
+            &|looked| time(1.0, looked),
+        );
+        if !looked.every {
+            self.count("look.outOfTime");
+        }
+        let played = looked.ways.iter().take(self.within_reach());
+        let keys: Map<Sym, (Rc<Named>, Left)> = played
+            .enumerate()
+            .map(|(i, (way, _))| {
+                let names = Rc::new(named(decision, way));
+                (sym!("look {i}"), (names, way.clone()))
             })
             .collect();
-        prior.sort_by(|a, b| b.1.total_cmp(&a.1));
-        let prior: Map<Sym, f64> = prior.into_iter().collect();
+        let prior: Map<Sym, f64> = keys
+            .keys()
+            .copied()
+            .zip(looked.ways.iter().map(|w| w.1))
+            .collect();
         let labels: Map<Sym, Sym> = keys
             .iter()
-            .map(|(key, _, left)| {
+            .map(|(key, (_, left))| {
                 let top = called(decision, &left.top);
                 let gone = called(decision, &left.away);
                 let label = match away {
@@ -335,8 +340,7 @@ impl TreeAgent {
             })
             .collect();
         let play = |key: Sym, deal: &Rc<Tirage>| {
-            let (_, names, _) = keys.iter().find(|(k, ..)| *k == key).expect("a way");
-            let (after, deal, names) = (after.clone(), deal.clone(), names.clone());
+            let (after, deal, names) = (after.clone(), deal.clone(), keys[&key].0.clone());
             self.game_of(&tree, &root, move || after(&names.0, &names.1, &deal))
         };
         self.count("look.weighed");
@@ -362,18 +366,30 @@ impl TreeAgent {
             decision,
             labels[&best],
             format!(
-                "{}: {} over the next turns.",
+                "{}: {} over the next turns; {}.",
                 labels[&best],
-                shown.join(", ")
+                shown.join(", "),
+                looked.told(keys.len())
             ),
             ir!({"model": V5}),
         );
-        let (.., left) = keys
-            .iter()
-            .find(|(key, ..)| *key == best)
-            .expect("one of them");
-        Ok(Some(left.clone()))
+        Ok(keys[&best].1.clone())
     }
+}
+
+/// The names of the cards on top, in order, and of those put away.
+type Named = (Vec<Sym>, Vec<Sym>);
+
+/// What tells a way from another.
+fn named(decision: &Decision, way: &Left) -> Named {
+    let names = |ids: &[Sym]| -> Vec<Sym> {
+        ids.iter()
+            .map(|id| Sym::new(front(&py_name(card_name(decision, *id)))))
+            .collect()
+    };
+    let mut gone = names(&way.away);
+    gone.sort();
+    (names(&way.top), gone)
 }
 
 fn called(decision: &Decision, ids: &[Sym]) -> Sym {
@@ -391,14 +407,30 @@ fn called(decision: &Decision, ids: &[Sym]) -> Sym {
 mod tests {
     use super::*;
 
+    /// Every way to leave the library reached from the first one.
+    fn ways(n: usize, least: usize, most: usize) -> usize {
+        let ids: Vec<Sym> = (0..n).map(|i| sym!("{i}")).collect();
+        let (top, away) = ids.split_at(n - least);
+        let first = Left {
+            top: top.to_vec(),
+            away: away.to_vec(),
+        };
+        let look = |way: &Left| {
+            let mut gone = way.away.clone();
+            gone.sort();
+            (way.top.clone(), gone)
+        };
+        let near = |way: &Left| next_to(way, least, most);
+        let looked = from_best(first, &look, &near, &mut |_| 0.0, &|_| true);
+        assert!(looked.every);
+        looked.ways.len()
+    }
+
     #[test]
-    fn every_order_is_there_once() {
-        let cards: Vec<Sym> = ["a", "b", "c"].iter().map(|c| Sym::new(c)).collect();
-        let all = orders(&cards);
-        assert_eq!(all[0], cards);
-        let mut told: Vec<String> = all.iter().map(|order| format!("{order:?}")).collect();
-        told.sort();
-        told.dedup();
-        assert_eq!((all.len(), told.len()), (6, 6));
+    fn every_way_is_reached() {
+        assert_eq!(ways(3, 0, 0), 6); // (their orders)
+        assert_eq!(ways(4, 0, 4), 1 + 4 + 12 + 24 + 24);
+        assert_eq!(ways(4, 2, 4), 1 + 4 + 12);
+        assert_eq!(ways(4, 1, 1), 24);
     }
 }
