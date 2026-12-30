@@ -5,6 +5,7 @@
 
 use crate::build::combat_moves::shielded;
 use crate::build::core::{Builder, EachDestroyed, TARGET_POWER, creatures};
+use crate::build::declared::unread_condition;
 use crate::build::tools::{Entry, effect_at, one, path_of, rule_at, text_of, text_or, tok};
 use crate::cards::game_pieces::GIVEN_UP;
 use crate::cards::graph::other;
@@ -411,10 +412,17 @@ pub fn in_delayed_trigger(definition: &Ir, path: Sym) -> bool {
     }
     ends.iter().any(|end| {
         let node = node_at(definition.get("rules"), path.as_str()[..*end].into());
+        // ("when that creature dies this turn, ...": not done as the ability resolves. The land of an earthbend, which
+        // comes back, has its reading with it)
         matches!(
             node.kind(),
             "installDelayedStepTrigger" | "installCreatedTrigger"
-        )
+        ) || node.kind() == "installDelayedZoneChangeTrigger"
+            && !node
+                .get("effects")
+                .walk()
+                .iter()
+                .any(|e| e.kind() == "moveTriggeringCard")
     })
 }
 
@@ -570,7 +578,12 @@ impl Builder {
     /// reanimation) are returned apart, to expand by card.
     pub fn effect_arcs(&mut self, side: Sym, name: Sym, index: i64) -> Entry {
         self.scope = Some((side, name));
+        let told = self.reading;
+        if told.is_some_and(|(_, rule)| rule < 0) {
+            self.now_reading(side, name, index); // (a spell's cast reads the whole card)
+        }
         let read = self.effect_arcs_effects(side, name, index);
+        self.reading = told;
         self.scope = None;
         self.put_before = Map::default();
         read
@@ -747,7 +760,7 @@ impl Builder {
             // for the X that meet it, once X is bound (`chosen_variants`)
             let at = path_of(edge);
             let gate = x_gate(&r.card, at).or_else(|| self.branch_taken(&r.card, at, side));
-            let (n_in, n_out) = (inputs.len(), outputs.len());
+            let (n_in, n_out, n_picks) = (inputs.len(), outputs.len(), picks.len());
             self.put_before = counters_put_before(r.card.get("rules"), at);
             self.edge_arcs(&r, edge, &mut inputs, &mut outputs, &mut picks);
             if let Some(gate) = gate {
@@ -761,6 +774,12 @@ impl Builder {
                 // "if it was a <filter>": done on the target variants whose card matches
                 let done = outputs.split_off(n_out);
                 self.departed_arcs[&ability].push((target, where_, done));
+            } else if inputs.len() + outputs.len() + picks.len() > n_in + n_out + n_picks
+                && r.amassed.is_none()
+                && !processes(&r.card).iter().any(|(i, _)| *i == index)
+            {
+                // (an army is made if there is none, a process has a reading of its own)
+                self.done_whatever(&r.card, at, side);
             }
             if at.starts_with(&format!("rules[{index}].costs["))
                 && node_at(&r.rules, at).get("permanent").get("id").text() != GIVEN_UP
@@ -1981,6 +2000,20 @@ impl Builder {
                 .into_iter()
                 .try_fold(one(), |met, test| test.map(|test| least(met, test)));
         }
+        let where_ = condition.get("where");
+        if kind == "objectMatchesFilter"
+            && condition.get("object").kind() == "self"
+            && where_.kind() == "hasCounter"
+            && where_.get("maximum").is_null()
+        {
+            // "if it has four or more quest counters on it": as many of that counter on the source, or none is read
+            let counted = ir!({
+                "kind": "compare", "operator": ">=",
+                "left": ir!({"kind": "countCounters", "object": ir!({"kind": "self"}), "counter": where_.get("counter").clone()}),
+                "right": ir!({"kind": "integer", "value": where_.find("minimum").map_or(1.0, number) as i64})
+            });
+            return self.when(&counted, side, holds);
+        }
         let told = condition.get("operator").text();
         let against = opposite(told).filter(|_| kind == "compare")?;
         let op = if holds { told } else { against };
@@ -2009,10 +2042,29 @@ impl Builder {
         })
     }
 
+    /// The effect at `path` is done here: the conditions above it that no pass reads (`unread_condition`) are said, as the
+    /// net does it whether they hold or not.
+    pub fn done_whatever(&mut self, card: &Ir, path: Sym, side: Sym) {
+        for (start, then) in branches(path) {
+            let node = node_at(card.get("rules"), path.as_str()[..start].into());
+            if !matches!(node.kind(), "conditional" | "conditionalEffect") {
+                continue;
+            }
+            let Some(kind) = unread_condition(node.get("condition")) else {
+                continue;
+            };
+            if self.when(node.get("condition"), side, then).is_none() {
+                self.said(sym!("condition:{kind}"));
+            }
+        }
+    }
+
     /// A weight that holds nothing back (`BIG_GUARD`) while the effect at `path` is on the branch its conditions on counts
     /// choose ("then if your library has no card, you win the game"); None when no such condition stands above it.
     pub fn branch_taken(&mut self, card: &Ir, path: Sym, side: Sym) -> Option<Expr> {
         let rules = card.get("rules");
+        // (a condition may count the counters the ability has just put, CR 608.2c)
+        self.put_before = counters_put_before(rules, path);
         let mut gate: Option<Expr> = None;
         for (start, then) in branches(path) {
             let node = node_at(rules, path.as_str()[..start].into());

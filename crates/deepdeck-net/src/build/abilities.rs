@@ -13,13 +13,13 @@ use super::turn::life_payable;
 use crate::cards::cast_profile::{matches, walk};
 use crate::cards::graph::other;
 use crate::cards::readers::{
-    FLAG_KEYWORDS, LEAVE_EVENTS, OPTIONAL_EFFECTS, RETURNED_AS, WAS_CAST, arrival, copied_keywords,
-    copies_for_each_target, counter_lock, counter_unless, creature_count_guards, damage_lifegain,
-    destroys_damaged, discards_to_draw, entry_discards, event_amount, events_this_turn, imprint,
-    is_type, keyword_abilities, keywords, lifted_condition, mana_added, mana_value, moves_itself,
-    number, own_counter_elsewhere, own_entry, permanent_types, returned_types, swap,
-    threshold_guards, trigger_modes, turns_over, turns_over_when_won, unless_paid, unpayable_cost,
-    untaps_entered, walk_effects,
+    FLAG_KEYWORDS, LEAVE_EVENTS, OPTIONAL_EFFECTS, RETURNED_AS, WAS_CAST, arrival,
+    controller_of_self, copied_keywords, copies_for_each_target, counter_lock, counter_unless,
+    creature_count_guards, damage_lifegain, destroys_damaged, discards_to_draw, entry_discards,
+    event_amount, events_this_turn, imprint, is_type, keyword_abilities, keywords,
+    lifted_condition, mana_added, mana_value, moves_itself, number, own_counter_elsewhere,
+    own_entry, permanent_types, returned_types, swap, threshold_guards, trigger_modes, turns_over,
+    turns_over_when_won, unless_paid, unpayable_cost, untaps_entered, walk_effects,
 };
 use crate::cards::walker::{TRIGGERING_OBJECTS, types_in};
 use crate::expr::Node;
@@ -2847,17 +2847,20 @@ impl Builder {
     pub fn tapped_creature_mana(&mut self) {
         for side in self.net.players.clone() {
             for (name, definition) in self.sorted_definitions(side) {
-                for rule in definition.get("rules").items() {
+                for (index, rule) in definition.get("rules").items().iter().enumerate() {
                     let event = rule.get("event");
                     if event.kind() != "controlledPermanentManaAbilityActivated" {
                         continue;
                     }
+                    self.now_reading(side, name, index as i64);
                     let added = mana_added(rule);
+                    let whose = event.get("player");
                     let [(_, units)] = &added[..] else {
                         self.said("trigger:controlledPermanentManaAbilityActivated");
                         continue;
                     };
                     if *event.get("where") != ir!({"kind": "cardTypeContains", "value": "Creature"})
+                        || !(whose.is_null() || controller_of_self(whose))
                     {
                         self.said("trigger:controlledPermanentManaAbilityActivated");
                         continue;
@@ -2888,6 +2891,7 @@ impl Builder {
                 }
             }
         }
+        self.reading = None;
     }
 
     /// `counter_locks`: "Whenever a player casts a spell with mana value equal to the number of charge counters on this,

@@ -8,6 +8,7 @@ pub mod combat;
 pub mod combat_moves;
 pub mod core;
 pub mod counters;
+pub mod declared;
 pub mod effects;
 pub mod flags;
 pub mod granted_mana;

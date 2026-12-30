@@ -843,7 +843,11 @@ impl Builder {
 
     /// A count the net keeps exactly (a `Lin`), or a number; None for any other quantity.
     pub fn counted(&mut self, quantity: &Ir, side: Sym) -> Option<Expr> {
-        if !COUNTED.contains(&quantity.kind()) {
+        let own_counters = quantity.kind() == "countCounters"
+            && quantity.get("object").kind() == "self"
+            && quantity.get("counter").truthy()
+            && !own_counter_elsewhere(quantity.get("counter").text());
+        if !own_counters && !COUNTED.contains(&quantity.kind()) {
             return None;
         }
         let unread = self.net.unclassified.clone();
@@ -1564,6 +1568,9 @@ impl Builder {
                 continue;
             }
             let gate = self.branch_taken(&definition, path, side);
+            if gate.is_none() {
+                self.done_whatever(&definition, path, side);
+            }
             let once = constant(1.0);
             out.push((place, gate.map_or(once, |gate| least(once, gate))));
         }
@@ -2023,6 +2030,8 @@ impl Builder {
                     Some(arcs) => presence.extend(arcs),
                     None => presence.push((sym!("anthem:{side}"), constant(amount))),
                 }
+            } else if !on_self {
+                self.said(sym!("modifier:{kind}:amount")); // "+1/+1 for each ...", of a count nothing keeps
             }
         } else if kind == "setPower"
             && on_self
@@ -3165,6 +3174,7 @@ impl Builder {
     /// registered.
     pub fn activation_gates(&mut self) {
         for (side, name, index, condition) in self.activation_conditions.clone() {
+            self.now_reading(side, name, index);
             let mut guards: Vec<Guard> = Vec::new();
             for part in conjuncts(&condition) {
                 let read = match self.activation_gate(side, name, index, &part) {
@@ -3210,6 +3220,7 @@ impl Builder {
                 self.guard_base(self.target_bases[&made].id, Some(made), &guards);
             }
         }
+        self.reading = None;
     }
 
     /// These guards on the move listed under `id`, or, when `made` has a base of its own, on that one.
