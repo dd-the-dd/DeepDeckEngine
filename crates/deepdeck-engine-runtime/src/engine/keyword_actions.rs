@@ -207,6 +207,17 @@ impl GameEngine {
         let Some(policy) = named_action_policy(rule) else {
             return;
         };
+        // The resolution itself is the action (CR 702.189b): the player
+        // performed the named action, observed as its completion signal.
+        if policy.performed_by == "resolution" {
+            let lemma = policy.lemma.to_string();
+            self.publish_ability_signal(
+                &resolved.controller,
+                &lemma,
+                Some(resolved.card.instance_id.clone()),
+            );
+            return;
+        }
         let Some(performing) = performing_event_kind(policy.performed_by) else {
             return;
         };

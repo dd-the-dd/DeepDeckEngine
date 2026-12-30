@@ -18,6 +18,8 @@
 //!                                                     (CR 106.6, 701.6)
 //!              | "it gains" KEYWORDS "until end of turn" )
 //!                                                     (CR 106.6, 611.2a)
+//! SpentTrigger := "When that mana is spent to cast" [a|an] SPELLS "," PROGRAM
+//!                                                     (CR 106.6, 603.1)
 //! ```
 //!
 //! Each slot is read at most once; the retention is a per-unit attribute
@@ -59,6 +61,28 @@ pub(in crate::oracle::canonical) struct ManaSpendingPolicyNode {
     /// gains the keywords (canonical names) until end of turn, and keeps
     /// them as the permanent it becomes.
     pub spent_on_spell_gains_keywords: Option<(ObjectPredicate, Vec<&'static str>)>,
+    /// `When that mana is spent to cast SPELLS, PROGRAM.` (CR 106.6, 603.1):
+    /// the ability that triggers when the mana pays for a matching spell,
+    /// with its lowered instructions.
+    pub spent_on_spell_trigger: Option<(ObjectPredicate, Vec<serde_json::Value>)>,
+}
+
+impl ManaSpendingPolicyNode {
+    /// The policy of a production without riders.
+    fn unrestricted() -> Self {
+        Self {
+            restriction: None,
+            retained_until_end_of_turn: false,
+            retained_until_end_of_combat: false,
+            spent_on_spell_cant_be_countered: None,
+            spent_on_spell_gains_keywords: None,
+            spent_on_spell_trigger: None,
+        }
+    }
+
+    fn is_unrestricted(&self) -> bool {
+        *self == Self::unrestricted()
+    }
 }
 
 impl ManaSpendingPolicyNode {
@@ -411,13 +435,7 @@ pub(in crate::oracle::canonical) fn recognize_mana_retention_amendment(
     cursor.enter("mana.rider.retention.antecedent");
     let mut policy = match &*production {
         AddManaEffectNode::Qualified { policy, .. } => policy.clone(),
-        _ => ManaSpendingPolicyNode {
-            restriction: None,
-            retained_until_end_of_turn: false,
-            retained_until_end_of_combat: false,
-            spent_on_spell_cant_be_countered: None,
-            spent_on_spell_gains_keywords: None,
-        },
+        _ => ManaSpendingPolicyNode::unrestricted(),
     };
     cursor.require(
         !policy.retains(),
@@ -445,6 +463,56 @@ pub(in crate::oracle::canonical) fn mana_result_rider_starts(
     mana_spending_policy_starts(cursor)
         || mana_retention_starts(cursor)
         || spent_mana_rider_starts(cursor)
+        || spent_mana_trigger_starts(cursor)
+}
+
+/// Whether a whole `When that mana is spent to cast SPELLS, PROGRAM` rider
+/// starts here; one whose program or spells are not read keeps its own
+/// diagnostics.
+fn spent_mana_trigger_starts(cursor: &OracleTokenCursor<'_>) -> bool {
+    ["when", "that", "mana", "is", "spent", "to", "cast"]
+        .iter()
+        .enumerate()
+        .all(|(offset, word)| word_at(cursor, offset, word))
+        && recognize_spent_mana_trigger(&mut cursor.clone()).is_ok()
+}
+
+/// `When that mana is spent to cast SPELLS, PROGRAM` (CR 106.6, 603.1): a
+/// triggered ability of the producer. Its program declares no target, since
+/// no parent of a mana result declares one.
+fn recognize_spent_mana_trigger(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<(ObjectPredicate, Vec<serde_json::Value>)> {
+    cursor.enter("mana.rider.spent-to-cast");
+    cursor.consume_phrase(&["when", "that", "mana", "is", "spent", "to", "cast"])?;
+    let spells = recognize_spell_query(cursor)?;
+    cursor.enter("mana.rider.spent-to-cast.program");
+    cursor.consume(",")?;
+    let mut terminator = cursor.clone();
+    let names = cursor.source_names().to_vec();
+    let context = super::triggered_body_context(
+        EffectRecognitionContext::for_source(LocalObjectReference::SourceSelf),
+        None,
+    );
+    let program = super::recognize_effect_program_with_context(cursor, &names, None, &context)?;
+    let lowered = crate::oracle::canonical::effects::lower_effect_program(cursor, &program)?;
+    cursor.enter("mana.rider.spent-to-cast.targets");
+    cursor.require(
+        lowered.decisions.is_empty(),
+        "a spent-mana trigger that declares no target or choice",
+    )?;
+    // The program read the sentence's end; the parent of the production
+    // owns it, unless a reminder of the last action follows it.
+    let end = cursor.position().saturating_sub(1);
+    if cursor
+        .token_slice(end, end + 1)
+        .first()
+        .is_some_and(|token| token.raw == ".")
+    {
+        terminator.advance_to(end)?;
+        *cursor = terminator;
+    }
+    Ok((spells, lowered.effects))
 }
 
 /// The consequence of a spent-mana rider for the spell it pays for.
@@ -515,13 +583,20 @@ pub(in crate::oracle::canonical) fn recognize_mana_result_riders(
     cursor: &mut OracleTokenCursor<'_>,
     production: AddManaEffectNode,
 ) -> MachineResult<AddManaEffectNode> {
-    let mut policy = ManaSpendingPolicyNode {
-        restriction: None,
-        retained_until_end_of_turn: false,
-        retained_until_end_of_combat: false,
-        spent_on_spell_cant_be_countered: None,
-        spent_on_spell_gains_keywords: None,
-    };
+    Ok(match recognize_mana_rider_policy(cursor)? {
+        Some(policy) => AddManaEffectNode::Qualified {
+            production: Box::new(production),
+            policy,
+        },
+        None => production,
+    })
+}
+
+/// The riders of one mana result, `None` when no rider sentence follows.
+pub(in crate::oracle::canonical) fn recognize_mana_rider_policy(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<Option<ManaSpendingPolicyNode>> {
+    let mut policy = ManaSpendingPolicyNode::unrestricted();
     loop {
         let mut trial = cursor.clone();
         if trial.peek() == Some(".") {
@@ -530,7 +605,14 @@ pub(in crate::oracle::canonical) fn recognize_mana_result_riders(
         if !mana_result_rider_starts(&trial) {
             break;
         }
-        if spent_mana_rider_starts(&trial) {
+        if spent_mana_trigger_starts(&trial) {
+            trial.enter("mana.rider.spent-to-cast");
+            trial.require(
+                policy.spent_on_spell_trigger.is_none(),
+                "one spent-mana trigger for the produced mana",
+            )?;
+            policy.spent_on_spell_trigger = Some(recognize_spent_mana_trigger(&mut trial)?);
+        } else if spent_mana_rider_starts(&trial) {
             trial.enter("mana.rider.spent");
             trial.require(
                 policy.spent_on_spell_cant_be_countered.is_none()
@@ -565,17 +647,7 @@ pub(in crate::oracle::canonical) fn recognize_mana_result_riders(
         }
         *cursor = trial;
     }
-    if policy.restriction.is_none()
-        && !policy.retains()
-        && policy.spent_on_spell_cant_be_countered.is_none()
-        && policy.spent_on_spell_gains_keywords.is_none()
-    {
-        return Ok(production);
-    }
-    Ok(AddManaEffectNode::Qualified {
-        production: Box::new(production),
-        policy,
-    })
+    Ok((!policy.is_unrestricted()).then_some(policy))
 }
 
 pub(in crate::oracle::canonical) fn recognize_mana_spending_policy(

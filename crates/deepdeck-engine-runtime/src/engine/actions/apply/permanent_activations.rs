@@ -854,7 +854,7 @@ impl GameEngine {
                 .iter()
                 .any(|cost| value_kind(cost) == Some("payWaterbend"))
         }) {
-            self.mark_bending_performed(
+            self.publish_ability_signal(
                 &action.player_id,
                 "waterbend",
                 Some(source.instance_id.clone()),
