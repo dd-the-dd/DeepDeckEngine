@@ -585,7 +585,7 @@ fn drained(life: i32) {
     let (_, mut there) = aluren();
     there["players"][1]["life"] = json!(life);
     let agent = cards.agent();
-    let mut casts = 0;
+    let mut casts = 0_i32;
     let mut left = life;
     cards.play(&there, |state, request| {
         left = state.players[1].life;
@@ -607,11 +607,13 @@ fn drained(life: i32) {
         }
         let taken = answer(&agent, state, request);
         let label = &request.options[taken].label;
+        // (a land drawn on the way may be played: it takes nothing from the loop)
+        let cast = label.contains("Acererak");
         assert!(
-            label.contains("Acererak"),
+            cast || label.starts_with("Play "),
             "{label} after {casts} casts, {left} life"
         );
-        casts += 1;
+        casts += i32::from(cast);
         Some(taken)
     });
     assert_eq!((casts, left), (4 * life - 1, 1));
@@ -620,6 +622,12 @@ fn drained(life: i32) {
 #[test]
 fn the_agent_drains_the_last_point() {
     drained(1);
+}
+
+/// Through whole dungeons, whose rooms the replayed line names.
+#[test]
+fn the_agent_repeats_the_dungeon_until_it_wins() {
+    drained(3);
 }
 
 /// The same phases in the net alone: the green mana of each, and whether a trigger waited in the second.

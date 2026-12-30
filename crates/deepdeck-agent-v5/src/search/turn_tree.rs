@@ -1081,6 +1081,8 @@ pub struct TurnTree {
     pub fouilles: Map<Sym, Map<i64, Map<Option<Sym>, Move>>>,
     dons: Map<Sym, Map<Sym, Move>>,
     offertes: Map<Sym, Vec<Move>>,
+    /// The dungeon rooms of the line played again, last one first: `pioche` enters these, not the best scored.
+    salles: RefCell<Vec<Sym>>,
     /// My turn is played to its end (`fougue`).
     pub fonce: Cell<bool>,
     /// The cards played (spells, activated abilities) in the present turn (`Partie::jouees`).
@@ -1368,6 +1370,7 @@ impl TurnTree {
             fouilles,
             dons,
             offertes,
+            salles: RefCell::default(),
             fonce: Cell::new(false),
             jouees: RefCell::default(),
             root: RefCell::default(),
@@ -2259,7 +2262,16 @@ impl TurnTree {
                     self.compter("cartes revelees", 1);
                     break;
                 }
-                if let Some(b) = first_max(choix, |x| (x.0, x.1)) {
+                let prevue = self.salles.borrow().last().copied();
+                let prevue = prevue.and_then(|id| choix.iter().position(|x| x.1 == id));
+                let pris = match prevue {
+                    Some(i) => {
+                        self.salles.borrow_mut().pop();
+                        Some(choix.swap_remove(i))
+                    }
+                    None => first_max(choix, |x| (x.0, x.1)),
+                };
+                if let Some(b) = pris {
                     m = b.2;
                     fait = true;
                     self.compter("capacites", 1);
@@ -4276,7 +4288,18 @@ impl TurnTree {
                     mv.extend(suite[..vises].iter().cloned());
                 }
                 let after = self.annonce(self.moi, &m, &mv, root, 0);
+                // (what the line answers to this move, up to its next one)
+                let mut salles: Vec<Sym> = steps[i + 1..]
+                    .iter()
+                    .map(|y| net.transitions.need(y.transition))
+                    .take_while(|y| !y.is("cast") && !y.is("activate"))
+                    .filter(|y| y.told("room").truthy())
+                    .map(|y| y.id)
+                    .collect();
+                salles.reverse();
+                *self.salles.borrow_mut() = salles;
                 m = self.pioche(Self::sien(self.moi, &m, after, None), &mut ordre);
+                self.salles.borrow_mut().clear();
                 mv.clear();
                 etapes.borrow_mut().push(m.clone());
                 continue;
