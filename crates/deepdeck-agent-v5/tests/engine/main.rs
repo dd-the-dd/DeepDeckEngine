@@ -1,0 +1,272 @@
+//! The agent asked by the Engine itself: what it plays from a position made of printed cards, and which copy it plays it with.
+//! The cards are compiled from their Oracle text, as for a match.
+
+mod copies;
+
+use deepdeck_agent_v5::agent::ahead::{Ahead, Brought, Counted, Made, Want};
+use deepdeck_agent_v5::agent::decision::{Decision, Table};
+use deepdeck_agent_v5::agent::tree::TURNS;
+use deepdeck_agent_v5::agent::value::TreeAgent;
+use deepdeck_agent_v5::outside::Options;
+use deepdeck_card_compiler::{PlayableCardInput, compile_playable_card};
+use deepdeck_engine_runtime::engine::{
+    CardDefinition, DecisionProvider, EngineDecisionRequest, EngineError, GameEngine, GamePosition,
+    GameSetup, GameState, PlayerDeck,
+};
+use deepdeck_net::build::builder::build_petri_net;
+use deepdeck_net::stop::Breath;
+use deepdeck_net::{Ir, Live, Map, Sym};
+use deepdeck_oracle::oracle::OracleCardParseRequest;
+use serde_json::{Value, json};
+use std::cell::RefCell;
+use std::rc::Rc;
+use std::sync::Arc;
+
+/// A card as printed: name, type line, mana cost, power and toughness ("" for none), Oracle text.
+pub type Printed = (
+    &'static str,
+    &'static str,
+    &'static str,
+    &'static str,
+    &'static str,
+);
+
+pub fn compiled((name, type_line, cost, size, text): Printed) -> CardDefinition {
+    let (power, toughness) = size
+        .split_once('/')
+        .map_or((None, None), |(p, t)| (Some(p.into()), Some(t.into())));
+    let compilation = compile_playable_card(PlayableCardInput {
+        id: name.into(),
+        face_id: None,
+        is_token: false,
+        is_game_piece: false,
+        is_sideboard: false,
+        power,
+        toughness,
+        oracle: OracleCardParseRequest {
+            card_name: name.into(),
+            type_line: type_line.into(),
+            mana_cost: Some(cost.into()),
+            oracle_text: Some(text.into()),
+            layout: None,
+            faces: vec![],
+        },
+    })
+    .unwrap_or_else(|error| panic!("{name}: {error}"));
+    assert_eq!(compilation.unexecutable_rule_count, 0, "{name}");
+    compilation.card
+}
+
+fn read<T: serde::Serialize + ?Sized>(value: &T) -> Ir {
+    Ir::parse(&serde_json::to_string(value).expect("plain data")).expect("plain data")
+}
+
+/// A pair of decks: `COPIES` of each card.
+pub struct Match {
+    decks: [Vec<CardDefinition>; 2],
+}
+
+const COPIES: usize = 4;
+
+impl Match {
+    pub fn new(mine: &[Printed], theirs: &[Printed]) -> Self {
+        Self {
+            decks: [mine, theirs].map(|cards| cards.iter().map(|c| compiled(*c)).collect()),
+        }
+    }
+
+    pub fn net(&self) -> Rc<Live> {
+        let [me, opponent] = self
+            .decks
+            .each_ref()
+            .map(|cards| read(cards).items().to_vec());
+        let net = build_petri_net(&me, &opponent, false, 0, None, &Breath::default());
+        Rc::new(Live::new(Arc::new(net)))
+    }
+
+    /// The v5 agent with my deck, its work counted: the same answer on any machine.
+    pub fn agent(&self) -> TreeAgent {
+        let work = Counted {
+            readings: 200,
+            turns: 40,
+            all_in: 4,
+            positions: 20,
+            hands: 6,
+        };
+        let agent = TreeAgent::new(
+            Rc::new(Quiet),
+            Rc::<AtOnce>::default(),
+            &Options::default(),
+            10.0,
+            "known".into(),
+            TURNS,
+            Some(work),
+        );
+        agent.face(&Map::default(), vec![], false);
+        let deck: Vec<Ir> = read(&self.decks[0])
+            .items()
+            .iter()
+            .map(|c| c.with("quantity", COPIES as i64).with("section", "main"))
+            .collect();
+        agent.use_deck(&deck);
+        agent
+    }
+
+    /// Plays on from a position to the end of the turn, or until `pick` names no option.
+    pub fn play(
+        &self,
+        position: &Value,
+        pick: impl FnMut(&GameState, &EngineDecisionRequest) -> Option<usize>,
+    ) {
+        let position: GamePosition = serde_json::from_value(position.clone()).expect("a position");
+        let players = ["me", "opponent"].into_iter().zip(&self.decks);
+        let setup = GameSetup {
+            players: players
+                .map(|(id, cards)| PlayerDeck {
+                    id: id.into(),
+                    name: id.into(),
+                    starting_life: 20,
+                    cards: cards
+                        .iter()
+                        .flat_map(|card| vec![card.clone(); COPIES])
+                        .collect(),
+                })
+                .collect(),
+            opening_hand_size: 0,
+            starting_player: 0,
+        };
+        let mut engine = GameEngine::new(setup, 1).expect("a setup");
+        engine
+            .configure_game_position(&position)
+            .expect("a legal position");
+        let mut script = Script { pick, over: false };
+        let ended = engine.run_next_turn_dyn(&mut script, position.turn_number);
+        assert!(
+            script.over || ended.is_ok(),
+            "the game stopped: {:?}",
+            ended.err()
+        );
+    }
+}
+
+struct Script<F> {
+    pick: F,
+    over: bool,
+}
+
+impl<F: FnMut(&GameState, &EngineDecisionRequest) -> Option<usize>> DecisionProvider for Script<F> {
+    fn choose(
+        &mut self,
+        state: &GameState,
+        request: &EngineDecisionRequest,
+    ) -> Result<usize, EngineError> {
+        (self.pick)(state, request).ok_or_else(|| {
+            self.over = true;
+            EngineError::new("the script is over")
+        })
+    }
+}
+
+/// The Engine's question, as the agent reads it.
+pub fn asked(state: &GameState, request: &EngineDecisionRequest) -> Decision {
+    Decision::new(
+        Sym::new(&request.id),
+        Sym::new(&request.player_id),
+        read(request),
+        read(state),
+        None,
+    )
+}
+
+/// The option the agent takes.
+pub fn answer(agent: &TreeAgent, state: &GameState, request: &EngineDecisionRequest) -> usize {
+    let taken = agent.make_decision(&asked(state, request));
+    let id = taken.get("actionId").py_str();
+    request
+        .options
+        .iter()
+        .position(|option| option.id == id)
+        .unwrap_or_else(|| panic!("{id} is no option"))
+}
+
+/// The option that does nothing: the pass, or the end of a declaration.
+pub fn nothing(request: &EngineDecisionRequest) -> usize {
+    request
+        .options
+        .iter()
+        .position(|option| {
+            ["pass", "finish"]
+                .iter()
+                .any(|word| option.label.to_lowercase().starts_with(word))
+        })
+        .unwrap_or(0)
+}
+
+/// A place of a card in a position, with its fields.
+pub fn at(name: &str, fields: Value) -> Value {
+    let mut card = json!({"definitionId": name});
+    let more = fields.as_object().expect("fields").clone();
+    card.as_object_mut().expect("a card").extend(more);
+    card
+}
+
+/// Playbook v2 is asked nothing here.
+struct Quiet;
+
+impl Table for Quiet {
+    fn fallback(&self, decision: &Decision) -> Ir {
+        panic!("Playbook v2 was asked: {}", decision.kind())
+    }
+    fn fallback_said(&self) -> Ir {
+        Ir::Null
+    }
+    fn propose(&self, _: &Ir) -> Ir {
+        panic!("nothing is to be proposed")
+    }
+}
+
+/// Every net is made when it is asked.
+#[derive(Default)]
+struct AtOnce {
+    done: RefCell<Vec<Made>>,
+}
+
+impl Ahead for AtOnce {
+    fn now(&self) -> f64 {
+        0.0
+    }
+    fn ask(&self, want: Want, _: bool) {
+        let net = want.make(&Breath::default());
+        self.done.borrow_mut().push(Made {
+            key: want.key,
+            net,
+            ms: 1.0,
+            near: want.near,
+        });
+    }
+    fn wait(&self, key: Sym, _: f64) -> bool {
+        self.done.borrow().iter().any(|made| made.key == key)
+    }
+    fn finished(&self) -> Vec<Made> {
+        self.done.take()
+    }
+    fn busy(&self, _: Sym, _: bool) -> bool {
+        false
+    }
+    fn remaining(&self, _: Sym) -> f64 {
+        0.0
+    }
+    fn spent(&self, _: Sym) -> f64 {
+        0.0
+    }
+    fn hold(&self, _: bool) {}
+    fn forget(&self) {
+        self.done.borrow_mut().clear();
+    }
+    fn make_now(&self, want: &Want, _: Option<f64>) -> Result<Brought, Sym> {
+        want.make(&Breath::default())
+    }
+    fn rules(&self, _: Sym, _: bool) -> Option<Vec<Ir>> {
+        None
+    }
+}

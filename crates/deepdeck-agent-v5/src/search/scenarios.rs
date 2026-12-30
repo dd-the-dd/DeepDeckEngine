@@ -1,6 +1,7 @@
 //! Port of `scenarios.py`: my candidate lines, each weighed over the opponent's scenarios, probability x
 //! win share. The Python module's docstring says what a line, a scenario and the order of the work are.
 
+use crate::search::mover::move_id;
 use crate::search::seat::Seat;
 use crate::search::step::{Step, joined};
 use crate::search::win_share::{
@@ -851,7 +852,7 @@ impl ScenarioSearch {
                     }
                 };
                 for (move_, child) in found.iter() {
-                    let last = move_[move_.len() - 1].transition;
+                    let last = move_id(net, move_);
                     if !PLAYS.contains(&net.transitions.need(last).kind.as_str())
                         || net.aimless.contains(&last)
                     {

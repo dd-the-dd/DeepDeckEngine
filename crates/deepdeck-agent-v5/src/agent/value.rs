@@ -19,6 +19,7 @@ use crate::search::scenarios::{Choice, Line, OWN, ScenarioSearch};
 use crate::search::step::Step;
 use crate::search::turn_tree::TurnTree;
 use crate::search::win_share::{Clock, WinShare};
+use deepdeck_net::marking::MarkingKey;
 use deepdeck_net::pynum::{first_max, round_to};
 use deepdeck_net::stop::{Stop, catching, raise};
 use deepdeck_net::{Ir, Live, Map, Marking, PetriNet, Set, Sym, ir, sym};
@@ -246,6 +247,8 @@ pub struct TreeAgent {
     pub tried: RefCell<Option<Tried>>,
     pub gone: Cell<(usize, i64)>,
     pub went: RefCell<Vec<Played>>,
+    /// The positions this turn's decisions were taken at (`stood_at`), and the turn.
+    pub stood: RefCell<(i64, Set<MarkingKey>)>,
     /// The turns played to their end from the turn's last decision (`all_in`).
     pub deal: Cell<usize>,
     /// The ids of the cards each seat brought.
@@ -337,6 +340,7 @@ impl TreeAgent {
             tried: RefCell::default(),
             gone: Cell::new((0, 0)),
             went: RefCell::default(),
+            stood: RefCell::default(),
             deal: Cell::new(0),
             ids: RefCell::default(),
             at: RefCell::default(),
