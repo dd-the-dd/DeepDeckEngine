@@ -839,9 +839,9 @@ impl Builder {
                     .map(|p| parts_of(*p))
                     .find(|(zone, _, kind)| BATTLEFIELD_ZONES.contains(zone) && target == *kind)
                     .map(|(_, owner, _)| Sym::from(owner));
-                // (a ping on a creature of its player's own reads no place of it)
-                let own = || t.id.contains(":mine").then_some(side);
-                aimed.extend(there.or_else(own).map(|owner| (owner, target)));
+                // (a move that reads no place of its target tells whose it is)
+                let told = || t.told("targetSide").sym();
+                aimed.extend(there.or_else(told).map(|owner| (owner, target)));
                 if self.protected_target(&t, side, target, &holding) {
                     gone.insert(t.id);
                     continue;
@@ -1887,6 +1887,9 @@ impl Builder {
                 self.give_attached(side, name, |held| {
                     Self::attached_keyword(held, keyword_of(modifier))
                 });
+            } else if UNTARGETABLE.contains(&keyword.as_str()) {
+                // hexproof or shroud from an Equipment or an Aura: no kind holds it, the creature may still be targeted
+                self.said(sym!("attached:{keyword}"));
             }
         } else if gate && own_grant(modifier) {
             // "this has flying as long as ...": its kind moves to the kind with the keyword while the condition holds

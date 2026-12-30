@@ -1779,6 +1779,7 @@ impl Builder {
             let there = self.count_guard(q, kind, Op::Ge, 1.0);
             each.guards.push(there);
             each.tell("target", kind);
+            each.tell("targetSide", q);
             each.tell("targetId", copied.0);
             each.tell("effect", "copyKeywords");
             out.push(each);

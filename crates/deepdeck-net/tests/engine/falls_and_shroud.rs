@@ -65,6 +65,36 @@ const GEAR: Printed = (
     "Equipped creature gets +1/+1.\nEquip {0}",
 );
 
+const PINGER: Printed = (
+    "Prodigal Sorcerer",
+    "Creature — Human Wizard",
+    "{2}{U}",
+    "1/1",
+    "{T}: This creature deals 1 damage to any target.",
+);
+// (one damage does not kill it: the move that marks it takes no place of the creature)
+const SWALLOWER: Printed = (
+    "Simic Sky Swallower",
+    "Creature — Leviathan",
+    "{5}{G}{U}",
+    "6/6",
+    "Flying, trample\nShroud",
+);
+const GREAVES: Printed = (
+    "Lightning Greaves",
+    "Artifact — Equipment",
+    "{2}",
+    "",
+    "Equipped creature has haste and shroud.\nEquip {0}",
+);
+const SAFEKEEPER: Printed = (
+    "Sylvan Safekeeper",
+    "Creature — Human Wizard",
+    "{G}",
+    "1/1",
+    "Sacrifice a land: Target creature you control gains shroud until end of turn.",
+);
+
 fn there(card: Printed) -> Value {
     at(card.0, json!({}))
 }
@@ -295,13 +325,25 @@ fn net_aims(table: &Table, position: &Value, subject: &str) -> Vec<String> {
 
 #[test]
 fn shroud_stops_its_own_player_and_hexproof_does_not() {
-    let all = [GROWTH.0, GIVER.0, GEAR.0, STRENGTH.0];
+    let all = [GROWTH.0, GIVER.0, GEAR.0, STRENGTH.0, PINGER.0];
     let all = sorted(all.map(String::from).to_vec());
     let mut wrong = vec![];
     for form in [Form::Agent, Form::Compact] {
-        let mine = [GIVER, BEAR, SCOUT, ENCHANTRESS, GROWTH, STRENGTH, GEAR];
+        let mine = [
+            GIVER,
+            BEAR,
+            SCOUT,
+            ENCHANTRESS,
+            SWALLOWER,
+            PINGER,
+            GROWTH,
+            STRENGTH,
+            GEAR,
+        ];
         let table = Table::formed(form, &mine, &[OGRE]);
-        let field = [GIVER, BEAR, SCOUT, ENCHANTRESS, GEAR].map(there).to_vec();
+        let field = [GIVER, BEAR, SCOUT, ENCHANTRESS, SWALLOWER, PINGER, GEAR]
+            .map(there)
+            .to_vec();
         let pool = ["G", "G", "B", "B"];
         let place = position(
             "me",
@@ -315,6 +357,7 @@ fn shroud_stops_its_own_player_and_hexproof_does_not() {
             (BEAR.0, all.clone()),
             (SCOUT.0, all.clone()),
             (ENCHANTRESS.0, vec![]),
+            (SWALLOWER.0, vec![]),
         ] {
             let engine = engine_aims(&table, &place, subject);
             let net = net_aims(&table, &place, subject);
@@ -327,4 +370,22 @@ fn shroud_stops_its_own_player_and_hexproof_does_not() {
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+#[test]
+fn a_shroud_the_net_does_not_read_is_told() {
+    let swamp: Printed = ("Swamp", "Basic Land — Swamp", "", "", "");
+    for form in [Form::Agent, Form::Compact] {
+        for (card, key) in [
+            (GREAVES, "attached:shroud"),
+            (SAFEKEEPER, "grant:shroud:chosenTarget"),
+        ] {
+            let table = Table::formed(form, &[card, BEAR, swamp], &[OGRE]);
+            let told = &table.net().unclassified;
+            assert!(
+                told.contains_key(&Sym::from(key)),
+                "{form:?} {key}: {told:?}"
+            );
+        }
+    }
 }

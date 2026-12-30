@@ -112,6 +112,7 @@ impl Builder {
                         );
                         v.label = sym!("{} -> {kind}", t.label);
                         v.tell("target", kind);
+                        v.tell("targetSide", side);
                         v.guards.push(Guard::ge(
                             sym!("bf:{side}:{kind}"),
                             lin(1.0, there, -BIG_GUARD),
