@@ -514,6 +514,9 @@ mod target_collection_runtime;
 #[path = "tests/temporary_continuous_rules_runtime.rs"]
 mod temporary_continuous_rules_runtime;
 
+#[path = "tests/toughness_and_counters_runtime.rs"]
+mod toughness_and_counters_runtime;
+
 #[path = "tests/land_type_setting_runtime.rs"]
 mod land_type_setting_runtime;
 

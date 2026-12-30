@@ -255,7 +255,7 @@ impl GameEngine {
         }
         // CR 704.5f-g read every creature of one unchanged board: its static
         // modifiers are collected once for the whole check, not per creature.
-        let lethal = {
+        let (zero_toughness, lethal) = {
             let _static_modifier_frame = statics::StaticModifierFrame::enter(self);
             self.state
                 .players
@@ -264,25 +264,42 @@ impl GameEngine {
                 .filter(|card| {
                     self.permanent_is_creature(card)
                         && card.damage_marked >= self.current_toughness(card)
-                        && !self.permanent_has_keyword(card, "indestructible")
                 })
-                .map(|card| card.instance_id.clone())
-                .collect::<Vec<_>>()
+                .map(|card| {
+                    (
+                        card.instance_id.clone(),
+                        self.current_toughness(card) <= 0,
+                        self.permanent_has_keyword(card, "indestructible"),
+                    )
+                })
+                .filter(|(_, zero_toughness, indestructible)| *zero_toughness || !indestructible)
+                .map(|(instance_id, zero_toughness, _)| (instance_id, zero_toughness))
+                .partition::<Vec<_>, _>(|(_, zero_toughness)| *zero_toughness)
         };
-        if !lethal.is_empty() {
+        if !lethal.is_empty() || !zero_toughness.is_empty() {
             let lethal_trigger_sources = self.capture_death_trigger_source_snapshot();
             let previous_frame = self.enter_graveyard_observer_frame(&lethal_trigger_sources);
-            let moved = lethal.into_iter().try_for_each(|instance_id| {
-                self.move_permanent_to_graveyard_internal_with_death_sources(
-                    &instance_id,
-                    "lethalDamage",
-                    &lethal_trigger_sources,
-                    replacement_pipeline::reborrow_chooser(&mut provider),
-                )
-            });
+            // CR 704.5f: a creature with toughness 0 or less is not destroyed,
+            // so neither indestructible nor regeneration keeps it.
+            let dying = zero_toughness.into_iter().chain(lethal);
+            let moved = dying
+                .into_iter()
+                .try_for_each(|(instance_id, zero_toughness)| {
+                    self.move_permanent_to_graveyard_internal_with_death_sources(
+                        &instance_id,
+                        if zero_toughness {
+                            "zeroToughness"
+                        } else {
+                            "lethalDamage"
+                        },
+                        &lethal_trigger_sources,
+                        replacement_pipeline::reborrow_chooser(&mut provider),
+                    )
+                });
             self.leave_graveyard_observer_frame(previous_frame);
             moved?;
         }
+        self.cancel_opposite_counters();
         let zero_loyalty = self
             .state
             .players
@@ -362,5 +379,43 @@ impl GameEngine {
             self.enqueue_state_triggers();
         }
         Ok(unattached && self.state.outcome.is_none())
+    }
+
+    /// CR 704.5q: of a permanent with both +1/+1 and -1/-1 counters, as many
+    /// of each are removed as it has of the fewer.
+    fn cancel_opposite_counters(&mut self) {
+        const KINDS: [&str; 2] = ["+1/+1", "-1/-1"];
+        let held = |card: &CardInstance, kind: &str| card.counters.get(kind).copied().unwrap_or(0);
+        let mut cancelled = Vec::new();
+        for player in &mut self.state.players {
+            for card in &mut player.battlefield {
+                let count = held(card, KINDS[0]).min(held(card, KINDS[1]));
+                if count <= 0 {
+                    continue;
+                }
+                for kind in KINDS {
+                    let remaining = held(card, kind) - count;
+                    if remaining == 0 {
+                        card.counters.remove(kind);
+                    } else {
+                        card.counters.insert(kind.to_string(), remaining);
+                    }
+                }
+                cancelled.push((card.clone(), count));
+            }
+        }
+        for (card, count) in cancelled {
+            for kind in KINDS {
+                let remaining = held(&card, kind);
+                self.record_event(
+                    "counterRemoved",
+                    Some(card.controller.clone()),
+                    Some(card.instance_id.clone()),
+                    json!({ "counter": kind, "count": count, "remaining": remaining,
+                        "reason": "stateBasedAction" }),
+                );
+                self.enqueue_counter_removed_triggers(&card, "battlefield", kind, count, remaining);
+            }
+        }
     }
 }
