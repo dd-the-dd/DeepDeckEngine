@@ -5,6 +5,7 @@ mod equipment;
 mod graveyard_pick;
 mod impending;
 mod lasting;
+mod offers;
 mod protection;
 
 use deepdeck_card_compiler::{PlayableCardInput, compile_playable_card};
