@@ -5,7 +5,7 @@
 
 use deepdeck_net::stop::Stop;
 use deepdeck_net::{Ir, Map, Sym};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::rc::Rc;
 
@@ -258,6 +258,8 @@ pub struct Decision {
     raw: RefCell<Ir>,
     pub game: Rc<Game>,
     table: Option<Rc<dyn Table>>,
+    /// How many times what is offered was replaced.
+    replaced: Cell<u64>,
 }
 
 impl Decision {
@@ -277,6 +279,7 @@ impl Decision {
                 player_id,
             }),
             table,
+            replaced: Cell::new(0),
         }
     }
     /// The same question on another position; it proposes nothing.
@@ -369,6 +372,32 @@ impl Decision {
             .expect("a deferred decision has its caller");
         let raw = table.propose(proposal);
         *self.raw.borrow_mut() = raw;
+        self.replaced.set(self.replaced.get() + 1);
+    }
+    /// Changes when what is offered may have. (Not told by where the question is in memory: the next one may be put there.)
+    pub fn replaced(&self) -> u64 {
+        self.replaced.get()
+    }
+    /// These actions as the Engine offers them now, their card opened again when another one was since; none when it no longer
+    /// offers them.
+    pub fn still_offered(&self, actions: &[Action]) -> Vec<Action> {
+        let there = || {
+            let now = self.actions();
+            actions
+                .iter()
+                .filter(|a| now.iter().any(|b| b.id() == a.id()))
+                .cloned()
+                .collect::<Vec<Action>>()
+        };
+        let found = there();
+        let card = actions.first().and_then(Action::card_instance_id);
+        match card.filter(|_| found.is_empty() && self.deferred()) {
+            Some(card) => {
+                self.open(card, None);
+                there()
+            }
+            None => found,
+        }
     }
     /// Replaces `actions` by the pass and what this card offers; false when it offers nothing.
     pub fn open(&self, card: Sym, choices: Option<&Ir>) -> bool {

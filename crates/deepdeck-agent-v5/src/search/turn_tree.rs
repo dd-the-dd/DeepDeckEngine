@@ -1395,6 +1395,7 @@ impl TurnTree {
     fn autre(&self, q: Sym) -> Sym {
         if q == self.moi { self.lui } else { self.moi }
     }
+    #[track_caller]
     fn fire_settled(&self, m: &Marking, t: &Transition) -> Marking {
         self.net.settle(&self.net.fire(m, t))
     }
