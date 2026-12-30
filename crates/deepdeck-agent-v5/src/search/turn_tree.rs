@@ -3383,11 +3383,12 @@ impl TurnTree {
                 .expect("a score")
                 .then(a.id.cmp(&b.id))
         });
-        let mut paires = vec![];
+        let (mut paires, rend) = (vec![], format!("putBackReq:{q}:"));
         for x in rang.into_iter().take(self.paires.get()) {
             let mut apres = x.apres.clone();
             let pige = sym!("drawReq:{q}");
-            if apres.at(pige) >= 1.0 || apres.at(sym!("putBackReq:{q}")) >= 1.0 {
+            if apres.at(pige) >= 1.0 || apres.iter().any(|(p, n)| n >= 1.0 && p.starts_with(&rend))
+            {
                 let (tirees, sures) = self.sures(m, &apres, q);
                 if sures.is_empty() {
                     continue; // what follows depends on the cards drawn
