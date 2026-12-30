@@ -247,19 +247,26 @@ impl Builder {
             some_in(dying),
             Guard::le(sym!("bf:{q}:{kind}"), minus(0.0, others, -1e9)),
         ];
-        // an earthbent land that comes back is a new object (CR 400.7): what the bent one had is gone with it
-        let mut resets = vec![];
-        if kind.ends_with(EARTH) {
-            resets = ["boost", "tough", "ctr"]
-                .map(|p| sym!("{p}:{q}:{kind}"))
-                .to_vec();
-            resets.retain(|p| self.net.has(*p));
+        // an earthbent land that comes back is a new object (CR 400.7): its counters and what they gave are gone with it (one
+        // of each land's is in no `tough`, `earthbends`); a lasting bonus written in the same places stays
+        let (mut inputs, mut outputs) = (vec![(dying, tok(dying))], vec![]);
+        let counters = sym!("ctr:{q}:{kind}");
+        if kind.ends_with(EARTH) && self.net.has(counters) {
+            inputs.push((counters, tok(counters)));
+            let taken = (-1.0, counters, false);
+            outputs = vec![
+                (sym!("boost:{q}:{kind}"), lin(0.0, [taken], -1e9)),
+                (
+                    sym!("tough:{q}:{kind}"),
+                    lin(0.0, [taken, (1.0, dying, false)], -1e9),
+                ),
+            ];
         }
         self.net.add(Transition {
             urgent: true,
             guards,
-            inputs: vec![(dying, tok(dying))],
-            resets,
+            inputs,
+            outputs,
             ..Transition::new(
                 sym!("zero:{q}:{kind}:died"),
                 "clear",
