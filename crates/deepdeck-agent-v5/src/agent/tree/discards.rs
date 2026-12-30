@@ -1,13 +1,14 @@
 //! Which cards are discarded, from my hand (at the end of the turn or as a spell or ability resolves) or from the opponent's
 //! when I choose: one choice of all the cards. Each set is a position without them, played out over the next turns; equal
-//! cards count once. The sets that look best go first, and the others follow until the time ends.
+//! cards count once. The sets that look best go first, and the others follow until the time ends; too many to be listed are
+//! searched (`sets`).
 
-use super::{V5, front, py_name, ranked};
+use super::sets::{Among, LISTED, told};
+use super::{LEAST, V5, front, py_name, ranked};
 use crate::agent::adversary::{candidates, card_ids, card_name};
 use crate::agent::decision::{Action, Decision, attempt, text, whole};
-use crate::agent::stack::read_stack;
+use crate::agent::stack::{Pending, read_stack};
 use crate::agent::value::{Found, TreeAgent, me};
-use crate::deck::card_sets::admits;
 use crate::search::turn_tree::{Tirage, TurnTree};
 use deepdeck_net::cards::readers::mana_value;
 use deepdeck_net::pynum::first_max;
@@ -23,6 +24,17 @@ struct Sets {
     /// The player whose hand it is.
     side: Sym,
     of: Vec<Vec<Sym>>,
+    /// In place of `of`, when there are too many.
+    among: Option<Among>,
+}
+
+impl Sets {
+    fn cards(&self) -> Vec<Sym> {
+        let listed = self.of.iter().flatten().copied();
+        listed
+            .chain(self.among.iter().flat_map(Among::cards))
+            .collect()
+    }
 }
 
 impl TreeAgent {
@@ -76,13 +88,14 @@ impl TreeAgent {
             })
             .unwrap_or_else(|| {
                 self.count("discard.unread");
-                let worth = |set: &Vec<Sym>| {
-                    set.iter()
-                        .filter_map(|id| decision.game.card(Some(*id)))
-                        .map(|c| mana_value(c.definition()))
-                        .sum::<f64>()
+                let worth = |id: Sym| {
+                    let card = decision.game.card(Some(id));
+                    card.map_or(0.0, |c| mana_value(c.definition()))
                 };
-                let set = first_max(sets.of.iter(), |set| worth(set)).expect("a set");
+                let whole = |set: &Vec<Sym>| set.iter().map(|id| worth(*id)).sum::<f64>();
+                let listed = first_max(sets.of.iter(), |set| whole(set)).cloned();
+                let dearest = || sets.among.as_ref()?.dearest(&worth);
+                let set = &listed.or_else(dearest).expect("a set");
                 self.say(
                     decision,
                     called(decision, set),
@@ -136,21 +149,30 @@ impl TreeAgent {
             (vec![], 0, 0)
         };
         let mut seen: Map<Vec<Sym>, Vec<Sym>> = Map::default();
+        let mut many = None;
         if from.is_empty() {
             for action in actions {
                 let ids = cards_of(decision, action);
                 seen.entry(names_of(decision, &ids)).or_insert(ids);
             }
         } else {
-            let sets = sets_among(&from, (least, most), &|id| name_of(decision, id), &|ids| {
-                cleanup || admits(&choice, ids)
-            });
-            for ids in sets {
-                seen.insert(names_of(decision, &ids), ids);
+            let asks = if cleanup { Ir::Null } else { choice };
+            let among = Among::new(&from, (least, most), &|id| name_of(decision, id), asks);
+            if among.count() > LISTED as f64 {
+                many = Some(among);
+            } else {
+                for ids in among.all() {
+                    seen.insert(names_of(decision, &ids), ids);
+                }
             }
         }
         let of: Vec<Vec<Sym>> = seen.into_values().collect();
-        let all: Vec<Sym> = of.iter().flatten().copied().collect();
+        let mut sets = Sets {
+            side: me(),
+            of,
+            among: many,
+        };
+        let all = sets.cards();
         let in_hand = |mine: bool| {
             let mut hands = decision
                 .game
@@ -162,17 +184,16 @@ impl TreeAgent {
                     .all(|id| held.iter().any(|c| *c.get("instanceId") == **id))
             })
         };
-        if of.is_empty() || all.is_empty() {
+        if all.is_empty() {
             return None;
         }
-        let side = if in_hand(true) {
-            me()
-        } else if in_hand(false) {
-            Sym::new("opponent")
-        } else {
-            return None; // (cards of another zone: not a hand's)
-        };
-        Some(Sets { side, of })
+        if !in_hand(true) {
+            if !in_hand(false) {
+                return None; // (cards of another zone: not a hand's)
+            }
+            sets.side = Sym::new("opponent");
+        }
+        Some(sets)
     }
 
     /// How many cards go at the end of the turn.
@@ -196,38 +217,11 @@ impl TreeAgent {
             Rc::new(seat.marking.clone()),
         );
         let side = sets.side;
-        let known = |set: &Vec<Sym>| {
-            set.iter()
-                .all(|id| root.at(sym!("hand:{side}:{}", name_of(decision, *id))) >= 1.0)
-        };
-        if side != me() && !sets.of.iter().all(known) {
+        let known = |id: &Sym| root.at(sym!("hand:{side}:{}", name_of(decision, *id))) >= 1.0;
+        if side != me() && !sets.cards().iter().all(known) {
             return Ok(None); // (the net does not know a card of their hand)
         }
-        // what resolves after the object that asks
-        let raw = &decision.game.raw;
-        let asks = format!("{}:", decision.request_id);
-        let under: Vec<Ir> = raw
-            .get("stack")
-            .items()
-            .iter()
-            .filter(|item| !asks.contains(&format!("{}:", item.get("id").py_str())))
-            .cloned()
-            .collect();
-        let under = read_stack(
-            &tree,
-            &root,
-            &raw.with("stack", Ir::list(under)),
-            decision.player_id,
-        );
-        if under.is_none() {
-            self.count("discard.stackUnread");
-        }
-        let under = Rc::new(under.unwrap_or_default());
-        let names: Vec<Rc<Vec<Sym>>> = sets
-            .of
-            .iter()
-            .map(|set| Rc::new(names_of(decision, set)))
-            .collect();
+        let under = self.under(decision, &tree, &root, "discard");
         let after = {
             let (tree, root) = (tree.clone(), root.clone());
             Rc::new(move |names: &[Sym], deal: &Tirage| {
@@ -241,39 +235,54 @@ impl TreeAgent {
         let deals = self.deals(&bare, &root);
         let first = deals.get(0);
         let note = |names: &[Sym]| tree.note(&root, &after(names, &first).0, me());
-        // the order: what each card is worth alone, then the set as a whole while a third of the time lasts
-        let whole_hand = note(&[]);
-        let mut alone: Map<Sym, f64> = Map::default();
-        for name in names.iter().flat_map(|names| names.iter()) {
-            if !alone.contains_key(name) {
-                alone.insert(*name, note(&[*name]) - whole_hand);
+        let count = sets
+            .among
+            .as_ref()
+            .map_or(sets.of.len() as f64, Among::count);
+        let (of, known) = match &sets.among {
+            Some(among) => {
+                let found =
+                    among.looked(&mut |set| note(&names_of(decision, set)), &self.searching());
+                let found = found.into_iter().take(self.within_reach());
+                found.unzip()
             }
-        }
-        let mut guess: Vec<(usize, f64)> = names
+            None => (sets.of.clone(), vec![]),
+        };
+        let names: Vec<Rc<Vec<Sym>>> = of
             .iter()
-            .enumerate()
-            .map(|(i, names)| {
-                let lost: f64 = names.iter().map(|name| alone[name]).sum();
-                (i, whole_hand + lost)
-            })
+            .map(|set| Rc::new(names_of(decision, set)))
             .collect();
-        guess.sort_by(|a, b| b.1.total_cmp(&a.1));
-        let until = self.now() + self.left().max(0.0) / 3.0;
-        let mut looked = 0;
-        for (i, value) in &mut guess {
-            if self.now() > until || self.counted.is_some() && looked >= COUNTED {
-                break;
+        // the order: what each card is worth alone, then the set as a whole while a third of the time lasts
+        let mut guess: Vec<(usize, f64)> = known.into_iter().enumerate().collect();
+        if sets.among.is_none() {
+            let whole_hand = note(&[]);
+            let mut alone: Map<Sym, f64> = Map::default();
+            for name in names.iter().flat_map(|names| names.iter()) {
+                if !alone.contains_key(name) {
+                    alone.insert(*name, note(&[*name]) - whole_hand);
+                }
             }
-            *value = note(&names[*i]);
-            looked += 1;
+            let hoped = names.iter().map(|names| {
+                let lost: f64 = names.iter().map(|name| alone[name]).sum();
+                whole_hand + lost
+            });
+            guess = hoped.enumerate().collect();
+            guess.sort_by(|a, b| b.1.total_cmp(&a.1));
+            let on = self.searching();
+            for (looked, (i, value)) in guess.iter_mut().enumerate() {
+                if !on(1.0, looked) {
+                    break;
+                }
+                *value = note(&names[*i]);
+            }
+            guess.sort_by(|a, b| b.1.total_cmp(&a.1));
         }
-        guess.sort_by(|a, b| b.1.total_cmp(&a.1));
         let key = |i: usize| sym!("discard {i}");
         let index: Map<Sym, usize> = guess.iter().map(|(i, _)| (key(*i), *i)).collect();
         let prior: Map<Sym, f64> = guess.iter().map(|(i, v)| (key(*i), *v)).collect();
         let labels: Map<Sym, Sym> = index
             .iter()
-            .map(|(key, i)| (*key, called(decision, &sets.of[*i])))
+            .map(|(key, i)| (*key, called(decision, &of[*i])))
             .collect();
         let play = |key: Sym, deal: &Rc<Tirage>| {
             let (after, deal, names) = (after.clone(), deal.clone(), names[index[&key]].clone());
@@ -291,7 +300,7 @@ impl TreeAgent {
             Some(&deals),
         );
         let valued = found.as_ref().map_or(0, Map::len);
-        if valued < prior.len() {
+        if (valued as f64) < count {
             self.count("discard.notAllValued");
         }
         let found = found.unwrap_or_else(|| prior.clone());
@@ -308,16 +317,59 @@ impl TreeAgent {
                 "Discard {}: {} over the next turns; {valued} of {} sets valued.",
                 labels[&best],
                 shown.join(", "),
-                prior.len()
+                told(count)
             ),
-            ir!({"model": V5, "valued": valued as i64, "sets": prior.len() as i64}),
+            ir!({"model": V5, "valued": valued as i64, "sets": count}),
         );
-        Ok(Some(sets.of[index[&best]].clone()))
+        Ok(Some(of[index[&best]].clone()))
+    }
+
+    /// What resolves after the object that asks, none when it is not read (counted).
+    pub(super) fn under(
+        &self,
+        decision: &Decision,
+        tree: &TurnTree,
+        root: &Rc<Marking>,
+        kind: &str,
+    ) -> Rc<Vec<Pending>> {
+        let raw = &decision.game.raw;
+        let asks = format!("{}:", decision.request_id);
+        let under: Vec<Ir> = raw
+            .get("stack")
+            .items()
+            .iter()
+            .filter(|item| !asks.contains(&format!("{}:", item.get("id").py_str())))
+            .cloned()
+            .collect();
+        let left = raw.with("stack", Ir::list(under));
+        let under = read_stack(tree, root, &left, decision.player_id);
+        if under.is_none() {
+            self.count(&format!("{kind}.stackUnread"));
+        }
+        Rc::new(under.unwrap_or_default())
+    }
+
+    /// Whether sets are still looked at: for a third of the time that is left, or `LISTED` of them when the work is counted.
+    pub(super) fn searching(&self) -> impl Fn(f64, usize) -> bool + '_ {
+        let (began, share) = (self.now(), self.left().max(0.0) / 3.0);
+        move |part, looked| {
+            if self.counted.is_some() {
+                (looked as f64) < part * LISTED as f64
+            } else {
+                self.now() < began + part * share
+            }
+        }
+    }
+
+    /// How many sets the rest of the time plays out often enough to compare them.
+    pub(super) fn within_reach(&self) -> usize {
+        let playouts = match self.counted {
+            Some(counted) => counted.turns as f64 / self.turns as f64,
+            None => self.left().max(0.0) / self.cost.get(),
+        };
+        ((playouts / LEAST as f64) as usize).max(2)
     }
 }
-
-/// The sets looked at before any is played out, when the work is counted and not timed.
-const COUNTED: usize = 200;
 
 /// The position once these cards of `side`'s hand are in its graveyard.
 fn without(tree: &TurnTree, mut m: Marking, side: Sym, names: &[Sym]) -> Marking {
@@ -335,48 +387,6 @@ fn without(tree: &TurnTree, mut m: Marking, side: Sym, names: &[Sym]) -> Marking
         step(sym!("discarded:{side}"), 1.0);
     }
     m
-}
-
-/// The sets of `least` to `most` of these cards that are allowed; of cards of one name, which one is no matter.
-pub(super) fn sets_among(
-    from: &[Sym],
-    (least, most): (usize, usize),
-    name: &dyn Fn(Sym) -> Sym,
-    allowed: &dyn Fn(&[Sym]) -> bool,
-) -> Vec<Vec<Sym>> {
-    let mut kinds: Map<Sym, Vec<Sym>> = Map::default();
-    for id in from {
-        kinds.entry(name(*id)).or_default().push(*id);
-    }
-    let kinds: Vec<Vec<Sym>> = kinds.into_values().collect();
-    let mut out = vec![];
-    for count in least..=most {
-        each_set(&kinds, count, &mut vec![], &mut |ids| {
-            if allowed(ids) {
-                out.push(ids.to_vec());
-            }
-        });
-    }
-    out
-}
-
-/// Each way to take `count` cards, so many of each kind.
-fn each_set(kinds: &[Vec<Sym>], count: usize, taken: &mut Vec<Sym>, found: &mut dyn FnMut(&[Sym])) {
-    if count == 0 {
-        found(taken);
-        return;
-    }
-    let Some((kind, rest)) = kinds.split_first() else {
-        return;
-    };
-    if kinds.iter().map(Vec::len).sum::<usize>() < count {
-        return;
-    }
-    for n in (0..=kind.len().min(count)).rev() {
-        taken.extend(&kind[..n]);
-        each_set(rest, count - n, taken, found);
-        taken.truncate(taken.len() - n);
-    }
 }
 
 fn name_of(decision: &Decision, id: Sym) -> Sym {
@@ -401,20 +411,4 @@ fn called(decision: &Decision, ids: &[Sym]) -> Sym {
     }
     let names: Vec<String> = names_of(decision, ids).iter().map(Sym::to_string).collect();
     Sym::from(names.join(" + "))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn equal_cards_count_once() {
-        let kind = |ids: &[&str]| -> Vec<Sym> { ids.iter().map(|i| Sym::new(i)).collect() };
-        let kinds = [kind(&["a1", "a2"]), kind(&["b1"]), kind(&["c1"])];
-        let mut seen = vec![];
-        each_set(&kinds, 2, &mut vec![], &mut |ids| {
-            seen.push(ids.iter().map(Sym::to_string).collect::<Vec<_>>().join(" "));
-        });
-        assert_eq!(seen, ["a1 a2", "a1 b1", "a1 c1", "b1 c1"]);
-    }
 }
