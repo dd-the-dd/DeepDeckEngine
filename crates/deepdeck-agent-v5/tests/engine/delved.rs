@@ -158,7 +158,7 @@ fn a_card_still_of_use_is_not_exiled() {
     let cards = Match::new(&[HOUND, FIREBOLT, MOUNTAIN], &[ISLAND]);
     let there = position(json!({
         "playerId": "me", "life": 20, "hand": [], "battlefield": row(&[("Mountain", 7)]),
-        "graveyard": row(&[("Firebolt", 1), ("Small Hound", 1), ("Mountain", 3)]), "library": row(&[("Mountain", 12)]),
+        "graveyard": row(&[("Firebolt", 1), ("Small Hound", 1), ("Mountain", 3)]), "library": row(&[("Mountain", 8)]),
     }));
     let caster = Caster::plays(&cards, "Small Hound", "escapeExileCards", &there);
     let told = caster.told();
