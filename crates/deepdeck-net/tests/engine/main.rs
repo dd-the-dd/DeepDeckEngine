@@ -5,6 +5,7 @@ mod cast_facts;
 mod compact;
 mod equipment;
 mod graveyard_pick;
+mod identity;
 mod impending;
 mod lasting;
 mod like_creatures;
