@@ -695,7 +695,11 @@ impl GameEngine {
         if dealt_amount > 0
             && let Some((controller, _, true, _)) = source_characteristics
         {
-            self.gain_life(&controller, dealt_amount)?;
+            self.gain_life(
+                &controller,
+                dealt_amount,
+                replacement_pipeline::reborrow_chooser(&mut quantity_provider.0),
+            )?;
         }
         Ok(dealt_amount)
     }

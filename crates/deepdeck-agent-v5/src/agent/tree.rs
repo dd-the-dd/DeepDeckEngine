@@ -63,6 +63,7 @@ mod looks;
 mod optional;
 mod order;
 mod picks;
+mod replaced;
 pub(crate) mod sets;
 mod taken;
 mod targets;
@@ -1063,6 +1064,9 @@ impl TreeAgent {
             }
         }
         if let Some(own) = self.discards(decision) {
+            return own;
+        }
+        if let Some(own) = self.replaced(decision) {
             return own;
         }
         if decision.is("resolutionChoice") {
