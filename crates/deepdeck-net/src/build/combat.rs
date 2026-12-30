@@ -10,8 +10,8 @@ use crate::cards::graph::other;
 use crate::cards::readers::{counted_value, is_type, kind_matches, mana_value, number, x_entering};
 use crate::expr::carried_const;
 use crate::kinds::{
-    LIFE_ON_DAMAGE, PROTECTION, UNKNOWN_KINDS, is_model, lasting, lineage, made_token, owner_of,
-    power_of, present, protects, toughness_left, toughness_of,
+    EARTH, LIFE_ON_DAMAGE, PROTECTION, UNKNOWN_KINDS, is_model, lasting, lineage, made_token,
+    owner_of, power_of, present, protects, toughness_left, toughness_of,
 };
 use crate::net::{BIG_GUARD, Op};
 use crate::zones::{BATTLEFIELD_ZONES, COMBAT_SCRATCH, IDLE_ZONES, sorcery_window};
@@ -248,10 +248,26 @@ impl Builder {
             some_in(dying),
             Guard::le(sym!("bf:{q}:{kind}"), minus(0.0, others, -1e9)),
         ];
+        // an earthbent land that comes back is a new object (CR 400.7): its counters and what they gave are gone with it (one
+        // of each land's is in no `tough`, `earthbends`); a lasting bonus written in the same places stays
+        let (mut inputs, mut outputs) = (vec![(dying, tok(dying))], vec![]);
+        let counters = sym!("ctr:{q}:{kind}");
+        if kind.ends_with(EARTH) && self.net.has(counters) {
+            inputs.push((counters, tok(counters)));
+            let taken = (-1.0, counters, false);
+            outputs = vec![
+                (sym!("boost:{q}:{kind}"), lin(0.0, [taken], -1e9)),
+                (
+                    sym!("tough:{q}:{kind}"),
+                    lin(0.0, [taken, (1.0, dying, false)], -1e9),
+                ),
+            ];
+        }
         self.net.add(Transition {
             urgent: true,
             guards,
-            inputs: vec![(dying, tok(dying))],
+            inputs,
+            outputs,
             ..Transition::new(
                 sym!("zero:{q}:{kind}:died"),
                 "clear",
