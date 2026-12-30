@@ -488,6 +488,8 @@ pub struct Builder {
     pub own_shrinks: Set<(Sym, Sym)>,
     pub zero_dies_done: Set<(Sym, Sym)>,
     pub only_mode: Option<(Sym, Set<Sym>)>,
+    /// The X of a spell whose mana cost is not paid (CR 107.3b): what its alternative cost says, else 0.
+    pub fixed_x: Option<i64>,
     pub kicked: bool,
     pub cast_filters: Map<Sym, Ir>,
     pub target_cast_triggers: Vec<(Sym, Sym, Vec<Sym>, Ir, Ir)>,

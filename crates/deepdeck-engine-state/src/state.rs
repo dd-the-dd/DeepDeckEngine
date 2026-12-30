@@ -492,6 +492,16 @@ pub struct EffectivePowerToughness {
     pub current_toughness: i32,
 }
 
+/// Who sees the top card a static ability shows (CR 401.5).
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum LibraryTopAudience {
+    /// `You may look at the top card of your library any time.`
+    Owner,
+    /// `Play with the top card of your library revealed.`
+    Everyone,
+}
+
 /// What a view shows of one battlefield permanent beyond its printed card:
 /// the current power and toughness of a creature (or of a permanent with
 /// printed stats), and the combat-visible keywords it has now (CR 702),

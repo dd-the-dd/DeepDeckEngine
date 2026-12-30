@@ -570,6 +570,7 @@ pub fn matches(card: &Ir, where_: &Ir) -> bool {
         }
         // Urza's Saga: "an artifact card with mana cost {0} or {1}" (the printed cost, not the mana value).
         "manaCostEquals" => spaceless(card.get("manaCost")) == spaceless(where_.get("value")),
+        "manaCostContainsX" => card.get("manaCost").py_str().contains("{X}"),
         "and" => where_
             .get("operands")
             .items()
