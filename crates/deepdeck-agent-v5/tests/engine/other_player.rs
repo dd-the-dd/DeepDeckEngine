@@ -185,21 +185,28 @@ fn the_player_who_set_it_off_is_the_one_it_acts_on() {
     }
 }
 
-/// At 1 life, their Tablet kills me in my upkeep, not in theirs.
+/// At 1 life, their Tablet kills me in my upkeep, not in theirs. My Bears win this turn if I live: were there nothing to win,
+/// the next upkeep would kill me all the same, and the counter would change nothing.
 #[test]
 fn i_counter_the_trigger_that_is_for_me() {
     let cards = cards();
     for by in PLAYERS {
-        let mut taken = String::new();
+        let (mut taken, mut weighed) = (String::new(), String::new());
         // (the Engine stops at my death: what it cost is not asked)
-        let place = position(TABLET.0, "opponent", by, 1);
+        let mut place = position(TABLET.0, "opponent", by, 1);
+        place["players"][1]["life"] = json!(2);
+        let field = place["players"][0]["battlefield"].as_array_mut();
+        field.expect("my board").push(at(BEARS.0, json!({})));
         let mut seen = false;
         cards.play_turns(&place, 2, |state, request| {
             let waits = state.stack.iter().any(|o| o.ability_kind.is_some());
             if request.kind == DecisionKind::Priority && waits && request.player_id == "me" {
                 seen = true;
-                let option = answer(&cards.agent(), state, request);
+                let agent = cards.agent();
+                let option = answer(&agent, state, request);
+                let why = agent.decision_record().map(|record| record.py_str());
                 taken = request.options[option].label.clone();
+                weighed = format!("{why:?}");
                 return None;
             }
             Some(nothing(request))
@@ -208,7 +215,7 @@ fn i_counter_the_trigger_that_is_for_me() {
         assert_eq!(
             taken.contains("Stifle"),
             by == "me",
-            "set off by {by}: {taken}"
+            "set off by {by}: {taken}, {weighed}"
         );
     }
 }
