@@ -866,6 +866,7 @@ impl Builder {
         }
         outputs.extend(self.proliferate(side, name, index));
         outputs.extend(self.installs(side, name, index, true));
+        outputs.extend(self.lasts(side, name, index));
         for (k, effect) in r.rule.get("effects").items().iter().enumerate() {
             if let Some((step, own)) = later_step(effect) {
                 let path = sym!("rules[{index}].effects[{k}]");

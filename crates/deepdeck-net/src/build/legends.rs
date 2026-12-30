@@ -235,6 +235,7 @@ impl Builder {
         let groups = self.groups();
         self.legends = groups.clone();
         (self.legend_swaps, self.legend_plain, self.legend_choices) = Default::default();
+        let expected = self.expected_arrivals(&groups);
         for group in &groups {
             let side = group.side;
             let there = self.there(group);
@@ -253,6 +254,10 @@ impl Builder {
                 .collect();
             let guards: Vec<Guard> = [several].into_iter().chain(free.iter().copied()).collect();
             for mark in &marks {
+                if !expected.contains(mark) {
+                    self.legend_skipped.insert(*mark);
+                    continue;
+                }
                 self.newcomer(group, *mark, &there, &guards, owed);
                 let alone = [at_most(&there, 1)]
                     .into_iter()
@@ -300,6 +305,28 @@ impl Builder {
                 }
             }
         }
+    }
+
+    /// The marks of the arrivals the moves written so far make, and of those an earlier build saw. The moves of any other
+    /// mark would be removed by `legend_arrivals`: they are not written. It tells the marks a later stage makes all the
+    /// same (`legend_missed`), and the net is then built again with them.
+    fn expected_arrivals(&self, groups: &[Legend]) -> Set<Sym> {
+        let mut group_of: Map<Sym, usize> = Map::default();
+        for (i, group) in groups.iter().enumerate() {
+            group_of.extend(self.there(group).into_iter().map(|p| (p, i)));
+        }
+        let mut expected = self.legend_marks.clone();
+        for t in self.net.transitions.values().filter(|t| !t.is("pass")) {
+            for (place, _) in &t.outputs {
+                let Some(group) = group_of.get(place) else {
+                    continue;
+                };
+                if !t.inputs.iter().any(|(p, _)| group_of.get(p) == Some(group)) {
+                    expected.insert(sym!("legendIn:{place}"));
+                }
+            }
+        }
+        expected
     }
 
     /// The copy at `place` goes to its owner's graveyard.
@@ -581,6 +608,9 @@ impl Builder {
                     let amount = least(w, while_there);
                     let mark = sym!("legendIn:{place}");
                     seen.insert(mark);
+                    if self.legend_skipped.contains(&mark) {
+                        self.legend_missed.insert(mark);
+                    }
                     outputs.extend([(mark, amount), (sym!("owed:legend:{side}"), amount)]);
                     let mut own = self.counters(&group, kind);
                     own.extend(
