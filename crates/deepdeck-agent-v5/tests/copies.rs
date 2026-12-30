@@ -65,9 +65,9 @@ fn island() -> Ir {
     compiled("Island", "Basic Land — Island", "", "", "")
 }
 
-/// My main phase with these Islands, the bird in my hand and these creatures: what is done, and the
-/// line it is the start of.
-fn planned(lands: usize, mine: Vec<Ir>, theirs: Vec<Ir>) -> (String, String) {
+/// My main phase with these Islands, the bird in my hand and these creatures: what is done, the line it
+/// is the start of, and what is copied when the Engine asks (Playbook v2 is never asked: `Quiet`).
+fn planned(lands: usize, mine: Vec<Ir>, theirs: Vec<Ir>) -> (String, String, String) {
     let agent = agent(&[bird(), guide(), island()], Rc::<AtOnce>::default());
     let mut board: Vec<Ir> = (0..lands)
         .map(|i| card(&format!("l{i}"), island(), "p1"))
@@ -77,7 +77,7 @@ fn planned(lands: usize, mine: Vec<Ir>, theirs: Vec<Ir>) -> (String, String) {
         each.map(|(i, c)| card(&format!("{owner}c{i}"), c, owner))
             .collect()
     };
-    board.extend(there(mine, "p1"));
+    board.extend(there(mine.clone(), "p1"));
     let mut options: Vec<Ir> = (0..lands as i64)
         .map(|x| {
             offer("castSpell", "h1")
@@ -86,41 +86,48 @@ fn planned(lands: usize, mine: Vec<Ir>, theirs: Vec<Ir>) -> (String, String) {
         })
         .collect();
     options.push(deepdeck_net::ir!({"id": "pass", "kind": "passPriority", "label": "Pass"}));
-    let decision: Decision = asked(
-        "priority",
-        options,
-        position(
-            "precombatMain",
-            20,
-            vec![card("h1", bird(), "p1")],
-            board,
-            there(theirs, "p2"),
-            &[],
-        ),
-    );
+    let mut copied: Vec<(Vec<&str>, usize)> = vec![(vec![], 0)];
+    copied.extend((!mine.is_empty()).then_some((vec!["p1c0"], 1)));
+    copied.extend((!theirs.is_empty()).then_some((vec!["p2c0"], 2)));
+    let copied: Vec<Ir> = copied
+        .into_iter()
+        .map(|(ids, n)| {
+            offer("chooseReplacement", "h1")
+                .with("id", format!("copy:{n}"))
+                .with("decisions", deepdeck_net::ir!({"entryCopy": Ir::list(ids)}))
+        })
+        .collect();
+    let hand = vec![card("h1", bird(), "p1")];
+    let there_now = position("precombatMain", 20, hand, board, there(theirs, "p2"), &[]);
+    let decision: Decision = asked("priority", options, there_now.clone());
     let action = chosen(&agent, &decision);
     let record = agent.decision_record().expect("it was weighed");
     let best = record.get("best").items().first().expect("a line");
     let line = best.items().first().expect("its label").py_str();
-    (action, line)
+    let copy = if line.contains("as a copy") {
+        chosen(&agent, &asked("replacementChoice", copied, there_now))
+    } else {
+        String::new()
+    };
+    (action, line, copy)
 }
 
 #[test]
 fn it_copies_the_best_creature_it_pays_for() {
-    let (action, line) = planned(1, vec![guide()], vec![]);
+    let (action, line, copy) = planned(1, vec![guide()], vec![]);
     assert!(line.contains("as a copy of Soul Guide"), "{line}");
-    assert_eq!(action, "cast:x0");
-    let (action, line) = planned(3, vec![guide()], vec![goyf()]);
+    assert_eq!((action.as_str(), copy.as_str()), ("cast:x0", "copy:1"));
+    let (action, line, copy) = planned(3, vec![guide()], vec![goyf()]);
     assert!(line.contains("as a copy of Goyf"), "{line}");
-    assert_eq!(action, "cast:x2");
+    assert_eq!((action.as_str(), copy.as_str()), ("cast:x2", "copy:2"));
     // (one more land changes nothing: no more is paid than the copy takes)
-    let (action, line) = planned(4, vec![guide()], vec![goyf()]);
+    let (action, line, copy) = planned(4, vec![guide()], vec![goyf()]);
     assert!(line.contains("as a copy of Goyf"), "{line}");
-    assert_eq!(action, "cast:x2");
+    assert_eq!((action.as_str(), copy.as_str()), ("cast:x2", "copy:2"));
 }
 
 #[test]
 fn what_costs_more_than_it_may_pay_is_not_copied() {
-    let (_, line) = planned(1, vec![], vec![goyf()]);
+    let (_, line, _) = planned(1, vec![], vec![goyf()]);
     assert!(!line.contains("as a copy"), "{line}");
 }

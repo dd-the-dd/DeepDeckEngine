@@ -3,7 +3,6 @@
 
 mod copies;
 mod protection;
-mod size;
 
 use deepdeck_card_compiler::{PlayableCardInput, compile_playable_card};
 use deepdeck_engine_runtime::engine::{
