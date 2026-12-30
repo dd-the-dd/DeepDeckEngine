@@ -57,6 +57,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 mod copy_targets;
+mod costs;
 mod discards;
 mod draws;
 mod entries;
@@ -1012,6 +1013,11 @@ impl TreeAgent {
             self.full_ms.min(ELSEWHERE_MS)
         });
         let response = self.decide_in_time(decision);
+        if decision.is("priority") {
+            let id = action_id(&response);
+            let actions = decision.actions();
+            *self.playing.borrow_mut() = actions.into_iter().find(|a| Some(a.id()) == id);
+        }
         let rest = action_id(&response).and_then(|id| self.after.borrow_mut().shift_remove(&id));
         *self.owed.borrow_mut() = rest.map(|rest| (spot(decision), rest));
         if let Some(tree) = self.tree.borrow().clone() {
@@ -1085,6 +1091,7 @@ impl TreeAgent {
                 .or_else(|| self.optional(decision))
                 .or_else(|| self.looked(decision))
                 .or_else(|| self.trigger_order(decision))
+                .or_else(|| self.exiled_for_a_cost(decision))
             {
                 return own;
             }
