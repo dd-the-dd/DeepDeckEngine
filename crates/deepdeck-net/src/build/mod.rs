@@ -6,6 +6,7 @@ pub mod attack_alone;
 pub mod attack_declarations;
 pub mod builder;
 pub mod casts;
+pub mod chosen_types;
 pub mod chosen_untaps;
 pub mod combat;
 pub mod combat_moves;

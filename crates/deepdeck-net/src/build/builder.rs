@@ -485,6 +485,8 @@ impl Builder {
         self.net.breath.stage("blocked_targets", &self.net);
         self.sweep_fates();
         self.net.breath.stage("sweep_fates", &self.net);
+        self.typed_bonus_fades();
+        self.net.breath.stage("typed_bonus_fades", &self.net);
         self.convoke_taps();
         self.net.breath.stage("convoke_taps", &self.net);
         self.waterbend_taps();
@@ -792,6 +794,8 @@ impl Builder {
         self.net.breath.stage("legendary_spells", &self.net);
         self.mana_spent();
         self.net.breath.stage("mana_spent", &self.net);
+        self.typed_counters();
+        self.net.breath.stage("typed_counters", &self.net);
         self.marks_leave();
         self.net.breath.stage("marks_leave", &self.net);
         self.stack_waits();

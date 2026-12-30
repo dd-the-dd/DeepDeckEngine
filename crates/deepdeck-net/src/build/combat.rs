@@ -629,6 +629,8 @@ impl Builder {
                 }
             }
         }
+        let pools = self.typed_pools.get(&place).into_iter().flatten();
+        terms.extend(pools.map(|pool| (1.0, *pool, false)));
         Some(lin(0.0, terms, -1e9))
     }
 
@@ -1444,6 +1446,29 @@ impl Builder {
         self.swept_kinds = spread.into_iter().collect();
     }
 
+    /// Where a creature of a kind may be on the battlefield, in combat too: the place, what names it in a move's id, and what
+    /// a move that takes it from there takes beside it.
+    pub fn whereabouts(&self, q: Sym, kind: Sym) -> Vec<(Sym, String, Arcs)> {
+        let mut wheres: Vec<(Sym, String, Arcs)> = BATTLEFIELD_ZONES
+            .iter()
+            .map(|zone| (sym!("{zone}:{q}:{kind}"), tag(zone), vec![]))
+            .collect();
+        wheres.extend(
+            ["struck", "done"]
+                .iter()
+                .map(|zone| (sym!("{zone}:{q}:{kind}"), format!("@{zone}"), vec![]))
+                .filter(|(place, _, _)| self.net.has(*place)),
+        );
+        wheres.extend(self.pairs_of(q, kind).into_iter().map(|pair| {
+            (
+                pair,
+                format!("@blocked:{}", blockers_of(pair)),
+                vec![unblocked(q, kind)],
+            )
+        }));
+        wheres
+    }
+
     /// `sweep_fates`: the fates of the damage a sweep marks on each kind (`sweeps`): a creature of the kind takes it
     /// wherever it is on the battlefield: a battlefield zone, an unblocked attacker between or after its strikes, or a
     /// blocked attacker in its pair place (CR 506.4). Run once combat exists.
@@ -1462,23 +1487,7 @@ impl Builder {
                     -1e9,
                 )
             };
-            let mut wheres: Vec<(Sym, String, Arcs)> = BATTLEFIELD_ZONES
-                .iter()
-                .map(|zone| (sym!("{zone}:{q}:{kind}"), tag(zone), vec![]))
-                .collect();
-            wheres.extend(
-                ["struck", "done"]
-                    .iter()
-                    .map(|zone| (sym!("{zone}:{q}:{kind}"), format!("@{zone}"), vec![]))
-                    .filter(|(place, _, _)| self.net.has(*place)),
-            );
-            wheres.extend(self.pairs_of(q, kind).into_iter().map(|pair| {
-                (
-                    pair,
-                    format!("@blocked:{}", blockers_of(pair)),
-                    vec![unblocked(q, kind)],
-                )
-            }));
+            let wheres = self.whereabouts(q, kind);
             let some = Guard::ge(swept, constant(1e-9));
             let clear = |how: &str, kind_of: &str, label: Sym| Transition {
                 urgent: true,

@@ -3,6 +3,7 @@
 //! Owns the four families of statics (permission, prohibition, cost, timing), anthems and count bonuses, conditional
 //! statics and their gates, activation conditions, and the attack, block and targeting restrictions.
 
+use crate::build::chosen_types::typed_bonus;
 use crate::build::core::{Builder, STATIC_FLAGS, TOKEN_TIMES, card_of, parts_of, str_or};
 use crate::build::granted_mana::gives_mana;
 use crate::build::legends::tokens_not_legendary;
@@ -2137,6 +2138,12 @@ impl Builder {
                 presence.push((place, one));
                 self.gy_exile.insert(q);
             }
+        } else if kind == PUMP
+            && self
+                .defined(side, name)
+                .is_some_and(|definition| typed_bonus(definition).is_some())
+        {
+            self.family("pump:chosenType"); // (`typed_counters`)
         } else if kind == PUMP && on_self && self.count_bonus(side, name, modifier, "self".into()) {
             self.family("count:self");
         } else if kind == PUMP && on_self && !(fixed(power) && fixed(toughness)) {

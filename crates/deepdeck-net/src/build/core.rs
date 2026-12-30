@@ -651,6 +651,8 @@ pub struct Builder {
     pub copy_arcs: Vec<(Sym, Expr)>,
     pub named_effects: Map<(Sym, Sym), Vec<crate::build::names::NamedEffect>>,
     pub named_moves: Map<(Sym, Sym), Map<Sym, Set<Sym>>>,
+    /// Per lasting bonus place, the counters of the permanents that chose a creature type and give it (`typed_counters`).
+    pub typed_pools: Map<Sym, Vec<Sym>>,
     /// The kind a creature leaves and the one it goes to as an Aura falls off it: one creature, though neither kind is in the
     /// lineage of the other (`same_object_moved`).
     pub shed_kinds: Set<((Sym, Sym), (Sym, Sym))>,

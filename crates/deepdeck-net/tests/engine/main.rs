@@ -3,6 +3,7 @@
 
 mod attack_alone;
 mod cast_facts;
+mod chosen_types;
 mod combat_rules;
 mod compact;
 mod counter_tax;
