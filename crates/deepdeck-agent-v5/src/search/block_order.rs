@@ -170,7 +170,7 @@ impl Seat {
     }
 
     pub fn block_gain(&self, marking: &Marking, t: &Transition) -> f64 {
-        let trade = 0.5 * (self.block_trade(marking, t) as f64 - 1.0);
+        let trade = 0.5 * (self.block_trade(t) as f64 - 1.0);
         if t.id.contains("#help") {
             return pymin(0.0, trade) - HELPER_COST;
         }
