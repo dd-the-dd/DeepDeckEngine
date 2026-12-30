@@ -108,7 +108,12 @@ fn castable(table: &Table, chosen: &str) -> (bool, bool) {
         o.kind == ActionKind::CastSpell && name_of(&state, id) == "Delver of Secrets"
     });
     let marking = table.marking(&state, "me");
-    let net = table.net.enabled_transitions(&marking);
+    // the Engine taps the Island as the spell is paid for, the net in a move of its own
+    let moves = table.net.enabled_transitions(&marking);
+    let tap = moves.iter().find(|t| t.is("mana")).expect("the Island");
+    let net = table
+        .net
+        .enabled_transitions(&table.net.fire(&marking, tap));
     (
         engine,
         net.iter()
