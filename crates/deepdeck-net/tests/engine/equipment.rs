@@ -203,7 +203,9 @@ fn its_bonus_goes_with_it() {
         "Equipped creature gets +2/+1 and has flying.\nEquip {1}",
     );
     const ELF: Printed = ("Quiet Elf", "Creature — Elf", "{G}", "1/1", "");
-    let table = Table::new(&[BEARS, ELF, BLADE, SWAMP], &[SWAMP]);
+    let mut deck = vec![BEARS, ELF, BLADE];
+    deck.extend([SWAMP; 12]);
+    let table = Table::new(&deck, &[SWAMP; 12]);
     let field = [
         at(BEARS.0, json!({})),
         at(ELF.0, json!({})),
@@ -267,7 +269,8 @@ fn cast_at(
     worn.extend(vec![BEARS; bears]);
     let mut field = vec![at(gear.0, json!({"attachedTo": "bear 0"}))];
     field.extend((0..bears).map(|n| at(BEARS.0, json!({"localId": format!("bear {n}")}))));
-    let (mut mine, mut theirs) = (vec![spell, SWAMP], vec![SWAMP]);
+    let (mut mine, mut theirs) = (vec![spell], vec![SWAMP; 12]);
+    mine.extend([SWAMP; 12]);
     let (mut my_field, mut their_field) = (vec![], vec![]);
     if owner == "me" {
         mine.extend(worn);
