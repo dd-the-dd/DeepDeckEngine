@@ -1664,7 +1664,10 @@ pub(in crate::engine) struct ManaChoice {
     /// Printed rule producers retain their rule-index program instead.
     pub(in crate::engine) intrinsic_symbols: Option<Vec<String>>,
     pub(in crate::engine) origin: Option<ManaProgramOrigin>,
+    /// All the mana made: the ability's own, then what its triggers add.
     pub(in crate::engine) symbols: Vec<String>,
+    /// The tail of `symbols` that triggered mana abilities add (CR 605.4a).
+    pub(in crate::engine) triggered: Vec<String>,
     pub(in crate::engine) snow: bool,
     pub(in crate::engine) life_cost: i32,
     pub(in crate::engine) spend_restriction: Option<Value>,

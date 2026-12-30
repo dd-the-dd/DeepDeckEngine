@@ -1271,6 +1271,190 @@ fn a_told_seat_pays_with_the_land_it_names() {
         .expect("test worker passes");
 }
 
+/// Heritage Druid pays for Craterhoof Behemoth over the wire: every permanent
+/// that can pay is offered, the seat names the three Elves, and it is told
+/// what they paid and what is left.
+#[test]
+fn a_told_seat_names_the_elves_that_pay_for_a_behemoth() {
+    thread::Builder::new()
+        .stack_size(HTTP_CONNECTION_STACK_SIZE)
+        .spawn(|| {
+            let creature = |id: &str, name: &str, kind: &str, size: &str, cost: &str, text: &str| {
+                let type_line = format!("Creature \u{2014} {kind}");
+                let mut card = oracle_definition(id, name, &type_line, text);
+                card.mana_cost = cost.to_string();
+                card.power = Some(size.to_string());
+                card.toughness = Some(size.to_string());
+                card
+            };
+            let cards = vec![
+                creature(
+                    "hoof",
+                    "Craterhoof Behemoth",
+                    "Beast",
+                    "5",
+                    "{5}{G}{G}{G}",
+                    "Haste\nWhen Craterhoof Behemoth enters the battlefield, creatures you control gain trample and get +X/+X until end of turn, where X is the number of creatures you control.",
+                ),
+                creature(
+                    "druid",
+                    "Heritage Druid",
+                    "Elf Druid",
+                    "1",
+                    "{G}",
+                    "Tap three untapped Elves you control: Add {G}{G}{G}.",
+                ),
+                creature("mystic", "Elvish Mystic", "Elf Druid", "1", "{G}", "{T}: Add {G}."),
+                creature(
+                    "visionary",
+                    "Elvish Visionary",
+                    "Elf Shaman",
+                    "1",
+                    "{1}{G}",
+                    "When Elvish Visionary enters the battlefield, draw a card.",
+                ),
+                creature(
+                    "sentinel",
+                    "Nettle Sentinel",
+                    "Elf Warrior",
+                    "2",
+                    "{G}",
+                    "Nettle Sentinel doesn't untap during your untap step.\nWhenever you cast a green spell, you may untap Nettle Sentinel.",
+                ),
+                creature("elite", "Dwynen's Elite", "Elf Warrior", "2", "{1}{G}", ""),
+                creature("bears", "Grizzly Bears", "Bear", "2", "{1}{G}", ""),
+                oracle_definition("forest", "Forest", "Basic Land \u{2014} Forest", "({T}: Add {G}.)"),
+            ];
+            let deck = |id: &str| crate::engine::PlayerDeck {
+                cards: [cards.clone(), vec![cards[7].clone(); 5]].concat(),
+                id: id.to_string(),
+                name: id.to_string(),
+                starting_life: 20,
+            };
+            let named = |ids: &[&str]| {
+                ids.iter()
+                    .map(|id| json!({ "definitionId": id }))
+                    .collect::<Vec<_>>()
+            };
+            let request: CreateGameSessionRequest = serde_json::from_value(json!({
+                "setup": {
+                    "openingHandSize": 7,
+                    "players": [deck("one"), deck("two")],
+                    "startingPlayer": 0,
+                },
+                "seed": 4_242,
+                "gameMode": "free",
+                "bestOf": 1,
+                "humanPlayerIds": ["one", "two"],
+                "playableCardPlayerIds": ["one"],
+                "maxTurns": 20,
+                "waitTimeoutMs": 30_000,
+                "position": {
+                    "turnNumber": 6,
+                    "activePlayerId": "one",
+                    "step": "precombatMain",
+                    "players": [
+                        {
+                            "playerId": "one",
+                            "life": 20,
+                            "hand": named(&["hoof"]),
+                            "battlefield": named(&[
+                                "forest", "forest", "forest", "forest", "forest",
+                                "druid", "mystic", "visionary", "sentinel", "elite",
+                            ]),
+                            "library": named(&["forest"]),
+                        },
+                        {
+                            "playerId": "two",
+                            "life": 20,
+                            "battlefield": named(&["bears"]),
+                            "library": named(&["forest"]),
+                        },
+                    ],
+                },
+            }))
+            .expect("a session request from a position");
+            let manager = GameSessionManager::new();
+            let told = manager.create(request).expect("the session starts");
+            let hoof = told.state.players[0].hand[0].instance_id.clone();
+            let board = told.state.players[0]
+                .battlefield
+                .iter()
+                .map(|permanent| permanent.instance_id.clone())
+                .collect::<Vec<_>>();
+            let answer = |view: &GameSessionView, mut submission: serde_json::Value| {
+                submission["decisionId"] = json!(view.decision.as_ref().expect("a decision").id);
+                submission["revision"] = json!(view.revision);
+                let submission: SubmitGameSessionAction =
+                    serde_json::from_value(submission).expect("a submission");
+                manager.submit(&view.session_id, submission)
+            };
+            let payment = |view: &GameSessionView| {
+                serde_json::to_value(view.playable_cards.as_ref().expect("told")).unwrap()["opened"]
+                    ["payment"]
+                    .clone()
+            };
+            let payers = |payment: &serde_json::Value| {
+                payment["sources"]
+                    .as_array()
+                    .expect("sources")
+                    .iter()
+                    .map(|source| source["cardInstanceId"].as_str().unwrap().to_string())
+                    .collect::<std::collections::BTreeSet<_>>()
+            };
+
+            let opened = answer(&told, json!({ "open": { "cardInstanceId": hoof } })).unwrap();
+            let cast = opened
+                .decision
+                .as_ref()
+                .unwrap()
+                .options
+                .iter()
+                .find(|action| action.kind == crate::engine::ActionKind::CastSpell)
+                .expect("the cast")
+                .id
+                .clone();
+            let asked = answer(&opened, json!({ "pay": { "actionId": cast } })).unwrap();
+            let start = payment(&asked);
+            assert_eq!(start["cost"], "{5}{G}{G}{G}");
+            // The Forests, the Druid and the Mystic.
+            assert_eq!(payers(&start), board[..7].iter().cloned().collect());
+
+            let druid = start["sources"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|source| source["cardInstanceId"] == json!(board[5]))
+                .expect("the Druid can pay");
+            assert_eq!(druid["taps"], 3);
+            assert_eq!(druid["tappable"].as_array().unwrap().len(), 5);
+            let step = format!(
+                "{}={},{},{}",
+                druid["actionId"].as_str().unwrap(),
+                board[5],
+                board[8],
+                board[9]
+            );
+            let paid = answer(&asked, json!({ "pay": { "actionId": cast, "steps": [step] } }))
+                .unwrap();
+            let after = payment(&paid);
+            assert_eq!(after["paid"], json!(["G", "G", "G"]));
+            assert_eq!(after["costLeft"], "{5}");
+            assert_eq!(
+                after["steps"][0]["tapped"],
+                json!([board[5], board[8], board[9]])
+            );
+            let mut left = board[..5].to_vec();
+            left.push(board[6].clone());
+            assert_eq!(payers(&after), left.into_iter().collect());
+            // Nothing is tapped before the payment is whole.
+            assert_eq!(paid.state.players[0], told.state.players[0]);
+        })
+        .expect("test worker starts")
+        .join()
+        .expect("test worker passes");
+}
+
 /// Goblin Charbelcher reveals seven cards, whose 5040 orders are not listed:
 /// an answer that is not an order of them is refused, the question stands,
 /// and any order is then accepted.

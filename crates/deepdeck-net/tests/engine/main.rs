@@ -1,6 +1,7 @@
 //! The same moves played by the Engine and by the net, from the same position: what each allows and what each gives.
 //! The cards are compiled from their Oracle text, as for a match.
 
+mod attack_limits;
 mod cast_facts;
 mod combat_rules;
 mod compact;
@@ -26,6 +27,7 @@ mod protection;
 mod same_moves;
 mod searches;
 mod speed;
+mod tapped_costs;
 mod tolls;
 mod trap_costs;
 mod unread;

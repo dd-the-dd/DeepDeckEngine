@@ -30,8 +30,9 @@ impl GameEngine {
         spending_card: Option<&CardDefinition>,
         context: &ManaProjectionContext<'_>,
     ) -> Result<usize, EngineError> {
-        self.player_index(controller_id)?;
-        self.try_maximum_potential_mana_with(
+        let player_index = self.player_index(controller_id)?;
+        let tapping_others = self.most_mana_tapping_others(player_index, spending_card, context);
+        let alone = self.try_maximum_potential_mana_with(
             controller_id,
             spending_card,
             &mut |source, spending| {
@@ -40,7 +41,8 @@ impl GameEngine {
                 )
                 .map(CheckedManaActivationPlan::into_payment_sources)
             },
-        )
+        )?;
+        Ok(alone + tapping_others)
     }
 
     pub(super) fn try_maximum_potential_mana_with<C, E>(
