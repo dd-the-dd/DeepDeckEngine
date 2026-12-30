@@ -19,8 +19,9 @@ use crate::cards::readers::{
     target_controllers, target_decision, target_pump, walk_effects,
 };
 use crate::kinds::{
-    PROTECTION, RESTRICTIONS, SELF_PUMP_COPIES, UNKNOWN_KINDS, derive_kind, has_keyword, owner_of,
-    power_of, present, protected_colors, pumped_kind, register_kind, toughness_left, toughness_of,
+    PROTECTION, RESTRICTIONS, SELF_PUMP_COPIES, UNKNOWN_KINDS, derive_kind, has_keyword,
+    in_play_places, owner_of, power_of, present, protected_colors, pumped_kind, register_kind,
+    toughness_left, toughness_of,
 };
 use crate::net::{BIG_GUARD, arc_difference, renamed_arcs, summed};
 use crate::zones::{BATTLEFIELD_ZONES, IDLE_ZONES, engine_step, zone_of};
@@ -3272,7 +3273,7 @@ impl Builder {
                     {
                         continue;
                     }
-                    there.extend(terms_of(self.on_battlefield(q, kind)).map(|(_, p, _)| p));
+                    there.extend(in_play_places(&self.net, q, kind)); // (in combat too, blocked or not)
                 }
                 let asked = match there.split_first() {
                     Some((first, rest)) => {
