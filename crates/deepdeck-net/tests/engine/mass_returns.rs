@@ -42,16 +42,16 @@ fn position(battlefield: [&[&str]; 2], graveyard: [&[&str]; 2]) -> Value {
     let named = |cards: &[&str]| -> Vec<Value> {
         cards.iter().map(|c| json!({"definitionId": c})).collect()
     };
-    let there = |cards: &[&str]| -> Vec<Value> {
+    let there = |whose: &str, cards: &[&str]| -> Vec<Value> {
         let each = cards.iter().enumerate();
-        each.map(|(i, c)| at(c, json!({"localId": format!("{c}{i}")})))
+        each.map(|(i, c)| at(c, json!({"localId": format!("{whose} {c}{i}")})))
             .collect()
     };
     let library = vec![json!({"definitionId": "Swamp"}); 15];
     json!({"turnNumber": 3, "activePlayerId": "me", "step": "precombatMain", "players": [
         {"playerId": "me", "life": 20, "manaPool": ["B", "B", "B", "B", "B"], "hand": named(&["Living Death"]),
-         "battlefield": there(battlefield[0]), "graveyard": named(graveyard[0]), "library": library},
-        {"playerId": "opponent", "life": 20, "battlefield": there(battlefield[1]), "graveyard": named(graveyard[1]),
+         "battlefield": there("mine", battlefield[0]), "graveyard": named(graveyard[0]), "library": library},
+        {"playerId": "opponent", "life": 20, "battlefield": there("theirs", battlefield[1]), "graveyard": named(graveyard[1]),
          "library": library},
     ]})
 }

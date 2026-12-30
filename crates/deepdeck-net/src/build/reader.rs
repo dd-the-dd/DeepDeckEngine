@@ -16,6 +16,7 @@ use crate::build::step_mana::main_phase_marks;
 use crate::build::tapped_arrivals::tapped_newcomers;
 use crate::build::tools::{parts, text_of, text_or};
 use crate::build::turn::set_phase;
+use crate::cards::cast_profile::matches;
 use crate::cards::readers::{
     PROTECTED, RETURNED_AS, definition, impending_name, keywords, main_deck, no_creature, node_at,
     number, weakened_by,
@@ -273,7 +274,8 @@ fn read_decision(
         })
         .collect();
     // the cards a spell exiled, by the player who may play them (`play_exiled`), and the last turn they may be played
-    let playable: Map<(Sym, Sym), f64> = maps(observation, "permissions")
+    // (and the filter the card must pass: "you may cast it if it's an instant or sorcery spell")
+    let playable: Map<(Sym, Sym), (f64, &Ir)> = maps(observation, "permissions")
         .filter(|p| {
             matches!(p.get("action").text(), "play" | "cast")
                 && !p.get("expiresAfterTurn").is_null()
@@ -283,7 +285,8 @@ fn read_decision(
         })
         .map(|p| {
             let last = number(p.get("expiresAfterTurn")).trunc();
-            ((instance_of(p), text_of(p.get("playerId"))), last)
+            let whose = (instance_of(p), text_of(p.get("playerId")));
+            (whose, (last, p.get("where")))
         })
         .collect();
     let players: Vec<&Ir> = maps(observation, "players").collect();
@@ -862,7 +865,10 @@ fn read_decision(
                     continue;
                 }
                 one_more("exiled"); // (a card that may be cast from there: `exiled_by_name`)
-                let last = playable.get(&(instance, whose)).copied().unwrap_or(0.0);
+                let permitted = playable.get(&(instance, whose));
+                let accepts = |where_: &Ir| matches(card.get("definition"), where_);
+                let permitted = permitted.filter(|(_, where_)| accepts(where_));
+                let last = permitted.map_or(0.0, |(last, _)| *last);
                 let may_play = last >= turn_number && turn_number > 0.0 && one_more("playable");
                 if castable_from_exile.contains(&instance) {
                     one_more("recast"); // its owner may cast it from there (`recast_casts`)

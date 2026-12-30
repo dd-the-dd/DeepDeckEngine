@@ -6,6 +6,7 @@
 use crate::build::combat_moves::{one, tok};
 use crate::build::core::{Builder, card_of, parts_of, str_or};
 use crate::build::counters::{decision_of, decisions_of, type_counts};
+use crate::build::player_amounts::pays_x_counters;
 use crate::build::tools::{node, none_in, part, some_in, text_of, text_or, waits_for, who};
 use crate::build::turn::life_payable;
 use crate::cards::card_fields::symbols;
@@ -14,8 +15,9 @@ use crate::cards::cast_profile::{
 };
 use crate::cards::graph::other;
 use crate::cards::readers::{
-    creatures_may_match, exiled_for_mana, graveyard_cast, imprint, is_type, keyword_abilities,
-    keywords, land_color, mana_added, mana_value, number, own_counter, unpayable_cost, with_bound,
+    X_DECISION, creatures_may_match, exiled_for_mana, graveyard_cast, imprint, is_type,
+    keyword_abilities, keywords, land_color, mana_added, mana_value, number, own_counter,
+    unpayable_cost, with_bound,
 };
 use crate::cards::walker::types_in;
 use crate::kinds::{UNKNOWN_KINDS, counted_kind, in_play_places};
@@ -582,7 +584,12 @@ impl Builder {
                         }
                         None => sym!("counters:{side}"),
                     };
-                    inputs.push((place, self.quantity(cost.get("count"), side)));
+                    let count = if pays_x_counters(rule) && kind == "payPlayerCounters" {
+                        tok(sym!("bound:chosen:{X_DECISION}")) // (one value per variant: `chosen_variants`)
+                    } else {
+                        self.quantity(cost.get("count"), side)
+                    };
+                    inputs.push((place, count));
                 }
                 _ => {}
             }

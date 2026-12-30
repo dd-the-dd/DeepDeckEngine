@@ -185,7 +185,7 @@ fn a_value_that_is_not_told_is_counted() {
         read_stack(&tree, &marking, &raw, me(), &count);
         assert!(counted.borrow().is_empty(), "{counted:?}");
         // no value, then one no spell of these decks has
-        for told in [ir!({}), ir!({"triggeringSpellManaValue": 77})] {
+        for told in [ir!({}), ir!({"triggeringSpellManaValue": 77_i64})] {
             let item = trigger(&raw).with("decisions", told);
             let found = ways(&tree, &marking, &item, me());
             assert!(found.moves.is_empty());

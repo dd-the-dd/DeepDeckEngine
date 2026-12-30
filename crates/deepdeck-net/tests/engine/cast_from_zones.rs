@@ -42,14 +42,21 @@ fn position(active: &str, pool: &[&str], mine: Value) -> Value {
 
 /// Whether I may cast it, as both say at my first decision.
 fn castable(table: &Table, position: &Value) -> bool {
-    let (state, request) = table.play(position, |_, request| {
+    let asked = table.try_turns(position, 1, |_, request| {
         let pass = |o: &LegalAction| o.kind == ActionKind::PassPriority;
         (request.player_id != "me")
             .then(|| request.options.iter().position(pass))
             .flatten()
     });
     let cast = format!("cast {NAME}");
-    let engine = offered(&state, &request).contains(&cast);
+    // (a player who can do nothing is not asked)
+    let (state, engine) = match asked.filter(|(_, request)| request.player_id == "me") {
+        Some((state, request)) => {
+            let engine = offered(&state, &request).contains(&cast);
+            (state, engine)
+        }
+        None => (table.placed(position), false),
+    };
     let marking = table.marking(&state, "me");
     let net = allowed(table.net, &marking).contains(&cast);
     assert_eq!(
