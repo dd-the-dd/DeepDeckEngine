@@ -65,6 +65,24 @@ fn declared_object_of(id: &str, choice: &str) -> bool {
             .is_some_and(|rest| rest.starts_with(':'))
 }
 
+/// The object choices the declaration of `rule` makes (`chooseObjects`). Only
+/// costs declare them: what they choose is never a target (CR 115.10a).
+fn declared_object_choices(rule: &Value) -> impl Iterator<Item = &str> {
+    rule["declaration"]["decisions"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|decision| value_kind(decision) == Some("chooseObjects"))
+        .filter_map(|decision| decision["id"].as_str())
+}
+
+/// Whether `target_id` names an object `rule` had chosen for a cost, whether
+/// or not that cost does anything to it: a beheld permanent is only chosen
+/// (CR 701.4a), so no payment names it.
+pub(super) fn chosen_for_a_cost(rule: &Value, target_id: &str) -> bool {
+    declared_object_choices(rule).any(|choice| declared_object_of(target_id, choice))
+}
+
 impl GameEngine {
     /// The generic mana the spell's declared reductions remove for the
     /// numbers a declaration already announced (CR 601.2f): what an X paid

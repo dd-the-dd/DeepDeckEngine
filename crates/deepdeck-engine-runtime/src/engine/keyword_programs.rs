@@ -30,6 +30,15 @@ fn nonmana_kicker_cost(card: &CardDefinition) -> Option<&Value> {
     })
 }
 
+/// Whether `target_id` is an object declared to pay a kicker, escalate or
+/// splice cost, or a part of one: never a target of the spell, whatever the
+/// cost does to it.
+pub(super) fn keyword_cost_choice(target_id: &str) -> bool {
+    [KICKER_COST_TARGET, "escalateCost:", "spliceCost:"]
+        .iter()
+        .any(|prefix| target_id.starts_with(prefix))
+}
+
 fn kicked(decisions: &BTreeMap<String, Value>) -> bool {
     decisions.get("kicked").and_then(Value::as_bool) == Some(true)
 }
