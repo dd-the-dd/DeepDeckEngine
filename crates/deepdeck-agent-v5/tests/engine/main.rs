@@ -9,11 +9,13 @@ mod exile_costs;
 mod exiled;
 mod flashbacks;
 mod legends;
+mod naming;
 mod nomads;
 mod now;
 mod picks;
 mod repeats;
 mod repeats_win;
+mod storm;
 mod tolls;
 mod wide;
 
