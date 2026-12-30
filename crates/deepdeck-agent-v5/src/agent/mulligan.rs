@@ -1,6 +1,7 @@
 //! Port of `net_mulligan.py`: opening hands weighed on the net. Keep, take a mulligan, and what to put on the bottom.
 
 use crate::agent::playouts::exact::{mean, stdev};
+use crate::agent::tree::front;
 use crate::agent::value::Found;
 use crate::search::turn_tree::{Ordre, TurnTree};
 use deepdeck_net::build::turn::set_phase;
@@ -365,14 +366,14 @@ impl HandsAtHand {
 }
 
 /// `OpeningHands::prepare` for hands that each need a net: every random hand serves both players' starts (`ways`) and both sizes.
-/// `most`: the hands tried, at most.
+/// `most`: the hands tried, at most. The hands no net could be made for are left out: how many.
 pub fn prepare_at_hand(
     ways: &[HandsAtHand],
     seconds: f64,
     most: usize,
     now: &dyn Fn() -> f64,
     made: HandNet,
-) -> Found<()> {
+) -> usize {
     let (mut rng, until) = (Random::new(ways[0].seed), now() + seconds);
     let mut listed: Vec<(Sym, i64)> = ways[0].deck.iter().map(|(c, n)| (*c, *n)).collect();
     listed.sort();
@@ -383,11 +384,14 @@ pub fn prepare_at_hand(
     let mut values: Map<(usize, usize), Vec<f64>> = (0..ways.len())
         .flat_map(|i| [HAND - 1, HAND - 2].map(|size| ((i, size), vec![])))
         .collect();
-    let mut n = 0;
+    let (mut n, mut without) = (0, 0);
     while n < most && now() < until {
         let seven = rng.sample(&cards, HAND);
         for (i, way) in ways.iter().enumerate() {
-            let hands = way.of(&seven, made)?;
+            let Ok(hands) = way.of(&seven, made) else {
+                without += 1;
+                break; // (the net is that of the cards, whoever begins)
+            };
             for size in [HAND - 1, HAND - 2] {
                 let (kept, bottom) = hands.splits(&seven, size, 1).swap_remove(0);
                 values[&(i, size)].push(hands.play(&kept, &bottom, n));
@@ -398,7 +402,7 @@ pub fn prepare_at_hand(
     for ((i, size), found) in values.iter().filter(|(_, found)| found.len() >= LEAST) {
         ways[*i].after.borrow_mut().insert(*size, Worth::of(found));
     }
-    Ok(())
+    without
 }
 
 /// How the opening hands of my deck are read: on its whole net, or on a net each.
@@ -413,6 +417,15 @@ impl Hands {
             Self::Whole(hands) => &hands.deck,
             Self::AtHand(hands) => &hands.deck,
         }
+    }
+    /// A card as my deck names it: one with two faces is "Front // Back" there, and shows its front in a hand.
+    pub fn named(&self, shown: Sym) -> Sym {
+        let deck = self.deck();
+        if deck.contains_key(&shown) {
+            return shown;
+        }
+        let same = |c: &&Sym| front(c) == front(&shown);
+        deck.keys().find(same).copied().unwrap_or(shown)
     }
     /// What a mulligan to `size` cards is worth.
     pub fn after(&self, size: usize) -> Option<Worth> {
