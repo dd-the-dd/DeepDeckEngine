@@ -99,7 +99,7 @@ pub fn same(table: &Table, scene: &Scene) -> BTreeSet<String> {
         }
         None => (table.placed(&scene.position()), BTreeSet::new()),
     };
-    let net = allowed(&table.net, &table.marking(&state, "me"));
+    let net = table.whole(|| allowed(table.net(), &table.marking(&state, "me")));
     assert_eq!(net, engine);
     engine
 }
@@ -118,7 +118,7 @@ pub fn same_after(table: &Table, scene: &Scene, first: &str) -> BTreeSet<String>
         (!state.stack.is_empty()).then(|| idle(request))
     });
     let engine = offered(&state, &request);
-    let net = allowed(&table.net, &table.marking(&state, "me"));
+    let net = table.whole(|| allowed(table.net(), &table.marking(&state, "me")));
     assert_eq!(net, engine, "read after {first}");
     engine
 }

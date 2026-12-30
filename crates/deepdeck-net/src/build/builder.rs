@@ -567,6 +567,8 @@ impl Builder {
         self.net.breath.stage("emptied_sources", &self.net);
         self.stay_tapped();
         self.net.breath.stage("stay_tapped", &self.net);
+        self.copies_aimed();
+        self.net.breath.stage("copies_aimed", &self.net);
         let keepable = self.keepable_spells();
         self.enters_then_aims();
         self.net.breath.stage("enters_then_aims", &self.net);
