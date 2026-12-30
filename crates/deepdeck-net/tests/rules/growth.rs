@@ -115,6 +115,8 @@ fn a_net_grown_by_states_is_the_one_written_for_them_all() {
     let mut sweep = cards.four(&["Bear", "Mountain"]);
     sweep.extend(vec![storm(); 4]);
     let mut played = 0;
+    // (how often a kernel with rows left behind was compared, and how often one was written from the start again)
+    let (mut holed, mut again) = (0, 0);
     for (what, mine, theirs, most) in [
         ("both sides", &both, &both, 1),
         ("two protections, an equipment", &armed, &fights, 2),
@@ -131,7 +133,9 @@ fn a_net_grown_by_states_is_the_one_written_for_them_all() {
             let mut grown = Live::new(short.clone());
             let every = states.len().div_ceil(3);
             for n in 1..=states.len() {
+                let before = grown.lost();
                 grown = grown.grown_with(&states[n - 1..n]);
+                again += usize::from(before > 0 && grown.lost() == 0);
                 if n % every > 0 && n < states.len() {
                     continue;
                 }
@@ -147,6 +151,7 @@ fn a_net_grown_by_states_is_the_one_written_for_them_all() {
                 let what = format!("{what}, {order}, {} states", held.len());
                 let whole = Live::new(Arc::new(written_for(&short, &models, &held)));
                 same_net(&what, grown.net(), whole.net());
+                holed += usize::from(grown.lost() > 0);
                 let start = board(whole.net(), &models, &held);
                 for seed in 0..4 {
                     played += same_play(&what, &grown, &whole, &start, seed);
@@ -165,6 +170,10 @@ fn a_net_grown_by_states_is_the_one_written_for_them_all() {
         }
     }
     assert!(played > 500, "only {played} moves were compared");
+    assert!(
+        holed > 0 && again > 0,
+        "{holed} with rows left behind, {again} written again"
+    );
 }
 
 /// A move listed before the net grew, and written again since, is refused with its name; one that did not change is played.
