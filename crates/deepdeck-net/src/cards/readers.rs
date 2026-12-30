@@ -358,6 +358,33 @@ pub fn gives_free_casts(modifier: &Ir) -> bool {
             || controller_of_self(modifier.get("players")))
 }
 
+/// "You may cast this card from your graveyard", for its cost and at its timing: the statics of the card that say so there,
+/// each with its place among its rules.
+pub fn own_graveyard_casts(definition: &Ir) -> impl Iterator<Item = (usize, &Ir)> {
+    let rules = definition.get("rules").items().iter().enumerate();
+    rules.filter(|(_, rule)| {
+        let mut modifiers = rule.get("modifiers").items().iter();
+        rule.get("activeWhile").get("zone").kind() == "graveyard"
+            && modifiers.any(casts_itself_from_graveyard)
+    })
+}
+pub fn casts_itself_from_graveyard(modifier: &Ir) -> bool {
+    modifier.kind() == "castingPermission"
+        && modifier.get("sourceZone").text() == "graveyard"
+        && modifier.get("object").kind() == "self"
+        && controller_of_self(modifier.get("players"))
+        && ![
+            "usingKeyword",
+            "withoutPayingManaCost",
+            "additionalCost",
+            "onceEachTurn",
+            "asThoughFlash",
+            "where",
+        ]
+        .iter()
+        .any(|k| modifier.get(k).truthy())
+}
+
 pub fn split_faces(definition: &Ir) -> Vec<Ir> {
     definition
         .get("rules")
