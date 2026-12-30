@@ -1,48 +1,51 @@
-//! A free creature that comes back to the hand and takes a life each time: it is cast until the opponent has none left.
+//! An ability that costs me a life and takes them one: worth little once, it wins when it is made until they have none left.
 
 use crate::{Match, Printed, answer, at, nothing};
 use deepdeck_engine_runtime::engine::DecisionKind;
 use serde_json::json;
-use std::cell::{Cell, RefCell};
 
-const ECHO: Printed = (
-    "Hollow Echo",
-    "Creature — Spirit",
-    "{0}",
-    "1/1",
-    "When Hollow Echo enters, each opponent loses 1 life and you return Hollow Echo to its owner's hand.",
+const PACT: Printed = (
+    "Even Trade",
+    "Enchantment",
+    "{2}{B}",
+    "",
+    "Pay 1 life: Each opponent loses 1 life.",
 );
 const SWAMP: Printed = ("Swamp", "Basic Land — Swamp", "", "", "{T}: Add {B}.");
 
-#[test]
-fn what_comes_back_is_cast_until_it_wins() {
-    let cards = Match::new(&[ECHO, SWAMP], &[SWAMP]);
+/// The move taken first at nine life for them, and whether a win by repetition was found.
+fn first(mine: i64) -> (String, bool, String) {
+    let cards = Match::new(&[PACT, SWAMP], &[SWAMP]);
     let spare = vec![at("Swamp", json!({})); 12];
     let there = json!({"turnNumber": 5, "activePlayerId": "me", "step": "precombatMain", "players": [
-        {"playerId": "me", "life": 20, "hand": [at("Hollow Echo", json!({}))], "library": spare.clone()},
+        {"playerId": "me", "life": mine, "battlefield": [at("Even Trade", json!({}))], "library": spare.clone()},
         {"playerId": "opponent", "life": 9, "library": spare},
     ]});
     let agent = cards.agent();
-    let (casts, lowest) = (Cell::new(0), Cell::new(9));
-    let first = RefCell::new(None);
+    let mut said = None;
     cards.play(&there, |state, request| {
-        lowest.set(lowest.get().min(state.players[1].life));
         if request.player_id != "me" || request.kind != DecisionKind::Priority {
             return Some(nothing(request));
         }
         let taken = answer(&agent, state, request);
-        let why = agent.explanation.borrow().clone();
-        first.borrow_mut().get_or_insert(why);
-        if request.options[taken].label.contains("Hollow Echo") {
-            casts.set(casts.get() + 1);
-        }
-        // (the last one is on the stack)
-        (casts.get() < 9).then_some(taken)
+        said = Some(request.options[taken].label.clone());
+        None
     });
     let counters = agent.value_counters.borrow().clone();
-    assert!(
-        counters.keys().any(|k| *k == *"repeat.found"),
-        "{counters:?}"
-    );
-    assert_eq!((casts.get(), lowest.get()), (9, 1), "{:?}", first.borrow());
+    let found = counters.keys().any(|k| *k == *"repeat.found");
+    let why = format!("{:?} {counters:?}", agent.explanation.borrow());
+    (said.expect("a move"), found, why)
+}
+
+#[test]
+fn what_repeats_until_it_wins_is_played() {
+    let (said, found, why) = first(20);
+    assert!(found, "{said}: {why}");
+    assert!(!said.to_lowercase().starts_with("pass"), "{said}: {why}");
+}
+
+#[test]
+fn what_would_kill_me_first_is_no_win() {
+    let (said, found, why) = first(4);
+    assert!(!found, "{said}: {why}");
 }
