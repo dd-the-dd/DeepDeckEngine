@@ -32,6 +32,8 @@ impl GameEngine {
         let mut loop_resource_history =
             BTreeMap::<(String, String), Vec<LoopResourceSnapshot>>::new();
         let mut loop_iteration_allowances = BTreeMap::<(String, String), usize>::new();
+        // The safety budget used when each action's repeats were named.
+        let mut budget_at_named_count = BTreeMap::<(String, String), usize>::new();
         let mut automatic_resolution_states = BTreeSet::<u64>::new();
         let mut next_action_number = 0_usize;
         let mut manual_actions = 0_usize;
@@ -48,8 +50,9 @@ impl GameEngine {
             let action_number = next_action_number;
             next_action_number += 1;
             // Replayed loop-shortcut iterations are bounded by the agreed
-            // count, and objects that resolve on a standing pass by its own
-            // limit; only decisions the players make use the safety budget.
+            // count, objects that resolve on a standing pass by its own
+            // limit, and the repeats a player named by that number (below);
+            // only the other decisions use the safety budget.
             if !provider.replay_active() && !passes.active() {
                 if manual_actions == MAX_PRIORITY_ACTIONS {
                     break;
@@ -201,6 +204,16 @@ impl GameEngine {
                 if asked_to_propose {
                     sourceless.extend(standing_pass.clone());
                 }
+                // A player told its cards repeats an answer only while they
+                // are the same; one that only submits is asked each time.
+                provider.tell_unlisted_actions(told.then(|| {
+                    playable
+                        .iter()
+                        .filter(|card| !card.mana_only)
+                        .map(|card| format!("{card:?}"))
+                        .chain(sourceless.iter().filter_map(loop_option_identity))
+                        .collect()
+                }));
                 let reused = match provider.reused_priority_action(&self.state, &player_id) {
                     Some(reused) if submits && !nothing_to_play => {
                         self.reused_priority_options(&discovery, priority_player, reused)?
@@ -372,6 +385,11 @@ impl GameEngine {
                                 false
                             } else {
                                 *remaining -= 1;
+                                // The count bounds these repeats: each one
+                                // gives back what the last one used.
+                                if let Some(budget) = budget_at_named_count.get(&repetition_key) {
+                                    manual_actions = manual_actions.min(*budget);
+                                }
                                 true
                             }
                         } else {
@@ -395,6 +413,7 @@ impl GameEngine {
                         },
                         selected.card_instance_id.clone(),
                     )?;
+                            budget_at_named_count.insert(repetition_key.clone(), manual_actions);
                             loop_iteration_allowances.insert(
                                 repetition_key.clone(),
                                 usize::try_from(repeat_count.saturating_sub(1)).unwrap_or(0),
