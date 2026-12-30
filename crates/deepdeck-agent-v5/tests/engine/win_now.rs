@@ -152,10 +152,15 @@ fn told(cards: &Match, there: &Value) -> Map<Sym, i64> {
 #[test]
 fn a_win_within_reach_is_never_left_out() {
     let left_out = Sym::new("win.out_of_reach");
-    let (cards, there) = race(false);
+    let found = ["win.found", "sure.won"].map(Sym::new);
+    let (cards, mut there) = race(false);
     let counted = told(&cards, &there);
-    assert!(counted.contains_key(&Sym::new("win.found")), "{counted:?}");
+    assert!(found.iter().any(|k| counted.contains_key(k)), "{counted:?}");
     assert!(!counted.contains_key(&left_out), "{counted:?}");
+    // two more life, and nothing I hold takes them
+    there["players"][1]["life"] = json!(8);
+    let counted = told(&cards, &there);
+    assert!(counted.contains_key(&left_out), "{counted:?}");
 
     let cards = Match::new(&[READ, DRAIN, SHOCK, RITUAL, SWAMP], &[OGRE, SWAMP]);
     let drawing = |life: i64, library: &[(&str, usize)]| {

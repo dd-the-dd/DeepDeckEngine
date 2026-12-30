@@ -115,7 +115,8 @@ pub struct Gains {
     debut: Cell<f64>,
     depense: Cell<f64>,
     eteint: Cell<bool>,
-    portee: OnceCell<Relaxation>,
+    /// What can be reached with nothing ever taken away: with the cards drawn unknown, then with any of them.
+    portees: [OnceCell<Relaxation>; 2],
 }
 
 impl Gains {
@@ -189,17 +190,21 @@ impl TurnTree {
         if self.gains.suites.borrow().contains_key(&k) {
             return Etat::Gagne;
         }
-        let quete = self
-            .gains
-            .quetes
-            .borrow_mut()
-            .entry(k)
-            .or_insert_with(|| {
-                let mut quete = Quete::default();
+        let connue = self.gains.quetes.borrow().get(&k).cloned();
+        let quete = match connue {
+            Some(quete) => quete,
+            None if combien == 0 => return Etat::Ouvert,
+            None => {
+                let mut quete = Quete {
+                    fermee: self.hors_de_portee(&nu, false),
+                    ..Quete::default()
+                };
                 quete.ajoute(nu, 0.0, None);
-                Rc::new(RefCell::new(quete))
-            })
-            .clone();
+                let quete = Rc::new(RefCell::new(quete));
+                self.gains.quetes.borrow_mut().insert(k, quete.clone());
+                quete
+            }
+        };
         for _ in 0..combien {
             if quete.borrow().fermee {
                 return Etat::Ferme;
@@ -220,13 +225,14 @@ impl TurnTree {
         }
     }
 
-    /// Whether nothing `cherche_gain` could read from here wins, whatever the order: proven with nothing ever taken away, and
-    /// without a line read. The turn stays in this step. What the net leaves to be told elsewhere (their draw from a library
-    /// that may be empty, a payment of objects, cards given from a library or milled, a card named) counts as a win: no proof
-    /// then. A card drawn is any card of the library, so this holds in the playouts too, whatever they draw.
-    pub fn hors_de_portee(&self, m: &Marking) -> bool {
+    /// Whether nothing wins from here in this step, whatever the order: proven with nothing ever taken away, and without a line
+    /// read. `chance`: each card drawn may be any card of the library, so this holds in the playouts too, whatever they draw;
+    /// without it a card drawn stays unknown, as for `cherche_gain`. What the net leaves to be told elsewhere (their draw from
+    /// a library that may be empty, a payment of objects, cards given from a library or milled, a card named) counts as a win:
+    /// no proof then.
+    pub fn hors_de_portee(&self, m: &Marking, chance: bool) -> bool {
         let lui = self.lui();
-        let portee = self.gains.portee.get_or_init(|| {
+        let portee = self.gains.portees[usize::from(chance)].get_or_init(|| {
             let (perdu, pige) = (sym!("Lost:{lui}"), sym!("drawReq:{lui}"));
             let made = |t: &Transition| !t.is("pass");
             let beyond = |t: &Transition| {
@@ -236,9 +242,20 @@ impl TurnTree {
                         .iter()
                         .any(|(p, _)| *p == perdu || *p == pige || self.dit_ailleurs(*p))
             };
+            // (`une_pioche` with no order takes the name of the card back)
+            let withheld = |t: &Transition, p: Sym| {
+                !chance
+                    && t.is("draw")
+                    && !t.told("knownTop").truthy()
+                    && !["digs", "gives", "exiles"]
+                        .iter()
+                        .any(|k| t.provenance.has(k))
+                    && matches!((t.side, t.card), (Some(q), Some(c)) if p == sym!("hand:{q}:{c}"))
+            };
             let reach = Reach {
                 made: &made,
                 beyond: &beyond,
+                withheld: &withheld,
             };
             Relaxation::reach(self.net.net().clone(), self.moi(), reach)
         });
@@ -254,6 +271,7 @@ impl TurnTree {
             depart.set(sym!("drew:{q}"), PIGEES);
         }
         let lu = portee.evaluate(&depart, false);
+        self.compter("portees lues", 1);
         lu.h.is_infinite() && lu.capped.is_none()
     }
 

@@ -3322,7 +3322,7 @@ impl TreeAgent {
             .set(Some(self.now() + self.left().max(0.0) * WIN_SHARE));
         let seat = e.seat(me());
         let read = catching(|| {
-            if tree.hors_de_portee(root) {
+            if tree.hors_de_portee(root, true) {
                 tree.gains.active(false); // (nor in the playouts: whatever they draw, this turn is not won)
                 self.count("win.out_of_reach");
                 return Etat::Ferme;

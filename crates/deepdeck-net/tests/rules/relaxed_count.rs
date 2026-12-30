@@ -156,6 +156,7 @@ fn emptied(spends: bool) -> [HResult; 2] {
     let reach = Reach {
         made: &|t| !t.is("pass"),
         beyond: &|_| false,
+        withheld: &|_, _| false,
     };
     [
         Relaxation::new(net.clone(), "me".into(), true),
@@ -167,8 +168,9 @@ fn emptied(spends: bool) -> [HResult; 2] {
 #[test]
 fn what_is_out_of_reach_is_so_in_any_order() {
     let [guide, proof] = emptied(true);
-    assert!(guide.h.is_infinite()); // (a guide, that reads the card as staying there)
-    assert!(proof.h.is_finite());
+    let won = Sym::new("win");
+    assert!(!guide.plan.contains_key(&won)); // (a guide, that reads the card as staying there)
+    assert!(proof.plan.contains_key(&won));
     let [_, proof] = emptied(false);
     assert!(proof.h.is_infinite() && proof.capped.is_none());
 }
@@ -191,6 +193,7 @@ fn what_the_net_leaves_unsaid_is_no_proof() {
         let reach = Reach {
             made: &|t| made && !t.is("pass"),
             beyond: &|t| t.id == Sym::new("ask"),
+            withheld: &|_, _| false,
         };
         let relaxation = Relaxation::reach(net.clone(), "me".into(), reach);
         relaxation.evaluate(marking, false).h.is_finite()
@@ -198,4 +201,37 @@ fn what_the_net_leaves_unsaid_is_no_proof() {
     assert!(reached(true, &held));
     assert!(!reached(true, &empty));
     assert!(!reached(false, &held));
+}
+
+/// A card that never comes is not there to be played.
+#[test]
+fn what_never_comes_reaches_nothing() {
+    let me = Some(Sym::new("me"));
+    let mut net = rules_net(&["me".into(), "you".into()], None, false);
+    for place in ["asked", "card"] {
+        net.place(Sym::new(place), "rule", me);
+    }
+    net.add(Transition {
+        inputs: vec![("asked".into(), constant(1.0))],
+        outputs: vec![("card".into(), constant(1.0))],
+        ..Transition::new("take", "activate", me, None, "")
+    });
+    net.add(Transition {
+        inputs: vec![("card".into(), constant(1.0))],
+        outputs: vec![("lifeLost:you".into(), constant(20.0))],
+        ..Transition::new("win", "activate", me, None, "")
+    });
+    add_control_net(&mut net);
+    let net = Arc::new(net);
+    let asked = put!(initial(&net, "me", "main1"); "asked" => 1);
+    for held in [false, true] {
+        let reach = Reach {
+            made: &|t| !t.is("pass"),
+            beyond: &|_| false,
+            withheld: &|_, p| held && p == Sym::new("card"),
+        };
+        let relaxation = Relaxation::reach(net.clone(), "me".into(), reach);
+        let read = relaxation.evaluate(&asked, false);
+        assert_eq!(read.h.is_infinite(), held);
+    }
 }

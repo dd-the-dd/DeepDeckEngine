@@ -174,6 +174,8 @@ pub struct Reach<'a> {
     pub made: &'a dyn Fn(&Transition) -> bool,
     /// Those after which the net does not say everything: the goal counts as reached.
     pub beyond: &'a dyn Fn(&Transition) -> bool,
+    /// What a move gives that never comes.
+    pub withheld: &'a dyn Fn(&Transition, Sym) -> bool,
 }
 
 fn compile(
@@ -184,6 +186,7 @@ fn compile(
 ) -> (Vec<Compiled>, FxHashMap<Sym, Vec<usize>>) {
     let mut producers: FxHashMap<Sym, Vec<usize>> = FxHashMap::default();
     let beyond = |t: &Transition| reach.is_some_and(|reach| (reach.beyond)(t));
+    let given = |t: &Transition, p: Sym| !reach.is_some_and(|reach| (reach.withheld)(t, p));
     for (i, t) in net.transitions.values().enumerate() {
         let left_out = match reach {
             Some(reach) => !(reach.made)(t),
@@ -202,6 +205,7 @@ fn compile(
             .outputs
             .iter()
             .map(|(p, _)| *p)
+            .filter(|p| given(t, *p))
             .chain(t.transfers.iter().map(|(_, b)| *b))
         {
             producers.entry(place).or_default().push(i);
@@ -265,7 +269,7 @@ fn compile(
                     .outputs
                     .iter()
                     .copied()
-                    .filter(|(p, _)| wanted.contains(p))
+                    .filter(|(p, _)| wanted.contains(p) && given(written, *p))
                     .chain(beyond(written).then(|| (goal, constant(1.0))))
                     .collect(),
                 transfers: t
