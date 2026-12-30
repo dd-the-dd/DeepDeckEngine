@@ -1347,7 +1347,7 @@ impl Builder {
             && candidates.kind() == "permanents"
             && if modal {
                 // (a mode's target, once the mode is chosen: its effect is behind that condition alone)
-                mode_chosen(base, decision.get("condition"))
+                mode_chosen(&base, decision.get("condition"))
                     && effect_at(&path).is_some_and(|(_, _, at)| {
                         *node(&source, at).get("condition") == *decision.get("condition")
                             && path.as_str()[at.len()..].matches('.').count() == 1
