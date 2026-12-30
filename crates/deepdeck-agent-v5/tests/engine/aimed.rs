@@ -85,6 +85,14 @@ const RAIN: Printed = (
 const RING: Printed = ("Sol Ring", "Artifact", "{1}", "", "{T}: Add {C}{C}.");
 const PEARL: Printed = ("Mox Pearl", "Artifact", "{0}", "", "{T}: Add {W}.");
 
+const WELDER: Printed = (
+    "Goblin Welder",
+    "Creature — Goblin Artificer",
+    "{R}",
+    "1/1",
+    "{T}: Choose target artifact a player controls and target artifact card in that player's graveyard. If both targets are still legal as this ability resolves, that player simultaneously sacrifices the artifact and returns the artifact card to the battlefield.",
+);
+
 const CONFLUENCE: Printed = (
     "Eldrazi Confluence",
     "Instant",
@@ -160,7 +168,9 @@ fn check(case: &str, casts: &[(Printed, &[On])], copy: &[On], mine: Value, their
     let their: Vec<Printed> = spells
         .iter()
         .copied()
-        .chain([BEAR, GIANT, WURM, PLAINS, ISLAND, SWAMP, MOUNTAIN])
+        .chain([
+            BEAR, GIANT, WURM, PLAINS, ISLAND, SWAMP, MOUNTAIN, RING, PEARL,
+        ])
         .collect();
     let cards = Match::new(&bodies, &their);
     let (net, agent) = (cards.net(), cards.agent());
@@ -504,4 +514,24 @@ fn a_spell_whose_target_is_not_read_may_still_be_countered() {
         "{targets:?}\n{taken} {why}"
     );
     assert!(taken.contains("Counterspell"), "{targets:?}\n{taken} {why}");
+}
+
+/// An artifact and the card that enters in its place: two targets, of the same player.
+#[test]
+fn a_swap_is_on_the_artifact_and_on_the_card() {
+    let there = |cards: &[Printed]| {
+        let table: Vec<Value> = cards.iter().map(|c| at(c.0, json!({}))).collect();
+        json!({"battlefield": table, "graveyard": [at(PEARL.0, json!({})), at(RING.0, json!({}))]})
+    };
+    for player in ["me", "opponent"] {
+        for (leaves, enters) in [(RING, PEARL), (PEARL, RING), (RING, RING)] {
+            let on: &[On] = &[
+                On::Card(player, "battlefield", leaves.0, false),
+                On::Card(player, "graveyard", enters.0, false),
+            ];
+            let case = format!("{} for {} of {player}", leaves.0, enters.0);
+            let theirs = there(&[WELDER, RING, PEARL]);
+            check(&case, &[(WELDER, on)], &[], there(&[RING, PEARL]), theirs);
+        }
+    }
 }
