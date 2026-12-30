@@ -16,14 +16,14 @@ use std::sync::Arc;
 
 const PHELIA: &str = "Phelia, Exuberant Shepherd";
 const GUIDE: &str = "Goblin Guide";
-const ARCHON: &str = "Archon of Cruelty";
+pub(super) const ARCHON: &str = "Archon of Cruelty";
 const TITAN: &str = "Primeval Titan";
 const NULLDRIFTER: &str = "Nulldrifter";
-const STIFLE: &str = "Stifle";
+pub(super) const STIFLE: &str = "Stifle";
 const SEATS: [(&str, &str); 2] = [("me", "opponent"), ("opponent", "me")];
 
 /// Four of each of these cards and of a land, for both players.
-fn made(names: &[&str]) -> PetriNet {
+pub(super) fn made(names: &[&str]) -> PetriNet {
     let text = include_str!("../../deepdeck-net/tests/fixtures/attack_trigger_ir.json");
     let all = Ir::parse(text).expect("a fixture is JSON");
     let all = all.get("cards");
@@ -120,7 +120,7 @@ fn stifled(net: &Live, side: &str, hidden: bool) -> Answer {
 }
 
 /// `side` holds a card and an Island: a Stifle when it is `shown`.
-fn holding(marking: &Marking, side: &str, shown: bool) -> Marking {
+pub(super) fn holding(marking: &Marking, side: &str, shown: bool) -> Marking {
     let mut held = marking.clone();
     held.set(sym!("hand:{side}"), 1.0);
     if shown {
