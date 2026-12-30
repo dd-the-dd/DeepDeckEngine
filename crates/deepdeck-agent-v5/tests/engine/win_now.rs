@@ -63,7 +63,7 @@ fn race(held: bool) -> (Match, Value) {
 /// Who has won after their turn, and what I did: by these labels, one at a time, or as v5 plays.
 fn played(held: bool, script: Option<&[&str]>) -> (Option<String>, Vec<String>) {
     let (cards, there) = race(held);
-    let agent = cards.agent();
+    let agent = cards.knowing_agent(); // (a card it has no reason to believe in cannot be feared)
     let mut did = vec![];
     let mut next = 0;
     let won = cards.outcome_in(&there, 2, |state, request| {

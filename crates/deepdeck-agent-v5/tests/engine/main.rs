@@ -1,6 +1,7 @@
 //! The agent asked by the Engine itself: what it plays from a position made of printed cards, and which copy it plays it with.
 //! The cards are compiled from their Oracle text, as for a match.
 
+mod blocks;
 mod carpets;
 mod copies;
 mod countered;
@@ -24,6 +25,7 @@ mod nomads;
 mod now;
 mod opening;
 mod order;
+mod other_player;
 mod payments;
 mod picks;
 mod repeats;
@@ -128,6 +130,22 @@ impl Match {
     /// The v5 agent with my deck, its work counted: the same answer on any machine.
     pub fn agent(&self) -> TreeAgent {
         self.counted_agent(false)
+    }
+
+    /// The same, that knows both decks, as when the lists are open.
+    pub fn knowing_agent(&self) -> TreeAgent {
+        let agent = self.agent();
+        let [me, opponent] = self.decks.each_ref().map(|cards| {
+            let cards = read(cards);
+            let listed = cards.items().iter();
+            let listed = listed.map(|c| c.with("quantity", COPIES as i64).with("section", "main"));
+            listed.collect::<Vec<Ir>>()
+        });
+        let known = [("me", me.clone()), ("opponent", opponent)];
+        let known = known.into_iter().map(|(id, cards)| (Sym::new(id), cards));
+        agent.face(&known.collect(), vec![], false);
+        agent.use_deck(&me);
+        agent
     }
 
     /// The same; `at_hand`: the nets of whole decks are never made, as when they are too large.

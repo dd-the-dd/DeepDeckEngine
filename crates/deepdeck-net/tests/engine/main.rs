@@ -13,10 +13,12 @@ mod mill_until;
 mod names;
 mod new_object;
 mod offers;
+mod once_a_turn;
 mod payments;
 mod protection;
 #[path = "../shared/same_moves.rs"]
 mod same_moves;
+mod searches;
 mod speed;
 mod tolls;
 

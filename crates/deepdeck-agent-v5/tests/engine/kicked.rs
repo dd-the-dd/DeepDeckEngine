@@ -33,7 +33,7 @@ fn won_casting(cards: &Match, there: &Value, spell: &str) -> Vec<(String, usize)
         let taken = answer(&agent, state, request);
         let is_cast = |label: &str| label.contains(&format!("Cast {spell}"));
         let label = &request.options[taken].label;
-        done.push(format!("{label}: {:?}", agent.explanation.borrow()));
+        done.push(label.clone());
         if is_cast(label) {
             let ways = request.options.iter().filter(|o| is_cast(&o.label)).count();
             let decisions = serde_json::to_string(&request.options[taken].decisions);
