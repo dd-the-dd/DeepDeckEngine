@@ -3,7 +3,7 @@
 
 use crate::kinds::{
     ALL_MUST_BLOCK, BLOCKS_ONLY_FLYERS, COUNTER_DAMAGE, DESTROYS_DAMAGED, Keywords, LIFE_ON_DAMAGE,
-    MUST_BE_BLOCKED, owner_of, power_of, protected_colors, toughness_left, toughness_of,
+    MUST_BE_BLOCKED, owner_of, power_of, protects, toughness_left, toughness_of,
 };
 use crate::net::count;
 use crate::pynum::pymax;
@@ -125,14 +125,11 @@ pub fn can_block(attacker: &Kind, blocker: &Kind) -> bool {
     !a.has("flying") || b.has("flying") || b.has("reach")
 }
 
-/// Whether a creature has protection from a colour of the source's: that source's damage to it is prevented (CR 702.16e).
+/// Whether a creature has protection from a colour of the source's, or from its having none: that source's damage to it is
+/// prevented (CR 702.16e). A source whose colours the net does not know is not protected from.
 pub fn protected(creature: &Kind, source: &Kind) -> bool {
-    let from = protected_colors(creature.keywords.iter());
-    source
-        .colors
-        .iter()
-        .flat_map(|held| held.iter())
-        .any(|c| from.iter().any(|p| c == *p.to_string().as_str()))
+    let colors = source.colors.as_ref();
+    colors.is_some_and(|held| protects(&creature.keywords, held.iter().map(|c| c.as_str())))
 }
 
 /// `block_requirements`: the declare-blockers step of `p`'s combat ends only once each attacker that must be

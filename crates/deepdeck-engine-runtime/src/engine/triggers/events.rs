@@ -402,11 +402,9 @@ impl GameEngine {
                 for rule in self.effective_rules(source).iter().filter(|rule| {
                     triggered_rule_supported(rule)
                         && value_kind(&rule["event"]) == Some("stateConditionMet")
-                        && self.condition_value_with_source(
+                        && self.pending_trigger_condition_holds(
                             &rule["event"]["condition"],
-                            &source.controller,
-                            &BTreeMap::new(),
-                            Some(source),
+                            &self.pending_trigger(source, &BTreeMap::new(), Some(*rule)),
                         )
                 }) {
                     let already_pending = self.state.stack.iter().any(|object| {
@@ -525,14 +523,6 @@ impl GameEngine {
                     triggered_rule_supported(rule)
                         && zone_of_function::trigger_zone_of_function(rule)
                             .functions_in(source_zone)
-                        && rule.get("condition").is_none_or(|condition| {
-                            self.condition_value_with_source(
-                                condition,
-                                &source.controller,
-                                &BTreeMap::new(),
-                                Some(&source),
-                            )
-                        })
                         && triggered_event_variants(&rule["event"])
                             .iter()
                             .any(|event| {

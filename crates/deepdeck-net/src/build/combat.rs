@@ -10,7 +10,7 @@ use crate::cards::readers::{counted_value, is_type, kind_matches, mana_value, nu
 use crate::expr::carried_const;
 use crate::kinds::{
     LIFE_ON_DAMAGE, PROTECTION, UNKNOWN_KINDS, lasting, lineage, made_token, owner_of, power_of,
-    present, protected_colors, toughness_left, toughness_of,
+    present, protects, toughness_left, toughness_of,
 };
 use crate::net::{BIG_GUARD, Op};
 use crate::zones::{BATTLEFIELD_ZONES, COMBAT_SCRATCH, IDLE_ZONES, sorcery_window};
@@ -1027,6 +1027,7 @@ impl Builder {
                 .iter()
                 .copied()
                 .partition(|(p, _)| self.sweep_filters.contains_key(p));
+            let known = t.side.is_some() && t.card.is_some();
             let colors = match (t.side, t.card) {
                 (Some(side), Some(card)) => card_colors(&self.card_def(side, card)),
                 _ => Set::default(),
@@ -1037,10 +1038,7 @@ impl Builder {
                     if side != q || UNKNOWN_KINDS.contains(&kind.as_str()) {
                         continue;
                     }
-                    if protected_colors(info.keywords.iter())
-                        .iter()
-                        .any(|c| colors.contains(&Sym::from(c.to_string())))
-                    {
+                    if known && protects(&info.keywords, colors.iter().map(|c| c.as_str())) {
                         continue; // its damage is prevented (CR 702.16e)
                     }
                     let card = card_of(&info, kind);

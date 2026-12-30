@@ -333,14 +333,6 @@ impl GameEngine {
                             &source,
                         )
                     })
-                    && rule.get("condition").is_none_or(|condition| {
-                        self.condition_value_with_source(
-                            condition,
-                            &source.controller,
-                            &BTreeMap::new(),
-                            Some(&source),
-                        )
-                    })
             }) {
                 triggers.push((
                     source.clone(),
