@@ -450,6 +450,130 @@ fn a_named_count_of_repeats_is_not_cut_short_by_the_decision_budget() {
     assert_eq!(spells_cast(&engine), 95);
 }
 
+fn events_of(engine: &GameEngine, kind: &str) -> usize {
+    let events = engine.state.events.iter();
+    events.filter(|event| event.kind == kind).count()
+}
+
+/// Casts Acererak for free whenever the stack is empty, and goes through the
+/// Lost Mine by the rooms that make a Treasure and drain.
+struct Venturer;
+
+impl DecisionProvider for Venturer {
+    fn choose(
+        &mut self,
+        state: &GameState,
+        request: &EngineDecisionRequest,
+    ) -> Result<usize, EngineError> {
+        let find = |wanted: &dyn Fn(&LegalAction) -> bool| request.options.iter().position(wanted);
+        if request.kind != DecisionKind::Priority {
+            return Ok(["Lost Mine", "Mine Tunnels", "Dark Pool"]
+                .iter()
+                .find_map(|name| find(&|option| option.label.contains(name)))
+                .unwrap_or(0));
+        }
+        let cast = find(&|option| {
+            option.kind == ActionKind::CastSpell && option.payment_sources.is_empty()
+        });
+        let pass = find(&|option| option.kind == ActionKind::PassPriority);
+        Ok(cast
+            .filter(|_| request.player_id == "player-0" && state.stack.is_empty())
+            .or(pass)
+            .expect("a pass"))
+    }
+
+    fn choose_number(
+        &mut self,
+        _state: &GameState,
+        request: &EngineDecisionRequest,
+    ) -> Result<i32, EngineError> {
+        let Some(DecisionChoice::NumberSelection {
+            decision_id,
+            minimum,
+            maximum,
+            ..
+        }) = &request.choice
+        else {
+            return Err(EngineError::new("not a number decision"));
+        };
+        Ok(if decision_id == "loopIterations" {
+            *maximum
+        } else {
+            *minimum
+        })
+    }
+}
+
+#[test]
+fn a_free_cast_is_repeated_as_often_as_named_beside_a_treasure() {
+    let mut engine = loop_board(Defender::Idle);
+    let acererak = compiled(
+        "Acererak the Archlich",
+        "Legendary Creature — Zombie Wizard",
+        "{2}{B}",
+        "When Acererak enters, if you haven't completed Tomb of Annihilation, return Acererak to its owner's hand and venture into the dungeon.",
+        Some("5/5"),
+    );
+    let treasure = compiled(
+        "Treasure",
+        "Artifact — Treasure",
+        "",
+        "{T}, Sacrifice this artifact: Add one mana of any color.",
+        None,
+    );
+    let looper = &mut engine.state.players[0];
+    looper
+        .battlefield
+        .retain(|card| card.definition.name == "Aluren");
+    looper
+        .battlefield
+        .push(card_instance("player-0", &treasure, 3));
+    looper.hand = vec![card_instance("player-0", &acererak, 1)];
+    engine.admit_explicit_test_fixture_objects().unwrap();
+    engine.run_priority_window(&mut Venturer).unwrap();
+    // The third of the four rooms drains 1: 20 life are 79 casts of seven
+    // decisions, more than the 512 of one window.
+    assert_eq!(winner(&engine).as_deref(), Some("player-0"));
+    assert_eq!(spells_cast(&engine), 79);
+    assert_eq!(events_of(&engine, "loopIterationCountChosen"), 1);
+    assert_eq!(events_of(&engine, "decisionLoopTurnEndRequested"), 0);
+}
+
+#[test]
+fn a_loop_whose_repeats_are_not_named_still_meets_the_decision_budget() {
+    // Each Lion is paid with the two Treasures the last one made: a real
+    // cost, so its player is never asked how often it repeats it.
+    let mut engine = drain_board(95);
+    let plains = compiled("Plains", "Basic Land — Plains", "", "({T}: Add {W}.)", None);
+    let hoard = compiled(
+        "Lion Hoard",
+        "Enchantment",
+        "{2}{R}",
+        "Whenever a creature you control enters, create two Treasure tokens.",
+        None,
+    );
+    let looper = &mut engine.state.players[0];
+    looper
+        .battlefield
+        .retain(|card| card.definition.name != "Aluren");
+    looper.battlefield.extend([
+        card_instance("player-0", &hoard, 4),
+        card_instance("player-0", &plains, 5),
+        card_instance("player-0", &plains, 6),
+    ]);
+    engine.admit_explicit_test_fixture_objects().unwrap();
+    engine
+        .run_priority_window(&mut LoopScript {
+            casts: 95,
+            ..LoopScript::default()
+        })
+        .unwrap();
+    assert_eq!(winner(&engine), None);
+    assert!((20..95).contains(&spells_cast(&engine)));
+    assert_eq!(events_of(&engine, "loopIterationCountChosen"), 0);
+    assert_eq!(events_of(&engine, "decisionLoopTurnEndRequested"), 1);
+}
+
 /// The small board with a life-gain engine instead of the mill engine:
 /// nothing the loop does reaches the defender, so no breakpoint fires.
 fn warden_board() -> GameEngine {
