@@ -14,6 +14,7 @@ mod mobilize;
 mod names;
 mod offers;
 mod protection;
+#[path = "../shared/same_moves.rs"]
 mod same_moves;
 mod tolls;
 mod trap_costs;
