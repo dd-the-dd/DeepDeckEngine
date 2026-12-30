@@ -1044,7 +1044,9 @@ impl TreeAgent {
             }
         }
         // Playbook v2's choice stands when one of these cannot be read; it is asked only then, but for what follows the games
-        let early = (!decision.is("resolutionChoice")).then(|| self.answer_planned(decision));
+        let entering = decision.is("replacementChoice");
+        let early =
+            (!entering && !decision.is("resolutionChoice")).then(|| self.answer_planned(decision));
         let or_v2 = |own: Option<Ir>| {
             own.inspect(|_| self.planner.asked.set(false))
                 .or_else(|| early.clone())
@@ -1064,7 +1066,6 @@ impl TreeAgent {
         if decision.choice().kind() == "cardSelection" {
             return or_v2(or_note(&|| self.dug(decision)));
         }
-        let entering = decision.is("replacementChoice");
         if entering || decision.is("resolutionChoice") {
             let named = or_note(&|| match self.legend_kept(decision)? {
                 Some(kept) => Ok(Some(kept)),
