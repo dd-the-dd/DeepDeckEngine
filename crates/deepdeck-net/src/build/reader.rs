@@ -7,7 +7,9 @@ use crate::build::combat_moves::strike_steps;
 use crate::build::core::str_or;
 use crate::build::tools::{parts, text_of, text_or};
 use crate::build::turn::set_phase;
-use crate::cards::readers::{PROTECTED, RETURNED_AS, definition, keywords, main_deck, number};
+use crate::cards::readers::{
+    PROTECTED, RETURNED_AS, definition, keywords, main_deck, node_at, number,
+};
 use crate::kinds::{
     ANIMATED, Body, EARTH, UNKNOWN_KIND, UNKNOWN_TOKEN, color_word, keyword_kind, land_aura_kind,
     lineage, protection_keyword, same_kind, toughness_left,
@@ -1170,6 +1172,29 @@ fn read_decision(
             .filter(|p| net.has(*p))
         {
             marking.set(place, BIG_GUARD);
+        }
+    }
+    // a delayed trigger that waits for its step and stands on its own (`later_triggers`)
+    for modifier in maps(observation, "ruleModifiers").filter(|m| m.kind() == "delayedStepTrigger")
+    {
+        let side = if text_of(modifier.get("controllerId")) == me_id {
+            "me"
+        } else {
+            "opponent"
+        };
+        let source = modifier.get("sourceCard").get("definition");
+        let name = text_of(source.get("name"));
+        let name = faces.get(&name).copied().unwrap_or(name);
+        let front = format!("later:{side}:{name}:");
+        let place = net.places.keys().find(|p| {
+            p.strip_prefix(&front).is_some_and(|path| {
+                let installed = node_at(source.get("rules"), path.into());
+                installed.get("effects").truthy()
+                    && installed.get("effects") == modifier.get("effects")
+            })
+        });
+        if let Some(place) = place {
+            marking.add(*place, 1.0);
         }
     }
     // a regeneration shield on a creature (CR 701.15a): on its kind, when the net reads shields
