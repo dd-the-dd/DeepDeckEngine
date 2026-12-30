@@ -36,6 +36,7 @@ const ALTAR: Printed = (
     "",
     "Sacrifice a creature: You gain 1 life.",
 );
+const BEAST: Printed = ("Alpine Grizzly", "Creature — Bear", "{2}{G}", "4/2", "");
 const FOREST: Printed = ("Forest", "Basic Land — Forest", "", "", "{T}: Add {G}.");
 
 /// The agent answers my questions but the plays, which the script makes: the first option with this word, then nothing.
@@ -43,6 +44,8 @@ struct Scripted {
     agent: TreeAgent,
     play: &'static str,
     said: Vec<String>,
+    /// The reason of the last cards taken.
+    why: String,
 }
 
 impl Scripted {
@@ -85,7 +88,11 @@ impl DecisionProvider for Scripted {
         state: &GameState,
         request: &EngineDecisionRequest,
     ) -> Result<Vec<String>, EngineError> {
+        if request.player_id != "me" {
+            return Ok(vec![]);
+        }
         let answer = self.agent.make_decision(&asked(state, request));
+        self.why = format!("{:?}", self.agent.explanation.borrow());
         let given = answer.get("cardInstanceIds").items();
         let ids: Vec<String> = given.iter().map(|id| id.py_str()).collect();
         let seat = &state.players[0];
@@ -110,11 +117,13 @@ fn said(cards: &Match, there: &Value, play: &'static str) -> (Vec<String>, Vec<S
         agent: cards.agent(),
         play,
         said: vec![],
+        why: String::new(),
     };
     let ended = engine.run_next_turn_dyn(&mut script, last);
     assert!(ended.is_ok(), "the game stopped: {:?}", ended.err());
     let counters = script.agent.value_counters.borrow().clone();
-    let counted = counters.keys().map(ToString::to_string).collect();
+    let mut counted: Vec<String> = counters.keys().map(ToString::to_string).collect();
+    counted.push(script.why);
     (script.said, counted)
 }
 
@@ -145,14 +154,15 @@ fn the_mox_exiles_the_card_that_is_not_needed() {
     );
 }
 
-/// Lands put from my library onto the battlefield cost me nothing.
+/// Two lands more make a creature that waits in hand castable.
 #[test]
 fn the_lands_of_a_dead_explorer_are_taken() {
-    let cards = Match::new(&[EXPLORER, ALTAR, FOREST], &[FOREST]);
+    let cards = Match::new(&[EXPLORER, ALTAR, BEAST, FOREST], &[FOREST]);
     let there = json!({
         "turnNumber": 5, "activePlayerId": "me", "step": "precombatMain",
         "players": [
-            {"playerId": "me", "life": 20, "battlefield": named(&["Veteran Explorer", "Small Altar"]),
+            {"playerId": "me", "life": 20, "hand": named(&["Alpine Grizzly"]),
+             "battlefield": named(&["Veteran Explorer", "Small Altar", "Forest"]),
              "library": named(&["Forest"; 12])},
             {"playerId": "opponent", "life": 20, "library": named(&["Forest"; 12])},
         ],
