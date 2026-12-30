@@ -480,6 +480,8 @@ impl Builder {
         self.net.breath.stage("amasses", &self.net);
         self.earthbends();
         self.net.breath.stage("earthbends", &self.net);
+        self.granted_mana();
+        self.net.breath.stage("granted_mana", &self.net);
         self.tapped_creature_mana();
         self.net.breath.stage("tapped_creature_mana", &self.net);
         self.tolls_paid();

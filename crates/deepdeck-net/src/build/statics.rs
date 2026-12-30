@@ -4,6 +4,7 @@
 //! statics and their gates, activation conditions, and the attack, block and targeting restrictions.
 
 use crate::build::core::{Builder, STATIC_FLAGS, TOKEN_TIMES, card_of, parts_of, str_or};
+use crate::build::granted_mana::gives_mana;
 use crate::cards::cast_profile::card_colors;
 use crate::cards::graph::other;
 use crate::cards::readers::{
@@ -1928,6 +1929,8 @@ impl Builder {
             self.family("replace:lifeGain");
         } else if kind == "prohibitManaPayment" && modifier.get("object").kind() == "self" {
             self.family("cost:noMana"); // (`manaless_casts`)
+        } else if gives_mana(rule, modifier, side, gate) {
+            self.family("mana:granted"); // (`granted_mana`)
         } else if kind == "grantWard" {
             self.family("ward:granted"); // (`targeting_paid`)
         } else if kind == "replaceLandManaType"

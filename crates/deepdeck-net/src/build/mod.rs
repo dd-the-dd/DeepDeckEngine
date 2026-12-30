@@ -10,6 +10,7 @@ pub mod core;
 pub mod counters;
 pub mod effects;
 pub mod flags;
+pub mod granted_mana;
 pub mod graveyard_casts;
 pub mod legends;
 pub mod lines;

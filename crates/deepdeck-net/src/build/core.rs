@@ -534,6 +534,8 @@ pub struct Builder {
     pub lent: Map<Sym, Map<Sym, Vec<Sym>>>,
     pub lent_by: Map<(Sym, Sym), Sym>,
     pub aura_lent: Map<(Sym, Sym), Vec<(Sym, Sym)>>,
+    /// The mana abilities static abilities give to permanents (`granted_mana`).
+    pub mana_grants: Vec<crate::build::granted_mana::ManaGrant>,
     pub enchanted_lands: Map<(Sym, Sym), Sym>,
     pub borrowed: Map<Sym, Set<Sym>>,
     pub returned_as: Map<Sym, Map<Sym, Sym>>,
@@ -961,6 +963,13 @@ impl Builder {
                     }
                 }
             }
+        }
+        // a mana ability a static ability gives to permanents (CR 604.1): a piece of the player whose permanents have it
+        let cards = sides.map(|side| (side, b.sorted_definitions(side)));
+        let (grants, given) = crate::build::granted_mana::mana_grants(&cards);
+        b.mana_grants = grants;
+        for (holder, name, ability) in given {
+            b.piece(holder, name, piece(name, ability));
         }
         b.graph = match graph {
             Some(graph) => graph.clone(), // (an earlier pass's: the same lists)
