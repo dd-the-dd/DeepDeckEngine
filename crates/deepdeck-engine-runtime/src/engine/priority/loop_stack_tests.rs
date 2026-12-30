@@ -273,6 +273,20 @@ fn milling_a_library_is_one_shortcut_that_stops_when_nothing_is_left_to_mill() {
 }
 
 #[test]
+fn a_player_that_did_not_say_repeat_is_asked_in_every_iteration() {
+    // Player 1 holds Shock: it may answer each of the eight activations.
+    let mut engine = breakfast_board(40, true);
+    let mut looper = Looper::new(Style::Resolve, ILLUSIONIST, 8, None);
+    engine.run_priority_window(&mut looper).unwrap();
+    assert_eq!(activations(&engine), 8);
+    assert!(
+        looper.defender_decisions >= 8,
+        "asked {} times",
+        looper.defender_decisions
+    );
+}
+
+#[test]
 fn a_new_trigger_inside_the_loop_gives_the_decision_back() {
     let mut engine = breakfast_board(40, true);
     let narcomoeba = compiled(
