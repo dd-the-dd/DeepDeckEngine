@@ -208,6 +208,25 @@ impl Builder {
     pub fn rule_place(&mut self, id: Sym, side: Sym) -> Sym {
         self.net.place(id, "rule", Some(side))
     }
+    /// What keeps this spell from being countered while it holds: nothing for a spell that can always be countered, None
+    /// for one that never can.
+    pub fn uncountered_by(&self, side: Sym, card: Sym) -> Option<Vec<Sym>> {
+        let mut out = vec![];
+        for held in self.net.uncounterable.iter().filter(|u| u.side == side) {
+            let is_it = held.card.map_or_else(
+                || {
+                    self.defined(side, card)
+                        .is_some_and(|d| self.matches(d, &held.where_))
+                },
+                |own| own == card,
+            );
+            if is_it {
+                out.push(held.place?);
+            }
+        }
+        Some(out)
+    }
+
     /// `self.net.unclassified[key] += 1`, and the same of the card it is said of, among what the net does not read of it
     /// (`build_petri_net` keeps there what stands once the net is whole), alone and with the rule it is in when that is
     /// known. `THE_DECKS`: the card is not known here. A pick with no card to take in these decks (`:noMatch`) is no loss.
