@@ -17,6 +17,10 @@ pub trait Table {
     fn fallback_said(&self) -> Ir;
     /// `Decision._propose`: the Engine's decision after this proposal.
     fn propose(&self, proposal: &Ir) -> Ir;
+    /// Seconds on the caller's clock, for the time its answers take (always 0 without one).
+    fn now(&self) -> f64 {
+        0.0
+    }
 }
 
 /// `name.casefold()`
@@ -260,6 +264,8 @@ pub struct Decision {
     table: Option<Rc<dyn Table>>,
     /// How many times what is offered was replaced.
     replaced: Cell<u64>,
+    /// The seconds the caller took to answer the proposals, and their number: of every copy of this question.
+    asked: Rc<Cell<(f64, u64)>>,
 }
 
 impl Decision {
@@ -280,6 +286,7 @@ impl Decision {
             }),
             table,
             replaced: Cell::new(0),
+            asked: Rc::default(),
         }
     }
     /// The same question on another position; it proposes nothing.
@@ -370,9 +377,16 @@ impl Decision {
             .table
             .clone()
             .expect("a deferred decision has its caller");
+        let began = table.now();
         let raw = table.propose(proposal);
+        let (seconds, times) = self.asked.get();
+        self.asked.set((seconds + table.now() - began, times + 1));
         *self.raw.borrow_mut() = raw;
         self.replaced.set(self.replaced.get() + 1);
+    }
+    /// (the seconds the Engine took to say what cards offer, how many times it was asked) since the question came.
+    pub fn asked_for(&self) -> (f64, u64) {
+        self.asked.get()
     }
     /// Changes when what is offered may have. (Not told by where the question is in memory: the next one may be put there.)
     pub fn replaced(&self) -> u64 {
