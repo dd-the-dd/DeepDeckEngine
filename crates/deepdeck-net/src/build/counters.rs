@@ -23,6 +23,13 @@ use crate::{
 };
 use std::sync::Arc;
 
+/// "Exile N cards from your graveyard" as a cost, whatever the cards: how many.
+pub fn any_exiled(rule: &Ir, cost: &Ir) -> Option<usize> {
+    exiled_cards(rule, cost)
+        .filter(|(zone, _, where_)| *zone == "gy" && !where_.truthy())
+        .map(|(_, count, _)| count)
+}
+
 /// "Exile N cards from your graveyard" (or hand) as a cost: (the zone, how many, the filter).
 pub fn exiled_cards(rule: &Ir, cost: &Ir) -> Option<(&'static str, usize, Ir)> {
     let (from, chosen) = (cost.get("from"), cost.get("objects"));
@@ -805,11 +812,15 @@ impl Builder {
             .collect()
     }
 
-    /// A cost that exiles cards its controller chooses from their graveyard or hand: one activation per choice of cards the
-    /// filter accepts, by name. Of three cards or more only how many leave is read.
+    /// A cost that exiles cards its controller chooses from their hand, or the cards of a filter from their graveyard: one
+    /// activation per choice of cards, by name. Of three cards or more only how many leave is read. (Any cards of the
+    /// graveyard: `any_exiled`.)
     fn exile_variants(&mut self, base: &Transition, side: Sym, rule: &Ir) -> Vec<Transition> {
         let mut out = vec![base.clone()];
         for cost in rule.get("costs").items() {
+            if any_exiled(rule, cost).is_some() {
+                continue;
+            }
             let Some((zone, count, where_)) = exiled_cards(rule, cost) else {
                 continue;
             };
