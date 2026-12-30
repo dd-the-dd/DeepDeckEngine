@@ -682,7 +682,7 @@ pub fn build_petri_net(
         }
         let seed = net.kinds.clone();
         known = seed.keys().copied().collect();
-        last = seed.clone();
+        last = (*seed).clone();
         drop(std::mem::take(&mut net)); // (one net at a time in memory)
         net = made(Some(&seed), Some(&graph)).0;
     }
@@ -829,7 +829,7 @@ fn grown(
                 {
                     break;
                 }
-                from = last.kinds.clone();
+                from = (*last.kinds).clone();
             }
             let moves = |n: &PetriNet| -> std::collections::HashMap<Sym, String> {
                 n.transitions
@@ -881,7 +881,7 @@ fn grown(
     before.push(Before {
         cards,
         depth,
-        kinds: net.kinds.clone(),
+        kinds: (*net.kinds).clone(),
         marks: marks.clone(),
     });
 }
