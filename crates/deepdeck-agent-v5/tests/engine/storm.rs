@@ -12,15 +12,24 @@ const TENDRILS: Printed = (
     "Target player loses 2 life and you gain 2 life.\nStorm (When you cast this spell, copy it for each spell cast before it this turn. You may choose new targets for the copies.)",
 );
 const MEMNITE: Printed = ("Memnite", "Artifact Creature — Construct", "{0}", "1/1", "");
+// (never cast: a player with nothing to play is asked nothing, and the end would not be seen)
+const ORNITHOPTER: Printed = (
+    "Ornithopter",
+    "Artifact Creature — Thopter",
+    "{0}",
+    "0/2",
+    "Flying",
+);
 const SWAMP: Printed = ("Swamp", "Basic Land — Swamp", "", "", "{T}: Add {B}.");
 
 #[test]
 fn each_copy_keeps_the_target_of_the_spell() {
-    let cards = Match::new(&[TENDRILS, MEMNITE, SWAMP], &[SWAMP]);
+    let cards = Match::new(&[TENDRILS, MEMNITE, ORNITHOPTER, SWAMP], &[SWAMP]);
     let library = vec![at("Swamp", json!({})); 12];
     let there = json!({"turnNumber": 5, "activePlayerId": "me", "step": "precombatMain", "players": [
         {"playerId": "me", "life": 20,
-         "hand": [at("Memnite", json!({})), at("Memnite", json!({})), at("Tendrils of Agony", json!({}))],
+         "hand": [at("Memnite", json!({})), at("Memnite", json!({})), at("Tendrils of Agony", json!({})),
+                  at("Ornithopter", json!({}))],
          "battlefield": vec![at("Swamp", json!({})); 4], "library": library.clone()},
         {"playerId": "opponent", "life": 20, "library": library}
     ]});
