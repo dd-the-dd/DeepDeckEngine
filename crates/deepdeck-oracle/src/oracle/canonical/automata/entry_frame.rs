@@ -123,7 +123,7 @@ impl EntryChoiceDomain {
             Self::Color { .. } => CharacteristicChoiceBinding::Color,
             Self::CreatureType => CharacteristicChoiceBinding::CreatureType,
             Self::BasicLandType => CharacteristicChoiceBinding::BasicLandType,
-            Self::CardType => CharacteristicChoiceBinding::CardType,
+            Self::CardType { .. } => CharacteristicChoiceBinding::CardType,
             Self::Player { .. } => CharacteristicChoiceBinding::Player,
             Self::Number { .. } | Self::NumberAtRandom { .. } => {
                 CharacteristicChoiceBinding::Number
