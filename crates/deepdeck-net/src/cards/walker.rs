@@ -2084,6 +2084,7 @@ impl<'a> CardWalker<'a> {
                 path,
                 x! {"protection": kind},
             ),
+            "makesTrigger" => {} // an ability of its own (`reflexes_apart`)
             "createReflexiveTrigger" => {
                 self.effects(
                     effect.get("ability").get("effects"),

@@ -59,8 +59,10 @@ use std::sync::Arc;
 mod copy_targets;
 mod costs;
 mod discards;
+mod draws;
 mod entries;
 mod looks;
+mod offers;
 mod optional;
 mod order;
 mod picks;
@@ -1074,6 +1076,11 @@ impl TreeAgent {
         if let Some(own) = self.discards(decision) {
             return own;
         }
+        if decision.is("replacementChoice")
+            && let Some(own) = self.draw_replaced(decision)
+        {
+            return own;
+        }
         if decision.is("resolutionChoice") {
             // (never Playbook v2's: what is not read is answered by a stated rule, and counted)
             if let Some(own) = self
@@ -1082,6 +1089,7 @@ impl TreeAgent {
                 .or_else(|| self.unless_paid(decision))
                 .or_else(|| self.trigger_targets(decision))
                 .or_else(|| self.copy_target(decision))
+                .or_else(|| self.offered_casts(decision))
                 .or_else(|| self.optional(decision))
                 .or_else(|| self.looked(decision))
                 .or_else(|| self.trigger_order(decision))
