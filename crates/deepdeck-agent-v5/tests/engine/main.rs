@@ -20,6 +20,7 @@ mod picks;
 mod repeats;
 mod repeats_win;
 mod returned;
+mod spell_values;
 mod storm;
 mod tolls;
 mod unless;

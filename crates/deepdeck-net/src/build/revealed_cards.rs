@@ -21,6 +21,23 @@ fn by_value(of: Sym, (own, _, paid): (i64, i64, Option<i64>)) -> Sym {
     paid.map_or_else(|| sym!("{of}@{own}"), |x| sym!("{of}@{own}:x{x}"))
 }
 
+/// Whether the net reads every test of a filter of cards: one it does not read passes for false (`matches`).
+fn filter_read(where_: &Ir) -> bool {
+    let number = |value: &Ir| {
+        value.kind() == "integer"
+            || matches!(value.kind(), "manaValueOf" | "powerOf" | "toughnessOf")
+                && value.get("object").kind() == "candidate"
+    };
+    match where_.kind() {
+        "and" | "or" => where_.get("operands").items().iter().all(filter_read),
+        "not" => filter_read(where_.get("operand")),
+        "compare" => number(where_.get("left")) && number(where_.get("right")),
+        "any" | "isPermanentCard" | "colorContains" | "cardTypeContains" | "typeLineContains"
+        | "subtypeContains" | "nameEquals" | "isLegendary" => true,
+        _ => !where_.truthy(),
+    }
+}
+
 /// The limit a spell's mana value must meet against the triggering spell's, and what the rest of the filter asks.
 fn limited(where_: &Ir) -> Option<(Option<Sym>, Ir)> {
     let against = |test: &Ir| {
@@ -119,6 +136,9 @@ impl Builder {
         let told = ir!({"card": name, "exiles": request});
         let castable: Set<Sym> = self.given_by(request).into_iter().collect();
         let stays = give.declined == "library";
+        if !filter_read(&give.where_) {
+            self.said(sym!("gives:top:where:{}", give.where_.kind()));
+        }
         for (card, definition) in self.sorted_definitions(side) {
             let origin = sym!("{library}:{card}");
             if !self.net.has(origin) {
@@ -250,9 +270,10 @@ impl Builder {
 
     /// A trigger that reads the mana value of the spell that made it trigger (CR 202.3): one place per value
     /// (`trig:...@v`, `trig:...@v:xN` for a spell cast with X = N, that grows with N), so that several of them on the
-    /// stack keep each its own. Run once every cast is built.
+    /// stack keep each its own. A trigger that holds another value of its event (`event_amount`) keeps its place, and is
+    /// told. Run once every cast is built, after the passes that look for a trigger by its place.
     pub fn triggers_by_value(&mut self) {
-        let asked: Map<Sym, Sym> = self
+        let mut asked: Map<Sym, Sym> = self
             .gives
             .iter()
             .filter(|(_, (_, _, give))| give.source == "top" && give.limit.is_some())
@@ -261,6 +282,14 @@ impl Builder {
                 (sym!("trig:{short}"), *request)
             })
             .collect();
+        for place in asked.keys().copied().collect::<Vec<_>>() {
+            let front = format!("{place}:");
+            let mut held = self.net.places.keys();
+            if held.any(|p| p.starts_with(&front) && p.ends_with(":amount")) {
+                self.said("gives:top:amount");
+                asked.shift_remove(&place);
+            }
+        }
         if asked.is_empty() {
             return;
         }
@@ -360,6 +389,9 @@ impl Builder {
         for (request, (side, exiled)) in asked {
             let library = sym!("lib:{side}");
             let told = ir!({"exiles": request});
+            if !filter_read(&exiled.where_) {
+                self.said(sym!("exiledToPlay:where:{}", exiled.where_.kind()));
+            }
             for (card, definition) in self.sorted_definitions(side) {
                 let origin = sym!("{library}:{card}");
                 if !self.net.has(origin) {

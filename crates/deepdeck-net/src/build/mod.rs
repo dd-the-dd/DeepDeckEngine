@@ -19,6 +19,7 @@ pub mod locks;
 pub mod mana;
 pub mod mass_returns;
 pub mod names;
+pub mod player_amounts;
 pub mod processes;
 pub mod reader;
 pub mod reflexes;

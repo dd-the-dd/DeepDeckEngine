@@ -1405,14 +1405,17 @@ pub fn exiled_to_play(rule: &Ir) -> Option<Exiled> {
                 lasts,
                 grant: grant.ident(),
                 nodes: done,
-                where_: action.get("where").clone(),
+                where_: if until_turn {
+                    action.get("where").clone()
+                } else {
+                    Ir::Null
+                },
                 until_turn,
                 spells: action.kind() == "cast",
             });
         }
         let cards = away.get("cards");
         if !until_turn
-            && !action.get("where").truthy()
             && cards.kind() == "cardsInZone"
             && !cards.get("where").truthy()
             && cards.get("zone").kind() == "hand"

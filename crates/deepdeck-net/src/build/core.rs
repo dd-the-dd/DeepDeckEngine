@@ -1,6 +1,7 @@
 //! Port of `petri_build_core.py`: the state every rule family shares, the IR quantities as arc weights, the
 //! filters on cards and kinds, the enter and event signals, and what a permanent leaving takes with it.
 
+use crate::build::player_amounts::has_x_counters;
 use crate::build::statics::card_types;
 use crate::build::tools::Entry;
 use crate::build::turn::rules_net;
@@ -1230,6 +1231,9 @@ impl Builder {
         if let Some(bound) = self.bound_quantity(quantity, side) {
             return bound;
         }
+        if let Some(amount) = self.player_amount(quantity, side) {
+            return amount;
+        }
         if kind == "integer" {
             if let value @ (Ir::Int(_) | Ir::Float(_)) = quantity.get("value") {
                 return constant(value.num().unwrap_or(0.0));
@@ -1654,7 +1658,10 @@ impl Builder {
         let decision: Sym = quantity.get("decisionId").py_str().into();
         let id: Sym = quantity.get("id").py_str().into();
         let asked = kind == "decisionResult";
-        if asked && decision == X_DECISION && (paid_x(&scoped) || read::spell_x(&scoped)) {
+        if asked
+            && decision == X_DECISION
+            && (paid_x(&scoped) || read::spell_x(&scoped) || has_x_counters(&scoped))
+        {
             return Some(tokens(sym!("bound:chosen:{X_DECISION}"), 1.0)); // one value per variant (`chosen_variants`)
         }
         if asked

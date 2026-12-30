@@ -655,14 +655,14 @@ impl Builder {
         self.net.breath.stage("known_library_order", &self.net);
         self.from_elsewhere();
         self.net.breath.stage("from_elsewhere", &self.net);
-        self.triggers_by_value();
-        self.net.breath.stage("triggers_by_value", &self.net);
         self.graveyard_arrivals();
         self.net.breath.stage("graveyard_arrivals", &self.net);
         self.unseen_draws();
         self.net.breath.stage("unseen_draws", &self.net);
         self.triggered_untaps();
         self.net.breath.stage("triggered_untaps", &self.net);
+        self.triggers_by_value();
+        self.net.breath.stage("triggers_by_value", &self.net);
         self.forced_triggers();
         self.net.breath.stage("forced_triggers", &self.net);
         self.countered_triggers();

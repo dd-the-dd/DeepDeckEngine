@@ -4,7 +4,7 @@
 use super::{V5, front, ranked};
 use crate::agent::decision::{Action, Decision, text, whole};
 use crate::agent::planner::{meet, names};
-use crate::agent::stack::{Pending, read_stack, ways};
+use crate::agent::stack::{Pending, read_stack, value_unread, ways};
 use crate::agent::value::{Found, TreeAgent, me, signed};
 use crate::search::turn_tree::{Objet, Ordre, Tirage, TurnTree};
 use deepdeck_net::build::effects::pay_or_lose;
@@ -303,7 +303,9 @@ impl TreeAgent {
             self.turn_tree(&seat, decision),
             Rc::new(seat.marking.clone()),
         );
-        let beneath = read_stack(&tree, &root, raw, decision.player_id);
+        let beneath = read_stack(&tree, &root, raw, decision.player_id, &|what| {
+            self.count(what)
+        });
         // what the net's transitions of this ability take beside the hand and the board
         let own = names(Some(text(card.get("definition").get("name"))));
         let mut there: Vec<(Sym, f64)> = vec![];
@@ -358,10 +360,15 @@ impl TreeAgent {
             }
             let item = ir!({
                 "abilityKind": rule.get("kind").clone(), "abilityRule": rule.clone(), "card": card.clone(),
-                "controller": decision.player_id, "targets": item.get("targets").clone()
+                "controller": decision.player_id, "targets": item.get("targets").clone(),
+                "decisions": item.get("decisions").clone()
             });
             let at = holding(&root);
-            for (way, effect) in ways(&tree, &at, &item, me()) {
+            let found = ways(&tree, &at, &item, me());
+            if let Some(card) = found.value_unread {
+                self.count(&value_unread(card));
+            }
+            for (way, effect) in found.moves {
                 let turned = way.inputs.iter().any(|(p, _)| p.starts_with("won:"));
                 if way.told("declined").truthy() || turned != won {
                     continue;

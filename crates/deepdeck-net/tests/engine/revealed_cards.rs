@@ -195,14 +195,88 @@ fn a_spell_of_another_value_stays_on_top() {
     }
 }
 
-/// Whether the card exiled may be cast: at once, in the opponent's turn, in my next turn.
-fn exiled_and_cast(top: &str) -> Vec<bool> {
+/// Every move that makes this trigger names the value of its spell: none leaves it where nothing resolves it.
+#[test]
+fn no_move_makes_a_trigger_without_its_value() {
     let table = table();
+    let moves = table.net.transitions.all();
+    for card in [CRAFTER, BALANCE] {
+        for q in ["me", "opponent"] {
+            let front = format!("trig:{q}:{}:", card.0);
+            let made: BTreeSet<Sym> = moves
+                .iter()
+                .flat_map(|t| &t.outputs)
+                .map(|(p, _)| *p)
+                .filter(|p| p.starts_with(&front))
+                .collect();
+            assert!(!made.is_empty(), "{front}");
+            for place in made {
+                let resolved = moves
+                    .iter()
+                    .any(|t| t.inputs.iter().any(|(p, _)| *p == place));
+                assert!(place.contains('@') && resolved, "{place}");
+            }
+        }
+    }
+}
+
+/// The card on top, once exiled by the net's own moves: playable through the opponent's turn, not in my next one.
+#[test]
+fn the_net_ends_the_permission_as_my_next_turn_begins() {
+    let table = table();
+    let net = table.net;
+    for (top, held) in [("Lightning Bolt", 1.0), ("Goblin Piker", 0.0)] {
+        let position = aerie(top);
+        let (state, _) = table.play(&position, |_, _| None);
+        let start = table.marking(&state, "me");
+        let place = format!("playable:me:{top}");
+        let read = |marking: &Marking| vec![marking.of(&place).to_string()];
+        let mut later = position.clone();
+        later["activePlayerId"] = json!("opponent");
+        later["turnNumber"] = json!(4);
+        let (state, _) = table.play(&later, |_, _| None);
+        let their_turn = table.marking(&state, "me");
+        let moves = net.enabled_transitions(&start);
+        let used: Vec<_> = moves
+            .iter()
+            .filter(|t| t.is("activate") && t.card == Some(AERIE.0.into()))
+            .collect();
+        assert!(!used.is_empty());
+        for t in used {
+            let asked = net.resolve_held(&net.fire(&start, t));
+            let shown = net.enabled_transitions(&asked);
+            let shown = shown
+                .iter()
+                .find(|t| t.is("draw") && t.card == Some(top.into()));
+            let made = net.resolve_held(&net.fire(&asked, shown.expect("the card is exiled")));
+            assert_eq!((made.of("exile:me"), made.of(&place)), (1.0, held));
+            let ends = outcomes(net, &made, "phase:opponent:precombatMain", read);
+            assert_eq!(ends, BTreeSet::from([vec![held.to_string()]]), "{top}");
+            // the opponent's turn finds the same cards in exile, and ends
+            let mut from = their_turn.clone();
+            for zone in ["playable", "playableNext", "playableSoon"] {
+                let kept = format!("{zone}:me:{top}");
+                from.set(Sym::from(kept.as_str()), made.of(&kept));
+            }
+            let ends = outcomes(net, &from, "phase:me:precombatMain", read);
+            assert_eq!(ends, BTreeSet::from([vec!["0".to_string()]]), "{top}");
+        }
+    }
+}
+
+fn aerie(top: &str) -> Value {
     let mut position = position("me", AERIE.0, top);
     position["players"][0]["hand"] = json!([]);
     position["players"][0]["manaPool"] = json!(["U", "R", "R", "R"]);
     position["players"][0]["battlefield"] =
         json!([at(AERIE.0, json!({})), at("Mountain", json!({}))]);
+    position
+}
+
+/// Whether the card exiled may be cast: at once, in the opponent's turn, in my next turn.
+fn exiled_and_cast(top: &str) -> Vec<bool> {
+    let table = table();
+    let position = aerie(top);
     let cast = format!("cast {top}");
     [3, 4, 5]
         .map(|turn| {

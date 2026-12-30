@@ -129,8 +129,77 @@ fn delayed(mine: &[Move], item: &Ir) -> Vec<(Move, Move)> {
     out
 }
 
-/// The net's moves that may be this object, each with what it has left to do.
-pub fn ways(tree: &TurnTree, marking: &Marking, item: &Ir, side: Sym) -> Vec<(Move, Move)> {
+/// The net's moves that may be an object of the stack, each with what it has left to do.
+#[derive(Default)]
+pub struct Ways {
+    pub moves: Vec<(Move, Move)>,
+    /// The card of a trigger that reads its spell's mana value, when that value names none of its places: to be counted
+    /// (`value_unread`).
+    pub value_unread: Option<Sym>,
+}
+
+impl From<Vec<(Move, Move)>> for Ways {
+    fn from(moves: Vec<(Move, Move)>) -> Self {
+        Self {
+            moves,
+            value_unread: None,
+        }
+    }
+}
+
+/// The counter of a trigger whose spell's mana value is not read.
+pub fn value_unread(card: Sym) -> String {
+    format!("stack.triggerValueUnread.{card}")
+}
+
+/// The one place of a trigger that reads the mana value of the spell that made it trigger (`trig:side:card:index@v`, or
+/// `@v:xN` for a spell cast with X = N, `v` without X), and the moves that take it. None when the value is not told, or
+/// names no place or several.
+fn place_by_value(
+    tree: &TurnTree,
+    item: &Ir,
+    places: &Set<Sym>,
+    mine: &[Move],
+) -> Option<(Sym, Vec<Move>)> {
+    let told = item.get("decisions");
+    let value = told.get("triggeringSpellManaValue").num()? as i64;
+    let x = told.get("triggeringSpellXValue").num().unwrap_or(0.0) as i64;
+    let cost = text(told.get("triggeringSpellManaCost"));
+    let own = cost.split("//").next().unwrap_or_default();
+    let signs = own.matches("{X}").count() as i64;
+    let mut names = vec![];
+    if signs > 0 {
+        names.push(format!("@{}:x{x}", value - signs * x));
+    }
+    if signs == 0 || x == 0 {
+        names.push(format!("@{value}")); // (a spell cast without paying its cost names no X)
+    }
+    let taking = |place: Sym| -> Vec<Move> {
+        let takes = |t: &Move| t.is("trigger") && t.takes(place);
+        let written: Vec<Move> = mine.iter().filter(|t| takes(t)).cloned().collect();
+        if !written.is_empty() {
+            return written;
+        }
+        // an X larger than those written
+        let numbers = tree.net.transitions.numbers.iter();
+        numbers
+            .flat_map(|numbers| numbers.at(place))
+            .map(|(_, t)| t)
+            .filter(takes)
+            .collect()
+    };
+    names.iter().find_map(|name| {
+        let mut found = places
+            .iter()
+            .map(|place| sym!("{place}{name}"))
+            .map(|place| (place, taking(place)))
+            .filter(|(_, moves)| !moves.is_empty());
+        let one = found.next()?;
+        found.next().is_none().then_some(one)
+    })
+}
+
+pub fn ways(tree: &TurnTree, marking: &Marking, item: &Ir, side: Sym) -> Ways {
     let own = names(Some(text(item.get("card").get("definition").get("name"))));
     let mine: Vec<Move> = tree
         .net
@@ -156,10 +225,11 @@ pub fn ways(tree: &TurnTree, marking: &Marking, item: &Ir, side: Sym) -> Vec<(Mo
                 let effect = tree.coupe(&t).1.clone();
                 (t, effect)
             })
-            .collect();
+            .collect::<Vec<_>>()
+            .into();
     }
     let Some(index) = rule_index(item) else {
-        return delayed(&mine, item);
+        return delayed(&mine, item).into();
     };
     if *kind == "activatedAbility" {
         return mine
@@ -169,7 +239,8 @@ pub fn ways(tree: &TurnTree, marking: &Marking, item: &Ir, side: Sym) -> Vec<(Mo
                 let effect = tree.coupe(&t).1.clone(); // (its cost is paid already)
                 (t, effect)
             })
-            .collect();
+            .collect::<Vec<_>>()
+            .into();
     }
     let places: Set<Sym> = mine
         .iter()
@@ -182,15 +253,34 @@ pub fn ways(tree: &TurnTree, marking: &Marking, item: &Ir, side: Sym) -> Vec<(Mo
         .collect();
     let mut out = vec![];
     let numbers = tree.net.transitions.numbers.clone();
-    for t in mine.iter().filter(|t| t.is("trigger")) {
-        let Some(waits) = t
-            .inputs
-            .iter()
-            .map(|(p, _)| *p)
-            .find(|p| places.contains(p))
-        else {
-            continue;
+    // (the `@` right after the index: rule 1 is not rule 10)
+    let valued = |p: &Sym| {
+        places.iter().any(|place| {
+            p.strip_prefix(place.as_str())
+                .is_some_and(|rest| rest.starts_with('@'))
+        })
+    };
+    let mut takes = |t: &Move| t.is("trigger") && t.inputs.iter().any(|(p, _)| valued(p));
+    let by_value = mine.iter().any(&mut takes);
+    let resolved: Vec<(Move, Sym)> = if by_value {
+        let Some((place, moves)) = place_by_value(tree, item, &places, &mine) else {
+            return Ways {
+                moves: vec![],
+                value_unread: Some(text(item.get("card").get("definition").get("name"))),
+            };
         };
+        moves.into_iter().map(|t| (t, place)).collect()
+    } else {
+        mine.iter()
+            .filter(|t| t.is("trigger"))
+            .filter_map(|t| {
+                let mut waits = t.inputs.iter().map(|(p, _)| *p);
+                Some((t.clone(), waits.find(|p| places.contains(p))?))
+            })
+            .collect()
+    };
+    for (t, waits) in &resolved {
+        let waits = *waits;
         let there = marking.with(waits, marking.at(waits) + 1.0);
         let able = |t: &Move| tree.net.enabled(&there, t);
         // a number with no maximum goes on past those written, as far as what pays for it
@@ -216,10 +306,10 @@ pub fn ways(tree: &TurnTree, marking: &Marking, item: &Ir, side: Sym) -> Vec<(Mo
             ));
         }
     }
-    if out.is_empty() {
+    if out.is_empty() && !by_value {
         out = entered(tree, marking, &mine, item, index);
     }
-    out
+    out.into()
 }
 
 /// The targets of an "as it enters" trigger. The net takes them with the spell that brings the permanent, so the trigger alone is
@@ -284,12 +374,14 @@ fn entered(
     out
 }
 
-/// The objects of the stack, the next to resolve first; None when one of the opponent's says nothing that is read.
+/// The objects of the stack, the next to resolve first; None when one of the opponent's says nothing that is read. `count`
+/// is told what is to be counted.
 pub fn read_stack(
     tree: &TurnTree,
     marking: &Rc<Marking>,
     raw: &Ir,
     player: Sym,
+    count: &dyn Fn(&str),
 ) -> Option<Vec<Pending>> {
     let players = || raw.get("players").items().iter().filter(|p| p.is_map());
     let seats: Vec<Sym> = players().map(|p| Sym::from(p.get("id").py_str())).collect();
@@ -305,7 +397,7 @@ pub fn read_stack(
         }
     }
     *tree.root.borrow_mut() = marking.clone();
-    let mut known: Vec<([&Ir; 3], Sym, Sym, Option<Pending>)> = vec![];
+    let mut known: Vec<([&Ir; 5], Sym, Sym, Option<Pending>)> = vec![];
     let mut out = vec![];
     for item in raw.get("stack").items().iter().rev() {
         let side = if item.get("controller").py_str() == player.as_str() {
@@ -315,14 +407,19 @@ pub fn read_stack(
         };
         let name = text(item.get("card").get("definition").get("name"));
         let name = if name.is_empty() { Sym::new("?") } else { name };
-        let key = ["abilityKind", "abilityRule", "targets"].map(|k| item.get(k));
+        let [kind, rule, targets] = ["abilityKind", "abilityRule", "targets"].map(|k| item.get(k));
+        let [value, x] = ["triggeringSpellManaValue", "triggeringSpellXValue"]
+            .map(|k| item.get("decisions").get(k));
+        let key = [kind, rule, targets, value, x];
         let found = match known
             .iter()
             .find(|(k, s, n, _)| *k == key && *s == side && *n == name)
         {
             Some((.., found)) => found.clone(),
             None => {
-                let found = read(tree, marking, item, side, name, &seats, player, &cards);
+                let found = read(
+                    tree, marking, item, side, name, &seats, player, &cards, count,
+                );
                 known.push((key, side, name, found.clone()));
                 found
             }
@@ -341,13 +438,20 @@ fn read(
     seats: &[Sym],
     player: Sym,
     cards: &Map<Sym, Sym>,
+    count: &dyn Fn(&str),
 ) -> Option<Pending> {
     let kind = match text(item.get("abilityKind")).as_str() {
         "triggeredAbility" => "trigger",
         "activatedAbility" => "activate",
         _ => "cast",
     };
-    let ways = ways(tree, marking, item, side);
+    let Ways {
+        moves: ways,
+        value_unread: unread,
+    } = ways(tree, marking, item, side);
+    if let Some(card) = unread {
+        count(&value_unread(card));
+    }
     let kept = aimed(
         &ways.iter().map(|(t, _)| t.clone()).collect::<Vec<Move>>(),
         item,

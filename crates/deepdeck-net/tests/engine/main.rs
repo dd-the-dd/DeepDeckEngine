@@ -18,6 +18,7 @@ mod mill_until;
 mod mobilize;
 mod names;
 mod offers;
+mod player_amounts;
 mod protection;
 mod revealed_cards;
 #[path = "../shared/same_moves.rs"]

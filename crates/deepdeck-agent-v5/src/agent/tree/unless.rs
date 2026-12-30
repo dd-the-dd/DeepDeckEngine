@@ -236,6 +236,7 @@ impl TreeAgent {
             &root,
             &decision.game.raw.with("stack", Ir::list(left)),
             decision.player_id,
+            &|what| self.count(what),
         );
         let under = Rc::new(match (under, &otherwise) {
             (Some(under), _) => under,
