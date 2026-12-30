@@ -531,3 +531,83 @@ fn proof_cost_per_source() {
         eprintln!("[proof] {name}: every card in {:?}", pass.elapsed());
     }
 }
+
+#[test]
+fn an_x_declared_by_an_alternative_cost_is_accepted_as_announced() {
+    let red = |name: &str, cost: &str| compiled(name, "Creature", cost, "", Some("1/1"));
+    let shoal = |colour: &str, mana: &str, effect: &str| {
+        let text = format!(
+            "You may exile a {colour} card with mana value X from your hand rather than pay this spell's mana cost.\n{effect}"
+        );
+        compiled("Shoal", "Instant", mana, &text, None)
+    };
+    for (spell, lands) in [
+        (
+            shoal(
+                "red",
+                "{X}{R}{R}",
+                "Target creature gets +X/+0 until end of turn.",
+            ),
+            0,
+        ),
+        (
+            shoal(
+                "red",
+                "{X}{R}{R}",
+                "Target creature gets +X/+0 until end of turn.",
+            ),
+            3,
+        ),
+        (shoal("red", "{X}{W}{W}", "You gain X life."), 0),
+    ] {
+        let mut engine = empty_engine();
+        engine.state.players[0].hand = [spell, red("Twelve", "{10}{R}{R}"), red("Three", "{2}{R}")]
+            .iter()
+            .zip(1..)
+            .map(|(card, index)| card_instance("player-0", card, index))
+            .collect();
+        engine.state.players[0].battlefield = (10..10 + lands)
+            .map(|index| card_instance("player-0", &mountain(), index))
+            .collect();
+        engine.state.players[0].battlefield.push(card_instance(
+            "player-0",
+            &red("Bear", "{1}{R}"),
+            20,
+        ));
+        engine.admit_explicit_test_fixture_objects().unwrap();
+        let source = "player-0:Shoal:1";
+        // Announced, each X finds exactly the ways the full list has for it.
+        let ways = |actions: Vec<LegalAction>| {
+            actions
+                .into_iter()
+                .filter(|action| action.card_instance_id.as_deref() == Some(source))
+                .map(|action| {
+                    let of = |id: &str| action.decisions.get(id).cloned().unwrap_or(Value::Null);
+                    let way = [of("xValue"), of("alternativeExileCard")];
+                    format!("{way:?} {:?}", action.targets)
+                })
+                .collect::<BTreeSet<_>>()
+        };
+        let listed = ways(engine.try_legal_priority_actions(0).unwrap());
+        let mut stated = BTreeSet::new();
+        for x in 0..=13 {
+            let selection = ActionSelection {
+                decisions: BTreeMap::from([("xValue".to_string(), Value::from(x))]),
+                ..ActionSelection::default()
+            };
+            let one = engine
+                .legal_priority_actions_agreeing(0, source, &selection, true)
+                .unwrap();
+            let all = ways(
+                engine
+                    .legal_priority_actions_agreeing(0, source, &selection, false)
+                    .unwrap(),
+            );
+            assert_eq!(one.is_empty(), all.is_empty(), "X={x}");
+            let payable = x + 2 <= lands; // {X} and two more
+            assert_eq!(!all.is_empty(), payable || [3, 12].contains(&x), "X={x}");
+            stated.extend(all);
+        }
+        assert_eq!(stated, listed);
+    }
+}

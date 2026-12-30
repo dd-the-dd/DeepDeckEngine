@@ -10,7 +10,8 @@ use crate::agent::loop_shortcut::{
 };
 use crate::agent::planner::{
     EquipAim, MODEL, Picks, Planner, acting_card, alternative, given_as_cost, is_mine, is_pass,
-    is_quiet, meet, names, net_id, or_all, permanent_state, said, same_card, same_face, side_of,
+    is_quiet, meet, names, net_id, or_all, permanent_state, said, same_additional_cost, same_card,
+    same_face, side_of,
 };
 use crate::agent::playbook_readers::{puts_hand_on_library_top, target_players};
 use crate::search::comparator::{View, definition, hidden, number, observed_view};
@@ -285,6 +286,7 @@ impl Planner {
             && is_mine(&t)
             && same_card(acting_card(net, &t), decision.name_for(action))
             && same_face(&t, action)
+            && same_additional_cost(&t, action)
             && Self::same_sacrifice(net, &t, decision, action)
             && same_player(&t, decision, action)
             && same_pitch(&t, decision, action)

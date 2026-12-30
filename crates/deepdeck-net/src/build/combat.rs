@@ -1186,6 +1186,9 @@ impl Builder {
         {
             return false;
         }
+        if self.shed_kinds.contains(&(a, b)) {
+            return true; // an Aura fell off it
+        }
         if a.0 == b.0 {
             return lineage(b.1, second).contains(&a.1) || lineage(a.1, first).contains(&b.1);
         }
