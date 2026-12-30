@@ -1137,6 +1137,7 @@ impl TurnTree {
                     || t.told("owes").truthy()
                     || t.told("edict").truthy()
                     || t.is("trigger") && t.told("request").truthy())
+                    && !t.told("toll").truthy() // (`WinShare::toll_ends`)
                     && !t.urgent
             })
             .cloned()
