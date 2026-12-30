@@ -410,31 +410,120 @@ fn a_shroud_the_net_does_not_read_is_told() {
     }
 }
 
-/// The Bear once Giver gave it protection from white: its power, toughness, damage and counters, in a marking. (The compact
-/// net has one kind for every protection given, `protection:*`, and names the places by the one it has.)
-fn body(net: &PetriNet, marking: &Marking) -> Vec<f64> {
+/// My Bears of a marking, by kind: whether Pacifism holds it, and its power, toughness, damage and counters. (The compact net
+/// has one kind for every protection given, `protection:*`, and names the places by the one it has.)
+fn bears(net: &PetriNet, marking: &Marking) -> Vec<(bool, f64, Vec<f64>)> {
     let shown = |kind: &str| kind.replace("protection:*", "protection:W");
     let held = |zone: &str, kind: &str| marking.at(sym!("{zone}:me:{}", shown(kind)));
-    let mut there = net.kinds.iter().filter(|((q, kind), _)| {
+    let there = net.kinds.iter().filter(|((q, kind), _)| {
         *q == *"me" && kind.contains(BEAR.0) && held("bf", kind.as_str()) > 0.0
     });
-    let ((_, kind), info) = there.next().expect("the creature is there");
-    assert!(there.next().is_none(), "one creature");
-    assert!(
-        !info.keywords.has("cantAttack"),
-        "Pacifism fell off: {kind}"
-    );
-    let bonus = |zones: [&str; 2]| -> f64 {
-        let line = lineage(*kind, info).into_iter();
-        line.map(|k| held(zones[0], k.as_str()) + held(zones[1], k.as_str()))
-            .sum()
+    let read = there.map(|((_, kind), info)| {
+        let bonus = |zones: [&str; 2]| -> f64 {
+            let line = lineage(*kind, info).into_iter();
+            line.map(|k| held(zones[0], k.as_str()) + held(zones[1], k.as_str()))
+                .sum()
+        };
+        let body = vec![
+            info.power + bonus(["boost", "boostEot"]),
+            info.toughness + bonus(["tough", "toughEot"]),
+            held("dmg", kind.as_str()) + held("dmgEach", kind.as_str()),
+            held("ctr", kind.as_str()),
+        ];
+        let pacified = info.keywords.has("cantAttack");
+        (pacified, held("bf", kind.as_str()), body)
+    });
+    let mut read: Vec<_> = read.collect();
+    read.sort_by_key(|(pacified, _, _)| *pacified);
+    read
+}
+
+/// The lone Bear once Giver gave it protection from white.
+fn body(net: &PetriNet, marking: &Marking) -> Vec<f64> {
+    let all = bears(net, marking);
+    let [(false, _, body)] = &all[..] else {
+        panic!("one Bear, without Pacifism: {all:?}");
     };
-    vec![
-        info.power + bonus(["boost", "boostEot"]),
-        info.toughness + bonus(["tough", "toughEot"]),
-        held("dmg", kind.as_str()) + held("dmgEach", kind.as_str()),
-        held("ctr", kind.as_str()),
-    ]
+    body.clone()
+}
+
+/// My Givers give protection from white to a Bear, `times` times: to the first Bear, then to the last one.
+fn give_white(table: &Table, place: &Value, times: usize) -> GameState {
+    let mut given = 0;
+    let (after, _) = table.play(place, |state, request| {
+        let options = &request.options;
+        let free = request.player_id == "me"
+            && request.kind == DecisionKind::Priority
+            && state.stack.is_empty();
+        if free && given == times {
+            return None;
+        }
+        if free {
+            given += 1;
+            let mut grants = (0..options.len()).filter(|i| {
+                let o = &options[*i];
+                o.kind == ActionKind::ActivateAbility
+                    && is_mine(state, o, GIVER.0)
+                    && targeted(state, o).iter().any(|t| t == BEAR.0)
+            });
+            let grant = if given == 1 {
+                grants.next()
+            } else {
+                grants.next_back()
+            };
+            return Some(grant.expect("Giver can give"));
+        }
+        let white = options.iter().position(|o| {
+            o.label.to_lowercase().contains("white")
+                || o.decisions
+                    .values()
+                    .any(|v| v.to_string().contains("white"))
+        });
+        Some(quiet(request).or(white).unwrap_or(0))
+    });
+    after
+}
+
+/// A Bear with a +1/+1 counter that Pacifism is not on changes nothing to the one it is on, before it falls. After, the two
+/// are of one kind, which has one power for both: that is told.
+#[test]
+fn an_aura_that_falls_near_a_like_creature() {
+    for form in [Form::Agent, Form::Compact] {
+        let table = Table::formed(form, &four(&[GIVER, BEAR]), &four(&[PACIFISM]));
+        let mine = vec![
+            at(BEAR.0, json!({"counters": {"+1/+1": 1}})),
+            at(GIVER.0, json!({"localId": "Giver 1"})),
+            at(GIVER.0, json!({"localId": "Giver 2"})),
+            at(BEAR.0, json!({"localId": "Bear 2"})),
+        ];
+        let theirs = vec![at(PACIFISM.0, json!({"attachedTo": "Bear 2"}))];
+        let place = position("me", "precombatMain", &[], &[], mine, theirs);
+        let fallen = |s: &GameState| s.players[1].graveyard.len();
+        let (before, after) = (give_white(&table, &place, 1), give_white(&table, &place, 2));
+        assert_eq!(
+            (fallen(&before), fallen(&after)),
+            (0, 1),
+            "Pacifism, in the Engine"
+        );
+        let read =
+            |state: &GameState| table.whole(|| bears(table.net(), &table.marking(state, "me")));
+        let (first, last) = (read(&before), read(&after));
+        println!("LIKE|{form:?}|before {first:?}|after {last:?}");
+        assert_eq!(
+            first,
+            [
+                (false, 1.0, vec![3.0, 3.0, 0.0, first[0].2[3]]),
+                (true, 1.0, vec![2.0, 2.0, 0.0, 0.0]),
+            ],
+            "{form:?}"
+        );
+        assert!(!last.iter().any(|(pacified, _, _)| *pacified), "{last:?}");
+        let told = &table.net().unclassified;
+        assert!(
+            told.contains_key(&Sym::from("marks:oneOfSeveral")),
+            "{told:?}"
+        );
+    }
 }
 
 /// Its damage, its counters and another Aura's bonus stay on the creature Pacifism falls off: the net plays the fall, and
@@ -465,32 +554,7 @@ fn a_creature_an_aura_falls_off_keeps_its_damage_and_its_counters() {
             mine.extend(strong.then(|| on(STRENGTH, BEAR)));
             let theirs = vec![on(PACIFISM, BEAR)];
             let place = position("me", "precombatMain", &[], &[], mine, theirs);
-            let mut given = false;
-            let (after, _) = table.play(&place, |state, request| {
-                let options = &request.options;
-                let free = request.player_id == "me"
-                    && request.kind == DecisionKind::Priority
-                    && state.stack.is_empty();
-                if free && given {
-                    return None;
-                }
-                if free {
-                    given = true;
-                    let grant = options.iter().position(|o| {
-                        o.kind == ActionKind::ActivateAbility
-                            && is_mine(state, o, GIVER.0)
-                            && targeted(state, o).iter().any(|t| t == BEAR.0)
-                    });
-                    return Some(grant.expect("Giver can give"));
-                }
-                let white = options.iter().position(|o| {
-                    o.label.to_lowercase().contains("white")
-                        || o.decisions
-                            .values()
-                            .any(|v| v.to_string().contains("white"))
-                });
-                Some(quiet(request).or(white).unwrap_or(0))
-            });
+            let after = give_white(&table, &place, 1);
             let left = |p: usize| after.players[p].graveyard.len();
             assert_eq!(left(1), 1, "the Engine puts Pacifism in the graveyard");
             let (read, played) = table.whole(|| {

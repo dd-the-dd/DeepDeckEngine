@@ -1,7 +1,8 @@
 //! Port of `petri_build_attachments.py`: Auras cast by what they enchant, the links of an attachment to its
 //! permanent, what happens when either leaves, equip, and the abilities an Aura gives.
 
-use super::core::{Builder, card_of};
+use super::core::{Builder, card_of, name_of};
+use super::legends::is_legendary;
 use super::tools::{
     none_in, one, parts, some_in, tag, text_of, text_or, tok, type_line, variant, who,
 };
@@ -12,8 +13,8 @@ use crate::cards::readers::{
 };
 use crate::kinds::{
     ANIMATED, Body, Keywords, Kind, LIFE_ON_DAMAGE, RESTRICTIONS, UNKNOWN_KINDS, animated_kinds,
-    derive_kind, in_play_places, is_model, joined_parents, land_aura_kind, lineage, owner_of,
-    present, protects, register_kind, same_kind,
+    derive_kind, in_play_places, is_model, land_aura_kind, lineage, owner_of, present, protects,
+    register_kind, same_kind,
 };
 use crate::net::{Family, Paid, renamed_arcs};
 use crate::zones::{BATTLEFIELD_ZONES, BONUS_ZONES, IDLE_ZONES, IN_PLAY_ZONES, sorcery_window};
@@ -1039,7 +1040,12 @@ impl Builder {
             if self.net.transitions.all().iter().any(lent) {
                 self.said("protection:auraKeywordAlsoGranted"); // (until end of turn: it goes with the Aura's)
             }
+            self.shed_kinds.insert(((q, kind), (q, bare))); // its damage and its counters follow (`marks_follow`)
             let kept = self.bonus_moved(q, kind, bare);
+            let marked = |zone: &str| self.net.has(sym!("{zone}:{q}:{kind}"));
+            if (!kept.is_empty() || marked("ctr") || marked("mctr")) && self.several_of(q, kind) {
+                self.said("marks:oneOfSeveral"); // (which creature of the kind has them is not kept)
+            }
             for zone in IN_PLAY_ZONES {
                 let here = sym!("{zone}:{q}:{kind}");
                 if !self.net.has(here) {
@@ -1126,13 +1132,16 @@ impl Builder {
                 self.kind_mut(q, bare).base.get_or_insert(after);
             }
         }
-        if bare != source && !info.parents.contains(&bare) {
-            // the kind left is `bare` with the Aura's keywords: one is in the lineage of the other, so that its damage and
-            // its counters follow (`marks_follow`)
-            let line = [bare, source];
-            self.kind_mut(q, kind).parents = joined_parents(&info.parents, line, source);
-        }
         Some((bare, given))
+    }
+
+    /// Whether a player may have several creatures of this kind in play.
+    fn several_of(&self, q: Sym, kind: Sym) -> bool {
+        let info = &self.net.kinds[&(q, kind)];
+        let card = card_of(info, kind);
+        let listed = self.decks.get(&q).into_iter().flatten();
+        let copies = listed.filter(|c| name_of(c) == card).count();
+        (info.token || copies > 1) && !is_legendary(&self.card_def(q, card))
     }
 
     /// What a creature that goes from `kind` to `bare` takes along of its bonuses (its counters', a pump's, another Aura's):
