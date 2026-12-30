@@ -342,7 +342,9 @@ impl TreeAgent {
             .cloned()
             .collect();
         let left = raw.with("stack", Ir::list(under));
-        let under = read_stack(tree, root, &left, decision.player_id);
+        let under = read_stack(tree, root, &left, decision.player_id, &|what| {
+            self.count(what)
+        });
         if under.is_none() {
             self.count(&format!("{kind}.stackUnread"));
         }
