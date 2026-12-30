@@ -13,4 +13,5 @@ pub mod playouts;
 pub mod stack;
 pub mod tree;
 pub mod value;
+pub mod wearing;
 pub mod whole;

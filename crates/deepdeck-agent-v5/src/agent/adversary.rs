@@ -13,6 +13,7 @@ use crate::agent::planner::{
     is_quiet, meet, names, net_id, or_all, permanent_state, said, same_card, same_face, side_of,
 };
 use crate::agent::playbook_readers::{puts_hand_on_library_top, target_players};
+use crate::agent::wearing::{Wearing, enchanted, wearing, wears};
 use crate::search::comparator::{View, definition, hidden, number, observed_view};
 use crate::search::seat::Seat;
 use crate::search::step::Step;
@@ -35,8 +36,8 @@ pub const FLASHBACK_COST: &str = "flashbackCost";
 pub const BATTLEFIELD_PLACES: [&str; 7] =
     ["bf", "tapped", "new", "atk", "struck", "done", "blocking"];
 
-/// (card, side, +1/+1 counters of a counted kind)
-pub type Named = (Sym, Sym, Option<i64>);
+/// (card, side, +1/+1 counters of a counted kind, the Equipment on it)
+pub type Named = (Sym, Sym, Option<i64>, Option<Wearing>);
 
 fn kind_of<'a>(net: &'a PetriNet, side: Sym, kind: Sym) -> Option<&'a Kind> {
     net.kinds.get(&(side, kind))
@@ -390,6 +391,14 @@ impl Planner {
                 }
             }
         }
+        if let Some(on) = planned.sacrifice_wears.as_ref() {
+            // of two copies, the one that wears what the plan's does
+            actions = self.wearing_as(decision, actions, |a| {
+                given_up(a, &cost(a))
+                    .iter()
+                    .all(|i| wears(decision, Some(on), *i))
+            });
+        }
         if !actions.is_empty() && !planned.offers.is_empty() && t.is("cast") {
             actions.retain(|a| {
                 tallied(
@@ -691,6 +700,14 @@ impl Planner {
                 });
             }
         }
+        if let Some(on) = found.and_then(|side| wearing(net, side, kind)) {
+            // copies of the card: the one that wears what the plan's does
+            narrowed = self.wearing_as(decision, narrowed, |a| {
+                aims(a)
+                    .iter()
+                    .any(|i| aimed_at(*i) && wears(decision, Some(&on), *i))
+            });
+        }
         let both = t.told("targets");
         let both: &[Ir] = if both.is_list() && both.items().len() > 1 {
             both.items()
@@ -762,6 +779,27 @@ impl Planner {
             actions
         } else {
             narrowed
+        }
+    }
+
+    /// The options on a creature that wears what the plan's does; all of them, and it is counted, when there is none.
+    pub fn wearing_as(
+        &self,
+        decision: &Decision,
+        actions: Vec<Action>,
+        keep: impl Fn(&Action) -> bool,
+    ) -> Vec<Action> {
+        self.wearer_found(decision, actions.is_empty() || actions.iter().any(&keep));
+        or_all(actions, keep)
+    }
+
+    /// Counts a choice made without a creature that wears what the plan says, or beside an Aura, which no kind tells.
+    pub fn wearer_found(&self, decision: &Decision, found: bool) {
+        if !found {
+            self.count("follower.wearerMismatch");
+        }
+        if enchanted(decision) {
+            self.count("follower.auraNotTold");
         }
     }
 
@@ -846,8 +884,8 @@ impl Planner {
         let card_of = |kind: Sym| fold(&card_or(kind_of(net, side_of(t), kind), kind));
         let is_a = |i: Sym, card: Sym| names(card_name(decision, i)).contains(&card);
         let card = card_of(attach);
-        // (it goes to the creature it is on: only what is aimed at it counts)
-        let again = aim.held && aim.from == Some(attach);
+        // (it goes to the creature it is on: only what is aimed at it counts. Never, when the net tells what each one wears)
+        let again = aim.held && aim.from == Some(attach) && !net.worn_told;
         let from = aim.from.map(card_of);
         let fitting: Vec<Action> = actions
             .iter()
@@ -864,7 +902,16 @@ impl Planner {
             })
             .cloned()
             .collect();
-        // of two creatures of that card, the one in the state the plan's is in
+        // of two creatures of a card, the one that wears what the plan's does
+        let left = aim.leaves.and_then(|(q, kind)| wearing(net, q, kind));
+        let to = wearing(net, side_of(t), attach);
+        let fitting = self.wearing_as(decision, fitting, |a| {
+            holders(a)
+                .iter()
+                .all(|i| wears(decision, left.as_ref(), *i))
+                && target(a).iter().all(|i| wears(decision, to.as_ref(), *i))
+        });
+        // of two of these, the one in the state the plan's is in
         or_all(fitting, |a| {
             aim.state.is_none_or(|state| {
                 target(a)
@@ -1648,7 +1695,7 @@ pub fn convokes(
     if !sick {
         let named: Vec<Named> = creatures
             .iter()
-            .map(|(card, _)| (*card, me(), None))
+            .map(|(card, _)| (*card, me(), None, None))
             .collect();
         return covers(decision, &named, &ids, false);
     }
@@ -1726,6 +1773,20 @@ pub fn equip_aim(net: &PetriNet, plan: &[Step], at: usize) -> Option<EquipAim> {
         to,
         from: from.map(Sym::new),
         held: from.is_some() || places().any(|p| p == loose),
+        leaves: {
+            let on = |p: &str| {
+                let mut parts = p.splitn(3, ':');
+                let (zone, q, kind) = (parts.next()?, parts.next()?, parts.next()?);
+                let there = ["bf", "tapped", "new"].contains(&zone);
+                there.then(|| (Sym::new(q), Sym::new(kind)))
+            };
+            // (both may be of one kind, in one zone: that place is taken twice)
+            let mut creatures: Vec<(Sym, Sym)> = places().filter_map(on).collect();
+            if let Some(at) = creatures.iter().position(|c| *c == (side, to)) {
+                creatures.remove(at);
+            }
+            creatures.first().copied()
+        },
         state: ["bf", "tapped", "new"]
             .into_iter()
             .find(|zone| places().any(|p| p == format!("{zone}:{side}:{to}"))),
@@ -1990,7 +2051,14 @@ pub fn enchants_side(t: &Transition) -> Option<Sym> {
         .iter()
         .map(|(p, _)| p.as_str())
         .filter(|p| p.starts_with("enchants:") && p.matches(':').count() >= 4)
-        .filter_map(|p| p.rsplit(':').nth(1))
+        .filter_map(|p| {
+            // (the name of a kind may have a `:`)
+            let kind = t.told("enchants").sym();
+            match kind.and_then(|kind| p.strip_suffix(kind.as_str())?.strip_suffix(':')) {
+                Some(front) => front.rsplit(':').next(),
+                None => p.rsplit(':').nth(1),
+            }
+        })
         .collect();
     if sides.len() == 1 {
         a_side(sides[0])
@@ -2022,7 +2090,8 @@ pub fn named(net: &PetriNet, t: &Transition) -> Vec<Named> {
     let card = |q: Sym, kind: &Ir| {
         let kind = Sym::from(kind.py_str());
         let info = kind_of(net, q, kind);
-        (card_or(info, kind), q, info.and_then(|i| i.counted))
+        let counters = info.and_then(|i| i.counted);
+        (card_or(info, kind), q, counters, wearing(net, q, kind))
     };
     let mut out = vec![];
     if let [mine, theirs] = t.told("fight").items() {
@@ -2037,7 +2106,7 @@ pub fn named(net: &PetriNet, t: &Transition) -> Vec<Named> {
             .map(|v| card(side, v)),
     );
     if let Some(discarded) = t.told("discards").sym() {
-        out.push((discarded, side, None));
+        out.push((discarded, side, None, None));
     }
     if t.told("tapped").is_list() {
         out.extend(t.told("tapped").items().iter().map(|k| card(side, k)));
@@ -2089,15 +2158,24 @@ pub fn fits_targets(decision: &Decision, net: &PetriNet, t: &Transition, action:
         return Fit::No;
     }
     // the cards
-    let mut named: Vec<(Sym, Option<Sym>, Option<i64>)> = vec![];
+    let mut named: Vec<(Sym, Option<Sym>, Option<i64>, Option<Wearing>)> = vec![];
     let creature = |side: Option<Sym>, kind: Sym| {
         let sides = side.map_or_else(|| vec![opponent(), me()], |side| vec![side]);
-        let found = sides.into_iter().find_map(|q| kind_of(net, q, kind));
-        (card_or(found, kind), side, found.and_then(|i| i.counted))
+        let found = sides
+            .into_iter()
+            .find_map(|q| Some((q, kind_of(net, q, kind)?)));
+        let on = found.and_then(|(q, _)| wearing(net, q, kind));
+        let found = found.map(|(_, info)| info);
+        (
+            card_or(found, kind),
+            side,
+            found.and_then(|i| i.counted),
+            on,
+        )
     };
     if let Some(picked) = t.told("picks").sym() {
         for (name, count) in pick_names(picked) {
-            named.extend((0..count).map(|_| (name, None, None)));
+            named.extend((0..count).map(|_| (name, None, None, None)));
         }
     }
     let both = t.told("targets");
@@ -2133,30 +2211,37 @@ pub fn fits_targets(decision: &Decision, net: &PetriNet, t: &Transition, action:
     }
     let mut left = cards;
     let mut exact = true;
-    for (name, side, counters) in named {
-        let hit = left.iter().position(|id| {
+    for (name, side, counters, on) in named {
+        let called = |id: &Sym| {
             decision.game.card(Some(*id)).is_some_and(|card| {
                 same_card(Some(name), Some(card.name()))
                     && side.is_none_or(|q| side_of_player(holder(&card)) == q)
             })
-        });
-        let Some(hit) = hit else { return Fit::No };
+        };
+        let dressed = |id: &Sym| called(id) && wears(decision, on.as_ref(), *id);
+        let hit = left.iter().position(dressed);
+        exact &= hit.is_some();
+        let Some(hit) = hit.or_else(|| left.iter().position(called)) else {
+            return Fit::No;
+        };
         let card = decision.game.card(Some(left.remove(hit)));
         exact &= counters.unwrap_or(0) as f64 == plus_counters(card.as_ref());
     }
     if exact { Fit::Exact } else { Fit::ByName }
 }
 
-/// Each named card is a distinct one of these instances, on its side; with `counted`, one with the counters of its kind.
+/// Each named card is a distinct one of these instances, on its side; with `counted`, one with the counters of its kind and
+/// what it wears.
 pub fn covers(decision: &Decision, named: &[Named], ids: &Set<Sym>, counted: bool) -> bool {
     let mut left = sorted_ids(ids);
-    named.iter().all(|(name, q, counters)| {
+    named.iter().all(|(name, q, counters, on)| {
         let hit = left.iter().position(|i| {
             decision.game.card(Some(*i)).is_some_and(|target| {
                 let held = holder(&target);
                 same_card(Some(*name), Some(target.name()))
                     && (!counted
-                        || counters.is_none_or(|n| plus_counters(Some(&target)) == n as f64))
+                        || counters.is_none_or(|n| plus_counters(Some(&target)) == n as f64)
+                            && wears(decision, on.as_ref(), *i))
                     && (held.is_empty() || (held == decision.player_id) == (*q == *"me"))
             })
         });
