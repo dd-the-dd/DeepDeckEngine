@@ -9,6 +9,7 @@ mod impending;
 mod lasting;
 mod mill_until;
 mod names;
+mod new_object;
 mod offers;
 mod protection;
 #[path = "../shared/same_moves.rs"]
