@@ -199,8 +199,11 @@ fn copied_token(name: &str, type_line: &str, cost: &str, oracle: &str) -> CardIn
         .expect("the copying ability")
         .clone();
     let mut engine = test_engine(2);
-    put_permanent(&mut engine, 0, "bear", "Creature - Bear", Vec::new());
-    engine.state.players[0].battlefield[0].definition.mana_cost = "{G}".to_string();
+    // The mana cost is one of the copied values: it belongs to the card.
+    let mut bear = test_definition("bear", "Creature - Bear");
+    bear.mana_cost = "{G}".to_string();
+    let bear = test_instance("bear", bear, "player-0");
+    engine.state.players[0].battlefield.push(bear);
     put_permanent(&mut engine, 0, "source", type_line, rules);
     engine
         .admit_explicit_test_fixture_objects()

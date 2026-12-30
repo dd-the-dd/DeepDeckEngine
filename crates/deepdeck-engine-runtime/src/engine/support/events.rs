@@ -117,6 +117,9 @@ pub(in crate::engine) fn triggered_event_supported(event: &Value) -> bool {
                     .get("duringOpponentTurn")
                     .is_none_or(Value::is_boolean)
                 && event.get("sourceMustAttack").is_none_or(Value::is_boolean)
+                && event_batch::attacker_ownership_supported(event)
+                && (event.get("ownership").is_none()
+                    || value_kind(event) == Some("controlledCreaturesAttacked"))
                 // `SOURCE and/or ATTACKERS`: the source counts whatever the
                 // attacker filter says.
                 && event.get("includesSource").is_none_or(|includes| {

@@ -239,6 +239,37 @@
       }
     },
     {
+      "id": "sibling-commander-attack",
+      "request": {
+        "cardName": "Quiet Banner",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}",
+        "oracleText": "Whenever you attack with your commander, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"controlledCreaturesAttacked\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"ownership\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
       "id": "sibling-paid-life",
       "request": {
         "cardName": "Quiet Ledger",

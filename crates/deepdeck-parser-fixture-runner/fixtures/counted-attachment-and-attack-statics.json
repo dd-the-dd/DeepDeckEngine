@@ -153,7 +153,7 @@
         "cardStatus": "canonical",
         "abilities": [
           {
-            "index": 0,
+            "index": 1,
             "status": "canonical",
             "ruleAssertions": [
               {
@@ -306,6 +306,37 @@
               {
                 "pointer": "",
                 "contains": "\"Aura\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-attached-count-of-each",
+      "request": {
+        "cardName": "Quiet Armory",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}",
+        "oracleText": "Each creature you control gets +1/+1 for each Aura attached to it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"attachedTo\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"affectedObject\""
               }
             ]
           }

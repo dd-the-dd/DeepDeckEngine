@@ -114,12 +114,19 @@ fn the_source_or_the_commander_attacking_is_the_same_event() {
     engine.state.players[0].battlefield[1]
         .definition
         .is_commander = true;
+    let mut borrowed = test_definition("borrowed", "Legendary Creature - Ox");
+    borrowed.is_commander = true;
+    let mut borrowed = test_instance("borrowed", borrowed, "player-1");
+    borrowed.controller = "player-0".to_string();
+    engine.state.players[0].battlefield.push(borrowed);
     admit(&mut engine);
     let leader = permanent(&engine, "leader").expect("the leader").clone();
     for (attackers, observed) in [
         (vec!["leader"], true),
         (vec!["commander"], true),
         (vec!["leader", "commander"], true),
+        // CR 903.3: another player's commander is not yours.
+        (vec!["borrowed"], false),
         (vec!["bear"], false),
     ] {
         let ids = attackers

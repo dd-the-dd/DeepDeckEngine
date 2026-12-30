@@ -109,7 +109,53 @@ pub(super) fn excludes_source_member(
     event["excludeSource"].as_bool() == Some(true) && member_id == source.instance_id
 }
 
+/// `ownership` of an attack-declaration batch (`your commander`, CR 903.3):
+/// whether the attacker's owner is, or is not, the ability's controller.
+fn attacker_ownership_matches(
+    event: &Value,
+    source: &super::CardInstance,
+    attacker: &super::CardInstance,
+) -> bool {
+    match event["ownership"].as_str() {
+        Some("owned") => attacker.owner == source.controller,
+        Some("notOwned") => attacker.owner != source.controller,
+        _ => event.get("ownership").is_none(),
+    }
+}
+
+/// The owner relation a batch event may state (see
+/// [`attacker_ownership_matches`]).
+pub(super) fn attacker_ownership_supported(event: &Value) -> bool {
+    event
+        .get("ownership")
+        .is_none_or(|ownership| matches!(ownership.as_str(), Some("owned" | "notOwned")))
+}
+
 impl GameEngine {
+    /// Whether a declared attacker is one of the attackers the batch event
+    /// names: its controller relation, then its filter and its owner.
+    pub(super) fn attack_batch_member(
+        &self,
+        event: &Value,
+        source: &super::CardInstance,
+        attacker: &super::CardInstance,
+    ) -> bool {
+        if !batch_member_controller_matches(event, &source.controller, &attacker.controller) {
+            return false;
+        }
+        // `SOURCE and/or ATTACKERS`: the source is a member whatever the
+        // filter and the owner say (CR 508.1).
+        if event["includesSource"].as_bool() == Some(true)
+            && attacker.instance_id == source.instance_id
+        {
+            return true;
+        }
+        attacker_ownership_matches(event, source, attacker)
+            && event
+                .get("where")
+                .is_none_or(|filter| self.permanent_matches_effective_filter(attacker, filter))
+    }
+
     /// The attack-declaration batch matcher (`controlledCreaturesAttacked`,
     /// CR 508.1, 603.2c): one declaration is one event for all attackers.
     /// It counts the declared attackers in the pattern's controller relation
@@ -130,17 +176,11 @@ impl GameEngine {
             .filter(|attacker_id| {
                 self.permanent_position(attacker_id)
                     .is_some_and(|(player_index, card_index)| {
-                        let permanent = &self.state.players[player_index].battlefield[card_index];
-                        batch_member_controller_matches(
+                        self.attack_batch_member(
                             event,
-                            &source.controller,
-                            &permanent.controller,
-                        ) && (event.get("where").is_none_or(|where_filter| {
-                            self.permanent_matches_effective_filter(permanent, where_filter)
-                            // `SOURCE and/or ATTACKERS`: the source is a member
-                            // whatever the filter says (CR 508.1).
-                        }) || (event["includesSource"].as_bool() == Some(true)
-                            && permanent.instance_id == source.instance_id))
+                            source,
+                            &self.state.players[player_index].battlefield[card_index],
+                        )
                     })
             })
             .collect::<Vec<_>>();

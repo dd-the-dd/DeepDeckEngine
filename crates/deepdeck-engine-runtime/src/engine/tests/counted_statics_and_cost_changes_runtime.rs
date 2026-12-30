@@ -33,6 +33,10 @@ fn attack(engine: &mut GameEngine, attackers: &[&str]) {
             defending_player_id: "player-1".to_string(),
         })
         .collect();
+    for card in &mut engine.state.players[0].battlefield {
+        let attacking = attackers.contains(&card.instance_id.as_str());
+        card.flags.insert("attacking".to_string(), attacking);
+    }
 }
 
 fn power_toughness(engine: &GameEngine, id: &str) -> (i32, i32) {
@@ -463,7 +467,38 @@ fn only_an_equip_ability_that_targets_the_enchanted_creature_costs_less() {
 }
 
 #[test]
-fn casting_sacrifices_half_the_lands_rounded_up() {
+fn a_creature_grows_for_each_attachment_of_its_own() {
+    // CR 611.3a: `it` is each affected creature, never the source. The
+    // attachments of every player count, whoever controls them.
+    let rules = parsed_rules(
+        "Quiet Armory",
+        "Enchantment",
+        "{2}{G}",
+        "Each creature you control gets +2/+2 for each Aura and Equipment attached to it.",
+    );
+    let mut engine = test_engine(2);
+    put_permanent(&mut engine, 0, "armory", "Enchantment", rules);
+    for id in ["dressed", "bare"] {
+        put_permanent(&mut engine, 0, id, "Creature - Bear", Vec::new());
+    }
+    put_permanent(&mut engine, 1, "theirs", "Creature - Bear", Vec::new());
+    attach(&mut engine, 0, "blade", "Artifact - Equipment", "dressed");
+    attach(&mut engine, 1, "curse", "Enchantment - Aura", "dressed");
+    attach(&mut engine, 1, "relic", "Artifact", "dressed");
+    attach(&mut engine, 1, "gift", "Enchantment - Aura", "theirs");
+    ready(&mut engine);
+    assert_eq!(power_toughness(&engine, "dressed"), (6, 6));
+    assert_eq!(power_toughness(&engine, "bare"), (2, 2));
+    assert_eq!(power_toughness(&engine, "theirs"), (2, 2));
+}
+
+/// A player about to cast a spell of `mana_cost` that costs half their lands,
+/// and the action that casts it when one is legal.
+fn half_lands_cast(
+    mana_cost: &str,
+    lands: usize,
+    land_rules: &[Value],
+) -> (GameEngine, Option<LegalAction>) {
     let rules = parsed_rules(
         "Tectonic Split",
         "Enchantment",
@@ -473,34 +508,82 @@ fn casting_sacrifices_half_the_lands_rounded_up() {
     let mut engine = test_engine(2);
     engine.state.active_player = 0;
     engine.state.step = GameStep::PrecombatMain;
-    for id in ["land-1", "land-2", "land-3"] {
-        put_permanent(&mut engine, 0, id, "Land", Vec::new());
+    for index in 0..lands {
+        let id = format!("land-{index}");
+        put_permanent(&mut engine, 0, &id, "Land", land_rules.to_vec());
     }
     put_permanent(&mut engine, 0, "bear", "Creature - Bear", Vec::new());
     let mut definition = test_definition("split", "Enchantment");
     definition.rules = rules;
+    definition.mana_cost = mana_cost.to_string();
     engine.state.players[0].hand = vec![test_instance("split", definition, "player-0")];
     ready(&mut engine);
-    let action = engine
-        .legal_priority_actions(0)
-        .into_iter()
-        .find(|action| {
-            action.kind == ActionKind::CastSpell
-                && action.card_instance_id.as_deref() == Some("split")
-        })
-        .expect("three lands can pay");
+    let action = engine.legal_priority_actions(0).into_iter().find(|action| {
+        action.kind == ActionKind::CastSpell && action.card_instance_id.as_deref() == Some("split")
+    });
+    (engine, action)
+}
+
+#[test]
+fn casting_sacrifices_half_the_lands_rounded_up() {
+    for (lands, sacrificed) in [(0, 0), (1, 1), (3, 2), (4, 2)] {
+        let (mut engine, action) = half_lands_cast("{0}", lands, &[]);
+        engine
+            .apply_priority_action(&action.expect("the lands can pay"), &mut Wanted::default())
+            .expect("the spell is cast");
+        assert!(permanent(&engine, "bear").is_some());
+        assert_eq!(engine.state.players[0].graveyard.len(), sacrificed);
+        assert_eq!(
+            engine.state.players[0].battlefield.len(),
+            lands - sacrificed + 1
+        );
+    }
+}
+
+#[test]
+fn the_caster_names_each_sacrificed_land_whatever_their_number() {
+    // Half of 24 lands: 2,704,156 sets of 12, every one of them reachable.
+    let (mut engine, action) = half_lands_cast("{0}", 24, &[]);
+    let wanted = [
+        "land-23", "land-1", "land-22", "land-3", "land-21", "land-5", "land-20", "land-7",
+        "land-19", "land-9", "land-18", "land-11",
+    ];
+    let mut provider = Wanted {
+        values: wanted.to_vec(),
+        requests: 0,
+    };
     engine
-        .apply_priority_action(&action, &mut Wanted::default())
+        .apply_priority_action(&action.expect("the lands can pay"), &mut provider)
         .expect("the spell is cast");
-    let player = &engine.state.players[0];
-    assert_eq!(player.battlefield.len(), 2, "one land and the creature");
-    assert!(
-        player
-            .battlefield
-            .iter()
-            .any(|card| card.instance_id == "bear")
+    assert_eq!(provider.requests, 12);
+    let buried = engine.state.players[0]
+        .graveyard
+        .iter()
+        .map(|card| card.instance_id.as_str())
+        .collect::<BTreeSet<_>>();
+    assert_eq!(buried, wanted.into_iter().collect());
+}
+
+#[test]
+fn the_mana_payment_leaves_the_lands_the_cost_still_takes() {
+    // CR 118.3, 601.2f-h: a land sacrificed for mana can't be sacrificed
+    // again, and the number was locked before the mana was made.
+    let land = parsed_rules(
+        "Quiet Vein",
+        "Land",
+        "",
+        "{T}, Sacrifice this land: Add {C}{C}.",
     );
-    assert_eq!(player.graveyard.len(), 2);
+    for (lands, castable) in [(1, false), (2, true)] {
+        let (mut engine, action) = half_lands_cast("{2}", lands, &land);
+        assert_eq!(action.is_some(), castable, "{lands}");
+        if let Some(action) = action {
+            engine
+                .apply_priority_action(&action, &mut Wanted::default())
+                .expect("the spell is cast");
+            assert_eq!(engine.state.players[0].graveyard.len(), 2);
+        }
+    }
 }
 
 #[test]

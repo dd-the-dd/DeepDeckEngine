@@ -2413,7 +2413,11 @@ fn lower_attack_declaration(
     let EventMultiplicity::PerEvent { minimum } = node.attackers.multiplicity else {
         return Err(cursor.fail("`N or more` attackers of one declaration"));
     };
-    let predicate = &node.attackers.query.predicate;
+    // `your commander` (CR 903.3): the attackers' owner is a relation of the
+    // batch event (`ownership`), never a characteristic.
+    let (predicate, ownership) = split_collection_ownership(&node.attackers.query.predicate)
+        .ok_or_else(|| cursor.fail("an ownership relation at the top level of the attackers"))?;
+    let predicate = &predicate;
     // `SOURCE and at least N other PREDICATE attack` (CR 702.149a): the
     // companions are counted apart from the source, so their predicate may
     // compare with the source's own characteristics (`with power greater
@@ -2435,6 +2439,14 @@ fn lower_attack_declaration(
         "player": controller(),
         "where": filter,
     });
+    if let Some(ownership) = ownership {
+        cursor.enter("trigger.attack-declaration.ownership-support");
+        cursor.require(
+            node.source.is_none(),
+            "attackers of one owner without the source among them",
+        )?;
+        lowered["ownership"] = json!(ownership);
+    }
     if node.source_alternative {
         cursor.enter("trigger.attack-declaration.source-alternative-support");
         cursor.require(

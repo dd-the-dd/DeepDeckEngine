@@ -6016,9 +6016,17 @@ fn compared_object(comparison: &super::ConditionComparison) -> Option<PermanentE
             NumericExpression::ObjectProperty { object, .. }
             | NumericExpression::CountCounters { object, .. },
         ) => Some(PermanentEffectReference::Source(*object)),
+        super::ConditionNumber::Expression(NumericExpression::PermanentCount(count)) => {
+            attachment_count_host(&count.predicate)
+        }
         _ => None,
     };
     match (&comparison.left, &comparison.right) {
+        // `an Aura is attached to this creature`: `it` may mean that Aura.
+        (
+            super::ConditionNumber::Expression(NumericExpression::PermanentCount(_)),
+            super::ConditionNumber::Integer(1),
+        ) if comparison.operator == super::NumericComparisonOperator::GreaterThanOrEqual => None,
         (
             super::ConditionNumber::Expression(NumericExpression::Quantity(quantity)),
             super::ConditionNumber::Integer(1),
@@ -6027,6 +6035,22 @@ fn compared_object(comparison: &super::ConditionComparison) -> Option<PermanentE
         | (super::ConditionNumber::Integer(_), object) => object_of(object),
         _ => None,
     }
+}
+
+/// The object whose attachments a count counts (`this creature is enchanted by
+/// exactly one Aura`, CR 303.4, 301.5): the sentence is about that object, the
+/// attachments are its counted complement.
+fn attachment_count_host(predicate: &ObjectPredicate) -> Option<PermanentEffectReference> {
+    let ObjectPredicate::Intersection(operands) = predicate else {
+        return None;
+    };
+    operands.iter().find_map(|operand| match operand {
+        ObjectPredicate::Relation(super::ObjectRelation::Related(super::RelatedObject {
+            kind: super::ObjectRelationKind::AttachedTo,
+            anchor: super::RelationAnchor::Object(reference @ PermanentEffectReference::Source(_)),
+        })) => Some(*reference),
+        _ => None,
+    })
 }
 
 /// Whether the quantity measures only the cards exiled with the source.
