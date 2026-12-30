@@ -1,6 +1,8 @@
 //! Port of `petri_build_core.py`: the state every rule family shares, the IR quantities as arc weights, the
 //! filters on cards and kinds, the enter and event signals, and what a permanent leaving takes with it.
 
+use crate::build::legends::tokens_not_legendary;
+use crate::build::player_amounts::has_x_counters;
 use crate::build::statics::card_types;
 use crate::build::tools::Entry;
 use crate::build::turn::rules_net;
@@ -492,8 +494,12 @@ pub struct Builder {
     pub reflexes: Vec<(Sym, Sym, Sym)>,
     /// The enter triggers owed by a cast (`enters_then_aims`).
     pub entered: Vec<Sym>,
+    /// Every enter trigger waits until its permanent is there (`mass_returns_there`).
+    pub enters_wait: bool,
     pub etb: Map<Sym, Vec<Entry>>,
     pub etb_if: Map<Sym, Vec<(Entry, (Sym, f64))>>,
+    /// The permanents a spell untaps by targeting them (`chosen_untaps`).
+    pub untapped_targets: Vec<super::chosen_untaps::Untapped>,
     pub untapped_lands: Set<Sym>,
     pub target_bases: Map<Sym, Arc<Transition>>,
     /// The moves of `target_bases` whose base is an object of its own in Python, not the net's move of that id
@@ -535,8 +541,12 @@ pub struct Builder {
     pub flash_requests: Map<Sym, (Sym, Ir, bool, Sym)>,
     /// The cards with suspend (side, card), and the time counters they are exiled with (`suspend`).
     pub suspended: Map<(Sym, Sym), i64>,
+    /// The cards an effect may exile with time counters, and the most it puts on them (`cards_given_time`).
+    pub given_time: Map<(Sym, Sym), i64>,
     pub offered: Map<Sym, (Sym, Sym, Ir, i64)>,
     pub gives: Map<Sym, (Sym, Sym, crate::cards::readers::Give)>,
+    /// The cards exiled from a library that may be played only when a filter accepts them (`filtered_exiles`), whose.
+    pub filtered_exiles: Map<Sym, (Sym, crate::cards::readers::Exiled)>,
     pub nth_draws: Map<Sym, (Sym, i64)>,
     pub nth_casts: Map<Sym, (Sym, i64)>,
     pub free_when: Vec<(Sym, Sym, Sym, Ir)>,
@@ -626,6 +636,10 @@ pub struct Builder {
     /// "Whenever a Ninja you control deals combat damage to a player": (its trigger place, side, card, which creatures).
     pub combat_watchers: Vec<(Sym, Sym, Sym, Ir)>,
     pub block_triggers: Vec<(Sym, Sym, Sym, (Sym, Ir, bool))>,
+    /// What triggers when the other player destroys a permanent (`destructions_watched`).
+    pub destroyed_watchers: Vec<super::destructions::Waiting>,
+    /// What triggers once for a declaration of attackers (`attack_declarations`).
+    pub attack_declared: Vec<super::attack_declarations::Waiting>,
     pub statics: Vec<(Sym, Sym, Ir)>,
     pub scope: Option<(Sym, Sym)>,
     /// The counters the ability has put on its own permanent before the effect being read (`counters_put_before`).
@@ -649,6 +663,8 @@ pub struct Builder {
     pub copy_arcs: Vec<(Sym, Expr)>,
     pub named_effects: Map<(Sym, Sym), Vec<crate::build::names::NamedEffect>>,
     pub named_moves: Map<(Sym, Sym), Map<Sym, Set<Sym>>>,
+    /// Per lasting bonus place, the counters of the permanents that chose a creature type and give it (`typed_counters`).
+    pub typed_pools: Map<Sym, Vec<Sym>>,
     /// The kind a creature leaves and the one it goes to as an Aura falls off it: one creature, though neither kind is in the
     /// lineage of the other (`same_object_moved`).
     pub shed_kinds: Set<((Sym, Sym), (Sym, Sym))>,
@@ -662,6 +678,11 @@ pub struct Builder {
     pub commander_colors: Map<Sym, Option<Vec<Sym>>>,
     /// The permanents that keep a colour chosen as they enter, with the colours to choose from (`colors_kept`).
     pub dyed: Map<(Sym, Sym), Vec<Sym>>,
+    /// The permanents that enter tapped by a static of their own (`sources_enter_tapped`).
+    pub tapped_themselves: Vec<(Sym, Sym)>,
+    pub mana_multipliers: Vec<crate::build::mana_multiplied::ManaMultiplier>,
+    pub enchanted_costs: Vec<crate::build::enchanted_costs::EnchantedCost>,
+    pub enchanted_sizes: Vec<crate::build::enchanted_costs::EnchantedSize>,
     /// Per `perCast:` place: the spells it counts, and the marker of its source (`taxes_per_spell`).
     pub taxed_per_cast: Map<Sym, (Sym, Sym)>,
     pub holds: Vec<(Sym, Sym, Sym, Sym, i64, Ir)>,
@@ -1261,6 +1282,9 @@ impl Builder {
         if let Some(bound) = self.bound_quantity(quantity, side) {
             return bound;
         }
+        if let Some(amount) = self.player_amount(quantity, side) {
+            return amount;
+        }
         if kind == "integer" {
             if let value @ (Ir::Int(_) | Ir::Float(_)) = quantity.get("value") {
                 return constant(value.num().unwrap_or(0.0));
@@ -1380,6 +1404,9 @@ impl Builder {
                     .place_as(sym!("damaged:{q}"), "counter", Some(q), "", false),
                 1.0,
             );
+        }
+        if let Some(counted) = self.events_counted(quantity, side) {
+            return counted;
         }
         if kind == "sumPowers" && of_creatures() {
             // the total power of a side's creatures: each kind's, by how many are in play, and their +1/+1 counters
@@ -1693,7 +1720,10 @@ impl Builder {
         let decision: Sym = quantity.get("decisionId").py_str().into();
         let id: Sym = quantity.get("id").py_str().into();
         let asked = kind == "decisionResult";
-        if asked && decision == X_DECISION && (paid_x(&scoped) || read::spell_x(&scoped)) {
+        if asked
+            && decision == X_DECISION
+            && (paid_x(&scoped) || read::spell_x(&scoped) || has_x_counters(&scoped))
+        {
             return Some(tokens(sym!("bound:chosen:{X_DECISION}"), 1.0)); // one value per variant (`chosen_variants`)
         }
         if asked
@@ -2471,6 +2501,8 @@ impl Builder {
         legendary: bool,
     ) -> Sym {
         let definition = self.defined(side, card).cloned().unwrap_or_else(Ir::empty);
+        let mut rules = definition.get("rules").items().iter();
+        let legendary = legendary && !rules.any(tokens_not_legendary);
         let (power, toughness) =
             body.unwrap_or_else(|| (read::power(&definition), read::toughness(&definition)));
         let kind = sym!(

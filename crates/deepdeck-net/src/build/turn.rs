@@ -5,13 +5,15 @@ use super::combat_moves::{
     FIRST_STRIKE_PASS, add_combat, block_requirements, combat_pass_arcs, first_strikers_in_combat,
     lasting_counters, one, rest_of, tok,
 };
+use super::copied_spells::NEXT_COPIED;
+use super::event_counts::CAST_FROM_HAND;
 use crate::net::BIG_GUARD;
 use crate::zones::{
     COLORS, IDLE_ZONES, SORCERY_STEPS, STEPS, instant_window, is_priority_step, phase_place,
     sorcery_window,
 };
 use crate::{
-    Expr, Family, Guard, Map, Marking, PetriNet, Sym, Transition, constant, lin, sym, unless,
+    Expr, Family, Guard, Map, Marking, PetriNet, Sym, Transition, constant, least, lin, sym, unless,
 };
 
 pub const POISON: f64 = 10.0;
@@ -209,12 +211,21 @@ pub fn step_pass(
             .extend(players.iter().map(|q| sym!("leftThisTurn:{q}")));
         t.resets
             .extend(starting(net, &[&format!("playableNext:{p}:")])); // their last turn (`play_exiled`)
+        // "until your next turn": no longer playable (`filtered_exiles`)
+        for soon in starting(net, &[&format!("playableSoon:{p}:")]) {
+            let [now, next] = ["playable:", "playableNext:"]
+                .map(|zone| Sym::new(&soon.replacen("playableSoon:", zone, 1)));
+            t.inputs
+                .push((now, least(least(tok(now), tok(next)), tok(soon))));
+            t.resets.push(soon);
+        }
         let lasting = starting(net, &[&format!("lasting:{p}:")]); // "until your next turn" (`lasting_statics`)
         t.resets
             .extend(lasting.into_iter().filter(|p| lasts_until(*p, "next")));
         t.resets
             .extend(players.iter().map(|q| sym!("creaturesDied:{q}")));
-        t.resets.extend(starting(net, &["counteredSpells:"]));
+        t.resets
+            .extend(starting(net, &["counteredSpells:", CAST_FROM_HAND]));
         let counts = ["creaturesLeft", "drawnThisTurn", "damaged", "gyArrived"];
         t.resets.extend(
             std::iter::once(sym!("exiledThisTurn"))
@@ -226,11 +237,16 @@ pub fn step_pass(
                 .filter(|place| net.has(*place)),
         );
         for q in &players {
-            let gained = sym!("gainedAtTurn:{q}");
-            if net.has(gained) {
-                // the life gained so far, as `lostAtTurn` for the life lost
-                t.resets.push(gained);
-                t.outputs.push((gained, tok(sym!("lifeGained:{q}"))));
+            // the life gained and the cards discarded so far, as `lostAtTurn` for the life lost
+            for (start, total) in [
+                ("gainedAtTurn", "lifeGained"),
+                ("discardedAtTurn", "discarded"),
+            ] {
+                let start = sym!("{start}:{q}");
+                if net.has(start) {
+                    t.resets.push(start);
+                    t.outputs.push((start, tok(sym!("{total}:{q}"))));
+                }
             }
         }
         t.resets.extend(starting(net, &["fired:"])); // "once each turn" triggers
@@ -330,6 +346,7 @@ pub fn step_pass(
                 "granted:",
                 "equipped:",
                 "installed:",
+                NEXT_COPIED,
                 "gyExileEot:",
                 "stays:",
             ],

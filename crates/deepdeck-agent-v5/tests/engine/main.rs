@@ -1,6 +1,7 @@
 //! The agent asked by the Engine itself: what it plays from a position made of printed cards, and which copy it plays it with.
 //! The cards are compiled from their Oracle text, as for a match.
 
+mod amounts;
 mod attack_limits;
 mod blocks;
 mod carpets;
@@ -8,6 +9,7 @@ mod copies;
 mod countered;
 mod delved;
 mod discards;
+mod drained;
 mod dredged;
 mod elves;
 mod entries;
@@ -20,6 +22,7 @@ mod ignored;
 mod kicked;
 mod last_blocker;
 mod legends;
+mod life_lost;
 mod looked_at;
 mod made_once;
 mod may;
@@ -37,6 +40,7 @@ mod repeats_win;
 mod replaced;
 mod returned;
 mod shares;
+mod spell_values;
 mod stated;
 mod storm;
 mod tolls;

@@ -3,11 +3,17 @@
 //! Owns `marking_from_decision` (where every card, creature, counter and combat step of an observed game stands in the net's
 //! places) and `known_library_depth`.
 
+use crate::build::attack_declarations::DECLARED;
+use crate::build::chosen_types::ANY_TYPE;
 use crate::build::combat_moves::strike_steps;
+use crate::build::copied_spells::copies_owed;
 use crate::build::core::str_or;
+use crate::build::countered_spells::mana_owed;
+use crate::build::event_counts::{CAST_FROM_HAND, cast_from_hand};
 use crate::build::mana::typed_place;
 use crate::build::mana_colors::{CHOSEN_COLOR, color_place};
 use crate::build::step_mana::main_phase_marks;
+use crate::build::tapped_arrivals::tapped_newcomers;
 use crate::build::tools::{parts, text_of, text_or};
 use crate::build::turn::set_phase;
 use crate::cards::readers::{
@@ -637,6 +643,18 @@ fn read_decision(
                     .fold(0.0, |sum, e| sum + number(e.get("detail").get("amount"))),
             );
         }
+        let discarded = sym!("discardedAtTurn:{side}");
+        if net.has(discarded) {
+            marking.set(discarded, -events("cardDiscarded")); // (below the counter's 0 too)
+        }
+        let from_hand = sym!("{CAST_FROM_HAND}{side}");
+        if net.has(from_hand) {
+            let casts = own_events.iter().filter(|e| e.kind() == "spellCast");
+            marking.set(
+                from_hand,
+                casts.filter(|e| cast_from_hand(e)).count() as f64,
+            );
+        }
         let searched = sym!("searched:{side}");
         if net.has(searched) {
             marking.set(searched, events("librarySearched"));
@@ -834,6 +852,7 @@ fn read_decision(
                     }
                     continue;
                 }
+                one_more("exiled"); // (a card that may be cast from there: `exiled_by_name`)
                 let last = playable.get(&(instance, whose)).copied().unwrap_or(0.0);
                 let may_play = last >= turn_number && turn_number > 0.0 && one_more("playable");
                 if castable_from_exile.contains(&instance) {
@@ -841,6 +860,10 @@ fn read_decision(
                 }
                 // an adventurer exiled on an adventure (castable from there), not one exiled otherwise
                 let adventurer = on_adventure.contains(&instance) && one_more("adventure");
+                let soon = sym!("playableSoon:{side}:{name}");
+                if may_play && last == turn_number + 1.0 && active_now == whose && net.has(soon) {
+                    marking.add(soon, 1.0); // through the other player's turn alone
+                }
                 if may_play {
                     marking.add(
                         sym!("playableNext:{side}:{name}"),
@@ -995,6 +1018,10 @@ fn read_decision(
             } else {
                 "bf"
             };
+            let newcomers = tapped_newcomers(side, name);
+            if sick && zone == "tapped" && net.has(newcomers) {
+                marking.add(newcomers, 1.0); // untapped this turn, it can't attack yet (`tapped_arrivals`)
+            }
             permanents.insert(instance, (side, kind));
             zones.insert(instance, zone);
             if creature && attacking.contains(&instance) {
@@ -1107,6 +1134,16 @@ fn read_decision(
                 let told = color_place(side, name, color);
                 if net.has(told) {
                     marking.add(told, 1.0);
+                }
+            }
+            if let Some((counter, pools)) = net.chosen_types.get(&(side, name)) {
+                // the counters of the type it chose (`typed_counters`)
+                let chosen = chosen_type(card, &definition);
+                let pool = chosen
+                    .and_then(|kind| pools.get(&kind))
+                    .or_else(|| pools.get(&Sym::from(ANY_TYPE)));
+                if let Some(pool) = pool {
+                    marking.add(*pool, number(counters.get(counter.as_str())));
                 }
             }
             if let Some(places) = named_by.get(&(side, name)) {
@@ -1293,6 +1330,13 @@ fn read_decision(
             marking.set(place, BIG_GUARD);
         }
     }
+    for modifier in
+        maps(observation, "ruleModifiers").filter(|m| m.kind() == "delayedSpellCastTrigger")
+    {
+        let mine = text_of(modifier.get("playerId")) == me_id;
+        let side = if mine { "me" } else { "opponent" };
+        copies_owed(net, &mut marking, side.into(), modifier);
+    }
     // a delayed trigger that waits for its step and stands on its own (`later_triggers`)
     for modifier in maps(observation, "ruleModifiers").filter(|m| m.kind() == "delayedStepTrigger")
     {
@@ -1301,6 +1345,7 @@ fn read_decision(
         } else {
             "opponent"
         };
+        mana_owed(net, &mut marking, side.into(), modifier); // (a countered spell's)
         let source = modifier.get("sourceCard").get("definition");
         let name = text_of(source.get("name"));
         let name = faces.get(&name).copied().unwrap_or(name);
@@ -1460,7 +1505,7 @@ fn read_decision(
                 for (place, weight) in attack
                     .outputs
                     .iter()
-                    .filter(|(place, _)| place.starts_with("trig:"))
+                    .filter(|(place, _)| place.starts_with("trig:") || place.starts_with(DECLARED))
                 {
                     let more = weight.value(&before);
                     marking.add(*place, more);

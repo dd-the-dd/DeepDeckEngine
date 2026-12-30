@@ -6,6 +6,8 @@
 use crate::build::combat_moves::shielded;
 use crate::build::core::{Builder, EachDestroyed, TARGET_POWER, creatures};
 use crate::build::declared::unread_condition;
+use crate::build::mass_returns::mass_return;
+use crate::build::time_counters::in_set_aside;
 use crate::build::tools::{Entry, effect_at, one, path_of, rule_at, text_of, text_or, tok};
 use crate::cards::face_down::FACE_DOWN;
 use crate::cards::game_pieces::GIVEN_UP;
@@ -574,6 +576,8 @@ struct Reading {
     give: Option<Give>,
     exiled: Option<Exiled>,
     swapped: bool,
+    /// Exiles cards of every graveyard and puts them onto the battlefield (`mass_returns`).
+    returned: bool,
 }
 
 impl Builder {
@@ -754,6 +758,7 @@ impl Builder {
             give: gives(&rule),
             exiled: exiled_to_play(&rule),
             swapped: swap(&rule).is_some(),
+            returned: mass_return(rule.get("effects")).is_some(),
             card,
             rules,
             rule,
@@ -826,6 +831,9 @@ impl Builder {
             let size = self.rule_place(sym!("earthSize:{side}"), side);
             outputs.push((size, self.quantity(&r.earth, side)));
         }
+        if r.returned {
+            outputs.push(self.mass_return_asked(side, name, index));
+        }
         if let Some(dig) = &r.dig {
             outputs.extend(self.dig_asked(dig, side, name, index));
         }
@@ -886,7 +894,11 @@ impl Builder {
                     if entire { "hand" } else { "top" },
                     if exiled.lasts { "next" } else { "now" },
                 );
-                let request = self.rule_place(sym!("exileReq:{side}:{what}:{when}"), side);
+                let request = if exiled.filtered() {
+                    self.exile_filtered(side, name, index, exiled)
+                } else {
+                    self.rule_place(sym!("exileReq:{side}:{what}:{when}"), side)
+                };
                 let amount = if entire {
                     one()
                 } else {
@@ -958,6 +970,9 @@ impl Builder {
             .is_some_and(|dig| dig.nodes.contains(&done.ident()))
         {
             return; // looked at, taken, the rest put away: one request (`dig_requests`)
+        }
+        if r.returned && !at.contains(".costs[") {
+            return; // one request (`mass_returns`)
         }
         if r.swapped && !at.contains(".costs[") {
             return; // a permanent for a card of a graveyard: `swap_variants`
@@ -1179,6 +1194,7 @@ impl Builder {
                 self.stack_copies.insert(place, (side, name, where_, anew));
                 outputs.push((place, one()));
             }
+            "stack" if in_set_aside(&r.card, &at) => {} // the casts that fire it do both (`spells_set_aside`)
             _ => self.said(sym!("edge:produces:{resource}")),
         }
     }

@@ -4,7 +4,10 @@
 //! `revealFromTopUntilCount`), so the walker carries those ids from a choice to the `moveCards` that uses it. Any IR
 //! node it does not know is recorded as unmapped with its path.
 
+use crate::build::copied_spells::copies_next;
 use crate::build::counters::exiled_cards;
+use crate::build::mass_returns::mass_return;
+use crate::build::time_counters::{counters_of, in_set_aside};
 use crate::cards::card_fields::{is_digits, symbols};
 use crate::cards::cast_profile::{TURNS_AHEAD, entering_options};
 use crate::cards::face_down::turned_down;
@@ -52,7 +55,7 @@ const STRUCTURAL: [&str; 26] = [
     "chooseNumber",
     "unattachPermanent",
 ];
-const STATIC_NEUTRAL: [&str; 22] = [
+const STATIC_NEUTRAL: [&str; 24] = [
     "blockRestriction", // (the build tells those it does not read: `CombatRule`)
     "retainUnspentMana",
     "grantKeyword",
@@ -75,6 +78,8 @@ const STATIC_NEUTRAL: [&str; 22] = [
     "legendRuleDoesNotApply",
     "increaseOwnCastingCost",
     "convertUnspentMana",
+    "multiplyManaProduction",
+    "attackAlone",
 ];
 const COUNT_KINDS: [&str; 6] = [
     "countObjects",
@@ -402,7 +407,10 @@ impl<'a> CardWalker<'a> {
         let mut found: Set<Sym> = Set::default();
         for event in self.events().iter().filter(|e| e.is_map()) {
             let owner = event.get("subject").get("object").get("owner");
-            if event.get("opponentOfSourceController").truthy() {
+            if event.get("opponentOfSourceController").truthy()
+                || event.kind() == "opponentDestroyedControlledPermanent"
+            {
+                // (the second: who controls what destroyed it, not whose it was)
                 found.insert(self.foe());
             } else if event.get("anyPlayer").truthy() {
                 found.extend(self.both());
@@ -707,6 +715,10 @@ impl<'a> CardWalker<'a> {
         if kind == "openingHandAction" {
             // (CR 103.6: before the first turn, where no marking of the net starts)
             return self.missing("keyword:openingHandAction", path);
+        }
+        if kind == "foretell" {
+            // (CR 702.143: exiled face down for {2}, cast from there on a later turn: no move of the net does it)
+            return self.missing("keyword:foretell", path);
         }
         if !KEYWORD_EDGES.contains(&kind) {
             return;
@@ -1269,6 +1281,10 @@ impl<'a> CardWalker<'a> {
                     x! {"effect": kind},
                 );
             }
+            // (a copy token's: `Builder::copy_kind`)
+            "removeSupertype" if objects.kind() == "self" => {}
+            // (its own entry, not another permanent's)
+            "permanentsEnterTapped" if objects.kind() == "self" => {}
             // Hosers on the opponent: their triggers (Torpor Orb), their spells, their lands.
             "suppressTriggerCreation"
             | "prohibitCast"
@@ -1578,6 +1594,10 @@ impl<'a> CardWalker<'a> {
     }
 
     pub fn effects(&mut self, effects: &Ir, path: &str, optional: bool) {
+        if let Some(all) = mass_return(effects) {
+            let exile = ir!({"kind": "exile"});
+            self.bind(all.binding, ir!({"zone": exile, "where": all.where_}));
+        }
         for (e, effect) in effects
             .items()
             .iter()
@@ -1931,6 +1951,9 @@ impl<'a> CardWalker<'a> {
                     x! {"power": effect.get("basePower")},
                 );
             }
+            // the spell that fired the trigger, exiled with time counters: its cast does it (`spells_set_aside`)
+            "installDelayedSpellCastTrigger" if copies_next(effect).is_some() => {} // (`next_spells_copied`)
+            "suspendStackItem" if in_set_aside(&self.definition, path) => {}
             "copyStackItem" | "copyResolvingStackObject" => {
                 self.emit(
                     "produces",
@@ -2280,7 +2303,18 @@ impl<'a> CardWalker<'a> {
             "destroyPermanent"
             | "exilePermanent"
             | "returnToOwnersHand"
+            | "suspendPermanent"
             | "sacrificePermanents" => {
+                // exiled with time counters (CR 702.62): an exile, and where the card waits (`exiled_with_time`)
+                let time = effect.get("timeCounters");
+                let kind = if kind == "suspendPermanent" {
+                    if counters_of(time).is_none() {
+                        self.missing(kind, path);
+                    }
+                    "exilePermanent"
+                } else {
+                    kind
+                };
                 let aimed = effect.get("permanent").or(effect.get("object"));
                 let chosen = if aimed.kind() == "decisionResult" {
                     self.bound(aimed)
@@ -2312,12 +2346,16 @@ impl<'a> CardWalker<'a> {
                     vec![foe]
                 };
                 for s in sides {
+                    let mut said = x! {"effect": kind, "filter": filter};
+                    if time.truthy() {
+                        said.push(("timeCounters", time.clone()));
+                    }
                     self.emit(
                         "targets",
                         Ability,
                         Res(s, battlefield_resource(filter)),
                         path,
-                        x! {"effect": kind, "filter": filter},
+                        said,
                     );
                 }
             }

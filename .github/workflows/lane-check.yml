@@ -29,9 +29,14 @@ jobs:
         with:
           save-if: false
       - run: cargo check --locked --all-targets -p deepdeck-net -p deepdeck-agent-v5 -p deepdeck-engine-runtime
-      - run: cargo test --locked --no-fail-fast -p deepdeck-net --test engine --test rules
+      - run: cargo test --locked --no-fail-fast -p deepdeck-net --test engine --test rules -- --skip lot1_measure
         if: success() || failure()
       - run: cargo test --locked --no-fail-fast -p deepdeck-agent-v5 --test engine
         if: success() || failure()
       - run: cargo test --locked --no-fail-fast -p deepdeck-engine-runtime --lib -- mana color
         if: success() || failure()
+      - name: What the net says of each card
+        if: success() || failure()
+        env:
+          LOT_FILES: "casting-origins-and-attachment-costs.json caused-and-paid-event-triggers.json chosen-type-cards-and-alternative-counts-lot1c.json color-counts-and-announced-player-counters-lot1c.json counted-attachment-and-attack-statics.json earlier-object-anaphora-lot1.json entry-choices-and-copy-exceptions.json joined-reminders-and-owned-entries-lot1c.json linked-exile-permissions-lot1c.json member-result-player-counts-lot1c.json multiplied-mana-and-counted-damage.json other-players-exclusions-and-that-library-lot1c.json payer-hand-stack-unions-and-command-zone-lot1c.json performer-permissions-and-counted-cast-limits-lot1c.json player-history-and-commander-counts-lot1c.json resulting-spell-limits-lot1c.json reveal-until-deferred-counts-lot1c.json target-players-graveyard-cards-lot1c.json "
+        run: cargo test --locked -p deepdeck-net --test engine lot1_measure -- --nocapture

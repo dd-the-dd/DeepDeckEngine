@@ -2,6 +2,7 @@
 //! graveyard, its modes, X, kicker, a copy) and per land play.
 
 use super::core::{Builder, MANA_SPENT, card_of, counts_mana_spent};
+use super::player_amounts::pays_x_counters;
 use super::statics::conjuncts;
 use super::tools::{none_in, one, parts, some_in, text_of, text_or, tok, variant, waits_for, who};
 use super::turn::life_payable;
@@ -497,6 +498,12 @@ impl Asking {
                         times: self.times,
                     });
                 }
+                // another cost than mana (its hand discarded): no number says it, and it is asked all the same
+                "tryPayCost" => self.out.push(Ask {
+                    under: under.clone(),
+                    amount: None,
+                    times: self.times,
+                }),
                 "conditional" => {
                     let condition = effect.get("condition");
                     if condition.kind() == "costWasPaid" {
@@ -798,6 +805,7 @@ impl Builder {
         let from_graveyard = own_graveyard_casts(definition).next().is_some();
         for way in variants {
             self.cast_way(side, name, definition, &way);
+            self.cast_from_exile(side, name, definition, &way);
             let (suffix, reads, extra, cost) = way;
             if from_graveyard {
                 // "you may cast this card from your graveyard": the same cast from there (`own_graveyard_gates`)
@@ -1192,6 +1200,10 @@ impl Builder {
                 continue; // the move that searches takes the card (`expand_picked`)
             }
             waits.push(request);
+            if give.source == "top" {
+                self.top_revealed(request, side, name, &give);
+                continue;
+            }
             let zone = give.zone();
             let prov =
                 ir!({"card": name, "gives": request, "rest": give.rest, "source": give.source});
@@ -1300,6 +1312,7 @@ impl Builder {
             t.provenance = ir!({"card": card, "declined": true});
             self.net.add(t);
         }
+        self.put_back_on_top();
         self.given_waits = waits.into_iter().map(waits_for).collect();
     }
 
@@ -2457,6 +2470,12 @@ impl Builder {
         let mut acts = false; // whether the spell does something with no target chosen
         let storm = keywords(definition).contains(&Sym::from("storm"));
         let ability = sym!("ability:{side}:{name}");
+        let resolves_away = ["Instant", "Sorcery"].map(|kind| is_type(definition, kind.into()));
+        if storm && resolves_away == [false; 2] {
+            // its copies become tokens (CR 608.3f, 702.40a), each entering with the ones before it there: of one kind, they
+            // would share their counters
+            self.said("storm:permanentCopies");
+        }
         for (index, rule) in rules
             .iter()
             .enumerate()
@@ -2464,6 +2483,7 @@ impl Builder {
         {
             let (ins, mut outs, more) = self.effect_arcs(side, name, index as i64);
             outs.extend(self.land_untaps(side, rule));
+            outs.extend(self.next_copies(side, name, rule));
             acts = acts || !ins.is_empty() || !outs.is_empty();
             t.inputs.extend(ins.iter().copied());
             if storm {
@@ -2815,7 +2835,7 @@ impl Builder {
     ) -> Vec<(Transition, Map<Sym, f64>)> {
         let mut choices: Vec<(Sym, i64, i64, Option<(Sym, f64)>)> = vec![];
         let mut x_cost: Option<(i64, Option<Sym>)> = None;
-        let mut from_life = false;
+        let (mut from_life, mut in_counters) = (false, false);
         let all = Ir::list(rules.iter().cloned());
         for rule in rules {
             let effects: Vec<&Ir> = rule
@@ -2846,6 +2866,11 @@ impl Builder {
                 choices.push((X_DECISION.into(), least, self.written(&all), None));
                 let mana = rule.get("xManaRestriction").get("mana");
                 x_cost = Some((per_x, mana.truthy().then(|| text_of(mana))));
+            }
+            if paid_x && per_x == 0 && pays_x_counters(rule) {
+                // an X paid with the player's own counters: no maximum but those they have
+                choices.push((X_DECISION.into(), 0, self.written(&all), None));
+                (x_cost, in_counters) = (Some((0, None)), true);
             }
             for (at, effect) in effects.iter().enumerate() {
                 if effect.kind() != "chooseNumber" || !effect.get("bind").truthy() {
@@ -2909,7 +2934,10 @@ impl Builder {
             return vec![(base.clone(), Map::default())];
         };
         // no maximum but what pays for it (`moves`)
-        let free = x_cost.is_some_and(|(per_x, _)| per_x != 0) || offset.is_some() || from_life;
+        let free = x_cost.is_some_and(|(per_x, _)| per_x != 0)
+            || offset.is_some()
+            || from_life
+            || in_counters;
         let placeholder = sym!("bound:chosen:{binding}");
         let is_x = binding == X_DECISION && x_cost.is_some();
         // the choices that take and make nothing (X = 0 of an ability with no other cost): left out, unless every

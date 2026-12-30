@@ -94,20 +94,6 @@ fn an_instruction_done_as_the_spell_is_cast() {
 fn a_choice_made_as_it_enters() {
     all(
         (
-            "Banner of Kinship",
-            "Artifact",
-            "{5}",
-            "",
-            "As this artifact enters, choose a creature type. This artifact enters with a fellowship counter on it for each creature you control of the chosen type.\nCreatures you control of the chosen type get +1/+1 for each fellowship counter on this artifact.",
-        ),
-        &[
-            "decision:chooseCreatureType@rules[0]",
-            "entersWith:fellowship@rules[0]",
-            "modifier:modifyPowerToughness:amount@rules[1]",
-        ],
-    );
-    all(
-        (
             "Stenn, Paranoid Partisan",
             "Legendary Creature — Human Wizard",
             "{W}{U}",
@@ -290,20 +276,7 @@ fn a_spell_that_changes_or_counters_another() {
             "",
             "Counter up to four target spells and/or abilities.\nUntap up to four target artifacts and/or creatures.",
         ),
-        &["untap:chosenTargets@rules[1]"],
-    );
-}
-#[test]
-fn a_card_exiled_that_gains_suspend() {
-    all(
-        (
-            "Suspend",
-            "Instant",
-            "{U}",
-            "",
-            "Exile target creature and put two time counters on it. If it doesn't have suspend, it gains suspend. (At the beginning of its owner's upkeep, they remove a time counter. When the last is removed, they may play it without paying its mana cost. If it's a creature, it has haste.)",
-        ),
-        &["suspendPermanent@rules[0]"],
+        &["counterStackObjects@rules[0]", "untap:attacking"],
     );
 }
 #[test]

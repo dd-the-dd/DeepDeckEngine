@@ -430,6 +430,9 @@ pub struct PetriNet {
     pub counted: Map<Sym, Expr>,
     pub counted_per: Map<Sym, f64>,
     pub count_unborn: Vec<(Sym, Sym, Sym, f64)>,
+    /// Per (side, card) that chooses a creature type as it enters: the counters it has for that type, and per type the place
+    /// that holds them (`Builder::typed_counters`; `any`: a type not listed).
+    pub chosen_types: Map<(Sym, Sym), (Sym, Map<Sym, Sym>)>,
     /// What a tax "for each other spell that player has cast this turn" counts (`perCast:`): the place of the spells cast, and
     /// those of its source's copies in play. It holds the product of the two (`Builder::taxes_per_spell`).
     pub per_cast: Map<Sym, (Sym, Vec<Sym>)>,

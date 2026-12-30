@@ -10,7 +10,8 @@ use crate::cards::graph::{in_main, other};
 use crate::cards::own_subtypes::with_own_subtypes;
 use crate::expr::constant;
 use crate::kinds::{
-    BLOCKS_ONLY_FLYERS, DESTROYS_DAMAGED, Keywords, granted, is_combat_keyword, protection_choices,
+    ATTACKS_ALONE, BLOCKS_ONLY_FLYERS, DESTROYS_DAMAGED, Keywords, granted, is_combat_keyword,
+    protection_choices,
 };
 use crate::pynum::pymax;
 use crate::{Guard, Ir, Map, Set, Sym, ir, sym};
@@ -61,8 +62,9 @@ pub const FLAG_KEYWORDS: [&str; 5] = [
 /// The name suffix of a card that came back with other types ("it's an enchantment").
 pub const RETURNED_AS: &str = " (no creature)";
 /// The value an event gives its triggers ("that much"), by the decision id they read it from.
-pub const EVENT_AMOUNTS: [(&str, &str); 2] = [
+pub const EVENT_AMOUNTS: [(&str, &str); 3] = [
     ("lifeGained", "lifeGainedAmount"),
+    ("lifeLost", "lifeLostAmount"),
     ("combatDamageToPlayer", "damageAmount"),
 ];
 pub const OWN_REMOVALS: [&str; 4] = [
@@ -142,7 +144,7 @@ fn maps(value: &Ir) -> Vec<&Ir> {
     value.items().iter().filter(|e| e.is_map()).collect()
 }
 /// `rule.get("activeFaceIndex", 0) in (0, None)`.
-fn on_front(rule: &Ir) -> bool {
+pub fn on_front(rule: &Ir) -> bool {
     let face = rule.get("activeFaceIndex");
     face.is_null() || *face == Ir::Int(0)
 }
@@ -150,7 +152,7 @@ fn creature() -> Ir {
     ir!({"kind": "cardTypeContains", "value": "Creature"})
 }
 /// "it would enter the battlefield", of the card itself.
-fn enters_itself(rule: &Ir) -> bool {
+pub fn enters_itself(rule: &Ir) -> bool {
     let event = rule.get("event");
     rule.kind() == "replacementEffect"
         && event.kind() == "wouldEnterBattlefield"
@@ -367,16 +369,24 @@ pub fn gives_free_casts(modifier: &Ir) -> bool {
 /// "You may cast this card from your graveyard", for its cost and at its timing: the statics of the card that say so there,
 /// each with its place among its rules.
 pub fn own_graveyard_casts(definition: &Ir) -> impl Iterator<Item = (usize, &Ir)> {
+    own_casts_from(definition, "graveyard")
+}
+/// The same, from the graveyard or from exile ("from your graveyard or from exile": one static, a permission per zone).
+pub fn own_casts_from<'a>(
+    definition: &'a Ir,
+    zone: &'static str,
+) -> impl Iterator<Item = (usize, &'a Ir)> {
     let rules = definition.get("rules").items().iter().enumerate();
-    rules.filter(|(_, rule)| {
+    rules.filter(move |(_, rule)| {
         let mut modifiers = rule.get("modifiers").items().iter();
-        rule.get("activeWhile").get("zone").kind() == "graveyard"
-            && modifiers.any(casts_itself_from_graveyard)
+        let works = rule.get("activeWhile").get("zone").kind();
+        (works == zone || works == "graveyardOrExile")
+            && modifiers.any(|modifier| casts_itself_from(modifier, zone))
     })
 }
-pub fn casts_itself_from_graveyard(modifier: &Ir) -> bool {
+pub fn casts_itself_from(modifier: &Ir, zone: &str) -> bool {
     modifier.kind() == "castingPermission"
-        && modifier.get("sourceZone").text() == "graveyard"
+        && modifier.get("sourceZone").text() == zone
         && modifier.get("object").kind() == "self"
         && controller_of_self(modifier.get("players"))
         && ![
@@ -635,10 +645,23 @@ pub fn keywords(definition: &Ir) -> Set<Sym> {
         {
             found.insert(BLOCKS_ONLY_FLYERS.into());
         }
+        if rule
+            .get("modifiers")
+            .items()
+            .iter()
+            .any(|m| attacks_alone(m) && m.get("object").kind() == "self")
+        {
+            found.insert(ATTACKS_ALONE.into());
+        }
     }
     found
 }
 
+/// "can only attack alone", said of the permanent itself or of the one an Aura enchants.
+pub fn attacks_alone(modifier: &Ir) -> bool {
+    modifier.kind() == "attackAlone"
+        && matches!(modifier.get("object").kind(), "self" | "attachedPermanent")
+}
 pub fn blocks_only_flyers(modifier: &Ir) -> bool {
     modifier.kind() == "blockRestriction"
         && modifier
@@ -1138,7 +1161,8 @@ pub fn mill_dig(nodes: &[Ir]) -> Option<Dig> {
 
 /// A card an ability lets its controller cast at once without paying its mana cost: where it comes from ("held":
 /// exiled with its source; "until": the first of the library a filter accepts; "random": one of the graveyard;
-/// "search": one its controller searches their library for, `found` the filter of the search).
+/// "search": one its controller searches their library for, `found` the filter of the search; "top": the card on top of
+/// the library, revealed).
 #[derive(Clone, Debug)]
 pub struct Give {
     pub source: Sym,
@@ -1151,6 +1175,8 @@ pub struct Give {
     pub cast: usize,
     pub nodes: Set<usize>,
     pub found: Ir,
+    /// How its mana value compares with that of the spell whose cast made the ability trigger.
+    pub limit: Option<Sym>,
 }
 
 impl Give {
@@ -1166,6 +1192,7 @@ impl Give {
             cast: 0,
             nodes: Set::default(),
             found: Ir::Null,
+            limit: None,
         }
     }
     /// The places its card waits in, until it is cast or left.
@@ -1244,6 +1271,9 @@ pub fn gives(rule: &Ir) -> Option<Give> {
             nodes: done,
             ..base("held", &Ir::Null)
         });
+    }
+    if let Some(top) = crate::build::revealed_cards::top_card(&nodes, cast, named) {
+        return Some(top);
     }
     let made = nodes.iter().find(|e| {
         (is_named(e.get("bind")) || is_named(e.get("stopCardBind"))) && e.ident() != cast.ident()
@@ -1356,6 +1386,19 @@ pub struct Exiled {
     pub lasts: bool,
     pub grant: usize,
     pub nodes: Set<usize>,
+    /// What the permission asks of the card, Null for any.
+    pub where_: Ir,
+    /// It ends as their next turn begins, not as that turn ends.
+    pub until_turn: bool,
+    /// It lets them cast the card, not play it as a land.
+    pub spells: bool,
+}
+
+impl Exiled {
+    /// Whether the card must be read before it may be played (`filtered_exiles`).
+    pub fn filtered(&self) -> bool {
+        self.where_.truthy() || self.until_turn
+    }
 }
 
 pub fn exiled_to_play(rule: &Ir) -> Option<Exiled> {
@@ -1368,8 +1411,10 @@ pub fn exiled_to_play(rule: &Ir) -> Option<Exiled> {
         let lasts = match grant.get("duration").kind() {
             "untilEndOfCurrentTurn" => false,
             "untilEndOfNextTurn" => true,
+            "untilNextTurn" if controller_of_self(grant.get("duration").get("player")) => true,
             _ => continue,
         };
+        let until_turn = grant.get("duration").kind() == "untilNextTurn";
         let named = action.get("card").get("binding");
         if grant.kind() != "grantPermission"
             || !matches!(action.kind(), "play" | "cast")
@@ -1404,10 +1449,18 @@ pub fn exiled_to_play(rule: &Ir) -> Option<Exiled> {
                 lasts,
                 grant: grant.ident(),
                 nodes: done,
+                where_: if until_turn {
+                    action.get("where").clone()
+                } else {
+                    Ir::Null
+                },
+                until_turn,
+                spells: action.kind() == "cast",
             });
         }
         let cards = away.get("cards");
-        if cards.kind() == "cardsInZone"
+        if !until_turn
+            && cards.kind() == "cardsInZone"
             && !cards.get("where").truthy()
             && cards.get("zone").kind() == "hand"
             && controller_of_self(cards.get("zone").get("player"))
@@ -1429,6 +1482,9 @@ pub fn exiled_to_play(rule: &Ir) -> Option<Exiled> {
                 lasts,
                 grant: grant.ident(),
                 nodes: done,
+                where_: Ir::Null,
+                until_turn: false,
+                spells: false,
             });
         }
     }
@@ -2486,8 +2542,16 @@ pub fn target_controllers(definition: &Ir, path: Sym) -> Set<Sym> {
             sides(&["foe"])
         }
         "you" | "controllerOf" if !object.truthy() || object.kind() == "self" => sides(&["own"]),
+        // "a permanent that player controls": who controls what destroyed one of yours
+        "triggeringPlayer" if destroyed_by_foe(definition, path) => sides(&["foe"]),
         _ => sides(&["foe", "own"]),
     }
+}
+/// Is `path` in a rule that triggers on what an opponent destroys?
+fn destroyed_by_foe(definition: &Ir, path: Sym) -> bool {
+    let rule = path.as_str().split('.').next().unwrap_or("");
+    let event = node_at(definition.get("rules"), rule.into());
+    event.get("event").kind() == "opponentDestroyedControlledPermanent"
 }
 
 /// What becomes of a target exiled by an effect that also returns it (`flicker`).

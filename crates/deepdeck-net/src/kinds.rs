@@ -12,6 +12,8 @@ use std::sync::Arc;
 
 pub const BLOCKS_ONLY_FLYERS: &str = "blocksOnlyFlyers";
 pub const DESTROYS_DAMAGED: &str = "destroysDamaged";
+/// "This creature can only attack alone" (`attacks_alone`).
+pub const ATTACKS_ALONE: &str = "attacksAlone";
 pub const LIFE_ON_DAMAGE: &str = "lifeOnDamage";
 pub const ALL_MUST_BLOCK: &str = "allMustBlockIfAble";
 pub const RESTRICTIONS: [&str; 3] = [BLOCKS_ONLY_FLYERS, "cantBlock", "cantAttack"];
@@ -32,12 +34,13 @@ pub const SHOWN_KEYWORDS: [&str; 12] = [
     "infect",
     "wither",
 ];
-const UNSHOWN: [&str; 5] = [
+const UNSHOWN: [&str; 6] = [
     "haste",
     "unblockable",
     "maxOneBlocker",
     LIFE_ON_DAMAGE,
     DESTROYS_DAMAGED,
+    ATTACKS_ALONE,
 ];
 pub const PROTECTION: &str = "protection:";
 pub const COLORLESS: char = 'C';
