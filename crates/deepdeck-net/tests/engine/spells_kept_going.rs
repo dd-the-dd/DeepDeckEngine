@@ -418,8 +418,7 @@ fn a_cost_that_is_no_mana_is_asked_without_a_number() {
     }
 }
 
-/// A deck with none of these cards has none of their places nor moves. (That its whole net is the one it had, order
-/// included: `net_prints`, run before and after the change.)
+/// A deck with none of these cards has none of their places nor moves.
 #[test]
 fn a_deck_without_them_has_nothing_of_theirs() {
     let theirs = [

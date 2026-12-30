@@ -16,7 +16,6 @@ mod legend_arrivals;
 mod life_this_turn;
 mod mana_condition;
 mod may_put_from_hand;
-mod net_prints;
 mod one_spell;
 mod optional_actions;
 mod protections;
