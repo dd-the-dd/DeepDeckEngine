@@ -127,7 +127,8 @@ fn ends(
         .into_iter()
         .chain(others.iter().copied())
         .collect();
-    let table = Table::new(&cards, &[MOUNTAIN]);
+    // (three copies of each: a position takes its cards from the deck)
+    let table = Table::new(&cards.repeat(3), &[MOUNTAIN]);
     let named = |names: &[&str]| -> Vec<Value> {
         names.iter().map(|n| json!({"definitionId": n})).collect()
     };
