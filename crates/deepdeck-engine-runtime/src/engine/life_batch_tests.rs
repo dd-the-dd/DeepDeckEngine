@@ -1,6 +1,18 @@
 use super::super::*;
 use rand::RngCore;
 
+struct NoChoices;
+
+impl DecisionProvider for NoChoices {
+    fn choose(
+        &mut self,
+        _state: &GameState,
+        _request: &EngineDecisionRequest,
+    ) -> Result<usize, EngineError> {
+        Err(EngineError::new("this life effect asks nothing"))
+    }
+}
+
 fn definition(id: &str, rules: Vec<Value>) -> CardDefinition {
     serde_json::from_value(
         json!({"id":id,"name":id,"typeLine":"Enchantment","manaCost":"{0}","rules":rules}),
@@ -102,6 +114,7 @@ fn run(engine: &mut GameEngine, object: &StackObject, amount: Value) -> Result<b
         object,
         &mut BTreeMap::new(),
         &BTreeMap::new(),
+        &mut NoChoices,
     )
 }
 fn watcher(engine: &mut GameEngine, condition: Option<Value>) {

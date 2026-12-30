@@ -1,6 +1,18 @@
 use super::super::*;
 use super::direct_life_effect_supported;
 
+struct NoChoices;
+
+impl DecisionProvider for NoChoices {
+    fn choose(
+        &mut self,
+        _state: &GameState,
+        _request: &EngineDecisionRequest,
+    ) -> Result<usize, EngineError> {
+        Err(EngineError::new("this life effect asks nothing"))
+    }
+}
+
 fn definition(id: &str, type_line: &str) -> CardDefinition {
     CardDefinition {
         id: id.to_string(),
@@ -104,6 +116,7 @@ fn executes_gain_and_loss_against_resolved_players() {
                 &stack_object,
                 &mut bindings,
                 &decisions,
+                &mut NoChoices,
             )
             .expect("gain life executes")
     );
@@ -118,6 +131,7 @@ fn executes_gain_and_loss_against_resolved_players() {
                 &stack_object,
                 &mut bindings,
                 &decisions,
+                &mut NoChoices,
             )
             .expect("lose life executes")
     );
@@ -136,6 +150,7 @@ fn executes_gain_and_loss_against_resolved_players() {
                 &stack_object,
                 &mut bindings,
                 &decisions,
+                &mut NoChoices,
             )
             .expect("unowned effects are declined")
     );
