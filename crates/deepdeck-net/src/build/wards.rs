@@ -15,7 +15,7 @@ use crate::build::turn::life_payable;
 use crate::cards::graph::other;
 use crate::cards::readers::{ACTIVATED, SPELL, TRIGGERED, counter_unless, is_type, number};
 use crate::expr::Term;
-use crate::kinds::lineage;
+use crate::kinds::{lineage, wears};
 use crate::net::BIG_GUARD;
 use crate::{Arcs, Expr, Guard, Ir, Set, Sym, Transition, constant, ir, lin, sym};
 
@@ -156,7 +156,7 @@ impl Builder {
                         *q == side
                             && !info.parents.is_empty()
                             && lineage(*k, info).last() == Some(&kind)
-                            && extra.iter().all(|keyword| info.keywords.has(keyword))
+                            && wears(info, extra)
                     })
                     .map(|((_, k), _)| *k);
                 out.push((

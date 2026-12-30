@@ -49,6 +49,8 @@ pub const UNKNOWN_TOKEN: &str = "unlistedToken";
 pub const UNKNOWN_KINDS: [&str; 2] = [UNKNOWN_KIND, UNKNOWN_TOKEN];
 pub const SELF_PUMP_COPIES: usize = 4;
 pub const STACKED_PROTECTIONS: usize = 2;
+/// How many attachments that give a creature the same protection are told apart.
+pub const WORN_TWICE: usize = 2;
 pub const EARTH: &str = "+earth";
 pub const ANIMATED: &str = "+creature";
 
@@ -131,12 +133,33 @@ impl Keywords {
     }
 }
 
+/// The protections of a creature that an Equipment or an Aura on it gives: they last as long as it is worn, and are not those
+/// it has until end of turn.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Worn {
+    /// Their letters, once for each that gives it (at most `WORN_TWICE`), in the order of `PROTECTIONS`.
+    pub colors: Vec<char>,
+    /// Those of them it was also given until end of turn.
+    pub lent: Vec<char>,
+}
+impl Worn {
+    /// Whether one more that gives this could not be told apart from those it wears.
+    pub fn full(&self, keyword: &str) -> bool {
+        let times = |c: char| self.colors.iter().filter(|held| **held == c).count();
+        keyword
+            .strip_prefix(PROTECTION)
+            .is_some_and(|letters| letters.chars().any(|c| times(c) >= WORN_TWICE))
+    }
+}
+
 /// What the net knows of a kind of creature (`net.kinds[(side, kind)]`).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Kind {
     pub power: f64,
     pub toughness: f64,
     pub keywords: Keywords,
+    /// Its protections (among `keywords`) that come from what it wears.
+    pub worn: Worn,
     pub card: Option<Sym>,
     pub card_copy: bool,
     pub token: bool,
@@ -205,6 +228,8 @@ impl Kind {
             ("turnOf", self.turn_of.flatten().into()),
             ("copyOf", self.copy_of.into()),
             ("notLegendary", self.not_legendary.into()),
+            ("worn", self.worn.colors.iter().collect::<String>().into()),
+            ("lent", self.worn.lent.iter().collect::<String>().into()),
         ] {
             if value.truthy() {
                 out = out.with(key, value);
@@ -381,6 +406,7 @@ pub struct Body {
     pub token: bool,
     pub stolen: bool,
     pub keywords: Keywords,
+    pub worn: Worn,
     pub power: f64,
     pub toughness: f64,
     pub pumped: bool,
@@ -398,6 +424,7 @@ pub fn same_kind(net: &PetriNet, side: Sym, body: &Body) -> Option<Sym> {
                 && info.token == body.token
                 && other.starts_with("stolen:") == body.stolen
                 && info.keywords == body.keywords
+                && info.worn == body.worn
                 && info.power == body.power
                 && info.toughness == toughness
                 && info.pumped == body.pumped
@@ -444,12 +471,107 @@ pub fn derive_kind(
     power: f64,
     toughness: f64,
 ) -> Sym {
+    derive_worn(net, side, kind, added, &[], power, toughness)
+}
+
+/// The kind a creature of `kind` becomes with what an Equipment or an Aura gives it: its protections stay apart from those
+/// that end with the turn (`Kind::worn`).
+pub fn worn_kind(
+    net: &mut PetriNet,
+    side: Sym,
+    kind: Sym,
+    given: &[Sym],
+    power: f64,
+    toughness: f64,
+) -> Sym {
+    let (worn, added): (Vec<Sym>, Vec<Sym>) = given
+        .iter()
+        .copied()
+        .partition(|k: &Sym| k.starts_with(PROTECTION));
+    derive_worn(net, side, kind, &added, &worn, power, toughness)
+}
+
+/// Whether a creature of this kind has what an Equipment or an Aura gives: its protections are had from what it wears.
+pub fn wears(info: &Kind, given: &[Sym]) -> bool {
+    given.iter().all(|k| {
+        if k.starts_with(PROTECTION) {
+            let mut asked = k.as_str()[PROTECTION.len()..].chars();
+            asked.all(|c| info.worn.colors.contains(&c))
+        } else {
+            info.keywords.has(k)
+        }
+    })
+}
+
+/// Whether a keyword given until end of turn changes nothing for a creature of this kind: it has it, and not only from what
+/// it wears.
+pub fn given_already(info: &Kind, keyword: &str) -> bool {
+    has_keyword(&info.keywords, keyword)
+        && keyword.strip_prefix(PROTECTION).is_none_or(|asked| {
+            let kept = |c| !info.worn.colors.contains(&c) || info.worn.lent.contains(&c);
+            asked.chars().all(kept)
+        })
+}
+
+/// The protections this kind was given, which end with the turn: neither its card's nor only those of what it wears.
+pub fn lent_colors(net: &PetriNet, side: Sym, kind: Sym) -> Vec<char> {
+    let info = &net.kinds[&(side, kind)];
+    let root = info.parents.last().copied().unwrap_or(kind);
+    let own =
+        (net.kinds.get(&(side, root))).map_or(vec![], |k| protected_colors(k.keywords.iter()));
+    let held = protected_colors(info.keywords.iter());
+    held.into_iter()
+        .filter(|c| info.worn.lent.contains(c) || !info.worn.colors.contains(c) && !own.contains(c))
+        .collect()
+}
+
+/// The keywords and the worn protections of a creature of `kind` given `added`, once it wears what gives `given`.
+fn with_worn(
+    net: &PetriNet,
+    side: Sym,
+    kind: Sym,
+    added: &[Sym],
+    given: &[Sym],
+) -> (Keywords, Worn) {
+    let info = &net.kinds[&(side, kind)];
+    let more = added.iter().chain(given).copied();
+    let keywords =
+        merged_keywords((info.keywords.iter()).chain(more.filter(|k| is_combat_keyword(k))));
+    let mut colors = info.worn.colors.clone();
+    for letters in given
+        .iter()
+        .filter_map(|k| k.as_str().strip_prefix(PROTECTION))
+    {
+        colors.extend(letters.chars());
+    }
+    let colors: Vec<char> = PROTECTIONS
+        .chars()
+        .flat_map(|c| {
+            let times = colors.iter().filter(|held| **held == c).count();
+            std::iter::repeat_n(c, times.min(WORN_TWICE))
+        })
+        .collect();
+    let mut lent = lent_colors(net, side, kind);
+    lent.extend(protected_colors(added.iter().copied()));
+    let lent = PROTECTIONS
+        .chars()
+        .filter(|c| lent.contains(c) && colors.contains(c))
+        .collect();
+    (keywords, Worn { colors, lent })
+}
+
+fn derive_worn(
+    net: &mut PetriNet,
+    side: Sym,
+    kind: Sym,
+    added: &[Sym],
+    given: &[Sym],
+    power: f64,
+    toughness: f64,
+) -> Sym {
     let info = net.kinds[&(side, kind)].clone();
-    let keywords = merged_keywords(
-        info.keywords
-            .iter()
-            .chain(added.iter().copied().filter(|k| is_combat_keyword(k))),
-    );
+    let (keywords, worn) = with_worn(net, side, kind, added, given);
+    let added: Vec<Sym> = added.iter().chain(given).copied().collect();
     let parents = lineage(kind, &info);
     let root = parents[parents.len() - 1];
     let body = Body {
@@ -457,6 +579,7 @@ pub fn derive_kind(
         token: info.token,
         stolen: kind.starts_with("stolen:"),
         keywords: keywords.clone(),
+        worn: worn.clone(),
         power,
         toughness,
         pumped: info.pumped,
@@ -471,7 +594,16 @@ pub fn derive_kind(
         }
         return other;
     }
-    let names: Set<Sym> = added.iter().copied().collect();
+    let names: Set<Sym> = added
+        .iter()
+        .map(|k| {
+            if given.contains(k) {
+                sym!("worn:{k}")
+            } else {
+                *k
+            }
+        })
+        .collect();
     let names: Vec<&str> = names.iter().map(|k| k.as_str()).collect();
     let derived = register_kind(
         net,
@@ -484,7 +616,7 @@ pub fn derive_kind(
     );
     if let Some(held) = net.kinds_mut().get_mut(&(side, derived)) {
         (held.card_copy, held.token, held.parents) = (info.card_copy, info.token, parents);
-        held.pumped = info.pumped;
+        (held.pumped, held.worn) = (info.pumped, worn);
     }
     derived
 }
@@ -507,6 +639,7 @@ pub fn pumped_kind(net: &mut PetriNet, side: Sym, kind: Sym, pump: (f64, f64)) -
             (held.card_copy, held.token, held.pumped) = (info.card_copy, info.token, true);
             held.parents = lineage(kind, &info);
             held.base = Some(info.ends_as(kind));
+            held.worn = info.worn;
         }
     }
     name
@@ -530,18 +663,41 @@ pub fn counted_kind(net: &mut PetriNet, side: Sym, kind: Sym, counters: i64) -> 
         if let Some(held) = net.kinds_mut().get_mut(&(side, name)) {
             (held.card_copy, held.token) = (info.card_copy, info.token);
             (held.counted, held.uncounted) = (Some(counters), Some(kind));
+            held.worn = info.worn;
         }
     }
     name
 }
 
-/// Each protection from a colour apart, to tell which of two sets is in the other.
-fn apart(keywords: &Keywords) -> Keywords {
-    let plain = keywords.iter().filter(|k| !k.starts_with(PROTECTION));
-    let colors = protected_colors(keywords.iter()).into_iter();
+/// Each protection from a colour apart, to tell which of two sets is in the other; those worn and given too are there twice.
+fn apart(info: &Kind) -> Keywords {
+    let plain = info.keywords.iter().filter(|k| !k.starts_with(PROTECTION));
+    let colors = protected_colors(info.keywords.iter()).into_iter();
     plain
         .chain(colors.map(|c| protection_keyword([c])))
+        .chain(info.worn.lent.iter().map(|c| sym!("lent:{c}")))
         .collect()
+}
+
+/// The kind a creature of `kind` is in once it wears what gives `given` (`worn_kind`), when the net has it.
+pub fn kind_worn(net: &PetriNet, side: Sym, kind: Sym, given: &[Sym]) -> Option<Sym> {
+    let info = &net.kinds[&(side, kind)];
+    let (worn, added): (Vec<Sym>, Vec<Sym>) = given
+        .iter()
+        .copied()
+        .partition(|k: &Sym| k.starts_with(PROTECTION));
+    let (keywords, worn) = with_worn(net, side, kind, &added, &worn);
+    let body = Body {
+        card: info.card,
+        token: info.token,
+        stolen: kind.starts_with("stolen:"),
+        keywords,
+        worn,
+        power: info.power,
+        toughness: info.toughness,
+        pumped: info.pumped,
+    };
+    same_kind(net, side, &body)
 }
 
 /// `_keyword_kind`: the kind a creature is in when the Engine shows it with the keywords `shown`.
@@ -552,12 +708,23 @@ pub fn keyword_kind(
     shown: impl IntoIterator<Item = Sym>,
 ) -> Sym {
     let info = &net.kinds[&(side, kind)];
-    let (own, line) = (&apart(&info.keywords), lineage(kind, info));
+    let (own, line, worn) = (&apart(info), lineage(kind, info), &info.worn.colors);
     let root = line[line.len() - 1];
-    let want = own.with(shown.into_iter().filter(|k| {
-        SHOWN_KEYWORDS.contains(&k.as_str())
-            || k.len() > PROTECTION.len() && k.starts_with(PROTECTION)
-    }));
+    let printed = net.kinds.get(&(side, root)).map(|k| &k.keywords);
+    let shown: Vec<Sym> = shown.into_iter().collect();
+    // a protection given that what it wears gives too
+    let lent = protected_colors(shown.iter().copied())
+        .into_iter()
+        .filter(|c| {
+            worn.contains(c) && !printed.is_some_and(|k| has_keyword(k, &protection_keyword([*c])))
+        })
+        .map(|c| sym!("lent:{c}"));
+    let want = own
+        .with(shown.into_iter().filter(|k| {
+            SHOWN_KEYWORDS.contains(&k.as_str())
+                || k.len() > PROTECTION.len() && k.starts_with(PROTECTION)
+        }))
+        .with(lent);
     let length = |k: Sym| -(k.chars().count() as i64);
     let (mut best, mut rank) = (kind, (true, own.len(), length(kind)));
     for ((q, other), info) in net.kinds.iter() {
@@ -565,11 +732,12 @@ pub fn keyword_kind(
             continue;
         }
         let line = lineage(*other, info);
-        let held = apart(&info.keywords);
+        let held = apart(info);
         if !own.within(&held)
             || own.len() == held.len()
             || !held.within(&want)
             || line[line.len() - 1] != root
+            || info.worn.colors != *worn
         {
             continue;
         }

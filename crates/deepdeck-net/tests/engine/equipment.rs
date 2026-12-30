@@ -186,27 +186,3 @@ fn an_equipment_that_gives_none_falls_from_a_lone_creature() {
 fn it_is_not_known_which_of_two_wears_one_that_gives_none() {
     told(PLAIN, 2);
 }
-
-/// A protection given by an Equipment or an Aura is not read: the net says so, for each.
-#[test]
-fn a_protection_an_attachment_gives_is_said_not_read() {
-    const VEIL: Printed = (
-        "Warding Veil",
-        "Enchantment — Aura",
-        "{1}",
-        "",
-        "Enchant creature\nEnchanted creature has protection from red.",
-    );
-    for given in [WARDING, VEIL] {
-        let table = Table::new(&[BEARS, given, SWAMP], &[SWAMP]);
-        assert!(
-            table
-                .net
-                .unclassified
-                .contains_key(&Sym::from("modifier:grantProtection")),
-            "{}: {:?}",
-            given.0,
-            table.net.unclassified
-        );
-    }
-}

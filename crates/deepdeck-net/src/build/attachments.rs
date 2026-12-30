@@ -10,8 +10,9 @@ use crate::cards::readers::{
 };
 use crate::kinds::{
     ANIMATED, Body, Keywords, Kind, LIFE_ON_DAMAGE, PROTECTION, RESTRICTIONS, UNKNOWN_KINDS,
-    animated_kinds, derive_kind, has_keyword, in_play_places, land_aura_kind, lineage, owner_of,
-    present, protected_colors, protection_keyword, protects, register_kind, same_kind,
+    animated_kinds, derive_kind, in_play_places, land_aura_kind, lent_colors, lineage, owner_of,
+    present, protected_colors, protection_keyword, protects, register_kind, same_kind, wears,
+    worn_kind,
 };
 use crate::net::{Family, Paid, renamed_arcs};
 use crate::zones::{BATTLEFIELD_ZONES, IDLE_ZONES, IN_PLAY_ZONES, sorcery_window};
@@ -221,10 +222,23 @@ impl Builder {
             // on the other side's creature the keywords are left out (a derived kind there would add its whole combat
             // to the net), unless the Aura restricts its blocks. Haste is left out too: it only lifts summoning
             // sickness, which the Aura's move onto a creature that entered this turn does (`new` to `bf`)
+            let warding = given.iter().any(|k| k.starts_with(PROTECTION));
+            if warding && q != owners[0] && !restricts {
+                self.said("protection:auraOnTheOtherSide");
+            }
+            if given.iter().any(|k| info.worn.full(k)) {
+                self.said("protection:severalWorn"); // (a third that gives the same colour)
+            }
             let extra: Vec<Sym> = if q == owners[0] || restricts {
                 given
                     .iter()
-                    .filter(|k| !info.keywords.has(k) && **k != "haste")
+                    .filter(|k| {
+                        if k.starts_with(PROTECTION) {
+                            !info.worn.full(k)
+                        } else {
+                            !info.keywords.has(k) && **k != "haste"
+                        }
+                    })
                     .copied()
                     .collect()
             } else {
@@ -245,7 +259,7 @@ impl Builder {
                     arrived = Some((new, ready));
                 }
             } else {
-                holder = derive_kind(
+                holder = worn_kind(
                     &mut self.net,
                     q,
                     kind,
@@ -253,6 +267,24 @@ impl Builder {
                     info.power + power,
                     info.toughness + toughness,
                 );
+                if warding
+                    && !info.pumped
+                    && let Some(base) = info.base
+                {
+                    // what it was given ends with the turn, not what it wears
+                    let body = self.net.kinds[&(q, base)].clone();
+                    let ends = worn_kind(
+                        &mut self.net,
+                        q,
+                        base,
+                        &extra,
+                        body.power + power,
+                        body.toughness + toughness,
+                    );
+                    if ends != holder {
+                        self.kind_mut(q, holder).base.get_or_insert(ends);
+                    }
+                }
                 inputs.push((ready, one()));
                 outputs = vec![(sym!("bf:{q}:{holder}"), one())];
                 arrived = Some((
@@ -998,9 +1030,99 @@ impl Builder {
                 kind,
                 (-power, -toughness),
             )));
-            self.net.add(shed);
+            let given = self.attached_protections(side, aura);
+            if given.is_empty() || !wears(info, &given) {
+                self.net.add(shed);
+                continue;
+            }
+            // what it gave goes with it: the creature is in the kind without it, wherever it is
+            let info = info.clone();
+            if info.pumped {
+                self.said("protection:auraOnAPumpedCreature");
+            }
+            let bare = self.kind_without(
+                q,
+                kind,
+                &self.attached_keywords(side, aura),
+                (info.power - power, info.toughness - toughness),
+            );
+            let link = self.rule_place(sym!("enchants:{side}:{aura}:{q}:{kind}"), side);
+            for zone in BATTLEFIELD_ZONES {
+                let here = sym!("{zone}:{q}:{kind}");
+                if !self.net.has(here) {
+                    continue;
+                }
+                let mut t = shed.clone();
+                t.id = sym!("{}{}", shed.id, tag(zone));
+                t.outputs
+                    .retain(|(p, _)| !p.starts_with("boost:") && !p.starts_with("tough:"));
+                t.inputs.push((here, one()));
+                t.outputs.push((sym!("{zone}:{q}:{bare}"), one()));
+                for (owner, other) in links.get(&(q, kind)).into_iter().flatten() {
+                    // the others it wears stay on it
+                    let old = sym!("enchants:{owner}:{other}:{q}:{kind}");
+                    if old == link || !self.net.has(old) {
+                        continue;
+                    }
+                    let new = self.rule_place(sym!("enchants:{owner}:{other}:{q}:{bare}"), *owner);
+                    t.inputs.push((old, least(one(), tok(old))));
+                    t.outputs.push((new, least(one(), tok(old))));
+                }
+                self.net.add(t);
+            }
         }
         self.equipment_falls();
+    }
+
+    /// The keywords an attachment gives.
+    fn attached_keywords(&self, side: Sym, name: Sym) -> Vec<Sym> {
+        let held = self.attached.get(&sym!("{side}:{name}"));
+        held.map_or(vec![], |a| {
+            a.get("keywords").items().iter().map(text_of).collect()
+        })
+    }
+    /// The protections among them.
+    fn attached_protections(&self, side: Sym, name: Sym) -> Vec<Sym> {
+        let mut given = self.attached_keywords(side, name);
+        given.retain(|k| k.starts_with(PROTECTION));
+        given
+    }
+    /// The kind of a creature of `kind`, of this body, once what gave it `given` is off it: it keeps its own, what else it
+    /// wears, and what it was given until end of turn. Each protection is kept or lost on its own.
+    fn kind_without(&mut self, side: Sym, kind: Sym, given: &[Sym], body: (f64, f64)) -> Sym {
+        let info = self.net.kinds[&(side, kind)].clone();
+        let source = info.parents.last().copied().unwrap_or(kind);
+        let own = self.net.kinds[&(side, source)].clone();
+        let gone = protected_colors(given.iter().copied());
+        // (once each: another that gives the same colour still does)
+        let mut rest = info.worn.colors.clone();
+        for color in gone {
+            if let Some(at) = rest.iter().position(|c| *c == color) {
+                rest.remove(at);
+            }
+        }
+        let lent = lent_colors(&self.net, side, kind).into_iter();
+        let kept: Vec<Sym> = info
+            .keywords
+            .iter()
+            .filter(|k| !k.starts_with(PROTECTION) && !given.contains(k) && !own.keywords.has(k))
+            .chain(lent.map(|c| protection_keyword([c])))
+            .collect();
+        let mut bare = source;
+        if !rest.is_empty() {
+            let rest: Vec<Sym> = rest.iter().map(|c| protection_keyword([*c])).collect();
+            bare = worn_kind(&mut self.net, side, bare, &rest, body.0, body.1);
+        }
+        if kept.is_empty() {
+            return bare;
+        }
+        let ends = self.net.kinds[&(side, bare)].ends_as(bare);
+        let bare_now = derive_kind(&mut self.net, side, bare, &kept, body.0, body.1);
+        if bare_now != bare && info.base.is_some() {
+            // what it was given ends with the turn
+            self.kind_mut(side, bare_now).base.get_or_insert(ends);
+        }
+        bare_now
     }
 
     /// Does a creature of this kind lose an Equipment of these colours?
@@ -1042,9 +1164,9 @@ impl Builder {
                     .keywords
                     .iter()
                     .copied()
-                    .filter(|k| !has_keyword(&own.keywords, k))
+                    .filter(|k| k.starts_with(PROTECTION) || !own.keywords.has(k))
                     .collect();
-                if !extra.iter().all(|k| has_keyword(&info.keywords, k)) {
+                if !wears(&info, &extra) {
                     continue; // it does not wear it
                 }
                 if sacrifices_when_unattached(&definition) {
@@ -1065,32 +1187,7 @@ impl Builder {
                     self.said("protection:equipmentOnOneOfSeveral");
                     kind
                 } else {
-                    // (a kind holds its protections as one keyword: each colour is kept or lost on its own)
-                    let gone = protected_colors(extra.iter().copied().chain(own.keywords.iter()));
-                    let colors = protected_colors(info.keywords.iter());
-                    let colors = colors.into_iter().filter(|c| !gone.contains(c));
-                    let kept: Vec<Sym> = info
-                        .keywords
-                        .iter()
-                        .filter(|k| {
-                            !k.starts_with(PROTECTION) && !extra.contains(k) && !own.keywords.has(k)
-                        })
-                        .chain(colors.map(|c| protection_keyword([c])))
-                        .collect();
-                    let bare = derive_kind(
-                        &mut self.net,
-                        side,
-                        source,
-                        &kept,
-                        info.power,
-                        info.toughness,
-                    );
-                    if bare != source {
-                        // the protection ends with the turn
-                        let ends = own.ends_as(source);
-                        self.kind_mut(side, bare).base.get_or_insert(ends);
-                    }
-                    bare
+                    self.kind_without(side, kind, &extra, (info.power, info.toughness))
                 };
                 self.said("protection:equipmentInABlock"); // (a blocked attacker keeps it until combat ends)
                 let loose = self.passing_place(sym!("loose:{side}:{name}"), side);
@@ -1192,7 +1289,7 @@ impl Builder {
                 let parent = info
                     .parents
                     .first()
-                    .and_then(|p| Some((*p, self.net.kinds.get(&(q, *p))?)));
+                    .and_then(|p| Some((*p, self.net.kinds.get(&(q, *p))?.clone())));
                 let left = |zone: &str| Transition {
                     urgent: true,
                     guards: vec![gone],
@@ -1205,6 +1302,21 @@ impl Builder {
                         sym!("{aura} has left {holder}"),
                     )
                 };
+                let protections = self.attached_protections(side, aura);
+                if !protections.is_empty() && wears(&info, &protections) {
+                    // what it gave goes with it: the kind without it, whatever else the creature was given
+                    let (power, toughness) = self.aura_bonus(side, aura, q, holder);
+                    let body = (info.power - power, info.toughness - toughness);
+                    let gone = self.attached_keywords(side, aura);
+                    let bare = self.kind_without(q, holder, &gone, body);
+                    for zone in BATTLEFIELD_ZONES {
+                        let mut t = left(zone);
+                        t.inputs.push((sym!("{zone}:{q}:{holder}"), one()));
+                        t.outputs.push((sym!("{zone}:{q}:{bare}"), one()));
+                        self.net.add(t);
+                    }
+                    continue;
+                }
                 if let Some((parent, body)) = parent {
                     let gained: Vec<Sym> = info
                         .keywords
@@ -1473,13 +1585,25 @@ impl Builder {
                 inputs: vec![(request, one())],
                 ..attach(sym!("attach:{side}:{name}:stays"), stays, "stays".into())
             });
+            if extra.iter().any(|k| k.starts_with(PROTECTION))
+                && self
+                    .net
+                    .equipment
+                    .keys()
+                    .filter(|(q, _)| *q == side)
+                    .count()
+                    > 1
+            {
+                // (an Equipment goes only to a creature that wears none that gives keywords)
+                self.said("protection:severalWorn");
+            }
             // the kind of a creature of `kind` that wears it
             let worn = |b: &mut Self, kind: Sym| {
                 let info = b.net.kinds[&(side, kind)].clone();
-                if extra.iter().all(|k| info.keywords.has(k)) {
+                if wears(&info, &extra) {
                     return kind; // it has them already
                 }
-                derive_kind(&mut b.net, side, kind, &extra, info.power, info.toughness)
+                worn_kind(&mut b.net, side, kind, &extra, info.power, info.toughness)
             };
             let kinds: Vec<Sym> = self
                 .sorted_kinds()
@@ -1527,7 +1651,7 @@ impl Builder {
                                     && *k != dressed
                                     && !info.parents.is_empty()
                                     && lineage(*k, info).last() == Some(&source)
-                                    && extra.iter().all(|e| info.keywords.has(e))
+                                    && wears(info, &extra)
                             })
                             .map(|((_, k), _)| Some((source, k))),
                     );
@@ -1576,9 +1700,12 @@ impl Builder {
                     } else if bare_worn != source {
                         // the creature it leaves loses the keywords it gave, wherever it is: the kind of the same
                         // body without them
-                        let info = &self.net.kinds[&(side, dressed)];
+                        let info = self.net.kinds[&(side, dressed)].clone();
                         let bare = if wearer == source {
                             Some(source)
+                        } else if extra.iter().any(|k| k.starts_with(PROTECTION)) {
+                            let body = (info.power, info.toughness);
+                            Some(self.kind_without(side, dressed, &extra, body))
                         } else {
                             let keywords: Keywords = info
                                 .keywords
@@ -1593,6 +1720,7 @@ impl Builder {
                                     token: info.token,
                                     stolen: false,
                                     keywords,
+                                    worn: info.worn.clone(),
                                     power: info.power,
                                     toughness: info.toughness,
                                     pumped: false,

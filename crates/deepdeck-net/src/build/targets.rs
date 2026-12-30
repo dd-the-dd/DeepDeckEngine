@@ -19,7 +19,7 @@ use crate::cards::readers::{
 };
 use crate::kinds::{
     PROTECTION, RESTRICTIONS, SELF_PUMP_COPIES, STACKED_PROTECTIONS, UNKNOWN_KINDS, derive_kind,
-    has_keyword, owner_of, power_of, present, protected_colors, pumped_kind, register_kind,
+    given_already, owner_of, power_of, present, protected_colors, pumped_kind, register_kind,
     toughness_left, toughness_of,
 };
 use crate::net::{BIG_GUARD, arc_difference, renamed_arcs, summed};
@@ -242,8 +242,14 @@ fn pump_of(effect: &Ir) -> Option<(f64, f64)> {
 }
 /// Past the colours the net stacks (`STACKED_PROTECTIONS`).
 fn too_protected(info: &Kind, keyword: Sym) -> bool {
+    // (what it wears is not stacked: only what is given to it is counted, its card's included)
+    let kept = |c: &char| !info.worn.colors.contains(c) || info.worn.lent.contains(c);
+    let held = protected_colors(info.keywords.iter())
+        .into_iter()
+        .filter(kept);
+    let more = protected_colors([keyword]).into_iter();
     keyword.starts_with(PROTECTION)
-        && protected_colors(info.keywords.iter().chain([keyword])).len() > STACKED_PROTECTIONS
+        && held.chain(more).collect::<Set<_>>().len() > STACKED_PROTECTIONS
 }
 /// `combinations_with_replacement(range(n), x)`, in its order.
 fn multisets(n: usize, x: usize, mut each: impl FnMut(&[usize]) -> bool) {
@@ -675,7 +681,7 @@ impl Builder {
             t
         };
         for ((q, kind), info) in self.sorted_kinds() {
-            if UNKNOWN_KINDS.contains(&kind.as_str()) || has_keyword(&info.keywords, &keyword) {
+            if UNKNOWN_KINDS.contains(&kind.as_str()) || given_already(&info, &keyword) {
                 continue; // (it has it already: a protection merged with others included)
             }
             if q == side
@@ -749,7 +755,7 @@ impl Builder {
                 let source_kind = info.base.unwrap_or(kind);
                 if q != side
                     || UNKNOWN_KINDS.contains(&kind.as_str())
-                    || !has_keyword(&info.keywords, &keyword)
+                    || !given_already(&info, &keyword)
                     || info.blank
                     || Some(source_kind) != source
                 {
@@ -943,7 +949,7 @@ impl Builder {
             if zone == "new" {
                 ending = sym!("bf:{q}:{kind}");
             }
-        } else if !has_keyword(&info.keywords, &keyword) {
+        } else if !given_already(&info, &keyword) {
             let derived = self.keyword_derived(q, kind, &info, keyword);
             ending = sym!("{zone}:{q}:{derived}");
             moved = renamed_arcs(&moved, &eot_places(q, kind, derived));
@@ -989,7 +995,7 @@ impl Builder {
         for ((q, kind), info) in self.sorted_kinds() {
             if !sides.contains(&q)
                 || UNKNOWN_KINDS.contains(&kind.as_str())
-                || has_keyword(&info.keywords, &keyword)
+                || given_already(&info, &keyword)
             {
                 continue;
             }
@@ -1040,7 +1046,7 @@ impl Builder {
         let Some(info) = self.net.kinds.get(&(q, kind)).cloned() else {
             return same();
         };
-        if has_keyword(&info.keywords, &keyword)
+        if given_already(&info, &keyword)
             || (info.blank && keyword != "haste" && keyword != "cantBlock")
         {
             return same(); // it has it already; one that lost its abilities keeps its kind (`_blank_kind`)
