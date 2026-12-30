@@ -9,6 +9,7 @@ mod exile_costs;
 mod exiled;
 mod flashbacks;
 mod legends;
+mod naming;
 mod nomads;
 mod now;
 mod picks;
