@@ -136,7 +136,7 @@ impl GameEngine {
             None => mana_postcost::immediate_runtime_source(action, source),
         };
         runtime_source.decisions.extend(cost_bindings);
-        let choice = if self.mana_production_requires_postcost(rule) {
+        let mut choice = if self.mana_production_requires_postcost(rule) {
             let selected_symbols = action.decisions["manaProduced"]
                 .as_array()
                 .into_iter()
@@ -148,6 +148,7 @@ impl GameEngine {
         } else {
             declared.clone()
         };
+        choice.symbols = self.asked_activation_mana(action, source, choice.symbols, provider)?;
         let mut floating_restriction = choice.spend_restriction.clone();
         if choice.snow {
             let metadata = floating_restriction.get_or_insert_with(|| json!({}));

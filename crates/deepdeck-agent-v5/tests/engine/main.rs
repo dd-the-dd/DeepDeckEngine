@@ -1,6 +1,7 @@
 //! The agent asked by the Engine itself: what it plays from a position made of printed cards, and which copy it plays it with.
 //! The cards are compiled from their Oracle text, as for a match.
 
+mod blocks;
 mod carpets;
 mod copies;
 mod countered;
@@ -12,7 +13,9 @@ mod exile_costs;
 mod exiled;
 mod faces;
 mod flashbacks;
+mod given;
 mod kicked;
+mod last_blocker;
 mod legends;
 mod looked_at;
 mod made_once;
@@ -22,11 +25,14 @@ mod nomads;
 mod now;
 mod opening;
 mod order;
+mod other_player;
 mod payments;
 mod picks;
 mod repeats;
 mod repeats_win;
+mod replaced;
 mod returned;
+mod shares;
 mod stated;
 mod storm;
 mod tolls;
@@ -139,6 +145,18 @@ impl Match {
             ..AtOnce::default()
         };
         self.agent_with(Rc::new(nets), 10.0, Some(work))
+    }
+
+    /// The same, whose playouts of one decision have so many turns in all.
+    pub fn agent_playing(&self, turns: i64) -> TreeAgent {
+        let work = Counted {
+            readings: 200,
+            turns,
+            all_in: 4,
+            positions: 20,
+            hands: 6,
+        };
+        self.agent_with(Rc::new(AtOnce::default()), 10.0, Some(work))
     }
 
     /// The same with so many seconds for a decision, on a real clock.

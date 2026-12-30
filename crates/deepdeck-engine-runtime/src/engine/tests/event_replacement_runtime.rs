@@ -303,6 +303,7 @@ fn prevention_reduces_matching_damage_and_respects_unpreventable_damage() {
             },
             3,
             false,
+            Vec::new(),
             &mut super::super::quantity_replacement::OptionalQuantityProvider(None),
         )
         .expect("replacement analysis");
@@ -465,7 +466,11 @@ fn a_resolving_spell_is_a_spell_source_with_its_own_characteristics() {
 
 fn gain(engine: &mut GameEngine, player_id: &str, amount: i32) -> Result<i32, EngineError> {
     let plan = engine
-        .prepare_life_gain(player_id, amount)?
+        .prepare_life_gain(
+            player_id,
+            amount,
+            &mut super::super::quantity_replacement::OptionalQuantityProvider(None),
+        )?
         .expect("a life-gain plan");
     engine.commit_prepared_life_gain(&plan)?;
     engine.publish_prepared_life_gain(&plan);
@@ -509,4 +514,208 @@ fn life_gain_replacements_modify_only_the_affected_players_gain() {
         error.to_string().contains("affected player's choice"),
         "{error}"
     );
+}
+
+const VITALITY: &str = "If you would gain life, you gain that much life plus 1 instead.";
+const REFLECTION: &str = "If you would gain life, you gain twice that much life instead.";
+
+/// player-0 controls the Angel as `replacer` and the Reflection as `furnace`.
+fn angel_and_reflection() -> GameEngine {
+    let vitality = parsed_rule("Angel of Vitality", "Creature - Angel", VITALITY);
+    let reflection = parsed_rule("Boon Reflection", "Enchantment", REFLECTION);
+    let mut engine = engine_with(vec![vitality], "Creature - Angel");
+    engine.state.players[0].battlefield.push(test_instance(
+        "furnace",
+        permanent_with("furnace", "Enchantment", "{4}{W}", vec![reflection]),
+        "player-0",
+    ));
+    engine
+        .admit_explicit_test_fixture_objects()
+        .expect("fixture objects are admitted");
+    engine
+}
+
+/// Answers with the first of these sources that is offered, and keeps what
+/// every option was told to lead to.
+struct Ordering {
+    first: &'static str,
+    asked: Vec<(String, Vec<Value>)>,
+}
+
+impl DecisionProvider for Ordering {
+    fn choose(
+        &mut self,
+        _state: &GameState,
+        request: &EngineDecisionRequest,
+    ) -> Result<usize, EngineError> {
+        assert_eq!(request.kind, DecisionKind::ReplacementChoice);
+        self.asked.push((
+            request.player_id.clone(),
+            request
+                .options
+                .iter()
+                .map(|option| option.decisions["replacementOutcomes"].clone())
+                .collect(),
+        ));
+        Ok(request
+            .options
+            .iter()
+            .position(|option| option.card_instance_id.as_deref() == Some(self.first))
+            .expect("the source is offered"))
+    }
+}
+
+#[test]
+fn the_player_who_gains_life_orders_what_replaces_the_gain() {
+    // 3 life: the Angel first gives (3+1)*2 = 8, the Reflection first 3*2+1.
+    for (first, expected) in [("replacer", 8), ("furnace", 7)] {
+        let mut engine = angel_and_reflection();
+        let mut provider = Ordering {
+            first,
+            asked: Vec::new(),
+        };
+        engine
+            .gain_life("player-0", 3, Some(&mut provider))
+            .expect("the gain");
+        assert_eq!(life_lost(&engine, "player-0"), -expected, "{first} first");
+        let outcome = |amount: i32| json!({"event": "lifeGain", "playerId": "player-0", "results": [{"amount": amount}]});
+        assert_eq!(
+            provider.asked,
+            [("player-0".to_string(), vec![outcome(8), outcome(7)])],
+            "one question, with what each answer comes to"
+        );
+    }
+}
+
+#[test]
+fn life_gained_by_lifelink_is_ordered_too() {
+    let mut engine = angel_and_reflection();
+    let lifelink = json!({"kind": "keywordAbility", "source": {"kind": "self"}, "ability": {"kind": "lifelink"}});
+    engine.state.players[0].battlefield[1]
+        .definition
+        .rules
+        .push(lifelink);
+    let mut provider = Ordering {
+        first: "furnace",
+        asked: Vec::new(),
+    };
+    engine
+        .deal_damage_amount_with_kind_and_origin(
+            player("player-1"),
+            3,
+            "red-creature",
+            true,
+            QuantityOrigin::RuleAction,
+            Some(&mut provider),
+        )
+        .expect("damage");
+    assert_eq!(life_lost(&engine, "player-1"), 3);
+    assert_eq!(life_lost(&engine, "player-0"), -7, "lifelink gains 3*2+1");
+    assert_eq!(provider.asked.len(), 1);
+}
+
+/// A shield of the turn that prevents the next `remaining` damage to a player.
+fn shield(engine: &mut GameEngine, player_id: &str, remaining: i32) {
+    let expires = engine.state.turn_number;
+    engine.state.rule_modifiers.push(json!({
+        "kind": "damagePreventionShield",
+        "shieldId": 7,
+        "remaining": remaining,
+        "combatOnly": false,
+        "recipient": {"playerId": player_id},
+        "sourcePermanentId": null,
+        "nextTimeOnly": false,
+        "expiresAfterTurn": expires,
+    }));
+}
+
+/// Prefers the shield, or the replacement when `shield` is false.
+struct ShieldOrFurnace {
+    shield: bool,
+    outcomes: Vec<Value>,
+}
+
+impl DecisionProvider for ShieldOrFurnace {
+    fn choose(
+        &mut self,
+        _state: &GameState,
+        request: &EngineDecisionRequest,
+    ) -> Result<usize, EngineError> {
+        assert_eq!(request.player_id, "player-1", "the damaged player");
+        self.outcomes = request
+            .options
+            .iter()
+            .map(|option| option.decisions["replacementOutcomes"]["results"].clone())
+            .collect();
+        Ok(request
+            .options
+            .iter()
+            .position(|option| option.card_instance_id.is_none() == self.shield)
+            .expect("both are offered"))
+    }
+}
+
+#[test]
+fn a_prevention_shield_is_ordered_with_a_damage_replacement() {
+    let furnace = parsed_rule("Furnace of Rath", "Enchantment", FURNACE);
+    // 5 damage and a shield of 3: (5-3)*2 = 4, or 5*2-3 = 7.
+    for (shield_first, lost) in [(true, 4), (false, 7)] {
+        let mut engine = engine_with(vec![furnace.clone()], "Enchantment");
+        shield(&mut engine, "player-1", 3);
+        let mut provider = ShieldOrFurnace {
+            shield: shield_first,
+            outcomes: Vec::new(),
+        };
+        engine
+            .deal_damage_amount_with_kind_and_origin(
+                player("player-1"),
+                5,
+                "red-creature",
+                false,
+                QuantityOrigin::Effect,
+                Some(&mut provider),
+            )
+            .expect("damage");
+        assert_eq!(life_lost(&engine, "player-1"), lost);
+        assert_eq!(
+            provider.outcomes,
+            [
+                json!([{"amount": 7, "shieldUsed": 3}]),
+                json!([{"amount": 4, "shieldUsed": 3}]),
+            ]
+        );
+    }
+    // All of it is prevented either way, but not with as much of the shield.
+    let mut engine = engine_with(vec![furnace], "Enchantment");
+    shield(&mut engine, "player-1", 10);
+    let mut provider = ShieldOrFurnace {
+        shield: true,
+        outcomes: Vec::new(),
+    };
+    engine
+        .deal_damage_amount_with_kind_and_origin(
+            player("player-1"),
+            3,
+            "red-creature",
+            false,
+            QuantityOrigin::Effect,
+            Some(&mut provider),
+        )
+        .expect("damage");
+    assert_eq!(life_lost(&engine, "player-1"), 0);
+    let left = engine
+        .state
+        .rule_modifiers
+        .iter()
+        .find(|modifier| value_kind(modifier) == Some("damagePreventionShield"))
+        .expect("the shield");
+    assert_eq!(left["remaining"], 7);
+}
+
+#[test]
+fn nine_doublers_of_damage_are_one_result() {
+    let furnace = parsed_rule("Furnace of Rath", "Enchantment", FURNACE);
+    let mut engine = engine_with(vec![furnace; 9], "Enchantment");
+    damage(&mut engine, player("player-1"), 1, "green-creature", false).expect("damage");
+    assert_eq!(life_lost(&engine, "player-1"), 1 << 9);
 }

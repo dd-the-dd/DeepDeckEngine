@@ -603,6 +603,11 @@ pub struct Builder {
     /// The triggers a payment makes, each with the place of what is paid and has not left yet (`toll_paid`).
     pub paid_first: Vec<(Sym, Sym)>,
     /// The triggers a payment makes: where each waits, whose it is, the card.
+    /// The keywords the target of the counters being read gains, for a move that gives them to no creature
+    /// (`counters_on_kinds`).
+    pub ungranted: Vec<Sym>,
+    /// Where the creature is that such a move gives them to.
+    pub granted: Option<Sym>,
     pub once_paid: Vec<(Sym, Sym, Sym)>,
     pub later: Map<Sym, (Sym, Sym, i64, Sym, Sym, bool)>,
     pub delayed_how: Map<(Sym, Sym, Sym), Sym>,
@@ -1280,6 +1285,14 @@ impl Builder {
                         whose
                     }
                 ),
+                1.0,
+            );
+        }
+        if kind == "countPlayerCounters" && quantity.get("counter").text() == super::speed::SPEED {
+            let whose = if mine { side } else { other(side) };
+            let place = sym!("{}:{whose}", super::speed::SPEED);
+            return tokens(
+                self.net.place_as(place, "counter", Some(whose), "", false),
                 1.0,
             );
         }

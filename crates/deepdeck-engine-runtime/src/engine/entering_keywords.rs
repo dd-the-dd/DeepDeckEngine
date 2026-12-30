@@ -215,14 +215,21 @@ impl GameEngine {
         decisions: &mut BTreeMap<String, Value>,
     ) -> Result<(), EngineError> {
         let candidates = self.entry_object_candidates(card, decision, decision_id, decisions)?;
-        let mut selections = Vec::new();
-        for count in (0..=candidates.len()).rev() {
-            selections.extend(Self::resolution_selections(
-                &candidates,
-                count,
-                MAX_DECLARATION_OPTIONS.saturating_sub(selections.len()),
-            ));
-        }
+        let maximum = candidates.len();
+        let choice = ObjectChoice {
+            decision_id: decision_id.to_string(),
+            candidates,
+            minimum: 0,
+            maximum,
+            constraints: Vec::new(),
+            prompt: "Choose any number of objects.".to_string(),
+        };
+        let selections = match choice.sets(SetOrder::MostFirst) {
+            ObjectSets::Listed(selections) => selections,
+            ObjectSets::Asked => {
+                return self.ask_entry_object_set(card, &choice, decisions, provider);
+            }
+        };
         let options = selections
             .into_iter()
             .enumerate()
@@ -264,6 +271,30 @@ impl GameEngine {
                 .cloned()
                 .unwrap_or_else(|| Value::Array(Vec::new())),
         );
+        Ok(())
+    }
+
+    /// Asks the entering permanent's controller for one set among too many to
+    /// be listed.
+    pub(super) fn ask_entry_object_set(
+        &self,
+        card: &CardInstance,
+        choice: &ObjectChoice,
+        decisions: &mut BTreeMap<String, Value>,
+        provider: &mut dyn DecisionProvider,
+    ) -> Result<(), EngineError> {
+        let request = EngineDecisionRequest {
+            decided_by_player_id: None,
+            id: format!("replacement:{}:{}", card.instance_id, choice.decision_id),
+            kind: DecisionKind::ReplacementChoice,
+            player_id: card.controller.clone(),
+            source_card: Some(card.clone()),
+            source_card_instance_id: Some(card.instance_id.clone()),
+            choice: None,
+            options: Vec::new(),
+        };
+        let chosen = self.ask_object_set(request, choice, SetOrder::MostFirst, provider)?;
+        decisions.insert(choice.decision_id.clone(), json!(chosen));
         Ok(())
     }
 

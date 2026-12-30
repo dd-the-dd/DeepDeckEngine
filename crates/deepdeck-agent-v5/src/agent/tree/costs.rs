@@ -158,6 +158,7 @@ impl TreeAgent {
         };
         let exact = among.least() == among.most();
         let casts: Vec<(Move, Move)> = ways(&tree, &root, &item, me())
+            .moves
             .into_iter()
             .filter(|(t, _)| {
                 let n = count(t);

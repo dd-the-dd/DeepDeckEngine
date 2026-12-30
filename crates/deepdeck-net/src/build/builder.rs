@@ -5,7 +5,7 @@
 
 use super::core::{Builder, counters_entered_with};
 use super::tools::{parts, text_of, type_line};
-use super::unread::{answers, text_gaps, unmapped};
+use super::unread::{answers, color_changes, text_gaps, unmapped};
 use crate::cards::cast_profile::{TURNS_AHEAD, entering_options};
 use crate::cards::face_down::FACE_DOWN;
 use crate::cards::graph::other;
@@ -448,6 +448,8 @@ impl Builder {
         self.net.breath.stage("add_land_untaps", &self.net);
         self.poison_grants();
         self.net.breath.stage("poison_grants", &self.net);
+        self.speeds();
+        self.net.breath.stage("speeds", &self.net);
         self.kind_colors();
         self.net.breath.stage("kind_colors", &self.net);
         self.graveyard_types();
@@ -999,7 +1001,12 @@ fn built(
         });
     }
     said.retain(|_, parts| !parts.is_empty());
-    for told in [unmapped(&graph), answers(&cards, None).0, said] {
+    for told in [
+        unmapped(&graph),
+        color_changes(&cards),
+        answers(&cards, None).0,
+        said,
+    ] {
         for (name, parts) in told {
             let held = net.unread.entry(name).or_default();
             let new: Vec<Sym> = parts

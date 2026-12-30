@@ -248,7 +248,12 @@ impl GameEngine {
             } else {
                 self.state.players[self.player_index(&source_controller)?].life
             };
-            let gain = self.prepare_life_gain_at_life(&source_controller, total, base_life)?;
+            let gain = self.prepare_life_gain_at_life(
+                &source_controller,
+                total,
+                base_life,
+                &mut provider,
+            )?;
             if let Some(gain) = &gain {
                 if let Some(state) = batch
                     .states

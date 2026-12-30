@@ -22,9 +22,9 @@ use crate::pynum::floor_div_f;
 use crate::zones::{BATTLEFIELD_ZONES, COLORS, KNOWN_DEPTH, KNOWN_DEPTH_CAP, STEPS, engine_step};
 use crate::{Arcs, Guard, Ir, Map, Marking, PetriNet, Set, Sym, sym};
 
-/// The ids of the Engine's once-per-turn activation limits (CR 602.5b, CR 606.3): a permanent whose ability with such a
+/// The ids of the Engine's once-per-turn activation limits (CR 602.5b, 606.3, 702.142a): a permanent whose ability with such a
 /// limit was activated this turn carries the flag `<id>:turn:<turn>`.
-const ONCE_PER_TURN_FLAGS: [&str; 2] = ["activationRestriction", "loyaltyAbility"];
+const ONCE_PER_TURN_FLAGS: [&str; 3] = ["activationRestriction", "loyaltyAbility", "boast"];
 
 /// (Aura's side, Aura, creature's side, kind) -> the derived kind.
 type AuraKinds = Map<(Sym, Sym, Sym, Sym), Sym>;
@@ -732,7 +732,7 @@ fn read_decision(
                 counters
                     .entries()
                     .iter()
-                    .filter(|(k, _)| *k != "poison")
+                    .filter(|(k, _)| !["poison", super::speed::SPEED].contains(&k.as_str()))
                     .fold(0.0, |sum, (_, v)| sum + number(v)),
             );
         }
@@ -1338,6 +1338,7 @@ fn read_decision(
     main_phase_marks(net, &mut marking, &turn_events, &|event| {
         permanents.get(&instance_of(event)).copied()
     });
+    super::speed::speed_marks(net, &mut marking, &turn_events, active, &sides);
     let active_player = player_of(&sides, active);
     let remaining = active_player.get("landPlaysRemaining");
     let drops = if matches!(remaining, Ir::Int(_) | Ir::Float(_) | Ir::Bool(_)) {
