@@ -1,0 +1,42 @@
+name: Lane check
+
+# A throwaway branch: never in a pull request.
+on:
+  push:
+    branches: ["migration/try-*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lane-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_BUILD_JOBS: 2
+  RUST_MIN_STACK: 16777216
+  RUSTFLAGS: -Awarnings
+
+jobs:
+  lane:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: rustup show
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: false
+      - run: cargo test --locked --no-fail-fast -p deepdeck-net --test engine
+      - run: cargo test --locked --no-fail-fast -p deepdeck-agent-v5 --test engine --test optional
+        if: success() || failure()
+      - name: The amount test is red on main
+        if: success() || failure()
+        run: |
+          git checkout -q 59d8211b -- crates/deepdeck-agent-v5
+          rm crates/deepdeck-agent-v5/tests/engine/amounts.rs
+          git checkout -q ${{ github.sha }} -- crates/deepdeck-agent-v5/tests/engine/life_lost.rs
+          sed -i 's/^mod legends;/mod legends;\nmod life_lost;/' crates/deepdeck-agent-v5/tests/engine/main.rs
+          cargo test --locked -p deepdeck-agent-v5 --test engine --no-run
+          if cargo test --locked -p deepdeck-agent-v5 --test engine life_lost; then echo "green on main"; exit 1; fi
