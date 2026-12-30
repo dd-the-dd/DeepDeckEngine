@@ -9,7 +9,7 @@ const VENT: Printed = (
     "Land — Island Mountain",
     "",
     "",
-    "({T}: Add {U} or {R}.)\nAs Steam Vents enters, you may pay 2 life. If you don't, it enters tapped.",
+    "({T}: Add {U} or {R}.)\nAs this land enters, you may pay 2 life. If you don't, it enters tapped.",
 );
 const BOLT: Printed = (
     "Lightning Bolt",
