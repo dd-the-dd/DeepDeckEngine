@@ -180,6 +180,7 @@ pub fn ways(tree: &TurnTree, marking: &Marking, item: &Ir, side: Sym) -> Vec<(Mo
         })
         .collect();
     let mut out = vec![];
+    let numbers = tree.net.transitions.numbers.clone();
     for t in mine.iter().filter(|t| t.is("trigger")) {
         let Some(waits) = t
             .inputs
@@ -189,10 +190,14 @@ pub fn ways(tree: &TurnTree, marking: &Marking, item: &Ir, side: Sym) -> Vec<(Mo
         else {
             continue;
         };
-        if tree
-            .net
-            .enabled(&marking.with(waits, marking.at(waits) + 1.0), t)
-        {
+        let there = marking.with(waits, marking.at(waits) + 1.0);
+        let able = |t: &Move| tree.net.enabled(&there, t);
+        // a number with no maximum goes on past those written, as far as what pays for it
+        let larger = numbers
+            .iter()
+            .flat_map(|numbers| numbers.larger(t))
+            .take_while(&able);
+        for t in std::iter::once(t.clone()).filter(&able).chain(larger) {
             let inputs = t
                 .inputs
                 .iter()
@@ -205,7 +210,7 @@ pub fn ways(tree: &TurnTree, marking: &Marking, item: &Ir, side: Sym) -> Vec<(Mo
                     id: sym!("{}~stack", t.id),
                     inputs,
                     urgent: false,
-                    ..(**t).clone()
+                    ..(*t).clone()
                 }),
             ));
         }

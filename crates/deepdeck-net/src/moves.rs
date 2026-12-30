@@ -310,10 +310,13 @@ impl Family {
             .collect()
     }
 
+    /// Whether some number is too large for what there is: it takes more, or what a guard asks for grows.
     fn grows_cost(&self) -> bool {
-        self.slopes()
-            .iter()
-            .any(|(kind, _, more)| matches!(kind, ArcKind::In | ArcKind::Generic) && *more > 0.0)
+        self.slopes().iter().any(|(kind, _, more)| match kind {
+            ArcKind::In | ArcKind::Generic | ArcKind::Guard(Op::Ge, _) => *more > 0.0,
+            ArcKind::Guard(Op::Le, _) => *more < 0.0,
+            _ => false,
+        })
     }
 
     /// The move of the number `n`.
@@ -555,7 +558,8 @@ pub fn attach(net: &mut PetriNet) {
 /// controller could pay. None when `t` is no such move, or gives no more for more.
 pub fn optimistic(net: &PetriNet, t: &Transition) -> Option<Transition> {
     let family = net.transitions.numbers.as_ref()?.families.get(&t.id)?;
-    let mut paid: Option<(Sym, f64, f64)> = None;
+    // what is left once the last number is paid (a constant, and the places that make it), and what one more takes of it
+    let mut paid: Option<(f64, Vec<(f64, Sym)>, f64)> = None;
     for ((kind, place, a), (_, _, b)) in weights(&family.before)
         .into_iter()
         .zip(weights(&family.last))
@@ -570,10 +574,21 @@ pub fn optimistic(net: &PetriNet, t: &Transition) -> Option<Transition> {
             } else {
                 place
             };
-            paid = Some((pool, high, high - low));
+            paid = Some((-high, vec![(1.0, pool)], high - low));
+        } else if let (None, ArcKind::Guard(Op::Le, _), Some(before), Some(last)) =
+            (&paid, kind, a.as_lin(), b.as_lin())
+            && last.constant < before.constant
+        {
+            // (the life there is: what it has lost already is left out)
+            let room = last.terms.iter().filter(|t| t.coef > 0.0);
+            paid = Some((
+                last.constant,
+                room.map(|t| (t.coef, t.place)).collect(),
+                before.constant - last.constant,
+            ));
         }
     }
-    let (pool, cost, step) = paid?;
+    let (left, room, step) = paid?;
     let mut changed = false;
     let outputs = family
         .before
@@ -584,7 +599,8 @@ pub fn optimistic(net: &PetriNet, t: &Transition) -> Option<Transition> {
             (Some(low), Some(high)) if high > low => {
                 let more = (high - low) / step;
                 changed = true;
-                (*p, lin(high - more * cost, [(more, pool, false)], 0.0))
+                let room = room.iter().map(|(n, place)| (more * n, *place, false));
+                (*p, lin(high + more * left, room, 0.0))
             }
             _ => (*p, *b),
         })
