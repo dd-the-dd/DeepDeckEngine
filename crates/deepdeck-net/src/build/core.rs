@@ -6,6 +6,7 @@ use crate::build::tools::Entry;
 use crate::build::turn::rules_net;
 use crate::cards::card_fields::symbols;
 use crate::cards::cast_profile::{self, cast_profile};
+use crate::cards::face_down::{FACE_DOWN, face_down_card};
 use crate::cards::game_pieces::{game_piece, inline_tokens, named_tokens, popped};
 use crate::cards::graph::{build_effect_graph, other};
 use crate::cards::quantities::evaluate_quantity;
@@ -792,6 +793,13 @@ impl Builder {
                     }
                     b.token_kinds.insert((owner, read::token_key(&spec)), name);
                 }
+            }
+        }
+        // a card put there face down: a creature of its own, whatever card it is
+        for (side, deck) in &decks {
+            let hidden = deck.iter().find_map(|d| face_down_card(d.get("rules")));
+            if let Some(hidden) = hidden {
+                b.piece(*side, FACE_DOWN.into(), hidden);
             }
         }
         // tokens given in play: a kind of their own, unless a card makes a token of that name
