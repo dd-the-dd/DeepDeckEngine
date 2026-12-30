@@ -4,6 +4,7 @@
 mod carpets;
 mod copies;
 mod countered;
+mod delved;
 mod discards;
 mod entries;
 mod exile_costs;
