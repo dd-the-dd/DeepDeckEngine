@@ -14,7 +14,7 @@ use crate::cards::readers::{
 use crate::expr::{Term, carried_const};
 use crate::kinds::{
     BLOCKS_ONLY_FLYERS, UNKNOWN_KINDS, UNTARGETABLE, color_word, derive_kind, granted,
-    is_combat_keyword, lineage, power_of, protects,
+    is_combat_keyword, lineage, power_of, protection_choices, protects,
 };
 use crate::net::{BIG_GUARD, count};
 use crate::zones::{

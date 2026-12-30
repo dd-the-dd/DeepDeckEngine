@@ -1037,9 +1037,7 @@ impl Builder {
             }
             // what it gave goes with it: the creature is in the kind without it, wherever it is
             let info = info.clone();
-            if info.pumped {
-                self.said("protection:auraOnAPumpedCreature");
-            }
+            self.said("protection:auraInABlock"); // (a blocked attacker keeps it until combat ends)
             let bare = self.kind_without(
                 q,
                 kind,
@@ -1091,6 +1089,9 @@ impl Builder {
     /// wears, and what it was given until end of turn. Each protection is kept or lost on its own.
     fn kind_without(&mut self, side: Sym, kind: Sym, given: &[Sym], body: (f64, f64)) -> Sym {
         let info = self.net.kinds[&(side, kind)].clone();
+        if info.pumped {
+            self.said("protection:wornByAPumpedCreature"); // (its pump is lost)
+        }
         let source = info.parents.last().copied().unwrap_or(kind);
         let own = self.net.kinds[&(side, source)].clone();
         let gone = protected_colors(given.iter().copied());
