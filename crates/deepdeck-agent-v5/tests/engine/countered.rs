@@ -377,3 +377,27 @@ fn a_search_on_the_stack_can_find_its_land() {
         known(&after)
     );
 }
+
+#[test]
+fn dump_size() {
+    // an invented pair of the usual size: 20 names on my side (8 creatures), 20 on theirs (8 creatures)
+    let named = |k: usize| -> &'static str { Box::leak(format!("Filler {}", ["Ash","Bay","Cob","Dun","Elm","Fen","Gum","Hay","Ivy","Jay","Kay","Lar","May","Nut","Oak","Pea","Rue","Sod"][k]).into_boxed_str()) };
+    let other = |k: usize| -> &'static str { Box::leak(format!("Other {}", ["Ash","Bay","Cob","Dun","Elm","Fen","Gum","Hay","Ivy","Jay","Kay","Lar","May","Nut","Oak","Pea","Rue","Sod"][k]).into_boxed_str()) };
+    let filler = |name: &'static str, k: usize| -> Printed {
+        if k < 8 { (name, "Creature — Bear", "{1}{G}", "2/2", "") } else { (name, "Sorcery", "{1}{G}", "", "You gain 2 life.") }
+    };
+    for text in ["{R}, {T}: Test Mage deals 2 damage to any target.",
+                 "{R}, {T}, Exile a card from your graveyard: Test Mage deals 2 damage to any target.",
+                 "{R}, {T}, Exile two cards from your graveyard: Test Mage deals 2 damage to any target."] {
+        let mage: Printed = ("Test Mage", "Creature — Human Wizard", "{R}", "1/1", text);
+        let mut mine = vec![mage, FOREST];
+        mine.extend((0..18).map(|k| filler(named(k), k)));
+        let mut theirs = vec![ISLAND, STIFLE];
+        theirs.extend((0..18).map(|k| filler(other(k), k)));
+        let cards = Match::new(&mine, &theirs);
+        let began = std::time::Instant::now();
+        let net = cards.net();
+        let own = net.transitions.values().filter(|t| t.is("activate") && t.card.is_some_and(|c| c == *"Test Mage")).count();
+        println!("DUMP {text} | moves {} | hers {own} | {:.2} s", net.transitions.values().count(), began.elapsed().as_secs_f64());
+    }
+}
