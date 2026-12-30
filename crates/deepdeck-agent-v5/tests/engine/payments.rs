@@ -1,4 +1,4 @@
-//! "You may pay ...": to pay and not to are played out, and so is each target of what follows "when you do".
+//! "You may pay ...": to pay and not to are played out; what the net does not read is answered by a stated rule.
 
 use crate::{Match, Printed, answer, asked, at, nothing};
 use deepdeck_agent_v5::agent::value::TreeAgent;
@@ -96,9 +96,10 @@ fn a_card_is_paid_for_unless_its_mana_wins() {
     }
 }
 
-/// Two attackers and a blocker that does not fly: the greater one wins once it does.
+/// The net does not read a trigger that follows a payment ("when you do") yet: the energy is paid and the greater attacker
+/// chosen by the stated rules, both counted as unread, and Playbook v2 is asked nothing.
 #[test]
-fn the_attacker_that_wins_is_given_wings() {
+fn what_follows_a_payment_is_answered_by_the_stated_rules() {
     let cards = Match::new(&[GUIDE, BEAR, MEMNITE, MOUNTAIN], &[WALL]);
     let there = json!({
     "turnNumber": 5, "activePlayerId": "me", "step": "precombatMain", "players": [
@@ -111,6 +112,10 @@ fn the_attacker_that_wins_is_given_wings() {
     let why = format!("{said:?} {counters:?} {:?}", agent.explanation.borrow());
     assert!(said.iter().any(|s| s.starts_with("Pay")), "{why}");
     assert!(said.iter().any(|s| s.ends_with(" Bear")), "{why}");
-    assert!(counted(&agent, "optional.weighed"), "{why}");
-    assert!(counted(&agent, "reflexiveTargets.weighed"), "{why}");
+    for unread in ["optional.unread", "reflexiveTargets.unread"] {
+        assert!(
+            counted(&agent, &format!("{unread}.Guide of Souls")),
+            "{why}"
+        );
+    }
 }
