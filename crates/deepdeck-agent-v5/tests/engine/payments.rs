@@ -61,9 +61,7 @@ fn answers(cards: &Match, there: &Value, play: &str) -> (Vec<String>, TreeAgent)
         }
         let more = match request.kind {
             DecisionKind::Priority if !play.is_empty() => labelled(play),
-            DecisionKind::DeclareAttackers => {
-                request.options.iter().position(|o| o.attacker_id.is_some())
-            }
+            DecisionKind::Attackers => request.options.iter().position(|o| o.attacker_id.is_some()),
             _ => None,
         };
         Some(more.unwrap_or_else(|| nothing(request)))
