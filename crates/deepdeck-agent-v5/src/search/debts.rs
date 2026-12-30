@@ -170,7 +170,14 @@ impl WinShare {
                 break;
             }
             let Some(stepped) = self.advanced(&current) else {
-                break;
+                // (a request the library does not name an answer to, a card to draw: the turns pass all the same)
+                let asked = |p: &Sym| p.split(':').next().is_some_and(|z| z.ends_with("Req"));
+                let rest: Marking = current.iter().filter(|(p, _)| !asked(p)).collect();
+                if marking_key(&rest) == marking_key(&current) {
+                    break;
+                }
+                current = self.net.settle(&rest);
+                continue;
             };
             let t = self.net.transitions.need(stepped.0.transition);
             if loses(&t) {
