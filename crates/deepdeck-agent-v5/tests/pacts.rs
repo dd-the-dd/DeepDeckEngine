@@ -353,7 +353,7 @@ impl Game {
                 .expect("the turn is played");
         }
         let state = serde_json::to_value(engine.state()).expect("a state");
-        let winner = &state["outcome"]["winnerPlayerId"];
+        let winner = &state["outcome"]["winner"];
         seats.out.winner = winner.as_str().map(str::to_owned);
         if !state["outcome"].is_null() {
             seats.out.said.push(state["outcome"].to_string());
@@ -451,10 +451,5 @@ fn a_counterspell_to_pay_for_later_is_weighed_with_its_price() {
     assert_eq!(spared.winner, None, "{}", spared.told());
     // I lose either way
     let lost = axe(5, 0);
-    assert_eq!(
-        lost.winner.as_deref(),
-        Some("opponent"),
-        "{}",
-        lost.told()
-    );
+    assert_eq!(lost.winner.as_deref(), Some("opponent"), "{}", lost.told());
 }
