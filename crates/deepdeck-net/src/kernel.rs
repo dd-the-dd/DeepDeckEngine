@@ -918,14 +918,17 @@ impl Live {
             return Some(row);
         }
         if self.net.states.is_some() {
-            // (a payment and a name are made from the move their id begins with)
+            // (a payment and a name are made from the move their id begins with, a larger number from the last ones written)
             let of = || {
                 let id = t.id.as_str();
                 let id = id.split_once(NAMING).map_or(id, |(plain, _)| plain);
                 let plain = id.rsplit_once(GENERIC_FIRST).map_or(id, |(plain, _)| plain);
-                moves.row_of(plain.into())
+                let plain = Sym::new(plain);
+                let listed = moves.listed(plain).cloned();
+                listed.or_else(|| moves.numbers.as_ref()?.make(plain))
             };
-            let now = row.or_else(of).map(|row| moves.at_row(row).age.0);
+            let now = row.map(|row| moves.at_row(row).clone()).or_else(of);
+            let now = now.map(|now| now.age.0);
             let old = matches!((t.age.0, now), (Some(was), Some(Some(now))) if was < now);
             assert!(
                 !old,

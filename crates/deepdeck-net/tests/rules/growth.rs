@@ -202,3 +202,45 @@ fn a_move_listed_before_a_change_is_refused() {
         "{same} kept, {refused} refused"
     );
 }
+
+/// The same of a move of a larger number than those written: it is made from the last ones, which a tax by a creature given
+/// protection changes.
+#[test]
+fn a_larger_number_made_before_a_change_is_refused() {
+    let x = ir!({"decisionId": "xValue", "kind": "decisionResult"});
+    let gain = ir!({"kind": "gainLife", "amount": x, "player": ir!({"kind": "controllerOf", "object": ir!({"kind": "self"})})});
+    let rule =
+        ir!({"kind": "spellAbility", "source": ir!({"kind": "self"}), "effects": vec![gain]});
+    let stream =
+        ir!({"name": "Stream", "typeLine": "Sorcery", "manaCost": "{X}{G}", "rules": vec![rule]});
+    let cards = Cards::read(FIXTURE).with(stream);
+    let mine = cards.four(&["Stream"]);
+    let theirs = cards.four(&["Giver of Runes", "Thalia, Guardian of Thraben"]);
+    let short = build_short_net(&mine, &theirs, false, 0, None, &Breath::default());
+    let short = Arc::new(short);
+    let models = Models::new(&short).expect("a protection is given");
+    let before = Live::new(short);
+    let grown = before.grown_with(&models.every(1));
+    let start = initial(before.net(), "me", "main1");
+    let numbers = |net: &Live| net.net().transitions.numbers.clone().expect("a number");
+    let (old, new) = (numbers(&before), numbers(&grown));
+    assert!(!old.families.is_empty(), "no number without a maximum");
+    for family in old.families.values() {
+        let t = old.larger(&family.last).next().expect("a larger number");
+        let now = new.make(t.id).expect("the same number");
+        assert_ne!(t, now, "the tax changes it");
+        assert!(before.net().transitions.listed(t.id).is_none(), "{}", t.id);
+        let asked = |t: &Transition| {
+            let ask = std::panic::AssertUnwindSafe(|| grown.enabled(&start, t));
+            std::panic::catch_unwind(ask).is_err()
+        };
+        assert!(asked(&t), "{}", t.id);
+        assert!(!asked(&now), "{}", now.id);
+        let paid = grown.net().transitions.payments(&t);
+        assert!(
+            paid.iter().all(|t| !asked(t)),
+            "{}: the payments of now",
+            t.id
+        );
+    }
+}
