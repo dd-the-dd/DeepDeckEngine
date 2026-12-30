@@ -82,6 +82,10 @@ fn told_on(tree: &TurnTree, t: &Transition, cards_only: bool) -> Vec<Sym> {
     if both.items().len() > 1 {
         return both.items().iter().map(|k| Sym::from(k.py_str())).collect();
     }
+    // (what leaves, and the card that enters in its place)
+    if let Some(enters) = t.told("swapped").sym() {
+        return t.told("target").sym().into_iter().chain([enters]).collect();
+    }
     // (a card taken from a graveyard is the one the move picks)
     let keys: &[&str] = if cards_only {
         &["picks", "target"]
