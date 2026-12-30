@@ -6,47 +6,70 @@ on:
 permissions:
   contents: read
 jobs:
-  size:
+  build:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        version:
-          - 01c5dd45a40eec75225f50e2cbcc9443e0b0209e
-          - 26e42ad2d28e991c85acbe288c3cca24a5414829
-          - 194e751317fa1466485631798a2d002dc2489d06
+        version: [main, bonus, apart]
+        include:
+          - version: main
+            ref: 214f3f1875b88996ac7939520b364fc86f43d42d
+          - version: bonus
+            ref: 0f72e12948f4a4a17824e4521e0579688873454c
+          - version: apart
+            ref: c75cda728b2014d71d6da644869f81013d62e7f1
     steps:
       - uses: actions/checkout@v4
         with:
           path: probe
       - uses: actions/checkout@v4
         with:
-          ref: ${{ matrix.version }}
+          ref: ${{ matrix.ref }}
           path: net
       - run: mkdir -p net/crates/deepdeck-net/examples && cp probe/crates/deepdeck-net/examples/net_size.rs net/crates/deepdeck-net/examples/
       - working-directory: net
         run: cargo build --locked --release -p deepdeck-net --example net_size
-      - working-directory: net
-        shell: bash
+      - uses: actions/upload-artifact@v4
+        with:
+          name: net_size-${{ matrix.version }}
+          path: net/target/release/examples/net_size
+          retention-days: 1
+  size:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        pair:
+          - "green green plain 3"
+          - "breakfast green bare 3"
+          - "breakfast green one 3"
+          - "breakfast green plain 3"
+          - "breakfast green four 3"
+          - "taxes green bare 3"
+          - "taxes green one 3"
+          - "taxes green plain 3"
+          - "breakfast taxes bare 1"
+          - "breakfast taxes plain 1"
+          - "taxes taxes bare 1"
+          - "taxes taxes plain 1"
+        version: [main, bonus, apart]
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: net_size-${{ matrix.version }}
+      - shell: bash
         run: |
-          free -m
-          ulimit -v 13000000 # (a net too large ends its own process, not the machine)
-          while read -r mine theirs how builds; do
-            /usr/bin/time -f "MEMORY|$mine vs $theirs, $how|%M KB|%e s" timeout 600 target/release/examples/net_size "$mine" "$theirs" "$how" "$builds" 2>&1 || echo "FAILED|$mine vs $theirs, $how|$?"
-          done <<'LISTS'
-          green green plain 3
-          breakfast green bare 3
-          breakfast green plain 3
-          breakfast green told 3
-          breakfast green one 3
-          breakfast green four 3
-          taxes green bare 3
-          taxes green plain 3
-          taxes green told 3
-          taxes green one 3
-          breakfast taxes bare 1
-          breakfast taxes plain 1
-          taxes taxes bare 1
-          taxes taxes plain 1
-          LISTS
+          chmod +x net_size
+          read -r mine theirs how builds <<< "${{ matrix.pair }}"
+          what="${{ matrix.version }}: $mine vs $theirs, $how"
+          ulimit -v 12582912 # 12 GB
+          code=0
+          /usr/bin/time -f "MEMORY|$what|%M KB|%e s" timeout 1500 ./net_size "$mine" "$theirs" "$how" "$builds" > said.txt 2>&1 || code=$?
+          if grep -q "memory allocation of" said.txt; then echo "STOPPED|$what|more than 12 GB" >> said.txt
+          elif [ $code != 0 ]; then echo "STOPPED|$what|code $code" >> said.txt; fi
+          sed "s/^/${{ matrix.version }}|/" said.txt

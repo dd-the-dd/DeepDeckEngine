@@ -3,7 +3,7 @@
 
 use deepdeck_card_compiler::{PlayableCardInput, compile_playable_card};
 use deepdeck_net::build::builder::build_petri_net;
-use deepdeck_net::stop::Breath;
+use deepdeck_net::stop::{Breath, Stop, catching};
 use deepdeck_net::{Ir, Sym};
 use deepdeck_oracle::oracle::OracleCardParseRequest;
 use std::collections::BTreeMap;
@@ -340,25 +340,39 @@ fn main() {
     };
     let (mine_cards, their_cards) = (of(mine), of(theirs));
     let title = format!("{mine} vs {theirs}, {how}");
-    let mut times = vec![];
-    let mut last = None;
-    for _ in 0..builds.parse().expect("a number") {
-        drop(last.take());
-        let start = Instant::now();
+    let build = |most: Option<usize>| {
         let breath = Breath::default();
-        last = Some(build_petri_net(
-            &mine_cards,
-            &their_cards,
-            false,
-            0,
-            None,
-            &breath,
-        ));
+        catching(|| build_petri_net(&mine_cards, &their_cards, false, 0, most, &breath))
+    };
+    // how far it grows is known even when it does not end
+    let mut held = None;
+    for most in [50_000, 200_000, 800_000, 3_200_000] {
+        let start = Instant::now();
+        match build(Some(most)) {
+            Ok(net) => {
+                held = Some(net);
+                break;
+            }
+            Err(Stop::TooLarge(_)) => println!(
+                "MORE|{title}|than {most} moves, after {} ms",
+                start.elapsed().as_millis()
+            ),
+            Err(_) => panic!("{title}: stopped"),
+        }
+    }
+    let Some(mut net) = held else { return };
+    println!("BUILT|{title}|moves {}", net.transitions.len());
+    let mut times = vec![];
+    for _ in 0..builds.parse().expect("a number") {
+        drop(net);
+        let start = Instant::now();
+        let Ok(made) = build(None) else {
+            panic!("{title}: stopped")
+        };
         times.push(start.elapsed().as_millis());
-        println!("BUILT|{title}|{} ms", times[times.len() - 1]);
+        net = made;
     }
     times.sort_unstable();
-    let net = last.expect("built");
     let held = |mark: &str| {
         net.kinds
             .keys()
