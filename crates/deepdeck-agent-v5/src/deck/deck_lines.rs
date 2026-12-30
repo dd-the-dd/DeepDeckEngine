@@ -1453,7 +1453,8 @@ impl ManaMoves {
                 let still = [sym!("bf:{rest}"), sym!("tapped:{rest}")];
                 !t.outputs.iter().any(|(out, _)| still.contains(out))
             });
-            gone.map(|(_, w)| w.constant().unwrap_or(0.0) as i64).sum()
+            gone.map(|(_, w)| w.constant().unwrap_or(0.0) as i64)
+                .sum::<i64>()
         };
         let gives = moves.iter().map(|t| given(t)).min().unwrap_or(0);
         let mut ways: Vec<(Expr, f64, Vec<(f64, Vec<Sym>)>, u32)> = Vec::new();
