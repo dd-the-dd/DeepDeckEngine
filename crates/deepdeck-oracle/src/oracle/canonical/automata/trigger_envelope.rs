@@ -209,7 +209,11 @@ impl GenericTriggerEventNode {
                 Some(EventNumericBinding::LifeGained)
             }
             Self::Local(LocalTriggerEventNode::PlayerEvent { actions, .. })
-                if matches!(actions.as_slice(), [super::PlayerEventAction::LoseLife]) =>
+                if matches!(
+                    actions.as_slice(),
+                    // Life paid is life lost (CR 119.4): the same amount.
+                    [super::PlayerEventAction::LoseLife | super::PlayerEventAction::PayLife]
+                ) =>
             {
                 Some(EventNumericBinding::LifeLost)
             }

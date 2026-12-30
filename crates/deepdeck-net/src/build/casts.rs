@@ -31,6 +31,8 @@ use crate::{
 use std::sync::Arc;
 
 /// In a cast's name: the card of my hand its alternative cost exiles; the lands it sacrifices.
+/// A cast from the graveyard an effect lets its player make for a time, and the number of the effect.
+const FROM_YARD: &str = "@fromGraveyard@turn";
 pub const EXILING: &str = "~exiling:";
 pub const SACRIFICING: &str = "~sacrificing:";
 /// Targets that are on the stack: a position of the net has none there.
@@ -594,6 +596,7 @@ impl Builder {
         for side in [Sym::from("me"), Sym::from("opponent")] {
             // a predefined token is made, never cast; a face is cast as its card
             for (name, definition) in self.own_cards(side) {
+                self.now_reading(side, name, -1);
                 self.card_casts(side, name, &definition);
             }
             let by_name = |held: &Map<Sym, Map<Sym, Sym>>| {
@@ -608,14 +611,17 @@ impl Builder {
             };
             let (adventures, faces) = (by_name(&self.adventures), by_name(&self.faces));
             for (adventure, card) in &adventures {
+                self.now_reading(side, *card, -1);
                 self.adventure_casts(side, *adventure, *card);
             }
             for (face, card) in faces {
                 if !adventures.iter().any(|(adventure, _)| *adventure == face) {
+                    self.now_reading(side, card, -1);
                     self.face_play(side, face, card);
                 }
             }
         }
+        self.reading = None;
     }
     fn card_casts(&mut self, side: Sym, name: Sym, definition: &Ir) {
         if !split_faces(definition).is_empty() {
@@ -777,6 +783,14 @@ impl Builder {
                     sym!("cast:{side}:{name}@alt{at}"),
                     alt.get("when").clone(),
                 ));
+                for n in 0..self.yard_ways.get(&side).map_or(0, Vec::len) {
+                    self.free_when.push((
+                        side,
+                        name,
+                        sym!("cast:{side}:{name}{FROM_YARD}{n}@alt{at}"),
+                        alt.get("when").clone(),
+                    ));
+                }
             }
             variants.extend(ways);
         }
@@ -882,6 +896,7 @@ impl Builder {
     pub fn free_cost_gates(&mut self) {
         self.settle_bases();
         for (side, name, prefix, condition) in self.free_when.clone() {
+            self.now_reading(side, name, -1);
             let mut guards: Vec<Guard> = vec![];
             for mut part in conjuncts(&condition) {
                 if part.kind() == "spellCastOrdinal" && part.get("period").text() == "game" {
@@ -932,6 +947,7 @@ impl Builder {
                 }
             }
         }
+        self.reading = None;
         for (place, (side, _, names)) in self.net.cast_counts.clone() {
             for id in self.net.transitions.ids() {
                 let t = self.net.transitions.need(id);
@@ -2199,6 +2215,35 @@ impl Builder {
         paid_out: &[(Sym, Expr)],
         kicker: Option<(Sym, bool, &Ir)>,
     ) {
+        if zone == "hand" && !self.in_yard && !suffix.starts_with("@free") {
+            // the same casts, whatever their cost, from the graveyard while an effect lets its player make them
+            let ways = self.yard_ways.get(&side).cloned().unwrap_or_default();
+            self.in_yard = true;
+            for (n, (way, where_, place)) in ways.iter().enumerate() {
+                if *way != "castingPermission"
+                    || where_.truthy() && !self.matches(definition, where_)
+                {
+                    continue;
+                }
+                let mut reads = reads.to_vec();
+                reads.push((*place, one()));
+                self.cast(
+                    side,
+                    name,
+                    definition,
+                    sym!("{FROM_YARD}{n}{suffix}"),
+                    &reads,
+                    extra,
+                    mana_cost,
+                    "gy".into(),
+                    after,
+                    card,
+                    paid_out,
+                    kicker,
+                );
+            }
+            self.in_yard = false;
+        }
         if kicker.is_some() && !self.kicked {
             self.kicked = true;
             self.cast(
@@ -3257,6 +3302,13 @@ impl Builder {
         {
             sources.push(("gy".into(), vec![(*lets, one())]));
         }
+        if zone == "hand" {
+            let ways = self.yard_ways.get(&side).into_iter().flatten();
+            sources.extend(
+                ways.filter(|(way, _, _)| *way == "playLandsFromGraveyard")
+                    .map(|(_, _, place)| ("gy".into(), vec![(*place, one())])),
+            );
+        }
         let key = sym!("{side}:{name}");
         let of = card.unwrap_or(name);
         let (quiet, always) = if self.has_enter_triggers(key) {
@@ -3265,7 +3317,8 @@ impl Builder {
             (vec![], false)
         };
         let gated = !quiet.is_empty() && !always;
-        for (zone, more_reads) in sources {
+        for (n, (zone, more_reads)) in sources.into_iter().enumerate() {
+            let again = if n < 2 { String::new() } else { n.to_string() };
             for silent in if gated {
                 vec![false, true]
             } else {
@@ -3273,7 +3326,7 @@ impl Builder {
             } {
                 let how = if silent && !always { "~quiet" } else { "" };
                 let mut t = Transition::new(
-                    sym!("play:{side}:{name}{}{how}", played_from(zone)),
+                    sym!("play:{side}:{name}{}{again}{how}", played_from(zone)),
                     "land",
                     Some(side),
                     Some(name),

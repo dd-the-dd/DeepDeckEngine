@@ -51,7 +51,11 @@ fn another_affected_player_or_action_stays_unread() {
     for (type_line, oracle) in [
         (
             "Enchantment",
-            "Spells and abilities your opponents control can't cause you to sacrifice permanents.",
+            "Spells and abilities your opponents control can't cause you to discard cards.",
+        ),
+        (
+            "Enchantment",
+            "Spells and abilities you control can't cause you to sacrifice permanents.",
         ),
         (
             "Enchantment",

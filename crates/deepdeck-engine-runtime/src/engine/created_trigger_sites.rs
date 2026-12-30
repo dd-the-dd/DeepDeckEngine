@@ -107,8 +107,15 @@ impl GameEngine {
         &mut self,
         mana_source: &CardInstance,
         decisions: &BTreeMap<String, Value>,
+        resolved: &[(String, Value)],
     ) {
         let triggers = self.take_created_triggers(|engine, source, rule| {
+            if resolved
+                .iter()
+                .any(|(id, done)| *id == source.instance_id && done == rule)
+            {
+                return false;
+            }
             triggered_event_variants(&rule["event"])
                 .iter()
                 .any(|event| {

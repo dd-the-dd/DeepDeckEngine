@@ -61,7 +61,7 @@ impl GameEngine {
                     .iter()
                     .filter(|permanent| {
                         has_card_type(&permanent.definition, "Artifact")
-                            || permanent.definition.type_line.starts_with("Legendary ")
+                            || self.permanent_is_legendary(permanent)
                             || type_line_contains(&permanent.definition.type_line, "Saga")
                     })
                     .count()
@@ -147,8 +147,7 @@ impl GameEngine {
                 let mut groups = BTreeMap::<String, Vec<CardInstance>>::new();
                 for permanent in &player.battlefield {
                     if !legend_rule_exemptions.contains(&permanent.instance_id)
-                        && (permanent.definition.type_line.starts_with("Legendary ")
-                            || self.ring_bearer_level(permanent) >= 1)
+                        && self.permanent_is_legendary(permanent)
                     {
                         groups
                             .entry(permanent.definition.name.clone())

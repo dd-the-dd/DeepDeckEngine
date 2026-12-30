@@ -59,6 +59,9 @@ pub(in crate::oracle::canonical) enum ResolutionCostNode {
     DiscardCard {
         filter: ObjectPredicate,
     },
+    /// `discard their hand` in an `unless` payment: every card in the
+    /// payer's hand, none when it is empty (CR 402.1, 701.9a).
+    DiscardHand,
     /// `blight N` (keyword action): N -1/-1 counters on one creature the
     /// payer controls. Impossible without a creature, so it gates outcomes.
     Blight {
@@ -204,12 +207,22 @@ impl ResolutionCostNode {
         }
     }
 
+    /// True when paying discards the payer's whole hand.
+    fn discards_hand(&self) -> bool {
+        match self {
+            Self::DiscardHand => true,
+            Self::Sequence(parts) => parts.iter().any(Self::discards_hand),
+            _ => false,
+        }
+    }
+
     /// Two parts of one list must not compete for one resource (a land
     /// tapped for mana or sacrificed, one card exiled twice): then each
     /// part's own payability is the whole list's payability (CR 118.3).
     fn resource(&self) -> CostResource {
         match self {
             Self::DiscardCard { .. }
+            | Self::DiscardHand
             | Self::ExileCard {
                 zone: PaymentOriginZone::Hand,
                 ..
@@ -265,6 +278,15 @@ pub(in crate::oracle::canonical) fn recognize_resolution_cost(
         !cost.exiles_permanent(),
         "an exiled permanent read by the optional exile effect (a permanent exile cost is an `unless` payment)",
     )?;
+    // `you may discard your hand. If you do, ...` is the shared optional
+    // discard effect, for the same reason.
+    if cost.discards_hand() {
+        cursor.enter("cost.resolution.unsupported-action");
+        return Err(cursor.engine_gap(
+            crate::oracle::canonical::engine_gap::EngineGap::ResolutionCostAction,
+            "a hand discarded by the optional discard effect (discarding a hand is an `unless` payment)",
+        ));
+    }
     Ok(cost)
 }
 
@@ -373,7 +395,11 @@ pub(in crate::oracle::canonical) fn resolution_cost_from_payment(
         | PaymentActionNode::ReturnToHand(PaymentObjectsNode::Source(_))
         | PaymentActionNode::ReturnToHand(PaymentObjectsNode::Designated(_))
         | PaymentActionNode::Sacrifice(PaymentObjectsNode::Designated(_))
-        | PaymentActionNode::Discard(PaymentObjectsNode::Designated(_))
+        | PaymentActionNode::Discard(PaymentObjectsNode::Designated(
+            DesignatedPaymentObjects::LibraryTop { .. }
+            | DesignatedPaymentObjects::GraveyardTop { .. }
+            | DesignatedPaymentObjects::Attached(_),
+        ))
         | PaymentActionNode::Tap(PaymentObjectsNode::Designated(_))
         | PaymentActionNode::Exile {
             objects:
@@ -401,6 +427,15 @@ pub(in crate::oracle::canonical) fn resolution_cost_from_payment(
             cursor.require(
                 !matches!(&payment, ResourcePaymentNode::Life(life) if life.fixed_amount().is_none()),
                 "a fixed life payment (an evaluated life amount has no resolution-cost route)",
+            )?;
+            // Only an activation announces an X (CR 107.3a).
+            cursor.require(
+                !matches!(
+                    &payment,
+                    ResourcePaymentNode::PlayerCounters(counters)
+                        if counters.count == NumericAtom::VariableX
+                ),
+                "a fixed number of player counters",
             )?;
             Ok(ResolutionCostNode::Payment(payment))
         }
@@ -535,6 +570,9 @@ pub(in crate::oracle::canonical) fn resolution_cost_from_payment(
             };
             Ok(ResolutionCostNode::DiscardCard { filter })
         }
+        PaymentActionNode::Discard(PaymentObjectsNode::Designated(
+            DesignatedPaymentObjects::Hand,
+        )) => Ok(ResolutionCostNode::DiscardHand),
         PaymentActionNode::Discard(PaymentObjectsNode::Source(_)) => {
             cursor.enter("cost.resolution.discard.source");
             Err(cursor.fail("a discarded card from hand chosen while paying"))

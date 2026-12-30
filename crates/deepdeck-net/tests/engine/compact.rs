@@ -7,66 +7,66 @@ use super::same_moves::compare;
 use super::{Printed, compiled};
 use deepdeck_net::Ir;
 
-const GIVER: Printed = (
+pub const GIVER: Printed = (
     "Giver of Runes",
     "Creature — Kor Cleric",
     "{W}",
     "1/2",
     "{T}: Another target creature you control gains protection from colorless or from the color of your choice until end of turn.",
 );
-const BEAR: Printed = ("Grizzly Bears", "Creature — Bear", "{1}{G}", "2/2", "");
-const OGRE: Printed = ("Gray Ogre", "Creature — Ogre", "{2}{R}", "2/2", "");
-const PACIFISM: Printed = (
+pub const BEAR: Printed = ("Grizzly Bears", "Creature — Bear", "{1}{G}", "2/2", "");
+pub const OGRE: Printed = ("Gray Ogre", "Creature — Ogre", "{2}{R}", "2/2", "");
+pub const PACIFISM: Printed = (
     "Pacifism",
     "Enchantment — Aura",
     "{1}{W}",
     "",
     "Enchant creature\nEnchanted creature can't attack or block.",
 );
-const STRENGTH: Printed = (
+pub const STRENGTH: Printed = (
     "Unholy Strength",
     "Enchantment — Aura",
     "{B}",
     "",
     "Enchant creature\nEnchanted creature gets +2/+1.",
 );
-const PYROCLASM: Printed = (
+pub const PYROCLASM: Printed = (
     "Pyroclasm",
     "Sorcery",
     "{1}{R}",
     "",
     "Pyroclasm deals 2 damage to each creature.",
 );
-const CHAINWHIRLER: Printed = (
+pub const CHAINWHIRLER: Printed = (
     "Goblin Chainwhirler",
     "Creature — Goblin Warrior",
     "{R}{R}{R}",
     "3/3",
     "First strike\nWhen Goblin Chainwhirler enters, it deals 1 damage to each opponent and each creature and planeswalker they control.",
 );
-const MUTAVAULT: Printed = (
+pub const MUTAVAULT: Printed = (
     "Mutavault",
     "Land",
     "",
     "",
     "{T}: Add {C}.\n{1}: This land becomes a 2/2 creature with all creature types until end of turn. It's still a land.",
 );
-const WISPS: Printed = (
+pub const WISPS: Printed = (
     "Crimson Wisps",
     "Instant",
     "{R}",
     "",
     "Target creature becomes red and gains haste until end of turn.\nDraw a card.",
 );
-const MEMNITE: Printed = ("Memnite", "Artifact Creature — Construct", "{0}", "1/1", "");
-const SCOUT: Printed = (
+pub const MEMNITE: Printed = ("Memnite", "Artifact Creature — Construct", "{0}", "1/1", "");
+pub const SCOUT: Printed = (
     "Gladecover Scout",
     "Creature — Elf Scout",
     "{G}",
     "1/1",
     "Hexproof",
 );
-const ENCHANTRESS: Printed = (
+pub const ENCHANTRESS: Printed = (
     "Argothian Enchantress",
     "Creature — Human Druid",
     "{1}{G}",
@@ -81,14 +81,14 @@ const PLAIN: Printed = (
     "",
     "Equipped creature gets +1/+1.\nEquip {5}",
 );
-const FLYING: Printed = (
+pub const FLYING: Printed = (
     "Flying Gear",
     "Artifact — Equipment",
     "{1}",
     "",
     "Equipped creature gets +1/+1 and has flying.\nEquip {5}",
 );
-const WHITE: Printed = (
+pub const WHITE: Printed = (
     "White Gear",
     "Artifact — Equipment",
     "{W}",
@@ -125,6 +125,13 @@ fn an_aura_on_a_protected_creature() {
         "an Aura of its controller's",
         &[GIVER, BEAR, STRENGTH],
         &[OGRE],
+    );
+    // (two protections on one creature: told only, for what a bonus kept from an earlier state becomes)
+    compare(
+        "an Aura of the other player's, twice protected",
+        &four(&[GIVER, BEAR]),
+        &four(&[PACIFISM]),
+        2,
     );
     assert_eq!((theirs, mine), (0, 0), "moves that differ");
 }

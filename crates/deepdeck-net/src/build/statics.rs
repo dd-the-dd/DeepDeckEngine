@@ -4,12 +4,13 @@
 //! statics and their gates, activation conditions, and the attack, block and targeting restrictions.
 
 use crate::build::core::{Builder, STATIC_FLAGS, TOKEN_TIMES, card_of, parts_of, str_or};
+use crate::build::granted_mana::gives_mana;
 use crate::cards::cast_profile::card_colors;
 use crate::cards::graph::other;
 use crate::cards::readers::{
     FLAG_KEYWORDS, PROTECTED, blocks_only_flyers, casts_itself_from_graveyard, controller_of_self,
-    creature_count_guards, effect_paths, events_this_turn, gives_free_casts, is_type,
-    keyword_abilities, land_color, number, own_counter_elsewhere, threshold_guards,
+    counter_tax, creature_count_guards, effect_paths, events_this_turn, gives_free_casts, is_type,
+    keyword_abilities, land_color, number, own_counter_elsewhere, threshold_guards, uncounterable,
 };
 use crate::expr::{Term, carried_const};
 use crate::kinds::{
@@ -255,6 +256,62 @@ pub fn smaller_cant_block(modifier: &Ir) -> bool {
                     && right.kind() == "powerOf"
                     && right.get("object").kind() == "self"
             })
+}
+
+/// The creatures a selector of a combat rule names: the source itself, or those of these players that pass the filter; of
+/// them only those whose power stands so to an amount.
+#[derive(Clone, Debug)]
+pub struct Chosen {
+    itself: bool,
+    sides: Vec<Sym>,
+    where_: Ir,
+    power: Option<(Sym, Expr)>,
+}
+/// While `here` holds a token, the attackers can't attack (no blockers), or the blockers can't block them (CR 508.1c,
+/// 509.1b).
+#[derive(Clone, Debug)]
+pub struct CombatRule {
+    here: Sym,
+    side: Sym,
+    name: Sym,
+    attackers: Chosen,
+    blockers: Option<Chosen>,
+}
+/// A filter the net knows of each creature kind.
+fn known_of_a_kind(where_: &Ir) -> bool {
+    match where_.kind() {
+        "and" | "or" => where_.get("operands").items().iter().all(known_of_a_kind),
+        "not" => known_of_a_kind(where_.get("operand")),
+        "hasKeyword" => is_combat_keyword(&where_.get("value").py_str()),
+        "cardTypeContains" | "subtypeContains" => true,
+        _ => false,
+    }
+}
+/// (the filter without it, the operator, the amount) of a filter that compares the creature's power.
+fn power_compared(where_: &Ir) -> Option<(Ir, Sym, Ir)> {
+    let compares = |node: &Ir| {
+        node.kind() == "compare"
+            && node.get("left").kind() == "powerOf"
+            && node.get("left").get("object").kind() == "candidate"
+            && matches!(node.get("operator").text(), "<" | "<=" | ">" | ">=")
+    };
+    if where_.kind() != "and" {
+        return None;
+    }
+    let (asked, rest): (Vec<&Ir>, Vec<&Ir>) = where_
+        .get("operands")
+        .items()
+        .iter()
+        .partition(|node| compares(*node));
+    let [asked] = asked[..] else {
+        return None;
+    };
+    let rest = Ir::list(rest.into_iter().cloned());
+    Some((
+        where_.with("operands", rest),
+        asked.get("operator").text().into(),
+        asked.get("right").clone(),
+    ))
 }
 
 /// A grant to its controller's creatures with a +1/+1 counter on them.
@@ -786,13 +843,20 @@ impl Builder {
 
     /// A count the net keeps exactly (a `Lin`), or a number; None for any other quantity.
     pub fn counted(&mut self, quantity: &Ir, side: Sym) -> Option<Expr> {
-        if !COUNTED.contains(&quantity.kind()) {
+        let own_counters = quantity.kind() == "countCounters"
+            && quantity.get("object").kind() == "self"
+            && quantity.get("counter").truthy()
+            && !own_counter_elsewhere(quantity.get("counter").text());
+        if !own_counters && !COUNTED.contains(&quantity.kind()) {
             return None;
         }
         let unread = self.net.unclassified.clone();
+        let (parts, listed) = (self.unread_parts.len(), self.net.unread.clone());
         let read = self.quantity(quantity, side);
         if self.net.unclassified != unread {
             self.net.unclassified = unread;
+            self.net.unread = listed;
+            self.unread_parts.truncate(parts); // (the caller says it, if nothing else reads it)
             return None;
         }
         (read.as_lin().is_some() && !read.places().iter().any(|p| p.starts_with("bound:")))
@@ -800,8 +864,9 @@ impl Builder {
     }
 
     /// Hexproof and shroud (CR 702.11b, 702.18a): a move that targets another player's creature of a kind with either
-    /// keyword (printed or granted to the kind) is not made; one on a creature a static grants it to waits until the
-    /// static's source leaves (`untargetable:` empty). Run once the targets and fights are expanded.
+    /// keyword (printed or granted to the kind) is not made, nor one that targets its own player's with shroud; one on a
+    /// creature a static grants it to waits until the static's source leaves (`untargetable:` empty). Run once the targets
+    /// and fights are expanded.
     pub fn untargetable_targets(&mut self) {
         let mut targeting: Map<(Sym, Sym), bool> = Map::default();
         let mut gone: Set<Sym> = Set::default();
@@ -833,29 +898,36 @@ impl Builder {
             if fight.is_list() && fight.items().len() == 2 {
                 aimed.push((other(side), fight.items()[1].py_str().into()));
             } else if let Some(target) = target.sym() {
-                aimed.extend(
-                    holding
-                        .iter()
-                        .map(|p| parts_of(*p))
-                        .find(|(zone, owner, kind)| {
-                            BATTLEFIELD_ZONES.contains(zone) && target == *kind && side != *owner
-                        })
-                        .map(|(_, owner, _)| (Sym::from(owner), target)),
-                );
+                let there = holding
+                    .iter()
+                    .map(|p| parts_of(*p))
+                    .find(|(zone, _, kind)| BATTLEFIELD_ZONES.contains(zone) && target == *kind)
+                    .map(|(_, owner, _)| Sym::from(owner));
+                // (a move that reads no place of its target tells whose it is)
+                let told = || t.told("targetSide").sym();
+                aimed.extend(there.or_else(told).map(|owner| (owner, target)));
                 if self.protected_target(&t, side, target, &holding) {
                     gone.insert(t.id);
                     continue;
                 }
             } else if t.told(AIMS).truthy()
                 && let Some(kind) = t.told("kind").sym()
-                && self.protected_target(&t, side, kind, &holding)
             {
-                gone.insert(t.id);
-                continue;
+                if self.protected_target(&t, side, kind, &holding) {
+                    gone.insert(t.id);
+                    continue;
+                }
+                aimed.extend(
+                    holding
+                        .iter()
+                        .map(|p| parts_of(*p))
+                        .find(|(zone, _, held)| BATTLEFIELD_ZONES.contains(zone) && kind == *held)
+                        .map(|(_, owner, _)| (Sym::from(owner), kind)),
+                );
             }
             let held = t.told("countersSide");
-            if !t.told("countersTarget").is_null() && !held.is_null() && held.sym() != Some(side) {
-                aimed.push((held.py_str().into(), t.told("counters").py_str().into())); // counters on a target of theirs
+            if !t.told("countersTarget").is_null() && !held.is_null() {
+                aimed.push((held.py_str().into(), t.told("counters").py_str().into())); // counters on a target
             }
             for (q, kind) in aimed {
                 let Some(info) = self.net.kinds.get(&(q, kind)).cloned() else {
@@ -870,8 +942,10 @@ impl Builder {
                         .unwrap_or_default();
                 }
                 let printed = keyword_abilities(&definition);
+                // (hexproof does not stop its own player)
                 if UNTARGETABLE
                     .iter()
+                    .filter(|k| q != side || **k == "shroud")
                     .any(|k| info.keywords.has(k) || printed.iter().any(|a| a.kind() == *k))
                 {
                     gone.insert(t.id);
@@ -880,20 +954,45 @@ impl Builder {
                 let waits: Vec<Guard> = self
                     .untargetable
                     .iter()
-                    .filter(|(owner, _, where_, left_out)| {
+                    .filter(|(owner, _, where_, left_out, shroud)| {
                         // (`info["card"] != left_out`)
                         *owner == q
+                            && (q != side || *shroud)
                             && info.card != *left_out
                             && (!where_.truthy()
                                 || self.kind_accepts(Some(&definition), &info, where_))
                     })
-                    .map(|(_, place, _, _)| {
+                    .map(|(_, place, _, _, _)| {
                         Guard::le(*place, constant(0.0)).family(Family::Prohibition)
                     })
                     .collect();
                 if !waits.is_empty() {
                     self.at(t.id).guards.extend(waits);
                 }
+            }
+        }
+        self.net.transitions.retain(|id| !gone.contains(&id));
+    }
+
+    /// `untargetable_targets`, for the equip ability: an Equipment is not attached to a creature with shroud where the
+    /// ability asked for it (a trigger that names the creature targets nothing: `equipReq:side:name>kind`). Run after
+    /// `equipment_moves`.
+    pub fn shrouded_equips(&mut self) {
+        let mut gone: Set<Sym> = Set::default();
+        for t in self.net.transitions.all() {
+            let asked = |(p, _): &(Sym, Expr)| p.starts_with("equipReq:") && !p.contains('>');
+            let Some(kind) = t.told("attach").sym().filter(|_| t.is("attach")) else {
+                continue;
+            };
+            let q = crate::build::tools::who(t.side);
+            let Some(info) = self.net.kinds.get(&(q, kind)) else {
+                continue; // (it stays where it is)
+            };
+            let printed = keyword_abilities(&self.definition_of(q, kind, info));
+            if t.inputs.iter().any(asked)
+                && (info.keywords.has("shroud") || printed.iter().any(|a| a.kind() == "shroud"))
+            {
+                gone.insert(t.id);
             }
         }
         self.net.transitions.retain(|id| !gone.contains(&id));
@@ -1242,6 +1341,42 @@ impl Builder {
         )
     }
 
+    /// "Whenever an opponent casts a spell, counter it unless that player pays {1}" (`counter_tax`): each spell of that player
+    /// costs {1} more for each such permanent. A cast that leaves it unpaid only loses the card, and is left out as under
+    /// Chalice (`counter_locks`). A spell that can't be countered owes nothing (CR 701.6a).
+    fn counter_taxes(&mut self) {
+        for side in self.net.players.clone() {
+            for (name, definition) in self.sorted_definitions(side) {
+                for rule in definition.get("rules").items() {
+                    let Some(more) = counter_tax(rule) else {
+                        continue;
+                    };
+                    self.family("counter:unlessPaid");
+                    let event = rule.get("event");
+                    let mut casters = vec![other(side)];
+                    if event.get("anyPlayer").truthy() {
+                        casters.push(side);
+                    }
+                    let here = sym!("{IN_PLAY}:{side}:{name}");
+                    for q in casters {
+                        for (card, spell) in self.sorted_definitions(q) {
+                            if is_type(&spell, "Land".into())
+                                || uncounterable(&spell)
+                                || event.get("where").truthy()
+                                    && !self.matches(&spell, event.get("where"))
+                            {
+                                continue;
+                            }
+                            let itself = ir!({"kind": "nameEquals", "value": card});
+                            let held = self.reducers.entry(q).or_default();
+                            held.push((itself, (more, here, true)));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     /// Sort every static modifier; permissions and prohibitions become places the source's entering fills; reducers and
     /// taxes become arc terms; timing adds a flash cast.
     pub fn classify_statics(&mut self) {
@@ -1268,9 +1403,14 @@ impl Builder {
         self.count_filters.clear();
         self.count_bonuses_of.clear();
         self.gy_exile.clear();
+        self.yard_ways.clear();
         self.gated_grants.clear();
         self.counter_plus.clear();
+        self.combat_rules.clear();
+        self.mana_keepers.clear();
         for (at, (side, name, rule)) in self.statics.clone().into_iter().enumerate() {
+            let index = self.rule_index(side, name, &rule);
+            self.now_reading(side, name, index);
             let gate = self.static_gate(side, rule.get("condition"));
             // what the source gives while it is there (Python fills the card's own list without a condition)
             let mut presence = Presence::new();
@@ -1340,6 +1480,8 @@ impl Builder {
             }
         }
         self.lasting_statics();
+        self.counter_taxes();
+        self.reading = None;
     }
 
     /// What an effect lets a player do, or forbids, for a time ("you may cast spells this turn as though they had flash",
@@ -1350,11 +1492,16 @@ impl Builder {
     fn lasting_statics(&mut self) {
         for side in self.net.players.clone() {
             for (name, definition) in self.sorted_definitions(side) {
+                self.now_reading(side, name, -1);
                 for (path, effect) in effect_paths(definition.get("rules"), "rules".into()) {
-                    if effect.kind() != "installTemporaryStaticModifiers"
-                        || path.contains("splitFaces")
-                    {
+                    if path.contains("splitFaces") {
                         continue; // (a face has a definition of its own)
+                    }
+                    if effect.kind() == "installGraveyardDestinationReplacement" {
+                        self.graveyard_replaced(side, name, path, &effect);
+                    }
+                    if effect.kind() != "installTemporaryStaticModifiers" {
+                        continue;
                     }
                     let duration = effect.get("duration");
                     let until = match duration.kind() {
@@ -1400,6 +1547,39 @@ impl Builder {
         }
     }
 
+    /// "If a card would be put into your graveyard from anywhere this turn, exile that card instead" (CR 614.1a): the cards
+    /// there already stay (`stays:side:card`), and one that comes goes on to exile (`graveyard_stays`). Another
+    /// replacement of the kind is said.
+    fn graveyard_replaced(&mut self, side: Sym, name: Sym, path: Sym, effect: &Ir) {
+        if effect.get("objects").truthy() {
+            return; // (of the permanents damaged: no whole graveyard)
+        }
+        let replacement = effect.get("replacement");
+        let where_ = replacement.get("where");
+        let every_card =
+            !where_.truthy() || where_.kind() == "not" && where_.get("operand").kind() == "isToken";
+        if effect.get("duration").kind() != "untilEndOfCurrentTurn"
+            || replacement.get("to").kind() != "exile"
+            || replacement.get("from").kind() != "anyZone"
+            || replacement.get("object").truthy()
+            || !every_card
+        {
+            self.said("lasting:replaceGraveyardDestination");
+            return;
+        }
+        for q in Self::sides_of(side, replacement.get("graveyardOwners").kind()) {
+            let place = self.loose_place(sym!("gyExileEot:{q}"), "rule", Some(q));
+            for (card, _) in self.sorted_definitions(q) {
+                if !self.is_piece(q, card) {
+                    self.loose_place(sym!("stays:{q}:{card}"), "rule", Some(q));
+                }
+            }
+            let filled = self.lasting.entry((side, name)).or_default();
+            filled.push((path, place));
+        }
+        self.family("lasting:replaceGraveyardDestination");
+    }
+
     /// Have the moves read `place` for this modifier; false when none would.
     fn reads_lasting(
         &mut self,
@@ -1423,8 +1603,40 @@ impl Builder {
                 let held = self.reducers.entry(side).or_default();
                 held.push((where_.clone(), (-less, place, false)));
             }
+            "retainUnspentMana" if targets == [side] && modifier.get("symbols").truthy() => {
+                // "until end of turn, you don't lose unspent red mana as steps and phases end" (CR 106.4, 500.5)
+                for symbol in modifier.get("symbols").items() {
+                    let held = self
+                        .mana_keepers
+                        .entry(sym!("{side}:{}", symbol.py_str()))
+                        .or_default();
+                    held.push(place);
+                }
+            }
             "prohibitCast" if !targets.is_empty() && !where_.repr().contains("chosenCardName") => {
                 self.bans.push((kind.into(), place, side, modifier.clone()));
+            }
+            // "you may play lands", "cast spells from your graveyard" (`land_play`, `cast`)
+            "playLandsFromGraveyard" if targets == [side] => {
+                let ways = self.yard_ways.entry(side).or_default();
+                ways.push((kind.into(), Ir::Null, place));
+            }
+            "castingPermission"
+                if targets == [side]
+                    && modifier.get("sourceZone").text() == "graveyard"
+                    && ![
+                        "object",
+                        "usingKeyword",
+                        "withoutPayingManaCost",
+                        "additionalCost",
+                        "onceEachTurn",
+                        "asThoughFlash",
+                    ]
+                    .iter()
+                    .any(|k| modifier.get(k).truthy()) =>
+            {
+                let ways = self.yard_ways.entry(side).or_default();
+                ways.push((kind.into(), where_.clone(), place));
             }
             "prohibitPlayerAction" if modifier.get("action").text() == "gainLife" => {
                 for q in targets {
@@ -1452,6 +1664,9 @@ impl Builder {
                 continue;
             }
             let gate = self.branch_taken(&definition, path, side);
+            if gate.is_none() {
+                self.done_whatever(&definition, path, side);
+            }
             let once = constant(1.0);
             out.push((place, gate.map_or(once, |gate| least(once, gate))));
         }
@@ -1763,6 +1978,9 @@ impl Builder {
                     Self::attached_keyword(held, BLOCKS_ONLY_FLYERS.into())
                 });
             }
+        } else if let Some(rule) = self.combat_rule(side, name, modifier, here) {
+            self.family(sym!("combat:{kind}"));
+            self.combat_rules.push(rule);
         } else if kind == "grantKeyword" && counter_grant(modifier) && is_combat_keyword(&keyword) {
             // "each creature you control with a +1/+1 counter on it has ...": read in combat, from its kind's counters
             // (`ctr`) while the source is there
@@ -1793,8 +2011,13 @@ impl Builder {
             for selector in selectors.iter().filter(|s| s.kind() == "permanents") {
                 let left_out = selector.get("excludeSource").truthy().then_some(name);
                 for q in Self::sides_of(side, selector.get("controller").kind()) {
-                    self.untargetable
-                        .push((q, place, selector.get("where").clone(), left_out));
+                    self.untargetable.push((
+                        q,
+                        place,
+                        selector.get("where").clone(),
+                        left_out,
+                        keyword == "shroud",
+                    ));
                 }
             }
         } else if kind == "permanentsEnterTapped" && objects.kind() == "permanents" {
@@ -1847,6 +2070,9 @@ impl Builder {
                 self.give_attached(side, name, |held| {
                     Self::attached_keyword(held, keyword_of(modifier))
                 });
+            } else if UNTARGETABLE.contains(&keyword.as_str()) {
+                // hexproof or shroud from an Equipment or an Aura: no kind holds it, the creature may still be targeted
+                self.said(sym!("attached:{keyword}"));
             }
         } else if gate && own_grant(modifier) {
             // "this has flying as long as ...": its kind moves to the kind with the keyword while the condition holds
@@ -1908,6 +2134,8 @@ impl Builder {
                     Some(arcs) => presence.extend(arcs),
                     None => presence.push((sym!("anthem:{side}"), constant(amount))),
                 }
+            } else if !on_self {
+                self.said(sym!("modifier:{kind}:amount")); // "+1/+1 for each ...", of a count nothing keeps
             }
         } else if kind == "setPower"
             && on_self
@@ -1928,6 +2156,8 @@ impl Builder {
             self.family("replace:lifeGain");
         } else if kind == "prohibitManaPayment" && modifier.get("object").kind() == "self" {
             self.family("cost:noMana"); // (`manaless_casts`)
+        } else if gives_mana(rule, modifier, side, gate) {
+            self.family("mana:granted"); // (`granted_mana`)
         } else if kind == "grantWard" {
             self.family("ward:granted"); // (`targeting_paid`)
         } else if kind == "replaceLandManaType"
@@ -3048,6 +3278,7 @@ impl Builder {
     /// registered.
     pub fn activation_gates(&mut self) {
         for (side, name, index, condition) in self.activation_conditions.clone() {
+            self.now_reading(side, name, index);
             let mut guards: Vec<Guard> = Vec::new();
             for part in conjuncts(&condition) {
                 let read = match self.activation_gate(side, name, index, &part) {
@@ -3093,6 +3324,7 @@ impl Builder {
                 self.guard_base(self.target_bases[&made].id, Some(made), &guards);
             }
         }
+        self.reading = None;
     }
 
     /// These guards on the move listed under `id`, or, when `made` has a base of its own, on that one.
@@ -3368,6 +3600,180 @@ impl Builder {
             }
             self.at(t.id).guards.extend(guards);
         }
+    }
+
+    /// "Creatures with power greater than the number of cards in your hand can't attack", "creatures with flying can't
+    /// block creatures you control", "this can't be blocked by creatures with power 2 or less" (`CombatRule`); None for
+    /// another modifier, or one that asks what the net does not know of a kind.
+    fn combat_rule(
+        &mut self,
+        side: Sym,
+        name: Sym,
+        modifier: &Ir,
+        here: Sym,
+    ) -> Option<CombatRule> {
+        let objects = modifier.get("objects");
+        let (attackers, blockers) = match modifier.kind() {
+            "blockRestriction" => (
+                self.chosen(modifier.get("attackers"), side)?,
+                Some(self.chosen(modifier.get("blockers"), side)?),
+            ),
+            "grantKeyword" if objects.kind() == "permanents" => {
+                match modifier.get("keyword").text() {
+                    "cantAttack" => (self.chosen(objects, side)?, None),
+                    "cantBlock" => {
+                        let any = Chosen {
+                            itself: false,
+                            sides: vec![side, other(side)],
+                            where_: Ir::Null,
+                            power: None,
+                        };
+                        (any, Some(self.chosen(objects, side)?))
+                    }
+                    _ => return None,
+                }
+            }
+            _ => return None,
+        };
+        if attackers.power.is_some() && blockers.as_ref().is_some_and(|b| b.power.is_some()) {
+            return None;
+        }
+        Some(CombatRule {
+            here,
+            side,
+            name,
+            attackers,
+            blockers,
+        })
+    }
+    fn chosen(&mut self, selector: &Ir, side: Sym) -> Option<Chosen> {
+        if selector.kind() == "self" {
+            return Some(Chosen {
+                itself: true,
+                sides: vec![side],
+                where_: Ir::Null,
+                power: None,
+            });
+        }
+        if selector.kind() != "permanents" || selector.get("excludeSource").truthy() {
+            return None;
+        }
+        let (where_, power) = match power_compared(selector.get("where")) {
+            Some((rest, operator, amount)) => {
+                let amount = self.counted(&amount, side)?;
+                (rest, Some((operator, amount)))
+            }
+            None => (selector.get("where").clone(), None),
+        };
+        known_of_a_kind(&where_).then(|| Chosen {
+            itself: false,
+            sides: Self::sides_of(side, selector.get("controller").kind()),
+            where_,
+            power,
+        })
+    }
+    /// None when the rule does not name the creatures of this kind; else what is at least 1 when their power leaves them
+    /// out of it (no such amount: it always names them).
+    fn named_by(
+        &self,
+        rule: &CombatRule,
+        chosen: &Chosen,
+        q: Sym,
+        kind: Sym,
+    ) -> Option<Option<Expr>> {
+        let info = self.net.kinds.get(&(q, kind))?;
+        if !chosen.sides.contains(&q) {
+            return None;
+        }
+        if chosen.itself {
+            return (card_of(info, kind) == rule.name && q == rule.side && !info.blank)
+                .then_some(None);
+        }
+        if !self.block_partner(q, kind, &chosen.where_) {
+            return None;
+        }
+        let Some((operator, amount)) = &chosen.power else {
+            return Some(None);
+        };
+        let power = power_of(q, kind, info);
+        let (more, less) = if operator.starts_with('>') {
+            (*amount, power)
+        } else {
+            (power, *amount)
+        };
+        let (more, less) = (more.as_lin().expect("a sum"), less.as_lin().expect("a sum"));
+        let strict = if operator.ends_with('=') { 0.0 } else { 1.0 };
+        let terms = more.terms.iter().copied().chain(minus(&less.terms));
+        Some(Some(lin(
+            more.constant - less.constant + strict,
+            terms,
+            0.0,
+        )))
+    }
+    /// The guard of a move a rule forbids: none of its sources, or a power that leaves the creature out.
+    fn forbidden(here: Sym, left_out: Option<Expr>) -> Guard {
+        let rhs = match left_out.as_ref().and_then(|left_out| left_out.as_lin()) {
+            Some(sum) => lin(
+                sum.constant * BIG_GUARD,
+                sum.terms.iter().map(|t| Term {
+                    coef: t.coef * BIG_GUARD,
+                    ..*t
+                }),
+                0.0,
+            ),
+            None => constant(0.0),
+        };
+        Guard::le(here, rhs).family(Family::Prohibition)
+    }
+    /// The attacks and the blocks these rules forbid (`combat_rule`). Run once the control net has them.
+    pub fn combat_restrictions(&mut self) {
+        let rules = std::mem::take(&mut self.combat_rules);
+        for t in if rules.is_empty() {
+            vec![]
+        } else {
+            self.net.transitions.all()
+        } {
+            let mut guards: Vec<Guard> = vec![];
+            if let (true, Some(side)) = (t.is("attack"), t.side) {
+                let kind: Sym = parts_of(t.id).2.into();
+                for rule in rules.iter().filter(|rule| rule.blockers.is_none()) {
+                    if let Some(out) = self.named_by(rule, &rule.attackers, side, kind) {
+                        guards.push(Self::forbidden(rule.here, out));
+                    }
+                }
+            } else if t.is("block") {
+                let creatures = |zones: &[&str]| -> Vec<(Sym, Sym)> {
+                    t.inputs
+                        .iter()
+                        .chain(&t.reads)
+                        .map(|(p, _)| parts_of(*p))
+                        .filter(|(zone, _, _)| zones.contains(zone))
+                        .map(|(_, q, kind)| (q.into(), kind.into()))
+                        .collect()
+                };
+                let attacker = creatures(&["atk", "blockedKind"]).into_iter().next();
+                let Some((p, a)) = attacker else {
+                    continue;
+                };
+                for rule in &rules {
+                    let Some(blockers) = &rule.blockers else {
+                        continue;
+                    };
+                    let Some(out) = self.named_by(rule, &rule.attackers, p, a) else {
+                        continue;
+                    };
+                    for (q, b) in creatures(&["bf"]) {
+                        if let Some(less) = self.named_by(rule, blockers, q, b) {
+                            guards.push(Self::forbidden(rule.here, out.or(less)));
+                        }
+                    }
+                }
+            }
+            if !guards.is_empty() {
+                self.at(t.id).guards.extend(guards);
+            }
+        }
+        self.combat_rules = rules;
     }
 
     /// What keeps a creature from attacking, or makes it cost (CR 508.1c, 508.1h): a "can't attack" static blocks each

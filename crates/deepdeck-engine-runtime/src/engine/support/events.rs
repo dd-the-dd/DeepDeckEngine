@@ -117,6 +117,16 @@ pub(in crate::engine) fn triggered_event_supported(event: &Value) -> bool {
                     .get("duringOpponentTurn")
                     .is_none_or(Value::is_boolean)
                 && event.get("sourceMustAttack").is_none_or(Value::is_boolean)
+                && event_batch::attacker_ownership_supported(event)
+                && (event.get("ownership").is_none()
+                    || value_kind(event) == Some("controlledCreaturesAttacked"))
+                // `SOURCE and/or ATTACKERS`: the source counts whatever the
+                // attacker filter says.
+                && event.get("includesSource").is_none_or(|includes| {
+                    includes.is_boolean()
+                        && value_kind(event) == Some("controlledCreaturesAttacked")
+                        && event.get("excludeSource").is_none()
+                })
                 // `other` attackers exclude the observing source; it never
                 // combines with the source's own attack.
                 && event.get("excludeSource").is_none_or(|exclude| {
@@ -217,6 +227,13 @@ pub(in crate::engine) fn triggered_event_supported(event: &Value) -> bool {
         }
         Some("lifeGained" | "lifeLost" | "ringTempted") => {
             player_reference_supported(&event["player"])
+                // `whenever you pay life` (CR 119.4): one loss per payment,
+                // never the total of a simultaneous loss.
+                && event.get("paidOnly").is_none_or(|paid| {
+                    value_kind(event) == Some("lifeLost")
+                        && paid.is_boolean()
+                        && event.get("aggregation").is_none()
+                })
         }
         Some("spellCastTargetingControlledCreature" | "spellCastTargetingOpponentOrCreature") => {
             player_reference_supported(&event["player"])

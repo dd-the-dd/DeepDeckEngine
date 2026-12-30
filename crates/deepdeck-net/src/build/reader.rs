@@ -22,9 +22,9 @@ use crate::pynum::floor_div_f;
 use crate::zones::{BATTLEFIELD_ZONES, COLORS, KNOWN_DEPTH, KNOWN_DEPTH_CAP, STEPS, engine_step};
 use crate::{Arcs, Guard, Ir, Map, Marking, PetriNet, Set, Sym, sym};
 
-/// The ids of the Engine's once-per-turn activation limits (CR 602.5b, CR 606.3): a permanent whose ability with such a
+/// The ids of the Engine's once-per-turn activation limits (CR 602.5b, 606.3, 702.142a): a permanent whose ability with such a
 /// limit was activated this turn carries the flag `<id>:turn:<turn>`.
-const ONCE_PER_TURN_FLAGS: [&str; 2] = ["activationRestriction", "loyaltyAbility"];
+const ONCE_PER_TURN_FLAGS: [&str; 3] = ["activationRestriction", "loyaltyAbility", "boast"];
 
 /// (Aura's side, Aura, creature's side, kind) -> the derived kind.
 type AuraKinds = Map<(Sym, Sym, Sym, Sym), Sym>;
@@ -59,6 +59,13 @@ fn step_index(step: &str) -> Option<usize> {
 }
 fn truth(holds: bool) -> f64 {
     if holds { 1.0 } else { 0.0 }
+}
+
+/// Whether this text is somewhere in a value.
+fn says(value: &Ir, text: Sym) -> bool {
+    value.sym() == Some(text)
+        || value.items().iter().any(|each| says(each, text))
+        || value.entries().iter().any(|(_, each)| says(each, text))
 }
 
 /// (Aura's side, Aura, creature's side, kind) -> the derived kind the Aura's cast moves a creature of that kind to, read
@@ -622,6 +629,29 @@ fn read_decision(
         if net.has(searched) {
             marking.set(searched, events("librarySearched"));
         }
+        let arrived = sym!("gyArrived:{side}");
+        if net.has(arrived) {
+            // the cards put into its graveyard, however many at once
+            let cards = own_events
+                .iter()
+                .filter(|e| e.kind() == "cardsEnteredGraveyard")
+                .map(|e| e.get("detail").get("cardIds").items().len() as f64);
+            marking.set(arrived, cards.sum());
+        }
+        let front = format!("counteredSpells:{side}:");
+        for place in net.places.keys().filter(|p| p.starts_with(&front)) {
+            // its spells of that type another player countered
+            let kind = Sym::new(&place.as_str()[front.len()..]);
+            let countered = turn_events.iter().filter(|e| {
+                let detail = e.get("detail");
+                e.kind() == "spellCountered"
+                    && detail.get("casterId").sym() == Some(whose)
+                    && detail.get("counterSourceControllerId").truthy()
+                    && detail.get("counterSourceControllerId").sym() != Some(whose)
+                    && detail.get("typeLine").text().contains(kind.as_str())
+            });
+            marking.set(*place, countered.count() as f64);
+        }
         let left = sym!("creaturesLeft:{side}");
         if net.has(left) {
             marking.set(
@@ -732,7 +762,7 @@ fn read_decision(
                 counters
                     .entries()
                     .iter()
-                    .filter(|(k, _)| *k != "poison")
+                    .filter(|(k, _)| !["poison", super::speed::SPEED].contains(&k.as_str()))
                     .fold(0.0, |sum, (_, v)| sum + number(v)),
             );
         }
@@ -1262,6 +1292,32 @@ fn read_decision(
             marking.add(*place, 1.0);
         }
     }
+    // the creatures a delayed trigger will sacrifice or exile (CR 603.7c): the very ones it named as it was made
+    // (`delayed_exile_moves`)
+    for modifier in maps(observation, "ruleModifiers").filter(|m| m.kind() == "delayedStepTrigger")
+    {
+        let leaves = |e: &&Ir| match e.kind() {
+            "sacrificePermanents" | "sacrificePermanent" | "exilePermanent" => true,
+            "moveCards" => e.get("to").kind() == "exile",
+            _ => false,
+        };
+        let owed = modifier.get("effects").walk().iter().any(leaves);
+        let Some(step) = engine_step(modifier.get("step").text()).filter(|_| owed) else {
+            continue;
+        };
+        let side = if text_of(modifier.get("controllerId")) == me_id {
+            "me"
+        } else {
+            "opponent"
+        };
+        let named = ["capturedBindings", "effects"].map(|key| modifier.get(key));
+        for (instance, (_, kind)) in &placed {
+            let place = sym!("delayed:{side}:{kind}:{step}");
+            if net.has(place) && named.iter().any(|held| says(held, *instance)) {
+                marking.add(place, 1.0);
+            }
+        }
+    }
     // a regeneration shield on a creature (CR 701.15a): on its kind, when the net reads shields
     for modifier in maps(observation, "ruleModifiers").filter(|m| m.kind() == "regenerationShield")
     {
@@ -1338,6 +1394,7 @@ fn read_decision(
     main_phase_marks(net, &mut marking, &turn_events, &|event| {
         permanents.get(&instance_of(event)).copied()
     });
+    super::speed::speed_marks(net, &mut marking, &turn_events, active, &sides);
     let active_player = player_of(&sides, active);
     let remaining = active_player.get("landPlaysRemaining");
     let drops = if matches!(remaining, Ir::Int(_) | Ir::Float(_) | Ir::Bool(_)) {
@@ -1363,7 +1420,16 @@ fn read_decision(
             // on the stack once the declaration is done, CR 508.3a)
             let mut declared: Vec<Sym> = attacking.iter().copied().collect();
             declared.sort();
-            for (side, kind) in declared.iter().filter_map(|instance| placed.get(instance)) {
+            // (in turn: what counts the attackers already there reads those declared before)
+            let holders: Vec<_> = declared
+                .iter()
+                .filter_map(|instance| placed.get(instance))
+                .collect();
+            let mut before = marking.clone();
+            for (side, kind) in &holders {
+                before.set(sym!("atk:{side}:{kind}"), 0.0);
+            }
+            for (side, kind) in holders {
                 let Some(attack) = net.transitions.get(sym!("attack:{side}:{kind}")) else {
                     continue;
                 };
@@ -1372,9 +1438,10 @@ fn read_decision(
                     .iter()
                     .filter(|(place, _)| place.starts_with("trig:"))
                 {
-                    let more = weight.value(&marking);
+                    let more = weight.value(&before);
                     marking.add(*place, more);
                 }
+                before.add(sym!("atk:{side}:{kind}"), 1.0);
             }
         }
     }
@@ -1437,6 +1504,34 @@ fn read_decision(
                     })
                     .count() as f64,
             );
+        }
+    }
+    // a graveyard replaced by exile for the turn (`graveyard_stays`): the cards there now were there before
+    for (q, player) in &sides {
+        let mark = sym!("gyExileEot:{q}");
+        if !net.has(mark) {
+            continue;
+        }
+        let owner = text_of(player.get("id"));
+        let turn = number(observation.get("turnNumber"));
+        let installed = maps(observation, "ruleModifiers").filter(|m| {
+            let (replacement, by) = (m.get("replacement"), text_of(m.get("controllerId")));
+            m.kind() == "createdGraveyardDestinationReplacement"
+                && !m.has("objectIds")
+                && number(m.get("expiresAfterTurn")) >= turn
+                && replacement.get("to").kind() == "exile"
+                && match replacement.get("graveyardOwners").kind() {
+                    "controllerOf" => by == owner,
+                    "opponentsOf" => by != owner,
+                    _ => true,
+                }
+        });
+        let installed = installed.count() as f64;
+        marking.set(mark, installed);
+        let front = format!("stays:{q}:");
+        for place in net.places.keys().filter(|p| p.starts_with(&front)) {
+            let there = marking.at(sym!("gy:{q}:{}", &place.as_str()[front.len()..]));
+            marking.set(*place, if installed >= 1.0 { there } else { 0.0 });
         }
     }
     for (product, (casts, there)) in &net.per_cast {

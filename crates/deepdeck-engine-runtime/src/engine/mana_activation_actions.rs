@@ -264,6 +264,7 @@ impl GameEngine {
                             &player.id,
                             &permanent.instance_id,
                             &declaration.targets,
+                            &declaration.decisions,
                         ) || !self.chosen_tap_costs_are_payable(
                             rule,
                             &declaration.targets,
@@ -292,7 +293,7 @@ impl GameEngine {
                         !self.sacrificed_permanent_mana_symbols_match(
                             rule,
                             &declaration.targets,
-                            &choice.symbols,
+                            choice.own_symbols(),
                         )
                     }) {
                         continue;
@@ -356,6 +357,9 @@ impl GameEngine {
                     let mut decisions = declaration.decisions;
                     decisions.insert("manaAbility".to_string(), Value::Bool(true));
                     decisions.insert("manaProduced".to_string(), json!(choice.symbols.clone()));
+                    if !choice.triggered.is_empty() {
+                        decisions.insert("manaTriggered".to_string(), json!(choice.triggered));
+                    }
                     decisions.insert("lifePaid".to_string(), Value::from(choice.life_cost));
                     decisions.insert("tapSource".to_string(), Value::Bool(has_tap_cost));
                     decisions.insert("manaPayment".to_string(), mana_payment_decision(&payment));

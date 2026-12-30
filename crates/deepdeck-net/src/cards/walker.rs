@@ -7,6 +7,7 @@
 use crate::build::counters::exiled_cards;
 use crate::cards::card_fields::{is_digits, symbols};
 use crate::cards::cast_profile::{TURNS_AHEAD, entering_options};
+use crate::cards::face_down::turned_down;
 use crate::cards::game_pieces::game_piece;
 use crate::cards::graph::{Extra, GraphBuilder, integer, other};
 use crate::cards::quantities::land_filter;
@@ -51,7 +52,9 @@ const STRUCTURAL: [&str; 26] = [
     "chooseNumber",
     "unattachPermanent",
 ];
-const STATIC_NEUTRAL: [&str; 20] = [
+const STATIC_NEUTRAL: [&str; 22] = [
+    "blockRestriction", // (the build tells those it does not read: `CombatRule`)
+    "retainUnspentMana",
     "grantKeyword",
     "additionalCastingCost",
     "prohibitActivation",
@@ -620,9 +623,9 @@ impl<'a> CardWalker<'a> {
         }
         if matches!(
             kind,
-            "keywordAbility" | "keywordAbilityGroup" | "rulesMarker"
+            "keywordAbility" | "keywordAbilityGroup" | "rulesMarker" | "adventureSpell"
         ) {
-            return;
+            return; // (an adventure is a card of its own in the build: `Builder::adventures`)
         }
         if trigger_label(kind).is_none() {
             self.index = Some(i);
@@ -701,6 +704,10 @@ impl<'a> CardWalker<'a> {
     pub fn keyword(&mut self, i: i64, ability: &Ir, path: &str) {
         let (kind, me) = (ability.kind(), self.side);
         let path = &format!("{path}.ability");
+        if kind == "openingHandAction" {
+            // (CR 103.6: before the first turn, where no marking of the net starts)
+            return self.missing("keyword:openingHandAction", path);
+        }
         if !KEYWORD_EDGES.contains(&kind) {
             return;
         }
@@ -1102,6 +1109,10 @@ impl<'a> CardWalker<'a> {
                     );
                 }
             }
+            // (tapped artifacts and creatures help to pay it: `costs`, `waterbend_taps` of the build)
+            "payWaterbend" if cost.get("amount").kind() == "integer" => {}
+            // (one move per creature exiled: `exile_for_mana` of the build)
+            "chosenObjectsCost" if crate::cards::readers::exiled_for_mana(cost) => {}
             // Tap X untapped creatures (convoke-like): reads the board.
             "chosenObjectsCost" if cost.get("action").text() == "tap" => {
                 self.emit("reads", Res(me, "creatures"), Ability, path, vec![]);
@@ -2084,6 +2095,7 @@ impl<'a> CardWalker<'a> {
                 path,
                 x! {"protection": kind},
             ),
+            "makesTrigger" => {} // an ability of its own (`reflexes_apart`)
             "createReflexiveTrigger" => {
                 self.effects(
                     effect.get("ability").get("effects"),
@@ -2638,6 +2650,10 @@ impl<'a> CardWalker<'a> {
                     x! {"effect": kind, "cardTypes": types},
                 );
             }
+            // "That land becomes an Island in addition to its other types" (CR 305.7): the mana it can now make is not read
+            "modifySubtypeSet" if effect.get("subtypeClass").text() == "land" => {
+                self.missing(kind, path)
+            }
             _ if STRUCTURAL.contains(&kind) => {}
             _ => self.missing(kind, path),
         }
@@ -2961,6 +2977,17 @@ impl<'a> CardWalker<'a> {
             cards = cards.get("objects");
         }
         let to = effect.get("to");
+        if turned_down(effect) {
+            let via = self.ability;
+            self.emit(
+                "moves",
+                Res(me, "library"),
+                Res(me, "creatures"),
+                path,
+                x! {"via": via, "quantity": cards.get("count"), "optional": optional, "faceDown": true},
+            );
+            return;
+        }
         let source = match self.bound(cards) {
             Some(source) if ZONES.contains(&to.kind()) => source,
             _ => return self.missing(&format!("moveCards:{}", cards.get("kind").py_str()), path),

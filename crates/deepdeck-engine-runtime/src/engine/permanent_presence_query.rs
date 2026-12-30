@@ -62,6 +62,7 @@ fn land_type_modifier(value: &Value) -> bool {
                 | "setCardTypes"
                 | "removeCardTypeWhile"
                 | "addSupertype"
+                | "removeSupertype"
                 | "setName"
         )
     )
@@ -297,6 +298,7 @@ impl GameEngine {
                                 | "setCardTypes"
                                 | "removeCardTypeWhile"
                                 | "addSupertype"
+                                | "removeSupertype"
                                 | "setName"
                         )
                     ) {

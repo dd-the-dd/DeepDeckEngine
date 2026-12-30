@@ -36,7 +36,8 @@ pub enum PriorityProposal {
 pub struct PaymentProposal {
     pub action_id: String,
     /// The mana abilities to activate, in order, by the ids of
-    /// `OpenPayment::sources` (each read after the ones before it).
+    /// `OpenPayment::sources` (each read after the ones before it), with
+    /// the permanents chosen when one taps others.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub steps: Vec<String>,
     /// Pays now: what the steps leave is paid automatically.
@@ -61,6 +62,16 @@ pub struct PaymentSource {
     /// The spell this mana pays cannot be countered.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub uncounterable: bool,
+    /// How many other permanents its cost taps, for the player to choose
+    /// among `tappable` (Heritage Druid's three Elves). The step is then
+    /// `action_id=first,second,third`.
+    #[serde(skip_serializing_if = "is_none")]
+    pub taps: usize,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub tappable: Vec<String>,
+    /// The permanents tapped for its cost, once chosen.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub tapped: Vec<String>,
 }
 
 /// Where the payment of an offered action stands. Nothing is activated in the
@@ -72,6 +83,9 @@ pub struct OpenPayment {
     /// The whole mana cost, for a cast.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cost: Option<String>,
+    /// What is left of that cost once `paid` is spent on it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cost_left: Option<String>,
     /// The mana already there that pays part of it.
     pub paid: Vec<String>,
     /// The mana abilities chosen so far.
@@ -80,6 +94,9 @@ pub struct OpenPayment {
     pub sources: Vec<PaymentSource>,
     /// The permanents that would pay what is left automatically.
     pub automatic: Vec<String>,
+    /// What each of them would make and tap, when one of them taps others.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub automatic_steps: Vec<PaymentSource>,
     /// The life that would pay Phyrexian mana then.
     #[serde(skip_serializing_if = "is_zero")]
     pub life: i64,

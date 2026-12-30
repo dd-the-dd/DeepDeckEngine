@@ -1,0 +1,91 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "multiplied-mana-and-counted-damage",
+  "cases": [
+    {
+      "id": "mana-reflection",
+      "request": {
+        "cardName": "Mana Reflection",
+        "typeLine": "Enchantment",
+        "manaCost": "{4}{G}{G}",
+        "oracleText": "If you tap a permanent for mana, it produces twice as much of that mana instead.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"multiplyManaProduction\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "fated-firepower-damage",
+      "request": {
+        "cardName": "Fated Firepower",
+        "typeLine": "Enchantment",
+        "manaCost": "{X}{R}{R}{R}",
+        "oracleText": "If a source you control would deal damage to an opponent or a permanent an opponent controls, it deals that much damage plus an amount of damage equal to the number of fire counters on this enchantment instead.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"replaceDamage\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"countCounters\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-three-times-mana",
+      "request": {
+        "cardName": "Quiet Bloom",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}",
+        "oracleText": "If you tap a permanent for mana, it produces three times as much of that mana instead.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"multiplyManaProduction\""
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -15,7 +15,17 @@ fn lower_activation_numeric_cost_decisions(costs: &ActivationCostSequenceNode) -
     let mut decisions = Vec::new();
     // One announced X for every `{X}` symbol and X quantity slot.
     if costs.declares_x() {
-        decisions.push(x_value());
+        let mut announced = x_value();
+        // CR 118.3: an X paid only in player counters is at most how many
+        // the activating player has.
+        if let Some(counter) = costs.announced_player_counters() {
+            announced["maximum"] = json!({
+                "kind": "countPlayerCounters",
+                "player": controller(),
+                "counter": counter.as_str(),
+            });
+        }
+        decisions.push(announced);
     }
     // The number the payer chooses for a ranged cost (`remove any number of
     // storage counters`, CR 601.2h via 602.2b): only the payable members
@@ -513,6 +523,7 @@ pub(in crate::oracle::canonical) fn lower_local_activation_cost(
                 payment,
                 Some(ResourcePaymentPayer::ActivationController),
             )
+            .ok_or("a player-counter amount the activating controller pays as written")?
         }
         LocalActivationCostNode::SacrificeSelf(_) => json!({
             "kind": "sacrificePermanent",

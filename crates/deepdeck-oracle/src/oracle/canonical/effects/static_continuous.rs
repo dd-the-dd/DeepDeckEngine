@@ -1085,6 +1085,7 @@ fn read_object_predicates(
             "a combat restriction, the one predicate that binds the subject's source-relative amount",
         )?;
         previous_head = head;
+        let mut base_statistics_read = false;
         match head {
             Some(StaticPredicateHead::Combat) => {
                 // The shared combat clause (CR 508.1c-d, 509.1b-c) lowers on
@@ -1209,6 +1210,7 @@ fn read_object_predicates(
                 }
                 cursor.consume("toughness")?;
                 modifiers.push(read_base_stats_value(cursor, objects, subject_number)?);
+                base_statistics_read = true;
             }
             Some(StaticPredicateHead::Grant)
                 if !gapped
@@ -1423,7 +1425,21 @@ fn read_object_predicates(
                 )?;
                 cursor.consume(&verb)?;
                 *committed = true;
-                modifiers.push(read_card_type_removal(cursor, objects)?);
+                modifiers.push(match cursor.peek().and_then(removable_supertype) {
+                    Some(supertype) => {
+                        // `NAME isn't legendary if it's a token` (CR
+                        // 205.4b, 613.1d): the supertype alone is lost.
+                        cursor.enter("static.continuous.supertype-removal");
+                        let word = cursor.peek().unwrap_or_default().to_string();
+                        cursor.consume(&word)?;
+                        json!({
+                            "kind": "removeSupertype",
+                            "objects": objects.clone(),
+                            "supertype": supertype,
+                        })
+                    }
+                    None => read_card_type_removal(cursor, objects)?,
+                });
             }
             Some(StaticPredicateHead::NegatedDo) => {
                 cursor.consume(&verb)?;
@@ -1434,7 +1450,23 @@ fn read_object_predicates(
             Some(StaticPredicateHead::Entry) => {
                 cursor.consume(&verb)?;
                 *committed = true;
-                modifiers.extend(read_collection_entry_modifications(cursor, input, objects)?);
+                if *objects == self_ref()
+                    && word_in(cursor.peek(), &["tapped"])
+                    && word_in(cursor.peek_ahead(1), &["and"])
+                    && predicate_starts_at(cursor, 2)
+                {
+                    // `NAME enters tapped and doesn't untap ...` (CR 614.1d,
+                    // 614.12): the source's own entry, coordinated with what
+                    // it does afterwards in one ability. Alone, the entry is
+                    // the replacement frame's.
+                    cursor.enter("static.continuous.source-entry");
+                    cursor.consume("tapped")?;
+                    modifiers.push(json!({
+                        "kind": "permanentsEnterTapped", "objects": objects.clone(),
+                    }));
+                } else {
+                    modifiers.extend(read_collection_entry_modifications(cursor, input, objects)?);
+                }
             }
             Some(StaticPredicateHead::AbilityLoss) => {
                 cursor.consume(&verb)?;
@@ -1536,6 +1568,14 @@ fn read_object_predicates(
                 cursor.enter("static.continuous.boast-allowance.limit");
                 cursor.consume_phrase(&["rather", "than", "once"])?;
                 modifiers.push(modifier);
+            }
+            Some(StaticPredicateHead::Ability) if word_in(cursor.peek_ahead(1), &["only"]) => {
+                // `can only attack alone` (CR 506.5, 508.1c): the creature
+                // can't be declared as an attacker together with another.
+                cursor.enter("static.continuous.attack-alone");
+                cursor.consume_phrase(&["can", "only", "attack", "alone"])?;
+                *committed = true;
+                modifiers.push(json!({ "kind": "attackAlone", "object": objects.clone() }));
             }
             Some(StaticPredicateHead::Ability) => {
                 cursor.consume("can")?;
@@ -1639,6 +1679,16 @@ fn read_object_predicates(
                 }
                 None => break,
             }
+        }
+        if (base_statistics_read || (gapped && matches!(head, Some(StaticPredicateHead::Grant))))
+            && let Some(width) = coordinated_keyword_possession_at(cursor, subject_predicate)
+        {
+            // `has base power and toughness 5/5 and vigilance`: the verb's
+            // next complement is a keyword list of the same grant.
+            cursor.enter("static.continuous.possession.coordination");
+            cursor.advance_to(cursor.position() + width)?;
+            gapped_head = Some(StaticPredicateHead::Grant);
+            continue;
         }
         if cursor.peek() == Some(",") && serial_predicate_follows(cursor) {
             // A serial comma before the next predicate verb (`is legendary,
@@ -2105,6 +2155,15 @@ fn resolve_sentence_conditions(
     mut modifiers: Vec<Value>,
     sentences: Vec<StaticSentence>,
 ) -> MachineResult<(Vec<Value>, Option<StaticConditionNode>)> {
+    cursor.require(
+        sentences
+            .iter()
+            .all(|sentence| sentence.condition.is_none())
+            || !modifiers.iter().any(|modifier| {
+                modifier["kind"] == "permanentsEnterTapped" && modifier["objects"] == self_ref()
+            }),
+        "an unconditional entry of the source itself",
+    )?;
     if sentences.len() == 1 {
         let sentence = sentences.into_iter().next().expect("one sentence");
         // The engine reads a card-type removal's own condition (CR 205.1a);
@@ -3567,6 +3626,38 @@ fn conditional_series_member_at(
     (gapped && trailing_condition_starts(&trial)).then_some((width, true))
 }
 
+/// The width of the separator before a keyword list that continues the
+/// complement of the same `has|have` (`base power and toughness 10/10,
+/// vigilance, and trample`), when one follows. A separator before a new
+/// predicate verb belongs to the predicate list.
+fn coordinated_keyword_possession_at(
+    cursor: &OracleTokenCursor<'_>,
+    subject_predicate: &Option<ObjectPredicate>,
+) -> Option<usize> {
+    let width = match cursor.peek()? {
+        "," if word_in(cursor.peek_ahead(1), &["and"]) => 2,
+        "," => 1,
+        raw if raw.eq_ignore_ascii_case("and") => 1,
+        _ => return None,
+    };
+    if predicate_starts_at(cursor, width) {
+        return None;
+    }
+    let mut trial = cursor.clone();
+    trial.advance_to(trial.position() + width).ok()?;
+    recognize_granted_list_before_connector(
+        &mut trial,
+        granted_type_line(subject_predicate.as_ref()),
+    )
+    .is_ok()
+    .then_some(width)
+}
+
+/// The supertype a negated copula removes (CR 205.4a).
+fn removable_supertype(raw: &str) -> Option<&'static str> {
+    raw.eq_ignore_ascii_case("legendary").then_some("Legendary")
+}
+
 /// `, VERB` or `, and VERB` continues the predicate list of the same subject.
 fn serial_predicate_follows(cursor: &OracleTokenCursor<'_>) -> bool {
     predicate_starts_at(cursor, 1)
@@ -3731,6 +3822,13 @@ fn read_where_x_power_toughness_delta(
             Some(affected_object_member_reference()),
             recognize_where_x_definition,
         )?
+    } else if source_subject
+        && (0..)
+            .map_while(|offset| cursor.peek_ahead(offset))
+            .take_while(|raw| *raw != ".")
+            .any(|raw| raw.eq_ignore_ascii_case("defending"))
+    {
+        with_attacked_player_amount(cursor, recognize_where_x_definition)?
     } else {
         recognize_where_x_definition(cursor)?
     };

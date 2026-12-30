@@ -2,6 +2,7 @@
 
 use super::combat_moves::{dies, gains_life, to_graveyard};
 use super::core::{Builder, EachDestroyed, card_of, counters_entered_with, name_of};
+use super::flags::{counted_entry, reads_places};
 use super::legends::is_legendary;
 use super::tools::{none_in, one, parts, some_in, tag, terms_of, text_of, tok, who};
 use crate::cards::card_fields::is_digits;
@@ -203,10 +204,13 @@ impl Builder {
             if unknown || !info.parents.is_empty() || !digits || value > 0.0 {
                 continue;
             }
-            // tough + toughEot <= -printed; a creature entering with X counters has its toughness read over its kind's
+            // tough + toughEot <= -printed; a creature entering with X counters, or counted ones (`counted_entries`), has its toughness read over its kind's
             // (`x_variants`, as a live one's is): tough + toughEot <= -kind's
             let entering = !x_entering(&definition, 10).is_empty()
                 || !counters_entered_with(&definition, true).is_empty()
+                || counted_entry(&definition)
+                    .iter()
+                    .any(|(count, _)| reads_places(count))
                 || self.net.has(sym!("amassReq:{q}:{kind}"));
             let base = if entering { info.toughness } else { value };
             let left = minus(0.0 - base, [sym!("toughEot:{q}:{kind}")], -1e9);
@@ -1084,6 +1088,11 @@ impl Builder {
                         let mut tokens = t.told("destroysTokens").items().to_vec();
                         tokens.push(place.into());
                         t.tell("destroysTokens", Ir::list(tokens));
+                        if !made && !info.token {
+                            // a face-down card: one more in the graveyard, no name known
+                            let count = sym!("gy:{}", owner_of(q, kind));
+                            gone.entry(count).or_default().push(place);
+                        }
                     } else {
                         let owner = owner_of(q, kind);
                         gone.entry(sym!("gy:{owner}")).or_default().push(place);
@@ -1185,6 +1194,9 @@ impl Builder {
                 .any(|k| UNKNOWN_KINDS.contains(&k.as_str()))
         {
             return false;
+        }
+        if self.shed_kinds.contains(&(a, b)) {
+            return true; // an Aura fell off it
         }
         if a.0 == b.0 {
             return lineage(b.1, second).contains(&a.1) || lineage(a.1, first).contains(&b.1);

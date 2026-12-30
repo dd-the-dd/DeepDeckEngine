@@ -803,13 +803,20 @@ fn recognize_designated_objects(
             .peek_ahead(offset)
             .is_some_and(|raw| raw.eq_ignore_ascii_case(expected))
     };
-    if word(cursor, 0, "your") && word(cursor, 1, "hand") {
+    // `their hand` is the hand of the payer an `unless` clause names (`unless
+    // its controller discards their hand`): the same zone in the third person.
+    let possessive = if word(cursor, 0, "their") {
+        "their"
+    } else {
+        "your"
+    };
+    if word(cursor, 0, possessive) && word(cursor, 1, "hand") {
         cursor.enter("cost.payment.designated.hand");
         cursor.require(
             verb == PaymentVerb::Discard,
             "`discard` for the payer's whole hand",
         )?;
-        cursor.consume_phrase(&["your", "hand"])?;
+        cursor.consume_phrase(&[possessive, "hand"])?;
         return Ok(Some(DesignatedPaymentObjects::Hand));
     }
     if word(cursor, 0, "the") && word(cursor, 1, "top") {

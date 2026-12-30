@@ -1,0 +1,227 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "player-history-and-commander-counts-lot1c",
+  "cases": [
+    {
+      "id": "exact-surge-of-brilliance",
+      "request": {
+        "cardName": "Surge of Brilliance",
+        "typeLine": "Instant",
+        "manaCost": "{1}{U}",
+        "oracleText": "Paradox — Draw a card for each spell you've cast this turn from anywhere other than your hand.\nForetell {1}{U} (During your turn, you may pay {2} and exile this card from your hand face down. Cast it on a later turn for its foretell cost.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"countEventsThisTurn\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"subtract\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"hand\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-spells-cast-from-the-graveyard",
+      "request": {
+        "cardName": "Probe Rising",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}",
+        "oracleText": "You gain 1 life for each spell you've cast this turn from a graveyard.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"countEventsThisTurn\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"graveyard\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-outlaw-stitcher",
+      "request": {
+        "cardName": "Outlaw Stitcher",
+        "typeLine": "Creature — Human Warlock",
+        "manaCost": "{3}{U}",
+        "oracleText": "When this creature enters, create a 2/2 blue and black Zombie Rogue creature token, then put two +1/+1 counters on that token for each spell you've cast this turn other than the first.\nPlot {4}{U} (You may pay {4}{U} and exile this card from your hand. Cast it as a sorcery on a later turn without paying its mana cost. Plot only as a sorcery.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"countEventsThisTurn\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"subtract\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-war-room",
+      "request": {
+        "cardName": "War Room",
+        "typeLine": "Land",
+        "manaCost": null,
+        "oracleText": "{T}: Add {C}.\n{3}, {T}, Pay life equal to the number of colors in your commanders' color identity: Draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"commanderColorIdentityCount\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-dream-salvage",
+      "request": {
+        "cardName": "Dream Salvage",
+        "typeLine": "Instant",
+        "manaCost": "{U/B}",
+        "oracleText": "Draw cards equal to the number of cards target opponent discarded this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"countEventsThisTurn\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"chosenTarget\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"chooseTargets\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-cards-target-player-has-drawn",
+      "request": {
+        "cardName": "Probe Tally",
+        "typeLine": "Instant",
+        "manaCost": "{1}{R}",
+        "oracleText": "You gain life equal to the number of cards target player has drawn this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"countEventsThisTurn\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"chosenTarget\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-fraying-sanity",
+      "request": {
+        "cardName": "Fraying Sanity",
+        "typeLine": "Enchantment — Aura Curse",
+        "manaCost": "{2}{U}",
+        "oracleText": "Enchant player\nAt the beginning of each end step, enchanted player mills X cards, where X is the number of cards put into their graveyard from anywhere this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"mill\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"countEventsThisTurn\""
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

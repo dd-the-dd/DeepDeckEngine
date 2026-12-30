@@ -14,7 +14,9 @@ fn token_is(input: &AbilityInput<'_>, index: usize, expected: &str) -> bool {
 pub(in crate::oracle::canonical) fn claims_promoted_chosen_creature_type_entry_family(
     input: &AbilityInput<'_>,
 ) -> bool {
-    input.tokens.len() >= 10
+    // A sentence after the choice (`This artifact enters with ...`) is read
+    // by the shared entry frame.
+    input.tokens.len() == 10
         && token_is(input, 0, "as")
         && token_is(input, 1, "this")
         && token_is(input, 3, "enters")

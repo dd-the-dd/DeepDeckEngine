@@ -1,0 +1,331 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "other-players-exclusions-and-that-library-lot1c",
+  "cases": [
+    {
+      "id": "each-other-player.battle-angels",
+      "request": {
+        "cardName": "Battle Angels of Tyr",
+        "typeLine": "Creature — Angel Knight",
+        "manaCost": "{2}{W}{W}",
+        "oracleText": "Flying, myriad\nWhenever this creature deals combat damage to a player, draw a card if that player has more cards in hand than each other player. Then you create a Treasure token if that player controls more lands than each other player. Then you gain 3 life if that player has more life than each other player.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "conditional"
+              },
+              {
+                "pointer": "/effects/0/condition/kind",
+                "equals": "compare"
+              },
+              {
+                "pointer": "/effects/0/condition/operator",
+                "equals": ">"
+              },
+              {
+                "pointer": "/effects/0/condition/right/kind",
+                "equals": "opponentExtremum"
+              },
+              {
+                "pointer": "/effects/0/condition/right/extremum",
+                "equals": "greatest"
+              },
+              {
+                "pointer": "/effects/0/condition/right/player/kind",
+                "equals": "triggeringPlayer"
+              },
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "conditional"
+              },
+              {
+                "pointer": "/effects/1/condition/kind",
+                "equals": "compare"
+              },
+              {
+                "pointer": "/effects/1/condition/operator",
+                "equals": ">"
+              },
+              {
+                "pointer": "/effects/1/condition/right/kind",
+                "equals": "greatestOpponentPermanentCount"
+              },
+              {
+                "pointer": "/effects/1/condition/right/player/kind",
+                "equals": "triggeringPlayer"
+              },
+              {
+                "pointer": "/effects/2/kind",
+                "equals": "conditional"
+              },
+              {
+                "pointer": "/effects/2/condition/kind",
+                "equals": "compare"
+              },
+              {
+                "pointer": "/effects/2/condition/operator",
+                "equals": ">"
+              },
+              {
+                "pointer": "/effects/2/condition/right/kind",
+                "equals": "opponentExtremum"
+              },
+              {
+                "pointer": "/effects/2/condition/right/extremum",
+                "equals": "greatest"
+              },
+              {
+                "pointer": "/effects/2/condition/right/player/kind",
+                "equals": "triggeringPlayer"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "each-other-player.fewer-sibling",
+      "request": {
+        "cardName": "Fixture Scout",
+        "typeLine": "Creature — Human Scout",
+        "manaCost": "{1}{W}",
+        "oracleText": "Whenever this creature deals combat damage to a player, you gain 2 life if that player has less life than each other player.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "conditional"
+              },
+              {
+                "pointer": "/effects/0/condition/kind",
+                "equals": "compare"
+              },
+              {
+                "pointer": "/effects/0/condition/operator",
+                "equals": "<"
+              },
+              {
+                "pointer": "/effects/0/condition/right/kind",
+                "equals": "opponentExtremum"
+              },
+              {
+                "pointer": "/effects/0/condition/right/extremum",
+                "equals": "least"
+              },
+              {
+                "pointer": "/effects/0/condition/right/player/kind",
+                "equals": "triggeringPlayer"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "stated-number-of-others.scavengers-talent",
+      "request": {
+        "cardName": "Scavenger's Talent",
+        "typeLine": "Enchantment — Class",
+        "manaCost": "{B}",
+        "oracleText": "(Gain the next level as a sorcery to add its ability.)\nWhenever one or more creatures you control die, create a Food token. This ability triggers only once each turn.\n{1}{B}: Level 2\nWhenever you sacrifice a permanent, target player mills two cards.\n{2}{B}: Level 3\nAt the beginning of your end step, you may sacrifice three other nonland permanents. If you do, return a creature card from your graveyard to the battlefield with a finality counter on it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 4,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "optionalAction"
+              },
+              {
+                "pointer": "/effects/0/action/kind",
+                "equals": "sacrificePermanents"
+              },
+              {
+                "pointer": "/effects/0/action/count/value",
+                "equals": 3
+              },
+              {
+                "pointer": "/effects/0/action/excludeSource",
+                "equals": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "stated-number-of-others.sibling",
+      "request": {
+        "cardName": "Fixture Altar",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "At the beginning of your end step, you may sacrifice two other creatures. If you do, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "optionalAction"
+              },
+              {
+                "pointer": "/effects/0/action/kind",
+                "equals": "sacrificePermanents"
+              },
+              {
+                "pointer": "/effects/0/action/count/value",
+                "equals": 2
+              },
+              {
+                "pointer": "/effects/0/action/excludeSource",
+                "equals": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "additional-spells.conduit-of-worlds",
+      "request": {
+        "cardName": "Conduit of Worlds",
+        "typeLine": "Artifact",
+        "manaCost": "{2}{G}{G}",
+        "oracleText": "You may play lands from your graveyard.\n{T}: Choose target nonland permanent card in your graveyard. If you haven't cast a spell this turn, you may cast that card. If you do, you can't cast additional spells this turn. Activate only as a sorcery.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/activationCondition/kind",
+                "equals": "sorceryTiming"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "additional-spells.sibling",
+      "request": {
+        "cardName": "Fixture Pause",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{W}",
+        "oracleText": "You can't cast additional spells this turn. Draw two cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "installTemporaryStaticModifiers"
+              },
+              {
+                "pointer": "/effects/0/modifiers/0/kind",
+                "equals": "prohibitCast"
+              },
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "drawCards"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "that-library-after-exile.chaos-wand",
+      "request": {
+        "cardName": "Chaos Wand",
+        "typeLine": "Artifact",
+        "manaCost": "{3}",
+        "oracleText": "{4}, {T}: Target opponent exiles cards from the top of their library until they exile an instant or sorcery card. You may cast that card without paying its mana cost. Then put the exiled cards that weren't cast this way on the bottom of that library in a random order.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "exileFromTopUntil"
+              },
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "castAnyNumber"
+              },
+              {
+                "pointer": "/effects/2/kind",
+                "equals": "moveCards"
+              },
+              {
+                "pointer": "/effects/2/cards/kind",
+                "equals": "setDifference"
+              },
+              {
+                "pointer": "/effects/2/to/kind",
+                "equals": "library"
+              },
+              {
+                "pointer": "/effects/2/to/position",
+                "equals": "bottom"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

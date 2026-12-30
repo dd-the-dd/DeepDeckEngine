@@ -146,6 +146,58 @@ pub(in crate::oracle::canonical) fn recognize_restated_collection_regeneration_a
     Ok(true)
 }
 
+/// `. Those NOUNS can't be regenerated` after a destroyed collection: the
+/// shared object-set reference over the collection the destruction itself
+/// affected (CR 608.2c, 701.19c), so its noun must follow from the
+/// collection's own query. Returns false without consuming when no such
+/// amendment starts here.
+pub(in crate::oracle::canonical) fn recognize_nominal_collection_regeneration_amendment(
+    cursor: &mut OracleTokenCursor<'_>,
+    objects: &super::ObjectQueryNode,
+    exclude_source: bool,
+) -> MachineResult<bool> {
+    if !(cursor.peek() == Some(".")
+        && cursor
+            .peek_ahead(1)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case("those")))
+    {
+        return Ok(false);
+    }
+    let environment = super::BindingEnvironment {
+        objects: Some(super::ObjectSetAntecedent {
+            denotes: super::ObjectSetDenotation::Collection {
+                query: objects.clone(),
+                exclude_source,
+            },
+            selector: Some(super::TargetSelector::Object(objects.predicate.clone())),
+            number: super::GrammaticalNumber::Plural,
+            tokens: false,
+        }),
+        ..super::BindingEnvironment::default()
+    };
+    let mut trial = cursor.clone();
+    trial.enter("sequence.collection-regeneration.nominal");
+    trial.consume(".")?;
+    if super::recognize_object_set_reference(&mut trial, &environment).is_err() {
+        return Ok(false);
+    }
+    let regenerated = trial
+        .peek()
+        .is_some_and(|raw| raw.eq_ignore_ascii_case("can't") || raw.eq_ignore_ascii_case("can’t"))
+        && trial
+            .peek_ahead(1)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case("be"))
+        && trial
+            .peek_ahead(2)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case("regenerated"));
+    if !regenerated {
+        return Ok(false);
+    }
+    trial.advance_to(trial.position() + 3)?;
+    *cursor = trial;
+    Ok(true)
+}
+
 /// `. It can't be regenerated` after the destruction of one bound object.
 pub(in crate::oracle::canonical) fn recognize_scalar_regeneration_amendment(
     cursor: &mut OracleTokenCursor<'_>,
