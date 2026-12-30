@@ -20,4 +20,4 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: cargo check --all-targets -p deepdeck-agent-v5 2>&1 | grep -v Compiling | tail -250; exit ${PIPESTATUS[0]}
         shell: bash
-      - run: cargo test --release --no-fail-fast -p deepdeck-agent-v5 --test engine paid:: -- --nocapture --test-threads=2
+      - run: cargo test --release --no-fail-fast -p deepdeck-agent-v5 --test engine paid -- --nocapture --test-threads=2
