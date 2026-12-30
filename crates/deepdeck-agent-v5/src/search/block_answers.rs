@@ -3,8 +3,9 @@
 use crate::search::landmarks::Landmarks;
 use crate::search::seat::Seat;
 use crate::search::step::{MarkingKey, Moved, Step, joined, marking_key};
+use deepdeck_net::kinds::{power_of, toughness_left};
 use deepdeck_net::pynum::first_max;
-use deepdeck_net::{Map, Marking, Set, Sym, Transition, sym};
+use deepdeck_net::{Expr, Map, Marking, Set, Sym, Transition, sym};
 use rustc_hash::FxHashSet;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -17,6 +18,20 @@ pub type Declared = Vec<Moved>;
 
 fn helps(t: &Transition) -> bool {
     t.id.contains("#help")
+}
+
+/// A creature of a block: its power, the damage it still takes to kill it (None: a kind the net does not have, 0/1), and
+/// whether it has deathtouch.
+type Fighter = (Option<(Expr, Expr)>, bool);
+
+/// The attacker and the blockers of a block.
+pub(crate) type Fight = (Fighter, Vec<Fighter>);
+
+fn sized((sizes, deathtouch): &Fighter, marking: &Marking) -> (f64, f64, bool) {
+    let (power, left) = sizes
+        .as_ref()
+        .map_or((0.0, 1.0), |(p, t)| (p.value(marking), t.value(marking)));
+    (power, left, *deathtouch)
 }
 
 /// (attacker's side, attacker kind, blockers' side, blocker kinds, one per creature).
@@ -219,10 +234,14 @@ impl Seat {
             let mut steps: Vec<Step> = Vec::new();
             for _ in 0..64 {
                 let options = blocks.iter().filter(|t| {
-                    self.net.enabled(&current, t) && (chump || self.block_trade(t) > 0)
+                    self.net.enabled(&current, t) && (chump || self.block_trade(&current, t) > 0)
                 });
                 let Some(t) = first_max(options, |t| {
-                    (self.attacker_power(&current, t), self.block_trade(t), t.id)
+                    (
+                        self.attacker_power(&current, t),
+                        self.block_trade(&current, t),
+                        t.id,
+                    )
                 }) else {
                     break;
                 };
@@ -246,7 +265,7 @@ impl Seat {
             let options = blocks
                 .iter()
                 .filter(|t| block_parts(t).1 == a && self.net.enabled(marking, t));
-            if let Some(t) = first_max(options, |t| (self.block_trade(t), t.id)) {
+            if let Some(t) = first_max(options, |t| (self.block_trade(marking, t), t.id)) {
                 out.push((
                     vec![Step::new(t.id)],
                     self.their_moves.settle(&self.net.fire(marking, t)),
@@ -256,41 +275,43 @@ impl Seat {
         out
     }
 
+    /// The power of the attacker `t` blocks, as it is at `marking`.
     pub fn attacker_power(&self, marking: &Marking, t: &Transition) -> f64 {
-        let (kind, me) = (block_parts(t).1, self.player);
-        self.net
-            .kinds
-            .get(&(me, kind))
-            .map_or(0.0, |info| info.power)
-            + marking.at(sym!("anthem:{me}"))
-            + marking.at(sym!("boost:{me}:{kind}"))
-            + marking.at(sym!("boostEot:{me}:{kind}"))
+        sized(&self.fight_of(t).0, marking).0
     }
 
-    pub fn block_trade(&self, t: &Transition) -> i64 {
-        if let Some(found) = self.trades.borrow().get(&t.id) {
-            return *found;
-        }
-        let found = self.trade(t);
-        self.trades.borrow_mut().insert(t.id, found);
-        found
-    }
-
-    fn trade(&self, t: &Transition) -> i64 {
-        let (p, a, q, names) = block_parts(t);
-        let kinds = &self.net.kinds;
-        // an unknown kind: no power, a toughness of 1, no keyword
-        let sized = |side: Sym, kind: Sym| {
-            kinds.get(&(side, kind)).map_or((0.0, 1.0, false), |k| {
-                (k.power, k.toughness, k.keywords.has("deathtouch"))
-            })
-        };
-        let attacker = sized(p, a);
-        let blockers: Vec<(f64, f64, bool)> = names.iter().map(|b| sized(q, *b)).collect();
+    /// How a block goes at `marking`, at the sizes its creatures have there: one for an attacker killed, one for a blocker
+    /// that survives.
+    pub fn block_trade(&self, marking: &Marking, t: &Transition) -> i64 {
+        let fight = self.fight_of(t);
+        let attacker = sized(&fight.0, marking);
+        let blockers: Vec<(f64, f64, bool)> = fight.1.iter().map(|b| sized(b, marking)).collect();
         let power = blockers.iter().fold(0.0, |s, b| s + b.0);
-        let kills = power >= attacker.1 || blockers.iter().any(|b| b.2);
+        let kills = power >= attacker.1 || blockers.iter().any(|b| b.2 && b.0 > 0.0);
         let survives = blockers.iter().any(|b| b.1 > attacker.0) && !attacker.2;
         i64::from(kills) + i64::from(survives)
+    }
+
+    fn fight_of(&self, t: &Transition) -> Rc<Fight> {
+        if let Some(found) = self.fights.borrow().get(&t.id) {
+            return found.clone();
+        }
+        let (p, a, q, names) = block_parts(t);
+        let fighter = |side: Sym, kind: Sym| -> Fighter {
+            self.net
+                .kinds
+                .get(&(side, kind))
+                .map_or((None, false), |k| {
+                    let sizes = (power_of(side, kind, k), toughness_left(side, kind, k));
+                    (Some(sizes), k.keywords.has("deathtouch"))
+                })
+        };
+        let found = Rc::new((
+            fighter(p, a),
+            names.iter().map(|b| fighter(q, *b)).collect(),
+        ));
+        self.fights.borrow_mut().insert(t.id, found.clone());
+        found
     }
 
     pub fn stopped(&self, marking: &Marking, t: &Transition) -> f64 {
