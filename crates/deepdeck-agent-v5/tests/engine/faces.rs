@@ -165,7 +165,9 @@ fn numbers(card: &CardDefinition, back: bool) -> Result<[Set<i64>; 2], String> {
     let mut offered = Set::default();
     let mut shown = Ir::Null;
     cards.play(&position, |state, request| {
-        let there = state.players[0].battlefield.last().expect("the card");
+        let mut mine = state.players[0].battlefield.iter();
+        // (not always the last one: a token may have come)
+        let there = mine.find(|c| c.definition.id == card.id).expect("the card");
         shown = read(&there.definition);
         for option in &request.options {
             let option = read(option);
@@ -221,7 +223,7 @@ fn an_ability_has_the_number_the_engine_gives_it() {
             let name = &card.id;
             assert_eq!(
                 offered,
-                expected.into_iter().collect(),
+                Set::<i64>::from_iter(expected),
                 "{name}, back: {shows_back}"
             );
             let unread: Vec<&i64> = offered.difference(&made).collect();
