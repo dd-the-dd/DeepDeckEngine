@@ -703,6 +703,10 @@ impl<'a> CardWalker<'a> {
     pub fn keyword(&mut self, i: i64, ability: &Ir, path: &str) {
         let (kind, me) = (ability.kind(), self.side);
         let path = &format!("{path}.ability");
+        if kind == "openingHandAction" {
+            // (CR 103.6: before the first turn, where no marking of the net starts)
+            return self.missing("keyword:openingHandAction", path);
+        }
         if !KEYWORD_EDGES.contains(&kind) {
             return;
         }

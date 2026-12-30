@@ -8,8 +8,8 @@ use crate::cards::cast_profile::card_colors;
 use crate::cards::graph::other;
 use crate::cards::readers::{
     FLAG_KEYWORDS, PROTECTED, blocks_only_flyers, casts_itself_from_graveyard, controller_of_self,
-    creature_count_guards, effect_paths, events_this_turn, gives_free_casts, is_type,
-    keyword_abilities, land_color, number, own_counter_elsewhere, threshold_guards,
+    counter_tax, creature_count_guards, effect_paths, events_this_turn, gives_free_casts, is_type,
+    keyword_abilities, land_color, number, own_counter_elsewhere, threshold_guards, uncounterable,
 };
 use crate::expr::{Term, carried_const};
 use crate::kinds::{
@@ -1274,6 +1274,42 @@ impl Builder {
         )
     }
 
+    /// "Whenever an opponent casts a spell, counter it unless that player pays {1}" (`counter_tax`): each spell of that player
+    /// costs {1} more for each such permanent. A cast that leaves it unpaid only loses the card, and is left out as under
+    /// Chalice (`counter_locks`). A spell that can't be countered owes nothing (CR 701.6a).
+    fn counter_taxes(&mut self) {
+        for side in self.net.players.clone() {
+            for (name, definition) in self.sorted_definitions(side) {
+                for rule in definition.get("rules").items() {
+                    let Some(more) = counter_tax(rule) else {
+                        continue;
+                    };
+                    self.family("counter:unlessPaid");
+                    let event = rule.get("event");
+                    let mut casters = vec![other(side)];
+                    if event.get("anyPlayer").truthy() {
+                        casters.push(side);
+                    }
+                    let here = sym!("{IN_PLAY}:{side}:{name}");
+                    for q in casters {
+                        for (card, spell) in self.sorted_definitions(q) {
+                            if is_type(&spell, "Land".into())
+                                || uncounterable(&spell)
+                                || event.get("where").truthy()
+                                    && !self.matches(&spell, event.get("where"))
+                            {
+                                continue;
+                            }
+                            let itself = ir!({"kind": "nameEquals", "value": card});
+                            let held = self.reducers.entry(q).or_default();
+                            held.push((itself, (more, here, true)));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     /// Sort every static modifier; permissions and prohibitions become places the source's entering fills; reducers and
     /// taxes become arc terms; timing adds a flash cast.
     pub fn classify_statics(&mut self) {
@@ -1376,6 +1412,7 @@ impl Builder {
             }
         }
         self.lasting_statics();
+        self.counter_taxes();
         self.reading = None;
     }
 

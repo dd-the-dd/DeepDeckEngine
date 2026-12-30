@@ -9,8 +9,9 @@ use super::unread::{answers, text_gaps, unmapped};
 use crate::cards::cast_profile::{TURNS_AHEAD, entering_options};
 use crate::cards::graph::other;
 use crate::cards::readers::{
-    animation, counter_lock, damage_lifegain, earthbent, effect_paths, free_lock, is_type,
-    keywords, number, own_counter, power, split_faces, toughness, untaps_entered, x_entering,
+    animation, counter_lock, counter_tax, damage_lifegain, earthbent, effect_paths, free_lock,
+    is_type, keywords, number, own_counter, power, split_faces, toughness, untaps_entered,
+    x_entering,
 };
 use crate::expr::Node;
 use crate::kinds::{
@@ -331,6 +332,7 @@ impl Builder {
                         && !damage_lifegain(rule)
                         && counter_lock(rule).is_none()
                         && free_lock(rule).is_none()
+                        && counter_tax(rule).is_none()
                         && !untaps_entered(rule)
                     {
                         self.now_reading(side, name, index as i64);

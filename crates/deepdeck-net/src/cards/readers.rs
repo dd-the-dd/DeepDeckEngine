@@ -2130,6 +2130,49 @@ fn if_unpaid<'a>(effects: &[&'a Ir]) -> Option<&'a Ir> {
         .then(|| &then[0])
 }
 
+/// "This spell can't be countered" (CR 101.2, 113.6b): what the card says of itself, not of other spells.
+pub fn uncounterable(definition: &Ir) -> bool {
+    let rules = definition.get("rules").items().iter();
+    rules
+        .filter(|rule| rule.kind() == "staticAbility" && !rule.get("condition").truthy())
+        .flat_map(|rule| rule.get("modifiers").items())
+        .any(|m| m.kind() == "cantBeCountered" && m.get("object").kind() == "self")
+}
+
+/// "Whenever an opponent casts a spell, counter it unless that player pays {1}" (no ordinal, no other effect): the mana asked,
+/// in generic mana. None for any other rule.
+pub fn counter_tax(rule: &Ir) -> Option<f64> {
+    let event = rule.get("event");
+    if rule.kind() != "triggeredAbility"
+        || event.kind() != "spellCast"
+        || rule.get("condition").truthy()
+        || !event.entries().iter().all(|(key, value)| {
+            matches!(
+                key.as_str(),
+                "kind" | "where" | "opponentOfSourceController" | "anyPlayer"
+            ) || !value.truthy()
+        })
+        || !(event.get("opponentOfSourceController").truthy() || event.get("anyPlayer").truthy())
+    {
+        return None;
+    }
+    let effects = maps(rule.get("effects"));
+    if_unpaid(&effects).filter(|then| {
+        then.kind() == "counterSpell" && then.get("spell").kind() == "triggeringStackObject"
+    })?;
+    let tried = effects[0];
+    let cost = tried.get("cost");
+    if cost.kind() != "payMana" || tried.get("player").kind() != "triggeringPlayer" {
+        return None;
+    }
+    let digits = cost
+        .get("manaCost")
+        .text()
+        .strip_prefix('{')?
+        .strip_suffix('}')?;
+    is_digits(digits).then(|| digits.parse().ok())?
+}
+
 pub fn unless_paid(rule: &Ir) -> Option<Ir> {
     let effects = maps(rule.get("effects"));
     if_unpaid(&effects).filter(|then| sacrifices_itself(then))?;
