@@ -21433,6 +21433,8 @@ mod own_condition_triggers_runtime;
 mod owned_exile_count_runtime;
 #[path = "tests/parsed_card_support.rs"]
 mod parsed_card_support;
+#[path = "tests/pay_by_hand_runtime.rs"]
+mod pay_by_hand_runtime;
 #[path = "tests/prevention_rider_runtime.rs"]
 mod prevention_rider_runtime;
 #[path = "tests/repeated_loop_choices_runtime.rs"]
