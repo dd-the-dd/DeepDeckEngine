@@ -27,16 +27,20 @@ jobs:
       - name: Install pinned Rust toolchain
         run: rustup show
       - name: Copies as the Engine makes them
-        run: cargo test --locked --release -p deepdeck-net --test engine -- copies:: --nocapture
+        run: |
+          cargo test --locked --release -p deepdeck-net --test engine -- copies:: --nocapture
       - name: The copy the agent plans
         if: always()
-        run: cargo test --locked --release -p deepdeck-agent-v5 --test search -- copies:: --nocapture
+        run: |
+          cargo test --locked --release -p deepdeck-agent-v5 --test search -- copies:: --nocapture
       - name: The rules the net had
         if: always()
-        run: cargo test --locked --release -p deepdeck-net --test rules
+        run: |
+          cargo test --locked --release -p deepdeck-net --test rules
       - name: Size
         if: always()
-        run: cargo test --locked --release -p deepdeck-net --test engine -- size:: --nocapture
+        run: |
+          cargo test --locked --release -p deepdeck-net --test engine -- size:: --nocapture
       - name: The same with main
         if: always()
         run: |
