@@ -736,6 +736,8 @@ impl Builder {
         self.net.breath.stage("legendary_spells", &self.net);
         self.mana_spent();
         self.net.breath.stage("mana_spent", &self.net);
+        self.marks_leave();
+        self.net.breath.stage("marks_leave", &self.net);
         self.stack_waits();
         self.net.breath.stage("stack_waits", &self.net);
         self.draws_atomic();
