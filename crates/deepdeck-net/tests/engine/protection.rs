@@ -62,6 +62,7 @@ fn case((word, letter, other): (&'static str, char, char)) -> Case {
     let printed = playable(warded);
     let mine = [
         (GIVER, "Creature — Kor Cleric", "{W}", "1/2", GIVER_TEXT),
+        (GIVER, "Creature — Kor Cleric", "{W}", "1/2", GIVER_TEXT),
         ("Ogre", "Creature — Ogre", "{2}{G}", "3/3", ""),
         (
             "Rhino",
@@ -592,7 +593,7 @@ fn ask_all(case: &Case, rows: &mut Vec<Row>) {
             let mine = vec![
                 at(subject, json!({"blocking": foe})),
                 at(GIVER, json!({})),
-                at(GIVER, json!({})),
+                at(GIVER, json!({"localId": "another Giver"})),
             ];
             let foe = vec![at(foe, json!({"attacking": "me", "tapped": true}))];
             case.position("opponent", "declareBlockers", mine, foe, &[])

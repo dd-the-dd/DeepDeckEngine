@@ -1483,13 +1483,22 @@ pub fn combat_progress(
             }
             continue;
         };
+        // blocked by what the net has no pair for: it still does not hit the player (CR 509.1h)
+        let stays_blocked = |marking: &mut Marking| {
+            let done = sym!("done:{p}:{a}");
+            if net.has(done) {
+                marking.add(free, -1.0);
+                marking.add(done, 1.0);
+            }
+        };
         let blockers: Vec<(Sym, Sym)> = blocked_by
             .iter()
             .filter_map(|b| placed.get(b))
             .copied()
             .collect();
         if blockers.len() != blocked_by.len() || blockers.iter().any(|(q, _)| *q != blockers[0].0) {
-            continue; // a blocker no kind names: the pair is not in the net
+            stays_blocked(marking); // a blocker no kind names
+            continue;
         }
         let q = blockers[0].0;
         let names: Vec<Sym> = blockers.iter().map(|(_, b)| *b).collect();
@@ -1511,6 +1520,7 @@ pub fn combat_progress(
                 .join("+")
         };
         let Some(order) = heads.find(|o| net.has(sym!("pair:{p}:{a}:{q}:{}", label(o)))) else {
+            stays_blocked(marking);
             continue;
         };
         let mut helpers = names.clone();
@@ -1523,6 +1533,7 @@ pub fn combat_progress(
             .iter()
             .any(|b| !net.has(sym!("help:{p}:{a}:{q}:{b}")))
         {
+            stays_blocked(marking);
             continue;
         }
         let label = label(&order);
