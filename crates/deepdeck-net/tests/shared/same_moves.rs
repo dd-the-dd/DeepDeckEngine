@@ -297,7 +297,7 @@ pub fn compare(what: &str, mine: &[Ir], theirs: &[Ir], most: usize) -> usize {
     for (n, line) in families.iter().take(40) {
         say(&format!(
             "[{n}]{}",
-            line.chars().take(1500).collect::<String>()
+            line.chars().take(4000).collect::<String>()
         ));
     }
     say(&format!(
