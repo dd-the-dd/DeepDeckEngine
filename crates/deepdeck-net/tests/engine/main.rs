@@ -18,6 +18,7 @@ mod protection;
 #[path = "../shared/same_moves.rs"]
 mod same_moves;
 mod searches;
+mod speed;
 mod tolls;
 
 use deepdeck_card_compiler::{PlayableCardInput, compile_playable_card};

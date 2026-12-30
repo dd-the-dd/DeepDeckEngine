@@ -448,6 +448,8 @@ impl Builder {
         self.net.breath.stage("add_land_untaps", &self.net);
         self.poison_grants();
         self.net.breath.stage("poison_grants", &self.net);
+        self.speeds();
+        self.net.breath.stage("speeds", &self.net);
         self.kind_colors();
         self.net.breath.stage("kind_colors", &self.net);
         self.graveyard_types();
