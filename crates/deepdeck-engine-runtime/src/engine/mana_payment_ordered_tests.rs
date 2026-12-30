@@ -527,6 +527,58 @@ fn closed_production_bound_counts_a_filter_net_of_the_mana_it_spends() {
 /// after spending that many units of the pool, first units first.
 type ModelSource = Vec<(usize, Vec<String>)>;
 
+/// The world of `model_payment` after the activations of `prefix`.
+fn model_world(
+    sources: &[ModelSource],
+    prefix: &[ManaActivation],
+    closed: bool,
+) -> OrderedManaState {
+    let tier = |spent: usize| if spent > 0 { 2 } else { 0 };
+    let mut pool = Vec::<String>::new();
+    for activation in prefix {
+        pool.drain(..mana_units_spent(&activation.activation_requirement));
+        pool.extend(activation.symbols.iter().cloned());
+    }
+    let unused = sources
+        .iter()
+        .enumerate()
+        .map(|(index, outputs)| (format!("source-{index}"), outputs))
+        .filter(|(id, _)| prefix.iter().all(|done| done.source_id != *id))
+        .collect::<Vec<_>>();
+    let mut choices = Vec::new();
+    let mut dormant_outputs = Vec::new();
+    for (id, outputs) in unused {
+        for (spent, symbols) in outputs {
+            let texts = symbols.iter().map(String::as_str).collect::<Vec<_>>();
+            let mut choice = option(&id, &texts);
+            choice.choice.activation_requirement = requirement(&"{1}".repeat(*spent));
+            choice.cost_tier = tier(*spent);
+            if *spent > 0 {
+                dormant_outputs.push(super::mana_postcost_ordered::DormantOutput {
+                    source_id: id.clone(),
+                    symbols: symbols.clone(),
+                    spent: *spent,
+                    cost_tier: tier(*spent),
+                    choice: choice.choice.clone(),
+                });
+            }
+            if *spent <= pool.len() {
+                choices.push(choice);
+            }
+        }
+    }
+    let units = pool
+        .iter()
+        .enumerate()
+        .map(|(index, symbol)| (index, symbol.as_str(), false))
+        .collect::<Vec<_>>();
+    let mut state = world(&units, choices);
+    state.pool_key = pool.join(",");
+    state.closed_production = closed;
+    state.dormant_outputs = dormant_outputs;
+    state
+}
+
 /// The payment the search finds in the model, and how many worlds it read.
 /// Out of closed production it reads every world: no bound applies.
 fn model_payment(
@@ -538,51 +590,9 @@ fn model_payment(
     usize,
 ) {
     let mut worlds = 0;
-    let tier = |spent: usize| if spent > 0 { 2 } else { 0 };
     let mut project = |prefix: &[ManaActivation]| {
         worlds += 1;
-        let mut pool = Vec::<String>::new();
-        for activation in prefix {
-            pool.drain(..mana_units_spent(&activation.activation_requirement));
-            pool.extend(activation.symbols.iter().cloned());
-        }
-        let unused = sources
-            .iter()
-            .enumerate()
-            .map(|(index, outputs)| (format!("source-{index}"), outputs))
-            .filter(|(id, _)| prefix.iter().all(|done| done.source_id != *id))
-            .collect::<Vec<_>>();
-        let mut choices = Vec::new();
-        let mut dormant_outputs = Vec::new();
-        for (id, outputs) in unused {
-            for (spent, symbols) in outputs {
-                if *spent > 0 {
-                    dormant_outputs.push(super::mana_postcost_ordered::DormantOutput {
-                        source_id: id.clone(),
-                        symbols: symbols.clone(),
-                        spent: *spent,
-                        cost_tier: tier(*spent),
-                    });
-                }
-                if *spent <= pool.len() {
-                    let symbols = symbols.iter().map(String::as_str).collect::<Vec<_>>();
-                    let mut choice = option(&id, &symbols);
-                    choice.choice.activation_requirement = requirement(&"{1}".repeat(*spent));
-                    choice.cost_tier = tier(*spent);
-                    choices.push(choice);
-                }
-            }
-        }
-        let units = pool
-            .iter()
-            .enumerate()
-            .map(|(index, symbol)| (index, symbol.as_str(), false))
-            .collect::<Vec<_>>();
-        let mut state = world(&units, choices);
-        state.pool_key = pool.join(",");
-        state.closed_production = closed;
-        state.dormant_outputs = dormant_outputs;
-        Ok(state)
+        Ok(model_world(sources, prefix, closed))
     };
     let payment = GameEngine::try_plan_ordered_mana_requirement(&requirement(cost), &mut project);
     let activations = payment.map(|payment| {
@@ -670,4 +680,95 @@ fn hopeless_activations_never_hide_or_change_a_payment() {
     }
     assert!(paid > 50 && unpaid > 50, "{paid} paid, {unpaid} not");
     assert!(read * 2 < would_read, "{read} worlds of {would_read}");
+}
+
+/// Reads the cost in the root world, then plays what is read: whether it is
+/// payable, `None` when undecided, and the worlds looked at.
+fn read_model(sources: &[ModelSource], cost: &str, closed: bool) -> (Option<bool>, usize) {
+    use super::mana_payment_flow::{ReadPayment, read_payment};
+    let requirement = requirement(cost);
+    match read_payment(&requirement, &model_world(sources, &[], closed)) {
+        ReadPayment::Unpayable => (Some(false), 1),
+        ReadPayment::Undecided => (None, 1),
+        ReadPayment::Payable(plan) => {
+            let mut worlds = 1;
+            let played = GameEngine::played_payment(&requirement, plan, &mut |prefix| {
+                worlds += 1;
+                Ok(model_world(sources, prefix, closed))
+            });
+            assert!(played.is_some(), "{cost} from {sources:?}: the plan pays");
+            (Some(true), worlds)
+        }
+    }
+}
+
+/// Reading the needs of a cost answers as trying every order does.
+#[test]
+fn reading_the_needs_agrees_with_every_order() {
+    let kinds = [
+        outputs(&[(0, "C")]),
+        outputs(&[(0, "CC")]),
+        outputs(&[(0, "U")]),
+        outputs(&[(0, "U"), (0, "G")]),
+        outputs(&[(0, "C"), (1, "U"), (1, "G")]),
+        outputs(&[(1, "U"), (1, "R")]),
+        outputs(&[(1, "UG")]),
+        outputs(&[(2, "UUG")]),
+    ];
+    let costs = [
+        "{U}",
+        "{1}{U}",
+        "{U}{U}",
+        "{1}{U}{G}",
+        "{3}",
+        "{R}{U}",
+        "{G/U}{U}",
+        "{G/U}{G/U}{U}",
+        "{1}{R/G}",
+        "{2}{W/R}",
+    ];
+    let mut random = 20_261_230_u64;
+    let mut next = |bound: usize| {
+        random = random
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1);
+        usize::try_from(random >> 33).unwrap() % bound
+    };
+    let (mut paid, mut unpaid) = (0, 0);
+    for _ in 0..600 {
+        let sources = (0..=next(4))
+            .map(|_| kinds[next(kinds.len())].clone())
+            .collect::<Vec<_>>();
+        let cost = costs[next(costs.len())];
+        let Ok(every) = model_payment(&sources, cost, false).0 else {
+            continue;
+        };
+        let (read, _) = read_model(&sources, cost, true);
+        assert_eq!(read, Some(every.is_some()), "{cost} from {sources:?}");
+        if every.is_some() {
+            paid += 1;
+        } else {
+            unpaid += 1;
+        }
+    }
+    assert!(paid > 50 && unpaid > 50, "{paid} paid, {unpaid} not");
+}
+
+/// Twelve sources of any color: the search gives up after thousands of
+/// worlds, where reading the needs takes one, and one per activation played.
+#[test]
+fn many_sources_of_any_color_are_read_at_once() {
+    let any = outputs(&[(0, "W"), (0, "U"), (0, "B"), (0, "R"), (0, "G")]);
+    let sources = vec![any; 12];
+    let payable = "{2}{W}{W}{U}{U}{B}{B}{R}{R}{G}{G}";
+    let (searched, worlds) = model_payment(&sources, payable, false);
+    assert!(searched.is_err());
+    assert!(worlds >= 4096, "{worlds} worlds");
+    let (read, worlds) = read_model(&sources, payable, false);
+    assert_eq!(read, Some(true));
+    assert!(worlds <= 14, "{worlds} worlds");
+    let unpayable = "{3}{W}{W}{U}{U}{B}{B}{R}{R}{G}{G}";
+    assert_eq!(read_model(&sources, unpayable, true), (Some(false), 1));
+    // An output that can still grow: nothing is proved.
+    assert_eq!(read_model(&sources, unpayable, false), (None, 1));
 }

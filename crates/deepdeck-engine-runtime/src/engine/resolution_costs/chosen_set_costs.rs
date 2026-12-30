@@ -8,15 +8,17 @@
 //! objects (`minimum`, and `maximum` or every payable candidate) and the
 //! constraints the whole chosen set satisfies (`setConstraints`, read by the
 //! shared selection validator). Each prepared option is one complete legal
-//! set; commitment rechecks every member before the action is performed on
+//! set, or the question that asks for one when they are too many to list;
+//! commitment rechecks every member before the action is performed on
 //! the whole set. An unpayable set is never paid with other objects.
+use super::asked_objects::{asked_objects_option, cost_object_choice};
 use super::*;
 
 /// The cost kind this module prepares and commits.
 pub(super) const CHOSEN_SET_COST: &str = "payChosenObjects";
 
 /// The decision key of a prepared option: the chosen object ids.
-const CHOSEN_SET_DECISION: &str = "costChosenObjects";
+pub(super) const CHOSEN_SET_DECISION: &str = "costChosenObjects";
 
 /// The largest chosen set a resolution cost enumerates.
 const MAX_CHOSEN_SET_OBJECTS: i64 = 64;
@@ -206,8 +208,8 @@ impl GameEngine {
             }
     }
 
-    /// Every complete legal set, smallest first, up to the declaration
-    /// bound. A set satisfies every set constraint of the cost.
+    /// Every complete legal set, smallest first, or the one option that asks
+    /// for the set when they are too many. A set satisfies every set constraint of the cost.
     pub(super) fn prepare_chosen_set_cost_options(
         &self,
         cost: &Value,
@@ -231,38 +233,44 @@ impl GameEngine {
         let maximum = maximum.unwrap_or(candidates.len()).min(candidates.len());
         let constraints = cost.get("setConstraints");
         let stated = self.stated_set_constraints(&candidates, constraints);
-        let mut options = Vec::new();
-        for count in minimum..=maximum {
-            let remaining = MAX_DECLARATION_OPTIONS.saturating_sub(options.len());
-            if remaining == 0 {
-                break;
+        let choice = cost_object_choice(
+            candidates,
+            minimum,
+            maximum,
+            stated,
+            format!("{} the chosen objects", action.label()),
+        );
+        let selections = match choice.sets(SetOrder::FewestFirst) {
+            ObjectSets::Listed(selections) => selections,
+            ObjectSets::Asked => {
+                return Ok(vec![asked_objects_option(source, player_id, &choice)]);
             }
-            for selection in Self::legal_selections(&candidates, count, remaining, &stated) {
-                if constraints
-                    .is_some_and(|constraints| !self.selection_satisfies(&selection, constraints))
-                {
-                    continue;
-                }
-                let index = options.len();
-                options.push(LegalAction {
-                    id: format!("resolutionCost:{}:set:{index}", source.id),
-                    kind: ActionKind::ChooseResolution,
-                    player_id: player_id.to_string(),
-                    label: format!("{} {} object(s)", action.label(), selection.len()),
-                    card_instance_id: Some(source.card.instance_id.clone()),
-                    payment_sources: Vec::new(),
-                    decisions: BTreeMap::from([(
-                        CHOSEN_SET_DECISION.to_string(),
-                        Value::Array(selection.into_iter().map(Value::String).collect()),
-                    )]),
-                    // Objects chosen to pay a cost are never Magic targets.
-                    targets: BTreeMap::new(),
-                    target_order: Vec::new(),
-                    attacker_id: None,
-                    blocker_id: None,
-                });
-            }
-        }
+        };
+        let options = selections
+            .into_iter()
+            .filter(|selection| {
+                constraints
+                    .is_none_or(|constraints| self.selection_satisfies(selection, constraints))
+            })
+            .enumerate()
+            .map(|(index, selection)| LegalAction {
+                id: format!("resolutionCost:{}:set:{index}", source.id),
+                kind: ActionKind::ChooseResolution,
+                player_id: player_id.to_string(),
+                label: format!("{} {} object(s)", action.label(), selection.len()),
+                card_instance_id: Some(source.card.instance_id.clone()),
+                payment_sources: Vec::new(),
+                decisions: BTreeMap::from([(
+                    CHOSEN_SET_DECISION.to_string(),
+                    Value::Array(selection.into_iter().map(Value::String).collect()),
+                )]),
+                // Objects chosen to pay a cost are never Magic targets.
+                targets: BTreeMap::new(),
+                target_order: Vec::new(),
+                attacker_id: None,
+                blocker_id: None,
+            })
+            .collect();
         Ok(options)
     }
 

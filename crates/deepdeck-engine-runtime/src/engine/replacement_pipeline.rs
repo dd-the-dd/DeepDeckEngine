@@ -58,6 +58,11 @@ pub(super) fn is_graveyard_order(request: &EngineDecisionRequest) -> bool {
     request.kind == DecisionKind::ReplacementChoice && request.id.starts_with(GRAVEYARD_ORDER)
 }
 
+/// Beside the id of an option: what the event can still come to once that
+/// replacement is applied, `{event, playerId | permanentId, results}`. The
+/// final amounts are facts the Engine has computed; the answer is the id.
+const REPLACEMENT_OUTCOMES: &str = "replacementOutcomes";
+
 /// One replacement effect proposed for one event, with a stable identity.
 #[derive(Clone, Debug)]
 pub(super) struct ReplacementProposal<P> {
@@ -142,6 +147,7 @@ impl GameEngine {
                             id: &proposal.id,
                             source_id: &proposal.source_id,
                             source_name: &proposal.source_name,
+                            outcomes: None,
                         }
                     })
                     .collect::<Vec<_>>();
@@ -193,9 +199,18 @@ impl GameEngine {
                     kind: ActionKind::ChooseResolution,
                     player_id: player_id.to_string(),
                     label: format!("Apply {}", option.source_name),
-                    card_instance_id: Some(option.source_id.to_string()),
+                    card_instance_id: (!option.source_id.is_empty())
+                        .then(|| option.source_id.to_string()),
                     payment_sources: Vec::new(),
-                    decisions: BTreeMap::from([(decision_key.to_string(), json!(option.id))]),
+                    decisions: [(decision_key.to_string(), json!(option.id))]
+                        .into_iter()
+                        .chain(
+                            option
+                                .outcomes
+                                .clone()
+                                .map(|outcomes| (REPLACEMENT_OUTCOMES.to_string(), outcomes)),
+                        )
+                        .collect(),
                     targets: BTreeMap::new(),
                     target_order: Vec::new(),
                     attacker_id: None,
@@ -271,8 +286,11 @@ impl GameEngine {
 /// One option of a replacement-order decision.
 pub(super) struct ReplacementChoiceOption<'a> {
     pub id: &'a str,
+    /// Empty when the replacement has no object of its own.
     pub source_id: &'a str,
     pub source_name: &'a str,
+    /// See `REPLACEMENT_OUTCOMES`.
+    pub outcomes: Option<Value>,
 }
 
 /// Origin of a proposed graveyard-destination replacement.

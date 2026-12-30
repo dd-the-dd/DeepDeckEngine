@@ -406,6 +406,30 @@ pub(super) fn minimal_total_mana_value_selections(
     selections
 }
 
+/// Every minimal selection, or none when there are too many to look at.
+pub(super) fn every_minimal_total_mana_value_selection(
+    cards: &[(String, i32)],
+    minimum: i32,
+) -> Option<Vec<Vec<String>>> {
+    // A card of mana value 0 is in none of them.
+    let cards = cards
+        .iter()
+        .filter(|(_, value)| *value > 0)
+        .cloned()
+        .collect::<Vec<_>>();
+    let largest = cards.len().min(usize::try_from(minimum.max(0)).ok()?);
+    let mut ways = 1_usize;
+    for count in 1..=largest {
+        ways = ways * (cards.len() + 1 - count) / count;
+        if ways > MAX_DECLARATION_OPTIONS {
+            return None;
+        }
+    }
+    let selections =
+        minimal_total_mana_value_selections(&cards, minimum, MAX_DECLARATION_OPTIONS + 1);
+    (selections.len() <= MAX_DECLARATION_OPTIONS).then_some(selections)
+}
+
 impl GameEngine {
     /// The graveyard cards of `player_index` matching `filter` (any card
     /// when absent) with their mana values.

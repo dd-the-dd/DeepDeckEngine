@@ -61,12 +61,15 @@ mod costs;
 mod discards;
 mod draws;
 mod entries;
+mod given;
 mod looks;
 mod offers;
 mod optional;
 mod order;
 mod picks;
+mod replaced;
 pub(crate) mod sets;
+mod shares;
 mod taken;
 mod targets;
 mod tolls;
@@ -133,6 +136,8 @@ type Move = Arc<Transition>;
 pub type Games = Map<usize, (Rc<Tirage>, Rc<Partie>)>;
 /// A move played on a deal.
 type Play<'a> = &'a dyn Fn(Sym, &Rc<Tirage>) -> Rc<Partie>;
+/// The next move to play out beside the others: its first score and its name. None when there is no other.
+type More<'a> = &'a mut dyn FnMut() -> Option<(Sym, f64, Sym)>;
 
 /// The playouts of the last decision, for the next one if the game went as they had it.
 pub struct Tried {
@@ -1073,12 +1078,18 @@ impl TreeAgent {
                 return counted;
             }
         }
+        if let Some(own) = self.given_up(decision) {
+            return own;
+        }
         if let Some(own) = self.discards(decision) {
             return own;
         }
         if decision.is("replacementChoice")
             && let Some(own) = self.draw_replaced(decision)
         {
+            return own;
+        }
+        if let Some(own) = self.replaced(decision) {
             return own;
         }
         if decision.is("resolutionChoice") {
@@ -1134,7 +1145,9 @@ impl TreeAgent {
             }
             if !entering {
                 return or_v2(
-                    or_note(&|| self.mana_chosen(decision)).or_else(|| self.picked(decision)),
+                    or_note(&|| self.mana_chosen(decision))
+                        .or_else(|| or_note(&|| self.mana_shared(decision)))
+                        .or_else(|| self.picked(decision)),
                 );
             }
             return or_v2(self.entered(decision).or_else(|| self.entry_paid(decision)));
@@ -1344,6 +1357,79 @@ impl TreeAgent {
         if offered.len() < 2 || offered.len() != actions.len() {
             return Ok(None);
         }
+        let every = offered.keys().copied().collect();
+        let (best, told, _) = self.mana_weighed(decision, every, None)?;
+        self.say(
+            decision,
+            offered[&best].label(),
+            format!("Add {best}: {told}."),
+            ir!({"model": V5}),
+        );
+        Ok(Some(decision.choose(&offered[&best])))
+    }
+
+    /// How many of one colour, of the mana to share between the colours left: the share of the best combination, each one
+    /// played out as `mana_chosen` does. The next colours are asked in their turn, with what was taken before.
+    fn mana_shared(&self, decision: &Decision) -> Found<Option<Ir>> {
+        let choice = decision.choice();
+        let actions = decision.actions();
+        let [action] = actions.as_slice() else {
+            return Ok(None);
+        };
+        let asked = action.decisions().get("manaDistribution").clone();
+        if choice.kind() != "numberSelection" || !asked.get("types").is_list() {
+            return Ok(None);
+        }
+        let texts =
+            |key: &str| -> Vec<String> { asked.get(key).items().iter().map(Ir::py_str).collect() };
+        let (types, taken) = (texts("types"), texts("chosen").concat());
+        let Some(left) = choice
+            .find("maximum")
+            .and_then(whole)
+            .and_then(|n| usize::try_from(n).ok())
+        else {
+            return Ok(None);
+        };
+        let Some(first) = types.first() else {
+            return Ok(None);
+        };
+        let hand = decision.game.my_zone("hand");
+        let costs: Vec<Ir> = hand.iter().map(|card| card.definition().clone()).collect();
+        let mut shares = shares::in_order(&costs, &taken, &types, left);
+        let mut shared: Map<Sym, Vec<String>> = Map::default();
+        let mut next = || {
+            let share = shares.next()?;
+            let made = sym!("{taken}{}", share.concat());
+            shared.insert(made, share);
+            Some(made)
+        };
+        // (two to begin with, to compare them; the others follow as long as there is time)
+        let begun = std::iter::from_fn(&mut next).take(2).collect();
+        let (best, told, tried) = self.mana_weighed(decision, begun, Some(&mut next))?;
+        let untried = (shares::ways(types.len(), left) - tried as f64).max(0.0);
+        self.untried("mana", untried);
+        let share = &shared[&best];
+        let count = share.iter().filter(|unit| *unit == first).count() as i64;
+        self.say(
+            decision,
+            format!("{count} of {first}"),
+            format!(
+                "Add {best}: {told}; {tried} tried, {} not.",
+                sets::told(untried)
+            ),
+            ir!({"model": V5, "tried": tried as i64, "untried": untried}),
+        );
+        Ok(Some(decision.choose_number(count)))
+    }
+
+    /// The best of these lots of mana, and of those `more` gives while there is time; what is said of them; how many were
+    /// played out.
+    fn mana_weighed(
+        &self,
+        decision: &Decision,
+        offered: Vec<Sym>,
+        more: Option<&mut dyn FnMut() -> Option<Sym>>,
+    ) -> Found<(Sym, String, usize)> {
         self.begins();
         let bare = decision.bare();
         let seat = self.seat(&bare)?;
@@ -1368,28 +1454,35 @@ impl TreeAgent {
                 (t.net.settle(&holding(made, &m)), order)
             })
         };
-        let prior: Map<Sym, f64> = offered
-            .keys()
-            .map(|made| (*made, tree.note(&root, &holding(*made, &root), me())))
-            .collect();
+        let first = |made: Sym| tree.note(&root, &holding(made, &root), me());
+        let prior: Map<Sym, f64> = offered.iter().map(|made| (*made, first(*made))).collect();
         self.count("mana.weighed");
-        let names = offered.keys().map(|k| (*k, sym!("Add {k}"))).collect();
-        let found = self
-            .explore(&tree, &prior, &play, &bare, &root, &names, None, None)
-            .unwrap_or(prior);
+        let named = |made: Sym| sym!("Add {made}");
+        let names = offered.iter().map(|k| (*k, named(*k))).collect();
+        let mut opens = more.map(|more| {
+            let (first, named) = (&first, &named);
+            move || more().map(|made| (made, first(made), named(made)))
+        });
+        let opens = opens.as_mut().map(|opens| opens as More);
+        let played = self.explore_on(
+            &tree, &prior, &play, &bare, &root, &names, None, None, opens,
+        );
+        let tried = played.as_ref().map_or(0, Map::len);
+        let found = played.unwrap_or(prior);
         let best = *first_max(found.keys(), |k| found[*k]).expect("something is offered");
         let shown: Vec<String> = ranked(&found)
             .iter()
             .take(4)
             .map(|(k, v)| format!("{v:+.3} ({k})"))
             .collect();
-        self.say(
-            decision,
-            offered[&best].label(),
-            format!("Add {best}: {}.", shown.join(", ")),
-            ir!({"model": V5}),
-        );
-        Ok(Some(decision.choose(&offered[&best])))
+        Ok((best, shown.join(", "), tried))
+    }
+
+    /// Counts what was left when the time ended, of a question whose answers are tried one after the other.
+    fn untried(&self, what: &str, left: f64) {
+        // (a sum of these still fits)
+        let left = left.min(1e12) as i64;
+        tally(&self.value_counters, &format!("{what}.untried"), left);
     }
 
     /// The copy of a legendary permanent to keep (CR 704.5j): each one played out over the next turns, the others in their
@@ -3452,6 +3545,28 @@ impl TreeAgent {
         lines: Option<&Map<Sym, Vec<Step>>>,
         deals: Option<&Rc<Deals>>,
     ) -> Option<Map<Sym, f64>> {
+        self.explore_on(tree, prior, play, decision, root, names, lines, deals, None)
+    }
+
+    /// The same, for more moves than are known to fit in the time: once those of `prior` have their `LEAST` playouts, half of the
+    /// turns played go to the next move `more` gives, until it has as many, the other half to the most promising ones. One the
+    /// time ends on before that is not scored.
+    #[expect(clippy::too_many_arguments)]
+    fn explore_on(
+        &self,
+        tree: &Rc<TurnTree>,
+        prior: &Map<Sym, f64>,
+        play: Play,
+        decision: &Decision,
+        root: &Rc<Marking>,
+        names: &Map<Sym, Sym>,
+        lines: Option<&Map<Sym, Vec<Step>>>,
+        deals: Option<&Rc<Deals>>,
+        mut more: Option<More>,
+    ) -> Option<Map<Sym, f64>> {
+        let (mut prior, mut names) = (prior.clone(), names.clone());
+        let asked: Set<Sym> = prior.keys().copied().collect();
+        let (mut opening, mut deepening) = (0_i64, 0_i64);
         let began = self.now();
         let deals = deals.cloned().unwrap_or_else(|| self.deals(decision, root));
         tree.compte(root);
@@ -3465,7 +3580,7 @@ impl TreeAgent {
             .collect();
         let again: usize = games.values().map(Map::len).sum();
         tally(&self.value_counters, "tree.reused", again as i64);
-        let centre = exact::mean(&prior.values().copied().collect::<Vec<f64>>());
+        let mut centre = exact::mean(&prior.values().copied().collect::<Vec<f64>>());
         let turns = self.turns as i64;
         let mut played = 0_i64;
         let mut ends: Map<Sym, Map<i64, Vec<f64>>> =
@@ -3527,12 +3642,27 @@ impl TreeAgent {
                 };
                 let behind =
                     *first_min(far.keys(), |k| (far[*k], -prior[*k])).expect("there are moves");
-                let key = if far[&behind] < least * turns {
+                let short = far[&behind] < least * turns;
+                let key = if short {
                     behind
                 } else {
                     *first_max(got.keys(), |k| interest(k)).expect("there are moves")
                 };
-                if got[&key].len() >= DEALS || settled(&got) {
+                let done = got[&key].len() >= DEALS || settled(&got);
+                if (!short && opening <= deepening || done)
+                    && let Some((key, first, name)) = more.as_mut().and_then(|more| more())
+                {
+                    prior.insert(key, first);
+                    names.insert(key, name);
+                    centre = exact::mean(&prior.values().copied().collect::<Vec<f64>>());
+                    games.insert(key, Games::default());
+                    ends.insert(key, Map::default());
+                    over.insert(key, Set::default());
+                    got.insert(key, vec![]);
+                    far.insert(key, 0);
+                    continue;
+                }
+                if done {
                     break;
                 }
                 let n = (0..)
@@ -3546,6 +3676,11 @@ impl TreeAgent {
                 let game = games[&key][&n].1.clone();
                 game.avance();
                 played += 1;
+                if !short {
+                    deepening += 1;
+                } else if !asked.contains(&key) {
+                    opening += 1;
+                }
                 read(key, n, &game, &mut ends, &mut over, &mut got, &mut far);
                 let done: i64 = over.values().map(|held| held.len() as i64).sum();
                 if stake != 0.0
@@ -3555,8 +3690,11 @@ impl TreeAgent {
                         .all(|held| held.len() as i64 >= STAKE_PLAYOUTS)
                 {
                     ask = (done + 1).max((done as f64 * 1.1).ceil() as i64); // (reading them all takes longer the more there are)
-                    let fit = fitted(&ends, &over, prior, turns);
-                    if fit.is_some_and(|fit| fit.varied && fit.at_stake() / 2.0 < stake) {
+                    let fit = fitted(&ends, &over, &prior, turns);
+                    // (nothing is clear while there are others to try)
+                    if more.is_none()
+                        && fit.is_some_and(|fit| fit.varied && fit.at_stake() / 2.0 < stake)
+                    {
                         self.count("tree.clear"); // (values go from -1 to 1)
                         break;
                     }
@@ -3601,12 +3739,16 @@ impl TreeAgent {
                 moves,
             });
         }
-        let Some(found) = scores(&ends, &over, prior, turns) else {
+        let Some(found) = scores(&ends, &over, &prior, turns) else {
             *self.tree.borrow_mut() = Some(told);
             return None;
         };
         self.count("tree.weighed");
-        let means: Map<Sym, f64> = found.iter().map(|(k, x)| (*k, x.mean)).collect();
+        let means: Map<Sym, f64> = found
+            .iter()
+            .filter(|(k, _)| asked.contains(*k) || far[*k] >= least * turns)
+            .map(|(k, x)| (*k, x.mean))
+            .collect();
         let order = ranked(&means);
         let shown = order.iter().map(|(k, mean)| {
             Ir::list([
