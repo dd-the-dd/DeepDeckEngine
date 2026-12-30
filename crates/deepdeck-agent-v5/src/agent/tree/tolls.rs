@@ -6,7 +6,7 @@ use super::{V5, front, ranked};
 use crate::agent::decision::{Action, Card, Decision, attempt, text};
 use crate::agent::planner::{meet, names};
 use crate::agent::value::{Found, TreeAgent, me, signed};
-use crate::search::tolls::{Toll, Way, way_of};
+use crate::search::tolls::{Toll, Way, objects_of, way_of};
 use crate::search::turn_tree::{Tirage, TurnTree};
 use deepdeck_net::cards::readers::unless_paid;
 use deepdeck_net::kinds::power_of;
@@ -51,12 +51,12 @@ impl TreeAgent {
                 asks.next().filter(|_| asks.next().is_none())
             })?;
         unless_paid(&rules[index])?;
-        let objects = Objects::of(decision, &actions);
-        if objects.options.is_empty() {
+        let offers = offers(decision, &actions);
+        if offers.is_empty() {
             return None; // (mana, life: no choice of objects)
         }
         let read = attempt(|| {
-            self.toll_weighed(decision, name, index, &actions, &objects, no)
+            self.toll_weighed(decision, name, index, &actions, offers, no)
                 .ok()
                 .flatten()
         });
@@ -94,7 +94,7 @@ impl TreeAgent {
         name: Sym,
         index: usize,
         actions: &[Action],
-        objects: &Objects,
+        mut offers: Vec<Offer>,
         no: &Action,
     ) -> Found<Option<Ir>> {
         self.max_ms.set(self.full_ms); // (as much as a play: what it keeps may be the reason of the play)
@@ -122,8 +122,19 @@ impl TreeAgent {
             m.set(toll.place, 1.0);
             m
         };
-        let Some(among) = toll.among(&asked) else {
-            return Ok(Some(self.nothing_to_give(decision, name, no)));
+        if toll.spares_itself() {
+            let asks = decision.raw().get("sourceCard").get("instanceId").sym();
+            offers.retain(|(_, objects)| !objects.iter().any(|(id, _)| Some(*id) == asks));
+            if offers.is_empty() {
+                return Ok(Some(self.nothing_to_give(decision, name, no)));
+            }
+        }
+        // (the Engine does not offer every set when they are thousands: only those it does are looked for)
+        let options = by_ways(&offers, &given_by(&tree, &toll, &root));
+        let sets: Vec<Vec<Sym>> = options.keys().map(|ways| objects_of(ways)).collect();
+        let among = toll.among(&asked);
+        let Some(among) = among.and_then(|among| among.offering(&sets)) else {
+            return Ok(None);
         };
         // what resolves after the object that asks
         let under = self.under(decision, &tree, &root, "toll");
@@ -154,15 +165,13 @@ impl TreeAgent {
             },
             &self.searching(),
         );
-        if found.is_empty() {
-            return Ok(Some(self.nothing_to_give(decision, name, no)));
-        }
-        let given = given_by(&tree, &toll, &root);
         let paid: Vec<(Paid, f64)> = found
             .into_iter()
             .filter_map(|(set, worth)| {
-                let wanted: Vec<Given> = set.iter().map(|id| given[way_of(*id)]).collect();
-                let action = actions[objects.option(wanted)?].clone();
+                let mut ways: Vec<usize> = set.iter().map(|id| way_of(*id)).collect();
+                ways.sort_unstable();
+                let (_, at) = options.get(&ways)?;
+                let action = actions[*at].clone();
                 Some((Paid { set, action }, worth))
             })
             .take(self.within_reach())
@@ -237,7 +246,7 @@ impl TreeAgent {
             decision,
             labels[&best],
             format!(
-                "{name}: {}: {} over the next turns; {looked} sets looked at of {} at most, {} played out.",
+                "{name}: {}: {} over the next turns; {looked} sets looked at, {} offered, {} played out.",
                 labels[&best],
                 shown.join(", "),
                 told(count),
@@ -271,71 +280,69 @@ fn given_by(tree: &TurnTree, toll: &Toll, root: &Marking) -> Vec<Given> {
     toll.ways.iter().map(given).collect()
 }
 
-/// The Engine's options that give up objects: by the cards and whether each is tapped, their powers and their number.
-struct Objects {
-    options: Map<Vec<(Sym, bool)>, Vec<(Vec<f64>, usize)>>,
+/// An option of the Engine: its place among them, and the objects it gives up.
+type Offer = (usize, Vec<(Sym, Given)>);
+
+/// The Engine's options that give up objects.
+fn offers(decision: &Decision, actions: &[Action]) -> Vec<Offer> {
+    let stats = decision.game.raw.get("calculatedStats");
+    let mut there: Map<Sym, Given> = Map::default();
+    for player in decision.game.raw.get("players").items() {
+        for zone in ["battlefield", "hand", "graveyard"] {
+            for card in player.get(zone).items() {
+                let Some(id) = card.get("instanceId").sym() else {
+                    continue;
+                };
+                let card = Card(card.clone());
+                let now = stats.get(&id).get("currentPower").num();
+                let power = now.unwrap_or(card.power() as f64);
+                let power = if zone == "battlefield" { power } else { 0.0 };
+                there.insert(id, (whole_name(card.name()), card.tapped(), power));
+            }
+        }
+    }
+    let given = |(at, action): (usize, &Action)| -> Option<Offer> {
+        let mut ids: Vec<Sym> = vec![];
+        for (key, value) in action.decisions().entries() {
+            if *key != *"manaPayment" {
+                strings(value, &mut |id| {
+                    if there.contains_key(&id) && !ids.contains(&id) {
+                        ids.push(id);
+                    }
+                });
+            }
+        }
+        let objects = ids.into_iter().map(|id| (id, there[&id])).collect();
+        Some((at, objects)).filter(|(_, objects): &Offer| !objects.is_empty())
+    };
+    let paying = actions.iter().enumerate();
+    let paying = paying.filter(|(_, action)| !action.is("declinePayment"));
+    paying.filter_map(given).collect()
 }
 
-impl Objects {
-    fn of(decision: &Decision, actions: &[Action]) -> Self {
-        let stats = decision.game.raw.get("calculatedStats");
-        let mut there: Map<Sym, Given> = Map::default();
-        for player in decision.game.raw.get("players").items() {
-            for zone in ["battlefield", "hand", "graveyard"] {
-                for card in player.get(zone).items() {
-                    let Some(id) = card.get("instanceId").sym() else {
-                        continue;
-                    };
-                    let card = Card(card.clone());
-                    let now = stats.get(&id).get("currentPower").num();
-                    let power = now.unwrap_or(card.power() as f64);
-                    let power = if zone == "battlefield" { power } else { 0.0 };
-                    there.insert(id, (whole_name(card.name()), card.tapped(), power));
-                }
-            }
-        }
-        let mut options: Map<Vec<(Sym, bool)>, Vec<(Vec<f64>, usize)>> = Map::default();
-        for (at, action) in actions.iter().enumerate() {
-            if action.is("declinePayment") {
-                continue;
-            }
-            let mut ids: Vec<Sym> = vec![];
-            for (key, value) in action.decisions().entries() {
-                if *key != *"manaPayment" {
-                    strings(value, &mut |id| {
-                        if there.contains_key(&id) && !ids.contains(&id) {
-                            ids.push(id);
-                        }
-                    });
-                }
-            }
-            if !ids.is_empty() {
-                let (cards, powers) = apart(ids.iter().map(|id| there[id]).collect());
-                options.entry(cards).or_default().push((powers, at));
-            }
-        }
-        Self { options }
-    }
-
-    /// The option that gives up the same cards, tapped or not; of several, the one whose powers are the nearest.
-    fn option(&self, wanted: Vec<Given>) -> Option<usize> {
-        let (cards, powers) = apart(wanted);
-        let same = self.options.get(&cards)?;
-        let far = |held: &[f64]| -> f64 {
-            let apart = held.iter().zip(&powers).map(|(a, b)| (a - b).abs());
-            apart.sum()
+/// The option that gives up objects in each of these ways, in order: of several, the one whose powers are the nearest. The same
+/// card, tapped or not, is the same object to the net.
+fn by_ways(offers: &[Offer], given: &[Given]) -> Map<Vec<usize>, (f64, usize)> {
+    let way = |(_, (card, tapped, power)): &(Sym, Given)| -> Option<(usize, f64)> {
+        let same = given.iter().enumerate();
+        let same = same.filter(|(_, way)| way.0 == *card && way.1 == *tapped);
+        let far = same.map(|(at, way)| (at, (way.2 - power).abs()));
+        first_max(far, |(_, far)| -far)
+    };
+    let mut out: Map<Vec<usize>, (f64, usize)> = Map::default();
+    for (at, objects) in offers {
+        let Some(found) = objects.iter().map(way).collect::<Option<Vec<_>>>() else {
+            continue;
         };
-        first_max(same, |(held, _)| -far(held)).map(|(_, at)| *at)
+        let far: f64 = found.iter().map(|(_, far)| far).sum();
+        let mut ways: Vec<usize> = found.into_iter().map(|(way, _)| way).collect();
+        ways.sort_unstable();
+        let held = out.entry(ways).or_insert((far, *at));
+        if far < held.0 {
+            *held = (far, *at);
+        }
     }
-}
-
-/// Objects in one order: what they are, and their powers.
-fn apart(mut given: Vec<Given>) -> (Vec<(Sym, bool)>, Vec<f64>) {
-    given.sort_by(|a, b| (a.0, a.1).cmp(&(b.0, b.1)).then(a.2.total_cmp(&b.2)));
-    given
-        .into_iter()
-        .map(|(card, tapped, power)| ((card, tapped), power))
-        .unzip()
+    out
 }
 
 /// Each text in `value`.

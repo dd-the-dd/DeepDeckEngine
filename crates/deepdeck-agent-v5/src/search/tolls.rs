@@ -76,6 +76,11 @@ impl Toll {
         })
     }
 
+    /// Whether the permanent that asks is no payment (`Way::itself`).
+    pub fn spares_itself(&self) -> bool {
+        self.ways.iter().any(|way| way.itself)
+    }
+
     pub fn waits(&self, marking: &Marking) -> bool {
         marking.at(self.place) >= 1.0
     }
@@ -139,6 +144,15 @@ impl Toll {
     pub fn refused(&self, net: &Live, marking: &Marking) -> Marking {
         net.settle(&net.fire(marking, &self.refused))
     }
+}
+
+/// The objects of `Toll::among` given up in these ways.
+pub fn objects_of(ways: &[usize]) -> Vec<Sym> {
+    let before = |i: usize| ways[..i].iter().filter(|way| **way == ways[i]).count();
+    let objects = ways.iter().enumerate();
+    objects
+        .map(|(i, way)| sym!("{way}.{}", before(i)))
+        .collect()
 }
 
 /// The way an object of `Toll::among` is given up.
