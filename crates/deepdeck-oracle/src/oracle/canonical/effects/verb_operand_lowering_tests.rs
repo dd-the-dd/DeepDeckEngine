@@ -23,6 +23,7 @@ fn return_selected(bounds: Option<TargetCount>, query: ObjectQueryNode) -> Local
             definite_superlative: false,
         },
         until: None,
+        airbend: false,
     })
 }
 
@@ -142,6 +143,7 @@ fn an_unbounded_tap_choice_lowers_to_the_shared_choice_and_the_tap_action() {
             definite_superlative: false,
         },
         until: None,
+        airbend: false,
     });
     let lowered = lower_targetless_local_effects(&effect, TargetlessDeclarationSupport::None, None)
         .expect("an unbounded choice lowers");

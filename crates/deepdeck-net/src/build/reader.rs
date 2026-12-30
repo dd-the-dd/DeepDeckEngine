@@ -13,7 +13,7 @@ use crate::cards::readers::{
     number,
 };
 use crate::kinds::{
-    Body, EARTH, UNKNOWN_KIND, UNKNOWN_TOKEN, animated_kinds, color_word, keyword_kind,
+    Body, COLORLESS, EARTH, UNKNOWN_KIND, UNKNOWN_TOKEN, animated_kinds, color_word, keyword_kind,
     land_aura_kind, lineage, protection_keyword, same_kind, toughness_left,
 };
 use crate::net::{BIG_GUARD, count};
@@ -1687,6 +1687,14 @@ pub fn hidden_card(card: &Ir) -> bool {
 
 /// The colour of a protection's quality: a printed one is a word, one chosen as the ability resolves a test of the source.
 fn quality_color(quality: &Ir) -> Option<char> {
+    // colourless, when chosen: "it has no colours"
+    if quality.kind() == "compare"
+        && quality.get("operator").text() == "=="
+        && quality.get("left").kind() == "colorCountOf"
+        && number(quality.get("right").get("value")) == 0.0
+    {
+        return Some(COLORLESS);
+    }
     let chosen = quality.kind() == "colorContains";
     let word = if chosen {
         quality.get("value")

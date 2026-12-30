@@ -941,7 +941,10 @@ impl GameEngine {
     /// resolves (`dealt damage this way`, CR 608.2c): the damage records of
     /// its source after the cast that put it on the stack, or this turn's
     /// for an object no cast record names (a copy).
-    fn permanents_damaged_by_resolving_object(&self, stack_object: &StackObject) -> Vec<String> {
+    pub(super) fn permanents_damaged_by_resolving_object(
+        &self,
+        stack_object: &StackObject,
+    ) -> Vec<String> {
         let source_id = stack_object.card.instance_id.as_str();
         let since = self
             .state

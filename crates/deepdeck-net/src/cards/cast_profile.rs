@@ -514,13 +514,39 @@ pub fn cast_profile(definition: &Ir) -> Ir {
     profile
 }
 
+/// The colours of a card: every colour of its mana symbols, hybrid and Phyrexian ones too, and of its colour indicator
+/// (CR 105.2, 202.2, 204), never its colour identity (CR 903.4). None for one with devoid (CR 702.114a).
 pub fn card_colors(card: &Ir) -> Set<Sym> {
-    parse_cost(card.get("manaCost"))
-        .get("pips")
-        .entries()
-        .iter()
-        .map(|(c, _)| *c)
-        .collect()
+    let rules = card.get("rules").items();
+    if rules.iter().any(|r| {
+        r.get("ability").kind() == "devoid"
+            || r.get("abilities")
+                .items()
+                .iter()
+                .any(|a| a.kind() == "devoid")
+    }) {
+        return Set::default();
+    }
+    let cost = card.get("manaCost");
+    let cost = if cost.truthy() {
+        cost.py_str()
+    } else {
+        String::new()
+    };
+    let mut colors: Set<Sym> = symbols(&cost)
+        .into_iter()
+        .flat_map(|symbol| symbol.split('/'))
+        .filter(|part| part.len() == 1 && COLORS.contains(*part))
+        .map(Sym::from)
+        .collect();
+    colors.extend(
+        rules
+            .iter()
+            .flat_map(|r| r.get("colorIndicator").items())
+            .filter(|c| !c.text().is_empty() && COLORS.contains(c.text()))
+            .map(|c| Sym::from(c.text())),
+    );
+    colors
 }
 
 /// `matches_card` plus colour and mana-value tests. A missing filter is `Ir::Null`.

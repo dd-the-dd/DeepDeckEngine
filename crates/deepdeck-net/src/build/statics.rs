@@ -14,7 +14,7 @@ use crate::cards::readers::{
 use crate::expr::{Term, carried_const};
 use crate::kinds::{
     BLOCKS_ONLY_FLYERS, UNKNOWN_KINDS, UNTARGETABLE, color_word, derive_kind, granted,
-    is_combat_keyword, lineage, power_of, protected_colors,
+    is_combat_keyword, lineage, power_of, protects,
 };
 use crate::net::{BIG_GUARD, count};
 use crate::zones::{
@@ -917,9 +917,7 @@ impl Builder {
         };
         let spell = t.is("cast") && (!is_permanent(&source) || t.provenance.has("enchants"));
         let colors = card_colors(&source);
-        if protected_colors(info.keywords.iter())
-            .iter()
-            .any(|c| colors.iter().any(|held| held.starts_with(*c)))
+        if protects(&info.keywords, colors.iter().map(|c| c.as_str()))
             || printed
                 .iter()
                 .filter(|a| a.kind() == "protection")

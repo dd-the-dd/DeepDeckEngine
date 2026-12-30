@@ -103,6 +103,14 @@ pub(in crate::oracle::canonical) enum TemporaryRuleNode {
     /// the spell-population reduction a printed static ability reads,
     /// applied to every matching spell cast while the rule lasts.
     SpellCostReduction(CastingCostReductionNode),
+    /// `your opponents can't cast spells from anywhere other than their
+    /// hands` (CR 101.2, 601.2a): the static zone prohibition, applied while
+    /// the rule lasts.
+    CastZoneProhibition {
+        players: PlayerSetReferenceNode,
+        spells: SpellCastQueryNode,
+        zones: CardZoneSetNode,
+    },
 }
 
 /// `the "legend rule" doesn't apply [to PERMANENTS]`: `None` waives it for
@@ -363,6 +371,9 @@ pub(in crate::oracle::canonical) fn try_recognize_temporary_player_permission(
     if let Some(attempt) = try_recognize_temporary_spell_cost_reduction(cursor, supplied) {
         return attempt;
     }
+    if let Some(attempt) = try_recognize_temporary_cast_zone_prohibition(cursor, supplied) {
+        return attempt;
+    }
     // A lifetime inside the spell subject (`Artifact spells you cast this
     // turn cost {1} less to cast`) is read by the reduction child above; any
     // other rule keeps the player-rule failure as its explicit diagnostic.
@@ -456,6 +467,31 @@ fn try_recognize_temporary_spell_cost_reduction(
         cursor,
         checkpoint,
         TemporaryRuleNode::SpellCostReduction(node),
+        supplied,
+    ))
+}
+
+/// `PLAYERS can't cast SPELLS from ZONES LIFETIME` (CR 101.2, 611.2a): the
+/// static zone prohibition's clause read whole, then its lifetime. A
+/// complete prohibition without a lifetime rolls back (a static ability).
+fn try_recognize_temporary_cast_zone_prohibition(
+    cursor: &mut OracleTokenCursor<'_>,
+    supplied: Option<&EffectDurationNode>,
+) -> Option<TemporaryPlayerPermissionParseAttempt> {
+    let checkpoint = cursor.checkpoint();
+    let mut probe = cursor.clone();
+    let (players, spells, zones) =
+        super::recognize_cast_zone_prohibition_clause(&mut probe).ok()?;
+    *cursor = probe;
+    cursor.enter("temporary-rule.cast-zone-prohibition");
+    Some(close_temporary_rule(
+        cursor,
+        checkpoint,
+        TemporaryRuleNode::CastZoneProhibition {
+            players,
+            spells,
+            zones,
+        },
         supplied,
     ))
 }

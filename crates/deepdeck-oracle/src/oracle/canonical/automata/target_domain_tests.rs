@@ -40,10 +40,9 @@ fn real_return_union_preserves_common_opponent_controller() {
 }
 
 #[test]
-fn return_only_domain_extension_rejects_unknown_alternatives_and_bad_suffix() {
+fn the_domain_extension_rejects_unknown_alternatives_and_bad_suffix() {
     for text in [
         "Destroy target spell or creature.",
-        "Exile target spell or creature.",
         "Return target player or creature to its owner's hand.",
         "Return target card or creature to its owner's hand.",
         "Return target spell or creature to its controller's hand.",

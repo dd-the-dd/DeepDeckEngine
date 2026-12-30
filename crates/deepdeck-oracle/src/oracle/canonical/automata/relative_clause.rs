@@ -2695,6 +2695,13 @@ pub(in crate::oracle::canonical) fn recognize_shared_characteristic_set_clause(
 fn recognize_characteristic_anchor(
     cursor: &mut OracleTokenCursor<'_>,
 ) -> MachineResult<RelationAnchor> {
+    if super::your_commander_starts(cursor) {
+        cursor.enter("selector.relation.anchor.your-commander");
+        consume_words(cursor, 2)?;
+        return Ok(RelationAnchor::Described(
+            super::DescribedObject::OwnCommanders,
+        ));
+    }
     match event_subject_anchor(cursor) {
         Some(reference) => {
             cursor.enter("selector.relation.anchor.event-subject");
