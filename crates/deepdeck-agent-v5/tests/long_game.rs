@@ -214,6 +214,7 @@ impl DecisionProvider for Seats {
         let decision = Decision::new(Sym::from(id), Sym::new(&request.player_id), raw, seen(state, &request.player_id), None);
         let agent = &self.agents[index(&request.player_id)];
         let before = mb();
+        deepdeck_agent_v5::search::kept::NOW.fetch_add(1, Ordering::Relaxed);
         let t = Instant::now();
         let taken = agent.make_decision(&decision).get("actionId").py_str();
         self.decisions += 1;
@@ -274,7 +275,7 @@ fn a_long_game() {
         deepdeck_agent_v5::search::kept::KEEP.store(env("KEEP", 1000) as u32, Ordering::Relaxed);
         let known: Map<Sym, Vec<Ir>> = (0..2).map(|i| (Sym::new(ids[i]), list(i))).collect();
         let setup = GameSetup {
-            players: (0..2).map(|i| PlayerDeck { id: ids[i].into(), name: ids[i].into(), starting_life: 20, cards: decks[i].clone() }).collect(),
+            players: (0..2).map(|i| PlayerDeck { id: ids[i].into(), name: ids[i].into(), starting_life: env("LIFE", 20) as i32, cards: decks[i].clone() }).collect(),
             opening_hand_size: 7,
             starting_player: 0,
         };
@@ -294,10 +295,10 @@ fn a_long_game() {
                 break;
             }
         }
-        println!("END|T{}|{} decisions|{:.1} MB|hash {:x}", engine.state().turn_number, seats.decisions, mb(), seats.said.finish());
+        println!("END|T{}|{} decisions|most {:.1} MB|{:.1} MB|hash {:x}", engine.state().turn_number, seats.decisions, seats.held.iter().copied().fold(0.0, f64::max), mb(), seats.said.finish());
         for agent in &seats.agents { println!("C|{:?}", agent.value_counters.borrow()); weighed(agent, true); }
         for (table, name) in ["settled", "turns", "steps", "leaves", "memo", "line_worths", "vus"].iter().enumerate() {
-            println!("AGES|{name}|{:?}", deepdeck_agent_v5::search::kept::HITS[table]);
+            println!("AGES|{name}|{:?}|made {:?}|by decision {:?}", deepdeck_agent_v5::search::kept::HITS[table], deepdeck_agent_v5::search::kept::MADE[table], deepdeck_agent_v5::search::kept::BY[table]);
         }
         println!("LEFT {:.1} MB", mb());
         drop(seats);
