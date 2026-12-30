@@ -86,32 +86,45 @@ impl FromIterator<Arc<Transition>> for Moves {
     }
 }
 
+type Row<'a> = (&'a Sym, &'a Option<Arc<Transition>>);
+
+/// The rows of a net's moves, in order: one after the other while they are in order themselves, which is far quicker for the
+/// many readers that go through all the moves.
+enum Walk<'a> {
+    Plain(indexmap::map::Iter<'a, Sym, Option<Arc<Transition>>>),
+    Placed(&'a Moves, std::slice::Iter<'a, u32>),
+}
+impl<'a> Walk<'a> {
+    #[inline]
+    fn next(&mut self) -> Option<Row<'a>> {
+        match self {
+            Self::Plain(rows) => rows.next(),
+            Self::Placed(moves, rows) => moves.held.get_index(*rows.next()? as usize),
+        }
+    }
+    fn next_back(&mut self) -> Option<Row<'a>> {
+        match self {
+            Self::Plain(rows) => rows.next_back(),
+            Self::Placed(moves, rows) => moves.held.get_index(*rows.next_back()? as usize),
+        }
+    }
+}
+
 /// The moves that are not removed, in order: `left` of them.
 struct Listed<'a> {
-    moves: &'a Moves,
-    from: usize,
-    to: usize,
+    walk: Walk<'a>,
     left: usize,
-}
-impl<'a> Listed<'a> {
-    fn there(&mut self, place: usize) -> Option<(Sym, &'a Arc<Transition>)> {
-        let (id, t) = self.moves.held.get_index(self.moves.order.row(place))?;
-        let t = t.as_ref()?;
-        self.left -= 1;
-        Some((*id, t))
-    }
 }
 impl<'a> Iterator for Listed<'a> {
     type Item = (Sym, &'a Arc<Transition>);
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
-        while self.from < self.to {
-            self.from += 1;
-            let found = self.there(self.from - 1);
-            if found.is_some() {
-                return found;
+        loop {
+            if let (id, Some(t)) = self.walk.next()? {
+                self.left -= 1;
+                return Some((*id, t));
             }
         }
-        None
     }
     fn size_hint(&self) -> (usize, Option<usize>) {
         (self.left, Some(self.left))
@@ -119,14 +132,12 @@ impl<'a> Iterator for Listed<'a> {
 }
 impl DoubleEndedIterator for Listed<'_> {
     fn next_back(&mut self) -> Option<Self::Item> {
-        while self.from < self.to {
-            self.to -= 1;
-            let found = self.there(self.to);
-            if found.is_some() {
-                return found;
+        loop {
+            if let (id, Some(t)) = self.walk.next_back()? {
+                self.left -= 1;
+                return Some((*id, t));
             }
         }
-        None
     }
 }
 impl ExactSizeIterator for Listed<'_> {}
@@ -145,10 +156,13 @@ impl Moves {
     pub fn iter(
         &self,
     ) -> impl ExactSizeIterator<Item = (Sym, &Arc<Transition>)> + DoubleEndedIterator {
+        let walk = if self.order.is_plain() {
+            Walk::Plain(self.held.iter())
+        } else {
+            Walk::Placed(self, self.order.rows.iter())
+        };
         Listed {
-            moves: self,
-            from: 0,
-            to: self.held.len(),
+            walk,
             left: self.len(),
         }
     }
