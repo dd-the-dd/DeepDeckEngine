@@ -1,6 +1,7 @@
 //! The agent asked by the Engine itself: what it plays from a position made of printed cards, and which copy it plays it with.
 //! The cards are compiled from their Oracle text, as for a match.
 
+mod amounts;
 mod carpets;
 mod copies;
 mod countered;
@@ -12,6 +13,7 @@ mod exiled;
 mod faces;
 mod flashbacks;
 mod legends;
+mod life_lost;
 mod made_once;
 mod may;
 mod naming;

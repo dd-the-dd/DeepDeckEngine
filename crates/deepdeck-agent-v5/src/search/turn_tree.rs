@@ -4,6 +4,7 @@
 //! A spell of the net is cut in two (`TurnTree::coupe`): what is paid as it is announced, and what it does when it
 //! resolves. In between, the other player may answer (`parole`), and so on until both pass.
 
+use crate::agent::stack::AMOUNT;
 use crate::search::debts::in_debt;
 use crate::search::mover::{Mover, aimed_apart, move_id};
 use crate::search::relevant_numbers::{Doubt, Watch, order};
@@ -2572,7 +2573,10 @@ impl TurnTree {
             .map(|(p, _)| *p)
             .filter(|p| p.starts_with("trig:"));
         let waits = attend.next()?;
-        let there = m.with(waits, m.at(waits) + 1.0);
+        let mut there = m.with(waits, m.at(waits) + 1.0);
+        if let Some(amount) = t.told(AMOUNT).num() {
+            there = there.with(sym!("{waits}:amount"), amount);
+        }
         let same = |x: &Transition| {
             x.is("trigger")
                 && x.takes(waits)

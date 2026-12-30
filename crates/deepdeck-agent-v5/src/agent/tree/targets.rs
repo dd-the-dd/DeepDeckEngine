@@ -5,7 +5,7 @@ use super::{V5, ranked};
 use crate::agent::adversary::{Fit, fits_targets, named_ids};
 use crate::agent::decision::{Action, Card, Decision, attempt, text};
 use crate::agent::planner::{meet, names};
-use crate::agent::stack::{amounts, read_stack, ways};
+use crate::agent::stack::{read_stack, ways};
 use crate::agent::value::{Found, TreeAgent, me, signed};
 use crate::search::turn_tree::{Objet, Tirage, TurnTree};
 use deepdeck_net::cards::readers::mana_value;
@@ -216,13 +216,8 @@ impl TreeAgent {
         } else {
             Sym::new("opponent")
         };
-        let there = match index {
-            Some(index) => dealt(&tree, side, item, index, raw),
-            None => Some(vec![]),
-        };
-        let Some(mut there) = there else {
-            return Ok(None);
-        };
+        // what the moves of this ability take beside the hand and the board
+        let mut there: Vec<(Sym, f64)> = vec![];
         if let Some(index) = index.filter(|_| kind == REFLEXES) {
             there.extend(paid_counters(&tree, &root, side, name, index));
         }
@@ -414,26 +409,6 @@ impl TreeAgent {
         }
         Sym::from(out.join(" + "))
     }
-}
-
-/// What the moves of this ability take beside the hand and the board: the damage its event told. None when it is not known.
-fn dealt(tree: &TurnTree, side: Sym, item: &Ir, index: usize, raw: &Ir) -> Option<Vec<(Sym, f64)>> {
-    let (card, rule) = (item.get("card"), item.get("abilityRule"));
-    let own = names(Some(text(card.get("definition").get("name"))));
-    let mut there: Vec<(Sym, f64)> = vec![];
-    for t in tree.net.transitions.values() {
-        let Some(called) = t.card.filter(|c| meet(&own, &names(Some(*c)))) else {
-            continue;
-        };
-        // (a player who is not told: no move is read, and `ways` says so)
-        let place = sym!("trig:{side}:{called}:{index}");
-        for amount in amounts(tree, item, side, place).unwrap_or_default() {
-            if !there.iter().any(|(p, _)| *p == amount) {
-                there.push((amount, super::optional::damage(rule, card, raw)?));
-            }
-        }
-    }
-    Some(there)
 }
 
 /// The counters of its player that the moves of this ability take: they are paid already, and the moves pay them again.

@@ -4,8 +4,8 @@ use crate::agent::pending_stack::told;
 use crate::agent::planner::{meet, names};
 use crate::search::step::Step;
 use crate::search::turn_tree::{Objet, Ordre, Tirage, TurnTree};
-use deepdeck_net::cards::readers::node_at;
-use deepdeck_net::net::{arc_difference, guard_difference};
+use deepdeck_net::cards::readers::{EVENT_AMOUNTS, node_at};
+use deepdeck_net::net::{arc_difference, bind_arcs, bind_guards, guard_difference};
 use deepdeck_net::pynum::first_max;
 use deepdeck_net::{Ir, Map, Marking, Set, Sym, Transition, constant, sym};
 use std::rc::Rc;
@@ -171,12 +171,68 @@ fn set_off(tree: &TurnTree, item: &Ir, side: Sym, places: Set<Sym>) -> Option<Se
     (!those.is_empty()).then_some(those)
 }
 
-/// Where a trigger finds the amount its event told (`{place}:amount`), at the place of the player who set it off. None when the
-/// object does not name that player.
-pub fn amounts(tree: &TurnTree, item: &Ir, side: Sym, place: Sym) -> Option<Vec<Sym>> {
-    let places = set_off(tree, item, side, Set::from_iter([place]))?;
-    let amounts = places.iter().map(|place| sym!("{place}:amount"));
-    Some(amounts.filter(|p| tree.net.has(*p)).collect())
+/// The counter of a trigger that does not say the amount its event told.
+pub fn amount_unread(card: Sym) -> String {
+    format!("stack.triggerAmountUnread.{card}")
+}
+
+/// What a way tells of the amount its event told (`TurnTree::autrement`).
+pub const AMOUNT: &str = "eventAmount";
+
+/// The amounts an object may tell of its event ("that much", CR 608.2h), by the names the Engine gives them.
+fn amounts_of(item: &Ir) -> [&Ir; EVENT_AMOUNTS.len()] {
+    EVENT_AMOUNTS.map(|(_, told)| item.get("decisions").get(told))
+}
+
+/// This trigger, waiting in `waits`, as an object of the stack: the place that holds its event's amount (`{waits}:amount`) read
+/// as the amount the object tells. The one reading of an amount: whoever asks for the ways has it. None when the net asks for
+/// one and the object does not tell it.
+struct Waiting {
+    waits: Sym,
+    amount: Option<(Sym, f64)>,
+}
+
+impl Waiting {
+    fn read(tree: &TurnTree, item: &Ir, waits: Sym) -> Option<Self> {
+        let place = sym!("{waits}:amount");
+        let amount = if tree.net.has(place) {
+            let told = amounts_of(item).into_iter().find_map(Ir::num)?;
+            Some((place, told))
+        } else {
+            None
+        };
+        Some(Self { waits, amount })
+    }
+
+    /// The position with the trigger waiting.
+    fn there(&self, marking: &Marking) -> Marking {
+        let there = marking.with(self.waits, marking.at(self.waits) + 1.0);
+        match self.amount {
+            Some((place, n)) => there.with(place, n),
+            None => there,
+        }
+    }
+
+    /// (the way, what it has left to do): the trigger has left its place, and its amount is a number.
+    fn way(&self, t: &Move) -> (Move, Move) {
+        let mut effect = (**t).clone();
+        effect.id = sym!("{}~stack", t.id);
+        effect.urgent = false;
+        effect.inputs.retain(|(p, _)| *p != self.waits);
+        let Some((place, n)) = self.amount else {
+            return (t.clone(), Arc::new(effect));
+        };
+        let stats = Map::from_iter([(place, constant(n))]);
+        effect.inputs.retain(|(p, _)| *p != place);
+        effect.inputs = bind_arcs(&effect.inputs, &stats);
+        effect.reads = bind_arcs(&effect.reads, &stats);
+        effect.outputs = bind_arcs(&effect.outputs, &stats);
+        effect.guards = bind_guards(&effect.guards, &stats);
+        effect.generic = effect.generic.map(|(q, w)| (q, w.bound_to(&stats)));
+        let mut way = (**t).clone();
+        way.tell(AMOUNT, n);
+        (Arc::new(way), Arc::new(effect))
+    }
 }
 
 /// The moves that may be this object. A trigger is read for the player who set it off (`set_off`).
@@ -249,7 +305,14 @@ pub fn ways(tree: &TurnTree, marking: &Marking, item: &Ir, side: Sym) -> Ways {
         else {
             continue;
         };
-        let there = marking.with(waits, marking.at(waits) + 1.0);
+        let Some(trigger) = Waiting::read(tree, item, waits) else {
+            let card = text(item.get("card").get("definition").get("name"));
+            return Ways {
+                moves: vec![],
+                unread: Some(amount_unread(card)),
+            };
+        };
+        let there = trigger.there(marking);
         let able = |t: &Move| tree.net.enabled(&there, t);
         // a number with no maximum goes on past those written, as far as what pays for it
         let larger = numbers
@@ -257,21 +320,7 @@ pub fn ways(tree: &TurnTree, marking: &Marking, item: &Ir, side: Sym) -> Ways {
             .flat_map(|numbers| numbers.larger(t))
             .take_while(&able);
         for t in std::iter::once(t.clone()).filter(&able).chain(larger) {
-            let inputs = t
-                .inputs
-                .iter()
-                .filter(|(p, _)| *p != waits)
-                .copied()
-                .collect();
-            out.push((
-                t.clone(),
-                Arc::new(Transition {
-                    id: sym!("{}~stack", t.id),
-                    inputs,
-                    urgent: false,
-                    ..(*t).clone()
-                }),
-            ));
+            out.push(trigger.way(&t));
         }
     }
     if out.is_empty() {
@@ -358,6 +407,9 @@ pub fn seen(raw: &Ir) -> Map<Sym, Sym> {
     cards
 }
 
+/// What two like objects of the stack have in common.
+type Asked<'a> = ([&'a Ir; 4], [&'a Ir; EVENT_AMOUNTS.len()]);
+
 /// The objects of the stack, the next to resolve first; None when one of the opponent's says nothing that is read. `count`
 /// is told what is to be counted.
 pub fn read_stack(
@@ -371,7 +423,7 @@ pub fn read_stack(
     let seats: Vec<Sym> = players().map(|p| Sym::from(p.get("id").py_str())).collect();
     let cards = seen(raw);
     *tree.root.borrow_mut() = marking.clone();
-    let mut known: Vec<([&Ir; 4], Sym, Sym, Option<Pending>)> = vec![];
+    let mut known: Vec<(Asked, Sym, Sym, Option<Pending>)> = vec![];
     let mut out = vec![];
     for item in raw.get("stack").items().iter().rev() {
         let side = if item.get("controller").py_str() == player.as_str() {
@@ -383,7 +435,7 @@ pub fn read_stack(
         let name = if name.is_empty() { Sym::new("?") } else { name };
         let [kind, rule, targets] = ["abilityKind", "abilityRule", "targets"].map(|k| item.get(k));
         let set_off_by = item.get("decisions").get("triggeringPlayerId");
-        let key = [kind, rule, targets, set_off_by];
+        let key = ([kind, rule, targets, set_off_by], amounts_of(item));
         let found = match known
             .iter()
             .find(|(k, s, n, _)| *k == key && *s == side && *n == name)
