@@ -129,7 +129,9 @@ impl TreeAgent {
             Rc::new(seat.marking.clone()),
         );
         let raw = raw.with("stack", Ir::list(whole));
-        let Some(objects) = read_stack(&tree, &root, &raw, decision.player_id) else {
+        let Some(objects) = read_stack(&tree, &root, &raw, decision.player_id, &|what| {
+            self.count(what)
+        }) else {
             return Ok(None);
         };
         let own: &[Pending] = &objects[over..over + ids.len()];

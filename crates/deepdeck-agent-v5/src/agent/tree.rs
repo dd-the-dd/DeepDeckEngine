@@ -4299,7 +4299,9 @@ impl TreeAgent {
                 tree.e
                     .deadline
                     .set(Some(self.now() + self.left().max(0.0) / 2.0));
-                let Some(objects) = read_stack(&tree, &root, raw, decision.player_id) else {
+                let Some(objects) = read_stack(&tree, &root, raw, decision.player_id, &|what| {
+                    self.count(what)
+                }) else {
                     self.count("stack.unread");
                     return None;
                 };

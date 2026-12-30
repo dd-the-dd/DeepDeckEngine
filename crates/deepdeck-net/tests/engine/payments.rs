@@ -95,7 +95,14 @@ fn engine_ends(
         let counters = creatures.flat_map(|card| {
             let name = card.definition.name.clone();
             let counted = card.counters.iter().filter(|(_, n)| **n > 0);
-            counted.map(move |(counter, n)| format!("{name} {counter} {n}"))
+            let counted = counted.map(|(counter, n)| format!("{name} {counter} {n}"));
+            let rules = card.definition.rules.iter().map(|rule| json!(rule));
+            let gained = rules.filter(|rule| !rule["temporaryUntilTurn"].is_null());
+            let gained = gained.map(|rule| {
+                let keyword = rule["ability"]["kind"].as_str().unwrap_or("?").to_owned();
+                format!("{name} gains {keyword}")
+            });
+            counted.chain(gained).collect::<Vec<_>>()
         });
         let both = [left(&state, 0), left(&state, 1)];
         ends.insert(shown(both, energy, counters.collect()));
@@ -118,9 +125,23 @@ fn net_ends(net: &Live, from: Marking, mine: &[Printed]) -> BTreeSet<String> {
                 let own = p.strip_prefix("ctr:me:").map(|name| (name, "+1/+1"));
                 let (name, counter) =
                     own.or_else(|| p.strip_prefix("pctr:me:")?.rsplit_once(':'))?;
+                let name = name.split('+').next()?;
                 Some(format!("{name} {counter} {n}"))
             });
-            ends.insert(shown(both, m.at(sym!("counters:me")), counters.collect()));
+            // (a creature that gained keywords is in a kind of its own, named by them)
+            let placed = m.iter().filter(|(p, n)| *n > 0.0 && p.contains('+'));
+            let gained = placed.flat_map(|(p, _)| {
+                let there = ["bf", "tapped", "new", "atk"]
+                    .iter()
+                    .find_map(|zone| p.strip_prefix(&format!("{zone}:me:")));
+                let mut words = there.unwrap_or_default().split('+');
+                let name = words.next().unwrap_or_default().to_owned();
+                words
+                    .map(|keyword| format!("{name} gains {keyword}"))
+                    .collect::<Vec<_>>()
+            });
+            let told = counters.chain(gained).collect();
+            ends.insert(shown(both, m.at(sym!("counters:me")), told));
             continue;
         }
         let next: Vec<_> = net
@@ -224,6 +245,20 @@ fn an_attack_makes_it_trigger_once() {
     let counters = "put two +1/+1 counters and a flying counter on target attacking creature.";
     attacks(counters, 4);
     attacks("put a flying counter on target attacking creature.", 4);
+}
+
+#[test]
+fn a_counter_and_keywords_go_to_the_same_target() {
+    // no, or yes and each of my three attackers
+    let one =
+        "put a +1/+1 counter on target attacking creature. It gains trample until end of turn.";
+    attacks(one, 4);
+    let two = "put a +1/+1 counter on target attacking creature. It gains trample and lifelink until end of turn.";
+    attacks(two, 4);
+    // the one that has the keyword already gets the counter
+    let flying =
+        "put a +1/+1 counter on target attacking creature. It gains flying until end of turn.";
+    attacks(flying, 4);
 }
 
 #[track_caller]

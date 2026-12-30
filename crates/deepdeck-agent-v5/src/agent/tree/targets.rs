@@ -5,7 +5,7 @@ use super::{V5, ranked};
 use crate::agent::adversary::{Fit, fits_targets, named_ids};
 use crate::agent::decision::{Action, Card, Decision, attempt, text};
 use crate::agent::planner::{meet, names};
-use crate::agent::stack::{read_stack, ways};
+use crate::agent::stack::{amounts, read_stack, ways};
 use crate::agent::value::{Found, TreeAgent, me, signed};
 use crate::search::turn_tree::{Objet, Tirage, TurnTree};
 use deepdeck_net::cards::game_pieces::paid_then_triggers;
@@ -223,7 +223,7 @@ impl TreeAgent {
             Sym::new("opponent")
         };
         let there = match index {
-            Some(index) => dealt(&tree, side, rule, card, index, raw),
+            Some(index) => dealt(&tree, side, item, index, raw),
             None => Some(vec![]),
         };
         let Some(mut there) = there else {
@@ -239,7 +239,11 @@ impl TreeAgent {
         };
         let at = holding(&root);
         // the net's moves of this trigger, and those that take the targets of each option
-        let moves = ways(&tree, &at, item, side);
+        let found = ways(&tree, &at, item, side);
+        if let Some(what) = &found.unread {
+            self.count(what);
+        }
+        let moves = found.moves;
         let mut read: Map<Sym, (Done, usize)> = Map::default();
         let mut unread = 0;
         // (for half the time at most: the options not reached are told as not read)
@@ -308,6 +312,7 @@ impl TreeAgent {
             &root,
             &raw.with("stack", Ir::list(others)),
             decision.player_id,
+            &|what| self.count(what),
         );
         if others.is_none() {
             self.count(&format!("{kind}.stackUnread"));
@@ -418,23 +423,20 @@ impl TreeAgent {
 }
 
 /// What the moves of this ability take beside the hand and the board: the damage its event told. None when it is not known.
-fn dealt(
-    tree: &TurnTree,
-    side: Sym,
-    rule: &Ir,
-    card: &Ir,
-    index: usize,
-    raw: &Ir,
-) -> Option<Vec<(Sym, f64)>> {
+fn dealt(tree: &TurnTree, side: Sym, item: &Ir, index: usize, raw: &Ir) -> Option<Vec<(Sym, f64)>> {
+    let (card, rule) = (item.get("card"), item.get("abilityRule"));
     let own = names(Some(text(card.get("definition").get("name"))));
     let mut there: Vec<(Sym, f64)> = vec![];
     for t in tree.net.transitions.values() {
         let Some(called) = t.card.filter(|c| meet(&own, &names(Some(*c)))) else {
             continue;
         };
-        let amount = sym!("trig:{side}:{called}:{index}:amount");
-        if tree.net.has(amount) && !there.iter().any(|(p, _)| *p == amount) {
-            there.push((amount, super::optional::damage(rule, card, raw)?));
+        // (a player who is not told: no move is read, and `ways` says so)
+        let place = sym!("trig:{side}:{called}:{index}");
+        for amount in amounts(tree, item, side, place).unwrap_or_default() {
+            if !there.iter().any(|(p, _)| *p == amount) {
+                there.push((amount, super::optional::damage(rule, card, raw)?));
+            }
         }
     }
     Some(there)
