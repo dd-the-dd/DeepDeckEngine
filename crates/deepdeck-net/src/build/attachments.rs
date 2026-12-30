@@ -1273,6 +1273,9 @@ impl Builder {
             .filter(|k| !extra.contains(k) && !own.keywords.has(k))
             .collect();
         let (power, toughness) = (info.power, info.toughness);
+        if kept.is_empty() && (power, toughness) == (own.power, own.toughness) {
+            return source; // it is what it was
+        }
         let bare = derive_kind(&mut self.net, side, source, &kept, power, toughness);
         if bare != source {
             // what it was given ends with the turn
