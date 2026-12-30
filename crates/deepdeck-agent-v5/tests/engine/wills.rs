@@ -3,10 +3,13 @@
 
 use crate::storm::{BESEECH, MEMNITE, SWAMP, TENDRILS};
 use crate::{Match, Printed, answer, asked, at, nothing, read};
+use deepdeck_agent_v5::search::turn_tree::TurnTree;
+use deepdeck_agent_v5::search::win_share::WinShare;
 use deepdeck_engine_runtime::engine::{DecisionKind, GameState};
 use deepdeck_net::build::reader::marking_from_decision;
 use deepdeck_net::{Live, Marking, Sym, Transition, ir, sym};
 use serde_json::{Value, json};
+use std::rc::Rc;
 
 const GAEAS_WILL: Printed = (
     "Gaea's Will",
@@ -170,10 +173,8 @@ fn a_will_lasts_one_turn_in_the_net() {
     assert!(!net.unclassified.keys().any(|k| k.starts_with("lasting:")));
 }
 
-/// Beseech, bargained, finds Gaea's Will; the rituals of the graveyard pay for Beseech again, and Tendrils, the sixth spell,
-/// takes the last twelve points. The line is in the net, move by move, from the position of the Engine.
-#[test]
-fn a_will_found_by_beseech_is_in_the_net() {
+/// Beseech in hand, five Swamps and two Memnites, two rituals in the graveyard, the opponent at 12.
+fn six_spells() -> (Match, Value) {
     let cards = Match::new(
         &[BESEECH, GAEAS_WILL, RITUAL, TENDRILS, MEMNITE, SWAMP],
         &[SWAMP],
@@ -187,8 +188,22 @@ fn a_will_found_by_beseech_is_in_the_net() {
          "graveyard": named(&["Dark Ritual", "Dark Ritual"]), "library": library},
         {"playerId": "opponent", "life": 12, "library": named(&["Swamp"; 12])}
     ]});
+    (cards, there)
+}
+
+/// Beseech, bargained, finds Gaea's Will; the rituals of the graveyard pay for Beseech again, and Tendrils, the sixth spell,
+/// takes the last twelve points. The line is in the net, move by move, from the position of the Engine.
+#[test]
+fn a_will_found_by_beseech_is_in_the_net() {
+    let (cards, there) = six_spells();
     let net = cards.net();
     let mut m = seen(&net, cards.engine(&there).state());
+    let agent = cards.agent();
+    let seat = agent.planner.tables(&net);
+    let clock: Rc<dyn Fn() -> f64> = Rc::new(|| 0.0);
+    let tree = TurnTree::new(&Rc::new(WinShare::new(seat, None, clock)), &[], &[]);
+    let root = m.clone();
+    println!("NOTE before: {:+.3}", tree.note(&root, &m, "me".into()));
     let gives = |t: &Transition, card: &str| {
         let place = sym!("givenKept:me:{card}");
         t.told("kicked").truthy() && t.outputs.iter().any(|(p, _)| *p == place)
@@ -236,6 +251,10 @@ fn a_will_found_by_beseech_is_in_the_net() {
             panic!("no {what} among {ids:?} from {held:?}")
         });
         m = net.settle(&after);
+        println!(
+            "NOTE after {what}: {:+.3}",
+            tree.note(&root, &m, "me".into())
+        );
     }
     let held: Vec<_> = m.iter().filter(|(_, n)| *n != 0.0).collect();
     assert!(m.at("lifeLost:opponent".into()) >= 12.0, "{held:?}");
@@ -266,4 +285,38 @@ fn a_will_wins_from_the_graveyard() {
         taken
     });
     assert_eq!(winner.as_deref(), Some("me"), "{done:#?}");
+}
+
+/// The same position, played by v5 with so many seconds a decision. It should win this turn.
+fn v5_and_the_six_spells(seconds: f64) {
+    let (cards, there) = six_spells();
+    let agent = cards.timed_agent(seconds);
+    let mut done: Vec<String> = vec![];
+    let winner = cards.outcome(&there, |state, request| {
+        if request.player_id != "me" {
+            return nothing(request);
+        }
+        let taken = answer(&agent, state, request);
+        let why = agent.last_decision_explanation().json(false);
+        println!("V5 {seconds} s: {}", request.options[taken].label);
+        println!("WHY {seconds} s: {why:.6000}");
+        done.push(request.options[taken].label.clone());
+        taken
+    });
+    assert_eq!(winner.as_deref(), Some("me"), "{seconds} s: {done:?}");
+}
+
+#[test]
+fn v5_finds_the_six_spells_in_2_seconds() {
+    v5_and_the_six_spells(2.0);
+}
+
+#[test]
+fn v5_finds_the_six_spells_in_10_seconds() {
+    v5_and_the_six_spells(10.0);
+}
+
+#[test]
+fn v5_finds_the_six_spells_in_30_seconds() {
+    v5_and_the_six_spells(30.0);
 }
