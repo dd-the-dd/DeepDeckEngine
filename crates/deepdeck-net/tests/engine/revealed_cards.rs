@@ -250,7 +250,7 @@ fn the_net_ends_the_permission_as_my_next_turn_begins() {
                 .find(|t| t.is("draw") && t.card == Some(top.into()));
             let made = net.resolve_held(&net.fire(&asked, shown.expect("the card is exiled")));
             assert_eq!((made.of("exile:me"), made.of(&place)), (1.0, held));
-            let ends = outcomes(net, &made, "phase:opponent:precombatMain", read);
+            let ends = outcomes(net, &made, "phase:opponent:main1", read);
             assert_eq!(ends, BTreeSet::from([vec![held.to_string()]]), "{top}");
             // the opponent's turn finds the same cards in exile, and ends
             let mut from = their_turn.clone();
@@ -258,7 +258,7 @@ fn the_net_ends_the_permission_as_my_next_turn_begins() {
                 let kept = format!("{zone}:me:{top}");
                 from.set(Sym::from(kept.as_str()), made.of(&kept));
             }
-            let ends = outcomes(net, &from, "phase:me:precombatMain", read);
+            let ends = outcomes(net, &from, "phase:me:main1", read);
             assert_eq!(ends, BTreeSet::from([vec!["0".to_string()]]), "{top}");
         }
     }

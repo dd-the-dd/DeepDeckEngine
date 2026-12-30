@@ -86,7 +86,10 @@ fn the_life_paid_is_the_colors_of_the_commander() {
         mine.push(leader);
         let table = Table::of([mine.clone(), mine]);
         assert!(!table.net.unclassified.contains_key(&Sym::from(UNREAD)));
-        let position = position("War Room", &["C", "C", "C"], 9);
+        let mut position = position("War Room", &["C", "C", "C"], 9);
+        for player in 0..2 {
+            position["players"][player]["command"] = json!([{"definitionId": "Quiet Leader"}]);
+        }
         let (state, _) = table.play(&position, |_, _| None);
         let (net, start) = (table.net, table.marking(&state, "me"));
         let engine = after(&table, &position, ActionKind::ActivateAbility, no_mana);
