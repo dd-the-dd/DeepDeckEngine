@@ -1,22 +1,26 @@
 //! The objects given up when the Engine asks for a set of them and not for one of its options: they were too many to list. A
 //! payment already weighed (`tolls`) has its set. For another one, and for "you may sacrifice any number of creatures" as a
-//! creature enters, each set is the position it leaves; the sets are searched (`sets`), and the best one is the answer.
+//! creature enters, each set is the position it leaves: the sets are searched (`sets`), and the best ones are played out over the
+//! next turns, beside a few that are always tried: none, all, those that bring more than they are.
 
 use super::entries::entered;
 use super::sets::{Among, told};
 use super::taken::called;
 use super::{V5, front};
-use crate::agent::adversary::{candidates, card_name};
-use crate::agent::decision::{Card, Decision, attempt, text, whole};
+use crate::agent::adversary::candidates;
+use crate::agent::decision::{Decision, attempt, text, whole};
 use crate::agent::value::{Found, TreeAgent, me, signed};
 use crate::deck::card_sets::{admits, legal_set};
+use crate::search::turn_tree::Tirage;
 use deepdeck_net::cards::readers::mana_value;
 use deepdeck_net::pynum::{first_max, round_to};
-use deepdeck_net::{Ir, Sym, ir, sym};
-use std::cmp::Reverse;
+use deepdeck_net::{Ir, Map, Marking, Sym, ir, sym};
+use std::rc::Rc;
 
 /// The end of the Engine's name of a question that asks for the objects of a payment.
 pub(super) const OBJECTS: &str = ":objects";
+/// The sets played out at most.
+const PLAYED_OUT: usize = 5;
 
 /// Where the objects chosen go, or what becomes of them.
 fn goes(rules: &Ir, entering: bool) -> Option<&'static str> {
@@ -90,22 +94,29 @@ fn without(raw: &Ir, ids: &[Sym], to: &str) -> Ir {
     raw.with("players", Ir::list(seats.collect::<Vec<Ir>>()))
 }
 
-/// The card with the counters it enters with for so many objects given up.
-fn counted(card: &Ir, given: usize) -> Ir {
-    let mut counters = card.get("counters").clone();
-    for node in card.get("definition").get("rules").walk() {
-        if node.kind() != "putEnteringCounters" {
-            continue;
-        }
+/// The counters a card enters with for each object given up.
+fn counters_each(card: &Ir) -> Vec<(Sym, f64)> {
+    let rules = card.get("definition").get("rules").walk();
+    let puts = rules.into_iter();
+    let puts = puts.filter(|node| node.kind() == "putEnteringCounters");
+    let each = puts.filter_map(|node| {
         let count = node.get("count");
         let each = match count.kind() {
             "decisionResult" => 1.0,
             "multiply" if count.get("right").kind() == "decisionResult" => {
-                count.get("left").num().unwrap_or(0.0)
+                count.get("left").num()?
             }
-            _ => 0.0,
+            _ => return None,
         };
-        let name = text(node.get("counter"));
+        Some((text(node.get("counter")), each))
+    });
+    each.collect()
+}
+
+/// The card with the counters it enters with for so many objects given up.
+fn counted(card: &Ir, given: usize) -> Ir {
+    let mut counters = card.get("counters").clone();
+    for (name, each) in counters_each(card) {
         let held = counters.get(name.as_str()).num().unwrap_or(0.0);
         counters = counters.with(name, (held + each * given as f64) as i64);
     }
@@ -192,7 +203,10 @@ impl TreeAgent {
         self.begins();
         let bare = decision.bare();
         let seat = self.seat(&bare)?;
-        let (tree, root) = (self.turn_tree(&seat, decision), seat.marking.clone());
+        let (tree, root) = (
+            self.turn_tree(&seat, decision),
+            Rc::new(seat.marking.clone()),
+        );
         let left = |ids: &[Sym]| {
             let raw = without(&bare.game.raw, ids, to);
             if entering {
@@ -210,11 +224,91 @@ impl TreeAgent {
             },
             &self.searching(),
         );
-        // (worth the same: the fewest objects)
-        let better = |(set, worth): &&(Vec<Sym>, f64)| (round_to(*worth, 9), Reverse(set.len()));
-        let Some((set, worth)) = first_max(found.iter(), better) else {
-            return Ok(None);
+        // the sets played out: those always tried, then the best ones by the position alone
+        let power = |id: &Sym| {
+            let card = decision.game.card(Some(*id));
+            card.map_or(0, |card| card.power()) as f64
         };
+        let grows = counters_each(source).into_iter();
+        let grows: f64 = grows
+            .filter(|(name, _)| *name == *"+1/+1")
+            .map(|(_, each)| each)
+            .sum();
+        let all: Vec<Sym> = among.cards().collect();
+        let less = all.iter().copied().filter(|id| power(id) < grows);
+        let tried = [vec![], less.collect(), all.clone()].into_iter();
+        let mut sets: Vec<Vec<Sym>> = tried.filter(|set| among.allows(set)).collect();
+        let sorted = |set: &[Sym]| {
+            let mut set = set.to_vec();
+            set.sort();
+            set
+        };
+        for (set, _) in found.into_iter().take(PLAYED_OUT) {
+            if !sets.iter().any(|held| sorted(held) == sorted(&set)) {
+                sets.push(set);
+            }
+        }
+        sets.truncate(PLAYED_OUT);
+        // (worth the same: the fewest objects, told first)
+        sets.sort_by_key(Vec::len);
+        sets.dedup();
+        if sets.is_empty() {
+            return Ok(None);
+        }
+        let there: Map<Sym, Rc<Marking>> = sets
+            .iter()
+            .enumerate()
+            .map(|(at, set)| {
+                let there = self.planner.marking(&seat.net, &bare.at(left(set)));
+                (sym!("gives {at}"), Rc::new(there))
+            })
+            .collect();
+        let there = Rc::new(there);
+        // (what it entered with has left the stack, or what asks is resolving: the rest is still to resolve)
+        let under = self.under(decision, &tree, &root, "given");
+        let after = {
+            let (tree, root, there) = (tree.clone(), root.clone(), there.clone());
+            Rc::new(move |key: Sym, deal: &Tirage| {
+                *tree.root.borrow_mut() = root.clone();
+                let (m, mut order) = tree.melange(&there[&key], deal);
+                let left = under.iter().map(|object| &*object.obj);
+                (tree.pile(m, left, &root, &mut order), order)
+            })
+        };
+        let deals = self.deals(&bare, &root);
+        let first = deals.get(0);
+        let prior: Map<Sym, f64> = there
+            .keys()
+            .map(|key| (*key, tree.note(&root, &after(*key, &first).0, me())))
+            .collect();
+        let labels: Map<Sym, Sym> = there
+            .keys()
+            .zip(&sets)
+            .map(|(key, set)| (*key, sym!("give up {}", set.len())))
+            .collect();
+        let play = |key: Sym, deal: &Rc<Tirage>| {
+            let (after, deal) = (after.clone(), deal.clone());
+            self.game_of(&tree, &root, move || after(key, &deal))
+        };
+        let played = self
+            .explore(
+                &tree,
+                &prior,
+                &play,
+                &bare,
+                &root,
+                &labels,
+                None,
+                Some(&deals),
+            )
+            .unwrap_or_else(|| prior.clone());
+        let score = |key: &Sym| {
+            let score = played.get(key).copied();
+            round_to(score.unwrap_or(f64::NEG_INFINITY), 9)
+        };
+        let keys = there.keys().zip(&sets);
+        let (key, set) = first_max(keys, |(key, _)| score(key)).expect("a set is played out");
+        let worth = score(key);
         self.count("given.weighed");
         let name = text(source.get("definition").get("name"));
         self.say(
@@ -223,7 +317,7 @@ impl TreeAgent {
             format!(
                 "{name}: {} given up ({}); {looked} sets looked at, {} offered.",
                 set.len(),
-                signed(*worth),
+                signed(worth),
                 told(among.count())
             ),
             ir!({"model": V5, "looked": i64::from(looked), "sets": among.count()}),

@@ -34,9 +34,10 @@ fn what_is_worth_less_than_its_counters_is_given_up() {
         "turnNumber": 5, "activePlayerId": "me", "step": "precombatMain",
         "players": [
             {"playerId": "me", "life": 20, "hand": [at("Great Devourer", json!({}))], "battlefield": board, "library": library(12)},
-            {"playerId": "opponent", "life": 20, "library": library(12)},
+            {"playerId": "opponent", "life": 40, "library": library(12)},
         ],
     });
+    // (forty: the Titan and what it grew to take it on the next turn, neither does without the other)
     let (mut cast, mut given) = (false, None);
     cards.play(&there, |state, request| {
         if request.kind == DecisionKind::ReplacementChoice {
@@ -67,6 +68,7 @@ fn what_is_worth_less_than_its_counters_is_given_up() {
     );
     assert!(
         !given.is_empty() && !given.contains(&"Titan".to_string()),
-        "{given:?}"
+        "{given:?} {:?}",
+        agent.explanation.borrow()
     );
 }
