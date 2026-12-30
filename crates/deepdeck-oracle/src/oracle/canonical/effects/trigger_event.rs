@@ -3099,7 +3099,19 @@ fn lower_attached_block_event(
 /// Keyword actions whose canonical producer emits the completed named-action
 /// signal (`emitAbilitySignal`) that the runtime observes. Another catalog
 /// action is recognized but has no inspected producer and fails explicitly.
-const SIGNALLED_NAMED_ACTIONS: [&str; 3] = ["scry", "surveil", "amass"];
+///
+/// The four bending actions are published by the paid waterbend cost (CR
+/// 701.67c), the earthbend and airbend programs (CR 701.66b, 701.65b) and a
+/// resolving firebending ability (CR 702.189b).
+const SIGNALLED_NAMED_ACTIONS: [&str; 7] = [
+    "scry",
+    "surveil",
+    "amass",
+    "waterbend",
+    "earthbend",
+    "firebending",
+    "airbend",
+];
 
 pub(in crate::oracle::canonical) fn event_actor_player(actor: EventActorScope) -> Value {
     match actor {

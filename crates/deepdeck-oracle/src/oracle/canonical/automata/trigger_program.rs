@@ -965,6 +965,27 @@ fn event_names_combat_counterpart(event: &GenericTriggerEventNode) -> bool {
         })
 }
 
+/// The named actions whose union the ability controller performs in this
+/// event, or nothing when the event is not such a union.
+fn controller_named_actions(event: &GenericTriggerEventNode) -> Vec<&'static str> {
+    let GenericTriggerEventNode::Local(super::LocalTriggerEventNode::PlayerEvent {
+        actor: super::EventActorScope::Controller,
+        actions,
+        ..
+    }) = event
+    else {
+        return Vec::new();
+    };
+    actions
+        .iter()
+        .map(|action| match action {
+            super::PlayerEventAction::NamedAction(id) => Some(*id),
+            _ => None,
+        })
+        .collect::<Option<Vec<_>>>()
+        .unwrap_or_default()
+}
+
 /// The references the triggering event binds (`that player`, `defending
 /// player`, the other combatant, the event object, its card, its spell).
 pub(in crate::oracle::canonical) fn event_frame(
@@ -980,6 +1001,7 @@ pub(in crate::oracle::canonical) fn event_frame(
         combat_counterpart_predicate: super::counterpart_predicate(event),
         event_object: event_object_slot(event),
         event_card: event_card_zone(event),
+        event_named_actions: controller_named_actions(event),
         combat_defending_player: false,
         inherited_moved_selector: None,
         inherited_created_tokens: None,

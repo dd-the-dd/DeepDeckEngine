@@ -108,6 +108,7 @@ fn publishes_one_typed_event_and_enqueues_matching_triggers() {
                 }),
                 &stack_object(),
                 &BTreeMap::new(),
+                &BTreeMap::new()
             )
             .expect("ability signal executes")
     );

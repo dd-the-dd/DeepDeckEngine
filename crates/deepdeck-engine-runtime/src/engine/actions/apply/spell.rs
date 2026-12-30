@@ -767,7 +767,7 @@ impl GameEngine {
             }));
         }
         if self.casting_waterbend_amount(&spell_definition, &action.decisions) > 0 {
-            self.mark_bending_performed(&action.player_id, "waterbend", Some(stack_id.clone()));
+            self.publish_ability_signal(&action.player_id, "waterbend", Some(stack_id.clone()));
         }
         if optional_sacrifice_count > 0
             && let Some(source) = self

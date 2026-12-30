@@ -47,6 +47,13 @@ pub(crate) fn spell_paragraph_continuation(
     automata::spell_paragraph_continuation(tokens, failure_state)
 }
 
+/// The items of a keyword line that lists a template keyword (CR 702.1).
+pub(crate) fn template_keyword_line_items(
+    tokens: &[crate::oracle::model::RecognizedEntity],
+) -> Option<Vec<(usize, usize)>> {
+    automata::template_keyword_line_items(tokens)
+}
+
 pub(crate) fn compile_named_token_catalog_rules(
     token_name: &str,
     type_line: &str,
