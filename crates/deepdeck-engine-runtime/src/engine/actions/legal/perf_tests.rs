@@ -1335,7 +1335,9 @@ fn digest(actions: &[LegalAction]) -> (usize, String) {
 // recorded before granted abilities, counted outputs and filters joined it.
 // The cloudpost, filters and eldrazi_confluence boards' were re-recorded
 // when Planar Nexus's land-type static compiled; with that line removed
-// the old digests are unchanged.
+// the old digests are unchanged. These, granted_mana, tower and
+// commander_signet were re-recorded when payments stopped tapping sources
+// they do not need: `giving_up_needless_sources_changes_only_the_payments`.
 const ALUREN_DIGEST: (usize, &str) = (24, "344a00b0edd38a41");
 const MODAL_DIGEST: (usize, &str) = (397, "3b797aa07920727b");
 const ATRAXA_DIGEST: (usize, &str) = (16, "b0ba856053892b4f");
@@ -1343,15 +1345,15 @@ const CONFLUENCE_DIGEST: (usize, &str) = (28, "c739d992188cd270");
 const CONFLUENCE_LANDS_DIGEST: (usize, &str) = CONFLUENCE_DIGEST;
 const LAND_DIGEST: (usize, &str) = (163, "6eabd50fc38ab20b");
 const SALVO_DIGEST: (usize, &str) = (10, "9ea09052f81e4152");
-const CLOUDPOST_DIGEST: (usize, &str) = (56, "ee46700914d4b0ac");
+const CLOUDPOST_DIGEST: (usize, &str) = (56, "927431f1e7403d3e");
 const FILTERS_DIGEST: (usize, &str) = (19, "683372374c4eb974");
-const COMMANDER_SIGNET_DIGEST: (usize, &str) = (15, "a8b0cba9e48aa0ae");
+const COMMANDER_SIGNET_DIGEST: (usize, &str) = (15, "3557aa98ff321ba8");
 const UGIN_DIGEST: (usize, &str) = (17, "9d47c79f779152d9");
-const GRANTED_MANA_DIGEST: (usize, &str) = (9, "f7f55071f5100cdb");
-const TOWER_DIGEST: (usize, &str) = (13, "716c0244ee9add94");
+const GRANTED_MANA_DIGEST: (usize, &str) = (9, "ca575d936c9d7e84");
+const TOWER_DIGEST: (usize, &str) = (13, "cc08d843f516d45c");
 const TRON_UPKEEP_DIGEST: (usize, &str) = (8, "498ad39105f8bcc3");
 const TRON_MAIN_DIGEST: (usize, &str) = (27, "15f9a8dbea4e427f");
-const ELDRAZI_CONFLUENCE_DIGEST: (usize, &str) = (450, "94bdf84ee6cfcd73");
+const ELDRAZI_CONFLUENCE_DIGEST: (usize, &str) = (450, "4f3b752061659a33");
 
 fn assert_digest(actions: &[LegalAction], expected: (usize, &str), board: &str) {
     assert_eq!(
@@ -1410,6 +1412,43 @@ fn performance_boards_keep_their_exact_legal_priority_actions() {
         .filter(|(_, found, expected)| found != expected)
         .collect::<Vec<_>>();
     assert!(changed.is_empty(), "{changed:#?}");
+}
+
+/// Without the sources it does not need, a payment is the only thing that
+/// changes in the actions a board offers.
+#[test]
+fn giving_up_needless_sources_changes_only_the_payments() {
+    fn without_payments(value: &mut Value) {
+        match value {
+            Value::Array(values) => values.iter_mut().for_each(without_payments),
+            Value::Object(fields) => {
+                // An action's id is derived from its decisions.
+                fields.retain(|key, _| {
+                    !matches!(
+                        key.as_str(),
+                        "id" | "manaPayment" | "manaPoolPayment" | "paymentSources"
+                    )
+                });
+                fields.values_mut().for_each(without_payments);
+            }
+            _ => {}
+        }
+    }
+    for (name, engine) in [
+        ("cloudpost", cloudpost_board()),
+        ("eldrazi_confluence", eldrazi_confluence_board()),
+        ("commander_signet", commander_signet_board()),
+        ("granted_mana", granted_mana_board()),
+        ("tower", tower_board()),
+    ] {
+        let read = || {
+            let mut actions = serde_json::to_value(engine.try_legal_priority_actions(0).unwrap());
+            without_payments(actions.as_mut().unwrap());
+            actions.unwrap()
+        };
+        let first_found = mana_payment::with_first_payment_found(read);
+        assert_eq!(read(), first_found, "{name}");
+    }
 }
 
 /// An unpayable cost among life-paying producers is proved unpayable

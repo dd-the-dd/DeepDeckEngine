@@ -4,8 +4,8 @@ use super::attachments::enchants_own;
 use super::core::{Builder, card_of};
 use super::effects::times;
 use super::tools::{
-    Entry, none_in, one, parts, rest_after, some_in, tag, terms_of, text_of, text_or, tok, variant,
-    waits_for, who,
+    Entry, none_in, one, parts, path_of, rest_after, some_in, tag, terms_of, text_of, text_or, tok,
+    variant, waits_for, who,
 };
 use super::turn::life_payable;
 use crate::cards::cast_profile::{matches, walk};
@@ -23,8 +23,8 @@ use crate::cards::walker::{TRIGGERING_OBJECTS, types_in};
 use crate::expr::Node;
 use crate::kinds::{EARTH, UNKNOWN_KINDS, in_play_places, owner_of, power_of, toughness_of};
 use crate::net::{
-    APPROX_PREFIX, BIG_GUARD, Family, MoveKey, Op, arc_difference, bind_arcs, guard_difference,
-    move_key, renamed_arcs,
+    APPROX_PREFIX, BIG_GUARD, Family, MoveKey, Op, Paid, arc_difference, bind_arcs,
+    guard_difference, move_key, renamed_arcs, split_arcs,
 };
 use crate::zones::{
     BATTLEFIELD_ZONES, IDLE_ZONES, IN_PLAY_ZONES, SACRIFICE_ZONES, engine_step, instant_window,
@@ -417,6 +417,47 @@ fn mana_arcs(side: Sym, units: &Map<Sym, i64>) -> impl Iterator<Item = (Sym, Exp
         .chain([whole])
 }
 
+/// `costs`, and the cards chosen to pay them ("exile a card from your graveyard") among the arcs `picked` has more than
+/// `base`: those of the zones a pick of the cost takes from and puts in, and no pick of the effect.
+fn with_cards_paid(
+    costs: &Paid,
+    index: i64,
+    picks: &[(Ir, Sym, Sym)],
+    picked: &Transition,
+    base: &Transition,
+) -> Paid {
+    let mut costs = costs.clone();
+    let head = format!("rules[{index}].costs[");
+    let (paid, done): (Vec<_>, Vec<_>) = picks
+        .iter()
+        .partition(|(edge, _, _)| path_of(edge).starts_with(&head));
+    if paid.is_empty() {
+        return costs;
+    }
+    let mine = |arcs: Arcs, zone: fn(&(Ir, Sym, Sym)) -> Sym| -> Arcs {
+        let short = |pick: &&(Ir, Sym, Sym)| match zone(pick).as_str() {
+            "graveyard" => Sym::new("gy"),
+            _ => zone(pick),
+        };
+        let theirs: Set<Sym> = done.iter().map(short).collect();
+        let zones: Set<Sym> = paid
+            .iter()
+            .map(short)
+            .filter(|z| !theirs.contains(z))
+            .collect();
+        arcs.into_iter()
+            .filter(|(p, _)| zones.iter().any(|z| p.starts_with(&format!("{z}:"))))
+            .collect()
+    };
+    costs
+        .inputs
+        .extend(mine(split_arcs(&picked.inputs, &base.inputs).1, |p| p.1));
+    costs
+        .outputs
+        .extend(mine(split_arcs(&picked.outputs, &base.outputs).1, |p| p.2));
+    costs
+}
+
 impl Builder {
     /// `trig:side:name:index`, waiting as the permanent enters: what its entering gives is that token only.
     fn waits_entered(&mut self, side: Sym, name: Sym, index: i64) -> Sym {
@@ -499,7 +540,15 @@ impl Builder {
 
     pub fn activated(&mut self, side: Sym, name: Sym, index: i64, rule: &Ir) {
         let (mut inputs, mut outputs, mut reads, generic, _) = self.costs(side, name, rule);
+        let mut own_costs = Paid {
+            inputs: inputs.clone(),
+            outputs: outputs.clone(),
+        };
         let (ins, outs, picks) = self.effect_arcs(side, name, index);
+        if let Some(also) = self.cost_arcs.get(&sym!("ability:{side}:{name}:{index}")) {
+            own_costs.inputs.extend_from_slice(&also.inputs);
+            own_costs.outputs.extend_from_slice(&also.outputs);
+        }
         reads.retain(|arc| !ins.contains(arc)); // the card it moves is there (`returns_itself`)
         let costs = rule.get("costs").items();
         if ins.is_empty() && picks.is_empty() && costs.iter().all(|c| c.kind() == "payMana") {
@@ -533,6 +582,7 @@ impl Builder {
             )
         };
         t.guards.extend(self.life_costs(side, rule));
+        t.paid = t.paid_from(&t, &own_costs);
         let condition = rule.get("activationCondition");
         if condition.is_map() {
             self.activation_conditions
@@ -612,6 +662,7 @@ impl Builder {
         for (chosen, numbers) in cases {
             self.chosen = numbers; // the targets' damage reads the chosen number too
             for picked in self.expand_picks(&chosen, &picks) {
+                let own_costs = with_cards_paid(&own_costs, index, &picks, &picked, &chosen);
                 for aimed in self.player_variants(&picked, side, name) {
                     for made in self.each_target_player(&aimed, side, name, rule) {
                         for paid in self.paid_variants(&made, side, name, rule, untaps) {
@@ -619,6 +670,7 @@ impl Builder {
                                 continue; // the same move by other choices (sacrifices in another order)
                             }
                             let mut paid = paid;
+                            paid.paid = paid.paid_from(&made, &own_costs);
                             paid.transfers.extend(taps.iter().copied());
                             paid.id = self.net.add(paid.clone());
                             self.derive_target_base(&paid, &made);
@@ -729,6 +781,7 @@ impl Builder {
                 made.inputs = renamed_arcs(&t.inputs, &to);
                 made.reads = renamed_arcs(&t.reads, &to);
                 made.outputs = renamed_arcs(&t.outputs, &to);
+                made.paid = t.paid_renamed(&to);
                 made.tell("sourceKind", kind);
                 self.net.add(made);
             }

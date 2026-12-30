@@ -14,19 +14,6 @@ type Move = Arc<Transition>;
 
 /// What an answer must add, as everywhere in the playouts (`TurnTree::parole`).
 pub const LEAST_GAIN: f64 = 0.01;
-/// Where the source of an ability on the stack was, or went, as its cost was paid.
-const SOURCE_ZONES: [&str; 9] = [
-    "bf",
-    "tapped",
-    "new",
-    "gy",
-    "exile",
-    "perms",
-    "lands",
-    "creatures",
-    "artifacts",
-];
-
 /// An object of the stack: what is left to do when it resolves (`TurnTree::resout`).
 #[derive(Clone)]
 pub struct Pending {
@@ -91,47 +78,6 @@ fn aimed(ways: &[Move], item: &Ir, cards: &Map<Sym, Sym>) -> Vec<Move> {
         .cloned()
         .collect();
     if hit.is_empty() { ways.to_vec() } else { hit }
-}
-
-/// An activated ability once its cost is paid: only what it does is left.
-fn paid(tree: &TurnTree, way: &Move, rule: &Ir) -> Move {
-    let effect = tree.coupe(way).1.clone();
-    let (side, card) = (
-        crate::agent::planner::said(way.side),
-        crate::agent::planner::said(way.card),
-    );
-    let mine: Set<Sym> = SOURCE_ZONES
-        .iter()
-        .flat_map(|z| [sym!("{z}:{side}"), sym!("{z}:{side}:{card}")])
-        .collect();
-    let life: Vec<Option<f64>> = rule
-        .get("costs")
-        .items()
-        .iter()
-        .filter(|c| c.kind() == "payLife")
-        .map(|c| c.get("amount").get("value").num())
-        .collect();
-    let lost = sym!("lifeLost:{side}");
-    let source = effect.inputs.iter().any(|(p, _)| mine.contains(p));
-    let outputs = effect
-        .outputs
-        .iter()
-        .filter(|(p, w)| {
-            !(source && mine.contains(p)) && !(*p == lost && life.contains(&w.constant()))
-        })
-        .copied()
-        .collect();
-    let inputs = effect
-        .inputs
-        .iter()
-        .filter(|(p, _)| !mine.contains(p))
-        .copied()
-        .collect();
-    Arc::new(Transition {
-        inputs,
-        outputs,
-        ..(*effect).clone()
-    })
 }
 
 fn rule_index(item: &Ir) -> Option<usize> {
@@ -219,7 +165,7 @@ pub fn ways(tree: &TurnTree, marking: &Marking, item: &Ir, side: Sym) -> Vec<(Mo
             .into_iter()
             .filter(|t| t.is("activate") && *t.told("ability") == Ir::Int(index as i64))
             .map(|t| {
-                let effect = paid(tree, &t, item.get("abilityRule"));
+                let effect = tree.coupe(&t).1.clone(); // (its cost is paid already)
                 (t, effect)
             })
             .collect();
@@ -336,11 +282,26 @@ fn read(
         item,
         cards,
     );
+    let kept: Vec<(Move, Move)> = ways
+        .iter()
+        .filter(|(way, _)| kept.iter().any(|t| t.id == way.id))
+        .cloned()
+        .collect();
+    // a card found in a library: which one is chosen as it resolves, and only then is the library known
+    let named = |b: &Move| {
+        let mut places = b.inputs.iter().map(|(p, _)| p);
+        places.any(|p| p.starts_with("lib:") && p.matches(':').count() == 2)
+    };
+    if kept.iter().any(|(_, effect)| named(effect)) {
+        return Some(Pending {
+            side,
+            name,
+            obj: Rc::new(Objet::Choix(kept)),
+            read: true,
+        });
+    }
     let mut found: Vec<(f64, Sym, Objet)> = vec![];
-    for (way, effect) in ways {
-        if !kept.iter().any(|t| t.id == way.id) {
-            continue;
-        }
+    for (way, effect) in kept {
         let id = way.id;
         let obj = Objet::Effet(way, effect);
         if let Some(after) = tree.resout_si(marking, &obj) {
@@ -575,6 +536,7 @@ pub fn nothing_new(objects: &[Pending]) -> bool {
                     .iter()
                     .any(|(place, _)| place.contains("Req:"))
         }
+        Objet::Choix(_) => false, // (a library is searched)
         Objet::Attend(_) => true,
     })
 }
