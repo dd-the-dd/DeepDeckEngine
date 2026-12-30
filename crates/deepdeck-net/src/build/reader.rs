@@ -11,6 +11,7 @@ use crate::build::countered_spells::mana_owed;
 use crate::build::event_counts::{CAST_FROM_HAND, cast_from_hand};
 use crate::build::mana::typed_place;
 use crate::build::step_mana::main_phase_marks;
+use crate::build::tapped_arrivals::tapped_newcomers;
 use crate::build::tools::{parts, text_of, text_or};
 use crate::build::turn::set_phase;
 use crate::cards::readers::{
@@ -999,6 +1000,10 @@ fn read_decision(
             } else {
                 "bf"
             };
+            let newcomers = tapped_newcomers(side, name);
+            if sick && zone == "tapped" && net.has(newcomers) {
+                marking.add(newcomers, 1.0); // untapped this turn, it can't attack yet (`tapped_arrivals`)
+            }
             permanents.insert(instance, (side, kind));
             zones.insert(instance, zone);
             if creature && attacking.contains(&instance) {

@@ -10,7 +10,8 @@ use crate::cards::graph::{in_main, other};
 use crate::cards::own_subtypes::with_own_subtypes;
 use crate::expr::constant;
 use crate::kinds::{
-    BLOCKS_ONLY_FLYERS, DESTROYS_DAMAGED, Keywords, granted, is_combat_keyword, protection_choices,
+    ATTACKS_ALONE, BLOCKS_ONLY_FLYERS, DESTROYS_DAMAGED, Keywords, granted, is_combat_keyword,
+    protection_choices,
 };
 use crate::pynum::pymax;
 use crate::{Guard, Ir, Map, Set, Sym, ir, sym};
@@ -143,7 +144,7 @@ fn maps(value: &Ir) -> Vec<&Ir> {
     value.items().iter().filter(|e| e.is_map()).collect()
 }
 /// `rule.get("activeFaceIndex", 0) in (0, None)`.
-fn on_front(rule: &Ir) -> bool {
+pub fn on_front(rule: &Ir) -> bool {
     let face = rule.get("activeFaceIndex");
     face.is_null() || *face == Ir::Int(0)
 }
@@ -151,7 +152,7 @@ fn creature() -> Ir {
     ir!({"kind": "cardTypeContains", "value": "Creature"})
 }
 /// "it would enter the battlefield", of the card itself.
-fn enters_itself(rule: &Ir) -> bool {
+pub fn enters_itself(rule: &Ir) -> bool {
     let event = rule.get("event");
     rule.kind() == "replacementEffect"
         && event.kind() == "wouldEnterBattlefield"
@@ -617,10 +618,23 @@ pub fn keywords(definition: &Ir) -> Set<Sym> {
         {
             found.insert(BLOCKS_ONLY_FLYERS.into());
         }
+        if rule
+            .get("modifiers")
+            .items()
+            .iter()
+            .any(|m| attacks_alone(m) && m.get("object").kind() == "self")
+        {
+            found.insert(ATTACKS_ALONE.into());
+        }
     }
     found
 }
 
+/// "can only attack alone", said of the permanent itself or of the one an Aura enchants.
+pub fn attacks_alone(modifier: &Ir) -> bool {
+    modifier.kind() == "attackAlone"
+        && matches!(modifier.get("object").kind(), "self" | "attachedPermanent")
+}
 pub fn blocks_only_flyers(modifier: &Ir) -> bool {
     modifier.kind() == "blockRestriction"
         && modifier

@@ -5,17 +5,20 @@
 
 use crate::build::core::{Builder, STATIC_FLAGS, TOKEN_TIMES, card_of, parts_of, str_or};
 use crate::build::granted_mana::gives_mana;
+use crate::build::legends::tokens_not_legendary;
+use crate::build::tapped_arrivals::enters_tapped_itself;
 use crate::cards::cast_profile::card_colors;
 use crate::cards::graph::other;
 use crate::cards::readers::{
-    FLAG_KEYWORDS, PROTECTED, blocks_only_flyers, casts_itself_from_graveyard, controller_of_self,
-    counter_tax, creature_count_guards, effect_paths, events_this_turn, gives_free_casts, is_type,
-    keyword_abilities, land_color, number, own_counter_elsewhere, threshold_guards, uncounterable,
+    FLAG_KEYWORDS, PROTECTED, attacks_alone, blocks_only_flyers, casts_itself_from_graveyard,
+    controller_of_self, counter_tax, creature_count_guards, effect_paths, events_this_turn,
+    gives_free_casts, is_type, keyword_abilities, land_color, number, own_counter_elsewhere,
+    threshold_guards, uncounterable,
 };
 use crate::expr::{Term, carried_const};
 use crate::kinds::{
-    BLOCKS_ONLY_FLYERS, UNKNOWN_KINDS, UNTARGETABLE, color_word, derive_kind, granted,
-    is_combat_keyword, is_model, lineage, power_of, protects,
+    ATTACKS_ALONE, BLOCKS_ONLY_FLYERS, UNKNOWN_KINDS, UNTARGETABLE, color_word, derive_kind,
+    granted, is_combat_keyword, is_model, lineage, power_of, protects,
 };
 use crate::net::{BIG_GUARD, count};
 use crate::shields::{AGAINST, AIMS};
@@ -1324,7 +1327,7 @@ impl Builder {
     }
 
     /// Add to what an Aura gives the creature it enchants (`attached`: {"power", "toughness", "keywords", "counted"}).
-    fn give_attached(&mut self, side: Sym, name: Sym, change: impl FnOnce(&Ir) -> Ir) {
+    pub fn give_attached(&mut self, side: Sym, name: Sym, change: impl FnOnce(&Ir) -> Ir) {
         let held = self.attached.entry(sym!("{side}:{name}")).or_insert_with(
             || ir!({"power": 0.0, "toughness": 0.0, "keywords": Ir::list(Vec::<Ir>::new())}),
         );
@@ -1383,6 +1386,10 @@ impl Builder {
         self.bans.clear();
         self.given_types.clear();
         self.land_mana.clear();
+        self.mana_multipliers.clear();
+        self.enchanted_costs.clear();
+        self.enchanted_sizes.clear();
+        self.tapped_themselves.clear();
         self.taxed_per_cast.clear();
         self.holds.clear();
         self.reducers.clear();
@@ -1411,6 +1418,10 @@ impl Builder {
         for (at, (side, name, rule)) in self.statics.clone().into_iter().enumerate() {
             let index = self.rule_index(side, name, &rule);
             self.now_reading(side, name, index);
+            if tokens_not_legendary(&rule) {
+                self.family("legendary:notAsToken"); // (`copy_kind`)
+                continue;
+            }
             let gate = self.static_gate(side, rule.get("condition"));
             // what the source gives while it is there (Python fills the card's own list without a condition)
             let mut presence = Presence::new();
@@ -1871,6 +1882,8 @@ impl Builder {
                 .entry(foe)
                 .or_default()
                 .push((k.filter(|k| *k != 0.0).unwrap_or(1.0), here));
+        } else if !conditional && self.of_the_enchanted(side, name, modifier) {
+            // read on the creature it enchants (`enchanted_costs_less`, `enchanted_sizes_kept`)
         } else if matches!(kind, "modifyActivationCost" | "increaseOwnCastingCost") {
             self.said(sym!("cost:{kind}")); // on an ability, or per target: not on every cast
         } else if let Some(limit) = COST_TERMS
@@ -2058,6 +2071,11 @@ impl Builder {
             if kind == PUMP {
                 if self.count_bonus(side, name, modifier, "attached".into()) {
                     self.give_attached(side, name, |held| held.with("counted", true));
+                } else if [power, toughness]
+                    .iter()
+                    .any(|n| n.repr().contains("'attachedTo'"))
+                {
+                    self.said("count:attachments"); // (`of_the_enchanted` reads it without a condition)
                 }
                 for (key, value) in [("power", power), ("toughness", toughness)] {
                     if let Some(more) = integer_in(value) {
@@ -2169,6 +2187,19 @@ impl Builder {
         {
             self.family("mana:landReplaced");
             self.land_mana.push((here, modifier.clone()));
+        } else if !conditional && self.multiplies_mana(side, name, modifier, here) {
+            self.family("mana:multiplied");
+        } else if !conditional && enters_tapped_itself(modifier) {
+            self.family("enters:tappedItself");
+            self.tapped_themselves.push((side, name));
+        } else if !conditional && attacks_alone(modifier) {
+            // a keyword of the kind (`keywords`), or of the creature an Aura enchants
+            self.family("attack:alone");
+            if modifier.get("object").kind() == "attachedPermanent" {
+                self.give_attached(side, name, |held| {
+                    Self::attached_keyword(held, ATTACKS_ALONE.into())
+                });
+            }
         } else {
             if kind == "addCardType" && objects.kind() == "permanents" && !conditional {
                 // (what bans the abilities of that type reads it: `lock`; the rest does not)

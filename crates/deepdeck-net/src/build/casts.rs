@@ -2463,6 +2463,12 @@ impl Builder {
         let mut acts = false; // whether the spell does something with no target chosen
         let storm = keywords(definition).contains(&Sym::from("storm"));
         let ability = sym!("ability:{side}:{name}");
+        let resolves_away = ["Instant", "Sorcery"].map(|kind| is_type(definition, kind.into()));
+        if storm && resolves_away == [false; 2] {
+            // its copies become tokens (CR 608.3f, 702.40a), each entering with the ones before it there: of one kind, they
+            // would share their counters
+            self.said("storm:permanentCopies");
+        }
         for (index, rule) in rules
             .iter()
             .enumerate()

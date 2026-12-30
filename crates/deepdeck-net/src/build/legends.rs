@@ -36,6 +36,21 @@ pub fn is_legendary(definition: &Ir) -> bool {
         .any(|word| word == "Legendary")
 }
 
+/// "This isn't legendary if it's a token" (CR 205.4b): the card keeps the supertype, a token that is a copy of it has not.
+pub fn tokens_not_legendary(rule: &Ir) -> bool {
+    let (condition, modifiers) = (rule.get("condition"), rule.get("modifiers").items());
+    rule.kind() == "staticAbility"
+        && condition.kind() == "objectMatchesFilter"
+        && condition.get("object").kind() == "self"
+        && condition.get("where").kind() == "isToken"
+        && !modifiers.is_empty()
+        && modifiers.iter().all(|m| {
+            m.kind() == "removeSupertype"
+                && m.get("objects").kind() == "self"
+                && m.get("supertype").text() == "Legendary"
+        })
+}
+
 /// An instant or sorcery with the supertype legendary: its caster must control a legendary creature or planeswalker.
 fn is_legendary_spell(definition: &Ir) -> bool {
     let line = type_line(definition);

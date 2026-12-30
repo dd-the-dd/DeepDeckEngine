@@ -12,9 +12,9 @@ use crate::cards::readers::{
     animates_target, is_type, mana_value, number, permanent_types, raises, sacrifices_linked,
 };
 use crate::kinds::{
-    ANIMATED, Body, Keywords, Kind, LIFE_ON_DAMAGE, RESTRICTIONS, UNKNOWN_KINDS, animated_kinds,
-    derive_kind, has_keyword, in_play_places, is_model, land_aura_kind, lineage, owner_of, present,
-    protects, register_kind, same_kind,
+    ANIMATED, ATTACKS_ALONE, Body, Keywords, Kind, LIFE_ON_DAMAGE, RESTRICTIONS, UNKNOWN_KINDS,
+    animated_kinds, derive_kind, has_keyword, in_play_places, is_model, land_aura_kind, lineage,
+    owner_of, present, protects, register_kind, same_kind,
 };
 use crate::net::{Family, Paid, renamed_arcs};
 use crate::zones::{BATTLEFIELD_ZONES, BONUS_ZONES, IDLE_ZONES, IN_PLAY_ZONES, sorcery_window};
@@ -222,9 +222,10 @@ impl Builder {
             let more = per_attachment(&self.card_def(q, who(info.card)));
             let (power, toughness) = (bonus.0 + more.0, bonus.1 + more.1);
             // on the other side's creature the keywords are left out (a derived kind there would add its whole combat
-            // to the net), unless the Aura restricts its blocks. Haste is left out too: it only lifts summoning
+            // to the net), unless the Aura restricts its attacks or its blocks. Haste is left out too: it only lifts summoning
             // sickness, which the Aura's move onto a creature that entered this turn does (`new` to `bf`)
-            let extra: Vec<Sym> = if q == owners[0] || restricts {
+            let lone = given.iter().any(|k| *k == ATTACKS_ALONE);
+            let extra: Vec<Sym> = if q == owners[0] || restricts || lone {
                 given
                     .iter()
                     .filter(|k| !info.keywords.has(k) && **k != "haste")
