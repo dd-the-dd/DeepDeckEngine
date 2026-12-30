@@ -21190,6 +21190,9 @@ mod player_control_runtime;
 #[path = "tests/extra_turn_runtime.rs"]
 mod extra_turn_runtime;
 
+#[path = "tests/skipped_turn_replacement_runtime.rs"]
+mod skipped_turn_replacement_runtime;
+
 #[path = "tests/created_turn_runtime.rs"]
 mod created_turn_runtime;
 
