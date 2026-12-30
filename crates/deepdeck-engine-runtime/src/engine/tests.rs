@@ -21412,6 +21412,8 @@ mod batch3_lane_b_chosen_and_enchanted_players_runtime;
 #[path = "tests/batch3_objects_and_zones_runtime.rs"]
 mod batch3_objects_and_zones_runtime;
 
+#[path = "tests/lot1c_costs_and_colors_runtime.rs"]
+mod lot1c_costs_and_colors_runtime;
 #[path = "tests/lot1c_counts_and_graveyards_runtime.rs"]
 mod lot1c_counts_and_graveyards_runtime;
 #[path = "tests/lot1c_linked_exile_permissions_runtime.rs"]

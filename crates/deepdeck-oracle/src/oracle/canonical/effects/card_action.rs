@@ -2160,10 +2160,21 @@ impl CardCollectionMemory {
             self.mention(value.clone());
             return Ok(value);
         }
-        if let CardOperandNode::CommandZone { .. } = operand {
-            // Only a cast reads the command zone (CR 903.8); no other verb
-            // has a command-zone writer.
-            return Err(cursor.fail("the command zone only as the origin of a cast"));
+        if let CardOperandNode::CommandZone { predicate } = operand {
+            // `your commander` in the command zone (CR 903.3): one of the
+            // commanders its owner has there, chosen as the effect resolves
+            // when they have two (CR 903.3c, 608.2d).
+            let from = json!({
+                "kind": "cardsInZone",
+                "zone": {"kind": "commandZone", "player": controller()},
+                "where": your_commander_filter(cursor, predicate)?,
+            });
+            let id = self.allocate_selection_id("chosenCommander");
+            effects.push(json!({"kind":"chooseCards", "id":id, "player":controller(),
+                "from":from, "minimum":integer(1), "maximum":integer(1)}));
+            let value = (decision_result(&id), Some(1));
+            self.mention(value.clone());
+            return Ok(value);
         }
         if let CardOperandNode::ObjectAntecedent { reference, object } = operand {
             // The object this program already exiled is the card it became
@@ -3326,14 +3337,7 @@ impl CardCollectionMemory {
             // and the caster's ownership are the cards' filter.
             CardOperandNode::CommandZone { predicate } => {
                 cursor.enter("lower.card-action.resolution-cast.command-zone");
-                cursor.require(
-                    *predicate
-                        == ObjectPredicate::Intersection(vec![
-                            ObjectPredicate::IsCommander,
-                            ObjectPredicate::OwnedByAbilityController { negated: false },
-                        ]),
-                    "your commander as the card cast from the command zone",
-                )?;
+                your_commander_filter(cursor, predicate)?;
                 mandatory = false;
                 (None, Some(1), vec!["commandZone"])
             }
@@ -5013,6 +5017,23 @@ fn replace_exported_values(value: &mut Value, exports: &[(Value, Value)]) {
             .for_each(|item| replace_exported_values(item, exports)),
         _ => {}
     }
+}
+
+/// The filter of `your commander` in the command zone, which holds only the
+/// cards its player owns (CR 408.1, 903.3).
+fn your_commander_filter(
+    cursor: &OracleTokenCursor<'_>,
+    predicate: &ObjectPredicate,
+) -> MachineResult<Value> {
+    cursor.require(
+        *predicate
+            == ObjectPredicate::Intersection(vec![
+                ObjectPredicate::IsCommander,
+                ObjectPredicate::OwnedByAbilityController { negated: false },
+            ]),
+        "your commander as the card of your command zone",
+    )?;
+    Ok(json!({"kind":"isCommander"}))
 }
 
 fn is_choice_result(cards: &Value) -> bool {

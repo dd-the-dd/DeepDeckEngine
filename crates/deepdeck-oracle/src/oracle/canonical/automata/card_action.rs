@@ -1078,6 +1078,26 @@ pub(in crate::oracle::canonical) fn recognize_card_action(
             return Ok(Some(moved_cards(cursor, cards, destination)));
         }
     }
+    if let Some(origin) = your_commander_move_origin(cursor) {
+        // `put your commander into your hand from the command zone` (CR
+        // 408.1, 903.3): the origin closes the clause, after the destination.
+        cursor.enter("card-action.move.your-commander");
+        let predicate = recognize_your_commander(cursor)?;
+        let destination = cursor.bounded(origin, |cursor| {
+            recognize_card_action_destination(cursor, "put")
+        })?;
+        cursor.enter("card-action.move.your-commander.destination");
+        cursor.require(
+            destination.zone == CardZoneName::Hand,
+            "your hand as the destination of your commander",
+        )?;
+        cursor.consume_phrase(&COMMAND_ZONE_ORIGIN)?;
+        return Ok(Some(moved_cards(
+            cursor,
+            CardOperandNode::CommandZone { predicate },
+            destination,
+        )));
+    }
     let cards = operand(cursor)?;
     // `put that card onto the battlefield or into your hand`: the move's
     // destination may be a per-card destination choice (CR 608.2d).
@@ -1130,6 +1150,30 @@ pub(in crate::oracle::canonical) fn try_recognize_card_action_outcome(
         Ok(None) => CollectionOperandAttempt::NotClaimed,
         Err(failure) => CollectionOperandAttempt::RejectedCandidate(failure),
     }
+}
+
+const COMMAND_ZONE_ORIGIN: [&str; 4] = ["from", "the", "command", "zone"];
+
+/// The position of `from the command zone` after `your commander` in the
+/// clause at the cursor. Lexical lookahead only.
+fn your_commander_move_origin(cursor: &OracleTokenCursor<'_>) -> Option<usize> {
+    if !your_commander_starts(cursor) {
+        return None;
+    }
+    (2..10)
+        .take_while(|offset| {
+            cursor
+                .peek_ahead(*offset)
+                .is_some_and(|raw| !matches!(raw, "." | "," | ";"))
+        })
+        .find(|offset| {
+            COMMAND_ZONE_ORIGIN.iter().enumerate().all(|(at, word)| {
+                cursor
+                    .peek_ahead(offset + at)
+                    .is_some_and(|raw| raw.eq_ignore_ascii_case(word))
+            })
+        })
+        .map(|offset| cursor.position() + offset)
 }
 
 /// One card move. A declared target a pronoun puts onto the battlefield

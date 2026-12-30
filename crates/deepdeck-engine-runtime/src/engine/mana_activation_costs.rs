@@ -101,7 +101,7 @@ impl GameEngine {
             }
             self.pay_activated_counter_costs(action, rule, provider)?;
             // `{T}, Pay {E}: Add ...`: energy leaves the activating player.
-            self.pay_activated_player_counter_costs(&action.player_id, rule)?;
+            self.pay_activated_player_counter_costs(&action.player_id, rule, &action.decisions)?;
             self.apply_activated_sacrifice_costs(action, rule, Some(&mut *provider))?;
             self.apply_activated_chosen_object_costs(action, rule, Some(&mut *provider))?;
             if let Some(limit) = rule.get("activationLimit")

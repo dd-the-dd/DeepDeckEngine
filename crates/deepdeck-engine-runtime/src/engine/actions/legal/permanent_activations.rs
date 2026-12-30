@@ -349,6 +349,7 @@ impl GameEngine {
                         &player.id,
                         &permanent.instance_id,
                         &declaration.targets,
+                        &declaration.decisions,
                     ) {
                         continue;
                     }

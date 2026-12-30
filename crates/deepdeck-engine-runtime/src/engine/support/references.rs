@@ -14,7 +14,7 @@ pub(in crate::engine) fn object_expression_supported(expression: &Value) -> bool
         Some("cardsInZone") => {
             matches!(
                 value_kind(&expression["zone"]),
-                Some("graveyard" | "hand" | "exile" | "library")
+                Some("graveyard" | "hand" | "exile" | "library" | "commandZone")
             ) && player_query::zone_holders_supported(&expression["zone"])
                 && expression.get("where").is_none_or(|predicate| {
                     // The card-zone domain evaluates definition data only
