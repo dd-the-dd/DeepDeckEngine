@@ -21421,6 +21421,8 @@ mod distinct_mode_players_runtime;
 mod equip_cost_runtime;
 #[path = "tests/mana_provenance_runtime.rs"]
 mod mana_provenance_runtime;
+#[path = "tests/minimal_payment_runtime.rs"]
+mod minimal_payment_runtime;
 #[path = "tests/off_timing_cast_runtime.rs"]
 mod off_timing_cast_runtime;
 #[path = "tests/offered_unless_payment_runtime.rs"]
