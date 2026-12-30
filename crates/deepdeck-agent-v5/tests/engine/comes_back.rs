@@ -137,3 +137,31 @@ fn a_playout_keeps_what_can_come_back() {
     let theirs = told.get(1).expect("their turn");
     assert!(theirs.contains("Thug in the graveyard 1"), "{told:#?}");
 }
+
+/// The Engine: waiting, then bringing the Thug back, casting it and attacking wins.
+#[test]
+fn keeping_it_wins() {
+    let (cards, there) = last_turns();
+    let mut did = vec![];
+    let won = cards.outcome_in(&there, 4, |state, request| {
+        if request.player_id != "me" || state.turn_number == 5 {
+            return nothing(request);
+        }
+        let of = |wanted: &dyn Fn(&str) -> bool| {
+            let mut labels = request.options.iter().map(|o| o.label.as_str());
+            labels.position(wanted)
+        };
+        let taken = if request.kind == DecisionKind::ReplacementChoice {
+            of(&|l| l != "Draw a card")
+        } else {
+            of(&|l| l.starts_with("Cast Small Thug") || l.starts_with("Attack with Small Thug"))
+        };
+        let taken = taken.unwrap_or_else(|| nothing(request));
+        did.push(format!(
+            "{}: {}",
+            state.turn_number, request.options[taken].label
+        ));
+        taken
+    });
+    assert_eq!(won.as_deref(), Some("me"), "{did:?}");
+}
