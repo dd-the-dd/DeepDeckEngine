@@ -514,3 +514,50 @@ fn a_card_from_outside_my_deck_is_read_with_the_cards_at_hand() {
     assert_eq!(told(&agent, "setAside"), ["Ogre"]);
     assert!(told(&agent, "lacks").is_empty() && told(&agent, "unread").is_empty());
 }
+
+/// The Engine asks how many more times a move just chosen again may be made; 0 would make it a pass.
+#[test]
+fn a_move_made_again_may_be_made_as_often_as_the_engine_allows() {
+    let seen = position(
+        "precombatMain",
+        20,
+        vec![],
+        vec![card("l", mountain(), "p1")],
+        vec![],
+        &[],
+    );
+    let option = ir!({"id": "choose-number:loopIterations", "kind": "chooseResolution", "label": "Choose a number"});
+    let raw = asked("resolutionChoice", vec![option], seen.clone())
+        .raw()
+        .with("choice", ir!({"kind": "numberSelection", "decisionId": "loopIterations", "minimum": 0_i64, "maximum": 100_i64}));
+    let asks = Decision::new("loop-iterations:5:0:9".into(), "p1".into(), raw, seen, None);
+    let agent = agent(&[creature("Bear", "2"), mountain()], Rc::default());
+    let answer = agent.make_decision(&asks);
+    assert_eq!(answer.get("numberValue").num(), Some(100.0));
+    assert_eq!(
+        answer.get("actionId").py_str(),
+        "choose-number:loopIterations"
+    );
+}
+
+/// The answer of one iteration is not kept for the next ones: each has its own position.
+#[test]
+fn the_answers_of_a_repeated_move_are_asked_for_each_time() {
+    let lands = vec![card("l", mountain(), "p1")];
+    let seen = position("precombatMain", 20, vec![], lands, vec![], &[]);
+    let option = |id: &str, policy: &str| {
+        ir!({"id": id, "kind": "chooseResolution", "label": policy, "targets": Ir::empty(),
+             "decisions": ir!({"loopChoicePolicy": policy})})
+    };
+    let options = vec![
+        option("repeat-loop-choice:0", "repeat"),
+        option("step-loop-choice:0", "step"),
+    ];
+    let raw = asked("resolutionChoice", options, seen.clone())
+        .raw()
+        .clone();
+    let id = "loop-choice-policy:p1:dungeonRoom:3:0";
+    let asks = Decision::new(id.into(), "p1".into(), raw, seen, None);
+    let agent = agent(&[creature("Bear", "2"), mountain()], Rc::default());
+    assert_eq!(chosen(&agent, &asks), "step-loop-choice:0");
+}

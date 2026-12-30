@@ -700,22 +700,15 @@ impl GameEngine {
                 .iter()
                 .filter(|rule| {
                     triggered_rule_supported(rule)
-                        && rule.get("condition").is_none_or(|condition| {
-                            // CR 603.4: the intervening `if` sees the
-                            // departure record it is published with.
-                            self.condition_value_with_source(
-                                condition,
-                                &source.controller,
-                                &decisions,
-                                Some(&source),
-                            )
-                        })
                         && self.rule_matches_zone_change(
                             rule,
                             zone_change_events::ZoneChangeGroup::Departure,
                             &departure_record,
                             source,
                         )
+                        // CR 603.4: an occurrence its `if` refuses does not
+                        // claim the simultaneous event below.
+                        && self.intervening_if_admits(rule, source, &decisions)
                 })
                 .cloned()
                 .collect::<Vec<_>>();

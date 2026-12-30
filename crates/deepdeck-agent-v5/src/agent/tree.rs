@@ -7,7 +7,8 @@ use crate::agent::decision::{
     Action, Card, Decision, action_id, attempt, mapping, played, text, whole,
 };
 use crate::agent::loop_shortcut::{
-    LOOP_SHORTCUT_ITERATIONS, PROPOSE_LOOP_SHORTCUT, loop_shortcut_response,
+    LOOP_SHORTCUT_ITERATIONS, PROPOSE_LOOP_SHORTCUT, asked_each_time, loop_shortcut_response,
+    repeats_allowed,
 };
 use crate::agent::mulligan::{
     HAND, Hands, HandsAtHand, OpeningHands, PLAYOUTS, SMALLEST, cards_it_finds, clearly_worse,
@@ -54,6 +55,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 mod optional;
+mod targets;
 pub use optional::Performed;
 
 pub const V5: &str = "turn-tree-v5";
@@ -1011,6 +1013,14 @@ impl TreeAgent {
     }
 
     fn answer_or_ask(&self, decision: &Decision) -> Ir {
+        if let Some(allowed) = repeats_allowed(decision) {
+            self.count("loop.repeatsAllowed");
+            return allowed;
+        }
+        if let Some(step) = asked_each_time(decision) {
+            self.count("loop.askedEachTime");
+            return step;
+        }
         if *decision.choice().get("decisionId") == LOOP_SHORTCUT_ITERATIONS {
             if let Some(counted) =
                 loop_shortcut_response(decision, Some(&mut *self.meter.borrow_mut()))
@@ -1022,6 +1032,7 @@ impl TreeAgent {
             // (never Playbook v2's: what is not read is answered by a stated rule, and counted)
             if let Some(own) = self
                 .paid_or_lost(decision)
+                .or_else(|| self.trigger_targets(decision))
                 .or_else(|| self.optional(decision))
             {
                 return own;

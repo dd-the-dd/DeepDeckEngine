@@ -5,6 +5,7 @@
 
 use crate::build::combat_moves::{one, tok};
 use crate::build::core::{Builder, card_of, parts_of, str_or};
+use crate::build::counters::type_counts;
 use crate::build::tools::{node, none_in, part, some_in, text_of, text_or, waits_for, who};
 use crate::build::turn::life_payable;
 use crate::cards::card_fields::symbols;
@@ -23,6 +24,7 @@ use crate::zones::{COLORS, IDLE_ZONES, SACRIFICE_ZONES, WUBRG, phase_place};
 use crate::{
     Arcs, Expr, Family, Guard, Ir, Map, Op, Set, Sym, Transition, constant, ir, least, lin, sym,
 };
+use std::sync::Arc;
 
 /// Places of a card that is not on the battlefield.
 const OUT_OF_PLAY: [&str; 7] = [
@@ -518,8 +520,10 @@ impl Builder {
                     outputs.extend(gone); // (a token ceases to exist, CR 111.7)
                 }
                 inputs.push((sym!("perms:{side}"), one()));
-                if piece && is_type(&self.definitions[&side][&name], "Artifact".into()) {
-                    inputs.push((sym!("artifacts:{side}"), one()));
+                // (a land or an artifact fewer: a fetch land and the land it finds are one land, not two)
+                inputs.extend(type_counts(side, &self.definitions[&side][&name]));
+                if tapped && self.net.kinds.contains_key(&(side, name)) {
+                    inputs.push((sym!("creatures:{side}"), one())); // (untapped: `sacrificed_itself`)
                 }
             }
         } else if sacrificed {
@@ -624,10 +628,13 @@ impl Builder {
                     lin(1.0, places[1..].iter().map(|p| (-1.0, *p, false)), 0.0),
                 ));
             }
-            for mut anywhere in self.sacrificed_itself(&mut t, side, name, rule) {
-                for source in self.untapped_source(&mut anywhere, side, name) {
-                    for paid in self.tap_chosen_variants(&source, side, name, rule) {
-                        self.net.add(paid);
+            // ("Sacrifice a Goblin: add {R}": one move per permanent given up)
+            for mut given in self.sacrifice_variants(&t, side, name, rule) {
+                for mut anywhere in self.sacrificed_itself(&mut given, side, name, rule) {
+                    for source in self.untapped_source(&mut anywhere, side, name) {
+                        for paid in self.tap_chosen_variants(&source, side, name, rule) {
+                            self.net.add(paid);
+                        }
                     }
                 }
             }
@@ -1679,7 +1686,11 @@ impl Builder {
                     ));
                 }
                 if life != 0.0 {
-                    paid.outputs.push((sym!("lifeLost:{side}"), constant(life)));
+                    let lost = (sym!("lifeLost:{side}"), constant(life));
+                    paid.outputs.push(lost);
+                    if let Some(costs) = &mut paid.paid {
+                        Arc::make_mut(costs).outputs.push(lost);
+                    }
                     paid.guards.extend(life_payable(side, &[constant(life)]));
                 }
                 let name = joined(&named, "+");
@@ -1826,7 +1837,8 @@ impl Builder {
         }
     }
 
-    /// The `spendRestriction`s with `key` of the mana `t` adds, read in its rule.
+    /// The `spendRestriction`s with `key` of the mana `t` adds, read in its rule: said of the effect, or of its mana ("one mana
+    /// of any color. Spend this mana only to ...").
     pub fn mana_rule(&self, t: &Transition, key: Sym) -> Vec<Ir> {
         let Some(index) = ability_of(t).filter(|index| *index >= 0) else {
             return vec![];
@@ -1835,7 +1847,12 @@ impl Builder {
             .walk()
             .into_iter()
             .filter(|n| n.kind() == "addMana")
-            .map(|n| n.get("spendRestriction"))
+            .flat_map(|n| {
+                [
+                    n.get("spendRestriction"),
+                    n.get("mana").get("spendRestriction"),
+                ]
+            })
             .filter(|r| r.is_map() && r.get(&key).truthy())
             .cloned()
             .collect()
@@ -1887,6 +1904,9 @@ impl Builder {
             ) {
                 self.said(sym!("mana:only:{}", restriction.get("kind").py_str()));
                 continue;
+            }
+            if restriction.get("chosenCreatureTypeFromSource").truthy() {
+                self.said("mana:only:chosenType"); // (any creature: the type chosen is not known here)
             }
             let known = filters
                 .iter()

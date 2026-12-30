@@ -5,7 +5,9 @@
 
 use crate::cards::card_fields::{is_digits, symbols};
 use crate::cards::cast_profile::{entering_options, land_color_of, mana_units, matches};
-use crate::cards::game_pieces::{paid_as_it_resolves, separate_modes, with_chapter_abilities};
+use crate::cards::game_pieces::{
+    one_spell_ability, paid_as_it_resolves, separate_modes, with_chapter_abilities,
+};
 use crate::cards::graph::{in_main, other};
 use crate::cards::own_subtypes::with_own_subtypes;
 use crate::expr::constant;
@@ -191,7 +193,7 @@ pub fn main_deck(deck: &[Ir]) -> Vec<Ir> {
     let mut out = Vec::new();
     for card in deck.iter().filter(|c| in_main(c)) {
         let read = with_chapter_abilities(&paid_as_it_resolves(&separate_modes(
-            &with_own_subtypes(&definition(card)),
+            &one_spell_ability(&with_own_subtypes(&definition(card))),
         )));
         out.extend(std::iter::repeat_n(read, copies(card) as usize));
     }
