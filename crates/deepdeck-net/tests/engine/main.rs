@@ -1,13 +1,16 @@
 //! The same moves played by the Engine and by the net, from the same position: what each allows and what each gives.
 //! The cards are compiled from their Oracle text, as for a match.
 
+mod cast_facts;
 mod compact;
 mod equipment;
+mod falls_and_shroud;
 mod graveyard_pick;
 mod impending;
 mod lasting;
 mod mill_until;
 mod names;
+mod new_object;
 mod offers;
 mod protection;
 #[path = "../shared/same_moves.rs"]

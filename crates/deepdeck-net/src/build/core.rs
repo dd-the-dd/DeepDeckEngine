@@ -44,6 +44,8 @@ pub const STATIC_FLAGS: [&str; 2] = ["entersTapped:", "staticKw:"];
 /// The amount of a life gain equal to the target's power, until `expand_targets` knows the target.
 pub const TARGET_POWER: &str = "bound:target:power";
 pub const TARGET_MANA: &str = "bound:target:manaValue";
+/// The mana spent to cast the source, known once the cast's whole cost is (`mana_spent`).
+pub const MANA_SPENT: &str = "bound:spent";
 pub const TOKEN_TIMES: &str = "tokenTimes:";
 
 /// `CREATURES`: the filter "creature".
@@ -71,12 +73,7 @@ pub fn card_of(info: &Kind, kind: Sym) -> Sym {
 }
 /// `place.partition(":")` twice: the zone, the owner and the rest ("" where there is none).
 pub fn parts_of(place: Sym) -> (&'static str, &'static str, &'static str) {
-    let (zone, rest) = place
-        .as_str()
-        .split_once(':')
-        .unwrap_or((place.as_str(), ""));
-    let (owner, name) = rest.split_once(':').unwrap_or((rest, ""));
-    (zone, owner, name)
+    place.parts()
 }
 
 pub fn pips(cost: Sym, colors: &[Sym]) -> i64 {
@@ -371,6 +368,16 @@ pub fn bindings(definition: &Ir) -> Bindings {
     out
 }
 
+/// "The amount of mana spent to cast it", all of it (CR 601.2h): the source's own cast.
+pub fn counts_mana_spent(quantity: &Ir) -> bool {
+    quantity.kind() == "manaSpentToCast"
+        && quantity.get("spell").kind() == "self"
+        && quantity
+            .entries()
+            .iter()
+            .all(|(key, _)| matches!(key.as_str(), "kind" | "spell"))
+}
+
 pub fn paid_x(definition: &Ir) -> bool {
     definition
         .get("rules")
@@ -530,7 +537,7 @@ pub struct Builder {
     pub targeted: Vec<(Sym, Sym, Sym, Ir)>,
     pub finders: Map<Sym, Sym>,
     pub owed_picks: Map<Sym, (Ir, Sym, Sym, Sym)>,
-    pub untargetable: Vec<(Sym, Sym, Ir, Option<Sym>)>,
+    pub untargetable: Vec<(Sym, Sym, Ir, Option<Sym>, bool)>,
     pub lent: Map<Sym, Map<Sym, Vec<Sym>>>,
     pub lent_by: Map<(Sym, Sym), Sym>,
     pub aura_lent: Map<(Sym, Sym), Vec<(Sym, Sym)>>,
@@ -613,6 +620,9 @@ pub struct Builder {
     pub copy_arcs: Vec<(Sym, Expr)>,
     pub named_effects: Map<(Sym, Sym), Vec<crate::build::names::NamedEffect>>,
     pub named_moves: Map<(Sym, Sym), Map<Sym, Set<Sym>>>,
+    /// The kind a creature leaves and the one it goes to as an Aura falls off it: one creature, though neither kind is in the
+    /// lineage of the other (`same_object_moved`).
+    pub shed_kinds: Set<((Sym, Sym), (Sym, Sym))>,
     pub reducers: Map<Sym, Vec<(Ir, (f64, Sym, bool))>>,
     pub bans: Vec<(Sym, Sym, Sym, Ir)>,
     /// What counts its source in play, its player, and the static that gives permanents a card type.
@@ -1642,6 +1652,9 @@ impl Builder {
         {
             return Some(tokens(sym!("bound:{stat}"), 1.0));
         }
+        if counts_mana_spent(quantity) {
+            return Some(tokens(MANA_SPENT.into(), 1.0));
+        }
         if kind == "boundValue" {
             if bound.chosen.contains(&id) {
                 return Some(tokens(sym!("bound:chosen:{id}"), 1.0)); // one value per variant (`chosen_variants`)
@@ -2420,7 +2433,7 @@ impl Builder {
     }
     pub fn leaving(&self, t: &Transition) -> Vec<(Sym, Sym, Sym)> {
         let mut out = Vec::new();
-        let on = |place: Sym| BATTLEFIELD_ZONES.contains(&parts_of(place).0) && place.contains(':');
+        let on = |place: Sym| place.on_battlefield() && place.colons() > 0;
         let held_in: Vec<(Sym, Expr)> = t.inputs.iter().copied().filter(|(p, _)| on(*p)).collect();
         if held_in.is_empty() && !t.inputs.iter().any(|(p, _)| p.starts_with("perms:")) {
             return out; // (it takes no permanent: asked of every move by several passes)
@@ -2429,16 +2442,17 @@ impl Builder {
         let or_one = |w: Expr| w.constant().filter(|c| *c != 0.0).unwrap_or(1.0);
         let some = |w: Expr| w.constant().unwrap_or(0.0) > 0.0;
         for side in self.net.players.iter().copied() {
-            let perms = sym!("perms:{side}");
+            // (`perms:{side}`, not made for each move)
+            let perms = |p: Sym| p.colons() == 1 && p.parts() == ("perms", side.as_str(), "");
             let taken: f64 = t
                 .inputs
                 .iter()
-                .filter(|(p, _)| *p == perms)
+                .filter(|(p, _)| perms(*p))
                 .fold(0.0, |sum, (_, w)| sum + or_one(*w));
             let given: f64 = t
                 .outputs
                 .iter()
-                .filter(|(p, w)| *p == perms && !token_extra(*w))
+                .filter(|(p, w)| perms(*p) && !token_extra(*w))
                 .fold(0.0, |sum, (_, w)| sum + or_one(*w));
             if taken <= given {
                 // another permanent entering as one leaves: the one taken from the battlefield to a named zone has left
@@ -2513,9 +2527,7 @@ impl Builder {
                     t.inputs
                         .iter()
                         .find(|(p, _)| {
-                            p.starts_with("dmg:")
-                                && side == *parts_of(*p).1
-                                && p.matches(':').count() >= 2
+                            p.starts_with("dmg:") && side == *parts_of(*p).1 && p.colons() >= 2
                         })
                         .map(|(p, _)| parts_of(*p).2.into())
                 })

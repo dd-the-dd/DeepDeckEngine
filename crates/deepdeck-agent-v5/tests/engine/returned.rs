@@ -1,9 +1,11 @@
 //! A card in a graveyard that a walker brings back wins the game: it is read with the cards at hand.
 
 use crate::faces::{TAMIYO, two_faced};
-use crate::{Match, Printed, answer, asked, at, nothing};
+use crate::{Match, Printed, answer_to, asked, at, nothing, read};
+use deepdeck_agent_v5::agent::decision::Decision;
 use deepdeck_agent_v5::agent::whole::brought_back;
-use deepdeck_engine_runtime::engine::DecisionKind;
+use deepdeck_engine_runtime::engine::{DecisionKind, EngineDecisionRequest, GameState};
+use deepdeck_net::Sym;
 use serde_json::{Value, json};
 
 const TRAP: Printed = (
@@ -33,6 +35,13 @@ const BRAINSTORM: Printed = (
     "{U}",
     "",
     "Draw three cards, then put two cards from your hand on top of your library in any order.",
+);
+const SANCTUARY: Printed = (
+    "Mystic Sanctuary",
+    "Land — Island",
+    "",
+    "",
+    "({T}: Add {U}.)\nMystic Sanctuary enters tapped unless you control three or more other Islands.\nWhen Mystic Sanctuary enters untapped, you may put target instant or sorcery card from your graveyard on top of your library.",
 );
 const ISLAND: Printed = ("Island", "Basic Land — Island", "", "", "{T}: Add {U}.");
 const FOREST: Printed = ("Forest", "Basic Land — Forest", "", "", "{T}: Add {G}.");
@@ -70,14 +79,41 @@ fn there(library: usize, loyalty: i64, life: i64, hand: &[&str]) -> Value {
 
 /// Who wins from there when the agent plays my side; what it did is told when I do not.
 fn winner(there: &Value, at_hand: bool) -> (Option<String>, Vec<String>) {
-    let cards = cards();
+    winner_with(&cards(), there, at_hand)
+}
+
+/// The question as a player sees it: the Islands of my library and all of theirs are cards nobody knows.
+fn unseen(state: &GameState, request: &EngineDecisionRequest) -> Decision {
+    let mut shown = serde_json::to_value(state).expect("plain data");
+    for player in shown["players"].as_array_mut().expect("players") {
+        for (i, card) in player["library"]
+            .as_array_mut()
+            .expect("cards")
+            .iter_mut()
+            .enumerate()
+        {
+            if ["Island", "Forest"].contains(&card["definition"]["name"].as_str().unwrap_or("")) {
+                *card = json!({"instanceId": format!("hidden:{i}")});
+            }
+        }
+    }
+    Decision::new(
+        Sym::new(&request.id),
+        Sym::new(&request.player_id),
+        read(request),
+        read(&shown),
+        None,
+    )
+}
+
+fn winner_with(cards: &Match, there: &Value, at_hand: bool) -> (Option<String>, Vec<String>) {
     let agent = cards.counted_agent(at_hand);
     let mut taken = vec![];
     let winner = cards.outcome_in(there, 2, |state, request| {
         if request.player_id != "me" {
             return nothing(request);
         }
-        let option = answer(&agent, state, request);
+        let option = answer_to(&agent, &unseen(state, request), request);
         let read_on = agent
             .decision_record()
             .map(|record| record.get("net").py_str());
@@ -139,4 +175,33 @@ fn what_can_come_back_is_told_from_the_rules() {
     assert_eq!(folded(back(&[], true)), all);
     assert!(back(&["Surgical Extraction"], false).is_empty());
     assert_eq!(folded(back(&["Noxious Revival"], false)), all);
+}
+
+/// The mill of thirteen is in my graveyard, and I lose next turn: it wins only put on top of my library, drawn and cast this turn.
+#[test]
+fn a_card_put_on_top_is_drawn_and_cast_the_same_turn() {
+    let cards = Match::new(
+        &[
+            TRAP, EXTRACTION, REVIVAL, BRAINSTORM, ISLAND, SANCTUARY, PLAINS, SWAMP, MOUNTAIN,
+            FOREST, BEAR,
+        ],
+        &[FOREST, BEAR],
+    );
+    let many = |name: &str, n: usize| vec![at(name, json!({})); n];
+    let mut lost = vec![];
+    for first in ["Mystic Sanctuary", "Noxious Revival"] {
+        let hand = [first, "Brainstorm"].map(|name| at(name, json!({})));
+        let there = json!({"turnNumber": 13, "activePlayerId": "me", "step": "precombatMain", "players": [
+            {"playerId": "me", "life": 5, "hand": hand, "battlefield": many("Island", 7), "library": many("Island", 12),
+             "graveyard": many("Archive Trap", 1)},
+            {"playerId": "opponent", "life": 18, "battlefield": many("Bear", 4), "library": many("Forest", 13)}
+        ]});
+        for at_hand in [false, true] {
+            let (winner, taken) = winner_with(&cards, &there, at_hand);
+            if winner.as_deref() != Some("me") {
+                lost.push((first, at_hand, taken));
+            }
+        }
+    }
+    assert!(lost.is_empty(), "{lost:#?}");
 }

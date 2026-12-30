@@ -763,18 +763,20 @@ impl Builder {
             {
                 continue;
             }
+            let Some(kinds) = derived.get(&(side, card)).cloned() else {
+                continue;
+            };
             let own: Set<Sym> = BATTLEFIELD_ZONES
                 .iter()
                 .chain(&["done", "struck", "blockedKind", "boostEot", "toughEot"])
                 .map(|zone| sym!("{zone}:{side}:{card}"))
                 .collect();
-            let kinds = derived.get(&(side, card)).cloned().unwrap_or_default();
             let anywhere = t.told("sourceAnywhere").truthy();
             let mine = t.inputs.iter().chain(&t.reads);
             if !(anywhere || mine.clone().any(|(p, _)| own.contains(p)))
-                || mine.chain(&t.outputs).any(|(p, _)| {
-                    p.matches(':').count() >= 2 && kinds.iter().any(|k| *k == *parts(*p).2)
-                })
+                || mine
+                    .chain(&t.outputs)
+                    .any(|(p, _)| p.colons() >= 2 && kinds.iter().any(|k| *k == *parts(*p).2))
             {
                 continue; // not from its own kind, or a move that already reaches a derived kind (its grant)
             }
@@ -1779,6 +1781,7 @@ impl Builder {
             let there = self.count_guard(q, kind, Op::Ge, 1.0);
             each.guards.push(there);
             each.tell("target", kind);
+            each.tell("targetSide", q);
             each.tell("targetId", copied.0);
             each.tell("effect", "copyKeywords");
             out.push(each);
@@ -2616,9 +2619,19 @@ impl Builder {
                 resets: vec![size],
                 ..Transition::new(id, "trigger", Some(side), None, label)
             };
+            // "earthbend X" where X may be 0: the 0/0 has no toughness and dies (CR 704.5f, `zero_toughness_dies`)
+            let maybe_none = self
+                .net
+                .transitions
+                .values()
+                .flat_map(|t| &t.outputs)
+                .any(|(p, w)| *p == size && !w.constant().is_some_and(|n| n > 0.0));
             let mut held: Vec<Sym> = vec![];
             for land in lands {
                 let kind = sym!("{land}{EARTH}");
+                if maybe_none {
+                    self.shrunk.insert((side, kind));
+                }
                 let provenance = ir!({"target": land, "request": request});
                 let grown: Arcs = vec![
                     (sym!("boost:{side}:{kind}"), tok(size)),
@@ -2632,7 +2645,11 @@ impl Builder {
                         (
                             *p,
                             if p.starts_with("tough:") {
-                                lin(-1.0, [(1.0, size, false)], 0.0)
+                                lin(
+                                    -1.0,
+                                    [(1.0, size, false)],
+                                    if maybe_none { -1e9 } else { 0.0 },
+                                )
                             } else {
                                 *w
                             },
@@ -2723,6 +2740,9 @@ impl Builder {
 
     /// `earth_returns`: an earthbent land that dies or is exiled comes back tapped, a land only.
     pub fn earth_returns(&mut self) {
+        if !self.net.places.keys().any(|p| p.contains(EARTH)) {
+            return; // (no land is bent)
+        }
         for t in self.net.transitions.all() {
             for (side, kind, zone) in self.leaving(&t) {
                 if !kind.ends_with(EARTH) || !matches!(zone.as_str(), "gy" | "exile") {
@@ -3285,7 +3305,13 @@ impl Builder {
     /// `player_signals`: a player's life gain (each event, CR 119.9) and discard (each card discarded, CR 701.9a) fire the
     /// triggers that listen to that player. "One or more cards" once per move that discards. Draws: `draw_signals`.
     pub fn player_signals(&mut self) {
+        let heard: Vec<Sym> = (self.net.players.iter())
+            .flat_map(|side| [sym!("lifeGained:{side}"), sym!("discarded:{side}")])
+            .collect();
         for t in self.net.transitions.all() {
+            if !t.outputs.iter().any(|(p, _)| heard.contains(p)) {
+                continue;
+            }
             let mut outputs = t.outputs.clone();
             for side in &self.net.players {
                 let (life, gone) = (sym!("lifeGained:{side}"), sym!("discarded:{side}"));

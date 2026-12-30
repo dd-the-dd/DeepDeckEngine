@@ -433,6 +433,7 @@ impl Builder {
         self.prowess();
         self.net.breath.stage("prowess", &self.net);
         self.equipment_moves();
+        self.shrouded_equips();
         self.net.breath.stage("equipment_moves", &self.net);
         self.exile_instead();
         self.net.breath.stage("exile_instead", &self.net);
@@ -732,6 +733,12 @@ impl Builder {
         self.net.breath.stage("sources_in_play", &self.net);
         self.legend_arrivals();
         self.net.breath.stage("legend_arrivals", &self.net);
+        self.legendary_spells();
+        self.net.breath.stage("legendary_spells", &self.net);
+        self.mana_spent();
+        self.net.breath.stage("mana_spent", &self.net);
+        self.marks_leave();
+        self.net.breath.stage("marks_leave", &self.net);
         self.stack_waits();
         self.net.breath.stage("stack_waits", &self.net);
         self.draws_atomic();

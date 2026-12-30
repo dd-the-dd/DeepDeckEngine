@@ -4,22 +4,29 @@
 mod carpets;
 mod copies;
 mod countered;
+mod delved;
 mod discards;
+mod dredged;
 mod entries;
 mod exile_costs;
 mod exiled;
 mod faces;
 mod flashbacks;
 mod legends;
+mod looked_at;
+mod made_once;
 mod may;
 mod naming;
 mod nomads;
 mod now;
+mod opening;
 mod order;
+mod payments;
 mod picks;
 mod repeats;
 mod repeats_win;
 mod returned;
+mod stated;
 mod storm;
 mod tolls;
 mod unless;
@@ -128,7 +135,7 @@ impl Match {
             at_hand,
             ..AtOnce::default()
         };
-        self.agent_with(nets, 10.0, Some(work))
+        self.agent_with(Rc::new(nets), 10.0, Some(work))
     }
 
     /// The same with so many seconds for a decision, on a real clock.
@@ -137,13 +144,18 @@ impl Match {
             began: Some(Instant::now()),
             ..AtOnce::default()
         };
-        self.agent_with(nets, seconds, None)
+        self.agent_with(Rc::new(nets), seconds, None)
     }
 
-    fn agent_with(&self, nets: AtOnce, seconds: f64, work: Option<Counted>) -> TreeAgent {
+    pub fn agent_with(
+        &self,
+        nets: Rc<dyn Ahead>,
+        seconds: f64,
+        work: Option<Counted>,
+    ) -> TreeAgent {
         let agent = TreeAgent::new(
             Rc::new(Quiet),
-            Rc::new(nets),
+            nets,
             &Options::default(),
             seconds,
             "known".into(),
@@ -279,13 +291,57 @@ pub fn asked(state: &GameState, request: &EngineDecisionRequest) -> Decision {
 
 /// The option the agent takes.
 pub fn answer(agent: &TreeAgent, state: &GameState, request: &EngineDecisionRequest) -> usize {
-    let taken = agent.make_decision(&asked(state, request));
+    answer_to(agent, &asked(state, request), request)
+}
+
+/// The option the agent takes when it is asked this.
+pub fn answer_to(agent: &TreeAgent, decision: &Decision, request: &EngineDecisionRequest) -> usize {
+    let taken = agent.make_decision(decision);
+    let cards: Vec<String> = taken
+        .get("cardInstanceIds")
+        .items()
+        .iter()
+        .map(Ir::py_str)
+        .map(|id| id.to_string())
+        .collect();
+    if !cards.is_empty() {
+        return with_cards(request, &cards);
+    }
     let id = taken.get("actionId").py_str();
     request
         .options
         .iter()
         .position(|option| option.id == id)
         .unwrap_or_else(|| panic!("{id} is no option"))
+}
+
+/// The option that names these cards, in this order when one does.
+fn with_cards(request: &EngineDecisionRequest, cards: &[String]) -> usize {
+    fn named(value: &Value, cards: &[String], out: &mut Vec<String>) {
+        match value {
+            Value::String(id) if cards.contains(id) => out.push(id.clone()),
+            Value::Array(items) => items.iter().for_each(|item| named(item, cards, out)),
+            Value::Object(items) => items.values().for_each(|item| named(item, cards, out)),
+            _ => {}
+        }
+    }
+    let ways: Vec<Vec<String>> = request
+        .options
+        .iter()
+        .map(|option| {
+            let mut out = vec![];
+            named(&json!(option.decisions), cards, &mut out);
+            out
+        })
+        .collect();
+    let same =
+        |way: &&Vec<String>| cards.len() == way.len() && cards.iter().all(|id| way.contains(id));
+    let taken = ways
+        .iter()
+        .find(|way| *way == cards)
+        .or_else(|| ways.iter().find(same));
+    let taken = taken.unwrap_or_else(|| panic!("{cards:?}: no option of {ways:?}"));
+    ways.iter().position(|way| way == taken).expect("an option")
 }
 
 /// The option that does nothing: the pass, or the end of a declaration.
