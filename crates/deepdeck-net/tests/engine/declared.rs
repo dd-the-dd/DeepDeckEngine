@@ -94,20 +94,6 @@ fn an_instruction_done_as_the_spell_is_cast() {
 fn a_choice_made_as_it_enters() {
     all(
         (
-            "Banner of Kinship",
-            "Artifact",
-            "{5}",
-            "",
-            "As this artifact enters, choose a creature type. This artifact enters with a fellowship counter on it for each creature you control of the chosen type.\nCreatures you control of the chosen type get +1/+1 for each fellowship counter on this artifact.",
-        ),
-        &[
-            "decision:chooseCreatureType@rules[0]",
-            "entersWith:fellowship@rules[0]",
-            "modifier:modifyPowerToughness:amount@rules[1]",
-        ],
-    );
-    all(
-        (
             "Stenn, Paranoid Partisan",
             "Legendary Creature — Human Wizard",
             "{W}{U}",

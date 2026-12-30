@@ -4,6 +4,7 @@ pub mod abilities;
 pub mod attachments;
 pub mod builder;
 pub mod casts;
+pub mod chosen_types;
 pub mod combat;
 pub mod combat_moves;
 pub mod core;

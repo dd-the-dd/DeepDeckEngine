@@ -2,6 +2,7 @@
 //! The cards are compiled from their Oracle text, as for a match.
 
 mod cast_facts;
+mod chosen_types;
 mod combat_rules;
 mod compact;
 mod counter_tax;

@@ -3,6 +3,7 @@
 //! Owns `marking_from_decision` (where every card, creature, counter and combat step of an observed game stands in the net's
 //! places) and `known_library_depth`.
 
+use crate::build::chosen_types::ANY_TYPE;
 use crate::build::combat_moves::strike_steps;
 use crate::build::core::str_or;
 use crate::build::mana::typed_place;
@@ -1083,6 +1084,16 @@ fn read_decision(
                 let told = typed_place(side, name, kind);
                 if net.has(told) {
                     marking.add(told, 1.0);
+                }
+            }
+            if let Some((counter, pools)) = net.chosen_types.get(&(side, name)) {
+                // the counters of the type it chose (`typed_counters`)
+                let chosen = chosen_type(card, &definition);
+                let pool = chosen
+                    .and_then(|kind| pools.get(&kind))
+                    .or_else(|| pools.get(&Sym::from(ANY_TYPE)));
+                if let Some(pool) = pool {
+                    marking.add(*pool, number(counters.get(counter.as_str())));
                 }
             }
             if let Some(places) = named_by.get(&(side, name)) {
