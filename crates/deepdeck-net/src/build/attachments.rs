@@ -1025,7 +1025,7 @@ impl Builder {
             let link = |(s, a): (Sym, Sym), kind: Sym| sym!("enchants:{s}:{a}:{q}:{kind}");
             let mut rivals: Vec<Sym> = vec![];
             for other in others.iter().copied() {
-                let theirs = self.given_by(other.0, other.1);
+                let theirs = self.aura_gives(other.0, other.1);
                 let shared = given.iter().filter(|k| theirs.contains(k)).count();
                 if shared > 0 {
                     rivals.push(link(other, kind)); // another Aura on it gives that too
@@ -1080,7 +1080,7 @@ impl Builder {
     }
 
     /// The keywords an Aura gives the creature it enchants, haste apart (`attach_variants` keeps it in no kind).
-    fn given_by(&self, side: Sym, aura: Sym) -> Vec<Sym> {
+    fn aura_gives(&self, side: Sym, aura: Sym) -> Vec<Sym> {
         let attached = self.attached.get(&sym!("{side}:{aura}"));
         let given = attached.map_or(&[][..], |held| held.get("keywords").items());
         given
@@ -1100,7 +1100,7 @@ impl Builder {
         }
         let source = *info.parents.last()?;
         let own = self.net.kinds.get(&(q, source))?.clone();
-        let mut given = self.given_by(side, aura);
+        let mut given = self.aura_gives(side, aura);
         given.retain(|k| !own.keywords.has(k));
         if given.is_empty() || !given.iter().all(|k| info.keywords.has(k)) {
             return None;
