@@ -85,6 +85,10 @@ impl Moves {
     pub(crate) fn insert(&mut self, t: Transition) {
         self.held.insert(t.id, Arc::new(t));
     }
+    /// A move shared with another net.
+    pub(crate) fn push(&mut self, t: Arc<Transition>) {
+        self.held.insert(t.id, t);
+    }
     /// A listed move, to change in place. An `Arc` taken before keeps what the move was: read it again by
     /// its id where Python goes on with the same object.
     pub fn get_mut(&mut self, id: Sym) -> Option<&mut Transition> {

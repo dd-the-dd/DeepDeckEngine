@@ -9,8 +9,8 @@ use crate::cards::graph::other;
 use crate::cards::readers::{counted_value, is_type, kind_matches, mana_value, number, x_entering};
 use crate::expr::carried_const;
 use crate::kinds::{
-    LIFE_ON_DAMAGE, PROTECTION, UNKNOWN_KINDS, lasting, lineage, made_token, owner_of, power_of,
-    present, protected_colors, toughness_left, toughness_of,
+    LIFE_ON_DAMAGE, PROTECTION, UNKNOWN_KINDS, is_model, lasting, lineage, made_token, owner_of,
+    power_of, present, protected_colors, toughness_left, toughness_of,
 };
 use crate::net::{BIG_GUARD, Op};
 use crate::zones::{BATTLEFIELD_ZONES, COMBAT_SCRATCH, IDLE_ZONES, sorcery_window};
@@ -90,7 +90,7 @@ fn blockers_of(pair: Sym) -> &'static str {
 fn blockers_tag(pair: Sym) -> String {
     tagged(blockers_of(pair))
 }
-/// Part of a place in a move's name.
+/// Part of a place in a move's name (a protection keeps its own mark: `shields` finds it).
 fn tagged(text: &str) -> String {
     text.replace(':', "@").replace("protection@", PROTECTION)
 }
@@ -912,9 +912,21 @@ impl Builder {
                 };
                 count(&t.outputs) - count(&t.inputs)
             };
+            // one more protection for a creature in a model kind: its state changes, not its kind (`shields`)
+            let again: Option<(Sym, Sym)> = taken
+                .iter()
+                .find(|k| {
+                    !t.told(crate::shields::GIVES).is_null()
+                        && t.told("kind").sym() == Some(k.1)
+                        && put.contains(*k)
+                        && self.net.kinds.get(*k).is_some_and(is_model)
+                })
+                .copied();
             let mut paired: Set<(Sym, Sym)> = Set::default();
             for a in &taken {
-                let b = if more(a) < 0.0 {
+                let b = if again == Some(*a) {
+                    Some(*a)
+                } else if more(a) < 0.0 {
                     put.iter()
                         .find(|k| {
                             more(k) > 0.0 && !paired.contains(*k) && self.same_object_moved(*a, **k)
@@ -1057,7 +1069,15 @@ impl Builder {
                     spread.insert((q, kind));
                 }
             }
-            self.at(t.id).outputs = kept;
+            // (a model kind takes it but for the creatures protected from one of these: `shields`)
+            let modeled = kept
+                .iter()
+                .any(|(p, _)| p.starts_with("swept:") && p.contains(crate::kinds::ANY));
+            let t = self.at(t.id);
+            t.outputs = kept;
+            if modeled {
+                t.tell(crate::shields::SWEEPS, crate::shields::letters(&colors));
+            }
         }
         spread.sort();
         self.swept_kinds = spread.into_iter().collect();
@@ -1179,6 +1199,8 @@ impl Builder {
             .filter(|p| COMBAT_SCRATCH.contains(&parts(*p).0) || parts(*p).0 == "pair")
             .collect();
         places.sort();
+        // the bookkeeping of each creature: the place, its first part, what follows the creature's name
+        let mut kept: Map<String, Vec<(Sym, String, String)>> = Map::default();
         for t in self.net.transitions.all() {
             let grown = t.told("pumpedKind").truthy();
             let from = |p: &Sym| p.starts_with("atk:").then(|| Sym::new(parts(*p).2));
@@ -1203,13 +1225,27 @@ impl Builder {
                 .outputs
                 .iter()
                 .map(|(p, _)| *p)
-                .find(|p| p.starts_with("atk:") && Some(*p) != attacking);
+                .find(|p| p.starts_with("atk:") && Some(*p) != attacking)
+                // one more protection for a model kind: the kind stays (`shields`)
+                .or(attacking.filter(|_| !t.told(crate::shields::GIVES).is_null()));
             let (Some(attacking), Some(ending)) = (attacking, ending) else {
                 continue;
             };
             let (_, q, derived) = parts(ending);
             let base = format!("{q}:{kind}");
             let front = format!("pair:{base}:");
+            let kept = kept.entry(base.clone()).or_insert_with(|| {
+                places
+                    .iter()
+                    .filter_map(|place| {
+                        let (prefix, tail) = place.as_str().split_once(':')?;
+                        let ends = tail.strip_prefix(&base)?;
+                        let its = ends.is_empty() || ends.starts_with(':');
+                        (its && !matches!(prefix, "pair" | "blockedKind"))
+                            .then(|| (*place, prefix.to_string(), ends.to_string()))
+                    })
+                    .collect()
+            });
             for pair in places.iter().filter(|p| p.starts_with(&front)) {
                 let rest = &pair.as_str()[front.len()..];
                 let moved = sym!("pair:{q}:{derived}:{rest}");
@@ -1223,22 +1259,9 @@ impl Builder {
                 );
                 variant.resets = t.resets.clone();
                 variant.transfers = t.transfers.clone();
-                for place in &places {
-                    let (prefix, tail) = place
-                        .as_str()
-                        .split_once(':')
-                        .unwrap_or((place.as_str(), ""));
-                    let Some(ends) = tail
-                        .strip_prefix(&base)
-                        .filter(|ends| ends.is_empty() || ends.starts_with(':'))
-                    else {
-                        continue;
-                    };
-                    if matches!(prefix, "pair" | "blockedKind") {
-                        continue;
-                    }
+                for (place, prefix, ends) in kept.iter() {
                     let after = ends.strip_prefix(':').unwrap_or("");
-                    if matches!(prefix, "owedA" | "owedB")
+                    if matches!(prefix.as_str(), "owedA" | "owedB")
                         && !(after == rest
                             || after
                                 .strip_prefix(rest)

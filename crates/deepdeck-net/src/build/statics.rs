@@ -14,9 +14,10 @@ use crate::cards::readers::{
 use crate::expr::{Term, carried_const};
 use crate::kinds::{
     BLOCKS_ONLY_FLYERS, UNKNOWN_KINDS, UNTARGETABLE, color_word, derive_kind, granted,
-    is_combat_keyword, lineage, power_of, protected_colors,
+    is_combat_keyword, is_model, lineage, power_of, protected_colors,
 };
 use crate::net::{BIG_GUARD, count};
+use crate::shields::{AGAINST, AIMS};
 use crate::zones::{
     BATTLEFIELD_ZONES, IDLE_ZONES, SORCERY_STEPS, STEPS, UNOFFERED_STEPS, engine_step, phase_place,
     sorcery_window,
@@ -803,6 +804,7 @@ impl Builder {
     /// static's source leaves (`untargetable:` empty). Run once the targets and fights are expanded.
     pub fn untargetable_targets(&mut self) {
         let mut targeting: Map<(Sym, Sym), bool> = Map::default();
+        let mut gone: Set<Sym> = Set::default();
         for t in self.net.transitions.all() {
             let (side, card) = (
                 crate::build::tools::who(t.side),
@@ -817,11 +819,16 @@ impl Builder {
             let (mut target, fight) = (t.told("target"), t.told("fight"));
             // the places that hold the target: read or taken, or (an Aura cast on a creature in any zone, `present`)
             // guarded present
-            let mut holding: Vec<Sym> = t.inputs.iter().chain(&t.reads).map(|(p, _)| *p).collect();
+            let mut holding: Vec<Sym> = t
+                .inputs
+                .iter()
+                .chain(&t.reads)
+                .map(|(p, _)| *p)
+                .chain(t.guards.iter().filter(|g| g.op == Op::Ge).map(|g| g.place))
+                .collect();
             if target.is_null() && t.is("cast") && !t.told("returns").truthy() {
                 // an Aura spell targets the creature it will enchant (CR 303.4a, 115.1b)
                 target = t.told("enchants");
-                holding.extend(t.guards.iter().filter(|g| g.op == Op::Ge).map(|g| g.place));
             }
             if fight.is_list() && fight.items().len() == 2 {
                 aimed.push((other(side), fight.items()[1].py_str().into()));
@@ -835,10 +842,16 @@ impl Builder {
                         })
                         .map(|(_, owner, _)| (Sym::from(owner), target)),
                 );
-                self.protected_target(&t, side, target, &holding);
-                if !self.net.transitions.contains(t.id) {
+                if self.protected_target(&t, side, target, &holding) {
+                    gone.insert(t.id);
                     continue;
                 }
+            } else if t.told(AIMS).truthy()
+                && let Some(kind) = t.told("kind").sym()
+                && self.protected_target(&t, side, kind, &holding)
+            {
+                gone.insert(t.id);
+                continue;
             }
             let held = t.told("countersSide");
             if !t.told("countersTarget").is_null() && !held.is_null() && held.sym() != Some(side) {
@@ -861,7 +874,7 @@ impl Builder {
                     .iter()
                     .any(|k| info.keywords.has(k) || printed.iter().any(|a| a.kind() == *k))
                 {
-                    self.net.transitions.remove(t.id);
+                    gone.insert(t.id);
                     break;
                 }
                 let waits: Vec<Guard> = self
@@ -883,17 +896,24 @@ impl Builder {
                 }
             }
         }
+        self.net.transitions.retain(|id| !gone.contains(&id));
     }
 
     /// Protection (CR 702.16b): no spell or ability whose source has the quality targets the creature, whoever controls
-    /// it: the move is not made. A quality that only names spells leaves the abilities alone.
-    pub fn protected_target(&mut self, t: &Transition, side: Sym, target: Sym, holding: &[Sym]) {
+    /// it: the move is not made (true). A quality that only names spells leaves the abilities alone.
+    pub fn protected_target(
+        &mut self,
+        t: &Transition,
+        side: Sym,
+        target: Sym,
+        holding: &[Sym],
+    ) -> bool {
         let held = holding
             .iter()
             .map(|p| parts_of(*p))
             .find(|(zone, _, kind)| BATTLEFIELD_ZONES.contains(zone) && target == *kind);
         let Some(q) = held.map(|(_, owner, _)| Sym::from(owner)) else {
-            return;
+            return false;
         };
         let Some(info) = self
             .net
@@ -902,13 +922,13 @@ impl Builder {
             .filter(|info| !info.blank)
             .cloned()
         else {
-            return;
+            return false;
         };
         let Some(source) = self
             .defined(side, crate::build::tools::who(t.card))
             .cloned()
         else {
-            return;
+            return false;
         };
         let printed = if info.token {
             vec![]
@@ -926,8 +946,14 @@ impl Builder {
                 .flat_map(|a| a.get("from").items())
                 .any(|quality| self.has_quality(&source, quality, spell))
         {
-            self.net.transitions.remove(t.id);
+            return true;
         }
+        if is_model(&info) {
+            // a model kind: the move is not made for the creatures protected from one of these (`shields`)
+            self.at(t.id)
+                .tell(AGAINST, crate::shields::letters(&colors));
+        }
+        false
     }
 
     /// Whether a source has the quality a creature is protected from: a colour, a card type, a filter on it.

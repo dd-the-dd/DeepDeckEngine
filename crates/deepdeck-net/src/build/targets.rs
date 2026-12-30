@@ -17,9 +17,8 @@ use crate::cards::readers::{
     target_decision, target_pump, walk_effects,
 };
 use crate::kinds::{
-    PROTECTION, RESTRICTIONS, SELF_PUMP_COPIES, STACKED_PROTECTIONS, UNKNOWN_KINDS, derive_kind,
-    has_keyword, owner_of, power_of, present, protected_colors, pumped_kind, register_kind,
-    toughness_left, toughness_of,
+    PROTECTION, RESTRICTIONS, SELF_PUMP_COPIES, UNKNOWN_KINDS, derive_kind, has_keyword, owner_of,
+    power_of, present, protected_colors, pumped_kind, register_kind, toughness_left, toughness_of,
 };
 use crate::net::{BIG_GUARD, arc_difference, renamed_arcs, summed};
 use crate::zones::{BATTLEFIELD_ZONES, IDLE_ZONES, engine_step, zone_of};
@@ -239,10 +238,12 @@ fn pump_of(effect: &Ir) -> Option<(f64, f64)> {
     let held = effect.get("pump").items();
     (held.len() == 2).then(|| (number(&held[0]), number(&held[1])))
 }
-/// Past the colours the net stacks (`STACKED_PROTECTIONS`).
-fn too_protected(info: &Kind, keyword: Sym) -> bool {
-    keyword.starts_with(PROTECTION)
-        && protected_colors(info.keywords.iter().chain([keyword])).len() > STACKED_PROTECTIONS
+/// Past the protections written out one kind each (`Builder::written`; never without that limit).
+fn too_protected(written: Option<usize>, info: &Kind, keyword: Sym) -> bool {
+    written.is_some_and(|most| {
+        keyword.starts_with(PROTECTION)
+            && protected_colors(info.keywords.iter().chain([keyword])).len() > most
+    })
 }
 /// `combinations_with_replacement(range(n), x)`, in its order.
 fn multisets(n: usize, x: usize, mut each: impl FnMut(&[usize]) -> bool) {
@@ -643,8 +644,11 @@ impl Builder {
         let pump = pump_of(effect);
         let granting = |id: Sym, label: Sym, kind: Sym| {
             let mut t = variant(base, id, label);
-            t.tell("grant", keyword);
+            crate::shields::grant(&mut t, keyword);
             t.tell("kind", kind);
+            if target.kind() == "chosenTarget" {
+                t.tell(crate::shields::AIMS, true);
+            }
             t
         };
         for ((q, kind), info) in self.sorted_kinds() {
@@ -674,7 +678,7 @@ impl Builder {
                 continue;
             } else if keyword == "haste" {
                 (input, output) = (sym!("new:{q}:{kind}"), sym!("bf:{q}:{kind}"));
-            } else if info.blank || too_protected(&info, keyword) {
+            } else if info.blank || too_protected(self.written, &info, keyword) {
                 continue; // one that lost its abilities this turn gains no kind of its own (`_blank_kind`)
             } else {
                 derived = self.keyword_derived(q, kind, &info, keyword);
@@ -766,7 +770,7 @@ impl Builder {
         pump: Option<(f64, f64)>,
     ) -> Vec<Transition> {
         let source_kind = info.base.unwrap_or(kind);
-        if too_protected(info, keyword) {
+        if too_protected(self.written, info, keyword) {
             return vec![];
         }
         let here = if source_kind == kind {
@@ -816,7 +820,7 @@ impl Builder {
             };
             t.inputs.push((place, one()));
             t.outputs.push((ending, one()));
-            t.tell("grant", keyword);
+            crate::shields::grant(&mut t, keyword);
             t.tell("kind", kind);
             t.tell("granted", ending);
             out.push(t);
@@ -927,7 +931,7 @@ impl Builder {
             sym!("{}: it gets {keyword}", base.label),
         );
         t.outputs = renamed_arcs(&moved, &Map::from_iter([(granted, ending)]));
-        t.tell("grant", keyword);
+        crate::shields::grant(&mut t, keyword);
         t.tell("kind", parts(ending).2);
         t.tell("granted", ending);
         t
@@ -999,7 +1003,7 @@ impl Builder {
             }
         }
         t.transfers.extend(moves);
-        t.tell("grant", keyword);
+        crate::shields::grant(&mut t, keyword);
         t
     }
 
@@ -1052,20 +1056,7 @@ impl Builder {
                 kind
             };
             let first = self.net.kinds[&(q, origin)].clone();
-            let mut derived = derive_kind(
-                &mut self.net,
-                q,
-                origin,
-                &[keyword],
-                first.power,
-                first.toughness,
-            );
-            self.net
-                .kinds_mut()
-                .get_mut(&(q, derived))
-                .expect("just made")
-                .base
-                .get_or_insert(first.base.unwrap_or(origin));
+            let mut derived = self.keyword_derived(q, origin, &first, keyword);
             if origin != kind {
                 derived = pumped_kind(
                     &mut self.net,
@@ -1087,7 +1078,7 @@ impl Builder {
             t.inputs.push((sym!("{zone}:{q}:{kind}"), one()));
             t.outputs.push((destination, one()));
         }
-        t.tell("grant", keyword);
+        crate::shields::grant(&mut t, keyword);
         t.tell("kind", if pumped_alone { target } else { kind });
         vec![t]
     }

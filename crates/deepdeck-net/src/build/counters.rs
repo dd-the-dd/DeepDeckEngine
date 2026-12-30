@@ -14,7 +14,7 @@ use crate::cards::readers::{
 use crate::cards::walker::types_in;
 use crate::expr::{Term, carried_const};
 use crate::kinds::{UNKNOWN_KINDS, counted_kind, owner_of, power_of, toughness_of};
-use crate::net::{BIG_GUARD, bind_arcs, move_key};
+use crate::net::{BIG_GUARD, bind_arcs, bind_guards, move_key};
 use crate::zones::{BATTLEFIELD_ZONES, IDLE_ZONES, RETURNING, SACRIFICE_ZONES};
 use crate::{
     Arcs, Expr, Guard, Ir, Kind, Map, Set, Sym, Transition, constant, ir, least, lin, sym,
@@ -1215,6 +1215,7 @@ impl Builder {
             *p = sym!("perms:{side}");
         }
         let made = bind_arcs(&t.outputs, &stats);
+        let guards = bind_guards(&t.guards, &stats);
         let mut variants: Vec<Transition> = Vec::new();
         for (card, counts, token) in
             self.other_permanents(side, where_, exclude_source.then_some(name))
@@ -1242,6 +1243,7 @@ impl Builder {
                         (sym!("gy:{side}:{card}"), one()),
                     ]);
                 }
+                paid.guards.clone_from(&guards);
                 paid.tell("sacrifices", card);
                 variants.push(paid);
             }
@@ -1303,6 +1305,7 @@ impl Builder {
                 bind_arcs(&base_inputs, &stats),
                 bind_arcs(&t.outputs, &stats),
             );
+            let guards = bind_guards(&t.guards, &stats);
             for zone in SACRIFICE_ZONES {
                 let mut paid = variant(
                     t,
@@ -1320,6 +1323,7 @@ impl Builder {
                     .copied()
                     .chain(to_graveyard(q, kind, &info))
                     .collect();
+                paid.guards.clone_from(&guards);
                 paid.tell("sacrifices", kind);
                 variants.push(paid);
             }

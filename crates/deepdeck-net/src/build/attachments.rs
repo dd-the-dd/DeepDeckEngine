@@ -7,8 +7,8 @@ use crate::cards::cast_profile::card_colors;
 use crate::cards::graph::other;
 use crate::cards::readers::{is_type, number, raises, sacrifices_linked};
 use crate::kinds::{
-    Body, Keywords, Kind, LIFE_ON_DAMAGE, RESTRICTIONS, UNKNOWN_KINDS, derive_kind, land_aura_kind,
-    lineage, owner_of, present, protected_colors, same_kind,
+    Body, Keywords, Kind, LIFE_ON_DAMAGE, RESTRICTIONS, UNKNOWN_KINDS, derive_kind, is_model,
+    land_aura_kind, lineage, owner_of, present, protected_colors, same_kind,
 };
 use crate::net::{Family, renamed_arcs};
 use crate::zones::{BATTLEFIELD_ZONES, IDLE_ZONES, IN_PLAY_ZONES, sorcery_window};
@@ -815,9 +815,11 @@ impl Builder {
                 continue;
             };
             let colors = card_colors(&self.card_def(side, aura));
-            if !protected_colors(info.keywords.iter())
-                .iter()
-                .any(|c| colors.contains(&Sym::from(c.to_string())))
+            let model = is_model(info);
+            if !model
+                && !protected_colors(info.keywords.iter())
+                    .iter()
+                    .any(|c| colors.contains(&Sym::from(c.to_string())))
             {
                 continue;
             }
@@ -826,6 +828,9 @@ impl Builder {
             let (power, toughness) = self.aura_bonus(side, aura, q, kind);
             let mut shed = falls;
             shed.id = sym!("{}:protection", shed.id);
+            if model {
+                shed.tell(crate::shields::NEEDS, crate::shields::letters(&colors));
+            }
             shed.label = sym!("{} (protection from its colour)", shed.label);
             shed.outputs.extend(linked.into_iter().chain(bonus_arcs(
                 q,

@@ -11,6 +11,7 @@ use crate::expr::{Expr, Node};
 use crate::marking::Marking;
 use crate::net::{Op, PetriNet, Transition};
 use crate::pynum::{pymax, pymin};
+use crate::shields::{Models, written_for};
 use crate::sym;
 use crate::sym::Sym;
 use crate::zones::COLORS;
@@ -238,6 +239,8 @@ pub struct NetKernel {
     generic: Vec<(u32, u32)>,
     /// (most, the place that counts) per transition; -1 without a limit.
     limit: Vec<(f64, u32)>,
+    /// The moves that must all be impossible, per transition (`Transition::last_resort`).
+    others: Rows<u32>,
     urgent: Vec<bool>,
     priority: Vec<i32>,
     /// The urgent transitions, and those with no anchor, each by its rank among the urgent ones.
@@ -245,6 +248,8 @@ pub struct NetKernel {
     always: Vec<u32>,
     anchored: Rows<u32>,
     top: i32,
+    /// The places that name a creature state no move was written for (`shields::States`).
+    unwritten: Vec<bool>,
 }
 
 impl NetKernel {
@@ -338,9 +343,39 @@ impl NetKernel {
                 }
             }
         }
+        let mut takers: FxHashMap<Sym, Vec<u32>> = net
+            .transitions
+            .values()
+            .filter_map(|t| Some((t.last_resort?, vec![])))
+            .collect();
+        if !takers.is_empty() {
+            for (i, t) in net.transitions.values().enumerate() {
+                if t.last_resort.is_some() {
+                    continue;
+                }
+                let mut places: Vec<Sym> = t.inputs.iter().map(|(p, _)| *p).collect();
+                places.sort();
+                places.dedup();
+                for place in places {
+                    if let Some(held) = takers.get_mut(&place) {
+                        held.push(i as u32);
+                    }
+                }
+            }
+        }
+        for t in net.transitions.values() {
+            let others = t.last_resort.map(|place| takers[&place].clone());
+            out.others.push(others.unwrap_or_default());
+        }
         for place in 0..program.names.len() as u32 {
             out.anchored
                 .push(anchors.remove(&place).unwrap_or_default());
+        }
+        if let Some(states) = &net.states {
+            let names = program.names.iter();
+            out.unwritten = names
+                .map(|p| !net.has(*p) && states.is_lacking(*p))
+                .collect();
         }
         out.program = program;
         out
@@ -384,6 +419,8 @@ pub struct Scratch {
     values: Vec<f64>,
     saved: Vec<(u32, f64)>,
     candidates: Vec<(i32, u32)>,
+    /// A place met that names a state with no moves.
+    missed: Option<Sym>,
 }
 
 /// A kernel at work on a scratch.
@@ -393,7 +430,7 @@ struct Work<'a> {
 }
 
 impl Work<'_> {
-    fn load(&mut self, marking: &Marking) {
+    fn load(&mut self, marking: &Marking, net: &PetriNet) {
         let known = self.k.program.names.len();
         if self.s.m.len() < known {
             self.s.m.resize(known, 0.0);
@@ -403,6 +440,9 @@ impl Work<'_> {
             let i = match self.k.program.index.get(&place) {
                 Some(i) => *i,
                 None => {
+                    if v != 0.0 && net.states.as_ref().is_some_and(|s| s.is_lacking(place)) {
+                        self.s.missed = Some(place);
+                    }
                     let s = &mut *self.s;
                     *s.strangers.entry(place).or_insert_with(|| {
                         s.names.push(place);
@@ -453,6 +493,9 @@ impl Work<'_> {
             self.s.keys.push(p);
         }
         self.s.m[i] = v;
+        if v != 0.0 && self.k.unwritten.get(i) == Some(&true) {
+            self.s.missed = Some(self.k.program.names[i]);
+        }
     }
 
     #[inline]
@@ -548,7 +591,7 @@ impl Work<'_> {
             } else {
                 left <= right
             }
-        })
+        }) && k.others.row(t).iter().all(|u| !self.enabled(*u as usize))
     }
 
     fn fire(&mut self, t: usize) {
@@ -627,6 +670,9 @@ impl Work<'_> {
             let Some(t) = pick else { return step > 0 };
             self.fire(t);
             self.compact();
+            if self.s.missed.is_some() {
+                return true;
+            }
         }
         true
     }
@@ -649,13 +695,25 @@ impl Deref for Live {
 }
 
 impl Live {
+    /// A net with model kinds is first written for no state (`shields::written_for`).
     pub fn new(net: Arc<PetriNet>) -> Self {
+        let models = if net.states.is_none() {
+            Models::new(&net).map(Arc::new)
+        } else {
+            None
+        };
+        let net = models.map_or_else(|| net.clone(), |m| Arc::new(written_for(&net, &m, &[])));
         let kernel = Arc::new(NetKernel::new(&net));
         Self {
             net,
             kernel,
             scratch: RefCell::default(),
         }
+    }
+    /// The same net with the creature states a position held and it has no moves for (`Stop::Unwritten`).
+    pub fn grown(&self) -> Self {
+        let states = self.net.states.as_ref();
+        Self::new(states.map_or_else(|| self.net.clone(), |s| Arc::new(s.grown(&[]))))
     }
     pub fn fork(&self) -> Self {
         Self {
@@ -682,10 +740,15 @@ impl Live {
             k: &self.kernel,
             s: &mut scratch,
         };
-        work.load(marking);
+        work.load(marking, &self.net);
         let out = on(&mut work);
         work.clear();
-        out
+        let missed = scratch.missed.take();
+        drop(scratch);
+        match (missed, &self.net.states) {
+            (Some(place), Some(states)) => states.miss(place),
+            _ => out,
+        }
     }
 
     pub fn enabled(&self, marking: &Marking, t: &Transition) -> bool {
@@ -729,8 +792,19 @@ impl Live {
                 assert!(after.is_some(), "{} is not enabled", t.id);
                 after.expect("an enabled move")
             }
-            None => self.net.fire(marking, t),
+            None => self.checked(self.net.fire(marking, t)),
         }
+    }
+    /// A marking not made by the kernel: every state it holds has its moves, or the computation ends.
+    pub fn checked(&self, marking: Marking) -> Marking {
+        if let Some(states) = &self.net.states {
+            let lacking =
+                |(p, v): &(Sym, f64)| *v != 0.0 && !self.net.has(*p) && states.is_lacking(*p);
+            if let Some((place, _)) = marking.iter().find(lacking) {
+                states.miss(place);
+            }
+        }
+        marking
     }
 
     /// `if enabled: fire`, on one load.
@@ -745,7 +819,7 @@ impl Live {
             None => self
                 .net
                 .enabled(marking, t)
-                .then(|| self.net.fire(marking, t)),
+                .then(|| self.checked(self.net.fire(marking, t))),
         }
     }
 

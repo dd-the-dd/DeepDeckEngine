@@ -45,7 +45,10 @@ pub const UNKNOWN_KIND: &str = "unlisted";
 pub const UNKNOWN_TOKEN: &str = "unlistedToken";
 pub const UNKNOWN_KINDS: [&str; 2] = [UNKNOWN_KIND, UNKNOWN_TOKEN];
 pub const SELF_PUMP_COPIES: usize = 4;
-pub const STACKED_PROTECTIONS: usize = 2;
+/// The protections a creature may have, by letter: the five colours, colourless, and `ANY`.
+pub const PROTECTIONS: &str = "WUBRGC*";
+/// Any set of protections: the letter of a model kind (`shields`), which no source has.
+pub const ANY: &str = "protection:*";
 pub const EARTH: &str = "+earth";
 pub const ANIMATED: &str = "+creature";
 
@@ -198,7 +201,7 @@ pub fn is_combat_keyword(keyword: &str) -> bool {
 /// `protection_keyword`: these colour letters, in WUBRG order.
 pub fn protection_keyword(colors: impl IntoIterator<Item = char>) -> Sym {
     let held: Vec<char> = colors.into_iter().collect();
-    let letters: String = WUBRG.chars().filter(|c| held.contains(c)).collect();
+    let letters: String = PROTECTIONS.chars().filter(|c| held.contains(c)).collect();
     sym!("{PROTECTION}{letters}")
 }
 /// `protected_colors`, in WUBRG order.
@@ -207,7 +210,11 @@ pub fn protected_colors(keywords: impl IntoIterator<Item = Sym>) -> Vec<char> {
         .into_iter()
         .filter_map(|k| k.as_str().strip_prefix(PROTECTION))
         .collect();
-    WUBRG.chars().filter(|c| held.contains(*c)).collect()
+    PROTECTIONS.chars().filter(|c| held.contains(*c)).collect()
+}
+/// A model kind: it stands for the creature with any protections given until end of turn (`shields`).
+pub fn is_model(info: &Kind) -> bool {
+    protected_colors(info.keywords.iter()).contains(&'*')
 }
 /// `merged_keywords`: the protections from colours as one keyword.
 pub fn merged_keywords(keywords: impl IntoIterator<Item = Sym>) -> Keywords {
@@ -503,6 +510,21 @@ pub fn keyword_kind(
     kind: Sym,
     shown: impl IntoIterator<Item = Sym>,
 ) -> Sym {
+    if net.states.is_some() {
+        // protections given are a state of the kind it is without them (`shields`)
+        let shown: Vec<Sym> = shown.into_iter().collect();
+        let shield = |k: &Sym| k.starts_with(PROTECTION);
+        let given: String = protected_colors(shown.iter().copied())
+            .into_iter()
+            .collect();
+        let plain = shown.into_iter().filter(|k| !shield(k));
+        let kind = best_kind(net, side, kind, plain);
+        return crate::shields::state_named(net, side, kind, &given).unwrap_or(kind);
+    }
+    best_kind(net, side, kind, shown)
+}
+
+fn best_kind(net: &PetriNet, side: Sym, kind: Sym, shown: impl IntoIterator<Item = Sym>) -> Sym {
     let info = &net.kinds[&(side, kind)];
     let (own, line) = (&apart(&info.keywords), lineage(kind, info));
     let root = line[line.len() - 1];

@@ -237,6 +237,12 @@ pub fn sacrifice_first(rule: &Ir) -> Ir {
         "id": GIVEN_UP, "kind": "chooseObjects", "quantity": ir!({"kind": "exactly", "value": count}),
         "candidates": ir!({"kind": "permanents", "where": given.get("where"), "excludeSource": given.get("excludeSource").truthy()})
     });
+    // "you may sacrifice"
+    let choice = if first.kind() == "performAction" {
+        choice
+    } else {
+        choice.with("optional", true)
+    };
     let paid = ir!({"kind": "sacrificePermanent", "permanent": ir!({"kind": "chosenObject", "id": GIVEN_UP})});
     let costs = Ir::list(rule.get("costs").items().iter().cloned().chain([paid]));
     let decisions = Ir::list(
