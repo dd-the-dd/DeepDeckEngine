@@ -49,20 +49,51 @@ enum Way {
     Matches(usize, f64),
 }
 
-/// `optionalAction:stack:75:1554`: the object that resolves, `stack:75`.
+/// `optionalAction:stack:75:1554`, or `resolution:stack:75:chooseOption:stack:75:1554`: the object that resolves, `stack:75`.
 fn resolving(decision: &Decision) -> Option<Sym> {
     let id = decision.request_id.as_str();
-    let (_, rest) = id.split_once("optionalAction:")?;
+    let (_, rest) = ["optionalAction:", "chooseOption:"]
+        .iter()
+        .find_map(|asked| id.split_once(asked))?;
     Some(Sym::new(rest.rsplit_once(':')?.0))
+}
+
+/// The two kinds of "you may" of the Engine's rules.
+fn is_may(node: &Ir) -> bool {
+    ["optionalAction", "optionalEffects"].contains(&node.kind())
+}
+
+/// The Engine's yes and no.
+fn yes_and_no(actions: &[Action]) -> Option<(&Action, &Action)> {
+    let says = |yes: bool| {
+        let option = if yes {
+            "Perform the optional effects"
+        } else {
+            "Decline"
+        };
+        actions.iter().find(|a| {
+            let said = a.decisions();
+            *said.get(PERFORM) == Ir::Bool(yes)
+                || said
+                    .entries()
+                    .iter()
+                    .any(|(_, v)| matches!(v.items(), [only] if *only == *option))
+        })
+    };
+    says(true).zip(says(false))
 }
 
 /// Whether doing it asks its player to give something up.
 fn costs(rule: &Ir) -> bool {
     rule.walk()
         .into_iter()
-        .filter(|node| node.kind() == "optionalAction")
-        .flat_map(|node| [node.get("action"), node.get("actions")])
+        .filter(|node| is_may(node))
+        .flat_map(|node| [node.get("action"), node.get("actions"), node.get("effects")])
         .flat_map(Ir::walk)
+        // (a card moved to a hand or to the battlefield is not given up)
+        .filter(|node| {
+            node.kind() != "moveCards" || !["hand", "battlefield"].contains(&node.get("to").kind())
+        })
         .any(|node| TAKES.iter().any(|word| node.kind().starts_with(word)))
 }
 
@@ -117,12 +148,7 @@ impl TreeAgent {
     /// "You may ...", or a question of the action being done. None for another choice.
     pub(super) fn optional(&self, decision: &Decision) -> Option<Ir> {
         let actions = decision.actions();
-        let says = |yes: bool| {
-            actions
-                .iter()
-                .find(|a| *a.decisions().get(PERFORM) == Ir::Bool(yes))
-        };
-        let (Some(yes), Some(no)) = (says(true), says(false)) else {
+        let Some((yes, no)) = yes_and_no(&actions) else {
             return self.as_performed(decision);
         };
         *self.performed.borrow_mut() = None;
@@ -230,11 +256,10 @@ impl TreeAgent {
                 return Some((rule.clone(), index));
             }
         }
-        let mut asks = rules.iter().enumerate().filter(|(_, rule)| {
-            rule.walk()
-                .iter()
-                .any(|node| node.kind() == "optionalAction")
-        });
+        let mut asks = rules
+            .iter()
+            .enumerate()
+            .filter(|(_, rule)| rule.walk().iter().any(|node| is_may(node)));
         let (index, rule) = asks.next()?;
         asks.next().is_none().then(|| (rule.clone(), index))
     }
@@ -250,7 +275,16 @@ impl TreeAgent {
     ) -> Found<Option<Ir>> {
         let raw = &decision.game.raw;
         let whole_rule = matches!(rule.get("effects").items(), [only]
-            if only.kind() == "optionalAction" && !only.get("onDeclined").truthy());
+            if is_may(only) && !only.get("onDeclined").truthy());
+        // (another player's "may" is not a move of mine in the net)
+        let controller = resolving(decision)
+            .and_then(|id| self.on_stack.borrow().get(&id).cloned())
+            .map_or(card.get("controller").clone(), |item| {
+                item.get("controller").clone()
+            });
+        if controller.truthy() && controller != *decision.player_id.as_str() {
+            return Ok(None);
+        }
         let won = turns_over_when_won(rule).is_some();
         if !whole_rule && !won {
             return Ok(None);
@@ -503,9 +537,11 @@ impl TreeAgent {
             );
             return Some(decision.choose_number(n));
         }
-        let one = held.way.told("discards");
+        let (one, exiled) = (held.way.told("discards"), held.way.told("imprints"));
         let wanted: Vec<Sym> = if one.truthy() {
             vec![text(one)]
+        } else if exiled.truthy() {
+            vec![text(exiled)]
         } else {
             held.way
                 .told("discardsBoth")
@@ -514,7 +550,12 @@ impl TreeAgent {
                 .map(text)
                 .collect()
         };
-        if wanted.is_empty() || !asked.contains("discardSelection") {
+        let taken = if exiled.truthy() {
+            "chosenZoneCards"
+        } else {
+            "discardSelection"
+        };
+        if wanted.is_empty() || !asked.contains(taken) {
             return None;
         }
         let mut ids: Vec<Sym> = vec![];

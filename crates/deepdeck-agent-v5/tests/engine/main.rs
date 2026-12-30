@@ -5,6 +5,7 @@ mod copies;
 mod countered;
 mod discards;
 mod exiled;
+mod may;
 mod nomads;
 mod order;
 mod picks;
