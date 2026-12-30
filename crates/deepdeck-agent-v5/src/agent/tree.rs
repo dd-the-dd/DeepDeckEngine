@@ -1344,7 +1344,10 @@ impl TreeAgent {
         let Some(first) = types.first() else {
             return Ok(None);
         };
-        let shares = shares_of(&types, left);
+        // (only a few ways are played out often enough to tell them apart: one for each lot of cards of my hand they pay for)
+        let hand = decision.game.my_zone("hand");
+        let costs: Vec<Ir> = hand.iter().map(|card| card.definition().clone()).collect();
+        let shares = paying(&costs, &taken, shares_of(&types, left));
         let made: Vec<Sym> = shares
             .iter()
             .map(|share| sym!("{taken}{}", share.concat()))
@@ -5150,6 +5153,47 @@ fn shares_of(types: &[String], left: usize) -> Vec<Vec<String>> {
         }
     }
     out
+}
+
+/// Of these ways to share the mana, `taken` beside it, those that pay the colours of different cards, or pairs of cards: for each
+/// lot of them the one with the most types, the dearest lots first.
+fn paying(cards: &[Ir], taken: &str, mut shares: Vec<Vec<String>>) -> Vec<Vec<String>> {
+    const PLAYED_OUT: usize = 8;
+    let asks = |card: &Ir| -> String {
+        let cost = card.get("manaCost").py_str();
+        let symbols = cost.split(['{', '}']);
+        symbols
+            .filter(|s| ["W", "U", "B", "R", "G"].contains(s))
+            .collect()
+    };
+    let mut lots: Vec<(String, f64)> = vec![];
+    for (i, card) in cards.iter().enumerate() {
+        lots.push((asks(card), mana_value(card)));
+        for other in &cards[i + 1..] {
+            let both = format!("{}{}", asks(card), asks(other));
+            lots.push((both, mana_value(card) + mana_value(other)));
+        }
+    }
+    let count = |text: &str, colour: char| text.chars().filter(|c| *c == colour).count();
+    let kinds = |share: &Vec<String>| share.iter().collect::<Set<&String>>().len();
+    shares.sort_by_key(|share| std::cmp::Reverse(kinds(share)));
+    let mut out: Map<Vec<bool>, (f64, Vec<String>)> = Map::default();
+    for share in shares {
+        let made = format!("{taken}{}", share.concat());
+        let pays = |(asked, _): &(String, f64)| {
+            "WUBRG"
+                .chars()
+                .all(|colour| count(&made, colour) >= count(asked, colour))
+        };
+        let paid: Vec<bool> = lots.iter().map(pays).collect();
+        let dearest = lots.iter().zip(&paid).filter(|(_, paid)| **paid);
+        let dearest = dearest.map(|((_, worth), _)| *worth).fold(0.0, f64::max);
+        out.entry(paid).or_insert((dearest, share));
+    }
+    let mut out: Vec<(f64, Vec<String>)> = out.into_values().collect();
+    out.sort_by(|a, b| b.0.total_cmp(&a.0));
+    out.truncate(PLAYED_OUT);
+    out.into_iter().map(|(_, share)| share).collect()
 }
 
 #[cfg(test)]
