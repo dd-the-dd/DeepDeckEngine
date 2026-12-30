@@ -232,17 +232,36 @@ fn an_aura_that_falls_takes_what_it_gave() {
             &four(&[PACIFISM, OGRE]),
         );
         let (ogre, both) = (vec![OGRE.0], vec![OGRE.0, BEAR.0]);
-        for (what, word, letter, flies, attacks) in [
-            ("Pacifism, white given", "white", 'W', false, &both),
-            ("Pacifism, blue given", "blue", 'U', false, &ogre),
+        let all = table.net().transitions.all();
+        let falls = all
+            .iter()
+            .filter(|t| t.is("fall") && t.id.contains(":protection"));
+        println!(
+            "SIZE|{form:?}|{} places, {} moves, {} of them falls from protection",
+            table.net().places.len(),
+            all.len(),
+            falls.count()
+        );
+        for (what, word, letter, flies, pacified, attacks) in [
+            ("Pacifism, white given", "white", 'W', false, 1, &both),
+            ("Pacifism, blue given", "blue", 'U', false, 1, &ogre),
+            ("Pacifism twice, white given", "white", 'W', false, 2, &both),
             (
                 "Pacifism and Flight, white given",
                 "white",
                 'W',
                 true,
+                1,
                 &both,
             ),
-            ("Pacifism and Flight, blue given", "blue", 'U', true, &ogre),
+            (
+                "Pacifism and Flight, blue given",
+                "blue",
+                'U',
+                true,
+                1,
+                &ogre,
+            ),
         ] {
             for (kind, asked) in [
                 ("attack", DecisionKind::Attackers),
@@ -250,7 +269,7 @@ fn an_aura_that_falls_takes_what_it_gave() {
             ] {
                 let mut mine = vec![there(GIVER), there(BEAR), there(OGRE)];
                 mine.extend(flies.then(|| on(FLIGHT, BEAR)));
-                let mut theirs = vec![on(PACIFISM, BEAR)];
+                let mut theirs = vec![on(PACIFISM, BEAR); pacified];
                 let place = if kind == "attack" {
                     position("me", "precombatMain", &[], &[], mine, theirs)
                 } else {
@@ -386,6 +405,66 @@ fn a_shroud_the_net_does_not_read_is_told() {
                 told.contains_key(&Sym::from(key)),
                 "{form:?} {key}: {told:?}"
             );
+        }
+    }
+}
+
+/// The protection ends with the turn: the creature Pacifism fell off keeps the flying of its other Aura, no more no less.
+#[test]
+fn what_another_aura_gives_stays_after_the_turn() {
+    for form in [Form::Agent, Form::Compact] {
+        let table = Table::formed(
+            form,
+            &four(&[GIVER, BEAR, FLIGHT]),
+            &four(&[PACIFISM, OGRE]),
+        );
+        let kinds = &table.net().kinds;
+        let bears = |k: &Sym| k.contains(BEAR.0);
+        let mut seen = 0;
+        for ((_, kind), info) in kinds.iter().filter(|((q, k), _)| *q == *"me" && bears(k)) {
+            let held = |k: &str| info.keywords.has(k);
+            let protected = info.keywords.iter().any(|k| k.starts_with("protection:"));
+            if !protected || !held("flying") || held("cantAttack") || info.pumped {
+                continue;
+            }
+            seen += 1;
+            let after = info.base.expect("the protection ends");
+            let after = &kinds[&(Sym::from("me"), after)];
+            assert!(
+                after.keywords.has("flying"),
+                "{form:?} {kind}: {:?}",
+                info.base
+            );
+        }
+        assert!(seen > 0, "{form:?}: no such kind");
+    }
+}
+
+/// Two Auras of two colours that both give flying: the one that falls leaves it to the other.
+#[test]
+fn an_aura_that_falls_leaves_what_another_gives() {
+    let wings: Printed = (
+        "White Wings",
+        "Enchantment — Aura",
+        "{W}",
+        "",
+        "Enchant creature\nEnchanted creature has flying.",
+    );
+    for form in [Form::Agent, Form::Compact] {
+        let table = Table::formed(form, &four(&[GIVER, BEAR, FLIGHT, wings]), &four(&[OGRE]));
+        for (auras, flies) in [(vec![FLIGHT, wings], true), (vec![wings], false)] {
+            let mut mine = vec![there(GIVER), there(BEAR)];
+            mine.extend(auras.iter().map(|aura| on(*aura, BEAR)));
+            let place = position("me", "precombatMain", &[], &[], mine, vec![there(OGRE)]);
+            let (_, held) = net_declares(&table, &place, 'W', "attack");
+            let bear = held.iter().find(|p| p.starts_with("bf:me:"));
+            let bear = bear.expect("the creature is there");
+            assert_eq!(
+                bear.contains("flying"),
+                flies,
+                "{form:?} {auras:?}: {held:?}"
+            );
+            assert!(!held.iter().any(|p| p.contains("White Wings")), "{held:?}");
         }
     }
 }

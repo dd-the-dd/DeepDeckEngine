@@ -2,7 +2,9 @@
 //! permanent, what happens when either leaves, equip, and the abilities an Aura gives.
 
 use super::core::{Builder, card_of};
-use super::tools::{none_in, one, parts, tag, text_of, text_or, tok, type_line, variant, who};
+use super::tools::{
+    none_in, one, parts, some_in, tag, text_of, text_or, tok, type_line, variant, who,
+};
 use crate::cards::cast_profile::card_colors;
 use crate::cards::graph::other;
 use crate::cards::readers::{
@@ -853,6 +855,7 @@ impl Builder {
     /// 704.5m), as a state-based check; a move that turns a creature into another kind takes one of its Auras along.
     /// Run after the combat net.
     pub fn auras_fall(&mut self) {
+        self.bared_links();
         let mut links: Map<(Sym, Sym), Vec<(Sym, Sym)>> = Map::default();
         for place in self
             .net
@@ -997,14 +1000,157 @@ impl Builder {
                 shed.tell(crate::shields::NEEDS, crate::shields::letters(&colors));
             }
             shed.label = sym!("{} (protection from its colour)", shed.label);
-            shed.outputs.extend(linked.into_iter().chain(bonus_arcs(
-                q,
-                kind,
-                (-power, -toughness),
-            )));
-            self.net.add(shed);
+            shed.outputs.extend(linked);
+            // the creature kept as it is, its bonus undone beside it
+            let stays = |suffix: String, guards: Vec<Guard>| {
+                let mut t = shed.clone();
+                t.id = sym!("{}{suffix}", t.id);
+                t.guards = guards;
+                t.outputs.extend(bonus_arcs(q, kind, (-power, -toughness)));
+                t
+            };
+            let Some((bare, given)) = self.bared(side, aura, q, kind) else {
+                self.net.add(stays(String::new(), vec![]));
+                continue;
+            };
+            // what it gave leaves with it: the creature goes to the kind without, wherever it is, its other Auras along
+            let others: Vec<(Sym, Sym)> = links
+                .get(&(q, kind))
+                .into_iter()
+                .flatten()
+                .copied()
+                .filter(|other| *other != (side, aura))
+                .collect();
+            let link = |(s, a): (Sym, Sym), kind: Sym| sym!("enchants:{s}:{a}:{q}:{kind}");
+            let mut rivals: Vec<Sym> = vec![];
+            for other in others.iter().copied() {
+                let theirs = self.given_by(other.0, other.1);
+                let shared = given.iter().filter(|k| theirs.contains(k)).count();
+                if shared > 0 {
+                    rivals.push(link(other, kind)); // another Aura on it gives that too
+                }
+                if shared > 0 && shared < given.len() {
+                    self.said("protection:auraGivesPartOfAnother");
+                }
+                if self.aura_bonus(other.0, other.1, q, kind) != (0.0, 0.0) {
+                    self.said("protection:auraBesideABonus"); // (which kind of the lineage holds it is not known)
+                }
+            }
+            let lent =
+                |t: &Arc<Transition>| t.told("grant").sym().is_some_and(|k| given.contains(&k));
+            if self.net.transitions.all().iter().any(lent) {
+                self.said("protection:auraKeywordAlsoGranted"); // (until end of turn: it goes with the Aura's)
+            }
+            for zone in IN_PLAY_ZONES {
+                let here = sym!("{zone}:{q}:{kind}");
+                if !self.net.has(here) {
+                    continue;
+                }
+                let mut t = shed.clone();
+                t.id = sym!("{}{}", t.id, tag(zone));
+                t.guards = rivals.iter().map(|p| none_in(*p)).collect();
+                t.inputs.push((here, one()));
+                t.outputs.push((sym!("{zone}:{q}:{bare}"), one()));
+                for other in others.iter().copied() {
+                    let old = link(other, kind);
+                    let along = least(one(), tok(old));
+                    t.inputs.push((old, along));
+                    t.outputs.push((link(other, bare), along));
+                }
+                self.net.add(t);
+            }
+            for (i, rival) in rivals.iter().enumerate() {
+                self.net
+                    .add(stays(format!(":beside{i}"), vec![some_in(*rival)]));
+            }
+            if self.net.pairs.values().any(|owner| *owner == (q, kind)) {
+                // a creature in a block has no such move: it keeps what the Aura gave until combat ends
+                self.said("protection:auraInABlock");
+                let rest = IN_PLAY_ZONES[1..]
+                    .iter()
+                    .map(|zone| (-1.0, sym!("{zone}:{q}:{kind}"), false));
+                let elsewhere = Guard::le(
+                    sym!("{}:{q}:{kind}", IN_PLAY_ZONES[0]),
+                    lin(0.0, rest, -1e9),
+                );
+                self.net.add(stays(":inABlock".into(), vec![elsewhere]));
+            }
         }
         self.equipment_falls();
+    }
+
+    /// The keywords an Aura gives the creature it enchants, haste apart (`attach_variants` keeps it in no kind).
+    fn given_by(&self, side: Sym, aura: Sym) -> Vec<Sym> {
+        let attached = self.attached.get(&sym!("{side}:{aura}"));
+        let given = attached.map_or(&[][..], |held| held.get("keywords").items());
+        given
+            .iter()
+            .map(text_of)
+            .filter(|k| *k != "haste")
+            .collect()
+    }
+
+    /// The kind of a creature once an Aura that protection takes off has left, and the keywords that go with it: the card's
+    /// own kind with what else this one has. None where the kind holds nothing of the Aura.
+    fn bared(&mut self, side: Sym, aura: Sym, q: Sym, kind: Sym) -> Option<(Sym, Vec<Sym>)> {
+        let info = self.net.kinds.get(&(q, kind))?.clone();
+        let colors = card_colors(&self.card_def(side, aura));
+        if info.blank || !Self::sheds_equipment(&info, &colors) {
+            return None;
+        }
+        let source = *info.parents.last()?;
+        let own = self.net.kinds.get(&(q, source))?.clone();
+        let mut given = self.given_by(side, aura);
+        given.retain(|k| !own.keywords.has(k));
+        if given.is_empty() || !given.iter().all(|k| info.keywords.has(k)) {
+            return None;
+        }
+        let bonus = self.aura_bonus(side, aura, q, kind);
+        let without = |b: &mut Self, held: &Kind| {
+            let kept = held.keywords.iter();
+            let kept: Vec<Sym> = kept
+                .filter(|k| !given.contains(k) && !own.keywords.has(k))
+                .collect();
+            // (the body holds the bonus where the kind holds the keywords)
+            let worn = given.iter().all(|k| held.keywords.has(k));
+            let (power, toughness) = if worn { bonus } else { (0.0, 0.0) };
+            let body = (held.power - power, held.toughness - toughness);
+            derive_kind(&mut b.net, q, source, &kept, body.0, body.1)
+        };
+        let bare = without(self, &info);
+        // what this kind is once the turn is over, without the Aura too: what another Aura gives stays
+        let ends = info.ends_as(kind);
+        if let Some(after) = self.net.kinds.get(&(q, ends)).cloned() {
+            let after = without(self, &after);
+            if after != bare {
+                self.kind_mut(q, bare).base.get_or_insert(after);
+            }
+        }
+        Some((bare, given))
+    }
+
+    /// The links of the Aura that stay on a creature another one falls off (`bared`), before the moves that take links along
+    /// are written.
+    fn bared_links(&mut self) {
+        let mut places = self.net.places_from("enchants:");
+        let mut at = 0;
+        while at < places.len() {
+            let (side, aura, q, kind) = link_of(places[at]);
+            at += 1;
+            let Some((bare, _)) = self.bared(side, aura, q, kind) else {
+                continue;
+            };
+            for other in places.clone() {
+                let (s, a, theirs, on) = link_of(other);
+                if (theirs, on) != (q, kind) || (s, a) == (side, aura) {
+                    continue;
+                }
+                let link = self.rule_place(sym!("enchants:{s}:{a}:{q}:{bare}"), s);
+                if !places.contains(&link) {
+                    places.push(link);
+                }
+            }
+        }
     }
 
     /// Does a creature of this kind lose an Equipment of these colours? (One of a model kind may: `NEEDS` tells which.)
