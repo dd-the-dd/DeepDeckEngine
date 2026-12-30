@@ -6,6 +6,7 @@ pub mod children;
 pub mod combat_search;
 pub mod comparator;
 pub mod components;
+pub mod debts;
 pub mod landmarks;
 pub mod loop_steps;
 pub mod mover;
