@@ -7,8 +7,8 @@ use super::core::Builder;
 use super::effects::delayed_leave;
 use super::stack::own_place;
 use super::tools::{
-    effect_at, holds, less, node, one, part, parts, path_of, rule_at, tag, terms_of, text_of,
-    text_or, tok, type_line, variant, who,
+    effect_at, holds, less, node, numbered, one, part, parts, path_of, rule_at, tag, terms_of,
+    text_of, text_or, tok, type_line, variant, who,
 };
 use crate::cards::cast_profile::walk;
 use crate::cards::face_down::{FACE_DOWN, gone_to};
@@ -1351,7 +1351,8 @@ impl Builder {
             .face
             .get(&(ability, text_of(edge.get("provenance").get("path"))))
             .copied()
-            .filter(|_| !base.renumbered());
+            .filter(|_| !base.renumbered())
+            .map(|arc| numbered(base, arc));
         let mut damage: Option<f64> = None;
         let mut variable: Option<Expr> = None;
         if effect == "dealDamage" {

@@ -8,7 +8,9 @@ use crate::build::core::{Builder, EachDestroyed, TARGET_POWER, creatures};
 use crate::build::declared::unread_condition;
 use crate::build::mass_returns::mass_return;
 use crate::build::time_counters::in_set_aside;
-use crate::build::tools::{Entry, effect_at, one, path_of, rule_at, text_of, text_or, tok};
+use crate::build::tools::{
+    Entry, effect_at, numbered, one, path_of, rule_at, text_of, text_or, tok,
+};
 use crate::cards::face_down::FACE_DOWN;
 use crate::cards::game_pieces::GIVEN_UP;
 use crate::cards::graph::other;
@@ -2344,13 +2346,18 @@ impl Builder {
                 }
                 let mut variants: Vec<Transition> = Vec::new();
                 for base in out {
+                    let written = |arcs: &[(Sym, Expr)]| -> Arcs {
+                        arcs.iter().map(|arc| numbered(&base, *arc)).collect()
+                    };
+                    let (foes, owns) = (&written(foes)[..], &written(owns)[..]);
                     let there: Arcs = base
                         .outputs
                         .iter()
                         .filter(|arc| foes.contains(arc))
                         .copied()
                         .collect();
-                    if there.iter().all(|f| self.copy_arcs.contains(f)) {
+                    let copies = written(&self.copy_arcs);
+                    if there.iter().all(|f| copies.contains(f)) {
                         // a variant aimed at a creature dropped the player's arc, not its storm copies'
                         variants.push(base);
                         continue;

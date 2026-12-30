@@ -88,6 +88,21 @@ pub fn less(arcs: &Arcs, gone: Option<(Sym, crate::Expr)>) -> Arcs {
     }
     out
 }
+/// An arc noted as the ability was read, as `t` has it: `chosen_variants` wrote the number chosen in its place.
+pub fn numbered(t: &Transition, arc: (Sym, crate::Expr)) -> (Sym, crate::Expr) {
+    let Some(n) = t.told("chosen").num() else {
+        return arc;
+    };
+    if t.outputs.contains(&arc) || t.inputs.contains(&arc) {
+        return arc;
+    }
+    let numbers = arc.1.reads().into_iter();
+    let numbers = numbers.filter(|p| p.starts_with("bound:chosen:"));
+    let stats = numbers
+        .map(|p| (p, constant(n)))
+        .collect::<crate::Map<_, _>>();
+    (arc.0, arc.1.bound_to(&stats))
+}
 /// `Transition(id, base.kind, base.side, base.card, label, ...)` with the base's inputs, reads, guards, outputs,
 /// generic cost, most fires and provenance: no reset, transfer, urgency nor batch.
 pub fn variant(base: &Transition, id: Sym, label: Sym) -> Transition {

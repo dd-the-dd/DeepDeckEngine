@@ -201,7 +201,7 @@ const BLAZE: Printed = (
 /// One cast for each X and each target, for the mana it asks (CR 107.3a, 601.2b).
 #[test]
 fn the_damage_of_a_targeted_spell_is_the_x_paid() {
-    let places = ["creatures:opponent", "life:opponent", "mana:me"];
+    let places = ["creatures:opponent", "life:me", "life:opponent", "mana:me"];
     let place = super::turn_events::position(
         "precombatMain",
         &["R", "R", "R", "R"],
@@ -212,7 +212,10 @@ fn the_damage_of_a_targeted_spell_is_the_x_paid() {
     );
     for table in tables(&[BLAZE], &[PIKER, GIANT]) {
         for x in 0_i64..=3 {
-            for target in ["Goblin Piker", "Hill Giant", "opponent"] {
+            for target in ["Goblin Piker", "Hill Giant", "opponent", "me"] {
+                if (x, target) == (0, "me") {
+                    continue; // (it does what the one on the opponent does: one move for both)
+                }
                 let mut before = None;
                 let (state, _) = table.play(&place, |state, request| {
                     let free = request.player_id == "me"
