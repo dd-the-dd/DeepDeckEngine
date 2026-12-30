@@ -394,35 +394,9 @@ fn project_session_view(mut view: GameSessionView, viewer_player_id: &str) -> Ga
                 })
         })
         .collect::<BTreeSet<_>>();
-    // CR 401.2: a static `play with the top card of PLAYERS' libraries
-    // revealed` makes each affected player's top card public.
-    let players = &view.state.players;
-    let revealed_library_tops = players
-        .iter()
-        .filter(|source_player| !source_player.has_lost)
-        .flat_map(|source_player| {
-            source_player
-                .battlefield
-                .iter()
-                .filter(|source| source.controller == source_player.id)
-                .flat_map(|source| source.definition.rules.iter())
-                .filter(|rule| rule["kind"].as_str() == Some("staticAbility"))
-                .flat_map(|rule| rule["modifiers"].as_array().into_iter().flatten())
-                .filter(|modifier| modifier["kind"].as_str() == Some("revealLibraryTop"))
-                .flat_map(move |modifier| {
-                    let population = modifier["player"]["kind"].as_str();
-                    players
-                        .iter()
-                        .filter(|player| !player.has_lost)
-                        .filter(move |player| match population {
-                            Some("eachPlayer") => true,
-                            Some("opponentsOf") => player.id != source_player.id,
-                            _ => player.id == source_player.id,
-                        })
-                        .map(|player| player.id.clone())
-                })
-        })
-        .collect::<BTreeSet<_>>();
+    // CR 401.5: a static ability shows the top card of a library, to every
+    // player or only to the library's owner.
+    view.library_tops = crate::engine::GameEngine::shown_library_tops(&view.state);
     // CR 406.3: a face-down exiled card is shown only to a viewer an effect
     // lets look at it (or to the chooser of a decision offering it).
     let hidden_exile_card_ids = view
@@ -464,6 +438,11 @@ fn project_session_view(mut view: GameSessionView, viewer_player_id: &str) -> Ga
             .filter_map(Value::as_str)
             .collect::<BTreeSet<_>>();
         let top_library_index = player.library.len().checked_sub(1);
+        let library_top_is_shown = match view.library_tops.get(&player.id) {
+            Some(crate::engine::LibraryTopAudience::Everyone) => true,
+            Some(crate::engine::LibraryTopAudience::Owner) => seen_player_ids.contains(&player.id),
+            None => false,
+        };
         for (index, card) in player.library.iter_mut().enumerate() {
             if viewer_is_sideboarding && player.id == viewer_player_id {
                 continue;
@@ -478,7 +457,7 @@ fn project_session_view(mut view: GameSessionView, viewer_player_id: &str) -> Ga
             // Ponder's player sees all three cards it put back, not only
             // the top one.
             if known_library_card_ids.contains(card.instance_id.as_str())
-                || (top_library_index == Some(index) && revealed_library_tops.contains(&player.id))
+                || (library_top_is_shown && top_library_index == Some(index))
             {
                 card.flags.insert("knownToViewer".to_string(), true);
                 continue;
@@ -630,6 +609,7 @@ pub(crate) fn project_ai_state(
             cast_costs: BTreeMap::new(),
             target_prompts: BTreeMap::new(),
             chosen_values: BTreeMap::new(),
+            library_tops: BTreeMap::new(),
             decision: Some(request.clone()),
             playable_cards: None,
             error: None,
@@ -3303,6 +3283,7 @@ mod tests {
             cast_costs: BTreeMap::new(),
             target_prompts: BTreeMap::new(),
             chosen_values: BTreeMap::new(),
+            library_tops: BTreeMap::new(),
             decision: Some(crate::engine::EngineDecisionRequest {
                 decided_by_player_id: None,
                 id: "priority:1".to_string(),

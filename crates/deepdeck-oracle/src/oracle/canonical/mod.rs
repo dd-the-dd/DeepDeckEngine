@@ -20,13 +20,13 @@ mod x_value_sentence;
 
 pub(crate) use abilities::keyword_template_expansion::{
     compile_class_level_up_line, expand_keyword_template_line, keyword_expansion_rules,
+    template_keyword_line_items,
 };
 use abilities::*;
 use automata::*;
 pub(crate) use card_composition::{compose_card_rules_for_request, relink_linked_exile_readers};
 pub(crate) use cleave_paragraph::*;
 pub(crate) use context::CanonicalRuleDraft;
-
 #[cfg(test)]
 pub(crate) use dispatch::parse_canonical_rule;
 pub(crate) use dispatch::{CanonicalParseOutcome, parse_canonical_rule_native};
@@ -45,13 +45,6 @@ pub(crate) fn spell_paragraph_continuation(
     failure_state: &str,
 ) -> Option<usize> {
     automata::spell_paragraph_continuation(tokens, failure_state)
-}
-
-/// The items of a keyword line that lists a template keyword (CR 702.1).
-pub(crate) fn template_keyword_line_items(
-    tokens: &[crate::oracle::model::RecognizedEntity],
-) -> Option<Vec<(usize, usize)>> {
-    automata::template_keyword_line_items(tokens)
 }
 
 pub(crate) fn compile_named_token_catalog_rules(

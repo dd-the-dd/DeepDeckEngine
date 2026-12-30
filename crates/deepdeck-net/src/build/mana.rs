@@ -628,10 +628,13 @@ impl Builder {
                     lin(1.0, places[1..].iter().map(|p| (-1.0, *p, false)), 0.0),
                 ));
             }
-            for mut anywhere in self.sacrificed_itself(&mut t, side, name, rule) {
-                for source in self.untapped_source(&mut anywhere, side, name) {
-                    for paid in self.tap_chosen_variants(&source, side, name, rule) {
-                        self.net.add(paid);
+            // ("Sacrifice a Goblin: add {R}": one move per permanent given up)
+            for mut given in self.sacrifice_variants(&t, side, name, rule) {
+                for mut anywhere in self.sacrificed_itself(&mut given, side, name, rule) {
+                    for source in self.untapped_source(&mut anywhere, side, name) {
+                        for paid in self.tap_chosen_variants(&source, side, name, rule) {
+                            self.net.add(paid);
+                        }
                     }
                 }
             }

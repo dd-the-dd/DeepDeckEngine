@@ -40,13 +40,9 @@ impl GameEngine {
 
         let requested_origin = granted_mana_program::declared_origin(action)?;
         let rule = self.resolve_mana_program(&source, requested_origin.as_ref())?;
-        let has_tap_cost = rule.as_ref().map_or(true, |rule| {
-            rule["costs"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .any(|cost| value_kind(cost) == Some("tap"))
-        });
+        let has_tap_cost = rule
+            .as_ref()
+            .map_or(true, |rule| rule_taps_its_source(rule));
         if has_tap_cost && self.permanent_cannot_pay_tap_symbol(&source) {
             return Err(EngineError::new("mana ability source cannot be tapped"));
         }

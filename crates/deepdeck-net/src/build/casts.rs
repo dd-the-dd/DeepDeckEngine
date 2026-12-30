@@ -2349,9 +2349,11 @@ impl Builder {
             bases.push(base);
         }
         let mut chosen = vec![];
+        self.fixed_x = self.unpaid_x(side, definition, suffix);
         for base in &bases {
             chosen.extend(self.chosen_variants(base, side, &spell_rules, false, x_in_cost));
         }
+        self.fixed_x = None;
         for (base, numbers) in chosen {
             self.chosen = numbers; // the targets' damage reads the chosen number too
             let asked = self.asked_to_pay(side, &spell_rules, storm);
@@ -2384,6 +2386,7 @@ impl Builder {
                             ));
                         }
                         for aimed in aimed {
+                            let unaimed = aimed.id == t.id;
                             let paid = match &sacrificed {
                                 Some((where_, exclude)) => {
                                     self.cost_sacrifices(&aimed, side, name, where_, *exclude)
@@ -2396,10 +2399,14 @@ impl Builder {
                                         .own_sacrifices(&paid, side, name, &where_, false, false),
                                     None => self.kicker_sacrifices(&paid, side, name, kicker),
                                 };
+                                let priced = self.cost_sacrifice.is_some();
                                 for kicked in kicked {
                                     for countered in self.spell_counters(&kicked, side, definition)
                                     {
-                                        let plain = countered.id == t.id; // no target, no copy, no other choice
+                                        // no target, no copy, no other choice than what is sacrificed for its cost
+                                        let plain = unaimed
+                                            && countered.id == kicked.id
+                                            && (priced || kicked.id == paid.id);
                                         let made = if storm {
                                             self.copies_joined(&countered)
                                         } else {
@@ -2615,8 +2622,12 @@ impl Builder {
         }
         if x_in_cost != 0 && choices.is_empty() {
             // a spell's X, announced as it is cast and paid with its mana cost (CR 107.3, 601.2b): one cast per X
-            choices.push((X_DECISION.into(), 0, self.written(&all), None));
-            x_cost = Some((x_in_cost, None));
+            // (or the one X there is when that cost is not paid)
+            let (least, most) = self
+                .fixed_x
+                .map_or_else(|| (0, self.written(&all)), |x| (x, x));
+            choices.push((X_DECISION.into(), least, most, None));
+            x_cost = Some((if self.fixed_x.is_some() { 0 } else { x_in_cost }, None));
         }
         if choices.len() > 1 {
             self.said("chooseNumber:several");
@@ -2624,7 +2635,8 @@ impl Builder {
         let Some((binding, least, most, offset)) = choices.first().copied() else {
             return vec![(base.clone(), Map::default())];
         };
-        let free = x_cost.is_some() || offset.is_some(); // no maximum but what pays for it (`moves`)
+        // no maximum but what pays for it (`moves`)
+        let free = x_cost.is_some_and(|(per_x, _)| per_x != 0) || offset.is_some();
         let placeholder = sym!("bound:chosen:{binding}");
         let is_x = binding == X_DECISION && x_cost.is_some();
         // the choices that take and make nothing (X = 0 of an ability with no other cost): left out, unless every
@@ -2701,6 +2713,25 @@ impl Builder {
                 .push((t, Map::from_iter([(binding, n as f64)])));
         }
         if out.is_empty() { idle } else { out }
+    }
+
+    /// The X of a cast for an alternative cost (`suffix`): the mana value of the card it exiles when the cost says so,
+    /// else 0 (CR 107.3b). None when the mana cost is paid, and for an exiled card that is not known.
+    fn unpaid_x(&self, side: Sym, definition: &Ir, suffix: Sym) -> Option<i64> {
+        let (_, way) = suffix.as_str().split_once("@alt")?;
+        let digits = way.split(|c: char| !c.is_ascii_digit()).next()?;
+        let profile = cast_profile(definition);
+        let alt = profile
+            .get("alternativeCosts")
+            .items()
+            .get(digits.parse::<usize>().ok()?)?;
+        if !alt.get("pitchX").truthy() {
+            return Some(0);
+        }
+        let (_, card) = way.split_once(EXILING)?;
+        let card = card.split(['#', '~']).next()?;
+        self.defined(side, card.into())
+            .map(|d| mana_value(d) as i64)
     }
 
     /// `written`: the largest number written out for a choice with no maximum: past every number of the cards it is
