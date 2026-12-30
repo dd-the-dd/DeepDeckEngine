@@ -27,7 +27,6 @@ impl GameEngine {
                 "the land card cannot enter the battlefield from its source zone",
             ));
         }
-        let land_graveyard_destination = self.prepare_card_graveyard_destination(instance_id)?;
         let (mut card, movement_source) = self.take_action_source_card(player_index, action)?;
         card_zone_transition::reset_movement_card(&mut card, &movement_source)?;
         if let Some(face_index) = action
@@ -60,6 +59,12 @@ impl GameEngine {
         self.apply_enter_replacements_allowing_replaced_entry(&mut card, provider)?;
         if card.flags.remove("enterGraveyardInstead").unwrap_or(false) {
             let card_id = card.instance_id.clone();
+            // Only a land that does not enter goes to a graveyard: its owner
+            // orders the replacements of that move here (CR 616.1), and an
+            // ordinary land play neither reads them nor asks about them.
+            let owner_index = self.player_index(&card.owner)?;
+            let land_graveyard_destination =
+                self.prepare_graveyard_destination_with(owner_index, &card, Some(&mut *provider))?;
             let destination = if self.put_owned_card_into_prepared_graveyard(
                 player_index,
                 card_zone_transition::OwnedMovementCard {
@@ -125,7 +130,6 @@ impl GameEngine {
         }
         self.ensure_prepared_spell_copy(&card_id)?;
         self.enqueue_enter_battlefield_triggers(&trigger_source);
-        self.check_life_totals();
-        Ok(())
+        self.check_life_totals_with_provider(Some(provider))
     }
 }
