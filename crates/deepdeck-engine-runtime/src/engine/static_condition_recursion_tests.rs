@@ -110,3 +110,128 @@ fn a_static_condition_reading_its_own_effective_type_is_evaluated_once() {
         assert_eq!(has, added, "{printed}: reads {read}, adds {add}");
     }
 }
+
+/// Printed creatures whose static condition reads a power: name, mana cost,
+/// power, toughness and Oracle text.
+const READS_POWER: &[(&str, &str, &str, &str, &str)] = &[
+    (
+        "Lambholt Pacifist",
+        "{1}{G}",
+        "3",
+        "3",
+        "This creature can't attack unless you control a creature with power 4 or greater.",
+    ),
+    (
+        "Tiger-Dillo",
+        "{1}{R}",
+        "4",
+        "3",
+        "This creature can't attack or block unless you control another creature with power 4 or greater.",
+    ),
+    (
+        "Technodrome",
+        "{2}",
+        "3",
+        "3",
+        "Reach, trample\nThis creature can't attack or block unless its power is 6 or greater.",
+    ),
+    (
+        "Karsus Depthguard",
+        "{2}{R}",
+        "4",
+        "3",
+        "Defender\nAs long as this creature's power is 5 or greater, it can attack as though it didn't have defender.",
+    ),
+    (
+        "Drowsing Tyrannodon",
+        "{1}{G}",
+        "3",
+        "3",
+        "Defender\nAs long as you control a creature with power 4 or greater, this creature can attack as though it didn't have defender.",
+    ),
+    ("Bear", "{1}{G}", "2", "2", ""),
+];
+
+fn printed(name: &str) -> CardDefinition {
+    use crate::model::{PlayableCardInput, compile_playable_card};
+    use crate::oracle::OracleCardParseRequest;
+    let (_, mana, power, toughness, text) = READS_POWER.iter().find(|card| card.0 == name).unwrap();
+    compile_playable_card(PlayableCardInput {
+        id: name.to_string(),
+        face_id: None,
+        is_token: false,
+        is_game_piece: false,
+        is_sideboard: false,
+        power: Some(power.to_string()),
+        toughness: Some(toughness.to_string()),
+        oracle: OracleCardParseRequest {
+            card_name: name.to_string(),
+            type_line: "Creature — Test".to_string(),
+            mana_cost: Some(mana.to_string()),
+            oracle_text: Some(text.to_string()),
+            layout: None,
+            faces: Vec::new(),
+        },
+    })
+    .unwrap_or_else(|error| panic!("{name}: {error}"))
+    .card
+}
+
+/// Whether `name` may attack and may block beside another creature, each
+/// with that many +1/+1 counters.
+fn may_attack_and_block(name: &str, counters: i32, other_counters: i32) -> (bool, bool) {
+    let mut engine = board("Artifact");
+    let creature = |name: &str, owner: &str, number: usize, counters: i32| {
+        let mut card = card_instance(owner, &printed(name), number);
+        card.summoning_sick = false;
+        card.counters.insert("+1/+1".to_string(), counters);
+        card
+    };
+    let mine = creature(name, "p0", 74, counters);
+    let id = mine.instance_id.clone();
+    let attacker = creature("Bear", "p1", 75, 0);
+    let attacking = attacker.instance_id.clone();
+    engine.state.players[0].battlefield = vec![mine, creature("Bear", "p0", 76, other_counters)];
+    engine.state.players[1].battlefield = vec![attacker];
+    engine.state.active_player = 0;
+    let attacks = engine
+        .legal_attacker_actions(&BTreeSet::new())
+        .iter()
+        .any(|action| action.attacker_id.as_deref() == Some(id.as_str()));
+    engine.state.active_player = 1;
+    let blocks = engine
+        .legal_blocker_actions(0, &[attacking], &BTreeSet::new(), &BTreeMap::new())
+        .iter()
+        .any(|action| action.blocker_id.as_deref() == Some(id.as_str()));
+    (attacks, blocks)
+}
+
+/// A power is read without the conditions of the abilities that do not define
+/// it (CR 613.4a, 604.3): those may read that very power, or the power of a
+/// group the permanent is in.
+#[test]
+fn a_static_condition_over_a_power_reads_without_recursing() {
+    for (name, counters, other_counters, attacks, blocks) in [
+        // A creature of power 4 or greater, this one or another.
+        ("Lambholt Pacifist", 0, 0, false, true),
+        ("Lambholt Pacifist", 1, 0, true, true),
+        ("Lambholt Pacifist", 0, 2, true, true),
+        // Another one: its own power of 4 is not enough.
+        ("Tiger-Dillo", 0, 0, false, false),
+        ("Tiger-Dillo", 0, 2, true, true),
+        // Its own power.
+        ("Technodrome", 2, 4, false, false),
+        ("Technodrome", 3, 0, true, true),
+        ("Karsus Depthguard", 0, 4, false, true),
+        ("Karsus Depthguard", 1, 0, true, true),
+        ("Drowsing Tyrannodon", 0, 0, false, true),
+        ("Drowsing Tyrannodon", 0, 2, true, true),
+    ] {
+        let may = on_small_stack(move || may_attack_and_block(name, counters, other_counters));
+        assert_eq!(
+            may,
+            (attacks, blocks),
+            "{name} with {counters} counters, beside a Bear with {other_counters}"
+        );
+    }
+}
