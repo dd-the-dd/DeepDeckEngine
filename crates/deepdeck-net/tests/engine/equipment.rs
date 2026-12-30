@@ -176,11 +176,14 @@ fn it_is_not_known_which_of_two_wears_one_that_gives_none() {
 
 /// The power of each of my creatures in play, by its card.
 fn powers(net: &Live, marking: &Marking) -> Vec<String> {
+    powers_of("me", net, marking)
+}
+fn powers_of(player: &str, net: &Live, marking: &Marking) -> Vec<String> {
     let mut held = vec![];
     for ((side, kind), info) in net.kinds.iter() {
         let places = deepdeck_net::kinds::in_play_places(net, *side, *kind);
         let there: f64 = places.iter().map(|p| marking.at(*p)).sum();
-        if *side == *"me" && there > 0.0 {
+        if *side == *player && there > 0.0 {
             let power = deepdeck_net::kinds::power_of(*side, *kind, info).value(marking);
             held.push(format!("{} x{there}: {power}", info.card.unwrap_or(*kind)));
         }
@@ -249,4 +252,151 @@ fn its_bonus_goes_with_it() {
         }
     }
     assert!(made.contains(&expected), "{made:?}");
+}
+
+/// I cast this spell at that card, a gear on the first of these Bears, both their controller's: what the Engine has once it
+/// has resolved, and what each cast of the net's gives. `read` is what is compared.
+fn cast_at(
+    spell: Printed,
+    target: &str,
+    gear: Printed,
+    (owner, bears): (&str, usize),
+    read: impl Fn(&Live, &Marking) -> Vec<String>,
+) -> (Table, Vec<String>, Vec<String>, Vec<Vec<String>>) {
+    let mut worn = vec![gear];
+    worn.extend(vec![BEARS; bears]);
+    let mut field = vec![at(gear.0, json!({"attachedTo": "bear 0"}))];
+    field.extend((0..bears).map(|n| at(BEARS.0, json!({"localId": format!("bear {n}")}))));
+    let (mut mine, mut theirs) = (vec![spell, SWAMP], vec![SWAMP]);
+    let (mut my_field, mut their_field) = (vec![], vec![]);
+    if owner == "me" {
+        mine.extend(worn);
+        my_field = field;
+    } else {
+        theirs.extend(worn);
+        their_field = field;
+    }
+    let table = Table::new(&mine, &theirs);
+    let library = vec![json!({"definitionId": "Swamp"}); 8];
+    let position = json!({"turnNumber": 3, "activePlayerId": "me", "step": "precombatMain", "players": [
+        {"playerId": "me", "life": 20, "hand": [{"definitionId": spell.0}], "battlefield": my_field, "library": library},
+        {"playerId": "opponent", "life": 20, "battlefield": their_field, "library": library},
+    ]});
+    let mut shown: Vec<GameState> = vec![];
+    let _ = table.play(&position, |state, request| {
+        let mine = request.kind == DecisionKind::Priority && request.player_id == "me";
+        if !mine || !state.stack.is_empty() {
+            let pass = |o: &LegalAction| o.kind == ActionKind::PassPriority;
+            return request.options.iter().position(pass).or(Some(0));
+        }
+        shown.push(state.clone());
+        if shown.len() > 1 {
+            return None;
+        }
+        // the Bears that wear it, or the gear
+        let mut all = state.players.iter().flat_map(|p| &p.battlefield);
+        let gear = all.find(|c| c.definition.name == gear.0).expect("in play");
+        let aimed = if target == BEARS.0 {
+            gear.attached_to.clone().expect("it is worn")
+        } else {
+            gear.instance_id.clone()
+        };
+        request.options.iter().position(|o| {
+            let at_it = |t: &TargetRef| matches!(t, TargetRef::Permanent { instance_id } if *instance_id == aimed);
+            o.kind == ActionKind::CastSpell && o.targets.values().any(at_it)
+        })
+    });
+    let [before, after] = &shown[..] else {
+        panic!("{} is cast once: {}", spell.0, shown.len())
+    };
+    let start = table.marking(before, "me");
+    let moves = table.net.enabled_transitions(&start);
+    let casts = moves
+        .iter()
+        .filter(|t| t.is("cast") && t.card == Some(Sym::from(spell.0)));
+    let made: Vec<_> = casts
+        .map(|t| read(&table.net, &table.net.settle(&table.net.fire(&start, t))))
+        .collect();
+    let (was, is) = (
+        read(&table.net, &start),
+        read(&table.net, &table.marking(after, "me")),
+    );
+    (table, was, is, made)
+}
+/// The powers of my creatures, and what each is and wears.
+fn all_of_mine(net: &Live, marking: &Marking) -> Vec<String> {
+    let mut held = powers(net, marking);
+    held.extend(creatures(marking));
+    held
+}
+const BREAK: Printed = (
+    "Plain Break",
+    "Instant",
+    "{0}",
+    "",
+    "Destroy target artifact.",
+);
+const KILL: Printed = (
+    "Plain Kill",
+    "Instant",
+    "{0}",
+    "",
+    "Destroy target creature.",
+);
+const TAKE: Printed = (
+    "Plain Theft",
+    "Sorcery",
+    "{0}",
+    "",
+    "Gain control of target creature.",
+);
+
+#[test]
+fn its_bonus_leaves_with_it() {
+    for gear in [PLAIN, FLYING] {
+        for bears in [1, 2] {
+            let (_, was, is, made) = cast_at(BREAK, gear.0, gear, ("me", bears), all_of_mine);
+            assert_ne!(was, is, "{}: the Engine takes the bonus off", gear.0);
+            assert!(
+                is.iter()
+                    .any(|held| *held == format!("{} x{bears}: 2", BEARS.0)),
+                "{is:?}"
+            );
+            assert!(made.contains(&is), "{}, {bears}: {is:?}\n{made:?}", gear.0);
+        }
+    }
+}
+#[test]
+fn it_is_on_nothing_once_its_creature_has_died() {
+    for (gear, bears) in [(PLAIN, 1), (FLYING, 1), (FLYING, 2)] {
+        let (_, was, is, made) = cast_at(KILL, BEARS.0, gear, ("me", bears), all_of_mine);
+        assert_ne!(was, is, "{}", gear.0);
+        assert!(made.contains(&is), "{}, {bears}: {is:?}\n{made:?}", gear.0);
+    }
+}
+/// The creatures of one kind are not told apart: the net says that it does not know which of them wore it.
+#[test]
+fn it_is_said_that_one_of_several_may_have_worn_it() {
+    let said = |bears: usize| {
+        let (table, ..) = cast_at(KILL, BEARS.0, PLAIN, ("me", bears), all_of_mine);
+        let key = Sym::from("equipment:onOneOfSeveral");
+        table.net.unclassified.contains_key(&key)
+    };
+    assert!(said(2));
+    assert!(!said(1));
+}
+/// A creature another player takes keeps the Equipment (CR 301.5d), so its bonus.
+#[test]
+fn a_creature_taken_keeps_its_bonus() {
+    for gear in [PLAIN, FLYING] {
+        let (table, _, is, made) = cast_at(TAKE, BEARS.0, gear, ("opponent", 1), |net, marking| {
+            let mut held = powers_of("me", net, marking);
+            held.extend(powers_of("opponent", net, marking));
+            held
+        });
+        assert_eq!(is, [format!("{} x1: 3", BEARS.0)], "the Engine");
+        assert!(made.contains(&is), "{}: {made:?}", gear.0);
+        let key = Sym::from("equipment:onACreatureTheOpponentTook");
+        assert!(table.net.unclassified.contains_key(&key));
+    }
 }
