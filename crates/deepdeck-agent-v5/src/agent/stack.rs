@@ -60,7 +60,7 @@ fn text(value: &Ir) -> Sym {
 }
 
 /// The ways on the target the object has, when the net tells them apart.
-fn aimed(ways: &[Move], item: &Ir, cards: &Map<Sym, Sym>) -> Vec<Move> {
+pub fn aimed(ways: &[Move], item: &Ir, cards: &Map<Sym, Sym>) -> Vec<Move> {
     let at: Set<Sym> = item
         .get("targets")
         .entries()
@@ -171,13 +171,12 @@ pub fn ways(tree: &TurnTree, marking: &Marking, item: &Ir, side: Sym) -> Vec<(Mo
             })
             .collect();
     }
+    // (what waits for "enters untapped" or "enters from a graveyard" has its place among the enter triggers)
     let places: Set<Sym> = mine
         .iter()
-        .map(|t| {
-            sym!(
-                "trig:{side}:{}:{index}",
-                crate::agent::planner::said(t.card)
-            )
+        .map(|t| crate::agent::planner::said(t.card))
+        .flat_map(|card| {
+            ["", "enterready", "entergy"].map(|when| sym!("trig:{side}:{card}:{when}{index}"))
         })
         .collect();
     let mut out = vec![];
@@ -284,17 +283,10 @@ fn entered(
     out
 }
 
-/// The objects of the stack, the next to resolve first; None when one of the opponent's says nothing that is read.
-pub fn read_stack(
-    tree: &TurnTree,
-    marking: &Rc<Marking>,
-    raw: &Ir,
-    player: Sym,
-) -> Option<Vec<Pending>> {
-    let players = || raw.get("players").items().iter().filter(|p| p.is_map());
-    let seats: Vec<Sym> = players().map(|p| Sym::from(p.get("id").py_str())).collect();
+/// The names of the cards both players see, by instance.
+pub fn seen(raw: &Ir) -> Map<Sym, Sym> {
     let mut cards: Map<Sym, Sym> = Map::default();
-    for p in players() {
+    for p in raw.get("players").items().iter().filter(|p| p.is_map()) {
         for zone in ["battlefield", "graveyard", "exile", "hand"] {
             for c in p.get(zone).items().iter().filter(|c| c.is_map()) {
                 cards.insert(
@@ -304,6 +296,19 @@ pub fn read_stack(
             }
         }
     }
+    cards
+}
+
+/// The objects of the stack, the next to resolve first; None when one of the opponent's says nothing that is read.
+pub fn read_stack(
+    tree: &TurnTree,
+    marking: &Rc<Marking>,
+    raw: &Ir,
+    player: Sym,
+) -> Option<Vec<Pending>> {
+    let players = || raw.get("players").items().iter().filter(|p| p.is_map());
+    let seats: Vec<Sym> = players().map(|p| Sym::from(p.get("id").py_str())).collect();
+    let cards = seen(raw);
     *tree.root.borrow_mut() = marking.clone();
     let mut known: Vec<([&Ir; 3], Sym, Sym, Option<Pending>)> = vec![];
     let mut out = vec![];
