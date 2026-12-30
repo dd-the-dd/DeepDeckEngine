@@ -98,25 +98,29 @@ fn the_same_game_is_lost_by_drawing() {
     assert_eq!(won.as_deref(), Some("opponent"), "{did}");
 }
 
-/// The same cards, and twelve of one name in my library, in an order I do not know.
-fn unknown_order(seen: &Marking, library: &str) -> Marking {
+/// The same position with these cards in my library, in an order I do not know.
+fn unknown_order(seen: &Marking, library: &[&str]) -> Marking {
     let told = ["lib:me:", "top:me:", "known:me", "libSeen:me", "topGone:me"];
     let mut m: Marking = seen
         .iter()
         .filter(|(p, _)| !told.iter().any(|start| p.starts_with(start)))
         .collect();
-    m.set("lib:me".into(), 12.0);
-    m.set(Sym::from(format!("lib:me:{library}")), 12.0);
+    m.set("lib:me".into(), library.len() as f64);
+    for card in library {
+        m.add(Sym::from(format!("lib:me:{card}")), 1.0);
+    }
     m
 }
 
-/// What a draw of mine leaves in the search of the turns, from this library: the position, and how many cards are left in order.
-fn foreseen(library: &'static str) -> (Marking, usize) {
-    let cards = Match::new(&[THUG, SHOCK, SWAMP], &[SWAMP]);
+/// What a draw of mine leaves in the search of the turns, from this library and against these creatures: the position, and how
+/// many cards are left in order.
+fn foreseen(library: &[&str], creatures: usize) -> (Marking, usize) {
+    let cards = Match::new(&[THUG, SHOCK, GIANT, SWAMP], &[GIANT, SWAMP]);
     let agent = cards.agent();
+    let mine: Vec<(&str, usize)> = library.iter().map(|card| (*card, 1)).collect();
     let there = position(
-        json!({"playerId": "me", "life": 20, "hand": [], "battlefield": row(&[("Swamp", 1)]), "graveyard": row(&[("Small Thug", 1)]), "library": row(&[(library, 12)])}),
-        json!({"playerId": "opponent", "life": 2, "battlefield": [], "library": row(&[("Swamp", 12)])}),
+        json!({"playerId": "me", "life": 20, "hand": [], "battlefield": row(&[("Swamp", 1)]), "graveyard": row(&[("Small Thug", 1)]), "library": row(&mine)}),
+        json!({"playerId": "opponent", "life": 2, "battlefield": row(&[("Hill Giant", creatures)]), "library": row(&[("Swamp", 12)])}),
     );
     let found = RefCell::new(None);
     cards.play(&there, |state, request| {
@@ -127,10 +131,12 @@ fn foreseen(library: &'static str) -> (Marking, usize) {
         let decision = asked(state, request).bare();
         let seat = agent.seat(&decision).expect("a net");
         let tree = agent.turn_tree(&seat, &decision);
-        let orders: Ordre = [("me", library), ("opponent", "Swamp")]
-            .into_iter()
-            .map(|(q, card)| (Sym::new(q), vec![Sym::new(card); 12]))
-            .collect();
+        let mut orders = Ordre::default();
+        orders.insert(
+            Sym::new("me"),
+            library.iter().map(|card| Sym::new(card)).collect(),
+        );
+        orders.insert(Sym::new("opponent"), vec![Sym::new("Swamp"); 12]);
         let root = unknown_order(&seat.marking, library);
         *tree.root.borrow_mut() = Rc::new(root.clone());
         let (mut m, mut order) = tree.melange(&root, &(Marking::default(), orders));
@@ -144,16 +150,19 @@ fn foreseen(library: &'static str) -> (Marking, usize) {
 
 #[test]
 fn a_draw_to_come_is_replaced_in_the_search_too() {
-    let (m, left) = foreseen("Swamp");
+    let (m, left) = foreseen(&["Swamp", "Hill Giant"].repeat(6), 0);
     assert_eq!(m.at("hand:me:Small Thug".into()), 1.0, "{m:?}");
-    assert_eq!(m.at("gy:me:Swamp".into()), 2.0, "{m:?}");
-    assert_eq!(m.at("lib:me:Swamp".into()), 10.0, "{m:?}");
+    // (the two cards on top, by their names)
+    assert_eq!(m.at("gy:me:Swamp".into()), 1.0, "{m:?}");
+    assert_eq!(m.at("gy:me:Hill Giant".into()), 1.0, "{m:?}");
+    assert_eq!(m.at("lib:me".into()), 10.0, "{m:?}");
     assert_eq!(left, 10);
 }
 
+/// A creature of theirs stops the Thug; the card drawn wins.
 #[test]
 fn a_draw_worth_more_is_not_replaced_in_the_search() {
-    let (m, left) = foreseen("Shock");
+    let (m, left) = foreseen(&["Shock"; 12], 1);
     assert_eq!(m.at("hand:me:Shock".into()), 1.0, "{m:?}");
     assert_eq!(m.at("gy:me:Small Thug".into()), 1.0, "{m:?}");
     assert_eq!(left, 11);
