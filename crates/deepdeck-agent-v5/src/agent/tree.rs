@@ -11,8 +11,8 @@ use crate::agent::loop_shortcut::{
     repeats_allowed,
 };
 use crate::agent::mulligan::{
-    HAND, Hands, HandsAtHand, OpeningHands, PLAYOUTS, SMALLEST, cards_it_finds, clearly_worse,
-    combinations, prepare_at_hand,
+    HAND, Hands, HandsAtHand, OpeningHands, PLAYOUTS, Reader, SMALLEST, cards_it_finds,
+    combinations, prepare,
 };
 use crate::agent::naming::{
     self, LOOKED, NONE, Reach, STATED, among, applied, entering, left_to_cast, listed_of_type,
@@ -871,26 +871,35 @@ impl TreeAgent {
         self.started.set(self.now());
         self.budget.set(1000.0 * MULLIGAN_SECONDS);
         let assumed = self.planner.assumed.take(); // (the net of my deck alone)
+        // (a commander game gives the first mulligan for free: to seven cards again)
+        let sizes: Vec<usize> = (SMALLEST..HAND + usize::from(!chiefs.is_empty()))
+            .rev()
+            .collect();
+        let most = self.counted.map_or(usize::MAX, |c| c.hands.max(0) as usize);
+        let at_hand = || {
+            [false, true].map(|starts| {
+                let reader = Reader::AtHand(HandsAtHand::new(&deck, 11, starts));
+                Hands::new(reader, 11 + i64::from(starts), &sizes)
+            })
+        };
+        let keep = |[second, starter]: [Hands; 2]| {
+            *self.hands.borrow_mut() = Some(Rc::new(second));
+            *self.hands_first.borrow_mut() = Some(Rc::new(starter));
+        };
         let read = attempt(|| {
             let _parts = Back(&self.parts, true);
             self.parts.set(false); // (and all of it: the draws are weighed)
             self.ahead.hold(true);
             let Ok(seat) = self.seat(&asked) else {
                 self.count("mulligan.noNet");
-                let ways = [false, true].map(|starts| HandsAtHand::new(&deck, 11, starts));
-                let most = self.counted.map_or(100, |c| c.hands.max(0) as usize);
-                let done = prepare_at_hand(
-                    &ways,
-                    2.0 * MULLIGAN_SECONDS,
-                    most,
-                    &|| self.now(),
-                    &|hand| self.hand_tree(hand),
-                );
-                if done > 0 {
+                let ways = at_hand();
+                let seconds = 2.0 * MULLIGAN_SECONDS;
+                let made: &dyn Fn(&Set<Sym>) -> Found<(Rc<TurnTree>, Marking)> =
+                    &|hand| self.hand_tree(hand);
+                if prepare(&ways, seconds, most, &|| self.now(), made) > 0 {
                     self.count("mulligan.handsWithoutNet");
                 }
-                let [second, starter] = ways.map(|way| Some(Rc::new(Hands::AtHand(way))));
-                (*self.hands.borrow_mut(), *self.hands_first.borrow_mut()) = (second, starter);
+                keep(ways);
                 return;
             };
             let mine: Vec<Ir> = cards
@@ -900,27 +909,21 @@ impl TreeAgent {
                 .collect();
             let tree = TurnTree::new(&self.search(&seat.net, &seat.andor).e, &mine, &[]);
             tree.combats.set(0);
-            let [second, starter] = [false, true].map(|starts| {
+            let ways = [false, true].map(|starts| {
                 let hands = OpeningHands::new(tree.clone(), &seat.marking, &deck, 11, starts);
-                if let Some(counted) = self.counted {
-                    hands.most.set(counted.hands.max(0) as usize);
-                }
-                hands
+                Hands::new(Reader::Whole(hands), 11 + i64::from(starts), &sizes)
             });
-            for weighed in [&second, &starter] {
-                weighed.prepare(MULLIGAN_SECONDS / 2.0, &|| self.now());
-            }
-            *self.hands.borrow_mut() = Some(Rc::new(Hands::Whole(second)));
-            *self.hands_first.borrow_mut() = Some(Rc::new(Hands::Whole(starter)));
+            let made: &dyn Fn(&Set<Sym>) -> Found<(Rc<TurnTree>, Marking)> =
+                &|hand| self.hand_tree(hand);
+            prepare(&ways, MULLIGAN_SECONDS, most, &|| self.now(), made);
+            keep(ways);
         });
         self.ahead.hold(false);
         *self.planner.assumed.borrow_mut() = assumed;
         if let Err(error) = read {
             self.note(error);
             // (each hand on a net of its own then, and no mulligan weighed beside it)
-            let [second, starter] = [false, true]
-                .map(|starts| Some(Rc::new(Hands::AtHand(HandsAtHand::new(&deck, 11, starts)))));
-            (*self.hands.borrow_mut(), *self.hands_first.borrow_mut()) = (second, starter);
+            keep(at_hand());
         }
     }
 
@@ -1330,8 +1333,11 @@ impl TreeAgent {
         let playouts = self.counted.map_or(PLAYOUTS, |c| c.hands.max(0) as usize);
         let made: &dyn Fn(&Set<Sym>) -> Found<(Rc<TurnTree>, Marking)> =
             &|hand| self.hand_tree(hand);
-        let Some((worth, bottom)) =
-            hands.weigh(&cards, size, self.left(), playouts, &|| self.now(), made)?
+        // (a hand this small is kept whatever it is worth)
+        let next = Some(next).filter(|_| again.is_some() && size > SMALLEST);
+        let work = (playouts, self.counted.is_some());
+        let now = || self.now();
+        let Some(weighed) = hands.against(&cards, size, next, self.left(), work, &now, made)?
         else {
             // (no time to play it out: kept, the cards for the bottom as the net reads them)
             self.count("mulligan.short");
@@ -1345,23 +1351,18 @@ impl TreeAgent {
             );
             return Ok(Some(decision.choose(&keep)));
         };
-        // (a free mulligan is worth no less than one to a card fewer)
-        let other = hands
-            .after(next)
-            .or_else(|| hands.after(next.saturating_sub(1)));
-        let other = other.as_ref();
-        let kept = again.is_none()
-            || size <= SMALLEST
-            || other.is_none_or(|other| !clearly_worse(&worth, other));
+        let (worth, other) = (weighed.worth, weighed.mulligan.as_ref());
+        let kept = other.is_none_or(|other| worth.mean >= other.mean);
         self.count(if kept {
             "mulligan.kept"
         } else {
             "mulligan.taken"
         });
-        *self.bottom.borrow_mut() = if kept { bottom } else { vec![] };
+        *self.bottom.borrow_mut() = if kept { weighed.bottom } else { vec![] };
         let against = other.map_or_else(String::new, |o| {
             format!(
-                "; a mulligan to {next} is worth {} (±{})",
+                "; a mulligan to {} is worth {} (±{})",
+                next.unwrap_or(size),
                 signed(o.mean),
                 percent(o.error)
             )
