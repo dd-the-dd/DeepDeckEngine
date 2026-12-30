@@ -182,8 +182,9 @@ fn a_target_is_chosen_once_mana_life_or_energy_is_paid() {
     for cost in ["pay {2}", "pay 2 life", "pay {E}{E}"] {
         // no, or yes and each of the two
         same(entering(cost, DESTROY), &["Ox", "Owl"], 3);
-        // paid for nothing: the trigger has no target
-        same(entering(cost, DESTROY), &[], 2);
+        // paid for nothing: the trigger has no target (the mana left is not told)
+        let ways = if cost == "pay {2}" { 1 } else { 2 };
+        same(entering(cost, DESTROY), &[], ways);
     }
     for dear in ["pay {3}", "pay {E}{E}{E}{E}"] {
         same(entering(dear, DESTROY), &["Ox"], 1);

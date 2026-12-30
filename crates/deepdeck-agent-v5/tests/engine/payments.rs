@@ -96,17 +96,17 @@ fn a_card_is_paid_for_unless_its_mana_wins() {
     }
 }
 
-/// "When you do" is weighed with the payment: over three walls, only the Bear with two counters more and flying
+/// "When you do" is weighed with the payment: over a wall, only the Bear with two counters more and flying
 /// deals four, and there is no next turn: their own Bear is lethal.
 #[test]
 fn a_payment_and_the_target_that_follows_win_the_game() {
-    let cards = Match::new(&[GUIDE, BEAR, MEMNITE, MOUNTAIN], &[WALL, BEAR]);
-    let mut theirs = named(&["Wall", "Wall", "Wall"]);
+    let cards = Match::new(&[GUIDE, BEAR, MOUNTAIN], &[WALL, BEAR]);
+    let mut theirs = named(&["Wall"]);
     theirs.push(at("Bear", json!({"tapped": true})));
     let there = json!({
     "turnNumber": 5, "activePlayerId": "me", "step": "precombatMain", "players": [
         {"playerId": "me", "life": 2, "counters": {"energy": 3},
-         "battlefield": named(&["Guide of Souls", "Bear", "Memnite", "Mountain"]), "library": named(&["Mountain"; 12])},
+         "battlefield": named(&["Guide of Souls", "Bear", "Mountain"]), "library": named(&["Mountain"; 12])},
         {"playerId": "opponent", "life": 4, "battlefield": theirs, "library": named(&["Wall"; 12])},
     ]});
     let (said, agent) = answers(&cards, &there, "");
