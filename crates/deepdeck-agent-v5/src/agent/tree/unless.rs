@@ -70,6 +70,36 @@ fn with_permanents(raw: &Ir, change: impl Fn(&Ir) -> Option<Ir>) -> Ir {
     raw.with("players", Ir::list(seats.collect::<Vec<Ir>>()))
 }
 
+/// `raw` once this payment is made: what it taps is tapped, and the mana it takes has left the pool.
+pub(super) fn once_paid(raw: &Ir, player: Sym, pay: &Action) -> Ir {
+    let sources: Vec<String> = pay
+        .raw()
+        .get("paymentSources")
+        .items()
+        .iter()
+        .map(Ir::py_str)
+        .collect();
+    let tapped = with_permanents(raw, |card| {
+        let taps = sources.contains(&card.get("instanceId").py_str());
+        Some(if taps {
+            card.with("tapped", true)
+        } else {
+            card.clone()
+        })
+    });
+    let spent = pay.decisions().get("manaPoolPayment").clone();
+    let seats = tapped.get("players").items().iter().map(|seat| {
+        if seat.get("id").py_str() != player.as_str() {
+            return seat.clone();
+        }
+        let pool = seat.get("manaPool").items().iter().enumerate();
+        let left =
+            pool.filter(|(at, _)| !spent.items().iter().any(|i| whole(i) == Some(*at as i64)));
+        seat.with("manaPool", Ir::list(left.map(|(_, unit)| unit.clone())))
+    });
+    tapped.with("players", Ir::list(seats.collect::<Vec<Ir>>()))
+}
+
 impl TreeAgent {
     /// Whether to pay for what resolves. None for another choice.
     pub(super) fn unless_paid(&self, decision: &Decision) -> Option<Ir> {
@@ -189,32 +219,7 @@ impl TreeAgent {
         self.begins();
         let bare = decision.bare();
         let raw = &bare.game.raw;
-        let sources: Vec<String> = pay
-            .raw()
-            .get("paymentSources")
-            .items()
-            .iter()
-            .map(Ir::py_str)
-            .collect();
-        let tapped = with_permanents(raw, |card| {
-            let taps = sources.contains(&card.get("instanceId").py_str());
-            Some(if taps {
-                card.with("tapped", true)
-            } else {
-                card.clone()
-            })
-        });
-        let spent = pay.decisions().get("manaPoolPayment").clone();
-        let seats = tapped.get("players").items().iter().map(|seat| {
-            if seat.get("id").py_str() != decision.player_id.as_str() {
-                return seat.clone();
-            }
-            let pool = seat.get("manaPool").items().iter().enumerate();
-            let left =
-                pool.filter(|(at, _)| !spent.items().iter().any(|i| whole(i) == Some(*at as i64)));
-            seat.with("manaPool", Ir::list(left.map(|(_, unit)| unit.clone())))
-        });
-        let tapped = tapped.with("players", Ir::list(seats.collect::<Vec<Ir>>()));
+        let tapped = once_paid(raw, decision.player_id, pay);
         let source = card.get("instanceId").py_str();
         let without = with_permanents(raw, |card| {
             let stays =
