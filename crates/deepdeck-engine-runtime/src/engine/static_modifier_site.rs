@@ -106,6 +106,10 @@ impl GameEngine {
             // its source lost its abilities is a battlefield query.
             .filter(|(_, rule)| {
                 rule["modifiers"].is_array()
+                    // A rule that states another zone does nothing here
+                    // (CR 113.6b).
+                    && zone_of_function::static_zone_of_function(rule)
+                        .is_none_or(|function| function.functions_in("battlefield"))
                     && self.rule_active_for_source(source, rule)
                     && (Self::is_resolved_characteristic_marker(rule)
                         || !self.land_static_abilities_replaced(source))

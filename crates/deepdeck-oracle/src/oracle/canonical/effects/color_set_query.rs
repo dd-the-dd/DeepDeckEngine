@@ -6,5 +6,12 @@ pub(in crate::oracle::canonical) fn lower_color_set_query(query: &ColorSetQueryN
         ColorSetQueryNode::PermanentsControlledByAbilityController => {
             json!({"kind":"eachColorAmongPermanents","player":controller()})
         }
+        ColorSetQueryNode::ColorCountedPermanentsControlledByAbilityController(quantity) => {
+            json!({
+                "kind": "eachColorAmongPermanents",
+                "player": controller(),
+                "where": color_quantity_comparison(*quantity),
+            })
+        }
     }
 }

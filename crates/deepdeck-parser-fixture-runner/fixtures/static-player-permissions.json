@@ -927,7 +927,7 @@
       }
     },
     {
-      "id": "near-miss-self-cast-two-origins",
+      "id": "self-cast-from-two-origins",
       "request": {
         "cardName": "Squee, the Immortal",
         "typeLine": "Legendary Creature — Goblin",
@@ -937,13 +937,21 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
           {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "state": "permission.self-cast.origin-list"
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"graveyardOrExile\""
+              }
+            ]
           }
         ]
       }

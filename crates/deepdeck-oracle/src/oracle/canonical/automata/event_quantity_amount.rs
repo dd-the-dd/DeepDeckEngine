@@ -113,12 +113,23 @@ pub(in crate::oracle::canonical) fn recognize_event_quantity_expression(
     if peek_is(cursor, "plus") || peek_is(cursor, "minus") {
         let add = peek_is(cursor, "plus");
         cursor.consume(if add { "plus" } else { "minus" })?;
-        let offset = recognize_literal_quantity(
-            cursor,
-            "replacement.event-quantity.literal",
-            "a literal amount added to the event's quantity",
-        )?;
-        let offset = NumericExpression::from(offset);
+        let offset = if peek_is(cursor, "an") && ahead_is(cursor, 1, "amount") {
+            // `plus an amount of NOUN equal to AMOUNT`: the shared
+            // definition grammar of every `equal to` amount (`the number of
+            // KIND counters on this enchantment`), evaluated as the event
+            // would happen (CR 614.1a).
+            cursor.enter("replacement.event-quantity.stated-amount");
+            cursor.consume_phrase(&["an", "amount", "of"])?;
+            cursor.consume(noun)?;
+            cursor.consume_phrase(&["equal", "to"])?;
+            super::recognize_equal_to_amount_expression(cursor, None)?
+        } else {
+            NumericExpression::from(recognize_literal_quantity(
+                cursor,
+                "replacement.event-quantity.literal",
+                "a literal amount added to the event's quantity",
+            )?)
+        };
         expression = if add {
             NumericExpression::add(expression, offset)
         } else {

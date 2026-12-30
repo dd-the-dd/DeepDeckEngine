@@ -409,8 +409,8 @@ fn block_counterparts_are_typed_queries_of_the_other_combatant() {
 #[test]
 fn combat_modifiers_without_a_runtime_matcher_remain_engine_gaps() {
     for text in [
-        // No per-turn ordinal is recorded for tapping.
-        "Whenever this creature becomes tapped for the first time each turn, draw a card.",
+        // No per-turn ordinal is recorded for untapping.
+        "Whenever this creature becomes untapped for the first time each turn, draw a card.",
         // `and isn't blocked` completes one attack, not a union.
         "Whenever this creature blocks or attacks and isn't blocked, draw a card.",
         // Arrogant Bloodlord: a numeric counterpart characteristic.

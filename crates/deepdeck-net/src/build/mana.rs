@@ -5,7 +5,7 @@
 
 use crate::build::combat_moves::{one, tok};
 use crate::build::core::{Builder, card_of, parts_of, str_or};
-use crate::build::counters::type_counts;
+use crate::build::counters::{decision_of, decisions_of, type_counts};
 use crate::build::tools::{node, none_in, part, some_in, text_of, text_or, waits_for, who};
 use crate::build::turn::life_payable;
 use crate::cards::card_fields::symbols;
@@ -14,15 +14,16 @@ use crate::cards::cast_profile::{
 };
 use crate::cards::graph::other;
 use crate::cards::readers::{
-    creatures_may_match, graveyard_cast, imprint, is_type, keyword_abilities, keywords, land_color,
-    mana_added, mana_value, number, own_counter,
+    creatures_may_match, exiled_for_mana, graveyard_cast, imprint, is_type, keyword_abilities,
+    keywords, land_color, mana_added, mana_value, number, own_counter, unpayable_cost, with_bound,
 };
 use crate::cards::walker::types_in;
 use crate::kinds::{UNKNOWN_KINDS, counted_kind, in_play_places};
 use crate::net::{BIG_GUARD, count};
 use crate::zones::{COLORS, IDLE_ZONES, SACRIFICE_ZONES, WUBRG, phase_place};
 use crate::{
-    Arcs, Expr, Family, Guard, Ir, Map, Op, Set, Sym, Transition, constant, ir, least, lin, sym,
+    Arcs, Expr, Family, Guard, Ir, Kind, Map, Op, Set, Sym, Transition, constant, ir, least, lin,
+    sym,
 };
 use std::sync::Arc;
 
@@ -243,6 +244,16 @@ pub fn delve_counted(definition: &Ir) -> Ir {
         })
 }
 
+/// "Exile target player's graveyard": an effect that moves every card of a graveyard to exile, none named.
+fn exiles_a_whole_graveyard(effect: &Ir) -> bool {
+    let cards = effect.get("cards");
+    effect.kind() == "moveCards"
+        && effect.get("to").kind() == "exile"
+        && cards.kind() == "cardsInZone"
+        && cards.get("zone").kind() == "graveyard"
+        && !cards.get("where").truthy()
+}
+
 /// No mana may be spent to cast this card (`prohibitManaPayment` on itself).
 fn no_mana_spent(definition: &Ir) -> bool {
     definition
@@ -417,6 +428,84 @@ impl Builder {
         }
     }
 
+    /// What the artifacts and creatures tapped to help pay a waterbend cost have paid of it (`waterbend_taps`). The places
+    /// they are tapped to are there before the untap step is built.
+    fn waterbend_credit(&mut self, side: Sym) -> Sym {
+        if self.waterbends.insert(side) {
+            for card in self.helping_artifacts(side) {
+                for zone in ["bf", "tapped"] {
+                    self.net
+                        .place(sym!("{zone}:{side}:{card}"), "card", Some(side));
+                }
+            }
+        }
+        self.net.place(sym!("wtb:{side}"), "mana", Some(side))
+    }
+    /// The artifacts of a side that are no creatures.
+    fn helping_artifacts(&self, side: Sym) -> Vec<Sym> {
+        self.sorted_definitions(side)
+            .into_iter()
+            .filter(|(card, definition)| {
+                is_type(definition, "Artifact".into())
+                    && !self.net.kinds.contains_key(&(side, *card))
+            })
+            .map(|(card, _)| card)
+            .collect()
+    }
+    /// An activation with a waterbend cost spends the whole credit, and takes no more of it than the cost asks: an object
+    /// tapped for more than the cost is no payment (CR 601.2h).
+    pub fn waterbent(&self, t: &mut Transition, side: Sym, costs: &[Ir]) {
+        for cost in costs.iter().filter(|c| c.kind() == "payWaterbend") {
+            let (credit, asked) = (sym!("wtb:{side}"), number(cost.get("amount").get("value")));
+            t.resets.push(credit);
+            t.guards
+                .push(Guard::le(credit, constant(asked)).family(Family::Order));
+        }
+    }
+    /// Waterbend (CR 701.67a): "while paying a waterbend cost, you can tap your untapped artifacts and creatures to help;
+    /// each one pays for {1}". Like the creatures of `convoke_taps`, each kind of creature and each other artifact of a side
+    /// with such a cost gets a tap that pays {1} of it (`wtb:side`), a summoning-sick creature too (it is no {T} ability,
+    /// CR 302.6). The credit empties as each step ends.
+    pub fn waterbend_taps(&mut self) {
+        for side in sorted(self.waterbends.iter().copied()) {
+            let credit = sym!("wtb:{side}");
+            for t in self.net.transitions.all() {
+                // (a variant of the activation keeps the guard, not always what it empties)
+                let spends = t.guards.iter().any(|g| g.place == credit);
+                if t.is("pass") || spends && !t.resets.contains(&credit) {
+                    self.at(t.id).resets.push(credit);
+                }
+            }
+            let mut helpers: Vec<(Sym, Sym, Vec<&str>)> = self
+                .sorted_kinds()
+                .into_iter()
+                .filter(|((q, kind), _)| *q == side && !UNKNOWN_KINDS.contains(&kind.as_str()))
+                .map(|((_, kind), info)| (kind, card_of(&info, kind), vec!["bf", "new"]))
+                .collect();
+            helpers.extend(
+                self.helping_artifacts(side)
+                    .into_iter()
+                    .map(|card| (card, card, vec!["bf"])),
+            );
+            for (kind, card, zones) in helpers {
+                for zone in zones {
+                    self.net.add(Transition {
+                        inputs: vec![(sym!("{zone}:{side}:{kind}"), one())],
+                        outputs: vec![(sym!("tapped:{side}:{kind}"), one()), (credit, one())],
+                        provenance: ir!({"waterbend": kind, "path": "rules.costs"}),
+                        ..Transition::new(
+                            sym!("waterbend:{side}:{kind}@{zone}"),
+                            "mana",
+                            Some(side),
+                            Some(card),
+                            sym!("{kind} is tapped to help waterbend"),
+                        )
+                    });
+                }
+            }
+        }
+    }
+
     /// Inputs, outputs, reads and the generic mana of an ability's costs; and where the card is.
     pub fn costs(&mut self, side: Sym, name: Sym, rule: &Ir) -> Costs {
         let (mut inputs, mut outputs, mut reads) = (Arcs::new(), Arcs::new(), Arcs::new());
@@ -447,6 +536,12 @@ impl Builder {
                 )),
                 // (else: the walker's hand -> graveyard move of the cost counts the card, `effect_arcs`)
                 "discardCard" if here == "hand" => (sacrificed, discarded) = (true, true),
+                "payWaterbend" => {
+                    // {1} less for each artifact and creature tapped to help (`waterbend_taps`)
+                    let credit = self.waterbend_credit(side);
+                    let asked = number(cost.get("amount").get("value"));
+                    generic = Some((side, lin(asked, [(-1.0, credit, false)], 0.0)));
+                }
                 "millCards" => {
                     // a cost is paid in full (CR 118.3): the library must hold the cards to mill; the walker's library ->
                     // graveyard move mills them (`effect_arcs`)
@@ -559,8 +654,21 @@ impl Builder {
     }
 
     pub fn mana_ability(&mut self, side: Sym, name: Sym, index: i64, rule: &Ir, _definition: &Ir) {
+        if let Some(cost) = unpayable_cost(rule) {
+            return self.said(sym!("cost:{cost}"));
+        }
         let (inputs, outputs, reads, generic, _) = self.costs(side, name, rule);
         let mut added_by_choice = mana_added(rule);
+        let given = rule
+            .get("costs")
+            .items()
+            .iter()
+            .find(|c| exiled_for_mana(c));
+        let given: Option<(Ir, Ir)> = given.map(|cost| {
+            let decision = decision_of(&decisions_of(rule), cost.get("choice"));
+            let where_ = decision.map_or(Ir::Null, |d| d.get("candidates").get("where").clone());
+            (cost.get("bindManaValueAs").clone(), where_)
+        });
         let condition = rule.get("activationCondition");
         if condition.is_map() {
             self.activation_conditions
@@ -588,7 +696,7 @@ impl Builder {
                 .map(|(c, n)| (*c, constant(*n as f64)))
                 .collect();
             let mut whole = constant(added.values().sum::<i64>() as f64);
-            if let Some(choice) = choice.filter(|_| !amount.is_null()) {
+            if let Some(choice) = choice.filter(|_| !amount.is_null() && given.is_none()) {
                 // "add X mana of any one colour": X of the colour chosen (devotion to it, for one)
                 whole = if amount.kind() == "devotionToChosenColor" {
                     self.devotion(self.player_side(amount.get("player"), side), &[choice])
@@ -632,6 +740,10 @@ impl Builder {
                     lin(1.0, places[1..].iter().map(|p| (-1.0, *p, false)), 0.0),
                 ));
             }
+            if let Some((bound, where_)) = &given {
+                self.exile_for_mana(&t, side, name, choice, &amount, (bound, where_));
+                continue;
+            }
             // ("Sacrifice a Goblin: add {R}": one move per permanent given up)
             for mut given in self.sacrifice_variants(&t, side, name, rule) {
                 for mut anywhere in self.sacrificed_itself(&mut given, side, name, rule) {
@@ -641,6 +753,45 @@ impl Builder {
                         }
                     }
                 }
+            }
+        }
+    }
+
+    /// "Exile a creature you control: add X mana of any one color, where X is 1 plus the exiled creature's mana value": one
+    /// move per permanent the filter accepts, with the mana its own mana value gives (CR 202.3; 0 for a token that copies no
+    /// card, CR 202.3b).
+    fn exile_for_mana(
+        &mut self,
+        base: &Transition,
+        side: Sym,
+        name: Sym,
+        choice: Option<Sym>,
+        amount: &Ir,
+        (bound, where_): (&Ir, &Ir),
+    ) {
+        let pool = sym!("mana:{side}");
+        for mut given in self.given_as_cost(base, side, where_, None, true) {
+            let kind = text_of(given.told("exilesCost"));
+            let worth = match self.net.kinds.get(&(side, kind)) {
+                Some(info) if info.token && kind.starts_with("token:") => 0.0,
+                Some(info) => match info.copy_of {
+                    Some(copied) => mana_value(&self.definition_of(side, copied, &Kind::default())),
+                    None => mana_value(&self.definition_of(side, kind, info)),
+                },
+                None => mana_value(&self.card_def(side, kind)),
+            };
+            let (Some(color), Some(made)) = (choice, with_bound(amount, bound, worth)) else {
+                return self.said("manaAbility:conditionalAmount");
+            };
+            given
+                .outputs
+                .retain(|(p, _)| *p != pool && !p.starts_with(&format!("{pool}:")));
+            let made = constant(made);
+            given
+                .outputs
+                .extend([(sym!("{pool}:{color}"), made), (pool, made)]);
+            for source in self.untapped_source(&mut given, side, name) {
+                self.net.add(source);
             }
         }
     }
@@ -1852,7 +2003,13 @@ impl Builder {
         let Some(index) = ability_of(t).filter(|index| *index >= 0) else {
             return vec![];
         };
-        node(&self.card_of_move(t), &format!("rules[{index}]"))
+        // (one given to the permanent is a rule of its own, not one of its card's: `granted_mana`)
+        let card = if t.told("manaGiven").truthy() {
+            self.card_def(who(t.side), text_of(t.told("card")))
+        } else {
+            self.card_of_move(t)
+        };
+        node(&card, &format!("rules[{index}]"))
             .walk()
             .into_iter()
             .filter(|n| n.kind() == "addMana")
@@ -1930,10 +2087,12 @@ impl Builder {
 
     /// Mana some moves only may spend ("spend this mana only to cast a creature spell", CR 106.6): it is in the pool with
     /// the rest, and counted apart (`only:side:n`). A move it may pay for spends it first; any other must find its whole
-    /// cost beside it. It is lost with the pool. And mana kept until end of turn (`retained:side:symbol`, `mana_kept`).
+    /// cost beside it, of the colours it asks too (`only:side:n:colour`: a Cavern's blue mana does not pay {U} because a
+    /// Swamp is untapped). It is lost with the pool. And mana kept until end of turn (`retained:side:symbol`, `mana_kept`).
     pub fn restricted_mana(&mut self) {
         let of_type = self.typed_mana();
         let mut filters: Map<Sym, (Sym, Ir)> = Map::default();
+        let mut colored: Map<Sym, Map<Sym, Sym>> = Map::default(); // the mana of each colour kept apart, by its pool's place
         for t in self.net.transitions.all() {
             let Some(side) = t.side.filter(|_| {
                 matches!(
@@ -2008,12 +2167,22 @@ impl Builder {
                     .filter(|(p, _)| *p == pool)
                     .map(|(_, w)| (at, *w)),
             );
+            for (of, w) in added.iter().filter(|(p, _)| *p != pool) {
+                let place = self
+                    .net
+                    .place(sym!("{at}:{}", part(*of, 2)), "mana", Some(side));
+                colored.entry(at).or_default().insert(*of, place);
+                self.at(t.id).outputs.push((place, *w));
+            }
         }
         for (at, (side, restriction)) in filters {
             let pool = sym!("mana:{side}");
+            let colored = colored.get(&at).cloned().unwrap_or_default();
             for t in self.net.transitions.all() {
                 if t.is("pass") {
-                    self.at(t.id).resets.push(at);
+                    self.at(t.id)
+                        .resets
+                        .extend([at].into_iter().chain(colored.values().copied()));
                     continue;
                 }
                 let paid: Vec<Expr> = t
@@ -2046,10 +2215,28 @@ impl Builder {
                 if spends {
                     listed
                         .inputs
-                        .push((at, least(lin(whole, terms, 0.0), tok(at))));
+                        .push((at, least(lin(whole, terms.clone(), 0.0), tok(at))));
+                    // (whichever colour its generic part took: what is kept apart never outlives the mana it stands for)
+                    for place in colored.values() {
+                        let spent = lin(whole, terms.clone(), 0.0);
+                        listed.inputs.push((*place, least(spent, tok(*place))));
+                    }
                 } else {
-                    let terms = terms.into_iter().chain([(1.0, at, false).into()]);
-                    listed.guards.push(Guard::ge(pool, lin(whole, terms, 0.0)));
+                    let beside = terms.into_iter().chain([(1.0, at, false).into()]);
+                    listed.guards.push(Guard::ge(pool, lin(whole, beside, 0.0)));
+                    for (of, place) in &colored {
+                        let pips = t.inputs.iter().filter(|(p, _)| p == of);
+                        let pips: Vec<_> = pips.filter_map(|(_, w)| w.as_lin()).collect();
+                        if pips.is_empty() {
+                            continue;
+                        }
+                        let asked = pips.iter().fold(0.0, |sum, w| sum + w.constant);
+                        let terms = pips.iter().flat_map(|w| w.terms.iter().copied());
+                        let beside = terms.chain([(1.0, *place, false).into()]);
+                        listed
+                            .guards
+                            .push(Guard::ge(*of, lin(asked, beside.collect::<Vec<_>>(), 0.0)));
+                    }
                 }
             }
         }
@@ -2602,7 +2789,7 @@ impl Builder {
     pub fn graveyard_leave_counters(&mut self) {
         for side in self.net.players.clone() {
             for (name, definition) in self.cards_of(side) {
-                for rule in definition.get("rules").items() {
+                for (index, rule) in definition.get("rules").items().iter().enumerate() {
                     let event = rule.get("event");
                     let [effect] = rule.get("effects").items() else {
                         continue;
@@ -2638,6 +2825,25 @@ impl Builder {
                         .unclassified
                         .entry("trigger:cardsLeftGraveyard".into())
                         .or_insert(0) -= 1;
+                    self.unread_parts.retain(|(card, part)| {
+                        *card != name || !part.starts_with("trigger:cardsLeftGraveyard")
+                    });
+                    if self
+                        .definitions
+                        .values()
+                        .flat_map(|held| held.values())
+                        .any(|d| {
+                            d.get("rules")
+                                .walk()
+                                .into_iter()
+                                .any(exiles_a_whole_graveyard)
+                        })
+                    {
+                        // the moves that do are given what they empty later (`graveyards_exiled`)
+                        self.now_reading(side, name, index as i64);
+                        self.said("trigger:cardsLeftGraveyard:wholeGraveyard");
+                        self.reading = None;
+                    }
                     let own = sym!("delveReq:{side}@{name}");
                     // where a counter goes, while a creature of the kind is there
                     let mut grown: Vec<(Sym, Expr)> = Vec::new();

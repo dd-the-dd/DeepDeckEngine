@@ -20,7 +20,8 @@
 //! The same per-object history answers `for the first time each turn` on an
 //! event that only the trigger source itself undergoes or performs (`this
 //! creature is dealt damage`, `counters are put on this creature`, `this
-//! creature deals combat damage to a player`): every such occurrence happens
+//! creature becomes tapped`, `this creature deals combat damage to a
+//! player`): every such occurrence happens
 //! while the source object exists and is observed by its rule, so the first
 //! occurrence of the turn is the first one this rule observes for that
 //! object. A marker record per source object, ability and occurrence keeps
@@ -48,7 +49,7 @@ const PRIORITY_PASSED_EVENT: &str = "priorityPassed";
 /// damage the source deals to a player.
 fn source_scoped_occurrence(event: &Value) -> bool {
     match value_kind(event) {
-        Some("permanentDealtDamage" | "countersPlaced") => {
+        Some("permanentDealtDamage" | "countersPlaced" | "permanentTapped") => {
             value_kind(&event["object"]) == Some("self")
         }
         Some("combatDamageToPlayer") => {
@@ -502,6 +503,9 @@ fn source_occurrence_matches(event: &Value, source: &CardInstance, logged: &Game
         }
         Some("permanentDealtDamage") => {
             logged.kind == "damageDealt" && logged.card_instance_id.as_deref() == Some(instance)
+        }
+        Some("permanentTapped") => {
+            logged.kind == "permanentTapped" && logged.card_instance_id.as_deref() == Some(instance)
         }
         Some("combatDamageToPlayer") => {
             logged.kind == "damageDealt"

@@ -158,6 +158,111 @@ pub(in crate::oracle::canonical) fn granted_keyword_cost_amendment_starts(
         && word_is(cursor, 2, "cost")
 }
 
+/// The width of `CARD gains suspend`, after an optional `if CARD doesn't
+/// have suspend,`, closing its clause (CR 702.62b). Lookahead only.
+fn suspend_grant_width(cursor: &OracleTokenCursor<'_>) -> Option<usize> {
+    let card_at = |offset: usize| {
+        if word_is(cursor, offset, "it") {
+            Some(offset + 1)
+        } else {
+            (word_is(cursor, offset, "that") && word_is(cursor, offset + 1, "card"))
+                .then_some(offset + 2)
+        }
+    };
+    let subject = if word_is(cursor, 0, "if") {
+        let verb = card_at(1)?;
+        if !(contraction_is(cursor, verb, "doesn", "t")
+            && word_is(cursor, verb + 1, "have")
+            && word_is(cursor, verb + 2, "suspend")
+            && cursor.peek_ahead(verb + 3) == Some(","))
+        {
+            return None;
+        }
+        verb + 4
+    } else {
+        0
+    };
+    let verb = card_at(subject)?;
+    let end = verb + 2;
+    (word_is(cursor, verb, "gains")
+        && word_is(cursor, verb + 1, "suspend")
+        && cursor
+            .peek_ahead(end)
+            .is_none_or(|raw| matches!(raw, "." | "(")))
+    .then_some(end)
+}
+
+/// `[If it doesn't have suspend,] it gains suspend` (CR 702.62b): the card
+/// the preceding instruction exiled with time counters has suspend while it
+/// stays that object. A card that already has suspend loses nothing by the
+/// grant: either way its two exile abilities work once, so the condition
+/// states no other branch. The lowering proves the exile and its counters.
+pub(in crate::oracle::canonical) fn try_recognize_suspend_grant(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> Option<CardKeywordGrantNode> {
+    let width = suspend_grant_width(cursor)?;
+    cursor.enter("card-keyword-grant.suspend");
+    cursor.advance_to(cursor.position() + width).ok()?;
+    Some(CardKeywordGrantNode {
+        cards: CardOperandNode::Reference(CardCollectionReferenceNode::Selected),
+        keyword: GrantedCardKeywordNode {
+            name: KeywordAbilityName::Suspend,
+            cost: None,
+        },
+        duration: EffectDurationNode::Indefinite,
+    })
+}
+
+/// `exile that spell|the spell you cast with N time counters on it. If it
+/// doesn't have suspend, it gains suspend.` (CR 702.62b) over the spell the
+/// cast record binds: it leaves the stack for exile as a suspended card. The
+/// two sentences are one action, because the exiled spell is a new object
+/// (CR 400.7) only this procedure names. Returns the number of counters; any
+/// other wording leaves the cursor untouched for the ordinary readers.
+pub(in crate::oracle::canonical) fn try_recognize_event_spell_suspension(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> Option<i64> {
+    if !cursor
+        .binding_environment()
+        .is_some_and(|environment| environment.frame.event_spell)
+        || !word_is(cursor, 0, "exile")
+        || !word_is(cursor, 2, "spell")
+    {
+        return None;
+    }
+    let with = if word_is(cursor, 1, "that") {
+        3
+    } else if word_is(cursor, 1, "the") && word_is(cursor, 3, "you") && word_is(cursor, 4, "cast") {
+        5
+    } else {
+        return None;
+    };
+    let count = cursor
+        .peek_ahead(with + 1)
+        .map(str::to_ascii_lowercase)
+        .as_deref()
+        .and_then(super::super::parse_number_word)
+        .filter(|count| *count > 1)?;
+    let closing = ["time", "counters", "on", "it", "."];
+    if !word_is(cursor, with, "with")
+        || !closing
+            .iter()
+            .enumerate()
+            .all(|(index, word)| word_is(cursor, with + 2 + index, word))
+    {
+        return None;
+    }
+    let mut trial = cursor.clone();
+    trial.enter("effect.exile.event-spell-suspension");
+    trial
+        .advance_to(trial.position() + with + 2 + closing.len())
+        .ok()?;
+    let width = suspend_grant_width(&trial)?;
+    trial.advance_to(trial.position() + width).ok()?;
+    *cursor = trial;
+    Some(count)
+}
+
 /// The card keyword grant an amendment sentence amends: the last action of
 /// the sentence just closed.
 fn last_card_keyword_grant(

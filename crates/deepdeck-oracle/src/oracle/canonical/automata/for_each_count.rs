@@ -197,6 +197,17 @@ fn recognize_beyond_the_first(
             .peek_ahead(offset)
             .is_some_and(|raw| raw.eq_ignore_ascii_case(expected))
     };
+    // `for each spell you've cast this turn other than the first`: the same
+    // measure in its other wording.
+    if ["other", "than", "the", "first"]
+        .iter()
+        .enumerate()
+        .all(|(offset, expected)| word(cursor, offset, expected))
+    {
+        cursor.enter("numeric.for-each.other-than-the-first");
+        cursor.consume_phrase(&["other", "than", "the", "first"])?;
+        return Ok(all_but_the_first(count));
+    }
     if !word(cursor, 0, "beyond") {
         return Ok(count);
     }
@@ -204,15 +215,18 @@ fn recognize_beyond_the_first(
     cursor.enter("numeric.for-each.beyond-the-first");
     cursor.require(the_first, "`beyond the first` after the counted collection")?;
     cursor.consume_phrase(&["beyond", "the", "first"])?;
-    Ok(NumericExpression::Quantity(Box::new(
-        NumericQuantity::Greatest(vec![
-            NumericExpression::Subtract {
-                left: Box::new(count),
-                right: Box::new(NumericExpression::from(1)),
-            },
-            NumericExpression::from(0),
-        ]),
-    )))
+    Ok(all_but_the_first(count))
+}
+
+/// Every counted member but one, never below zero.
+fn all_but_the_first(count: NumericExpression) -> NumericExpression {
+    NumericExpression::Quantity(Box::new(NumericQuantity::Greatest(vec![
+        NumericExpression::Subtract {
+            left: Box::new(count),
+            right: Box::new(NumericExpression::from(1)),
+        },
+        NumericExpression::from(0),
+    ])))
 }
 
 /// True when the cursor is at the `the number of` quantity introducer.
@@ -442,8 +456,21 @@ fn recognize_counted_collection(
     if player_population_count_starts(cursor) {
         return recognize_player_population_count(cursor);
     }
+    // `cards target opponent discarded this turn`, `cards put into their
+    // graveyard from anywhere this turn`: one named player's history.
+    if player_history_clause(cursor).is_some() {
+        return recognize_player_history_count(cursor);
+    }
     if history_count_collection_starts(cursor) {
         return recognize_history_count_collection(cursor);
+    }
+    // `colors in your commanders' color identity` (CR 903.4).
+    if commander_identity_colors_starts(cursor, color_noun) {
+        cursor.enter("numeric.commander-identity-colors");
+        cursor.advance_to(cursor.position() + 6)?;
+        return Ok(NumericExpression::Quantity(Box::new(
+            NumericQuantity::CommanderIdentityColors,
+        )));
     }
     // `of its colors`, `of that spell's colors` (`for each of ...`): the
     // colors of one object the binding environment names (CR 105.2).
@@ -865,6 +892,66 @@ pub(in crate::oracle::canonical) fn recognize_history_count_collection(
         cursor.consume("other")?;
     }
     let end = cursor.position() + offset - usize::from(exclude_source);
+    let predicate = recognize_history_noun(cursor, end, domain)?;
+    // A creation records tokens (CR 111.1): the `token` noun restates the
+    // event and the rest is the created token's type line.
+    let predicate = if event == HistoryEvent::TokenCreated {
+        cursor.enter("numeric.history-count.created-token");
+        let rest = cursor.require_value(
+            created_token_filter(predicate),
+            "a token noun counted by its type-line characteristics",
+        )?;
+        rest.unwrap_or(ObjectPredicate::ObjectKind(domain))
+    } else {
+        predicate
+    };
+    cursor.enter("numeric.history-count.relative");
+    for _ in 0..=width {
+        let raw = cursor.peek().unwrap_or_default().to_owned();
+        cursor.consume(&raw)?;
+    }
+    // `spells you've cast from exile this turn` / `spells you've cast this
+    // turn from exile` (CR 601.2a): the zone the cast record keeps.
+    let mut origin = recognize_history_cast_origin(cursor, event)?;
+    cursor.enter("numeric.history-count.scope");
+    cursor.consume_phrase(&["this", "turn"])?;
+    if origin.is_none() {
+        origin = recognize_history_cast_origin(cursor, event)?;
+    }
+    let object = (predicate != ObjectPredicate::ObjectKind(domain)).then_some(predicate);
+    let count = |cast_zone: Option<SourceCastZone>| {
+        NumericExpression::EventHistoryCount(Box::new(EventHistoryCountNode {
+            pattern: EventHistoryPattern {
+                event,
+                player,
+                object: object.clone(),
+                measure: HistoryMeasure::Occurrences,
+                qualifiers: HistoryQualifiers {
+                    exclude_source,
+                    cast_zone,
+                    ..HistoryQualifiers::default()
+                },
+            },
+            scope: HistoryScope::ThisTurn,
+            aggregate: HistoryAggregate::Total,
+        }))
+    };
+    Ok(match origin {
+        None => count(None),
+        Some((zone, false)) => count(Some(zone)),
+        // `from anywhere other than your hand`: every recorded cast has one
+        // origin, so the complement is the difference of two counts.
+        Some((zone, true)) => NumericExpression::subtract(count(None), count(Some(zone))),
+    })
+}
+
+/// The noun of a counted history before token `end`: the shared object
+/// query, whose player relation the history's own clause supplies.
+fn recognize_history_noun(
+    cursor: &mut OracleTokenCursor<'_>,
+    end: usize,
+    domain: ObjectKind,
+) -> MachineResult<ObjectPredicate> {
     let predicate = if domain == ObjectKind::Spell {
         let query = cursor.bounded(end, |cursor| {
             recognize_object_noun_query(cursor, ObjectQueryContext::ORDINARY)?
@@ -887,41 +974,199 @@ pub(in crate::oracle::canonical) fn recognize_history_count_collection(
         predicate.has_domain(domain) || predicate.supports_domain(domain),
         "a counted noun in the recorded event's object domain",
     )?;
-    // A creation records tokens (CR 111.1): the `token` noun restates the
-    // event and the rest is the created token's type line.
-    let predicate = if event == HistoryEvent::TokenCreated {
-        cursor.enter("numeric.history-count.created-token");
-        let rest = cursor.require_value(
-            created_token_filter(predicate),
-            "a token noun counted by its type-line characteristics",
-        )?;
-        rest.unwrap_or(ObjectPredicate::ObjectKind(domain))
-    } else {
-        predicate
-    };
-    cursor.enter("numeric.history-count.relative");
-    for _ in 0..=width {
-        let raw = cursor.peek().unwrap_or_default().to_owned();
-        cursor.consume(&raw)?;
+    Ok(predicate)
+}
+
+/// `from ZONE` / `from anywhere other than your hand` of a counted cast
+/// history, with whether the zone is excluded. `None` consumes nothing.
+fn recognize_history_cast_origin(
+    cursor: &mut OracleTokenCursor<'_>,
+    event: HistoryEvent,
+) -> MachineResult<Option<(SourceCastZone, bool)>> {
+    if event != HistoryEvent::SpellCast || !word_at(cursor, 0, "from") {
+        return Ok(None);
     }
-    cursor.enter("numeric.history-count.scope");
-    cursor.consume_phrase(&["this", "turn"])?;
-    Ok(NumericExpression::EventHistoryCount(Box::new(
-        EventHistoryCountNode {
-            pattern: EventHistoryPattern {
-                event,
-                player,
-                object: (predicate != ObjectPredicate::ObjectKind(domain)).then_some(predicate),
-                measure: HistoryMeasure::Occurrences,
-                qualifiers: HistoryQualifiers {
-                    exclude_source,
-                    ..HistoryQualifiers::default()
-                },
-            },
-            scope: HistoryScope::ThisTurn,
-            aggregate: HistoryAggregate::Total,
+    cursor.enter("numeric.history-count.cast-origin");
+    cursor.consume("from")?;
+    recognize_cast_zone(cursor).map(Some)
+}
+
+/// The history clause of one player named by its own identity, after the
+/// counted noun.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum PlayerHistoryClause {
+    /// `[target opponent | target player | that player | they] [has|have]
+    /// VERBed this turn`: the actor's width and the recorded verb.
+    Acted {
+        actor: usize,
+        auxiliary: usize,
+        lemma: VerbLemma,
+    },
+    /// `put into HOLDER graveyard from anywhere this turn` (CR 404.2).
+    PutIntoGraveyard,
+}
+
+/// The offset and shape of a one-player history clause after the counted
+/// noun. Lexical lookahead only.
+fn player_history_clause(cursor: &OracleTokenCursor<'_>) -> Option<(usize, PlayerHistoryClause)> {
+    let clause_at = |offset: usize| {
+        if word_at(cursor, offset, "put") && word_at(cursor, offset + 1, "into") {
+            // The holder is read by the zone grammar; `graveyard from
+            // anywhere this turn` closes the clause.
+            return (offset + 3..=offset + 5)
+                .any(|noun| {
+                    ["graveyard", "from", "anywhere", "this", "turn"]
+                        .iter()
+                        .enumerate()
+                        .all(|(at, word)| word_at(cursor, noun + at, word))
+                })
+                .then_some(PlayerHistoryClause::PutIntoGraveyard);
+        }
+        let actor = if word_at(cursor, offset, "target")
+            && (word_at(cursor, offset + 1, "player") || word_at(cursor, offset + 1, "opponent"))
+            || word_at(cursor, offset, "that") && word_at(cursor, offset + 1, "player")
+        {
+            2
+        } else if word_at(cursor, offset, "they") {
+            1
+        } else {
+            return None;
+        };
+        let auxiliary = usize::from(
+            word_at(cursor, offset + actor, "has") || word_at(cursor, offset + actor, "have"),
+        );
+        let verb = offset + actor + auxiliary;
+        let (entry, forms) = lookup_verb(cursor.peek_ahead(verb)?, HISTORY_COUNT_LEMMAS)?;
+        let form = if auxiliary == 1 {
+            VerbForm::PastParticiple
+        } else {
+            VerbForm::Past
+        };
+        // A created token's record needs its own noun reading.
+        (forms.contains(&form)
+            && entry.lemma != VerbLemma::Create
+            && word_at(cursor, verb + 1, "this")
+            && word_at(cursor, verb + 2, "turn"))
+        .then_some(PlayerHistoryClause::Acted {
+            actor,
+            auxiliary,
+            lemma: entry.lemma,
+        })
+    };
+    (1..7)
+        .take_while(|offset| {
+            cursor
+                .peek_ahead(offset - 1)
+                .is_some_and(|raw| !matches!(raw, "." | "," | ";" | ":"))
+        })
+        .find_map(|offset| clause_at(offset).map(|clause| (offset, clause)))
+}
+
+/// `cards target opponent discarded this turn`, `cards that player has drawn
+/// this turn`, `cards put into their graveyard from anywhere this turn`: the
+/// recorded events of this turn whose player is one player named by its own
+/// identity (CR 121.1, 404.2, 601.2i, 701.9). The player is a target the
+/// reading action declares or the binding environment's; a player without an
+/// antecedent fails here.
+fn recognize_player_history_count(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<NumericExpression> {
+    cursor.enter("numeric.player-history.noun");
+    let (offset, clause) = cursor.require_value(
+        player_history_clause(cursor),
+        "a counted noun followed by one player's history of this turn",
+    )?;
+    let end = cursor.position() + offset;
+    let (event, domain) = match clause {
+        PlayerHistoryClause::Acted { lemma, .. } => {
+            history_count_event(lemma).expect("a history count lemma")
+        }
+        PlayerHistoryClause::PutIntoGraveyard => {
+            (HistoryEvent::CardsPutIntoGraveyard, ObjectKind::Card)
+        }
+    };
+    let predicate = recognize_history_noun(cursor, end, domain)?;
+    let mut pattern = EventHistoryPattern {
+        event,
+        player: HistoryPlayer::Any,
+        object: (predicate != ObjectPredicate::ObjectKind(domain)).then_some(predicate),
+        // An arrival record holds every card of one move.
+        measure: if event == HistoryEvent::CardsPutIntoGraveyard {
+            HistoryMeasure::Cards
+        } else {
+            HistoryMeasure::Occurrences
         },
+        qualifiers: HistoryQualifiers::default(),
+    };
+    cursor.enter("numeric.player-history.player");
+    let player = match clause {
+        PlayerHistoryClause::Acted {
+            actor, auxiliary, ..
+        } => {
+            let player = if word_at(cursor, 0, "target") {
+                let effect_index = cursor.require_value(
+                    installed_binding_environment(cursor).effect_index,
+                    "an action of an effect program that declares the counted player",
+                )?;
+                let site = cursor.position();
+                let opponent = word_at(cursor, 1, "opponent");
+                cursor.advance_to(site + actor)?;
+                RelatedPlayer::DeclaredTarget {
+                    binding: PlayerBinding(effect_index),
+                    opponent,
+                    site,
+                }
+            } else {
+                RelatedPlayer::Bound(recognize_numeric_bound_player(cursor)?)
+            };
+            // The auxiliary and the verb the lookahead proved.
+            cursor.advance_to(cursor.position() + auxiliary + 1)?;
+            player
+        }
+        PlayerHistoryClause::PutIntoGraveyard => {
+            cursor.consume_phrase(&["put", "into"])?;
+            if word_at(cursor, 0, "your") {
+                cursor.consume_phrase(&[
+                    "your",
+                    "graveyard",
+                    "from",
+                    "anywhere",
+                    "this",
+                    "turn",
+                ])?;
+                pattern.player = HistoryPlayer::Controller;
+                return Ok(NumericExpression::EventHistoryCount(Box::new(
+                    EventHistoryCountNode {
+                        pattern,
+                        scope: HistoryScope::ThisTurn,
+                        aggregate: HistoryAggregate::Total,
+                    },
+                )));
+            }
+            let holder = recognize_zone_holder_query(cursor)?;
+            let ZoneHolderQueryNode::Related(player) = holder else {
+                return Err(cursor.fail("the graveyard of one player"));
+            };
+            cursor.consume_phrase(&["graveyard", "from", "anywhere"])?;
+            player
+        }
+    };
+    cursor.enter("numeric.player-history.scope");
+    cursor.consume_phrase(&["this", "turn"])?;
+    Ok(NumericExpression::Quantity(Box::new(
+        NumericQuantity::PlayerHistory(PlayerHistoryCountNode { player, pattern }),
     )))
+}
+
+/// `colors in your commander's|commanders' color identity` after a counting
+/// introducer. Lexical lookahead only.
+fn commander_identity_colors_starts(cursor: &OracleTokenCursor<'_>, color_noun: &str) -> bool {
+    word_at(cursor, 0, color_noun)
+        && word_at(cursor, 1, "in")
+        && word_at(cursor, 2, "your")
+        && (word_at(cursor, 3, "commander's") || word_at(cursor, 3, "commanders'"))
+        && word_at(cursor, 4, "color")
+        && word_at(cursor, 5, "identity")
 }
 
 /// The created-token filter of `[TYPE] tokens you created`: the `token`
@@ -1102,12 +1347,12 @@ fn recognize_player_population_count(
     let (players, plural) = counted_player_noun(&raw).expect("the player noun was checked");
     cursor.consume(&raw)?;
     cursor.enter("numeric.player-count.restriction");
+    let context = PlayerRelativeContext {
+        performance_producer: super::installed_binding_environment(cursor).performance_producer,
+        ..PlayerRelativeContext::default()
+    };
     let query = recognize_player_population_restriction_in_number(
-        cursor,
-        players,
-        false,
-        &PlayerRelativeContext::default(),
-        plural,
+        cursor, players, false, &context, plural,
     )?;
     cursor.require(
         query.predicate.is_some() && query.except.is_none(),

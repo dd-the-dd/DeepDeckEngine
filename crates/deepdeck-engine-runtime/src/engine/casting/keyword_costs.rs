@@ -661,64 +661,6 @@ impl GameEngine {
         Ok(())
     }
 
-    pub(in crate::engine) fn apply_casting_land_sacrifices(
-        &mut self,
-        action: &LegalAction,
-        mut provider: Option<&mut dyn DecisionProvider>,
-    ) -> Result<(), EngineError> {
-        let instance_ids = action
-            .decisions
-            .get("castingLandSacrifices")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .filter_map(Value::as_str)
-            .map(ToOwned::to_owned)
-            .collect::<Vec<_>>();
-        if instance_ids.is_empty() {
-            return Ok(());
-        }
-        if instance_ids.iter().collect::<BTreeSet<_>>().len() != instance_ids.len() {
-            return Err(EngineError::new("the same land cannot be sacrificed twice"));
-        }
-        let controlled_land_count = self
-            .state
-            .players
-            .iter()
-            .flat_map(|player| player.battlefield.iter())
-            .filter(|permanent| {
-                permanent.controller == action.player_id && is_land(&permanent.definition)
-            })
-            .count();
-        let required = controlled_land_count.div_ceil(2);
-        if instance_ids.len() != required {
-            return Err(EngineError::new(format!(
-                "casting cost requires sacrificing {required} lands"
-            )));
-        }
-        for instance_id in &instance_ids {
-            let Some((player_index, card_index)) = self.permanent_position(instance_id) else {
-                return Err(EngineError::new(
-                    "casting land sacrifice is no longer on the battlefield",
-                ));
-            };
-            let permanent = &self.state.players[player_index].battlefield[card_index];
-            if permanent.controller != action.player_id || !is_land(&permanent.definition) {
-                return Err(EngineError::new(
-                    "casting land sacrifice must be a land controlled by the caster",
-                ));
-            }
-        }
-        for instance_id in instance_ids {
-            self.move_permanent_to_graveyard_with(
-                &instance_id,
-                "sacrificed",
-                replacement_pipeline::reborrow_chooser(&mut provider),
-            )?;
-        }
-        Ok(())
-    }
-
     pub(in crate::engine) fn apply_conspire_costs(
         &mut self,
         action: &LegalAction,

@@ -1,0 +1,163 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "linked-exile-permissions-lot1c",
+  "cases": [
+    {
+      "id": "exact-nightveil-specter",
+      "request": {
+        "cardName": "Nightveil Specter",
+        "typeLine": "Creature — Specter",
+        "manaCost": "{U/B}{U/B}{U/B}",
+        "oracleText": "Flying\nWhenever this creature deals combat damage to a player, that player exiles the top card of their library.\nYou may play lands and cast spells from among cards exiled with this creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"castingPermission\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"cardsExiledWithSource\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"playLand\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-azula-cunning-usurper",
+      "request": {
+        "cardName": "Azula, Cunning Usurper",
+        "typeLine": "Legendary Creature — Human Noble Rogue",
+        "manaCost": "{2}{U}{B}{B}",
+        "oracleText": "Firebending 2 (Whenever this creature attacks, add {R}{R}. This mana lasts until end of combat.)\nWhen Azula enters, target opponent exiles a nontoken creature they control, then they exile a nonland card from their graveyard.\nDuring your turn, you may cast cards exiled with Azula and you may cast them as though they had flash. Mana of any type can be spent to cast those spells.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"castingPermission\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"duringControllerTurnOnly\":true"
+              },
+              {
+                "pointer": "",
+                "contains": "\"asThoughFlash\":true"
+              },
+              {
+                "pointer": "",
+                "contains": "\"spendManaAsThough\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-boiling-rock-rioter",
+      "request": {
+        "cardName": "Boiling Rock Rioter",
+        "typeLine": "Creature — Human Rogue Ally",
+        "manaCost": "{2}{B}",
+        "oracleText": "Firebending 1 (Whenever this creature attacks, add {R}. This mana lasts until end of combat.)\nTap an untapped Ally you control: Exile target card from a graveyard.\nWhenever this creature attacks, you may cast an Ally spell from among cards you own exiled with this creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"cardsExiledWithSource\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"owner\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-play-cards-exiled-with-this-artifact",
+      "request": {
+        "cardName": "Probe Vault",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "{T}: Exile target card from a graveyard.\nYou may play cards exiled with this artifact.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"castingPermission\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"playLand\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-no-ability-exiles",
+      "request": {
+        "cardName": "Probe Vault",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "You may play cards exiled with this artifact.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "state": "binding.linked-exile.producer"
+          }
+        ]
+      }
+    }
+  ]
+}

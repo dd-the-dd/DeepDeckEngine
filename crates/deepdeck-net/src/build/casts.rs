@@ -596,10 +596,9 @@ impl Builder {
         for side in [Sym::from("me"), Sym::from("opponent")] {
             // a predefined token is made, never cast; a face is cast as its card
             for (name, definition) in self.own_cards(side) {
-                self.about = Some(name);
+                self.now_reading(side, name, -1);
                 self.card_casts(side, name, &definition);
             }
-            self.about = None;
             let by_name = |held: &Map<Sym, Map<Sym, Sym>>| {
                 let mut out: Vec<(Sym, Sym)> = held
                     .get(&side)
@@ -612,14 +611,17 @@ impl Builder {
             };
             let (adventures, faces) = (by_name(&self.adventures), by_name(&self.faces));
             for (adventure, card) in &adventures {
+                self.now_reading(side, *card, -1);
                 self.adventure_casts(side, *adventure, *card);
             }
             for (face, card) in faces {
                 if !adventures.iter().any(|(adventure, _)| *adventure == face) {
+                    self.now_reading(side, card, -1);
                     self.face_play(side, face, card);
                 }
             }
         }
+        self.reading = None;
     }
     fn card_casts(&mut self, side: Sym, name: Sym, definition: &Ir) {
         if !split_faces(definition).is_empty() {
@@ -894,6 +896,7 @@ impl Builder {
     pub fn free_cost_gates(&mut self) {
         self.settle_bases();
         for (side, name, prefix, condition) in self.free_when.clone() {
+            self.now_reading(side, name, -1);
             let mut guards: Vec<Guard> = vec![];
             for mut part in conjuncts(&condition) {
                 if part.kind() == "spellCastOrdinal" && part.get("period").text() == "game" {
@@ -944,6 +947,7 @@ impl Builder {
                 }
             }
         }
+        self.reading = None;
         for (place, (side, _, names)) in self.net.cast_counts.clone() {
             for id in self.net.transitions.ids() {
                 let t = self.net.transitions.need(id);

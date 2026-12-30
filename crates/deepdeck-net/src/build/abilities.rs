@@ -4,6 +4,7 @@ use super::attachments::enchants_own;
 use super::core::{Builder, card_of};
 use super::counters::any_exiled;
 use super::effects::times;
+use super::statics::IN_PLAY;
 use super::tools::{
     Entry, none_in, one, parts, path_of, rest_after, some_in, tag, terms_of, text_of, text_or, tok,
     variant, waits_for, who,
@@ -13,13 +14,13 @@ use crate::cards::cast_profile::{matches, walk};
 use crate::cards::game_pieces::price_of_trigger;
 use crate::cards::graph::other;
 use crate::cards::readers::{
-    FLAG_KEYWORDS, LEAVE_EVENTS, OPTIONAL_EFFECTS, RETURNED_AS, WAS_CAST, arrival, copied_keywords,
-    copies_for_each_target, counter_lock, counter_unless, creature_count_guards, damage_lifegain,
-    destroys_damaged, discards_to_draw, entry_discards, event_amount, events_this_turn, imprint,
-    is_type, keyword_abilities, keywords, lifted_condition, mana_added, mana_value, moves_itself,
-    number, own_counter_elsewhere, own_entry, permanent_types, returned_types, swap,
-    threshold_guards, trigger_modes, turns_over, turns_over_when_won, unless_paid, untaps_entered,
-    walk_effects,
+    FLAG_KEYWORDS, LEAVE_EVENTS, OPTIONAL_EFFECTS, RETURNED_AS, WAS_CAST, arrival,
+    controller_of_self, copied_keywords, copies_for_each_target, counter_lock, counter_unless,
+    creature_count_guards, damage_lifegain, destroys_damaged, discards_to_draw, entry_discards,
+    event_amount, events_this_turn, imprint, is_type, keyword_abilities, keywords,
+    lifted_condition, mana_added, mana_value, moves_itself, number, own_counter_elsewhere,
+    own_entry, permanent_types, returned_types, swap, threshold_guards, trigger_modes, turns_over,
+    turns_over_when_won, unless_paid, unpayable_cost, untaps_entered, walk_effects,
 };
 use crate::cards::walker::{TRIGGERING_OBJECTS, types_in};
 use crate::expr::Node;
@@ -51,6 +52,33 @@ const COPY_EXCEPTIONS: [&str; 5] = [
 /// The most sets of cards of one size written out for "discard up to N cards, then draw that many".
 const DISCARD_SETS: usize = 5000;
 const EVENT_OBJECTS: [&str; 2] = ["triggeringCard", "triggeringPermanent"];
+
+/// Whose combat damage to a player a `damageDealtBySource` event waits for (CR 510.3a, 603.2): `Null`, its own source's;
+/// a filter, the creatures of its controller that pass it. None: another recipient or source, or damage the card may also
+/// deal outside combat, which no strike says.
+fn damage_to_players(event: &Ir, definition: &Ir) -> Option<Ir> {
+    if event.kind() != "damageDealtBySource" {
+        return None;
+    }
+    let (recipient, source) = (event.get("recipient"), event.get("source"));
+    let combat = event.get("combatOnly").truthy();
+    let to_a_foe = recipient.kind() == "player"
+        && matches!(recipient.get("player").kind(), "eachPlayer" | "opponentsOf");
+    let deals = || {
+        definition
+            .get("rules")
+            .walk()
+            .iter()
+            .any(|node| node.kind() == "dealDamage" || node.kind() == "fight")
+    };
+    match source.kind() {
+        "self" if to_a_foe && (combat || !deals()) => Some(Ir::Null),
+        "permanents" if to_a_foe && combat && source.get("controller").kind() == "controllerOf" => {
+            Some(source.get("where").clone())
+        }
+        _ => None,
+    }
+}
 
 /// Player events the net signals (`player_signals`), with their trigger label.
 fn player_event(kind: &str) -> Option<&'static str> {
@@ -557,6 +585,9 @@ impl Builder {
     }
 
     pub fn activated(&mut self, side: Sym, name: Sym, index: i64, rule: &Ir) {
+        if let Some(cost) = unpayable_cost(rule) {
+            return self.said(sym!("cost:{cost}"));
+        }
         let (mut inputs, mut outputs, mut reads, generic, _) = self.costs(side, name, rule);
         let mut own_costs = Paid {
             inputs: inputs.clone(),
@@ -611,6 +642,7 @@ impl Builder {
             )
         };
         t.guards.extend(self.life_costs(side, rule));
+        self.waterbent(&mut t, side, costs);
         t.paid = Some(Arc::new(Paid::of(&own_costs.inputs, &own_costs.outputs)));
         let condition = rule.get("activationCondition");
         if condition.is_map() {
@@ -1379,7 +1411,14 @@ impl Builder {
                 self.state_trigger(side, name, index, rule, item, &arcs);
                 continue;
             }
-            let leaves = LEAVE_EVENTS.contains(&kind);
+            // "whenever a creature you control leaves the battlefield": a filter on what only the permanent itself knows (a
+            // token, its counters) is not read
+            let leaves = LEAVE_EVENTS.contains(&kind)
+                || kind == "controlledPermanentLeftBattlefield"
+                    && !walk(item.get("where"))
+                        .iter()
+                        .any(|node| matches!(node.kind(), "isToken" | "hasCounter"));
+            let struck = damage_to_players(item, &definition);
             let block = block_event(item);
             let mut blocks = false; // read as a block trigger
             let mut arrived: Option<Ir> = None;
@@ -1415,6 +1454,8 @@ impl Builder {
                 Some("attacks".into())
             } else if kind == "combatDamageToPlayer" && item.get("source").kind() == "self" {
                 Some("deals combat damage to a player".into())
+            } else if struck.is_some() {
+                Some("combat damage is dealt to a player".into())
             } else if kind == "attachedPermanentDied" {
                 Some("the creature it is attached to dies".into())
             } else if departure.is_some() {
@@ -1525,6 +1566,13 @@ impl Builder {
             }
             if matches!(kind, "declaredAttacker" | "combatDamageToPlayer") {
                 self.combat_triggers.push((place, side, name, kind.into()));
+            } else if let Some(where_) = struck {
+                if item.get("source").kind() == "self" {
+                    let kind = "combatDamageToPlayer".into();
+                    self.combat_triggers.push((place, side, name, kind));
+                } else {
+                    self.combat_watchers.push((place, side, name, where_));
+                }
             } else if kind == "controlledCreaturesAttacked" {
                 self.attack_triggers
                     .push((place, side, item.get("where").clone()));
@@ -2079,6 +2127,10 @@ impl Builder {
             );
             unmet.guards = fails;
             self.net.add(unmet);
+        } else if condition.truthy()
+            && !matches!(condition.kind(), "sourceNeedsEcho" | "spellCastOrdinal")
+        {
+            self.said(sym!("condition:{}", condition.kind())); // it resolves as if the condition held
         }
         if let Some((decision, gives)) = copied_keywords(rule) {
             for made in self.keyword_copies(&t, side, (decision, &gives)) {
@@ -2883,17 +2935,20 @@ impl Builder {
     pub fn tapped_creature_mana(&mut self) {
         for side in self.net.players.clone() {
             for (name, definition) in self.sorted_definitions(side) {
-                for rule in definition.get("rules").items() {
+                for (index, rule) in definition.get("rules").items().iter().enumerate() {
                     let event = rule.get("event");
                     if event.kind() != "controlledPermanentManaAbilityActivated" {
                         continue;
                     }
+                    self.now_reading(side, name, index as i64);
                     let added = mana_added(rule);
+                    let whose = event.get("player");
                     let [(_, units)] = &added[..] else {
                         self.said("trigger:controlledPermanentManaAbilityActivated");
                         continue;
                     };
                     if *event.get("where") != ir!({"kind": "cardTypeContains", "value": "Creature"})
+                        || !(whose.is_null() || controller_of_self(whose))
                     {
                         self.said("trigger:controlledPermanentManaAbilityActivated");
                         continue;
@@ -2924,6 +2979,7 @@ impl Builder {
                 }
             }
         }
+        self.reading = None;
     }
 
     /// `counter_locks`: "Whenever a player casts a spell with mana value equal to the number of charge counters on this,
@@ -3509,8 +3565,75 @@ impl Builder {
                 }
             }
         }
+        self.damage_watchers();
         self.attack_signals();
         self.block_signals();
+    }
+
+    /// "Whenever a Ninja you control deals combat damage to a player" (CR 510.3a, 603.2): each hit, and each strike that
+    /// tramples over, of a creature that passes the filter fires it once per copy of the watching card in play.
+    fn damage_watchers(&mut self) {
+        for (place, side, name, where_) in self.combat_watchers.clone() {
+            let foe = other(side);
+            let harmed = [sym!("lifeLost:{foe}"), sym!("poison:{foe}")];
+            let kinds: Vec<Sym> = self
+                .net
+                .kinds
+                .keys()
+                .filter(|(q, _)| *q == side)
+                .map(|(_, kind)| *kind)
+                .collect();
+            let watching = tok(sym!("{IN_PLAY}:{side}:{name}"));
+            for t in self.net.transitions.all() {
+                if t.side != Some(side) || !t.is("hit") && !t.is("strike") {
+                    continue;
+                }
+                let Some(dealt) = t
+                    .outputs
+                    .iter()
+                    .find(|(p, _)| harmed.contains(p))
+                    .map(|(_, w)| *w)
+                else {
+                    continue;
+                };
+                let of = |kind: &Sym| {
+                    ["hit", "strike", "trample"]
+                        .iter()
+                        .any(|move_| t.id.starts_with(&format!("{move_}:{side}:{kind}:")))
+                };
+                let Some(kind) = kinds
+                    .iter()
+                    .filter(|kind| of(*kind))
+                    .max_by_key(|kind| kind.len())
+                else {
+                    continue;
+                };
+                if !self.block_partner(side, *kind, &where_) {
+                    continue;
+                }
+                let fired = match dealt.constant() {
+                    Some(amount) if amount > 0.0 => watching,
+                    Some(_) => continue,
+                    None => match dealt.as_lin() {
+                        // some damage, however little: every copy watching
+                        Some(sum) => least(
+                            watching,
+                            lin(
+                                sum.constant * BIG_GUARD,
+                                sum.terms
+                                    .iter()
+                                    .map(|t| (t.coef * BIG_GUARD, t.place, t.harmful)),
+                                0.0,
+                            ),
+                        ),
+                        None => least(watching, dealt),
+                    },
+                };
+                let t = self.at(t.id);
+                t.outputs.push((place, fired));
+                fires(t, place);
+            }
+        }
     }
 
     /// `attack_signals`: "whenever you attack" triggers once for all the attackers declared together (CR 508.3a): the attack of

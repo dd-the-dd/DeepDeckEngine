@@ -51,6 +51,15 @@ impl ColorSetQueryError {
     }
 }
 
+/// The only filter of the query: the candidate's color count compared with
+/// a literal (CR 105.2).
+fn color_count_filter_supported(filter: &Value) -> bool {
+    value_kind(filter) == Some("compare")
+        && value_kind(&filter["left"]) == Some("colorCountOf")
+        && value_kind(&filter["left"]["object"]) == Some("candidate")
+        && integer_value(&filter["right"]).is_some()
+}
+
 fn color_modifier(modifier: &Value) -> bool {
     matches!(
         value_kind(modifier),
@@ -88,7 +97,8 @@ impl GameEngine {
                 player.to_string(),
             ));
         }
-        if query.get("where").is_some_and(|filter| !filter.is_null()) {
+        let filter = query.get("where").filter(|filter| !filter.is_null());
+        if !filter.is_none_or(color_count_filter_supported) {
             return Err(ColorSetQueryError::new(
                 "color.query.filter-domain",
                 query.to_string(),
@@ -107,7 +117,20 @@ impl GameEngine {
             if permanent.flags.get("phasedOut").copied().unwrap_or(false) {
                 continue;
             }
-            result.0 |= self.checked_permanent_five_colors(permanent)?.0;
+            let colors = self.checked_permanent_five_colors(permanent)?;
+            // `monocolored permanents` (CR 105.2a): the permanent's own
+            // color count, after every layer-5 effect.
+            if filter.is_none_or(|filter| {
+                integer_value(&filter["right"]).is_some_and(|count| {
+                    object_predicate::compare_integers(
+                        colors.cardinality(),
+                        filter["operator"].as_str(),
+                        count,
+                    )
+                })
+            }) {
+                result.0 |= colors.0;
+            }
         }
         Ok(result)
     }

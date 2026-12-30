@@ -52,7 +52,9 @@ const STRUCTURAL: [&str; 26] = [
     "chooseNumber",
     "unattachPermanent",
 ];
-const STATIC_NEUTRAL: [&str; 20] = [
+const STATIC_NEUTRAL: [&str; 22] = [
+    "blockRestriction", // (the build tells those it does not read: `CombatRule`)
+    "retainUnspentMana",
     "grantKeyword",
     "additionalCastingCost",
     "prohibitActivation",
@@ -621,9 +623,9 @@ impl<'a> CardWalker<'a> {
         }
         if matches!(
             kind,
-            "keywordAbility" | "keywordAbilityGroup" | "rulesMarker"
+            "keywordAbility" | "keywordAbilityGroup" | "rulesMarker" | "adventureSpell"
         ) {
-            return;
+            return; // (an adventure is a card of its own in the build: `Builder::adventures`)
         }
         if trigger_label(kind).is_none() {
             self.index = Some(i);
@@ -702,6 +704,10 @@ impl<'a> CardWalker<'a> {
     pub fn keyword(&mut self, i: i64, ability: &Ir, path: &str) {
         let (kind, me) = (ability.kind(), self.side);
         let path = &format!("{path}.ability");
+        if kind == "openingHandAction" {
+            // (CR 103.6: before the first turn, where no marking of the net starts)
+            return self.missing("keyword:openingHandAction", path);
+        }
         if !KEYWORD_EDGES.contains(&kind) {
             return;
         }
@@ -1103,6 +1109,10 @@ impl<'a> CardWalker<'a> {
                     );
                 }
             }
+            // (tapped artifacts and creatures help to pay it: `costs`, `waterbend_taps` of the build)
+            "payWaterbend" if cost.get("amount").kind() == "integer" => {}
+            // (one move per creature exiled: `exile_for_mana` of the build)
+            "chosenObjectsCost" if crate::cards::readers::exiled_for_mana(cost) => {}
             // Tap X untapped creatures (convoke-like): reads the board.
             "chosenObjectsCost" if cost.get("action").text() == "tap" => {
                 self.emit("reads", Res(me, "creatures"), Ability, path, vec![]);
@@ -2639,6 +2649,10 @@ impl<'a> CardWalker<'a> {
                     path,
                     x! {"effect": kind, "cardTypes": types},
                 );
+            }
+            // "That land becomes an Island in addition to its other types" (CR 305.7): the mana it can now make is not read
+            "modifySubtypeSet" if effect.get("subtypeClass").text() == "land" => {
+                self.missing(kind, path)
             }
             _ if STRUCTURAL.contains(&kind) => {}
             _ => self.missing(kind, path),

@@ -712,6 +712,12 @@ fn resolution_creature_type_references(value: &Value, inside_count: bool) -> (us
         let durable = durable || value.get("duration").is_some();
         let counted = match value["kind"].as_str() {
             Some("countPermanents") => true,
+            // Cards read once from a zone or a bound collection (`any number
+            // of cards of the chosen type from among them`): the engine
+            // materializes the chosen type as the action begins.
+            Some("cardsInZone" | "chooseCards" | "filterObjects" | "revealFromTopUntilCount") => {
+                true
+            }
             Some("eachPermanent") => !durable,
             _ => false,
         };
