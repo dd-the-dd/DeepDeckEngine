@@ -196,11 +196,16 @@ impl Want {
     }
 
     fn built(&self, mine: &[Ir], way: &Try, most: usize, breath: &Breath) -> Option<PetriNet> {
+        let (told, times) = crate::agent::cost::timed(breath);
+        let began = std::time::Instant::now();
         let made = catching(|| {
-            let mut net = build_petri_net(mine, &way.theirs, false, self.depth, Some(most), breath);
+            let mut net = build_petri_net(mine, &way.theirs, false, self.depth, Some(most), &told);
             net.breath = Breath::default();
             net
         });
+        let ms = 1000.0 * began.elapsed().as_secs_f64();
+        let what = (mine, &way.theirs[..], self.depth, self.near);
+        crate::agent::cost::tell(what, made.as_ref().ok(), ms, &times);
         match made {
             Ok(net) => Some(net),
             Err(Stop::TooLarge(_)) => None,

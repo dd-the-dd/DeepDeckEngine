@@ -1,0 +1,30 @@
+# Temporary: what each stage of a net's build takes, the nets made again, and what one more card changes. Never merged.
+name: Net cost
+on:
+  push:
+    branches: ["feat/net-cost-measure"]
+permissions:
+  contents: read
+jobs:
+  games:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        how: [near, steady]
+        knows: [discover, known]
+        pair: ["white creatures|blue tempo", "green toolbox|locus ramp"]
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup show
+      - run: cargo build --locked --release -p deepdeck-agent-v5 --example match_nets
+      - shell: bash
+        run: |
+          set +e
+          IFS='|' read -r A B <<< "${{ matrix.pair }}"
+          if [ "${{ matrix.how }}" = steady ]; then export TRACE=1; seeds="1 2"; else seeds="1 2 3"; fi
+          for seed in $seeds; do
+            timeout 700 target/release/examples/match_nets "$A" "$B" ${{ matrix.how }} ${{ matrix.knows }} $seed 540 | grep -a "COST|\|ADDED|\|HELD|\|MATCH|" || echo "MATCH|failed"
+          done
+          true
