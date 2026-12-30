@@ -2575,11 +2575,15 @@ impl TreeAgent {
             marking,
         );
         let choice = at_once(&search.e, seat, choice);
+        if choice.best.as_ref().is_some_and(Line::unproved) {
+            self.count("sure.refused"); // (all that was read of it wins, not all was read: it is weighed as any other)
+        }
         if choice
             .best
             .as_ref()
             .is_some_and(|best| best.sure && best.value >= 1.0 - EPS)
         {
+            self.count("sure.won");
             return choice; // (won this turn whatever they may hold: nothing is better)
         }
         let again = |left: f64| {
@@ -2685,6 +2689,7 @@ impl TreeAgent {
                         value: idle.value + lost,
                         weighed: idle.weighed,
                         sure: idle.sure,
+                        unread: idle.unread,
                         ..line.clone()
                     };
                     changed |= new.value != line.value
@@ -4568,7 +4573,7 @@ fn first_line(lines: &[Line], root: &Marking, drops: &Set<usize>, later: &Set<us
 
 /// `choice` with a sure win made now in place of the same one made by a later move: the other player may act before it.
 fn at_once(e: &WinShare, seat: &Seat, choice: Choice) -> Choice {
-    let sure = |line: &Line| line.sure && line.value >= 1.0 - EPS;
+    let sure = |line: &Line| line.sure || line.unproved(); // (as good, as far as it was read)
     let Some(at) = index_of(&choice.lines, choice.best.as_ref()) else {
         return choice;
     };
