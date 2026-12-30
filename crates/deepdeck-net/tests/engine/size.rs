@@ -70,7 +70,11 @@ fn how_many_moves_the_nets_hold() {
                 four(&small, false),
             ),
             ("no protection, alone", four(&plain, birds), vec![]),
-            ("no protection, both", four(&plain, birds), four(&plain, false)),
+            (
+                "no protection, both",
+                four(&plain, birds),
+                four(&plain, false),
+            ),
             ("lands alone", four(&lands, birds), vec![]),
             ("white alone", four(&white, birds), vec![]),
             (
@@ -80,7 +84,10 @@ fn how_many_moves_the_nets_hold() {
             ),
         ] {
             let started = std::time::Instant::now();
-            let most = if what.contains("both") || what.contains("alone") && what != "white alone" || what == "lands alone" {
+            let most = if what.contains("both")
+                || what.contains("alone") && what != "white alone"
+                || what == "lands alone"
+            {
                 3_000_000
             } else {
                 150_000
@@ -123,20 +130,104 @@ fn how_many_moves_the_nets_hold() {
 #[test]
 fn which_cards_of_the_family_are_read() {
     let family = [
-        ("Phantasmal Image", "Creature — Illusion", "{1}{U}", "0/0", "You may have this creature enter as a copy of any creature on the battlefield, except it's an Illusion in addition to its other types and it has \"When this creature becomes the target of a spell or ability, sacrifice it.\""),
-        ("Clone", "Creature — Shapeshifter", "{3}{U}", "0/0", "You may have this creature enter as a copy of any creature on the battlefield."),
-        ("Phyrexian Metamorph", "Artifact Creature — Phyrexian Shapeshifter", "{3}{U/P}", "0/0", "({U/P} can be paid with either {U} or 2 life.)\nYou may have this creature enter as a copy of any artifact or creature on the battlefield, except it's an artifact in addition to its other types."),
-        ("Sakashima of a Thousand Faces", "Legendary Creature — Human Rogue", "{3}{U}", "3/1", "You may have Sakashima enter as a copy of another creature you control, except it has Sakashima's other abilities.\nThe \"legend rule\" doesn't apply to permanents you control.\nPartner (You can have two commanders if both have partner.)"),
-        ("Sakashima the Impostor", "Legendary Creature — Human Rogue", "{2}{U}{U}", "3/1", "You may have Sakashima enter as a copy of any creature on the battlefield, except its name is Sakashima the Impostor, it's legendary in addition to its other types, and it has \"{2}{U}{U}: Return this creature to its owner's hand at the beginning of the next end step.\""),
-        ("Spark Double", "Creature — Illusion", "{3}{U}", "0/0", "You may have this creature enter as a copy of a creature or planeswalker you control, except it enters with an additional +1/+1 counter on it if it's a creature, it enters with an additional loyalty counter on it if it's a planeswalker, and it isn't legendary."),
-        ("Glasspool Mimic", "Creature — Shapeshifter Rogue", "{2}{U}", "0/0", "You may have this creature enter as a copy of a creature you control, except it's a Shapeshifter Rogue in addition to its other types."),
-        ("Evil Twin", "Creature — Shapeshifter", "{2}{U}{B}", "0/0", "You may have this creature enter as a copy of any creature on the battlefield, except it has \"{U}{B}, {T}: Destroy target creature with the same name as this creature.\""),
-        ("Stunt Double", "Creature — Shapeshifter", "{3}{U}", "0/0", "Flash\nYou may have this creature enter as a copy of any creature on the battlefield."),
-        ("Clever Impersonator", "Creature — Shapeshifter", "{2}{U}{U}", "0/0", "You may have this creature enter as a copy of any nonland permanent on the battlefield."),
-        ("Copy Artifact", "Enchantment", "{1}{U}", "", "You may have this enchantment enter as a copy of any artifact on the battlefield, except it's an enchantment in addition to its other types."),
-        ("Body Double", "Creature — Shapeshifter", "{4}{U}", "0/0", "You may have this creature enter as a copy of any creature card in a graveyard."),
-        ("Altered Ego", "Creature — Shapeshifter", "{X}{2}{G}{U}", "0/0", "This spell can't be countered.\nYou may have this creature enter as a copy of any creature on the battlefield, except it enters with X additional +1/+1 counters on it."),
-        ("Vesuva", "Land", "", "", "You may have this land enter tapped as a copy of any land on the battlefield."),
+        (
+            "Phantasmal Image",
+            "Creature â€” Illusion",
+            "{1}{U}",
+            "0/0",
+            "You may have this creature enter as a copy of any creature on the battlefield, except it's an Illusion in addition to its other types and it has \"When this creature becomes the target of a spell or ability, sacrifice it.\"",
+        ),
+        (
+            "Clone",
+            "Creature â€” Shapeshifter",
+            "{3}{U}",
+            "0/0",
+            "You may have this creature enter as a copy of any creature on the battlefield.",
+        ),
+        (
+            "Phyrexian Metamorph",
+            "Artifact Creature â€” Phyrexian Shapeshifter",
+            "{3}{U/P}",
+            "0/0",
+            "({U/P} can be paid with either {U} or 2 life.)\nYou may have this creature enter as a copy of any artifact or creature on the battlefield, except it's an artifact in addition to its other types.",
+        ),
+        (
+            "Sakashima of a Thousand Faces",
+            "Legendary Creature â€” Human Rogue",
+            "{3}{U}",
+            "3/1",
+            "You may have Sakashima enter as a copy of another creature you control, except it has Sakashima's other abilities.\nThe \"legend rule\" doesn't apply to permanents you control.\nPartner (You can have two commanders if both have partner.)",
+        ),
+        (
+            "Sakashima the Impostor",
+            "Legendary Creature â€” Human Rogue",
+            "{2}{U}{U}",
+            "3/1",
+            "You may have Sakashima enter as a copy of any creature on the battlefield, except its name is Sakashima the Impostor, it's legendary in addition to its other types, and it has \"{2}{U}{U}: Return this creature to its owner's hand at the beginning of the next end step.\"",
+        ),
+        (
+            "Spark Double",
+            "Creature â€” Illusion",
+            "{3}{U}",
+            "0/0",
+            "You may have this creature enter as a copy of a creature or planeswalker you control, except it enters with an additional +1/+1 counter on it if it's a creature, it enters with an additional loyalty counter on it if it's a planeswalker, and it isn't legendary.",
+        ),
+        (
+            "Glasspool Mimic",
+            "Creature â€” Shapeshifter Rogue",
+            "{2}{U}",
+            "0/0",
+            "You may have this creature enter as a copy of a creature you control, except it's a Shapeshifter Rogue in addition to its other types.",
+        ),
+        (
+            "Evil Twin",
+            "Creature â€” Shapeshifter",
+            "{2}{U}{B}",
+            "0/0",
+            "You may have this creature enter as a copy of any creature on the battlefield, except it has \"{U}{B}, {T}: Destroy target creature with the same name as this creature.\"",
+        ),
+        (
+            "Stunt Double",
+            "Creature â€” Shapeshifter",
+            "{3}{U}",
+            "0/0",
+            "Flash\nYou may have this creature enter as a copy of any creature on the battlefield.",
+        ),
+        (
+            "Clever Impersonator",
+            "Creature â€” Shapeshifter",
+            "{2}{U}{U}",
+            "0/0",
+            "You may have this creature enter as a copy of any nonland permanent on the battlefield.",
+        ),
+        (
+            "Copy Artifact",
+            "Enchantment",
+            "{1}{U}",
+            "",
+            "You may have this enchantment enter as a copy of any artifact on the battlefield, except it's an enchantment in addition to its other types.",
+        ),
+        (
+            "Body Double",
+            "Creature â€” Shapeshifter",
+            "{4}{U}",
+            "0/0",
+            "You may have this creature enter as a copy of any creature card in a graveyard.",
+        ),
+        (
+            "Altered Ego",
+            "Creature â€” Shapeshifter",
+            "{X}{2}{G}{U}",
+            "0/0",
+            "This spell can't be countered.\nYou may have this creature enter as a copy of any creature on the battlefield, except it enters with X additional +1/+1 counters on it.",
+        ),
+        (
+            "Vesuva",
+            "Land",
+            "",
+            "",
+            "You may have this land enter tapped as a copy of any land on the battlefield.",
+        ),
     ];
     let made = |card: Printed| -> (usize, Option<Ir>) {
         let (name, type_line, cost, size, text) = card;
@@ -168,14 +259,19 @@ fn which_cards_of_the_family_are_read() {
             Err(_) => (usize::MAX, None),
         }
     };
-    let others: Vec<Ir> = copies::CARDS[1..5].iter().map(|c| made(*c).1.expect("a card")).collect();
+    let others: Vec<Ir> = copies::CARDS[1..5]
+        .iter()
+        .map(|c| made(*c).1.expect("a card"))
+        .collect();
     for card in family {
         let (left, definition) = made(card);
         let Some(definition) = definition else {
             println!("FAMILY|{}|not compiled", card.0);
             continue;
         };
-        let mine: Vec<Ir> = std::iter::once(definition.clone()).chain(others.clone()).collect();
+        let mine: Vec<Ir> = std::iter::once(definition.clone())
+            .chain(others.clone())
+            .collect();
         let net = build_petri_net(&mine, &others, false, 0, None, &Breath::default());
         let mut copied: Vec<String> = net
             .transitions
