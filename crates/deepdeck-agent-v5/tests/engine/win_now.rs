@@ -184,6 +184,7 @@ fn what_looking_for_a_win_costs() {
                     took.get()
                 );
                 assert!(took.get() > 0.0);
+                assert!(work == "counted" || took.get() <= 2.0, "{hand}: {took:?} s");
             }
         }
     }

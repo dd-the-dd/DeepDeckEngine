@@ -303,6 +303,24 @@ pub fn asked(state: &GameState, request: &EngineDecisionRequest) -> Decision {
     )
 }
 
+/// The same, my own library hidden too: its cards are known, not their order.
+pub fn asked_unseen(state: &GameState, request: &EngineDecisionRequest) -> Decision {
+    let mut shown = serde_json::to_value(state).expect("plain data");
+    for player in shown["players"].as_array_mut().expect("players") {
+        let library = player["library"].as_array_mut().expect("cards");
+        for (i, card) in library.iter_mut().enumerate() {
+            *card = json!({"instanceId": format!("hidden:{i}")});
+        }
+    }
+    Decision::new(
+        Sym::new(&request.id),
+        Sym::new(&request.player_id),
+        read(request),
+        read(&shown),
+        None,
+    )
+}
+
 /// The option the agent takes.
 pub fn answer(agent: &TreeAgent, state: &GameState, request: &EngineDecisionRequest) -> usize {
     answer_to(agent, &asked(state, request), request)

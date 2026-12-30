@@ -2,7 +2,7 @@
 //! of going there, in the Engine and in the net.
 
 use crate::storm::{BESEECH, MEMNITE, SWAMP, TENDRILS};
-use crate::{Match, Printed, answer, asked, at, compiled, nothing, read};
+use crate::{Match, Printed, answer, answer_to, asked, asked_unseen, at, compiled, nothing, read};
 use deepdeck_agent_v5::search::turn_tree::TurnTree;
 use deepdeck_agent_v5::search::win_share::WinShare;
 use deepdeck_engine_runtime::engine::{DecisionKind, GameState};
@@ -300,13 +300,10 @@ fn v5_and_the_six_spells(seconds: f64) {
         (MEMNITE, 2),
         (SWAMP, 13),
     ];
+    // (an entry a copy: a deck with the same entries is taken for the one before, whatever their `quantity`)
     let list: Vec<Ir> = counts
         .iter()
-        .map(|(card, n)| {
-            read(&compiled(*card))
-                .with("quantity", *n as i64)
-                .with("section", "main")
-        })
+        .flat_map(|(card, n)| vec![read(&compiled(*card)).with("section", "main"); *n as usize])
         .collect();
     agent.use_deck(&list);
     let mut done: Vec<String> = vec![];
@@ -314,7 +311,7 @@ fn v5_and_the_six_spells(seconds: f64) {
         if request.player_id != "me" {
             return nothing(request);
         }
-        let taken = answer(&agent, state, request);
+        let taken = answer_to(&agent, &asked_unseen(state, request), request);
         let why = agent.last_decision_explanation().json(false);
         println!("V5 {seconds} s: {}", request.options[taken].label);
         println!("WHY {seconds} s: {why:.6000}");
