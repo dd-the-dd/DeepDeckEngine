@@ -21282,6 +21282,8 @@ mod spell_set_grant_runtime;
 mod stack_and_damage_cells_runtime;
 #[path = "tests/static_frame_runtime.rs"]
 mod static_frame_runtime;
+#[path = "tests/trigger_count_limit_runtime.rs"]
+mod trigger_count_limit_runtime;
 #[path = "tests/where_x_declaration_runtime.rs"]
 mod where_x_declaration_runtime;
 

@@ -428,10 +428,11 @@ pub(in crate::engine) fn triggered_rule_supported(rule: &Value) -> bool {
             .get("minimumClassLevel")
             .is_none_or(|level| integer_value(level).is_some_and(|level| (2..=3).contains(&level)))
         && rule.get("triggerLimit").is_none_or(|limit| {
-            matches!(
-                value_kind(limit),
-                Some("onceEachTurn" | "oncePerGameObject")
-            ) && limit["id"].is_string()
+            (match value_kind(limit) {
+                Some("onceEachTurn" | "oncePerGameObject") => true,
+                Some("timesEachTurn") => limit["count"].as_u64().is_some_and(|count| count > 0),
+                _ => false,
+            }) && limit["id"].is_string()
         })
         && rule["effects"]
             .as_array()
