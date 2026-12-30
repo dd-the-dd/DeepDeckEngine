@@ -296,10 +296,6 @@ impl ManaProjectionContext<'_> {
                 if mode == ValueEvaluationMode::Executable
                     && value_kind(value) == Some("chooseColors")
                 {
-                    if amount > 5 {
-                        return Err(fail("mana.execution.choice-cardinality",
-                            "more than five independently selected mana colors need a non-enumerating decision protocol".to_string()));
-                    }
                     let mut bound = value.clone();
                     bound["amount"] = json!(amount);
                     return exact_options(

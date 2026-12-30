@@ -12,7 +12,7 @@ use deepdeck_net::{Ir, Map, Marking, Sym, ir};
 use std::rc::Rc;
 
 /// The observation once `card` is on my side of the battlefield, `life` paid.
-fn entered(decision: &Decision, card: &Ir, tapped: bool, life: f64) -> Ir {
+pub(super) fn entered(decision: &Decision, card: &Ir, tapped: bool, life: f64) -> Ir {
     let raw = &decision.game.raw;
     let id = card.get("instanceId").py_str();
     let seats = raw.get("players").items().iter().map(|seat| {
@@ -96,7 +96,13 @@ impl TreeAgent {
         let tree = self.turn_tree(&seat, decision);
         let root = Rc::new(seat.marking.clone());
         // (what it entered with has left the stack: all that is there is still to resolve)
-        let under = read_stack(&tree, &root, &decision.game.raw, decision.player_id);
+        let under = read_stack(
+            &tree,
+            &root,
+            &decision.game.raw,
+            decision.player_id,
+            &|what| self.count(what),
+        );
         if under.is_none() {
             self.count("entry.stackUnread");
         }

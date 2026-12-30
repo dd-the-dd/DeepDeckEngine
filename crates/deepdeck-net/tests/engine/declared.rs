@@ -142,7 +142,10 @@ fn an_effect_at_a_later_step() {
             "3/3",
             "First strike\nWhenever this creature attacks, for each creature token you control that entered this turn, create a tapped and attacking token that's a copy of that token. At the beginning of the next end step, sacrifice those tokens.",
         ),
-        &["delayed:sacrificePermanent"],
+        &[
+            "delayed:sacrificePermanent",
+            "token:copyOf:boundValue@rules[1]",
+        ],
     );
     all(
         (

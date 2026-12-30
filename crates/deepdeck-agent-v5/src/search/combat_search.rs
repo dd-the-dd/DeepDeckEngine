@@ -681,6 +681,26 @@ impl CombatSearch {
         for one in left {
             self.whole(&mut sets[one], root, &theirs, &mine);
         }
+        // the best attack is read against more blocks while some are left out and there is time
+        loop {
+            let Some(top) = first_max(0..sets.len(), |i| {
+                (sets[*i].line.weighed, Choice::rank(&sets[*i].line))
+            }) else {
+                return;
+            };
+            let one = &mut sets[top];
+            if !one.line.bounded {
+                return;
+            }
+            let wider = one.width.saturating_mul(WIDER);
+            e.block_sets.set(wider);
+            e.blocks_left.set(false);
+            self.whole(one, root, &theirs, &mine);
+            one.width = wider;
+            if !e.blocks_left.get() {
+                return;
+            }
+        }
     }
 
     fn whole(&self, one: &mut Declaration, root: &Marking, theirs: &[Group], mine: &[Group]) {

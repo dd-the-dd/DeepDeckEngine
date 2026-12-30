@@ -1090,7 +1090,7 @@ pub(in crate::engine) fn mana_groups_supported(value: &Value) -> bool {
 }
 
 /// Every multiset of `amount` types drawn from `types`, in palette order.
-fn type_multisets(types: &[&str], amount: usize) -> Vec<Vec<String>> {
+pub(super) fn type_multisets(types: &[&str], amount: usize) -> Vec<Vec<String>> {
     fn extend(
         types: &[&str],
         from: usize,
@@ -1137,23 +1137,17 @@ fn type_combinations(types: &[&str], amount: usize) -> Vec<Vec<String>> {
     out
 }
 
-/// The number of multisets of `amount` units over `kinds` types, capped.
-fn multiset_count(kinds: usize, amount: usize) -> Option<usize> {
-    // C(amount + kinds - 1, kinds - 1), computed incrementally and capped.
-    let mut count = 1_usize;
-    for step in 1..kinds {
-        count = count.checked_mul(amount + step)? / step;
-        if count > MAX_MANA_GROUP_OPTIONS {
-            return None;
-        }
-    }
-    Some(count)
+/// The outputs of a constrained production whose group amounts are bound to
+/// integers. Beyond the enumerable bound, those an automatic payment looks
+/// through (`mana_distribution::listed_combinations`). `None` when the value
+/// is malformed: never an empty success standing for unsupported.
+pub(in crate::engine) fn mana_group_options(value: &Value) -> Option<Vec<Vec<String>>> {
+    [super::mana_distribution::MOST_LISTED, 31, 10, 5]
+        .into_iter()
+        .find_map(|most| mana_group_options_within(value, most))
 }
 
-/// The outputs of a constrained production whose group amounts are bound to
-/// integers. `None` when the value is malformed or the outputs exceed the
-/// enumerable bound: never an empty success standing for unsupported.
-pub(in crate::engine) fn mana_group_options(value: &Value) -> Option<Vec<Vec<String>>> {
+fn mana_group_options_within(value: &Value, most: usize) -> Option<Vec<Vec<String>>> {
     let distinct = value["distinctGroupTypes"].as_bool() == Some(true);
     // (produced symbols, the types the one-type groups chose)
     let mut combined: Vec<(Vec<String>, Vec<String>)> = vec![(Vec::new(), Vec::new())];
@@ -1174,13 +1168,10 @@ pub(in crate::engine) fn mana_group_options(value: &Value) -> Option<Vec<Vec<Str
                     )
                 })
                 .collect(),
-            "anyCombination" => {
-                multiset_count(types.len(), amount)?;
-                type_multisets(&types, amount)
-                    .into_iter()
-                    .map(|output| (output, None))
-                    .collect()
-            }
+            "anyCombination" => super::mana_distribution::listed_combinations(&types, amount, most)
+                .into_iter()
+                .map(|output| (output, None))
+                .collect(),
             "pairwiseDifferent" => {
                 if amount > types.len() {
                     return Some(Vec::new());

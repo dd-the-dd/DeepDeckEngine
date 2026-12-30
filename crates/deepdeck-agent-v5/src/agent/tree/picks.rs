@@ -14,10 +14,13 @@ use deepdeck_net::cards::readers::mana_value;
 use deepdeck_net::pynum::first_max;
 use deepdeck_net::{Ir, Map, Sym, ir};
 
+/// "Put one of them into your hand and the rest on the bottom of your library": wherever they go, they were looked at.
+const LOOKED_AT: &str = "cardsForHand";
 /// The Engine's names of a choice of cards in a zone.
-const ASKED: [&str; 3] = [
+const ASKED: [&str; 4] = [
     "searchedCards",
     "chosenZoneCards",
+    LOOKED_AT,
     // "you may put a land card from your hand onto the battlefield"
     "optionalCardDeployment",
 ];
@@ -98,7 +101,16 @@ impl TreeAgent {
         let card = decision.raw().get("sourceCard").clone();
         let name = text(card.get("definition").get("name"));
         let among = selects.then(|| among(decision, &choice));
-        if let Some(among) = among.as_ref().filter(|a| a.most() > 1 && a.count() > 1.0) {
+        let looked_at = decision.request_id.contains(LOOKED_AT)
+            || text(choice.get("decisionId")).contains(LOOKED_AT);
+        let theirs = {
+            let held = self.on_stack.borrow();
+            let held = held.get(&stack).map(|item| item.get("controller").py_str());
+            looked_at && held.is_some_and(|player| player != decision.player_id.as_str())
+        };
+        // (the cards left go somewhere too: the move that takes one does not say it)
+        let several = |a: &&Among| (a.most() > 1 || looked_at) && a.count() > 1.0 && !theirs;
+        if let Some(among) = among.as_ref().filter(several) {
             let item = self.on_stack.borrow().get(&stack).cloned();
             let item = item.or_else(|| unseen(decision, &card));
             let read = attempt(|| {
@@ -136,7 +148,8 @@ impl TreeAgent {
         };
         let worth = |id: Sym| {
             let card = decision.game.card(Some(id));
-            card.map_or(0.0, |c| 1.0 + mana_value(c.definition()))
+            let worth = card.map_or(0.0, |c| 1.0 + mana_value(c.definition()));
+            if theirs { -worth } else { worth }
         };
         let dearest = |sets: &[Vec<Sym>]| -> Option<Vec<Sym>> {
             match &among {
@@ -156,6 +169,9 @@ impl TreeAgent {
             let item = self.on_stack.borrow().get(&stack).cloned();
             let item = item.or_else(|| unseen(decision, &card));
             let read = attempt(|| {
+                if theirs {
+                    return None; // (what their spell does with the card I choose is not read)
+                }
                 let leaves = |at: usize| moved(decision, &card, &sets[at]);
                 self.way_weighed(decision, item.as_ref()?, name, &options, "picks", &leaves)
                     .ok()
@@ -173,7 +189,10 @@ impl TreeAgent {
                 self.say(
                     decision,
                     called(decision, &set),
-                    format!("{name}: what it does is not read; the dearest card is taken."),
+                    format!(
+                        "{name}: what it does is not read; the {} card is taken.",
+                        if theirs { "cheapest" } else { "dearest" }
+                    ),
                     ir!({"model": V5, "unread": name}),
                 );
                 set

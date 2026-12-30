@@ -5,8 +5,9 @@
 
 use super::core::{Builder, counters_entered_with};
 use super::tools::{parts, text_of, type_line};
-use super::unread::{answers, text_gaps, unmapped};
+use super::unread::{answers, color_changes, text_gaps, unmapped};
 use crate::cards::cast_profile::{TURNS_AHEAD, entering_options};
+use crate::cards::face_down::FACE_DOWN;
 use crate::cards::graph::other;
 use crate::cards::readers::{
     animation, counter_lock, counter_tax, damage_lifegain, earthbent, effect_paths, free_lock,
@@ -175,6 +176,8 @@ impl Builder {
             );
             if definition.get("transformedFrom").truthy() {
                 self.kind_mut(side, name).card = Some(text_of(definition.get("transformedFrom"))); // dies as its card
+            } else if name == *FACE_DOWN {
+                self.kind_mut(side, name).card_copy = false; // a card, but which one is not known (`gone_to`)
             } else if self.is_piece(side, name)
                 || definition.get("isToken").truthy()
                 || type_line(definition)
@@ -440,6 +443,7 @@ impl Builder {
         self.prowess();
         self.net.breath.stage("prowess", &self.net);
         self.equipment_moves();
+        self.shrouded_equips();
         self.net.breath.stage("equipment_moves", &self.net);
         self.exile_instead();
         self.net.breath.stage("exile_instead", &self.net);
@@ -451,6 +455,8 @@ impl Builder {
         self.net.breath.stage("add_land_untaps", &self.net);
         self.poison_grants();
         self.net.breath.stage("poison_grants", &self.net);
+        self.speeds();
+        self.net.breath.stage("speeds", &self.net);
         self.kind_colors();
         self.net.breath.stage("kind_colors", &self.net);
         self.graveyard_types();
@@ -585,6 +591,7 @@ impl Builder {
         self.targeting_paid();
         self.net.breath.stage("targeting_paid", &self.net);
         self.discard_requests();
+        self.random_discards();
         self.net.breath.stage("discard_requests", &self.net);
         self.put_back_requests();
         self.net.breath.stage("put_back_requests", &self.net);
@@ -604,6 +611,8 @@ impl Builder {
         self.net.breath.stage("own_entries", &self.net);
         self.counted_entries();
         self.net.breath.stage("counted_entries", &self.net);
+        self.arrivals_from_no_library();
+        self.net.breath.stage("arrivals_from_no_library", &self.net);
         self.enters_attached();
         self.net.breath.stage("enters_attached", &self.net);
         self.owed_picks_first();
@@ -696,6 +705,8 @@ impl Builder {
         self.net.breath.stage("delves", &self.net);
         self.manaless_casts();
         self.net.breath.stage("manaless_casts", &self.net);
+        self.graveyard_stays();
+        self.net.breath.stage("graveyard_stays", &self.net);
         self.graveyard_leave_counters();
         self.net.breath.stage("graveyard_leave_counters", &self.net);
         self.attacks_declared_first();
@@ -779,6 +790,7 @@ impl Builder {
         self.net.breath.stage("combat_is_over", &self.net);
         self.whole_zones_left();
         self.net.breath.stage("whole_zones_left", &self.net);
+        self.nameless_places();
         for (card, part) in std::mem::take(&mut self.unread_parts) {
             self.net.unread.entry(card).or_default().push(part);
         }
@@ -787,6 +799,22 @@ impl Builder {
         crate::moves::attach(&mut self.net);
         self.net.builder_base_kinds = std::mem::take(&mut self.base_kinds);
         std::mem::take(&mut self.net)
+    }
+
+    /// A place whose zone has no name is a mistake of the net: what goes there is nowhere any move looks for it. Each is
+    /// said, as what is not read is.
+    fn nameless_places(&mut self) {
+        let lost: Vec<Sym> = self
+            .net
+            .places
+            .keys()
+            .copied()
+            .filter(|place| place.starts_with(':'))
+            .collect();
+        debug_assert!(lost.is_empty(), "places without a zone: {lost:?}");
+        for place in lost {
+            self.said(sym!("no zone{place}"));
+        }
     }
 }
 
@@ -987,14 +1015,34 @@ fn built(
     }
     net.most = None;
     let cards: Vec<Ir> = deck_a.iter().chain(deck_b).cloned().collect();
-    let said = std::mem::replace(&mut net.unread, text_gaps(&cards));
-    for told in [unmapped(&graph), answers(&cards, None).0, said] {
+    // what the build said of each card, but what it took back since, and a search no card of the deck answers: that is read
+    let mut said = std::mem::replace(&mut net.unread, text_gaps(&cards));
+    for parts in said.values_mut() {
+        parts.retain(|part| {
+            let key = part.split("@rules[").next().unwrap_or_default();
+            !key.ends_with(":noMatch")
+                && net
+                    .unclassified
+                    .get(&Sym::from(key))
+                    .is_some_and(|n| *n > 0)
+        });
+    }
+    said.retain(|_, parts| !parts.is_empty());
+    for told in [
+        unmapped(&graph),
+        color_changes(&cards),
+        answers(&cards, None).0,
+        said,
+    ] {
         for (name, parts) in told {
             let held = net.unread.entry(name).or_default();
-            // (a part of a rule the graph told already, by its whole path)
+            // (a part of a rule the graph told already, by its whole path; the part alone stays)
             let new: Vec<Sym> = parts
                 .into_iter()
-                .filter(|part| !held.iter().any(|known| known.starts_with(part.as_str())))
+                .filter(|part| {
+                    let told = |known: &Sym| known.starts_with(part.as_str());
+                    !held.contains(part) && !(part.contains("@rules[") && held.iter().any(told))
+                })
                 .collect();
             held.extend(new);
         }

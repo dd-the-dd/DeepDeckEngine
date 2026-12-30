@@ -6,16 +6,18 @@
 use crate::build::combat_moves::{dies, one, to_graveyard, tok};
 use crate::build::core::{Builder, card_of, parts_of, str_or};
 use crate::build::mana::{joined, picks, tallied};
-use crate::build::tools::{none_in, some_in, text_of, variant, who};
+use crate::build::targets::{combat_zones, without_combat};
+use crate::build::tools::{none_in, parts, some_in, text_of, variant, who};
+use crate::cards::face_down::gone_to;
 use crate::cards::game_pieces::GIVEN_UP;
 use crate::cards::graph::other;
 use crate::cards::readers::{
     army_counters, bends_earth, controller_of_self, creatures_may_match, events_this_turn, is_type,
-    keyword_abilities, number,
+    keyword_abilities, keyword_on_target, number,
 };
 use crate::cards::walker::types_in;
 use crate::expr::{Term, carried_const};
-use crate::kinds::{UNKNOWN_KINDS, counted_kind, owner_of, power_of, toughness_of};
+use crate::kinds::{UNKNOWN_KINDS, counted_kind, has_keyword, owner_of, power_of, toughness_of};
 use crate::net::{BIG_GUARD, bind_arcs, bind_guards, move_key};
 use crate::zones::{BATTLEFIELD_ZONES, IDLE_ZONES, RETURNING, SACRIFICE_ZONES};
 use crate::{
@@ -423,8 +425,17 @@ impl Builder {
         let mut out = vec![base.clone()];
         for effect in effects.walk() {
             let counter = effect.get("counter").text();
+            let sized = matches!(counter, "+1/+1" | "-1/-1");
+            // (a keyword counter goes with the sized ones put on the same target)
+            let keyword = keyword_on_target(effect).filter(|(target, _)| {
+                !effects.walk().into_iter().any(|e| {
+                    e.kind() == "putCounters"
+                        && matches!(e.get("counter").text(), "+1/+1" | "-1/-1")
+                        && e.get("permanent").get("id").sym() == Some(*target)
+                })
+            });
             if effect.kind() != "putCounters"
-                || !matches!(counter, "+1/+1" | "-1/-1")
+                || !sized && keyword.is_none()
                 || skip.contains(&effect.ident())
                 || army_counters(effect)
                 || bends_earth(effect)
@@ -458,7 +469,11 @@ impl Builder {
             let Some(decision) = decision.filter(|_| fixed) else {
                 continue;
             };
-            let amount = number(count.get("value")) * sign;
+            let amount = if sized {
+                number(count.get("value")) * sign
+            } else {
+                0.0
+            };
             let candidates = decision.get("candidates");
             let sides = if candidates.get("controller").truthy() {
                 vec![side]
@@ -466,10 +481,42 @@ impl Builder {
                 vec![side, other(side)]
             };
             let aimed = (target.kind() == "chosenTarget").then(|| text_of(target.get("id")));
+            let beside: Vec<(Sym, f64)> = effects
+                .walk()
+                .into_iter()
+                .filter(|e| aimed.is_some() && keyword_on_target(e).map(|k| k.0) == aimed)
+                .map(|e| {
+                    (
+                        e.get("counter").text().into(),
+                        number(e.get("count").get("value")),
+                    )
+                })
+                .collect();
+            // a keyword the same target gains (`expand_grant`): one creature gets both
+            let gains: Vec<Sym> = effects
+                .walk()
+                .into_iter()
+                .filter(|e| {
+                    let object = e.get("object");
+                    e.kind() == "grantKeyword"
+                        && object.kind() == "chosenTarget"
+                        && Some(text_of(object.get("id"))) == aimed
+                })
+                .map(|e| text_of(e.get("keyword")))
+                .collect();
             let condition = aimed.and_then(|_| conditions.get(&effect.ident()));
             let mut variants: Vec<Transition> = Vec::new();
             for t in &out {
-                let kept = uncounted(&t.outputs);
+                self.granted = self.granted_at(t).filter(|_| !gains.is_empty());
+                self.ungranted = match self.granted {
+                    Some(_) => vec![],
+                    None => gains.clone(),
+                };
+                let kept = if sized {
+                    uncounted(&t.outputs)
+                } else {
+                    t.outputs.clone()
+                };
                 let mut countered: Set<Sym> = Set::default();
                 for (suffix, extra, plus) in self.plus_cases(&sides) {
                     variants.extend(self.counters_on_kinds(
@@ -481,6 +528,7 @@ impl Builder {
                         &plus,
                         candidates,
                         amount,
+                        &beside,
                         aimed,
                         condition,
                         &mut countered,
@@ -500,6 +548,8 @@ impl Builder {
                     variants.push(unmet);
                 }
             }
+            self.ungranted.clear();
+            self.granted = None;
             if !variants.is_empty() {
                 out = variants;
             }
@@ -523,15 +573,52 @@ impl Builder {
         plus: &[Guard],
         candidates: &Ir,
         amount: f64,
+        beside: &[(Sym, f64)],
         aimed: Option<Sym>,
         condition: Option<&OnTarget>,
         countered: &mut Set<Sym>,
     ) -> Vec<Transition> {
-        let where_ = candidates.get("where");
+        // "target attacking creature": where those are
+        let fighting = combat_zones(candidates.get("where"));
+        let where_ = &without_combat(candidates.get("where"));
+        let zones: Vec<&str> = BATTLEFIELD_ZONES
+            .into_iter()
+            .filter(|zone| match &fighting {
+                Some(fighting) => fighting.contains(&Sym::new(zone)),
+                None => IDLE_ZONES.contains(zone),
+            })
+            .collect();
+        // where the creature is that this move gives a keyword, when it is the same target (`expand_grant`)
+        let granted = self.granted.map(parts);
+        let zones = match granted {
+            Some((zone, _, _))
+                if fighting
+                    .as_ref()
+                    .is_none_or(|f| f.contains(&Sym::new(zone))) =>
+            {
+                vec![zone]
+            }
+            Some(_) => vec![],
+            None => zones,
+        };
         let mut variants: Vec<Transition> = Vec::new();
         for ((q, kind), info) in self.sorted_kinds() {
             if !sides.contains(&q) || UNKNOWN_KINDS.contains(&kind.as_str()) {
                 continue;
+            }
+            if granted.is_some_and(|(_, side, to)| (side, to) != (q.as_str(), kind.as_str())) {
+                continue; // (the target is the creature that gets the keyword)
+            }
+            let lacks = |keyword: &&Sym| !has_keyword(&info.keywords, keyword);
+            if let Some(keyword) = self.ungranted.iter().find(lacks).copied() {
+                // it would have got the keyword too: that variant does both. Where a grant is not read so, it is said
+                if Some(q) != t.side
+                    || matches!(keyword.as_str(), "haste" | "cantBlock" | "indestructible")
+                {
+                    self.said(sym!("grant:{keyword}BesideCounters"));
+                } else if !info.blank {
+                    continue;
+                }
             }
             let definition = self.definition_of(q, kind, &info);
             if where_.truthy() && !definition.is_null() && !self.kind_accepts(Some(&definition), &info, where_)
@@ -553,23 +640,34 @@ impl Builder {
             countered.insert(sym!("{q}:{kind}"));
             let own = sym!("ctrPlus:{q}");
             let held = sym!("{}:{q}:{kind}", if placed > 0.0 { "ctr" } else { "mctr" });
-            for zone in IDLE_ZONES {
-                self.net.place(held, "rule", Some(q));
+            for zone in &zones {
+                if amount != 0.0 {
+                    self.net.place(held, "rule", Some(q));
+                }
                 let mut there = variant(
                     t,
                     sym!("{}#{q}:{kind}{}{suffix}", t.id, at_zone(zone)),
                     sym!("{}, counters on {kind}", t.label),
                 );
-                there.reads.push((sym!("{zone}:{q}:{kind}"), one()));
+                if granted.is_none() {
+                    there.reads.push((sym!("{zone}:{q}:{kind}"), one()));
+                }
                 there
                     .guards
                     .extend(extreme.iter().chain(plus.iter().filter(|g| g.place == own)));
                 there.outputs = kept.to_vec();
-                there.outputs.extend([
-                    (sym!("boost:{q}:{kind}"), carried_const(placed)),
-                    (sym!("tough:{q}:{kind}"), carried_const(placed)),
-                    (held, constant(if placed > 0.0 { placed } else { -placed })),
-                ]);
+                if amount != 0.0 {
+                    there.outputs.extend([
+                        (sym!("boost:{q}:{kind}"), carried_const(placed)),
+                        (sym!("tough:{q}:{kind}"), carried_const(placed)),
+                        (held, constant(if placed > 0.0 { placed } else { -placed })),
+                    ]);
+                }
+                for (counter, n) in beside {
+                    let own = sym!("pctr:{q}:{}:{counter}", info.card.unwrap_or(kind));
+                    let own = self.net.place(own, "counter", Some(q));
+                    there.outputs.push((own, constant(*n)));
+                }
                 there.tell("counters", kind);
                 if let Some(aimed) = aimed {
                     there.tell("countersTarget", aimed);
@@ -1006,13 +1104,8 @@ impl Builder {
                     sym!("exile:{owner}"),
                     constant(if token { 0.0 } else { 1.0 }),
                 )]
-            } else if token {
-                vec![]
             } else {
-                vec![
-                    (sym!("hand:{owner}"), one()),
-                    (sym!("hand:{owner}:{card}"), one()),
-                ]
+                gone_to("hand", owner, card, token)
             }
         };
         for ((q, kind), info) in self.sorted_kinds() {

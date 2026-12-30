@@ -22,6 +22,7 @@ pub mod names;
 pub mod processes;
 pub mod reader;
 pub mod reflexes;
+pub mod speed;
 pub mod stack;
 pub mod statics;
 pub mod step_mana;

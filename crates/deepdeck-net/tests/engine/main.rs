@@ -9,6 +9,8 @@ mod counter_tax;
 mod damage_watchers;
 mod declared;
 mod equipment;
+mod face_down;
+mod falls_and_shroud;
 mod granted_mana;
 mod graveyard_pick;
 mod impending;
@@ -18,9 +20,13 @@ mod mobilize;
 mod names;
 mod new_object;
 mod offers;
+mod once_a_turn;
+mod payments;
 mod protection;
 #[path = "../shared/same_moves.rs"]
 mod same_moves;
+mod searches;
+mod speed;
 mod tolls;
 mod trap_costs;
 mod unread;
@@ -346,16 +352,19 @@ pub fn outcomes(
     let mut waiting = vec![start.clone()];
     let mut seen = BTreeSet::new();
     while let Some(marking) = waiting.pop() {
-        if marking.of(until) > 0.0 {
-            found.insert(read(&marking));
-            continue;
-        }
         assert!(seen.len() < 20_000, "the net does not come to {until}");
-        for t in net.enabled_transitions(&marking) {
-            let played = ["cast", "activate", "mana", "land", "attack", "block"];
-            if played.iter().any(|kind| t.is(kind)) {
-                continue;
-            }
+        let played = ["cast", "activate", "mana", "land", "attack", "block"];
+        let there = marking.of(until) > 0.0;
+        let next: Vec<_> = net
+            .enabled_transitions(&marking)
+            .into_iter()
+            .filter(|t| !played.iter().any(|kind| t.is(kind)) && !(there && t.is("pass")))
+            .collect();
+        // (what triggered as the step began resolves first)
+        if there && next.is_empty() {
+            found.insert(read(&marking));
+        }
+        for t in next {
             let after = net.resolve_held(&net.fire(&marking, &t));
             if seen.insert(format!("{:?}", deepdeck_net::marking::marking_key(&after))) {
                 waiting.push(after);

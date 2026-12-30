@@ -6,7 +6,7 @@
 //! total is counted on the board as it was. A choice that does not reach what is asked pays nothing: it is a refusal.
 
 use crate::build::core::{Builder, card_of};
-use crate::build::tools::{none_in, one, parts, waits_for};
+use crate::build::tools::{none_in, one, parts, tok, waits_for};
 use crate::cards::readers::{mana_value, number};
 use crate::kinds::{UNKNOWN_KINDS, power_of, toughness_of};
 use crate::net::Family;
@@ -41,6 +41,22 @@ pub struct Toll {
     total: Option<(Summed, f64)>,
     /// What refusing does.
     refused: Arcs,
+    /// What paying does.
+    then: Arcs,
+}
+
+/// Whether the net can ask this of a player who may pay it: `Builder::pays` reads each of these.
+pub fn is_price(cost: &Ir) -> bool {
+    let of_mine = |cost: &Ir| matches!(cost.kind(), "payMana" | "payPlayerCounters" | "payLife");
+    match cost.kind() {
+        "costSequence" => {
+            let parts = cost.get("costs").items();
+            let mana = parts.iter().filter(|c| c.kind() == "payMana").count();
+            mana <= 1 && parts.iter().all(of_mine)
+        }
+        "sacrificePermanent" if cost.get("permanent").kind() == "self" => true,
+        _ => of_mine(cost) || chosen(cost).is_some(),
+    }
 }
 
 /// An object that may be chosen.
@@ -140,6 +156,7 @@ impl Builder {
         index: i64,
         cost: &Ir,
         refused: Arcs,
+        then: Arcs,
     ) -> Option<Sym> {
         let (action, zone, least, most, total) = chosen(cost)?;
         let place = self.rule_place(sym!("toll:{side}:{card}:{index}"), side);
@@ -157,6 +174,7 @@ impl Builder {
                 most,
                 total,
                 refused,
+                then,
             });
         }
         Some(place)
@@ -271,6 +289,14 @@ impl Builder {
             paid.guards.push(Guard::ge(sum, constant(bound)));
         }
         paid.resets = vec![count, sum, last];
+        paid.outputs = toll.then.clone();
+        // what is paid leaves before what it brings is chosen (CR 603.12)
+        let left = (!toll.then.is_empty()).then(|| self.rule_place(sym!("{place}:left"), side));
+        if let Some(left) = left {
+            paid.outputs.push((left, tok(count)));
+            let made = toll.then.iter().map(|(p, _)| (*p, left));
+            self.paid_first.extend(made);
+        }
         paid.tell("tollPaid", true);
         paid.tell("tollLeast", toll.least);
         if let Some(most) = toll.most {
@@ -306,6 +332,7 @@ impl Builder {
                 )
             };
             goes.inputs.extend(way.taken);
+            goes.inputs.extend(left.map(|left| (left, one())));
             goes.tell("tolled", way.name);
             self.net.add(goes);
         }
@@ -351,7 +378,7 @@ impl Builder {
                 held,
                 beside: vec![],
                 copy: toll.others && same,
-                itself: toll.action == *"sacrifice" && same,
+                itself: toll.action == *"sacrifice" && same && toll.then.is_empty(),
                 name,
                 worth: self.toll_worth(toll, side, name, info.as_ref()),
                 taken: t.inputs,
