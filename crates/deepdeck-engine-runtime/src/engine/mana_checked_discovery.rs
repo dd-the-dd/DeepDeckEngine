@@ -1,5 +1,6 @@
 //! Checked production declarations and useful payment sources are distinct.
 //! A successful no-output activation remains a declaration under CR605.
+use super::mana_payment_flow::{ReadPayment, read_payment};
 use super::mana_production::ManaProductionMode;
 use super::mana_projection_context::{ExecutableManaOutputs, ManaProjectionContext};
 use super::mana_projection_contract::certify_pure_mana_program;
@@ -446,31 +447,60 @@ impl GameEngine {
         let payment = if unreachable || counted == Some(false) {
             Ok(None)
         } else {
-            let search = |excluded_sources: &CostReservations| {
-                let mut worlds = mana_postcost_ordered::OrderedWorldCache::default();
-                Self::try_plan_ordered_mana_requirement(requirement, &mut |prefix| {
-                    self.project_ordered_mana_prefix(
-                        player_index,
-                        prefix,
-                        excluded_sources,
-                        spending_card,
-                        ability_source,
-                        spending_source_zone,
-                        &mut worlds,
-                        memo,
-                    )
-                })
+            let mut worlds = mana_postcost_ordered::OrderedWorldCache::default();
+            let mut project = |excluded_sources: &CostReservations, prefix: &[ManaActivation]| {
+                self.project_ordered_mana_prefix(
+                    player_index,
+                    prefix,
+                    excluded_sources,
+                    spending_card,
+                    ability_source,
+                    spending_source_zone,
+                    &mut worlds,
+                    memo,
+                )
             };
-            let payment = search(excluded_sources);
+            let first = Self::try_plan_ordered_mana_requirement_within(
+                requirement,
+                mana_payment::PROJECTIONS_BEFORE_READING,
+                &mut |prefix| project(excluded_sources, prefix),
+            );
+            // Too many orders to try: read the needs of the cost instead, and
+            // play the payment they give.
+            let payment = if mana_payment::payment_search_exhausted(&first) {
+                let read = project(excluded_sources, &[]).map_or(ReadPayment::Undecided, |state| {
+                    read_payment(requirement, &state)
+                });
+                let played = match read {
+                    ReadPayment::Unpayable => Some(Ok(None)),
+                    ReadPayment::Payable(plan) => {
+                        Self::played_payment(requirement, plan, &mut |prefix| {
+                            project(excluded_sources, prefix)
+                        })
+                        .map(|payment| Ok(Some(payment)))
+                    }
+                    ReadPayment::Undecided => None,
+                };
+                played.unwrap_or_else(|| {
+                    Self::try_plan_ordered_mana_requirement(requirement, &mut |prefix| {
+                        project(excluded_sources, prefix)
+                    })
+                })
+            } else {
+                first
+            };
             if mana_payment::payment_search_exhausted(&payment) {
-                // The game goes on without this payment, unless the sources
-                // the search can bound are enough to make one.
+                // Some output can still grow, so that nothing is proved: the
+                // game goes on without this payment, unless the sources the
+                // search can bound are enough to make one.
                 let mut bounded = excluded_sources.clone();
                 bounded.extend(self.unbounded_mana_sources(player_index));
                 let payment = if bounded == *excluded_sources {
                     Ok(None)
                 } else {
-                    search(&bounded)
+                    Self::try_plan_ordered_mana_requirement(requirement, &mut |prefix| {
+                        project(&bounded, prefix)
+                    })
                 };
                 eprintln!(
                     "[engine-slow] mana payment search exhausted, paid with bounded sources: {}",
@@ -485,6 +515,15 @@ impl GameEngine {
                 payment
             }
         };
+        self.recorded_payment(memo, key, payment)
+    }
+
+    fn recorded_payment(
+        &self,
+        memo: Option<&std::cell::RefCell<mana_postcost_ordered::OrderedProjectionMemo>>,
+        key: Option<mana_postcost_ordered::OrderedPaymentKey>,
+        payment: Result<Option<ManaPayment>, EngineError>,
+    ) -> Result<Option<ManaPayment>, EngineError> {
         if let (Some(memo), Some(key)) = (memo, key) {
             memo.borrow_mut().record_payment(key, payment.clone());
         }
