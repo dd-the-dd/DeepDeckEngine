@@ -14,9 +14,23 @@ const TRAXOS: Printed = (
     "Trample\nTraxos enters tapped and doesn't untap during your untap step.\nWhenever you cast a historic spell, untap Traxos. (Artifacts, legendaries, and Sagas are historic.)",
 );
 const PLAIN: Printed = ("Plain Charm", "Instant", "{0}", "", "You gain 1 life.");
+const LEGEND: Printed = (
+    "Quiet Decree",
+    "Legendary Enchantment",
+    "{0}",
+    "",
+    "",
+);
+const SAGA: Printed = (
+    "Quiet Saga",
+    "Enchantment — Saga",
+    "{0}",
+    "",
+    "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after II.)\nI — You gain 1 life.\nII — You gain 1 life.",
+);
 
 fn table() -> Table {
-    let mut deck = vec![TRAXOS, RELIC, PLAIN];
+    let mut deck = vec![TRAXOS, RELIC, PLAIN, LEGEND, SAGA];
     deck.extend([SWAMP; 20]);
     let table = Table::new(&deck, &deck);
     reads(
@@ -62,10 +76,13 @@ fn one_that_was_there_is_ready_once_untapped() {
     let there = || scene(vec![at(TRAXOS.0, json!({"tapped": true}))]);
     let cast = |card: &str| {
         let mut scene = there();
-        scene.hand = &["Quiet Relic", "Plain Charm"];
+        scene.hand = &["Quiet Relic", "Plain Charm", "Quiet Decree", "Quiet Saga"];
         after(&table, &scene, &[(card, "")], place)
     };
-    assert_eq!(cast(RELIC.0), ["bf"]);
+    // (artifacts, legendaries and Sagas are historic: CR 700.6)
+    for historic in [RELIC, LEGEND, SAGA] {
+        assert_eq!(cast(historic.0), ["bf"], "{}", historic.0);
+    }
     assert_eq!(cast(PLAIN.0), ["tapped"]);
 }
 /// Where this one, tapped in the other player's end step, is once my next turn has begun: the same in the Engine and the net.
