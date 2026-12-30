@@ -1,0 +1,68 @@
+# Temporary study, never merged.
+name: Lands study
+on:
+  push:
+    branches: ["study/lands*"]
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.ref }}
+  cancel-in-progress: true
+env:
+  RUST_MIN_STACK: 67108864
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: rustup show
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Both arms from one base, the same test file on each
+        run: |
+          cp crates/deepdeck-agent-v5/tests/engine/figures.rs /tmp/figures.rs
+          mkdir out
+          for arm in "before 2c6d6905b027f63e917b31d0a4c59bfd959a15e9" "after b0be85574272afabea0ebded4f9f79f74dda74bb"; do
+            set -- $arm
+            git checkout -q -f $2
+            cp /tmp/figures.rs crates/deepdeck-agent-v5/tests/engine/figures.rs
+            sed -i 's/^mod flashbacks;/mod figures;\nmod flashbacks;/' crates/deepdeck-agent-v5/tests/engine/main.rs
+            exe=$(cargo test --release --no-run -p deepdeck-agent-v5 --test engine --message-format=json 2>/dev/null | jq -r 'select(.executable != null and .target.name == "engine") | .executable' | tail -1)
+            cp "$exe" out/$1
+            echo "ARM $1 $(git rev-parse HEAD)"
+          done
+          sha256sum out/*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: arms
+          path: out
+  figures:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        deck: [lands, reanimator, sneak, painter, cephalid, aluren, storm]
+        foe: [fast, slow]
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: arms
+      - name: Both arms on this machine, by turns
+        run: |
+          chmod +x before after
+          for shard in 0 1 2 3; do
+            for arm in before after; do
+              echo "ARM $arm"
+              SHARD=$shard ./$arm figures::figures --nocapture || echo "ARMFAILED $arm $shard"
+            done
+          done
+        env:
+          DECK: ${{ matrix.deck }}
+          FOE: ${{ matrix.foe }}
+          GAMES: "50"
+          WORK: "10"
+          FIRST: "200"
