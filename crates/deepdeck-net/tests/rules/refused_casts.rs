@@ -4,6 +4,8 @@ use super::*;
 
 const TEEG: &str = "Gaddock Teeg";
 const ALTAR: &str = "Skirk Prospector";
+const COMMAND: &str = "Kozilek's Command";
+const SHOAL: &str = "Blazing Shoal";
 const FLARE: &str = "Flare of Duplication";
 
 fn sorcery(name: &str, cost: &str) -> Ir {
@@ -21,6 +23,7 @@ fn net() -> Live {
         .with(sorcery("Any", "{X}{G}"))
         .with(red("Raider"))
         .with(creature("Bear", "2"))
+        .with(ir!({"name": "Ogre", "typeLine": "Creature — Ogre", "manaCost": "{2}", "power": "3", "toughness": "3", "rules": nothing()}))
         .four_of_all();
     built(&deck, &deck)
 }
@@ -44,6 +47,44 @@ fn a_ban_on_noncreature_spells_reads_the_mana_value_and_the_x() {
                 assert_eq!(ways(&there) == 0, banned, "{side} {card}, {keeper}");
             }
         }
+    }
+}
+
+#[test]
+fn a_mode_with_a_target_takes_one_its_x_reaches() {
+    let net = net();
+    for (side, foe) in SEATS {
+        let start = net.settle(&put!(with_mana(initial(&net, side, "main1"), side); "mana:{side}" => 24, "mana:{side}:C" => 4, "hand:{side}" => 1,
+            "hand:{side}:{COMMAND}" => 1, "bf:{foe}:Raider" => 1, "bf:{foe}:Ogre" => 1, "creatures:{foe}" => 2, "perms:{foe}" => 2));
+        let casts = moves(&net, &start, "cast", side, COMMAND);
+        let exiling: Vec<_> = casts
+            .iter()
+            .filter(|t| t.told("modes").items().iter().any(|m| *m == *"mode3"))
+            .collect();
+        assert!(!exiling.is_empty(), "{side}");
+        for t in &exiling {
+            let x = t.told("x").num().expect("an X");
+            let left = |c: &str| go(&net, &start, t).at(sym!("bf:{foe}:{c}"));
+            let (raider, ogre) = (left("Raider"), left("Ogre"));
+            assert_eq!(raider + ogre, 1.0, "{}: one of them is its target", t.id);
+            assert!(if raider == 0.0 { x >= 1.0 } else { x >= 2.0 }, "{}", t.id);
+        }
+        // without that mode there is nothing to aim at
+        assert!(exiling.len() < casts.len(), "{side}");
+    }
+}
+
+#[test]
+fn a_spell_paid_with_a_card_has_the_mana_value_of_that_card_as_x() {
+    let net = net();
+    let side = "me";
+    let start = net.settle(&put!(initial(&net, side, "main1"); "hand:{side}" => 2, "hand:{side}:{SHOAL}" => 1,
+        "hand:{side}:Raider" => 1, "bf:{side}:Ogre" => 1, "creatures:{side}" => 1, "perms:{side}" => 1));
+    let casts = moves(&net, &start, "cast", side, SHOAL);
+    assert!(!casts.is_empty());
+    for t in casts {
+        assert_eq!(t.told("pitches").text(), "Raider", "{}", t.id);
+        assert_eq!(t.told("x").num(), Some(1.0), "{}", t.id);
     }
 }
 
