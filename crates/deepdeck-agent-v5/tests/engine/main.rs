@@ -2,6 +2,7 @@
 //! The cards are compiled from their Oracle text, as for a match.
 
 mod copies;
+mod nomads;
 
 use deepdeck_agent_v5::agent::ahead::{Ahead, Brought, Counted, Made, Want};
 use deepdeck_agent_v5::agent::decision::{Decision, Table};
@@ -118,6 +119,19 @@ impl Match {
         position: &Value,
         pick: impl FnMut(&GameState, &EngineDecisionRequest) -> Option<usize>,
     ) {
+        let mut engine = self.engine(position);
+        let last = engine.state().turn_number;
+        let mut script = Script { pick, over: false };
+        let ended = engine.run_next_turn_dyn(&mut script, last);
+        assert!(
+            script.over || ended.is_ok(),
+            "the game stopped: {:?}",
+            ended.err()
+        );
+    }
+
+    /// The game at this position.
+    pub fn engine(&self, position: &Value) -> GameEngine {
         let position: GamePosition = serde_json::from_value(position.clone()).expect("a position");
         let players = ["me", "opponent"].into_iter().zip(&self.decks);
         let setup = GameSetup {
@@ -139,13 +153,7 @@ impl Match {
         engine
             .configure_game_position(&position)
             .expect("a legal position");
-        let mut script = Script { pick, over: false };
-        let ended = engine.run_next_turn_dyn(&mut script, position.turn_number);
-        assert!(
-            script.over || ended.is_ok(),
-            "the game stopped: {:?}",
-            ended.err()
-        );
+        engine
     }
 }
 
