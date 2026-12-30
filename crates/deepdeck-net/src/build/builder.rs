@@ -683,6 +683,8 @@ impl Builder {
         self.net.breath.stage("delves", &self.net);
         self.manaless_casts();
         self.net.breath.stage("manaless_casts", &self.net);
+        self.graveyard_stays();
+        self.net.breath.stage("graveyard_stays", &self.net);
         self.graveyard_leave_counters();
         self.net.breath.stage("graveyard_leave_counters", &self.net);
         self.attacks_declared_first();
