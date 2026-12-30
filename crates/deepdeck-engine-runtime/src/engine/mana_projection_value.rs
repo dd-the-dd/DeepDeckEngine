@@ -137,54 +137,32 @@ impl ManaProjectionContext<'_> {
             return Ok(ManaValueFacts::Symbols(vec![symbols]));
         }
         match value_kind(value) {
-            // CR 608.2c: an executable production checks its condition in
-            // the world it resolves in. A type witness is what either
-            // production could make: the hypothetical world may differ.
+            // CR 608.2c: a production checks its condition as it resolves.
+            // CR 106.7: the types a permanent could produce are those its
+            // ability would produce if it were to resolve at that time, so
+            // the condition is checked now there too. A condition that asks
+            // what only an activation knows is not closed.
             Some("conditionalMana") => {
-                if mode == ValueEvaluationMode::Executable {
-                    let holds = self.engine.condition_value_with_source(
-                        &value["condition"],
-                        controller,
-                        &BTreeMap::new(),
-                        Some(source),
-                    );
-                    let branch = if holds {
-                        &value["then"]
-                    } else {
-                        &value["else"]
-                    };
-                    return self.evaluate_value(
-                        branch,
-                        controller,
-                        source,
-                        table,
-                        mode,
-                        runtime_scalar,
-                    );
+                if mode == ValueEvaluationMode::TypeSupport
+                    && requires_activation_binding(&value["condition"])
+                {
+                    return Err(fail(
+                        "mana.projection.condition-binding",
+                        value["condition"].to_string(),
+                    ));
                 }
-                let mut produced = Vec::new();
-                let mut reason = NoManaReason::ZeroAmount;
-                for branch in [&value["then"], &value["else"]] {
-                    match self.evaluate_value(
-                        branch,
-                        controller,
-                        source,
-                        table,
-                        mode,
-                        runtime_scalar,
-                    )? {
-                        ManaValueFacts::Symbols(symbols) => produced.extend(symbols),
-                        ManaValueFacts::NoMana(NoManaReason::UndefinedType) => {
-                            reason = NoManaReason::UndefinedType;
-                        }
-                        ManaValueFacts::NoMana(_) => {}
-                    }
-                }
-                Ok(if produced.is_empty() {
-                    ManaValueFacts::NoMana(reason)
+                let holds = self.engine.condition_value_with_source(
+                    &value["condition"],
+                    controller,
+                    &BTreeMap::new(),
+                    Some(source),
+                );
+                let branch = if holds {
+                    &value["then"]
                 } else {
-                    ManaValueFacts::Symbols(produced)
-                })
+                    &value["else"]
+                };
+                self.evaluate_value(branch, controller, source, table, mode, runtime_scalar)
             }
             Some("chooseOne") => {
                 let options = value["options"]
@@ -363,9 +341,12 @@ impl ManaProjectionContext<'_> {
                 let kind = ManaType::from_symbol(color)
                     .filter(|t| *t != ManaType::Colorless)
                     .ok_or_else(|| fail("mana.projection.stored-choice-type", color.to_string()))?;
-                Ok(ManaValueFacts::Symbols(vec![vec![
-                    symbol(kind).to_string(),
-                ]]))
+                let copies = match mode {
+                    ValueEvaluationMode::TypeSupport => 1,
+                    ValueEvaluationMode::Executable => amount,
+                };
+                let symbols = vec![symbol(kind).to_string(); copies];
+                Ok(ManaValueFacts::Symbols(vec![symbols]))
             }
             Some("chooseCommanderColor") => {
                 let amount =
@@ -373,42 +354,10 @@ impl ManaProjectionContext<'_> {
                 if amount == 0 {
                     return Ok(ManaValueFacts::NoMana(NoManaReason::ZeroAmount));
                 }
-                let player = &self.engine.state.players[self.require_player(controller)?];
-                let mut colors = BTreeSet::new();
-                for commander in player
-                    .library
-                    .iter()
-                    .chain(&player.hand)
-                    .chain(&player.battlefield)
-                    .chain(&player.graveyard)
-                    .chain(&player.exile)
-                    .chain(&player.sideboard)
-                    .chain(&player.command_zone)
-                    .filter(|c| is_commander_definition(&c.definition))
-                {
-                    let identity = commander
-                        .definition
-                        .printed_rules()
-                        .iter()
-                        .filter(|r| value_kind(r) == Some("rulesMarker"))
-                        .find_map(|r| r["colorIdentity"].as_array())
-                        .ok_or_else(|| {
-                            fail(
-                                "mana.projection.commander-identity",
-                                format!("missing explicit identity for {}", commander.instance_id),
-                            )
-                        })?;
-                    for color in identity {
-                        let kind = color
-                            .as_str()
-                            .and_then(ManaType::from_symbol)
-                            .filter(|t| *t != ManaType::Colorless)
-                            .ok_or_else(|| {
-                                fail("mana.projection.commander-identity", color.to_string())
-                            })?;
-                        colors.insert(kind);
-                    }
-                }
+                let colors = self
+                    .engine
+                    .commander_identity_colors(controller)
+                    .map_err(|detail| fail("mana.projection.commander-identity", detail))?;
                 if colors.is_empty() {
                     return Ok(ManaValueFacts::NoMana(NoManaReason::UndefinedType));
                 }
@@ -503,7 +452,59 @@ impl ManaProjectionContext<'_> {
     }
 }
 
-fn symbol(kind: ManaType) -> &'static str {
+impl GameEngine {
+    /// The colors in the color identity of a player's commanders (CR 903.4).
+    /// It is set before the game begins, so it is read wherever the commander
+    /// is, under any player's control. Empty when the player has no commander
+    /// or when that identity has no color: the quality is then undefined and
+    /// gives no mana (CR 903.4f, 106.5). The error names a commander whose
+    /// identity is not told, or a symbol that is not a color.
+    pub(in crate::engine) fn commander_identity_colors(
+        &self,
+        player_id: &str,
+    ) -> Result<BTreeSet<ManaType>, String> {
+        let mut colors = BTreeSet::new();
+        for commander in self
+            .state
+            .players
+            .iter()
+            .flat_map(|player| {
+                player
+                    .library
+                    .iter()
+                    .chain(&player.hand)
+                    .chain(&player.battlefield)
+                    .chain(&player.graveyard)
+                    .chain(&player.exile)
+                    .chain(&player.sideboard)
+                    .chain(&player.command_zone)
+            })
+            .chain(self.state.stack.iter().map(|object| &object.card))
+            .filter(|card| card.owner == player_id && is_commander_definition(&card.definition))
+        {
+            let identity = commander
+                .definition
+                .printed_rules()
+                .iter()
+                .filter(|rule| value_kind(rule) == Some("rulesMarker"))
+                .find_map(|rule| rule["colorIdentity"].as_array())
+                .ok_or_else(|| {
+                    format!("missing explicit identity for {}", commander.instance_id)
+                })?;
+            for color in identity {
+                let kind = color
+                    .as_str()
+                    .and_then(ManaType::from_symbol)
+                    .filter(|kind| *kind != ManaType::Colorless)
+                    .ok_or_else(|| color.to_string())?;
+                colors.insert(kind);
+            }
+        }
+        Ok(colors)
+    }
+}
+
+pub(in crate::engine) fn symbol(kind: ManaType) -> &'static str {
     match kind {
         ManaType::White => "W",
         ManaType::Blue => "U",

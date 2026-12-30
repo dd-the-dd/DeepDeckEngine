@@ -423,6 +423,45 @@ fn life_paid_is_counted_and_life_lost_is_not() {
     }
 }
 
+/// Its second ability: four counters and {1}{B} destroy a creature, three do not.
+#[test]
+fn four_blood_counters_destroy_a_creature() {
+    for table in tables(&[FONT, GREED, WHISPER], &[BEARS]) {
+        let there = |blood: i64| {
+            let font = at("Font of Agonies", json!({"counters": {"blood": blood}}));
+            position(
+                "precombatMain",
+                &["B", "B"],
+                [
+                    // (a land to play: I am asked, whatever the counters)
+                    json!({"battlefield": [font], "hand": [card("Swamp")]}),
+                    json!({"battlefield": [at("Grizzly Bears", json!({}))]}),
+                ],
+            )
+        };
+        let places = ["pctr:me:Font of Agonies:blood", "creatures:opponent"];
+        let bears = Some("Grizzly Bears");
+        let after = agrees(&table, &there(5), &["Font of Agonies"], bears, &places);
+        assert_eq!(
+            after,
+            ["pctr:me:Font of Agonies:blood=1", "creatures:opponent=0"]
+        );
+        let asked = table.try_turns(&there(3), 1, |state, request| {
+            assert_eq!(option_of(state, request, "Font of Agonies"), None);
+            let marking = table.whole(|| table.marking(state, "me"));
+            for t in table.net().enabled_transitions(&marking) {
+                assert!(
+                    !(t.is("activate") && t.id.contains("Font of Agonies")),
+                    "{}",
+                    t.id
+                );
+            }
+            (request.player_id != "me").then(|| idle(request))
+        });
+        assert!(asked.is_some());
+    }
+}
+
 #[test]
 fn a_noncreature_permanent_destroyed_is_avenged() {
     let table = Table::new(

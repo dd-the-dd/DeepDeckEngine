@@ -2,6 +2,7 @@
 //! graveyard, its modes, X, kicker, a copy) and per land play.
 
 use super::core::{Builder, MANA_SPENT, card_of, counts_mana_spent};
+use super::player_amounts::pays_x_counters;
 use super::statics::conjuncts;
 use super::tools::{none_in, one, parts, some_in, text_of, text_or, tok, variant, waits_for, who};
 use super::turn::life_payable;
@@ -804,6 +805,7 @@ impl Builder {
         let from_graveyard = own_graveyard_casts(definition).next().is_some();
         for way in variants {
             self.cast_way(side, name, definition, &way);
+            self.cast_from_exile(side, name, definition, &way);
             let (suffix, reads, extra, cost) = way;
             if from_graveyard {
                 // "you may cast this card from your graveyard": the same cast from there (`own_graveyard_gates`)
@@ -1198,6 +1200,10 @@ impl Builder {
                 continue; // the move that searches takes the card (`expand_picked`)
             }
             waits.push(request);
+            if give.source == "top" {
+                self.top_revealed(request, side, name, &give);
+                continue;
+            }
             let zone = give.zone();
             let prov =
                 ir!({"card": name, "gives": request, "rest": give.rest, "source": give.source});
@@ -1306,6 +1312,7 @@ impl Builder {
             t.provenance = ir!({"card": card, "declined": true});
             self.net.add(t);
         }
+        self.put_back_on_top();
         self.given_waits = waits.into_iter().map(waits_for).collect();
     }
 
@@ -2551,11 +2558,12 @@ impl Builder {
         };
         let mut aimless = ON_STACK.iter().any(|a| aims.contains(&Sym::from(*a)))
             || aims.contains(&Sym::from("permanents")) && !acts;
-        // a spell's X: one cast per X, unless it picks X cards (`x_picks` has a cast per X then)
+        // a spell's X: one cast per X, unless it picks X cards (`x_picks` has a cast per X then; X damage to a target picks
+        // none)
         let x_in_cost = if spell_x(definition)
             && !picks
                 .iter()
-                .any(|(edge, _, _)| mentions_x(edge.get("quantity")))
+                .any(|(edge, from, _)| *from != *"target" && mentions_x(edge.get("quantity")))
         {
             text_or(definition.get("manaCost")).matches("{X}").count() as i64
         } else {
@@ -2828,7 +2836,7 @@ impl Builder {
     ) -> Vec<(Transition, Map<Sym, f64>)> {
         let mut choices: Vec<(Sym, i64, i64, Option<(Sym, f64)>)> = vec![];
         let mut x_cost: Option<(i64, Option<Sym>)> = None;
-        let mut from_life = false;
+        let (mut from_life, mut in_counters) = (false, false);
         let all = Ir::list(rules.iter().cloned());
         for rule in rules {
             let effects: Vec<&Ir> = rule
@@ -2859,6 +2867,11 @@ impl Builder {
                 choices.push((X_DECISION.into(), least, self.written(&all), None));
                 let mana = rule.get("xManaRestriction").get("mana");
                 x_cost = Some((per_x, mana.truthy().then(|| text_of(mana))));
+            }
+            if paid_x && per_x == 0 && pays_x_counters(rule) {
+                // an X paid with the player's own counters: no maximum but those they have
+                choices.push((X_DECISION.into(), 0, self.written(&all), None));
+                (x_cost, in_counters) = (Some((0, None)), true);
             }
             for (at, effect) in effects.iter().enumerate() {
                 if effect.kind() != "chooseNumber" || !effect.get("bind").truthy() {
@@ -2922,7 +2935,10 @@ impl Builder {
             return vec![(base.clone(), Map::default())];
         };
         // no maximum but what pays for it (`moves`)
-        let free = x_cost.is_some_and(|(per_x, _)| per_x != 0) || offset.is_some() || from_life;
+        let free = x_cost.is_some_and(|(per_x, _)| per_x != 0)
+            || offset.is_some()
+            || from_life
+            || in_counters;
         let placeholder = sym!("bound:chosen:{binding}");
         let is_x = binding == X_DECISION && x_cost.is_some();
         // the choices that take and make nothing (X = 0 of an ability with no other cost): left out, unless every

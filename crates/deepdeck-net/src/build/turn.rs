@@ -13,7 +13,7 @@ use crate::zones::{
     sorcery_window,
 };
 use crate::{
-    Expr, Family, Guard, Map, Marking, PetriNet, Sym, Transition, constant, lin, sym, unless,
+    Expr, Family, Guard, Map, Marking, PetriNet, Sym, Transition, constant, least, lin, sym, unless,
 };
 
 pub const POISON: f64 = 10.0;
@@ -211,6 +211,14 @@ pub fn step_pass(
             .extend(players.iter().map(|q| sym!("leftThisTurn:{q}")));
         t.resets
             .extend(starting(net, &[&format!("playableNext:{p}:")])); // their last turn (`play_exiled`)
+        // "until your next turn": no longer playable (`filtered_exiles`)
+        for soon in starting(net, &[&format!("playableSoon:{p}:")]) {
+            let [now, next] = ["playable:", "playableNext:"]
+                .map(|zone| Sym::new(&soon.replacen("playableSoon:", zone, 1)));
+            t.inputs
+                .push((now, least(least(tok(now), tok(next)), tok(soon))));
+            t.resets.push(soon);
+        }
         let lasting = starting(net, &[&format!("lasting:{p}:")]); // "until your next turn" (`lasting_statics`)
         t.resets
             .extend(lasting.into_iter().filter(|p| lasts_until(*p, "next")));

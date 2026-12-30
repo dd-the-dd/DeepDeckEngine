@@ -333,6 +333,7 @@ impl Builder {
                 );
             }
         }
+        self.mass_returns_there();
         self.watch_enters();
         self.net.breath.stage("watch_enters", &self.net);
         self.watch_created_triggers();
@@ -404,6 +405,8 @@ impl Builder {
         self.settle_bases();
         self.play_exiled();
         self.net.breath.stage("play_exiled", &self.net);
+        self.filtered_exiles();
+        self.net.breath.stage("filtered_exiles", &self.net);
         self.settle_bases();
         self.entry_discards();
         self.net.breath.stage("entry_discards", &self.net);
@@ -514,6 +517,8 @@ impl Builder {
         self.net.breath.stage("tolls_paid", &self.net);
         self.sacrifices_asked();
         self.net.breath.stage("sacrifices_asked", &self.net);
+        self.mass_returns();
+        self.net.breath.stage("mass_returns", &self.net);
         self.edicts();
         self.net.breath.stage("edicts", &self.net);
         self.offered_sacrifices();
@@ -584,6 +589,8 @@ impl Builder {
         self.net.breath.stage("mana_while", &self.net);
         self.mana_counted();
         self.net.breath.stage("mana_counted", &self.net);
+        self.mana_colors();
+        self.net.breath.stage("mana_colors", &self.net);
         self.emptied_sources();
         self.net.breath.stage("emptied_sources", &self.net);
         self.stay_tapped();
@@ -694,6 +701,8 @@ impl Builder {
         self.net.breath.stage("unseen_draws", &self.net);
         self.triggered_untaps();
         self.net.breath.stage("triggered_untaps", &self.net);
+        self.triggers_by_value();
+        self.net.breath.stage("triggers_by_value", &self.net);
         self.forced_triggers();
         self.net.breath.stage("forced_triggers", &self.net);
         self.countered_triggers();
@@ -773,6 +782,8 @@ impl Builder {
         self.net.breath.stage("land_names", &self.net);
         self.restricted_mana();
         self.net.breath.stage("restricted_mana", &self.net);
+        self.colors_kept();
+        self.net.breath.stage("colors_kept", &self.net);
         self.mana_kept();
         self.net.breath.stage("mana_kept", &self.net);
         self.searches_forgotten();
@@ -817,6 +828,8 @@ impl Builder {
         }
         self.graveyards_exiled();
         self.net.breath.stage("graveyards_exiled", &self.net);
+        self.exiled_by_name();
+        self.net.breath.stage("exiled_by_name", &self.net);
         self.exiles_counted();
         self.net.breath.stage("exiles_counted", &self.net);
         self.graveyards_counted();

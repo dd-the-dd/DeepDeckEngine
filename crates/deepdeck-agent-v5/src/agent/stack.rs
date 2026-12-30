@@ -480,6 +480,60 @@ fn delayed(mine: &[Move], item: &Ir) -> Vec<(Move, Move)> {
     out
 }
 
+/// The mana a countered spell leaves its player (CR 603.7), its amount fixed as the trigger was made (CR 608.2h): the item's
+/// effect is the one its card's only such line prints, with a number in place of the amount. That number waits in the trigger's
+/// place, and its player chooses the colors as it resolves (`TurnTree::pioche`). An item that may be another delayed trigger of
+/// the card is not read.
+fn drained(mine: &[Move], item: &Ir) -> Ways {
+    let waits = |t: &Move| {
+        let mut places = t.inputs.iter().map(|(p, _)| *p);
+        places.find(|p| p.starts_with("trig:") && p.ends_with(":drained"))
+    };
+    let mut takes = mine.iter().filter(|t| t.is("trigger"));
+    let Some((t, place)) = takes.find_map(|t| Some((t, waits(t)?))) else {
+        return Ways::default();
+    };
+    let definition = item.get("card").get("definition");
+    let owed = || {
+        let [does] = item.get("abilityRule").get("effects").items() else {
+            return None;
+        };
+        let mana = does.get("mana");
+        let held = mana.get("amount");
+        let amount = if held.is_map() {
+            held.get("value")
+        } else {
+            held
+        };
+        let amount = amount.num().filter(|_| does.kind() == "addMana")?;
+        let printed = |node: &Ir| {
+            let [adds] = node.get("effects").items() else {
+                return false;
+            };
+            let asks = adds.get("mana").get("amount").clone();
+            node.kind() == "installDelayedStepTrigger"
+                && *adds == does.with("mana", mana.with("amount", asks))
+        };
+        let mut lines = vec![];
+        for (index, rule) in definition.get("rules").items().iter().enumerate() {
+            let made = rule.walk().into_iter().filter(|node| printed(node));
+            lines.extend(made.map(|_| Ir::Int(index as i64)));
+        }
+        (lines.len() == 1 && lines[0] == *t.told("ability")).then_some(amount)
+    };
+    let Some(amount) = owed() else {
+        return Ways {
+            moves: vec![],
+            unread: Some(value_unread(text(definition.get("name")))),
+        };
+    };
+    let effect = Transition {
+        outputs: vec![(place, constant(amount))],
+        ..Transition::new(sym!("{}~stack", t.id), "trigger", t.side, t.card, t.label)
+    };
+    vec![(t.clone(), Arc::new(effect))].into()
+}
+
 /// The net's moves that may be an object of the stack, each with what it has left to do.
 #[derive(Default)]
 pub struct Ways {
@@ -593,6 +647,58 @@ impl Waiting {
     }
 }
 
+/// The counter of a trigger whose spell's mana value is not read.
+pub fn value_unread(card: Sym) -> String {
+    format!("stack.triggerValueUnread.{card}")
+}
+
+/// The one place of a trigger that reads the mana value of the spell that made it trigger (one of `places` with `@v`, or
+/// `@v:xN` for a spell cast with X = N, `v` without X), and the moves that take it. None when the value is not told, or
+/// names no place or several.
+fn place_by_value(
+    tree: &TurnTree,
+    item: &Ir,
+    places: &Set<Sym>,
+    mine: &[Move],
+) -> Option<(Sym, Vec<Move>)> {
+    let told = item.get("decisions");
+    let value = told.get("triggeringSpellManaValue").num()? as i64;
+    let x = told.get("triggeringSpellXValue").num().unwrap_or(0.0) as i64;
+    let cost = text(told.get("triggeringSpellManaCost"));
+    let own = cost.split("//").next().unwrap_or_default();
+    let signs = own.matches("{X}").count() as i64;
+    let mut names = vec![];
+    if signs > 0 {
+        names.push(format!("@{}:x{x}", value - signs * x));
+    }
+    if signs == 0 || x == 0 {
+        names.push(format!("@{value}")); // (a spell cast without paying its cost names no X)
+    }
+    let taking = |place: Sym| -> Vec<Move> {
+        let takes = |t: &Move| t.is("trigger") && t.takes(place);
+        let written: Vec<Move> = mine.iter().filter(|t| takes(t)).cloned().collect();
+        if !written.is_empty() {
+            return written;
+        }
+        // an X larger than those written
+        let numbers = tree.net.transitions.numbers.iter();
+        numbers
+            .flat_map(|numbers| numbers.at(place))
+            .map(|(_, t)| t)
+            .filter(takes)
+            .collect()
+    };
+    names.iter().find_map(|name| {
+        let mut found = places
+            .iter()
+            .map(|place| sym!("{place}{name}"))
+            .map(|place| (place, taking(place)))
+            .filter(|(_, moves)| !moves.is_empty());
+        let one = found.next()?;
+        found.next().is_none().then_some(one)
+    })
+}
+
 /// The moves that may be this object. A trigger is read for the player who set it off (`set_off`).
 pub fn ways(tree: &TurnTree, marking: &Marking, item: &Ir, side: Sym) -> Ways {
     let own = names(Some(text(item.get("card").get("definition").get("name"))));
@@ -629,7 +735,11 @@ pub fn ways(tree: &TurnTree, marking: &Marking, item: &Ir, side: Sym) -> Ways {
             .into();
     }
     let Some(index) = rule_index(item) else {
-        return delayed(&mine, item).into();
+        let later = delayed(&mine, item);
+        if later.is_empty() && *kind == "triggeredAbility" {
+            return drained(&mine, item);
+        }
+        return later.into();
     };
     if *kind == "activatedAbility" {
         // (its cost is paid already)
@@ -657,15 +767,35 @@ pub fn ways(tree: &TurnTree, marking: &Marking, item: &Ir, side: Sym) -> Ways {
     };
     let mut out = vec![];
     let numbers = tree.net.transitions.numbers.clone();
-    for t in mine.iter().filter(|t| t.is("trigger")) {
-        let Some(waits) = t
-            .inputs
-            .iter()
-            .map(|(p, _)| *p)
-            .find(|p| places.contains(p))
-        else {
-            continue;
+    // (the `@` right after the index: rule 1 is not rule 10)
+    let valued = |p: &Sym| {
+        places.iter().any(|place| {
+            p.strip_prefix(place.as_str())
+                .is_some_and(|rest| rest.starts_with('@'))
+        })
+    };
+    let mut takes = |t: &Move| t.is("trigger") && t.inputs.iter().any(|(p, _)| valued(p));
+    let by_value = mine.iter().any(&mut takes);
+    let resolved: Vec<(Move, Sym)> = if by_value {
+        let Some((place, moves)) = place_by_value(tree, item, &places, &mine) else {
+            let card = text(item.get("card").get("definition").get("name"));
+            return Ways {
+                moves: vec![],
+                unread: Some(value_unread(card)),
+            };
         };
+        moves.into_iter().map(|t| (t, place)).collect()
+    } else {
+        mine.iter()
+            .filter(|t| t.is("trigger"))
+            .filter_map(|t| {
+                let mut waits = t.inputs.iter().map(|(p, _)| *p);
+                Some((t.clone(), waits.find(|p| places.contains(p))?))
+            })
+            .collect()
+    };
+    for (t, waits) in &resolved {
+        let waits = *waits;
         let Some(trigger) = Waiting::read(tree, item, waits) else {
             let card = text(item.get("card").get("definition").get("name"));
             return Ways {
@@ -684,7 +814,7 @@ pub fn ways(tree: &TurnTree, marking: &Marking, item: &Ir, side: Sym) -> Ways {
             out.push(trigger.way(&t));
         }
     }
-    if out.is_empty() {
+    if out.is_empty() && !by_value {
         out = entered(tree, marking, &mine, item, index);
     }
     out.into()
@@ -812,7 +942,7 @@ pub fn seen(raw: &Ir, player: Sym) -> Map<Sym, Seen> {
 }
 
 /// What two like objects of the stack have in common.
-type Asked<'a> = ([&'a Ir; 4], [&'a Ir; EVENT_AMOUNTS.len()]);
+type Asked<'a> = ([&'a Ir; 6], [&'a Ir; EVENT_AMOUNTS.len()]);
 
 /// The objects of the stack, the next to resolve first; None when one of the opponent's says nothing that is read. `count`
 /// is told what is to be counted.
@@ -838,8 +968,16 @@ pub fn read_stack(
         let name = text(item.get("card").get("definition").get("name"));
         let name = if name.is_empty() { Sym::new("?") } else { name };
         let [kind, rule, targets] = ["abilityKind", "abilityRule", "targets"].map(|k| item.get(k));
-        let set_off_by = item.get("decisions").get("triggeringPlayerId");
-        let key = ([kind, rule, targets, set_off_by], amounts_of(item));
+        let [value, x, set_off_by] = [
+            "triggeringSpellManaValue",
+            "triggeringSpellXValue",
+            "triggeringPlayerId",
+        ]
+        .map(|k| item.get("decisions").get(k));
+        let key = (
+            [kind, rule, targets, value, x, set_off_by],
+            amounts_of(item),
+        );
         let found = match known
             .iter()
             .find(|(k, s, n, _)| *k == key && *s == side && *n == name)

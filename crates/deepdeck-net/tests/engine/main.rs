@@ -4,6 +4,7 @@
 mod attack_alone;
 mod attack_limits;
 mod cast_facts;
+mod cast_from_zones;
 mod chosen_types;
 mod combat_rules;
 mod compact;
@@ -19,7 +20,9 @@ mod graveyard_pick;
 mod impending;
 mod lands_set;
 mod lasting;
+mod mana_colors;
 mod mana_multiplied;
+mod mass_returns;
 mod mill_until;
 mod mobilize;
 mod names;
@@ -28,8 +31,10 @@ mod off_battlefield;
 mod offers;
 mod once_a_turn;
 mod payments;
+mod player_amounts;
 mod plays;
 mod protection;
+mod revealed_cards;
 #[path = "../shared/same_moves.rs"]
 mod same_moves;
 mod searches;

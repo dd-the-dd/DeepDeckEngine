@@ -285,3 +285,19 @@ fn checked_mana_value_fixed_output_does_not_certify_unrelated_land_programs() {
     assert!(error.message().contains("bad-land"));
     assert_eq!(serde_json::to_value(&e.state).unwrap(), before);
 }
+
+/// CR 106.1b: `Add two mana of the chosen color` is two mana.
+#[test]
+fn checked_mana_value_of_the_stored_color_keeps_its_amount() {
+    let e = engine();
+    let mana = json!({"kind":"storedColor","decisionId":"chosenColor","amount":2});
+    let mut source = instance("source", mana.clone());
+    source
+        .definition
+        .rules
+        .push(json!({"kind":"storedDecisionValue","decisionId":"chosenColor","value":"U"}));
+    let actual = e
+        .try_mana_options_for_value(&mana, "player-0", Some(&source))
+        .unwrap();
+    assert_eq!(choices(actual), vec![vec!["U", "U"]]);
+}

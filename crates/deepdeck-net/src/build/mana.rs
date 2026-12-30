@@ -6,6 +6,7 @@
 use crate::build::combat_moves::{one, tok};
 use crate::build::core::{Builder, card_of, parts_of, str_or};
 use crate::build::counters::{decision_of, decisions_of, type_counts};
+use crate::build::player_amounts::pays_x_counters;
 use crate::build::tools::{node, none_in, part, some_in, text_of, text_or, waits_for, who};
 use crate::build::turn::life_payable;
 use crate::cards::card_fields::symbols;
@@ -14,8 +15,9 @@ use crate::cards::cast_profile::{
 };
 use crate::cards::graph::other;
 use crate::cards::readers::{
-    creatures_may_match, exiled_for_mana, graveyard_cast, imprint, is_type, keyword_abilities,
-    keywords, land_color, mana_added, mana_value, number, own_counter, unpayable_cost, with_bound,
+    X_DECISION, creatures_may_match, exiled_for_mana, graveyard_cast, imprint, is_type,
+    keyword_abilities, keywords, land_color, mana_added, mana_value, number, own_counter,
+    unpayable_cost, with_bound,
 };
 use crate::cards::walker::types_in;
 use crate::kinds::{UNKNOWN_KINDS, counted_kind, in_play_places};
@@ -582,7 +584,12 @@ impl Builder {
                         }
                         None => sym!("counters:{side}"),
                     };
-                    inputs.push((place, self.quantity(cost.get("count"), side)));
+                    let count = if pays_x_counters(rule) && kind == "payPlayerCounters" {
+                        tok(sym!("bound:chosen:{X_DECISION}")) // (one value per variant: `chosen_variants`)
+                    } else {
+                        self.quantity(cost.get("count"), side)
+                    };
+                    inputs.push((place, count));
                 }
                 _ => {}
             }
@@ -653,7 +660,7 @@ impl Builder {
         life_payable(side, &amounts)
     }
 
-    pub fn mana_ability(&mut self, side: Sym, name: Sym, index: i64, rule: &Ir, _definition: &Ir) {
+    pub fn mana_ability(&mut self, side: Sym, name: Sym, index: i64, rule: &Ir, definition: &Ir) {
         if let Some(cost) = unpayable_cost(rule) {
             return self.said(sym!("cost:{cost}"));
         }
@@ -684,13 +691,23 @@ impl Builder {
                 .map(|c| (Some(c), Map::from_iter([(c, 1)])))
                 .collect();
         }
+        let colored = self.mana_of_colors(side, name, rule, definition);
+        if let Some(colored) = &colored {
+            if colored.is_empty() {
+                return; // no colour to give (CR 106.5), or none that is read
+            }
+            added_by_choice = colored
+                .iter()
+                .map(|way| (way.choice, way.units.clone()))
+                .collect();
+        }
         if added_by_choice.is_empty() {
             return self.said("manaAbility:noAddMana");
         }
         // its other effects (a painland's damage to its controller): the ability's own arcs
         let (ins, outs, _) = self.effect_arcs(side, name, index);
         let amount = chosen_color_amount(rule);
-        for (choice, added) in added_by_choice {
+        for (nth, (choice, added)) in added_by_choice.into_iter().enumerate() {
             let mut weights: Map<Sym, Expr> = added
                 .iter()
                 .map(|(c, n)| (*c, constant(*n as f64)))
@@ -732,6 +749,9 @@ impl Builder {
                     sym!("{name} adds {what}"),
                 )
             };
+            if let Some(kept) = colored.as_ref().and_then(|ways| ways[nth].kept) {
+                Self::of_the_kept_color(&mut t, side, name, kept);
+            }
             if let (Some(lent), Some(choice)) = (&lent, choice) {
                 // one of the cards exiled with it has the colour
                 let places = &lent[&choice];
