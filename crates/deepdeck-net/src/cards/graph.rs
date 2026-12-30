@@ -2,7 +2,8 @@
 
 use crate::cards::cast_profile::cast_profile;
 use crate::cards::game_pieces::{
-    one_spell_ability, paid_as_it_resolves, separate_modes, with_chapter_abilities,
+    milled_one_by_one, one_spell_ability, paid_as_it_resolves, separate_modes,
+    with_chapter_abilities,
 };
 use crate::cards::own_subtypes::with_own_subtypes;
 use crate::cards::quantities::evaluate_quantity;
@@ -152,7 +153,7 @@ pub fn main_deck(deck: &[Ir]) -> Vec<Ir> {
             made.entry(own.ident())
                 .or_insert_with(|| {
                     let read = with_chapter_abilities(&paid_as_it_resolves(&separate_modes(
-                        &one_spell_ability(&with_own_subtypes(&own)),
+                        &milled_one_by_one(&one_spell_ability(&with_own_subtypes(&own))),
                     )));
                     (own.clone(), read)
                 })

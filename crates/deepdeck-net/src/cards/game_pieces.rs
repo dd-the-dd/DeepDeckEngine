@@ -131,6 +131,51 @@ pub fn one_spell_ability(definition: &Ir) -> Ir {
     }
 }
 
+/// "Reveals cards from the top of their library until they reveal a land card, then puts those cards into their graveyard":
+/// the top card milled, again for as long as it is not a land. The same cards reach the graveyard, and what a process that
+/// starts over is read with (`repeated_process`) reads it.
+pub fn milled_one_by_one(definition: &Ir) -> Ir {
+    fn process(rule: &Ir) -> Option<Ir> {
+        let [reveal, moved] = rule.get("effects").items() else {
+            return None;
+        };
+        let bound = ir!({"kind": "boundObjects", "binding": reveal.get("bind")});
+        let one = ir!({"kind": "integer", "value": 1_i64});
+        if reveal.kind() != "revealFromTopUntilCount"
+            || *reveal.get("count") != one
+            || !reveal.get("where").truthy()
+            || !reveal.get("bind").truthy()
+            || reveal.get("stopCardBind").truthy()
+            || reveal.get("zone").kind() != "library"
+            || moved.kind() != "moveCards"
+            || moved.get("to").kind() != "graveyard"
+            || *moved.get("cards") != bound
+        {
+            return None;
+        }
+        let player = reveal.get("performer").or(reveal.get("zone").get("player"));
+        let bind = Sym::new("milledUntil");
+        let mill = ir!({"kind": "mill", "count": one.clone(), "player": player, "bind": bind});
+        let other = ir!({"kind": "not", "operand": reveal.get("where")});
+        let milled = ir!({"kind": "boundObjects", "binding": bind});
+        let left = ir!({"kind": "countObjects",
+            "objects": ir!({"kind": "filterObjects", "objects": milled, "where": other})});
+        let test = ir!({"kind": "compare", "left": left, "operator": ">=", "right": one});
+        let again = ir!({"kind": "conditional", "condition": test,
+            "then": Ir::list([ir!({"kind": "repeatProcess"})]), "else": Ir::list(Vec::<Ir>::new())});
+        Some(ir!({"kind": "repeatableProcess", "effects": Ir::list([mill, again])}))
+    }
+    let rules = definition.get("rules").items();
+    if !rules.iter().any(|rule| process(rule).is_some()) {
+        return definition.clone();
+    }
+    let read = rules.iter().map(|rule| match process(rule) {
+        Some(process) => rule.with("effects", Ir::list([process])),
+        None => rule.clone(),
+    });
+    definition.with("rules", Ir::list(read.collect::<Vec<Ir>>()))
+}
+
 pub fn paid_as_it_resolves(definition: &Ir) -> Ir {
     let rules = definition.get("rules").items();
     let read: Vec<Ir> = rules
