@@ -780,7 +780,7 @@ impl Builder {
                 listed.filter(|c| name_of(c) == card).count()
             };
             !UNKNOWN_KINDS.contains(&kind.as_str())
-                && ["ctr", "mctr"].iter().any(marked)
+                && ["ctr", "mctr", "boostEot", "toughEot"].iter().any(marked)
                 && !is_legendary(&self.card_def(*q, card))
                 && (info.token || copies() > 1)
         });
@@ -821,8 +821,31 @@ impl Builder {
                     }
                 }
             }
+            // the counters it enters with by itself are on it again: its kind's size already counts them
+            let definition = self.card_def(side, card);
+            let mut own: Arcs = vec![];
+            for (counter, n) in counters_entered_with(&definition, false) {
+                let place = sym!("pctr:{side}:{card}:{counter}");
+                own.push((self.net.place(place, "counter", Some(side)), constant(n)));
+            }
+            for (counter, n) in counters_entered_with(&definition, true) {
+                let zone = if counter == "+1/+1" { "ctr" } else { "mctr" };
+                own.push((
+                    self.rule_place(sym!("{zone}:{side}:{card}"), side),
+                    constant(n),
+                ));
+            }
+            let plus = sym!("ctr:{side}:{card}");
             if let Some(with) = with {
-                outputs.push((sym!("ctr:{side}:{card}"), tok(with)));
+                let n: f64 = own
+                    .iter()
+                    .filter(|(p, _)| *p == plus)
+                    .filter_map(|(_, w)| w.constant())
+                    .sum();
+                outputs.extend(own.iter().filter(|(p, _)| *p != plus).copied());
+                outputs.push((plus, lin(n, [(1.0, with, false)], 0.0)));
+            } else {
+                outputs.extend(own.iter().copied());
             }
             resets.extend(self.net.places_from(&format!("pctr:{side}:{card}:")));
             resets.retain(|p| self.net.has(*p));
@@ -854,6 +877,7 @@ impl Builder {
                     Guard::ge(there[0], lin(2.0, others(), -BIG_GUARD)),
                 ],
                 resets: with.into_iter().collect(),
+                outputs: own,
                 ..base("others")
             });
         }

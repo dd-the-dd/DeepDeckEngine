@@ -125,19 +125,24 @@ fn bodies(net: &Live, marking: &Marking) -> Vec<String> {
 /// I cast these one after the other: one marks a creature, the others follow until another one is there. What is wrong with
 /// the last creature in the net, its moves played from the position the mark leaves.
 fn wrong(acts: &[Printed]) -> Option<String> {
-    wrong_from(None, acts)
+    wrong_from(&[], acts, None)
 }
-/// The same, a Bear in play from the start with this Equipment on it.
-fn wrong_from(worn: Option<Printed>, acts: &[Printed]) -> Option<String> {
-    let title = worn.iter().chain(acts).map(|c| c.0);
+/// The same with these in play from the start, and one of them cast `again` in the end, back in hand.
+fn wrong_from(
+    there: &[(Printed, Value)],
+    acts: &[Printed],
+    again: Option<Printed>,
+) -> Option<String> {
+    let title = there.iter().map(|(card, _)| card).chain(acts).map(|c| c.0);
     let title = title.collect::<Vec<_>>().join(", ");
     let mut mine = acts.to_vec();
+    mine.extend(there.iter().map(|(card, _)| *card));
     let mut field = vec![at("Swamp", json!({}))];
-    if let Some(gear) = worn {
-        mine.extend([BEAR, gear]);
-        field.push(at(BEAR.0, json!({})));
-        field.push(at(gear.0, json!({"attachedTo": BEAR.0})));
-    }
+    field.extend(
+        there
+            .iter()
+            .map(|(card, fields)| at(card.0, fields.clone())),
+    );
     mine.extend([SWAMP; 12]);
     let table = Table::new(&mine, &[SWAMP; 12]);
     let library = vec![json!({"definitionId": "Swamp"}); 8];
@@ -147,13 +152,7 @@ fn wrong_from(worn: Option<Printed>, acts: &[Printed]) -> Option<String> {
         {"playerId": "opponent", "life": 20, "library": library},
     ]});
     let mut shown: Vec<GameState> = vec![];
-    // (a creature back in hand is cast again)
-    let again = acts.iter().any(|c| c.0 == BOUNCE.0);
-    let mut names: Vec<&str> = acts.iter().map(|c| c.0).collect();
-    if again {
-        let creature = acts.iter().find(|c| !c.3.is_empty());
-        names.push(creature.expect("a creature").0);
-    }
+    let names: Vec<&str> = acts.iter().chain(&again).map(|c| c.0).collect();
     let _ = table.play(&position, |state, request| {
         let pass = |o: &LegalAction| o.kind == ActionKind::PassPriority;
         let mine = request.kind == DecisionKind::Priority && request.player_id == "me";
@@ -234,8 +233,19 @@ fn a_new_object_has_nothing_of_the_one_that_left() {
                     vec![CALL, mark, leaves, CALL],
                 ]
             })
-            .chain([vec![BEAR, mark, BOUNCE], vec![BEAR, mark, BLINK]])
+            .chain([vec![BEAR, mark, BLINK]])
     }));
+}
+/// So has a creature back in hand and cast again.
+#[test]
+fn a_creature_cast_again_has_nothing_of_what_it_had() {
+    let mut faults = vec![];
+    for mark in [GROWTH, WITHER, PUMP, SHOCK] {
+        for (card, fields) in [(BEAR, json!({})), (PUP, json!({"counters": {"+1/+1": 2}}))] {
+            faults.extend(wrong_from(&[(card, fields)], &[mark, BOUNCE], Some(card)));
+        }
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
 }
 /// It is back with counters of its own, and only those.
 #[test]
@@ -285,13 +295,11 @@ fn what_leaves_with_it_gives_nothing_any_more() {
 /// A creature that enters with counters has those, whatever the one before had.
 #[test]
 fn the_counters_it_enters_with_stay() {
-    all_right([GROWTH, WITHER, PUMP].into_iter().flat_map(|mark| {
-        [
-            vec![PUP, mark, KILL, PUP],
-            vec![PUP, mark, BOUNCE],
-            vec![PUP, mark, BLINK],
-        ]
-    }));
+    all_right(
+        [GROWTH, WITHER, PUMP]
+            .into_iter()
+            .flat_map(|mark| [vec![PUP, mark, KILL, PUP], vec![PUP, mark, BLINK]]),
+    );
 }
 /// A land that is a creature until end of turn is the same object after: its counters are still on it.
 #[test]
@@ -425,7 +433,8 @@ fn what_its_equipment_gave_leaves_with_it() {
     for gear in [GEAR, WINGS] {
         for mark in [GROWTH, WITHER, PUMP, SHOCK] {
             for leaves in [KILL, BURN, EXILE, RITE, SWEEP] {
-                faults.extend(wrong_from(Some(gear), &[mark, leaves, BEAR]));
+                let worn = [(BEAR, json!({})), (gear, json!({"attachedTo": BEAR.0}))];
+                faults.extend(wrong_from(&worn, &[mark, leaves, BEAR], None));
             }
         }
     }
