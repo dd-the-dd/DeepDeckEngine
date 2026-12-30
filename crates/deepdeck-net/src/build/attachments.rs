@@ -888,6 +888,16 @@ impl Builder {
                     .collect()
             };
             let (taken, put) = (seats(&t.inputs), seats(&t.outputs));
+            let many = |b: &Self, arcs: &Arcs, of: (Sym, Sym)| -> f64 {
+                let arcs = arcs.iter().filter(|(p, _)| {
+                    let (zone, q, kind) = parts(*p);
+                    p.matches(':').count() >= 2
+                        && BATTLEFIELD_ZONES.contains(&zone)
+                        && (q, kind) == (of.0.as_str(), of.1.as_str())
+                        || b.net.pairs.get(p) == Some(&of)
+                });
+                arcs.map(|(_, w)| w.constant().unwrap_or(1.0)).sum()
+            };
             // one creature of a kind changes kind per move: a second of it taken takes no Aura along
             for source in taken.iter().copied().collect::<Set<_>>() {
                 let Some(worn) = links.get(&source) else {
@@ -898,6 +908,9 @@ impl Builder {
                     && t.told("kind").sym() == Some(source.1)
                     && put.contains(&source)
                     && self.net.kinds.get(&source).is_some_and(is_model);
+                if !again && many(self, &t.outputs, source) >= many(self, &t.inputs, source) {
+                    continue; // as many stay: it only paid, and keeps its Auras
+                }
                 // the same card as another kind: not a creature entering alongside
                 let Some(target) = put.iter().find(|k| {
                     if again {
