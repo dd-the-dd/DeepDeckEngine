@@ -107,7 +107,11 @@ impl TreeAgent {
         for (_, place) in &offered {
             for t in tree.offerts(*place).iter().filter(|t| t.is("cast")) {
                 let steps = [Step::new(t.id)];
-                if read.contains_key(&t.id) || tree.paye(&root, &steps).is_none() {
+                // (one of its ways may be closed here: its enter triggers stopped, or not, by what is in play)
+                if read.contains_key(&t.id)
+                    || !tree.net.enabled(&root, t)
+                    || tree.paye(&root, &steps).is_none()
+                {
                     continue;
                 }
                 let own = self.offered(decision, &seat.net, &steps);
@@ -128,7 +132,9 @@ impl TreeAgent {
         }
         let none = actions.iter().find(|a| !a.is("castSpell"));
         let raw = &decision.game.raw;
-        let beneath = read_stack(&tree, &root, raw, decision.player_id);
+        let beneath = read_stack(&tree, &root, raw, decision.player_id, &|what| {
+            self.count(what)
+        });
         if beneath.is_none() {
             self.count("offer.stackUnread");
         }
@@ -164,16 +170,17 @@ impl TreeAgent {
         let first = deals.get(0);
         let no_key = Sym::new(NO);
         let cast_of = move |key: Sym| (key != no_key).then_some(key);
-        let prior: Map<Sym, f64> = read
-            .keys()
-            .copied()
-            .chain(none.map(|_| no_key))
-            .map(|key| {
-                let (m, order) = tree.melange(&root, &first);
-                let (m, _) = after(&tree, &root, m, order, cast_of(key));
-                (key, tree.note(&root, &m, me()))
-            })
-            .collect();
+        // (none is looked at first, so that it is always compared, and comes last: of equals, a cast is made)
+        let keys = none.map(|_| no_key).into_iter();
+        let mut prior = self.in_time(keys.chain(read.keys().copied()), |key| {
+            let (m, order) = tree.melange(&root, &first);
+            let (m, _) = after(&tree, &root, m, order, cast_of(key));
+            tree.note(&root, &m, me())
+        });
+        if none.is_some() {
+            prior.rotate_left(1);
+        }
+        let prior: Map<Sym, f64> = prior.into_iter().collect();
         let labels: Map<Sym, Sym> = prior
             .keys()
             .map(|key| {

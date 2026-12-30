@@ -7,6 +7,21 @@ enum ObjectPredicateDomain {
     Spell,
 }
 
+/// The candidate's number of colors compared as its adjective says (CR
+/// 105.2a-c).
+pub(in crate::oracle::canonical) fn color_quantity_comparison(quantity: ColorQuantity) -> Value {
+    let (operator, count) = match quantity {
+        ColorQuantity::Colorless => ("==", 0),
+        ColorQuantity::Monocolored => ("==", 1),
+        ColorQuantity::Multicolored => (">=", 2),
+    };
+    compare(
+        operator,
+        json!({ "kind": "colorCountOf", "object": { "kind": "candidate" } }),
+        integer(count),
+    )
+}
+
 fn lower_card_type(card_type_value: ObjectCardType) -> Value {
     card_type(card_type_value.ir_name())
 }
@@ -150,18 +165,7 @@ fn lower_object_predicate(
             "value": canonical_color_name(*color),
         })),
         // The shared color-count characteristic compared with a constant.
-        ObjectPredicate::ColorQuantity(quantity) => {
-            let (operator, count) = match quantity {
-                ColorQuantity::Colorless => ("==", 0),
-                ColorQuantity::Monocolored => ("==", 1),
-                ColorQuantity::Multicolored => (">=", 2),
-            };
-            Some(compare(
-                operator,
-                json!({ "kind": "colorCountOf", "object": { "kind": "candidate" } }),
-                integer(count),
-            ))
-        }
+        ObjectPredicate::ColorQuantity(quantity) => Some(color_quantity_comparison(*quantity)),
         ObjectPredicate::Supertype(CardSupertype::Basic) => {
             Some(json!({ "kind": "typeLineContains", "value": "Basic" }))
         }

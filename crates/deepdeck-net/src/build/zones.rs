@@ -8,6 +8,7 @@ use super::tools::{
     waits_for, who,
 };
 use crate::cards::cast_profile::walk;
+use crate::cards::face_down::FACE_DOWN;
 use crate::cards::graph::other;
 use crate::cards::readers::{
     WAS_CAST, is_type, keywords, kicker_branch, mana_value, node_at, number, target_controllers,
@@ -401,6 +402,7 @@ impl Builder {
                             if !sides.contains(&q)
                                 || UNKNOWN_KINDS.contains(&kind.as_str())
                                 || info.token
+                                || !info.card_copy // (it comes back face up: a card not known here)
                                 || (where_.truthy()
                                     && !self.kind_accepts(
                                         Some(&self.definition_of(q, kind, &info)),
@@ -1292,6 +1294,39 @@ impl Builder {
                         sym!("{side} draws {name} (unseen)"),
                     )
                 });
+            }
+        }
+    }
+
+    /// A move that puts the top `n` cards of a library onto the battlefield face down has a second one for a library that holds
+    /// fewer, so that the first says how many there are (`enters_attached` asks for a number).
+    pub fn arrivals_from_no_library(&mut self) {
+        for t in self.net.transitions.all() {
+            for side in self.net.players.clone() {
+                let (library, hidden) = (sym!("lib:{side}"), sym!("new:{side}:{FACE_DOWN}"));
+                let Some((_, there)) = t.outputs.iter().find(|(p, _)| *p == hidden).copied() else {
+                    continue;
+                };
+                let asked = match there.node() {
+                    Node::Least(asked, held) if *held == tok(library) => asked.constant(),
+                    _ => None,
+                };
+                let Some(n) = asked else {
+                    continue; // (a number the move reads)
+                };
+                let mut fewer = (*t).clone();
+                fewer.id = sym!("{}:noLibrary", t.id);
+                fewer.label = sym!("{} (too few cards in the library)", t.label);
+                fewer.guards.push(Guard::le(library, constant(n - 1.0)));
+                fewer.tell("noLibrary", true);
+                self.net.add(fewer);
+                let all = self.at(t.id);
+                all.guards.push(Guard::ge(library, constant(n)));
+                for (_, weight) in all.inputs.iter_mut().chain(&mut all.outputs) {
+                    if *weight == there {
+                        *weight = constant(n);
+                    }
+                }
             }
         }
     }
@@ -2511,9 +2546,16 @@ impl Builder {
                         .map_or(token, |info| card_of(info, token)),
                 ),
             };
+            // a sacrificed token dies and leaves no card (CR 111.7, 701.21a)
+            let no_card = self
+                .net
+                .kinds
+                .get(&(owner, token))
+                .is_some_and(|info| info.token);
             let zones = ["bf", "tapped", "new", "atk"];
             for zone in zones {
                 let outputs = match how {
+                    Some(how) if how == "sacrifice" && no_card => vec![],
                     None => vec![(sym!("exile:{owner}"), constant(0.0))], // a token ceases to exist there
                     Some(how) if how == "exile" => vec![(sym!("exile:{holder}"), one())],
                     Some(_) => vec![

@@ -134,7 +134,7 @@ fn position(active: &str, card: Printed) -> Value {
 }
 
 /// Everything the active player has in the marking, by place.
-fn owned(net: &Live, m: &Marking, player: &str) -> Vec<(Sym, f64)> {
+pub fn owned(net: &Live, m: &Marking, player: &str) -> Vec<(Sym, f64)> {
     let zones = [
         "hand",
         "gy",
@@ -347,8 +347,14 @@ fn a_search_on_the_stack_can_find_its_land() {
                     m.with(Sym::from(format!("lib:opponent:{c}")), 0.0)
                 });
             let root = Rc::new(unknown.clone());
-            let objects = read_stack(&tree, &root, &decision.game.raw, decision.player_id)
-                .expect("it is read");
+            let objects = read_stack(
+                &tree,
+                &root,
+                &decision.game.raw,
+                decision.player_id,
+                &|_| {},
+            )
+            .expect("it is read");
             assert_eq!(objects.len(), 1);
             // (what the deal of a library gives: every card left in it is a Forest)
             let dealt = unknown.with(Sym::new("lib:opponent:Forest"), 12.0);

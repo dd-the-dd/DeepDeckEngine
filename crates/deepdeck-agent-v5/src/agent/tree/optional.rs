@@ -5,7 +5,7 @@ use super::unless::once_paid;
 use super::{V5, front, ranked};
 use crate::agent::decision::{Action, Decision, text, whole};
 use crate::agent::planner::{meet, names};
-use crate::agent::stack::{Pending, aimed, read_stack, seen, ways};
+use crate::agent::stack::{Pending, amounts, on_targets, read_stack, seen, target_unread, ways};
 use crate::agent::value::{Found, TreeAgent, me, signed};
 use crate::search::turn_tree::{Objet, Ordre, Tirage, TurnTree};
 use deepdeck_net::build::effects::pay_or_lose;
@@ -352,31 +352,55 @@ impl TreeAgent {
             self.turn_tree(&seat, decision),
             Rc::new(seat.marking.clone()),
         );
-        // (the net asks no mana for what a trigger offers to pay: the lands are tapped before it is done. The counters it takes
-        // are the move's own)
+        // (the lands are tapped as the Engine says before it is done. The counters it takes are the move's own)
         let paid = if yes.decisions().find("manaPayment").is_some() {
             let raw = once_paid(&bare.game.raw, decision.player_id, yes);
             Rc::new(self.planner.marking(&seat.net, &bare.at(raw)))
         } else {
             root.clone()
         };
-        let beneath = read_stack(&tree, &root, raw, decision.player_id);
+        let beneath = read_stack(&tree, &root, raw, decision.player_id, &|what| {
+            self.count(what)
+        });
+        let on_stack = match resolving(decision) {
+            Some(id) => self.on_stack.borrow().get(&id).cloned(),
+            None => Some(card.clone()),
+        };
+        let on_stack = on_stack.unwrap_or(Ir::empty());
+        let item = ir!({
+            "abilityKind": rule.get("kind").clone(), "abilityRule": rule.clone(), "card": card.clone(),
+            "controller": decision.player_id, "targets": on_stack.get("targets").clone(),
+            "decisions": on_stack.get("decisions").clone()
+        });
         // what the net's transitions of this ability take beside the hand and the board
         let own = names(Some(text(card.get("definition").get("name"))));
+        let pool = Sym::new("mana:me");
         let mut there: Vec<(Sym, f64)> = vec![];
         for t in tree.net.transitions.values() {
             let Some(called) = t.card.filter(|c| meet(&own, &names(Some(*c)))) else {
                 continue;
             };
-            let (amount, flip) = (
-                sym!("trig:me:{called}:{index}:amount"),
-                sym!("won:me:{called}:{index}"),
-            );
-            if tree.net.has(amount) && !there.iter().any(|(p, _)| *p == amount) {
-                let Some(dealt) = damage(rule, card, raw) else {
-                    return Ok(None);
-                };
-                there.push((amount, dealt));
+            let flip = sym!("won:me:{called}:{index}");
+            // (a player who is not told: no move is read, and `ways` says so)
+            let place = sym!("trig:me:{called}:{index}");
+            for amount in amounts(&tree, &item, me(), place).unwrap_or_default() {
+                if !there.iter().any(|(p, _)| *p == amount) {
+                    let Some(dealt) = damage(rule, card, raw) else {
+                        return Ok(None);
+                    };
+                    there.push((amount, dealt));
+                }
+            }
+            // (a move that asks for the mana finds what those lands gave)
+            if yes.decisions().find("manaPayment").is_some()
+                && t.told("paid").truthy()
+                && *t.told("ability") == Ir::Int(index as i64)
+                && !there.iter().any(|(p, _)| *p == pool)
+            {
+                let asked = t.inputs.iter().filter(|(p, _)| *p == pool).map(|(_, w)| *w);
+                let asked = asked.chain(t.generic.map(|(_, w)| w));
+                let mana = asked.map(|w| w.value(&*paid)).sum::<f64>();
+                there.push((pool, paid.at(pool) + mana));
             }
             if won && tree.net.has(flip) && !there.iter().any(|(p, _)| *p == flip) {
                 there.push((flip, 1.0));
@@ -404,28 +428,19 @@ impl TreeAgent {
             let value = value_of(&stack[stack.len() - 1 - at]);
             read.insert(Sym::new("reveal"), Way::Matches(at, value));
         } else {
-            let mut item = card.clone();
-            if let Some(id) = resolving(decision) {
-                item = self
-                    .on_stack
-                    .borrow()
-                    .get(&id)
-                    .cloned()
-                    .unwrap_or(Ir::empty());
-            }
-            let item = ir!({
-                "abilityKind": rule.get("kind").clone(), "abilityRule": rule.clone(), "card": card.clone(),
-                "controller": decision.player_id, "targets": item.get("targets").clone()
-            });
             let at = holding(&paid);
             let found = ways(&tree, &at, &item, me());
-            let moves: Vec<_> = found.iter().map(|(way, _)| way.clone()).collect();
+            if let Some(what) = &found.unread {
+                self.count(what);
+            }
+            let found = found.moves;
             // (its target is chosen already)
-            let kept: Vec<Sym> = aimed(&moves, &item, &seen(raw))
-                .iter()
-                .map(|t| t.id)
-                .collect();
-            for (way, effect) in found.into_iter().filter(|(way, _)| kept.contains(&way.id)) {
+            let cards = seen(raw, decision.player_id);
+            let found = on_targets(&tree, &at, found, &item, &cards);
+            if found.is_none() {
+                self.count(&target_unread(text(card.get("definition").get("name"))));
+            }
+            for (way, effect) in found.unwrap_or_default() {
                 let turned = way.inputs.iter().any(|(p, _)| p.starts_with("won:"));
                 if way.told("declined").truthy() || turned != won {
                     continue;
@@ -498,16 +513,13 @@ impl TreeAgent {
         let no_key = Sym::new(NO);
         let deals = self.deals(&bare, &root);
         let first = deals.get(0);
-        let mut prior: Vec<(Sym, f64)> = [no_key]
-            .into_iter()
-            .chain(read.keys().copied())
-            .map(|key| {
-                let from = if key == no_key { &root } else { &paid };
-                let (m, order) = tree.melange(from, &first);
-                let (m, _) = after(&tree, &root, m, order, read.get(&key));
-                (key, tree.note(&root, &m, me()))
-            })
-            .collect();
+        let keys = [no_key].into_iter().chain(read.keys().copied());
+        let mut prior: Vec<(Sym, f64)> = self.in_time(keys, |key| {
+            let from = if key == no_key { &root } else { &paid };
+            let (m, order) = tree.melange(from, &first);
+            let (m, _) = after(&tree, &root, m, order, read.get(&key));
+            tree.note(&root, &m, me())
+        });
         // the best at first sight is played out first; of equals, the one that takes nothing from me
         let free = !costs(rule) && charging(decision).is_none();
         prior.sort_by(|a, b| {

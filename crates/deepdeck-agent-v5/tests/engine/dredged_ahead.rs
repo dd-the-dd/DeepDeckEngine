@@ -17,12 +17,13 @@ const THUG: Printed = (
     "3/1",
     "Haste\nDredge 2 (If you would draw a card, you may mill two cards instead. If you do, return this card from your graveyard to your hand.)",
 );
+/// Only as a sorcery: whether to keep an ability that any window can use is another question, not asked here.
 const IDOL: Printed = (
     "Bone Idol",
     "Artifact",
     "{2}",
     "",
-    "{B}, {T}, Exile two cards from your graveyard: Bone Idol deals 2 damage to any target.",
+    "{B}, {T}, Exile two cards from your graveyard: Bone Idol deals 2 damage to any target. Activate only as a sorcery.",
 );
 const TOLL: Printed = (
     "Slow Toll",
@@ -179,7 +180,8 @@ fn a_draw_worth_more_is_not_replaced_in_the_search() {
     assert_eq!(left, 11, "{told}");
 }
 
-/// What a decision costs, told in the test's output: the same work timed, then how many turns three seconds play.
+/// What a decision costs, told in the test's output: every draw to come a plain one or not, in turn, the same work timed, then
+/// two seconds. A deck with no dredge has the same work to do.
 #[test]
 fn what_a_decision_costs() {
     let half = |first: &str, second: &str| row(&[(first, 6), (second, 6)]);
@@ -195,24 +197,39 @@ fn what_a_decision_costs() {
                 "graveyard": row(&[(card, 2), ("Shock", 2)]), "library": half("Swamp", "Shock")}),
             json!({"playerId": "opponent", "life": 14, "battlefield": row(&[("Hill Giant", 1), ("Swamp", 4)]), "library": half("Swamp", "Hill Giant")}),
         );
-        for (work, agent) in [("counted", cards.agent()), ("3 s", cards.timed_agent(3.0))] {
-            let took = Cell::new(0.0);
-            cards.play(&there, |state, request| {
-                if request.kind != DecisionKind::Priority || request.player_id != "me" {
-                    return Some(nothing(request));
+        let mut same = vec![];
+        for ahead in [false, true, true, false] {
+            for (work, agent) in [("counted", cards.agent()), ("2 s", cards.timed_agent(2.0))] {
+                let took = Cell::new(0.0);
+                cards.play(&there, |state, request| {
+                    if request.kind != DecisionKind::Priority || request.player_id != "me" {
+                        return Some(nothing(request));
+                    }
+                    let decision = asked(state, request).bare();
+                    let seat = agent.seat(&decision).expect("a net");
+                    agent.turn_tree(&seat, &decision).remplace.set(ahead);
+                    let began = Instant::now();
+                    answer(&agent, state, request);
+                    took.set(began.elapsed().as_secs_f64());
+                    None
+                });
+                let told = agent.value_counters.borrow();
+                let _ = writeln!(
+                    std::io::stderr(),
+                    "COST deck {deck}, dredges ahead {ahead}, {work}: {:.3} s, {told:?}",
+                    took.get()
+                );
+                assert!(took.get() > 0.0);
+                if work == "counted" {
+                    let counts = ["tree.playouts", "turn.searched"].map(Sym::new);
+                    same.push(counts.map(|k| told.get(&k).copied()));
+                } else {
+                    assert!(took.get() <= 2.0, "{deck}: {took:?} s");
                 }
-                let began = Instant::now();
-                answer(&agent, state, request);
-                took.set(began.elapsed().as_secs_f64());
-                None
-            });
-            let told = agent.value_counters.borrow();
-            let _ = writeln!(
-                std::io::stderr(),
-                "COST deck {deck}, {work}: {:.3} s, {told:?}",
-                took.get()
-            );
-            assert!(took.get() > 0.0);
+            }
+        }
+        if card == GIANT.0 {
+            assert!(same.iter().all(|counts| *counts == same[0]), "{same:?}");
         }
     }
 }

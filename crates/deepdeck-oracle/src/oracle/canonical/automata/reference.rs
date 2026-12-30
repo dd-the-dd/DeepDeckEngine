@@ -504,18 +504,8 @@ pub(in crate::oracle::canonical) fn recognize_attached_object_reference(
         .peek()
         .ok_or_else(|| cursor.fail("an attached permanent nominal"))?
         .to_string();
-    let accepted = match role {
-        AttachedObjectRole::Equipped => noun.eq_ignore_ascii_case("creature"),
-        // `enchanted Mountain`: the Aura's enchant ability may name a
-        // subtype (`Enchant Mountain`, CR 303.4a); the noun restates it.
-        AttachedObjectRole::Enchanted => {
-            noun.eq_ignore_ascii_case("permanent")
-                || lookup_permanent_card_type(&noun, AcceptedForms::SingularOnly).is_some()
-                || lookup_noncreature_subtype(&noun).is_some()
-        }
-    };
     cursor.require(
-        accepted,
+        attached_nominal(role, &noun),
         match role {
             AttachedObjectRole::Equipped => "`creature` after `equipped`",
             AttachedObjectRole::Enchanted => {
@@ -533,6 +523,51 @@ pub(in crate::oracle::canonical) fn recognize_attached_object_reference(
         "an attached permanent, not an attached card",
     )?;
     cursor.enter("reference.attached-object.complete");
+    Ok(role)
+}
+
+/// Whether a singular noun names the permanent a source with this role is
+/// attached to.
+fn attached_nominal(role: AttachedObjectRole, noun: &str) -> bool {
+    match role {
+        AttachedObjectRole::Equipped => noun.eq_ignore_ascii_case("creature"),
+        // `enchanted Mountain`: the Aura's enchant ability may name a
+        // subtype (`Enchant Mountain`, CR 303.4a); the noun restates it.
+        AttachedObjectRole::Enchanted => {
+            noun.eq_ignore_ascii_case("permanent")
+                || lookup_permanent_card_type(noun, AcceptedForms::SingularOnly).is_some()
+                || lookup_noncreature_subtype(noun).is_some()
+        }
+    }
+}
+
+/// `enchanted NOUN's` / `equipped creature's`: the genitive of the permanent
+/// the source is attached to (CR 301.5a, 303.4a), under the same role and
+/// noun rules as the plain reference.
+pub(in crate::oracle::canonical) fn recognize_possessive_attached_object_reference(
+    cursor: &mut OracleTokenCursor<'_>,
+    source_attachment: Option<AttachedObjectRole>,
+) -> MachineResult<AttachedObjectRole> {
+    cursor.enter("reference.attached-object.role");
+    let role = match cursor.peek().map(str::to_ascii_lowercase).as_deref() {
+        Some("enchanted") => AttachedObjectRole::Enchanted,
+        Some("equipped") => AttachedObjectRole::Equipped,
+        _ => return Err(cursor.fail("`enchanted` or `equipped`")),
+    };
+    cursor.require(
+        source_attachment == Some(role),
+        "a source attached the way the possessive names",
+    )?;
+    cursor.advance_to(cursor.position() + 1)?;
+    cursor.enter("reference.attached-object.nominal");
+    cursor.require(
+        cursor
+            .peek()
+            .and_then(super::genitive_base)
+            .is_some_and(|noun| attached_nominal(role, &noun)),
+        "the genitive of an attached permanent nominal",
+    )?;
+    cursor.advance_to(cursor.position() + 1)?;
     Ok(role)
 }
 

@@ -4,21 +4,23 @@ use super::attachments::enchants_own;
 use super::core::{Builder, card_of};
 use super::counters::any_exiled;
 use super::effects::times;
+use super::statics::IN_PLAY;
 use super::tools::{
     Entry, none_in, one, parts, path_of, rest_after, some_in, tag, terms_of, text_of, text_or, tok,
     variant, waits_for, who,
 };
 use super::turn::life_payable;
 use crate::cards::cast_profile::{matches, walk};
+use crate::cards::game_pieces::price_of_trigger;
 use crate::cards::graph::other;
 use crate::cards::readers::{
-    FLAG_KEYWORDS, LEAVE_EVENTS, OPTIONAL_EFFECTS, RETURNED_AS, WAS_CAST, arrival, copied_keywords,
-    copies_for_each_target, counter_lock, counter_unless, creature_count_guards, damage_lifegain,
-    destroys_damaged, discards_to_draw, entry_discards, event_amount, events_this_turn, imprint,
-    is_type, keyword_abilities, keywords, lifted_condition, mana_added, mana_value, moves_itself,
-    number, own_counter_elsewhere, own_entry, permanent_types, returned_types, swap,
-    threshold_guards, trigger_modes, turns_over, turns_over_when_won, unless_paid, untaps_entered,
-    walk_effects,
+    FLAG_KEYWORDS, LEAVE_EVENTS, OPTIONAL_EFFECTS, RETURNED_AS, WAS_CAST, arrival,
+    controller_of_self, copied_keywords, copies_for_each_target, counter_lock, counter_unless,
+    creature_count_guards, damage_lifegain, destroys_damaged, discards_to_draw, entry_discards,
+    event_amount, events_this_turn, imprint, is_type, keyword_abilities, keywords,
+    lifted_condition, mana_added, mana_value, moves_itself, number, own_counter_elsewhere,
+    own_entry, permanent_types, returned_types, swap, threshold_guards, trigger_modes, turns_over,
+    turns_over_when_won, unless_paid, unpayable_cost, untaps_entered, walk_effects,
 };
 use crate::cards::walker::{TRIGGERING_OBJECTS, types_in};
 use crate::expr::Node;
@@ -50,6 +52,33 @@ const COPY_EXCEPTIONS: [&str; 5] = [
 /// The most sets of cards of one size written out for "discard up to N cards, then draw that many".
 const DISCARD_SETS: usize = 5000;
 const EVENT_OBJECTS: [&str; 2] = ["triggeringCard", "triggeringPermanent"];
+
+/// Whose combat damage to a player a `damageDealtBySource` event waits for (CR 510.3a, 603.2): `Null`, its own source's;
+/// a filter, the creatures of its controller that pass it. None: another recipient or source, or damage the card may also
+/// deal outside combat, which no strike says.
+fn damage_to_players(event: &Ir, definition: &Ir) -> Option<Ir> {
+    if event.kind() != "damageDealtBySource" {
+        return None;
+    }
+    let (recipient, source) = (event.get("recipient"), event.get("source"));
+    let combat = event.get("combatOnly").truthy();
+    let to_a_foe = recipient.kind() == "player"
+        && matches!(recipient.get("player").kind(), "eachPlayer" | "opponentsOf");
+    let deals = || {
+        definition
+            .get("rules")
+            .walk()
+            .iter()
+            .any(|node| node.kind() == "dealDamage" || node.kind() == "fight")
+    };
+    match source.kind() {
+        "self" if to_a_foe && (combat || !deals()) => Some(Ir::Null),
+        "permanents" if to_a_foe && combat && source.get("controller").kind() == "controllerOf" => {
+            Some(source.get("where").clone())
+        }
+        _ => None,
+    }
+}
 
 /// Player events the net signals (`player_signals`), with their trigger label.
 fn player_event(kind: &str) -> Option<&'static str> {
@@ -398,6 +427,19 @@ impl Watcher {
     }
 }
 /// `t.provenance["fires"]` with one more place.
+/// The label of a trigger that a payment makes.
+const ONCE_PAID: &str = "once it is paid";
+
+/// "Whenever you attack (with one or more ...)", with nothing asked of the number of attackers or of its own card.
+fn once_per_attack(event: &Ir) -> bool {
+    let known = ["kind", "player", "controller", "where"];
+    event.entries().iter().all(|(key, value)| {
+        known.contains(&key.as_str())
+            || *key == *"minimum" && value.num().or(value.get("value").num()) == Some(1.0)
+            || !value.truthy()
+    })
+}
+
 fn fires(t: &mut Transition, place: Sym) {
     let mut held = t.told("fires").items().to_vec();
     held.push(place.into());
@@ -419,6 +461,31 @@ fn mana_arcs(side: Sym, units: &Map<Sym, i64>) -> impl Iterator<Item = (Sym, Exp
         .collect::<Arcs>()
         .into_iter()
         .chain([whole])
+}
+
+/// The filter of "if it's a <...> card, add mana" about the one card an ability targets and moves: the mana of that branch is
+/// all the ability adds.
+fn mana_if_picked(rule: &Ir) -> Option<&Ir> {
+    let effects = rule.get("effects").items();
+    let moved = effects
+        .iter()
+        .find(|e| e.kind() == "moveCards")?
+        .get("cards");
+    let adds = |node: &Ir| {
+        let all = node.walk();
+        all.iter().filter(|n| n.kind() == "addMana").count()
+    };
+    let branch = effects.iter().find(|e| {
+        let (condition, object) = (e.get("condition"), e.get("condition").get("object"));
+        matches!(e.kind(), "conditional" | "conditionalEffect")
+            && condition.kind() == "objectMatchesFilter"
+            && object.kind() == "chosenTarget"
+            && moved.kind() == "chosenTargets"
+            && object.get("id") == moved.get("id")
+            && adds(e.get("then")) > 0
+    })?;
+    (adds(branch.get("then")) == adds(rule.get("effects")))
+        .then(|| branch.get("condition").get("where"))
 }
 
 /// `costs`, and the cards chosen to pay them ("exile a card from your graveyard") among the arcs `picked` has more than
@@ -543,6 +610,9 @@ impl Builder {
     }
 
     pub fn activated(&mut self, side: Sym, name: Sym, index: i64, rule: &Ir) {
+        if let Some(cost) = unpayable_cost(rule) {
+            return self.said(sym!("cost:{cost}"));
+        }
         let (mut inputs, mut outputs, mut reads, generic, _) = self.costs(side, name, rule);
         let mut own_costs = Paid {
             inputs: inputs.clone(),
@@ -597,6 +667,7 @@ impl Builder {
             )
         };
         t.guards.extend(self.life_costs(side, rule));
+        self.waterbent(&mut t, side, costs);
         t.paid = Some(Arc::new(Paid::of(&own_costs.inputs, &own_costs.outputs)));
         let condition = rule.get("activationCondition");
         if condition.is_map() {
@@ -612,7 +683,9 @@ impl Builder {
             return;
         }
         self.self_pumps(&mut t, side, name, rule);
-        let added = mana_added(rule);
+        let mut added = mana_added(rule);
+        // "if it's a green card, add one mana": known once the card is picked
+        let if_picked = mana_if_picked(rule).map(|where_| (where_, std::mem::take(&mut added)));
         // several mana of one colour its controller chooses ("add three mana of any one colour")
         let mut by_color: Vec<(Sym, i64)> = vec![];
         for (color, units) in &added {
@@ -650,7 +723,11 @@ impl Builder {
                 }
             }
         }
-        if t.outputs.is_empty() && !untaps && !pays_counters {
+        // (a card it takes from a zone is its product, once picked; one from outside the game may also be in exile)
+        let takes = picks
+            .iter()
+            .any(|(_, from, _)| matches!(from.as_str(), "graveyard" | "library" | "hand"));
+        if t.outputs.is_empty() && !takes && !untaps && !pays_counters {
             self.said("activated:noProduct");
         }
         if added.is_empty() && taps.is_empty() && !untaps && self.in_two_moves(rule) {
@@ -680,8 +757,26 @@ impl Builder {
         }
         for (chosen, numbers) in cases {
             self.chosen = numbers; // the targets' damage reads the chosen number too
+            let mut ways = vec![];
             for picked in self.expand_picks(&chosen, &picks) {
-                let mut picked = picked;
+                let gives = if_picked.as_ref().filter(|(where_, _)| {
+                    self.defined(side, text_of(picked.told("picks")))
+                        .is_some_and(|card| self.matches(card, where_))
+                });
+                let Some((_, added)) = gives else {
+                    ways.push(picked);
+                    continue;
+                };
+                for (color, units) in added {
+                    let mut t = picked.clone();
+                    if let Some(color) = color {
+                        t.id = sym!("{}:{color}", t.id);
+                    }
+                    t.outputs.extend(mana_arcs(side, units));
+                    ways.push(t);
+                }
+            }
+            for mut picked in ways {
                 picked.paid = chosen
                     .paid
                     .as_ref()
@@ -806,6 +901,12 @@ impl Builder {
                 made.reads = renamed_arcs(&t.reads, &to);
                 made.outputs = renamed_arcs(&t.outputs, &to);
                 made.paid = t.paid_renamed(&to);
+                if t.told("tapped").is_list() {
+                    // how many it taps in one zone reads the other (`tap_chosen_variants`)
+                    let read = to.iter().map(|(from, to)| (*from, tok(*to))).collect();
+                    made.inputs = bind_arcs(&made.inputs, &read);
+                    made.paid = made.paid_bound(&read);
+                }
                 made.tell("sourceKind", kind);
                 self.net.add(made);
             }
@@ -1245,8 +1346,12 @@ impl Builder {
                     continue;
                 }
                 let added = mana_added(rule);
-                if (!self.ability_counters.is_empty() || waits_there || unless_paid(rule).is_some())
-                    && condition.is_null()
+                let price = price_of_trigger(rule).is_some();
+                if (!self.ability_counters.is_empty()
+                    || waits_there
+                    || price
+                    || unless_paid(rule).is_some())
+                    && (condition.is_null() || price)
                     && modes.is_none()
                     && copied.is_none()
                 {
@@ -1361,7 +1466,14 @@ impl Builder {
                 self.state_trigger(side, name, index, rule, item, &arcs);
                 continue;
             }
-            let leaves = LEAVE_EVENTS.contains(&kind);
+            // "whenever a creature you control leaves the battlefield": a filter on what only the permanent itself knows (a
+            // token, its counters) is not read
+            let leaves = LEAVE_EVENTS.contains(&kind)
+                || kind == "controlledPermanentLeftBattlefield"
+                    && !walk(item.get("where"))
+                        .iter()
+                        .any(|node| matches!(node.kind(), "isToken" | "hasCounter"));
+            let struck = damage_to_players(item, &definition);
             let block = block_event(item);
             let mut blocks = false; // read as a block trigger
             let mut arrived: Option<Ir> = None;
@@ -1397,6 +1509,8 @@ impl Builder {
                 Some("attacks".into())
             } else if kind == "combatDamageToPlayer" && item.get("source").kind() == "self" {
                 Some("deals combat damage to a player".into())
+            } else if struck.is_some() {
+                Some("combat damage is dealt to a player".into())
             } else if kind == "attachedPermanentDied" {
                 Some("the creature it is attached to dies".into())
             } else if departure.is_some() {
@@ -1421,6 +1535,10 @@ impl Builder {
                 Some("is dealt damage".into())
             } else if kind == "becameTarget" && obj == "self" {
                 Some("becomes a target".into())
+            } else if kind == "reflexiveTriggerCreated" {
+                Some(ONCE_PAID.into()) // it waits for the trigger that makes it (`reflexes_apart`)
+            } else if kind == "controlledCreaturesAttacked" && once_per_attack(item) {
+                Some("its controller attacks".into())
             } else if destroys_damaged(rule) {
                 continue; // read as its kind's keyword in combat (`DESTROYS_DAMAGED`)
             } else if kind == "sagaChapterReached" && obj == "self" {
@@ -1503,6 +1621,16 @@ impl Builder {
             }
             if matches!(kind, "declaredAttacker" | "combatDamageToPlayer") {
                 self.combat_triggers.push((place, side, name, kind.into()));
+            } else if let Some(where_) = struck {
+                if item.get("source").kind() == "self" {
+                    let kind = "combatDamageToPlayer".into();
+                    self.combat_triggers.push((place, side, name, kind));
+                } else {
+                    self.combat_watchers.push((place, side, name, where_));
+                }
+            } else if kind == "controlledCreaturesAttacked" {
+                self.attack_triggers
+                    .push((place, side, item.get("where").clone()));
             } else if let Some(block) = block.filter(|_| blocks) {
                 self.block_triggers.push((place, side, name, block));
             } else if player_event(kind).is_some() {
@@ -1941,9 +2069,12 @@ impl Builder {
         arcs: &Entry,
         suffix: &str,
     ) {
-        let (inputs, outputs, picks) = arcs;
         let (condition, rule) = lifted_condition(rule);
         let rule = &rule;
+        let price = price_of_trigger(rule);
+        let nothing = Entry::default();
+        // (a price is paid by its own arcs, `pays`)
+        let (inputs, outputs, picks) = if price.is_some() { &nothing } else { arcs };
         let shown = label.map_or_else(|| text_of(item.get("kind")), |label| label);
         let id = sym!("trigger:{side}:{name}:{index}{suffix}");
         let told = |path: &str| ir!({"card": name, "ability": index, "path": format!("rules[{index}].{path}")});
@@ -2051,6 +2182,10 @@ impl Builder {
             );
             unmet.guards = fails;
             self.net.add(unmet);
+        } else if condition.truthy()
+            && !matches!(condition.kind(), "sourceNeedsEcho" | "spellCastOrdinal")
+        {
+            self.said(sym!("condition:{}", condition.kind())); // it resolves as if the condition held
         }
         if let Some((decision, gives)) = copied_keywords(rule) {
             for made in self.keyword_copies(&t, side, (decision, &gives)) {
@@ -2094,6 +2229,31 @@ impl Builder {
             );
             declined.tell("declined", true);
             self.net.add(declined);
+        }
+        if let Some((cost, made)) = &price {
+            // paid, the trigger it makes goes on the stack, and its targets are chosen then (CR 603.12)
+            let made = self.net.place_as(
+                sym!("trig:{side}:{name}:{made}"),
+                "event",
+                Some(side),
+                ONCE_PAID,
+                true,
+            );
+            self.once_paid.push((made, side, name));
+            let mut paid = variant(&t, sym!("{}:paid", t.id), sym!("{name} trigger (paid)"));
+            paid.tell("paid", true);
+            if self.pays(
+                &mut paid,
+                side,
+                name,
+                index,
+                cost,
+                vec![],
+                vec![(made, one())],
+            ) {
+                self.net.add(paid);
+            }
+            return;
         }
         if let Some(most) = discards_to_draw(rule) {
             // as many drawn as discarded: none with no card in hand
@@ -2274,6 +2434,30 @@ impl Builder {
             .collect();
         paid.guards = t.guards.clone();
         paid.provenance = t.provenance.with("paid", true);
+        let refused: Arcs = t
+            .outputs
+            .iter()
+            .filter(|(p, _)| p.starts_with("sacReq:"))
+            .copied()
+            .collect();
+        if self.pays(&mut paid, side, name, index, cost, refused, vec![]) {
+            self.net.add(paid);
+        }
+    }
+
+    /// `paid`, as its cost is paid: `then` is what that gives, `refused` what is owed when a choice of objects begun is given
+    /// up. False for a cost the net does not read.
+    #[allow(clippy::too_many_arguments)]
+    fn pays(
+        &mut self,
+        paid: &mut Transition,
+        side: Sym,
+        name: Sym,
+        index: i64,
+        cost: &Ir,
+        refused: Arcs,
+        then: Arcs,
+    ) -> bool {
         // "pay {1} and 1 life": every part, or nothing
         let parts = if cost.kind() == "costSequence" {
             cost.get("costs").items()
@@ -2283,6 +2467,19 @@ impl Builder {
         let mut chosen = false;
         for cost in parts {
             match cost.kind() {
+                "sacrificePermanent"
+                    if !then.is_empty() && cost.get("permanent").kind() == "self" =>
+                {
+                    // itself, while it is there (`sacrifices_asked`)
+                    let here = terms_of(self.on_battlefield(side, name)).map(|(_, p, _)| p);
+                    let here: Vec<(f64, Sym, bool)> = here.map(|p| (-1.0, p, false)).collect();
+                    if let Some((_, first, _)) = here.first().copied() {
+                        let rest = here[1..].iter().copied();
+                        paid.guards.push(Guard::ge(first, lin(1.0, rest, 0.0)));
+                    }
+                    let asked = self.rule_place(sym!("sacReq:{side}:{name}"), side);
+                    paid.outputs.push((asked, one()));
+                }
                 "payMana" if paid.generic.is_none() => {
                     let (arcs, generic) =
                         self.mana_cost_arcs(side, cost.get("manaCost"), &[], false);
@@ -2299,28 +2496,25 @@ impl Builder {
                     paid.guards.extend(life_payable(side, &[amount]));
                 }
                 _ => {
-                    let refused: Arcs = t
-                        .outputs
-                        .iter()
-                        .filter(|(p, _)| p.starts_with("sacReq:"))
-                        .copied()
-                        .collect();
                     // (one choice of objects: beside another part, refusing it after that part is paid is no choice)
                     let asked = if chosen || parts.len() > 1 {
                         None
                     } else {
-                        self.toll(side, name, index, cost, refused)
+                        self.toll(side, name, index, cost, refused.clone(), then.clone())
                     };
                     let Some(asked) = asked else {
                         self.said(sym!("unlessPaid:{}", text_of(cost.get("kind"))));
-                        return;
+                        return false;
                     };
                     chosen = true;
                     paid.outputs.push((asked, one()));
                 }
             }
         }
-        self.net.add(paid);
+        if !chosen {
+            paid.outputs.extend(then);
+        }
+        true
     }
 
     /// `_state_trigger`: a state trigger ("when it has no ice counters on it", CR 603.8): it triggers as soon as its
@@ -2796,17 +2990,20 @@ impl Builder {
     pub fn tapped_creature_mana(&mut self) {
         for side in self.net.players.clone() {
             for (name, definition) in self.sorted_definitions(side) {
-                for rule in definition.get("rules").items() {
+                for (index, rule) in definition.get("rules").items().iter().enumerate() {
                     let event = rule.get("event");
                     if event.kind() != "controlledPermanentManaAbilityActivated" {
                         continue;
                     }
+                    self.now_reading(side, name, index as i64);
                     let added = mana_added(rule);
+                    let whose = event.get("player");
                     let [(_, units)] = &added[..] else {
                         self.said("trigger:controlledPermanentManaAbilityActivated");
                         continue;
                     };
                     if *event.get("where") != ir!({"kind": "cardTypeContains", "value": "Creature"})
+                        || !(whose.is_null() || controller_of_self(whose))
                     {
                         self.said("trigger:controlledPermanentManaAbilityActivated");
                         continue;
@@ -2837,6 +3034,7 @@ impl Builder {
                 }
             }
         }
+        self.reading = None;
     }
 
     /// `counter_locks`: "Whenever a player casts a spell with mana value equal to the number of charge counters on this,
@@ -2888,27 +3086,32 @@ impl Builder {
                 .collect();
             let value = self
                 .defined(key.0, key.1)
-                .filter(|d| {
-                    cast && t.side.is_some() && !d.get("rules").repr().contains("cantBeCountered")
-                })
+                .filter(|_| cast && t.side.is_some())
                 .map(|d| {
                     (mana_value(d)
                         + text_or(d.get("manaCost")).matches("{X}").count() as f64
                             * x.unwrap_or(0.0)) as i64
                 })
                 .filter(|value| *value <= most);
+            let saved = self.uncountered_by(key.0, key.1);
             let t = self.at(t.id);
             t.outputs.extend(entered.map(|n| (place(key, n), one())));
             t.resets.extend(
                 left.into_iter()
                     .flat_map(|held| (0..=most).map(move |n| place(held, n))),
             );
-            if let Some(value) = value {
-                t.guards.extend(
-                    locks
-                        .iter()
-                        .map(|lock| none_in(place(*lock, value)).family(Family::Prohibition)),
-                );
+            if let (Some(value), Some(saved)) = (value, saved) {
+                // (no bound once something keeps it from being countered)
+                let most = lin(0.0, saved.iter().map(|p| (BIG_GUARD, *p, false)), 0.0);
+                t.guards.extend(locks.iter().map(|lock| {
+                    let lock = place(*lock, value);
+                    let guard = if saved.is_empty() {
+                        none_in(lock)
+                    } else {
+                        Guard::le(lock, most.clone())
+                    };
+                    guard.family(Family::Prohibition)
+                }));
             }
         }
     }
@@ -3422,7 +3625,103 @@ impl Builder {
                 }
             }
         }
+        self.damage_watchers();
+        self.attack_signals();
         self.block_signals();
+    }
+
+    /// "Whenever a Ninja you control deals combat damage to a player" (CR 510.3a, 603.2): each hit, and each strike that
+    /// tramples over, of a creature that passes the filter fires it once per copy of the watching card in play.
+    fn damage_watchers(&mut self) {
+        for (place, side, name, where_) in self.combat_watchers.clone() {
+            let foe = other(side);
+            let harmed = [sym!("lifeLost:{foe}"), sym!("poison:{foe}")];
+            let kinds: Vec<Sym> = self
+                .net
+                .kinds
+                .keys()
+                .filter(|(q, _)| *q == side)
+                .map(|(_, kind)| *kind)
+                .collect();
+            let watching = tok(sym!("{IN_PLAY}:{side}:{name}"));
+            for t in self.net.transitions.all() {
+                if t.side != Some(side) || !t.is("hit") && !t.is("strike") {
+                    continue;
+                }
+                let Some(dealt) = t
+                    .outputs
+                    .iter()
+                    .find(|(p, _)| harmed.contains(p))
+                    .map(|(_, w)| *w)
+                else {
+                    continue;
+                };
+                let of = |kind: &Sym| {
+                    ["hit", "strike", "trample"]
+                        .iter()
+                        .any(|move_| t.id.starts_with(&format!("{move_}:{side}:{kind}:")))
+                };
+                let Some(kind) = kinds
+                    .iter()
+                    .filter(|kind| of(*kind))
+                    .max_by_key(|kind| kind.len())
+                else {
+                    continue;
+                };
+                if !self.block_partner(side, *kind, &where_) {
+                    continue;
+                }
+                let fired = match dealt.constant() {
+                    Some(amount) if amount > 0.0 => watching,
+                    Some(_) => continue,
+                    None => match dealt.as_lin() {
+                        // some damage, however little: every copy watching
+                        Some(sum) => least(
+                            watching,
+                            lin(
+                                sum.constant * BIG_GUARD,
+                                sum.terms
+                                    .iter()
+                                    .map(|t| (t.coef * BIG_GUARD, t.place, t.harmful)),
+                                0.0,
+                            ),
+                        ),
+                        None => least(watching, dealt),
+                    },
+                };
+                let t = self.at(t.id);
+                t.outputs.push((place, fired));
+                fires(t, place);
+            }
+        }
+    }
+
+    /// `attack_signals`: "whenever you attack" triggers once for all the attackers declared together (CR 508.3a): the attack of
+    /// the first creature it counts gives it, the next ones find that one attacking.
+    fn attack_signals(&mut self) {
+        for (place, side, where_) in self.attack_triggers.clone() {
+            let counted: Vec<Sym> = self
+                .sorted_kinds()
+                .into_iter()
+                .filter(|((q, kind), info)| {
+                    let definition = self.definition_of(*q, *kind, info);
+                    *q == side
+                        && self.net.has(sym!("atk:{q}:{kind}"))
+                        && (!where_.truthy() || self.kind_accepts(Some(&definition), info, &where_))
+                })
+                .map(|((_, kind), _)| kind)
+                .collect();
+            let there = counted
+                .iter()
+                .map(|kind| (-1.0, sym!("atk:{side}:{kind}"), false));
+            let first = lin(1.0, there, 0.0);
+            for kind in &counted {
+                let attack = sym!("attack:{side}:{kind}");
+                if self.net.transitions.contains(attack) {
+                    self.at(attack).outputs.push((place, first));
+                }
+            }
+        }
     }
 
     /// `block_signals`: a creature's own block triggers (`block_event`) get tokens from the blocks: "whenever this becomes
@@ -4031,7 +4330,7 @@ impl Builder {
                         .net
                         .kinds
                         .get(&(side, *card))
-                        .is_none_or(|info| info.token)
+                        .is_none_or(|info| info.token || !info.card_copy)
                         || !is_type(copied, "Creature".into())
                         || !events.is_empty()
                             && !events

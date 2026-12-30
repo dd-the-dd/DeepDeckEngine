@@ -160,6 +160,18 @@ fn fixed(w: &Expr, default: f64) -> f64 {
     w.constant().filter(|n| *n != 0.0).unwrap_or(default)
 }
 
+/// Whether the cost of a move taps one permanent of this name, ready or arrived this turn.
+fn tapped_once(t: &Transition, name: &str) -> bool {
+    let tapped = t.told("tapped");
+    tapped.is_list()
+        && tapped
+            .items()
+            .iter()
+            .filter(|n| n.sym().is_some_and(|n| n == *name))
+            .count()
+            == 1
+}
+
 /// The places of a weight's terms.
 fn terms(w: Expr) -> impl Iterator<Item = Sym> {
     w.as_lin()
@@ -396,7 +408,7 @@ impl Resources {
 
     /// `TreeAgent::turned`
     pub fn turned(&self) {
-        self.memo.take();
+        crate::later::drops(self.memo.take());
     }
 
     /// What `flow` reads, as Python writes it: with the turn not `q`'s, what is ready is left out though it is read.
@@ -933,8 +945,9 @@ impl Side {
         let kind = t
             .inputs
             .iter()
-            .filter(|(_, w)| w.constant() == Some(1.0))
-            .find_map(|(p, _)| p.as_str().strip_prefix(&prefix));
+            .filter_map(|(p, w)| Some((p.as_str().strip_prefix(&prefix)?, w)))
+            .find(|(kind, w)| w.constant() == Some(1.0) || tapped_once(t, kind))
+            .map(|(kind, _)| kind);
         let Some(kind) = kind
             .map(Sym::from)
             .filter(|_| made > 0.0 || !counted.is_empty())

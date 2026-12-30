@@ -1,0 +1,243 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "payer-hand-stack-unions-and-command-zone-lot1c",
+  "cases": [
+    {
+      "id": "payer-hand.perplex",
+      "request": {
+        "cardName": "Perplex",
+        "typeLine": "Instant",
+        "manaCost": "{1}{U}{B}",
+        "oracleText": "Counter target spell unless its controller discards their hand.\nTransmute {1}{U}{B} ({1}{U}{B}, Discard this card: Search your library for a card with the same mana value as this card, reveal it, put it into your hand, then shuffle. Transmute only as a sorcery.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "tryPayCost"
+              },
+              {
+                "pointer": "/effects/0/cost/kind",
+                "equals": "discardHand"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "payer-hand.target-player-sibling",
+      "request": {
+        "cardName": "Fixture Extortion",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{B}",
+        "oracleText": "Target player loses 5 life unless they discard their hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "tryPayCost"
+              },
+              {
+                "pointer": "/effects/0/cost/kind",
+                "equals": "discardHand"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "payer-hand.optional-discard-keeps-its-effect",
+      "request": {
+        "cardName": "Fixture Refill",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{R}",
+        "oracleText": "You may discard your hand. If you do, draw three cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "optionalAction"
+              },
+              {
+                "pointer": "/effects/0/action/kind",
+                "equals": "discardHand"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "stack-union.kataras-reversal",
+      "request": {
+        "cardName": "Katara's Reversal",
+        "typeLine": "Instant",
+        "manaCost": "{2}{U}{U}",
+        "oracleText": "Counter up to four target spells and/or abilities.\nUntap up to four target artifacts and/or creatures.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/declaration/decisions/0/minimum",
+                "equals": 0
+              },
+              {
+                "pointer": "/declaration/decisions/0/maximum",
+                "equals": 4
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "stack-union.two-members-sibling",
+      "request": {
+        "cardName": "Fixture Hush",
+        "typeLine": "Instant",
+        "manaCost": "{2}{U}",
+        "oracleText": "Counter two target spells and/or abilities.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/declaration/decisions/0/minimum",
+                "equals": 2
+              },
+              {
+                "pointer": "/declaration/decisions/0/maximum",
+                "equals": 2
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "command-zone.command-beacon",
+      "request": {
+        "cardName": "Command Beacon",
+        "typeLine": "Land",
+        "manaCost": "",
+        "oracleText": "{T}: Add {C}.\n{T}, Sacrifice this land: Put your commander into your hand from the command zone.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "chooseCards"
+              },
+              {
+                "pointer": "/effects/0/from/kind",
+                "equals": "cardsInZone"
+              },
+              {
+                "pointer": "/effects/0/from/zone/kind",
+                "equals": "commandZone"
+              },
+              {
+                "pointer": "/effects/0/from/where/kind",
+                "equals": "isCommander"
+              },
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "moveCards"
+              },
+              {
+                "pointer": "/effects/1/to/kind",
+                "equals": "hand"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "command-zone.trigger-sibling",
+      "request": {
+        "cardName": "Fixture Herald",
+        "typeLine": "Creature — Human",
+        "manaCost": "{2}{W}",
+        "oracleText": "When this creature enters, put your commander into your hand from the command zone.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "chooseCards"
+              },
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "moveCards"
+              },
+              {
+                "pointer": "/effects/1/to/kind",
+                "equals": "hand"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -461,7 +461,18 @@ impl GameEngine {
             .any(|(source, modifier)| {
                 value_kind(modifier) == Some(expected_kind)
                     && admits(modifier)
-                    && Self::static_selector_matches(source, &modifier["objects"], permanent)
+                    && if expected_kind == "doesNotUntap" {
+                        // `Creatures with power 3 or greater don't untap`:
+                        // read, as a restriction on attacks, against the
+                        // characteristics it has now (CR 502.3, 613.4).
+                        self.combat_restriction_selector_matches(
+                            source,
+                            &modifier["objects"],
+                            permanent,
+                        )
+                    } else {
+                        Self::static_selector_matches(source, &modifier["objects"], permanent)
+                    }
                     && modifier.get("condition").is_none_or(|condition| {
                         self.condition_value_with_source(
                             condition,

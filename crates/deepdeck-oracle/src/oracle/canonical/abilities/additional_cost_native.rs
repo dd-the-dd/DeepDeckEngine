@@ -346,6 +346,11 @@ fn lower_action(
             "kind": "keywordActionCost",
             "action": "waterbend",
         })),
+        // Admitted only as the whole cost, lowered as the spell's casting
+        // instruction before any action.
+        AdditionalCostActionNode::SacrificeHalfControlledLands => costs.push(json!({
+            "kind": "sacrificeHalfControlledLands",
+        })),
         // X objects (the announced X, CR 107.3a) or an announced number of
         // them (CR 601.2b): one choice of exactly that many objects, paid by
         // one cost over the whole choice (CR 601.2h).
@@ -533,6 +538,27 @@ pub(in crate::oracle::canonical) fn parse_additional_cost_frame(
                 "Recognize the shared additional-cost header from one token stream",
                 "Read waterbend with the catalog keyword-action payment reader",
                 "Pay it as the spell's waterbend keyword cost (CR 701.67a)",
+            ],
+        ));
+    }
+    if matches!(
+        frame.branches.as_slice(),
+        [branch] if matches!(
+            branch.actions.as_slice(),
+            [AdditionalCostActionNode::SacrificeHalfControlledLands]
+        )
+    ) {
+        return Ok(draft(
+            json!({
+                "kind": "spellAbility",
+                "source": self_ref(),
+                "castingInstruction": { "kind": "sacrificeHalfControlledLands" },
+                "effects": [],
+            }),
+            &[
+                "Recognize the shared additional-cost header from one token stream",
+                "Read half the controlled lands and the rounding",
+                "Choose and sacrifice that many lands as the spell is cast (CR 601.2h)",
             ],
         ));
     }

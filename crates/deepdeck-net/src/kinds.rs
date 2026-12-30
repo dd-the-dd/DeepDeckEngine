@@ -389,6 +389,8 @@ pub struct Body {
     pub power: f64,
     pub toughness: f64,
     pub pumped: bool,
+    /// `Kind::colors_set`: two creatures of one card and body that differ by their colour are two nodes.
+    pub colors_set: Option<Keywords>,
 }
 
 /// `same_kind`: a kind of `side` that is this node already.
@@ -406,6 +408,7 @@ pub fn same_kind(net: &PetriNet, side: Sym, body: &Body) -> Option<Sym> {
                 && info.power == body.power
                 && info.toughness == toughness
                 && info.pumped == body.pumped
+                && info.colors_set == body.colors_set
         })
         .map(|((_, other), _)| *other)
 }
@@ -465,6 +468,7 @@ pub fn derive_kind(
         power,
         toughness,
         pumped: info.pumped,
+        colors_set: info.colors_set.clone(),
     };
     if let Some(other) = same_kind(net, side, &body).filter(|k| *k != kind) {
         if let Some(held) = net
@@ -490,6 +494,7 @@ pub fn derive_kind(
     if let Some(held) = net.kinds_mut().get_mut(&(side, derived)) {
         (held.card_copy, held.token, held.parents) = (info.card_copy, info.token, parents);
         held.pumped = info.pumped;
+        held.colors_set = info.colors_set;
     }
     derived
 }
@@ -512,6 +517,7 @@ pub fn pumped_kind(net: &mut PetriNet, side: Sym, kind: Sym, pump: (f64, f64)) -
             (held.card_copy, held.token, held.pumped) = (info.card_copy, info.token, true);
             held.parents = lineage(kind, &info);
             held.base = Some(info.ends_as(kind));
+            held.colors_set = info.colors_set;
         }
     }
     name
@@ -535,6 +541,7 @@ pub fn counted_kind(net: &mut PetriNet, side: Sym, kind: Sym, counters: i64) -> 
         if let Some(held) = net.kinds_mut().get_mut(&(side, name)) {
             (held.card_copy, held.token) = (info.card_copy, info.token);
             (held.counted, held.uncounted) = (Some(counters), Some(kind));
+            held.colors_set = info.colors_set;
         }
     }
     name
@@ -627,6 +634,25 @@ pub fn power_of(side: Sym, kind: Sym, info: &Kind) -> Expr {
             .chain(lasting(side, kind, info, "boost"))
             .chain(lasting(side, kind, info, "boostEot")),
         0.0,
+    )
+}
+/// The power of an attacker of this kind: less what a trigger on its attack takes off (CR 613.4c), whoever else of its kind
+/// stays home. A power below zero deals no damage (CR 107.1b).
+pub fn attack_power(net: &PetriNet, side: Sym, kind: Sym, info: &Kind) -> Expr {
+    let power = power_of(side, kind, info);
+    let Some(less) = net.weakened.get(&side) else {
+        return power;
+    };
+    let held = power.as_lin().expect("a sum");
+    let less = less.iter().map(|(place, by)| Term {
+        coef: -by,
+        place: *place,
+        harmful: false,
+    });
+    lin(
+        held.constant,
+        held.terms.iter().copied().chain(less),
+        held.floor,
     )
 }
 /// `toughness_of`.

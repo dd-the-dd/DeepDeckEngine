@@ -214,7 +214,8 @@ pub fn step_pass(
             .extend(lasting.into_iter().filter(|p| lasts_until(*p, "next")));
         t.resets
             .extend(players.iter().map(|q| sym!("creaturesDied:{q}")));
-        let counts = ["creaturesLeft", "drawnThisTurn", "damaged"];
+        t.resets.extend(starting(net, &["counteredSpells:"]));
+        let counts = ["creaturesLeft", "drawnThisTurn", "damaged", "gyArrived"];
         t.resets.extend(
             std::iter::once(sym!("exiledThisTurn"))
                 .chain(
@@ -233,6 +234,7 @@ pub fn step_pass(
             }
         }
         t.resets.extend(starting(net, &["fired:"])); // "once each turn" triggers
+        super::speed::speed_of_the_turn(net, &mut t, p);
         // the life each player has lost so far: "life lost this turn" counts from here
         t.resets
             .extend(players.iter().map(|q| sym!("lostAtTurn:{q}")));
@@ -323,7 +325,14 @@ pub fn step_pass(
         t.resets.extend(starting(net, &["team:", "indestEot:"]));
         t.resets.extend(starting(
             net,
-            &["untapLands:", "granted:", "equipped:", "installed:"],
+            &[
+                "untapLands:",
+                "granted:",
+                "equipped:",
+                "installed:",
+                "gyExileEot:",
+                "stays:",
+            ],
         ));
         let lasting = starting(net, &["lasting:"]); // "this turn" (`lasting_statics`)
         t.resets

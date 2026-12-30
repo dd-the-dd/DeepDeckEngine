@@ -79,7 +79,9 @@ fn as_enters_choices_are_one_typed_domain() {
         ),
         (
             "As this artifact enters, choose a card type.",
-            EntryChoiceDomain::CardType,
+            EntryChoiceDomain::CardType {
+                excluded: Vec::new(),
+            },
         ),
     ] {
         let node = matched(text);

@@ -11,11 +11,12 @@ use crate::search::scenarios::{Line, PLAYS};
 use crate::search::seat::Seat;
 use crate::search::step::Moved;
 use crate::search::step::Step;
-use crate::search::win_share::{ATTACKS, WinShare, no_landmarks, put_off};
+use crate::search::win_now::Gains;
+use crate::search::win_share::{ATTACKS, OPEN, WinShare, no_landmarks, put_off};
 use deepdeck_net::cards::cast_profile::{matches, parse_cost};
 use deepdeck_net::cards::repeated_process::passes_again;
 use deepdeck_net::expr::{constant, lin};
-use deepdeck_net::net::{GENERIC_FIRST, Op, bind_arcs, split_arcs};
+use deepdeck_net::net::{GENERIC_FIRST, Op, Uncounterable, bind_arcs, split_arcs};
 use deepdeck_net::pynum::{crc32, first_max, first_min, float_repr, pymax, pymin};
 use deepdeck_net::pyrandom::Random;
 use deepdeck_net::zones::{BATTLEFIELD_ZONES, STEPS, phase_place};
@@ -44,6 +45,10 @@ const GIVEN: [&str; 5] = [
     "copied:",
 ];
 const INFINI: f64 = f64::INFINITY;
+/// The share of the time left that one combat of a game played ahead may take for the less usual blocks (`blocs`).
+const RIPOSTE: f64 = 0.01;
+/// The mark on the end of a game won by an attack some blocks of which were not read: it is no sure win.
+const NON_LUS: &str = "unreadBlocks";
 
 type Move = Arc<Transition>;
 /// Each library's order, by player (and `meulees:<player>`: the cards just milled).
@@ -494,6 +499,7 @@ impl Partie {
         let root = self.root.borrow().clone();
         *a.root.borrow_mut() = root.clone();
         a.tient.set(self.tient && self.faits() == 0);
+        a.ce_tour.set(self.faits() == 0);
         a.fonce.set(self.fonce.get() == Some(self.faits()));
         if a.fonce.get() {
             a.tente(self.fonce.get().is_some_and(|k| k > 0));
@@ -1065,6 +1071,8 @@ pub struct TurnTree {
     pub tient: Cell<bool>,
     /// The scores read, by position (`loin`'s under true).
     pub notes: RefCell<FxHashMap<(bool, MarkingKey), f64>>,
+    /// The end of each combat met, by its attacker and its position (`blocs`).
+    ripostes: RefCell<FxHashMap<(Sym, MarkingKey), Marking>>,
     pub coups: RefCell<Coups>,
     base: RefCell<Option<Rc<Anonymes>>>,
     dus: Vec<Move>,
@@ -1073,6 +1081,8 @@ pub struct TurnTree {
     tirs: Vec<Move>,
     /// The cards of each player's graveyard that may replace its draws.
     dragues: Map<Sym, Vec<Move>>,
+    /// Off, every draw of the turns to come is a plain draw (to measure what the others cost).
+    pub remplace: Cell<bool>,
     legendes: bool,
     exils: Map<Sym, Vec<Move>>,
     /// A process that may start again: its request -> (yes, no).
@@ -1118,6 +1128,25 @@ pub struct TurnTree {
     pub combats: Cell<i64>,
     pub paires: Cell<usize>,
     watch: Rc<OnceCell<Watch>>,
+    /// The lines that win this turn (`win_now`).
+    pub gains: Gains,
+    /// The turn played is the one of the decision, not one to come.
+    pub(super) ce_tour: Cell<bool>,
+    /// A card given to me to cast waits for the move that casts it or leaves it: `pioche` does not choose.
+    pub(super) offre_tenue: Cell<bool>,
+}
+
+/// A switch on until its holder ends, stopped or not.
+pub(super) struct Tenu<'a>(&'a Cell<bool>, bool);
+impl<'a> Tenu<'a> {
+    pub(super) fn new(cell: &'a Cell<bool>, on: bool) -> Self {
+        Self(cell, cell.replace(on))
+    }
+}
+impl Drop for Tenu<'_> {
+    fn drop(&mut self) {
+        self.0.set(self.1);
+    }
 }
 
 /// `block_sets` put back when its reader ends, stopped or not.
@@ -1367,6 +1396,7 @@ impl TurnTree {
             compte_de: RefCell::default(),
             tient: Cell::new(false),
             notes: RefCell::default(),
+            ripostes: RefCell::default(),
             coups: RefCell::default(),
             base: RefCell::default(),
             legendes: dus.iter().any(|t| t.told("legend").truthy()),
@@ -1374,6 +1404,7 @@ impl TurnTree {
             attentes,
             tirs,
             dragues,
+            remplace: Cell::new(true),
             exils,
             encore,
             fouilles,
@@ -1412,8 +1443,20 @@ impl TurnTree {
             combats: Cell::new(3),
             paires: Cell::new(4),
             watch: Rc::default(),
+            gains: Gains::default(),
+            ce_tour: Cell::new(false),
+            offre_tenue: Cell::new(false),
             net,
         })
+    }
+
+    /// Whether this card is among the opponent's the tree was made with.
+    pub fn knows(&self, card: &Ir) -> bool {
+        let front = |name: &str| name.split(" // ").next().unwrap_or(name).to_string();
+        let name = front(&card.get("name").py_str());
+        self.cartes[&self.lui]
+            .keys()
+            .any(|known| front(known.as_str()) == name)
     }
 
     pub fn compter(&self, what: &str, n: i64) {
@@ -1460,7 +1503,10 @@ impl TurnTree {
         let known = self.notes.borrow().get(&k).copied();
         let v = known.unwrap_or_else(|| {
             let m = self.garde(root, m);
-            let v = self.e.signed(&self.racine(root, &m), &m, self.moi);
+            let mut v = self.e.signed(&self.racine(root, &m), &m, self.moi);
+            if m.at(Sym::new(NON_LUS)) > 0.0 {
+                v = v.clamp(-OPEN, OPEN);
+            }
             self.notes.borrow_mut().insert(k, v);
             v
         });
@@ -1531,30 +1577,47 @@ impl TurnTree {
     }
 
     /// The card of its graveyard q would rather have back than a card of its library, if there is one. It does not know what it
-    /// would mill: that is read on the last cards of the order, which say nothing of the next ones.
+    /// would mill: that is read on the last cards of the order, which say nothing of the next ones. For me, what wins this turn
+    /// is worth a win, whatever the quick score says of it (`gagne_bientot`).
     fn drague(&self, m: &Marking, q: Sym, ordre: &Ordre) -> Option<Sym> {
+        if !self.remplace.get() {
+            return None;
+        }
         let voies = self.dragues.get(&q)?;
         let mut voies = voies.iter().filter(|t| self.net.enabled(m, t)).peekable();
         voies.peek()?;
         let demande = sym!("drawReq:{q}");
         let fini = m.with(demande, m.at(demande) - 1.0);
+        let root = self.root.borrow().clone();
+        let vaut = |m: &Marking| {
+            if self.gagne_bientot(m, q) {
+                1.0
+            } else {
+                self.note(&root, m, q)
+            }
+        };
+        let avec = |c: Sym| {
+            let (main, place) = (sym!("hand:{q}"), sym!("hand:{q}:{c}"));
+            let n = fini.with(main, fini.at(main) + 1.0);
+            vaut(&n.with(place, fini.at(place) + 1.0))
+        };
         let noms = Self::noms_en_bibliotheque(m, q);
         let dessus = self.dessus(m, q, ordre.get(&q)?);
         let pigee = if let Some(i) = dessus.filter(|_| m.at(sym!("known:{q}")) >= 1.0) {
-            self.tenue(&fini, q, ordre[&q][i])
+            avec(ordre[&q][i])
         } else if noms.is_empty() {
             return None;
         } else {
-            self.moyenne(&fini, q, &noms)
+            let somme = noms.iter().fold(0.0, |s, (c, k)| s + k * avec(*c));
+            somme / noms.values().fold(0.0, |s, k| s + k)
         };
-        let root = self.root.borrow().clone();
         let mut fin = ordre.clone();
         fin.get_mut(&q)?.reverse();
         let offres: Vec<(f64, Sym)> = voies
             .filter_map(|t| {
                 let carte = t.card?;
                 let n = self.pige_ou_drague(m, q, Some(carte), &mut fin.clone())?;
-                Some((self.note(&root, &n, q), carte))
+                Some((vaut(&n), carte))
             })
             .collect();
         let (mieux, carte) = first_max(offres, |(v, c)| (*v, *c))?;
@@ -2032,6 +2095,21 @@ impl TurnTree {
             .find(|(p, v)| *v >= 1.0 && plain(p, &GIVEN) && p.matches(':').count() >= 2);
         if let Some((r, _)) = offerte {
             let q = Sym::new(joueur(&r));
+            if q == self.moi {
+                if self.offre_tenue.get() {
+                    return None; // (a move like another: who plays the line makes it)
+                }
+                if let Some(x) = self.gain_offert(m) {
+                    // (a line that wins goes through it; the other player may answer)
+                    let t = net.transitions.need(x.id);
+                    let apres = if t.is("cast") {
+                        self.annonce(q, m, &x.etapes, &root, 0)
+                    } else {
+                        self.fire_settled(m, &t)
+                    };
+                    return Some(Self::sien(q, m, apres, None));
+                }
+            }
             let mut choix = vec![];
             for t in self.offertes.get(&r).into_iter().flatten() {
                 let Some(c) = net.try_fire(m, t) else {
@@ -2141,6 +2219,11 @@ impl TurnTree {
         Some(net.settle(&garde_ce_qui(n, |k| {
             k != connues && !k.starts_with(&dessus)
         })))
+    }
+
+    /// Whether what this place asks for is done outside the net: a payment of objects, or cards given from a library.
+    pub(super) fn dit_ailleurs(&self, p: Sym) -> bool {
+        self.dons.contains_key(&p) || self.e.is_toll(p)
     }
 
     /// The card on top exiled, playable from there. None: nothing of the kind is asked for.
@@ -2386,7 +2469,8 @@ impl TurnTree {
     }
 
     pub fn passe(&self, m: &Marking) -> Option<Marking> {
-        self.passage(m).map(|t| self.fire_settled(m, &t))
+        self.passage(m)
+            .map(|t| self.e.hand_kept(m, &t, self.fire_settled(m, &t)))
     }
 
     fn passage(&self, m: &Marking) -> Option<Move> {
@@ -2402,27 +2486,69 @@ impl TurnTree {
         first_min(ici, |(order, _)| *order).map(|(_, t)| t.clone())
     }
 
-    /// `_Base.combat`: the usual blocks, the best one for the defender, played to the end of the combat.
-    fn blocs(&self, q: Sym, m: &Marking, root: &Marking) -> Marking {
+    /// The end of the combat with the blocks that cost the attacker the most, by the value of that end. The usual ones are
+    /// tried first, then all the others, the most damage stopped first, while this combat's share of the time lasts. What
+    /// is left out is counted, and an attack that wins against the rest is marked so (`NON_LUS`).
+    pub fn blocs(&self, q: Sym, m: &Marking, root: &Marking) -> Marking {
         let seat = self.e.seat(q);
         let m = &self.e.blockers_ready(seat.opponent, m);
-        let mut choix = vec![m.clone()];
+        let k = (q, marking_key(m));
+        let connue = self.ripostes.borrow().get(&k).cloned();
+        let fin = connue.unwrap_or_else(|| {
+            let fin = self.riposte(&seat, q, m, root);
+            self.ripostes.borrow_mut().insert(k, fin.clone());
+            fin
+        });
+        if fin.at(Sym::new(NON_LUS)) > 0.0 {
+            self.hasard.set(true); // (no sure win)
+        }
+        fin
+    }
+
+    fn riposte(&self, seat: &Seat, q: Sym, m: &Marking, root: &Marking) -> Marking {
+        let e = &self.e;
+        let fin = |x: &Marking| {
+            let z = e.fight(q, x, &self.racine(root, x)).0;
+            (self.note(root, &z, q), z)
+        };
+        let mut pire = fin(m);
         let debut = format!("atk:{q}:");
-        if m.iter().any(|(p, v)| v > 0.0 && p.starts_with(&debut)) {
-            choix.extend(
-                seat.natural_block_sets(m, &no_landmarks(), &seat.blocks)
-                    .into_iter()
-                    .map(|(_, x)| x),
-            );
+        if !m.iter().any(|(p, v)| v > 0.0 && p.starts_with(&debut)) {
+            return pire.1;
         }
-        let mut fins: Vec<Marking> = choix
-            .iter()
-            .map(|x| self.e.fight(q, x, &self.racine(root, x)).0)
-            .collect();
-        if fins.len() == 1 {
-            return fins.remove(0);
+        let mut vus: Set<MarkingKey> = Set::default();
+        // (false: the attacker has lost, nothing costs it more)
+        let mut essaye = |x: &Marking, pire: &mut (f64, Marking)| {
+            if vus.insert(marking_key(x)) {
+                let y = fin(x);
+                if y.0 < pire.0 {
+                    *pire = y;
+                }
+            }
+            pire.0 > -1.0
+        };
+        let usuels = seat.natural_block_sets(m, &no_landmarks(), &seat.blocks);
+        if usuels.is_empty() || !usuels.iter().all(|(_, x)| essaye(x, &mut pire)) {
+            return pire.1;
         }
-        first_min(fins, |z| self.note(root, z, q)).expect("a combat")
+        let ici = e.now();
+        let bout = e.deadline.get().map(|d| ici + (d - ici) * RIPOSTE);
+        let mut suite = seat.open_walk(m);
+        while let Some((_, x)) = seat.next_best_block_set(&mut suite) {
+            e.check();
+            if bout.is_some_and(|t| e.now() > t) {
+                self.compter("combats aux blocages non tous lus", 1);
+                if e.result(&pire.1, q) == Some(1.0) {
+                    pire.1.set(Sym::new(NON_LUS), 1.0);
+                }
+                break;
+            }
+            self.compter("blocages", 1);
+            if !essaye(&x, &mut pire) {
+                break;
+            }
+        }
+        pire.1
     }
 
     // -- `TurnTree`
@@ -2438,7 +2564,10 @@ impl TurnTree {
         let v = known.unwrap_or_else(|| {
             let e = &self.e;
             let m = e.net.settle(m);
-            let r = e.result(&m, self.moi).unwrap_or_else(|| {
+            let finie = e
+                .result(&m, self.moi)
+                .map(|_| self.note(root, &m, self.moi));
+            let r = finie.unwrap_or_else(|| {
                 let a = e.where_(&m).0.unwrap_or(self.moi);
                 let _largeur = Largeur(e, e.block_sets.replace(2));
                 self.compter("lectures", 1);
@@ -2942,8 +3071,18 @@ impl TurnTree {
         self.offertes.get(&place).map_or(&[], Vec::as_slice)
     }
 
-    /// May the counterspell `nom` of q aim at this spell, or this ability?
-    pub fn vise(&self, q: Sym, nom: Sym, t: &Transition) -> bool {
+    /// Can this spell of r's not be countered, at this position?
+    fn incontrable(&self, m: &Marking, r: Sym, nom: Sym, card: &Ir) -> bool {
+        self.net.uncounterable.iter().any(|u| {
+            u.side == r
+                && u.card.is_none_or(|own| own == nom)
+                && u.place.is_none_or(|p| m.at(p) >= 1.0)
+                && (u.card.is_some() || filtre(card, &u.where_))
+        })
+    }
+
+    /// Does the counterspell `nom` of q counter this spell, or this ability, at this position?
+    pub fn vise(&self, m: &Marking, q: Sym, nom: Sym, t: &Transition) -> bool {
         let x = &self.contres[&q][&nom];
         if t.is("trigger") || t.is("activate") {
             return x.pile && capacite(&t.kind, &x.ou);
@@ -2954,13 +3093,14 @@ impl TurnTree {
             .and_then(|(q, c)| self.cartes[&q].get(&c))
             .cloned()
             .unwrap_or_else(Ir::empty);
-        t.is("cast") && filtre(&card, &x.ou)
+        let sauf = |(r, nom)| self.incontrable(m, r, nom, &card);
+        t.is("cast") && filtre(&card, &x.ou) && !t.side.zip(t.card).is_some_and(sauf)
     }
 
     // -- what each believes of the other's hand
 
     /// As q sees it, who does not see the other hand: the chance that the other can counter t.
-    fn risque(&self, q: Sym, m: &Marking, t: &Transition) -> f64 {
+    pub(super) fn risque(&self, q: Sym, m: &Marking, t: &Transition) -> f64 {
         let o = self.autre(q);
         if self.contres[&o].is_empty() {
             return 0.0;
@@ -2973,7 +3113,7 @@ impl TurnTree {
         for (c, x) in &self.contres[&o] {
             let tenu = sym!("hand:{o}:{c}");
             let k = (m.at(tenu) + m.at(sym!("lib:{o}:{c}"))) as i64;
-            if k == 0 || !self.vise(o, *c, t) {
+            if k == 0 || !self.vise(m, o, *c, t) {
                 continue;
             }
             let mut avec = m.clone();
@@ -3072,7 +3212,7 @@ impl TurnTree {
         let mut choix: Vec<(f64, Sym, Reponse)> = vec![];
         let tour = self.e.where_(m).0;
         for c in self.contres[&r].keys() {
-            if !en_main(c) || !self.vise(r, *c, t) {
+            if !en_main(c) || !self.vise(m, r, *c, t) {
                 continue;
             }
             let (Some(n), taxe, _) = self.contrer(m, r, *c, tour) else {
@@ -3139,6 +3279,142 @@ impl TurnTree {
         }
     }
 
+    /// q may answer the counterspell `ct` with what keeps its spell `obj` from being countered (Veil of Summer): the best
+    /// position for it once both have resolved.
+    fn sauve(
+        &self,
+        q: Sym,
+        m: &Marking,
+        ct: &Transition,
+        obj: &Objet,
+        root: &Marking,
+        prof: i64,
+    ) -> Option<(f64, Marking)> {
+        let possible = |u: &Uncounterable| u.side == q && u.place.is_some();
+        if prof >= 6 || self.presse.get() || !self.net.uncounterable.iter().any(possible) {
+            return None;
+        }
+        let mut choix = vec![];
+        for (mv, _) in self.coups_rapides(q, m).iter() {
+            if let Some(fin) = self.sauve_par(q, m, mv, ct, obj, root, prof) {
+                choix.push((self.loin(root, &fin, q), mv[mv.len() - 1].transition, fin));
+            }
+        }
+        let (v, id, fin) = first_max(choix, |x| (x.0, x.1))?;
+        self.joue_carte(self.net.transitions.need(id).card);
+        Some((v, fin))
+    }
+
+    /// The same for one move of q's: None when it does not keep `obj` from being countered.
+    #[expect(clippy::too_many_arguments)]
+    pub fn sauve_par(
+        &self,
+        q: Sym,
+        m: &Marking,
+        mv: &[Step],
+        ct: &Transition,
+        obj: &Objet,
+        root: &Marking,
+        prof: i64,
+    ) -> Option<Marking> {
+        let (x, ob) = self.protege(m, mv, ct, obj)?;
+        let r = self.autre(q);
+        let n = self.parole(r, &x, &ob, root, prof + 1); // (r may answer that too)
+        Some(self.apres_contre(&n, ct, obj))
+    }
+
+    /// The move announced and paid, and what it has left to do, when it keeps `obj` from being countered by `ct`.
+    pub fn protege(
+        &self,
+        m: &Marking,
+        mv: &[Step],
+        ct: &Transition,
+        obj: &Objet,
+    ) -> Option<(Marking, Objet)> {
+        let (r, nom) = self.contresort(ct)?;
+        let (x, ob) = self.paye(m, mv)?;
+        let seul = self.resout(&x, &ob);
+        (self.vise(m, r, nom, obj.coup()) && !self.vise(&seul, r, nom, obj.coup()))
+            .then_some((x, ob))
+    }
+
+    /// The player and the card of a counterspell that is cast.
+    fn contresort(&self, ct: &Transition) -> Option<(Sym, Sym)> {
+        ct.side
+            .zip(ct.card)
+            .filter(|(r, nom)| ct.is("cast") && self.contres[r].contains_key(nom))
+    }
+
+    /// The position once the counterspell `ct` has resolved, then `obj` when it still can.
+    pub fn apres_contre(&self, m: &Marking, ct: &Transition, obj: &Objet) -> Marking {
+        if self.contresort(ct).is_none() {
+            return self.contre(m, obj);
+        }
+        let (n, perdu) = self.contree(m, ct, obj);
+        if perdu { n } else { self.resout(&n, obj) }
+    }
+
+    /// The counterspell `ct` resolves on `obj`, which is still on the stack: the position, and whether `obj` is countered. It is
+    /// not when it can't be, or when its player pays what is asked.
+    fn contree(&self, m: &Marking, ct: &Transition, obj: &Objet) -> (Marking, bool) {
+        let Some((r, nom)) = self.contresort(ct) else {
+            return (m.clone(), false);
+        };
+        if !self.vise(m, r, nom, obj.coup()) {
+            return (m.clone(), false);
+        }
+        let paye = self
+            .demande(m, r, nom, Some(ct))
+            .and_then(|k| self.taxe(m, self.autre(r), k));
+        paye.map_or_else(|| (self.contre(m, obj), true), |n| (n, false))
+    }
+
+    /// The object each counterspell of the stack is on, the first one to resolve first: the other player's nearest one below
+    /// (the copies of a counterspell are all on the same). `read_stack` reads no stack where that is not what it aims at.
+    pub fn cibles(&self, objets: &[&Objet]) -> Vec<Option<usize>> {
+        (0..objets.len())
+            .map(|i| {
+                let (r, _) = self.contresort(objets[i].coup())?;
+                let autre = Some(self.autre(r));
+                (i + 1..objets.len()).find(|j| objets[*j].coup().side == autre)
+            })
+            .collect()
+    }
+
+    /// Is this object of the stack a counterspell the tree reads?
+    pub fn est_contresort(&self, obj: &Objet) -> bool {
+        self.contresort(obj.coup()).is_some()
+    }
+
+    /// The first of these objects resolves, nobody answering: the position, and the one it counters.
+    pub fn premier(&self, m: &Marking, objets: &[&Objet]) -> (Marking, Option<usize>) {
+        let m = self.resout(m, objets[0]);
+        let Some(j) = self.cibles(objets)[0] else {
+            return (m, None);
+        };
+        let (n, perdu) = self.contree(&m, objets[0].coup(), objets[j]);
+        (n, perdu.then_some(j))
+    }
+
+    /// They all resolve, nobody answering.
+    pub fn tous(&self, m: &Marking, objets: &[&Objet]) -> Marking {
+        let cibles = self.cibles(objets);
+        let mut parti = vec![false; objets.len()];
+        let mut m = m.clone();
+        for (i, obj) in objets.iter().enumerate() {
+            if parti[i] {
+                continue;
+            }
+            m = self.resout(&m, obj);
+            if let Some(j) = cibles[i].filter(|j| !parti[*j]) {
+                let (n, perdu) = self.contree(&m, obj.coup(), objets[j]);
+                parti[j] = perdu;
+                m = n;
+            }
+        }
+        m
+    }
+
     /// q may counter the counterspell `ct` that aims at its spell `obj`.
     pub fn parole_contre(
         &self,
@@ -3150,7 +3426,10 @@ impl TurnTree {
         prof: i64,
     ) -> Marking {
         let r = ct.side.expect("a counterspell has its player");
-        let perdu = self.contre(m, obj);
+        let (perdu, touche) = self.contree(m, ct, obj);
+        if !touche {
+            return self.resout(&perdu, obj);
+        }
         let v0 = self.loin(root, &perdu, q);
         let tour = self.e.where_(m).0;
         // the counterspells of `qui` that stop `cible`, each with what it is worth to it
@@ -3161,7 +3440,7 @@ impl TurnTree {
                       fin: &dyn Fn(&Marking) -> Marking| {
             let mut choix = vec![];
             for c in self.contres[&qui].keys() {
-                if m.at(sym!("hand:{qui}:{c}")) < 1.0 || !self.vise(qui, *c, cible) {
+                if m.at(sym!("hand:{qui}:{c}")) < 1.0 || !self.vise(m, qui, *c, cible) {
                     continue;
                 }
                 let (Some(n), taxe, _) = self.contrer(m, qui, *c, tour) else {
@@ -3179,6 +3458,14 @@ impl TurnTree {
         } else {
             None
         };
+        if let Some((v, fin)) = self.sauve(q, m, ct, obj, root, prof)
+            && v > v0 + 0.01
+            && b.as_ref().is_none_or(|b| v > b.0)
+        {
+            self.compter("reponses", 1);
+            self.compter("sauve d'un contresort", 1);
+            return fin;
+        }
         let Some(b) = b.filter(|b| !(b.0 <= v0 + 0.01)) else {
             return perdu;
         };
@@ -3213,13 +3500,36 @@ impl TurnTree {
         ordre: &mut Ordre,
     ) -> Marking {
         let mut m = m;
-        for obj in objets {
+        let objets: Vec<&Objet> = objets.into_iter().collect();
+        let cibles = self.cibles(&objets);
+        let mut parti = vec![false; objets.len()];
+        for (i, obj) in objets.iter().enumerate() {
+            if parti[i] {
+                continue; // (countered)
+            }
             self.e.check();
             if self.e.result(&m, self.moi).is_some() {
                 break;
             }
             let q = obj.coup().side.expect("an object has its player");
-            m = self.pioche(self.parole(self.autre(q), &m, obj, root, 0), ordre);
+            let n = match cibles[i] {
+                None => self.parole(self.autre(q), &m, obj, root, 0),
+                Some(j) => {
+                    let n = self.resout(&m, obj);
+                    if parti[j] {
+                        n // (what it was on is gone)
+                    } else if (i + 1..j).all(|k| parti[k]) {
+                        // its player may save it, or let it go: it is done either way
+                        parti[j] = true;
+                        self.parole_contre(self.autre(q), &n, obj.coup(), objets[j], root, 1)
+                    } else {
+                        let (n, perdu) = self.contree(&n, obj.coup(), objets[j]);
+                        parti[j] = perdu;
+                        n
+                    }
+                }
+            };
+            m = self.pioche(n, ordre);
         }
         m
     }
@@ -3347,10 +3657,13 @@ impl TurnTree {
         if held.as_ref().is_none_or(|(_, before)| *before != refuses) {
             self.vus.borrow_mut().clear();
             self.coups.borrow_mut().clear();
+            self.gains.clear();
         }
+        self.gains.commence(self.e.work());
         let k = (self.e.root_key(root), refuses);
         if held.as_ref() != Some(&k) {
             self.notes.borrow_mut().clear();
+            self.ripostes.borrow_mut().clear();
             self.coups.borrow_mut().clear();
             *held = Some(k);
         }
@@ -3358,7 +3671,8 @@ impl TurnTree {
 
     /// `TreeAgent::turned`
     pub fn turned(&self) {
-        self.vus.take();
+        crate::later::drops(self.vus.take());
+        self.gains.clear();
     }
 
     fn possibles(&self, seat: &Seat, m: &Marking, k: &MarkingKey) -> Rc<RefCell<Possibles>> {
@@ -3550,7 +3864,7 @@ impl TurnTree {
 
     /// The mana q may still spend, that of its pool and that of its untapped sources, each by what its colour may pay in
     /// its deck.
-    fn reserve(&self, m: &Marking, q: Sym) -> f64 {
+    pub(super) fn reserve(&self, m: &Marking, q: Sym) -> f64 {
         let c = self.couleurs(q);
         let pre = format!("mana:{q}:");
         let known = self.sources.borrow().get(&q).cloned();
@@ -3987,6 +4301,20 @@ impl TurnTree {
         first_max(paris, |p| (p.0, p.1.id))
     }
 
+    /// Whether going on with a line that wins is worth more to q than staying here, seen without the other hand: the chance that
+    /// this move is countered counts for what it then leaves.
+    fn vaut_le_risque(&self, q: Sym, m: &Marking, root: &Marking, x: &Elan, v0: f64) -> bool {
+        let t = self.net.transitions.need(x.id);
+        if !self.actif.get() || !t.is("cast") {
+            return true;
+        }
+        let Some((n, obj)) = self.paye(m, &x.etapes) else {
+            return true;
+        };
+        let p = self.risque(q, &n, &t);
+        p == 0.0 || (1.0 - p) + p * self.acquis(root, &self.contre(&n, &obj), q) > v0
+    }
+
     /// The position after q makes this move, the answers of the other included.
     fn joue(
         &self,
@@ -4069,8 +4397,16 @@ impl TurnTree {
             }
             if principale && joue {
                 let seuil = |t: &Transition| if t.is("land") { 0.0 } else { 0.001 };
-                let coups = self.liste(&seat, &m, q, root);
                 let v0 = self.acquis(root, &m, q);
+                if mien
+                    && self.ce_tour.get()
+                    && let Some(x) = self.va_gagner(&seat, &m)
+                    && self.vaut_le_risque(q, &m, root, &x, v0)
+                {
+                    m = self.joue(q, &m, x.id, &x.etapes, &x.apres, root, ordre);
+                    continue;
+                }
+                let coups = self.liste(&seat, &m, q, root);
                 let mut rang: Vec<&Rc<Coup>> = coups
                     .iter()
                     .filter(|x| x.acquise > v0 + seuil(&net.transitions.need(x.id)))
@@ -4173,7 +4509,7 @@ impl TurnTree {
             if self.fonce.get() && mien {
                 self.suite_jouee.borrow_mut().push(Step::new(t.id));
             }
-            m = self.fire_settled(&m, &t);
+            m = self.e.hand_kept(&m, &t, self.fire_settled(&m, &t));
         }
         m
     }
@@ -4365,6 +4701,7 @@ impl TurnTree {
                     mv.extend(suite[..vises].iter().cloned());
                 }
                 let after = self.annonce(self.moi, &m, &mv, root, 0);
+                let _tenu = Tenu::new(&self.offre_tenue, self.prend_une_offre(&steps[i + 1..]));
                 m = self.pioche(Self::sien(self.moi, &m, after, None), &mut ordre);
                 mv.clear();
                 etapes.borrow_mut().push(m.clone());
@@ -4386,6 +4723,29 @@ impl TurnTree {
         (m, ordre)
     }
 
+    /// Whether the next move of these steps casts a card given to me.
+    fn prend_une_offre(&self, steps: &[Step]) -> bool {
+        let next = steps
+            .iter()
+            .map(|x| self.net.transitions.need(x.transition))
+            .find(|t| {
+                t.told("declined").truthy() || !["mana", "draw", "trigger"].iter().any(|k| t.is(k))
+            });
+        let next = next.filter(|t| !t.told("declined").truthy());
+        next.is_some_and(|t| t.inputs.iter().any(|(p, _)| self.offertes.contains_key(p)))
+    }
+
+    /// The ways to answer the card given to me that waits here, if one does: cast it, or leave it.
+    pub(super) fn offres(&self, m: &Marking) -> Option<&[Move]> {
+        let (r, _) = m.iter().find(|(p, v)| {
+            *v >= 1.0
+                && plain(p, &GIVEN)
+                && p.matches(':').count() >= 2
+                && joueur(p) == self.moi.as_str()
+        })?;
+        Some(self.offerts(r))
+    }
+
     /// The position with the hidden cards of this deal.
     pub fn melange(&self, m: &Marking, tirage: &Tirage) -> (Marking, Ordre) {
         let mut m = m.clone();
@@ -4403,6 +4763,7 @@ impl TurnTree {
         let (o, i) = self.e.where_(&m);
         if self.notes.borrow().len() > 20000 {
             self.notes.borrow_mut().clear();
+            self.ripostes.borrow_mut().clear();
         }
         if self.coups.borrow().len() > 10000 {
             self.coups.borrow_mut().clear();

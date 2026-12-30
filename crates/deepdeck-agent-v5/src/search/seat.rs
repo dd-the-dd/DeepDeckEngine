@@ -164,8 +164,8 @@ impl Seat {
 
     /// `TreeAgent::turned`
     pub fn turned(&self) {
-        self.h.take();
-        self.declared.take();
+        crate::later::drops(self.h.take());
+        crate::later::drops(self.declared.take());
         self.declared_size.set(0);
         self.all_my_moves.turned();
         self.their_moves.turned();

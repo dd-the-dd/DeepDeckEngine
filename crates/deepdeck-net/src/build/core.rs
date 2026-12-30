@@ -6,6 +6,7 @@ use crate::build::tools::Entry;
 use crate::build::turn::rules_net;
 use crate::cards::card_fields::symbols;
 use crate::cards::cast_profile::{self, cast_profile};
+use crate::cards::face_down::{FACE_DOWN, face_down_card};
 use crate::cards::game_pieces::{game_piece, inline_tokens, named_tokens, popped};
 use crate::cards::graph::{build_effect_graph, other};
 use crate::cards::quantities::evaluate_quantity;
@@ -65,6 +66,13 @@ pub fn str_or(value: &Ir) -> String {
         value.py_str()
     } else {
         String::new()
+    }
+}
+/// A card's definition with the colours an effect set on its kind, for `card_colors`.
+pub fn colored(definition: &Ir, info: &Kind) -> Ir {
+    match &info.colors_set {
+        Some(colors) => definition.with("colorsSet", Ir::list(colors.iter())),
+        None => definition.clone(),
     }
 }
 /// `str(info.get("card") or kind)`.
@@ -504,6 +512,10 @@ pub struct Builder {
     pub sweep_filters: Map<Sym, Ir>,
     pub swept_kinds: Vec<(Sym, Sym)>,
     pub smaller_cant_block: Set<(Sym, Sym)>,
+    /// `side:symbol`: the `lasting:` places that keep that player's unspent mana of this symbol while they hold (`mana_kept`).
+    pub mana_keepers: Map<Sym, Vec<Sym>>,
+    /// What creatures can't attack, or can't block which others, while a permanent is there (`combat_rules`).
+    pub combat_rules: Vec<super::statics::CombatRule>,
     pub shrunk: Set<(Sym, Sym)>,
     pub own_shrinks: Set<(Sym, Sym)>,
     pub zero_dies_done: Set<(Sym, Sym)>,
@@ -541,6 +553,8 @@ pub struct Builder {
     pub lent: Map<Sym, Map<Sym, Vec<Sym>>>,
     pub lent_by: Map<(Sym, Sym), Sym>,
     pub aura_lent: Map<(Sym, Sym), Vec<(Sym, Sym)>>,
+    /// The mana abilities static abilities give to permanents (`granted_mana`).
+    pub mana_grants: Vec<crate::build::granted_mana::ManaGrant>,
     pub enchanted_lands: Map<(Sym, Sym), Sym>,
     pub borrowed: Map<Sym, Set<Sym>>,
     pub returned_as: Map<Sym, Map<Sym, Sym>>,
@@ -595,9 +609,22 @@ pub struct Builder {
     pub discard_unless: Map<Sym, (Sym, Expr, Ir)>,
     /// The payments of chosen objects a trigger asks for as it resolves (`toll`).
     pub tolls: Vec<super::tolls::Toll>,
+    /// The triggers on its controller's attacks: where each waits, whose it is, the attackers it counts.
+    pub attack_triggers: Vec<(Sym, Sym, Ir)>,
+    /// The triggers a payment makes, each with the place of what is paid and has not left yet (`toll_paid`).
+    pub paid_first: Vec<(Sym, Sym)>,
+    /// The triggers a payment makes: where each waits, whose it is, the card.
+    /// The keywords the target of the counters being read gains, for a move that gives them to no creature
+    /// (`counters_on_kinds`).
+    pub ungranted: Vec<Sym>,
+    /// Where the creature is that such a move gives them to.
+    pub granted: Option<Sym>,
+    pub once_paid: Vec<(Sym, Sym, Sym)>,
     pub later: Map<Sym, (Sym, Sym, i64, Sym, Sym, bool)>,
     pub delayed_how: Map<(Sym, Sym, Sym), Sym>,
     pub combat_triggers: Vec<(Sym, Sym, Sym, Sym)>,
+    /// "Whenever a Ninja you control deals combat damage to a player": (its trigger place, side, card, which creatures).
+    pub combat_watchers: Vec<(Sym, Sym, Sym, Ir)>,
     pub block_triggers: Vec<(Sym, Sym, Sym, (Sym, Ir, bool))>,
     pub statics: Vec<(Sym, Sym, Ir)>,
     pub scope: Option<(Sym, Sym)>,
@@ -614,6 +641,8 @@ pub struct Builder {
     pub grant_pump: bool,
     pub bare_pumps: Set<Sym>,
     pub convoke_colors: Map<Sym, Set<Sym>>,
+    /// The sides with a waterbend cost (`waterbend_taps`).
+    pub waterbends: Set<Sym>,
     pub spent_counters: Set<Sym>,
     pub unless_escaped: Set<(Sym, Sym, i64)>,
     pub player_arcs: Map<Sym, Map<Sym, Map<Sym, Vec<(Sym, Expr)>>>>,
@@ -649,6 +678,11 @@ pub struct Builder {
     pub count_filters: Map<Sym, (Vec<Sym>, Ir)>,
     pub count_bonuses_of: Vec<(Sym, Sym, Sym, Sym, f64, f64)>,
     pub gy_exile: Set<Sym>,
+    /// Per side, what an effect lets its player play from their graveyard for a time: the zone's modifier, what it accepts,
+    /// the place that holds while it lasts (`reads_lasting`).
+    pub yard_ways: Map<Sym, Vec<(Sym, Ir, Sym)>>,
+    /// While the casts from the graveyard of a cast from the hand are made (`cast`).
+    pub in_yard: bool,
     pub gated_grants: Vec<(Sym, Sym, Vec<Sym>, (Guard, Guard))>,
     pub counter_plus: Map<Sym, f64>,
     pub branches: Map<Sym, bool>,
@@ -682,6 +716,10 @@ pub struct Builder {
     // lot B
     /// `_attach_payoff`, once read.
     pub payoff: Map<Sym, bool>,
+    /// The card being read, and the rule of it (-1: the whole card), for what is said unread meanwhile (`said`).
+    pub reading: Option<(Sym, i64)>,
+    /// What was said unread of a card, `key@rules[i]`: `PetriNet.unread`.
+    pub unread_parts: Vec<(Sym, Sym)>,
 }
 
 impl Builder {
@@ -779,6 +817,13 @@ impl Builder {
                     }
                     b.token_kinds.insert((owner, read::token_key(&spec)), name);
                 }
+            }
+        }
+        // a card put there face down: a creature of its own, whatever card it is
+        for (side, deck) in &decks {
+            let hidden = deck.iter().find_map(|d| face_down_card(d.get("rules")));
+            if let Some(hidden) = hidden {
+                b.piece(*side, FACE_DOWN.into(), hidden);
             }
         }
         // tokens given in play: a kind of their own, unless a card makes a token of that name
@@ -971,6 +1016,13 @@ impl Builder {
                     }
                 }
             }
+        }
+        // a mana ability a static ability gives to permanents (CR 604.1): a piece of the player whose permanents have it
+        let cards = sides.map(|side| (side, b.sorted_definitions(side)));
+        let (grants, given) = crate::build::granted_mana::mana_grants(&cards);
+        b.mana_grants = grants;
+        for (holder, name, ability) in given {
+            b.piece(holder, name, piece(name, ability));
         }
         b.graph = match graph {
             Some(graph) => graph.clone(), // (an earlier pass's: the same lists)
@@ -1207,7 +1259,7 @@ impl Builder {
             if let value @ (Ir::Int(_) | Ir::Float(_)) = quantity.get("value") {
                 return constant(value.num().unwrap_or(0.0));
             }
-            count(&mut self.net.unclassified, "quantity:integerNotANumber"); // read as 1, like any unknown
+            self.said("quantity:integerNotANumber"); // read as 1, like any unknown
             return constant(1.0);
         }
         if let Some(types) = self.graveyard_types_of(quantity, side) {
@@ -1259,6 +1311,14 @@ impl Builder {
                         whose
                     }
                 ),
+                1.0,
+            );
+        }
+        if kind == "countPlayerCounters" && quantity.get("counter").text() == super::speed::SPEED {
+            let whose = if mine { side } else { other(side) };
+            let place = sym!("{}:{whose}", super::speed::SPEED);
+            return tokens(
+                self.net.place_as(place, "counter", Some(whose), "", false),
                 1.0,
             );
         }
@@ -1395,10 +1455,7 @@ impl Builder {
         ) {
             return constant(round_to(value, 3));
         }
-        count(
-            &mut self.net.unclassified,
-            sym!("quantity:{}", quantity.get("kind").py_str()),
-        );
+        self.said(sym!("quantity:{}", quantity.get("kind").py_str()));
         constant(1.0)
     }
     /// The part of `quantity` that counts permanents, objects or cards; None when no branch reads it.
@@ -1904,6 +1961,7 @@ impl Builder {
             power: info.power,
             toughness: info.toughness,
             pumped: false,
+            colors_set: info.colors_set.clone(),
         };
         if let Some(equal) = same_kind(&self.net, side, &body) {
             return equal;
@@ -1934,13 +1992,13 @@ impl Builder {
         let made = &mut self.net.kinds_mut()[&(side, name)];
         made.token = info.token;
         made.card_copy = info.card_copy;
+        made.colors_set = info.colors_set;
         if !parents.is_empty() {
             made.parents = parents;
         }
         if base.is_some() {
             made.blank = true;
             made.base = base;
-            made.colors_set = info.colors_set;
             made.may_attack = info.may_attack;
             made.turn_of = info.turn_of;
         }
@@ -2334,7 +2392,7 @@ impl Builder {
         self.defined(side, card)
             .filter(|d| d.truthy())
             .or_else(|| self.defined(owner_of(side, kind), card))
-            .cloned()
+            .map(|d| colored(d, info))
             .unwrap_or_default()
     }
     pub fn kind_accepts(&self, definition: Option<&Ir>, info: &Kind, where_: &Ir) -> bool {
@@ -2342,7 +2400,7 @@ impl Builder {
             .filter(|d| !d.is_null())
             .is_some_and(|definition| {
                 read::kind_matches(
-                    &definition.with("isToken", info.token),
+                    &colored(definition, info).with("isToken", info.token),
                     &info.keywords,
                     where_,
                     &|d, w| self.matches(d, w),

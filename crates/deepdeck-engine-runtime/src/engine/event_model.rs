@@ -326,6 +326,7 @@ pub(super) fn controlled_creature_state_event_supported(event: &Value) -> Option
                     .get("duringOpponentTurn")
                     .is_none_or(Value::is_boolean)
                 && event.get("sourceMustAttack").is_none_or(Value::is_boolean)
+                && event_batch::attacker_ownership_supported(event)
                 && event
                     .get("totalPowerAtLeast")
                     .is_none_or(|value| integer_value(value).is_some_and(|value| value > 0))
@@ -1416,14 +1417,11 @@ impl GameEngine {
             .filter(|attacker_id| {
                 self.permanent_position(attacker_id)
                     .is_some_and(|(player_index, card_index)| {
-                        let permanent = &self.state.players[player_index].battlefield[card_index];
-                        event_batch::batch_member_controller_matches(
+                        self.attack_batch_member(
                             event,
-                            &source.controller,
-                            &permanent.controller,
-                        ) && event.get("where").is_none_or(|filter| {
-                            self.permanent_matches_effective_filter(permanent, filter)
-                        })
+                            source,
+                            &self.state.players[player_index].battlefield[card_index],
+                        )
                     })
             })
             .map(|attacker_id| Value::String(attacker_id.clone()))

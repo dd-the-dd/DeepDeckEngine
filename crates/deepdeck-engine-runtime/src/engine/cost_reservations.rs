@@ -219,7 +219,7 @@ impl GameEngine {
     /// Whether a mana ability of the permanent might do more to it than tap
     /// it. The payment search never activates an ability that takes another
     /// permanent (`automatic_payment_capability`: it needs a decision).
-    fn making_mana_may_take_away(&self, instance_id: &str) -> bool {
+    pub(super) fn making_mana_may_take_away(&self, instance_id: &str) -> bool {
         let Some((player_index, card_index)) = self.permanent_position(instance_id) else {
             return false;
         };
@@ -262,6 +262,17 @@ impl GameEngine {
         decisions: &BTreeMap<String, Value>,
         targets: &BTreeMap<String, TargetRef>,
     ) -> CostReservations {
+        self.cost_reservations(self.casting_reserved_costs(card, controller_id, decisions, targets))
+    }
+
+    /// Each permanent the costs of a cast other than its mana take.
+    pub(super) fn casting_reserved_costs(
+        &self,
+        card: &CardDefinition,
+        controller_id: &str,
+        decisions: &BTreeMap<String, Value>,
+        targets: &BTreeMap<String, TargetRef>,
+    ) -> Vec<ReservedCost> {
         fn additional(
             engine: &GameEngine,
             costs: &Value,
@@ -291,7 +302,7 @@ impl GameEngine {
             let stays = matches!(
                 id.as_str(),
                 "castingSacrifices"
-                    | "castingLandSacrifices"
+                    | casting::KEPT_LANDS
                     | "alternativeSacrifice"
                     | "staticCastingSacrifice"
                     | "alternativeReturnPermanent"
@@ -331,7 +342,7 @@ impl GameEngine {
         for (cost, id) in self.casting_keyword_costs(card, controller_id, decisions) {
             reserve_keyword_cost(&cost, &id, decisions, targets, &mut reserved);
         }
-        self.cost_reservations(reserved)
+        reserved
     }
 
     /// The keyword costs of a cast that declare objects, each with the choice

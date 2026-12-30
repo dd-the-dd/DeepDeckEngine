@@ -2,7 +2,7 @@ use crate::oracle::syntax::{NameResolutionFailure, ResolvedNameLink};
 
 use super::super::{MachineResult, OracleTokenCursor};
 use super::{
-    LocalObjectReference, ObjectControllerScope, ObjectPredicate, recognize_object_query,
+    LocalObjectReference, ObjectControllerScope, ObjectPredicate, recognize_event_subject_query,
     recognize_source_reference, source_reference_starts_at,
 };
 
@@ -53,7 +53,7 @@ fn recognize_branch(
     // The subject's own qualifiers may name the source (`a creature dealt
     // damage by NAME this turn`): its name links are installed for them.
     let previous = cursor.replace_source_names(Some(name_links.into()));
-    let query = recognize_object_query(cursor);
+    let query = recognize_event_subject_query(cursor);
     cursor.replace_source_names(previous);
     let query = query?;
     cursor.require(

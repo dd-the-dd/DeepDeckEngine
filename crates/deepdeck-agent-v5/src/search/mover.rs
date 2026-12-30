@@ -565,7 +565,7 @@ impl Mover {
 
     /// `TreeAgent::turned`
     pub fn turned(&self) {
-        self.settled.take();
+        crate::later::drops(self.settled.take());
     }
 
     pub fn settle(&self, marking: &Marking) -> Marking {

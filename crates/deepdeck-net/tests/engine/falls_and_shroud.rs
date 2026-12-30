@@ -574,6 +574,73 @@ fn a_creature_an_aura_falls_off_keeps_its_damage_and_its_counters() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
+/// A Giver that wears an Aura gives protection from its colour to another Giver: the Aura is not on that one, and stays.
+#[test]
+fn the_aura_of_the_creature_that_gives_stays_on_it() {
+    let on_giver = |aura: Printed, giver: &str| at(aura.0, json!({"attachedTo": giver}));
+    let mine = vec![
+        at(GIVER.0, json!({"localId": "Giver 1"})),
+        at(GIVER.0, json!({"localId": "Giver 2"})),
+        on_giver(STRENGTH, "Giver 1"),
+        on_giver(FLIGHT, "Giver 2"),
+    ];
+    let place = position("me", "precombatMain", &[], &[], mine, vec![]);
+    for form in [Form::Agent, Form::Compact] {
+        let table = Table::formed(form, &four(&[GIVER, STRENGTH, FLIGHT]), &four(&[OGRE]));
+        let mut given = false;
+        let (after, _) = table.play(&place, |state, request| {
+            let options = &request.options;
+            if request.player_id == "me"
+                && request.kind == DecisionKind::Priority
+                && state.stack.is_empty()
+            {
+                if given {
+                    return None;
+                }
+                given = true;
+                let first = &state.players[0].battlefield[0].instance_id;
+                let grant = options.iter().position(|o| {
+                    o.kind == ActionKind::ActivateAbility
+                        && o.card_instance_id.as_ref() == Some(first)
+                });
+                return Some(grant.expect("Giver 1 can give"));
+            }
+            let black = options.iter().position(|o| {
+                o.label.to_lowercase().contains("black")
+                    || o.decisions
+                        .values()
+                        .any(|v| v.to_string().contains("black"))
+            });
+            Some(quiet(request).or(black).unwrap_or(0))
+        });
+        assert!(after.players[0].battlefield[0].tapped, "Giver 1 gave");
+        assert_eq!(after.players[0].graveyard.len(), 0, "the Engine keeps it");
+        let kept = table.whole(|| {
+            let net = table.net();
+            let (before, _) = table.play(&place, |_, request| {
+                let mine = request.player_id == "me" && request.kind == DecisionKind::Priority;
+                (!mine).then(|| quiet(request).unwrap_or(0))
+            });
+            let start = table.marking(&before, "me");
+            let moves = net.enabled_transitions(&start);
+            let grants: Vec<_> = moves
+                .iter()
+                .filter(|t| {
+                    // `…@<target>^<source>`
+                    let target = t.id.split_once('@').map_or("", |(_, more)| more);
+                    let target = target.split('^').next().unwrap_or("");
+                    t.is("activate") && t.id.contains("+protection:B") && target.contains("flying")
+                })
+                .collect();
+            assert!(!grants.is_empty(), "{form:?}: the net can give");
+            let place = sym!("enchants:me:{}:me:{}", STRENGTH.0, GIVER.0);
+            let left = |t: &Transition| net.resolve_held(&net.fire(&start, t)).at(place);
+            grants.iter().map(|t| left(t)).collect::<Vec<f64>>()
+        });
+        assert!(kept.iter().all(|n| *n == 1.0), "{form:?}: {kept:?}");
+    }
+}
+
 /// KNOWN, and told: two copies of one Aura on one creature. The net knows how many are on the creatures of a kind, not on
 /// which: it lets one fall at once, as if its creature had left. The Engine keeps both until white is given, then none.
 /// (When this fails since nothing falls any more, the case belongs in `an_aura_that_falls_takes_what_it_gave`.)

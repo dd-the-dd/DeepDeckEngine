@@ -3,6 +3,7 @@
 
 use crate::agent::ahead::{Ahead, Brought, Counted, Made, Tables, Want};
 use crate::agent::decision::{Action, Decision, Table, action_id, attempt, mapping, text};
+use crate::agent::ignored::Ignored;
 use crate::agent::loop_shortcut::LoopMeter;
 use crate::agent::mulligan::Hands;
 use crate::agent::planner::{
@@ -200,6 +201,10 @@ pub struct TreeAgent {
     pub parts: Cell<bool>,
 
     // the decision
+    /// When the Engine's question came: all that is weighed to answer it has the same time.
+    pub came: Cell<f64>,
+    /// The milliseconds added to its time for a net made on the spot (`give_back`).
+    lent: Cell<f64>,
     pub started: Cell<f64>,
     /// When the Engine stops waiting for the decision to come.
     pub answer_by: Cell<Option<f64>>,
@@ -220,6 +225,8 @@ pub struct TreeAgent {
     pub unread: RefCell<Set<Sym>>,
     /// The cards some net was not read for, as it lacked them.
     pub set_aside: RefCell<Set<Sym>>,
+    /// What the nets read in this game leave out of the cards.
+    pub ignored: RefCell<Ignored>,
     before: RefCell<Map<Sym, i64>>,
     pub plan: RefCell<Option<Rc<Plan>>>,
     /// The move that is being played when it is only the mana for the line's first one (`offered`).
@@ -268,6 +275,10 @@ pub struct TreeAgent {
     pub cost: Cell<f64>,
     pub tried: RefCell<Option<Tried>>,
     pub gone: Cell<(usize, i64)>,
+    /// Whether a line that wins this turn is looked for (`win_now`); off only to measure what that costs.
+    pub seeks: Cell<bool>,
+    /// The positions read for it in this decision.
+    pub sought: Cell<i64>,
     /// The optional action being done (`tree::optional`), and the objects seen on the stack, by id.
     pub performed: RefCell<Option<Performed>>,
     /// The order chosen for the cards kept on top of my library.
@@ -281,6 +292,8 @@ pub struct TreeAgent {
     /// What I played last: the Engine asks what pays for it before the observation shows it.
     pub playing: RefCell<Option<Action>>,
     pub on_stack: RefCell<Map<Sym, Ir>>,
+    /// The objects a payment was weighed with, and the question that will ask for them.
+    pub to_give: RefCell<Option<(Sym, Vec<Sym>)>>,
     pub went: RefCell<Vec<Played>>,
     /// The positions this turn's decisions were taken at (`stood_at`), and the turn.
     pub stood: RefCell<(i64, Set<MarkingKey>)>,
@@ -342,6 +355,8 @@ impl TreeAgent {
             turns,
             knows,
             parts: Cell::new(true),
+            came: Cell::new(0.0),
+            lent: Cell::new(0.0),
             started: Cell::new(0.0),
             answer_by: Cell::new(None),
             budget: Cell::new(1000.0 * seconds),
@@ -354,6 +369,7 @@ impl TreeAgent {
             lacks: RefCell::default(),
             unread: RefCell::default(),
             set_aside: RefCell::default(),
+            ignored: RefCell::default(),
             before: RefCell::default(),
             plan: RefCell::default(),
             floated: Cell::new(None),
@@ -384,6 +400,8 @@ impl TreeAgent {
             cost: Cell::new(0.15),
             tried: RefCell::default(),
             gone: Cell::new((0, 0)),
+            seeks: Cell::new(true),
+            sought: Cell::new(0),
             performed: RefCell::default(),
             discarding: RefCell::default(),
             playing: RefCell::default(),
@@ -391,6 +409,7 @@ impl TreeAgent {
             just_ordered: RefCell::default(),
             first_to_last: RefCell::default(),
             on_stack: RefCell::default(),
+            to_give: RefCell::default(),
             went: RefCell::default(),
             stood: RefCell::default(),
             present: Cell::default(),
@@ -441,6 +460,7 @@ impl TreeAgent {
     /// `NetValueAgent.on_game_start`, without the word to Playbook v2: the caller has it.
     pub fn starts(&self, raw: &Ir, player_id: Sym, known_deck: &[Ir]) {
         *self.plan.borrow_mut() = None;
+        *self.ignored.borrow_mut() = Ignored::default();
         let deck = self.planner.my_deck();
         self.planner.start_game(known_deck);
         if !Rc::ptr_eq(&self.planner.my_deck(), &deck) {
@@ -538,6 +558,7 @@ impl TreeAgent {
     /// Another turn begins: what the tables hold by position goes. A net plays on for turns, and the positions of a turn do not
     /// come back in the next one: kept, they were gigabytes in a long game. The same is worked out again if one does.
     pub fn turned(&self) {
+        crate::later::give_all(); // (what no pause was long enough for: two turns are never held)
         for (_, search) in self.searches.borrow().values() {
             search.e.turned();
         }
@@ -579,8 +600,7 @@ impl TreeAgent {
         self.made_size.set([0; 3]);
         self.waited.set(0.0);
         *self.had.borrow_mut() = self.plan.borrow().clone();
-        self.started.set(self.now());
-        self.budget.set(self.allowed());
+        self.begins();
         *self.before.borrow_mut() = self.value_counters.borrow().clone();
         self.count("decisions");
         self.read_as.borrow_mut().clear();
@@ -645,6 +665,11 @@ impl TreeAgent {
             "without": self.unweighed.get().map(|(why, how)| Ir::list([why, how]))
         }));
         out
+    }
+
+    /// The effects the nets of this game leave out, by card (`Ignored::told`).
+    pub fn effects_ignored(&self) -> Ir {
+        self.ignored.borrow().told(&self.planner.my_deck())
     }
 
     /// `decision_record`: what the last decision did (None when it was not this agent's to weigh), without the time by phase.
@@ -913,6 +938,30 @@ impl TreeAgent {
         found
     }
 
+    /// A question comes: its time begins.
+    pub fn comes(&self) {
+        self.came.set(self.now());
+        self.lent.set(0.0);
+        self.begins();
+    }
+
+    /// Something is weighed for the question: it has what is left of the question's time (`max_ms`), whatever was weighed for
+    /// it before.
+    pub fn begins(&self) {
+        self.started.set(self.came.get());
+        let most = self
+            .last_moment()
+            .filter(|_| self.counted.is_none())
+            .map_or(f64::INFINITY, |last| 1000.0 * (last - self.came.get()));
+        self.budget
+            .set((self.allowed() + self.lent.get()).min(most.max(0.0)));
+    }
+
+    /// Whether the question's time is over: what is weighed so far answers it.
+    pub fn late(&self) -> bool {
+        self.counted.is_none() && self.left() <= 0.0
+    }
+
     /// The seconds the decision still has for its search.
     pub fn left(&self) -> f64 {
         self.remaining() - self.budget.get().min(self.max_ms.get()) * RESERVE / 1000.0
@@ -950,6 +999,9 @@ impl TreeAgent {
         self.unread
             .borrow_mut()
             .extend(whole::unread(&net, decision));
+        self.ignored
+            .borrow_mut()
+            .read(&net, &decision.game.raw, decision.player_id);
         Ok(net)
     }
 
@@ -1155,8 +1207,9 @@ impl TreeAgent {
         if over > 0.0 {
             let most = last.map_or(f64::INFINITY, |last| 1000.0 * (last - self.started.get()));
             let budget = self.budget.get();
-            self.budget
-                .set(budget.max((budget + 1000.0 * over).min(most)));
+            let longer = budget.max((budget + 1000.0 * over).min(most));
+            self.lent.set(self.lent.get() + longer - budget);
+            self.budget.set(longer);
         }
     }
 

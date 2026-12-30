@@ -3,12 +3,13 @@
 //! Keywords read as flags, and what a permanent's state adds late. A keyword a whole team gains, a keyword counter, or a
 //! keyword that changes no block is a place read by the moves it changes: it adds no kind.
 
-use super::core::Builder;
+use super::core::{Builder, counters_entered_with};
 use super::tools::{
     holds, none_in, one, parts, rest_after, some_in, terms_of, text_of, tok, waits_for, who,
 };
 use crate::cards::readers::{
-    is_type, keyword_abilities, keyword_counter, keywords, number, own_entry, untaps_entered,
+    is_type, keyword_abilities, keyword_counter, keywords, number, own_entry,
+    toughness as printed_toughness, untaps_entered,
 };
 use crate::expr::Node;
 use crate::kinds::{UNKNOWN_KINDS, in_play_places, owner_of, power_of, toughness_of};
@@ -684,9 +685,18 @@ impl Builder {
             for (name, definition) in self.sorted_definitions(side) {
                 for (count, sign) in counted_entry(&definition) {
                     if !self.net.kinds.contains_key(&(side, name)) || !reads_places(&count) {
+                        self.now_reading(side, name, -1);
                         self.said("entersWith:counters");
+                        self.reading = None;
                         continue;
                     }
+                    // a toughness under 1 is written 1 (`register_kind`): the counters are counted from the printed one
+                    let fixed: f64 = counters_entered_with(&definition, true)
+                        .iter()
+                        .map(|(counter, n)| if *counter == "+1/+1" { *n } else { -*n })
+                        .sum();
+                    let live = self.net.kinds[&(side, name)].toughness;
+                    let under = (printed_toughness(&definition) + fixed - live).min(0.0);
                     let amount = self.board_number(&count, side);
                     let base = amount.as_lin().map_or(0.0, |a| a.constant);
                     let (here, sign) = (idle(side, name), sign as f64);
@@ -720,18 +730,20 @@ impl Builder {
                         }
                         let held = base + added - gone;
                         let floor = if sign > 0.0 { 0.0 } else { -BIG_GUARD };
-                        let size = lin(
-                            sign * held,
-                            terms_of(amount).map(|(c, p, h)| (sign * c, p, h)),
-                            floor,
-                        );
+                        let size = |more: f64| {
+                            lin(
+                                sign * held + more,
+                                terms_of(amount).map(|(c, p, h)| (sign * c, p, h)),
+                                floor + more,
+                            )
+                        };
                         let counters = self.rule_place(
                             sym!("{}:{side}:{name}", if sign > 0.0 { "ctr" } else { "mctr" }),
                             side,
                         );
                         self.at(t.id).outputs.extend([
-                            (sym!("boost:{side}:{name}"), size),
-                            (sym!("tough:{side}:{name}"), size),
+                            (sym!("boost:{side}:{name}"), size(0.0)),
+                            (sym!("tough:{side}:{name}"), size(under)),
                             (counters, lin(held, terms_of(amount), 0.0)),
                         ]);
                     }
@@ -1141,7 +1153,9 @@ impl Builder {
                         .iter()
                         .any(|e| e.get("permanent").kind() == "chosenTarget")
                     {
+                        self.now_reading(side, name, index as i64);
                         self.said("untap:withTarget"); // (another effect chose the target already)
+                        self.reading = None;
                         continue;
                     }
                     if moves.is_empty() {
@@ -1165,12 +1179,14 @@ impl Builder {
                                 "self" | "eachPermanent" | "decisionResult"
                             )
                         });
+                    self.now_reading(side, name, index as i64);
                     for effect in &found {
                         moves = moves
                             .into_iter()
                             .flat_map(|t| self.untapping(t, side, name, rule, effect))
                             .collect();
                     }
+                    self.reading = None;
                     for id in if forced { moves } else { vec![] } {
                         self.at(id).urgent = true;
                     }
@@ -1423,6 +1439,41 @@ impl Builder {
                 self.at(t.id)
                     .outputs
                     .extend(put.into_iter().map(|w| (counted, w)));
+            }
+        }
+    }
+}
+
+impl Builder {
+    /// "If three or more cards were put into an opponent's graveyard this turn" (`cardsEnteredGraveyard`): every move that
+    /// puts cards into a player's graveyard counts them (`gyArrived`, reset as a turn starts), but those a replacement
+    /// exiles instead (CR 614.6, `gyExile`). Only when a rule reads it.
+    pub fn graveyards_counted(&mut self) {
+        for q in self.net.players.clone() {
+            let (counted, yard) = (sym!("gyArrived:{q}"), sym!("gy:{q}"));
+            if !self.net.has(counted) {
+                continue;
+            }
+            let exiled = sym!("gyExile:{q}");
+            let exiled = self.net.has(exiled).then_some(exiled);
+            for t in self.net.transitions.all() {
+                let put: Vec<Expr> = t
+                    .outputs
+                    .iter()
+                    .filter(|(p, _)| *p == yard)
+                    .map(|(_, w)| *w)
+                    .chain(
+                        t.transfers
+                            .iter()
+                            .filter(|(_, b)| *b == yard)
+                            .map(|(a, _)| tok(*a)),
+                    )
+                    .map(|w| exiled.map_or(w, |exiled| unless(exiled, w)))
+                    .collect();
+                if !put.is_empty() {
+                    let put = put.into_iter().map(|w| (counted, w));
+                    self.at(t.id).outputs.extend(put);
+                }
             }
         }
     }

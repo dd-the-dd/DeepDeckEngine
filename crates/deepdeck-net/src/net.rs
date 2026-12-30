@@ -383,6 +383,16 @@ pub struct Ask {
     pub times: Expr,
 }
 
+/// Spells of a player that can't be countered (CR 701.6): those `where_` accepts, or this card alone, while a token is in
+/// `place` when there is one.
+#[derive(Clone, Debug)]
+pub struct Uncounterable {
+    pub side: Sym,
+    pub card: Option<Sym>,
+    pub where_: Ir,
+    pub place: Option<Sym>,
+}
+
 /// The net of a deck pair. The large tables are shared by the nets pruned from it (`prune::pruned`).
 #[derive(Clone, Debug, Default)]
 pub struct PetriNet {
@@ -409,6 +419,7 @@ pub struct PetriNet {
     pub poison_keywords: Map<(Sym, Sym), (f64, Vec<Sym>)>,
     pub asks: Map<Sym, Vec<Ask>>,
     pub aimless: Set<Sym>,
+    pub uncounterable: Vec<Uncounterable>,
     /// Those of `aimless` whose target is on the stack: no player's choice there (`Mover`). A reader of the stack pays for
     /// one by naming it.
     pub needs_stack: Set<Sym>,
@@ -416,6 +427,8 @@ pub struct PetriNet {
     pub arrivals: Map<(Sym, Sym), Vec<(Sym, Expr, Option<Sym>)>>,
     /// Per (protected player, source side): (place, only combat damage).
     pub shields: Map<(Sym, Sym), Vec<(Sym, bool)>>,
+    /// Per attacking side: (place, the power each of its attackers loses while it is marked) (`kinds::attack_power`).
+    pub weakened: Map<Sym, Vec<(Sym, f64)>>,
     pub counted: Map<Sym, Expr>,
     pub counted_per: Map<Sym, f64>,
     pub count_unborn: Vec<(Sym, Sym, Sym, f64)>,

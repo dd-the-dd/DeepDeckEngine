@@ -1,7 +1,8 @@
 //! Resolution-time costs paid with the payer's graveyard and library cards
 //! (CR 118.3, 608.2c): the keyword actions `collect evidence N` (CR
 //! 701.59a) and `forage` (CR 701.61a), `mill N cards` (CR 701.13a), `exile
-//! the top QUALITY card of your graveyard` (CR 404.2) and `put N cards from
+//! the top QUALITY card of your graveyard` (CR 404.2), `discard their
+//! hand` (CR 701.9a) and `put N cards from
 //! your graveyard on the top|bottom of your library` (CR 401.4).
 //!
 //! Each cost reuses the typed shape the activation cost schema already
@@ -9,14 +10,16 @@
 //! offers its payments while an ability resolves and commits the chosen one.
 //! A cost without a legal payment offers none, so the enclosing optional or
 //! `unless` program observes it unpaid; it is never treated as free.
+use super::asked_objects::{asked_objects_option, cost_object_choice};
 use super::*;
 
 /// The prepared choice key of each payment this module offers.
-const TOTAL_MANA_VALUE_EXILE: &str = "costExileTotalManaValueCards";
-const FORAGE_PAYMENT: &str = "costForage";
+pub(super) const TOTAL_MANA_VALUE_EXILE: &str = "costExileTotalManaValueCards";
+pub(super) const FORAGE_PAYMENT: &str = "costForage";
 const MILL_PAYMENT: &str = "costMillCards";
 const GRAVEYARD_TOP_EXILE: &str = "costExileGraveyardTopCard";
-const LIBRARY_PUT: &str = "costPutCardsInLibrary";
+const HAND_DISCARD: &str = "costDiscardHand";
+pub(super) const LIBRARY_PUT: &str = "costPutCardsInLibrary";
 
 /// CR 701.61a: forage exiles exactly three graveyard cards.
 const FORAGE_EXILE_COUNT: usize = 3;
@@ -48,7 +51,7 @@ pub(super) fn zone_card_cost_supported(cost: &Value) -> Option<bool> {
                     .is_none_or(|action| action.as_str() == Some("collectEvidence"))
                 && fields_within(cost, &["kind", "minimum", "where", "namedAction"]),
         ),
-        Some("forage") => Some(fields_within(cost, &["kind"])),
+        Some("forage" | "discardHand") => Some(fields_within(cost, &["kind"])),
         Some("millCards") => Some(
             integer_value(&cost["count"]).is_some_and(|count| (1..=64).contains(&count))
                 && fields_within(cost, &["kind", "count"]),
@@ -81,6 +84,7 @@ pub(super) fn zone_card_cost_resource(cost: &Value) -> Option<CostResource> {
         }
         Some("putCardsInLibrary") => Some(CostResource::Graveyard),
         Some("millCards") => Some(CostResource::Library),
+        Some("discardHand") => Some(CostResource::Hand),
         _ => None,
     }
 }
@@ -221,25 +225,47 @@ impl GameEngine {
         let options = match value_kind(cost) {
             Some("exileCardsWithTotalManaValue") => {
                 let minimum = integer_value(&cost["minimum"]).unwrap_or(i32::MAX);
-                super::super::keyword_actions::minimal_total_mana_value_selections(
-                    &self.zone_cost_graveyard_cards(player_index, cost, decisions),
-                    minimum,
-                    MAX_DECLARATION_OPTIONS,
-                )
-                .into_iter()
-                .enumerate()
-                .map(|(index, selection)| {
-                    option(
-                        format!("totalManaValue:{index}"),
-                        format!(
-                            "Exile {} card(s) with total mana value {minimum}+",
-                            selection.len()
-                        ),
-                        TOTAL_MANA_VALUE_EXILE,
-                        id_list(&selection),
-                    )
-                })
-                .collect()
+                let cards = self.zone_cost_graveyard_cards(player_index, cost, decisions);
+                let minimal =
+                    super::super::keyword_actions::every_minimal_total_mana_value_selection(
+                        &cards, minimum,
+                    );
+                let selections = if let Some(minimal) = minimal {
+                    minimal
+                } else {
+                    let choice = cost_object_choice(
+                        cards.iter().map(|(id, _)| id.clone()).collect(),
+                        1,
+                        cards.len(),
+                        vec![SelectionConstraint::TotalAtLeast {
+                            property: "manaValue".to_string(),
+                            value: minimum,
+                            values: cards.into_iter().collect(),
+                        }],
+                        format!("Exile cards with total mana value {minimum}+"),
+                    );
+                    match choice.sets(SetOrder::FewestFirst) {
+                        ObjectSets::Listed(selections) => selections,
+                        ObjectSets::Asked => {
+                            return Ok(vec![asked_objects_option(source, player_id, &choice)]);
+                        }
+                    }
+                };
+                selections
+                    .into_iter()
+                    .enumerate()
+                    .map(|(index, selection)| {
+                        option(
+                            format!("totalManaValue:{index}"),
+                            format!(
+                                "Exile {} card(s) with total mana value {minimum}+",
+                                selection.len()
+                            ),
+                            TOTAL_MANA_VALUE_EXILE,
+                            id_list(&selection),
+                        )
+                    })
+                    .collect()
             }
             Some("forage") => {
                 let graveyard = self.state.players[player_index]
@@ -247,22 +273,33 @@ impl GameEngine {
                     .iter()
                     .map(|card| card.instance_id.clone())
                     .collect::<Vec<_>>();
-                let mut options = Self::resolution_selections(
-                    &graveyard,
+                let choice = cost_object_choice(
+                    graveyard,
                     FORAGE_EXILE_COUNT,
-                    MAX_DECLARATION_OPTIONS,
-                )
-                .into_iter()
-                .enumerate()
-                .map(|(index, selection)| {
-                    option(
-                        format!("forageExile:{index}"),
-                        "Forage: exile three cards from your graveyard".to_string(),
-                        FORAGE_PAYMENT,
-                        json!({ "exile": id_list(&selection) }),
-                    )
-                })
-                .collect::<Vec<_>>();
+                    FORAGE_EXILE_COUNT,
+                    Vec::new(),
+                    "Forage: exile three cards from your graveyard".to_string(),
+                );
+                let (selections, asked) = match choice.sets(SetOrder::FewestFirst) {
+                    ObjectSets::Listed(selections) => (selections, None),
+                    ObjectSets::Asked => (
+                        Vec::new(),
+                        Some(asked_objects_option(source, player_id, &choice)),
+                    ),
+                };
+                let mut options = selections
+                    .into_iter()
+                    .enumerate()
+                    .map(|(index, selection)| {
+                        option(
+                            format!("forageExile:{index}"),
+                            "Forage: exile three cards from your graveyard".to_string(),
+                            FORAGE_PAYMENT,
+                            json!({ "exile": id_list(&selection) }),
+                        )
+                    })
+                    .collect::<Vec<_>>();
+                options.extend(asked);
                 options.extend(
                     self.controlled_food_ids(player_id)
                         .into_iter()
@@ -284,6 +321,17 @@ impl GameEngine {
                 );
                 options
             }
+            // CR 701.9a: every card in the hand; an empty hand is discarded
+            // by discarding nothing, so the cost is always payable.
+            Some("discardHand") => vec![option(
+                "discardHand".to_string(),
+                format!(
+                    "Discard your hand ({} card(s))",
+                    self.state.players[player_index].hand.len()
+                ),
+                HAND_DISCARD,
+                json!(true),
+            )],
             // CR 701.13b: a player can't mill more cards than their library
             // holds, so a short library can't pay the cost (CR 118.3).
             Some("millCards") => {
@@ -322,15 +370,28 @@ impl GameEngine {
                     .into_iter()
                     .map(|(id, _)| id)
                     .collect::<Vec<_>>();
-                ordered_selections(&cards, count, MAX_DECLARATION_OPTIONS)
+                let position = cost["position"].as_str().unwrap_or("bottom");
+                let ordered = ordered_selections(&cards, count, MAX_DECLARATION_OPTIONS + 1);
+                if ordered.len() > MAX_DECLARATION_OPTIONS {
+                    let choice = cost_object_choice(
+                        cards,
+                        count,
+                        count,
+                        Vec::new(),
+                        format!(
+                            "Put {count} card(s) from your graveyard on the {position} of your library, in the order chosen"
+                        ),
+                    );
+                    return Ok(vec![asked_objects_option(source, player_id, &choice)]);
+                }
+                ordered
                     .into_iter()
                     .enumerate()
                     .map(|(index, selection)| {
                         option(
                             format!("library:{index}"),
                             format!(
-                                "Put {count} card(s) from your graveyard on the {} of your library",
-                                cost["position"].as_str().unwrap_or("bottom")
+                                "Put {count} card(s) from your graveyard on the {position} of your library"
                             ),
                             LIBRARY_PUT,
                             id_list(&selection),
@@ -475,6 +536,23 @@ impl GameEngine {
                     Some(&player_id),
                     replacement_pipeline::reborrow_chooser(&mut provider),
                 )?;
+            }
+            Some("discardHand") => {
+                if payment.decisions.get(HAND_DISCARD) != Some(&json!(true)) {
+                    return Err(EngineError::new("invalid prepared hand discard payment"));
+                }
+                let hand = self.state.players[player_index]
+                    .hand
+                    .iter()
+                    .map(|card| card.instance_id.clone())
+                    .collect::<Vec<_>>();
+                for instance_id in hand {
+                    self.discard_card_as_cost_with(
+                        &player_id,
+                        &instance_id,
+                        replacement_pipeline::reborrow_chooser(&mut provider),
+                    )?;
+                }
             }
             Some("exileTopMatchingGraveyardCard") => {
                 let chosen = payment

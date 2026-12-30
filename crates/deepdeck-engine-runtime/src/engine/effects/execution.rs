@@ -805,7 +805,7 @@ impl GameEngine {
         if self.execute_ability_signal_effect(effect, stack_object, bindings, decisions)? {
             return Ok(());
         }
-        if self.execute_direct_life_effect(effect, stack_object, bindings, decisions)? {
+        if self.execute_direct_life_effect(effect, stack_object, bindings, decisions, provider)? {
             return Ok(());
         }
         if self.execute_explicit_object_sacrifice(

@@ -84,6 +84,22 @@ impl EventScope {
     }
 }
 
+/// The X announced for the resolving spell or ability (CR 107.3a).
+const ANNOUNCED_X_DECISION: &str = "xValue";
+
+/// Whether the runtime fixes the announced X as it creates this trigger
+/// (`copy that spell X times`, CR 107.3, 603.7c): the X of the spell that
+/// created the trigger, never one of the event that wakes it.
+fn fixes_announced_x(rule: &EffectCreatedRuleNode) -> bool {
+    match rule {
+        EffectCreatedRuleNode::Step(_) => true,
+        EffectCreatedRuleNode::Trigger(trigger) => {
+            matches!(trigger.event, DelayedTriggerEventNode::NextSpellCast { .. })
+        }
+        EffectCreatedRuleNode::Replacement(_) | EffectCreatedRuleNode::NextDamage(_) => false,
+    }
+}
+
 /// The references one delayed range captures, in first-read order.
 struct Captures {
     prefix: String,
@@ -970,7 +986,9 @@ fn lower_delayed_trigger(
         captured.iter().all(|binding| {
             earlier.produced.contains(binding) || inherited_bindings.contains(binding)
         }) && inside.decisions_read.iter().all(|decision| {
-            inside.produced.contains(decision) || scope.own_event_decision(decision)
+            inside.produced.contains(decision)
+                || scope.own_event_decision(decision)
+                || (decision == ANNOUNCED_X_DECISION && fixes_announced_x(&frame.rule))
         }),
         "delayed actions whose bound operands are produced earlier in the same program",
     )?;
