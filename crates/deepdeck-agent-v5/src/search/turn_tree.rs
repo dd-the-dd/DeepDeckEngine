@@ -11,7 +11,7 @@ use crate::search::scenarios::{Line, PLAYS};
 use crate::search::seat::Seat;
 use crate::search::step::Moved;
 use crate::search::step::Step;
-use crate::search::win_share::{ATTACKS, WinShare, no_landmarks, put_off};
+use crate::search::win_share::{ATTACKS, OPEN, WinShare, no_landmarks, put_off};
 use deepdeck_net::cards::cast_profile::{matches, parse_cost};
 use deepdeck_net::cards::repeated_process::passes_again;
 use deepdeck_net::expr::{constant, lin};
@@ -44,6 +44,10 @@ const GIVEN: [&str; 5] = [
     "copied:",
 ];
 const INFINI: f64 = f64::INFINITY;
+/// The share of the time left that one combat of a game played ahead may take for the less usual blocks (`blocs`).
+const RIPOSTE: f64 = 0.01;
+/// The mark on the end of a game won by an attack some blocks of which were not read: it is no sure win.
+const NON_LUS: &str = "unreadBlocks";
 
 type Move = Arc<Transition>;
 /// Each library's order, by player (and `meulees:<player>`: the cards just milled).
@@ -1065,12 +1069,16 @@ pub struct TurnTree {
     pub tient: Cell<bool>,
     /// The scores read, by position (`loin`'s under true).
     pub notes: RefCell<FxHashMap<(bool, MarkingKey), f64>>,
+    /// The end of each combat met, by its attacker and its position (`blocs`).
+    ripostes: RefCell<FxHashMap<(Sym, MarkingKey), Marking>>,
     pub coups: RefCell<Coups>,
     base: RefCell<Option<Rc<Anonymes>>>,
     dus: Vec<Move>,
     /// Where what is owed is asked for.
     attentes: FxHashSet<Sym>,
     tirs: Vec<Move>,
+    /// The cards of each player's graveyard that may replace its draws.
+    dragues: Map<Sym, Vec<Move>>,
     legendes: bool,
     exils: Map<Sym, Vec<Move>>,
     /// A process that may start again: its request -> (yes, no).
@@ -1078,6 +1086,8 @@ pub struct TurnTree {
     /// The digs of the net: key -> take -> card (None: none) -> transition.
     pub fouilles: Map<Sym, Map<i64, Map<Option<Sym>, Move>>>,
     dons: Map<Sym, Map<Sym, Move>>,
+    /// The discards at random, by the place that asks for one.
+    jets: Map<Sym, Vec<Move>>,
     offertes: Map<Sym, Vec<Move>>,
     /// My turn is played to its end (`fougue`).
     pub fonce: Cell<bool>,
@@ -1138,10 +1148,19 @@ impl TurnTree {
                     || t.told("edict").truthy()
                     || t.is("trigger") && t.told("request").truthy())
                     && !t.told("toll").truthy() // (`WinShare::toll_ends`)
+                    && !t.told("chance").truthy() // (`jette`)
                     && !t.urgent
             })
             .cloned()
             .collect();
+        let mut jets: Map<Sym, Vec<Move>> = Map::default();
+        for t in tous
+            .iter()
+            .filter(|t| t.is("discard") && t.told("chance").truthy())
+        {
+            let demande = t.told("request").sym().expect("a discard asked for");
+            jets.entry(demande).or_default().push(t.clone());
+        }
         let attentes: FxHashSet<Sym> = dus
             .iter()
             .flat_map(|t| {
@@ -1162,6 +1181,12 @@ impl TurnTree {
             })
             .cloned()
             .collect();
+        let mut dragues: Map<Sym, Vec<Move>> = Map::default();
+        for t in tous.iter().filter(|t| t.is("dredge")) {
+            if let Some(q) = t.side {
+                dragues.entry(q).or_default().push(t.clone());
+            }
+        }
         let mut exils: Map<Sym, Vec<Move>> = Map::default();
         let mut encore = Map::default();
         let mut fouilles: Map<Sym, Map<i64, Map<Option<Sym>, Move>>> = Map::default();
@@ -1348,16 +1373,19 @@ impl TurnTree {
             compte_de: RefCell::default(),
             tient: Cell::new(false),
             notes: RefCell::default(),
+            ripostes: RefCell::default(),
             coups: RefCell::default(),
             base: RefCell::default(),
             legendes: dus.iter().any(|t| t.told("legend").truthy()),
             dus,
             attentes,
             tirs,
+            dragues,
             exils,
             encore,
             fouilles,
             dons,
+            jets,
             offertes,
             fonce: Cell::new(false),
             jouees: RefCell::default(),
@@ -1439,7 +1467,10 @@ impl TurnTree {
         let known = self.notes.borrow().get(&k).copied();
         let v = known.unwrap_or_else(|| {
             let m = self.garde(root, m);
-            let v = self.e.signed(&self.racine(root, &m), &m, self.moi);
+            let mut v = self.e.signed(&self.racine(root, &m), &m, self.moi);
+            if m.at(Sym::new(NON_LUS)) > 0.0 {
+                v = v.clamp(-OPEN, OPEN);
+            }
             self.notes.borrow_mut().insert(k, v);
             v
         });
@@ -1489,6 +1520,24 @@ impl TurnTree {
             apres.add(sym!("paid:{q}"), v);
         }
         apres
+    }
+
+    /// The draw q was asked for made, or replaced by this card of its graveyard: the cards milled for it are the next ones of
+    /// the order. None when the net has no such move here.
+    pub fn pige_ou_drague(
+        &self,
+        m: &Marking,
+        q: Sym,
+        carte: Option<Sym>,
+        ordre: &mut Ordre,
+    ) -> Option<Marking> {
+        let Some(carte) = carte else {
+            return self.tire(m, q, ordre);
+        };
+        let voies = self.dragues.get(&q)?;
+        let t = voies.iter().find(|t| t.card == Some(carte))?;
+        let n = self.net.settle(&self.net.try_fire(m, t)?);
+        Some(self.meule(n, ordre))
     }
 
     fn tire(&self, m: &Marking, q: Sym, ordre: &mut Ordre) -> Option<Marking> {
@@ -1911,6 +1960,36 @@ impl TurnTree {
         })))
     }
 
+    /// A card discarded at random: any card of the hand, the unnamed ones too. The order of the library is the draw, so that
+    /// the same game discards the same card. None: no such discard waits.
+    fn jette(&self, m: &Marking, ordre: &Ordre) -> Option<Marking> {
+        let (r, jets) = self.jets.iter().find(|(r, _)| m.at(**r) >= 1.0)?;
+        let q = jets.first()?.side?;
+        let main = sym!("hand:{q}");
+        let mut tas: Vec<(Sym, &Move)> = vec![];
+        let mut inconnues = m.at(main) as i64;
+        for t in jets {
+            if let Some(c) = t.told("discards").sym() {
+                let n = m.at(sym!("{main}:{c}")) as i64;
+                inconnues -= n;
+                tas.extend((0..n).map(|_| (c, t)));
+            }
+        }
+        tas.sort_by_key(|(c, _)| *c);
+        for t in jets.iter().filter(|t| t.told("discards").sym().is_none()) {
+            tas.extend((0..inconnues).map(|_| (main, t)));
+        }
+        let combien = float_repr(m.at(*r));
+        let dit: Vec<&str> = ordre[&q]
+            .iter()
+            .chain(tas.iter().map(|(c, _)| c))
+            .map(|c| c.as_str())
+            .chain([combien.as_str()])
+            .collect();
+        let tire = crc32(dit.join("|").as_bytes()) as usize % tas.len().max(1);
+        Some(self.fire_settled(m, tas.get(tire)?.1))
+    }
+
     /// A card given to cast without paying: the first of the order the filter accepts (cascade), or one of the graveyard
     /// at random; then cast or left, for the best. None: nothing of the kind waits.
     fn donne(&self, m: &Marking, ordre: &mut Ordre) -> Option<Marking> {
@@ -2194,6 +2273,9 @@ impl TurnTree {
             if n.is_none() {
                 n = qui_pige(&m).and_then(|q| self.tire(&m, q, ordre));
             }
+            if n.is_none() && !self.jets.is_empty() {
+                n = self.jette(&m, ordre);
+            }
             if let Some(n) = n {
                 m = n;
                 continue;
@@ -2272,7 +2354,8 @@ impl TurnTree {
     }
 
     pub fn passe(&self, m: &Marking) -> Option<Marking> {
-        self.passage(m).map(|t| self.fire_settled(m, &t))
+        self.passage(m)
+            .map(|t| self.e.hand_kept(m, &t, self.fire_settled(m, &t)))
     }
 
     fn passage(&self, m: &Marking) -> Option<Move> {
@@ -2288,27 +2371,69 @@ impl TurnTree {
         first_min(ici, |(order, _)| *order).map(|(_, t)| t.clone())
     }
 
-    /// `_Base.combat`: the usual blocks, the best one for the defender, played to the end of the combat.
-    fn blocs(&self, q: Sym, m: &Marking, root: &Marking) -> Marking {
+    /// The end of the combat with the blocks that cost the attacker the most, by the value of that end. The usual ones are
+    /// tried first, then all the others, the most damage stopped first, while this combat's share of the time lasts. What
+    /// is left out is counted, and an attack that wins against the rest is marked so (`NON_LUS`).
+    pub fn blocs(&self, q: Sym, m: &Marking, root: &Marking) -> Marking {
         let seat = self.e.seat(q);
         let m = &self.e.blockers_ready(seat.opponent, m);
-        let mut choix = vec![m.clone()];
+        let k = (q, marking_key(m));
+        let connue = self.ripostes.borrow().get(&k).cloned();
+        let fin = connue.unwrap_or_else(|| {
+            let fin = self.riposte(&seat, q, m, root);
+            self.ripostes.borrow_mut().insert(k, fin.clone());
+            fin
+        });
+        if fin.at(Sym::new(NON_LUS)) > 0.0 {
+            self.hasard.set(true); // (no sure win)
+        }
+        fin
+    }
+
+    fn riposte(&self, seat: &Seat, q: Sym, m: &Marking, root: &Marking) -> Marking {
+        let e = &self.e;
+        let fin = |x: &Marking| {
+            let z = e.fight(q, x, &self.racine(root, x)).0;
+            (self.note(root, &z, q), z)
+        };
+        let mut pire = fin(m);
         let debut = format!("atk:{q}:");
-        if m.iter().any(|(p, v)| v > 0.0 && p.starts_with(&debut)) {
-            choix.extend(
-                seat.natural_block_sets(m, &no_landmarks(), &seat.blocks)
-                    .into_iter()
-                    .map(|(_, x)| x),
-            );
+        if !m.iter().any(|(p, v)| v > 0.0 && p.starts_with(&debut)) {
+            return pire.1;
         }
-        let mut fins: Vec<Marking> = choix
-            .iter()
-            .map(|x| self.e.fight(q, x, &self.racine(root, x)).0)
-            .collect();
-        if fins.len() == 1 {
-            return fins.remove(0);
+        let mut vus: Set<MarkingKey> = Set::default();
+        // (false: the attacker has lost, nothing costs it more)
+        let mut essaye = |x: &Marking, pire: &mut (f64, Marking)| {
+            if vus.insert(marking_key(x)) {
+                let y = fin(x);
+                if y.0 < pire.0 {
+                    *pire = y;
+                }
+            }
+            pire.0 > -1.0
+        };
+        let usuels = seat.natural_block_sets(m, &no_landmarks(), &seat.blocks);
+        if usuels.is_empty() || !usuels.iter().all(|(_, x)| essaye(x, &mut pire)) {
+            return pire.1;
         }
-        first_min(fins, |z| self.note(root, z, q)).expect("a combat")
+        let ici = e.now();
+        let bout = e.deadline.get().map(|d| ici + (d - ici) * RIPOSTE);
+        let mut suite = seat.open_walk(m);
+        while let Some((_, x)) = seat.next_best_block_set(&mut suite) {
+            e.check();
+            if bout.is_some_and(|t| e.now() > t) {
+                self.compter("combats aux blocages non tous lus", 1);
+                if e.result(&pire.1, q) == Some(1.0) {
+                    pire.1.set(Sym::new(NON_LUS), 1.0);
+                }
+                break;
+            }
+            self.compter("blocages", 1);
+            if !essaye(&x, &mut pire) {
+                break;
+            }
+        }
+        pire.1
     }
 
     // -- `TurnTree`
@@ -2324,7 +2449,10 @@ impl TurnTree {
         let v = known.unwrap_or_else(|| {
             let e = &self.e;
             let m = e.net.settle(m);
-            let r = e.result(&m, self.moi).unwrap_or_else(|| {
+            let finie = e
+                .result(&m, self.moi)
+                .map(|_| self.note(root, &m, self.moi));
+            let r = finie.unwrap_or_else(|| {
                 let a = e.where_(&m).0.unwrap_or(self.moi);
                 let _largeur = Largeur(e, e.block_sets.replace(2));
                 self.compter("lectures", 1);
@@ -2823,6 +2951,11 @@ impl TurnTree {
         Some(n.compact())
     }
 
+    /// What may be done with a card given to cast that waits at this place: its casts, and to leave it.
+    pub fn offerts(&self, place: Sym) -> &[Move] {
+        self.offertes.get(&place).map_or(&[], Vec::as_slice)
+    }
+
     /// May the counterspell `nom` of q aim at this spell, or this ability?
     pub fn vise(&self, q: Sym, nom: Sym, t: &Transition) -> bool {
         let x = &self.contres[&q][&nom];
@@ -3232,6 +3365,7 @@ impl TurnTree {
         let k = (self.e.root_key(root), refuses);
         if held.as_ref() != Some(&k) {
             self.notes.borrow_mut().clear();
+            self.ripostes.borrow_mut().clear();
             self.coups.borrow_mut().clear();
             *held = Some(k);
         }
@@ -4054,7 +4188,7 @@ impl TurnTree {
             if self.fonce.get() && mien {
                 self.suite_jouee.borrow_mut().push(Step::new(t.id));
             }
-            m = self.fire_settled(&m, &t);
+            m = self.e.hand_kept(&m, &t, self.fire_settled(&m, &t));
         }
         m
     }
@@ -4284,6 +4418,7 @@ impl TurnTree {
         let (o, i) = self.e.where_(&m);
         if self.notes.borrow().len() > 20000 {
             self.notes.borrow_mut().clear();
+            self.ripostes.borrow_mut().clear();
         }
         if self.coups.borrow().len() > 10000 {
             self.coups.borrow_mut().clear();

@@ -6,6 +6,7 @@ use crate::build::tools::Entry;
 use crate::build::turn::rules_net;
 use crate::cards::card_fields::symbols;
 use crate::cards::cast_profile::{self, cast_profile};
+use crate::cards::face_down::{FACE_DOWN, face_down_card};
 use crate::cards::game_pieces::{game_piece, inline_tokens, named_tokens, popped};
 use crate::cards::graph::{build_effect_graph, other};
 use crate::cards::quantities::evaluate_quantity;
@@ -73,12 +74,7 @@ pub fn card_of(info: &Kind, kind: Sym) -> Sym {
 }
 /// `place.partition(":")` twice: the zone, the owner and the rest ("" where there is none).
 pub fn parts_of(place: Sym) -> (&'static str, &'static str, &'static str) {
-    let (zone, rest) = place
-        .as_str()
-        .split_once(':')
-        .unwrap_or((place.as_str(), ""));
-    let (owner, name) = rest.split_once(':').unwrap_or((rest, ""));
-    (zone, owner, name)
+    place.parts()
 }
 
 pub fn pips(cost: Sym, colors: &[Sym]) -> i64 {
@@ -550,7 +546,7 @@ pub struct Builder {
     pub targeted: Vec<(Sym, Sym, Sym, Ir)>,
     pub finders: Map<Sym, Sym>,
     pub owed_picks: Map<Sym, (Ir, Sym, Sym, Sym)>,
-    pub untargetable: Vec<(Sym, Sym, Ir, Option<Sym>)>,
+    pub untargetable: Vec<(Sym, Sym, Ir, Option<Sym>, bool)>,
     pub lent: Map<Sym, Map<Sym, Vec<Sym>>>,
     pub lent_by: Map<(Sym, Sym), Sym>,
     pub aura_lent: Map<(Sym, Sym), Vec<(Sym, Sym)>>,
@@ -610,6 +606,17 @@ pub struct Builder {
     pub discard_unless: Map<Sym, (Sym, Expr, Ir)>,
     /// The payments of chosen objects a trigger asks for as it resolves (`toll`).
     pub tolls: Vec<super::tolls::Toll>,
+    /// The triggers on its controller's attacks: where each waits, whose it is, the attackers it counts.
+    pub attack_triggers: Vec<(Sym, Sym, Ir)>,
+    /// The triggers a payment makes, each with the place of what is paid and has not left yet (`toll_paid`).
+    pub paid_first: Vec<(Sym, Sym)>,
+    /// The triggers a payment makes: where each waits, whose it is, the card.
+    /// The keywords the target of the counters being read gains, for a move that gives them to no creature
+    /// (`counters_on_kinds`).
+    pub ungranted: Vec<Sym>,
+    /// Where the creature is that such a move gives them to.
+    pub granted: Option<Sym>,
+    pub once_paid: Vec<(Sym, Sym, Sym)>,
     pub later: Map<Sym, (Sym, Sym, i64, Sym, Sym, bool)>,
     pub delayed_how: Map<(Sym, Sym, Sym), Sym>,
     pub combat_triggers: Vec<(Sym, Sym, Sym, Sym)>,
@@ -643,6 +650,9 @@ pub struct Builder {
     pub copy_arcs: Vec<(Sym, Expr)>,
     pub named_effects: Map<(Sym, Sym), Vec<crate::build::names::NamedEffect>>,
     pub named_moves: Map<(Sym, Sym), Map<Sym, Set<Sym>>>,
+    /// The kind a creature leaves and the one it goes to as an Aura falls off it: one creature, though neither kind is in the
+    /// lineage of the other (`same_object_moved`).
+    pub shed_kinds: Set<((Sym, Sym), (Sym, Sym))>,
     pub reducers: Map<Sym, Vec<(Ir, (f64, Sym, bool))>>,
     pub bans: Vec<(Sym, Sym, Sym, Ir)>,
     /// What counts its source in play, its player, and the static that gives permanents a card type.
@@ -669,6 +679,11 @@ pub struct Builder {
     pub count_filters: Map<Sym, (Vec<Sym>, Ir)>,
     pub count_bonuses_of: Vec<(Sym, Sym, Sym, Sym, f64, f64)>,
     pub gy_exile: Set<Sym>,
+    /// Per side, what an effect lets its player play from their graveyard for a time: the zone's modifier, what it accepts,
+    /// the place that holds while it lasts (`reads_lasting`).
+    pub yard_ways: Map<Sym, Vec<(Sym, Ir, Sym)>>,
+    /// While the casts from the graveyard of a cast from the hand are made (`cast`).
+    pub in_yard: bool,
     pub gated_grants: Vec<(Sym, Sym, Vec<Sym>, (Guard, Guard))>,
     pub counter_plus: Map<Sym, f64>,
     pub branches: Map<Sym, bool>,
@@ -803,6 +818,13 @@ impl Builder {
                     }
                     b.token_kinds.insert((owner, read::token_key(&spec)), name);
                 }
+            }
+        }
+        // a card put there face down: a creature of its own, whatever card it is
+        for (side, deck) in &decks {
+            let hidden = deck.iter().find_map(|d| face_down_card(d.get("rules")));
+            if let Some(hidden) = hidden {
+                b.piece(*side, FACE_DOWN.into(), hidden);
             }
         }
         // tokens given in play: a kind of their own, unless a card makes a token of that name
@@ -1290,6 +1312,14 @@ impl Builder {
                         whose
                     }
                 ),
+                1.0,
+            );
+        }
+        if kind == "countPlayerCounters" && quantity.get("counter").text() == super::speed::SPEED {
+            let whose = if mine { side } else { other(side) };
+            let place = sym!("{}:{whose}", super::speed::SPEED);
+            return tokens(
+                self.net.place_as(place, "counter", Some(whose), "", false),
                 1.0,
             );
         }
@@ -2464,7 +2494,7 @@ impl Builder {
     }
     pub fn leaving(&self, t: &Transition) -> Vec<(Sym, Sym, Sym)> {
         let mut out = Vec::new();
-        let on = |place: Sym| BATTLEFIELD_ZONES.contains(&parts_of(place).0) && place.contains(':');
+        let on = |place: Sym| place.on_battlefield() && place.colons() > 0;
         let held_in: Vec<(Sym, Expr)> = t.inputs.iter().copied().filter(|(p, _)| on(*p)).collect();
         if held_in.is_empty() && !t.inputs.iter().any(|(p, _)| p.starts_with("perms:")) {
             return out; // (it takes no permanent: asked of every move by several passes)
@@ -2473,16 +2503,17 @@ impl Builder {
         let or_one = |w: Expr| w.constant().filter(|c| *c != 0.0).unwrap_or(1.0);
         let some = |w: Expr| w.constant().unwrap_or(0.0) > 0.0;
         for side in self.net.players.iter().copied() {
-            let perms = sym!("perms:{side}");
+            // (`perms:{side}`, not made for each move)
+            let perms = |p: Sym| p.colons() == 1 && p.parts() == ("perms", side.as_str(), "");
             let taken: f64 = t
                 .inputs
                 .iter()
-                .filter(|(p, _)| *p == perms)
+                .filter(|(p, _)| perms(*p))
                 .fold(0.0, |sum, (_, w)| sum + or_one(*w));
             let given: f64 = t
                 .outputs
                 .iter()
-                .filter(|(p, w)| *p == perms && !token_extra(*w))
+                .filter(|(p, w)| perms(*p) && !token_extra(*w))
                 .fold(0.0, |sum, (_, w)| sum + or_one(*w));
             if taken <= given {
                 // another permanent entering as one leaves: the one taken from the battlefield to a named zone has left
@@ -2557,9 +2588,7 @@ impl Builder {
                     t.inputs
                         .iter()
                         .find(|(p, _)| {
-                            p.starts_with("dmg:")
-                                && side == *parts_of(*p).1
-                                && p.matches(':').count() >= 2
+                            p.starts_with("dmg:") && side == *parts_of(*p).1 && p.colons() >= 2
                         })
                         .map(|(p, _)| parts_of(*p).2.into())
                 })

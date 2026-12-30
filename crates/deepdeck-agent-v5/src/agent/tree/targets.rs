@@ -5,9 +5,10 @@ use super::{V5, ranked};
 use crate::agent::adversary::{Fit, fits_targets, named_ids};
 use crate::agent::decision::{Action, Card, Decision, attempt, text};
 use crate::agent::planner::{meet, names};
-use crate::agent::stack::{read_stack, ways};
+use crate::agent::stack::{amounts, read_stack, ways};
 use crate::agent::value::{Found, TreeAgent, me, signed};
 use crate::search::turn_tree::{Objet, Tirage, TurnTree};
+use deepdeck_net::cards::game_pieces::paid_then_triggers;
 use deepdeck_net::cards::readers::mana_value;
 use deepdeck_net::pynum::first_max;
 use deepdeck_net::{Ir, Map, Marking, Sym, Transition, ir, sym};
@@ -15,6 +16,9 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 const ASKED: &str = "triggerTargets:";
+/// "When you do, ... target ...": asked as the ability that made it resolves, once what it asks for is paid (CR 603.12).
+const REFLEXIVE: &str = "reflexiveTargets:";
+const REFLEXES: &str = "reflexiveTargets";
 /// What an instruction does to a target its controller would rather see on the other side.
 const HURTS: [&str; 14] = [
     "destroy",
@@ -81,7 +85,11 @@ enum Done {
 impl TreeAgent {
     /// The targets of a trigger put on the stack. None for any other question.
     pub(super) fn trigger_targets(&self, decision: &Decision) -> Option<Ir> {
-        let id = decision.request_id.as_str().strip_prefix(ASKED)?;
+        let asked = decision.request_id.as_str();
+        let (id, kind) = match asked.strip_prefix(ASKED) {
+            Some(id) => (id, "triggerTargets"),
+            None => (asked.strip_prefix(REFLEXIVE)?, REFLEXES),
+        };
         let actions = decision.actions();
         if actions.is_empty() {
             return None;
@@ -96,11 +104,30 @@ impl TreeAgent {
             options.entry(looks(decision, &action)).or_insert(action);
         }
         let options: Vec<Action> = options.into_values().collect();
-        let item = self.on_stack.borrow().get(&Sym::new(id)).cloned();
         let card = decision.raw().get("sourceCard").clone();
+        let held = self.on_stack.borrow().get(&Sym::new(id)).cloned();
+        let item = held.or_else(|| {
+            // (never seen on the stack: the only one of its card that makes such a trigger)
+            let rules = card.get("definition").get("rules").items().iter();
+            let makes = |rule: &&Ir| {
+                let mut nodes = rule.walk().into_iter();
+                nodes.any(|node| node.kind() == "createReflexiveTrigger")
+            };
+            let mut found = rules.filter(makes).filter(|_| kind == REFLEXES);
+            let rule = found.next().filter(|_| found.next().is_none())?;
+            Some(ir!({
+                "abilityKind": rule.kind(), "abilityRule": rule.clone(), "card": card.clone(),
+                "controller": decision.player_id, "targets": Ir::empty()
+            }))
+        });
+        // (what the net reads as an ability of its own is that one, no more the one that asked for the payment)
+        let item = item.map(|item| match paid_then_triggers(item.get("abilityRule")) {
+            Some((_, made)) if kind == REFLEXES => item.with("abilityRule", made),
+            _ => item,
+        });
         let name = text(card.get("definition").get("name"));
         if let [only] = &options[..] {
-            self.count("triggerTargets.only");
+            self.count(&format!("{kind}.only"));
             self.say(
                 decision,
                 only.label(),
@@ -110,14 +137,8 @@ impl TreeAgent {
             return Some(decision.choose(only));
         }
         let read = attempt(|| {
-            let weighed = self.way_weighed(
-                decision,
-                item.as_ref()?,
-                name,
-                &options,
-                "triggerTargets",
-                &|_| None,
-            );
+            let weighed =
+                self.way_weighed(decision, item.as_ref()?, name, &options, kind, &|_| None);
             let best = weighed.ok().flatten()?;
             Some(decision.choose(&options[best]))
         });
@@ -126,7 +147,7 @@ impl TreeAgent {
             None
         });
         Some(own.unwrap_or_else(|| {
-            self.count(&format!("triggerTargets.unread.{name}"));
+            self.count(&format!("{kind}.unread.{name}"));
             let rule = item.as_ref().map(|item| item.get("abilityRule"));
             let action = self.by_side(decision, rule.unwrap_or(&Ir::Null), &options);
             self.say(
@@ -202,12 +223,15 @@ impl TreeAgent {
             Sym::new("opponent")
         };
         let there = match index {
-            Some(index) => dealt(&tree, side, rule, card, index, raw),
+            Some(index) => dealt(&tree, side, item, index, raw),
             None => Some(vec![]),
         };
-        let Some(there) = there else {
+        let Some(mut there) = there else {
             return Ok(None);
         };
+        if let Some(index) = index.filter(|_| kind == REFLEXES) {
+            there.extend(paid_counters(&tree, &root, side, name, index));
+        }
         let holding = |m: &Marking| {
             let mut m = m.clone();
             there.iter().for_each(|(p, n)| m.set(*p, *n));
@@ -215,7 +239,11 @@ impl TreeAgent {
         };
         let at = holding(&root);
         // the net's moves of this trigger, and those that take the targets of each option
-        let moves = ways(&tree, &at, item, side);
+        let found = ways(&tree, &at, item, side);
+        if let Some(what) = &found.unread {
+            self.count(what);
+        }
+        let moves = found.moves;
         let mut read: Map<Sym, (Done, usize)> = Map::default();
         let mut unread = 0;
         // (for half the time at most: the options not reached are told as not read)
@@ -284,6 +312,7 @@ impl TreeAgent {
             &root,
             &raw.with("stack", Ir::list(others)),
             decision.player_id,
+            &|what| self.count(what),
         );
         if others.is_none() {
             self.count(&format!("{kind}.stackUnread"));
@@ -394,26 +423,45 @@ impl TreeAgent {
 }
 
 /// What the moves of this ability take beside the hand and the board: the damage its event told. None when it is not known.
-fn dealt(
-    tree: &TurnTree,
-    side: Sym,
-    rule: &Ir,
-    card: &Ir,
-    index: usize,
-    raw: &Ir,
-) -> Option<Vec<(Sym, f64)>> {
+fn dealt(tree: &TurnTree, side: Sym, item: &Ir, index: usize, raw: &Ir) -> Option<Vec<(Sym, f64)>> {
+    let (card, rule) = (item.get("card"), item.get("abilityRule"));
     let own = names(Some(text(card.get("definition").get("name"))));
     let mut there: Vec<(Sym, f64)> = vec![];
     for t in tree.net.transitions.values() {
         let Some(called) = t.card.filter(|c| meet(&own, &names(Some(*c)))) else {
             continue;
         };
-        let amount = sym!("trig:{side}:{called}:{index}:amount");
-        if tree.net.has(amount) && !there.iter().any(|(p, _)| *p == amount) {
-            there.push((amount, super::optional::damage(rule, card, raw)?));
+        // (a player who is not told: no move is read, and `ways` says so)
+        let place = sym!("trig:{side}:{called}:{index}");
+        for amount in amounts(tree, item, side, place).unwrap_or_default() {
+            if !there.iter().any(|(p, _)| *p == amount) {
+                there.push((amount, super::optional::damage(rule, card, raw)?));
+            }
         }
     }
     Some(there)
+}
+
+/// The counters of its player that the moves of this ability take: they are paid already, and the moves pay them again.
+fn paid_counters(
+    tree: &TurnTree,
+    root: &Marking,
+    side: Sym,
+    name: Sym,
+    index: usize,
+) -> Option<(Sym, f64)> {
+    let own = names(Some(name));
+    let pool = sym!("counters:{side}");
+    let taken = tree.net.transitions.values().filter(|t| {
+        t.side == Some(side)
+            && *t.told("ability") == Ir::Int(index as i64)
+            && meet(&own, &names(t.card))
+    });
+    let most = taken
+        .flat_map(|t| t.inputs.iter().filter(|(p, _)| *p == pool))
+        .map(|(_, w)| w.value(root))
+        .fold(0.0, f64::max);
+    (most > 0.0).then(|| (pool, root.at(pool) + most))
 }
 
 fn called(decision: &Decision, card: &Card) -> String {

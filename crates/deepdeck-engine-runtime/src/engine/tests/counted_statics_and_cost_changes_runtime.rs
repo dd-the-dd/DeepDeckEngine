@@ -309,6 +309,7 @@ fn damage_to_opponents_grows_by_the_counters_on_the_source() {
                     },
                     3,
                     true,
+                    Vec::new(),
                     &mut OptionalQuantityProvider(None),
                 )
                 .expect("the replacement applies");

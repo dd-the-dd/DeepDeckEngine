@@ -109,6 +109,10 @@ impl Among {
         }
     }
 
+    pub(crate) fn least(&self) -> usize {
+        self.least
+    }
+
     pub(crate) fn most(&self) -> usize {
         self.most
     }
@@ -151,6 +155,36 @@ impl Among {
             });
         }
         out
+    }
+
+    /// The sets of `all` made one at a time, those of the fewest cards first. None in between: a part of a set was looked at, and
+    /// whoever asks may see whether there is time for more.
+    pub(crate) fn one_by_one(&self) -> impl Iterator<Item = Option<Vec<Sym>>> + '_ {
+        let mut sizes = self.least..=self.most;
+        let mut size = 0;
+        let mut parts: Vec<(usize, Vec<Sym>)> = vec![];
+        std::iter::from_fn(move || {
+            let Some((kind, taken)) = parts.pop() else {
+                size = sizes.next()?;
+                parts.push((0, vec![]));
+                return Some(None);
+            };
+            let short = size - taken.len();
+            if short == 0 {
+                return Some(self.allows(&taken).then_some(taken));
+            }
+            if self.kinds[kind..].iter().map(Vec::len).sum::<usize>() < short {
+                return Some(None);
+            }
+            let cards = &self.kinds[kind];
+            for n in 0..=cards.len().min(short) {
+                let more = [&taken[..], &cards[..n]].concat();
+                if n == 0 || may_grow(&self.choice, &more) {
+                    parts.push((kind + 1, more));
+                }
+            }
+            Some(None)
+        })
     }
 
     /// The set of the cards worth the most by themselves. None when no allowed set was found.
@@ -521,6 +555,25 @@ mod tests {
         assert_eq!(found[0].1, 20.0);
         let dearest = sets.dearest(&|id| number(&id) as f64).expect("a set");
         assert!(sum(&dearest) <= 20.0);
+    }
+
+    #[test]
+    fn the_sets_made_one_by_one_are_all_the_sets() {
+        let values = ir!({"a1": 1_i64, "a2": 1_i64, "b1": 2_i64, "c1": 3_i64});
+        let rule = ir!({"kind": "totalAtLeast", "value": 3_i64}).with("values", values);
+        let asked = ir!({"kind": "cardSelection"}).with("setConstraints", Ir::list([rule]));
+        for choice in [Ir::Null, asked] {
+            let among = among(&["a1", "a2", "b1", "c1"], (1, 3), choice);
+            let ordered = |sets: Vec<Vec<Sym>>| -> Vec<Vec<Sym>> {
+                let mut sets = sets;
+                sets.iter_mut().for_each(|set| set.sort());
+                sets.sort();
+                sets
+            };
+            let made: Vec<Vec<Sym>> = among.one_by_one().flatten().collect();
+            assert!(made.is_sorted_by_key(Vec::len));
+            assert_eq!(ordered(made), ordered(among.all()));
+        }
     }
 
     /// Of thirty cards any number may be taken, and only the sets of three that begin with one of the first ten are offered.

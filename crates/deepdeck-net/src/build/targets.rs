@@ -11,6 +11,7 @@ use super::tools::{
     text_or, tok, type_line, variant, who,
 };
 use crate::cards::cast_profile::walk;
+use crate::cards::face_down::{FACE_DOWN, gone_to};
 use crate::cards::graph::other;
 use crate::cards::readers::{
     self, Swap, X_DECISION, castable_from_exile, counted_value, counters_put_before, flicker,
@@ -369,7 +370,7 @@ impl Builder {
                 out.extend(more);
             }
         }
-        for (effect, _, keyword) in grants {
+        for (n, (effect, _, keyword)) in grants.iter().enumerate() {
             if effect.get("choices").truthy() {
                 // one keyword chosen as it resolves (a colour): a variant per choice, the moves every choice shares
                 // (the base kept) once. On its own source, again on each kind the choices made, until no new kind
@@ -390,10 +391,33 @@ impl Builder {
                 out = chosen.into_values().collect();
                 continue;
             }
-            out = out
+            // the keywords this same target gains before this one: one creature gets them all
+            let object = effect.get("object");
+            let before: Vec<Sym> = grants[..n]
                 .iter()
-                .flat_map(|t| self.expand_grant(t, effect, *keyword))
+                .filter(|(e, _, _)| object.kind() == "chosenTarget" && e.get("object") == object)
+                .map(|(_, _, keyword)| *keyword)
                 .collect();
+            let mut all: Vec<Transition> = Vec::new();
+            for t in &out {
+                if let Some(at) = self.granted_at(t).filter(|_| !before.is_empty()) {
+                    all.push(self.grant_beside(t, at, *keyword));
+                    continue;
+                }
+                // (else it had the first ones already, or none is the target)
+                let made = self.expand_grant(t, effect, *keyword);
+                all.extend(made.into_iter().filter(|made| {
+                    let to = (
+                        made.side.unwrap_or(Sym::new("")),
+                        text_of(made.told("kind")),
+                    );
+                    made.id == t.id
+                        || self.net.kinds.get(&to).is_none_or(|info| {
+                            before.iter().all(|k| has_keyword(&info.keywords, k))
+                        })
+                }));
+            }
+            out = all;
         }
         let bare = std::mem::take(&mut self.bare_pumps);
         self.grant_pump = false;
@@ -418,6 +442,9 @@ impl Builder {
         let node = node(&self.card_of_move(base), &path_of(edge));
         let until = node.get("until").kind() == "sourceLeavesBattlefield";
         if !node.is_map() || (!node.get("linkToSource").truthy() && !until) {
+            return vec![];
+        }
+        if self.returns_hidden(card) {
             return vec![];
         }
         let side = who(base.side);
@@ -1034,6 +1061,46 @@ impl Builder {
         t
     }
 
+    /// Where the target is that this move gave a keyword (`expand_grant`), in the kind made for it.
+    pub fn granted_at(&self, t: &Transition) -> Option<Sym> {
+        if !t.told(crate::shields::AIMS).truthy() {
+            return None;
+        }
+        let from = text_of(t.told("kind"));
+        t.outputs.iter().map(|(p, _)| *p).find(|p| {
+            let (zone, q, kind) = parts(*p);
+            BATTLEFIELD_ZONES.contains(&zone)
+                && kind != from.as_str()
+                && t.inputs
+                    .iter()
+                    .any(|(held, _)| parts(*held) == (zone, q, from.as_str()))
+        })
+    }
+
+    /// One more keyword for the creature that got one from this move (`expand_grant`), the same target.
+    fn grant_beside(&mut self, base: &Transition, at: Sym, keyword: Sym) -> Transition {
+        let (zone, q, kind) = parts(at);
+        let (q, kind) = (Sym::new(q), Sym::new(kind));
+        let info = self.net.kinds[&(q, kind)].clone();
+        if has_keyword(&info.keywords, &keyword) {
+            return base.clone();
+        }
+        if matches!(keyword.as_str(), "haste" | "cantBlock" | "indestructible") {
+            self.said(sym!("grant:{keyword}BesideAnother"));
+            return base.clone();
+        }
+        let derived = self.keyword_derived(q, kind, &info, keyword);
+        let there = sym!("{zone}:{q}:{derived}");
+        let mut t = variant(
+            base,
+            sym!("{}+{keyword}", base.id),
+            sym!("{}: it gets {keyword}", base.label),
+        );
+        t.outputs = renamed_arcs(&t.outputs, &Map::from_iter([(at, there)]));
+        crate::shields::grant(&mut t, keyword);
+        t
+    }
+
     /// `_grant_on_target`: a keyword granted to the creature the move already targets (`_follow_target`).
     pub fn grant_on_target(&mut self, base: &Transition, keyword: Sym) -> Vec<Transition> {
         let same = || vec![base.clone()];
@@ -1586,6 +1653,7 @@ impl Builder {
                     }
                     t.guards.push(Guard::le(dmg, below));
                     if loose {
+                        t.tell("targetSide", q); // (no arc of it says whose creature it targets)
                         t.guards.push(present(q, kind));
                     }
                     t.outputs = kept.iter().copied().chain([(dmg, hit)]).collect();
@@ -2158,6 +2226,15 @@ impl Builder {
         vec![there, gone]
     }
 
+    /// A face-down card an effect would bring back: it comes back face up, a card the net does not know.
+    fn returns_hidden(&mut self, card: Sym) -> bool {
+        let hidden = card == *FACE_DOWN;
+        if hidden {
+            self.said("faceDown:returned");
+        }
+        hidden
+    }
+
     /// `_returned_from_exile`: a creature exiled, then returned to the battlefield by the same effect.
     pub fn returned_from_exile(
         &mut self,
@@ -2174,7 +2251,7 @@ impl Builder {
         let found = flicker(source, path).filter(|found| found.step.is_none())?;
         let card = info.card.filter(|c| !c.is_empty()).unwrap_or(kind);
         let owner = owner_of(q, kind);
-        if !self.net.kinds.contains_key(&(owner, card)) {
+        if self.returns_hidden(card) || !self.net.kinds.contains_key(&(owner, card)) {
             return None;
         }
         let types: Set<Sym> = std::iter::once("Creature".into())
@@ -2189,7 +2266,20 @@ impl Builder {
             (sym!("creatures:{owner}"), one()),
             (sym!("perms:{owner}"), one()),
         ];
+        // a new object (CR 400.7): what the one exiled had is gone (`marks_leave`)
+        let anew = self.net.place_as(
+            sym!("anew:{owner}:{card}"),
+            "event",
+            Some(owner),
+            &format!("{card} is back from exile"),
+            true,
+        );
+        out.push((anew, one()));
         if found.counters != 0.0 {
+            out.push((
+                self.rule_place(sym!("anewWith:{owner}:{card}"), owner),
+                constant(found.counters),
+            ));
             out.push((sym!("boost:{owner}:{card}"), carried_const(found.counters)));
             out.push((sym!("tough:{owner}:{card}"), carried_const(found.counters)));
             out.push((
@@ -2217,7 +2307,8 @@ impl Builder {
         let Some(step) = found.step else {
             return vec![];
         };
-        if !self.defines(owner, card)
+        if self.returns_hidden(card)
+            || !self.defines(owner, card)
             || (!found.owner && owner != side)
             || type_line(&self.card_def(owner, card)).contains("Aura")
         {
@@ -2248,7 +2339,7 @@ impl Builder {
         let Some(cost) = castable_from_exile(source, path) else {
             return vec![];
         };
-        if !self.defines(owner, card) || self.is_piece(owner, card) {
+        if self.returns_hidden(card) || !self.defines(owner, card) || self.is_piece(owner, card) {
             return vec![];
         }
         let place = self
@@ -2429,14 +2520,7 @@ impl Builder {
                     continue;
                 }
                 let to = owner_of(q, kind);
-                let buried: Arcs = if info.card_copy {
-                    vec![
-                        (sym!("gy:{to}"), one()),
-                        (sym!("gy:{to}:{}", who(info.card)), one()),
-                    ]
-                } else {
-                    vec![]
-                };
+                let buried = gone_to("gy", to, who(info.card), info.token);
                 let card = info.card.filter(|c| !c.is_empty()).unwrap_or(kind);
                 leaving.extend(BATTLEFIELD_ZONES.map(|zone| {
                     (
@@ -2572,10 +2656,16 @@ impl Builder {
             _ => "",
         };
         let hasty = self.moved_with_haste(base, edge);
-        let counted = counted_value(edge.get("filter"));
-        let accepted = counted
-            .as_ref()
-            .map_or_else(|| edge.get("filter").clone(), |(_, rest)| rest.clone());
+        // (the X of the move, in what the card must be)
+        let x = base.told("x");
+        let by_x = !x.is_null() && mentions_x(edge.get("filter"));
+        let filter = if by_x {
+            with_x(edge.get("filter"), x)
+        } else {
+            edge.get("filter").clone()
+        };
+        let counted = counted_value(&filter);
+        let accepted = counted.as_ref().map_or(filter, |(_, rest)| rest.clone());
         let give = edge.get("give");
         let givable = if give.is_null() {
             vec![]
@@ -2731,7 +2821,9 @@ impl Builder {
             return out;
         }
         if out.is_empty() {
-            self.said(sym!("pick:{source}->{target}:noMatch"));
+            if !by_x {
+                self.said(sym!("pick:{source}->{target}:noMatch"));
+            } // (else too small an X finds no card of the deck)
             return vec![base.clone()];
         }
         if zone == "gy" && base.is("trigger") {

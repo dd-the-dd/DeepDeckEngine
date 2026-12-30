@@ -7,9 +7,10 @@ use crate::engine::PrintedRules;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
+use super::quantity_replacement::OptionalQuantityProvider;
 use super::{
-    CardDefinition, EngineError, GameEngine, ManaRequirement, RuntimeBinding, StackObject,
-    integer_value, numeric_expression_supported, player_reference_supported,
+    CardDefinition, DecisionProvider, EngineError, GameEngine, ManaRequirement, RuntimeBinding,
+    StackObject, integer_value, numeric_expression_supported, player_reference_supported,
     triggered_event_variants, triggered_rule_supported, value_kind,
 };
 
@@ -147,10 +148,11 @@ impl GameEngine {
         stack_object: &StackObject,
         bindings: &mut BTreeMap<String, RuntimeBinding>,
         decisions: &BTreeMap<String, Value>,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<bool, EngineError> {
         if value_kind(effect) == Some("setLifeTotal") {
             return self
-                .execute_set_life_total(effect, stack_object, bindings, decisions)
+                .execute_set_life_total(effect, stack_object, bindings, decisions, provider)
                 .map(|()| true);
         }
         let Some(kind @ ("gainLife" | "loseLife")) = value_kind(effect) else {
@@ -211,7 +213,7 @@ impl GameEngine {
             }
         } else {
             for player_id in self.resolve_players(&effect["player"], stack_object, bindings) {
-                self.gain_life(&player_id, amount)?;
+                self.gain_life(&player_id, amount, Some(&mut *provider))?;
             }
         }
         Ok(true)
@@ -229,6 +231,7 @@ impl GameEngine {
         stack_object: &StackObject,
         bindings: &mut BTreeMap<String, RuntimeBinding>,
         decisions: &BTreeMap<String, Value>,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<(), EngineError> {
         if self.numeric_amount_requires_initially_illegal_target(
             &effect["amount"],
@@ -263,7 +266,7 @@ impl GameEngine {
                 let gained = total
                     .checked_sub(current)
                     .ok_or_else(|| EngineError::new("life-total gain overflow"))?;
-                self.gain_life(&player_id, gained)?;
+                self.gain_life(&player_id, gained, Some(&mut *provider))?;
             } else if total < current {
                 let lost = current
                     .checked_sub(total)
@@ -728,57 +731,37 @@ pub(super) struct PreparedLifeGain {
     pub life_after: i32,
 }
 impl GameEngine {
+    /// The player who gains the life orders the replacements of the gain with
+    /// `provider` (CR 616.1).
     pub(super) fn prepare_life_gain(
         &self,
         player_id: &str,
         amount: i32,
+        provider: &mut OptionalQuantityProvider<'_>,
     ) -> Result<Option<PreparedLifeGain>, EngineError> {
         let index = self.player_index(player_id)?;
-        self.prepare_life_gain_at_life(player_id, amount, self.state.players[index].life)
+        self.prepare_life_gain_at_life(player_id, amount, self.state.players[index].life, provider)
+    }
+    /// Whether a rule forbids this player's life gains (CR 119.8).
+    pub(super) fn life_gain_is_prevented(&self, player_id: &str) -> bool {
+        self.state.rule_modifiers.iter().any(|modifier| {
+            value_kind(modifier) == Some("lifeTotalCannotChange")
+                && modifier["playerId"].as_str() == Some(player_id)
+        }) || self.player_action_prohibited(player_id, "gainLife")
     }
     pub(super) fn prepare_life_gain_at_life(
         &self,
         player_id: &str,
         amount: i32,
         before: i32,
+        provider: &mut OptionalQuantityProvider<'_>,
     ) -> Result<Option<PreparedLifeGain>, EngineError> {
         self.player_index(player_id)?;
-        let prevented = self.state.rule_modifiers.iter().any(|modifier| {
-            value_kind(modifier) == Some("lifeTotalCannotChange")
-                && modifier["playerId"].as_str() == Some(player_id)
-        }) || self.player_action_prohibited(player_id, "gainLife");
-        let multiplier = if prevented {
-            1
-        } else {
-            self.shared_battlefield_static_modifiers()
-                .iter()
-                .filter(|(source, modifier)| {
-                    source.controller == player_id
-                        && value_kind(modifier) == Some("multiplyLifeGain")
-                })
-                .try_fold(1_i32, |factor, (_, modifier)| {
-                    let next =
-                        super::integer_value(&modifier["factor"]).filter(|next| *next >= 1)?;
-                    factor.checked_mul(next)
-                })
-                .ok_or_else(|| {
-                    EngineError::new("life-gain multiplier product overflow or invalid factor")
-                })?
-        };
+        let prevented = self.life_gain_is_prevented(player_id);
         let actual = if prevented {
             0
         } else {
-            // CR 614.1a: static life-gain replacements. The fixed-order legacy
-            // multiplier cannot be interleaved with them (CR 616.1).
-            let (replaced, applied) = self.apply_life_gain_replacements(player_id, amount)?;
-            if applied && multiplier != 1 {
-                return Err(EngineError::new(
-                    "life gain has competing replacements requiring the affected player's choice",
-                ));
-            }
-            replaced
-                .checked_mul(multiplier)
-                .ok_or_else(|| EngineError::new("modified life gain overflow"))?
+            self.apply_life_gain_replacements(player_id, amount, provider)?
         };
         let after = before
             .checked_add(actual)

@@ -32,6 +32,8 @@ pub const MODEL: &str = "net-value/v1";
 pub const RESERVE: f64 = 0.1;
 /// The share of the time left that a decision waits for a net being built, before it does without.
 pub const WAITING: f64 = 0.5;
+/// The seconds of a wait that nothing ends but the net itself.
+const NO_LIMIT: f64 = 1e6;
 /// A reading has this long (a quarter of the budget at most) whatever was spent before it.
 pub const EARLY_MS: f64 = 100.0;
 /// The answer is ready this long before the Engine stops waiting for it.
@@ -276,7 +278,11 @@ pub struct TreeAgent {
     pub first_to_last: RefCell<Vec<Sym>>,
     /// The cards still to discard of those chosen at once at the end of the turn.
     pub discarding: RefCell<Vec<Sym>>,
+    /// What I played last: the Engine asks what pays for it before the observation shows it.
+    pub playing: RefCell<Option<Action>>,
     pub on_stack: RefCell<Map<Sym, Ir>>,
+    /// The objects a payment was weighed with, and the question that will ask for them.
+    pub to_give: RefCell<Option<(Sym, Vec<Sym>)>>,
     pub went: RefCell<Vec<Played>>,
     /// The positions this turn's decisions were taken at (`stood_at`), and the turn.
     pub stood: RefCell<(i64, Set<MarkingKey>)>,
@@ -382,10 +388,12 @@ impl TreeAgent {
             gone: Cell::new((0, 0)),
             performed: RefCell::default(),
             discarding: RefCell::default(),
+            playing: RefCell::default(),
             on_top: RefCell::default(),
             just_ordered: RefCell::default(),
             first_to_last: RefCell::default(),
             on_stack: RefCell::default(),
+            to_give: RefCell::default(),
             went: RefCell::default(),
             stood: RefCell::default(),
             present: Cell::default(),
@@ -512,7 +520,10 @@ impl TreeAgent {
             .map(|choice| choice.explain(6))
     }
 
+    /// The first errors of the match are kept as they are; all of them are counted by kind (`error.NetTooLarge`).
     pub fn note(&self, error: String) {
+        let kind = error.split(['(', ':', '\n']).next().unwrap_or_default();
+        self.count(&format!("error.{}", kind.trim()));
         let mut held = self.value_errors.borrow_mut();
         if held.len() < 5 {
             held.push(Sym::from(error));
@@ -1052,13 +1063,16 @@ impl TreeAgent {
         // (a net without the cards that can come back does not see what they do)
         let mut also = whole::offered_cards(decision);
         also.extend(whole::brought_back(raw, player_id));
+        also.extend(whole::known_on_top(raw, player_id));
         let needed = whole::needed(decision);
         let [now, near] =
             [Size::Now, Size::Near].map(|size| self.there(raw, player_id, size, &also, &needed));
         let largest = wide.then(|| self.there(raw, player_id, Size::Wide, &also, &needed));
         let most = largest.as_ref().unwrap_or(&near);
+        let mut beside = None;
         if !self.has_net(&most.key) {
-            if let Some(job) = self.ask_near(&near, most) {
+            beside = self.ask_near(&near, most);
+            if let Some(job) = beside {
                 if !self.has_net(&near.key) {
                     let left = WAITING * self.left();
                     if self.ahead.spent(job) <= left {
@@ -1088,7 +1102,20 @@ impl TreeAgent {
             key = best_of(made, fit, |(_, net)| net.transitions.len()).map(|(k, _)| k.clone());
             drop(nets);
             if key.is_none() && !self.has_net(&now.key) {
-                key = self.made_now(&now).filter(|_| ready(&&now));
+                // (the same net is being made beside: it is nearer to its end than one begun here)
+                let same = |job: &Sym| {
+                    let jobs = self.jobs.borrow();
+                    jobs.get(job).is_some_and(|j| j.key == now.key)
+                };
+                if let Some(job) = beside.filter(same) {
+                    self.waited_out(job);
+                }
+                key = if self.has_net(&now.key) {
+                    Some(now.key.clone())
+                } else {
+                    self.made_now(&now)
+                };
+                key = key.filter(|_| ready(&&now));
             }
         }
         let key = key?;
@@ -1105,14 +1132,42 @@ impl TreeAgent {
             .set(self.waited.get() + 1000.0 * (self.now() - began));
     }
 
+    /// Waits until the Engine's deadline for a net made beside the decisions, unless its line has another to make too. What it
+    /// takes over its share is given back to the reading.
+    fn waited_out(&self, job: Sym) {
+        if self.ahead.busy(job, true) {
+            return;
+        }
+        let (began, left) = (self.now(), WAITING * self.left());
+        let last = self.last_moment();
+        self.waits(job, last.map_or(NO_LIMIT, |last| (last - began).max(0.0)));
+        self.count("net.waitedOut");
+        self.collect_near();
+        self.give_back(began, left, last);
+    }
+
+    /// When an answer must be on its way, if the Engine said until when it waits.
+    fn last_moment(&self) -> Option<f64> {
+        let by = self.answer_by.get();
+        by.map(|by| by - DEADLINE_MARGIN_MS / 1000.0)
+    }
+
+    /// The time taken since `began` over the share `left` is added to the decision's, until `last`.
+    fn give_back(&self, began: f64, left: f64, last: Option<f64>) {
+        let over = self.now() - began - left.max(0.0);
+        if over > 0.0 {
+            let most = last.map_or(f64::INFINITY, |last| 1000.0 * (last - self.started.get()));
+            let budget = self.budget.get();
+            self.budget
+                .set(budget.max((budget + 1000.0 * over).min(most)));
+        }
+    }
+
     /// The key of the net of `there`, made on the decision's time, until the Engine's deadline. What it takes over its share is
     /// given back to the reading.
     fn made_now(&self, there: &There) -> Option<NetKey> {
         let (began, left) = (self.now(), WAITING * self.left());
-        let last = self
-            .answer_by
-            .get()
-            .map(|by| by - DEADLINE_MARGIN_MS / 1000.0);
+        let last = self.last_moment();
         let until = last.filter(|_| self.counted.is_none());
         let want = self.planner.want(
             Sym::new(AT_HAND),
@@ -1153,13 +1208,7 @@ impl TreeAgent {
             let size = [there.key.len(), net.transitions.len(), net.places.len()];
             self.made_size.set(size.map(|n| n as i64));
         }
-        let over = self.now() - began - left.max(0.0);
-        if over > 0.0 {
-            let most = last.map_or(f64::INFINITY, |last| 1000.0 * (last - self.started.get()));
-            let budget = self.budget.get();
-            self.budget
-                .set(budget.max((budget + 1000.0 * over).min(most)));
-        }
+        self.give_back(began, left, last);
         out
     }
 
@@ -1452,7 +1501,8 @@ impl TreeAgent {
                 && raw.get("players").truthy()
                 && !whole()
             {
-                let also = whole::brought_back(&coming, player_id);
+                let mut also = whole::brought_back(&coming, player_id);
+                also.extend(whole::known_on_top(&coming, player_id));
                 self.ask_near(
                     &self.there(&coming, player_id, Size::Near, &also, &there),
                     &self.there(&coming, player_id, Size::Wide, &also, &there),

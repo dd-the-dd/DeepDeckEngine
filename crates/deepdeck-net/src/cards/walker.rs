@@ -9,6 +9,7 @@ use crate::build::counters::exiled_cards;
 use crate::build::time_counters::{counters_of, in_set_aside};
 use crate::cards::card_fields::{is_digits, symbols};
 use crate::cards::cast_profile::{TURNS_AHEAD, entering_options};
+use crate::cards::face_down::turned_down;
 use crate::cards::game_pieces::game_piece;
 use crate::cards::graph::{Extra, GraphBuilder, integer, other};
 use crate::cards::quantities::land_filter;
@@ -2106,6 +2107,7 @@ impl<'a> CardWalker<'a> {
                 path,
                 x! {"protection": kind},
             ),
+            "makesTrigger" => {} // an ability of its own (`reflexes_apart`)
             "createReflexiveTrigger" => {
                 self.effects(
                     effect.get("ability").get("effects"),
@@ -3002,6 +3004,17 @@ impl<'a> CardWalker<'a> {
             cards = cards.get("objects");
         }
         let to = effect.get("to");
+        if turned_down(effect) {
+            let via = self.ability;
+            self.emit(
+                "moves",
+                Res(me, "library"),
+                Res(me, "creatures"),
+                path,
+                x! {"via": via, "quantity": cards.get("count"), "optional": optional, "faceDown": true},
+            );
+            return;
+        }
         let source = match self.bound(cards) {
             Some(source) if ZONES.contains(&to.kind()) => source,
             _ => return self.missing(&format!("moveCards:{}", cards.get("kind").py_str()), path),
