@@ -17,7 +17,8 @@ fn coloured(name: &str, cost: &str, color: &str, size: &str) -> Ir {
         .with("colors", vec![Ir::from(color)])
 }
 
-/// The net an agent reads has no part of the compact form: each protection is a kind, each sacrifice one move.
+/// The net an agent reads has no part of the compact form: each protection is a kind, and the target
+/// of an enter trigger is chosen with the cast. A sacrifice and its trigger are two moves there too (`reflexes`).
 #[test]
 fn the_net_an_agent_reads_is_written_out() {
     let cards = Cards::read(FIXTURE).with(coloured("Bear", "{G}", "G", "2"));
@@ -31,8 +32,12 @@ fn the_net_an_agent_reads_is_written_out() {
     assert!(kind("Bear+protection:W"), "one protection");
     let two = |(q, k): &(Sym, Sym)| *q == side && letters(k) == 2;
     assert!(net.kinds.keys().any(two), "two protections");
-    let owed = |p: &Sym| p.contains(":reflex:") || p.contains("owed:") && p.contains(":enters:");
-    assert!(!net.places.keys().any(owed), "a trigger of its own move");
+    let owed = |of: &str| {
+        let mut places = net.places.keys();
+        places.any(|p| p.starts_with("owed:") && p.contains(of))
+    };
+    assert!(!owed(":enters:"), "an enter trigger of its own move");
+    assert!(owed(":reflex:"), "Minsc & Boo's sacrifice, then its damage");
 }
 
 /// Red damage to each creature: it targets nothing.

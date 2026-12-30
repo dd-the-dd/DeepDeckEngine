@@ -49,9 +49,13 @@ fn given_up(rule: &Ir) -> Option<Ir> {
 }
 
 impl Builder {
-    /// Whether the ability is made in two moves: it sacrifices as it resolves, once, and no number is chosen with it.
+    /// Whether the ability is made in two moves: it sacrifices as it resolves, once, no number is chosen with it, and it is
+    /// activated only as a sorcery. One activated in response to itself would change what its first trigger reads.
     pub fn in_two_moves(&self, rule: &Ir) -> bool {
-        !self.together && given_up(rule).is_some() && !rule.repr().contains("decisionResult")
+        !self.together
+            && given_up(rule).is_some()
+            && rule.get("activationCondition").kind() == "sorceryTiming"
+            && !rule.repr().contains("decisionResult")
     }
 
     /// The two moves of `t`, whose first `costs_end` arcs (in, out) are the ability's costs and the others its effects.
@@ -236,9 +240,8 @@ impl Builder {
                 .iter()
                 .filter(|t| told(t, "owes") && t.inputs.iter().any(|(p, _)| *p == owed))
                 .collect();
-            // The same ability activated again before its trigger has resolved would change what the trigger reads. A known
-            // gap for one used at instant speed (CR 602.2: it may be activated again in response); it takes no legal move
-            // from Minsc & Boo, once per turn and at sorcery speed (CR 606.3), the only such card of the fixtures.
+            // The same ability activated again before its trigger has resolved would change what the trigger reads: it takes
+            // no legal move from an ability used only as a sorcery (CR 606.3), the only ones made in two moves.
             let mut held: Vec<Guard> = follow
                 .iter()
                 .filter_map(|t| t.told("held").sym())
@@ -269,7 +272,7 @@ impl Builder {
     /// written once for every payment that leads to the same ones. Run just before `held_targets`, which puts the trigger on
     /// the stack where it can be answered.
     pub fn enters_then_aims(&mut self) {
-        if self.together {
+        if self.aimed_as_cast {
             return;
         }
         let mut casts: Map<(Sym, Option<u32>), Vec<Arc<Transition>>> = Map::default();

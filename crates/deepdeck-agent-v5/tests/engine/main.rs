@@ -34,6 +34,7 @@ mod order;
 mod other_player;
 mod payments;
 mod picks;
+mod reflexes;
 mod repeats;
 mod repeats_win;
 mod replaced;

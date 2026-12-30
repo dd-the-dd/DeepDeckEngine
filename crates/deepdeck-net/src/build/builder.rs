@@ -895,7 +895,8 @@ pub fn build_petri_net(
         most,
         &Form {
             written: Some(STACKED_PROTECTIONS),
-            together: true,
+            together: false,
+            aimed_as_cast: true,
             proof: false,
         },
         breath,
@@ -921,6 +922,7 @@ pub fn build_short_net(
         &Form {
             written: None,
             together: false,
+            aimed_as_cast: false,
             proof: false,
         },
         breath,
@@ -933,6 +935,8 @@ struct Form {
     written: Option<usize>,
     /// `Builder::together`.
     together: bool,
+    /// `Builder::aimed_as_cast`.
+    aimed_as_cast: bool,
     /// The reference of the compact net: a creature given protection once blocked stays blocked (`PetriNet::written`).
     proof: bool,
 }
@@ -948,6 +952,7 @@ pub fn build_written_net(deck_a: &[Ir], deck_b: &[Ir], colors: usize) -> PetriNe
         &Form {
             written: Some(colors),
             together: false,
+            aimed_as_cast: false,
             proof: true,
         },
         &crate::stop::Breath::default(),
@@ -965,6 +970,7 @@ pub fn build_net_together(deck_a: &[Ir], deck_b: &[Ir]) -> PetriNet {
         &Form {
             written: None,
             together: true,
+            aimed_as_cast: true,
             proof: false,
         },
         &crate::stop::Breath::default(),
@@ -988,6 +994,7 @@ fn built(
             builder.net.most = most;
             builder.written = form.written;
             builder.together = form.together;
+            builder.aimed_as_cast = form.aimed_as_cast;
             builder.net.written = form.proof;
             builder.net.breath = breath.clone();
             builder.legend_marks = legend_marks.clone();
