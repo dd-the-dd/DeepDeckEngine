@@ -1471,6 +1471,24 @@ fn recognize_effect_sequence_attempt_scoped(
                             attempt.enter("effect.causative.verb");
                             super::consume_causative_introducer(attempt)?;
                         }
+                        // `If it doesn't have suspend, it gains suspend`
+                        // over the card the previous action exiled.
+                        if !causative
+                            && !memory.effects.is_empty()
+                            && let Some(grant) = super::try_recognize_suspend_grant(attempt)
+                        {
+                            return Ok(LocalEffectNode::CardAction(
+                                super::CardActionNode::GrantKeyword(grant),
+                            ));
+                        }
+                        if !causative
+                            && let Some(time_counters) =
+                                super::try_recognize_event_spell_suspension(attempt)
+                        {
+                            return Ok(LocalEffectNode::CardAction(
+                                super::CardActionNode::SuspendEventSpell { time_counters },
+                            ));
+                        }
                         // `create N of those tokens`: more tokens of the kind
                         // an earlier creation of this program described.
                         if !causative && super::token_count_anaphor_starts(attempt) {

@@ -6223,6 +6223,28 @@ pub(in crate::oracle::canonical) fn recognize_object_set_reference(
         cursor.enter("permanent.subject.object-set-anaphor.player-set");
         return Err(cursor.fail(PLAYER_SET_FOR_OBJECT_SET));
     }
+    // `for each creature token ..., create a token that's a copy of that
+    // token`: without created tokens to name, the noun names the singular
+    // object antecedent described as a token (CR 111.1, 608.2c).
+    if head.tokens
+        && head.number == GrammaticalNumber::Singular
+        && !matches!(
+            environment.plural_antecedent(),
+            Some(PluralAntecedent::Objects(set)) if set.tokens
+        )
+        && let Some(object) = &environment.object
+        && object.reference
+            != PermanentEffectReference::Observed(super::TypedObservedEventObject::CreatedTokens)
+        && object
+            .selector
+            .as_ref()
+            .is_some_and(selector_describes_token)
+    {
+        cursor.enter("permanent.subject.object-set-anaphor.described-token");
+        let reference = object.reference;
+        cursor.advance_to(cursor.position() + head.width)?;
+        return Ok(super::PermanentOperandNode::BoundReference(reference));
+    }
     cursor.enter("permanent.subject.object-set-anaphor.antecedent");
     // The set the preceding action produced is the nearest antecedent; the
     // objects a batch event recorded answer only when no action produced
@@ -6279,6 +6301,23 @@ pub(in crate::oracle::canonical) fn recognize_object_set_reference(
     }
     cursor.advance_to(cursor.position() + head.width)?;
     Ok(set.denotes.operand())
+}
+
+/// Whether every object a selector admits is described as a token.
+fn selector_describes_token(selector: &TargetSelector) -> bool {
+    fn describes(predicate: &ObjectPredicate) -> bool {
+        match predicate {
+            ObjectPredicate::IsToken => true,
+            ObjectPredicate::Intersection(members) => members.iter().any(describes),
+            _ => false,
+        }
+    }
+    match selector {
+        TargetSelector::Object(predicate) | TargetSelector::ControlledObject { predicate, .. } => {
+            describes(predicate)
+        }
+        _ => false,
+    }
 }
 
 /// Whether an object set answers a nominal head of the stated number: the

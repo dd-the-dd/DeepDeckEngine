@@ -17,6 +17,9 @@ pub(in crate::oracle::canonical) enum CardCollectionReferenceNode {
     Exiled,
     /// `[each|all] card(s) exiled with this NOUN|it` (CR 607.2a).
     Linked,
+    /// `each other card exiled with this NOUN|it` (CR 607.2a): the linked
+    /// cards except the ones this program exiled.
+    LinkedOther,
     /// `the revealed card(s)`: the cards the most recent reveal action of
     /// this program revealed. The lowerer proves that reveal exists.
     Revealed,
@@ -127,13 +130,21 @@ pub(in crate::oracle::canonical) fn try_recognize_card_collection_reference(
             CardCollectionReferenceNode::Selected
         }
         Some("each") => {
+            let other = trial
+                .peek_ahead(1)
+                .is_some_and(|raw| raw.eq_ignore_ascii_case("other"));
+            let head: &[&str] = if other { &["each", "other"] } else { &["each"] };
             if let Err(f) = trial
-                .consume("each")
+                .consume_phrase(head)
                 .and_then(|()| recognize_exiled_with_source(&mut trial))
             {
                 return CollectionOperandAttempt::RejectedCandidate(f);
             }
-            CardCollectionReferenceNode::Linked
+            if other {
+                CardCollectionReferenceNode::LinkedOther
+            } else {
+                CardCollectionReferenceNode::Linked
+            }
         }
         Some("cards") => {
             if let Err(f) = recognize_exiled_with_source(&mut trial) {

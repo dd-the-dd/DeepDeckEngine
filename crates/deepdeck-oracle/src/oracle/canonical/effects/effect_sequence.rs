@@ -1289,6 +1289,22 @@ fn lower_local_effect_sequence_with_collections(
                 }
                 effects.push(effect);
             }
+            LocalEffectNode::CardAction(CardActionNode::GrantKeyword(grant))
+                if grant.keyword.name == KeywordAbilityName::Suspend =>
+            {
+                cursor.enter("lower.suspend-grant.exile");
+                if !suspend_grant_lowering::grant_suspend_to_exiled_card(&mut effects) {
+                    return Err(EffectSequenceLoweringFailure::UnsupportedSupportLimit(
+                        cursor.fail(
+                            "the one card the preceding instruction exiled with time counters",
+                        ),
+                    ));
+                }
+                // The exile and its counters are now one instruction.
+                action_starts
+                    .iter_mut()
+                    .for_each(|(start, _)| *start = (*start).min(effects.len()));
+            }
             LocalEffectNode::CardAction(action) => {
                 let declarations = match context {
                     EffectSequenceLoweringContext::NoExternalX => {
@@ -6272,6 +6288,8 @@ mod delayed_frame_lowering;
 
 #[path = "affected_collection_lowering.rs"]
 mod affected_collection_lowering;
+#[path = "suspend_grant_lowering.rs"]
+mod suspend_grant_lowering;
 
 #[path = "created_token_controller.rs"]
 mod created_token_controller;

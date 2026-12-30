@@ -672,6 +672,7 @@ fn card_action_restates(action: &CardActionNode, verb: CardCollectionVerb) -> bo
         | CardActionNode::ChooseFromZone(_)
         | CardActionNode::ChooseTargetCards(_)
         | CardActionNode::ChooseHidden(_)
+        | CardActionNode::SuspendEventSpell { .. }
         | CardActionNode::Shuffle { .. } => false,
     }
 }
@@ -1031,6 +1032,7 @@ impl CardCollectionMemory {
             | CardActionNode::RevealUntil { .. }
             | CardActionNode::Choose(_)
             | CardActionNode::PayOrPlaceEach(_)
+            | CardActionNode::SuspendEventSpell { .. }
             | CardActionNode::Shuffle { .. } => false,
         };
         changed.then_some(action)
@@ -1725,6 +1727,32 @@ impl CardCollectionMemory {
                     None,
                 ));
             }
+            // `each other card exiled with SOURCE`: other than the cards this
+            // program's own exile moved (CR 607.2a, 608.2c).
+            CardCollectionReferenceNode::LinkedOther => {
+                let own = self
+                    .last_exiled
+                    .as_ref()
+                    .or_else(|| {
+                        self.view
+                            .as_ref()
+                            .filter(|_| self.view_verb == Some(CardCollectionVerb::Exiled))
+                            .and_then(|view| {
+                                self.singular_focus
+                                    .as_ref()
+                                    .or(self.plural_focus.as_ref())
+                                    .filter(|(focus, _)| focus == view)
+                            })
+                    })
+                    .map(|(cards, _)| cards.clone())
+                    .ok_or_else(|| {
+                        cursor.fail("cards this program exiled before `each other card`")
+                    })?;
+                return Ok((
+                    difference(json!({"kind":"cardsExiledWithSource", "link": "face"}), own),
+                    None,
+                ));
+            }
             CardCollectionReferenceNode::Exiled
                 if self.view.is_none() || self.view_verb != Some(CardCollectionVerb::Exiled) =>
             {
@@ -1805,6 +1833,7 @@ impl CardCollectionMemory {
                 .ok_or_else(|| cursor.fail("a singular card antecedent in the current scope")),
             CardCollectionReferenceNode::Exiled
             | CardCollectionReferenceNode::Linked
+            | CardCollectionReferenceNode::LinkedOther
             | CardCollectionReferenceNode::Revealed => {
                 unreachable!("linked, exiled and revealed references are resolved above")
             }
@@ -3969,6 +3998,15 @@ impl CardCollectionMemory {
                     &binding,
                 )?);
             }
+            // CR 702.62b: the spell leaves the stack for exile with its time
+            // counters and has suspend there.
+            CardActionNode::SuspendEventSpell { time_counters } => {
+                effects.push(json!({
+                    "kind": "suspendStackItem",
+                    "object": {"kind": "triggeringStackObject"},
+                    "timeCounters": {"kind": "integer", "value": time_counters},
+                }));
+            }
             CardActionNode::GrantKeyword(grant) => {
                 cursor.enter("lower.card-action.grant-keyword");
                 let (cards, maximum) = self.operand(
@@ -4437,6 +4475,29 @@ impl CardCollectionMemory {
                     CardMoveOwnerNode::EachCardOwner => {
                         json!({"kind":"ownerOf","object":{"kind":"candidate"}})
                     }
+                    // `from its owner's graveyard ... under the control of
+                    // that creature's owner`: a player owns every card of
+                    // their own graveyard, hand and library (CR 400.3), so
+                    // the named player is each moved card's owner.
+                    CardMoveOwnerNode::Player(LocalPlayerReference::Bound(player))
+                        if matches!(
+                            operand,
+                            CardOperandNode::ZoneCollection(origin)
+                                if origin.owner
+                                    == CardZoneOwnerNode::Player(LocalPlayerReference::Bound(
+                                        *player,
+                                    ))
+                                    && matches!(
+                                        origin.zone,
+                                        CardZoneName::Graveyard
+                                            | CardZoneName::Hand
+                                            | CardZoneName::Library
+                                    )
+                                    && origin.additional_zones.is_empty()
+                        ) =>
+                    {
+                        json!({"kind":"ownerOf","object":{"kind":"candidate"}})
+                    }
                     _ => return Err(cursor.fail("a supported explicit destination owner")),
                 };
                 let mut to = json!({"kind":destination.zone.ir_name(), "player":player});
@@ -4545,6 +4606,11 @@ impl CardCollectionMemory {
                         // The cards a resolution choice chose (a search's
                         // found cards): identities fixed by the choice.
                         CardOperandNode::Reference(_) if is_choice_result(&cards) => true,
+                        // The linked cards other than this program's own:
+                        // the source's link fixed their identities.
+                        CardOperandNode::Reference(CardCollectionReferenceNode::LinkedOther) => {
+                            true
+                        }
                         CardOperandNode::Reference(_)
                         | CardOperandNode::RestatedAntecedent { .. } => {
                             (self.view_verb == Some(CardCollectionVerb::Exiled)
