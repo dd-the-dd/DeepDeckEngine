@@ -161,6 +161,18 @@ impl Seat {
         result
     }
 
+    /// `TreeAgent::turned`
+    pub fn turned(&self) {
+        self.h.take();
+        self.declared.take();
+        self.declared_size.set(0);
+        self.all_my_moves.turned();
+        self.their_moves.turned();
+        if let Some(replies) = self.every_reply.get() {
+            replies.turned();
+        }
+    }
+
     pub fn my_turn(&self, marking: &Marking) -> bool {
         STEPS
             .iter()

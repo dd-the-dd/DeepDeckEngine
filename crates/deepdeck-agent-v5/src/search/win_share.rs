@@ -329,6 +329,18 @@ impl WinShare {
         Rc::new(move || clock.check())
     }
 
+    /// `TreeAgent::turned`
+    pub fn turned(&self) {
+        self.turns.take();
+        self.steps.take();
+        self.leaves.take();
+        self.debts.turned();
+        if let Some(potential) = &self.potential {
+            potential.turned();
+        }
+        self.seats.borrow().values().for_each(|seat| seat.turned());
+    }
+
     // -- the two seats
 
     pub fn seat(&self, player: Sym) -> Rc<Seat> {
