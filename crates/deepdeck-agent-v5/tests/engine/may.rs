@@ -36,7 +36,7 @@ const ALTAR: Printed = (
     "",
     "Sacrifice a creature: You gain 1 life.",
 );
-const BEAST: Printed = ("Alpine Grizzly", "Creature — Bear", "{2}{G}", "4/2", "");
+const BEAST: Printed = ("Quick Beast", "Creature — Beast", "{2}{G}", "4/2", "Haste");
 const FOREST: Printed = ("Forest", "Basic Land — Forest", "", "", "{T}: Add {G}.");
 
 /// The agent answers my questions but the plays, which the script makes: the first option with this word, then nothing.
@@ -154,17 +154,17 @@ fn the_mox_exiles_the_card_that_is_not_needed() {
     );
 }
 
-/// Two lands more make a creature that waits in hand castable.
+/// Two lands more cast the creature that wins this turn.
 #[test]
 fn the_lands_of_a_dead_explorer_are_taken() {
     let cards = Match::new(&[EXPLORER, ALTAR, BEAST, FOREST], &[FOREST]);
     let there = json!({
         "turnNumber": 5, "activePlayerId": "me", "step": "precombatMain",
         "players": [
-            {"playerId": "me", "life": 20, "hand": named(&["Alpine Grizzly"]),
+            {"playerId": "me", "life": 20, "hand": named(&["Quick Beast"]),
              "battlefield": named(&["Veteran Explorer", "Small Altar", "Forest"]),
              "library": named(&["Forest"; 12])},
-            {"playerId": "opponent", "life": 20, "library": named(&["Forest"; 12])},
+            {"playerId": "opponent", "life": 4, "library": named(&["Forest"; 12])},
         ],
     });
     let (said, counted) = said(&cards, &there, "Small Altar");
