@@ -2625,6 +2625,7 @@ impl TreeAgent {
             seat,
             marking,
         );
+        let choice = self.answerable(choice, decision, seat, marking);
         let choice = at_once(&search.e, seat, choice);
         if choice.best.as_ref().is_some_and(Line::unproved) {
             self.count("sure.refused"); // (all that was read of it wins, not all was read: it is weighed as any other)
@@ -2653,6 +2654,39 @@ impl TreeAgent {
                 choice.clone()
             },
         )
+    }
+
+    /// `choice` with no win called sure when the other player may counter a spell of it: the answers were read once the line was
+    /// played, not on the way. It is weighed as any other.
+    fn answerable(
+        &self,
+        mut choice: Choice,
+        decision: &Decision,
+        seat: &Seat,
+        marking: &Marking,
+    ) -> Choice {
+        if !choice.lines.iter().any(|line| line.sure && line.plays > 0) {
+            return choice;
+        }
+        let tree = self.turn_tree(seat, decision);
+        let deal = self.deals(decision, marking).get(0);
+        let (dealt, _) = tree.melange(marking, &deal);
+        for line in choice.lines.iter_mut().chain(&mut choice.best) {
+            if !line.sure || line.plays <= 0 {
+                continue;
+            }
+            // (no time to read it: nothing says it is safe)
+            let stopped = catching(|| tree.peut_etre_contree(&dealt, &line.steps));
+            if stopped.unwrap_or_else(|stop| match stop {
+                Stop::OutOfTime => true,
+                stop => raise(stop),
+            }) {
+                self.count("sure.answerable");
+                line.sure = false;
+                line.unread = true;
+            }
+        }
+        choice
     }
 
     /// A move that is there again once it has resolved, played until it wins: a line like another, longer than those the turn's

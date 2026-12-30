@@ -305,13 +305,16 @@ pub fn asked(state: &GameState, request: &EngineDecisionRequest) -> Decision {
     )
 }
 
-/// The same, my own library hidden too: its cards are known, not their order.
+/// The same, my own library hidden too: its cards are known, not their order. Those the question names (a search) are shown.
 pub fn asked_unseen(state: &GameState, request: &EngineDecisionRequest) -> Decision {
     let mut shown = serde_json::to_value(state).expect("plain data");
+    let question = serde_json::to_string(request).expect("plain data");
     for player in shown["players"].as_array_mut().expect("players") {
         let library = player["library"].as_array_mut().expect("cards");
         for (i, card) in library.iter_mut().enumerate() {
-            *card = json!({"instanceId": format!("hidden:{i}")});
+            if !question.contains(&card["instanceId"].to_string()) {
+                *card = json!({"instanceId": format!("hidden:{i}")});
+            }
         }
     }
     Decision::new(

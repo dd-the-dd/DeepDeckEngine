@@ -322,6 +322,34 @@ impl TurnTree {
         (coups != 0).then_some((etapes, m, coups, vaut + passe))
     }
 
+    /// Whether the other may counter a spell of this line, played from `m` with the cards a deal gives them.
+    pub fn peut_etre_contree(&self, m: &Marking, etapes: &[Step]) -> bool {
+        if self.contres[&self.lui()].is_empty() {
+            return false;
+        }
+        let (mut m, mut debut, mut vues) = (m.clone(), m.clone(), vec![]);
+        for x in etapes {
+            let t = self.net.transitions.need(x.transition);
+            vues.push(*x);
+            if t.is("cast")
+                && t.side == Some(self.moi())
+                && let Some((n, _)) = self.paye(&debut, &vues)
+                && self.risque(self.moi(), &n, &t) > 0.0
+            {
+                return true;
+            }
+            let Some(apres) = self.net.try_fire(&m, &t) else {
+                return true; // (not read to its end: nothing says it is safe)
+            };
+            m = self.net.settle(&apres);
+            if !t.is("mana") {
+                debut = m.clone();
+                vues.clear();
+            }
+        }
+        false
+    }
+
     /// In a playout: the next move of a line that wins from here, looked for as long as that stays a small part of the work.
     pub fn va_gagner(&self, seat: &Seat, m: &Marking) -> Option<Rc<Elan>> {
         let gains = &self.gains;
