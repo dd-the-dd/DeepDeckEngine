@@ -3387,8 +3387,8 @@ impl TurnTree {
         for x in rang.into_iter().take(self.paires.get()) {
             let mut apres = x.apres.clone();
             let pige = sym!("drawReq:{q}");
-            if apres.at(pige) >= 1.0 {
-                let (tirees, sures) = self.sures(&apres, q);
+            if apres.at(pige) >= 1.0 || apres.at(sym!("putBackReq:{q}")) >= 1.0 {
+                let (tirees, sures) = self.sures(m, &apres, q);
                 if sures.is_empty() {
                     continue; // what follows depends on the cards drawn
                 }
@@ -3409,21 +3409,28 @@ impl TurnTree {
         best
     }
 
-    /// `m` once q has drawn the cards it knows on top of its library, among those it is to draw, and their names.
-    fn sures(&self, m: &Marking, q: Sym) -> (Marking, Vec<Sym>) {
+    /// `c`, reached from `m`, once q has drawn the cards it knows on top of its library, among those it is to draw; and the
+    /// names of the cards this gave it.
+    fn sures(&self, m: &Marking, c: &Marking, q: Sym) -> (Marking, Vec<Sym>) {
         let (pige, connues) = (sym!("drawReq:{q}"), sym!("known:{q}"));
-        let (mut m, mut noms) = (m.clone(), vec![]);
-        while m.at(pige) >= 1.0 && m.at(connues) >= 1.0 {
+        let mut c = c.clone();
+        while c.at(pige) >= 1.0 && c.at(connues) >= 1.0 {
             let mut tirs = self.tirs.iter().filter(|d| d.side == Some(q));
-            let Some(d) = tirs.find(|d| d.told("knownTop").truthy() && self.net.enabled(&m, d))
+            let Some(d) = tirs.find(|d| d.told("knownTop").truthy() && self.net.enabled(&c, d))
             else {
                 break;
             };
-            m = self.fire_settled(&m, d);
-            m.add(sym!("drew:{q}"), 1.0);
-            noms.extend(d.card);
+            c = self.fire_settled(&c, d);
+            c.add(sym!("drew:{q}"), 1.0);
         }
-        (m, noms)
+        // (the net may have drawn some of them already)
+        let main = format!("hand:{q}:");
+        let noms = c
+            .iter()
+            .filter(|(p, n)| p.starts_with(&main) && *n > m.at(*p))
+            .map(|(p, _)| Sym::new(&p[main.len()..]))
+            .collect();
+        (c, noms)
     }
 
     /// `c` with what q waits for in `r` taken as cards it does not know, and nothing left to look at or to put back.
@@ -3852,7 +3859,7 @@ impl TurnTree {
         }
         // the cards it knows on top are drawn for sure, the chance is over the others
         let (tirees, sures) = if r == pige {
-            self.sures(c, q)
+            self.sures(m, c, q)
         } else {
             (c.clone(), vec![])
         };
