@@ -10,11 +10,12 @@ use crate::kinds::{
     Body, Keywords, Kind, LIFE_ON_DAMAGE, RESTRICTIONS, UNKNOWN_KINDS, derive_kind, land_aura_kind,
     lineage, owner_of, present, protected_colors, same_kind,
 };
-use crate::net::{Family, renamed_arcs};
+use crate::net::{Family, Paid, renamed_arcs};
 use crate::zones::{BATTLEFIELD_ZONES, IDLE_ZONES, IN_PLAY_ZONES, sorcery_window};
 use crate::{
     Arcs, Guard, Ir, Map, Set, Sym, Transition, constant, expr::carried_const, ir, least, lin, sym,
 };
+use std::sync::Arc;
 
 /// `_sacrifices_when_unattached`: an attachment whose own trigger on becoming unattached sacrifices the permanent.
 pub fn sacrifices_when_unattached(definition: &Ir) -> bool {
@@ -591,6 +592,7 @@ impl Builder {
                         }
                         made.outputs = renamed_arcs(&t.outputs, &mine);
                         made.reads = renamed_arcs(&t.reads, &mine);
+                        made.paid = t.paid_renamed(&mine);
                         made.reads.push((link(kind), one()));
                         made.tell("grantedTo", kind);
                         made.tell("grantedBy", aura);
@@ -1381,6 +1383,7 @@ impl Builder {
             .collect();
         let paid = ir!({"costs": Ir::list(costs.iter().cloned())});
         let (inputs, mut outputs, mut reads, generic, _) = self.costs(side, name, &paid);
+        let costs_paid = Paid::of(&inputs, &outputs);
         outputs.extend(self.attach_request(side, name));
         reads.extend([
             (sorcery_window(&side), one()),
@@ -1394,6 +1397,7 @@ impl Builder {
             reads,
             guards,
             generic,
+            paid: Some(Arc::new(costs_paid)),
             provenance: ir!({"card": name, "ability": index, "path": format!("rules[{index}].ability")}),
             ..Transition::new(
                 sym!("equip:{side}:{name}"),

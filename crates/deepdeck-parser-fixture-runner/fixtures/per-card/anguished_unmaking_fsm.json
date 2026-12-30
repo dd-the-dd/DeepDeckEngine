@@ -172,16 +172,16 @@
             "abilityIndex": 0,
             "code": "oracle_machine_failure",
             "automaton": "contextual-effect-program",
-            "state": "effect.zone-change.target.validation",
-            "expected": "a permanent target selector",
+            "state": "effect.zone-change.target.domain-support",
+            "expected": "a positively grounded spell/permanent target without unproved numeric stack filters",
             "found": ".",
             "tokenIndex": 4
           },
           {
             "code": "oracle_machine_failure",
             "automaton": "contextual-effect-program",
-            "state": "effect.zone-change.target.validation",
-            "expected": "a permanent target selector",
+            "state": "effect.zone-change.target.domain-support",
+            "expected": "a positively grounded spell/permanent target without unproved numeric stack filters",
             "found": ".",
             "tokenIndex": 4
           }

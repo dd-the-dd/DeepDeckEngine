@@ -15,7 +15,7 @@ use crate::search::win_share::{ATTACKS, WinShare, no_landmarks, put_off};
 use deepdeck_net::cards::cast_profile::{matches, parse_cost};
 use deepdeck_net::cards::repeated_process::passes_again;
 use deepdeck_net::expr::{constant, lin};
-use deepdeck_net::net::{GENERIC_FIRST, Op, bind_arcs};
+use deepdeck_net::net::{GENERIC_FIRST, Op, bind_arcs, split_arcs};
 use deepdeck_net::pynum::{crc32, first_max, first_min, float_repr, pymax, pymin};
 use deepdeck_net::pyrandom::Random;
 use deepdeck_net::zones::{BATTLEFIELD_ZONES, STEPS, phase_place};
@@ -188,10 +188,7 @@ impl Possibles {
         for t in &pool {
             if !PLAYS.contains(&t.kind.as_str())
                 || net.aimless.contains(&t.id)
-                || !mover
-                    .needs
-                    .get(&t.id)
-                    .is_none_or(|needs| needs.iter().all(|p| ici.contains(p)))
+                || !mover.within(t, &ici)
             {
                 continue;
             }
@@ -987,11 +984,14 @@ fn replique(t: &Transition, prix: &Prix, n: i64) -> Transition {
 pub enum Objet {
     Attend(Move),
     Effet(Move, Move),
+    /// Its player chooses as it resolves (the card a search finds): each way, and what it does.
+    Choix(Vec<(Move, Move)>),
 }
 impl Objet {
     pub fn coup(&self) -> &Move {
         match self {
             Self::Attend(t) | Self::Effet(t, _) => t,
+            Self::Choix(ways) => &ways[0].0,
         }
     }
 }
@@ -2353,8 +2353,14 @@ impl TurnTree {
             return known.clone();
         }
         let q = t.side.expect("a spell has its player");
+        // an activated ability says itself what its cost takes and gives; a card its effect takes from a graveyard, a hand
+        // or exile is a target or a choice of its resolution, no part of its cost
+        let (dit_i, dit_o) = t.paid.as_ref().map_or((vec![], vec![]), |paid| {
+            (paid.inputs.clone(), paid.outputs.clone())
+        });
         let mien = |p: Sym| {
             joueur(&p) == q.as_str()
+                && !(t.paid.is_some() && matches!(zone(&p), "hand" | "gy" | "exile"))
                 && matches!(
                     zone(&p),
                     "hand"
@@ -2394,11 +2400,18 @@ impl TurnTree {
                 mains.insert(sym!("hand:{q}:{c}"));
             }
         }
-        let (mut ci, mut ei): (Vec<_>, Vec<_>) = t
-            .inputs
-            .iter()
-            .copied()
+        let (mut ci, suite) = split_arcs(&t.inputs, &dit_i);
+        let (siens, mut ei): (Vec<_>, Vec<_>) = suite
+            .into_iter()
             .partition(|(p, _)| mien(*p) || terre.contains(p));
+        ci.extend(siens);
+        // what the cost gives and the effect takes back, or the other way: in the whole move they cancel out
+        let (absents_i, absents_o) = (
+            split_arcs(&dit_i, &t.inputs).1,
+            split_arcs(&dit_o, &t.outputs).1,
+        );
+        ci.extend(absents_i.iter().copied());
+        ei.extend(absents_o.iter().copied());
         if t.told("entryPaid").truthy() {
             // the card discarded to enter: as it resolves, not as it is cast
             let main = sym!("hand:{q}");
@@ -2418,13 +2431,17 @@ impl TurnTree {
         }
         let (perdue, au_tour) = (sym!("lifeLost:{q}"), sym!("lostAtTurn:{q}"));
         let autrement = t.id.contains("@alt");
-        let (tete, reste): (Vec<_>, Vec<_>) = t.outputs.iter().copied().partition(|(p, _)| {
+        let (mut tete, suite) = split_arcs(&t.outputs, &dit_o);
+        let (siens, mut reste): (Vec<_>, Vec<_>) = suite.into_iter().partition(|(p, _)| {
             autrement && (*p == perdue || *p == au_tour)
                 || p.starts_with("storm:")
                 || p.starts_with("perCast:")
                 || p.starts_with("giveReq:") && p.ends_with(":cascade")
                 || mains.contains(p)
         });
+        tete.extend(siens);
+        tete.extend(absents_o);
+        reste.extend(absents_i);
         let cout = Transition {
             id: sym!("{}~cout", t.id),
             inputs: ci,
@@ -2498,25 +2515,79 @@ impl TurnTree {
         if self.e.result(m, self.moi).is_some() {
             return Some(m.clone()); // the game is over: what is left on the stack does not resolve
         }
-        let Objet::Effet(t, b) = obj else {
-            return Some(self.net.resolve_held(m));
+        let there = |b: &Move| {
+            b.inputs.iter().all(|(p, w)| {
+                let w = w.value(m);
+                m.at(*p) >= w && w > 0.0 || w <= 0.0
+            })
         };
-        if b.inputs.iter().all(|(p, w)| {
-            let w = w.value(m);
-            m.at(*p) >= w && w > 0.0 || w <= 0.0
-        }) {
+        let (t, b) = match obj {
+            Objet::Attend(_) => return Some(self.net.resolve_held(m)),
+            Objet::Effet(t, b) => (t, b),
+            Objet::Choix(ways) => {
+                // (chosen here, where the library is known: read before that, a search finds nothing)
+                let q = obj.coup().side.expect("an object has its player");
+                let root = self.root.borrow().clone();
+                let ends = ways.iter().filter(|(_, b)| there(b)).filter_map(|(t, b)| {
+                    let after = self.net.settle(&self.net.try_fire(m, b)?);
+                    Some((self.note(&root, &after, q), t.id, after))
+                });
+                return Some(match first_max(ends, |x| (x.0, x.1)) {
+                    Some((_, _, after)) => after,
+                    None => self.net.settle(&self.cimetiere(m, obj.coup())),
+                });
+            }
+        };
+        if there(b) {
             return self.net.try_fire(m, b).map(|n| self.net.settle(&n));
         }
         Some(self.net.settle(&self.cimetiere(m, t))) // no target any more: the spell does nothing
     }
     pub fn resout(&self, m: &Marking, obj: &Objet) -> Marking {
-        self.resout_si(m, obj).unwrap_or_else(|| {
-            let id = if let Objet::Effet(_, b) = obj {
-                b.id
-            } else {
-                obj.coup().id
-            };
-            panic!("{id} is not enabled")
+        self.resout_si(m, obj)
+            .or_else(|| self.autrement(m, obj))
+            .unwrap_or_else(|| {
+                let id = if let Objet::Effet(_, b) = obj {
+                    b.id
+                } else {
+                    obj.coup().id
+                };
+                panic!("{id} is not enabled")
+            })
+    }
+
+    /// A trigger on the stack that no longer does what it did when it was read (what resolved before it changed the position):
+    /// what the same trigger does now to the same target, or nothing (CR 608.2b). None for any other object.
+    fn autrement(&self, m: &Marking, obj: &Objet) -> Option<Marking> {
+        let Objet::Effet(t, _) = obj else {
+            return None;
+        };
+        if !t.is("trigger") {
+            return None;
+        }
+        let mut attend = t
+            .inputs
+            .iter()
+            .map(|(p, _)| *p)
+            .filter(|p| p.starts_with("trig:"));
+        let waits = attend.next()?;
+        let there = m.with(waits, m.at(waits) + 1.0);
+        let same = |x: &Transition| {
+            x.is("trigger")
+                && x.takes(waits)
+                && ["target", "mode"].iter().all(|k| x.told(k) == t.told(k))
+        };
+        let mut now: Vec<Arc<Transition>> = self
+            .net
+            .transitions
+            .values()
+            .filter(|x| same(x) && self.net.enabled(&there, x))
+            .cloned()
+            .collect();
+        now.sort_by_key(|x| x.id);
+        Some(match now.first() {
+            Some(x) => self.net.settle(&self.net.fire(&there, x)),
+            None => self.net.settle(m),
         })
     }
 
@@ -2913,7 +2984,7 @@ impl TurnTree {
                     continue;
                 };
                 let y = match ob {
-                    Objet::Effet(..) => self.resout(&self.resout(&x, &ob), obj),
+                    Objet::Effet(..) | Objet::Choix(_) => self.resout(&self.resout(&x, &ob), obj),
                     Objet::Attend(_) => self.resout(&x, obj),
                 };
                 choix.push((

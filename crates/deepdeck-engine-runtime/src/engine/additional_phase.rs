@@ -19,6 +19,15 @@
 use super::*;
 
 const MAX_ADDED_PHASES: usize = 64;
+/// The rule of one added combat phase in progress: the only creatures that
+/// can be declared as attackers in it (CR 508.1c).
+const ONLY_ATTACKERS: &str = "onlyAttackersThisCombat";
+
+/// The phases one effect added after the phase now ending.
+struct AddedPhases {
+    followed_by_main: bool,
+    only_attackers: Option<Value>,
+}
 
 /// The phase an `addCombatPhase` effect names (`after`).
 fn anchor_supported(anchor: &Value) -> bool {
@@ -34,11 +43,15 @@ pub(super) fn add_combat_phase_supported(effect: &Value) -> bool {
     effect.as_object().is_some_and(|fields| {
         fields
             .keys()
-            .all(|key| ["kind", "after", "followedByMainPhase"].contains(&key.as_str()))
+            .all(|key| ["kind", "after", "followedByMainPhase", "onlyAttackers"].contains(&key.as_str()))
     }) && effect.get("after").is_none_or(anchor_supported)
         && effect
             .get("followedByMainPhase")
             .is_none_or(Value::is_boolean)
+        // A rule of the added phase belongs to a written anchor's phases.
+        && effect.get("onlyAttackers").is_none_or(|attackers| {
+            effect.get("after").is_some() && card_filter_supported(attackers)
+        })
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -94,14 +107,15 @@ impl GameEngine {
             "turn": self.state.turn_number,
             "after": anchor.name(),
             "followedByMainPhase": followed_by_main,
+            "onlyAttackers": effect["onlyAttackers"].clone(),
         }));
     }
 
     /// Removes and returns the next phases added after the `anchor` phase
-    /// now ending: whether an added main phase follows the added combat.
+    /// now ending.
     /// CR 500.8: of several phases added after the same phase, the most
     /// recently created comes first.
-    fn take_added_phases(&mut self, anchor: AnchorPhase) -> Option<bool> {
+    fn take_added_phases(&mut self, anchor: AnchorPhase) -> Option<AddedPhases> {
         let active_player_id = self.state.players[self.state.active_player].id.clone();
         let index = self.state.rule_modifiers.iter().rposition(|modifier| {
             value_kind(modifier) == Some("additionalPhases")
@@ -110,7 +124,29 @@ impl GameEngine {
                 && modifier["after"].as_str() == Some(anchor.name())
         })?;
         let modifier = self.state.rule_modifiers.remove(index);
-        Some(modifier["followedByMainPhase"].as_bool() == Some(true))
+        Some(AddedPhases {
+            followed_by_main: modifier["followedByMainPhase"].as_bool() == Some(true),
+            only_attackers: modifier
+                .get("onlyAttackers")
+                .filter(|attackers| !attackers.is_null())
+                .cloned(),
+        })
+    }
+
+    /// Whether the rule of the combat phase in progress lets `card` be
+    /// declared as an attacker (CR 508.1c).
+    pub(super) fn combat_phase_allows_attacker(&self, card: &CardInstance) -> bool {
+        self.state
+            .rule_modifiers
+            .iter()
+            .filter(|modifier| value_kind(modifier) == Some(ONLY_ATTACKERS))
+            .all(|modifier| self.permanent_state_matches(card, &modifier["where"]))
+    }
+
+    fn clear_combat_phase_attackers(&mut self) {
+        self.state
+            .rule_modifiers
+            .retain(|modifier| value_kind(modifier) != Some(ONLY_ATTACKERS));
     }
 
     /// The phases added after the main phase now ending. Returns whether
@@ -138,12 +174,19 @@ impl GameEngine {
         depth: usize,
     ) -> Result<bool, EngineError> {
         let mut added = 0;
-        while let Some(followed_by_main) = self.take_added_phases(anchor) {
+        while let Some(phases) = self.take_added_phases(anchor) {
             added += 1;
             if added + depth > MAX_ADDED_PHASES {
                 return Err(EngineError::new("too many additional phases"));
             }
-            self.run_combat(provider)?;
+            if let Some(attackers) = phases.only_attackers {
+                self.state
+                    .rule_modifiers
+                    .push(json!({ "kind": ONLY_ATTACKERS, "where": attackers }));
+            }
+            let combat = self.run_combat(provider);
+            self.clear_combat_phase_attackers();
+            combat?;
             if self.finish_forced_turn(provider)? || self.state.outcome.is_some() {
                 return Ok(true);
             }
@@ -151,7 +194,7 @@ impl GameEngine {
             if self.run_added_phases(AnchorPhase::Combat, provider, depth + added)? {
                 return Ok(true);
             }
-            if !followed_by_main {
+            if !phases.followed_by_main {
                 continue;
             }
             // CR 505.1a: a main phase after a combat phase is a postcombat

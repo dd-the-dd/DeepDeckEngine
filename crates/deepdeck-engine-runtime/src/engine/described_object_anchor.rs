@@ -11,10 +11,12 @@
 //!   the source's linked ability exiled (CR 607.2a), through the one
 //!   linked-exile accessor (`cards_exiled_with`). An empty set is a real
 //!   state (nothing was exiled): nothing then shares a characteristic with
-//!   it.
+//!   it;
+//! - the controller's commanders (`controllersCommanders`, CR 903.3): the
+//!   commander cards the ability controller owns, in whatever zone they are.
 //!
-//! A static source (a cast prohibition) binds only its linked exile; a
-//! cost record exists only for a resolving ability.
+//! A static source (a cast prohibition) binds its linked exile and the
+//! commanders; a cost record exists only for a resolving ability.
 use super::object_predicate::DefinitionView;
 use super::object_relation_eval::{filter_has_relation, is_relation_kind, relation_atom_supported};
 use super::runtime_object_filter::ObjectFilterView;
@@ -36,9 +38,16 @@ fn linked_exile_anchor(anchor: &Value) -> bool {
         && matches!(anchor["link"].as_str(), Some("pair" | "face"))
 }
 
+/// The commanders the ability controller owns (`your commander`, CR 903.3).
+fn own_commanders_anchor(anchor: &Value) -> bool {
+    value_kind(anchor) == Some("controllersCommanders")
+}
+
 /// Whether a relation anchor is one this module resolves.
 pub(super) fn described_anchor_supported(anchor: &Value) -> bool {
-    cost_paid_anchor_decision(anchor).is_some() || linked_exile_anchor(anchor)
+    cost_paid_anchor_decision(anchor).is_some()
+        || linked_exile_anchor(anchor)
+        || own_commanders_anchor(anchor)
 }
 
 /// The card a cost record holds (`costPaidObject`).
@@ -57,6 +66,7 @@ fn static_anchor_supported(anchor: &Value) -> bool {
         || (value_kind(anchor) == Some("attachedPermanent")
             && value_kind(&anchor["attachment"]) == Some("self"))
         || linked_exile_anchor(anchor)
+        || own_commanders_anchor(anchor)
 }
 
 /// A spell filter of a static modifier (`spells with the same name as the
@@ -83,6 +93,33 @@ pub(super) fn static_spell_filter_supported(filter: &Value) -> bool {
 }
 
 impl GameEngine {
+    /// The commanders `player_id` owns, in any zone or on the stack.
+    fn own_commander_cards(&self, player_id: &str) -> Vec<CardInstance> {
+        self.state
+            .players
+            .iter()
+            .flat_map(|player| {
+                player
+                    .library
+                    .iter()
+                    .chain(&player.hand)
+                    .chain(&player.battlefield)
+                    .chain(&player.graveyard)
+                    .chain(&player.exile)
+                    .chain(&player.command_zone)
+            })
+            .chain(
+                self.state
+                    .stack
+                    .iter()
+                    .filter(|object| object.ability_kind.is_none())
+                    .map(|object| &object.card),
+            )
+            .filter(|card| card.owner == player_id && is_commander_definition(&card.definition))
+            .cloned()
+            .collect()
+    }
+
     /// The cards a described anchor names for the resolving ability
     /// `source`. `None` when the anchor is not a described one (the caller
     /// keeps its own anchor reader).
@@ -103,6 +140,9 @@ impl GameEngine {
                     .map(|card| vec![card]),
             );
         }
+        if own_commanders_anchor(anchor) {
+            return Some(Ok(self.own_commander_cards(&source.controller)));
+        }
         linked_exile_anchor(anchor).then(|| {
             Ok(self
                 .cards_exiled_with(&source.card)
@@ -112,13 +152,16 @@ impl GameEngine {
         })
     }
 
-    /// The cards a described anchor names for a static source: only its
-    /// linked exile. `None` for any other anchor.
+    /// The cards a described anchor names for a static source: its linked
+    /// exile or the commanders of its controller. `None` for any other anchor.
     pub(super) fn described_anchor_cards_for_source(
         &self,
         anchor: &Value,
         source: &CardInstance,
     ) -> Option<Vec<CardInstance>> {
+        if own_commanders_anchor(anchor) {
+            return Some(self.own_commander_cards(&source.controller));
+        }
         linked_exile_anchor(anchor).then(|| {
             self.cards_exiled_with(source)
                 .into_iter()

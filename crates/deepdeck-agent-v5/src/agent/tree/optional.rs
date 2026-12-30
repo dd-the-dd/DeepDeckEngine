@@ -1,0 +1,554 @@
+//! "You may ...": no and each way to do it, played out over the next turns; the better one is the answer, and the questions
+//! asked while it is done have the answers of that way. A position no transition of the net reads is counted by card.
+
+use super::{V5, front, ranked};
+use crate::agent::decision::{Action, Decision, text, whole};
+use crate::agent::planner::{meet, names};
+use crate::agent::stack::{Pending, read_stack, ways};
+use crate::agent::value::{Found, TreeAgent, me, signed};
+use crate::search::turn_tree::{Objet, Ordre, Tirage, TurnTree};
+use deepdeck_net::build::effects::pay_or_lose;
+use deepdeck_net::cards::readers::{X_DECISION, discards_to_draw, mana_value, turns_over_when_won};
+use deepdeck_net::pynum::first_max;
+use deepdeck_net::{Ir, Map, Marking, Sym, Transition, ir, sym};
+use std::rc::Rc;
+use std::sync::Arc;
+
+const PERFORM: &str = "performOptionalAction";
+const NO: &str = "no";
+/// What an instruction takes from the player who follows it: done without its worth being known, it may only cost.
+const TAKES: [&str; 10] = [
+    "pay",
+    "lose",
+    "discard",
+    "sacrifice",
+    "mill",
+    "exile",
+    "move",
+    "dealDamage",
+    "return",
+    "remove",
+];
+
+/// "Pay {3}{U}{U}. If you don't, you lose the game."
+const PAYMENT: &str = "optionalPayment:";
+
+/// The way an optional action is being done, for the questions asked meanwhile.
+#[derive(Clone)]
+pub struct Performed {
+    stack: Sym,
+    way: Arc<Transition>,
+}
+
+/// How doing it is read.
+#[derive(Clone)]
+enum Way {
+    /// A move of the net, what it has left to do.
+    Move(Rc<Objet>),
+    /// "Reveal the top card: if it has that spell's mana value, counter it": the spell's place on the stack and its value.
+    Matches(usize, f64),
+}
+
+/// `optionalAction:stack:75:1554`: the object that resolves, `stack:75`.
+fn resolving(decision: &Decision) -> Option<Sym> {
+    let id = decision.request_id.as_str();
+    let (_, rest) = id.split_once("optionalAction:")?;
+    Some(Sym::new(rest.rsplit_once(':')?.0))
+}
+
+/// Whether doing it asks its player to give something up.
+fn costs(rule: &Ir) -> bool {
+    rule.walk()
+        .into_iter()
+        .filter(|node| node.kind() == "optionalAction")
+        .flat_map(|node| [node.get("action"), node.get("actions")])
+        .flat_map(Ir::walk)
+        .any(|node| TAKES.iter().any(|word| node.kind().starts_with(word)))
+}
+
+/// Counterbalance's shape: the top card revealed counters the spell that triggered it when their mana values are the same.
+fn counters_by_value(rule: &Ir) -> bool {
+    let [effect] = rule.get("effects").items() else {
+        return false;
+    };
+    let ([top, shown], [then]) = (
+        effect.get("actions").items(),
+        effect.get("onPerformed").items(),
+    ) else {
+        return false;
+    };
+    let (seen, condition) = (top.get("value"), then.get("condition"));
+    let like = condition.get("where");
+    let [countered] = then.get("then").items() else {
+        return false;
+    };
+    seen.kind() == "libraryTopCards"
+        && whole(seen.get("count").get("value")) == Some(1)
+        && shown.kind() == "revealCards"
+        && then.kind() == "conditional"
+        && condition.kind() == "objectMatchesFilter"
+        && condition.get("object").kind() == "triggeringStackObject"
+        && like.kind() == "sharesCharacteristic"
+        && *like.get("characteristic") == *"manaValue"
+        && !then.get("else").truthy()
+        && countered.kind() == "counterSpell"
+        && countered.get("spell").kind() == "triggeringStackObject"
+}
+
+/// The mana value of a spell on the stack, its X as announced (CR 202.3e).
+fn value_of(item: &Ir) -> f64 {
+    let definition = item.get("card").get("definition");
+    let xs = definition.get("manaCost").py_str().matches("{X}").count() as f64;
+    mana_value(definition) + xs * item.get("decisions").get(X_DECISION).num().unwrap_or(0.0)
+}
+
+impl TreeAgent {
+    /// The objects of the stack as they are seen, for when one is asked about after it left it.
+    pub(super) fn remember_stack(&self, decision: &Decision) {
+        let mut held = self.on_stack.borrow_mut();
+        if held.len() > 200 {
+            held.clear();
+        }
+        for item in decision.game.stack() {
+            held.insert(text(item.get("id")), item.clone());
+        }
+    }
+
+    /// "You may ...", or a question of the action being done. None for another choice.
+    pub(super) fn optional(&self, decision: &Decision) -> Option<Ir> {
+        let actions = decision.actions();
+        let says = |yes: bool| {
+            actions
+                .iter()
+                .find(|a| *a.decisions().get(PERFORM) == Ir::Bool(yes))
+        };
+        let (Some(yes), Some(no)) = (says(true), says(false)) else {
+            return self.as_performed(decision);
+        };
+        *self.performed.borrow_mut() = None;
+        let card = decision.raw().get("sourceCard").clone();
+        let name = text(card.get("definition").get("name"));
+        let (rule, index) = self.optional_rule(decision, &card).unzip();
+        let read = crate::agent::decision::attempt(|| {
+            self.optional_weighed(decision, &card, rule.as_ref()?, index?, yes, no)
+                .ok()
+                .flatten()
+        });
+        let own = read.unwrap_or_else(|error| {
+            self.note(error);
+            None
+        });
+        Some(own.unwrap_or_else(|| {
+            // no transition reads it: done only when it takes nothing from its player
+            self.count(&format!("optional.unread.{name}"));
+            let does = rule.as_ref().is_some_and(|rule| !costs(rule));
+            let action = if does { yes } else { no };
+            self.say(
+                decision,
+                action.label(),
+                format!(
+                    "{}: what {name} does is not read, and it {}.",
+                    action.label(),
+                    if does {
+                        "takes nothing from me"
+                    } else {
+                        "may cost me"
+                    }
+                ),
+                ir!({"model": V5, "unread": name}),
+            );
+            decision.choose(action)
+        }))
+    }
+
+    /// "Pay ... If you don't, you lose the game" (the Pacts): refused, the game is lost as it resolves, and no position is
+    /// worth less: it is paid whenever it can be. None for a payment with another price for refusing.
+    pub(super) fn paid_or_lost(&self, decision: &Decision) -> Option<Ir> {
+        let asked = decision.request_id.as_str();
+        let id = asked.strip_prefix(PAYMENT)?;
+        let card = decision.raw().get("sourceCard").clone();
+        let held = self.on_stack.borrow().get(&Sym::new(id)).cloned();
+        let due = match held.as_ref().map(|item| item.get("abilityRule")) {
+            Some(rule) => pay_or_lose(rule),
+            // (never seen on the stack: the only payment its card asks for)
+            None => {
+                let mut asks = card
+                    .get("definition")
+                    .get("rules")
+                    .walk()
+                    .into_iter()
+                    .filter(|node| {
+                        node.get("effects")
+                            .items()
+                            .iter()
+                            .any(|e| e.kind() == "optionalPayCostPerformEffects")
+                    });
+                let only = asks.next()?;
+                if asks.next().is_some() {
+                    return None;
+                }
+                pay_or_lose(only)
+            }
+        };
+        if due.is_null() {
+            return None;
+        }
+        let actions = decision.actions();
+        let pays = actions.iter().find(|a| !a.is("declinePayment"));
+        let action = pays.or(actions.first())?;
+        let name = text(card.get("definition").get("name"));
+        self.count(if pays.is_some() {
+            "payment.paid"
+        } else {
+            "payment.impossible"
+        });
+        self.say(
+            decision,
+            action.label(),
+            format!(
+                "{}: {name} asks for {}, or the game is lost{}.",
+                action.label(),
+                due.py_str(),
+                if pays.is_some() {
+                    ""
+                } else {
+                    ", and it cannot be paid"
+                }
+            ),
+            ir!({"model": V5}),
+        );
+        Some(decision.choose(action))
+    }
+
+    /// The ability that asks, and its place among its card's.
+    fn optional_rule(&self, decision: &Decision, card: &Ir) -> Option<(Ir, usize)> {
+        let rules = card.get("definition").get("rules").items();
+        let item = resolving(decision).and_then(|id| self.on_stack.borrow().get(&id).cloned());
+        if let Some(item) = item {
+            let rule = item.get("abilityRule");
+            if let Some(index) = rules.iter().position(|r| r == rule) {
+                return Some((rule.clone(), index));
+            }
+        }
+        let mut asks = rules.iter().enumerate().filter(|(_, rule)| {
+            rule.walk()
+                .iter()
+                .any(|node| node.kind() == "optionalAction")
+        });
+        let (index, rule) = asks.next()?;
+        asks.next().is_none().then(|| (rule.clone(), index))
+    }
+
+    fn optional_weighed(
+        &self,
+        decision: &Decision,
+        card: &Ir,
+        rule: &Ir,
+        index: usize,
+        yes: &Action,
+        no: &Action,
+    ) -> Found<Option<Ir>> {
+        let raw = &decision.game.raw;
+        let whole_rule = matches!(rule.get("effects").items(), [only]
+            if only.kind() == "optionalAction" && !only.get("onDeclined").truthy());
+        let won = turns_over_when_won(rule).is_some();
+        if !whole_rule && !won {
+            return Ok(None);
+        }
+        self.max_ms.set(self.full_ms); // (as much as a play: what is done may be the reason of the play)
+        self.begins();
+        let bare = decision.bare();
+        let seat = self.seat(&bare)?;
+        let (tree, root) = (
+            self.turn_tree(&seat, decision),
+            Rc::new(seat.marking.clone()),
+        );
+        let beneath = read_stack(&tree, &root, raw, decision.player_id);
+        // what the net's transitions of this ability take beside the hand and the board
+        let own = names(Some(text(card.get("definition").get("name"))));
+        let mut there: Vec<(Sym, f64)> = vec![];
+        for t in tree.net.transitions.values() {
+            let Some(called) = t.card.filter(|c| meet(&own, &names(Some(*c)))) else {
+                continue;
+            };
+            let (amount, flip) = (
+                sym!("trig:me:{called}:{index}:amount"),
+                sym!("won:me:{called}:{index}"),
+            );
+            if tree.net.has(amount) && !there.iter().any(|(p, _)| *p == amount) {
+                let Some(dealt) = damage(rule, card, raw) else {
+                    return Ok(None);
+                };
+                there.push((amount, dealt));
+            }
+            if won && tree.net.has(flip) && !there.iter().any(|(p, _)| *p == flip) {
+                there.push((flip, 1.0));
+            }
+        }
+        let holding = move |m: &Marking| {
+            let mut m = m.clone();
+            there.iter().for_each(|(p, n)| m.set(*p, *n));
+            m
+        };
+        let mut read: Map<Sym, Way> = Map::default();
+        if counters_by_value(rule) {
+            let Some(objects) = &beneath else {
+                return Ok(None);
+            };
+            let stack = raw.get("stack").items();
+            let spell = stack.iter().rev().position(|item| {
+                !item.get("abilityKind").truthy()
+                    && item.get("controller").py_str() != decision.player_id.as_str()
+            });
+            let Some(at) = spell.filter(|at| *at < objects.len() && root.of("lib:me") >= 1.0)
+            else {
+                return Ok(None);
+            };
+            let value = value_of(&stack[stack.len() - 1 - at]);
+            read.insert(Sym::new("reveal"), Way::Matches(at, value));
+        } else {
+            let mut item = card.clone();
+            if let Some(id) = resolving(decision) {
+                item = self
+                    .on_stack
+                    .borrow()
+                    .get(&id)
+                    .cloned()
+                    .unwrap_or(Ir::empty());
+            }
+            let item = ir!({
+                "abilityKind": rule.get("kind").clone(), "abilityRule": rule.clone(), "card": card.clone(),
+                "controller": decision.player_id, "targets": item.get("targets").clone()
+            });
+            let at = holding(&root);
+            for (way, effect) in ways(&tree, &at, &item, me()) {
+                let turned = way.inputs.iter().any(|(p, _)| p.starts_with("won:"));
+                if way.told("declined").truthy() || turned != won {
+                    continue;
+                }
+                let doing = Objet::Effet(way.clone(), effect);
+                if tree.resout_si(&at, &doing).is_some() {
+                    read.insert(way.id, Way::Move(Rc::new(doing)));
+                }
+            }
+            if discards_to_draw(rule).is_some() {
+                // (my hand is known: no way that does not name what it discards)
+                let named = |way: &Way| {
+                    matches!(way, Way::Move(doing) if ["discards", "discardsBoth"]
+                        .iter()
+                        .any(|key| doing.coup().told(key).truthy()))
+                };
+                if read.values().any(named) {
+                    read.retain(|_, way| named(way));
+                }
+            }
+        }
+        if read.is_empty() {
+            return Ok(None);
+        }
+        let path = format!("rules[{index}]");
+        let partly = tree.net.unread.iter().any(|(name, paths)| {
+            meet(&own, &names(Some(*name))) && paths.iter().any(|p| p.as_str().contains(&path))
+        });
+        if partly && !won {
+            self.count(&format!(
+                "optional.partly.{}",
+                text(card.get("definition").get("name"))
+            ));
+        }
+        if beneath.is_none() {
+            self.count("optional.stackUnread");
+        }
+        let beneath: Rc<Vec<Pending>> = Rc::new(beneath.unwrap_or_default());
+        let holding = Rc::new(holding);
+        let after = move |tree: &TurnTree,
+                          root: &Rc<Marking>,
+                          m: Marking,
+                          order: Ordre,
+                          way: Option<&Way>| {
+            let (mut order, mut skipped) = (order, None);
+            *tree.root.borrow_mut() = root.clone();
+            let m = match way {
+                Some(Way::Move(doing)) => tree
+                    .resout_si(&holding(&m), doing)
+                    .map_or(m, |done| tree.pioche(done, &mut order)),
+                Some(Way::Matches(at, value)) => {
+                    let top = order.get(&me()).and_then(|mine| mine.first());
+                    let definition = top.and_then(|name| tree.cartes.get(&me())?.get(name));
+                    if definition.is_some_and(|d| mana_value(d) == *value) {
+                        skipped = Some(*at);
+                    }
+                    m
+                }
+                None => m,
+            };
+            let m = tree.net.settle(&m);
+            let left = beneath
+                .iter()
+                .enumerate()
+                .filter(|(at, _)| Some(*at) != skipped)
+                .map(|(_, object)| &*object.obj);
+            (tree.pile(m, left, root, &mut order), order)
+        };
+        let after = Rc::new(after);
+        let no_key = Sym::new(NO);
+        let deals = self.deals(&bare, &root);
+        let first = deals.get(0);
+        let mut prior: Vec<(Sym, f64)> = [no_key]
+            .into_iter()
+            .chain(read.keys().copied())
+            .map(|key| {
+                let (m, order) = tree.melange(&root, &first);
+                let (m, _) = after(&tree, &root, m, order, read.get(&key));
+                (key, tree.note(&root, &m, me()))
+            })
+            .collect();
+        // the best at first sight is played out first; of equals, the one that takes nothing from me
+        let free = !costs(rule);
+        prior.sort_by(|a, b| {
+            let even = |key: Sym| (key != no_key) != free;
+            b.1.total_cmp(&a.1).then(even(a.0).cmp(&even(b.0)))
+        });
+        let prior: Map<Sym, f64> = prior.into_iter().collect();
+        let labels: Map<Sym, Sym> = prior
+            .keys()
+            .map(|key| {
+                let label = match read.get(key) {
+                    None => no.label(),
+                    Some(Way::Move(doing)) => doing.coup().label,
+                    Some(Way::Matches(..)) => yes.label(),
+                };
+                (*key, label)
+            })
+            .collect();
+        let play = |key: Sym, deal: &Rc<Tirage>| {
+            let (t, r, d, way, after) = (
+                tree.clone(),
+                root.clone(),
+                deal.clone(),
+                read.get(&key).cloned(),
+                after.clone(),
+            );
+            self.game_of(&tree, &root, move || {
+                let (m, order) = t.melange(&r, &d);
+                after(&t, &r, m, order, way.as_ref())
+            })
+        };
+        self.count("optional.weighed");
+        let found = self
+            .explore(
+                &tree,
+                &prior,
+                &play,
+                &bare,
+                &root,
+                &labels,
+                None,
+                Some(&deals),
+            )
+            .unwrap_or_else(|| prior.clone());
+        let score = |key: &Sym| found.get(key).copied().unwrap_or(f64::NEG_INFINITY);
+        let best = *first_max(prior.keys(), |key| score(key)).expect("no is always possible");
+        let action = if best == no_key { no } else { yes };
+        self.count(if best == no_key {
+            "optional.no"
+        } else {
+            "optional.yes"
+        });
+        if let (Some(Way::Move(doing)), Some(stack)) = (read.get(&best), resolving(decision)) {
+            *self.performed.borrow_mut() = Some(Performed {
+                stack,
+                way: doing.coup().clone(),
+            });
+        }
+        let shown: Vec<String> = ranked(&found)
+            .iter()
+            .take(4)
+            .map(|(key, v)| format!("{} ({})", signed(*v), labels[key]))
+            .collect();
+        self.say(
+            decision,
+            labels[&best],
+            format!(
+                "{}: {} over the next turns.",
+                labels[&best],
+                shown.join(", ")
+            ),
+            ir!({"model": V5}),
+        );
+        Ok(Some(decision.choose(action)))
+    }
+
+    /// The answer the way being done has for this question: the amount paid, the cards discarded.
+    fn as_performed(&self, decision: &Decision) -> Option<Ir> {
+        let held = self.performed.borrow().clone()?;
+        let asked = decision.request_id.as_str();
+        if !asked.contains(&format!(":{}:", held.stack)) {
+            return None;
+        }
+        let choice = decision.choice();
+        if let Some(n) = whole(held.way.told("chosen")).filter(|_| asked.contains("chosenNumber")) {
+            let bound = |key: &str| whole(choice.get(key));
+            if bound("minimum").is_some_and(|low| n < low)
+                || bound("maximum").is_some_and(|high| n > high)
+            {
+                return None;
+            }
+            self.count("optional.followed");
+            self.say(
+                decision,
+                n,
+                format!("{n}: as it was weighed."),
+                ir!({"model": V5}),
+            );
+            return Some(decision.choose_number(n));
+        }
+        let one = held.way.told("discards");
+        let wanted: Vec<Sym> = if one.truthy() {
+            vec![text(one)]
+        } else {
+            held.way
+                .told("discardsBoth")
+                .items()
+                .iter()
+                .map(text)
+                .collect()
+        };
+        if wanted.is_empty() || !asked.contains("discardSelection") {
+            return None;
+        }
+        let mut ids: Vec<Sym> = vec![];
+        for name in &wanted {
+            let id = choice
+                .get("candidateCardInstanceIds")
+                .items()
+                .iter()
+                .map(|id| Sym::from(id.py_str()))
+                .find(|id| {
+                    let called = decision.game.card(Some(*id)).map(|card| card.name());
+                    !ids.contains(id) && meet(&names(called), &names(Some(*name)))
+                })?;
+            ids.push(id);
+        }
+        self.count("optional.followed");
+        let shown: Vec<&str> = wanted.iter().map(|name| front(name.as_str())).collect();
+        self.say(
+            decision,
+            sym!("{}", shown.join(" + ")),
+            format!("{}: as it was weighed.", shown.join(" and ")),
+            ir!({"model": V5}),
+        );
+        Some(decision.choose_cards(&ids))
+    }
+}
+
+/// The damage the event that triggered it told: a creature deals its power (CR 510.1a).
+pub(super) fn damage(rule: &Ir, card: &Ir, raw: &Ir) -> Option<f64> {
+    if !rule.get("event").kind().starts_with("combatDamage") {
+        return None;
+    }
+    let id = Sym::from(card.get("instanceId").py_str());
+    let now = raw.get("calculatedStats").get(&id).get("currentPower");
+    now.num()
+        .or_else(|| card.get("definition").get("power").py_str().parse().ok())
+}

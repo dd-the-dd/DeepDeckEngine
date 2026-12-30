@@ -281,6 +281,7 @@ fn play(owner: &str, agent_id: &str) -> (Vec<Asked>, GameSessionView, Vec<Value>
                     decision_id: decision.id.clone(),
                     open: None,
                     close: false,
+                    pay: None,
                     number_value: None,
                     revision: view.revision,
                 },

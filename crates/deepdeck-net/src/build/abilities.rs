@@ -2,10 +2,11 @@
 
 use super::attachments::enchants_own;
 use super::core::{Builder, card_of};
+use super::counters::any_exiled;
 use super::effects::times;
 use super::tools::{
-    Entry, none_in, one, parts, rest_after, some_in, tag, terms_of, text_of, text_or, tok, variant,
-    waits_for, who,
+    Entry, none_in, one, parts, path_of, rest_after, some_in, tag, terms_of, text_of, text_or, tok,
+    variant, waits_for, who,
 };
 use super::turn::life_payable;
 use crate::cards::cast_profile::{matches, walk};
@@ -13,17 +14,18 @@ use crate::cards::graph::other;
 use crate::cards::readers::{
     FLAG_KEYWORDS, LEAVE_EVENTS, OPTIONAL_EFFECTS, RETURNED_AS, WAS_CAST, arrival, copied_keywords,
     copies_for_each_target, counter_lock, counter_unless, creature_count_guards, damage_lifegain,
-    destroys_damaged, entry_discards, event_amount, events_this_turn, imprint, is_type,
-    keyword_abilities, keywords, lifted_condition, mana_added, mana_value, moves_itself, number,
-    own_counter_elsewhere, own_entry, permanent_types, returned_types, swap, threshold_guards,
-    trigger_modes, turns_over, unless_paid, untaps_entered, walk_effects,
+    destroys_damaged, discards_to_draw, entry_discards, event_amount, events_this_turn, imprint,
+    is_type, keyword_abilities, keywords, lifted_condition, mana_added, mana_value, moves_itself,
+    number, own_counter_elsewhere, own_entry, permanent_types, returned_types, swap,
+    threshold_guards, trigger_modes, turns_over, turns_over_when_won, unless_paid, untaps_entered,
+    walk_effects,
 };
 use crate::cards::walker::{TRIGGERING_OBJECTS, types_in};
 use crate::expr::Node;
 use crate::kinds::{EARTH, UNKNOWN_KINDS, in_play_places, owner_of, power_of, toughness_of};
 use crate::net::{
-    APPROX_PREFIX, BIG_GUARD, Family, MoveKey, Op, arc_difference, bind_arcs, guard_difference,
-    move_key, renamed_arcs,
+    APPROX_PREFIX, BIG_GUARD, Family, MoveKey, Op, Paid, PaidKey, arc_difference, bind_arcs,
+    guard_difference, move_key, paid_key, renamed_arcs, split_arcs,
 };
 use crate::zones::{
     BATTLEFIELD_ZONES, IDLE_ZONES, IN_PLAY_ZONES, SACRIFICE_ZONES, engine_step, instant_window,
@@ -33,6 +35,7 @@ use crate::{
     Arcs, Expr, Guard, Ir, Kind, Map, Set, Sym, Transition, constant, expr::carried_const, ir,
     least, lin, sym, unless,
 };
+use std::sync::Arc;
 
 /// The exceptions of a token copy the net reads (CR 707.9b): its body, not legendary, no mana cost; a type or subtype
 /// added changes nothing the net reads.
@@ -44,6 +47,8 @@ const COPY_EXCEPTIONS: [&str; 5] = [
     "addCardTypes",
 ];
 /// The object an event names: the card, or the permanent it was as it left (CR 400.7, 707.2).
+/// The most sets of cards of one size written out for "discard up to N cards, then draw that many".
+const DISCARD_SETS: usize = 5000;
 const EVENT_OBJECTS: [&str; 2] = ["triggeringCard", "triggeringPermanent"];
 
 /// Player events the net signals (`player_signals`), with their trigger label.
@@ -416,6 +421,47 @@ fn mana_arcs(side: Sym, units: &Map<Sym, i64>) -> impl Iterator<Item = (Sym, Exp
         .chain([whole])
 }
 
+/// `costs`, and the cards chosen to pay them ("exile a card from your graveyard") among the arcs `picked` has more than
+/// `base`: those of the zones a pick of the cost takes from and puts in, and no pick of the effect.
+fn with_cards_paid(
+    costs: &Paid,
+    index: i64,
+    picks: &[(Ir, Sym, Sym)],
+    picked: &Transition,
+    base: &Transition,
+) -> Paid {
+    let mut costs = costs.clone();
+    let head = format!("rules[{index}].costs[");
+    let (paid, done): (Vec<_>, Vec<_>) = picks
+        .iter()
+        .partition(|(edge, _, _)| path_of(edge).starts_with(&head));
+    if paid.is_empty() {
+        return costs;
+    }
+    let mine = |arcs: Arcs, zone: fn(&(Ir, Sym, Sym)) -> Sym| -> Arcs {
+        let short = |pick: &&(Ir, Sym, Sym)| match zone(pick).as_str() {
+            "graveyard" => Sym::new("gy"),
+            _ => zone(pick),
+        };
+        let theirs: Set<Sym> = done.iter().map(short).collect();
+        let zones: Set<Sym> = paid
+            .iter()
+            .map(short)
+            .filter(|z| !theirs.contains(z))
+            .collect();
+        arcs.into_iter()
+            .filter(|(p, _)| zones.iter().any(|z| p.starts_with(&format!("{z}:"))))
+            .collect()
+    };
+    costs
+        .inputs
+        .extend(mine(split_arcs(&picked.inputs, &base.inputs).1, |p| p.1));
+    costs
+        .outputs
+        .extend(mine(split_arcs(&picked.outputs, &base.outputs).1, |p| p.2));
+    costs
+}
+
 impl Builder {
     /// `trig:side:name:index`, waiting as the permanent enters: what its entering gives is that token only.
     fn waits_entered(&mut self, side: Sym, name: Sym, index: i64) -> Sym {
@@ -498,8 +544,26 @@ impl Builder {
 
     pub fn activated(&mut self, side: Sym, name: Sym, index: i64, rule: &Ir) {
         let (mut inputs, mut outputs, mut reads, generic, _) = self.costs(side, name, rule);
+        let mut own_costs = Paid {
+            inputs: inputs.clone(),
+            outputs: outputs.clone(),
+        };
         let (ins, outs, picks) = self.effect_arcs(side, name, index);
+        if let Some(also) = self.cost_arcs.get(&sym!("ability:{side}:{name}:{index}")) {
+            own_costs.inputs.extend_from_slice(&also.inputs);
+            own_costs.outputs.extend_from_slice(&also.outputs);
+        }
         reads.retain(|arc| !ins.contains(arc)); // the card it moves is there (`returns_itself`)
+        for cost in rule.get("costs").items() {
+            if let Some(number) = any_exiled(rule, cost) {
+                // each card is asked as those an escape exiles (`delves`): one move per card, not per set of cards and target
+                let number = constant(number as f64);
+                let asked = (self.rule_place(sym!("delveReq:{side}"), side), number);
+                own_costs.outputs.push(asked);
+                outputs.push(asked);
+                reads.push((sym!("gy:{side}"), number));
+            }
+        }
         let costs = rule.get("costs").items();
         if ins.is_empty() && picks.is_empty() && costs.iter().all(|c| c.kind() == "payMana") {
             self.holdable.insert((side, name, index));
@@ -532,6 +596,7 @@ impl Builder {
             )
         };
         t.guards.extend(self.life_costs(side, rule));
+        t.paid = Some(Arc::new(Paid::of(&own_costs.inputs, &own_costs.outputs)));
         let condition = rule.get("activationCondition");
         if condition.is_map() {
             self.activation_conditions
@@ -587,7 +652,7 @@ impl Builder {
         if t.outputs.is_empty() && !untaps && !pays_counters {
             self.said("activated:noProduct");
         }
-        let mut seen: Set<MoveKey> = Set::default();
+        let mut seen: Set<(MoveKey, PaidKey)> = Set::default();
         let mut colored: Vec<Transition> = by_color
             .into_iter()
             .map(|(color, n)| {
@@ -611,10 +676,15 @@ impl Builder {
         for (chosen, numbers) in cases {
             self.chosen = numbers; // the targets' damage reads the chosen number too
             for picked in self.expand_picks(&chosen, &picks) {
+                let mut picked = picked;
+                picked.paid = chosen
+                    .paid
+                    .as_ref()
+                    .map(|paid| Arc::new(with_cards_paid(paid, index, &picks, &picked, &chosen)));
                 for aimed in self.player_variants(&picked, side, name) {
                     for made in self.each_target_player(&aimed, side, name, rule) {
                         for paid in self.paid_variants(&made, side, name, rule, untaps) {
-                            if !seen.insert(move_key(&paid)) {
+                            if !seen.insert((move_key(&paid), paid_key(&paid))) {
                                 continue; // the same move by other choices (sacrifices in another order)
                             }
                             let mut paid = paid;
@@ -640,7 +710,7 @@ impl Builder {
         let mut out = vec![];
         for returned in self.return_variants(made, side, rule) {
             for paid in self.sacrifice_variants(&returned, side, name, rule) {
-                for discarded in self.discard_variants(&paid, side, rule) {
+                for discarded in self.card_variants(&paid, side, rule) {
                     for countered in self.counter_variants(&discarded, side, rule) {
                         let ready = if untaps {
                             self.untap_variants(&countered, side, rule)
@@ -728,6 +798,7 @@ impl Builder {
                 made.inputs = renamed_arcs(&t.inputs, &to);
                 made.reads = renamed_arcs(&t.reads, &to);
                 made.outputs = renamed_arcs(&t.outputs, &to);
+                made.paid = t.paid_renamed(&to);
                 made.tell("sourceKind", kind);
                 self.net.add(made);
             }
@@ -2011,6 +2082,33 @@ impl Builder {
             declined.tell("declined", true);
             self.net.add(declined);
         }
+        if let Some(most) = discards_to_draw(rule) {
+            // as many drawn as discarded: none with no card in hand
+            let (gone, drawn) = (sym!("discarded:{side}"), sym!("drawReq:{side}"));
+            if let Some((_, thrown)) = t.outputs.iter().find(|(p, _)| *p == gone).copied() {
+                for (p, n) in &mut t.outputs {
+                    if *p == drawn {
+                        *n = thrown;
+                    }
+                }
+            }
+            self.more_discards(&t, side, most);
+        }
+        if let Some(how) =
+            turns_over_when_won(rule).filter(|_| self.backs[&side].contains_key(&name))
+        {
+            // what is left to do once the flip is won: the net flips no coin, only the Engine marks this place
+            let won = self.rule_place(sym!("won:{side}:{name}:{index}"), side);
+            let mut turned = beside(
+                sym!("{id}:won"),
+                sym!("{name} trigger (the flip is won)"),
+                "effects",
+            );
+            turned.inputs.push((won, one()));
+            for made in self.other_face(&turned, side, name, how) {
+                self.net.add(made);
+            }
+        }
         // mana a trigger adds (CR 106.4: it stays in the pool until the step ends), one transition per colour of an "any
         // colour" choice
         let added = mana_added(rule);
@@ -2034,6 +2132,13 @@ impl Builder {
                 .collect();
         }
         let amount = event_amount(item.kind()).map(Sym::new);
+        // "you may pay any amount of life": one per amount
+        let rules = std::slice::from_ref(rule);
+        let colored: Vec<Transition> = colored
+            .iter()
+            .flat_map(|one| self.chosen_variants(one, side, rules, false, 0))
+            .map(|(one, _)| one)
+            .collect();
         for one in &colored {
             for made in self.expand_picks(one, picks) {
                 let mut aimed = vec![];
@@ -2060,6 +2165,79 @@ impl Builder {
                 if t.is("trigger") && t.takes(place) && !t.takes(pooled) {
                     self.at(id).inputs.push((pooled, tok(pooled)));
                 }
+            }
+        }
+    }
+
+    /// Beside the trigger that discards one card to draw one, those that discard two or more to draw as many: one per set of
+    /// cards of their controller's list. The sizes whose sets are too many to write are counted (`discardsToDraw:more`).
+    fn more_discards(&mut self, t: &Transition, side: Sym, most: i64) {
+        let (hand, yard) = (sym!("hand:{side}"), sym!("gy:{side}"));
+        let (gone, drawn) = (sym!("discarded:{side}"), sym!("drawReq:{side}"));
+        let mut base = t.clone();
+        base.inputs.retain(|(p, _)| *p != hand);
+        base.outputs
+            .retain(|(p, _)| ![yard, gone, drawn].contains(p));
+        base.tell("discardNamed", side);
+        let names: Vec<Sym> = self
+            .whole_cards(side)
+            .into_iter()
+            .filter(|name| self.net.has(sym!("hand:{side}:{name}")))
+            .collect();
+        let mut sets: Vec<Vec<usize>> = (0..names.len()).map(|at| vec![at]).collect();
+        for size in 2..=most {
+            // (in the order of the list, a card again or a later one)
+            sets = sets
+                .iter()
+                .flat_map(|set| {
+                    let last = set[set.len() - 1];
+                    (last..names.len()).map(move |at| {
+                        let mut set = set.clone();
+                        set.push(at);
+                        set
+                    })
+                })
+                .take(DISCARD_SETS + 1)
+                .collect();
+            if sets.len() > DISCARD_SETS {
+                self.said("discardsToDraw:more");
+                return;
+            }
+            let mut base = base.clone();
+            base.inputs.push((hand, constant(size as f64)));
+            base.outputs
+                .extend([yard, gone, drawn].map(|p| (p, constant(size as f64))));
+            let mut hidden = variant(
+                &base,
+                sym!("{}~discards:hidden{size}", t.id),
+                sym!("{}, discarding {size}", t.label),
+            );
+            let named = names
+                .iter()
+                .map(|card| (1.0, sym!("hand:{side}:{card}"), false));
+            hidden
+                .guards
+                .push(Guard::ge(hand, lin(size as f64, named, 0.0)));
+            self.net.add(hidden);
+            for set in &sets {
+                let cards: Vec<Sym> = set.iter().map(|at| names[*at]).collect();
+                let told: Vec<&str> = cards.iter().map(|card| card.as_str()).collect();
+                let mut made = variant(
+                    &base,
+                    sym!("{}~discards:{}", t.id, told.join("+")),
+                    sym!("{}, discarding {}", t.label, told.join(" and ")),
+                );
+                let mut each: Map<Sym, f64> = Map::default();
+                for card in &cards {
+                    *each.entry(*card).or_insert(0.0) += 1.0;
+                }
+                for (card, n) in each {
+                    let to = self.net.place(sym!("gy:{side}:{card}"), "card", Some(side));
+                    made.inputs.push((sym!("hand:{side}:{card}"), constant(n)));
+                    made.outputs.push((to, constant(n)));
+                }
+                made.tell("discardsBoth", Ir::list(cards));
+                self.net.add(made);
             }
         }
     }

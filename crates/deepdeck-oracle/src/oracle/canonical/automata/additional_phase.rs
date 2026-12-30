@@ -9,6 +9,9 @@
 //!                [[","] "followed" "by" "an" "additional" "main" "phase"]
 //! ```
 //!
+//! AttackRule  := "." "only" OBJECTS "can" "attack" "during" "that" "combat"
+//!                "phase"                          -- the added combat phase
+//!
 //! The anchor names the phase the added phases follow; the added main phase
 //! is an independent attribute. Conditions (`if it's your main phase`) and
 //! the actions written before the clause belong to the enclosing program.
@@ -25,11 +28,47 @@ pub(in crate::oracle::canonical) enum AddedPhaseAnchor {
     CurrentCombatPhase,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(in crate::oracle::canonical) struct AdditionalPhasesNode {
     pub anchor: AddedPhaseAnchor,
     /// `followed by an additional main phase` (CR 505.1a).
     pub followed_by_main_phase: bool,
+    /// `Only OBJECTS can attack during that combat phase.` (CR 508.1c): the
+    /// only creatures that may be declared as attackers in the added phase.
+    pub only_attackers: Option<super::ObjectPredicate>,
+}
+
+/// `. Only OBJECTS can attack during that combat phase` after an added
+/// combat phase: a rule of that phase, whose sentence end stays with the
+/// parent.
+fn recognize_only_attackers(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<Option<super::ObjectPredicate>> {
+    const TAIL: [&str; 6] = ["can", "attack", "during", "that", "combat", "phase"];
+    if !(cursor.peek() == Some(".") && word_at(cursor, 1, "only")) {
+        return Ok(None);
+    }
+    let Some(tail) = (2..)
+        .take_while(|offset| cursor.peek_ahead(*offset).is_some_and(|raw| raw != "."))
+        .find(|offset| {
+            TAIL.iter()
+                .enumerate()
+                .all(|(at, word)| word_at(cursor, offset + at, word))
+        })
+    else {
+        return Ok(None);
+    };
+    let end = cursor.position() + tail;
+    cursor.enter("effect.additional-phase.only-attackers");
+    cursor.consume(".")?;
+    cursor.consume("only")?;
+    let query = cursor.bounded(end, |cursor| super::recognize_object_query(cursor))?;
+    cursor.require(
+        query.controller.is_none() && !query.exclude_source,
+        "the attacking creatures' characteristics, without a controller or `other`",
+    )?;
+    cursor.consume_phrase(&TAIL)?;
+    Ok(Some(query.predicate))
 }
 
 fn word_at(cursor: &OracleTokenCursor<'_>, offset: usize, word: &str) -> bool {
@@ -122,6 +161,7 @@ pub(in crate::oracle::canonical) fn recognize_additional_phases(
         return Ok(AdditionalPhasesNode {
             anchor,
             followed_by_main_phase,
+            only_attackers: recognize_only_attackers(cursor)?,
         });
     }
     let mut followed_by_main_phase = recognize_existential(cursor)?;
@@ -143,6 +183,7 @@ pub(in crate::oracle::canonical) fn recognize_additional_phases(
     Ok(AdditionalPhasesNode {
         anchor,
         followed_by_main_phase,
+        only_attackers: recognize_only_attackers(cursor)?,
     })
 }
 

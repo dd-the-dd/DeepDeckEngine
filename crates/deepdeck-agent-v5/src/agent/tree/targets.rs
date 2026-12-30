@@ -1,0 +1,381 @@
+//! The targets of a trigger of mine: those the plan had in mind when the card was played, else the ones worth the most over the
+//! next turns, each played out by the net's move that takes it. Targets no move takes are counted by card.
+
+use super::{V5, ranked};
+use crate::agent::adversary::{Fit, fits_targets, named_ids};
+use crate::agent::decision::{Action, Card, Decision, attempt, text};
+use crate::agent::planner::{meet, names};
+use crate::agent::stack::{read_stack, ways};
+use crate::agent::value::{Found, TreeAgent, me, signed};
+use crate::search::turn_tree::{Objet, Tirage, TurnTree};
+use deepdeck_net::cards::readers::mana_value;
+use deepdeck_net::pynum::first_max;
+use deepdeck_net::{Ir, Map, Marking, Sym, Transition, ir, sym};
+use std::rc::Rc;
+use std::sync::Arc;
+
+const ASKED: &str = "triggerTargets:";
+/// What an instruction does to a target its controller would rather see on the other side.
+const HURTS: [&str; 14] = [
+    "destroy",
+    "exile",
+    "dealDamage",
+    "returnToOwnersHand",
+    "tap",
+    "counterSpell",
+    "discard",
+    "sacrifice",
+    "loseLife",
+    "mill",
+    "gainControl",
+    "installLoseAllAbilities",
+    "fight",
+    "revealHand",
+];
+
+fn aims_at_nothing(action: &Action) -> bool {
+    named_ids(action.targets(), true).is_empty() && !action.decisions().get("chosenModes").truthy()
+}
+
+/// What the player sees of a choice of targets: two that look the same are one choice.
+fn looks(decision: &Decision, action: &Action) -> String {
+    let seen = |id: Sym| match decision.game.card(Some(id)) {
+        Some(card) => {
+            let raw = card.raw();
+            let stats = decision.game.raw.get("calculatedStats").get(&id);
+            format!(
+                "{} {} {} {} {}",
+                card.name(),
+                card.controller(),
+                raw.get("tapped").truthy(),
+                raw.get("counters").json(true),
+                stats.json(true)
+            )
+        }
+        None => format!("player {id}"),
+    };
+    let slots: Vec<String> = action
+        .targets()
+        .entries()
+        .iter()
+        .map(|(slot, aimed)| {
+            let mut ids: Vec<String> = named_ids(aimed, true).into_iter().map(seen).collect();
+            ids.sort();
+            format!("{slot}: {}", ids.join(", "))
+        })
+        .collect();
+    format!(
+        "{} {}",
+        slots.join("; "),
+        action.decisions().get("chosenModes").json(true)
+    )
+}
+
+impl TreeAgent {
+    /// The targets of a trigger put on the stack. None for any other question.
+    pub(super) fn trigger_targets(&self, decision: &Decision) -> Option<Ir> {
+        let id = decision.request_id.as_str().strip_prefix(ASKED)?;
+        let actions = decision.actions();
+        if actions.is_empty() {
+            return None;
+        }
+        if let Some(planned) = self.planner.planned_target(decision) {
+            self.count("triggerTargets.planned");
+            return Some(planned);
+        }
+        // equal cards count once
+        let mut options: Map<String, Action> = Map::default();
+        for action in actions {
+            options.entry(looks(decision, &action)).or_insert(action);
+        }
+        let options: Vec<Action> = options.into_values().collect();
+        let item = self.on_stack.borrow().get(&Sym::new(id)).cloned();
+        let card = decision.raw().get("sourceCard").clone();
+        let name = text(card.get("definition").get("name"));
+        if let [only] = &options[..] {
+            self.count("triggerTargets.only");
+            self.say(
+                decision,
+                only.label(),
+                format!("{name}: the only targets there are."),
+                ir!({"model": V5}),
+            );
+            return Some(decision.choose(only));
+        }
+        let read = attempt(|| {
+            self.targets_weighed(decision, item.as_ref()?, name, &options)
+                .ok()
+                .flatten()
+        });
+        let own = read.unwrap_or_else(|error| {
+            self.note(error);
+            None
+        });
+        Some(own.unwrap_or_else(|| {
+            self.count(&format!("triggerTargets.unread.{name}"));
+            let rule = item.as_ref().map(|item| item.get("abilityRule"));
+            let action = self.by_side(decision, rule.unwrap_or(&Ir::Null), &options);
+            self.say(
+                decision,
+                action.label(),
+                format!(
+                    "{name}: what it does is not read; the dearest target on the side it is meant for."
+                ),
+                ir!({"model": V5, "unread": name}),
+            );
+            decision.choose(&action)
+        }))
+    }
+
+    /// The stated rule for what no move reads: what hurts goes to the other player's side, the rest to mine; then the most
+    /// mana value.
+    fn by_side(&self, decision: &Decision, rule: &Ir, options: &[Action]) -> Action {
+        let hurts = rule
+            .get("effects")
+            .walk()
+            .into_iter()
+            .any(|node| HURTS.iter().any(|word| node.kind().starts_with(word)));
+        let worth = |action: &Action| {
+            named_ids(action.targets(), true)
+                .into_iter()
+                .map(|id| {
+                    let card = decision.game.card(Some(id));
+                    let mine = card.as_ref().map_or(id == decision.player_id, |c| {
+                        c.controller() == decision.player_id
+                    });
+                    let value = card.map_or(0.0, |c| mana_value(c.raw().get("definition")));
+                    if mine == hurts {
+                        -100.0 - value
+                    } else {
+                        100.0 + value
+                    }
+                })
+                .sum::<f64>()
+        };
+        first_max(options.iter(), |a| worth(a))
+            .expect("there is an option")
+            .clone()
+    }
+
+    fn targets_weighed(
+        &self,
+        decision: &Decision,
+        item: &Ir,
+        name: Sym,
+        options: &[Action],
+    ) -> Found<Option<Ir>> {
+        let raw = &decision.game.raw;
+        let (card, rule) = (item.get("card"), item.get("abilityRule"));
+        let rules = card.get("definition").get("rules").items();
+        let Some(index) = rules.iter().position(|r| r == rule) else {
+            return Ok(None);
+        };
+        self.max_ms.set(self.full_ms); // (as much as a play: its target may be the reason of the play)
+        self.begins();
+        let bare = decision.bare();
+        let seat = self.seat(&bare)?;
+        let (tree, root) = (
+            self.turn_tree(&seat, decision),
+            Rc::new(seat.marking.clone()),
+        );
+        // (the other player may let me choose for a trigger of theirs)
+        let side = if item.get("controller").py_str() == decision.player_id.as_str() {
+            me()
+        } else {
+            Sym::new("opponent")
+        };
+        let Some(there) = dealt(&tree, side, rule, card, index, raw) else {
+            return Ok(None);
+        };
+        let holding = |m: &Marking| {
+            let mut m = m.clone();
+            there.iter().for_each(|(p, n)| m.set(*p, *n));
+            m
+        };
+        let at = holding(&root);
+        // the net's moves of this trigger, and those that take the targets of each option
+        let moves = ways(&tree, &at, item, side);
+        let mut read: Map<Sym, (Rc<Objet>, Action)> = Map::default();
+        let mut unread = 0;
+        for (i, action) in options.iter().enumerate() {
+            let fit = |wanted: Fit| {
+                moves
+                    .iter()
+                    .filter(|(way, _)| fits_targets(decision, &tree.net, way, action) == wanted)
+                    .filter_map(|(way, effect)| {
+                        let doing = Objet::Effet(way.clone(), effect.clone());
+                        let after = tree.resout_si(&at, &doing)?;
+                        Some((tree.note(&root, &after, me()), way.id, doing))
+                    })
+                    .collect::<Vec<_>>()
+            };
+            let mut found = fit(Fit::Exact);
+            if found.is_empty() {
+                found = fit(Fit::ByName);
+            }
+            if found.is_empty() && !moves.is_empty() && aims_at_nothing(action) {
+                // "up to one target": with none, it does nothing
+                let id = sym!("stack:{side}:{name}:nothing");
+                let idle = Arc::new(Transition::new(id, "trigger", Some(side), Some(name), name));
+                let doing = Objet::Effet(idle.clone(), idle);
+                found.push((tree.note(&root, &tree.resout(&at, &doing), me()), id, doing));
+            }
+            match first_max(found, |(value, id, _)| (*value, *id)) {
+                Some((_, _, doing)) => {
+                    read.insert(sym!("target {i}"), (Rc::new(doing), action.clone()));
+                }
+                None => unread += 1,
+            }
+        }
+        if read.is_empty() {
+            return Ok(None);
+        }
+        if unread > 0 {
+            self.count(&format!("triggerTargets.partly.{name}"));
+        }
+        // what is on the stack over it resolves before it, the rest after
+        let stack = raw.get("stack").items();
+        let place = stack
+            .iter()
+            .rev()
+            .position(|x| x.get("id") == item.get("id"));
+        let others: Vec<Ir> = stack
+            .iter()
+            .filter(|x| x.get("id") != item.get("id"))
+            .cloned()
+            .collect();
+        let others = read_stack(
+            &tree,
+            &root,
+            &raw.with("stack", Ir::list(others)),
+            decision.player_id,
+        );
+        if others.is_none() {
+            self.count("triggerTargets.stackUnread");
+        }
+        let others = Rc::new(others.unwrap_or_default());
+        let place = place.unwrap_or(0).min(others.len());
+        let there = Rc::new(there);
+        let after = {
+            let (tree, root, others, read) =
+                (tree.clone(), root.clone(), others.clone(), read.clone());
+            Rc::new(move |key: Sym, deal: &Tirage| {
+                let (mut m, mut order) = tree.melange(&root, deal);
+                *tree.root.borrow_mut() = root.clone();
+                there.iter().for_each(|(p, n)| m.set(*p, *n));
+                let (over, under) = others.split_at(place);
+                let all = over
+                    .iter()
+                    .map(|p| &*p.obj)
+                    .chain([&*read[&key].0])
+                    .chain(under.iter().map(|p| &*p.obj));
+                (tree.pile(m, all, &root, &mut order), order)
+            })
+        };
+        let deals = self.deals(&bare, &root);
+        let first = deals.get(0);
+        let mut prior: Vec<(Sym, f64)> = read
+            .keys()
+            .map(|key| (*key, tree.note(&root, &after(*key, &first).0, me())))
+            .collect();
+        prior.sort_by(|a, b| b.1.total_cmp(&a.1));
+        let prior: Map<Sym, f64> = prior.into_iter().collect();
+        let labels: Map<Sym, Sym> = prior
+            .keys()
+            .map(|key| (*key, self.aimed_at(decision, &read[key].1)))
+            .collect();
+        self.count("triggerTargets.weighed");
+        let found = if prior.len() < 2 {
+            prior.clone()
+        } else {
+            let play = |key: Sym, deal: &Rc<Tirage>| {
+                let (after, deal) = (after.clone(), deal.clone());
+                self.game_of(&tree, &root, move || after(key, &deal))
+            };
+            self.explore(
+                &tree,
+                &prior,
+                &play,
+                &bare,
+                &root,
+                &labels,
+                None,
+                Some(&deals),
+            )
+            .unwrap_or_else(|| prior.clone())
+        };
+        let score = |key: &Sym| found.get(key).copied().unwrap_or(f64::NEG_INFINITY);
+        let best = *first_max(prior.keys(), |key| score(key)).expect("one is read");
+        let action = &read[&best].1;
+        let shown: Vec<String> = ranked(&found)
+            .iter()
+            .take(4)
+            .map(|(key, v)| format!("{} ({})", signed(*v), labels[key]))
+            .collect();
+        let more = if unread > 0 {
+            format!(" {unread} other choices are not read.")
+        } else {
+            String::new()
+        };
+        self.say(
+            decision,
+            labels[&best],
+            format!(
+                "{name} aims at {}: {} over the next turns.{more}",
+                labels[&best],
+                shown.join(", ")
+            ),
+            ir!({"model": V5}),
+        );
+        Ok(Some(decision.choose(action)))
+    }
+
+    /// What the targets of an option are called.
+    fn aimed_at(&self, decision: &Decision, action: &Action) -> Sym {
+        let mut out: Vec<String> = named_ids(action.targets(), true)
+            .into_iter()
+            .map(|id| match decision.game.card(Some(id)) {
+                Some(card) => called(decision, &card),
+                None if id == decision.player_id => "me".to_owned(),
+                None => "the opponent".to_owned(),
+            })
+            .collect();
+        out.sort();
+        if out.is_empty() {
+            out.push("nothing".to_owned());
+        }
+        Sym::from(out.join(" + "))
+    }
+}
+
+/// What the moves of this ability take beside the hand and the board: the damage its event told. None when it is not known.
+fn dealt(
+    tree: &TurnTree,
+    side: Sym,
+    rule: &Ir,
+    card: &Ir,
+    index: usize,
+    raw: &Ir,
+) -> Option<Vec<(Sym, f64)>> {
+    let own = names(Some(text(card.get("definition").get("name"))));
+    let mut there: Vec<(Sym, f64)> = vec![];
+    for t in tree.net.transitions.values() {
+        let Some(called) = t.card.filter(|c| meet(&own, &names(Some(*c)))) else {
+            continue;
+        };
+        let amount = sym!("trig:{side}:{called}:{index}:amount");
+        if tree.net.has(amount) && !there.iter().any(|(p, _)| *p == amount) {
+            there.push((amount, super::optional::damage(rule, card, raw)?));
+        }
+    }
+    Some(there)
+}
+
+fn called(decision: &Decision, card: &Card) -> String {
+    let whose = if card.controller() == decision.player_id {
+        "my"
+    } else {
+        "their"
+    };
+    format!("{whose} {}", card.name())
+}

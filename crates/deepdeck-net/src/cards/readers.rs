@@ -5,7 +5,9 @@
 
 use crate::cards::card_fields::{is_digits, symbols};
 use crate::cards::cast_profile::{entering_options, land_color_of, mana_units, matches};
-use crate::cards::game_pieces::{paid_as_it_resolves, separate_modes, with_chapter_abilities};
+use crate::cards::game_pieces::{
+    one_spell_ability, paid_as_it_resolves, separate_modes, with_chapter_abilities,
+};
 use crate::cards::graph::{in_main, other};
 use crate::cards::own_subtypes::with_own_subtypes;
 use crate::expr::constant;
@@ -191,7 +193,7 @@ pub fn main_deck(deck: &[Ir]) -> Vec<Ir> {
     let mut out = Vec::new();
     for card in deck.iter().filter(|c| in_main(c)) {
         let read = with_chapter_abilities(&paid_as_it_resolves(&separate_modes(
-            &with_own_subtypes(&definition(card)),
+            &one_spell_ability(&with_own_subtypes(&definition(card))),
         )));
         out.extend(std::iter::repeat_n(read, copies(card) as usize));
     }
@@ -2514,6 +2516,58 @@ pub fn turns_over(rule: &Ir) -> Option<Sym> {
         }
     }
     None
+}
+
+/// "If you win the flip, you may exile this, then return it transformed": the option its controller has then.
+pub fn turns_over_when_won(rule: &Ir) -> Option<Sym> {
+    let branches: Vec<Ir> = walk_effects(rule.get("effects"))
+        .into_iter()
+        .filter(|e| {
+            e.kind() == "conditional"
+                && e.get("condition")
+                    .walk()
+                    .iter()
+                    .any(|n| n.kind() == "randomOutcomeValue")
+        })
+        .collect();
+    branches
+        .iter()
+        .flat_map(|e| maps(e.get("then")))
+        .filter(|e| e.kind() == "optionalAction")
+        .find_map(|e| {
+            let done = maps(e.get("actions"))
+                .into_iter()
+                .chain(maps(e.get("onPerformed")))
+                .cloned();
+            turns_over(&ir!({"effects": Ir::list(done.collect::<Vec<Ir>>())}))
+        })
+}
+
+/// "You may discard up to N cards. If you do, draw that many cards": N.
+pub fn discards_to_draw(rule: &Ir) -> Option<i64> {
+    let [effect] = rule.get("effects").items() else {
+        return None;
+    };
+    let ([chosen, discarded], [drawn]) = (
+        effect.get("actions").items(),
+        effect.get("onPerformed").items(),
+    ) else {
+        return None;
+    };
+    let from = chosen.get("candidates");
+    let count = drawn.get("count");
+    let shape = effect.kind() == "optionalAction"
+        && chosen.kind() == "chooseCards"
+        && from.get("zone").kind() == "hand"
+        && !from.get("where").truthy()
+        && chosen.get("maximum").kind() == "integer"
+        && discarded.kind() == "discardCards"
+        && discarded.get("cards").get("decisionId") == chosen.get("id")
+        && drawn.kind() == "drawCards"
+        && count.kind() == "countObjects"
+        && discarded.get("bind").truthy()
+        && count.get("objects").get("binding") == discarded.get("bind");
+    shape.then(|| number(chosen.get("maximum").get("value")) as i64)
 }
 
 pub fn moves_itself(rule: &Ir) -> Option<Sym> {

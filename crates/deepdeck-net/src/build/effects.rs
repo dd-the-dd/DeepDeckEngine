@@ -6,6 +6,7 @@
 use crate::build::combat_moves::shielded;
 use crate::build::core::{Builder, EachDestroyed, TARGET_POWER, creatures};
 use crate::build::tools::{Entry, effect_at, one, path_of, rule_at, text_of, text_or, tok};
+use crate::cards::game_pieces::GIVEN_UP;
 use crate::cards::graph::other;
 use crate::cards::readers::{
     Dig, Exiled, FLAG_KEYWORDS, Give, LEAVE_EVENTS, OWN_REMOVALS, X_DECISION, amassed, animation,
@@ -19,7 +20,7 @@ use crate::cards::readers::{
 use crate::cards::repeated_process::{processes, read_process};
 use crate::expr::{Term, carried_const};
 use crate::kinds::{ANIMATED, granted, is_combat_keyword, protection_choices, register_kind};
-use crate::net::{APPROX_PREFIX, BIG_GUARD};
+use crate::net::{APPROX_PREFIX, BIG_GUARD, Paid};
 use crate::zones::{BATTLEFIELD_ZONES, engine_step};
 use crate::{Arcs, Expr, Ir, Map, Set, Sym, Transition, constant, ir, least, lin, sym, tokens};
 
@@ -698,6 +699,7 @@ impl Builder {
         let card = self.card_def(side, name);
         self.departed_arcs.insert(ability, vec![]); // this reading's, not an earlier one's
         self.event_arcs.insert(ability, vec![]);
+        self.cost_arcs.insert(ability, Paid::default());
         let rules = card.get("rules").clone();
         let rule = rule_of(&rules, index);
         let r = Reading {
@@ -738,6 +740,13 @@ impl Builder {
                 // "if it was a <filter>": done on the target variants whose card matches
                 let done = outputs.split_off(n_out);
                 self.departed_arcs[&ability].push((target, where_, done));
+            }
+            if at.starts_with(&format!("rules[{index}].costs["))
+                && node_at(&r.rules, at).get("permanent").get("id").text() != GIVEN_UP
+            {
+                let paid = &mut self.cost_arcs[&ability];
+                paid.inputs.extend_from_slice(&inputs[n_in..]);
+                paid.outputs.extend_from_slice(&outputs[n_out..]);
             }
             if edge.get("eventController").truthy() {
                 // on "that creature's controller": the player whose permanent the event names
@@ -1457,7 +1466,7 @@ impl Builder {
     }
 
     /// The cards of a player's deck the net names as cards: no piece, no other face.
-    fn whole_cards(&self, owner: Sym) -> Vec<Sym> {
+    pub fn whole_cards(&self, owner: Sym) -> Vec<Sym> {
         let mut names: Vec<Sym> = self
             .definitions
             .get(&owner)
@@ -2173,6 +2182,7 @@ impl Builder {
                             resets: base.resets.clone(),
                             transfers: base.transfers.clone(),
                             max_fires: base.max_fires,
+                            paid: base.paid.clone(),
                             provenance: base.provenance.with("targetPlayer", who),
                             ..Transition::new(id, base.kind.as_str(), base.side, base.card, label)
                         };

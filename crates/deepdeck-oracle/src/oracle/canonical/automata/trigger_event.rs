@@ -1308,6 +1308,7 @@ pub(in crate::oracle::canonical) fn recognize_card_played_event(
             own_zone: false,
         }),
         turn: None,
+        during_combat: false,
         record: Vec::new(),
     });
     Ok(super::GenericTriggerEventNode::Compound(vec![land, spell]))

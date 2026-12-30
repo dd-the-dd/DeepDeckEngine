@@ -1,6 +1,7 @@
 //! The same moves played by the Engine and by the net, from the same position: what each allows and what each gives.
 //! The cards are compiled from their Oracle text, as for a match.
 
+mod graveyard_pick;
 mod protection;
 
 use deepdeck_card_compiler::{PlayableCardInput, compile_playable_card};

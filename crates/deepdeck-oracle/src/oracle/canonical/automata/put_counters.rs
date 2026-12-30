@@ -345,6 +345,15 @@ fn recognize_counter_count(
         !matches!(atom, NumericAtom::Integer(value) if value <= 0),
         "a positive counter quantity",
     )?;
+    // `an additional +1/+1 counter`: the placement is an instruction of its
+    // own, added to an earlier one; the word changes no quantity.
+    if cursor
+        .peek()
+        .is_some_and(|raw| raw.eq_ignore_ascii_case("additional"))
+    {
+        cursor.enter("effect.put-counters.additional");
+        cursor.consume("additional")?;
+    }
     Ok(NumericExpression::Atom(atom))
 }
 

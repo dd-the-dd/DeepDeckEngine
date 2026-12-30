@@ -4,6 +4,7 @@
 //! `revealFromTopUntilCount`), so the walker carries those ids from a choice to the `moveCards` that uses it. Any IR
 //! node it does not know is recorded as unmapped with its path.
 
+use crate::build::counters::exiled_cards;
 use crate::cards::card_fields::{is_digits, symbols};
 use crate::cards::cast_profile::{TURNS_AHEAD, entering_options};
 use crate::cards::game_pieces::game_piece;
@@ -665,6 +666,9 @@ impl<'a> CardWalker<'a> {
             }));
         }
         for (c, cost) in rule.get("costs").items().iter().enumerate() {
+            if kind == "activatedAbility" && exiled_cards(rule, cost).is_some() {
+                continue; // (each card it may take: `exile_variants`)
+            }
             self.cost(cost, &format!("{path}.costs[{c}]"));
         }
         for (c, cost) in declaration
@@ -988,7 +992,11 @@ impl<'a> CardWalker<'a> {
                     Res(me, resource),
                     Ability,
                     path,
-                    x! {"manaCost": cost.get("manaCost")},
+                    if kind == "payLife" {
+                        x! {"manaCost": cost.get("manaCost"), "quantity": cost.get("amount")}
+                    } else {
+                        x! {"manaCost": cost.get("manaCost")}
+                    },
                 );
             }
             "discardCard" => self.emit(

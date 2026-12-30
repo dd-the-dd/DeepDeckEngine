@@ -240,6 +240,11 @@ pub(in crate::oracle::canonical) struct UnlessGuardedActions {
     /// nearer declared or acting player names the member of the pass, which
     /// the loop binds (`program_iteration_lowering::lower_player_iteration`).
     pub iterated_player: bool,
+    /// The triggering event names the ability's own source as its subject and
+    /// no guarded action offers another object: a pronoun of the condition
+    /// denotes that source (`When Katara enters, ... discard a card unless
+    /// her additional cost was paid`, CR 603.2, 608.2c).
+    pub event_source: bool,
 }
 
 /// True when the action's own player slot names one player other than the
@@ -424,7 +429,12 @@ pub(in crate::oracle::canonical) fn recognize_named_unless_clause(
         || word(cursor, 0, "they");
     let (payer, form) = if !payer_starts {
         cursor.enter("sequence.unless.condition");
-        let context = ConditionContext::standalone(ConditionScope::Unless, &[], None, false);
+        let context = ConditionContext::standalone(
+            ConditionScope::Unless,
+            name_links,
+            name_failure,
+            guarded.event_source,
+        );
         let condition = recognize_boolean_condition_list_before_separator(cursor, |cursor| {
             recognize_condition_atom(cursor, &context)
         })?;
