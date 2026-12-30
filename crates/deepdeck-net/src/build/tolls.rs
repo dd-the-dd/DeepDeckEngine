@@ -424,7 +424,7 @@ impl Builder {
             .iter()
             .filter(|(card, d)| {
                 !self.is_piece(side, *card)
-                    && (!toll.where_.truthy() || self.matches(d, &toll.where_))
+                    && (!toll.where_.truthy() || self.card_matches(d, &toll.where_))
             })
             .map(|(card, d)| (*card, d.clone()))
             .collect();

@@ -135,8 +135,32 @@ pub fn one_spell_ability(definition: &Ir) -> Ir {
 /// A card's definition as both the graph and the builder read it: one path names the same effect in the two.
 pub fn as_read(definition: &Ir) -> Ir {
     let own = one_spell_ability(&with_own_subtypes(definition));
-    let modes = separate_modes(&milled_one_by_one(&own));
+    let modes = separate_modes(&milled_one_by_one(&exiled_as_moved(&own)));
     reflexes_apart(&with_chapter_abilities(&paid_as_it_resolves(&modes)))
+}
+
+/// "Exile target card from a graveyard" is a card moved to exile, as the other cards an effect moves.
+fn exiled_as_moved(definition: &Ir) -> Ir {
+    const EXILES: &str = "exileTargetCards";
+    fn read(node: &Ir) -> Ir {
+        if let Ir::List(items) = node {
+            return Ir::list(items.iter().map(read));
+        }
+        if !node.is_map() {
+            return node.clone();
+        }
+        let node = Ir::map(node.entries().iter().map(|(key, held)| (*key, read(held))));
+        if node.kind() != EXILES || node.get("cards").kind() != "chosenTargets" {
+            return node;
+        }
+        node.with("kind", "moveCards")
+            .with("to", ir!({"kind": "exile"}))
+    }
+    let rules = definition.get("rules");
+    if !rules.walk().iter().any(|node| node.kind() == EXILES) {
+        return definition.clone();
+    }
+    definition.with("rules", read(rules))
 }
 
 /// The effect left where a trigger made its reflexive one: `rule` is the number of the latter (`reflexes_apart`).

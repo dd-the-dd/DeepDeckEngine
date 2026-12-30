@@ -631,7 +631,11 @@ impl<'a> CardWalker<'a> {
         }
         if matches!(
             kind,
-            "keywordAbility" | "keywordAbilityGroup" | "rulesMarker" | "adventureSpell"
+            "keywordAbility"
+                | "keywordAbilityGroup"
+                | "rulesMarker"
+                | "adventureSpell"
+                | "characteristicsOutsideBattlefield" // (`off_battlefield`)
         ) {
             return; // (an adventure is a card of its own in the build: `Builder::adventures`)
         }

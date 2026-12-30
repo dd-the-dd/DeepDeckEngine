@@ -15,6 +15,7 @@ use crate::kinds::{
 };
 use crate::pynum::pymax;
 use crate::{Guard, Ir, Map, Set, Sym, ir, sym};
+use std::borrow::Cow;
 use std::rc::Rc;
 
 /// Trigger events read from a permanent leaving the battlefield (`zone_change_signals`).
@@ -425,6 +426,42 @@ pub fn is_type(definition: &Ir, card_type: Sym) -> bool {
         Ir::Null if !definition.has("typeLine") => card_type.is_empty(),
         line => line.py_str().contains(card_type.as_str()),
     }
+}
+
+/// What a card is outside the battlefield: "as long as it isn't on the battlefield, it's a 1/1 Insect creature in addition to
+/// its other types" (CR 604.3); as printed for the others.
+pub fn off_battlefield(definition: &Ir) -> Cow<'_, Ir> {
+    let rules = definition.get("rules").items();
+    let Some(rule) = rules
+        .iter()
+        .find(|r| r.kind() == "characteristicsOutsideBattlefield")
+    else {
+        return Cow::Borrowed(definition);
+    };
+    let line = definition.get("typeLine").text();
+    let (types, subtypes) = line.split_once('\u{2014}').unwrap_or((line, ""));
+    let with = |held: &str, added: &str| {
+        let mut words: Vec<&str> = held.split_whitespace().collect();
+        for word in rule.get(added).items() {
+            if !words.contains(&word.text()) {
+                words.push(word.text());
+            }
+        }
+        words.join(" ")
+    };
+    let (types, subtypes) = (with(types, "cardTypes"), with(subtypes, "subtypes"));
+    let line = if subtypes.is_empty() {
+        types
+    } else {
+        format!("{types} \u{2014} {subtypes}")
+    };
+    let mut card = definition.with("typeLine", line);
+    for size in ["power", "toughness"] {
+        if !rule.get(size).is_null() {
+            card = card.with(size, rule.get(size).clone());
+        }
+    }
+    Cow::Owned(card)
 }
 
 pub fn animation(definition: &Ir) -> Option<(i64, f64, f64, Set<Sym>)> {

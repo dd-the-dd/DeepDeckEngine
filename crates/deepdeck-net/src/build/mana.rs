@@ -2242,7 +2242,7 @@ impl Builder {
                         .get(&side)
                         .and_then(|cards| cards.get(&who(t.card)))
                         .is_some_and(|definition| {
-                            self.matches(definition, restriction.get("where"))
+                            self.card_matches(definition, restriction.get("where"))
                         });
                 let listed = self.at(t.id);
                 if spends {
@@ -2607,7 +2607,7 @@ impl Builder {
                     .sorted_definitions(side)
                     .into_iter()
                     .filter(|(c, d)| {
-                        self.matches(d, &counted) && self.net.has(sym!("gy:{side}:{c}"))
+                        self.card_matches(d, &counted) && self.net.has(sym!("gy:{side}:{c}"))
                     })
                     .map(|(c, _)| c)
                     .collect();

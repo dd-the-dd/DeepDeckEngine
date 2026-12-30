@@ -1508,7 +1508,7 @@ impl Builder {
                 self.net.add(t.clone());
                 if let Some((_, whole, where_)) = way_out
                     .as_ref()
-                    .filter(|(_, _, where_)| self.matches(&definition, where_))
+                    .filter(|(_, _, where_)| self.card_matches(&definition, where_))
                 {
                     // the way out: this one card for the whole count, before any other is discarded
                     let _ = where_;
@@ -1865,7 +1865,7 @@ impl Builder {
                 for (card, definition) in self.sorted_definitions(side) {
                     let there = sym!("{library}:{card}");
                     if !self.net.has(there)
-                        || (take.where_.truthy() && !self.matches(&definition, &take.where_))
+                        || (take.where_.truthy() && !self.card_matches(&definition, &take.where_))
                     {
                         continue;
                     }
@@ -2096,7 +2096,9 @@ impl Builder {
             {
                 continue;
             }
-            let aimed = text_or(t.told("picks").or(t.told("target")));
+            // (the card that entered, not one its own trigger finds)
+            let aimed = t.told("entered").or(t.told("picks")).or(t.told("target"));
+            let aimed = text_or(aimed);
             let card = aimed
                 .strip_prefix("stolen:")
                 .map(Sym::new)

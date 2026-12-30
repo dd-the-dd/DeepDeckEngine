@@ -571,7 +571,7 @@ impl Builder {
             .get(&side)
             .into_iter()
             .flatten()
-            .filter(|(filter, _)| self.matches(definition, filter))
+            .filter(|(filter, _)| self.card_matches(definition, filter))
             .map(|(_, r)| *r)
             .collect()
     }
@@ -705,7 +705,7 @@ impl Builder {
             let paying: Vec<Option<Sym>> = if side == "me" && pitched.truthy() {
                 self.own_cards(side)
                     .into_iter()
-                    .filter(|(_, d)| self.matches(d, pitched))
+                    .filter(|(_, d)| self.card_matches(d, pitched))
                     .map(|(c, _)| Some(c))
                     .collect()
             } else {
@@ -739,7 +739,7 @@ impl Builder {
                 let mut values: Vec<(Sym, i64)> = self
                     .own_cards(side)
                     .into_iter()
-                    .filter(|(_, d)| self.matches(d, pitched))
+                    .filter(|(_, d)| self.card_matches(d, pitched))
                     .map(|(c, d)| (c, mana_value(&d) as i64))
                     .collect();
                 values.sort_by_key(|(_, value)| *value);
@@ -2011,7 +2011,7 @@ impl Builder {
         let cards: Vec<Sym> = if mine {
             self.own_cards(side)
                 .into_iter()
-                .filter(|(_, d)| self.matches(d, where_))
+                .filter(|(_, d)| self.card_matches(d, where_))
                 .map(|(c, _)| c)
                 .collect()
         } else {
@@ -2234,7 +2234,7 @@ impl Builder {
             self.in_yard = true;
             for (n, (way, where_, place)) in ways.iter().enumerate() {
                 if *way != "castingPermission"
-                    || where_.truthy() && !self.matches(definition, where_)
+                    || where_.truthy() && !self.card_matches(definition, where_)
                 {
                     continue;
                 }
@@ -3203,7 +3203,7 @@ impl Builder {
                 || UNKNOWN_KINDS.contains(&kind.as_str())
                 || !info.parents.is_empty()
                 || copied.is_null()
-                || !self.matches(&copied, &choice)
+                || !self.card_matches(&copied, &choice)
             {
                 continue;
             }
