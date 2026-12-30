@@ -44,11 +44,12 @@ const ISLAND: Printed = ("Island", "Basic Land — Island", "", "", "{T}: Add {U
 const GIANT: Printed = ("Hill Giant", "Creature — Giant", "{3}{R}", "3/3", "");
 
 fn position(step: &str, mine: &[Value], library: &[Value], theirs: &[Value]) -> Value {
+    let spare = vec![at("Hill Giant", json!({})); 12];
     json!({
         "turnNumber": 5, "activePlayerId": "me", "step": step,
         "players": [
             {"playerId": "me", "life": 12, "battlefield": mine, "library": library},
-            {"playerId": "opponent", "life": 20, "battlefield": theirs, "library": [at("Hill Giant", json!({}))]},
+            {"playerId": "opponent", "life": 20, "battlefield": theirs, "library": spare},
         ],
     })
 }
@@ -261,7 +262,7 @@ fn a_free_equipment_is_not_moved_back_and_forth() {
                     at("Shuko", json!({"attachedTo": "a"})),
                     at("Shuko", json!({})),
                 ],
-                &[at("Island", json!({})), at("Island", json!({}))],
+                &vec![at("Island", json!({})); 12],
                 &[at("Hill Giant", json!({})), at("Hill Giant", json!({}))],
             );
             let (made, seen) = turn(&cards, &there);
@@ -276,19 +277,11 @@ fn a_free_equipment_is_not_moved_back_and_forth() {
 #[test]
 fn a_free_equipment_still_aims_at_what_rewards_it_again_and_again() {
     let cards = Match::new(&[SHUKO, ILLUSIONIST, NARCOMOEBA, ISLAND], &[GIANT]);
-    let library: Vec<Value> = [
-        "Narcomoeba",
-        "Island",
-        "Island",
-        "Narcomoeba",
-        "Island",
-        "Narcomoeba",
-        "Island",
-        "Narcomoeba",
-    ]
-    .into_iter()
-    .map(|name| at(name, json!({})))
-    .collect();
+    let library: Vec<Value> = ["Narcomoeba", "Island", "Island"]
+        .repeat(4)
+        .into_iter()
+        .map(|name| at(name, json!({})))
+        .collect();
     let there = position(
         "precombatMain",
         &[
@@ -296,12 +289,12 @@ fn a_free_equipment_still_aims_at_what_rewards_it_again_and_again() {
             at("Shuko", json!({"attachedTo": "i"})),
         ],
         &library,
-        &[],
+        &[at("Hill Giant", json!({})), at("Hill Giant", json!({}))],
     );
     let (made, _) = turn(&cards, &there);
     let aimed = made
         .iter()
         .filter(|label| label.ends_with("Cephalid Illusionist"))
         .count();
-    assert!(aimed >= 1, "{made:?}");
+    assert!(aimed >= 2, "{made:?}");
 }

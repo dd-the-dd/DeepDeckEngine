@@ -66,7 +66,7 @@ pub struct Match {
     decks: [Vec<CardDefinition>; 2],
 }
 
-const COPIES: usize = 4;
+const COPIES: usize = 20;
 
 impl Match {
     pub fn new(mine: &[Printed], theirs: &[Printed]) -> Self {
@@ -210,12 +210,19 @@ pub fn at(name: &str, fields: Value) -> Value {
     card
 }
 
-/// Playbook v2 is asked nothing here.
+/// Playbook v2 is asked nothing here but which of several ways to make one move: the first of them.
 struct Quiet;
 
 impl Table for Quiet {
     fn fallback(&self, decision: &Decision) -> Ir {
-        panic!("Playbook v2 was asked: {}", decision.kind())
+        let ways = decision.actions();
+        let one = ways.first().expect("a way to make the move");
+        assert!(
+            ways.iter().all(|way| way.kind() == one.kind()),
+            "Playbook v2 was asked: {}",
+            decision.kind()
+        );
+        decision.choose(one)
     }
     fn fallback_said(&self) -> Ir {
         Ir::Null
