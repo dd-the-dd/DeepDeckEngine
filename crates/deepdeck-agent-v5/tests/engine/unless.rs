@@ -62,6 +62,7 @@ fn the_last_land_saves_the_giant() {
     );
     assert!(
         counters.keys().any(|k| *k == *"unless.weighed"),
-        "{counters:?}"
+        "{counters:?} {:?}",
+        agent.value_errors.borrow()
     );
 }

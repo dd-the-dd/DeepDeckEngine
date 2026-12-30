@@ -82,8 +82,10 @@ impl TreeAgent {
         let then = unpaid(&card, cost)?;
         let read = attempt(|| {
             self.unless_weighed(decision, &card, stack, &then, pay, decline)
-                .ok()
-                .flatten()
+                .unwrap_or_else(|_| {
+                    self.note("unless: no net".into());
+                    None
+                })
         });
         let own = read.unwrap_or_else(|error| {
             self.note(error);
@@ -157,6 +159,7 @@ impl TreeAgent {
         decline: &Action,
     ) -> Found<Option<Ir>> {
         let Some(otherwise) = self.otherwise(decision, card, stack, then) else {
+            self.note(format!("unless: {} is not read", then.kind()));
             return Ok(None);
         };
         self.max_ms.set(self.full_ms); // (as much as a play: a spell may depend on it)
@@ -213,7 +216,10 @@ impl TreeAgent {
         );
         let under = Rc::new(match (under, &otherwise) {
             (Some(under), _) => under,
-            (None, Else::Countered(_)) => return Ok(None),
+            (None, Else::Countered(_)) => {
+                self.note("unless: the stack is not read".into());
+                return Ok(None);
+            }
             (None, _) => {
                 self.count("unless.stackUnread");
                 vec![]
