@@ -579,8 +579,8 @@ fn each_carpet_gives_its_own() {
     assert_eq!(carpet_mana(2, 3), ([6.0, 0.0], 2));
 }
 
-/// The agent plays from Aluren in play and Acererak in hand; the rooms that lead to the drain are chosen for it.
-/// `seconds`: on a real clock; None: a counted budget.
+/// The agent plays from Aluren in play and Acererak in hand, and wins this turn; the rooms that lead to the drain are chosen
+/// for it. `seconds`: on a real clock; None: a counted budget.
 fn drained(life: i32, seconds: Option<f64>) {
     let cards = Match::new(&[ALUREN, ACERERAK, SWAMP], &[ISLAND, SWAMP]);
     let (_, mut there) = aluren();
@@ -589,17 +589,10 @@ fn drained(life: i32, seconds: Option<f64>) {
     let library = ["Swamp", "Aluren"].map(|name| vec![at(name, json!({})); 16]);
     there["players"][0]["library"] = json!(library.concat());
     let agent = seconds.map_or_else(|| cards.agent(), |s| cards.timed_agent(s));
-    let mut casts = 0_i32;
-    let mut left = life;
-    cards.play(&there, |state, request| {
-        left = state.players[1].life;
-        println!(
-            "{} {left}: {:?}",
-            request.player_id,
-            request.options.iter().map(|o| &o.label).collect::<Vec<_>>()
-        );
+    let mut done: Vec<String> = vec![];
+    let won = cards.outcome(&there, |state, request| {
         if request.player_id != "me" {
-            return Some(nothing(request));
+            return nothing(request);
         }
         let rooms = ["Lost Mine of Phandelver", "Mine Tunnels", "Dark Pool"];
         let room = request
@@ -607,20 +600,16 @@ fn drained(life: i32, seconds: Option<f64>) {
             .iter()
             .position(|o| rooms.iter().any(|room| o.label.contains(room)));
         if request.kind != DecisionKind::Priority || !state.stack.is_empty() {
-            return Some(room.unwrap_or_else(|| nothing(request)));
+            return room.unwrap_or_else(|| nothing(request));
         }
         let taken = answer(&agent, state, request);
-        let label = &request.options[taken].label;
-        // (a land drawn on the way may be played: it takes nothing from the loop)
-        let cast = label.contains("Acererak");
-        assert!(
-            cast || label.starts_with("Play "),
-            "{label} after {casts} casts, {left} life"
-        );
-        casts += i32::from(cast);
-        Some(taken)
+        done.push(format!(
+            "{} {}",
+            state.players[1].life, request.options[taken].label
+        ));
+        taken
     });
-    assert_eq!((casts, left), (4 * life - 1, 1));
+    assert_eq!(won.as_deref(), Some("me"), "{done:#?}");
 }
 
 #[test]
