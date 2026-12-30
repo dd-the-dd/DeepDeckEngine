@@ -25,7 +25,7 @@ impl Ignored {
             held.extend(effects.iter().copied());
         }
         let zones = raw.get("players").items().iter().flat_map(|player| {
-            ["battlefield", "graveyard", "exile", "hand"]
+            ["battlefield", "graveyard", "exile", "hand", "commandZone"]
                 .into_iter()
                 .flat_map(|zone| player.get(zone).items())
                 .map(|card| (card, text(player.get("id"))))

@@ -1,6 +1,7 @@
 //! Port of `petri_build_casts.py`: one transition per way to cast a card (its faces, an adventure, from the
 //! graveyard, its modes, X, kicker, a copy) and per land play.
 
+use super::commanders::FROM_COMMAND;
 use super::core::{Builder, MANA_SPENT, card_of, counts_mana_spent};
 use super::player_amounts::pays_x_counters;
 use super::statics::conjuncts;
@@ -790,6 +791,14 @@ impl Builder {
                     sym!("cast:{side}:{name}@alt{at}"),
                     alt.get("when").clone(),
                 ));
+                if self.commands(side, name) {
+                    self.free_when.push((
+                        side,
+                        name,
+                        sym!("cast:{side}:{name}{FROM_COMMAND}@alt{at}"),
+                        alt.get("when").clone(),
+                    ));
+                }
                 for n in 0..self.yard_ways.get(&side).map_or(0, Vec::len) {
                     self.free_when.push((
                         side,
@@ -2257,6 +2266,22 @@ impl Builder {
             }
             self.in_yard = false;
         }
+        if zone == "hand" && self.from_command_too(side, card.unwrap_or(name), suffix) {
+            self.cast(
+                side,
+                name,
+                definition,
+                sym!("{FROM_COMMAND}{suffix}"),
+                reads,
+                extra,
+                mana_cost,
+                "command".into(),
+                after,
+                card,
+                paid_out,
+                kicker,
+            );
+        }
         if kicker.is_some() && !self.kicked {
             self.kicked = true;
             self.cast(
@@ -2341,7 +2366,9 @@ impl Builder {
         } else {
             definition.clone()
         };
-        let reducers = self.reducers_of(side, &spell);
+        let mut reducers = self.reducers_of(side, &spell);
+        let commander = (zone == "command").then(|| card.unwrap_or(name));
+        reducers.extend(commander.map(|own| Self::command_tax(side, own)));
         let abilities = keyword_abilities(definition);
         let convoke = abilities.iter().any(|a| a.kind() == "convoke");
         let (mana_arcs, generic) = self.mana_cost_arcs(side, mana_cost, &reducers, convoke);
@@ -2394,6 +2421,8 @@ impl Builder {
         t.reads = reads.to_vec();
         t.generic = generic;
         t.outputs = vec![(sym!("storm:{side}"), one())];
+        t.outputs
+            .extend(commander.map(|own| Self::command_cast(side, own)));
         t.outputs
             .extend(life.iter().map(|w| (sym!("lifeLost:{side}"), *w)));
         t.outputs.extend(paid_out);

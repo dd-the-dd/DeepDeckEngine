@@ -1,5 +1,6 @@
 //! `petri_net.py`: `Place`, `Guard`, `Transition`, `PetriNet`, and the helpers on arcs and guards.
 
+use crate::build::commanders::one_less;
 use crate::expr::{self, Expr, Node, constant};
 use crate::ir::Ir;
 use crate::kinds::Kind;
@@ -823,7 +824,12 @@ pub fn entered_naming(t: &Transition, name: &str) -> Option<Transition> {
 /// `paid_first`: `t` paying one of its generic mana with `color`, the rest as before.
 pub fn paid_first(t: &Transition, color: &str) -> Option<Transition> {
     let (side, amount) = t.generic?;
-    let n = amount.constant().filter(|n| *n >= 1.0 && color != "C")?;
+    let (left, due) = match amount.constant() {
+        _ if color == "C" => return None,
+        Some(n) if n >= 1.0 => ((n > 1.0).then(|| constant(n - 1.0)), None),
+        Some(_) => return None,
+        None => one_less(amount).map(|(left, due)| (Some(left), due))?,
+    };
     let mut out = t.clone();
     for target in [sym!("mana:{side}:{color}"), sym!("mana:{side}")] {
         let at: Vec<usize> = (0..out.inputs.len())
@@ -844,7 +850,8 @@ pub fn paid_first(t: &Transition, color: &str) -> Option<Transition> {
     out.id = sym!("{}{GENERIC_FIRST}{color}", t.id);
     out.label = sym!("{} (pays its generic with {color} first)", t.label);
     out.max_fires = None;
-    out.generic = (n > 1.0).then(|| (side, constant(n - 1.0)));
+    out.generic = left.map(|left| (side, left));
+    out.guards.extend(due);
     out.tell("genericFirst", color);
     Some(out)
 }

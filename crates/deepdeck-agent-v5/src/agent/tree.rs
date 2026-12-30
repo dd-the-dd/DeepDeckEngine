@@ -33,6 +33,7 @@ use crate::agent::value::{
     scenarios, signed,
 };
 use crate::deck::card_sets::admits;
+use crate::deck::win::{COMMANDER_LIFE, LIFE};
 use crate::later;
 use crate::search::combat_search::CombatSearch;
 use crate::search::comparator::{ON_BATTLEFIELD, compare, view};
@@ -45,6 +46,7 @@ use crate::search::step::Step;
 use crate::search::turn_tree::{Bras, Objet, Ordre, Ouvre, Partie, Tirage, TurnTree};
 use crate::search::win_now::{Etat, PAR_VISITE};
 use crate::search::win_share::{EPS, OPEN, WinShare};
+use deepdeck_net::build::commanders::is_commander;
 use deepdeck_net::build::reader::marking_from_decision;
 use deepdeck_net::cards::readers::{dig, mana_value};
 use deepdeck_net::holdings::Holdings;
@@ -61,6 +63,7 @@ use std::collections::BinaryHeap;
 use std::rc::Rc;
 use std::sync::Arc;
 
+mod commander_zone;
 mod copy_targets;
 mod costs;
 mod discards;
@@ -235,7 +238,7 @@ impl DeckList {
 /// The opponent's cards an observation shows, those on the stack among them.
 pub fn definitions_seen(raw: &Ir, player_id: Sym) -> Vec<Ir> {
     let zones = raw.get("players").items().iter().flat_map(|p| {
-        ["battlefield", "graveyard", "exile", "hand"]
+        ["battlefield", "graveyard", "exile", "hand", "commandZone"]
             .into_iter()
             .flat_map(|z| p.get(z).items())
     });
@@ -817,7 +820,9 @@ impl TreeAgent {
     /// What a mulligan of my deck is worth, once per deck.
     fn open_hands(&self) {
         let cards = self.planner.my_deck();
-        let deck = names_of(&cards);
+        // (a commander is in the command zone from the start: no card to draw)
+        let (chiefs, drawn): (Vec<Ir>, Vec<Ir>) = cards.iter().cloned().partition(is_commander);
+        let deck = names_of(&drawn);
         let size: i64 = deck.values().sum();
         if same_counts(&deck, &self.hands_of.borrow()) || size < 2 * HAND as i64 {
             return;
@@ -838,9 +843,17 @@ impl TreeAgent {
         let mine = first.iter().enumerate()
             .map(|(i, n)| ir!({"instanceId": format!("h{i}"), "owner": "me", "controller": "me", "definition": rules[n].clone()}));
         let nothing = || Ir::list(Vec::<Ir>::new());
+        let life = if chiefs.is_empty() {
+            LIFE
+        } else {
+            COMMANDER_LIFE
+        } as i64;
+        let led = chiefs.iter().enumerate()
+            .map(|(i, c)| ir!({"instanceId": format!("c{i}"), "owner": "me", "controller": "me", "definition": c.clone()}));
+        let led = Ir::list(led.collect::<Vec<Ir>>());
         let left = size - HAND as i64;
         let player = |id: &str, hand: Vec<Ir>| {
-            ir!({"id": id, "life": 20_i64, "hand": Ir::list(hand), "handCount": HAND as i64, "libraryCount": left,
+            ir!({"id": id, "life": life, "commandZone": if id == "me" { led.clone() } else { nothing() }, "hand": Ir::list(hand), "handCount": HAND as i64, "libraryCount": left,
                  "library": Ir::list((0..left).map(|i| hidden(format!("{id}{i}"))).collect::<Vec<Ir>>()),
                  "battlefield": nothing(), "graveyard": nothing(), "exile": nothing(), "manaPool": Ir::empty(), "landPlaysRemaining": 1_i64})
         };
@@ -963,7 +976,7 @@ impl TreeAgent {
         let made = sizes.iter().enumerate().find_map(|(i, there)| {
             let part: Vec<Ir> = cards
                 .iter()
-                .filter(|c| there.contains(&name(c)))
+                .filter(|c| there.contains(&name(c)) || is_commander(c))
                 .cloned()
                 .collect();
             let most = (i + 1 < sizes.len()).then_some(HAND_LARGE);
@@ -1116,7 +1129,10 @@ impl TreeAgent {
         {
             return own;
         }
-        if let Some(own) = self.replaced(decision) {
+        if let Some(own) = self
+            .replaced(decision)
+            .or_else(|| self.commander_zone(decision))
+        {
             return own;
         }
         if decision.is("resolutionChoice") {

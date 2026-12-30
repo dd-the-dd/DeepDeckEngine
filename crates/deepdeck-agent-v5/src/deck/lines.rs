@@ -13,6 +13,7 @@ use crate::deck::line_odds::{
 };
 use crate::deck::loops::{GRAVEYARD, HAND, find_loops};
 use crate::deck::win::{CLOCK_HITS, Push, WinTargets, combat_push, impact, toxic_of};
+use deepdeck_net::build::commanders::is_commander;
 use deepdeck_net::cards::cast_profile::{matches, parse_cost};
 use deepdeck_net::cards::routes::RouteFinder;
 use deepdeck_net::pynum::{pymax, pymin, round_to};
@@ -140,7 +141,7 @@ impl PieceSearch {
             .map(|(n, u)| u.len() as i64 * deck.copies[n])
             .sum::<i64>()
             + 2 * deck.rituals.iter().map(|n| deck.copies[n]).sum::<i64>();
-        let win = WinTargets::for_deck(deck.size());
+        let win = WinTargets::for_deck(deck.size(), definitions.iter().any(is_commander));
         Self {
             side,
             nodes,

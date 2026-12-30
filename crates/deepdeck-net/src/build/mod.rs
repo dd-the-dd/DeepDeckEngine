@@ -11,6 +11,7 @@ pub mod chosen_types;
 pub mod chosen_untaps;
 pub mod combat;
 pub mod combat_moves;
+pub mod commanders;
 pub mod copied_spells;
 pub mod core;
 pub mod countered_spells;

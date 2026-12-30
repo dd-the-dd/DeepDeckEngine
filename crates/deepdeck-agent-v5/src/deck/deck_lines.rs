@@ -8,11 +8,12 @@ use crate::deck::resources::{CARD, Resources};
 use crate::deck::win::{
     CLOCK_HITS, Push, WinTargets, combat_push, impact, share as win_share, toxic_of,
 };
+use deepdeck_net::build::commanders::COMMANDER_DAMAGE;
 use deepdeck_net::cards::cast_profile::matches;
 use deepdeck_net::cards::graph::{build_effect_graph, main_deck};
 use deepdeck_net::cards::routes::RouteFinder;
-use deepdeck_net::kinds::power_of;
-use deepdeck_net::pynum::{first_max, first_min, pymax};
+use deepdeck_net::kinds::{owner_of, power_of};
+use deepdeck_net::pynum::{first_max, first_min, pymax, pymin};
 use deepdeck_net::zones::{IN_PLAY_ZONES, STEPS, phase_place};
 use deepdeck_net::{Expr, Ir, Live, Map, Marking, Set, Sym, sym};
 use rustc_hash::FxHashMap;
@@ -39,7 +40,7 @@ const STAYING: [&str; 8] = [
 /// Roles that only put the goal (or a loop's piece) into the graveyard.
 const BINS: [&str; 4] = ["binner", "outlet", "loopBinner", "loopOutlet"];
 const CACHE: usize = 50_000;
-const HELD_ZONES: [&str; 4] = ["hand", "gy", "lib", "lore"];
+const HELD_ZONES: [&str; 5] = ["hand", "gy", "lib", "lore", "command"];
 /// The zone `Potential::parts` gives a blocked attacker.
 const PAIR: &str = "blocked";
 
@@ -157,6 +158,8 @@ pub struct Seen {
     /// The mana my permanents make in one turn.
     pub mana: i64,
     pub lore: Map<Sym, i64>,
+    /// My commanders in the command zone, and what each costs more there.
+    pub command: Map<Sym, i64>,
 }
 
 fn held(cards: &Map<Sym, i64>, card: Sym) -> i64 {
@@ -348,8 +351,9 @@ pub fn find_tutors(graph: &Ir, definitions: &Map<Sym, Ir>, side: Sym) -> Vec<Tut
 }
 
 type Counts = Vec<(Sym, i64)>;
-/// What the odds of a line read: the line, its cards per zone, the counts, the lore.
-type OddsKey = (usize, [Counts; 4], [i64; 3], Counts);
+/// What the odds of a line read: the line, its cards per zone, the counts, the lore, the commanders and
+/// their cost.
+type OddsKey = (usize, [Counts; 4], [i64; 3], Counts, Counts);
 
 fn sorted_counts(counts: impl Iterator<Item = (Sym, i64)>) -> Counts {
     let mut out: Counts = counts.collect();
@@ -577,7 +581,16 @@ impl DeckLines {
         };
         let zones = [&seen.play, &seen.hand, &seen.graveyard, &seen.library].map(kept);
         let lore = sorted_counts(seen.lore.iter().map(|(c, n)| (*c, *n)));
-        let key = (line, zones, [seen.unseen, seen.unknown, seen.mana], lore);
+        let command = seen.command.iter().filter(|(c, _)| cards.contains(*c));
+        // (a tax may be 0: one more of each)
+        let command = sorted_counts(command.map(|(c, tax)| (*c, tax + 1)));
+        let key = (
+            line,
+            zones,
+            [seen.unseen, seen.unknown, seen.mana],
+            lore,
+            command,
+        );
         if let Some(known) = self.odds.borrow().get(&key) {
             return known.clone();
         }
@@ -622,6 +635,7 @@ impl DeckLines {
 
     fn by(&self, line: usize, seen: &Seen, turn: i64) -> f64 {
         let (mut play, mut hand) = (seen.play.clone(), seen.hand.clone());
+        let mut command = seen.command.clone();
         if !self.lines[line].stays() {
             for card in &self.lines[line].goal {
                 play.shift_remove(card); // the copies in play are counted already: this is the next one
@@ -644,13 +658,21 @@ impl DeckLines {
                 *play.entry(there.card).or_insert(0) -= 1;
                 continue;
             }
-            let ready = need
-                .ways
-                .iter()
-                .filter(|w| held(&hand, w.card) > 0 && turn > w.delay);
-            if let Some(way) = first_min(ready, |w| (w.mana, w.card)) {
-                *hand.entry(way.card).or_insert(0) -= 1;
-                fixed.push(way.mana);
+            // (from the hand, or a commander from the command zone when it is to be cast)
+            let ready = need.ways.iter().filter(|w| turn > w.delay).filter_map(|w| {
+                if held(&hand, w.card) > 0 {
+                    return Some((w.mana, w.card, true));
+                }
+                let tax = command.get(&w.card).filter(|_| need.stays || w.finds)?;
+                Some((w.mana + tax, w.card, false))
+            });
+            if let Some((mana, card, in_hand)) = first_min(ready, |w| *w) {
+                if in_hand {
+                    *hand.entry(card).or_insert(0) -= 1;
+                } else {
+                    command.shift_remove(&card);
+                }
+                fixed.push(mana);
                 continue;
             }
             missing.push(need);
@@ -831,7 +853,7 @@ fn cheapest(
 /// (zone, side, kind) of a place that holds a card or a permanent.
 type Parts = Option<(Sym, Sym, Sym)>;
 /// What the next assembly of my lines reads: the cards per zone, the counts, the targets and the sizes.
-type AheadKey = ([Counts; 5], [i64; 4], Vec<u64>);
+type AheadKey = ([Counts; 6], [i64; 4], Vec<u64>);
 
 /// A line whose creature has a bonus of its own that the net follows.
 struct Sized {
@@ -1014,6 +1036,11 @@ impl Potential {
                 "hand" => &mut seen.hand,
                 "gy" => &mut seen.graveyard,
                 "lib" => &mut seen.library,
+                "command" => {
+                    let casts = marking.at(sym!("commandCasts:{me}:{kind}"));
+                    seen.command.insert(kind, 2 * casts as i64);
+                    continue;
+                }
                 "lore" => {
                     if let Some((name, chapter)) = kind
                         .as_str()
@@ -1074,18 +1101,53 @@ impl Potential {
             .expect("two players")
     }
 
+    /// The share of the win that `hits` attacks of this creature of `player`'s, unblocked, are by its combat damage as a
+    /// commander (CR 903.10a), from what it has dealt at `root`. 0 for any other.
+    fn commander_share(
+        &self,
+        root: &Marking,
+        player: Sym,
+        card: Sym,
+        power: f64,
+        hits: f64,
+    ) -> f64 {
+        let loser = self.other(player);
+        let dealt = sym!("commanderDamage:{loser}:{player}:{card}");
+        if power <= 0.0 || !self.net.has(dealt) {
+            return 0.0;
+        }
+        pymin(
+            1.0,
+            power * hits / pymax(1.0, COMMANDER_DAMAGE - root.at(dealt)),
+        )
+    }
+    /// `commander_share` for a permanent's kind: a token or another card that copies the commander is none.
+    fn kind_share(&self, root: &Marking, player: Sym, kind: Sym, power: f64, hits: f64) -> f64 {
+        let info = self.net.kinds.get(&(player, kind));
+        let own = info.filter(|k| !k.token && k.card_copy && k.copy_of.is_none());
+        let card = own
+            .and_then(|k| k.card)
+            .filter(|_| owner_of(player, kind) == player);
+        card.map_or(0.0, |card| {
+            self.commander_share(root, player, card, power, hits)
+        })
+    }
+
     /// The attacks `player` still makes before the other side's board, unblocked, kills it: the one whose turn it is attacks
     /// first. At least one, at most `CLOCK_HITS`.
     pub fn attacks_left(&self, marking: &Marking, player: Sym) -> i64 {
         let other = self.other(player);
         let mut pushed = Push::default();
+        let mut led = 0.0;
         for (kind, count) in self.in_play(marking, other) {
             if let Some((power, infect)) = self.bodies.get(&(other, kind)) {
+                let one = self.kind_share(marking, other, kind, power.value(marking), 1.0);
+                led = pymax(led, one);
                 pushed =
                     pushed + combat_push(power.value(marking), *infect, 0.0).scaled(count as f64);
             }
         }
-        let taken = win_share(&pushed, &self.targets(marking, player));
+        let taken = pymax(led, win_share(&pushed, &self.targets(marking, player)));
         if taken <= 0.0 {
             return CLOCK_HITS;
         }
@@ -1099,7 +1161,8 @@ impl Potential {
     /// copy, then (mine only) the next assembly of each line.
     pub fn worths(&self, marking: &Marking, root: &Marking, player: Sym) -> Vec<(Sym, f64)> {
         let loser = self.other(player);
-        let targets = self.targets(if self.clock { marking } else { root }, loser);
+        let from = if self.clock { marking } else { root };
+        let targets = self.targets(from, loser);
         let hits = if self.clock {
             self.attacks_left(marking, player)
         } else {
@@ -1108,11 +1171,21 @@ impl Potential {
         let mine = player == self.player;
         let kinds = self.in_play(marking, player);
         let mut goals: Map<Sym, f64> = Map::default();
-        let sizes = if mine {
+        let mut sizes = if mine {
             self.sizes(marking, &targets, hits)
         } else {
             Map::default()
         };
+        for (i, line) in self.lines.lines.iter().enumerate().filter(|_| mine) {
+            let Some(body) = &line.body else { continue };
+            let led = self.commander_share(from, player, body.card, body.power, hits as f64);
+            if led > 0.0 {
+                let known = sizes
+                    .entry(i)
+                    .or_insert_with(|| line.size(&targets, hits, 0.0, false));
+                *known = pymax(*known, led);
+            }
+        }
         let size_of = |i: usize| {
             sizes
                 .get(&i)
@@ -1139,6 +1212,11 @@ impl Potential {
             if let Some((power, infect)) = self.bodies.get(&(player, kind)) {
                 let attack = combat_push(power.value(marking), *infect, 0.0);
                 size = impact(&Push::default(), &attack, &targets, hits);
+                let power = power.value(marking);
+                size = pymax(
+                    size,
+                    self.kind_share(from, player, kind, power, hits as f64),
+                );
             }
             let card = self.card(player, kind);
             size = pymax(size, goals.get(&card).copied().unwrap_or(0.0));
@@ -1214,6 +1292,7 @@ impl Potential {
             &seen.graveyard,
             &seen.library,
             &seen.lore,
+            &seen.command,
         ]
         .map(|zone| sorted_counts(zone.iter().map(|(c, n)| (*c, *n))));
         let numbers = [targets.life, targets.poison, targets.library]

@@ -392,6 +392,7 @@ impl Builder {
         self.settle_bases();
         self.given_land_types();
         self.net.breath.stage("given_land_types", &self.net);
+        self.command_zones();
         self.casts();
         self.net.breath.stage("casts", &self.net);
         self.settle_bases();
@@ -691,6 +692,7 @@ impl Builder {
         self.net.breath.stage("library_seen_leaves", &self.net);
         self.milled_names();
         self.net.breath.stage("milled_names", &self.net);
+        self.commanders_on_top();
         self.known_library_order();
         self.net.breath.stage("known_library_order", &self.net);
         self.from_elsewhere();
@@ -842,6 +844,10 @@ impl Builder {
         self.net.breath.stage("combat_is_over", &self.net);
         self.whole_zones_left();
         self.net.breath.stage("whole_zones_left", &self.net);
+        self.commander_damage();
+        self.commanders_leave();
+        self.command_abilities();
+        self.net.breath.stage("commanders", &self.net);
         self.nameless_places();
         for (card, part) in std::mem::take(&mut self.unread_parts) {
             self.net.unread.entry(card).or_default().push(part);
