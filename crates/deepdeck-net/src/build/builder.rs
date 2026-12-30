@@ -473,7 +473,7 @@ impl Builder {
         self.step("mana_counted", Self::mana_counted);
         self.step("emptied_sources", Self::emptied_sources);
         self.step("stay_tapped", Self::stay_tapped);
-        let keepable = self.step("keepable_spells", Self::keepable_spells);
+        let keepable = self.step("keepable_spells", |b| b.keepable_spells());
         self.step("held_targets", Self::held_targets);
         self.step("kept_spells", |b| b.kept_spells(&keepable));
         self.step("copy_stack_items", |b| b.copy_stack_items(&keepable));
@@ -551,7 +551,7 @@ impl Builder {
         self.step("untaps_entered", Self::untaps_entered);
         self.step("life_gain_prohibited", Self::life_gain_prohibited);
         // the presence, count and tally guards: every kind of the card is now known
-        let late = self.step("late_guards", Self::late_guards);
+        let late = self.step("late_guards", |b| b.late_guards());
         self.step("settle_guards", |b| b.net.settle_guards(&late));
         self.step("draws_replaced", Self::draws_replaced);
         self.step("draw_signals", Self::draw_signals);
