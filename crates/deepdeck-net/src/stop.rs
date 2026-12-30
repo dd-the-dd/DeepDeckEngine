@@ -15,6 +15,8 @@ pub enum Stop {
     OutOfTime,
     /// The caller gave the computation up.
     Halted,
+    /// The net has no move for a state a creature of the position is in (`shields::States::missed`).
+    Unwritten,
     /// `MemoryError`: the thread has asked for memory there was not (`starve`).
     OutOfMemory,
 }
@@ -60,11 +62,26 @@ pub fn catching<T>(work: impl FnOnce() -> T) -> Result<T, Stop> {
 /// What a long loop calls once per step (`pace.breathe`, `check`): the caller's function may wait,
 /// count, or `raise`.
 #[derive(Clone, Default)]
-pub struct Breath(Option<Arc<dyn Fn() + Send + Sync>>);
+pub struct Breath(Option<Arc<dyn Fn() + Send + Sync>>, Option<Arc<Look>>);
+/// What looks at a net being built, after each stage of its build.
+pub type Look = dyn Fn(&'static str, &crate::net::PetriNet) + Send + Sync;
 
 impl Breath {
     pub fn new(step: impl Fn() + Send + Sync + 'static) -> Self {
-        Self(Some(Arc::new(step)))
+        Self(Some(Arc::new(step)), None)
+    }
+    /// The same, `look` called after each stage of a build.
+    pub fn looking(
+        mut self,
+        look: impl Fn(&'static str, &crate::net::PetriNet) + Send + Sync + 'static,
+    ) -> Self {
+        self.1 = Some(Arc::new(look));
+        self
+    }
+    pub fn stage(&self, name: &'static str, net: &crate::net::PetriNet) {
+        if let Some(look) = &self.1 {
+            look(name, net);
+        }
     }
     #[inline]
     pub fn take(&self) {

@@ -5,6 +5,7 @@
 //! are an explicit error rather than an arbitrary order (CR 616.1).
 use serde::Deserialize;
 use serde_json::Value;
+use std::collections::BTreeSet;
 
 use super::quantity_replacement::QuantityExpression;
 use super::{CardInstance, EngineError, GameEngine, value_kind};
@@ -52,22 +53,34 @@ fn relation_matches(reference: &Value, source: &CardInstance, player_id: &str) -
     }
 }
 
-/// Final amounts reachable by applying the remaining programs in any order.
+/// Final amounts reachable by applying the remaining programs in any order,
+/// up to the second one: two already need a choice. Equal programs are
+/// interchangeable, and what is left to apply to an amount is read once, so
+/// any number of doublers is one path, not a factorial of them.
 fn reachable(
     programs: &[&LifeGainProgram],
-    used: &mut [bool],
+    used: &mut Vec<bool>,
     amount: i32,
+    seen: &mut BTreeSet<(Vec<bool>, i32)>,
     results: &mut Vec<i32>,
 ) -> Result<(), EngineError> {
+    if results.len() > 1 || !seen.insert((used.clone(), amount)) {
+        return Ok(());
+    }
     let mut any = false;
     for index in 0..programs.len() {
         if used[index] || amount <= 0 {
             continue;
         }
         any = true;
+        let twin =
+            |other: usize| !used[other] && programs[other].quantity == programs[index].quantity;
+        if (0..index).any(twin) {
+            continue;
+        }
         used[index] = true;
         let next = programs[index].quantity.evaluate(amount)?.max(0);
-        reachable(programs, used, next, results)?;
+        reachable(programs, used, next, seen, results)?;
         used[index] = false;
     }
     if !any && !results.contains(&amount) {
@@ -97,15 +110,11 @@ impl GameEngine {
         }
         let programs = programs.iter().collect::<Vec<_>>();
         let mut results = Vec::new();
-        if programs.len() > 5 {
-            return Err(EngineError::new(
-                "too many simultaneous life-gain replacements to order without a choice",
-            ));
-        }
         reachable(
             &programs,
             &mut vec![false; programs.len()],
             amount,
+            &mut BTreeSet::new(),
             &mut results,
         )?;
         match results.as_slice() {
