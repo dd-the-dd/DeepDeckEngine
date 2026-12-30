@@ -277,11 +277,14 @@ fn check(case: &str, casts: &[(Printed, &[On])], copy: &[On], mine: Value, their
         }
         if !state.stack.is_empty() {
             let raw = &decision.game.raw;
-            // (a permanent spell is on nothing, its trigger is; and a spell that copies makes its copy first)
+            // (a permanent spell is on nothing, its trigger is; a spell that copies makes its copy first; and what a
+            // reanimated creature triggers has no target)
             let early = raw.get("stack").items().iter().any(|item| {
                 let card = item.get("card").get("definition");
                 let line = card.get("typeLine").text();
-                *card.get("name") == *TWINCAST.0
+                let cast = spells.iter().any(|c| *card.get("name") == *c.0);
+                !cast
+                    || *card.get("name") == *TWINCAST.0
                     || !item.get("abilityKind").truthy() && line.contains("Creature")
             });
             if early {
