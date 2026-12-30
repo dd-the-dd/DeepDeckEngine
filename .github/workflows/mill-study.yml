@@ -1,0 +1,30 @@
+name: Mill study
+on:
+  push:
+    branches: ['study/mill-pay']
+permissions:
+  contents: read
+env:
+  RUST_MIN_STACK: 16777216
+  CARGO_PROFILE_DEV_OPT_LEVEL: 1
+jobs:
+  rust:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 40}
+      - run: rustup show
+      - shell: bash {0}
+        run: |
+          T="cargo test --locked --no-fail-fast -p deepdeck-agent-v5"
+          $T --test engine --no-run > out.txt 2>&1
+          echo "=== NEW" >> out.txt; $T --test engine -- zz_speed --nocapture --test-threads 1 >> out.txt 2>&1
+          cargo clippy --no-deps --locked -p deepdeck-agent-v5 --all-targets -- -D warnings 2>&1 | grep -A3 "crates/deepdeck-agent-v5" >> out.txt
+          true
+          git checkout -q 9e06c8c43e96a5f84e2b51a55c2408127436b74e -- crates/deepdeck-agent-v5/src; sed -i "s,^    fn blocs(,    pub fn blocs(," crates/deepdeck-agent-v5/src/search/turn_tree.rs
+          echo "=== OLD" >> out.txt; $T --test engine -- zz_speed --nocapture --test-threads 1 >> out.txt 2>&1
+          grep "===\|test result\|FAILED" out.txt | tail -60
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: {name: out, path: out.txt}

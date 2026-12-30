@@ -63,6 +63,13 @@ impl DecisionProvider for Turn {
             _ => answer(&self.agent, state, request),
         };
         let option = &request.options[taken];
+        if request.kind == DecisionKind::Priority && state.stack.is_empty() {
+            let why = format!("{:?}", self.agent.explanation.borrow());
+            println!("NOM {:?} {} lib {} | {} | TREE {} | COUNT {:?}", state.step, option.label, state.players[0].library.len(),
+                why.chars().take(500).collect::<String>(),
+                why.find("(\"tree\"").map_or(String::new(), |i| why[i..].chars().take(1500).collect()),
+                self.agent.value_counters.borrow());
+        }
         let left = state.players[0].library.len();
         let source = option.card_instance_id.as_deref().unwrap_or_default();
         if source.contains("Nomads") {
@@ -199,4 +206,22 @@ fn the_loop_does_not_empty_a_library_that_brings_nothing() {
     let mine = ["Nomads en-Kor", "Cephalid Illusionist"];
     let (aimed, after) = play(&cards, "me", 1, &mine, &[], &["Island"; 18]);
     assert!(after.players[0].library.len() >= 12, "{aimed:?}");
+}
+
+#[test]
+fn zz_positions() {
+    let cards = Match::new(&[NOMADS, ILLUSIONIST, NARCOMOEBA, ORACLE, ISLAND], &[GIANT]);
+    let library = ["Island", "Narcomoeba", "Island", "Island", "Island", "Island"].repeat(3);
+    let mut out = vec![];
+    for from in 0..=14 {
+        for flyers in 0..2 {
+            let mut mine = vec!["Nomads en-Kor", "Cephalid Illusionist", "Island", "Island"];
+            mine.extend(vec!["Narcomoeba"; flyers]);
+            println!("START {} {flyers}", library.len() - from);
+            let (aimed, after) = play(&cards, "me", 1, &mine, &["Thassa's Oracle"], &library[from..]);
+            let won = after.outcome.and_then(|o| o.winner).is_some();
+            out.push(format!("{}/{flyers}:{}{}", library.len() - from, aimed.len(), if won { "W" } else { "-" }));
+        }
+    }
+    println!("RESULTS {out:?}");
 }

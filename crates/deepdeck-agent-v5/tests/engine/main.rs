@@ -2,6 +2,7 @@
 //! The cards are compiled from their Oracle text, as for a match.
 
 mod blocks;
+mod leap;
 mod carpets;
 mod copies;
 mod countered;
