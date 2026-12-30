@@ -2583,7 +2583,7 @@ impl TreeAgent {
         );
         let Some(means) = means else {
             self.count("tree.short");
-            choice.lines = self.no_way_back(net, &root, choice.lines);
+            choice.lines = self.no_way_back(&tree, &root, choice.lines);
             let best = Some(first_line(&choice.lines, &root, &drops(net, &choice.lines)));
             let lines = moves.values().cloned().collect();
             return self.gone_for(
@@ -2613,7 +2613,7 @@ impl TreeAgent {
                 },
             })
             .collect();
-        let lines = self.no_way_back(net, &root, lines);
+        let lines = self.no_way_back(&tree, &root, lines);
         let best = Some(first_line(&lines, &root, &drops(net, &lines)));
         self.gone_for(
             Choice {
@@ -2639,26 +2639,41 @@ impl TreeAgent {
     }
 
     /// The lines, a first move that only leads back to a position this turn was already at being worth no more than waiting:
-    /// all that can be done from there can be done without it. A move that changes anything (a card milled, a counter, a
+    /// all that can be done from there can be done without it. One that changes nothing before others that do is left out, the
+    /// others keep their value. A move that changes anything (a card milled, a counter, a
     /// trigger) leads somewhere else and keeps its value.
-    fn no_way_back(&self, net: &Rc<Live>, root: &Marking, lines: Vec<Line>) -> Vec<Line> {
+    fn no_way_back(&self, tree: &TurnTree, root: &Marking, lines: Vec<Line>) -> Vec<Line> {
+        let net = &tree.net;
         let idle = lines.iter().filter(|li| waits(net, li)).map(|li| li.value);
         let Some(idle) = first_max(idle, |v| *v) else {
             return lines;
         };
         let stood = self.stood.borrow();
+        let here = stood_at(root);
         lines
             .into_iter()
-            .map(|li| {
-                let back = li.value > idle
-                    && after_first(net, root, &li.steps)
-                        .is_some_and(|there| stood.1.contains(&stood_at(&there)));
-                if back {
+            .map(|mut li| {
+                while li.value > idle
+                    && let Some((there, made)) = after_first(net, root, &li.steps)
+                {
+                    let there = stood_at(&there);
+                    if !stood.1.contains(&there) {
+                        break;
+                    }
                     self.count("line.back");
-                    Line { value: idle, ..li }
-                } else {
-                    li
+                    let rest = li.steps[made..].to_vec();
+                    if there != here || !rest.iter().any(|s| is_play(net, s.transition)) {
+                        return Line { value: idle, ..li };
+                    }
+                    // (what follows it is played from here as well)
+                    li = Line {
+                        label: tree.e.label(&rest),
+                        steps: rest,
+                        plays: li.plays - 1,
+                        ..li
+                    };
                 }
+                li
             })
             .collect()
     }
@@ -2745,7 +2760,7 @@ impl TreeAgent {
             return choice;
         }
         self.count("allIn.scored");
-        let new = self.no_way_back(net, root, new);
+        let new = self.no_way_back(tree, root, new);
         let best = Some(first_line(&new, root, &drops(net, &new)));
         Choice {
             lines: new,
@@ -4134,8 +4149,8 @@ fn stood_at(m: &Marking) -> MarkingKey {
     out.compact().key()
 }
 
-/// The position once the first play of these steps has resolved; None when there is none, or when it cannot be told.
-fn after_first(net: &Rc<Live>, root: &Marking, steps: &[Step]) -> Option<Marking> {
+/// The position once the first play of these steps has resolved, and how many of them it took; None when there is none, or when it cannot be told.
+fn after_first(net: &Rc<Live>, root: &Marking, steps: &[Step]) -> Option<(Marking, usize)> {
     let at = steps.iter().position(|s| is_play(net, s.transition))?;
     let aims = steps[at + 1..]
         .iter()
@@ -4151,11 +4166,10 @@ fn after_first(net: &Rc<Live>, root: &Marking, steps: &[Step]) -> Option<Marking
             m = net.settle(&net.try_fire(&m, &t)?);
         }
     }
-    Some(if net.waiting(&m).is_empty() {
-        m
-    } else {
-        net.resolve_held(&m)
-    })
+    if !net.waiting(&m).is_empty() {
+        m = net.resolve_held(&m);
+    }
+    Some((m, at + aims + 1))
 }
 
 /// `_first`: the line with the best score. Between equal ones the land is played: its drop is lost with the turn. And a card that
