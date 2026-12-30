@@ -2,8 +2,11 @@
 
 use crate::deck::cast_report::card_effect;
 use crate::deck::lethal::keywords_of;
-use crate::deck::line_odds::{Group, comb, true_div};
+use crate::deck::line_odds::{Alternative, Cost, Group, Then, ZERO, comb, cost_key, true_div};
 use crate::deck::lines::{Node, PieceSearch, chapters, whole};
+use crate::deck::paying::{
+    Act, COLOURS, Counted, Job, Made, Plan, Playable, Price, Source, Sources, Step, Toll,
+};
 use crate::deck::resources::{CARD, Resources};
 use crate::deck::win::{
     CLOCK_HITS, Push, WinTargets, combat_push, impact, share as win_share, toxic_of,
@@ -12,12 +15,16 @@ use deepdeck_net::cards::cast_profile::matches;
 use deepdeck_net::cards::graph::{build_effect_graph, main_deck};
 use deepdeck_net::cards::routes::RouteFinder;
 use deepdeck_net::kinds::power_of;
+use deepdeck_net::marking::Tokens;
 use deepdeck_net::pynum::{first_max, first_min, pymax};
 use deepdeck_net::zones::{IN_PLAY_ZONES, STEPS, phase_place};
-use deepdeck_net::{Expr, Ir, Live, Map, Marking, Set, Sym, sym};
+use deepdeck_net::{
+    Expr, Family, Guard, Ir, Live, Map, Marking, PetriNet, Set, Sym, Transition, constant, sym,
+};
 use rustc_hash::FxHashMap;
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::sync::Arc;
 
 /// The turns a line's odds are averaged over: now, then my next three.
 pub const TURNS: i64 = 4;
@@ -43,24 +50,34 @@ const HELD_ZONES: [&str; 4] = ["hand", "gy", "lib", "lore"];
 /// The zone `Potential::parts` gives a blocked attacker.
 const PAIR: &str = "blocked";
 
-/// One card that meets a need: the mana it costs from hand, and the turns it takes after.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+/// One card that meets a need: what it asks for from the hand, in order.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Way {
     pub card: Sym,
-    pub mana: i64,
-    pub delay: i64,
+    pub steps: Rc<[Step]>,
     /// It is no piece itself: cast from hand, it finds one.
     pub finds: bool,
 }
 
 impl Way {
-    pub fn new(card: Sym, mana: i64) -> Self {
+    pub fn new(card: Sym, steps: Vec<Step>) -> Self {
         Self {
             card,
-            mana,
-            delay: 0,
+            steps: steps.into(),
             finds: false,
         }
+    }
+    /// A spell, or a land.
+    pub fn cast(card: Sym, price: Price) -> Self {
+        Self::new(card, vec![Step::new(card, Act::Cast, price)])
+    }
+    /// Its mana as printed, all its turns together.
+    pub fn mana(&self) -> i64 {
+        self.steps.iter().map(|s| s.price.total()).sum()
+    }
+    /// The turns it takes after the one it is played.
+    pub fn delay(&self) -> i64 {
+        self.steps.iter().map(|s| s.wait).sum()
     }
 }
 
@@ -136,7 +153,10 @@ pub struct Tutor {
     pub finds: Set<Sym>,
     pub to_play: bool,
     /// What the ability costs once the card is in play.
-    pub mana: i64,
+    pub mana: Cost,
+    /// It taps the card or gives it up; it waits for a creature to be able to tap.
+    pub taps: bool,
+    pub sick: bool,
     /// The Saga chapter that finds it.
     pub chapter: Option<i64>,
     /// The ability is used from play: a copy in play still finds a card.
@@ -154,10 +174,24 @@ pub struct Seen {
     pub unseen: i64,
     /// How many of them are in my hand.
     pub unknown: i64,
-    /// The mana my permanents make in one turn.
-    pub mana: i64,
     pub lore: Map<Sym, i64>,
+    /// Those in play that are untapped and may tap.
+    pub ready: Map<Sym, i64>,
+    /// What makes mana each turn (and my other lands), and what is used up as it does.
+    pub there: Counted,
+    pub once: Counted,
+    /// The same, of what may still be used this turn (the mana there already is one).
+    pub there_now: Counted,
+    pub once_now: Counted,
+    /// The lands I may play in a turn.
+    pub drops: i64,
+    /// My cards as sources, and whether they enter tapped, under a number.
+    pub cards: (u32, Rc<CardSources>),
+    /// What the position adds to the price of each step.
+    pub tolls: Vec<Toll>,
 }
+
+pub type CardSources = Map<Sym, (u16, bool)>;
 
 fn held(cards: &Map<Sym, i64>, card: Sym) -> i64 {
     cards.get(&card).copied().unwrap_or(0)
@@ -224,12 +258,7 @@ impl PieceSearch {
                     ways: group
                         .alternatives
                         .iter()
-                        .map(|a| Way {
-                            card: a.card,
-                            mana: a.mana(),
-                            delay: group.delay,
-                            finds: false,
-                        })
+                        .map(|a| Way::new(a.card, self.steps(group, a)))
                         .collect(),
                     stays: permanent && !matches!(role, "inHand" | "pitch"),
                     binned,
@@ -272,6 +301,56 @@ impl PieceSearch {
             }
             _ => line, // (its worth is not its body's)
         }
+    }
+}
+
+impl PieceSearch {
+    /// What a piece asks for from the hand to the end of its part: the card itself, then its ability.
+    fn steps(&self, group: &Group, piece: &Alternative) -> Vec<Step> {
+        let (role, card) = (group.role.as_str(), piece.card);
+        if matches!(role, "inHand" | "pitch") {
+            return vec![];
+        }
+        // (what brings a card back, or grows a creature, comes after it is there)
+        let after = matches!(role, "reanimation" | "pump") && group.phase == "deploy";
+        let land = self.cards.contains_key(&card) && self.is_land(card);
+        let act = if land { Act::Land } else { Act::Cast };
+        let mut steps = vec![Step {
+            rank: u8::from(after && piece.does == Then::Nothing),
+            ..Step::new(card, act, Price::of(&piece.cost))
+        }];
+        let mut rank = steps[0].rank;
+        let price = Price::of(&piece.then);
+        match piece.does {
+            Then::Use => {
+                let (taps, sick) = self.uses(card, &piece.then);
+                rank = if BINS.contains(&role) { 0 } else { 2 };
+                steps.push(Step {
+                    wait: i64::from(sick),
+                    taps,
+                    rank,
+                    ..Step::new(card, Act::Use, price)
+                });
+            }
+            Then::Cast(other) => {
+                rank = 2;
+                steps.push(Step {
+                    rank,
+                    ..Step::new(other, Act::Cast, price)
+                });
+            }
+            Then::Nothing => {}
+        }
+        let wait = group.delay.max(i64::from(piece.sick));
+        if wait > 0 {
+            steps.push(Step {
+                wait,
+                taps: piece.sick,
+                rank,
+                ..Step::new(card, Act::Ready, Price::default())
+            });
+        }
+        steps
     }
 }
 
@@ -324,15 +403,28 @@ pub fn find_tutors(graph: &Ir, definitions: &Map<Sym, Ir>, side: Sym) -> Vec<Tut
         let chapter = rule.and_then(|rule| chapters(rule.get("event")).into_iter().min());
         let used = node.get("abilityType").text() == "activatedAbility";
         let mana = if used {
-            whole(routes.enabler_cost(edge.get("via")).0.get("total"))
+            cost_key(&routes.enabler_cost(edge.get("via")).0)
         } else {
-            0
+            ZERO
         };
+        let own = |kinds: &[&str]| {
+            used && rule.is_some_and(|rule| {
+                rule.get("costs").items().iter().any(|c| {
+                    kinds.contains(&c.kind())
+                        && c.get("permanent").or(c.get("object")).kind() == "self"
+                })
+            })
+        };
+        let creature = definitions
+            .get(&name)
+            .is_some_and(|d| d.get("typeLine").py_str().contains("Creature"));
         let tutor = Tutor {
             card: name,
             finds,
             to_play,
             mana,
+            taps: own(&["tap", "sacrificePermanent", "exileSource"]),
+            sick: creature && own(&["tap"]) && !keywords_of(rules).iter().any(|k| *k == *"haste"),
             chapter,
             waits: used || chapter.is_some(),
         };
@@ -348,8 +440,10 @@ pub fn find_tutors(graph: &Ir, definitions: &Map<Sym, Ir>, side: Sym) -> Vec<Tut
 }
 
 type Counts = Vec<(Sym, i64)>;
-/// What the odds of a line read: the line, its cards per zone, the counts, the lore.
-type OddsKey = (usize, [Counts; 4], [i64; 3], Counts);
+/// What the odds of a line read: the line, its cards per zone, the counts, the lore, and what pays.
+type OddsKey = (usize, [Counts; 4], [i64; 3], Counts, Paid);
+/// What pays for a line: what makes mana, what is used up as it does, what my cards make, what the position asks for more.
+type Paid = (Counted, Counted, u32, Vec<Toll>);
 
 fn sorted_counts(counts: impl Iterator<Item = (Sym, i64)>) -> Counts {
     let mut out: Counts = counts.collect();
@@ -363,8 +457,8 @@ pub struct DeckLines {
     pub lands: Set<Sym>,
     pub tutors: Vec<Tutor>,
     pub finds: Map<Sym, Set<Sym>>,
-    /// Each card's mana value as cast (what a card found into my hand still costs).
-    pub costs: Map<Sym, i64>,
+    /// What each card costs as cast (what a card found into my hand still does).
+    pub costs: Map<Sym, Price>,
     pub turns: i64,
     /// The mean mana value of its nonland cards.
     pub card_cost: f64,
@@ -378,6 +472,15 @@ pub struct DeckLines {
     pub pieces: Set<Sym>,
     needs: Vec<Vec<Need>>,
     relevant: Vec<Set<Sym>>,
+    /// The colours each line's costs tell apart.
+    colours: Vec<u8>,
+    /// The ability of each of `tutors` as a step.
+    uses: Vec<Step>,
+    /// The steps whose price a position may change, by `Step::toll` (the first: none).
+    pub asked: Vec<(Sym, Act, Price)>,
+    pub sources: RefCell<Sources>,
+    /// Each list of what my cards make, under a number.
+    made: RefCell<FxHashMap<Vec<(Sym, u16, bool)>, (u32, Rc<CardSources>)>>,
     odds: RefCell<FxHashMap<OddsKey, Rc<[f64]>>>,
 }
 
@@ -386,7 +489,7 @@ impl DeckLines {
         lines: Vec<DeckLine>,
         lands: Set<Sym>,
         tutors: Vec<Tutor>,
-        costs: Map<Sym, i64>,
+        costs: Map<Sym, Price>,
         turns: i64,
         card_cost: f64,
     ) -> Self {
@@ -435,6 +538,11 @@ impl DeckLines {
             pieces: Set::default(),
             needs: vec![],
             relevant: vec![],
+            colours: vec![],
+            uses: vec![],
+            asked: vec![(Sym::new(""), Act::Ready, Price::default())],
+            sources: RefCell::default(),
+            made: RefCell::default(),
             odds: RefCell::default(),
             lines,
         };
@@ -442,6 +550,37 @@ impl DeckLines {
             .lines
             .iter()
             .map(|line| line.needs.iter().map(|n| out.widened(n)).collect())
+            .collect();
+        out.uses = out.tutors.iter().map(Self::used).collect();
+        let mut asked = std::mem::take(&mut out.asked);
+        let mut numbered = |step: &Step| {
+            let mut step = *step;
+            if matches!(step.act, Act::Cast | Act::Use) {
+                let this = (step.card, step.act, step.price);
+                let known = asked.iter().position(|a| *a == this);
+                step.toll = known.unwrap_or_else(|| {
+                    asked.push(this);
+                    asked.len() - 1
+                }) as u16;
+            }
+            step
+        };
+        for step in &mut out.uses {
+            *step = numbered(step);
+        }
+        for way in out.needs.iter_mut().flatten().flat_map(|n| &mut n.ways) {
+            way.steps = way.steps.iter().map(&mut numbered).collect();
+        }
+        out.asked = asked;
+        let found = out.uses.iter().fold(0, |all, s| all | s.price.colours());
+        out.colours = out
+            .needs
+            .iter()
+            .map(|needs| {
+                let ways = needs.iter().flat_map(|n| &n.ways);
+                ways.flat_map(|w| w.steps.iter())
+                    .fold(found, |all, s| all | s.price.colours())
+            })
             .collect();
         out.relevant = out
             .lines
@@ -507,10 +646,29 @@ impl DeckLines {
             .filter(|n| search.is_land(*n))
             .collect();
         let tutors = find_tutors(&search.graph, &search.definitions, search.side);
-        let costs = search.cards.keys().map(|n| (*n, total(n))).collect();
+        let costs = search
+            .cards
+            .keys()
+            .map(|n| (*n, Price::of(&search.cost(*n))))
+            .collect();
         let mut out = Self::new(lines, lands, tutors, costs, TURNS, card_cost);
         out.seconds = clock() - started;
         Rc::new(out)
+    }
+
+    /// The ability of a tutor in play.
+    fn used(tutor: &Tutor) -> Step {
+        Step {
+            taps: tutor.taps,
+            ..Step::new(tutor.card, Act::Use, Price::of(&tutor.mana))
+        }
+    }
+
+    /// What a card found still asks for: itself from the hand, or only what comes after when it is put into play.
+    fn found<'a>(tutor: &Tutor, way: &'a Way) -> &'a [Step] {
+        let arrives = |s: &&Step| matches!(s.act, Act::Cast | Act::Land);
+        let skipped = usize::from(tutor.to_play && way.steps.first().filter(arrives).is_some());
+        &way.steps[skipped..]
     }
 
     /// The need with the cards that find one of its cards among its ways: cast from hand.
@@ -521,25 +679,42 @@ impl DeckLines {
                 if !tutor.finds.contains(&way.card) || tutor.to_play && !need.stays {
                     continue;
                 }
-                let mana = held(&self.costs, tutor.card)
-                    + tutor.mana
-                    + if tutor.to_play { 0 } else { way.mana };
-                let waits = tutor
-                    .chapter
-                    .filter(|c| *c != 0)
-                    .map_or(0, |chapter| (chapter - 1).max(0));
+                let card = tutor.card;
+                let mut steps = vec![if self.lands.contains(&card) {
+                    Step::new(card, Act::Land, Price::default())
+                } else {
+                    let price = self.costs.get(&card).copied().unwrap_or_default();
+                    Step::new(card, Act::Cast, price)
+                }];
+                if let Some(chapter) = tutor.chapter {
+                    if chapter > 1 {
+                        steps.push(Step {
+                            wait: chapter - 1,
+                            ..Step::new(card, Act::Ready, Price::default())
+                        });
+                    }
+                } else if tutor.waits {
+                    steps.push(Step {
+                        wait: i64::from(tutor.sick),
+                        ..Self::used(tutor)
+                    });
+                }
+                if let (true, Some(arrives), Some(last)) =
+                    (tutor.to_play, way.steps.first(), steps.last_mut())
+                {
+                    last.rank = arrives.rank;
+                }
+                steps.extend(Self::found(tutor, way));
                 ways.push(Way {
-                    card: tutor.card,
-                    mana,
-                    delay: way.delay + waits,
                     finds: true,
+                    ..Way::new(card, steps)
                 });
             }
         }
         let mut best: Map<Sym, Way> = Map::default();
         for way in ways {
-            let known = best.entry(way.card).or_insert(way);
-            if (way.delay, way.mana) < (known.delay, known.mana) {
+            let known = best.entry(way.card).or_insert_with(|| way.clone());
+            if (way.delay(), way.mana()) < (known.delay(), known.mana()) {
                 *known = way;
             }
         }
@@ -563,9 +738,43 @@ impl DeckLines {
 
     // -- the odds
 
+    /// The number of a list of what my cards make, and the list.
+    pub fn cards_make(&self, mut cards: Vec<(Sym, u16, bool)>) -> (u32, Rc<CardSources>) {
+        cards.sort_unstable();
+        let mut made = self.made.borrow_mut();
+        let next = made.len() as u32;
+        made.entry(cards)
+            .or_insert_with_key(|cards| {
+                let all = cards.iter().map(|(c, n, tapped)| (*c, (*n, *tapped)));
+                (next, Rc::new(all.collect()))
+            })
+            .clone()
+    }
+
+    /// The sources as the costs of the line tell them apart.
+    fn narrowed(&self, line: usize, there: &Counted) -> Counted {
+        let mut sources = self.sources.borrow_mut();
+        let mut out: Map<u16, i64> = Map::default();
+        for (number, n) in there {
+            *out.entry(sources.narrowed(*number, self.colours[line]))
+                .or_insert(0) += n;
+        }
+        let mut out: Counted = out.into_iter().collect();
+        out.sort_unstable();
+        out
+    }
+
+    /// Whether the line is assembled at the position itself: its pieces are in place, and what is untapped pays for the rest.
+    pub fn done(&self, line: usize, seen: &Seen) -> bool {
+        self.by(line, seen, 0) >= 1.0
+    }
+
     /// P(the line is assembled by turn t) for t = 0 (the position) to `turns` - 1. A line whose goal is in play is asked for
     /// the next copy (`Potential` counts the ones in play).
     pub fn assembled(&self, line: usize, seen: &Seen) -> Rc<[f64]> {
+        if self.done(line, seen) {
+            return vec![1.0; self.turns as usize].into();
+        }
         let cards = &self.relevant[line];
         let kept = |counts: &Map<Sym, i64>| {
             sorted_counts(
@@ -577,12 +786,24 @@ impl DeckLines {
         };
         let zones = [&seen.play, &seen.hand, &seen.graveyard, &seen.library].map(kept);
         let lore = sorted_counts(seen.lore.iter().map(|(c, n)| (*c, *n)));
-        let key = (line, zones, [seen.unseen, seen.unknown, seen.mana], lore);
+        let paid = (
+            self.narrowed(line, &seen.there),
+            self.narrowed(line, &seen.once),
+            seen.cards.0,
+            seen.tolls.clone(),
+        );
+        let key = (
+            line,
+            zones,
+            [seen.unseen, seen.unknown, seen.drops],
+            lore,
+            paid,
+        );
         if let Some(known) = self.odds.borrow().get(&key) {
             return known.clone();
         }
-        let mut curve: Vec<f64> = Vec::new();
-        for turn in 0..self.turns {
+        let mut curve: Vec<f64> = vec![0.0];
+        for turn in 1..self.turns {
             let odds = self.by(line, seen, turn);
             curve.push(curve.iter().copied().fold(odds, pymax));
         }
@@ -613,21 +834,55 @@ impl DeckLines {
                 .ways
                 .iter()
                 .filter(|w| !w.finds || finds(w))
-                .copied()
+                .cloned()
                 .collect(),
             stays: need.stays,
             binned: need.binned.clone(),
         }
     }
 
+    /// The steps at the position.
+    fn jobs(&self, line: usize, steps: &[Step], seen: &Seen) -> Vec<Job> {
+        let mut sources = self.sources.borrow_mut();
+        let mut jobs: Vec<Job> = steps
+            .iter()
+            .map(|step| {
+                let toll = seen.tolls.get(step.toll as usize).copied();
+                let toll = toll.unwrap_or_default();
+                let mut price = step.price;
+                price.generic = (price.generic + toll.more).max(0);
+                let source = seen.cards.1.get(&step.card).map(|(number, tapped)| {
+                    (sources.narrowed(*number, self.colours[line]), *tapped)
+                });
+                Job {
+                    act: step.act,
+                    price,
+                    toll,
+                    wait: step.wait,
+                    taps: step.taps,
+                    rank: step.rank,
+                    source,
+                }
+            })
+            .collect();
+        for i in 1..jobs.len() {
+            let tapped = jobs[i - 1].act == Act::Land && jobs[i - 1].source.is_some_and(|s| s.1);
+            if tapped && jobs[i].act == Act::Use && jobs[i].taps {
+                jobs[i].wait = jobs[i].wait.max(1);
+            }
+        }
+        jobs
+    }
+
     fn by(&self, line: usize, seen: &Seen, turn: i64) -> f64 {
-        let (mut play, mut hand) = (seen.play.clone(), seen.hand.clone());
+        let (mut play, mut ready) = (seen.play.clone(), seen.ready.clone());
         if !self.lines[line].stays() {
             for card in &self.lines[line].goal {
                 play.shift_remove(card); // the copies in play are counted already: this is the next one
             }
         }
-        let mut fixed: Vec<i64> = Vec::new(); // the mana of each piece at hand
+        let mut chains: Vec<Rc<[Job]>> = Vec::new(); // what each piece in place still asks for
+        let mut kept: Counted = Vec::new();
         let mut missing: Vec<Need> = Vec::new();
         for need in self.needs[line]
             .iter()
@@ -636,41 +891,114 @@ impl DeckLines {
             if need.binned.iter().any(|c| held(&seen.graveyard, *c) > 0) {
                 continue;
             }
-            if let Some(there) = need
+            let Some(there) = need
                 .ways
                 .iter()
                 .find(|w| need.stays && !w.finds && held(&play, w.card) > 0)
+            else {
+                if turn == 0 {
+                    return 0.0;
+                }
+                missing.push(need);
+                continue;
+            };
+            *play.entry(there.card).or_insert(0) -= 1;
+            let uses = there.steps.iter().position(|s| s.act == Act::Use);
+            let mut left = uses.map_or(vec![], |i| self.jobs(line, &there.steps[i..], seen));
+            if turn == 0 && there.steps.iter().any(|s| s.taps) {
+                // it has to tap now
+                let able = ready.entry(there.card).or_insert(0);
+                *able -= 1;
+                if *able < 0 {
+                    return 0.0;
+                }
+                left.iter_mut().take(1).for_each(|job| job.wait = 0);
+            }
+            if self.lands.contains(&there.card)
+                && let Some((number, _)) = seen.cards.1.get(&there.card)
             {
-                *play.entry(there.card).or_insert(0) -= 1;
-                continue;
+                let mut sources = self.sources.borrow_mut();
+                kept.push((sources.narrowed(*number, self.colours[line]), 1));
             }
-            let ready = need
-                .ways
-                .iter()
-                .filter(|w| held(&hand, w.card) > 0 && turn > w.delay);
-            if let Some(way) = first_min(ready, |w| (w.mana, w.card)) {
-                *hand.entry(way.card).or_insert(0) -= 1;
-                fixed.push(way.mana);
-                continue;
+            if !left.is_empty() {
+                chains.push(left.into());
             }
-            missing.push(need);
+        }
+        if chains.is_empty() && missing.is_empty() {
+            return 1.0;
         }
         if turn == 0 {
-            return if fixed.is_empty() && missing.is_empty() {
-                1.0
-            } else {
-                0.0
+            let (there, once) = (
+                self.narrowed(line, &seen.there_now),
+                self.narrowed(line, &seen.once_now),
+            );
+            let sources = self.sources.borrow();
+            let plan = Plan {
+                sources: &sources,
+                chains: &chains,
+                drops: 0,
+                last: 0,
             };
+            return f64::from(plan.works(0, vec![], &there, &once, kept));
         }
-        let mut library: Map<Sym, i64> = seen
-            .library
-            .iter()
-            .filter(|(_, n)| **n > 0)
-            .map(|(c, n)| (*c, *n))
+        // the cards that meet a need or make mana, those that do the same together
+        let mut classes: Vec<Class> = Vec::new();
+        let mut add = |meets: Vec<(usize, Rc<[Job]>)>, land: Option<(u16, bool)>, have, left| {
+            if meets.is_empty() && land.is_none() || have + left <= 0 {
+                return;
+            }
+            let same = classes
+                .iter_mut()
+                .find(|c| c.land == land && c.meets == meets);
+            match same {
+                Some(class) => {
+                    class.have += have;
+                    class.left += left;
+                }
+                None => classes.push(Class {
+                    meets,
+                    land,
+                    have,
+                    left,
+                }),
+            }
+        };
+        let mut useful = 0;
+        let cards: Set<Sym> = seen
+            .hand
+            .keys()
+            .chain(seen.library.keys())
+            .copied()
             .collect();
-        for tutor in &self.tutors {
+        for card in cards {
+            let (have, left) = (held(&seen.hand, card), held(&seen.library, card).max(0));
+            let meets: Vec<(usize, Rc<[Job]>)> = missing
+                .iter()
+                .enumerate()
+                .filter_map(|(i, need)| {
+                    let way = need.ways.iter().find(|w| w.card == card)?;
+                    (turn > way.delay()).then(|| (i, self.jobs(line, &way.steps, seen).into()))
+                })
+                .collect();
+            let land = seen
+                .cards
+                .1
+                .get(&card)
+                .filter(|_| self.lands.contains(&card))
+                .map(|(number, tapped)| {
+                    let mut sources = self.sources.borrow_mut();
+                    (sources.narrowed(*number, self.colours[line]), *tapped)
+                })
+                .filter(|(number, _)| self.sources.borrow().makes(*number));
+            if !meets.is_empty() || land.is_some() {
+                useful += left;
+            }
+            add(meets, land, have, left);
+        }
+        for (tutor, used) in self.tutors.iter().zip(&self.uses) {
             // one in play finds a piece for certain, at a known turn
-            if !tutor.waits || held(&play, tutor.card) <= 0 {
+            let copies = held(&play, tutor.card);
+            if !tutor.waits || copies <= 0 {
                 continue;
             }
             let lore = held(&seen.lore, tutor.card);
@@ -678,160 +1006,214 @@ impl DeckLines {
             if tutor.chapter.is_some_and(|chapter| lore >= chapter) || turn < ready {
                 continue;
             }
-            let mut ranks: Vec<usize> = (0..missing.len()).collect();
-            ranks.sort_by_key(|i| {
-                missing[*i]
-                    .ways
-                    .iter()
-                    .map(|w| held(&library, w.card))
-                    .sum::<i64>()
-            });
-            for i in ranks {
-                let need = &missing[i];
-                let own = need.ways.iter().filter(|w| {
-                    tutor.finds.contains(&w.card)
-                        && held(&library, w.card) > 0
-                        && turn >= ready + w.delay
-                        && (need.stays || !tutor.to_play)
-                });
-                if let Some(way) = first_min(own, |w| (w.mana, w.card)).copied() {
-                    *library.entry(way.card).or_insert(0) -= 1;
-                    missing.remove(i);
-                    fixed.push(tutor.mana + if tutor.to_play { 0 } else { way.mana });
-                    *play.entry(tutor.card).or_insert(0) -= 1;
-                    break;
+            let first = if tutor.chapter.is_some() {
+                Step {
+                    wait: ready,
+                    ..Step::new(tutor.card, Act::Ready, Price::default())
                 }
-            }
-        }
-        self.drawn(&missing, &fixed, &library, &hand, seen, turn)
-    }
-
-    /// P(the cards seen by `turn` hold every missing need, and the lands that pay for all of it): the sum of the multivariate
-    /// hypergeometric weights of the hands that do.
-    fn drawn(
-        &self,
-        missing: &[Need],
-        fixed: &[i64],
-        library: &Map<Sym, i64>,
-        hand: &Map<Sym, i64>,
-        seen: &Seen,
-        turn: i64,
-    ) -> f64 {
-        let lands_held: i64 = hand
-            .iter()
-            .filter(|(c, _)| self.lands.contains(*c))
-            .map(|(_, n)| n)
-            .sum();
-        let pays = |costs: &[i64], drawn: i64| {
-            let made = (1..=turn).map(|t| seen.mana + t.min(lands_held + drawn));
-            let last = seen.mana + turn.min(lands_held + drawn);
-            fixed.iter().chain(costs).copied().max().unwrap_or(0) <= last
-                && fixed.iter().chain(costs).sum::<i64>() <= made.sum::<i64>()
-        };
-        // a card -> the needs it meets, each at its mana
-        let mut meets: Map<Sym, Map<usize, i64>> = Map::default();
-        for (i, need) in missing.iter().enumerate() {
-            for way in need
-                .ways
-                .iter()
-                .filter(|w| held(library, w.card) > 0 && turn > w.delay)
-            {
-                meets.entry(way.card).or_default().insert(i, way.mana);
-            }
-        }
-        let mut classes: Map<Vec<(usize, i64)>, i64> = Map::default();
-        for (card, needs) in &meets {
-            let mut needs: Vec<(usize, i64)> = needs.iter().map(|(i, mana)| (*i, *mana)).collect();
-            needs.sort_unstable();
-            *classes.entry(needs).or_insert(0) += library[card];
-        }
-        let lands: i64 = library
-            .iter()
-            .filter(|(c, _)| self.lands.contains(*c) && !meets.contains_key(*c))
-            .map(|(_, n)| n)
-            .sum();
-        let n = seen.unseen.min(seen.unknown + turn);
-        let useful: i64 = classes.values().sum::<i64>() + lands;
-        let total = seen.unseen.max(useful);
-        let rest = total - useful;
-        if missing.is_empty() && pays(&[], 0) {
-            return 1.0;
-        }
-        let kinds: Vec<(&Vec<(usize, i64)>, i64)> =
-            classes.iter().map(|(k, copies)| (k, *copies)).collect();
-        let mut good: u128 = 0;
-        let mut drawn = vec![0; kinds.len()];
-        loop {
-            let left = n - drawn.iter().sum::<i64>();
-            if left >= 0 {
-                let mut options = Vec::new();
-                cheapest(
-                    &kinds,
-                    missing.len(),
-                    0,
-                    &mut drawn.clone(),
-                    &mut vec![],
-                    &mut options,
-                );
-                if !options.is_empty() {
-                    let ways: u128 = kinds
-                        .iter()
-                        .zip(&drawn)
-                        .map(|((_, copies), a)| comb(*copies, *a))
-                        .product();
-                    for a in 0..=lands.min(left) {
-                        if left - a <= rest && options.iter().any(|costs| pays(costs, a)) {
-                            good += ways * comb(lands, a) * comb(rest, left - a);
-                        }
-                    }
-                }
-            }
-            // the next hand (`itertools.product`)
-            let Some(k) = (0..kinds.len())
-                .rev()
-                .find(|k| drawn[*k] < kinds[*k].1.min(n))
-            else {
-                break;
+            } else {
+                *used
             };
-            drawn[k] += 1;
-            drawn[k + 1..].fill(0);
+            let meets = missing
+                .iter()
+                .enumerate()
+                .filter_map(|(i, need)| {
+                    let own = need.ways.iter().filter(|w| {
+                        !w.finds
+                            && tutor.finds.contains(&w.card)
+                            && held(&seen.library, w.card) > 0
+                            && turn >= ready + w.delay()
+                            && (need.stays || !tutor.to_play)
+                    });
+                    let way = first_min(own, |w| (w.mana(), w.card))?;
+                    let steps = [&[first][..], Self::found(tutor, way)].concat();
+                    Some((i, self.jobs(line, &steps, seen).into()))
+                })
+                .collect();
+            add(meets, None, copies, 0);
         }
-        true_div(good, comb(total, n))
+        classes.sort_by_key(|c| c.meets.is_empty()); // (the lands last: a piece missing ends the count sooner)
+        let total = seen.unseen.max(useful);
+        let there = self.narrowed(line, &seen.there);
+        let once = self.narrowed(line, &seen.once);
+        let sources = self.sources.borrow();
+        let hands = Hands {
+            plan: Plan {
+                sources: &sources,
+                chains: &[],
+                drops: seen.drops,
+                last: turn,
+            },
+            chains,
+            needs: missing.len(),
+            there,
+            once,
+            kept,
+            drawn: seen.unseen.min(seen.unknown + turn),
+            total,
+            classes,
+            known: RefCell::default(),
+        };
+        hands.odds()
     }
 }
 
-/// The costs of every way to give each missing need a card of its own.
-fn cheapest(
-    kinds: &[(&Vec<(usize, i64)>, i64)],
+/// Cards that do the same for a line: the needs each meets, and the land it is; how many are at hand, and in the library.
+struct Class {
+    meets: Vec<(usize, Rc<[Job]>)>,
+    land: Option<(u16, bool)>,
+    have: i64,
+    left: i64,
+}
+
+/// The hands of one line by one turn.
+struct Hands<'a> {
+    plan: Plan<'a>,
+    chains: Vec<Rc<[Job]>>,
     needs: usize,
-    i: usize,
-    left: &mut [i64],
-    costs: &mut Vec<i64>,
-    out: &mut Vec<Vec<i64>>,
-) {
-    if i == needs {
-        out.push(costs.clone());
-        return;
-    }
-    for (k, (kind, _)) in kinds.iter().enumerate() {
-        let cost = kind
-            .iter()
-            .find(|(need, _)| *need == i)
-            .map(|(_, mana)| *mana);
-        if let Some(cost) = cost.filter(|_| left[k] > 0) {
-            left[k] -= 1;
-            costs.push(cost);
-            cheapest(kinds, needs, i + 1, left, costs, out);
-            costs.pop();
-            left[k] += 1;
+    there: Counted,
+    once: Counted,
+    kept: Counted,
+    /// The cards seen by then, of `total` unseen now.
+    drawn: i64,
+    total: i64,
+    classes: Vec<Class>,
+    /// What was planned already: the class each need is met by, and the lands left to play.
+    known: RefCell<FxHashMap<(Vec<usize>, Vec<Playable>), bool>>,
+}
+
+impl Hands<'_> {
+    /// P(the cards seen hold every missing need, and what pays for all of it): the sum of the multivariate hypergeometric
+    /// weights of the hands that do. The cards seen by the turn count from the first one on: which turn each comes is not
+    /// told apart.
+    fn odds(&self) -> f64 {
+        let mut counts: Vec<i64> = self.classes.iter().map(|c| c.have).collect();
+        if self.enough(&counts) {
+            return 1.0;
         }
+        let good = self.hands(0, &mut counts, &[1], self.total);
+        true_div(good, comb(self.total, self.drawn))
+    }
+
+    /// The hands that do, once the classes before `k` are counted: `ways[u]` of them with `u` cards drawn so far, `rest` cards
+    /// not counted yet. The cards counted are not enough by themselves.
+    fn hands(&self, k: usize, counts: &mut [i64], ways: &[u128], rest: i64) -> u128 {
+        let Some(class) = self.classes.get(k) else {
+            return 0;
+        };
+        let drawn = ways.iter().position(|w| *w > 0).unwrap_or(0) as i64;
+        let lacks = |i: usize| {
+            let meets = |c: &Class| c.meets.iter().any(|(need, _)| *need == i);
+            let mut each = self.classes.iter().zip(counts.iter());
+            !each.any(|(c, n)| *n > 0 && meets(c))
+        };
+        let lacking = (0..self.needs).filter(|i| lacks(*i)).count() as i64;
+        if drawn + lacking > self.drawn {
+            return 0;
+        }
+        let rest = rest - class.left;
+        let most = class.left.min(self.drawn - drawn);
+        let lands = if class.land.is_some() {
+            self.plan.drops * self.plan.last
+        } else {
+            0
+        };
+        // (more of them than the line can use changes nothing)
+        let used = most.min(class.meets.len() as i64 + lands);
+        let with = |least: i64, up_to: i64| {
+            let mut out = vec![0_u128; self.drawn as usize + 1];
+            for (u, n) in ways.iter().enumerate().filter(|(_, n)| **n > 0) {
+                for a in least..=up_to.min(self.drawn - u as i64) {
+                    out[u + a as usize] += n * comb(class.left, a);
+                }
+            }
+            out
+        };
+        let mut good = 0;
+        for a in 0..=used {
+            counts[k] = class.have + a;
+            if a > 0 && self.enough(counts) {
+                let all = with(a, most);
+                good += all
+                    .iter()
+                    .enumerate()
+                    .map(|(u, n)| n * comb(rest, self.drawn - u as i64))
+                    .sum::<u128>();
+                break;
+            }
+            let up_to = if a == used { most } else { a };
+            good += self.hands(k + 1, counts, &with(a, up_to), rest);
+        }
+        counts[k] = class.have;
+        good
+    }
+
+    /// Whether these cards meet every need and are paid for, in one way or another.
+    fn enough(&self, counts: &[i64]) -> bool {
+        self.meet(&mut counts.to_vec(), &mut vec![])
+    }
+
+    fn meet(&self, left: &mut [i64], by: &mut Vec<usize>) -> bool {
+        let need = by.len();
+        if need == self.needs {
+            return self.paid(left, by);
+        }
+        for (k, class) in self.classes.iter().enumerate() {
+            if left[k] <= 0 || !class.meets.iter().any(|(i, _)| *i == need) {
+                continue;
+            }
+            left[k] -= 1;
+            by.push(k);
+            let met = self.meet(left, by);
+            by.pop();
+            left[k] += 1;
+            if met {
+                return true;
+            }
+        }
+        false
+    }
+
+    fn paid(&self, left: &[i64], by: &[usize]) -> bool {
+        let most = self.plan.drops * self.plan.last;
+        let mut pool: Vec<Playable> = Vec::new();
+        for (class, n) in self.classes.iter().zip(left).filter(|(_, n)| **n > 0) {
+            let Some((source, tapped)) = class.land else {
+                continue;
+            };
+            match pool.iter_mut().find(|p| (p.0, p.1) == (source, tapped)) {
+                Some(same) => same.2 = most.min(same.2 + n),
+                None => pool.push((source, tapped, most.min(*n))),
+            }
+        }
+        let key = (by.to_vec(), pool);
+        if let Some(known) = self.known.borrow().get(&key) {
+            return *known;
+        }
+        let mut chains = self.chains.clone();
+        for (need, k) in by.iter().enumerate() {
+            let (_, jobs) = self.classes[*k]
+                .meets
+                .iter()
+                .find(|(i, _)| *i == need)
+                .expect("a class that meets it");
+            chains.push(jobs.clone());
+        }
+        let plan = Plan {
+            chains: &chains,
+            ..self.plan
+        };
+        let works = plan.works(1, key.1.clone(), &self.there, &self.once, self.kept.clone());
+        self.known.borrow_mut().insert(key, works);
+        works
     }
 }
 
 /// (zone, side, kind) of a place that holds a card or a permanent.
 type Parts = Option<(Sym, Sym, Sym)>;
-/// What the next assembly of my lines reads: the cards per zone, the counts, the targets and the sizes.
-type AheadKey = ([Counts; 5], [i64; 4], Vec<u64>);
+/// What the next assembly of my lines reads: the cards per zone, the counts, the targets and the sizes, what pays, and the
+/// lines assembled already.
+type AheadKey = ([Counts; 5], [i64; 4], Vec<u64>, Paid, Vec<bool>);
 
 /// A line whose creature has a bonus of its own that the net follows.
 struct Sized {
@@ -840,6 +1222,456 @@ struct Sized {
     toughness: f64,
     /// (the amount's place, power, toughness per unit of it)
     grows: Vec<(Sym, f64, f64)>,
+}
+
+/// A mana ability of a permanent of mine.
+struct ManaMove {
+    move_: Arc<Transition>,
+    /// It is there again next turn; off: used up, or it does not untap.
+    lasts: bool,
+    /// Used up, not only tapped.
+    leaves: bool,
+}
+
+/// The mana abilities of one kind of permanent.
+#[derive(Default)]
+struct Making {
+    moves: Vec<ManaMove>,
+    /// Its source, when nothing of the position changes it.
+    still: Option<u16>,
+}
+
+/// A step of the lines at the net's own price.
+struct Asked {
+    /// Each way to pay for it: its generic mana, that of the empty position, what it grows by for each other spell of the turn
+    /// (times the permanents in play that say so), the restricted mana it may be paid with.
+    moves: Vec<(Expr, f64, Vec<(f64, Vec<Sym>)>, u32)>,
+    gives: i64,
+}
+
+/// My mana and the prices of my lines, read from the net's own moves.
+struct ManaMoves {
+    player: Sym,
+    makes: Map<Sym, Making>,
+    /// My lands: whether each always enters tapped.
+    lands: Vec<(Sym, bool)>,
+    /// The other cards of the lines that make mana.
+    others: Vec<Sym>,
+    /// The lands that find another, and which.
+    finders: Map<Sym, Vec<Sym>>,
+    asked: Vec<Asked>,
+    /// Nothing of the position changes a price.
+    plain: bool,
+}
+
+/// A marking without what the spells of this turn add to the next ones.
+struct Calm<'a>(&'a Marking, &'a PetriNet);
+
+impl Tokens for Calm<'_> {
+    fn tokens(&self, place: Sym) -> f64 {
+        if self.1.per_cast.contains_key(&place) {
+            0.0
+        } else {
+            self.0.at(place)
+        }
+    }
+}
+
+/// The colour a place of mana is of.
+fn colour_of(place: Sym, front: &str) -> Option<Option<usize>> {
+    let symbol = place.as_str().strip_prefix(front)?;
+    Some(COLOURS.iter().position(|c| *c == symbol))
+}
+
+/// The restrictions on the mana among these places (`only:side:n`), one bit each.
+fn only_of(arcs: &[(Sym, Expr)], player: Sym) -> u32 {
+    let front = format!("only:{player}:");
+    arcs.iter()
+        .filter_map(|(p, _)| p.as_str().strip_prefix(front.as_str())?.parse::<u32>().ok())
+        .fold(0, |all, n| all | 1 << n.min(31))
+}
+
+impl ManaMoves {
+    fn new(net: &Live, lines: &DeckLines, player: Sym, land_finders: bool) -> Self {
+        let mut makes: Map<Sym, Making> = Map::default();
+        let untaps: Set<Sym> = net
+            .transitions
+            .values()
+            .filter(|t| t.is("pass"))
+            .flat_map(|t| t.transfers.iter())
+            .filter(|(a, b)| a.starts_with("tapped:") && b.starts_with("bf:"))
+            .map(|(a, _)| *a)
+            .collect();
+        let front = format!("bf:{player}:");
+        let mut enters: Map<Sym, bool> = Map::default();
+        for t in net
+            .transitions
+            .values()
+            .filter(|t| t.side == Some(player) && (t.is("mana") || t.is("land")))
+        {
+            if t.is("land") {
+                if let Some(card) = t.card {
+                    let untapped = sym!("bf:{player}:{card}");
+                    let tapped = !t.outputs.iter().any(|(p, _)| *p == untapped);
+                    let known = enters.entry(card).or_insert(true);
+                    *known = *known && tapped;
+                }
+                continue;
+            }
+            for (place, _) in &t.inputs {
+                let Some(kind) = place.as_str().strip_prefix(front.as_str()) else {
+                    continue;
+                };
+                let tapped = sym!("tapped:{player}:{kind}");
+                let taps = t.outputs.iter().any(|(p, _)| *p == tapped);
+                makes.entry(kind.into()).or_default().moves.push(ManaMove {
+                    move_: t.clone(),
+                    lasts: taps && untaps.contains(&tapped),
+                    leaves: !taps,
+                });
+            }
+        }
+        for making in makes.values_mut() {
+            // (one that may be used up for more, and taps for less, is kept: it lasts)
+            if making.moves.iter().any(|m| m.lasts) {
+                making.moves.retain(|m| m.lasts);
+            }
+        }
+        let lands: Vec<(Sym, bool)> = lines
+            .lands
+            .iter()
+            .map(|land| (*land, enters.get(land).copied().unwrap_or(false)))
+            .collect();
+        let others = lines
+            .pieces
+            .iter()
+            .copied()
+            .filter(|c| !lines.lands.contains(c) && makes.contains_key(c))
+            .collect();
+        let finders = lines
+            .finders
+            .iter()
+            .filter(|(card, _)| land_finders && !makes.contains_key(*card))
+            .map(|(card, finds)| (*card, finds.iter().copied().collect()))
+            .collect();
+        let asked: Vec<Asked> = lines
+            .asked
+            .iter()
+            .map(|(card, act, price)| Self::asked(net, lines, player, (*card, *act, price)))
+            .collect();
+        let plain = asked.iter().all(|a| {
+            a.gives == 0
+                && a.moves
+                    .iter()
+                    .all(|(w, _, _, may)| w.constant().is_some() && *may == 0)
+        });
+        let mut out = Self {
+            player,
+            makes,
+            lands,
+            others,
+            finders,
+            asked,
+            plain,
+        };
+        let empty = Marking::default();
+        let mut still: Vec<(Sym, u16)> = Vec::new();
+        for (kind, making) in &out.makes {
+            let fixed = making.moves.iter().all(|m| {
+                let arcs = m.move_.inputs.iter().chain(&m.move_.outputs);
+                out.conditions(&m.move_).next().is_none()
+                    && m.move_.generic.is_none_or(|(_, w)| w.constant().is_some())
+                    && arcs.clone().all(|(_, w)| w.constant().is_some())
+                    && out.asks(&m.move_).next().is_none()
+            });
+            if fixed {
+                let land = lines.lands.contains(&card_of_kind(net, player, *kind));
+                let ways = making.moves.iter().map(|m| out.made(&m.move_, &empty));
+                let source = Source {
+                    ways: ways.collect(),
+                    land,
+                };
+                still.push((*kind, lines.sources.borrow_mut().number(source)));
+            }
+        }
+        for (kind, number) in still {
+            out.makes[&kind].still = Some(number);
+        }
+        out
+    }
+
+    /// What the net asks for a step: the moves of that printed price, or all the card has when none is.
+    fn asked(
+        net: &Live,
+        lines: &DeckLines,
+        player: Sym,
+        (card, act, price): (Sym, Act, &Price),
+    ) -> Asked {
+        let kind = if act == Act::Cast { "cast" } else { "activate" };
+        let front = format!("mana:{player}:");
+        let empty = Marking::default();
+        let moves: Vec<&Arc<Transition>> = net
+            .transitions
+            .values()
+            .filter(|t| t.is(kind) && t.side == Some(player) && t.card == Some(card))
+            .filter(|_| matches!(act, Act::Cast | Act::Use))
+            .collect();
+        let printed = |t: &Transition| {
+            let mut asks = Price::default();
+            if let Some((_, w)) = t.generic {
+                asks.generic = w.value(&empty) as i64;
+            }
+            for (place, w) in &t.inputs {
+                let n = w.constant().unwrap_or(0.0) as i64;
+                match colour_of(*place, &front) {
+                    Some(Some(i)) => asks.pips[i] += n,
+                    Some(None) => asks.generic += n,
+                    None => {}
+                }
+            }
+            asks
+        };
+        let same: Vec<&Arc<Transition>> = moves
+            .iter()
+            .copied()
+            .filter(|t| printed(t) == *price)
+            .collect();
+        let moves = if same.is_empty() { moves } else { same };
+        let (bf, tapped) = (format!("bf:{player}:"), format!("tapped:{player}:"));
+        let given = |t: &Transition| {
+            let lands = t.inputs.iter().filter(|(p, _)| {
+                let kind = p.as_str().strip_prefix(bf.as_str());
+                let kind = kind.or(p.as_str().strip_prefix(tapped.as_str()));
+                kind.is_some_and(|k| {
+                    let of = card_of_kind(net, player, k.into());
+                    of != card && lines.lands.contains(&of)
+                })
+            });
+            // (a land that is only tapped comes out tapped)
+            let gone = lands.filter(|(p, _)| {
+                let rest = p.as_str().split_once(':').map_or("", |(_, rest)| rest);
+                let still = [sym!("bf:{rest}"), sym!("tapped:{rest}")];
+                !t.outputs.iter().any(|(out, _)| still.contains(out))
+            });
+            gone.map(|(_, w)| w.constant().unwrap_or(0.0) as i64).sum()
+        };
+        let gives = moves.iter().map(|t| given(t)).min().unwrap_or(0);
+        let mut ways: Vec<(Expr, f64, Vec<(f64, Vec<Sym>)>, u32)> = Vec::new();
+        for t in moves {
+            let generic = t.generic.map_or(constant(0.0), |(_, w)| w);
+            let terms = generic.as_lin().map_or(&[][..], |lin| &lin.terms[..]);
+            let each = terms
+                .iter()
+                .filter_map(|term| {
+                    let (_, there) = net.per_cast.get(&term.place)?;
+                    Some((term.coef, there.clone()))
+                })
+                .collect();
+            let way = (
+                generic,
+                generic.value(&empty),
+                each,
+                only_of(&t.inputs, player),
+            );
+            if !ways.contains(&way) {
+                ways.push(way);
+            }
+        }
+        Asked { moves: ways, gives }
+    }
+
+    /// What a mana ability needs besides its source and its mana: the guards that are not about the order of the moves.
+    fn conditions<'a>(&self, t: &'a Transition) -> impl Iterator<Item = &'a Guard> + use<'a> {
+        t.guards.iter().filter(|g| {
+            let place = g.place.as_str();
+            g.family != Family::Order
+                && !["mana:", "phase:", "window:"]
+                    .iter()
+                    .any(|front| place.starts_with(front))
+        })
+    }
+
+    /// The other places it takes from or reads.
+    fn asks<'a>(&self, t: &'a Transition) -> impl Iterator<Item = &'a (Sym, Expr)> + use<'a> {
+        let own = t.card.map(|card| (sym!("{card}"), t.side));
+        t.inputs.iter().chain(&t.reads).filter(move |(p, _)| {
+            let place = p.as_str();
+            let fronts = ["mana:", "phase:", "window:", "once:", "only:"];
+            let of_own = own.is_some_and(|(card, side)| {
+                let front = sym!("bf:{}:", side.unwrap_or(Sym::new("")));
+                let kind = place.strip_prefix(front.as_str());
+                kind.is_some_and(|k| k.split('+').next() == Some(card.as_str()))
+            });
+            !of_own && !fronts.iter().any(|front| place.starts_with(front))
+        })
+    }
+
+    fn made(&self, t: &Transition, marking: &Marking) -> Made {
+        let (pool, front) = (
+            sym!("mana:{}", self.player),
+            format!("mana:{}:", self.player),
+        );
+        let mut made = Made {
+            only: only_of(&t.outputs, self.player),
+            ..Made::default()
+        };
+        let mut total = 0;
+        for (place, w) in &t.outputs {
+            let n = w.value(marking).round() as i64;
+            if *place == pool {
+                total += n;
+            } else if let Some(Some(i)) = colour_of(*place, &front) {
+                made.pips[i] += n;
+            }
+        }
+        made.other = (total - made.pips.iter().sum::<i64>()).max(0);
+        if let Some((_, w)) = t.generic {
+            made.owes.generic += w.value(marking).round() as i64;
+        }
+        for (place, w) in &t.inputs {
+            let n = w.value(marking).round() as i64;
+            match colour_of(*place, &front) {
+                Some(Some(i)) => made.owes.pips[i] += n,
+                Some(None) => made.owes.generic += n,
+                None => {}
+            }
+        }
+        made
+    }
+
+    /// The source a kind is at this position, None for what makes no mana and is no land.
+    fn source(&self, net: &Live, lines: &DeckLines, kind: Sym, marking: &Marking) -> Option<u16> {
+        let card = card_of_kind(net, self.player, kind);
+        let land = lines.lands.contains(&card);
+        let number = |ways: Vec<Made>| {
+            let source = Source { ways, land };
+            Some(lines.sources.borrow_mut().number(source))
+        };
+        if let Some(making) = self.makes.get(&kind).or_else(|| self.makes.get(&card)) {
+            if making.still.is_some() {
+                return making.still;
+            }
+            let able = making.moves.iter().filter(|m| {
+                self.conditions(&m.move_).all(|g| g.holds(marking))
+                    && self
+                        .asks(&m.move_)
+                        .all(|(p, w)| marking.at(*p) >= w.value(marking))
+            });
+            return number(able.map(|m| self.made(&m.move_, marking)).collect());
+        }
+        if let Some(finds) = self.finders.get(&card) {
+            // a land that finds another is worth what it finds
+            let there = finds
+                .iter()
+                .filter(|c| marking.at(sym!("lib:{}:{c}", self.player)) > 0.0);
+            let found = there.filter_map(|c| {
+                let number = self.source(net, lines, *c, marking)?;
+                Some(lines.sources.borrow().ways(number))
+            });
+            return number(found.flatten().collect());
+        }
+        if !land {
+            return None;
+        }
+        if net.has(sym!("bf:{}:{card}", self.player)) {
+            return number(vec![]);
+        }
+        // the net does not know this land: one mana of any colour
+        let any = (0..5).map(|i| {
+            let mut made = Made::default();
+            made.pips[i] = 1;
+            made
+        });
+        number(any.collect())
+    }
+
+    /// What pays for my lines at a position.
+    fn seen(
+        &self,
+        net: &Live,
+        lines: &DeckLines,
+        marking: &Marking,
+        kinds: &Map<Sym, i64>,
+        seen: &mut Seen,
+    ) {
+        if lines.lines.is_empty() {
+            return;
+        }
+        let me = self.player;
+        let count = |counts: &mut Counted, number: u16, n: i64| {
+            if n <= 0 {
+                return;
+            }
+            match counts.iter_mut().find(|(known, _)| *known == number) {
+                Some((_, held)) => *held += n,
+                None => counts.push((number, n)),
+            }
+        };
+        for (kind, n) in kinds {
+            let Some(number) = self.source(net, lines, *kind, marking) else {
+                continue;
+            };
+            let untapped = marking.at(sym!("bf:{me}:{kind}")) as i64;
+            let making = self.makes.get(kind);
+            if making.is_none_or(|m| m.moves.iter().any(|m| m.lasts)) {
+                count(&mut seen.there, number, *n);
+                count(&mut seen.there_now, number, untapped);
+                continue;
+            }
+            let leaves = making.is_some_and(|m| m.moves.iter().any(|m| m.leaves));
+            count(&mut seen.once, number, if leaves { *n } else { untapped });
+            count(&mut seen.once_now, number, untapped);
+        }
+        // the mana that is there already
+        let pool = marking.at(sym!("mana:{me}")).round() as i64;
+        if pool > 0 {
+            let mut made = Made::default();
+            for (i, colour) in COLOURS.iter().enumerate() {
+                made.pips[i] = marking.at(sym!("mana:{me}:{colour}")).round() as i64;
+            }
+            made.other = (pool - made.pips.iter().sum::<i64>()).max(0);
+            let source = Source {
+                ways: vec![made],
+                land: false,
+            };
+            let number = lines.sources.borrow_mut().number(source);
+            count(&mut seen.once_now, number, 1);
+        }
+        seen.there.sort_unstable();
+        seen.once.sort_unstable();
+        seen.drops = 1 + marking.at(sym!("extraLand:{me}")).max(0.0) as i64;
+        let lands = self.lands.iter().copied();
+        let others = self.others.iter().map(|c| (*c, false));
+        let cards = lands.chain(others).filter_map(|(card, tapped)| {
+            Some((card, self.source(net, lines, card, marking)?, tapped))
+        });
+        seen.cards = lines.cards_make(cards.collect());
+        if !self.plain {
+            let calm = Calm(marking, net);
+            seen.tolls = self.asked.iter().map(|a| a.toll(&calm)).collect();
+        }
+    }
+}
+
+impl Asked {
+    fn toll(&self, calm: &Calm) -> Toll {
+        let ways = self.moves.iter().map(|(generic, printed, each, may)| {
+            let each = each
+                .iter()
+                .map(|(coef, there)| coef * there.iter().map(|p| calm.0.at(*p)).sum::<f64>())
+                .sum::<f64>();
+            Toll {
+                more: (generic.value(calm) - printed).round() as i64,
+                each: each.round() as i64,
+                may: *may,
+                gives: self.gives,
+            }
+        });
+        first_min(ways, |t| (t.more, t.each)).unwrap_or(Toll {
+            gives: self.gives,
+            ..Toll::default()
+        })
+    }
 }
 
 /// What each player still has coming at a marking of one net, in [0, 1]: my deck's lines and the board, `weight` of it
@@ -857,7 +1689,8 @@ pub struct Potential {
     pub resources: Option<Resources>,
     split: RefCell<FxHashMap<Sym, Parts>>,
     line_worths: RefCell<FxHashMap<AheadKey, Rc<Vec<(Sym, f64)>>>>,
-    makes: Map<Sym, f64>,
+    /// How my permanents make mana, and what the steps of the lines cost, as the net says it.
+    mana: ManaMoves,
     /// By (side, kind): its power, and whether it has infect.
     bodies: Map<(Sym, Sym), (Expr, bool)>,
     sized: Vec<Sized>,
@@ -874,33 +1707,7 @@ impl Potential {
         development: bool,
     ) -> Self {
         let lines = lines.unwrap_or_else(|| Rc::new(DeckLines::none()));
-        let mut makes: Map<Sym, f64> = Map::default();
-        let mana = sym!("mana:{player}");
-        for t in net
-            .transitions
-            .values()
-            .filter(|t| t.is("mana") && t.side == Some(player))
-        {
-            for (place, _) in &t.inputs {
-                let (zone, rest) = place
-                    .as_str()
-                    .split_once(':')
-                    .unwrap_or((place.as_str(), ""));
-                let (side, kind) = rest.split_once(':').unwrap_or((rest, ""));
-                let tapped = sym!("tapped:{rest}");
-                if zone == "bf" && player == *side && t.outputs.iter().any(|(p, _)| *p == tapped) {
-                    let made = t
-                        .outputs
-                        .iter()
-                        .filter(|(p, _)| *p == mana)
-                        .fold(0.0, |sum, (_, w)| {
-                            sum + w.constant().filter(|n| *n != 0.0).unwrap_or(1.0)
-                        });
-                    let known = makes.entry(kind.into()).or_insert(0.0);
-                    *known = pymax(*known, made);
-                }
-            }
-        }
+        let mana = ManaMoves::new(&net, &lines, player, land_finders);
         let bodies = net
             .kinds
             .iter()
@@ -953,7 +1760,7 @@ impl Potential {
             resources,
             split: RefCell::default(),
             line_worths: RefCell::default(),
-            makes,
+            mana,
             bodies,
             sized,
         }
@@ -1025,24 +1832,16 @@ impl Potential {
         }
         let kinds = self.in_play(marking, me);
         for (kind, count) in &kinds {
-            *seen.play.entry(self.card(me, *kind)).or_insert(0) += count;
+            let card = self.card(me, *kind);
+            *seen.play.entry(card).or_insert(0) += count;
+            let ready = marking.at(sym!("bf:{me}:{kind}")) as i64;
+            *seen.ready.entry(card).or_insert(0) += ready;
         }
         seen.unknown =
             (marking.at(sym!("hand:{me}")) as i64 - seen.hand.values().sum::<i64>()).max(0);
         seen.unseen = marking.at(sym!("lib:{me}")) as i64 + seen.unknown;
-        let mut mana = kinds.iter().fold(0.0, |sum, (kind, n)| {
-            sum + self.makes.get(kind).copied().unwrap_or(0.0) * *n as f64
-        });
-        if self.land_finders {
-            mana += self
-                .lines
-                .finders
-                .iter()
-                .filter(|(_, finds)| finds.iter().any(|land| held(&seen.library, *land) > 0))
-                .map(|(card, _)| held(&seen.play, *card))
-                .sum::<i64>() as f64;
-        }
-        seen.mana = mana as i64;
+        self.mana
+            .seen(&self.net, &self.lines, marking, &kinds, &mut seen);
         seen
     }
 
@@ -1211,10 +2010,21 @@ impl Potential {
         let numbers = [targets.life, targets.poison, targets.library]
             .into_iter()
             .chain(sizes.values().copied());
+        let done: Vec<bool> = (0..self.lines.lines.len())
+            .map(|line| self.lines.done(line, seen))
+            .collect();
+        let paid = (
+            seen.there.clone(),
+            seen.once.clone(),
+            seen.cards.0,
+            seen.tolls.clone(),
+        );
         let key = (
             zones,
-            [seen.unseen, seen.unknown, seen.mana, hits],
+            [seen.unseen, seen.unknown, seen.drops, hits],
             numbers.map(f64::to_bits).collect::<Vec<u64>>(),
+            paid,
+            done,
         );
         if let Some(known) = self.line_worths.borrow().get(&key) {
             return known.clone();

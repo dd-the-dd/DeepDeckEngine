@@ -53,6 +53,21 @@ pub struct Alternative {
     pub cost: Cost,
     /// Paid on the deploy turn when the group is set up earlier (an activation).
     pub then: Cost,
+    /// What `then` pays for.
+    pub does: Then,
+    /// A creature that has to tap for the line: in play since the start of the turn (CR 302.6).
+    pub sick: bool,
+}
+
+/// What an alternative still asks for once its card is there.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Then {
+    #[default]
+    Nothing,
+    /// An ability of the card, as the line is completed.
+    Use,
+    /// This other card, cast.
+    Cast(Sym),
 }
 
 impl Alternative {
@@ -61,6 +76,16 @@ impl Alternative {
             card,
             cost,
             then: ZERO,
+            does: Then::Nothing,
+            sick: false,
+        }
+    }
+    /// The same, its ability used as the line is completed.
+    pub fn used(card: Sym, cost: Cost, then: Cost) -> Self {
+        Self {
+            then,
+            does: Then::Use,
+            ..Self::new(card, cost)
         }
     }
     /// Its mana, both turns together.
