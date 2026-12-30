@@ -79,6 +79,9 @@ fn board(battlefield: Vec<CardDefinition>, hand: Vec<CardDefinition>) -> GameEng
     engine.state.priority_player = Some(0);
     engine.state.step = GameStep::PrecombatMain;
     engine
+        .admit_explicit_test_fixture_objects()
+        .expect("the board is admitted");
+    engine
 }
 
 fn actions(engine: &GameEngine, id: &str) -> Vec<LegalAction> {

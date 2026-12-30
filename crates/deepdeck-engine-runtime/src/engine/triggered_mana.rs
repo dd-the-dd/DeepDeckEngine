@@ -39,9 +39,9 @@ fn adds_mana_only(rule: &Value) -> bool {
                 && effects.iter().all(|effect| {
                     value_kind(effect) == Some("addMana")
                         && effect.as_object().is_some_and(|fields| {
-                            fields
-                                .keys()
-                                .all(|key| matches!(key.as_str(), "kind" | "player" | "mana"))
+                            fields.keys().all(|key| {
+                                matches!(key.as_str(), "kind" | "performer" | "player" | "mana")
+                            })
                         })
                 })
         })
@@ -211,7 +211,9 @@ impl GameEngine {
         let mut combined = vec![Vec::new()];
         for _ in 0..times {
             for effect in rule["effects"].as_array().into_iter().flatten() {
-                if !performs_for_tapper(&effect["player"], observer, tapper) {
+                // `that player adds …`: the performer, before the ability's player.
+                let adds = effect.get("performer").unwrap_or(&effect["player"]);
+                if !performs_for_tapper(adds, observer, tapper) {
                     return None;
                 }
                 let options = match self
