@@ -4,9 +4,9 @@
 use super::same_moves::{compare, letters};
 use super::{Cards, basic, creature};
 use deepdeck_net::build::builder::{build_petri_net, build_short_net, build_written_net};
-use deepdeck_net::shields::{Models, written_for};
+use deepdeck_net::shields::{Models, Rank, State, written_for};
 use deepdeck_net::stop::Breath;
-use deepdeck_net::{Ir, Sym, Transition, ir};
+use deepdeck_net::{Ir, PetriNet, Sym, Transition, ir};
 use std::sync::Arc;
 
 const FIXTURE: &str = include_str!("../fixtures/protections_ir.json");
@@ -103,6 +103,77 @@ fn the_moves_of_a_protected_creature_are_those_of_the_whole_net() {
     wrong += compare("Giver against removal", &giver, &removal, 1);
     wrong += compare("Giver on both sides", &both, &both, 1);
     assert_eq!(wrong, 0, "moves that differ");
+}
+
+/// Everything `small` lists is in `large`, in the same order.
+fn kept<T: PartialEq + std::fmt::Debug>(
+    what: &str,
+    small: impl Iterator<Item = T>,
+    mut large: impl Iterator<Item = T>,
+) {
+    for one in small {
+        assert!(
+            large.any(|other| other == one),
+            "{what}: {one:?} is lost or moved"
+        );
+    }
+}
+
+/// The names and the order of a net's moves do not depend on when its states are written; one more state adds moves
+/// between those there, and renames or moves none.
+#[test]
+fn a_net_that_grows_keeps_its_names_and_its_order() {
+    let cards = Cards::read(FIXTURE)
+        .with(coloured("Bear", "{G}", "G", "2"))
+        .with(coloured("Ogre", "{R}", "R", "3"));
+    let both = cards.four(&["Giver of Runes", "Bear", "Plains"]);
+    let armed = cards.four(&["Giver of Runes", "Shadowspear", "Plains"]);
+    let fights = cards.four(&["Ogre", "Mountain"]);
+    for (mine, theirs, most) in [(&both, &both, 1), (&armed, &fights, 2)] {
+        let short = build_short_net(mine, theirs, false, 0, None, &Breath::default());
+        let short = Arc::new(short);
+        let models = Arc::new(Models::new(&short).expect("a protection is given"));
+        let states = models.every(most);
+        let whole = written_for(&short, &models, &states);
+        let moves = |net: &PetriNet| -> Vec<(Sym, Rank)> {
+            let ranks = &net.states.as_ref().expect("a net written for states").ranks;
+            assert_eq!(ranks.len(), net.transitions.len());
+            assert!(ranks.is_sorted_by(|a, b| a < b), "two moves of one rank");
+            let ids = net.transitions.ids().into_iter();
+            ids.zip(ranks.iter().cloned()).collect()
+        };
+        let there = moves(&whole);
+        let texts: Vec<String> = whole
+            .transitions
+            .values()
+            .map(|t| format!("{t:?}"))
+            .collect();
+        let forward = states.clone();
+        let backward: Vec<State> = states.iter().rev().copied().collect();
+        let (odd, even): (Vec<_>, Vec<_>) = states.iter().enumerate().partition(|(i, _)| i % 2 > 0);
+        let mixed: Vec<State> = odd.into_iter().chain(even).map(|(_, s)| *s).collect();
+        for order in [forward, backward, mixed] {
+            let mut net = written_for(&short, &models, &[]);
+            for some in order.chunks(states.len().div_ceil(4)) {
+                let grown = net.states.as_ref().expect("its states").grown(some);
+                kept("moves", moves(&net).into_iter(), moves(&grown).into_iter());
+                kept("places", net.places.keys(), grown.places.keys());
+                kept("kinds", net.kinds.keys(), grown.kinds.keys());
+                kept("pairs", net.pairs.iter(), grown.pairs.iter());
+                kept("marks", net.resolvers.keys(), grown.resolvers.keys());
+                for (mark, steps) in &net.resolvers {
+                    kept("steps", steps.iter(), grown.resolvers[mark].iter());
+                }
+                net = grown;
+            }
+            assert_eq!(moves(&net), there, "the names and the order");
+            let same = net.transitions.values().zip(&texts);
+            let other = same.filter(|(t, text)| format!("{t:?}") != **text).count();
+            assert_eq!(other, 0, "moves that differ");
+            assert!(net.places.keys().eq(whole.places.keys()), "places");
+            assert!(net.kinds.keys().eq(whole.kinds.keys()), "kinds");
+        }
+    }
 }
 
 #[test]
