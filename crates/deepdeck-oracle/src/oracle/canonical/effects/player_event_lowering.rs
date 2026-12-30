@@ -594,7 +594,11 @@ pub(in crate::oracle::canonical) fn apply_first_time_each_turn(
     // The history records the acting player and the event's objects, not
     // the characteristics a filter reads: an earlier unmatched occurrence
     // could not be told apart.
-    if lowered.get("where").is_some() || lowered.get("excludeSource").is_some() {
+    // Nor does it tell a payment of life from another loss (CR 119.4).
+    if lowered.get("where").is_some()
+        || lowered.get("excludeSource").is_some()
+        || lowered.get("paidOnly").is_some()
+    {
         return Err(outcome_engine_gap(
             cursor,
             "a first-occurrence history that evaluates the event's object filter",

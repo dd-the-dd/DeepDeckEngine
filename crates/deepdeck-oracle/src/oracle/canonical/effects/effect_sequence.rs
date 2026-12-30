@@ -2669,6 +2669,13 @@ fn lower_local_effect_sequence_with_collections(
                                 | EffectDurationNode::WhileSourceTapped
                                 | EffectDurationNode::WhileSourceOnBattlefield),
                             ) => lower_duration(duration),
+                            // `until the end of your next turn` (CR 514.2).
+                            Some(EffectDurationNode::UntilEndOfNextTurn {
+                                player: LocalPlayerReference::Controller,
+                            }) => Some(json!({
+                                "kind": "untilEndOfNextTurn",
+                                "player": controller(),
+                            })),
                             // `for as long as you control SOURCE and SOURCE
                             // remains tapped` (CR 611.2b): the control state
                             // and one remains state of the same source.

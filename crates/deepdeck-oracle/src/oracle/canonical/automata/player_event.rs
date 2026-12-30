@@ -97,6 +97,9 @@ pub(in crate::oracle::canonical) struct AttackDeclarationNode {
     /// The attackers beyond the source; their bound is `PerEvent`.
     pub attackers: QuantifiedEventSubjectNode,
     pub source: Option<LocalObjectReference>,
+    /// `attack with SOURCE and/or ATTACKERS` (CR 508.1, 603.2c): the source
+    /// attacking is itself enough, one event per declaration.
+    pub source_alternative: bool,
 }
 
 /// One alternative of the object an attacking creature attacks (CR 506.2,
@@ -122,6 +125,8 @@ pub(in crate::oracle::canonical) enum AttackedRecipientNode {
 pub(in crate::oracle::canonical) enum PlayerEventAction {
     GainLife,
     LoseLife,
+    /// `pay life` (CR 119.4): one payment of life; the life paid is lost.
+    PayLife,
     DrawCard,
     Attack,
     FaceDilemma,
@@ -251,6 +256,8 @@ impl PlayerEventAction {
     /// action (CR 709.5) only; it has no general effect lemma.
     fn fixed_phrase(self, third_person: bool) -> Option<&'static [&'static str]> {
         Some(match (self, third_person) {
+            (Self::PayLife, false) => &["pay", "life"],
+            (Self::PayLife, true) => &["pays", "life"],
             (Self::FaceDilemma, false) => &["face", "a", "dilemma"],
             (Self::FaceDilemma, true) => &["faces", "a", "dilemma"],
             (Self::UnlockSourceDoor, false) => &["unlock", "this", "door"],
@@ -269,6 +276,7 @@ impl PlayerEventAction {
         matches!(
             self,
             Self::LoseLife
+                | Self::PayLife
                 | Self::DrawCard
                 | Self::DiscardCard
                 | Self::CycleCard
@@ -306,7 +314,8 @@ impl PlayerEventAction {
     }
 }
 
-const FIXED_PLAYER_EVENT_ACTIONS: [PlayerEventAction; 6] = [
+const FIXED_PLAYER_EVENT_ACTIONS: [PlayerEventAction; 7] = [
+    PlayerEventAction::PayLife,
     PlayerEventAction::DrawCard,
     PlayerEventAction::Attack,
     PlayerEventAction::FaceDilemma,
@@ -1758,6 +1767,8 @@ fn recognize_activated_ability_query(
 /// body (`with three or more creatures, creatures you control get ...`).
 pub(in crate::oracle::canonical) fn recognize_player_attack_declaration(
     cursor: &mut OracleTokenCursor<'_>,
+    name_links: &[crate::oracle::syntax::ResolvedNameLink],
+    name_failure: Option<&crate::oracle::syntax::NameResolutionFailure>,
 ) -> MachineResult<AttackDeclarationNode> {
     cursor.enter("event.attack-declaration.actor");
     let attacker = try_recognize_event_actor_scope(cursor)?
@@ -1771,6 +1782,21 @@ pub(in crate::oracle::canonical) fn recognize_player_attack_declaration(
     consume_lemma(cursor, VerbLemma::Attack, agreement)?;
     cursor.enter("event.attack-declaration.with");
     cursor.consume("with")?;
+    let source_alternative = super::source_reference_starts_at(
+        cursor.position(),
+        cursor.peek(),
+        name_links,
+        name_failure,
+    );
+    if source_alternative {
+        cursor.enter("event.attack-declaration.source-alternative");
+        let source = super::recognize_source_reference(cursor, name_links, name_failure)?;
+        cursor.require(
+            source == LocalObjectReference::SourceSelf,
+            "the current source among the attackers",
+        )?;
+        cursor.consume("and/or")?;
+    }
     let commander = super::your_commander_starts(cursor);
     let boundary = (0..)
         .map_while(|offset| cursor.peek_ahead(offset).map(|raw| (offset, raw)))
@@ -1799,6 +1825,7 @@ pub(in crate::oracle::canonical) fn recognize_player_attack_declaration(
         attacker,
         attackers,
         source: None,
+        source_alternative,
     })
 }
 

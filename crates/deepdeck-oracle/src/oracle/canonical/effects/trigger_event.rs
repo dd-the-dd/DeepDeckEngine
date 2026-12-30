@@ -2432,6 +2432,14 @@ fn lower_attack_declaration(
         "player": controller(),
         "where": filter,
     });
+    if node.source_alternative {
+        cursor.enter("trigger.attack-declaration.source-alternative-support");
+        cursor.require(
+            node.source.is_none() && minimum == 1 && !node.attackers.exclude_source,
+            "one attacker, the source or a member of the query",
+        )?;
+        lowered["includesSource"] = json!(true);
+    }
     match node.source {
         None => {
             if minimum > 1 {
@@ -3332,6 +3340,10 @@ fn lower_fixed_player_event(
     match (action, actor) {
         (PlayerEventAction::GainLife, _) => Ok(json!({"kind": "lifeGained", "player": player})),
         (PlayerEventAction::LoseLife, _) => Ok(json!({"kind": "lifeLost", "player": player})),
+        // CR 119.4: a payment of life is the life loss a cost made.
+        (PlayerEventAction::PayLife, _) => Ok(json!({
+            "kind": "lifeLost", "player": player, "paidOnly": true,
+        })),
         (PlayerEventAction::DrawCard, EventActorScope::Controller) => {
             Ok(json!({"kind": "cardDrawn", "player": player}))
         }

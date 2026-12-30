@@ -1044,15 +1044,6 @@ type AttackDeclarationReader = fn(
     Option<&NameResolutionFailure>,
 ) -> MachineResult<super::AttackDeclarationNode>;
 
-/// The player attack declaration has no source reference to resolve.
-fn player_attack_declaration(
-    cursor: &mut OracleTokenCursor<'_>,
-    _name_links: &[ResolvedNameLink],
-    _name_failure: Option<&NameResolutionFailure>,
-) -> MachineResult<super::AttackDeclarationNode> {
-    super::recognize_player_attack_declaration(cursor)
-}
-
 fn read_occurrence_clause(
     cursor: &mut OracleTokenCursor<'_>,
     name_links: &[ResolvedNameLink],
@@ -1269,7 +1260,7 @@ fn read_occurrence_alternatives(
     // attackers, or a player attacking with a quantified set.
     let attack_declarations: [AttackDeclarationReader; 2] = [
         super::recognize_source_attack_declaration,
-        player_attack_declaration,
+        super::recognize_player_attack_declaration,
     ];
     for reader in attack_declarations {
         match reader(cursor, name_links, name_failure) {

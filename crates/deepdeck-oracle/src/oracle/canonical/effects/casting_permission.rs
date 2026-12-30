@@ -268,16 +268,27 @@ fn require_spell_predicate(
 ) -> MachineResult<Value> {
     cursor.enter("permission.cast.predicate-capability");
     cursor.require(
+        !object_predicate_uses_chosen_type(&spells.predicate),
+        "a static predicate without a resolution-time chosen type",
+    )?;
+    lower_permission_spell_predicate(cursor, spells)
+}
+
+/// The spells of a permission a permanent's own static ability holds. `of
+/// the chosen type` is the quality stored as that permanent entered, which
+/// the runtime binds into its rules (CR 614.12a).
+fn lower_permission_spell_predicate(
+    cursor: &mut OracleTokenCursor<'_>,
+    spells: &SpellCastQueryNode,
+) -> MachineResult<Value> {
+    cursor.enter("permission.cast.predicate-capability");
+    cursor.require(
         domain_filter_is_representable(&spells.predicate),
         "a spell predicate preserving Boolean domain identities",
     )?;
     cursor.require(
         !object_predicate_uses_x(&spells.predicate),
         "a bound static predicate without a declaration-local variable",
-    )?;
-    cursor.require(
-        !object_predicate_uses_chosen_type(&spells.predicate),
-        "a static predicate without a resolution-time chosen type",
     )?;
     Ok(lower_spell_object_predicate(&spells.predicate).unwrap_or(Value::Null))
 }
@@ -410,7 +421,7 @@ fn lower_library_top_permission(
                     *scope == PermittedSpellScopeNode::Each && spells.caster.is_none(),
                     "every matching spell, without a spell-history ordinal",
                 )?;
-                let spell = require_spell_predicate(cursor, spells)?;
+                let spell = lower_permission_spell_predicate(cursor, spells)?;
                 let nonland = not(card_type(ObjectCardType::Land.ir_name()));
                 filters.push(if spell.is_null() {
                     nonland

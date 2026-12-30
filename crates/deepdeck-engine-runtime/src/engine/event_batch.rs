@@ -135,9 +135,12 @@ impl GameEngine {
                             event,
                             &source.controller,
                             &permanent.controller,
-                        ) && event.get("where").is_none_or(|where_filter| {
+                        ) && (event.get("where").is_none_or(|where_filter| {
                             self.permanent_matches_effective_filter(permanent, where_filter)
-                        })
+                            // `SOURCE and/or ATTACKERS`: the source is a member
+                            // whatever the filter says (CR 508.1).
+                        }) || (event["includesSource"].as_bool() == Some(true)
+                            && permanent.instance_id == source.instance_id))
                     })
             })
             .collect::<Vec<_>>();
