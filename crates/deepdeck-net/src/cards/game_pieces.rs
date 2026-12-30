@@ -87,6 +87,50 @@ pub fn separate_modes(definition: &Ir) -> Ir {
     )
 }
 
+/// A paragraph of a spell that does something to a target an earlier paragraph chose ("Revolt — Destroy that creature if
+/// ..."), read as the end of that paragraph: a target is known where it is declared, and a spell does all it says in order
+/// (CR 608.2c). The paragraph stays, empty, so that every other one keeps its rank.
+pub fn one_spell_ability(definition: &Ir) -> Ir {
+    let declares = |rule: &Ir| -> Set<Sym> {
+        let decisions = rule.get("declaration").get("decisions").items();
+        decisions.iter().filter_map(|d| d.get("id").sym()).collect()
+    };
+    let mut rules: Vec<Ir> = definition.get("rules").items().to_vec();
+    let mut changed = false;
+    for at in 1..rules.len() {
+        // (a paragraph with choices or costs of its own is left as it is)
+        if rules[at].kind() != "spellAbility" || rules[at].get("declaration").truthy() {
+            continue;
+        }
+        let named: Set<Sym> = rules[at]
+            .get("effects")
+            .walk()
+            .into_iter()
+            .filter(|node| matches!(node.kind(), "chosenTarget" | "chosenTargets"))
+            .filter_map(|node| node.get("id").sym())
+            .collect();
+        let first = (0..at).find(|before| {
+            let there = declares(&rules[*before]);
+            rules[*before].kind() == "spellAbility"
+                && !named.is_empty()
+                && named.iter().all(|id| there.contains(id))
+        });
+        let Some(first) = first else {
+            continue;
+        };
+        let does = |rule: &Ir| rule.get("effects").items().to_vec();
+        let all = [does(&rules[first]), does(&rules[at])].concat();
+        rules[first] = rules[first].with("effects", Ir::list(all));
+        rules[at] = rules[at].with("effects", Ir::list(Vec::<Ir>::new()));
+        changed = true;
+    }
+    if changed {
+        definition.with("rules", Ir::list(rules))
+    } else {
+        definition.clone()
+    }
+}
+
 pub fn paid_as_it_resolves(definition: &Ir) -> Ir {
     let rules = definition.get("rules").items();
     let read: Vec<Ir> = rules

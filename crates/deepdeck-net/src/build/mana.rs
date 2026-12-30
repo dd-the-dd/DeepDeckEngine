@@ -47,7 +47,7 @@ pub struct NetCost {
 }
 
 /// The choices of `k` of these, in the order given (`combinations`, or `combinations_with_replacement` when `again`).
-fn picks(items: &[Sym], k: usize, again: bool) -> Vec<Vec<Sym>> {
+pub fn picks(items: &[Sym], k: usize, again: bool) -> Vec<Vec<Sym>> {
     if k == 0 {
         return vec![vec![]];
     }
@@ -62,14 +62,14 @@ fn picks(items: &[Sym], k: usize, again: bool) -> Vec<Vec<Sym>> {
         .collect()
 }
 /// `Counter(items)`.
-fn tallied(items: impl IntoIterator<Item = Sym>) -> Map<Sym, i64> {
+pub fn tallied(items: impl IntoIterator<Item = Sym>) -> Map<Sym, i64> {
     let mut out: Map<Sym, i64> = Map::default();
     for item in items {
         count(&mut out, item);
     }
     out
 }
-fn joined(items: &[Sym], by: &str) -> String {
+pub fn joined(items: &[Sym], by: &str) -> String {
     items
         .iter()
         .map(|s| s.as_str())
@@ -1097,8 +1097,7 @@ impl Builder {
                                 sym!("{}@tap:{}", base.id, joined(&pick, "+")),
                                 sym!("{} tapping {}", base.label, joined(&pick, ", ")),
                             );
-                            paid.inputs.extend(arcs("bf"));
-                            paid.outputs.extend(arcs("tapped"));
+                            paid.pays(&arcs("bf"), &arcs("tapped"));
                             paid.tell("tapped", Ir::list(pick));
                             paid
                         })
@@ -1192,7 +1191,7 @@ impl Builder {
         let creature = self.net.kinds.contains_key(&(side, name));
         let creatures = sym!("creatures:{side}");
         if creature && !t.inputs.iter().any(|arc| arc.0 == creatures) {
-            t.inputs.push((creatures, one()));
+            t.pays(&[(creatures, one())], &[]);
         }
         let zones = if creature {
             &SACRIFICE_ZONES[..]
@@ -1203,6 +1202,12 @@ impl Builder {
             .chain(zones.iter().filter(|z| **z != "bf").map(|zone| {
                 let mut there = made_from(t, sym!("{}@{zone}", t.id), sym!("{} ({zone})", t.label));
                 there.inputs[ready] = (sym!("{zone}:{side}:{name}"), one());
+                if let Some(paid) = &mut there.paid {
+                    let mut arcs = Arc::make_mut(paid).inputs.iter_mut();
+                    if let Some(arc) = arcs.find(|arc| arc.0 == place) {
+                        *arc = there.inputs[ready];
+                    }
+                }
                 there.tell("from", *zone);
                 there
             }))
@@ -1837,7 +1842,8 @@ impl Builder {
         }
     }
 
-    /// The `spendRestriction`s with `key` of the mana `t` adds, read in its rule.
+    /// The `spendRestriction`s with `key` of the mana `t` adds, read in its rule: said of the effect, or of its mana ("one mana
+    /// of any color. Spend this mana only to ...").
     pub fn mana_rule(&self, t: &Transition, key: Sym) -> Vec<Ir> {
         let Some(index) = ability_of(t).filter(|index| *index >= 0) else {
             return vec![];
@@ -1846,7 +1852,12 @@ impl Builder {
             .walk()
             .into_iter()
             .filter(|n| n.kind() == "addMana")
-            .map(|n| n.get("spendRestriction"))
+            .flat_map(|n| {
+                [
+                    n.get("spendRestriction"),
+                    n.get("mana").get("spendRestriction"),
+                ]
+            })
             .filter(|r| r.is_map() && r.get(&key).truthy())
             .cloned()
             .collect()
@@ -1898,6 +1909,9 @@ impl Builder {
             ) {
                 self.said(sym!("mana:only:{}", restriction.get("kind").py_str()));
                 continue;
+            }
+            if restriction.get("chosenCreatureTypeFromSource").truthy() {
+                self.said("mana:only:chosenType"); // (any creature: the type chosen is not known here)
             }
             let known = filters
                 .iter()

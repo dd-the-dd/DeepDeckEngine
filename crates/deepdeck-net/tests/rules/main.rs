@@ -3,7 +3,9 @@
 
 mod attacked_this_turn;
 mod convoke_delve;
+mod costs_apart;
 mod counters_then_counted;
+mod enabled_moves;
 mod enter_target;
 mod escape;
 mod free_spells;
@@ -13,6 +15,7 @@ mod land_mana;
 mod life_this_turn;
 mod mana_condition;
 mod may_put_from_hand;
+mod one_spell;
 mod optional_actions;
 mod refused_casts;
 mod relaxed_count;

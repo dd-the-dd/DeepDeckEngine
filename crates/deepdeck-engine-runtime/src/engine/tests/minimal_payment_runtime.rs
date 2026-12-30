@@ -3,7 +3,13 @@
 use super::*;
 use crate::model::{PlayableCardInput, compile_playable_card};
 
-fn card(id: &str, name: &str, type_line: &str, mana_cost: &str, text: &str) -> CardInstance {
+pub(super) fn card(
+    id: &str,
+    name: &str,
+    type_line: &str,
+    mana_cost: &str,
+    text: &str,
+) -> CardInstance {
     let definition = compile_playable_card(PlayableCardInput {
         id: id.to_string(),
         face_id: None,
@@ -26,7 +32,7 @@ fn card(id: &str, name: &str, type_line: &str, mana_cost: &str, text: &str) -> C
     test_instance(id, definition, "player-0")
 }
 
-fn overgrown_tomb(id: &str) -> CardInstance {
+pub(super) fn overgrown_tomb(id: &str) -> CardInstance {
     card(
         id,
         "Overgrown Tomb",
@@ -37,7 +43,7 @@ fn overgrown_tomb(id: &str) -> CardInstance {
 }
 
 /// A Cavern of Souls that entered naming `named`.
-fn cavern(id: &str, named: &str) -> CardInstance {
+pub(super) fn cavern(id: &str, named: &str) -> CardInstance {
     let mut cavern = card(
         id,
         "Cavern of Souls",
@@ -53,7 +59,7 @@ fn cavern(id: &str, named: &str) -> CardInstance {
     cavern
 }
 
-fn forest(id: &str) -> CardInstance {
+pub(super) fn forest(id: &str) -> CardInstance {
     card(
         id,
         "Forest",
@@ -63,7 +69,7 @@ fn forest(id: &str) -> CardInstance {
     )
 }
 
-fn elf(mana_cost: &str) -> CardInstance {
+pub(super) fn elf(mana_cost: &str) -> CardInstance {
     card(
         "elf",
         "Test Elf",
@@ -73,7 +79,7 @@ fn elf(mana_cost: &str) -> CardInstance {
     )
 }
 
-fn main_phase(battlefield: Vec<CardInstance>, hand: Vec<CardInstance>) -> GameEngine {
+pub(super) fn main_phase(battlefield: Vec<CardInstance>, hand: Vec<CardInstance>) -> GameEngine {
     let mut engine = test_engine(2);
     engine.state.active_player = 0;
     engine.state.priority_player = Some(0);
@@ -87,7 +93,7 @@ fn main_phase(battlefield: Vec<CardInstance>, hand: Vec<CardInstance>) -> GameEn
     engine
 }
 
-fn cast(engine: &GameEngine) -> LegalAction {
+pub(super) fn cast(engine: &GameEngine) -> LegalAction {
     engine
         .legal_priority_actions(0)
         .into_iter()
@@ -98,7 +104,7 @@ fn cast(engine: &GameEngine) -> LegalAction {
         .expect("the creature can be cast")
 }
 
-fn tapped(engine: &GameEngine) -> Vec<&str> {
+pub(super) fn tapped(engine: &GameEngine) -> Vec<&str> {
     engine.state.players[0]
         .battlefield
         .iter()
