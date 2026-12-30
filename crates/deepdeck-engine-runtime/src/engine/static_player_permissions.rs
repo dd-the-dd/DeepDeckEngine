@@ -415,6 +415,7 @@ impl GameEngine {
         let choice = self.choose_action(
             provider,
             EngineDecisionRequest {
+                decided_by_player_id: None,
                 id: format!(
                     "combatDamageManner:{}:{}",
                     self.state.turn_number, attacker.instance_id

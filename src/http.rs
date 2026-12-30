@@ -293,26 +293,39 @@ fn project_session_view(mut view: GameSessionView, viewer_player_id: &str) -> Ga
     let calculated_stats = crate::engine::GameEngine::calculated_permanent_stats(&view.state);
     view.state.calculated_stats = calculated_stats.clone();
     view.calculated_stats = calculated_stats;
+    // CR 724.4: a player sees what every player they control sees, except
+    // cards outside the game.
+    let seen_player_ids = view
+        .state
+        .players_seen_by(viewer_player_id)
+        .into_iter()
+        .map(ToOwned::to_owned)
+        .collect::<BTreeSet<String>>();
+    let sees_as = |player_id: &Value| {
+        player_id
+            .as_str()
+            .is_some_and(|player_id| seen_player_ids.contains(player_id))
+    };
     // A cast's total cost is the viewer's own information: only the seat
     // the decision belongs to sees the costs of what it may cast.
     view.cast_costs = view
         .decision
         .as_ref()
-        .filter(|decision| decision.player_id == viewer_player_id)
+        .filter(|decision| decision.deciding_player_id() == viewer_player_id)
         .map(|decision| crate::engine::GameEngine::offered_cast_costs(&view.state, decision))
         .unwrap_or_default();
     // Like the costs, the prompts of a decision are its chooser's.
     view.target_prompts = view
         .decision
         .as_ref()
-        .filter(|decision| decision.player_id == viewer_player_id)
+        .filter(|decision| decision.deciding_player_id() == viewer_player_id)
         .map(|decision| crate::engine::GameEngine::offered_target_prompts(&view.state, decision))
         .unwrap_or_default();
     // So are the cards it can use: a hand's are nobody else's to know.
     let answers = view
         .decision
         .as_ref()
-        .is_some_and(|decision| decision.player_id == viewer_player_id);
+        .is_some_and(|decision| decision.deciding_player_id() == viewer_player_id);
     if !answers {
         view.playable_cards = None;
     }
@@ -324,7 +337,7 @@ fn project_session_view(mut view: GameSessionView, viewer_player_id: &str) -> Ga
     let decision_visible_card_ids = view
         .decision
         .as_ref()
-        .filter(|decision| decision.player_id == viewer_player_id)
+        .filter(|decision| seen_player_ids.contains(&decision.player_id))
         .and_then(|decision| decision.choice.as_ref())
         .map(|choice| match choice {
             crate::engine::DecisionChoice::CardSelection {
@@ -346,7 +359,7 @@ fn project_session_view(mut view: GameSessionView, viewer_player_id: &str) -> Ga
                 .iter()
                 .filter(|modifier| {
                     modifier["kind"].as_str() == Some("cardVisibility")
-                        && modifier["viewerId"].as_str() == Some(viewer_player_id)
+                        && sees_as(&modifier["viewerId"])
                 })
                 .flat_map(|modifier| modifier["cardInstanceIds"].as_array().into_iter().flatten())
                 .filter_map(Value::as_str)
@@ -417,7 +430,9 @@ fn project_session_view(mut view: GameSessionView, viewer_player_id: &str) -> Ga
         .flat_map(|player| player.exile.iter())
         .filter(|card| {
             !decision_visible_card_ids.contains(card.instance_id.as_str())
-                && !view.state.exiled_card_visible_to(viewer_player_id, card)
+                && !seen_player_ids
+                    .iter()
+                    .any(|player_id| view.state.exiled_card_visible_to(player_id, card))
         })
         .map(|card| card.instance_id.clone())
         .collect::<BTreeSet<_>>();
@@ -441,7 +456,7 @@ fn project_session_view(mut view: GameSessionView, viewer_player_id: &str) -> Ga
             .filter(|modifier| {
                 modifier["kind"].as_str() == Some("knownLibraryCards")
                     && modifier["playerId"].as_str() == Some(player.id.as_str())
-                    && modifier["viewerId"].as_str() == Some(viewer_player_id)
+                    && sees_as(&modifier["viewerId"])
             })
             .flat_map(|modifier| modifier["cardInstanceIds"].as_array().into_iter().flatten())
             .filter_map(Value::as_str)
@@ -484,14 +499,12 @@ fn project_session_view(mut view: GameSessionView, viewer_player_id: &str) -> Ga
             .filter(|modifier| {
                 modifier["kind"].as_str() == Some("knownHandCards")
                     && modifier["playerId"].as_str() == Some(player.id.as_str())
-                    && modifier["viewerId"]
-                        .as_str()
-                        .is_none_or(|viewer_id| viewer_id == viewer_player_id)
+                    && (modifier["viewerId"].is_null() || sees_as(&modifier["viewerId"]))
             })
             .flat_map(|modifier| modifier["cardInstanceIds"].as_array().into_iter().flatten())
             .filter_map(Value::as_str)
             .collect::<BTreeSet<_>>();
-        if player.id != viewer_player_id {
+        if !seen_player_ids.contains(&player.id) {
             for (index, card) in player.hand.iter_mut().enumerate() {
                 if hand_is_revealed
                     || known_hand_card_ids.contains(card.instance_id.as_str())
@@ -523,7 +536,7 @@ fn project_session_view(mut view: GameSessionView, viewer_player_id: &str) -> Ga
     if view
         .decision
         .as_ref()
-        .is_some_and(|decision| decision.player_id != viewer_player_id)
+        .is_some_and(|decision| decision.deciding_player_id() != viewer_player_id)
     {
         view.decision = None;
     }
@@ -532,7 +545,7 @@ fn project_session_view(mut view: GameSessionView, viewer_player_id: &str) -> Ga
             // Another player's private knowledge names the real id (which
             // carries the card's identity) of a card this viewer cannot see.
             Some("observedCardsNote") | Some("knownHiddenCard") | Some("cardVisibility") => {
-                modifier["viewerId"].as_str() == Some(viewer_player_id)
+                sees_as(&modifier["viewerId"])
             }
             // CR 607.2a link of a card exiled with a source (Hideaway, ...).
             // The link stays public so the card can be drawn under its
@@ -621,7 +634,7 @@ pub(crate) fn project_ai_state(
             recovered_error: None,
             match_state: None,
         },
-        &request.player_id,
+        request.deciding_player_id(),
     )
     .state
 }
@@ -2569,7 +2582,7 @@ fn route_game_session(
                         match game_session_manager().view(session_id) {
                             Ok(view)
                                 if view.decision.as_ref().is_none_or(|decision| {
-                                    decision.player_id != access.player_id
+                                    decision.deciding_player_id() != access.player_id
                                 }) =>
                             {
                                 return Some(error_response(
@@ -3288,6 +3301,7 @@ mod tests {
             target_prompts: BTreeMap::new(),
             chosen_values: BTreeMap::new(),
             decision: Some(crate::engine::EngineDecisionRequest {
+                decided_by_player_id: None,
                 id: "priority:1".to_string(),
                 kind: crate::engine::DecisionKind::Priority,
                 player_id: "player-1".to_string(),
@@ -3328,6 +3342,7 @@ mod tests {
 
         let mut library_decision_view = view.clone();
         library_decision_view.decision = Some(crate::engine::EngineDecisionRequest {
+            decided_by_player_id: None,
             id: "scry:1".to_string(),
             kind: crate::engine::DecisionKind::ResolutionChoice,
             player_id: "player-1".to_string(),
@@ -3374,6 +3389,7 @@ mod tests {
 
         let mut opponent_hand_decision_view = view.clone();
         opponent_hand_decision_view.decision = Some(crate::engine::EngineDecisionRequest {
+            decided_by_player_id: None,
             id: "surgical-extraction:1".to_string(),
             kind: crate::engine::DecisionKind::ResolutionChoice,
             player_id: "player-1".to_string(),

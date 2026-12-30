@@ -4,7 +4,7 @@
 //! A spell of the net is cut in two (`TurnTree::coupe`): what is paid as it is announced, and what it does when it
 //! resolves. In between, the other player may answer (`parole`), and so on until both pass.
 
-use crate::search::mover::Mover;
+use crate::search::mover::{Mover, aimed_apart, move_id};
 use crate::search::relevant_numbers::{Doubt, Watch, order};
 use crate::search::scenarios::{Line, PLAYS};
 use crate::search::seat::Seat;
@@ -1128,7 +1128,7 @@ impl TurnTree {
         let dus: Vec<Move> = tous
             .iter()
             .filter(|t| {
-                (matches!(t.kind.as_str(), "delve" | "discard" | "putBack")
+                (matches!(t.kind.as_str(), "delve" | "discard" | "putBack" | "attach")
                     || t.told("owes").truthy()
                     || t.told("edict").truthy()
                     || t.is("trigger") && t.told("request").truthy())
@@ -1143,7 +1143,7 @@ impl TurnTree {
                 t.inputs
                     .iter()
                     .map(|(p, _)| *p)
-                    .filter(move |p| demande.contains(&Some(*p)))
+                    .filter(move |p| demande.contains(&Some(*p)) || p.starts_with("equipReq:"))
             })
             .collect();
         let tirs = tous
@@ -1395,6 +1395,7 @@ impl TurnTree {
     fn autre(&self, q: Sym) -> Sym {
         if q == self.moi { self.lui } else { self.moi }
     }
+    #[track_caller]
     fn fire_settled(&self, m: &Marking, t: &Transition) -> Marking {
         self.net.settle(&self.net.fire(m, t))
     }
@@ -1439,13 +1440,14 @@ impl TurnTree {
         if q == self.moi { v } else { -v }
     }
 
-    /// The legend rule leaves a choice: who controls them keeps the copy worth the most to it.
+    /// The legend rule leaves a choice: who controls them keeps the copy worth the most to it. So does a sacrifice owed.
     fn garde(&self, root: &Marking, m: &Marking) -> Marking {
-        if self.legendes {
+        let m = if self.legendes {
             self.e.legend_kept(root, m)
         } else {
             m.clone()
-        }
+        };
+        self.e.given_up(root, &m)
     }
 
     /// Where the shares count from: the life each paid and the cards it drew are its own doing, not a progress of the
@@ -2283,6 +2285,7 @@ impl TurnTree {
     /// `_Base.combat`: the usual blocks, the best one for the defender, played to the end of the combat.
     fn blocs(&self, q: Sym, m: &Marking, root: &Marking) -> Marking {
         let seat = self.e.seat(q);
+        let m = &self.e.blockers_ready(seat.opponent, m);
         let mut choix = vec![m.clone()];
         let debut = format!("atk:{q}:");
         if m.iter().any(|(p, v)| v > 0.0 && p.starts_with(&debut)) {
@@ -2443,6 +2446,7 @@ impl TurnTree {
     /// (the position once the spell is announced and paid, what is left to do as it resolves).
     pub fn paye(&self, m: &Marking, mv: &[Step]) -> Option<(Marking, Objet)> {
         let net = &self.net;
+        let (mv, _) = aimed_apart(net, mv);
         let (last, mana) = mv.split_last().expect("a move");
         let mut m = m.clone();
         for x in mana {
@@ -2819,12 +2823,33 @@ impl TurnTree {
 
     /// q casts; the other may speak, then q, ... until two passes. The position when the stack is empty.
     fn annonce(&self, q: Sym, m: &Marking, mv: &[Step], root: &Marking, prof: i64) -> Marking {
+        let (joue, vises) = aimed_apart(&self.net, mv);
+        let mut n = self.annonce_seule(q, m, joue, root, prof);
+        for x in vises {
+            // (countered, it asks for nothing any more)
+            let t = self.net.transitions.need(x.transition);
+            if let Some(apres) = self.net.try_fire(&n, &t) {
+                n = self.regle(self.net.settle(&apres));
+            }
+        }
+        n
+    }
+
+    fn annonce_seule(
+        &self,
+        q: Sym,
+        m: &Marking,
+        mv: &[Step],
+        root: &Marking,
+        prof: i64,
+    ) -> Marking {
         let t = self.net.transitions.need(mv[mv.len() - 1].transition);
         let paid = self.paye(m, mv);
         self.joue_carte(t.card);
         let Some((n, obj)) = paid else {
             self.compter("non coupes", 1);
-            return self.regle(self.fire_settled(m, &t));
+            // (a card suspended: its mana is made first, then it is done at once)
+            return self.regle(self.net.settle(&self.apres(m, &mv[..mv.len() - 1], &t)));
         };
         self.compter("annonces", 1);
         self.parole(self.autre(q), &n, &obj, root, prof)
@@ -3222,7 +3247,7 @@ impl TurnTree {
             let c = Self::sien(q, m, self.garde(root, c), None);
             plus.push(Rc::new(Coup {
                 acquise: self.acquis(root, &c, q),
-                id: mv[mv.len() - 1].transition,
+                id: move_id(&self.net, mv),
                 etapes: mv.clone(),
                 note: self.note(root, &c, q),
                 apres: c,
@@ -3480,7 +3505,7 @@ impl TurnTree {
             for (mv, c) in lus.iter() {
                 let c = Self::sien(q, m, c.clone(), None);
                 out.push(Rc::new(Elan {
-                    id: mv[mv.len() - 1].transition,
+                    id: move_id(&self.net, mv),
                     etapes: mv.clone(),
                     mana: self.elan(m, &c, q, Some(v0)),
                     gagne: self.e.result(&c, self.moi).unwrap_or(0.0) * signe > 0.0,
@@ -4092,8 +4117,13 @@ impl TurnTree {
         etapes.borrow_mut().clear();
         let mut m = self.pioche(m, &mut ordre);
         let mut mv: Vec<Step> = vec![];
-        'coup: for x in steps {
+        let mut vises = 0; // the targets chosen with the move just played
+        'coup: for (i, x) in steps.iter().enumerate() {
             let t = net.transitions.need(x.transition);
+            if vises > 0 {
+                vises -= 1;
+                continue;
+            }
             if t.is("draw") || t.is("trigger") {
                 continue; // done already, with the card drawn
             }
@@ -4113,6 +4143,14 @@ impl TurnTree {
                     break;
                 }
                 mv.push(x.clone());
+                if t.is("activate") {
+                    let suite = &steps[i + 1..];
+                    vises = suite
+                        .iter()
+                        .take_while(|y| net.transitions.need(y.transition).is("attach"))
+                        .count();
+                    mv.extend(suite[..vises].iter().cloned());
+                }
                 let after = self.annonce(self.moi, &m, &mv, root, 0);
                 m = self.pioche(Self::sien(self.moi, &m, after, None), &mut ordre);
                 mv.clear();

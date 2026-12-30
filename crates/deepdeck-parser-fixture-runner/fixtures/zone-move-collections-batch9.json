@@ -767,6 +767,71 @@
           }
         ]
       }
+    },
+    {
+      "id": "exact-triumph-of-saint-katherine-shuffled-pile",
+      "request": {
+        "cardName": "Triumph of Saint Katherine",
+        "typeLine": "Creature — Human Warrior",
+        "manaCost": "{4}{W}",
+        "oracleText": "Lifelink\nPraesidium Protectiva — When this creature is put into your graveyard from the battlefield, exile it and the top six cards of your library in a face-down pile. If you do, shuffle that pile and put it back on top of your library.\nMiracle {1}{W} (You may cast this card for its miracle cost when you draw it if it's the first card you drew this turn.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 3,
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "gatherPile"
+              },
+              {
+                "pointer": "/effects/0/count",
+                "equals": 6
+              },
+              {
+                "pointer": "/effects/1/to/faceDown",
+                "equals": true
+              },
+              {
+                "pointer": "/effects/2/to/position",
+                "equals": "top"
+              },
+              {
+                "pointer": "/effects/2/order/kind",
+                "equals": "random"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-shuffled-pile-of-another-creature",
+      "request": {
+        "cardName": "Probe Pile Warden",
+        "typeLine": "Creature — Human",
+        "manaCost": "{4}{W}",
+        "oracleText": "Whenever another creature you control dies, exile it and the top six cards of your library in a face-down pile. If you do, shuffle that pile and put it back on top of your library.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
     }
   ]
 }

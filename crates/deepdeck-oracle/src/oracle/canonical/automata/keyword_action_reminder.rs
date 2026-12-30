@@ -304,6 +304,8 @@ pub(in crate::oracle::canonical) enum FixedKeywordActionReminder {
     /// CR 509.1h: an attacking creature that can't be blocked still becomes
     /// blocked.
     BecomeBlocked,
+    /// CR 724.4-724.5: what controlling a player means.
+    ControlPlayer,
 }
 
 impl FixedKeywordActionReminder {
@@ -315,6 +317,7 @@ impl FixedKeywordActionReminder {
             Self::Mill => "reminder.mill.definition",
             Self::BecomePrepared => "reminder.prepared.definition",
             Self::BecomeBlocked => "reminder.blocked.definition",
+            Self::ControlPlayer => "reminder.player-control.definition",
         }
     }
 
@@ -453,6 +456,23 @@ impl FixedKeywordActionReminder {
                 "can't",
                 "be",
                 "blocked",
+                ".",
+            ],
+            Self::ControlPlayer => &[
+                "you",
+                "see",
+                "all",
+                "cards",
+                "that",
+                "player",
+                "could",
+                "see",
+                "and",
+                "make",
+                "all",
+                "decisions",
+                "for",
+                "them",
                 ".",
             ],
         }

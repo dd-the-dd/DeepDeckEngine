@@ -18,3 +18,19 @@ path = "tests/search.rs"
 [[test]]
 name = "memory"
 path = "tests/memory.rs"
+
+[[test]]
+name = "engine"
+path = "tests/engine/main.rs"
+
+[[test]]
+name = "duel"
+path = "tests/duel.rs"
+
+# The Engine, to ask for and play what the agent answers (`tests/engine`, `tests/duel.rs`).
+[dev-dependencies]
+deepdeck-card-compiler = { path = "../deepdeck-card-compiler" }
+deepdeck-engine-runtime = { path = "../deepdeck-engine-runtime" }
+deepdeck-oracle = { path = "../deepdeck-oracle" }
+serde = "1"
+serde_json = "1"

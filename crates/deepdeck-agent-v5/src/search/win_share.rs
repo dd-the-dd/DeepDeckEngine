@@ -31,6 +31,8 @@ pub const LATER: f64 = 0.001;
 pub const OPEN: f64 = 1.0 - 10.0 * LATER;
 pub const ATTACK: &str = "attack";
 pub const MAIN: &str = "main";
+/// The attacker's own: once its attackers are declared, before the blocks.
+pub const DECLARED: &str = "declared";
 pub const BLOCKED: &str = "blocked";
 pub const NATURAL: i64 = 2;
 pub const MEMO: usize = 20_000;
@@ -461,6 +463,13 @@ impl WinShare {
     ) -> Out {
         let key = (marking_key(marking), self.root_key(root));
         let found = self.leaves.borrow().get(&key).copied();
+        if found.is_none()
+            && let Some((side, ways)) = self.owed_sacrifice(marking)
+        {
+            return self.sacrificed(side, player, marking, &ways, &|m| {
+                self.leaf(root, m, player, events, bounded)
+            });
+        }
         let (value, taken) = found.unwrap_or_else(|| {
             let (end, start) = self.stable(marking, root);
             // (Python clears a full table before it values the end; nothing in between reads the table)
@@ -891,6 +900,11 @@ impl WinShare {
             if self.result(&current, attacker).is_some() {
                 break;
             }
+            if let Some((side, ways)) = self.owed_sacrifice(&current) {
+                return self.sacrificed(side, attacker, &current, &ways, &|m| {
+                    self.played(attacker, m, &root, depth, script, settled)
+                });
+            }
             let (owner, index) = self.where_(&current);
             if owner.is_none() || owner == Some(attacker) && index >= ATTACKS {
                 break;
@@ -989,12 +1003,53 @@ impl WinShare {
         if self.owed_sacrifice(marking).is_some() {
             return self.resolving(attacker, marking, root, depth, script);
         }
-        if let Some((answer, rest)) = answer_at(script, self.other(attacker), ATTACK) {
-            return self.answered(&answer, marking, false, &|m| {
+        let goes_on = match answer_at(script, self.other(attacker), ATTACK) {
+            Some((answer, rest)) => self.answered(&answer, marking, false, &|m| {
                 self.declared(attacker, m, root, depth, &rest, blocked)
-            });
+            }),
+            None => self.blocks(attacker, marking, root, depth, script, blocked),
+        };
+        // the attacker may act first, or once the other player has (there: this is read again after its answer)
+        let own = answer_at(script, attacker, DECLARED)
+            .filter(|_| !blocked && Self::attacks_now(marking, attacker));
+        let Some((answer, rest)) = own else {
+            return goes_on;
+        };
+        let acted = self.answered(&answer, marking, true, &|m| {
+            self.declared(attacker, m, root, depth, &rest, blocked)
+        });
+        if acted.0 > goes_on.0 + EPS {
+            acted
+        } else {
+            goes_on
         }
-        self.blocks(attacker, marking, root, depth, script, blocked)
+    }
+
+    /// `marking` as `side` declares its blocks: a creature that entered since the attack may block too (CR 302.6). (The pass
+    /// that ends the attack readies those there before.)
+    pub fn blockers_ready(&self, side: Sym, marking: &Marking) -> Marking {
+        let front = format!("new:{side}:");
+        let there = marking
+            .iter()
+            .filter(|(p, n)| *n > 0.0 && p.starts_with(&front));
+        let there: Vec<(Sym, f64)> = there.collect();
+        if there.is_empty() {
+            return marking.clone();
+        }
+        let mut ready = marking.clone();
+        for (place, count) in there {
+            ready.take(place);
+            ready.add(sym!("bf:{side}:{}", &place.as_str()[front.len()..]), count);
+        }
+        self.net.settle(&ready)
+    }
+
+    /// Whether a creature of `side` attacks.
+    pub(crate) fn attacks_now(marking: &Marking, side: Sym) -> bool {
+        let of = format!("atk:{side}:");
+        marking
+            .iter()
+            .any(|(place, count)| count > 0.0 && place.starts_with(&of))
     }
 
     /// The attackers are declared and the step has not ended: what triggered resolves, each player choosing for its own
@@ -1095,10 +1150,45 @@ impl WinShare {
         })
     }
 
+    /// The permanent `side` has to sacrifice, chosen for what `then` is worth to it (`then` counts for `player`).
+    fn sacrificed(
+        &self,
+        side: Sym,
+        player: Sym,
+        marking: &Marking,
+        ways: &[Arc<Transition>],
+        then: &dyn Fn(&Marking) -> Out,
+    ) -> Out {
+        self.check();
+        let outs = ways
+            .iter()
+            .map(|t| then(&self.net.settle(&self.net.fire(marking, t))));
+        let best = if side == player {
+            first_max(outs, |o| o.0)
+        } else {
+            first_min(outs, |o| o.0)
+        };
+        best.expect("a way at least")
+    }
+
+    /// `marking` once each player has sacrificed what it owes, each choosing what is worth the most to it there.
+    pub fn given_up(&self, root: &Marking, marking: &Marking) -> Marking {
+        let Some((side, ways)) = self.owed_sacrifice(marking) else {
+            return marking.clone();
+        };
+        self.check();
+        let ends = ways.iter().map(|t| {
+            let after = self.net.settle(&self.net.fire(marking, t));
+            let after = self.given_up(root, &after);
+            (self.signed(root, &after, side), after)
+        });
+        first_max(ends, |x| x.0).expect("a way at least").1
+    }
+
     /// How many cards of the library make the chance `t` happen.
     pub(crate) fn chance(marking: &Marking, t: &Transition) -> f64 {
         let taken = |named: bool| {
-            let mut places = t.inputs.iter().map(|(p, _)| *p);
+            let mut places = t.inputs.iter().chain(&t.reads).map(|(p, _)| *p);
             places.find(|p| p.starts_with("lib:") && (p.matches(':').count() == 2) == named)
         };
         if let Some(place) = taken(true) {
@@ -1231,6 +1321,11 @@ impl WinShare {
         }
         let seat = self.seat(attacker);
         let defender = seat.opponent;
+        let marking = &if blocked {
+            marking.clone()
+        } else {
+            self.blockers_ready(defender, marking)
+        };
         let width = self.block_sets.get();
         let sets = if blocked {
             Some(vec![])
@@ -1270,6 +1365,11 @@ impl WinShare {
         type Key = (f64, f64, (f64, f64, f64, f64));
         let mut best: Option<(Out, Key)> = None;
         let mut chosen: (Vec<Event>, Marking) = (vec![], marking.clone());
+        let others: Vec<Marking> = trick
+            .iter()
+            .flat_map(|_| &candidates)
+            .map(|c| c.1.clone())
+            .collect();
         for (steps, child) in candidates {
             let (end, start) = self.fight(attacker, &child, root);
             let (value, events, cut, taken) = self.after(attacker, &end, &start, depth, script);
@@ -1329,6 +1429,17 @@ impl WinShare {
                         taken,
                     );
                 }
+            }
+        }
+        if let Some((trick, _)) = trick.as_ref().filter(|_| best.0 > OPEN + EPS) {
+            // the defender blocks without knowing of it, but it may block otherwise: it is won for sure against every block
+            let wins = |m: &Marking| {
+                let (end, start) = self.fight(attacker, m, root);
+                self.after(attacker, &end, &start, depth, script).0 > OPEN + EPS
+            };
+            let sure = |m: &Marking| wins(m) || self.ways(trick, m).iter().any(|(_, m)| wins(m));
+            if !others.iter().all(sure) {
+                best.0 = OPEN;
             }
         }
         (best.0, best.1, best.2 || bounded, best.3)

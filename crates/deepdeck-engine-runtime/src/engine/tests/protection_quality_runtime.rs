@@ -411,3 +411,251 @@ fn unsupported_qualities_are_refused_by_the_validator() {
     ));
     assert!(!protection_qualities_supported(&json!([])));
 }
+
+/// An Equipment or Fortification of player 0, attached to `host`.
+fn attached(id: &str, type_line: &str, mana_cost: &str, rules: Vec<Value>) -> CardInstance {
+    let mut permanent = permanent_with(id, type_line, mana_cost, rules, "player-0");
+    permanent.attached_to = Some("host".to_string());
+    permanent
+}
+
+fn protected_host(type_line: &str, protection: &str) -> CardInstance {
+    permanent_with(
+        "host",
+        type_line,
+        "{1}{G}",
+        compiled_rules("Host", type_line, protection),
+        "player-0",
+    )
+}
+
+/// CR 702.16d, 704.5n: an Equipment or Fortification with the quality
+/// becomes unattached and stays on the battlefield; any other keeps its host.
+#[test]
+fn protection_unattaches_equipment_and_fortifications_of_its_quality() {
+    const EQUIPMENT: &str = "Artifact \u{2014} Equipment";
+    const FORTIFICATION: &str = "Artifact \u{2014} Fortification";
+    const BEAR: &str = "Creature \u{2014} Bear";
+    for (host, protection, attachment, mana_cost, stays) in [
+        (BEAR, "Protection from white", EQUIPMENT, "{1}{W}", false),
+        (BEAR, "Protection from white", EQUIPMENT, "{1}{R}", true),
+        (BEAR, "Protection from white", EQUIPMENT, "{2}", true),
+        (BEAR, "Protection from colorless", EQUIPMENT, "{2}", false),
+        (BEAR, "Protection from colorless", EQUIPMENT, "{1}{W}", true),
+        (
+            BEAR,
+            "Protection from artifacts",
+            EQUIPMENT,
+            "{1}{W}",
+            false,
+        ),
+        ("Land", "Protection from white", FORTIFICATION, "{W}", false),
+        ("Land", "Protection from white", FORTIFICATION, "{3}", true),
+    ] {
+        let mut engine = engine_with([
+            vec![
+                protected_host(host, protection),
+                attached("gear", attachment, mana_cost, Vec::new()),
+            ],
+            Vec::new(),
+        ]);
+        engine.check_state_based_actions();
+        assert_eq!(
+            find(&engine, "gear").attached_to.as_deref(),
+            stays.then_some("host"),
+            "{protection}, {attachment} {mana_cost}"
+        );
+        assert_eq!(
+            engine
+                .state
+                .events
+                .iter()
+                .filter(|event| event.kind == "permanentUnattached")
+                .count(),
+            usize::from(!stays)
+        );
+    }
+}
+
+/// CR 704.3: the state-based actions are checked again once the Equipment
+/// is off: a creature its bonus kept alive dies.
+#[test]
+fn a_creature_alive_by_its_unattached_equipment_dies() {
+    let mut host = protected_host("Creature \u{2014} Bear", "Protection from white");
+    host.definition.power = Some("2".to_string());
+    host.definition.toughness = Some("2".to_string());
+    host.damage_marked = 2;
+    let gear = attached(
+        "gear",
+        "Artifact \u{2014} Equipment",
+        "{1}{W}",
+        compiled_rules(
+            "Gear",
+            "Artifact \u{2014} Equipment",
+            "Equipped creature gets +0/+2.",
+        ),
+    );
+    let mut engine = engine_with([vec![host, gear], Vec::new()]);
+    engine.check_state_based_actions();
+    assert!(
+        engine.state.players[0]
+            .graveyard
+            .iter()
+            .any(|card| card.instance_id == "host")
+    );
+    assert_eq!(find(&engine, "gear").attached_to, None);
+}
+
+/// CR 702.16b, 702.16d: while the protection lasts, equip can't target the
+/// creature and no effect attaches the Equipment to it (CR 701.3b).
+#[test]
+fn equipment_cannot_be_attached_again_while_the_protection_lasts() {
+    for (protection, equippable) in [
+        ("Protection from white", false),
+        ("Protection from red", true),
+    ] {
+        let mut gear = attached(
+            "gear",
+            "Artifact \u{2014} Equipment",
+            "{1}{W}",
+            compiled_rules("Gear", "Artifact \u{2014} Equipment", "Equip {0}"),
+        );
+        gear.attached_to = None;
+        let mut engine = engine_with([
+            vec![protected_host("Creature \u{2014} Bear", protection), gear],
+            Vec::new(),
+        ]);
+        engine.state.active_player = 0;
+        engine.state.step = GameStep::PrecombatMain;
+        assert_eq!(
+            engine
+                .legal_priority_actions(0)
+                .iter()
+                .any(|action| action.targets.contains_key("equipTarget")),
+            equippable,
+            "{protection}"
+        );
+
+        let effects = json!([{
+            "kind": "attachPermanent",
+            "attachment": { "kind": "abilitySource" },
+            "to": { "kind": "chosenTarget", "id": "host" },
+        }]);
+        let stack_object = StackObject {
+            id: "stack:attach".to_string(),
+            controller: "player-0".to_string(),
+            card: find(&engine, "gear").clone(),
+            cant_be_countered: false,
+            exile_on_leave_stack: false,
+            ability_kind: Some("triggeredAbility".to_string()),
+            ability_rule: None,
+            decisions: BTreeMap::new(),
+            targets: BTreeMap::from([(
+                "host".to_string(),
+                TargetRef::Permanent {
+                    instance_id: "host".to_string(),
+                },
+            )]),
+        };
+        engine
+            .execute_effects(
+                &effects,
+                &stack_object,
+                &mut BTreeMap::new(),
+                &mut BTreeMap::new(),
+                &mut EmeritusDecisionProvider,
+            )
+            .expect("the attachment resolves");
+        assert_eq!(
+            find(&engine, "gear").attached_to.as_deref(),
+            equippable.then_some("host"),
+            "{protection}"
+        );
+    }
+}
+
+/// CR 702.16b: the source of an activated or triggered ability is judged
+/// with its own colors, and as a permanent, not as a spell.
+#[test]
+fn an_ability_targets_with_the_colors_of_its_source() {
+    const WHITE_CREATURE: &str = "Creature \u{2014} Human Cleric";
+    const COLORLESS_CREATURE: &str = "Artifact Creature \u{2014} Golem";
+    for (protection, type_line, mana_cost, legal) in [
+        ("Protection from white", WHITE_CREATURE, "{W}", false),
+        ("Protection from white", COLORLESS_CREATURE, "{1}", true),
+        ("Protection from colorless", WHITE_CREATURE, "{W}", true),
+        (
+            "Protection from colorless",
+            COLORLESS_CREATURE,
+            "{1}",
+            false,
+        ),
+        (
+            "Protection from spells that are one or more colors",
+            WHITE_CREATURE,
+            "{W}",
+            true,
+        ),
+    ] {
+        let mut source = permanent_with(
+            "source",
+            type_line,
+            mana_cost,
+            compiled_rules(
+                "Source",
+                type_line,
+                "{T}: Target creature gets +1/+1 until end of turn.\nWhen this creature enters, target creature gets +1/+1 until end of turn.",
+            ),
+            "player-0",
+        );
+        source.summoning_sick = false;
+        let mut engine = engine_with([
+            vec![
+                protected_host("Creature \u{2014} Bear", protection),
+                source.clone(),
+            ],
+            Vec::new(),
+        ]);
+        engine.state.active_player = 0;
+        engine.state.step = GameStep::PrecombatMain;
+        let names = |targets: &BTreeMap<String, TargetRef>, id: &str| {
+            targets.values().any(
+                |target| matches!(target, TargetRef::Permanent { instance_id } if instance_id == id),
+            )
+        };
+
+        let activations = engine.legal_priority_actions(0);
+        assert!(
+            activations
+                .iter()
+                .any(|action| names(&action.targets, "source")),
+            "{protection}, {mana_cost}: the ability is offered"
+        );
+        assert_eq!(
+            activations
+                .iter()
+                .any(|action| names(&action.targets, "host")),
+            legal,
+            "activated: {protection}, {mana_cost}"
+        );
+
+        let source = find(&engine, "source");
+        let triggered = source
+            .definition
+            .rules
+            .iter()
+            .find(|rule| rule["kind"] == "triggeredAbility")
+            .expect("the triggered ability is read");
+        let declarations = engine
+            .declarations_for_triggered_rule(triggered, "player-0", source, &BTreeMap::new())
+            .expect("the declarations are read")
+            .expect("the trigger has a target");
+        assert_eq!(
+            declarations
+                .iter()
+                .any(|declaration| names(&declaration.targets, "host")),
+            legal,
+            "triggered: {protection}, {mana_cost}"
+        );
+    }
+}

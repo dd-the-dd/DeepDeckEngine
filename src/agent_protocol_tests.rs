@@ -21,6 +21,7 @@ fn option(id: &str, cards: &[&str]) -> LegalAction {
 /// the second option naming the second candidate.
 fn selection() -> EngineDecisionRequest {
     EngineDecisionRequest {
+        decided_by_player_id: None,
         id: "resolution:stack-1:sacrifice".to_string(),
         kind: DecisionKind::ResolutionChoice,
         player_id: "player-1".to_string(),

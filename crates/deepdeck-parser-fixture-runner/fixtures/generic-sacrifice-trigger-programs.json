@@ -515,7 +515,7 @@
         "cardName": "Synthetic sacrifice near miss",
         "typeLine": "Enchantment",
         "manaCost": "{R}",
-        "oracleText": "Whenever you sacrifice a permanent, draw a card. This ability triggers only twice each turn.",
+        "oracleText": "Whenever you sacrifice a permanent, draw a card. This ability triggers only if you control a land.",
         "layout": "normal",
         "faces": []
       },

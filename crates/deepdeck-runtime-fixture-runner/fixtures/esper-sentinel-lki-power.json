@@ -15,8 +15,9 @@
           "name": "Esper Sentinel",
           "typeLine": "Artifact Creature — Human Soldier",
           "manaCost": "{W}",
-          "power": "2",
-          "toughness": "2",
+          "power": "1",
+          "toughness": "1",
+          "counters": { "+1/+1": 1 },
           "rules": [{
             "kind": "triggeredAbility",
             "source": { "kind": "self" },

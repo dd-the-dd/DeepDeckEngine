@@ -35,6 +35,35 @@ pub(in crate::engine) struct TargetStaging<'a> {
     /// The card being cast: on the stack once targets are chosen (CR
     /// 601.2a), so never one of its own card targets.
     pub(in crate::engine) casting_card_id: Option<&'a str>,
+    /// What the staged targets are judged against.
+    pub(in crate::engine) source: TargetingSource<'a>,
+}
+
+/// The object whose characteristics judge a declared target (CR 702.16b):
+/// the spell itself, or the source of an activated or triggered ability. An
+/// ability is declared through a definition without mana cost, which says
+/// nothing of its source's colors.
+#[derive(Clone, Copy)]
+pub(in crate::engine) struct TargetingSource<'a> {
+    definition: &'a CardDefinition,
+    kind: ProtectionSourceDomain,
+}
+
+impl<'a> TargetingSource<'a> {
+    pub(in crate::engine) fn spell(definition: &'a CardDefinition) -> Self {
+        Self {
+            definition,
+            kind: ProtectionSourceDomain::Spell,
+        }
+    }
+
+    /// The same kind as a resolving ability's (`targeting.rs`).
+    pub(in crate::engine) fn ability(definition: &'a CardDefinition) -> Self {
+        Self {
+            definition,
+            kind: ProtectionSourceDomain::Permanent,
+        }
+    }
 }
 
 /// One staged slot as the applied cast sees it.
@@ -118,26 +147,29 @@ pub(in crate::engine) fn slot_is_stageable(
 }
 
 impl GameEngine {
-    /// Whether `target` may be declared for `card` cast by `controller_id`:
+    /// Whether `target` may be declared for `source` under `controller_id`:
     /// protection, hexproof and static targeting prohibitions (CR 115.4,
     /// 702.11, 702.16).
     pub(in crate::engine) fn declared_target_is_legal(
         &self,
-        card: &CardDefinition,
+        source: TargetingSource<'_>,
         controller_id: &str,
         target: &TargetRef,
     ) -> bool {
+        let card = source.definition;
         match target {
             TargetRef::Permanent { instance_id } => self
                 .permanent_position(instance_id)
                 .map(|(player_index, card_index)| {
                     let permanent = &self.state.players[player_index].battlefield[card_index];
-                    !self.permanent_is_protected_from_source(
-                        permanent,
-                        card,
-                        ProtectionSourceDomain::Spell,
-                    ) && !self.permanent_is_protected_from_player(permanent, controller_id)
-                        && !self.static_targeting_prohibited(permanent, controller_id, card, true)
+                    !self.permanent_is_protected_from_source(permanent, card, source.kind)
+                        && !self.permanent_is_protected_from_player(permanent, controller_id)
+                        && !self.static_targeting_prohibited(
+                            permanent,
+                            controller_id,
+                            card,
+                            source.kind == ProtectionSourceDomain::Spell,
+                        )
                         && !(permanent.controller != controller_id
                             && !self.hexproof_is_ignored_for(permanent, controller_id)
                             && self.permanent_has_hexproof_from_own_colors_against(permanent, card))
@@ -188,7 +220,9 @@ impl GameEngine {
                             if Some(instance_id.as_str()) == staging.casting_card_id
                     )
                 })
-                .filter(|target| self.declared_target_is_legal(card, controller_id, target))
+                .filter(|target| {
+                    self.declared_target_is_legal(staging.source, controller_id, target)
+                })
                 .collect(),
         )
     }
@@ -348,6 +382,7 @@ impl GameEngine {
                 &action.decisions,
                 TargetStaging {
                     casting_card_id: action.card_instance_id.as_deref(),
+                    source: TargetingSource::spell(definition),
                 },
             )
             .ok_or_else(|| {
@@ -581,6 +616,7 @@ impl GameEngine {
             })
             .collect::<Vec<_>>();
         let request = EngineDecisionRequest {
+            decided_by_player_id: None,
             id: format!("castingTargets:{source_id}:{id}"),
             kind: DecisionKind::ResolutionChoice,
             player_id: action.player_id.clone(),
@@ -602,7 +638,8 @@ impl GameEngine {
         self.branching_decision_sequence
             .set(self.branching_decision_sequence.get().saturating_add(1));
         self.check_quantity_failure()?;
-        let selected = provider.choose_card_instance_ids(&self.state, &request)?;
+        let selected = provider
+            .choose_card_instance_ids(&self.state, &self.state.addressed_request(&request))?;
         validate_decision_card_instance_ids(&request, &selected)?;
         Ok(selected
             .iter()

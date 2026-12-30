@@ -327,12 +327,58 @@ fn annihilator_does_not_stop_the_attack_and_the_defending_player_chooses() {
     }
 }
 
-/// In a simulated game Goblin Guide reveals the card on top of that library: the player does not choose it.
-/// (The net misreads the rest of that trigger: the attacker's library, and any card goes to its hand, not only a land.)
+/// The defending player gives up the creature it needs the least, the stronger one here: it is tapped, the other blocks.
+#[test]
+fn the_defending_player_may_give_up_its_stronger_creature() {
+    let net = live(made(&[GUIDE, ARCHON, TITAN]));
+    for (side, other) in SEATS {
+        let board = [
+            (side, ARCHON),
+            (side, GUIDE),
+            (other, GUIDE),
+            (other, TITAN),
+        ];
+        let mut root = position(&net, side, other, &board);
+        root.set(sym!("bf:{other}:{TITAN}"), 0.0);
+        root.set(sym!("tapped:{other}:{TITAN}"), 1.0);
+        root.set(sym!("lifeLost:{other}"), 9.0); // 11 left: 3 lost, 6 in the air, 2 on the ground
+        let one = attacked(&net, side, ARCHON, &root);
+        let value = worth(&net, side, GUIDE, &one, &[]).value;
+        assert!(value < 1.0, "{side}: {value}");
+    }
+}
+
+/// Two attackers with annihilator take the land and the only blocker: Stifle on one of them saves the blocker.
+#[test]
+fn annihilator_is_countered() {
+    let net = live(made(&[NULLDRIFTER, GUIDE, STIFLE]));
+    for (side, other) in SEATS {
+        let board = [
+            (side, NULLDRIFTER),
+            (side, NULLDRIFTER),
+            (side, GUIDE),
+            (other, GUIDE),
+        ];
+        for shown in [true, false] {
+            let mut root = holding(&position(&net, side, other, &board), other, shown);
+            root.set(sym!("bf:{side}:{NULLDRIFTER}"), 2.0);
+            root.set(sym!("lifeLost:{other}"), 10.0); // 10 left: 8 in the air, 2 on the ground
+            let one = attacked(&net, side, NULLDRIFTER, &root);
+            let two = attacked(&net, side, NULLDRIFTER, &one);
+            assert_eq!(worth(&net, side, GUIDE, &two, &[]).value, 1.0, "{side}");
+            let answer = stifled(&net, other, !shown);
+            let read = worth(&net, side, GUIDE, &two, std::slice::from_ref(&answer));
+            assert!(read.used(&answer), "{side}, shown: {shown}");
+            assert!(read.value < 1.0, "{side}, shown: {shown}: {}", read.value);
+        }
+    }
+}
+
+/// Goblin Guide has the defending player reveal the top card of its library, the next one of a simulated game: a land goes to
+/// its hand, another card stays on top.
 #[test]
 fn a_revealed_card_is_the_next_one_of_the_library() {
-    let cards = [GUIDE, PHELIA, STIFLE];
-    let net = live(made(&cards));
+    let net = live(made(&[GUIDE, PHELIA, STIFLE]));
     let deck: Vec<Ir> = vec![];
     for (side, other) in SEATS {
         let mut root = position(&net, side, other, &[(side, GUIDE)]);
@@ -343,20 +389,21 @@ fn a_revealed_card_is_the_next_one_of_the_library() {
         }
         let raw = attacked(&net, side, GUIDE, &root);
         let tree = TurnTree::new(&share(&net, "me"), &deck, &deck);
-        for (top, below) in [("Island", PHELIA), (PHELIA, "Island")] {
+        for (top, below, taken) in [("Island", PHELIA, 1.0), (PHELIA, "Island", 0.0)] {
             let mut order: Ordre = SEATS
                 .iter()
                 .map(|(q, _)| (Sym::new(q), vec![Sym::new(top), Sym::new(below)]))
                 .collect();
             let after = tree.pioche(raw.clone(), &mut order);
-            let left = |c: &str| {
-                let of = |q| after.at(sym!("lib:{q}:{c}"));
-                of(side) + of(other)
-            };
-            assert_eq!(left(top), 39.0, "{side}, {top} on top");
-            assert_eq!(left(below), 40.0, "{side}, {top} on top");
-            let next: usize = order.values().map(|cards| cards.len()).sum();
-            assert_eq!(next, 3, "{side}, {top} on top");
+            let what = format!("{side}, {top} on top");
+            for q in [side, other] {
+                let gone = if q == other { taken } else { 0.0 };
+                assert_eq!(after.at(sym!("lib:{q}:Island")), 20.0 - gone, "{what}, {q}");
+                assert_eq!(after.at(sym!("lib:{q}:{PHELIA}")), 20.0, "{what}, {q}");
+                assert_eq!(after.at(sym!("hand:{q}:Island")), gone, "{what}, {q}");
+                assert_eq!(after.at(sym!("hand:{q}")), gone, "{what}, {q}");
+                assert_eq!(order[&Sym::new(q)].len(), 2 - gone as usize, "{what}, {q}");
+            }
         }
     }
 }

@@ -314,6 +314,7 @@ impl GameEngine {
             })
             .collect();
         let request = EngineDecisionRequest {
+            decided_by_player_id: None,
             id: format!(
                 "loop-shortcut:breakpoints:{}:{player_id}:{action_number}",
                 self.state.turn_number
@@ -331,7 +332,7 @@ impl GameEngine {
         };
         self.branching_decision_sequence
             .set(self.branching_decision_sequence.get().saturating_add(1));
-        let index = provider.choose(&self.state, &request)?;
+        let index = provider.choose(&self.state, &self.state.addressed_request(&request))?;
         let selected = request.options.get(index).ok_or_else(|| {
             EngineError::new(format!(
                 "decision provider selected invalid option {index} for {}",

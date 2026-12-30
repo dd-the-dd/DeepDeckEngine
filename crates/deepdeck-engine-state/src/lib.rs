@@ -14,6 +14,8 @@ mod decision_provider;
 mod error;
 pub mod game_piece_artifact;
 pub mod game_rules;
+mod player_control;
+mod printed_values;
 mod selection_constraint;
 pub mod state;
 mod state_queries;
@@ -27,5 +29,7 @@ pub use decision_provider::{
     validate_decision_card_instance_ids,
 };
 pub use error::EngineError;
+pub use player_control::{PLAYER_CONTROL, player_control_record};
+pub use printed_values::{PrintedValue, printed_value, restore_printed_values};
 pub use selection_constraint::SelectionConstraint;
 pub use state::*;

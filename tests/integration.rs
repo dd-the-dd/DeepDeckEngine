@@ -16,6 +16,7 @@ mod game_position_session;
 mod interactive_session;
 mod oracle_parser_architecture;
 mod outside_game_dungeons;
+mod player_control_session;
 
 // `playable_model` stays a separate `[[test]]` binary: it points the card
 // catalog's process-wide `OnceLock` at a fixture through

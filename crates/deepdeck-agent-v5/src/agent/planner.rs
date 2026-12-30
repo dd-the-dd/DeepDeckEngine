@@ -3,6 +3,7 @@
 //! `Planner` is Python's chain `NetPlannerAgent`, `AdversarialPlannerAgent`, `_TreePlanner` in one struct, as v5 uses it: it
 //! never searches. What it notes for the choices a played move asks as it resolves is `Planned`.
 
+use crate::agent::adversary::{given_up, sacrifice_keys};
 use crate::agent::ahead::{Refused, Try, Want};
 use crate::agent::decision::{Action, Decision, Table, action_id, fold, mapping};
 use crate::agent::tree::DeckList;
@@ -11,6 +12,7 @@ use crate::search::seat::Seat;
 use crate::search::step::Step;
 use deepdeck_net::build::reader::known_library_depth;
 use deepdeck_net::cards::readers::wished;
+use deepdeck_net::kinds::protected_colors;
 use deepdeck_net::{Ir, Live, Map, PetriNet, Set, Sym, Transition, sym};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -124,6 +126,23 @@ pub fn sacrificed_state(t: &Transition) -> Option<&'static str> {
         .filter(|(_, rest)| *rest == own)
         .filter_map(|(zone, _)| sacrificed_as(zone))
         .last()
+}
+
+/// The state of the permanent an ability is activated from, when the move takes or reads it on the battlefield.
+pub fn source_state(net: &PetriNet, t: &Transition) -> Option<&'static str> {
+    if !t.is("activate") && !t.is("mana") {
+        return None;
+    }
+    let (side, wanted) = (side_of(t), names(acting_card(net, t)));
+    t.inputs.iter().chain(&t.reads).find_map(|(place, _)| {
+        let parts: Vec<&str> = place.as_str().splitn(3, ':').collect();
+        let [zone, q, kind] = parts[..] else {
+            return None;
+        };
+        let state = ["bf", "tapped", "new"].into_iter().find(|s| *s == zone)?;
+        (side == *q && meet(&names(Some(kind_name(net, side, Sym::new(kind)))), &wanted))
+            .then_some(state)
+    })
 }
 
 /// The state the Engine shows a permanent in, as the net's zones read it.
@@ -318,18 +337,34 @@ pub struct Listed {
 /// (the card's faces, its cards by name with their counts, as shown): the cards a step picks.
 pub type Picks = (Set<Sym>, Map<Sym, i64>, Sym);
 
+/// Where an equip activation takes its Equipment from, and to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct EquipAim {
+    /// The equip activation.
+    pub equips: Sym,
+    /// The kind the Equipment moves to, or `stays`.
+    pub to: Sym,
+    /// The kind of the creature it is on (`carry:`), none when it is attached to nothing (`loose:`).
+    pub from: Option<Sym>,
+    /// Whether the move says which of the two it is.
+    pub held: bool,
+    /// The state of the creature it moves to.
+    pub state: Option<&'static str>,
+}
+
 /// What the plan's step being played has the later choices answer.
 #[derive(Clone, Default)]
 pub struct Planned {
     /// The card of the creature the last chosen step sacrifices, and the state it is in.
     pub sacrifice: Option<Sym>,
     pub sacrifice_state: Option<&'static str>,
+    /// The colour the step's protection is from, chosen as it resolves.
+    pub colour: Option<char>,
     /// The target the step's trigger picks as it resolves: (the cards it may be of, the target's card, it is theirs).
     pub aimed: Option<(Set<Sym>, Sym, bool)>,
     pub picks: Option<Picks>,
     pub copy: Option<(Set<Sym>, Sym)>,
-    /// (the equip activation, the kind the Equipment moves to or `stays`)
-    pub equip: Option<(Sym, Sym)>,
+    pub equip: Option<EquipAim>,
     /// (the land played, the land it returns, tapped)
     pub returns: Option<(Sym, Sym, bool)>,
     /// How the plan pays its convoke cast: the creatures (card, zone), the mana (card, colour).
@@ -360,6 +395,8 @@ pub struct Combat {
     pub net: Option<Rc<Live>>,
     pub choice: Option<Rc<crate::search::scenarios::Choice>>,
     pub reason: String,
+    /// All of it is declared: what is asked next is another combat, of the same turn or not.
+    pub over: bool,
 }
 
 /// `net_planner.py:192`
@@ -372,6 +409,8 @@ pub struct Planner {
     pub nets: RefCell<Map<NetKey, Rc<Live>>>,
     pub known_depth: Cell<i64>,
     pub combat: RefCell<Option<Combat>>,
+    /// Whether Playbook v2 was asked this decision.
+    pub asked: Cell<bool>,
     pub explanation: RefCell<Ir>,
     pub counters: RefCell<Map<Sym, i64>>,
     pub errors: RefCell<Vec<Sym>>,
@@ -411,6 +450,7 @@ impl Planner {
             nets: RefCell::default(),
             known_depth: Cell::new(0),
             combat: RefCell::default(),
+            asked: Cell::default(),
             explanation: RefCell::new(Ir::Null),
             counters: RefCell::default(),
             errors: RefCell::default(),
@@ -473,16 +513,13 @@ impl Planner {
         *self.combat.borrow_mut() = None;
     }
 
-    /// `AdversarialPlannerAgent.make_decision`: a choice a played step asks as it resolves, or anything Playbook v2 owns.
+    /// `AdversarialPlannerAgent.make_decision`: a choice a played step asks as it resolves, or one no net is read for yet.
     pub fn make_decision(&self, decision: &Decision) -> Ir {
         self.note_shortcut(decision);
-        let response = self.planned_sacrifice(decision).unwrap_or_else(|| {
-            if !PLANNED.contains(&decision.kind().as_str()) {
-                return self.fall_back(decision, None);
-            }
-            self.count("decisions");
-            self.fall_back(decision, Some("noDeck"))
-        });
+        let response = self
+            .planned_sacrifice(decision)
+            .or_else(|| self.coloured(decision))
+            .unwrap_or_else(|| self.fall_back(decision));
         // no proof is ever run: `_proof_verified` is None
         let told = self.explanation.borrow().clone();
         if told.is_map() {
@@ -495,23 +532,40 @@ impl Planner {
         response
     }
 
-    /// Playbook v2's answer.
-    pub fn ask_fallback(&self, decision: &Decision) -> Ir {
-        self.table.fallback(decision)
+    /// One of the actions that are the same move to the net: the one that gives up the fewest cards, the Engine's first.
+    pub fn one_of(&self, decision: &Decision, actions: &[Action]) -> Ir {
+        let given = |a: &Action| given_up(a, &sacrifice_keys(decision.card_for(a).as_ref())).len();
+        let one = actions.iter().min_by_key(|a| given(a));
+        decision.choose(one.expect("a move has an action"))
     }
 
-    /// `_plain_fallback`
-    pub fn fall_back(&self, decision: &Decision, reason: Option<&str>) -> Ir {
-        if let Some(reason) = reason {
-            self.count("fallback");
-            self.count(&format!("fallback.{reason}"));
+    /// The legal answer that commits the least: pass, or declare nothing more. When the Engine asks for an attacker or a blocker,
+    /// the weakest creature.
+    pub fn least(&self, decision: &Decision) -> Ir {
+        let done = ["passPriority", "finishAttackers", "finishBlockers"];
+        if let Some(done) = done.iter().find_map(|kind| decision.first(kind)) {
+            return decision.choose(&done);
         }
-        let response = self.ask_fallback(decision);
+        let actions: Vec<Action> = decision
+            .actions()
+            .into_iter()
+            .filter(|a| !a.is("cancelAttacker") && !a.is("cancelBlocker"))
+            .collect();
+        let power = |a: &Action| decision.card_for(a).map_or(0, |c| c.power());
+        let one = actions.iter().min_by_key(|a| power(a));
+        decision.choose(one.expect("the Engine offers an answer"))
+    }
+
+    /// `_plain_fallback`: Playbook v2 decides, a choice no net is read for yet.
+    fn fall_back(&self, decision: &Decision) -> Ir {
+        assert!(
+            !PLANNED.contains(&decision.kind().as_str()),
+            "Playbook v2 decides no {}",
+            decision.kind()
+        );
+        self.asked.set(true);
+        let response = self.table.fallback(decision);
         let mut told = self.table.fallback_said();
-        if let Some(reason) = reason {
-            let base = if told.is_map() { told } else { Ir::empty() };
-            told = base.with("netPlan", Ir::map([("model", MODEL), ("fallback", reason)]));
-        }
         if let Some(miss) = self.planned.borrow_mut().picks_miss.take() {
             let plan = if told.get("netPlan").is_map() {
                 told.get("netPlan").clone()
@@ -801,6 +855,35 @@ impl Planner {
         Some(decision.choose(&action))
     }
 
+    /// The colour asked as a protection resolves: the one the plan gives it for.
+    fn coloured(&self, decision: &Decision) -> Option<Ir> {
+        let colour = self.planned.borrow().colour?;
+        if !decision.is("resolutionChoice") {
+            return None;
+        }
+        let word = match colour {
+            'W' => "white",
+            'U' => "blue",
+            'B' => "black",
+            'R' => "red",
+            _ => "green",
+        };
+        let says = |value: &Ir| value.sym().is_some_and(|v| v.eq_ignore_ascii_case(word));
+        let action = decision.actions().into_iter().find(|a| {
+            let mut values = a.decisions().entries().iter().map(|(_, v)| v);
+            values.any(|v| says(v) || v.is_list() && v.items().iter().any(says))
+        })?;
+        self.planned.borrow_mut().colour = None;
+        self.count("planned.colour");
+        self.explain_choice(
+            decision,
+            word.into(),
+            format!("Protection from {word}: the plan's step gives it."),
+            "net-astar/v1",
+        );
+        Some(decision.choose(&action))
+    }
+
     pub fn explain_choice(&self, decision: &Decision, choice: Sym, reason: String, model: &str) {
         *self.explanation.borrow_mut() = Ir::map([
             ("kind", Ir::Str(decision.kind())),
@@ -817,6 +900,10 @@ impl Planner {
             let mut planned = self.planned.borrow_mut();
             planned.sacrifice = sacrificed.map(|kind| kind_name(net, Sym::new("me"), kind));
             planned.sacrifice_state = sacrificed_state(t);
+            planned.colour = match protected_colors(t.told("grant").sym())[..] {
+                [colour] => Some(colour),
+                _ => None,
+            };
         }
         let kind = if t.is("cast") {
             "castSpell"
@@ -866,6 +953,13 @@ impl Planner {
                 a.decisions().get("abilityRuleIndex") == t.told("ability")
             });
         }
+        if let Some(state) = source_state(net, t) {
+            // of several copies, the one in the state the move takes it in
+            actions = or_all(actions, |a| {
+                a.card_instance_id()
+                    .is_some_and(|i| permanent_state(decision, i) == Some(state))
+            });
+        }
         actions
     }
 
@@ -901,16 +995,14 @@ impl Planner {
             }
         }
         combat.last = None;
+        combat.over = finish.is_some();
         drop(held);
         let Some(finish) = finish else {
+            // (the Engine asks for an attack or a block the best line does not have)
             self.unmapped(&format!("no finish ({})", decision.kind()));
-            let response = self.fall_back(decision, Some("unmapped"));
-            let label = self
-                .explanation
-                .borrow()
-                .get("choice")
-                .sym()
-                .or_else(|| action_id(&response));
+            self.count("combat.required");
+            let response = self.least(decision);
+            let label = action_id(&response);
             return (response, label);
         };
         self.count("planned");

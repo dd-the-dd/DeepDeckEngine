@@ -482,15 +482,7 @@ impl GameEngine {
                 let Some(name) = effect["name"].as_str() else {
                     return Ok(());
                 };
-                let Some(definition) = self
-                    .card_source
-                    .compile_named_card_definition(name)
-                    .map_err(EngineError::new)?
-                else {
-                    return Err(EngineError::new(format!(
-                        "conjured card is absent from the catalog: {name}"
-                    )));
-                };
+                let definition = self.conjured_named_definition(name)?;
                 self.copy_sequence += 1;
                 let instance_id = format!(
                     "{}:conjured:{}:{}",
@@ -789,12 +781,15 @@ impl GameEngine {
     /// The catalog card a conjure names, compiled by the card definition
     /// source; an unknown name is an explicit error, never a placeholder.
     fn conjured_named_definition(&self, name: &str) -> Result<CardDefinition, EngineError> {
-        self.card_source
+        let mut definition = self
+            .card_source
             .compile_named_card_definition(name)
             .map_err(EngineError::new)?
             .ok_or_else(|| {
                 EngineError::new(format!("conjured card is absent from the catalog: {name}"))
-            })
+            })?;
+        restore_printed_values(&mut definition);
+        Ok(definition)
     }
 
     /// The copiable values of the object a duplicate copies (CR 707.2),
@@ -892,6 +887,7 @@ impl GameEngine {
             })
             .collect::<Vec<_>>();
         let request = EngineDecisionRequest {
+            decided_by_player_id: None,
             id: format!("resolution:{}:{choice_id}", source.id),
             kind: DecisionKind::ResolutionChoice,
             player_id: player_id.to_string(),
@@ -904,7 +900,8 @@ impl GameEngine {
             }),
             options,
         };
-        let selected = provider.choose_card_name(&self.state, &request)?;
+        let selected =
+            provider.choose_card_name(&self.state, &self.state.addressed_request(&request))?;
         let selected = selected.trim();
         let name = offered
             .iter()

@@ -829,6 +829,7 @@ impl GameEngine {
                 let choice = self.choose_action(
                     provider,
                     EngineDecisionRequest {
+                        decided_by_player_id: None,
                         id: format!("blight:{}", stack_object.id),
                         kind: DecisionKind::ResolutionChoice,
                         player_id,
@@ -897,6 +898,7 @@ impl GameEngine {
                     let choice = self.choose_action(
                         provider,
                         EngineDecisionRequest {
+                            decided_by_player_id: None,
                             id: format!("blight:{}:{player_id}", stack_object.id),
                             kind: DecisionKind::ResolutionChoice,
                             player_id,
