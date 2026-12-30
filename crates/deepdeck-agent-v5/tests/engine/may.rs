@@ -29,12 +29,12 @@ const EXPLORER: Printed = (
     "1/1",
     "When this creature dies, each player may search their library for up to two basic land cards, put them onto the battlefield, then shuffle.",
 );
-const PLAGUE: Printed = (
-    "Thin Air",
-    "Enchantment",
-    "{2}{B}",
+const ALTAR: Printed = (
+    "Small Altar",
+    "Artifact",
+    "{2}",
     "",
-    "All creatures get -1/-1.",
+    "Sacrifice a creature: You gain 1 life.",
 );
 const FOREST: Printed = ("Forest", "Basic Land — Forest", "", "", "{T}: Add {G}.");
 
@@ -148,16 +148,16 @@ fn the_mox_exiles_the_card_that_is_not_needed() {
 /// Lands put from my library onto the battlefield cost me nothing.
 #[test]
 fn the_lands_of_a_dead_explorer_are_taken() {
-    let cards = Match::new(&[EXPLORER, PLAGUE, FOREST], &[FOREST]);
+    let cards = Match::new(&[EXPLORER, ALTAR, FOREST], &[FOREST]);
     let there = json!({
         "turnNumber": 5, "activePlayerId": "me", "step": "precombatMain",
         "players": [
-            {"playerId": "me", "life": 20, "battlefield": named(&["Veteran Explorer", "Thin Air"]),
+            {"playerId": "me", "life": 20, "battlefield": named(&["Veteran Explorer", "Small Altar"]),
              "library": named(&["Forest"; 12])},
             {"playerId": "opponent", "life": 20, "library": named(&["Forest"; 12])},
         ],
     });
-    let (said, counted) = said(&cards, &there, "");
+    let (said, counted) = said(&cards, &there, "Small Altar");
     assert!(
         said.iter().any(|s| s.contains("Perform")),
         "{said:?} {counted:?}"
