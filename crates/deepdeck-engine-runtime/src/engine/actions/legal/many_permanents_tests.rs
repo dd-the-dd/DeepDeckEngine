@@ -20,7 +20,8 @@ fn forest() -> CardDefinition {
     compiled("Forest", "Basic Land — Forest", "", "({T}: Add {G}.)", None)
 }
 
-/// `copies` untapped Dryad Arbors beside the permanents of the recorded game.
+/// `copies` untapped Dryad Arbors beside the permanents of the recorded game,
+/// with the mana Gaea's Cradle made: it pays, and Lazotep Quarry stays untapped.
 fn landfall_board(copies: usize) -> GameEngine {
     let arbor = arbor();
     let token = |name: &str, types: &str| compiled(name, types, "", "", Some("1/1"));
@@ -130,6 +131,13 @@ fn landfall_board(copies: usize) -> GameEngine {
         unreachable!("two players");
     };
     (mine.battlefield, mine.hand) = (battlefield, hand);
+    mine.mana_pool = vec![
+        FloatingMana {
+            symbol: "G".to_string(),
+            spend_restriction: None,
+        };
+        8
+    ];
     (other.battlefield, other.hand) = (opposing, theirs);
     engine.admit_explicit_test_fixture_objects().unwrap();
     engine
@@ -264,7 +272,9 @@ fn a_landfall_chain_on_a_wide_board() {
     for (name, copies, payments) in [("few", 4, 2), ("wide", 36, 3)] {
         let mut engine = landfall_board(copies);
         let land = engine.state.players[0].hand[0].instance_id.clone();
+        let before = mana_postcost_ordered::projected_mana_worlds();
         let player = landfall(&mut engine, Some(land), payments);
+        let worlds = mana_postcost_ordered::projected_mana_worlds() - before;
         report(name, &player, &engine);
         let paid = engine
             .state
@@ -274,6 +284,13 @@ fn a_landfall_chain_on_a_wide_board() {
             .count();
         // One copy per payment, then the Insect of the last landfall.
         assert_eq!(paid, payments + 1, "{name}");
+        // Swords to Plowshares needs a white mana that only the Quarry's
+        // sacrifice of a chosen creature makes, which no automatic payment
+        // activates: counting tells it. The search used to try the Arbors in
+        // every combination until its budget of 4,096 worlds ran out, each
+        // time a player received priority.
+        println!("[landfall] {name}: {worlds} projected worlds");
+        assert!(worlds <= 40, "{name}: {worlds} projected worlds");
     }
     for (name, mut engine, _) in recorded_states() {
         let player = landfall(&mut engine, None, 3);

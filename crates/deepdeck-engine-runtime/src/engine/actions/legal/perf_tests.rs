@@ -1676,7 +1676,8 @@ fn chosen_land_name(definition: &CardDefinition, name: &str) -> CardDefinition {
 /// Producers whose abilities were long outside every bound of the ordered
 /// search: a granted `{T}: Add {C}` (Petrified Hamlet's chosen name), an
 /// output or an activation condition that counts permanents, mana paid into
-/// a filter, a sacrifice for two mana, life and storage counters.
+/// a filter, a sacrifice for two mana, life and storage counters; and beside
+/// them abilities that sacrifice a chosen creature, which no payment activates.
 fn payment_search_producers() -> Vec<CardDefinition> {
     let land = |name: &str, type_line: &str, text: &str| compiled(name, type_line, "", text, None);
     let artifact = |name: &str, text: &str| compiled(name, "Artifact", "{1}", text, None);
@@ -1724,6 +1725,19 @@ fn payment_search_producers() -> Vec<CardDefinition> {
         artifact(
             "Mox Opal",
             "Metalcraft — {T}: Add one mana of any color. Activate only if you control three or more artifacts.",
+        ),
+        land(
+            "Phyrexian Tower",
+            "Legendary Land",
+            "{T}: Add {C}.\n{T}, Sacrifice a creature: Add {B}{B}.",
+        ),
+        artifact("Ashnod's Altar", "Sacrifice a creature: Add {C}{C}."),
+        compiled(
+            "Dryad Arbor",
+            "Land Creature — Forest Dryad",
+            "",
+            "(This land isn't a spell, it's affected by summoning sickness, and it has \"{T}: Add {G}.\")",
+            Some("1/1"),
         ),
     ]
 }

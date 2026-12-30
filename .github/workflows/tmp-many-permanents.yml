@@ -11,6 +11,7 @@ env:
   RUST_MIN_STACK: 16777216
   CARGO_PROFILE_RELEASE_DEBUG: line-tables-only
   CARGO_PROFILE_RELEASE_INCREMENTAL: 'false'
+  DEEPDECK_PERF_WAITS: 1
 jobs:
   measure:
     strategy:
@@ -18,43 +19,39 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - run: rustup show
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
         with:
           key: tmp-many
-          save-if: true
           cache-on-failure: true
-      - shell: bash
-        run: |
-          cargo test --locked --release -p deepdeck-engine-runtime --lib --no-run --message-format=json > out.json
-          python3 -c "
-          import json,shutil
+      - run: |
+          cat > pick.py <<'P'
+          import json,shutil,sys
           for l in open('out.json',encoding='utf8'):
               if l.startswith('{'):
                   m=json.loads(l)
-                  if m.get('executable') and m.get('profile',{}).get('test'): shutil.copy(m['executable'],'runtime-tests.exe')
-          " || python -c "
-          import json,shutil
-          for l in open('out.json',encoding='utf8'):
-              if l.startswith('{'):
-                  m=json.loads(l)
-                  if m.get('executable') and m.get('profile',{}).get('test'): shutil.copy(m['executable'],'runtime-tests.exe')
-          "
-      - shell: bash
-        run: DEEPDECK_PERF_WAITS=1 DEEPDECK_LEGAL_PRIORITY_PROFILE=1 timeout 1500 ./runtime-tests.exe a_landfall_chain --nocapture --test-threads=1 2>&1 | tail -300
-      - if: runner.os == 'Linux'
-        run: |
-          sudo apt-get install -y linux-tools-common linux-tools-$(uname -r) >/dev/null || sudo apt-get install -y linux-tools-generic
-          PERF=$(ls /usr/lib/linux-tools/*/perf | tail -1)
-          sudo sysctl -w kernel.perf_event_paranoid=-1
-          $PERF record -e cpu-clock -F 200 --call-graph dwarf,32768 -o perf.data ./runtime-tests.exe a_landfall_chain --test-threads=1 > /dev/null 2>&1
-          $PERF report -i perf.data --no-inline --children --percent-limit 1.5 --stdio -g none 2>/dev/null | cut -c1-220 | head -150
-          echo SELF; $PERF report -i perf.data --no-inline --no-children --percent-limit 0.7 --stdio -g none 2>/dev/null | cut -c1-220 | head -60
+                  if m.get('executable') and m.get('profile',{}).get('test'): shutil.copy(m['executable'],sys.argv[1])
+          P
+          PY=$(command -v python3 || command -v python)
+          B="cargo test --locked --release -p deepdeck-engine-runtime --lib --no-run --message-format=json"
+          $B > out.json; $PY pick.py after.exe
+          E=crates/deepdeck-engine-runtime/src/engine
+          git checkout origin/main -- $E/mana_ability_execution.rs $E/mana_production.rs $E/mana_postcost_ordered.rs
+          $B > out.json; $PY pick.py before.exe
       - if: runner.os == 'Windows'
         uses: actions/upload-artifact@v4
         with:
           name: runtime-tests-windows
-          path: runtime-tests.exe
+          path: '*.exe'
           retention-days: 2
+      - run: |
+          for i in before after before after; do echo "== $i"; timeout 900 ./$i.exe a_landfall_chain --nocapture --test-threads=1 2>&1 | grep -v "^$" | tail -120; done
+          for i in before after; do echo "== bench $i"; DEEPDECK_PERF_BENCH=1 timeout 900 ./$i.exe legal_priority_benchmark --nocapture --test-threads=1 2>&1 | grep "bench\]\|result"; done
+          DEEPDECK_PERF_BENCH=1 timeout 1500 ./after.exe the_pruned_payment --nocapture --test-threads=1 2>&1 | tail -20
