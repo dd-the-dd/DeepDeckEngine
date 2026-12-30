@@ -98,6 +98,60 @@ fn a_card_opened_since_is_opened_again() {
     assert!(decision.still_offered(&[gone]).is_empty());
 }
 
+/// The Engine, when it refuses all it is asked but the Ant.
+struct Refuses(Rc<Engine>);
+
+impl Table for Refuses {
+    fn fallback(&self, decision: &Decision) -> Ir {
+        self.0.fallback(decision)
+    }
+    fn fallback_said(&self) -> Ir {
+        Ir::Null
+    }
+    fn propose(&self, proposal: &Ir) -> Ir {
+        let next = self.0.propose(proposal);
+        if *next.get("openedCardInstanceId") == *"a" {
+            return next;
+        }
+        let refused = self.0.asks(Ir::empty()).raw();
+        refused
+            .with("openedCardInstanceId", Ir::Null)
+            .with("refusal", "noLegalAction")
+    }
+}
+
+#[test]
+fn a_refused_opening_is_asked_once() {
+    let engine = Engine::new(vec![("a", vec![cast("a", "Ant")])]);
+    let first = engine.shows.borrow().clone();
+    let there = position("precombatMain", 20, vec![], vec![], vec![], &[]);
+    let table = Rc::new(Refuses(engine.clone()));
+    let asks = || {
+        Decision::new(
+            "priority:2:0:0".into(),
+            "p1".into(),
+            first.clone(),
+            there.clone(),
+            Some(table.clone()),
+        )
+    };
+    let decision = asks();
+    let x = |n: i64| ir!({"decisions": ir!({"xValue": n})});
+    for _ in 0..5 {
+        assert!(!decision.open("b".into(), Some(&x(3))));
+        assert!(decision.refusal().is_some());
+        assert!(!decision.open("b".into(), Some(&x(2))));
+        // (what is offered is asked each time: the Engine must show it when it is taken)
+        assert!(decision.open("a".into(), None));
+        assert_eq!(decision.actions_of("castSpell").len(), 1);
+    }
+    let times = |id: &str| engine.opened.borrow().iter().filter(|o| *o == id).count();
+    assert_eq!((times("b"), times("a")), (2, 5));
+    // another question is another position
+    assert!(!asks().open("b".into(), Some(&x(3))));
+    assert_eq!(times("b"), 3);
+}
+
 fn lands(n: usize) -> Vec<Ir> {
     (0..n)
         .map(|i| card(&format!("l{i}"), mountain(), "p1"))

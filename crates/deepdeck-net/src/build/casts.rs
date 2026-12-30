@@ -497,6 +497,12 @@ impl Asking {
                         times: self.times,
                     });
                 }
+                // another cost than mana (its hand discarded): no number says it, and it is asked all the same
+                "tryPayCost" => self.out.push(Ask {
+                    under: under.clone(),
+                    amount: None,
+                    times: self.times,
+                }),
                 "conditional" => {
                     let condition = effect.get("condition");
                     if condition.kind() == "costWasPaid" {
@@ -2457,6 +2463,12 @@ impl Builder {
         let mut acts = false; // whether the spell does something with no target chosen
         let storm = keywords(definition).contains(&Sym::from("storm"));
         let ability = sym!("ability:{side}:{name}");
+        let resolves_away = ["Instant", "Sorcery"].map(|kind| is_type(definition, kind.into()));
+        if storm && resolves_away == [false; 2] {
+            // its copies become tokens (CR 608.3f, 702.40a), each entering with the ones before it there: of one kind, they
+            // would share their counters
+            self.said("storm:permanentCopies");
+        }
         for (index, rule) in rules
             .iter()
             .enumerate()
@@ -2464,6 +2476,7 @@ impl Builder {
         {
             let (ins, mut outs, more) = self.effect_arcs(side, name, index as i64);
             outs.extend(self.land_untaps(side, rule));
+            outs.extend(self.next_copies(side, name, rule));
             acts = acts || !ins.is_empty() || !outs.is_empty();
             t.inputs.extend(ins.iter().copied());
             if storm {

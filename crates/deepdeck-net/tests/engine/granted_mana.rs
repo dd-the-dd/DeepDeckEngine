@@ -116,7 +116,7 @@ fn said(table: &Table) -> bool {
 }
 
 /// My main phase with these permanents, these cards in my hand and my graveyard; the other player's permanents.
-fn main_phase(mine: Vec<Value>, foes: Vec<Value>, hand: &[&str], graveyard: &[&str]) -> Value {
+pub fn main_phase(mine: Vec<Value>, foes: Vec<Value>, hand: &[&str], graveyard: &[&str]) -> Value {
     let named = |cards: &[&str]| -> Vec<Value> {
         cards.iter().map(|c| json!({"definitionId": c})).collect()
     };
@@ -153,7 +153,7 @@ fn rays() -> Vec<&'static str> {
 }
 
 /// What the net lets me cast once I made any of the mana my permanents make.
-fn paid(net: &Live, marking: &Marking) -> BTreeSet<String> {
+pub fn paid(net: &Live, marking: &Marking) -> BTreeSet<String> {
     let mut found = BTreeSet::new();
     let mut waiting = vec![net.settle(marking)];
     let mut seen = BTreeSet::new();
@@ -191,7 +191,7 @@ fn shown(moves: &BTreeSet<String>) -> String {
     names.join(", ")
 }
 /// What I may cast at my first priority, the same in the Engine and in the net.
-fn cast(table: &Table, position: &Value) -> String {
+pub fn cast(table: &Table, position: &Value) -> String {
     let asked = table.try_turns(position, 1, |_, request| {
         (!mine(request)).then(|| idle(request))
     });
@@ -396,4 +396,72 @@ fn a_condition_the_net_does_not_read_is_said() {
     assert!(said(&table));
     let mut given = table.net.transitions.all().into_iter();
     assert!(!given.any(|t| t.told("manaGiven").truthy()));
+}
+
+/// "Nonbasic lands are Mountains" (CR 305.7): they lose what they do and tap for {R}; what another permanent gives them
+/// stays, but for a land that has become one too.
+#[test]
+fn nonbasic_lands_of_one_type() {
+    let moon: Printed = (
+        "Blood Moon",
+        "Enchantment",
+        "{2}{R}",
+        "",
+        "Nonbasic lands are Mountains.",
+    );
+    let harbinger: Printed = (
+        "Harbinger of the Seas",
+        "Creature — Merfolk Wizard",
+        "{1}{U}{U}",
+        "2/2",
+        "Nonbasic lands are Islands.",
+    );
+    let grove: Printed = (
+        "Lonely Grove",
+        "Land",
+        "",
+        "",
+        "{T}: Add {G}.\n{1}, {T}: You gain 1 life.",
+    );
+    let dual: Printed = ("Plain Dual", "Land — Forest Island", "", "", "");
+    let tomb: Printed = (
+        "Urborg, Tomb of Yawgmoth",
+        "Legendary Land",
+        "",
+        "",
+        "Each land is a Swamp in addition to its other land types.",
+    );
+    let cards = [
+        moon, harbinger, grove, dual, tomb, LANTERN, BEAR, TWIN, FOREST,
+    ];
+    let mut deck: Vec<Printed> = cards.iter().chain(&RAYS).flat_map(|c| [*c; 4]).collect();
+    deck.extend([SWAMP; 12]);
+    let table = Table::new(&deck, &deck);
+    let with = |mine: &[&str], foes: &[&str]| {
+        let mine = mine.iter().map(|c| one(c));
+        let mine = mine.chain(tapped("Swamp", 1)).collect();
+        let foes = foes.iter().map(|c| one(c)).collect();
+        cast(&table, &main_phase(mine, foes, &rays(), &[]))
+    };
+    let (moon, sea) = (["Blood Moon"], ["Harbinger of the Seas"]);
+    assert_eq!(with(&["Lonely Grove"], &[]), "Green Ray");
+    assert_eq!(with(&["Lonely Grove"], &moon), "Red Ray");
+    assert_eq!(with(&["Lonely Grove"], &sea), "Blue Ray");
+    assert_eq!(with(&["Lonely Grove", "Blood Moon"], &[]), "Red Ray");
+    assert_eq!(with(&["Plain Dual"], &[]), "Blue Ray, Green Ray");
+    assert_eq!(with(&["Plain Dual"], &moon), "Red Ray");
+    assert_eq!(with(&["Forest"], &moon), "Green Ray");
+    // its other ability
+    let both = ["Lonely Grove", "Forest"];
+    assert!(with(&both, &[]).contains("activate Lonely Grove"));
+    assert_eq!(with(&both, &moon), "Green Ray, Red Ray");
+    // a land that gives the others a type is a Mountain and nothing else
+    let swamps = ["Urborg, Tomb of Yawgmoth", "Forest"];
+    assert_eq!(with(&swamps, &[]), "Black Ray, Green Ray");
+    assert_eq!(with(&swamps, &moon), "Green Ray, Red Ray");
+    // what an artifact gives them stays
+    let mine = tapped("Chromatic Lantern", 1).chain([one("Lonely Grove")]);
+    let foes = vec![one("Blood Moon")];
+    let position = main_phase(mine.collect(), foes, &rays(), &[]);
+    assert_eq!(cast(&table, &position), ANY);
 }

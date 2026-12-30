@@ -3,15 +3,22 @@
 //! Owns `marking_from_decision` (where every card, creature, counter and combat step of an observed game stands in the net's
 //! places) and `known_library_depth`.
 
+use crate::build::attack_declarations::DECLARED;
+use crate::build::chosen_types::ANY_TYPE;
 use crate::build::combat_moves::strike_steps;
+use crate::build::copied_spells::copies_owed;
 use crate::build::core::str_or;
+use crate::build::countered_spells::mana_owed;
+use crate::build::event_counts::{CAST_FROM_HAND, cast_from_hand};
 use crate::build::mana::typed_place;
+use crate::build::statics::WEAKENED;
 use crate::build::step_mana::main_phase_marks;
+use crate::build::tapped_arrivals::tapped_newcomers;
 use crate::build::tools::{parts, text_of, text_or};
 use crate::build::turn::set_phase;
 use crate::cards::readers::{
     PROTECTED, RETURNED_AS, definition, impending_name, keywords, main_deck, no_creature, node_at,
-    number,
+    number, weakened_by,
 };
 use crate::kinds::{
     Body, COLORLESS, EARTH, UNKNOWN_KIND, UNKNOWN_TOKEN, animated_kinds, color_word, keyword_kind,
@@ -20,7 +27,7 @@ use crate::kinds::{
 use crate::net::{BIG_GUARD, count};
 use crate::pynum::floor_div_f;
 use crate::zones::{BATTLEFIELD_ZONES, COLORS, KNOWN_DEPTH, KNOWN_DEPTH_CAP, STEPS, engine_step};
-use crate::{Arcs, Guard, Ir, Map, Marking, PetriNet, Set, Sym, sym};
+use crate::{Arcs, Guard, Ir, Map, Marking, PetriNet, Set, Sym, ir, sym};
 
 /// The ids of the Engine's once-per-turn activation limits (CR 602.5b, 606.3, 702.142a): a permanent whose ability with such a
 /// limit was activated this turn carries the flag `<id>:turn:<turn>`.
@@ -586,7 +593,23 @@ fn read_decision(
         }
         // what an effect lets happen, or forbids, for a time (`lasting_statics`): those still in force
         let front = format!("lasting:{side}:");
-        for place in net.places.keys().filter(|p| p.starts_with(&front)) {
+        let weakens = format!("{front}{WEAKENED}:next:");
+        for (source, _) in weakening(observation, whose) {
+            let of = |place: &&Sym| {
+                place.as_str().strip_prefix(&weakens).is_some_and(|rest| {
+                    source_named(&source, rest.split(":rules[").next().unwrap_or(""))
+                })
+            };
+            // (a card and its face are two names of one source: one place)
+            if let Some(place) = net.places.keys().filter(of).min() {
+                marking.add(*place, 1.0);
+            }
+        }
+        for place in net
+            .places
+            .keys()
+            .filter(|p| p.starts_with(&front) && !p.starts_with(&weakens))
+        {
             let mut said = place.as_str().splitn(5, ':').skip(2);
             let (kind, _, of) = (said.next(), said.next(), said.next().unwrap_or(""));
             let n = maps(observation, "events")
@@ -624,6 +647,18 @@ fn read_decision(
                     .iter()
                     .filter(|e| e.kind() == "lifeGained")
                     .fold(0.0, |sum, e| sum + number(e.get("detail").get("amount"))),
+            );
+        }
+        let discarded = sym!("discardedAtTurn:{side}");
+        if net.has(discarded) {
+            marking.set(discarded, -events("cardDiscarded")); // (below the counter's 0 too)
+        }
+        let from_hand = sym!("{CAST_FROM_HAND}{side}");
+        if net.has(from_hand) {
+            let casts = own_events.iter().filter(|e| e.kind() == "spellCast");
+            marking.set(
+                from_hand,
+                casts.filter(|e| cast_from_hand(e)).count() as f64,
             );
         }
         let searched = sym!("searched:{side}");
@@ -738,7 +773,10 @@ fn read_decision(
             }
         }
         let limit = player.find("maxHandSize");
-        if limit.is_some_and(Ir::is_null) {
+        // "you get an emblem with \"You have no maximum hand size.\"": its rule lasts as long as the game
+        let emblem = maps(observation, "ruleModifiers")
+            .any(|m| m.kind() == "noMaximumHandSize" && m.get("playerId") == player.get("id"));
+        if emblem || limit.is_some_and(Ir::is_null) {
             let endless = sym!("noMaxHand:{side}");
             marking.set(
                 endless,
@@ -984,6 +1022,10 @@ fn read_decision(
             } else {
                 "bf"
             };
+            let newcomers = tapped_newcomers(side, name);
+            if sick && zone == "tapped" && net.has(newcomers) {
+                marking.add(newcomers, 1.0); // untapped this turn, it can't attack yet (`tapped_arrivals`)
+            }
             permanents.insert(instance, (side, kind));
             zones.insert(instance, zone);
             if creature && attacking.contains(&instance) {
@@ -1057,7 +1099,14 @@ fn read_decision(
                         live_stat(card, &definition, "toughness"),
                     )
                 };
-                boosts.entry(kind).or_default().push(power - info.power);
+                // (what its attack took off is not its kind's: `attack_power` counts it)
+                let taken = if attacking.contains(&instance) {
+                    taken_by_attack(observation, &turn_events, instance, whose)
+                } else {
+                    0.0
+                };
+                let own = power + taken - info.power;
+                boosts.entry(kind).or_default().push(own);
                 toughs
                     .entry(kind)
                     .or_default()
@@ -1088,6 +1137,16 @@ fn read_decision(
                 let told = typed_place(side, name, kind);
                 if net.has(told) {
                     marking.add(told, 1.0);
+                }
+            }
+            if let Some((counter, pools)) = net.chosen_types.get(&(side, name)) {
+                // the counters of the type it chose (`typed_counters`)
+                let chosen = chosen_type(card, &definition);
+                let pool = chosen
+                    .and_then(|kind| pools.get(&kind))
+                    .or_else(|| pools.get(&Sym::from(ANY_TYPE)));
+                if let Some(pool) = pool {
+                    marking.add(*pool, number(counters.get(counter.as_str())));
                 }
             }
             if let Some(places) = named_by.get(&(side, name)) {
@@ -1274,6 +1333,13 @@ fn read_decision(
             marking.set(place, BIG_GUARD);
         }
     }
+    for modifier in
+        maps(observation, "ruleModifiers").filter(|m| m.kind() == "delayedSpellCastTrigger")
+    {
+        let mine = text_of(modifier.get("playerId")) == me_id;
+        let side = if mine { "me" } else { "opponent" };
+        copies_owed(net, &mut marking, side.into(), modifier);
+    }
     // a delayed trigger that waits for its step and stands on its own (`later_triggers`)
     for modifier in maps(observation, "ruleModifiers").filter(|m| m.kind() == "delayedStepTrigger")
     {
@@ -1282,6 +1348,7 @@ fn read_decision(
         } else {
             "opponent"
         };
+        mana_owed(net, &mut marking, side.into(), modifier); // (a countered spell's)
         let source = modifier.get("sourceCard").get("definition");
         let name = text_of(source.get("name"));
         let name = faces.get(&name).copied().unwrap_or(name);
@@ -1441,7 +1508,7 @@ fn read_decision(
                 for (place, weight) in attack
                     .outputs
                     .iter()
-                    .filter(|(place, _)| place.starts_with("trig:"))
+                    .filter(|(place, _)| place.starts_with("trig:") || place.starts_with(DECLARED))
                 {
                     let more = weight.value(&before);
                     marking.add(*place, more);
@@ -1956,6 +2023,48 @@ fn in_force(event: &Ir, turn: &Ir) -> bool {
     event.kind() == "temporaryStaticModifiersInstalled"
         && (last.is_null() || number(turn) <= number(last))
         && (before.is_null() || number(turn) < number(before))
+}
+/// The triggers this player installed that weaken attackers and still wait for their turn (`weakens_attackers`): each
+/// source, as `source_named` reads it, and the power lost.
+fn weakening(observation: &Ir, player: Sym) -> Vec<(Ir, f64)> {
+    maps(observation, "ruleModifiers")
+        .filter(|m| {
+            m.kind() == "delayedTriggeredAbility"
+                && m.get("event").kind() == "permanentAttacks"
+                && text_of(m.get("controllerId")) == player
+        })
+        .filter_map(|m| {
+            let [effect] = m.get("effects").items() else {
+                return None;
+            };
+            Some((ir!({"detail": m.clone()}), weakened_by(effect)?))
+        })
+        .collect()
+}
+/// The power such triggers of the other player already took off this attacker this turn: as many as resolved.
+fn taken_by_attack(observation: &Ir, events: &[&Ir], attacker: Sym, controller: Sym) -> f64 {
+    let players = maps(observation, "players").map(|p| text_of(p.get("id")));
+    let mut losses: Vec<f64> = players
+        .filter(|p| *p != controller)
+        .flat_map(|p| weakening(observation, p))
+        .map(|(_, less)| less)
+        .collect();
+    let mut taken = 0.0;
+    for event in events {
+        let detail = event.get("detail");
+        if event.kind() != "powerToughnessModified"
+            || text_of(event.get("cardInstanceId")) != attacker
+            || text_of(event.get("playerId")) == controller
+            || number(detail.get("toughness")) != 0.0
+        {
+            continue;
+        }
+        let less = -number(detail.get("power"));
+        if let Some(at) = losses.iter().position(|loss| *loss == less) {
+            taken += losses.swap_remove(at);
+        }
+    }
+    taken
 }
 /// Is the card an effect came from called `name` in the net: by its own name, its whole card's or a face's?
 fn source_named(event: &Ir, name: &str) -> bool {

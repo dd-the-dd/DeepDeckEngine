@@ -167,7 +167,7 @@ impl Clock {
         (self.now)()
     }
     /// The time, or the steps made when the work is counted.
-    fn work(&self) -> f64 {
+    pub(crate) fn work(&self) -> f64 {
         if self.timed.get() {
             self.now()
         } else {
@@ -465,10 +465,10 @@ impl WinShare {
 
     /// `TreeAgent::turned`
     pub fn turned(&self) {
-        self.turns.take();
-        self.steps.take();
-        self.leaves.take();
-        self.toll_sets.take();
+        crate::later::drops(self.turns.take());
+        crate::later::drops(self.steps.take());
+        crate::later::drops(self.leaves.take());
+        crate::later::drops(self.toll_sets.take());
         self.debts.turned();
         if let Some(potential) = &self.potential {
             potential.turned();
@@ -1468,6 +1468,10 @@ impl WinShare {
             let ends: Vec<Marking> = ends.collect();
             (!ends.is_empty()).then_some((side, ends))
         })
+    }
+
+    pub(crate) fn is_toll(&self, place: Sym) -> bool {
+        self.tolls.iter().any(|toll| toll.place == place)
     }
 
     fn toll_waiting(&self, marking: &Marking) -> Option<&Toll> {

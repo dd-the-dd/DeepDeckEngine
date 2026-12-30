@@ -12,6 +12,20 @@ use super::*;
 /// The IR kind of the reference.
 pub(super) const GRANTING_SOURCE: &str = "grantingSource";
 
+/// The mark of a rule a resolved effect granted to a permanent for as long
+/// as it stays there: it is neither rules text a land loses when its subtype
+/// is set (CR 305.7) nor a copiable value (CR 707.2).
+pub(super) const GRANTED_BY_EFFECT: &str = "grantedByEffect";
+
+/// The rule as it is recorded on the permanent it was granted to.
+pub(super) fn granted_by_effect(ability: &Value) -> Value {
+    let mut ability = ability.clone();
+    if let Some(ability) = ability.as_object_mut() {
+        ability.insert(GRANTED_BY_EFFECT.to_string(), Value::Bool(true));
+    }
+    ability
+}
+
 impl GameEngine {
     /// The grantor of the resolving ability, while it is on the battlefield.
     pub(in crate::engine) fn granting_source_target(

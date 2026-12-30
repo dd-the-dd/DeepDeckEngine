@@ -866,7 +866,7 @@ pub struct Potential {
 impl Potential {
     /// `TreeAgent::turned`
     pub fn turned(&self) {
-        self.line_worths.take();
+        crate::later::drops(self.line_worths.take());
         if let Some(resources) = &self.resources {
             resources.turned();
         }

@@ -13,7 +13,7 @@ use crate::pynum::{first_min, pymax, pymin};
 use crate::sym;
 use crate::sym::Sym;
 use crate::zones::STEPS;
-use crate::{Map, Set};
+use crate::{Map, Set, constant};
 use rustc_hash::FxHashMap;
 use std::cell::RefCell;
 use std::sync::Arc;
@@ -112,6 +112,8 @@ pub struct Relaxation {
     net: Arc<PetriNet>,
     pub player: Sym,
     pub budgets: bool,
+    /// `reach`: the places something takes from. Nothing is sure to stay there.
+    falling: Option<Set<Sym>>,
     pub max_layers: i64,
     period: usize,
     goal: u32,
@@ -165,17 +167,45 @@ struct Compiled {
     transfers: Vec<(Sym, Sym)>,
 }
 
-fn compile(net: &PetriNet, player: Sym, goal: Sym) -> (Vec<Compiled>, FxHashMap<Sym, Vec<usize>>) {
+/// What `Relaxation::reach` goes through.
+#[derive(Clone, Copy)]
+pub struct Reach<'a> {
+    /// The moves that can be made at all, whoever makes them.
+    pub made: &'a dyn Fn(&Transition) -> bool,
+    /// Those after which the net does not say everything: the goal counts as reached.
+    pub beyond: &'a dyn Fn(&Transition) -> bool,
+    /// What a move gives that never comes.
+    pub withheld: &'a dyn Fn(&Transition, Sym) -> bool,
+}
+
+fn compile(
+    net: &PetriNet,
+    player: Sym,
+    goal: Sym,
+    reach: Option<Reach>,
+) -> (Vec<Compiled>, FxHashMap<Sym, Vec<usize>>) {
     let mut producers: FxHashMap<Sym, Vec<usize>> = FxHashMap::default();
+    let beyond = |t: &Transition| reach.is_some_and(|reach| (reach.beyond)(t));
+    let given = |t: &Transition, p: Sym| !reach.is_some_and(|reach| (reach.withheld)(t, p));
     for (i, t) in net.transitions.values().enumerate() {
-        let theirs = t.side.is_some_and(|s| s != player);
-        if theirs && (CHOICES.contains(&t.kind.as_str()) || t.told("unseen").truthy()) {
+        let left_out = match reach {
+            Some(reach) => !(reach.made)(t),
+            None => {
+                t.side.is_some_and(|s| s != player)
+                    && (CHOICES.contains(&t.kind.as_str()) || t.told("unseen").truthy())
+            }
+        };
+        if left_out {
             continue;
+        }
+        if beyond(t) {
+            producers.entry(goal).or_default().push(i);
         }
         for place in t
             .outputs
             .iter()
             .map(|(p, _)| *p)
+            .filter(|p| given(t, *p))
             .chain(t.transfers.iter().map(|(_, b)| *b))
         {
             producers.entry(place).or_default().push(i);
@@ -239,7 +269,8 @@ fn compile(net: &PetriNet, player: Sym, goal: Sym) -> (Vec<Compiled>, FxHashMap<
                     .outputs
                     .iter()
                     .copied()
-                    .filter(|(p, _)| wanted.contains(p))
+                    .filter(|(p, _)| wanted.contains(p) && given(written, *p))
+                    .chain(beyond(written).then(|| (goal, constant(1.0))))
                     .collect(),
                 transfers: t
                     .transfers
@@ -256,8 +287,29 @@ fn compile(net: &PetriNet, player: Sym, goal: Sym) -> (Vec<Compiled>, FxHashMap<
 
 impl Relaxation {
     pub fn new(net: Arc<PetriNet>, player: Sym, budgets: bool) -> Self {
+        Self::within(net, player, budgets, None)
+    }
+
+    /// The one whose infinite `h` (`capped`: None) is a proof: no order of these moves reaches the goal. Where `new` reads the
+    /// least of a place as what it holds at first, this one reads nothing once a move may take from it.
+    pub fn reach(net: Arc<PetriNet>, player: Sym, reach: Reach) -> Self {
+        Self::within(net, player, true, Some(reach))
+    }
+
+    fn within(net: Arc<PetriNet>, player: Sym, budgets: bool, reach: Option<Reach>) -> Self {
         let goal = sym!("Victory:{player}");
-        let (compiled, producers) = compile(&net, player, goal);
+        let falling = reach.map(|reach| {
+            let made = net.transitions.values().filter(|t| (reach.made)(t));
+            let mut falling: Set<Sym> = Set::default();
+            for t in made {
+                falling.extend(t.inputs.iter().map(|(p, _)| *p));
+                falling.extend(t.transfers.iter().map(|(p, _)| *p));
+                falling.extend(t.resets.iter().copied());
+                falling.extend(t.generic.map(|(side, _)| sym!("mana:{side}")));
+            }
+            falling
+        });
+        let (compiled, producers) = compile(&net, player, goal, reach);
         let mut program = Program::default();
         let mut memo = Memo::default();
         net.places.keys().for_each(|p| {
@@ -276,6 +328,7 @@ impl Relaxation {
             goal: program.place(goal),
             player,
             budgets,
+            falling,
             max_layers: MAX_LAYERS,
             by_id: ids
                 .iter()
@@ -752,7 +805,7 @@ impl Eval<'_> {
             }
             let ok = match r.conditions[i] {
                 Condition::Below(p, w) => self.s.lo.at(p) <= self.high(w),
-                Condition::Stuck(p, v) => self.s.lo.at(p) >= v,
+                Condition::Stuck(p, v) => self.s.hi.at(p) >= v, // (nothing adds to it: what it held at first)
             };
             self.s.held[i] = Some(ok);
             ok
@@ -1172,13 +1225,15 @@ impl Eval<'_> {
         let pumps: &[Pump] = if self.omega { &r.pumps } else { &[] };
         let mut running = vec![false; pumps.len()];
         self.s.stamp += 1;
-        let start: Vec<(u32, f64)> = marking
-            .iter()
-            .map(|(name, v)| (self.s.place(r, name), v))
-            .collect();
-        for (p, v) in &start {
-            self.s.lo.set(*p, *v);
-            self.s.hi.set(*p, *v);
+        let falls = |name: Sym| r.falling.as_ref().is_some_and(|held| held.contains(&name));
+        let mut start: Vec<(u32, f64)> = Vec::new();
+        for (name, v) in marking.iter() {
+            let p = self.s.place(r, name);
+            self.s
+                .lo
+                .set(p, if falls(name) { pymin(0.0, v) } else { v });
+            self.s.hi.set(p, v);
+            start.push((p, v));
         }
         let mut agenda = Vec::new();
         r.unanchored.iter().for_each(|c| self.join(*c, &mut agenda));

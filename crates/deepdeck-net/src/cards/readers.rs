@@ -10,7 +10,8 @@ use crate::cards::graph::{in_main, other};
 use crate::cards::own_subtypes::with_own_subtypes;
 use crate::expr::constant;
 use crate::kinds::{
-    BLOCKS_ONLY_FLYERS, DESTROYS_DAMAGED, Keywords, granted, is_combat_keyword, protection_choices,
+    ATTACKS_ALONE, BLOCKS_ONLY_FLYERS, DESTROYS_DAMAGED, Keywords, granted, is_combat_keyword,
+    protection_choices,
 };
 use crate::pynum::pymax;
 use crate::{Guard, Ir, Map, Set, Sym, ir, sym};
@@ -61,8 +62,9 @@ pub const FLAG_KEYWORDS: [&str; 5] = [
 /// The name suffix of a card that came back with other types ("it's an enchantment").
 pub const RETURNED_AS: &str = " (no creature)";
 /// The value an event gives its triggers ("that much"), by the decision id they read it from.
-pub const EVENT_AMOUNTS: [(&str, &str); 2] = [
+pub const EVENT_AMOUNTS: [(&str, &str); 3] = [
     ("lifeGained", "lifeGainedAmount"),
+    ("lifeLost", "lifeLostAmount"),
     ("combatDamageToPlayer", "damageAmount"),
 ];
 pub const OWN_REMOVALS: [&str; 4] = [
@@ -142,7 +144,7 @@ fn maps(value: &Ir) -> Vec<&Ir> {
     value.items().iter().filter(|e| e.is_map()).collect()
 }
 /// `rule.get("activeFaceIndex", 0) in (0, None)`.
-fn on_front(rule: &Ir) -> bool {
+pub fn on_front(rule: &Ir) -> bool {
     let face = rule.get("activeFaceIndex");
     face.is_null() || *face == Ir::Int(0)
 }
@@ -150,7 +152,7 @@ fn creature() -> Ir {
     ir!({"kind": "cardTypeContains", "value": "Creature"})
 }
 /// "it would enter the battlefield", of the card itself.
-fn enters_itself(rule: &Ir) -> bool {
+pub fn enters_itself(rule: &Ir) -> bool {
     let event = rule.get("event");
     rule.kind() == "replacementEffect"
         && event.kind() == "wouldEnterBattlefield"
@@ -635,10 +637,23 @@ pub fn keywords(definition: &Ir) -> Set<Sym> {
         {
             found.insert(BLOCKS_ONLY_FLYERS.into());
         }
+        if rule
+            .get("modifiers")
+            .items()
+            .iter()
+            .any(|m| attacks_alone(m) && m.get("object").kind() == "self")
+        {
+            found.insert(ATTACKS_ALONE.into());
+        }
     }
     found
 }
 
+/// "can only attack alone", said of the permanent itself or of the one an Aura enchants.
+pub fn attacks_alone(modifier: &Ir) -> bool {
+    modifier.kind() == "attackAlone"
+        && matches!(modifier.get("object").kind(), "self" | "attachedPermanent")
+}
 pub fn blocks_only_flyers(modifier: &Ir) -> bool {
     modifier.kind() == "blockRestriction"
         && modifier
@@ -2486,8 +2501,16 @@ pub fn target_controllers(definition: &Ir, path: Sym) -> Set<Sym> {
             sides(&["foe"])
         }
         "you" | "controllerOf" if !object.truthy() || object.kind() == "self" => sides(&["own"]),
+        // "a permanent that player controls": who controls what destroyed one of yours
+        "triggeringPlayer" if destroyed_by_foe(definition, path) => sides(&["foe"]),
         _ => sides(&["foe", "own"]),
     }
+}
+/// Is `path` in a rule that triggers on what an opponent destroys?
+fn destroyed_by_foe(definition: &Ir, path: Sym) -> bool {
+    let rule = path.as_str().split('.').next().unwrap_or("");
+    let event = node_at(definition.get("rules"), rule.into());
+    event.get("event").kind() == "opponentDestroyedControlledPermanent"
 }
 
 /// What becomes of a target exiled by an effect that also returns it (`flicker`).
@@ -2618,6 +2641,42 @@ pub fn effect_paths(node: &Ir, path: Sym) -> Vec<(Sym, Ir)> {
     let mut out = Vec::new();
     visit(node, &path, &mut out);
     out
+}
+
+/// "Until your next turn, whenever a creature attacks you or a planeswalker you control, it gets -N/-0 until end of turn"
+/// (CR 603.7): the N of this installed trigger, or None for another one.
+pub fn weakens_attackers(node: &Ir) -> Option<f64> {
+    let (event, duration) = (node.get("event"), node.get("duration"));
+    let [effect] = node.get("effects").items() else {
+        return None;
+    };
+    let me =
+        |defender: &Ir| defender.kind() == "player" && controller_of_self(defender.get("player"));
+    let defender = event.get("defender");
+    let read = node.kind() == "installDelayedTriggeredAbility"
+        && controller_of_self(node.get("controller"))
+        && duration.kind() == "untilNextTurn"
+        && controller_of_self(duration.get("player"))
+        && event.kind() == "permanentAttacks"
+        && *event.get("attacker") == ir!({"kind": "cardTypeContains", "value": "Creature"})
+        && (me(defender)
+            || defender.kind() == "union" && defender.get("operands").items().iter().any(me));
+    if !read {
+        return None;
+    }
+    weakened_by(effect)
+}
+/// The N of "it gets -N/-0 until end of turn", said of the permanent a trigger's event names.
+pub fn weakened_by(effect: &Ir) -> Option<f64> {
+    let (power, toughness) = (effect.get("power"), effect.get("toughness"));
+    let read = effect.kind() == "modifyPowerToughness"
+        && effect.get("object").kind() == "triggeringPermanent"
+        && effect.get("duration").kind() == "untilEndOfCurrentTurn"
+        && power.kind() == "integer"
+        && toughness.kind() == "integer"
+        && number(toughness.get("value")) == 0.0;
+    let less = -number(power.get("value"));
+    (read && less > 0.0).then_some(less)
 }
 
 pub fn controller_of_self(player: &Ir) -> bool {

@@ -1,20 +1,25 @@
 //! The same moves played by the Engine and by the net, from the same position: what each allows and what each gives.
 //! The cards are compiled from their Oracle text, as for a match.
 
+mod attack_alone;
 mod attack_limits;
 mod cast_facts;
+mod chosen_types;
 mod combat_rules;
 mod compact;
 mod counter_tax;
 mod damage_watchers;
 mod declared;
+mod enchanted_costs;
 mod equipment;
 mod face_down;
 mod falls_and_shroud;
 mod granted_mana;
 mod graveyard_pick;
 mod impending;
+mod lands_set;
 mod lasting;
+mod mana_multiplied;
 mod mill_until;
 mod mobilize;
 mod names;
@@ -22,15 +27,21 @@ mod new_object;
 mod offers;
 mod once_a_turn;
 mod payments;
+mod plays;
 mod protection;
 #[path = "../shared/same_moves.rs"]
 mod same_moves;
 mod searches;
 mod speed;
+mod spells_kept_going;
+mod storm_tokens;
+mod tapped_arrivals;
 mod tapped_costs;
 mod tolls;
 mod trap_costs;
+mod turn_events;
 mod unread;
+mod walkers;
 mod waterbend;
 mod whole_cards;
 

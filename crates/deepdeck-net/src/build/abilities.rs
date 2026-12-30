@@ -1,9 +1,13 @@
 //! Port of `petri_build_abilities.py`: activated and triggered abilities, and the signals that feed triggers.
 
 use super::attachments::enchants_own;
+use super::attack_declarations::{Declared, declared_attack};
 use super::core::{Builder, card_of};
 use super::counters::any_exiled;
+use super::destructions::DESTROYED_BY_FOE;
 use super::effects::times;
+use super::life_payments::{paid_life, pays_life};
+use super::locks::PUT_TAPPED;
 use super::statics::IN_PLAY;
 use super::tools::{
     Entry, none_in, one, parts, path_of, rest_after, some_in, tag, terms_of, text_of, text_or, tok,
@@ -463,6 +467,31 @@ fn mana_arcs(side: Sym, units: &Map<Sym, i64>) -> impl Iterator<Item = (Sym, Exp
         .chain([whole])
 }
 
+/// The filter of "if it's a <...> card, add mana" about the one card an ability targets and moves: the mana of that branch is
+/// all the ability adds.
+fn mana_if_picked(rule: &Ir) -> Option<&Ir> {
+    let effects = rule.get("effects").items();
+    let moved = effects
+        .iter()
+        .find(|e| e.kind() == "moveCards")?
+        .get("cards");
+    let adds = |node: &Ir| {
+        let all = node.walk();
+        all.iter().filter(|n| n.kind() == "addMana").count()
+    };
+    let branch = effects.iter().find(|e| {
+        let (condition, object) = (e.get("condition"), e.get("condition").get("object"));
+        matches!(e.kind(), "conditional" | "conditionalEffect")
+            && condition.kind() == "objectMatchesFilter"
+            && object.kind() == "chosenTarget"
+            && moved.kind() == "chosenTargets"
+            && object.get("id") == moved.get("id")
+            && adds(e.get("then")) > 0
+    })?;
+    (adds(branch.get("then")) == adds(rule.get("effects")))
+        .then(|| branch.get("condition").get("where"))
+}
+
 /// `costs`, and the cards chosen to pay them ("exile a card from your graveyard") among the arcs `picked` has more than
 /// `base`: those of the zones a pick of the cost takes from and puts in, and no pick of the effect.
 fn with_cards_paid(
@@ -658,7 +687,9 @@ impl Builder {
             return;
         }
         self.self_pumps(&mut t, side, name, rule);
-        let added = mana_added(rule);
+        let mut added = mana_added(rule);
+        // "if it's a green card, add one mana": known once the card is picked
+        let if_picked = mana_if_picked(rule).map(|where_| (where_, std::mem::take(&mut added)));
         // several mana of one colour its controller chooses ("add three mana of any one colour")
         let mut by_color: Vec<(Sym, i64)> = vec![];
         for (color, units) in &added {
@@ -696,7 +727,11 @@ impl Builder {
                 }
             }
         }
-        if t.outputs.is_empty() && !untaps && !pays_counters {
+        // (a card it takes from a zone is its product, once picked; one from outside the game may also be in exile)
+        let takes = picks
+            .iter()
+            .any(|(_, from, _)| matches!(from.as_str(), "graveyard" | "library" | "hand"));
+        if t.outputs.is_empty() && !takes && !untaps && !pays_counters {
             self.said("activated:noProduct");
         }
         if added.is_empty() && taps.is_empty() && !untaps && self.in_two_moves(rule) {
@@ -726,8 +761,26 @@ impl Builder {
         }
         for (chosen, numbers) in cases {
             self.chosen = numbers; // the targets' damage reads the chosen number too
+            let mut ways = vec![];
             for picked in self.expand_picks(&chosen, &picks) {
-                let mut picked = picked;
+                let gives = if_picked.as_ref().filter(|(where_, _)| {
+                    self.defined(side, text_of(picked.told("picks")))
+                        .is_some_and(|card| self.matches(card, where_))
+                });
+                let Some((_, added)) = gives else {
+                    ways.push(picked);
+                    continue;
+                };
+                for (color, units) in added {
+                    let mut t = picked.clone();
+                    if let Some(color) = color {
+                        t.id = sym!("{}:{color}", t.id);
+                    }
+                    t.outputs.extend(mana_arcs(side, units));
+                    ways.push(t);
+                }
+            }
+            for mut picked in ways {
                 picked.paid = chosen
                     .paid
                     .as_ref()
@@ -1428,6 +1481,7 @@ impl Builder {
             let block = block_event(item);
             let mut blocks = false; // read as a block trigger
             let mut arrived: Option<Ir> = None;
+            let mut declared: Option<Declared> = None;
             let mut chapters: Vec<i64> = vec![];
             let label: Option<Sym> = if kind == "stepBegan" {
                 // (`step_pass` reads whose step it is: its controller's, or `@` the player's)
@@ -1510,6 +1564,13 @@ impl Builder {
                         .collect::<Vec<_>>()
                         .join(", ")
                 ))
+            } else if kind == DESTROYED_BY_FOE && player == "controllerOf" {
+                Some("a permanent of its controller's is destroyed".into())
+            } else if pays_life(item) {
+                Some("life paid".into())
+            } else if let Some(found) = declared_attack(item) {
+                declared = Some(found);
+                Some("attackers are declared".into())
             } else if let Some(found) = arrival(item) {
                 arrived = Some(found);
                 Some("put into a graveyard".into())
@@ -1579,7 +1640,7 @@ impl Builder {
                 } else {
                     self.combat_watchers.push((place, side, name, where_));
                 }
-            } else if kind == "controlledCreaturesAttacked" {
+            } else if kind == "controlledCreaturesAttacked" && declared.is_none() {
                 self.attack_triggers
                     .push((place, side, item.get("where").clone()));
             } else if let Some(block) = block.filter(|_| blocks) {
@@ -1654,6 +1715,17 @@ impl Builder {
                 }
             } else if attached {
                 // registered above
+            } else if kind == DESTROYED_BY_FOE {
+                self.destroyed_watchers
+                    .push((place, side, name, index, item.get("where").clone())); // `destructions_watched`
+            } else if kind == "lifeLost" {
+                for (s, there) in &places {
+                    let listening = self.listeners.entry(paid_life(*s)).or_default();
+                    listening.push((*there, side, name)); // `life_payments`
+                }
+            } else if let Some(declared) = declared {
+                self.attack_declared
+                    .push((place, side, name, index, declared)); // `attack_declarations`
             } else if let Some(arrived) = arrived {
                 let yard = rule.get("triggerZone").text() == "graveyard";
                 self.arrivals.push(
@@ -2060,6 +2132,7 @@ impl Builder {
                         .iter_mut()
                         .filter(|(p, _)| ready.contains(p))
                         .for_each(|arc| arc.0 = sym!("tapped:{side}:{name}"));
+                    t.tell(PUT_TAPPED, true);
                 }
                 t.outputs.extend(entry);
                 t.tell("picks", name);

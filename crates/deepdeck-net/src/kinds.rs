@@ -12,6 +12,8 @@ use std::sync::Arc;
 
 pub const BLOCKS_ONLY_FLYERS: &str = "blocksOnlyFlyers";
 pub const DESTROYS_DAMAGED: &str = "destroysDamaged";
+/// "This creature can only attack alone" (`attacks_alone`).
+pub const ATTACKS_ALONE: &str = "attacksAlone";
 pub const LIFE_ON_DAMAGE: &str = "lifeOnDamage";
 pub const ALL_MUST_BLOCK: &str = "allMustBlockIfAble";
 pub const RESTRICTIONS: [&str; 3] = [BLOCKS_ONLY_FLYERS, "cantBlock", "cantAttack"];
@@ -32,12 +34,13 @@ pub const SHOWN_KEYWORDS: [&str; 12] = [
     "infect",
     "wither",
 ];
-const UNSHOWN: [&str; 5] = [
+const UNSHOWN: [&str; 6] = [
     "haste",
     "unblockable",
     "maxOneBlocker",
     LIFE_ON_DAMAGE,
     DESTROYS_DAMAGED,
+    ATTACKS_ALONE,
 ];
 pub const PROTECTION: &str = "protection:";
 pub const COLORLESS: char = 'C';
@@ -634,6 +637,25 @@ pub fn power_of(side: Sym, kind: Sym, info: &Kind) -> Expr {
             .chain(lasting(side, kind, info, "boost"))
             .chain(lasting(side, kind, info, "boostEot")),
         0.0,
+    )
+}
+/// The power of an attacker of this kind: less what a trigger on its attack takes off (CR 613.4c), whoever else of its kind
+/// stays home. A power below zero deals no damage (CR 107.1b).
+pub fn attack_power(net: &PetriNet, side: Sym, kind: Sym, info: &Kind) -> Expr {
+    let power = power_of(side, kind, info);
+    let Some(less) = net.weakened.get(&side) else {
+        return power;
+    };
+    let held = power.as_lin().expect("a sum");
+    let less = less.iter().map(|(place, by)| Term {
+        coef: -by,
+        place: *place,
+        harmful: false,
+    });
+    lin(
+        held.constant,
+        held.terms.iter().copied().chain(less),
+        held.floor,
     )
 }
 /// `toughness_of`.

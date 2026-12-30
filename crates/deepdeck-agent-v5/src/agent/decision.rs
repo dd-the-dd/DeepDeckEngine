@@ -266,6 +266,8 @@ pub struct Decision {
     replaced: Cell<u64>,
     /// The seconds the caller took to answer the proposals, and their number: of every copy of this question.
     asked: Rc<Cell<(f64, u64)>>,
+    /// The openings the Engine refused, with what it showed then: the position is the same, and so would its answer be.
+    refused: Rc<RefCell<Map<(Sym, String), Ir>>>,
 }
 
 impl Decision {
@@ -287,6 +289,7 @@ impl Decision {
             table,
             replaced: Cell::new(0),
             asked: Rc::default(),
+            refused: Rc::default(),
         }
     }
     /// The same question on another position; it proposes nothing.
@@ -427,12 +430,26 @@ impl Decision {
         if let Some(choices) = choices.filter(|c| c.truthy()) {
             proposal = proposal.with("choices", choices.clone());
         }
-        self.ask(&proposal);
-        if self.deferred() {
-            *self.raw.borrow().get("openedCardInstanceId") == *card
-        } else {
-            there()
+        let key = (card, proposal.get("choices").json(false));
+        let known = self.refused.borrow().get(&key).cloned();
+        if let Some(known) = known {
+            *self.raw.borrow_mut() = known;
+            self.replaced.set(self.replaced.get() + 1);
+            return false;
         }
+        self.ask(&proposal);
+        if !self.deferred() {
+            return there();
+        }
+        let opened = *self.raw.borrow().get("openedCardInstanceId") == *card;
+        // (one that shows another card's actions is asked again: what is shown must be what the Engine has)
+        if !opened
+            && self.refusal().is_some()
+            && self.actions().iter().all(|a| a.is("passPriority"))
+        {
+            self.refused.borrow_mut().insert(key, self.raw());
+        }
+        opened
     }
     /// Replaces `actions` by every legal action.
     pub fn list_all(&self) {

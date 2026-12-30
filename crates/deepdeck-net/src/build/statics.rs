@@ -3,19 +3,23 @@
 //! Owns the four families of statics (permission, prohibition, cost, timing), anthems and count bonuses, conditional
 //! statics and their gates, activation conditions, and the attack, block and targeting restrictions.
 
+use crate::build::chosen_types::typed_bonus;
 use crate::build::core::{Builder, STATIC_FLAGS, TOKEN_TIMES, card_of, parts_of, str_or};
 use crate::build::granted_mana::gives_mana;
-use crate::cards::cast_profile::card_colors;
+use crate::build::legends::tokens_not_legendary;
+use crate::build::tapped_arrivals::enters_tapped_itself;
+use crate::cards::cast_profile::{card_colors, land_color_of};
 use crate::cards::graph::other;
 use crate::cards::readers::{
-    FLAG_KEYWORDS, PROTECTED, blocks_only_flyers, casts_itself_from_graveyard, controller_of_self,
-    counter_tax, creature_count_guards, effect_paths, events_this_turn, gives_free_casts, is_type,
-    keyword_abilities, land_color, number, own_counter_elsewhere, threshold_guards, uncounterable,
+    FLAG_KEYWORDS, PROTECTED, attacks_alone, blocks_only_flyers, casts_itself_from_graveyard,
+    controller_of_self, counter_tax, creature_count_guards, effect_paths, events_this_turn,
+    gives_free_casts, is_type, keyword_abilities, land_color, number, own_counter_elsewhere,
+    threshold_guards, uncounterable, weakens_attackers,
 };
 use crate::expr::{Term, carried_const};
 use crate::kinds::{
-    BLOCKS_ONLY_FLYERS, UNKNOWN_KINDS, UNTARGETABLE, color_word, derive_kind, granted,
-    is_combat_keyword, is_model, lineage, power_of, protects,
+    ATTACKS_ALONE, BLOCKS_ONLY_FLYERS, UNKNOWN_KINDS, UNTARGETABLE, color_word, derive_kind,
+    granted, is_combat_keyword, is_model, lineage, power_of, protects,
 };
 use crate::net::{BIG_GUARD, Uncounterable, count};
 use crate::shields::{AGAINST, AIMS};
@@ -100,6 +104,8 @@ const TIMING: [&str; 4] = [
 pub const TOKEN_COPIES: i64 = 2;
 /// `CONTINUOUS`: not one of the four families, but read as a product: an anthem adds power while it stays.
 const PUMP: &str = "modifyPowerToughness";
+/// What a place of `lasting_statics` holds when attackers lose power until its player's next turn.
+pub const WEAKENED: &str = "attackersWeakened";
 /// The card types (CR 300.1, Tribal the old name of Kindred).
 const CARD_TYPES: [&str; 10] = [
     "Artifact",
@@ -1324,7 +1330,7 @@ impl Builder {
     }
 
     /// Add to what an Aura gives the creature it enchants (`attached`: {"power", "toughness", "keywords", "counted"}).
-    fn give_attached(&mut self, side: Sym, name: Sym, change: impl FnOnce(&Ir) -> Ir) {
+    pub fn give_attached(&mut self, side: Sym, name: Sym, change: impl FnOnce(&Ir) -> Ir) {
         let held = self.attached.entry(sym!("{side}:{name}")).or_insert_with(
             || ir!({"power": 0.0, "toughness": 0.0, "keywords": Ir::list(Vec::<Ir>::new())}),
         );
@@ -1383,6 +1389,11 @@ impl Builder {
         self.bans.clear();
         self.given_types.clear();
         self.land_mana.clear();
+        self.mana_multipliers.clear();
+        self.enchanted_costs.clear();
+        self.enchanted_sizes.clear();
+        self.tapped_themselves.clear();
+        self.land_set.clear();
         self.taxed_per_cast.clear();
         self.holds.clear();
         self.reducers.clear();
@@ -1412,6 +1423,10 @@ impl Builder {
         for (at, (side, name, rule)) in self.statics.clone().into_iter().enumerate() {
             let index = self.rule_index(side, name, &rule);
             self.now_reading(side, name, index);
+            if tokens_not_legendary(&rule) {
+                self.family("legendary:notAsToken"); // (`copy_kind`)
+                continue;
+            }
             let gate = self.static_gate(side, rule.get("condition"));
             // what the source gives while it is there (Python fills the card's own list without a condition)
             let mut presence = Presence::new();
@@ -1501,7 +1516,19 @@ impl Builder {
                     if effect.kind() == "installGraveyardDestinationReplacement" {
                         self.graveyard_replaced(side, name, path, &effect);
                     }
-                    if effect.kind() != "installTemporaryStaticModifiers" {
+                    if let Some(less) = weakens_attackers(&effect) {
+                        let place = sym!("lasting:{side}:{WEAKENED}:next:{name}:{path}");
+                        self.loose_place(place, "rule", Some(side));
+                        let held = self.net.weakened.entry(other(side)).or_default();
+                        held.push((place, less));
+                        let filled = self.lasting.entry((side, name)).or_default();
+                        filled.push((path, place));
+                        self.family(sym!("lasting:{WEAKENED}"));
+                        continue;
+                    }
+                    // (an emblem lasts as long as the game, CR 114)
+                    let emblem = effect.kind() == "createEmblem";
+                    if !emblem && effect.kind() != "installTemporaryStaticModifiers" {
                         continue;
                     }
                     let duration = effect.get("duration");
@@ -1509,6 +1536,7 @@ impl Builder {
                         "untilEndOfCurrentTurn" => "turn",
                         "untilNextTurn" if controller_of_self(duration.get("player")) => "next",
                         "restOfGame" => "game",
+                        _ if emblem => "game",
                         _ => "",
                     };
                     for (m, modifier) in effect.get("modifiers").items().iter().enumerate() {
@@ -1890,6 +1918,8 @@ impl Builder {
                 .entry(foe)
                 .or_default()
                 .push((k.filter(|k| *k != 0.0).unwrap_or(1.0), here));
+        } else if !conditional && self.of_the_enchanted(side, name, modifier) {
+            // read on the creature it enchants (`enchanted_costs_less`, `enchanted_sizes_kept`)
         } else if matches!(kind, "modifyActivationCost" | "increaseOwnCastingCost") {
             self.said(sym!("cost:{kind}")); // on an ability, or per target: not on every cast
         } else if let Some(limit) = COST_TERMS
@@ -2077,6 +2107,11 @@ impl Builder {
             if kind == PUMP {
                 if self.count_bonus(side, name, modifier, "attached".into()) {
                     self.give_attached(side, name, |held| held.with("counted", true));
+                } else if [power, toughness]
+                    .iter()
+                    .any(|n| n.repr().contains("'attachedTo'"))
+                {
+                    self.said("count:attachments"); // (`of_the_enchanted` reads it without a condition)
                 }
                 for (key, value) in [("power", power), ("toughness", toughness)] {
                     if let Some(more) = integer_in(value) {
@@ -2138,6 +2173,12 @@ impl Builder {
                 presence.push((place, one));
                 self.gy_exile.insert(q);
             }
+        } else if kind == PUMP
+            && self
+                .defined(side, name)
+                .is_some_and(|definition| typed_bonus(definition).is_some())
+        {
+            self.family("pump:chosenType"); // (`typed_counters`)
         } else if kind == PUMP && on_self && self.count_bonus(side, name, modifier, "self".into()) {
             self.family("count:self");
         } else if kind == PUMP && on_self && !(fixed(power) && fixed(toughness)) {
@@ -2204,6 +2245,35 @@ impl Builder {
         {
             self.family("mana:landReplaced");
             self.land_mana.push((here, modifier.clone()));
+        } else if !conditional && self.multiplies_mana(side, name, modifier, here) {
+            self.family("mana:multiplied");
+        } else if !conditional && enters_tapped_itself(modifier) {
+            self.family("enters:tappedItself");
+            self.tapped_themselves.push((side, name));
+        } else if !conditional && attacks_alone(modifier) {
+            // a keyword of the kind (`keywords`), or of the creature an Aura enchants
+            self.family("attack:alone");
+            if modifier.get("object").kind() == "attachedPermanent" {
+                self.give_attached(side, name, |held| {
+                    Self::attached_keyword(held, ATTACKS_ALONE.into())
+                });
+            }
+        } else if kind == "setLandSubtype"
+            && !conditional
+            && objects.kind() == "permanents"
+            && !objects.get("controller").truthy()
+            && land_color_of(modifier.get("subtype").text()).is_some()
+        {
+            self.family("landType:set");
+            let index = self.rule_index(side, name, rule);
+            self.land_set
+                .push((here, side, name, index, modifier.clone()));
+            // the enter triggers of those lands stay silent (`quiet_places`), not what notices them (`enters_signal`)
+            let land = ir!({"kind": "cardTypeContains", "value": "Land"});
+            let taken =
+                ir!({"kind": "and", "operands": Ir::list([land, objects.get("where").clone()])});
+            self.enter_suppressions
+                .extend([side, foe].map(|s| (here, s, side, name, taken.clone())));
         } else {
             if kind == "addCardType" && objects.kind() == "permanents" && !conditional {
                 // (what bans the abilities of that type reads it: `lock`; the rest does not)
@@ -3610,7 +3680,9 @@ impl Builder {
                 continue;
             }
             let q = crate::build::tools::who(t.side);
-            let attacker = power_of(p, a, info).as_lin().expect("a sum");
+            let attacker = crate::kinds::attack_power(&self.net, p, a, info)
+                .as_lin()
+                .expect("a sum");
             let mut guards: Vec<Guard> = Vec::new();
             for (place, _) in &t.inputs {
                 let (zone, owner, b) = parts_of(*place);

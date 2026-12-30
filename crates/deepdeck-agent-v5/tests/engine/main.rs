@@ -2,9 +2,11 @@
 //! The cards are compiled from their Oracle text, as for a match.
 
 mod aimed;
+mod amounts;
 mod attack_limits;
 mod blocks;
 mod carpets;
+mod choice_time;
 mod copies;
 mod countered;
 mod delved;
@@ -21,6 +23,7 @@ mod ignored;
 mod kicked;
 mod last_blocker;
 mod legends;
+mod life_lost;
 mod looked_at;
 mod made_once;
 mod may;
@@ -47,6 +50,7 @@ mod unless;
 mod unread;
 mod wide;
 mod wills;
+mod win_now;
 
 use deepdeck_agent_v5::agent::ahead::{Ahead, Brought, Counted, Made, Want};
 use deepdeck_agent_v5::agent::decision::{Decision, Table};
@@ -65,7 +69,7 @@ use deepdeck_net::stop::Breath;
 use deepdeck_net::{Ir, Live, Map, Sym};
 use deepdeck_oracle::oracle::OracleCardParseRequest;
 use serde_json::{Value, json};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Instant;
@@ -138,6 +142,22 @@ impl Match {
         self.counted_agent(false)
     }
 
+    /// The same, that knows both decks, as when the lists are open.
+    pub fn knowing_agent(&self) -> TreeAgent {
+        let agent = self.agent();
+        let [me, opponent] = self.decks.each_ref().map(|cards| {
+            let cards = read(cards);
+            let listed = cards.items().iter();
+            let listed = listed.map(|c| c.with("quantity", COPIES as i64).with("section", "main"));
+            listed.collect::<Vec<Ir>>()
+        });
+        let known = [("me", me.clone()), ("opponent", opponent)];
+        let known = known.into_iter().map(|(id, cards)| (Sym::new(id), cards));
+        agent.face(&known.collect(), vec![], false);
+        agent.use_deck(&me);
+        agent
+    }
+
     /// The same; `at_hand`: the nets of whole decks are never made, as when they are too large.
     pub fn counted_agent(&self, at_hand: bool) -> TreeAgent {
         let work = Counted {
@@ -170,6 +190,27 @@ impl Match {
     pub fn timed_agent(&self, seconds: f64) -> TreeAgent {
         let nets = AtOnce {
             began: Some(Instant::now()),
+            ..AtOnce::default()
+        };
+        self.agent_with(Rc::new(nets), seconds, None)
+    }
+
+    /// The same on a clock of the test's own: `step` more seconds each time it is read.
+    pub fn clocked_agent(&self, seconds: f64, clock: Rc<Cell<f64>>, step: f64) -> TreeAgent {
+        let nets = AtOnce {
+            clock: Some(clock),
+            step,
+            ..AtOnce::default()
+        };
+        self.agent_with(Rc::new(nets), seconds, None)
+    }
+
+    /// The same, whose nets of whole decks never come: it waits for them, then reads those of the cards at hand.
+    pub fn waiting_agent(&self, seconds: f64, clock: Rc<Cell<f64>>, step: f64) -> TreeAgent {
+        let nets = AtOnce {
+            clock: Some(clock),
+            step,
+            at_hand: true,
             ..AtOnce::default()
         };
         self.agent_with(Rc::new(nets), seconds, None)
@@ -328,6 +369,27 @@ pub fn asked(state: &GameState, request: &EngineDecisionRequest) -> Decision {
     )
 }
 
+/// The same, my own library hidden too: its cards are known, not their order. Those the question names (a search) are shown.
+pub fn asked_unseen(state: &GameState, request: &EngineDecisionRequest) -> Decision {
+    let mut shown = serde_json::to_value(state).expect("plain data");
+    let question = serde_json::to_string(request).expect("plain data");
+    for player in shown["players"].as_array_mut().expect("players") {
+        let library = player["library"].as_array_mut().expect("cards");
+        for (i, card) in library.iter_mut().enumerate() {
+            if !question.contains(&card["instanceId"].to_string()) {
+                *card = json!({"instanceId": format!("hidden:{i}")});
+            }
+        }
+    }
+    Decision::new(
+        Sym::new(&request.id),
+        Sym::new(&request.player_id),
+        read(request),
+        read(&shown),
+        None,
+    )
+}
+
 /// The option the agent takes.
 pub fn answer(agent: &TreeAgent, state: &GameState, request: &EngineDecisionRequest) -> usize {
     answer_to(agent, &asked(state, request), request)
@@ -447,12 +509,19 @@ impl Table for Quiet {
 #[derive(Default)]
 struct AtOnce {
     began: Option<Instant>,
+    /// The clock is this one, and goes on by `step` each time it is read.
+    clock: Option<Rc<Cell<f64>>>,
+    step: f64,
     at_hand: bool,
     done: RefCell<Vec<Made>>,
 }
 
 impl Ahead for AtOnce {
     fn now(&self) -> f64 {
+        if let Some(clock) = &self.clock {
+            clock.set(clock.get() + self.step);
+            return clock.get();
+        }
         self.began
             .map_or(0.0, |began| began.elapsed().as_secs_f64())
     }
@@ -468,8 +537,12 @@ impl Ahead for AtOnce {
             near: want.near,
         });
     }
-    fn wait(&self, key: Sym, _: f64) -> bool {
-        self.done.borrow().iter().any(|made| made.key == key)
+    fn wait(&self, key: Sym, seconds: f64) -> bool {
+        let made = self.done.borrow().iter().any(|made| made.key == key);
+        if let Some(clock) = self.clock.as_ref().filter(|_| !made) {
+            clock.set(clock.get() + seconds);
+        }
+        made
     }
     fn finished(&self) -> Vec<Made> {
         self.done.take()

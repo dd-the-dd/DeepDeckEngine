@@ -3,6 +3,7 @@
 //! mechanic the net learns to play is taken off these lists by the pass that plays it.
 
 use super::abilities::event_card_plan;
+use super::chosen_types::typed_bonus;
 use super::core::Builder;
 use super::effects::{in_delayed_leave, in_later_trigger, unless_discard};
 use super::flags::counted_entry;
@@ -179,6 +180,7 @@ fn unread_entering(definition: &Ir, rule: &Ir, out: &mut Vec<Sym>) {
         } else if !ENTERING_COUNTS.contains(&count.kind())
             && put.get("counter").text() != "stun"
             && !sized.iter().any(|(read, _)| read == count)
+            && typed_bonus(definition).is_none()
         {
             out.push(sym!("entersWith:{}", put.get("counter").py_str()));
         }
@@ -191,7 +193,11 @@ fn unread_effect(definition: &Ir, rule: &Ir, path: Sym, node: &Ir) -> Option<Sym
     let performer = node.get("performer");
     match kind {
         // a choice of a type later parts of the card ask for: only the mana of a land that names it is read
-        "chooseCreatureType" if !definition.repr().contains("'chosenCreatureTypeFromSource'") => {
+        // (or the counters and the bonus of the creatures of that type)
+        "chooseCreatureType"
+            if !definition.repr().contains("'chosenCreatureTypeFromSource'")
+                && typed_bonus(definition).is_none() =>
+        {
             Some(sym!("decision:{kind}"))
         }
         "chooseCardType" => Some(sym!("decision:{kind}")),
@@ -209,7 +215,11 @@ fn unread_effect(definition: &Ir, rule: &Ir, path: Sym, node: &Ir) -> Option<Sym
         {
             Some(sym!("gainControl:{}", node.get("permanent").kind()))
         }
-        "untapPermanents" if node.get("objects").kind() == "chosenTargets" => {
+        // (the targets of a spell, untapped by an effect of its own: `untap_targets`, or told there)
+        "untapPermanents"
+            if node.get("objects").kind() == "chosenTargets"
+                && (rule.kind() != "spellAbility" || path.split('.').count() > 2) =>
+        {
             Some(sym!("untap:chosenTargets"))
         }
         "changeTargets" => Some(kind.into()),

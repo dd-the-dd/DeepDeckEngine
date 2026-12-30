@@ -709,7 +709,7 @@ impl GameEngine {
                         self.state.players[player_index].battlefield[card_index]
                             .definition
                             .printed_rules_mut()
-                            .push(ability.clone());
+                            .push(granting_source::granted_by_effect(&ability));
                         self.record_event(
                             "abilityGranted",
                             Some(stack_object.controller.clone()),
@@ -727,7 +727,7 @@ impl GameEngine {
                     self.state.players[player_index].battlefield[card_index]
                         .definition
                         .printed_rules_mut()
-                        .push(ability.clone());
+                        .push(granting_source::granted_by_effect(&ability));
                     self.record_event(
                         "abilityGranted",
                         Some(stack_object.controller.clone()),
@@ -743,11 +743,16 @@ impl GameEngine {
                     self.permanent_position(&stack_object.card.instance_id)
                 {
                     let permanent = &mut self.state.players[player_index].battlefield[card_index];
-                    if let Some(rule_index) = permanent
-                        .definition
-                        .printed_rules()
-                        .iter()
-                        .position(|rule| rule == &effect["ability"])
+                    if let Some(rule_index) =
+                        permanent
+                            .definition
+                            .printed_rules()
+                            .iter()
+                            .position(|rule| {
+                                rule == &effect["ability"]
+                                    || *rule
+                                        == granting_source::granted_by_effect(&effect["ability"])
+                            })
                     {
                         permanent.definition.printed_rules_mut().remove(rule_index);
                         self.record_event(

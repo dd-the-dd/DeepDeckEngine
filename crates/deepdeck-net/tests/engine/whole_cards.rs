@@ -1,7 +1,8 @@
 //! Cards with their whole text: what one play of each gives in the Engine and in the net, whatever is chosen, and what the
 //! net says it does not do of them.
 
-use super::lasting::{Scene, deck, has, idle, same};
+use super::compact::{GIVER, OGRE};
+use super::lasting::{Scene, deck, has, idle, same, same_after};
 use super::unread::tells;
 use super::*;
 use deepdeck_engine_runtime::engine::DecisionKind;
@@ -78,7 +79,7 @@ const REVELATIONS: Printed = (
     "Exile cards from the top of your library until you exile a nonland card. You may cast that card without paying its mana cost if the spell's mana value is less than the number of Mountains you control. If you don't cast that card this way, put it into your hand.\nFlashback {6}{R} (You may cast this card from your graveyard for its flashback cost. Then exile it.)",
 );
 
-/// What these places hold once I cast or activated `name` (after `before` times where the first choice is made) and all of it
+/// What these places hold once I played, cast or activated `name` (after `before` times where the first choice is made) and all of it
 /// resolved: every way the Engine lets me, and every way the net does.
 pub fn ends(
     table: &Table,
@@ -110,10 +111,12 @@ pub fn ends(
                 let found = request.options.iter().enumerate().filter(|(_, o)| {
                     // (its mana ability is another kind of move; plot is told, not played)
                     let aside = ["manaAbility", "plot"];
-                    matches!(o.kind, ActionKind::CastSpell | ActionKind::ActivateAbility)
-                        && !aside
-                            .iter()
-                            .any(|how| o.decisions.get(*how) == Some(&json!(true)))
+                    matches!(
+                        o.kind,
+                        ActionKind::CastSpell | ActionKind::ActivateAbility | ActionKind::PlayLand
+                    ) && !aside
+                        .iter()
+                        .any(|how| o.decisions.get(*how) == Some(&json!(true)))
                         && o.card_instance_id
                             .as_ref()
                             .is_some_and(|id| name_of(state, id) == name)
@@ -143,7 +146,9 @@ pub fn ends(
     let net = table.net();
     let plays = net.enabled_transitions(&start).into_iter();
     let mut waiting: Vec<Marking> = plays
-        .filter(|t| (t.is("cast") || t.is("activate")) && t.card == Some(name.into()))
+        .filter(|t| {
+            (t.is("cast") || t.is("activate") || t.is("land")) && t.card == Some(name.into())
+        })
         .map(|t| net.resolve_held(&net.fire(&start, &t)))
         .collect();
     let mut found = BTreeSet::new();
@@ -282,11 +287,119 @@ fn spark_double_copies_a_creature_or_dies() {
     tells(DOUBLE, "entersAsCopy:removeLegendary@rules[0]");
 }
 
-/// The token it makes is a copy of the target (CR 707.2). The net does not play this ability: it makes a permanent with no name,
-/// even with no creature to copy, and says so.
+/// A comparison the net is known to lose: what it answers today, to the letter. It fails once the net answers as the Engine
+/// (the mark is no longer needed) or otherwise wrong.
+fn known_gap(table: &Table, scene: &Scene, name: &str, places: &[&str], today: &[&str]) {
+    let (engine, net) = ends(table, &scene.position(), name, 0, places);
+    let today: Vec<String> = today.iter().map(|p| (*p).to_owned()).collect();
+    assert_ne!(net, engine, "{name}: nothing needs this mark");
+    assert_eq!(net, BTreeSet::from([today]), "{name}: another wrong answer");
+}
+
+/// KNOWN GAP: the token is a copy of the target (CR 707.2), and the net makes a permanent with no name, not a creature. It says
+/// so. The ability is used only with a creature to copy (CR 602.2b).
 #[test]
-fn littjara_mirrorlake_says_its_token_is_no_copy() {
+fn littjara_mirrorlake_makes_a_token_of_a_creature() {
+    let table = Table::new(&deck(&[MIRRORLAKE, BEARS]), &deck(&[BEARS]));
+    let scene = |others: usize, foes: usize| {
+        let mut mine = bears(others);
+        mine.push(at(MIRRORLAKE.0, json!({"localId": "lake"})));
+        let foe = |n: usize| at(BEARS.0, json!({"localId": format!("foe {n}")}));
+        Scene {
+            pool: &["G", "G", "G", "G", "U"],
+            mine: with_land(mine),
+            foes: (0..foes).map(foe).collect(),
+            ..Scene::default()
+        }
+    };
+    let places = ["creatures:me", "perms:me", "gy:me"];
+    let (engine, _) = ends(&table, &scene(1, 0).position(), MIRRORLAKE.0, 0, &places);
+    let right = ["creatures:me=2", "perms:me=3", "gy:me=1"].map(str::to_owned);
+    assert_eq!(engine, BTreeSet::from([right.to_vec()]));
+    let today = ["creatures:me=1", "perms:me=3", "gy:me=1"];
+    known_gap(&table, &scene(1, 0), MIRRORLAKE.0, &places, &today);
     tells(MIRRORLAKE, "token:copyOf:chosenTarget@rules[2]");
+    // a creature of mine to copy, or it is not activated: the other player's is no target
+    let activated = format!("activate {}", MIRRORLAKE.0);
+    for (others, foes) in [(1, 0), (2, 1), (0, 0), (0, 1)] {
+        let moves = same(&table, &scene(others, foes));
+        assert_eq!(has(&moves, &activated), others > 0, "{others} {foes}");
+    }
+}
+
+const COUNTERPART: Printed = (
+    "Cackling Counterpart",
+    "Instant",
+    "{1}{U}{U}",
+    "",
+    "Create a token that's a copy of target creature you control.",
+);
+/// A creature is a target wherever it is in combat, blocked or not, and whatever it was given: one is enough, in both forms of the
+/// net. The other player's is none.
+#[test]
+fn a_copy_needs_one_creature_of_mine_in_any_state() {
+    let cast = format!("cast {}", COUNTERPART.0);
+    let (bear, ogre) = (BEARS.0, OGRE.0);
+    for form in [Form::Agent, Form::Compact] {
+        let table = Table::formed(form, &deck(&[COUNTERPART, GIVER, BEARS]), &deck(&[OGRE]));
+        let scene = |step, theirs, mine: Vec<Value>, foes| Scene {
+            step,
+            theirs,
+            pool: &["U", "U", "U"],
+            hand: &["Cackling Counterpart"],
+            mine: with_land(mine),
+            foes,
+            ..Scene::default()
+        };
+        let attacks = |name, foe| at(name, json!({"attacking": foe, "tapped": true}));
+        let blocks = |name, foe| at(name, json!({"blocking": foe}));
+        let plain = |name| at(name, json!({}));
+        for (told, scene) in [
+            (
+                "at rest",
+                scene("precombatMain", false, vec![plain(bear)], vec![]),
+            ),
+            (
+                "attacking",
+                scene(
+                    "declareAttackers",
+                    false,
+                    vec![attacks(bear, "opponent")],
+                    vec![],
+                ),
+            ),
+            (
+                "attacking, blocked",
+                scene(
+                    "declareBlockers",
+                    false,
+                    vec![attacks(bear, "opponent")],
+                    vec![blocks(ogre, bear)],
+                ),
+            ),
+            (
+                "blocking",
+                scene(
+                    "declareBlockers",
+                    true,
+                    vec![blocks(bear, ogre)],
+                    vec![attacks(ogre, "me")],
+                ),
+            ),
+        ] {
+            assert!(has(&same(&table, &scene), &cast), "{form:?}, {told}");
+        }
+        let none = scene("precombatMain", false, vec![], vec![plain(ogre)]);
+        assert!(!has(&same(&table, &none), &cast), "{form:?}, no target");
+        // one of my two creatures has been given protection, the other is tapped
+        let given = scene(
+            "precombatMain",
+            false,
+            vec![plain(GIVER.0), plain(bear)],
+            vec![],
+        );
+        assert!(has(&same_after(&table, &given, GIVER.0), &cast), "{form:?}");
+    }
 }
 
 /// "When that creature dies this turn": nothing comes back as the spell resolves, and the net says what it does not do.

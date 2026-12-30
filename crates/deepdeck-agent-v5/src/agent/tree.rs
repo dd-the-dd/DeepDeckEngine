@@ -33,6 +33,7 @@ use crate::agent::value::{
     scenarios, signed,
 };
 use crate::deck::card_sets::admits;
+use crate::later;
 use crate::search::combat_search::CombatSearch;
 use crate::search::comparator::{ON_BATTLEFIELD, compare, view};
 use crate::search::debts::on_scale;
@@ -42,6 +43,7 @@ use crate::search::repeats::{Effort, repeated_win};
 use crate::search::scenarios::{Choice, Line, PLAYS};
 use crate::search::step::Step;
 use crate::search::turn_tree::{Bras, Objet, Ordre, Ouvre, Partie, Tirage, TurnTree};
+use crate::search::win_now::{Etat, PAR_VISITE};
 use crate::search::win_share::{EPS, OPEN, WinShare};
 use deepdeck_net::build::reader::marking_from_decision;
 use deepdeck_net::cards::readers::{dig, mana_value};
@@ -96,6 +98,9 @@ pub const TURN_SHARE: f64 = 1.0 / 3.0;
 pub const ALL_IN_PRIOR: f64 = 8.0;
 /// The part of the time left that plays this turn to its end, for the odds of winning in it.
 pub const ALL_IN_SHARE: f64 = 1.0 / 3.0;
+/// The part of the time left that first looks for a line that wins this turn (`win_now`). The playouts go on with it, and end
+/// before their time only once none is left to read.
+pub const WIN_SHARE: f64 = 0.1;
 /// What a land played adds to a score when the moves are ranked: enough to break a tie, no more.
 pub const LAND_DROP: f64 = 0.005;
 /// What a sure win loses when it waits for a later move of the same turn: less than a turn (`win_share::LATER`).
@@ -999,6 +1004,7 @@ impl TreeAgent {
 
     /// `TurnTreeAgent.make_decision`
     pub fn make_decision(&self, decision: &Decision) -> Ir {
+        self.comes();
         *self.tree.borrow_mut() = None;
         *self.at.borrow_mut() = None;
         self.after.borrow_mut().clear();
@@ -1021,6 +1027,7 @@ impl TreeAgent {
         } else {
             self.full_ms.min(ELSEWHERE_MS)
         });
+        self.begins();
         let response = self.decide_in_time(decision);
         if decision.is("priority") {
             let id = action_id(&response);
@@ -1052,7 +1059,24 @@ impl TreeAgent {
             *self.explanation.borrow_mut() = Some(base.with("netPlan", plan.with("tree", tree)));
         }
         self.forget();
+        self.tell_time(decision);
         response
+    }
+
+    /// How long the answer took, from the question on, and how much of it the Engine took to say what cards offer.
+    fn tell_time(&self, decision: &Decision) {
+        if self.counted.is_some() {
+            return; // (the same on any PC)
+        }
+        let Some(told) = self.explanation.borrow().clone() else {
+            return;
+        };
+        let plan = mapping(told.get("netPlan")).clone();
+        let plan = if plan.is_map() { plan } else { Ir::empty() };
+        let (waited, opened) = decision.asked_for();
+        let time = ir!({"ms": round_to(1000.0 * (self.now() - self.came.get()), 1),
+                        "engineMs": round_to(1000.0 * waited, 1), "opened": opened as i64});
+        *self.explanation.borrow_mut() = Some(told.with("netPlan", plan.with("time", time)));
     }
 
     /// `TurnTreeAgent._answer`
@@ -1227,12 +1251,6 @@ impl TreeAgent {
     fn opening_cards(decision: &Decision, hands: &Hands) -> Vec<Sym> {
         let hand = decision.game.my_zone("hand");
         hand.iter().map(|c| hands.named(c.name())).collect()
-    }
-
-    /// The clock of a choice asked as a card resolves.
-    fn begins(&self) {
-        self.started.set(self.now());
-        self.budget.set(self.allowed());
     }
 
     /// "You may pay 2 life. If you don't, it enters tapped": as the line that put the land into play has it.
@@ -1488,7 +1506,8 @@ impl TreeAgent {
             })
         };
         let first = |made: Sym| tree.note(&root, &holding(made, &root), me());
-        let prior: Map<Sym, f64> = offered.iter().map(|made| (*made, first(*made))).collect();
+        let prior = self.in_time(offered.iter().copied(), first);
+        let prior: Map<Sym, f64> = prior.into_iter().collect();
         self.count("mana.weighed");
         let named = |made: Sym| sym!("Add {made}");
         let names = offered.iter().map(|k| (*k, named(*k))).collect();
@@ -2338,13 +2357,24 @@ impl TreeAgent {
                 .as_ref()
                 .is_some_and(|tried| Rc::ptr_eq(&tried.net, &net))
             {
-                *self.tried.borrow_mut() = None;
+                later::drops(self.tried.take());
             }
             let id = net_id(&net);
-            self.planner.andor.borrow_mut().shift_remove(&id);
-            self.planner.across.borrow_mut().shift_remove(&id);
-            self.searches.borrow_mut().shift_remove(&id);
-            self.trees.borrow_mut().shift_remove(&id);
+            for held in [&self.planner.andor, &self.planner.across] {
+                if let Some(seat) = held.borrow_mut().shift_remove(&id) {
+                    seat.turned();
+                    later::drops([seat]);
+                }
+            }
+            if let Some((_, search)) = self.searches.borrow_mut().shift_remove(&id) {
+                search.e.turned();
+                later::drops([search]);
+            }
+            if let Some((_, tree)) = self.trees.borrow_mut().shift_remove(&id) {
+                tree.e.turned();
+                tree.turned();
+                later::drops([tree]);
+            }
         }
     }
 
@@ -2754,6 +2784,7 @@ impl TreeAgent {
             seat,
             marking,
         );
+        let choice = self.answerable(choice, decision, seat, marking);
         let choice = at_once(&search.e, seat, choice);
         if choice.best.as_ref().is_some_and(Line::unproved) {
             self.count("sure.refused"); // (all that was read of it wins, not all was read: it is weighed as any other)
@@ -2782,6 +2813,39 @@ impl TreeAgent {
                 choice.clone()
             },
         )
+    }
+
+    /// `choice` with no win called sure when the other player may counter a spell of it: the answers were read once the line was
+    /// played, not on the way. It is weighed as any other.
+    fn answerable(
+        &self,
+        mut choice: Choice,
+        decision: &Decision,
+        seat: &Seat,
+        marking: &Marking,
+    ) -> Choice {
+        if !choice.lines.iter().any(|line| line.sure && line.plays > 0) {
+            return choice;
+        }
+        let tree = self.turn_tree(seat, decision);
+        let deal = self.deals(decision, marking).get(0);
+        let (dealt, _) = tree.melange(marking, &deal);
+        for line in choice.lines.iter_mut().chain(&mut choice.best) {
+            if !line.sure || line.plays <= 0 {
+                continue;
+            }
+            // (no time to read it: nothing says it is safe)
+            let stopped = catching(|| tree.peut_etre_contree(&dealt, &line.steps));
+            if stopped.unwrap_or_else(|stop| match stop {
+                Stop::OutOfTime => true,
+                stop => raise(stop),
+            }) {
+                self.count("sure.answerable");
+                line.sure = false;
+                line.unread = true;
+            }
+        }
+        choice
     }
 
     /// A move that is there again once it has resolved, played until it wins: a line like another, longer than those the turn's
@@ -2912,6 +2976,8 @@ impl TreeAgent {
         let tree = self.turn_tree(seat, decision);
         let root = Rc::new(marking.clone());
         self.stand(decision, &root);
+        let given = choice;
+        let sought = self.win_sought(&tree, decision, &root);
         let all_in = self.all_in(&tree, decision, &root);
         let mut choice = if decision.game.step().contains("Main") {
             self.every_move(choice, &tree, seat, &root)
@@ -2930,6 +2996,19 @@ impl TreeAgent {
             choice.lines.push(Line {
                 value: 1.0,
                 plays: game.path.len() as i64,
+                weighed: true,
+                ..Line::new(steps, end, label)
+            });
+        }
+        // (worth what it is if they counter as often as their cards allow, until its playouts say it)
+        if tree.gain_trouve(&root)
+            && let Some((steps, end, plays, value)) =
+                tree.ligne_gagnante(&root, &self.deals(decision, &root).get(0).0)
+        {
+            let label = tree.e.label(&steps);
+            choice.lines.push(Line {
+                value,
+                plays: plays as i64,
                 weighed: true,
                 ..Line::new(steps, end, label)
             });
@@ -3014,6 +3093,11 @@ impl TreeAgent {
             Some(&steps),
             None,
         );
+        if sought == Etat::Ouvert && tree.gain_trouve(&root) {
+            // (found while the moves were played out: its first move is weighed with it)
+            self.count("win.late");
+            return self.followed(given, decision, seat, marking, again);
+        }
         let Some(means) = means else {
             self.count("tree.short");
             choice.lines = self.no_way_back(&tree, &root, choice.lines);
@@ -3244,6 +3328,64 @@ impl TreeAgent {
             best,
             ..choice
         }
+    }
+
+    /// Looks for a line that wins this turn, with the first part of the time.
+    fn win_sought(&self, tree: &Rc<TurnTree>, decision: &Decision, root: &Marking) -> Etat {
+        let e = &*tree.e;
+        tree.gains.active(self.seeks.get());
+        if !self.seeks.get()
+            || !decision.game.step().contains("Main")
+            || !decision.game.is_my_turn()
+            || e.where_(root).0 != Some(me())
+        {
+            return Etat::Ferme;
+        }
+        *tree.root.borrow_mut() = Rc::new(root.clone());
+        tree.compte(root);
+        tree.melange(root, &Tirage::default());
+        self.sought.set(0);
+        let timed = Timed(e);
+        e.sides.begins(self.counted.is_none());
+        e.deadline
+            .set(Some(self.now() + self.left().max(0.0) * WIN_SHARE));
+        let seat = e.seat(me());
+        let read = catching(|| {
+            if tree.hors_de_portee(root, true) {
+                tree.gains.active(false); // (nor in the playouts: whatever they draw, this turn is not won)
+                self.count("win.out_of_reach");
+                return Etat::Ferme;
+            }
+            loop {
+                let state = tree.cherche_gain(&seat, root, PAR_VISITE);
+                if state != Etat::Ouvert || !self.may_seek() {
+                    return state;
+                }
+            }
+        });
+        drop(timed);
+        let state = match read {
+            Ok(state) => state,
+            Err(Stop::OutOfTime) => Etat::Ouvert,
+            Err(stop) => raise(stop),
+        };
+        self.count(match state {
+            Etat::Gagne => "win.found",
+            Etat::Ferme => "win.none",
+            Etat::Ouvert => "win.open",
+        });
+        state
+    }
+
+    /// Goes on with it, within the time of the playouts. False once it is found or there is no more work to do.
+    fn win_goes_on(&self, tree: &Rc<TurnTree>, root: &Marking) -> bool {
+        self.may_seek() && tree.cherche_gain(&tree.e.seat(me()), root, PAR_VISITE) == Etat::Ouvert
+    }
+
+    /// Whether the work of the decision leaves positions to read; by the clock, the deadline says it.
+    fn may_seek(&self) -> bool {
+        self.sought.set(self.sought.get() + PAR_VISITE as i64);
+        self.counted.is_none_or(|c| self.sought.get() < c.readings)
     }
 
     /// This turn played to its end, everything played: the mana first, then what draws (`TurnTree::fougue`), each game on its own
@@ -3703,6 +3845,14 @@ impl TreeAgent {
                     continue;
                 }
                 if done {
+                    // (the playouts say how much luck changes, not what was not looked at)
+                    let looks = got[&key].len() < DEALS
+                        && lines.is_some()
+                        && tree.gain_ouvert(root)
+                        && self.win_goes_on(tree, root);
+                    if looks {
+                        continue;
+                    }
                     break;
                 }
                 let n = (0..)
