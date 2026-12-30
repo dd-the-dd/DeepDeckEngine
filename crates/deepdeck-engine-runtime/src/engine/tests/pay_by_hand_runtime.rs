@@ -146,6 +146,30 @@ fn each_step_says_what_can_pay_the_rest() {
     assert!(asked(&engine, &["mana:nothing:0:0:0"]).is_none());
 }
 
+/// A Tomb pays a last {1} with {B} as with {G}: one way is enough. What taps
+/// other creatures for its mana is activated by the player before.
+#[test]
+fn equivalent_ways_are_offered_once_and_object_costs_not_at_all() {
+    let mut druid = card(
+        "druid",
+        "Heritage Druid",
+        "Creature \u{2014} Elf Druid",
+        "{G}",
+        "Tap three untapped Elves you control: Add {G}{G}{G}.",
+    );
+    druid.summoning_sick = false;
+    let mut battlefield = vec![overgrown_tomb("tomb"), wastes("wastes"), druid];
+    battlefield.extend((0..3).map(|index| {
+        let mut other = elf("{G}");
+        other.instance_id = format!("elf-{index}");
+        other
+    }));
+    let engine = main_phase(battlefield, vec![elf("{1}")]);
+    let payment = asked(&engine, &[]).unwrap();
+    assert_eq!(payment.sources.len(), 2, "{payment:?}");
+    assert_eq!(sources(&payment), ["tomb", "wastes"]);
+}
+
 fn paid_with(engine: &mut GameEngine, steps: &[&str]) {
     let steps = steps.iter().map(|id| (*id).to_string()).collect::<Vec<_>>();
     let action = engine
@@ -190,6 +214,8 @@ fn a_cavern_of_souls_chosen_for_it_makes_the_spell_uncounterable() {
         );
         let start = asked(&engine, &[]).unwrap();
         let step = ability(&start, "cavern", mana).to_string();
+        let told = start.sources.iter().find(|source| source.action_id == step);
+        assert_eq!(told.map(|source| source.uncounterable), Some(protected));
         paid_with(&mut engine, &[&step]);
         assert_eq!(tapped(&engine), ["cavern"]);
         let spell = serde_json::to_value(&engine.state.stack[0]).unwrap();

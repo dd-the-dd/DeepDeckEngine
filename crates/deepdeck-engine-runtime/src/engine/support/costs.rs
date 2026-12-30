@@ -29,6 +29,32 @@ pub(in crate::engine) fn alternative_cost_supported(value: &Value) -> bool {
         })
 }
 
+/// Whether paying the costs of `rule` taps its source: a `{T}` symbol. A cost
+/// that taps a permanent its controller chooses (`Tap three untapped Elves
+/// you control`) taps that one, leaves the source alone and obeys none of the
+/// rules of `{T}` (CR 107.5, 302.6).
+pub(in crate::engine) fn rule_taps_its_source(rule: &Value) -> bool {
+    rule["costs"].as_array().into_iter().flatten().any(|cost| {
+        value_kind(cost) == Some("tap")
+            && matches!(
+                value_kind(&cost["object"]),
+                None | Some("self" | "abilitySource")
+            )
+    })
+}
+
+/// The choice of each cost of `rule` that taps a chosen permanent.
+pub(in crate::engine) fn chosen_tap_cost_ids(rule: &Value) -> impl Iterator<Item = &str> {
+    rule["costs"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|cost| {
+            value_kind(cost) == Some("tap") && value_kind(&cost["object"]) == Some("chosenTarget")
+        })
+        .map(|cost| cost["object"]["id"].as_str().unwrap_or_default())
+}
+
 pub(in crate::engine) fn cost_supported(cost: &Value) -> bool {
     match value_kind(cost) {
         Some("behold") => {

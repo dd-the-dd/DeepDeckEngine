@@ -441,15 +441,11 @@ pub(super) fn granted_program_is_fixed(rule: &Value) -> bool {
     )
 }
 
-/// Whether activating `choice` taps its source: a program with a tap cost,
+/// Whether activating `choice` taps its source: a program with `{T}`,
 /// or an intrinsic land ability (`{T}: Add`, CR 305.6).
 fn choice_taps_its_source(choice: &ManaChoice, source: &CardInstance) -> bool {
     match choice.program(source) {
-        Some(rule) => rule["costs"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .any(|cost| value_kind(cost) == Some("tap")),
+        Some(rule) => rule_taps_its_source(rule),
         None => choice.origin.is_none() && choice.intrinsic_symbols.is_some(),
     }
 }
@@ -470,12 +466,7 @@ fn mana_abilities_are_once_per_source_of(
         value_kind(rule) != Some("manaAbility")
             || !activated_rule_usable_from_zone(rule, "battlefield")
             || fixed_production_rule(rule, scope, types_fixed)
-            || (permanent.tapped
-                && rule["costs"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .any(|cost| value_kind(cost) == Some("tap")))
+            || (permanent.tapped && rule_taps_its_source(rule))
     })
 }
 

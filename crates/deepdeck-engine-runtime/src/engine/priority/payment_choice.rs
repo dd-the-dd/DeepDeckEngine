@@ -27,6 +27,8 @@ struct SideEffects {
     permanents: usize,
     tapped: usize,
     mana: Vec<String>,
+    /// The spell its mana pays cannot be countered.
+    uncounterable: bool,
 }
 
 /// Which of its mana payment's units `action` takes from the `floating` ones
@@ -131,7 +133,12 @@ impl GameEngine {
             steps: world.steps.iter().map(payment_source).collect(),
             sources: offered
                 .iter()
-                .map(|(activation, _)| payment_source(activation))
+                .map(|(activation, effects)| PaymentSource {
+                    life: i64::from(effects.life),
+                    sacrificed: effects.permanents,
+                    uncounterable: effects.uncounterable,
+                    ..payment_source(activation)
+                })
                 .collect(),
             automatic: world.action.payment_sources.clone(),
             life: phyrexian_life(&world.action),
@@ -312,7 +319,10 @@ impl GameEngine {
     }
 
     /// The activations whose mana the action would spend, with what they do.
-    /// Of interchangeable permanents, each is listed but one is tried.
+    /// Of interchangeable permanents, each is listed but one is tried. An
+    /// ability paid with other objects is the player's to activate first, and
+    /// of the ways one permanent makes the last mana, alike but for its
+    /// color, only the first is listed.
     fn useful_activations(
         &self,
         player_index: usize,
@@ -327,12 +337,20 @@ impl GameEngine {
         let selection = statement(&world.action);
         let floating = |engine: &Self| engine.state.players[player_index].mana_pool.len();
         let spent = pool_spent(&world.action, floating(self));
+        let spell = (world.action.kind == ActionKind::CastSpell)
+            .then(|| self.offered_casting_definition(&world.action))
+            .flatten()
+            .map(|(_, definition)| definition);
         let twins = self.payment_twins(player_index);
-        let mut tried = BTreeMap::<(String, String), Option<SideEffects>>::new();
+        let mut tried = BTreeMap::<(String, String), Option<(SideEffects, bool)>>::new();
         let mut useful = Vec::new();
         for permanent in &self.state.players[player_index].battlefield {
             let id = permanent.instance_id.as_str();
+            let mut last_mana = Vec::new();
             for activation in self.activations_of(player_index, id)? {
+                if !activation.targets.is_empty() {
+                    continue;
+                }
                 let way = activation.id.replacen(id, "", 1);
                 let key = (twins[id].clone(), way);
                 let effects = match tried.get(&key) {
@@ -345,14 +363,30 @@ impl GameEngine {
                                         .paid_here(player_index, source, &selection)
                                         .ok()
                                         .flatten()?;
-                                    (pool_spent(&paid, floating(&next)) > spent)
-                                        .then(|| self.side_effects(player_index, &next))
+                                    (pool_spent(&paid, floating(&next)) > spent).then(|| {
+                                        let last = paid.payment_sources.is_empty()
+                                            && phyrexian_life(&paid) == 0
+                                            && payment_source(&activation).mana.len() == 1;
+                                        (
+                                            self.side_effects(player_index, &next, spell.as_ref()),
+                                            last,
+                                        )
+                                    })
                                 });
                         tried.insert(key, effects.clone());
                         effects
                     }
                 };
-                useful.extend(effects.map(|effects| (activation, effects)));
+                let Some((effects, last)) = effects else {
+                    continue;
+                };
+                if last {
+                    if last_mana.contains(&effects) {
+                        continue;
+                    }
+                    last_mana.push(effects.clone());
+                }
+                useful.push((activation, effects));
             }
         }
         Ok(useful)
@@ -371,7 +405,12 @@ impl GameEngine {
         Some(next)
     }
 
-    fn side_effects(&self, player_index: usize, next: &Self) -> SideEffects {
+    fn side_effects(
+        &self,
+        player_index: usize,
+        next: &Self,
+        spell: Option<&CardDefinition>,
+    ) -> SideEffects {
         let (before, after) = (
             &self.state.players[player_index],
             &next.state.players[player_index],
@@ -390,6 +429,13 @@ impl GameEngine {
             .map(|unit| json!(unit.spend_restriction).to_string())
             .collect::<Vec<_>>();
         mana.sort();
+        let uncounterable = spell.is_some()
+            && after
+                .mana_pool
+                .iter()
+                .skip(before.mana_pool.len())
+                .filter_map(|unit| unit.spend_restriction.as_ref())
+                .any(|rider| mana_retention::makes_spell_uncounterable(rider, spell));
         SideEffects {
             life: before.life - after.life,
             permanents: before
@@ -398,6 +444,7 @@ impl GameEngine {
                 .saturating_sub(after.battlefield.len()),
             tapped: tapped(after).saturating_sub(tapped(before)),
             mana,
+            uncounterable,
         }
     }
 
@@ -547,5 +594,8 @@ fn payment_source(activation: &LegalAction) -> PaymentSource {
             .filter_map(Value::as_str)
             .map(str::to_string)
             .collect(),
+        life: 0,
+        sacrificed: 0,
+        uncounterable: false,
     }
 }

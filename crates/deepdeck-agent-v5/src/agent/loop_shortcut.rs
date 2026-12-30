@@ -11,6 +11,8 @@ pub const PROPOSE_LOOP_SHORTCUT: &str = "proposeLoopShortcut";
 pub const LOOP_SHORTCUT_ITERATIONS: &str = "loopShortcutIterations";
 pub const LOOP_SHORTCUT_ACCEPTED_ITERATIONS: &str = "loopShortcutAcceptedIterations";
 pub const LOOP_SHORTCUT_BREAKPOINTS: &str = "loopShortcutBreakpoints";
+/// How many more times an action the Engine has seen may be taken: asked when that action is chosen again.
+pub const LOOP_ITERATIONS: &str = "loopIterations";
 /// The `loopKind` of a shortcut that only passes, so the objects on the stack resolve.
 pub const RESOLVING_LOOP: &str = "resolving";
 /// The `loopKind` of a loop that starts and ends with an empty stack.
@@ -286,6 +288,16 @@ pub fn loop_shortcut_policy_action(decision: &Ir, state: &Ir) -> Option<(Ir, Opt
         ));
     }
     None
+}
+
+/// Leave to take the action again as often as the Engine allows. It was just chosen, 0 would turn it into a pass, and the
+/// number binds nobody: each time is chosen anew, on the position there is then.
+pub fn repeats_allowed(decision: &Decision) -> Option<Ir> {
+    let choice = decision.choice();
+    if choice.kind() != "numberSelection" || *choice.get("decisionId") != LOOP_ITERATIONS {
+        return None;
+    }
+    Some(decision.choose_number(choice.find("maximum").and_then(whole)?))
 }
 
 /// The fixed loop-shortcut answer for `decision`, or None. With a `meter`, the count asked for is the one the loop needs or

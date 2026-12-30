@@ -52,6 +52,15 @@ pub struct PaymentSource {
     pub card_instance_id: String,
     pub label: String,
     pub mana: Vec<String>,
+    /// The life activating it costs, by a payment or by damage.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub life: i64,
+    /// The permanents it costs.
+    #[serde(skip_serializing_if = "is_none")]
+    pub sacrificed: usize,
+    /// The spell this mana pays cannot be countered.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub uncounterable: bool,
 }
 
 /// Where the payment of an offered action stands. Nothing is activated in the
@@ -84,6 +93,10 @@ pub struct OpenPayment {
 
 fn is_zero(value: &i64) -> bool {
     *value == 0
+}
+
+fn is_none(count: &usize) -> bool {
+    *count == 0
 }
 
 /// An object the player can use now, whatever the choices it then takes.
