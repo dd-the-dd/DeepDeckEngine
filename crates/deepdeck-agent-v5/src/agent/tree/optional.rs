@@ -513,16 +513,13 @@ impl TreeAgent {
         let no_key = Sym::new(NO);
         let deals = self.deals(&bare, &root);
         let first = deals.get(0);
-        let mut prior: Vec<(Sym, f64)> = [no_key]
-            .into_iter()
-            .chain(read.keys().copied())
-            .map(|key| {
-                let from = if key == no_key { &root } else { &paid };
-                let (m, order) = tree.melange(from, &first);
-                let (m, _) = after(&tree, &root, m, order, read.get(&key));
-                (key, tree.note(&root, &m, me()))
-            })
-            .collect();
+        let keys = [no_key].into_iter().chain(read.keys().copied());
+        let mut prior: Vec<(Sym, f64)> = self.in_time(keys, |key| {
+            let from = if key == no_key { &root } else { &paid };
+            let (m, order) = tree.melange(from, &first);
+            let (m, _) = after(&tree, &root, m, order, read.get(&key));
+            tree.note(&root, &m, me())
+        });
         // the best at first sight is played out first; of equals, the one that takes nothing from me
         let free = !costs(rule) && charging(decision).is_none();
         prior.sort_by(|a, b| {
