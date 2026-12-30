@@ -57,6 +57,7 @@ use std::sync::Arc;
 mod discards;
 mod optional;
 mod targets;
+mod tolls;
 pub use optional::Performed;
 
 pub const V5: &str = "turn-tree-v5";
@@ -1036,6 +1037,7 @@ impl TreeAgent {
             // (never Playbook v2's: what is not read is answered by a stated rule, and counted)
             if let Some(own) = self
                 .paid_or_lost(decision)
+                .or_else(|| self.toll(decision))
                 .or_else(|| self.trigger_targets(decision))
                 .or_else(|| self.optional(decision))
             {

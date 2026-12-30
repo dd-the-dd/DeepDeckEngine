@@ -945,7 +945,7 @@ impl Builder {
     }
 
     /// The cards that are no creature, instant or sorcery a filter accepts: (card, its type counts, whether it is a token).
-    fn other_permanents(
+    pub fn other_permanents(
         &self,
         side: Sym,
         where_: &Ir,

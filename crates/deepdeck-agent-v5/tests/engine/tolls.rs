@@ -1,0 +1,105 @@
+//! "Sacrifice it unless you sacrifice any number of creatures with total power 12 or greater": when the creature is played, and
+//! what is given up for it.
+
+use crate::{Match, Printed, answer, at, nothing};
+use deepdeck_engine_runtime::engine::{ActionKind, DecisionKind, GameStep};
+use serde_json::{Value, json};
+
+const DREADNOUGHT: Printed = (
+    "Phyrexian Dreadnought",
+    "Artifact Creature — Phyrexian Dreadnought",
+    "{1}",
+    "12/12",
+    "Trample\nWhen this creature enters, sacrifice it unless you sacrifice any number of creatures with total power 12 or greater.",
+);
+const ORB: Printed = (
+    "Torpor Orb",
+    "Artifact",
+    "{2}",
+    "",
+    "Creatures entering don't cause abilities to trigger.",
+);
+const WALL: Printed = ("Old Wall", "Creature — Wall", "{6}", "12/1", "Defender");
+const TITAN: Printed = ("Titan", "Creature — Giant", "{9}", "14/14", "Trample");
+const MOUNTAIN: Printed = ("Mountain", "Basic Land — Mountain", "", "", "{T}: Add {R}.");
+
+fn named(names: &[&str]) -> Vec<Value> {
+    names.iter().map(|n| at(n, json!({}))).collect()
+}
+
+fn position(board: &[&str]) -> Value {
+    json!({
+        "turnNumber": 5, "activePlayerId": "me", "step": "precombatMain",
+        "players": [
+            {"playerId": "me", "life": 20, "hand": named(&["Phyrexian Dreadnought"]), "battlefield": named(board), "library": named(&["Mountain"; 12])},
+            {"playerId": "opponent", "life": 20, "library": named(&["Mountain"; 12])},
+        ],
+    })
+}
+
+/// Whether Dreadnought is played this turn from this board.
+fn played(board: &[&str]) -> bool {
+    let cards = Match::new(&[DREADNOUGHT, ORB, WALL, TITAN, MOUNTAIN], &[MOUNTAIN]);
+    let agent = cards.agent();
+    let mut cast = false;
+    cards.play(&position(board), |state, request| {
+        if cast || request.kind != DecisionKind::Priority || request.player_id != "me" {
+            return (!cast).then(|| nothing(request));
+        }
+        let taken = answer(&agent, state, request);
+        cast = request.options[taken].kind == ActionKind::CastSpell;
+        Some(taken)
+    });
+    cast
+}
+
+/// What is given up for Dreadnought, once it is played.
+fn paid(board: &[&str]) -> Vec<String> {
+    let cards = Match::new(&[DREADNOUGHT, ORB, WALL, TITAN, MOUNTAIN], &[MOUNTAIN]);
+    let agent = cards.agent();
+    let (mut cast, mut gone) = (false, vec![]);
+    cards.play(&position(board), |state, request| {
+        if state.step != GameStep::PrecombatMain {
+            return None;
+        }
+        if request.kind == DecisionKind::ResolutionChoice {
+            return Some(answer(&agent, state, request));
+        }
+        gone = state.players[0]
+            .graveyard
+            .iter()
+            .map(|c| c.definition.name.clone())
+            .collect();
+        if cast {
+            return Some(nothing(request));
+        }
+        cast = true;
+        request
+            .options
+            .iter()
+            .position(|o| o.kind == ActionKind::CastSpell)
+    });
+    gone
+}
+
+#[test]
+fn it_is_not_played_to_be_sacrificed() {
+    assert!(!played(&["Mountain"]));
+}
+
+#[test]
+fn it_is_played_when_its_trigger_is_stopped() {
+    assert!(played(&["Mountain", "Torpor Orb"]));
+}
+
+#[test]
+fn it_is_played_for_a_creature_that_does_nothing() {
+    assert!(played(&["Mountain", "Old Wall"]));
+}
+
+#[test]
+fn what_is_worth_less_is_given_up() {
+    assert_eq!(paid(&["Mountain", "Old Wall"]), ["Old Wall"]);
+    assert_eq!(paid(&["Mountain", "Old Wall", "Titan"]), ["Old Wall"]);
+    assert_eq!(paid(&["Mountain", "Titan"]), ["Phyrexian Dreadnought"]);
+}

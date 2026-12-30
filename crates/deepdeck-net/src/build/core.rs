@@ -573,6 +573,8 @@ pub struct Builder {
     /// By place (`edict_place`): what may be sacrificed.
     pub edict_filters: Map<Sym, Ir>,
     pub discard_unless: Map<Sym, (Sym, Expr, Ir)>,
+    /// The payments of chosen objects a trigger asks for as it resolves (`toll`).
+    pub tolls: Vec<super::tolls::Toll>,
     pub later: Map<Sym, (Sym, Sym, i64, Sym, Sym, bool)>,
     pub delayed_how: Map<(Sym, Sym, Sym), Sym>,
     pub combat_triggers: Vec<(Sym, Sym, Sym, Sym)>,
