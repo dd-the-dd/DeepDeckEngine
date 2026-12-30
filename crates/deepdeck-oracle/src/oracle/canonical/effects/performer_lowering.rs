@@ -273,3 +273,129 @@ pub(in crate::oracle::canonical) fn inherited_player_target_ids(
         })
         .collect()
 }
+
+/// The kind of a population count whose members' own restated results the
+/// program lowering still has to bind to the producer's player loop.
+const PENDING_MEMBER_RESULT: &str = "pendingMemberResultPlayers";
+
+/// `for each opponent who drew a card this way` (CR 608.2c) before its
+/// producer is known in lowered form: the restated objects and the
+/// population, bound by [`bind_member_result_counts`]. Only the positive
+/// existence of a restated object is counted; any other relative has no
+/// lowered count.
+pub(in crate::oracle::canonical) fn pending_member_result_count(
+    query: &PlayerPopulationQueryNode,
+    result: &MemberActionResult,
+) -> Option<Value> {
+    if query.except.is_some() || query.unique || restated_count_comparison(result) != (">=", 1) {
+        return None;
+    }
+    let players = if query.excluding_controller {
+        json!({"kind": "playersExcept", "player": controller()})
+    } else {
+        lower_player_set_reference(query.players)
+    };
+    Some(json!({
+        "kind": "countPlayers",
+        "players": {
+            "kind": PENDING_MEMBER_RESULT,
+            "producer": result.producer,
+            "players": players,
+            "result": lower_action_result_objects(&result.reference).ok()?,
+        },
+    }))
+}
+
+/// Binds the member-result counts of every action to the player loop of the
+/// action immediately before it: the loop records, in each member's own
+/// scope, one for a member whose performance affected a restated object and
+/// zero for any other (`recordMemberValues`), and the count is the total of
+/// that record. The counted population is the producer's own, so no member
+/// outside the count adds to the total.
+pub(in crate::oracle::canonical) fn bind_member_result_counts(
+    cursor: &mut OracleTokenCursor<'_>,
+    action_starts: &[(usize, usize)],
+    effects: &mut [Value],
+) -> MachineResult<()> {
+    for (effect_index, bounds) in action_starts.windows(2).enumerate() {
+        let (start, end) = (bounds[0].0, bounds[1].0);
+        let mut pending = Vec::new();
+        for effect in &effects[start..end] {
+            collect_member_result_counts(effect, &mut pending);
+        }
+        for (ordinal, count) in pending.iter().enumerate() {
+            cursor.enter("lower.member-result-count.producer");
+            let record = format!(
+                "{}.{ordinal}",
+                member_result_record_id(effect_index.saturating_sub(1), effect_index)
+            );
+            let players = &count["players"];
+            let producer = start
+                .checked_sub(1)
+                .and_then(|last| effects.get_mut(last))
+                .filter(|effect| {
+                    players["producer"].as_u64().map(|index| index + 1) == Some(effect_index as u64)
+                        && effect["kind"] == "forEachPlayer"
+                        && effect["bind"].is_string()
+                        && effect["players"] == players["players"]
+                });
+            let producer = cursor.require_value(
+                producer,
+                "the player loop of the same population immediately before the count",
+            )?;
+            let body = producer["effects"]
+                .as_array_mut()
+                .ok_or_else(|| cursor.fail("the member body of the producer's loop"))?;
+            let affected = super::member_pending_result_count(body, &players["result"])
+                .map_err(|expected| cursor.fail(expected))?;
+            let entry = json!({ "as": record, "value": minimum(vec![integer(1), affected]) });
+            match producer
+                .get_mut("recordMemberValues")
+                .and_then(Value::as_array_mut)
+            {
+                Some(records) => records.push(entry),
+                None => producer["recordMemberValues"] = json!([entry]),
+            }
+            let total = json!({ "kind": "totalRecordedMemberValue", "record": record });
+            for effect in &mut effects[start..end] {
+                rewrite_member_result_count(effect, count, &total);
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The distinct pending member-result counts under `value`.
+fn collect_member_result_counts(value: &Value, found: &mut Vec<Value>) {
+    if value["players"]["kind"] == PENDING_MEMBER_RESULT {
+        if !found.contains(value) {
+            found.push(value.clone());
+        }
+        return;
+    }
+    match value {
+        Value::Object(map) => map
+            .values()
+            .for_each(|child| collect_member_result_counts(child, found)),
+        Value::Array(items) => items
+            .iter()
+            .for_each(|child| collect_member_result_counts(child, found)),
+        _ => {}
+    }
+}
+
+fn rewrite_member_result_count(value: &mut Value, count: &Value, total: &Value) {
+    if value == count {
+        *value = total.clone();
+        return;
+    }
+    match value {
+        Value::Object(map) => map
+            .values_mut()
+            .for_each(|child| rewrite_member_result_count(child, count, total)),
+        Value::Array(items) => items
+            .iter_mut()
+            .for_each(|child| rewrite_member_result_count(child, count, total)),
+        _ => {}
+    }
+}

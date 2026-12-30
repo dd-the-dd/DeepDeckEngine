@@ -63,8 +63,6 @@ impl GameEngine {
         assignments = self.expand_replicate_declarations(card, controller_id, assignments);
         assignments = self.expand_waterbend_declarations(card, assignments);
         assignments =
-            self.expand_sacrifice_half_lands_declarations(card, controller_id, assignments);
-        assignments =
             self.expand_conspire_declarations(card, controller_id, casting_source, assignments);
         assignments = self.expand_casualty_declarations(card, controller_id, assignments);
         assignments = self.expand_enchant_target_declarations(card, controller_id, assignments)?;
@@ -78,6 +76,9 @@ impl GameEngine {
             resolve_budget,
         )?;
         assignments = self.expand_escalate_declarations(card, controller_id, assignments)?;
+        // Last: the lands the other costs take can't pay this one too.
+        assignments =
+            self.expand_half_lands_sacrifice_declarations(card, controller_id, assignments);
         assignments.retain(|assignment| {
             self.declared_x_is_legal_for_selected_casting_cost(
                 card,

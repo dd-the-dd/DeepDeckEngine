@@ -509,13 +509,16 @@ pub(in crate::oracle::canonical) fn lower_event_time_modifiers(
 
 /// Whether the lowered pattern observes one occurrence that only the
 /// ability's own source can undergo or perform: damage dealt to the source,
-/// counters put on the source, combat damage the source deals to a player.
+/// counters put on the source, the source becoming tapped, combat damage
+/// the source deals to a player.
 /// Every such occurrence happens while the source object exists, so its
 /// first one this turn is the first one the source observes (CR 400.7: a
 /// new object starts a new history).
 fn source_scoped_occurrence(event: &Value) -> bool {
     match event["kind"].as_str() {
-        Some("permanentDealtDamage" | "countersPlaced") => event["object"]["kind"] == "self",
+        Some("permanentDealtDamage" | "countersPlaced" | "permanentTapped") => {
+            event["object"]["kind"] == "self"
+        }
         Some("combatDamageToPlayer") => event["source"]["kind"] == "self",
         _ => false,
     }
@@ -2410,7 +2413,11 @@ fn lower_attack_declaration(
     let EventMultiplicity::PerEvent { minimum } = node.attackers.multiplicity else {
         return Err(cursor.fail("`N or more` attackers of one declaration"));
     };
-    let predicate = &node.attackers.query.predicate;
+    // `your commander` (CR 903.3): the attackers' owner is a relation of the
+    // batch event (`ownership`), never a characteristic.
+    let (predicate, ownership) = split_collection_ownership(&node.attackers.query.predicate)
+        .ok_or_else(|| cursor.fail("an ownership relation at the top level of the attackers"))?;
+    let predicate = &predicate;
     // `SOURCE and at least N other PREDICATE attack` (CR 702.149a): the
     // companions are counted apart from the source, so their predicate may
     // compare with the source's own characteristics (`with power greater
@@ -2432,6 +2439,22 @@ fn lower_attack_declaration(
         "player": controller(),
         "where": filter,
     });
+    if let Some(ownership) = ownership {
+        cursor.enter("trigger.attack-declaration.ownership-support");
+        cursor.require(
+            node.source.is_none(),
+            "attackers of one owner without the source among them",
+        )?;
+        lowered["ownership"] = json!(ownership);
+    }
+    if node.source_alternative {
+        cursor.enter("trigger.attack-declaration.source-alternative-support");
+        cursor.require(
+            node.source.is_none() && minimum == 1 && !node.attackers.exclude_source,
+            "one attacker, the source or a member of the query",
+        )?;
+        lowered["includesSource"] = json!(true);
+    }
     match node.source {
         None => {
             if minimum > 1 {
@@ -3332,6 +3355,10 @@ fn lower_fixed_player_event(
     match (action, actor) {
         (PlayerEventAction::GainLife, _) => Ok(json!({"kind": "lifeGained", "player": player})),
         (PlayerEventAction::LoseLife, _) => Ok(json!({"kind": "lifeLost", "player": player})),
+        // CR 119.4: a payment of life is the life loss a cost made.
+        (PlayerEventAction::PayLife, _) => Ok(json!({
+            "kind": "lifeLost", "player": player, "paidOnly": true,
+        })),
         (PlayerEventAction::DrawCard, EventActorScope::Controller) => {
             Ok(json!({"kind": "cardDrawn", "player": player}))
         }
@@ -3388,6 +3415,7 @@ fn lower_fixed_player_event(
             | PlayerEventAction::Exert
             | PlayerEventAction::CompleteDungeon
             | PlayerEventAction::CounterSpell
+            | PlayerEventAction::DestroyPermanent
             | PlayerEventAction::BecomeMonarch
             | PlayerEventAction::SearchLibrary
             | PlayerEventAction::CopySpell

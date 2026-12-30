@@ -376,7 +376,7 @@ fn trait_write(modifier: &Value) -> Option<String> {
     let (prefix, key) = match value_kind(modifier) {
         Some("addCardType" | "temporaryCardType" | "removeCardTypeWhile") => ("type", "cardType"),
         Some("addSubtype" | "temporarySubtype") => ("subtype", "subtype"),
-        Some("addSupertype") => ("supertype", "supertype"),
+        Some("addSupertype" | "removeSupertype") => ("supertype", "supertype"),
         Some("setSubtypes") => return Some("subtype:*".into()),
         // Only land types are set or added (CR 305.7, 205.1a).
         Some("setLandSubtype" | "nonbasicLandsBecomeMountains" | "addAllBasicLandTypes") => {
@@ -424,6 +424,12 @@ fn trait_writes(modifier: &Value) -> Vec<String> {
         }
     }
     writes
+}
+
+/// `{kind: self}`: the source of the grant, read by no characteristic.
+fn own_source_selector(selector: &Value) -> bool {
+    value_kind(selector) == Some("self")
+        && selector.as_object().is_some_and(|fields| fields.len() == 1)
 }
 
 impl GameEngine {
@@ -589,6 +595,7 @@ impl GameEngine {
             if value_kind(modifier) == Some("grantActivatedAbility")
                 && !activated_rule_supported(&modifier["ability"])
                 && !attached_to_self_selector(&modifier["objects"])
+                && !own_source_selector(&modifier["objects"])
                 // A grant to objects with a name not chosen yet reaches none.
                 && unbound_choice_required(&modifier["objects"]["where"]) != Some(true)
                 && !filter_reads(&modifier["objects"]["where"], &mut reads)
@@ -754,6 +761,12 @@ impl GameEngine {
         if attached_to_self_selector(selector) {
             return Ok(!holder.flags.get("phasedOut").copied().unwrap_or(false)
                 && grantor.attached_to.as_deref() == Some(holder.instance_id.as_str()));
+        }
+        // "This creature has ...": the source itself, whatever its
+        // characteristics are.
+        if own_source_selector(selector) {
+            return Ok(!holder.flags.get("phasedOut").copied().unwrap_or(false)
+                && holder.instance_id == grantor.instance_id);
         }
         if !selector_shape_supported(selector) {
             return Err(EngineError::new(

@@ -23,6 +23,9 @@ pub(super) enum ZoneOfFunction {
     /// battlefield (`if NAME is in your graveyard or on the battlefield`,
     /// CR 113.6): the rule functions from both zones.
     GraveyardOrBattlefield,
+    /// A card in its owner's graveyard or in exile (`You may cast this card
+    /// from your graveyard or from exile`, CR 113.6).
+    GraveyardOrExile,
 }
 
 impl ZoneOfFunction {
@@ -38,6 +41,7 @@ impl ZoneOfFunction {
             "command" => Self::Command,
             "commandZoneOrBattlefield" => Self::CommandZoneOrBattlefield,
             "graveyardOrBattlefield" => Self::GraveyardOrBattlefield,
+            "graveyardOrExile" => Self::GraveyardOrExile,
             _ => return None,
         })
     }
@@ -56,13 +60,17 @@ impl ZoneOfFunction {
             Self::Command => zone == "commandZone",
             Self::CommandZoneOrBattlefield => matches!(zone, "commandZone" | "battlefield"),
             Self::GraveyardOrBattlefield => matches!(zone, "graveyard" | "battlefield"),
+            Self::GraveyardOrExile => matches!(zone, "graveyard" | "exile"),
         }
     }
 
     /// Zones other than the battlefield whose static abilities feed the
     /// continuous-effect collector (CR 604.3: they say where they function).
     pub(super) fn is_card_zone_outside_battlefield(self) -> bool {
-        matches!(self, Self::Graveyard | Self::Hand | Self::Exile)
+        matches!(
+            self,
+            Self::Graveyard | Self::Hand | Self::Exile | Self::GraveyardOrExile
+        )
     }
 
     /// Zones outside the battlefield whose static abilities share the

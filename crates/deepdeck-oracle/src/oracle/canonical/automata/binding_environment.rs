@@ -124,6 +124,11 @@ pub(in crate::oracle::canonical) struct FrameBindings {
     /// creature attacks or would attack (CR 506.2, 508.1c, 509.1b). Only
     /// the static combat-restriction parent sets it.
     pub combat_defending_player: bool,
+    /// The amount being read is that of a static change of the source's own
+    /// power or toughness: `defending player` names the player the source is
+    /// attacking now (CR 506.2, 611.3a). Only the static amount parent sets
+    /// it.
+    pub attacked_player_amount: bool,
     /// The card selector of the permanent an earlier program step put onto
     /// the battlefield, when a following independent step inherits that
     /// moved permanent as its antecedent (`inherit_program_step_antecedents`,
@@ -254,8 +259,9 @@ pub(in crate::oracle::canonical) struct FrameBindings {
     pub graveyard_holder: bool,
     /// The singular permanent targets earlier independent steps of the
     /// program declared (`You may untap target creature. That creature
-    /// gains haste`): targets are declared with the whole ability (CR
-    /// 601.2c), so a later step's nominal anaphor names them. Keyed in the
+    /// gains haste`), and the stack object they retargeted or copied
+    /// (`step_stack_target`): targets are declared with the whole ability
+    /// (CR 601.2c), so a later step's nominal anaphor names them. Keyed in the
     /// step-target space (`step_target_binding`); only the program parent
     /// sets it (`inherit_program_step_antecedents`).
     pub inherited_step_targets: Vec<DeclaredTargetAntecedent>,
@@ -668,6 +674,11 @@ pub(in crate::oracle::canonical) struct BindingEnvironment {
     /// object subject (`recognize_object_set_reference` defers to it). The
     /// program parent publishes it (`publish_program_antecedents`).
     pub players: Option<PlayerSetAntecedent>,
+    /// The population action immediately before the action being read, whose
+    /// members' performance a counted player's relative restates (`for each
+    /// opponent who drew a card this way`, CR 608.2c). The program parent
+    /// publishes it (`publish_program_antecedents`).
+    pub performance_producer: Option<super::PopulationPerformanceProducer>,
     /// The latest singular target of the program whose selector admits a
     /// player (`target player`, `target opponent`, `target player or
     /// planeswalker`). The program parent publishes it from its earlier
@@ -750,6 +761,12 @@ pub(in crate::oracle::canonical) struct BindingEnvironment {
     /// operands only (`player_subject::with_acting_player`); the lowering
     /// binds it to the action's player slot.
     pub acting_player: bool,
+    /// The one player other than the event's player and a declared player
+    /// who performed the sentence a postposed definition closes (`enchanted
+    /// player mills X cards, where X is the number of cards in their
+    /// graveyard`): the nearest antecedent of `their` (CR 608.2c).
+    /// Installed by the sentence parent around that definition only.
+    pub sentence_player: Option<BoundPlayerReference>,
     /// A structural producer of the clause being read published `object`
     /// (a preposed condition's subject, a created trigger's event subject,
     /// the possessor of a performer subject): it is the nearest antecedent
@@ -932,6 +949,7 @@ pub(in crate::oracle::canonical) fn publish_program_antecedents(
 ) -> BindingEnvironment {
     environment.player_target = program_player_target(effects);
     environment.players = program_player_set(effects);
+    environment.performance_producer = super::population_performance_producer(effects);
     environment.result_object = super::permanent_subject::program_action_result(effects);
     environment.declared_target = program_declared_target(effects);
     environment.restated_damage_recipient = restated_damage_recipient(effects);
@@ -948,6 +966,9 @@ pub(in crate::oracle::canonical) fn publish_program_antecedents(
         .frame
         .inherited_step_targets
         .iter()
+        .filter(|declared| {
+            super::permanent_subject::selector_guarantees_permanent(&declared.selector)
+        })
         .cloned()
         .chain(program_declared_objects(effects))
         .collect();
@@ -1178,21 +1199,54 @@ pub(in crate::oracle::canonical) fn step_target_binding(ordinal: usize) -> super
 /// The singular permanent targets an independent program step declared, in
 /// declaration order, under the step's own bindings: those of a plain
 /// sentence group and of an optional one (`You may untap target
-/// creature.`). Any other step publishes none, so a later reference to
-/// its targets keeps its diagnostic.
+/// creature.`), then the stack object that step leaves on the stack
+/// (`stack_target_left_on_stack`). Any other step publishes none, so a
+/// later reference to its targets keeps its diagnostic.
 pub(in crate::oracle::canonical) fn program_step_declared_objects(
     step: &super::EffectProgramNode,
 ) -> Vec<DeclaredTargetAntecedent> {
-    match step {
-        super::EffectProgramNode::Sequence(sequence) => program_declared_objects(&sequence.effects),
+    let sequence = match step {
+        super::EffectProgramNode::Sequence(sequence) => sequence,
         super::EffectProgramNode::Optional { body, .. } => match body.as_ref() {
-            super::EffectProgramNode::Sequence(sequence) => {
-                program_declared_objects(&sequence.effects)
-            }
-            _ => Vec::new(),
+            super::EffectProgramNode::Sequence(sequence) => sequence,
+            _ => return Vec::new(),
         },
-        _ => Vec::new(),
-    }
+        _ => return Vec::new(),
+    };
+    let mut declared = program_declared_objects(&sequence.effects);
+    declared.extend(stack_target_left_on_stack(&sequence.effects));
+    declared
+}
+
+/// The one stack object `effects` declared, when the action that declared
+/// it is a reassignment of its targets or a copy of it: the object is still
+/// on the stack afterwards, whether or not an optional action was performed
+/// (CR 115.7, 707.10). `You may choose new targets for target instant or
+/// sorcery spell. Then copy that spell.` A counter may have removed it.
+fn stack_target_left_on_stack(
+    effects: &[super::LocalEffectNode],
+) -> Option<DeclaredTargetAntecedent> {
+    program_declared_target(effects).filter(|declared| {
+        matches!(
+            effects.get(declared.binding.effect_index),
+            Some(super::LocalEffectNode::Retarget(_) | super::LocalEffectNode::CopyStackObject(_))
+        )
+    })
+}
+
+/// The stack object the latest earlier step of the program declared and
+/// left on the stack (`stack_target_left_on_stack`): the antecedent of
+/// `that spell [or ability]` when the step being read declared none (CR
+/// 601.2c, 608.2c).
+pub(in crate::oracle::canonical) fn step_stack_target(
+    environment: &BindingEnvironment,
+) -> Option<&DeclaredTargetAntecedent> {
+    environment
+        .frame
+        .inherited_step_targets
+        .iter()
+        .rev()
+        .find(|declared| super::stack_domain_selector_supported(&declared.selector))
 }
 
 /// Every exactly-one permanent target slot the actions read so far declared,
@@ -2006,6 +2060,10 @@ fn program_declared_target(effects: &[super::LocalEffectNode]) -> Option<Declare
                 super::ChoiceDomainNode::DeclaredTargets(targets) => Some(targets),
                 _ => None,
             },
+            // `You may choose new targets for target instant or sorcery
+            // spell. Then copy that spell.` (CR 115.7, 608.2c): the spell
+            // whose targets changed is still on the stack.
+            super::LocalEffectNode::Retarget(node) => Some(&node.target),
             _ => None,
         };
         if let Some(targets) = targets {
@@ -2111,6 +2169,31 @@ fn publish_produced_antecedent(
 pub(in crate::oracle::canonical) fn preposed_condition_subject(
     condition: &super::ConditionNode,
 ) -> Option<PermanentEffectReference> {
+    sole_condition_object(condition).filter(|object| {
+        matches!(
+            object,
+            PermanentEffectReference::Source(_)
+                | PermanentEffectReference::Attached(_)
+                | PermanentEffectReference::Target(_)
+        )
+    })
+}
+
+/// Whether a preposed condition is about the permanent whose entry
+/// triggered the ability (`If that enchantment is an Aura, ... it ...`):
+/// it is then the nearest antecedent of the clause the condition gates,
+/// before any object an earlier action of the program produced (CR 608.2c).
+pub(in crate::oracle::canonical) fn condition_names_entering_permanent(
+    condition: &super::ConditionNode,
+) -> bool {
+    sole_condition_object(condition)
+        == Some(PermanentEffectReference::Observed(
+            TypedObservedEventObject::EnteringPermanent,
+        ))
+}
+
+/// The one permanent every object atom of `condition` names.
+fn sole_condition_object(condition: &super::ConditionNode) -> Option<PermanentEffectReference> {
     fn subjects(
         condition: &super::ConditionNode,
         found: &mut Vec<Option<PermanentEffectReference>>,
@@ -2151,15 +2234,7 @@ pub(in crate::oracle::canonical) fn preposed_condition_subject(
     subjects(condition, &mut found);
     let mut named = found.into_iter().flatten();
     let first = named.next()?;
-    if !named.all(|reference| reference == first) {
-        return None;
-    }
-    match first {
-        PermanentEffectReference::Source(_)
-        | PermanentEffectReference::Attached(_)
-        | PermanentEffectReference::Target(_) => Some(first),
-        _ => None,
-    }
+    named.all(|reference| reference == first).then_some(first)
 }
 
 /// Whether a preposed condition names its object only through cast facts or
@@ -2253,6 +2328,30 @@ pub(in crate::oracle::canonical) fn publish_preposed_condition_antecedent(
                 selector: TargetSelector::Player(super::PlayerPredicate::Any),
             });
             cursor.replace_binding_environment(Some(std::sync::Arc::new(environment)));
+        }
+        return;
+    }
+    // `create a token. If that enchantment is an Aura, attach it to the
+    // token`: the condition restates the entering permanent after an action
+    // made another object the nearest antecedent.
+    if condition_names_entering_permanent(condition) {
+        let installed = installed_binding_environment(cursor);
+        if installed.local_object_scope {
+            let selector = installed
+                .frame
+                .event_object
+                .as_ref()
+                .map(|slot| TargetSelector::Object(slot.predicate.clone()));
+            publish_produced_antecedent(
+                cursor,
+                ObjectSubjectAntecedent {
+                    reference: PermanentEffectReference::Observed(
+                        TypedObservedEventObject::EnteringPermanent,
+                    ),
+                    selector,
+                },
+                ObjectProducer::PreposedCondition,
+            );
         }
         return;
     }
@@ -3041,6 +3140,8 @@ impl BindingEnvironment {
             subject_declaration: None,
             effect_index: context.current_effect_index,
             action_result: None,
+            performance_producer: None,
+            sentence_player: None,
             number: None,
             objects: None,
             players: None,
@@ -3289,6 +3390,9 @@ pub(in crate::oracle::canonical) enum BoundPlayerReference {
     /// `that source's controller` (CR 120.1, 603.2): the player who
     /// controlled the source of the damage the event records.
     DamageSourceController,
+    /// `their` after `enchanted player VERBs` (CR 303.4): the player the
+    /// source Aura is attached to.
+    EnchantedPlayer,
 }
 
 impl BoundPlayerReference {
@@ -3304,7 +3408,8 @@ impl BoundPlayerReference {
             Self::EventSpellController
             | Self::DefendingPlayer
             | Self::ActingPlayer
-            | Self::DamageSourceController => None,
+            | Self::DamageSourceController
+            | Self::EnchantedPlayer => None,
         }
     }
 }
@@ -3330,12 +3435,18 @@ fn registered_nominal(surface: &str) -> Option<TargetNominal> {
 }
 
 /// Whether the demonstrative nominal `raw` (`creature`, `creature's`,
-/// `permanent`) names a member of a collection of `predicate`: a nominal the
-/// predicate guarantees, or `permanent` for any battlefield collection.
+/// `permanent`, `token`) names a member of a collection of `predicate`: a
+/// nominal the predicate guarantees, or `permanent` for any battlefield
+/// collection.
 pub(in crate::oracle::canonical) fn member_nominal_names(
     raw: &str,
     predicate: &ObjectPredicate,
 ) -> bool {
+    // `For each creature token you control, create a token that's a copy of
+    // that token` (CR 111.1): the query itself describes a token.
+    if token_nominal_number(raw) == Some(GrammaticalNumber::Singular) {
+        return predicate_describes_token(predicate);
+    }
     registered_nominal(raw)
         .or_else(|| possessive_nominal(raw))
         .is_some_and(|nominal| {
@@ -3447,6 +3558,14 @@ pub(in crate::oracle::canonical) fn object_related_player_head(
     if first.eq_ignore_ascii_case("this") && super::reference::possessive_source_noun(raw(1)?) {
         return player_relation(raw(2)?).map(|relation| (3, relation));
     }
+    // `enchanted creature's owner`, `equipped creature's controller`: the
+    // genitive of the permanent the source is attached to (CR 301.5a,
+    // 303.4a).
+    if (first.eq_ignore_ascii_case("enchanted") || first.eq_ignore_ascii_case("equipped"))
+        && super::genitive_base(raw(1)?).is_some()
+    {
+        return player_relation(raw(2)?).map(|relation| (3, relation));
+    }
     // `that land's controller`, or the definite `the land's controller`,
     // which names the same antecedent (`recognize_definite_object_reference`).
     if (first.eq_ignore_ascii_case("that") || first.eq_ignore_ascii_case("the"))
@@ -3483,6 +3602,12 @@ pub(in crate::oracle::canonical) fn recognize_bound_player_reference(
     environment: &BindingEnvironment,
 ) -> MachineResult<BoundPlayerReference> {
     if defending_player_starts(cursor) {
+        if environment.frame.attacked_player_amount {
+            cursor.enter("player-subject.defending-player");
+            cursor.consume_phrase(&["defending", "player"])?;
+            cursor.enter("player-subject.complete");
+            return Ok(BoundPlayerReference::DefendingPlayer);
+        }
         return recognize_defending_player(cursor, environment.frame.defending_player);
     }
     if that_player_starts(cursor) {
@@ -3584,6 +3709,32 @@ pub(in crate::oracle::canonical) fn with_combat_defending_player<T>(
 ) -> T {
     let mut environment = installed_binding_environment(cursor);
     environment.frame.combat_defending_player = true;
+    with_installed_environment(cursor, environment, read)
+}
+
+/// Reads a static ability of a source attached as `role` proves:
+/// `enchanted|equipped NOUN` names the permanent it is attached to.
+pub(in crate::oracle::canonical) fn with_attached_source<T>(
+    cursor: &mut OracleTokenCursor<'_>,
+    role: Option<AttachedObjectRole>,
+    read: impl FnOnce(&mut OracleTokenCursor<'_>) -> T,
+) -> T {
+    if role.is_none() {
+        return read(cursor);
+    }
+    let mut environment = installed_binding_environment(cursor);
+    environment.source_attachment = role;
+    with_installed_environment(cursor, environment, read)
+}
+
+/// Reads the amount of a static change of the source's own power or
+/// toughness: `defending player` in it is the player the source attacks.
+pub(in crate::oracle::canonical) fn with_attacked_player_amount<T>(
+    cursor: &mut OracleTokenCursor<'_>,
+    read: impl FnOnce(&mut OracleTokenCursor<'_>) -> T,
+) -> T {
+    let mut environment = installed_binding_environment(cursor);
+    environment.frame.attacked_player_amount = true;
     with_installed_environment(cursor, environment, read)
 }
 
@@ -3709,6 +3860,16 @@ pub(in crate::oracle::canonical) fn recognize_that_player(
         cursor.enter("player-subject.complete");
         return Ok(BoundPlayerReference::ObjectRelation {
             relation: ObjectPlayerRelation::Controller,
+            object,
+        });
+    }
+    // `Whenever a permanent an opponent owns enters under your control,
+    // they ...`: the other player the object's ownership relation named.
+    if let Some(object) = other_player_owned_event_object(environment) {
+        cursor.enter("player-subject.object-owner");
+        cursor.enter("player-subject.complete");
+        return Ok(BoundPlayerReference::ObjectRelation {
+            relation: ObjectPlayerRelation::Owner,
             object,
         });
     }
@@ -3974,6 +4135,35 @@ fn controlled_object_player(environment: &BindingEnvironment) -> Option<Permanen
     })
 }
 
+/// The event's object written `a NOUN an opponent owns` or `a NOUN you
+/// don't own` (CR 108.3), when no controller relation names another player:
+/// its owner is `that player`. Another object named since is nearer.
+fn other_player_owned_event_object(
+    environment: &BindingEnvironment,
+) -> Option<PermanentEffectReference> {
+    fn owned_by_another(predicate: &ObjectPredicate) -> bool {
+        match predicate {
+            ObjectPredicate::OwnedByAbilityController { negated } => *negated,
+            ObjectPredicate::Intersection(operands) => operands.iter().any(owned_by_another),
+            ObjectPredicate::Union(branches) => {
+                !branches.is_empty() && branches.iter().all(owned_by_another)
+            }
+            _ => false,
+        }
+    }
+    let slot = environment.frame.event_object.as_ref()?;
+    let nearest = environment
+        .object
+        .as_ref()
+        .is_none_or(|antecedent| antecedent.reference == slot.reference);
+    (nearest
+        && slot.subject
+        && !slot.controller.is_some_and(names_other_player)
+        && relation_supported(slot.reference)
+        && owned_by_another(&slot.predicate))
+    .then_some(slot.reference)
+}
+
 /// The program's singular declared target that is no battlefield permanent
 /// (`Choose target noncreature spell an opponent controls. That player may
 /// exile it.`, CR 115.1, 110.2), when its selector names another player as
@@ -4042,6 +4232,24 @@ pub(in crate::oracle::canonical) fn recognize_object_related_player(
         return Ok(BoundPlayerReference::ObjectRelation {
             relation,
             object: PermanentEffectReference::Source(source),
+        });
+    }
+    // `enchanted creature's owner|controller`: the player of the permanent
+    // the source is attached to, never an antecedent's.
+    if super::reference::attached_object_reference_starts(cursor) {
+        let attachment = installed_binding_environment(cursor).source_attachment;
+        let role =
+            super::reference::recognize_possessive_attached_object_reference(cursor, attachment)?;
+        cursor.enter("player-subject.object-relation.relation");
+        let relation = cursor
+            .peek()
+            .and_then(player_relation)
+            .ok_or_else(|| cursor.fail("`controller` or `owner`"))?;
+        cursor.advance_to(cursor.position() + 1)?;
+        cursor.enter("player-subject.complete");
+        return Ok(BoundPlayerReference::ObjectRelation {
+            relation,
+            object: PermanentEffectReference::Attached(role),
         });
     }
     let nominal = if first.raw.eq_ignore_ascii_case("its") {
@@ -5953,9 +6161,17 @@ fn compared_object(comparison: &super::ConditionComparison) -> Option<PermanentE
             NumericExpression::ObjectProperty { object, .. }
             | NumericExpression::CountCounters { object, .. },
         ) => Some(PermanentEffectReference::Source(*object)),
+        super::ConditionNumber::Expression(NumericExpression::PermanentCount(count)) => {
+            attachment_count_host(&count.predicate)
+        }
         _ => None,
     };
     match (&comparison.left, &comparison.right) {
+        // `an Aura is attached to this creature`: `it` may mean that Aura.
+        (
+            super::ConditionNumber::Expression(NumericExpression::PermanentCount(_)),
+            super::ConditionNumber::Integer(1),
+        ) if comparison.operator == super::NumericComparisonOperator::GreaterThanOrEqual => None,
         (
             super::ConditionNumber::Expression(NumericExpression::Quantity(quantity)),
             super::ConditionNumber::Integer(1),
@@ -5964,6 +6180,22 @@ fn compared_object(comparison: &super::ConditionComparison) -> Option<PermanentE
         | (super::ConditionNumber::Integer(_), object) => object_of(object),
         _ => None,
     }
+}
+
+/// The object whose attachments a count counts (`this creature is enchanted by
+/// exactly one Aura`, CR 303.4, 301.5): the sentence is about that object, the
+/// attachments are its counted complement.
+fn attachment_count_host(predicate: &ObjectPredicate) -> Option<PermanentEffectReference> {
+    let ObjectPredicate::Intersection(operands) = predicate else {
+        return None;
+    };
+    operands.iter().find_map(|operand| match operand {
+        ObjectPredicate::Relation(super::ObjectRelation::Related(super::RelatedObject {
+            kind: super::ObjectRelationKind::AttachedTo,
+            anchor: super::RelationAnchor::Object(reference @ PermanentEffectReference::Source(_)),
+        })) => Some(*reference),
+        _ => None,
+    })
 }
 
 /// Whether the quantity measures only the cards exiled with the source.
@@ -6178,6 +6410,34 @@ pub(in crate::oracle::canonical) fn recognize_object_set_reference(
         cursor.enter("permanent.subject.object-set-anaphor.player-set");
         return Err(cursor.fail(PLAYER_SET_FOR_OBJECT_SET));
     }
+    // `for each creature token ..., create a token that's a copy of that
+    // token`: without created tokens to name, the noun names the singular
+    // object antecedent described as a token (CR 111.1, 608.2c).
+    if head.tokens
+        && head.number == GrammaticalNumber::Singular
+        && !matches!(
+            environment.plural_antecedent(),
+            Some(PluralAntecedent::Objects(set)) if set.tokens
+        )
+        && let Some(object) = &environment.object
+        && object.reference
+            != PermanentEffectReference::Observed(super::TypedObservedEventObject::CreatedTokens)
+        // A token that left the battlefield is no operand (CR 111.7).
+        && !environment
+            .frame
+            .event_object
+            .as_ref()
+            .is_some_and(|slot| slot.departed && slot.reference == object.reference)
+        && object
+            .selector
+            .as_ref()
+            .is_some_and(selector_describes_token)
+    {
+        cursor.enter("permanent.subject.object-set-anaphor.described-token");
+        let reference = object.reference;
+        cursor.advance_to(cursor.position() + head.width)?;
+        return Ok(super::PermanentOperandNode::BoundReference(reference));
+    }
     cursor.enter("permanent.subject.object-set-anaphor.antecedent");
     // The set the preceding action produced is the nearest antecedent; the
     // objects a batch event recorded answer only when no action produced
@@ -6234,6 +6494,25 @@ pub(in crate::oracle::canonical) fn recognize_object_set_reference(
     }
     cursor.advance_to(cursor.position() + head.width)?;
     Ok(set.denotes.operand())
+}
+
+/// Whether every object a predicate admits is described as a token.
+fn predicate_describes_token(predicate: &ObjectPredicate) -> bool {
+    match predicate {
+        ObjectPredicate::IsToken => true,
+        ObjectPredicate::Intersection(members) => members.iter().any(predicate_describes_token),
+        _ => false,
+    }
+}
+
+/// Whether every object a selector admits is described as a token.
+fn selector_describes_token(selector: &TargetSelector) -> bool {
+    match selector {
+        TargetSelector::Object(predicate) | TargetSelector::ControlledObject { predicate, .. } => {
+            predicate_describes_token(predicate)
+        }
+        _ => false,
+    }
 }
 
 /// Whether an object set answers a nominal head of the stated number: the

@@ -54,6 +54,18 @@ pub(in crate::engine) fn replacement_operation_supported(operation: &Value) -> b
                     .is_none_or(Value::is_boolean)
                 && operation.get("retainName").is_none_or(Value::is_boolean)
                 && operation.get("copyCounters").is_none_or(Value::is_boolean)
+                // CR 614.12: the counters the copy enters with, each for a
+                // copy with the stated characteristics.
+                && operation.get("counters").is_none_or(|counters| {
+                    counters.as_array().is_some_and(|counters| {
+                        !counters.is_empty()
+                            && counters.iter().all(|counter| {
+                                counter["counter"].is_string()
+                                    && numeric_expression_supported(&counter["count"])
+                                    && counter.get("where").is_none_or(card_filter_supported)
+                            })
+                    })
+                })
                 // CR 707.9b: the shared copiable-value exception list.
                 && operation.get("except").is_none_or(|exceptions| {
                     exceptions.as_array().is_some_and(|exceptions| {

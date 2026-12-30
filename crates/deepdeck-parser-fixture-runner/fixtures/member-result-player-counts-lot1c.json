@@ -1,0 +1,76 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "member-result-player-counts-lot1c",
+  "cases": [
+    {
+      "id": "member-result-count.cut-a-deal",
+      "request": {
+        "cardName": "Cut a Deal",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{W}",
+        "oracleText": "Each opponent draws a card, then you draw a card for each opponent who drew a card this way.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "forEachPlayer"
+              },
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "drawCards"
+              },
+              {
+                "pointer": "/effects/1/count/kind",
+                "equals": "totalRecordedMemberValue"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "member-result-count.discard-sibling",
+      "request": {
+        "cardName": "Fixture Levy",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{B}",
+        "oracleText": "Each opponent discards a card. You draw a card for each opponent who discarded a card this way.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "forEachPlayer"
+              },
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "drawCards"
+              },
+              {
+                "pointer": "/effects/1/count/kind",
+                "equals": "totalRecordedMemberValue"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}
