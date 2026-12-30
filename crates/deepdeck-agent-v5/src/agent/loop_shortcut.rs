@@ -300,6 +300,16 @@ pub fn repeats_allowed(decision: &Decision) -> Option<Ir> {
     Some(decision.choose_number(choice.find("maximum").and_then(whole)?))
 }
 
+/// "Use this same answer for the remaining iterations?": never. Each one is chosen anew, on what there is then (another room,
+/// a response that was not there).
+pub fn asked_each_time(decision: &Decision) -> Option<Ir> {
+    let step = decision
+        .actions()
+        .into_iter()
+        .find(|action| *action.decisions().get("loopChoicePolicy") == "step")?;
+    Some(decision.choose(&step))
+}
+
 /// The fixed loop-shortcut answer for `decision`, or None. With a `meter`, the count asked for is the one the loop needs or
 /// can afford.
 pub fn loop_shortcut_response(decision: &Decision, meter: Option<&mut LoopMeter>) -> Option<Ir> {
