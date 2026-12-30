@@ -814,3 +814,98 @@ fn the_controller_after_a_performed_action_is_still_the_controller() {
     assert_eq!(engine.state.players[1].battlefield.len(), 1);
     assert_eq!(engine.state.players[2].battlefield.len(), 1);
 }
+
+/// Two Goryo's Vengeance in hand and three legendary creatures in the graveyard.
+fn two_vengeances(mana: &[&str]) -> GameEngine {
+    let mut vengeance = test_definition("vengeance", "Instant - Arcane");
+    vengeance.mana_cost = "{1}{B}".to_string();
+    vengeance.rules = parsed_rules(
+        "Instant — Arcane",
+        "Return target legendary creature card from your graveyard to the battlefield. That creature gains haste. Exile it at the beginning of the next end step.\nSplice onto Arcane {2}{B} (As you cast an Arcane spell, you may reveal this card from your hand and pay its splice cost. If you do, add this card's effects to that spell.)",
+    );
+    let mut engine = test_engine(2);
+    engine.state.step = GameStep::PrecombatMain;
+    engine.state.active_player = 0;
+    engine.state.priority_player = Some(0);
+    let player = &mut engine.state.players[0];
+    player.hand = ["first", "second"]
+        .map(|id| test_instance(id, vengeance.clone(), "player-0"))
+        .into();
+    player.graveyard = ["angel-1", "angel-2", "angel-3"]
+        .map(|id| {
+            test_instance(
+                id,
+                test_definition("angel", "Legendary Creature - Angel"),
+                "player-0",
+            )
+        })
+        .into();
+    player.mana_pool = mana
+        .iter()
+        .map(|symbol| FloatingMana {
+            symbol: symbol.to_string(),
+            spend_restriction: None,
+        })
+        .collect();
+    engine
+        .admit_explicit_test_fixture_objects()
+        .expect("fixture objects are admitted");
+    engine
+}
+
+fn casts(engine: &GameEngine, card: &str, spliced: bool) -> Vec<LegalAction> {
+    engine
+        .legal_priority_actions(0)
+        .into_iter()
+        .filter(|action| {
+            action.card_instance_id.as_deref() == Some(card)
+                && action.decisions.contains_key("splicedCards") == spliced
+        })
+        .collect()
+}
+
+#[test]
+fn a_second_copy_with_splice_does_not_keep_the_first_from_being_cast() {
+    // Goryo's Vengeance beside another: both have a target, and splicing is optional.
+    let mut engine = two_vengeances(&["B", "C"]);
+    for card in ["first", "second"] {
+        assert_eq!(
+            casts(&engine, card, false).len(),
+            3,
+            "{card}: one per target"
+        );
+        assert!(
+            casts(&engine, card, true).is_empty(),
+            "{card}: no mana to splice"
+        );
+    }
+    let action = casts(&engine, "first", false).remove(0);
+    engine
+        .apply_priority_action(&action, &mut EmeritusDecisionProvider)
+        .expect("the spell is cast");
+    resolve_stack(&mut engine);
+    assert_eq!(engine.state.players[0].battlefield.len(), 1);
+}
+
+#[test]
+fn a_spliced_spell_returns_the_target_of_each_card() {
+    let mut engine = two_vengeances(&["B", "B", "C", "C", "C"]);
+    let action = casts(&engine, "first", true)
+        .into_iter()
+        .find(|action| {
+            let mut cards = action.targets.values().map(|target| match target {
+                TargetRef::Card { instance_id } => instance_id.as_str(),
+                other => panic!("{other:?}"),
+            });
+            cards.next() != cards.next()
+        })
+        .expect("two different targets");
+    assert_eq!(action.targets.len(), 2);
+    engine
+        .apply_priority_action(&action, &mut EmeritusDecisionProvider)
+        .expect("the spliced spell is cast");
+    resolve_stack(&mut engine);
+    let player = &engine.state.players[0];
+    assert_eq!(player.battlefield.len(), 2, "both targets are returned");
+    assert_eq!(player.hand.len(), 1, "the spliced card stays in hand");
+}
