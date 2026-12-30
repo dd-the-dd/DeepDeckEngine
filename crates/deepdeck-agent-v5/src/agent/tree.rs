@@ -4641,7 +4641,10 @@ impl TreeAgent {
                 let payer = tax.and_then(|tax| t.taxe(&paid, theirs, tax));
                 let m = match (payer, &mine) {
                     (Some(payer), _) => goes_on(&payer),
-                    (None, Some(mine)) => t.resout(&t.cimetiere(&paid, spell.coup()), mine),
+                    (None, Some(mine)) => {
+                        let paid = t.cimetiere(&paid, spell.coup());
+                        t.replique(mine_, &paid, key, mine, &r, 1)
+                    }
                     (None, None) => {
                         t.parole_contre(theirs, &paid, &t.lance[&(mine_, key)], &spell, &r, 1)
                     }
