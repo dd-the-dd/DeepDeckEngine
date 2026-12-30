@@ -114,7 +114,7 @@ fn unknown_order(seen: &Marking, library: &[&str]) -> Marking {
 
 /// What a draw of mine leaves in the search of the turns, from this library and against these creatures: the position, and how
 /// many cards are left in order.
-fn foreseen(library: &[&str], creatures: usize) -> (Marking, usize) {
+fn foreseen(library: &[&str], creatures: usize) -> (Marking, usize, String) {
     let cards = Match::new(&[THUG, SHOCK, GIANT, SWAMP], &[GIANT, SWAMP]);
     let agent = cards.agent();
     let mine: Vec<(&str, usize)> = library.iter().map(|card| (*card, 1)).collect();
@@ -141,8 +141,18 @@ fn foreseen(library: &[&str], creatures: usize) -> (Marking, usize) {
         *tree.root.borrow_mut() = Rc::new(root.clone());
         let (mut m, mut order) = tree.melange(&root, &(Marking::default(), orders));
         m.add("drawReq:me".into(), 1.0);
+        let me = Sym::new("me");
+        let worth = |card: Option<&str>| {
+            let left = tree.pige_ou_drague(&m, me, card.map(Sym::new), &mut order.clone());
+            left.map(|left| tree.note(&root, &left, me))
+        };
+        let told = format!(
+            "a draw {:?}, the Thug {:?}",
+            worth(None),
+            worth(Some("Small Thug"))
+        );
         let m = tree.pioche(m, &mut order);
-        *found.borrow_mut() = Some((m, order[&Sym::new("me")].len()));
+        *found.borrow_mut() = Some((m, order[&me].len(), told));
         None
     });
     found.take().expect("I have priority")
@@ -150,22 +160,22 @@ fn foreseen(library: &[&str], creatures: usize) -> (Marking, usize) {
 
 #[test]
 fn a_draw_to_come_is_replaced_in_the_search_too() {
-    let (m, left) = foreseen(&["Swamp", "Hill Giant"].repeat(6), 0);
-    assert_eq!(m.at("hand:me:Small Thug".into()), 1.0, "{m:?}");
+    let (m, left, told) = foreseen(&["Swamp", "Hill Giant"].repeat(6), 0);
+    assert_eq!(m.at("hand:me:Small Thug".into()), 1.0, "{told} {m:?}");
     // (the two cards on top, by their names)
-    assert_eq!(m.at("gy:me:Swamp".into()), 1.0, "{m:?}");
-    assert_eq!(m.at("gy:me:Hill Giant".into()), 1.0, "{m:?}");
+    assert_eq!(m.at("gy:me:Swamp".into()), 1.0, "{told} {m:?}");
+    assert_eq!(m.at("gy:me:Hill Giant".into()), 1.0, "{told} {m:?}");
     assert_eq!(m.at("lib:me".into()), 10.0, "{m:?}");
-    assert_eq!(left, 10);
+    assert_eq!(left, 10, "{told}");
 }
 
 /// A creature of theirs stops the Thug; the card drawn wins.
 #[test]
 fn a_draw_worth_more_is_not_replaced_in_the_search() {
-    let (m, left) = foreseen(&["Shock"; 12], 1);
-    assert_eq!(m.at("hand:me:Shock".into()), 1.0, "{m:?}");
-    assert_eq!(m.at("gy:me:Small Thug".into()), 1.0, "{m:?}");
-    assert_eq!(left, 11);
+    let (m, left, told) = foreseen(&["Shock"; 12], 1);
+    assert_eq!(m.at("hand:me:Shock".into()), 1.0, "{told} {m:?}");
+    assert_eq!(m.at("gy:me:Small Thug".into()), 1.0, "{told} {m:?}");
+    assert_eq!(left, 11, "{told}");
 }
 
 /// What a decision costs, told in the test's output: the same work timed, then how many turns three seconds play.
