@@ -25,6 +25,7 @@ mod picks;
 mod repeats;
 mod repeats_win;
 mod returned;
+mod stated;
 mod storm;
 mod tolls;
 mod unless;
