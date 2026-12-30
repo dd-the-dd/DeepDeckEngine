@@ -124,7 +124,8 @@ fn first_play(stops: bool) -> (String, usize, String) {
     // (every land of my deck is in play: the nets of the cards at hand all have the same cards)
     let cards = Match::new(&[ELF, FOREST], &[FOREST]);
     let forests = |n: usize| vec![at("Forest", json!({})); n];
-    let there = json!({"turnNumber": 5, "activePlayerId": "me", "step": "precombatMain", "players": [
+    // (after combat: the Elf cannot be kept for later in the turn)
+    let there = json!({"turnNumber": 5, "activePlayerId": "me", "step": "postcombatMain", "players": [
         {"playerId": "me", "life": 20, "hand": [at("Small Elf", json!({}))], "battlefield": forests(2), "library": forests(12)},
         {"playerId": "opponent", "life": 20, "battlefield": forests(1), "library": forests(12)},
     ]});
