@@ -9,6 +9,13 @@ use serde_json::{Value, json};
 use std::rc::Rc;
 
 const BEAR: Printed = ("Grizzly Bears", "Creature — Bear", "{1}{G}", "2/2", "");
+const KNIGHT: Printed = (
+    "Youthful Knight",
+    "Creature — Human Knight",
+    "{1}{W}",
+    "2/1",
+    "First strike",
+);
 const MEMNITE: Printed = ("Memnite", "Artifact Creature — Construct", "{0}", "1/1", "");
 const SHADE: Printed = (
     "Frozen Shade",
@@ -97,6 +104,77 @@ fn the_first_blocks_read_are_judged_at_the_sizes_in_play() {
     assert!(seen);
 }
 
+/// One creature of mine attacks into `their` creatures.
+fn duel(mine: &str, theirs: &str, many: usize) -> Value {
+    json!({
+        "turnNumber": 5, "activePlayerId": "me", "step": "declareAttackers", "beginStep": true,
+        "players": [
+            {"playerId": "me", "life": 20, "battlefield": [at(mine, json!({}))],
+             "library": vec![at(mine, json!({})); 12]},
+            {"playerId": "opponent", "life": 20, "battlefield": vec![at(theirs, json!({})); many],
+             "library": vec![at(theirs, json!({})); 12]},
+        ],
+    })
+}
+
+/// The Engine's end of a duel where every creature that can block does: (creatures of mine, creatures of theirs).
+fn all_block(cards: &Match, position: &Value, mine: &str, theirs: &str) -> Option<(usize, usize)> {
+    let mut end = None;
+    cards.play(position, |state, request| {
+        if json!(state.step) == "postcombatMain" {
+            end = Some((creatures(state, 0, mine), creatures(state, 1, theirs)));
+            return None;
+        }
+        let go = |o: &str| o.starts_with("Attack with") || o.starts_with("Block");
+        let option = request.options.iter().position(|o| go(&o.label));
+        Some(option.unwrap_or_else(|| nothing(request)))
+    });
+    end
+}
+
+/// Two 1/1 that block a 2/2 together kill it, and the first blocks read have them do it.
+#[test]
+fn small_creatures_block_together() {
+    let cards = Match::new(&[BEAR], &[MEMNITE]);
+    let position = duel("Grizzly Bears", "Memnite", 2);
+    let end = all_block(&cards, &position, "Grizzly Bears", "Memnite");
+    assert_eq!(end.map(|e| e.0), Some(0), "the Bear dies");
+    let mut seen = false;
+    cards.play(&position, |state, request| {
+        let agent = cards.agent();
+        let seat = agent.seat(&asked(state, request)).expect("a net");
+        let (_, declared) = seat.andor.all_out_attack(&seat.marking).expect("an attack");
+        let none = Default::default();
+        let sets = seat
+            .andor
+            .natural_block_sets(&declared, &none, &seat.andor.blocks);
+        assert!(sets.iter().any(|(steps, _)| steps.len() == 2), "{sets:?}");
+        seen = true;
+        None
+    });
+    assert!(seen);
+}
+
+/// A 2/2 that blocks a 2/1 with first strike dies before it strikes: no good block.
+#[test]
+fn a_block_into_first_strike_is_not_a_trade() {
+    let cards = Match::new(&[KNIGHT], &[BEAR]);
+    let position = duel("Youthful Knight", "Grizzly Bears", 1);
+    let end = all_block(&cards, &position, "Youthful Knight", "Grizzly Bears");
+    assert_eq!(end, Some((1, 0)));
+    let mut seen = false;
+    cards.play(&position, |state, request| {
+        let agent = cards.agent();
+        let seat = agent.seat(&asked(state, request)).expect("a net");
+        let (_, declared) = seat.andor.all_out_attack(&seat.marking).expect("an attack");
+        let block = &seat.andor.able_blocks(&seat.andor.blocks, &declared)[0];
+        assert_eq!(seat.andor.block_trade(&declared, block), 0);
+        seen = true;
+        None
+    });
+    assert!(seen);
+}
+
 /// A search the clock stops has read several attacks, and the best of them against more blocks than the two first ones.
 #[test]
 fn a_search_cut_short_has_read_its_best_attack_the_most() {
@@ -125,19 +203,6 @@ fn a_search_cut_short_has_read_its_best_attack_the_most() {
                 cut.lines.len()
             );
             let chosen = cut.best.expect("a line");
-            let value = |label| {
-                whole
-                    .lines
-                    .iter()
-                    .find(|l| l.label == label)
-                    .map(|l| l.value)
-            };
-            println!(
-                "{most}: {} {} {:?}",
-                chosen.label,
-                chosen.value,
-                value(chosen.label)
-            );
             assert_eq!(chosen.label, best.label, "{most}");
         }
         seen = true;
