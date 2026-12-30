@@ -21412,10 +21412,10 @@ mod batch3_lane_b_chosen_and_enchanted_players_runtime;
 #[path = "tests/batch3_objects_and_zones_runtime.rs"]
 mod batch3_objects_and_zones_runtime;
 
-#[path = "tests/earlier_object_anaphora_runtime.rs"]
-mod earlier_object_anaphora_runtime;
 #[path = "tests/caused_and_paid_event_triggers_runtime.rs"]
 mod caused_and_paid_event_triggers_runtime;
+#[path = "tests/earlier_object_anaphora_runtime.rs"]
+mod earlier_object_anaphora_runtime;
 
 #[path = "tests/counted_statics_and_cost_changes_runtime.rs"]
 mod counted_statics_and_cost_changes_runtime;
@@ -21449,6 +21449,8 @@ mod counter_kinds_runtime;
 mod distinct_mode_players_runtime;
 #[path = "tests/equip_cost_runtime.rs"]
 mod equip_cost_runtime;
+#[path = "tests/granted_mana_holders_runtime.rs"]
+mod granted_mana_holders_runtime;
 #[path = "tests/mana_provenance_runtime.rs"]
 mod mana_provenance_runtime;
 #[path = "tests/minimal_payment_runtime.rs"]
@@ -21459,8 +21461,6 @@ mod off_timing_cast_runtime;
 mod offered_unless_payment_runtime;
 #[path = "tests/own_condition_triggers_runtime.rs"]
 mod own_condition_triggers_runtime;
-#[path = "tests/granted_mana_holders_runtime.rs"]
-mod granted_mana_holders_runtime;
 #[path = "tests/owned_exile_count_runtime.rs"]
 mod owned_exile_count_runtime;
 #[path = "tests/parsed_card_support.rs"]
