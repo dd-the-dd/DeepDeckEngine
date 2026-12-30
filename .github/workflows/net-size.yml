@@ -1,0 +1,48 @@
+# Temporary: the size, build time, memory and fingerprint of whole nets, for three versions of the builder. Never merged.
+name: Net size
+on:
+  push:
+    branches: ["feat/net-size-probe"]
+permissions:
+  contents: read
+jobs:
+  size:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        version:
+          - 01c5dd45a40eec75225f50e2cbcc9443e0b0209e
+          - 26e42ad2d28e991c85acbe288c3cca24a5414829
+          - 194e751317fa1466485631798a2d002dc2489d06
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: probe
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.version }}
+          path: net
+      - run: mkdir -p net/crates/deepdeck-net/examples && cp probe/crates/deepdeck-net/examples/net_size.rs net/crates/deepdeck-net/examples/
+      - working-directory: net
+        run: cargo build --locked --release -p deepdeck-net --example net_size
+      - working-directory: net
+        shell: bash
+        run: |
+          free -m
+          while read -r mine theirs how builds; do
+            /usr/bin/time -f "MEMORY|$mine vs $theirs, $how|%M KB|%e s" timeout 900 target/release/examples/net_size "$mine" "$theirs" "$how" "$builds" 2>&1 || echo "FAILED|$mine vs $theirs, $how|$?"
+          done <<'LISTS'
+          green green plain 3
+          breakfast green bare 3
+          breakfast green plain 3
+          breakfast green told 3
+          taxes green bare 3
+          taxes green plain 3
+          taxes green told 3
+          breakfast taxes bare 1
+          breakfast taxes plain 1
+          taxes taxes bare 1
+          taxes taxes plain 1
+          LISTS
