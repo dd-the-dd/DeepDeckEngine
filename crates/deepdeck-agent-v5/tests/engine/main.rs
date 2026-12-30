@@ -12,6 +12,7 @@ mod exile_costs;
 mod exiled;
 mod faces;
 mod flashbacks;
+mod kicked;
 mod legends;
 mod made_once;
 mod may;
@@ -388,7 +389,7 @@ impl Table for Quiet {
             ways.iter().all(|way| way.kind() == one.kind()),
             "Playbook v2 was asked: {} {} {:?}",
             decision.kind(),
-            decision.id(),
+            decision.request_id,
             ways.iter().map(|way| way.label()).collect::<Vec<_>>()
         );
         decision.choose(one)
