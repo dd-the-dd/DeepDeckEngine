@@ -346,7 +346,7 @@ impl TreeAgent {
         let first = deals.get(0);
         let mut prior: Vec<(Sym, f64)> = vec![];
         for key in read.keys() {
-            if prior.len() > 1 && self.left() <= 0.0 {
+            if prior.len() > 1 && self.late() {
                 self.count(&format!("{kind}.outOfTime"));
                 unread += read.len() - prior.len();
                 break;

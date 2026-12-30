@@ -32,6 +32,7 @@ mod tolls;
 mod trap_costs;
 mod two_moves;
 mod unread;
+mod walkers;
 mod waterbend;
 mod whole_cards;
 

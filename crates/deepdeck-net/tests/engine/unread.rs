@@ -309,3 +309,63 @@ fn murktide_regent_and_a_graveyard_exiled_whole() {
     let left = "trigger:cardsLeftGraveyard";
     assert!(!told.iter().any(|p| p.starts_with(left)), "{told:?}");
 }
+
+/// Cards whose text is wholly read, though in fewer abilities than paragraphs or with a bookkeeping the net has no use for:
+/// nothing is said of them, and what they leave is what the Engine leaves.
+#[test]
+fn a_card_read_whole_is_not_told() {
+    let ritual: Printed = (
+        "Cabal Ritual",
+        "Instant",
+        "{1}{B}",
+        "",
+        "Add {B}{B}{B}.\nThreshold — Add {B}{B}{B}{B}{B} instead if there are seven or more cards in your graveyard.",
+    );
+    let animate: Printed = (
+        "Animate Dead",
+        "Enchantment — Aura",
+        "{1}{B}",
+        "",
+        "Enchant creature card in a graveyard\nWhen this Aura enters, if it's on the battlefield, it loses \"enchant creature card in a graveyard\" and gains \"enchant creature put onto the battlefield with this Aura.\" Return enchanted creature card to the battlefield under your control and attach this Aura to it. When this Aura leaves the battlefield, that creature's controller sacrifices it.\nEnchanted creature gets -1/-0.",
+    );
+    let pact: Printed = (
+        "Slaughter Pact",
+        "Instant",
+        "{0}",
+        "",
+        "Destroy target nonblack creature.\nAt the beginning of your next upkeep, pay {2}{B}. If you don't, you lose the game.",
+    );
+    let cards = |names: &[&str]| -> Vec<Value> {
+        names.iter().map(|n| json!({"definitionId": n})).collect()
+    };
+    let places = [
+        "mana:me",
+        "gy:me",
+        "gy:opponent",
+        "perms:me",
+        "creatures:me",
+        "creatures:opponent",
+        "hand:me",
+    ];
+    for (card, yards) in [
+        (ritual, vec![5, 6, 7, 8]),
+        (animate, vec![1, 2]),
+        (pact, vec![0]),
+    ] {
+        let table = Table::new(&deck(&[card, BEARS, BEARS]), &deck(&[BEARS]));
+        assert_eq!(table.net.unread.get(&Sym::from(card.0)), None, "{}", card.0);
+        for yard in yards {
+            let foes = if card == pact {
+                cards(&["Grizzly Bears"])
+            } else {
+                vec![]
+            };
+            let position = json!({"turnNumber": 5, "activePlayerId": "me", "step": "precombatMain", "players": [
+                {"playerId": "me", "life": 20, "manaPool": ["B", "B"], "hand": cards(&[card.0]),
+                 "graveyard": cards(&vec!["Grizzly Bears"; yard]), "library": cards(&["Swamp"; 9])},
+                {"playerId": "opponent", "life": 20, "battlefield": foes, "library": cards(&["Swamp"; 9])}]});
+            let (engine, net) = super::whole_cards::ends(&table, &position, card.0, 0, &places);
+            assert_eq!(net, engine, "{}, {yard} cards in the graveyard", card.0);
+        }
+    }
+}
