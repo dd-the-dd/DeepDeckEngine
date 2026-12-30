@@ -236,7 +236,7 @@ impl DecisionProvider for Seats {
 
 fn weighed(agent: &TreeAgent, shed: bool) {
     let (mut last, mut all) = (mb(), BTreeMap::<String, (usize, f64)>::new());
-    agent.weigh(shed, &mut |name, n| {
+    agent.holds_now(shed, &mut |name, n| {
         let now = mb();
         let held = all.entry(name.to_owned()).or_default();
         held.0 += n;
@@ -275,7 +275,7 @@ fn a_long_game() {
             opening_hand_size: 7,
             starting_player: 0,
         };
-        let mut engine = GameEngine::new(setup, env("SEED", 1) as u64).expect("a setup");
+        let mut engine = GameEngine::new(setup, env("SEED", 1) as _).expect("a setup");
         let agents = [0, 1].map(|i| {
             let agent = TreeAgent::new(Rc::new(Quiet::default()), Rc::new(AtOnce::default()), &Options::default(), 10.0, "known".into(), TURNS, Some(work));
             agent.face(&known, vec![], false);

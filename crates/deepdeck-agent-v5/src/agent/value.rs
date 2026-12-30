@@ -1947,7 +1947,7 @@ pub fn resolved(raw: &Ir, player_id: Sym) -> Ir {
 
 impl TreeAgent {
     /// What each structure holds; with `shed`, it is emptied before `f` is told.
-    pub fn weigh(&self, shed: bool, f: &mut dyn FnMut(&str, usize)) {
+    pub fn holds_now(&self, shed: bool, f: &mut dyn FnMut(&str, usize)) {
         f("nets(count)", self.planner.nets.borrow().len());
         f("trees(count)", self.trees.borrow().len());
         f("searches(count)", self.searches.borrow().len());
