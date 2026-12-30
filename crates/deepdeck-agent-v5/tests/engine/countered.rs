@@ -6,7 +6,7 @@ use deepdeck_agent_v5::agent::decision::Decision;
 use deepdeck_agent_v5::agent::stack::read_stack;
 use deepdeck_agent_v5::agent::value::TreeAgent;
 use deepdeck_agent_v5::search::step::Step;
-use deepdeck_agent_v5::search::turn_tree::{Objet, TurnTree};
+use deepdeck_agent_v5::search::turn_tree::TurnTree;
 use deepdeck_agent_v5::search::win_share::WinShare;
 use deepdeck_engine_runtime::engine::{DecisionKind, EngineDecisionRequest, GameState};
 use deepdeck_net::{Live, Marking, Sym};
@@ -272,13 +272,7 @@ fn a_search_on_the_stack_can_find_its_land() {
             // (what the deal of a library gives: every card left in it is a Forest)
             let dealt = unknown.with(Sym::new("lib:opponent:Forest"), 12.0);
             // each way it may resolve: which one its player takes is a matter of value, not of what is read
-            let ways: Vec<Marking> = match &*objects[0].obj {
-                Objet::Choix(ways) => ways
-                    .iter()
-                    .map(|(t, b)| tree.resout(&dealt, &Objet::Effet(t.clone(), b.clone())))
-                    .collect(),
-                one => vec![tree.resout(&dealt, one)],
-            };
+            let ways: Vec<Marking> = vec![tree.resout(&dealt, &objects[0].obj)];
             reached = Some(ways);
         }
     });
