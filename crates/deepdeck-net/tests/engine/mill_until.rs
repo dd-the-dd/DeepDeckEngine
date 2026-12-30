@@ -37,7 +37,7 @@ fn request(table: &Table, card: &str, q: &str) -> deepdeck_net::Sym {
     let moves: Vec<String> = net
         .transitions
         .values()
-        .filter(|t| t.card.is_some_and(|c| c.as_str() == card) && !t.is("cast"))
+        .filter(|t| t.card.is_some_and(|c| c.as_str() == card) && t.takes(sym!("lib:{q}")))
         .map(|t| {
             format!(
                 "{} {} {:?} -> {:?}",

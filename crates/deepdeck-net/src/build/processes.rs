@@ -30,6 +30,12 @@ impl Builder {
                     let Some(process) = read_process(&whole) else {
                         continue;
                     }; // (reported where the effect is read)
+                    // (what a permanent does as it enters is done by the move that casts it)
+                    let rule = definition.get("rules").items().get(index as usize);
+                    let enters = rule.is_some_and(|rule| {
+                        let event = rule.get("event");
+                        event.kind() == "enterBattlefield" && event.get("object").kind() == "self"
+                    });
                     for q in players.iter().copied() {
                         let (library, graveyard) = (sym!("lib:{q}"), sym!("gy:{q}"));
                         let first: Vec<Sym> = self
@@ -39,7 +45,8 @@ impl Builder {
                             .filter(|t| {
                                 t.side == Some(side)
                                     && t.card == Some(name)
-                                    && *t.told("ability") == Ir::Int(index)
+                                    && (*t.told("ability") == Ir::Int(index)
+                                        || enters && t.is("cast"))
                                     && t.inputs.iter().any(|(p, _)| *p == library)
                                     && t.outputs.iter().any(|(p, _)| *p == graveyard)
                             })
