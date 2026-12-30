@@ -29,13 +29,28 @@ struct SideEffects {
     mana: Vec<String>,
 }
 
-/// The mana units of the pool `action` spends.
-fn pool_spent(action: &LegalAction) -> usize {
+/// Which of its mana payment's units `action` takes from the `floating` ones
+/// already in the pool: an ordered payment also lists the mana it makes.
+fn pool_units(action: &LegalAction, floating: usize) -> Vec<bool> {
     action
         .decisions
         .get("manaPoolPayment")
         .and_then(Value::as_array)
-        .map_or(0, Vec::len)
+        .into_iter()
+        .flatten()
+        .map(|unit| {
+            unit.as_u64()
+                .and_then(|unit| usize::try_from(unit).ok())
+                .is_some_and(|unit| unit < floating)
+        })
+        .collect()
+}
+
+fn pool_spent(action: &LegalAction, floating: usize) -> usize {
+    pool_units(action, floating)
+        .into_iter()
+        .filter(|floated| *floated)
+        .count()
 }
 
 /// The life `action` pays in place of Phyrexian mana.
@@ -55,11 +70,13 @@ fn payment_entries(action: &LegalAction) -> impl Iterator<Item = &Value> {
         .flatten()
 }
 
-fn pool_symbols(action: &LegalAction) -> Vec<String> {
+fn pool_symbols(action: &LegalAction, floating: usize) -> Vec<String> {
     payment_entries(action)
         .filter(|entry| value_kind(entry) == Some("manaPaymentMetadata"))
         .flat_map(|entry| entry["manaPoolSymbols"].as_array().into_iter().flatten())
-        .filter_map(Value::as_str)
+        .zip(pool_units(action, floating))
+        .filter(|(_, floated)| *floated)
+        .filter_map(|(symbol, _)| symbol.as_str())
         .map(str::to_string)
         .collect()
 }
@@ -107,7 +124,10 @@ impl GameEngine {
         Ok(Some(OpenPayment {
             action_id: action.id.clone(),
             cost: self.offered_cast_cost(action),
-            paid: pool_symbols(&world.action),
+            paid: pool_symbols(
+                &world.action,
+                world.engine.state.players[player_index].mana_pool.len(),
+            ),
             steps: world.steps.iter().map(payment_source).collect(),
             sources: offered
                 .iter()
@@ -305,7 +325,8 @@ impl GameEngine {
             return Ok(Vec::new());
         }
         let selection = statement(&world.action);
-        let spent = pool_spent(&world.action);
+        let floating = |engine: &Self| engine.state.players[player_index].mana_pool.len();
+        let spent = pool_spent(&world.action, floating(self));
         let twins = self.payment_twins(player_index);
         let mut tried = BTreeMap::<(String, String), Option<SideEffects>>::new();
         let mut useful = Vec::new();
@@ -324,7 +345,7 @@ impl GameEngine {
                                         .paid_here(player_index, source, &selection)
                                         .ok()
                                         .flatten()?;
-                                    (pool_spent(&paid) > spent)
+                                    (pool_spent(&paid, floating(&next)) > spent)
                                         .then(|| self.side_effects(player_index, &next))
                                 });
                         tried.insert(key, effects.clone());
@@ -381,10 +402,15 @@ impl GameEngine {
     }
 
     /// For each permanent of the player, the first one it is interchangeable
-    /// with, or itself. A land that is no creature is never summoning sick.
+    /// with, or itself. A land that is no creature is never summoning sick,
+    /// and two printings of a card are the same card.
     fn payment_twins(&self, player_index: usize) -> BTreeMap<String, String> {
         let mut player = self.state.players[player_index].clone();
         for permanent in &mut player.battlefield {
+            permanent.definition.id = String::new();
+            if let Some(printed) = &mut permanent.printed_definition {
+                printed.id = String::new();
+            }
             if !self.permanent_is_creature(permanent) {
                 permanent.summoning_sick = false;
             }
