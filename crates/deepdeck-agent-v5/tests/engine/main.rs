@@ -15,6 +15,7 @@ mod may;
 mod naming;
 mod nomads;
 mod now;
+mod opening;
 mod order;
 mod picks;
 mod repeats;
