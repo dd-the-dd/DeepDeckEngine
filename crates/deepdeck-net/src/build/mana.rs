@@ -5,6 +5,7 @@
 
 use crate::build::combat_moves::{one, tok};
 use crate::build::core::{Builder, card_of, parts_of, str_or};
+use crate::build::counters::type_counts;
 use crate::build::tools::{node, none_in, part, some_in, text_of, text_or, waits_for, who};
 use crate::build::turn::life_payable;
 use crate::cards::card_fields::symbols;
@@ -23,6 +24,7 @@ use crate::zones::{COLORS, IDLE_ZONES, SACRIFICE_ZONES, WUBRG, phase_place};
 use crate::{
     Arcs, Expr, Family, Guard, Ir, Map, Op, Set, Sym, Transition, constant, ir, least, lin, sym,
 };
+use std::sync::Arc;
 
 /// Places of a card that is not on the battlefield.
 const OUT_OF_PLAY: [&str; 7] = [
@@ -518,8 +520,10 @@ impl Builder {
                     outputs.extend(gone); // (a token ceases to exist, CR 111.7)
                 }
                 inputs.push((sym!("perms:{side}"), one()));
-                if piece && is_type(&self.definitions[&side][&name], "Artifact".into()) {
-                    inputs.push((sym!("artifacts:{side}"), one()));
+                // (a land or an artifact fewer: a fetch land and the land it finds are one land, not two)
+                inputs.extend(type_counts(side, &self.definitions[&side][&name]));
+                if tapped && self.net.kinds.contains_key(&(side, name)) {
+                    inputs.push((sym!("creatures:{side}"), one())); // (untapped: `sacrificed_itself`)
                 }
             }
         } else if sacrificed {
@@ -1679,7 +1683,11 @@ impl Builder {
                     ));
                 }
                 if life != 0.0 {
-                    paid.outputs.push((sym!("lifeLost:{side}"), constant(life)));
+                    let lost = (sym!("lifeLost:{side}"), constant(life));
+                    paid.outputs.push(lost);
+                    if let Some(costs) = &mut paid.paid {
+                        Arc::make_mut(costs).outputs.push(lost);
+                    }
                     paid.guards.extend(life_payable(side, &[constant(life)]));
                 }
                 let name = joined(&named, "+");

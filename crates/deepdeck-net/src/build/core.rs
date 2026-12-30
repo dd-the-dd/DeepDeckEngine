@@ -16,7 +16,7 @@ use crate::kinds::{
     Body, Keywords, Kind, UNKNOWN_KINDS, derive_kind, in_play_places, joined_parents, lineage,
     made_token, owner_of, power_of, register_kind, same_kind, toughness_of,
 };
-use crate::net::{BIG_GUARD, Family, Op, count};
+use crate::net::{BIG_GUARD, Family, Op, Paid, count};
 use crate::pynum::{fmt_g, round_to};
 use crate::zones::{BATTLEFIELD_ZONES, IN_PLAY_ZONES, KNOWN_DEPTH, KNOWN_DEPTH_CAP, WUBRG};
 use crate::{Expr, Guard, Ir, Map, PetriNet, Set, Sym, Transition, ir, sym};
@@ -539,6 +539,8 @@ pub struct Builder {
     pub count_guards: Vec<(Guard, Sym, Sym, f64)>,
     pub tally_guards: Vec<(Guard, Sym, Option<Sym>, Ir, f64)>,
     pub departed_arcs: Map<Sym, Vec<(Sym, Ir, Vec<(Sym, Expr)>)>>,
+    /// The arcs of an ability that its costs make, among those of `effect_arcs`: a card discarded, exiled or milled.
+    pub cost_arcs: Map<Sym, Paid>,
     pub event_arcs: Map<Sym, Vec<(Sym, (Sym, Expr))>>,
     pub damage_triggers: Vec<(Sym, Sym, Sym, Ir)>,
     pub enter_listeners: Map<Sym, Vec<(Sym, Sym, Sym, Ir)>>,

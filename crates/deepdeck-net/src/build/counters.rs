@@ -60,7 +60,7 @@ fn known(definition: &Ir) -> Option<&Ir> {
     (!definition.is_null()).then_some(definition)
 }
 /// The counts a noncreature card leaves with it, and whether it is a token.
-fn type_counts(side: Sym, definition: &Ir) -> Arcs {
+pub fn type_counts(side: Sym, definition: &Ir) -> Arcs {
     [("Artifact", "artifacts"), ("Land", "lands")]
         .into_iter()
         .filter(|(kind, _)| is_type(definition, (*kind).into()))
