@@ -793,6 +793,7 @@ impl Builder {
                         continue;
                     }
                     let Some(stays) = self.given_always(place, &pairs) else {
+                        self.said("marks:staticReadsTheBoard");
                         continue;
                     };
                     resets.push(place);

@@ -60,6 +60,22 @@ const FLING: Printed = spell(
     "As an additional cost to cast this spell, sacrifice a creature.\nPlain Fling deals damage equal to the sacrificed creature's power to any target.",
 );
 
+const SWEEP: Printed = spell("Plain Sweep", "Destroy all nonland permanents.");
+const PUP: Printed = (
+    "Plain Pup",
+    "Creature — Dog",
+    "{0}",
+    "1/1",
+    "This creature enters with two +1/+1 counters on it.",
+);
+const DEN: Printed = (
+    "Plain Den",
+    "Land",
+    "",
+    "",
+    "{0}: Until end of turn, this land becomes a 2/2 green Bear creature. It's still a land.",
+);
+
 /// My creatures: how many of a card, their size, and what is marked on them.
 fn bodies(net: &Live, marking: &Marking) -> Vec<String> {
     let me = Sym::new("me");
@@ -127,7 +143,9 @@ fn wrong(acts: &[Printed]) -> Option<String> {
     let there = last.battlefield.iter();
     let there: Vec<&str> = there.map(|c| c.definition.name.as_str()).collect();
     assert!(
-        there.contains(&"Plain Bear") || there.contains(&"Bear"),
+        ["Plain Bear", "Bear", "Plain Pup"]
+            .iter()
+            .any(|name| there.contains(name)),
         "{title}: {there:?}, {} in hand",
         last.hand.len()
     );
@@ -224,4 +242,82 @@ fn its_last_size_is_still_read() {
         .map(|end| end.at(sym!("lifeLost:opponent")))
         .collect();
     assert!(ends.contains(&4.0), "{ends:?}");
+}
+/// The permanent that gives it leaves with the creature: the next one has nothing of either.
+#[test]
+fn what_leaves_with_it_gives_nothing_any_more() {
+    all_right([GROWTH, WITHER, PUMP].map(|mark| vec![BANNER, BEAR, mark, SWEEP, BEAR]));
+}
+/// A creature that enters with counters has those, whatever the one before had.
+#[test]
+fn the_counters_it_enters_with_stay() {
+    all_right([GROWTH, WITHER, PUMP].into_iter().flat_map(|mark| {
+        [
+            vec![PUP, mark, KILL, PUP],
+            vec![PUP, mark, BOUNCE],
+            vec![PUP, mark, BLINK],
+        ]
+    }));
+}
+/// A land that is a creature until end of turn is the same object after: its counters are still on it.
+#[test]
+fn a_land_that_was_a_creature_keeps_its_counters() {
+    let table = Table::new(&[DEN, GROWTH, SWAMP, SWAMP], &[SWAMP; 8]);
+    let library = vec![json!({"definitionId": "Swamp"}); 2];
+    let position = json!({"turnNumber": 3, "activePlayerId": "me", "step": "precombatMain", "players": [
+        {"playerId": "me", "life": 20, "hand": [{"definitionId": GROWTH.0}], "library": library,
+         "battlefield": [at(DEN.0, json!({}))]},
+        {"playerId": "opponent", "life": 20, "library": library},
+    ]});
+    let mut done = 0;
+    let mut grown: Option<GameState> = None;
+    let (after, _) = table.play_turns(&position, 2, |state, request| {
+        let pass = request.options.iter().position(|o| {
+            matches!(
+                o.kind,
+                ActionKind::PassPriority | ActionKind::FinishAttackers | ActionKind::FinishBlockers
+            )
+        });
+        if state.turn_number == 4 {
+            return None;
+        }
+        let mine = request.kind == DecisionKind::Priority && request.player_id == "me";
+        if !mine || !state.stack.is_empty() {
+            return pass.or(Some(0));
+        }
+        let (kind, name) = match done {
+            0 => (ActionKind::ActivateAbility, DEN.0),
+            1 => (ActionKind::CastSpell, GROWTH.0),
+            _ => {
+                grown.get_or_insert_with(|| state.clone());
+                return pass;
+            }
+        };
+        done += 1;
+        let act = request.options.iter().position(|o| {
+            let id = o.card_instance_id.as_ref();
+            o.kind == kind
+                && id.is_some_and(|id| name_of(state, id) == name)
+                && o.decisions.get("manaAbility") != Some(&json!(true))
+        });
+        Some(act.unwrap_or_else(|| panic!("the Engine does not offer {name}")))
+    });
+    let held = &after.players[0].battlefield[0];
+    assert_eq!(held.counters.get("+1/+1"), Some(&2), "in the Engine");
+    let mut marking = table.marking(&grown.expect("a land with counters"), "me");
+    let counters: Vec<Sym> = table.net().places_from("ctr:me:Plain Den");
+    let on_it = |m: &Marking| counters.iter().map(|p| m.at(*p)).sum::<f64>();
+    assert_eq!(on_it(&marking), 2.0, "{counters:?}");
+    for _ in 0..40 {
+        if marking
+            .iter()
+            .any(|(p, v)| v > 0.0 && p.starts_with("phase:opponent:upkeep"))
+        {
+            break;
+        }
+        let on = table.net().enabled_transitions(&marking);
+        let pass = on.iter().find(|t| t.is("pass")).expect("a pass");
+        marking = table.net().settle(&table.net().fire(&marking, pass));
+    }
+    assert_eq!(on_it(&marking), 2.0, "after the turn");
 }
