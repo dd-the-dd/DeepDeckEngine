@@ -2015,6 +2015,7 @@ impl Builder {
             self.net.add(paid);
         }
         if let Some(cost) = unless_paid(rule) {
+            t.tell("unless", place); // (a reading of the position does not leave it to wait)
             self.paid_instead(&t, side, name, index, &cost);
         }
         if let Some((holds, fails)) = self.trigger_condition(&condition, side, name) {

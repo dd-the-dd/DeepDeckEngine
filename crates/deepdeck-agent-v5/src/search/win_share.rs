@@ -191,6 +191,8 @@ pub struct WinShare {
     pub in_step: Map<Option<Sym>, Vec<(usize, Arc<Transition>)>>,
     /// By place: the sacrifices a player owes and chooses (an edict, annihilator).
     owed: Map<Sym, Vec<Arc<Transition>>>,
+    /// The triggers that sacrifice their permanent unless something is paid, by the place where each waits.
+    unless: Map<Sym, Vec<Arc<Transition>>>,
     pub(super) debts: Debts,
     pub seats: RefCell<Map<Sym, Rc<Seat>>>,
     turns: RefCell<FxHashMap<TurnKey, Out>>,
@@ -294,8 +296,15 @@ impl WinShare {
                 owed.entry(place).or_default().push(t.clone());
             }
         }
+        let mut unless: Map<Sym, Vec<Arc<Transition>>> = Map::default();
+        for t in listed().filter(|t| !t.urgent) {
+            if let Some(place) = t.told("unless").sym() {
+                unless.entry(place).or_default().push(t.clone());
+            }
+        }
         Self {
             owed,
+            unless,
             debts: Debts::of(&net),
             potential,
             player: search.player,
@@ -470,6 +479,13 @@ impl WinShare {
             && let Some((side, ways)) = self.owed_sacrifice(marking)
         {
             return self.sacrificed(side, player, marking, &ways, &|m| {
+                self.leaf(root, m, player, events, bounded)
+            });
+        }
+        if found.is_none()
+            && let Some((side, ends)) = self.unless_waiting(marking)
+        {
+            return Self::chosen(side, player, &ends, &|m| {
                 self.leaf(root, m, player, events, bounded)
             });
         }
@@ -917,6 +933,11 @@ impl WinShare {
                     self.played(attacker, m, &root, depth, script, settled)
                 });
             }
+            if let Some((side, ends)) = self.unless_waiting(&current) {
+                return Self::chosen(side, attacker, &ends, &|m| {
+                    self.played(attacker, m, &root, depth, script, settled)
+                });
+            }
             let (owner, index) = self.where_(&current);
             if owner.is_none() || owner == Some(attacker) && index >= ATTACKS {
                 break;
@@ -1183,15 +1204,54 @@ impl WinShare {
         best.expect("a way at least")
     }
 
+    /// A trigger that sacrifices its permanent unless something is paid, waiting here, and each end of it: a permanent that
+    /// is to go is not read as one that stays.
+    fn unless_waiting(&self, marking: &Marking) -> Option<(Sym, Vec<Marking>)> {
+        self.unless.iter().find_map(|(place, moves)| {
+            if marking.at(*place) < 1.0 {
+                return None;
+            }
+            let side = moves.first()?.side?;
+            let seat = self.seat(side);
+            let ends = moves.iter().filter_map(|t| {
+                let mut m = marking.clone();
+                for step in seat.all_my_moves.with_mana(marking, t)? {
+                    let mana = self.net.transitions.need(step.transition);
+                    for _ in 0..step.times {
+                        m = self.net.fire(&m, mana);
+                    }
+                }
+                Some(self.net.settle(&self.net.fire(&m, t)))
+            });
+            let ends: Vec<Marking> = ends.collect();
+            (!ends.is_empty()).then_some((side, ends))
+        })
+    }
+
+    /// The end `side` chooses, for what `then` is worth to it (`then` counts for `player`).
+    fn chosen(side: Sym, player: Sym, ends: &[Marking], then: &dyn Fn(&Marking) -> Out) -> Out {
+        let outs = ends.iter().map(then);
+        let best = if side == player {
+            first_max(outs, |o| o.0)
+        } else {
+            first_min(outs, |o| o.0)
+        };
+        best.expect("a way at least")
+    }
+
     /// `marking` once each player has sacrificed what it owes, each choosing what is worth the most to it there.
     pub fn given_up(&self, root: &Marking, marking: &Marking) -> Marking {
-        let Some((side, ways)) = self.owed_sacrifice(marking) else {
+        let owed = self.owed_sacrifice(marking).map(|(side, ways)| {
+            let ends = ways.iter();
+            let ends = ends.map(|t| self.net.settle(&self.net.fire(marking, t)));
+            (side, ends.collect())
+        });
+        let Some((side, ends)) = owed.or_else(|| self.unless_waiting(marking)) else {
             return marking.clone();
         };
         self.check();
-        let ends = ways.iter().map(|t| {
-            let after = self.net.settle(&self.net.fire(marking, t));
-            let after = self.given_up(root, &after);
+        let ends = ends.iter().map(|after| {
+            let after = self.given_up(root, after);
             (self.signed(root, &after, side), after)
         });
         first_max(ends, |x| x.0).expect("a way at least").1

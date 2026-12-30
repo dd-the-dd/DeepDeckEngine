@@ -134,7 +134,12 @@ fn ends(
     };
     let mut mine = named(&[subject.0]);
     mine.extend(named(hand));
-    let there: Vec<Value> = board.iter().map(|(n, more)| at(n, more.clone())).collect();
+    let there = board.iter().enumerate().map(|(n, (name, more))| {
+        let mut card = at(name, more.clone());
+        card["localId"] = json!(format!("{name} {n}"));
+        card
+    });
+    let there: Vec<Value> = there.collect();
     let position = json!({"turnNumber": 3, "activePlayerId": "me", "step": "precombatMain", "players": [
         {"playerId": "me", "life": 20, "hand": mine, "battlefield": there, "graveyard": named(graveyard), "manaPool": ["C", "C"]},
         {"playerId": "opponent", "life": 20}]});

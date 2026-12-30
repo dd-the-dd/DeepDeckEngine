@@ -2,7 +2,7 @@
 //! what is given up for it.
 
 use crate::{Match, Printed, answer, at, nothing};
-use deepdeck_engine_runtime::engine::{ActionKind, DecisionKind, GameStep};
+use deepdeck_engine_runtime::engine::{ActionKind, DecisionKind};
 use serde_json::{Value, json};
 
 const DREADNOUGHT: Printed = (
@@ -19,7 +19,13 @@ const ORB: Printed = (
     "",
     "Creatures entering don't cause abilities to trigger.",
 );
-const WALL: Printed = ("Old Wall", "Creature — Wall", "{6}", "12/1", "Defender");
+const WALL: Printed = (
+    "Old Wall",
+    "Creature — Wall",
+    "{6}",
+    "12/1",
+    "This creature can't attack or block.",
+);
 const TITAN: Printed = ("Titan", "Creature — Giant", "{9}", "14/14", "Trample");
 const MOUNTAIN: Printed = ("Mountain", "Basic Land — Mountain", "", "", "{T}: Add {R}.");
 
@@ -57,27 +63,23 @@ fn played(board: &[&str]) -> bool {
 fn paid(board: &[&str]) -> Vec<String> {
     let cards = Match::new(&[DREADNOUGHT, ORB, WALL, TITAN, MOUNTAIN], &[MOUNTAIN]);
     let agent = cards.agent();
-    let (mut cast, mut gone) = (false, vec![]);
+    let (mut cast, mut answered, mut gone) = (false, false, vec![]);
     cards.play(&position(board), |state, request| {
-        if state.step != GameStep::PrecombatMain {
-            return None;
-        }
         if request.kind == DecisionKind::ResolutionChoice {
+            answered = true;
             return Some(answer(&agent, state, request));
         }
-        gone = state.players[0]
-            .graveyard
-            .iter()
-            .map(|c| c.definition.name.clone())
-            .collect();
+        if answered {
+            let there = &state.players[0].graveyard;
+            gone = there.iter().map(|c| c.definition.name.clone()).collect();
+            return None;
+        }
         if cast {
             return Some(nothing(request));
         }
         cast = true;
-        request
-            .options
-            .iter()
-            .position(|o| o.kind == ActionKind::CastSpell)
+        let options = &request.options;
+        options.iter().position(|o| o.kind == ActionKind::CastSpell)
     });
     gone
 }
