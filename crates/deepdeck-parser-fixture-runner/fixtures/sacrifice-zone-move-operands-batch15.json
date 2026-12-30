@@ -3,7 +3,7 @@
   "id": "sacrifice-zone-move-operands-batch15",
   "cases": [
     {
-      "id": "known-gap-living-death-cards-they-exiled-this-way",
+      "id": "living-death-cards-they-exiled-this-way",
       "request": {
         "cardName": "Living Death",
         "typeLine": "Sorcery",
@@ -13,20 +13,40 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
           {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "state": "selector.controller-qualifier.relation-or-negation",
-            "found": "exiled"
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": {
+                  "effects": [
+                    {
+                      "kind": "forEachPlayer"
+                    },
+                    {
+                      "kind": "forEachPlayer"
+                    },
+                    {
+                      "kind": "moveCards",
+                      "cards": {
+                        "kind": "boundObjects",
+                        "binding": "exiledObject"
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
           }
         ]
       }
     },
     {
-      "id": "known-gap-living-end-cards-they-exiled-this-way",
+      "id": "living-end-cards-they-exiled-this-way",
       "request": {
         "cardName": "Living End",
         "typeLine": "Sorcery",
@@ -36,14 +56,34 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
           {
-            "abilityIndex": 1,
-            "code": "oracle_machine_failure",
-            "state": "selector.controller-qualifier.relation-or-negation",
-            "found": "exiled"
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": {
+                  "effects": [
+                    {
+                      "kind": "forEachPlayer"
+                    },
+                    {
+                      "kind": "forEachPlayer"
+                    },
+                    {
+                      "kind": "moveCards",
+                      "cards": {
+                        "kind": "boundObjects",
+                        "binding": "exiledObject"
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
           }
         ]
       }

@@ -280,30 +280,36 @@ pub(in crate::oracle::canonical) struct CardPermissionNode {
     pub spell_limit: Option<ObjectPredicate>,
 }
 
-/// `if that spell's mana value ...` right after a cast: the resulting-spell
+/// `if that|the spell's mana value ...` right after a cast: the resulting-spell
 /// limit of the cast. Pure lookahead.
 fn resulting_spell_limit_starts(cursor: &OracleTokenCursor<'_>) -> bool {
     peek_word(cursor, 0, "if")
-        && peek_word(cursor, 1, "that")
+        && (peek_word(cursor, 1, "that") || peek_word(cursor, 1, "the"))
         && cursor.peek_ahead(2).is_some_and(|raw| {
             raw.eq_ignore_ascii_case("spell's") || raw.eq_ignore_ascii_case("spell\u{2019}s")
         })
         && numeric_property_starts_at(cursor, 3)
 }
 
-/// `if that spell's PROPERTY is COMPARISON`: the shared numeric property and
-/// its literal comparison tail, over the spell the cast creates.
+/// `if that|the spell's PROPERTY is COMPARISON`: the shared numeric property
+/// and its comparison tail, over the spell the cast creates. The compared
+/// amount is evaluated once, as the cast is offered (CR 608.2c, 608.2h).
 fn recognize_resulting_spell_limit(
     cursor: &mut OracleTokenCursor<'_>,
 ) -> MachineResult<ObjectPredicate> {
     cursor.enter("card-action.permit.spell-limit");
     let possessive = cursor.peek_ahead(2).unwrap_or("spell's").to_owned();
-    cursor.consume_phrase(&["if", "that"])?;
+    let determiner = cursor.peek_ahead(1).unwrap_or("that").to_owned();
+    cursor.consume_phrase(&["if", &determiner])?;
     cursor.consume(&possessive)?;
     let property = recognize_selector_numeric_property(cursor)?;
     cursor.enter("card-action.permit.spell-limit.copula");
     cursor.consume("is")?;
-    recognize_numeric_property_comparison_tail(cursor, property)
+    super::recognize_admitted_property_comparison_tail(
+        cursor,
+        property,
+        super::ComparisonRhsAdmission::ResolvingObjectCondition,
+    )
 }
 
 /// `. A|Each spell cast [by an opponent] this way costs MANA more to cast`:

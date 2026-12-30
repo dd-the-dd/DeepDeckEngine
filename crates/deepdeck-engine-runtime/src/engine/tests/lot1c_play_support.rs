@@ -159,3 +159,40 @@ pub(super) fn vanilla(
         })
         .collect()
 }
+
+/// Accepts or declines every offer (`you may ...`), an offered cast
+/// included; every other choice takes its first option.
+pub(super) struct Offers {
+    pub(super) accept: bool,
+}
+
+impl DecisionProvider for Offers {
+    fn choose(
+        &mut self,
+        state: &GameState,
+        request: &EngineDecisionRequest,
+    ) -> Result<usize, EngineError> {
+        let declines = |action: &LegalAction| {
+            action.label.contains("Decline")
+                || action
+                    .decisions
+                    .values()
+                    .any(|value| value == &json!(["Decline"]))
+        };
+        let casts = request.options.iter().any(is_cast);
+        let wanted = |action: &LegalAction| {
+            if casts {
+                is_cast(action) == self.accept
+            } else {
+                declines(action) != self.accept
+            }
+        };
+        if casts || request.options.iter().any(declines) {
+            return Ok(request.options.iter().position(wanted).unwrap_or(0));
+        }
+        if request.kind == DecisionKind::ResolutionChoice {
+            return Ok(0);
+        }
+        EmeritusDecisionProvider.choose(state, request)
+    }
+}

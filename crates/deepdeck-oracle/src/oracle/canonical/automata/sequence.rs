@@ -2252,6 +2252,14 @@ fn recognize_effect_sequence_attempt_scoped(
                                             // keeps rejecting `unless`.
                                             permission_context.unless_frames =
                                                 super::UnlessFrameSupport::Unsupported;
+                                            // A target this sequence declared
+                                            // stays an antecedent of the
+                                            // sentence, as for `you may`.
+                                            permission_context.inherited_declared_objects =
+                                                super::enclosing_declared_objects(
+                                                    &memory.effects,
+                                                    &context.inherited_declared_objects,
+                                                );
                                             // The permission owns its sentence;
                                             // the body keeps the original token
                                             // positions for its diagnostics.
@@ -2259,12 +2267,38 @@ fn recognize_effect_sequence_attempt_scoped(
                                                 body.enter("clause.performer.may.permission");
                                                 body.consume_phrase(&["you", "may"])?;
                                                 let end = super::permission_sentence_end(body)?;
-                                                body.bounded(end + 1, |body| {
+                                                let start = body.clone();
+                                                let sequence = body.bounded(end + 1, |body| {
                                                     recognize_effect_sequence_with_context(
                                                         body,
                                                         name_links,
                                                         name_failure,
                                                         &permission_context,
+                                                    )
+                                                })?;
+                                                if permission_context
+                                                    .inherited_declared_objects
+                                                    .is_empty()
+                                                    || sequence.effects.iter().all(|effect| {
+                                                        super::permanent_subject::declared_target_list(
+                                                            effect,
+                                                        )
+                                                        .is_none()
+                                                    })
+                                                {
+                                                    return Ok((sequence, end));
+                                                }
+                                                // A body with its own target
+                                                // inherits no enclosing one.
+                                                *body = start;
+                                                let mut own = permission_context.clone();
+                                                own.inherited_declared_objects.clear();
+                                                body.bounded(end + 1, |body| {
+                                                    recognize_effect_sequence_with_context(
+                                                        body,
+                                                        name_links,
+                                                        name_failure,
+                                                        &own,
                                                     )
                                                 })
                                                 .map(|sequence| (sequence, end))
@@ -2294,6 +2328,27 @@ fn recognize_effect_sequence_attempt_scoped(
                                                 Err(body) => Err(furthest(failure, body)),
                                             }
                                         }
+                                    }
+                                }
+                                // `then puts all cards they exiled this way
+                                // onto the battlefield`.
+                                Some(Ok((performer, _)))
+                                    if super::population_own_exiles_move(
+                                        &head,
+                                        &performer,
+                                        &memory.effects,
+                                    )
+                                    .is_some() =>
+                                {
+                                    match super::population_own_exiles_move(
+                                        &head,
+                                        &performer,
+                                        &memory.effects,
+                                    ) {
+                                        Some((node, end)) => cursor
+                                            .advance_to(end)
+                                            .map(|()| LocalEffectNode::CardAction(node)),
+                                        None => Err(failure),
                                     }
                                 }
                                 Some(Ok((performer, agreement))) => {

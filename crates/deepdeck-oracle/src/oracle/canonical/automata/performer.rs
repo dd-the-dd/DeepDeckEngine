@@ -134,6 +134,83 @@ impl PerformerNode {
     }
 }
 
+/// `[each player] puts all cards they exiled this way onto the battlefield`
+/// after an earlier `each player exiles CARDS from their ZONE` of the same
+/// population (CR 608.2c). A player's zone holds only cards that player owns
+/// (CR 400.3), so the cards each player exiled are the exiled cards they own:
+/// the players' moves are one simultaneous move (CR 101.4) of every card
+/// exiled this way, each under its owner's control (CR 110.2a). Returns that
+/// move and the position after it; `None` when the clause or its producer has
+/// another shape. `cursor` is at the performer's verb.
+pub(in crate::oracle::canonical) fn population_own_exiles_move(
+    cursor: &OracleTokenCursor<'_>,
+    performer: &PerformerNode,
+    earlier: &[super::LocalEffectNode],
+) -> Option<(super::CardActionNode, usize)> {
+    if !matches!(performer, PerformerNode::Population { .. })
+        || !earlier.iter().any(|effect| {
+            matches!(effect, super::LocalEffectNode::Performed(producer)
+                if producer.performer == *performer && exiles_own_cards(&producer.effect))
+        })
+    {
+        return None;
+    }
+    let mut trial = cursor.clone();
+    let verb = trial
+        .peek()
+        .filter(|raw| {
+            ["put", "puts", "return", "returns"]
+                .iter()
+                .any(|form| raw.eq_ignore_ascii_case(form))
+        })?
+        .to_owned();
+    trial.consume(&verb).ok()?;
+    trial
+        .consume_phrase(&["all", "cards", "they", "exiled", "this", "way"])
+        .ok()?;
+    let super::CardMoveDestinationAttempt::Recognized(destination) =
+        super::try_recognize_card_move_destination(&mut trial)
+    else {
+        return None;
+    };
+    let mut destination = destination.node;
+    if destination.zone != super::CardZoneName::Battlefield
+        || destination.owner
+            != super::CardMoveOwnerNode::Player(super::LocalPlayerReference::Controller)
+        || !destination.alternatives.is_empty()
+        || destination.attacking.is_some()
+        || destination.attached_to.is_some()
+    {
+        return None;
+    }
+    destination.owner = super::CardMoveOwnerNode::EachCardOwner;
+    let cards = super::CardOperandNode::Selection(super::CardSelectionOperandNode {
+        quantity: super::CardSelectionQuantityNode::All { except_cast: false },
+        predicate: None,
+        from: super::CardCollectionReferenceNode::Antecedent,
+        via: Some(super::CardCollectionVerb::Exiled),
+        random: false,
+        slots: None,
+    });
+    Some((
+        super::CardActionNode::Move { cards, destination },
+        trial.position(),
+    ))
+}
+
+/// `exile CARDS from your ZONE`, read in the performer's person.
+fn exiles_own_cards(effect: &super::LocalEffectNode) -> bool {
+    matches!(
+        effect,
+        super::LocalEffectNode::CardAction(super::CardActionNode::Move {
+            cards: super::CardOperandNode::ZoneCollection(collection),
+            destination,
+        }) if destination.zone == super::CardZoneName::Exile
+            && collection.owner
+                == super::CardZoneOwnerNode::Player(super::LocalPlayerReference::Controller)
+    )
+}
+
 /// The shared clause modality at the cursor after a performer subject
 /// (CR 608.2c, 608.2d). Only the indicative and `may` are a performer's
 /// instruction; another modal (`can't`, `would`) is no performed action and
@@ -827,9 +904,9 @@ fn recognize_personal_possessive_relation(
     Ok(player)
 }
 
-/// `a player of your choice` / `an opponent of your choice` at the cursor
-/// (five tokens): the population the controller chooses one player from.
-/// Lexical lookahead only.
+/// `a player of your choice` / `an opponent of your choice` / `another
+/// player of your choice` at the cursor (five tokens): the population the
+/// controller chooses one player from. Lexical lookahead only.
 fn chosen_player_of_your_choice_at(
     cursor: &OracleTokenCursor<'_>,
 ) -> Option<PlayerSetReferenceNode> {
@@ -844,6 +921,15 @@ fn chosen_player_of_your_choice_at(
     if is(0, "a") && is(1, "player") {
         Some(PlayerSetReferenceNode::EachPlayer)
     } else if is(0, "an") && is(1, "opponent") {
+        Some(PlayerSetReferenceNode::OpponentsOfAbilityController)
+    } else if is(0, "another")
+        && is(1, "player")
+        && !super::installed_binding_environment(cursor)
+            .frame
+            .event_player
+    {
+        // Every player but the ability controller, the same population `each
+        // other player` names without an event's player (CR 102.1).
         Some(PlayerSetReferenceNode::OpponentsOfAbilityController)
     } else {
         None
