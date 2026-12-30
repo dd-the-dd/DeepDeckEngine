@@ -1,0 +1,19 @@
+# Temporary: what each stage of the build takes, before and after a change. Never merged.
+name: Net stages
+on:
+  push:
+    branches: ["feat/net-stages-legends"]
+permissions:
+  contents: read
+jobs:
+  times:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - run: rustup show
+      - run: git checkout HEAD~1 && cargo run --locked --release -p deepdeck-net --example stages > before.txt
+      - run: git checkout ${{ github.sha }} && cargo run --locked --release -p deepdeck-net --example stages > after.txt
+      - run: grep -E "^(NET|PASS|TIMED)|legend" before.txt; echo; grep -E "^(NET|PASS|TIMED)|legend" after.txt; echo; head -40 after.txt
