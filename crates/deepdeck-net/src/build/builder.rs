@@ -10,9 +10,9 @@ use crate::cards::cast_profile::{TURNS_AHEAD, entering_options};
 use crate::cards::face_down::FACE_DOWN;
 use crate::cards::graph::other;
 use crate::cards::readers::{
-    animation, counter_lock, counter_tax, damage_lifegain, earthbent, effect_paths, free_lock,
-    is_type, keywords, number, own_counter, power, split_faces, toughness, untaps_entered,
-    x_entering,
+    animation, animation_colors, counter_lock, counter_tax, damage_lifegain, earthbent,
+    effect_paths, free_lock, is_type, keywords, number, own_counter, power, split_faces, toughness,
+    untaps_entered, x_entering,
 };
 use crate::expr::Node;
 use crate::kinds::{
@@ -206,6 +206,7 @@ impl Builder {
             );
             let kind = self.kind_mut(side, creature);
             (kind.base, kind.animated) = (Some(name), true);
+            kind.colors_set = animation_colors(definition).map(|(_, colors)| colors);
         }
     }
 
