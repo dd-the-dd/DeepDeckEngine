@@ -13,13 +13,13 @@ use crate::cards::game_pieces::GIVEN_UP;
 use crate::cards::graph::other;
 use crate::cards::readers::{
     Dig, Exiled, FLAG_KEYWORDS, Give, LEAVE_EVENTS, OWN_REMOVALS, X_DECISION, amassed, animation,
-    army_counters, bends_earth, copied_keywords, counter_unless, counters_put_before, dig,
-    earthbent, effect_paths, exiled_to_play, flashback_grants, found_by, gives, graveyard_keyword,
-    is_type, keyword_on_target, keywords, kicker, kicker_branch, looked_cards, modal_effects,
-    node_at, number, optional_cost, own_counter, permanent_types, read_in_flicker,
-    sacrifices_itself, sacrifices_linked, searches, selection_mode, sends_itself, shrink, swap,
-    target_controllers, target_decision, target_power_life, target_pump, token_key, unless_escaped,
-    walk_effects,
+    army_counters, bends_earth, controller_of_self, copied_keywords, counter_unless,
+    counters_put_before, dig, earthbent, effect_paths, exiled_to_play, flashback_grants, found_by,
+    gives, graveyard_keyword, is_type, keyword_on_target, keywords, kicker, kicker_branch,
+    looked_cards, modal_effects, node_at, number, optional_cost, own_counter, permanent_types,
+    read_in_flicker, sacrifices_itself, sacrifices_linked, searches, selection_mode, sends_itself,
+    shrink, swap, target_controllers, target_decision, target_power_life, target_pump, token_key,
+    unless_escaped, walk_effects,
 };
 use crate::cards::repeated_process::{processes, read_process};
 use crate::expr::{Term, carried_const};
@@ -43,6 +43,8 @@ const TARGET_EFFECTS: [&str; 8] = [
 const X_GATE: f64 = 1e6;
 /// The life points of a rounded half that have an arc each (`half_life`): exact up to twice as much life.
 const HALVED: i32 = 20;
+/// The cards of half a library that have an arc each (`half_library`).
+const HALVED_CARDS: i32 = 50;
 
 /// `OPPOSITE`.
 fn opposite(op: &str) -> Option<&'static str> {
@@ -509,7 +511,7 @@ pub fn off_the_hand(weight: Expr, hand: Sym) -> Expr {
 /// "Loses half their life, rounded up" (or down) as arcs of one loss, whole life points only: the k-th point is lost while
 /// more than 2k life is left (2k + 1 when rounded down). Past `HALVED` points the rest is a plain half. Empty when the
 /// quantity is not half the loser's life.
-pub fn half_life(quantity: &Ir, owner: Sym) -> Vec<(Sym, Expr)> {
+pub fn half_life(quantity: &Ir, owner: Sym, side: Sym) -> Vec<(Sym, Expr)> {
     let (life, by, round) = (
         quantity.get("left"),
         quantity.get("right"),
@@ -518,7 +520,8 @@ pub fn half_life(quantity: &Ir, owner: Sym) -> Vec<(Sym, Expr)> {
     if quantity.kind() != "divide"
         || !matches!(round, "up" | "down")
         || life.kind() != "lifeTotal"
-        || life.get("player").kind() != "triggeringPlayer"
+        || !(life.get("player").kind() == "triggeringPlayer"
+            || owner == side && controller_of_self(life.get("player")))
         || by.kind() != "integer"
         || by.get("value").num() != Some(2.0)
     {
@@ -537,6 +540,35 @@ pub fn half_life(quantity: &Ir, owner: Sym) -> Vec<(Sym, Expr)> {
     (0..HALVED)
         .map(|k| (lost, least(one(), above(first + 2.0 * f64::from(k), 1.0))))
         .chain([(lost, above(first + 2.0 * f64::from(HALVED), 0.5))])
+        .collect()
+}
+
+/// "Half the number of cards in your library, rounded up" (or down) of the player who draws them, as arcs of whole cards: the
+/// k-th is drawn while more than 2k cards are left. Exact for a library of `2 * HALVED_CARDS` cards; empty for another
+/// quantity.
+fn half_library(quantity: &Ir, owner: Sym, side: Sym) -> Vec<Expr> {
+    let (cards, by) = (quantity.get("left"), quantity.get("right"));
+    let round = quantity.get("round").text();
+    let zone = cards.get("zone");
+    if quantity.kind() != "divide"
+        || !matches!(round, "up" | "down")
+        || cards.kind() != "countCards"
+        || cards.get("where").truthy()
+        || zone.kind() != "library"
+        || !controller_of_self(zone.get("player"))
+        || owner != side
+        || by.kind() != "integer"
+        || by.get("value").num() != Some(2.0)
+    {
+        return vec![];
+    }
+    let first = if round == "up" { 0.0 } else { 1.0 };
+    let library = sym!("lib:{owner}");
+    (0..HALVED_CARDS)
+        .map(|k| {
+            let left = lin(-first - 2.0 * f64::from(k), [(1.0, library, false)], 0.0);
+            least(one(), left)
+        })
         .collect()
 }
 
@@ -925,9 +957,19 @@ impl Builder {
     }
 
     /// `self.quantity(q, owner) if q is not None else const(1)`.
-    fn asked(&mut self, quantity: &Ir, owner: Sym) -> Expr {
+    fn asked(&mut self, quantity: &Ir, owner: Sym, side: Sym) -> Expr {
         if quantity.is_null() {
             one()
+        } else if !half_library(quantity, owner, side).is_empty() {
+            // (its rounding is in the arcs of the draw)
+            lin(0.0, [(0.5, sym!("lib:{owner}"), false)], 0.0)
+        } else if !half_life(quantity, owner, side).is_empty() {
+            let left = [
+                (0.5, sym!("startLife:{owner}"), false),
+                (0.5, sym!("lifeGained:{owner}"), false),
+                (-0.5, sym!("lifeLost:{owner}"), false),
+            ];
+            lin(0.0, left, 0.0)
         } else {
             self.quantity(quantity, owner)
         }
@@ -1066,7 +1108,15 @@ impl Builder {
             }
             return;
         }
-        let amount = self.asked(q, owner);
+        if resource == "hand" {
+            let halves = half_library(q, owner, side);
+            if !halves.is_empty() {
+                let draws = sym!("drawReq:{owner}");
+                outputs.extend(halves.into_iter().map(|one| (draws, one)));
+                return;
+            }
+        }
+        let amount = self.asked(q, owner, side);
         let made = node_at(&r.rules, at);
         match resource {
             "hand" => {
@@ -1303,13 +1353,13 @@ impl Builder {
         let (owner, resource) = resource_of(edge.get("to"));
         let (q, told) = (edge.get("quantity"), edge.get("effect"));
         let effect = told.text();
-        let mut amount = self.asked(q, owner);
+        let mut amount = self.asked(q, owner, side);
         let where_ = edge.get("playerWhere");
         let target = |picks: &mut Vec<(Ir, Sym, Sym)>| {
             picks.push((edge.clone(), "target".into(), resource.into()))
         };
         if resource == "life" && told.is_null() && !where_.truthy() {
-            let halves = half_life(q, owner);
+            let halves = half_life(q, owner, side);
             if !halves.is_empty() {
                 outputs.extend(halves);
                 return;
@@ -1455,7 +1505,7 @@ impl Builder {
         let (side, name, index) = (r.side, r.name, r.index);
         let (owner, resource) = resource_of(edge.get("from"));
         let q = edge.get("quantity");
-        let amount = self.asked(q, owner);
+        let amount = self.asked(q, owner, side);
         let where_ = edge.get("playerWhere");
         if matches!(resource, "life" | "counters") && at.contains(".costs[") {
             return; // a life or counter cost (loyalty, "remove three counters"): the rule's costs pay it, with its amount
@@ -1465,7 +1515,7 @@ impl Builder {
                 let halves = if where_.truthy() {
                     vec![]
                 } else {
-                    half_life(q, owner)
+                    half_life(q, owner, side)
                 };
                 if !halves.is_empty() {
                     outputs.extend(halves);
@@ -1564,7 +1614,7 @@ impl Builder {
         }
         self.said("faceDown:turnedUp"); // its controller may turn it face up: no move does
         let library = sym!("lib:{side}");
-        let there = least(self.asked(quantity, side), tok(library));
+        let there = least(self.asked(quantity, side, side), tok(library));
         inputs.push((library, there));
         for count in ["libOut", "creatures", "perms"] {
             outputs.push((sym!("{count}:{side}"), there));
@@ -1615,7 +1665,7 @@ impl Builder {
         {
             // a draw, not a choice, among the cards held once the effect has given its own (`random_discards`)
             let request = self.rule_place(sym!("randomDiscard:{owner}"), owner);
-            outputs.push((request, self.asked(q, owner)));
+            outputs.push((request, self.asked(q, owner, side)));
             return;
         }
         let whole_hand = source == "hand"
@@ -1627,7 +1677,11 @@ impl Builder {
                 && (source == "graveyard" && target == "exile"
                     || matches!(source, "hand" | "graveyard") && target == "library");
         // (a whole graveyard exiled: `graveyards_exiled` takes every card of it)
-        let amount = if every { one() } else { self.asked(q, owner) };
+        let amount = if every {
+            one()
+        } else {
+            self.asked(q, owner, side)
+        };
         if source == "graveyard" && target == "hand" && returns_itself(&r.rules, index) {
             // "return this card from your graveyard to your hand": the card itself
             inputs.extend([
@@ -2414,6 +2468,12 @@ impl Builder {
                     continue; // an activated or mana ability: `granted_abilities`, `sagas`
                 }
                 let inner = ability.get("ability");
+                if inner.kind() == "enchant"
+                    && inner.get("linkedToSource").truthy()
+                    && target == "self"
+                {
+                    continue; // the creature it puts onto the battlefield, which it is attached to
+                }
                 // protection from a colour, or from the colour chosen as it resolves: one keyword per colour that may be
                 // chosen (`expand_picks` makes one variant each)
                 choices = protection_choices(inner, &every).unwrap_or_default();

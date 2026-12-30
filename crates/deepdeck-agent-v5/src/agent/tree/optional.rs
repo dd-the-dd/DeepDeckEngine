@@ -5,7 +5,7 @@ use super::unless::once_paid;
 use super::{V5, front, ranked};
 use crate::agent::decision::{Action, Decision, text, whole};
 use crate::agent::planner::{meet, names};
-use crate::agent::stack::{Pending, aimed, read_stack, seen, ways};
+use crate::agent::stack::{Pending, on_targets, read_stack, seen, target_unread, ways};
 use crate::agent::value::{Found, TreeAgent, me, signed};
 use crate::search::turn_tree::{Objet, Ordre, Tirage, TurnTree};
 use deepdeck_net::build::effects::pay_or_lose;
@@ -424,13 +424,13 @@ impl TreeAgent {
                 self.count(what);
             }
             let found = found.moves;
-            let moves: Vec<_> = found.iter().map(|(way, _)| way.clone()).collect();
             // (its target is chosen already)
-            let kept: Vec<Sym> = aimed(&moves, &item, &seen(raw))
-                .iter()
-                .map(|t| t.id)
-                .collect();
-            for (way, effect) in found.into_iter().filter(|(way, _)| kept.contains(&way.id)) {
+            let cards = seen(raw, decision.player_id);
+            let found = on_targets(&tree, &at, found, &item, &cards);
+            if found.is_none() {
+                self.count(&target_unread(text(card.get("definition").get("name"))));
+            }
+            for (way, effect) in found.unwrap_or_default() {
                 let turned = way.inputs.iter().any(|(p, _)| p.starts_with("won:"));
                 if way.told("declined").truthy() || turned != won {
                     continue;
@@ -503,16 +503,13 @@ impl TreeAgent {
         let no_key = Sym::new(NO);
         let deals = self.deals(&bare, &root);
         let first = deals.get(0);
-        let mut prior: Vec<(Sym, f64)> = [no_key]
-            .into_iter()
-            .chain(read.keys().copied())
-            .map(|key| {
-                let from = if key == no_key { &root } else { &paid };
-                let (m, order) = tree.melange(from, &first);
-                let (m, _) = after(&tree, &root, m, order, read.get(&key));
-                (key, tree.note(&root, &m, me()))
-            })
-            .collect();
+        let keys = [no_key].into_iter().chain(read.keys().copied());
+        let mut prior: Vec<(Sym, f64)> = self.in_time(keys, |key| {
+            let from = if key == no_key { &root } else { &paid };
+            let (m, order) = tree.melange(from, &first);
+            let (m, _) = after(&tree, &root, m, order, read.get(&key));
+            tree.note(&root, &m, me())
+        });
         // the best at first sight is played out first; of equals, the one that takes nothing from me
         let free = !costs(rule) && charging(decision).is_none();
         prior.sort_by(|a, b| {

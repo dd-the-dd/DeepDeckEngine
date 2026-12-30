@@ -2643,6 +2643,42 @@ pub fn effect_paths(node: &Ir, path: Sym) -> Vec<(Sym, Ir)> {
     out
 }
 
+/// "Until your next turn, whenever a creature attacks you or a planeswalker you control, it gets -N/-0 until end of turn"
+/// (CR 603.7): the N of this installed trigger, or None for another one.
+pub fn weakens_attackers(node: &Ir) -> Option<f64> {
+    let (event, duration) = (node.get("event"), node.get("duration"));
+    let [effect] = node.get("effects").items() else {
+        return None;
+    };
+    let me =
+        |defender: &Ir| defender.kind() == "player" && controller_of_self(defender.get("player"));
+    let defender = event.get("defender");
+    let read = node.kind() == "installDelayedTriggeredAbility"
+        && controller_of_self(node.get("controller"))
+        && duration.kind() == "untilNextTurn"
+        && controller_of_self(duration.get("player"))
+        && event.kind() == "permanentAttacks"
+        && *event.get("attacker") == ir!({"kind": "cardTypeContains", "value": "Creature"})
+        && (me(defender)
+            || defender.kind() == "union" && defender.get("operands").items().iter().any(me));
+    if !read {
+        return None;
+    }
+    weakened_by(effect)
+}
+/// The N of "it gets -N/-0 until end of turn", said of the permanent a trigger's event names.
+pub fn weakened_by(effect: &Ir) -> Option<f64> {
+    let (power, toughness) = (effect.get("power"), effect.get("toughness"));
+    let read = effect.kind() == "modifyPowerToughness"
+        && effect.get("object").kind() == "triggeringPermanent"
+        && effect.get("duration").kind() == "untilEndOfCurrentTurn"
+        && power.kind() == "integer"
+        && toughness.kind() == "integer"
+        && number(toughness.get("value")) == 0.0;
+    let less = -number(power.get("value"));
+    (read && less > 0.0).then_some(less)
+}
+
 pub fn controller_of_self(player: &Ir) -> bool {
     player.kind() == "controllerOf" && player.get("object").kind() == "self"
 }

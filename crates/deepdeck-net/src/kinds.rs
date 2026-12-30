@@ -639,6 +639,25 @@ pub fn power_of(side: Sym, kind: Sym, info: &Kind) -> Expr {
         0.0,
     )
 }
+/// The power of an attacker of this kind: less what a trigger on its attack takes off (CR 613.4c), whoever else of its kind
+/// stays home. A power below zero deals no damage (CR 107.1b).
+pub fn attack_power(net: &PetriNet, side: Sym, kind: Sym, info: &Kind) -> Expr {
+    let power = power_of(side, kind, info);
+    let Some(less) = net.weakened.get(&side) else {
+        return power;
+    };
+    let held = power.as_lin().expect("a sum");
+    let less = less.iter().map(|(place, by)| Term {
+        coef: -by,
+        place: *place,
+        harmful: false,
+    });
+    lin(
+        held.constant,
+        held.terms.iter().copied().chain(less),
+        held.floor,
+    )
+}
 /// `toughness_of`.
 pub fn toughness_of(side: Sym, kind: Sym, info: &Kind) -> Expr {
     lin(
