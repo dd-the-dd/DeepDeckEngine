@@ -268,6 +268,8 @@ pub struct TreeAgent {
     pub performed: RefCell<Option<Performed>>,
     /// The order chosen for the cards kept on top of my library.
     pub on_top: RefCell<Vec<Sym>>,
+    /// The order chosen for triggers put on the stack together, by their ids, the first to resolve first.
+    pub first_to_last: RefCell<Vec<Sym>>,
     /// The cards still to discard of those chosen at once at the end of the turn.
     pub discarding: RefCell<Vec<Sym>>,
     pub on_stack: RefCell<Map<Sym, Ir>>,
@@ -374,6 +376,7 @@ impl TreeAgent {
             performed: RefCell::default(),
             discarding: RefCell::default(),
             on_top: RefCell::default(),
+            first_to_last: RefCell::default(),
             on_stack: RefCell::default(),
             went: RefCell::default(),
             stood: RefCell::default(),

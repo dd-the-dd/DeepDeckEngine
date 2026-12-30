@@ -56,6 +56,7 @@ use std::sync::Arc;
 mod discards;
 mod looks;
 mod optional;
+mod order;
 mod picks;
 mod targets;
 pub use optional::Performed;
@@ -1036,6 +1037,7 @@ impl TreeAgent {
                 .or_else(|| self.trigger_targets(decision))
                 .or_else(|| self.optional(decision))
                 .or_else(|| self.looked(decision))
+                .or_else(|| self.trigger_order(decision))
             {
                 return own;
             }

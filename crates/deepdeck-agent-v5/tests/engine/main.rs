@@ -6,6 +6,7 @@ mod countered;
 mod discards;
 mod exiled;
 mod nomads;
+mod order;
 mod picks;
 mod repeats;
 

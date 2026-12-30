@@ -81,7 +81,7 @@ fn draws_after(decision: &Decision) -> Option<f64> {
     Some(drawn)
 }
 
-fn orders(cards: &[Sym]) -> Vec<Vec<Sym>> {
+pub(super) fn orders(cards: &[Sym]) -> Vec<Vec<Sym>> {
     if cards.is_empty() {
         return vec![vec![]];
     }
