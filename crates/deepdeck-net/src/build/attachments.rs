@@ -1205,11 +1205,11 @@ impl Builder {
                     let (power, toughness) = (own.power, own.toughness);
                     derive_kind(&mut self.net, side, source, &extra, power, toughness)
                 };
-                let off = bonus_arcs(side, holds, (-bonus.power, -bonus.toughness));
+                let off: Arcs = bonus_arcs(side, holds, (-bonus.power, -bonus.toughness)).collect();
                 let id = sym!("unattach:{side}:{name}:{source}:gone");
                 if extra.is_empty() {
                     let mut t = left(id, carry);
-                    t.outputs = off.into_iter().collect();
+                    t.outputs = off;
                     self.net.add(t);
                     continue;
                 }
