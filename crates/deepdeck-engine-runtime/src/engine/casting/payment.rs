@@ -636,7 +636,8 @@ impl GameEngine {
                     .and_then(|index| source.definition.printed_rules().get(index))
                     .or_else(|| activation["grantedManaProgram"].get("program"));
                 self.publish_produced_spent_trigger(action, &source, rule);
-                self.enqueue_mana_ability_activated_triggers(&source, &mana);
+                let tapped = rule.is_none_or(rule_taps_its_source);
+                self.enqueue_mana_ability_activated_triggers(&source, &mana, tapped);
             }
         }
         Ok(tapped_sources)

@@ -194,3 +194,67 @@ fn a_mana_ability_without_a_tap_cost_does_not_tap_for_mana() {
     assert_eq!(pool(&engine), "C");
     assert!(engine.state.stack.is_empty());
 }
+
+/// Its `if` is read as the land is tapped (CR 603.4).
+#[test]
+fn a_condition_not_met_adds_nothing() {
+    let rikala = compiled(
+        "Rikala",
+        "Creature — Homarid",
+        "{2}{U}",
+        "Whenever you tap a Forest for mana, if there are three or more tide counters on Rikala, add an additional {U}.",
+    );
+    for (tides, expected) in [(2, "G"), (3, "GU")] {
+        let mut engine = board(vec![rikala.clone(), forest()], vec![beast("{1}{U}")]);
+        engine.state.players[0].battlefield[0]
+            .counters
+            .insert("tide".to_string(), tides);
+        assert_eq!(!actions(&engine, "h-0").is_empty(), tides == 3);
+        play(&mut engine, "p-1");
+        assert_eq!(pool(&engine), expected);
+        assert!(engine.state.stack.is_empty());
+    }
+}
+
+/// An ability that sees a permanent tapped for mana, and adds none, needs the
+/// {T} cost as well (CR 106.12a).
+#[test]
+fn an_artifact_sacrificed_for_mana_was_not_tapped_for_it() {
+    let barbs = compiled(
+        "Barbs",
+        "Enchantment",
+        "{3}{R}",
+        "Whenever a player taps an artifact for mana, this enchantment deals 1 damage to that player.",
+    );
+    for (cost, triggers) in [("{T}", 1), ("Sacrifice this artifact", 0)] {
+        let rock = compiled("Rock", "Artifact", "{1}", &format!("{cost}: Add {{C}}."));
+        let mut engine = board(vec![barbs.clone(), rock], Vec::new());
+        play(&mut engine, "p-1");
+        assert_eq!(pool(&engine), "C");
+        assert_eq!(engine.state.stack.len(), triggers, "{cost}");
+    }
+}
+
+/// The land makes one mana, its Aura another: neither is two.
+#[test]
+fn what_an_aura_adds_is_not_mana_the_land_made() {
+    let sphere = compiled(
+        "Damping Sphere",
+        "Artifact",
+        "{2}",
+        "If a land is tapped for two or more mana, it produces {C} instead of any other type and amount.\nEach spell a player casts costs {1} more to cast for each other spell that player has cast this turn.",
+    );
+    let growth = compiled(
+        "Wild Growth",
+        "Enchantment — Aura",
+        "{G}",
+        "Enchant land\nWhenever enchanted land is tapped for mana, its controller adds an additional {G}.",
+    );
+    let tomb = compiled("Tomb", "Land", "", "{T}: Add {C}{C}.");
+    for (land, expected) in [(forest(), "GG"), (tomb, "CG")] {
+        let mut engine = board(vec![sphere.clone(), land, growth.clone()], Vec::new());
+        engine.state.players[0].battlefield[2].attached_to = Some("p-1".to_string());
+        play(&mut engine, "p-1");
+        assert_eq!(pool(&engine), expected);
+    }
+}

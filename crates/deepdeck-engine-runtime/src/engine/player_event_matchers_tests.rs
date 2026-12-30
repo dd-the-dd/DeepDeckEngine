@@ -433,11 +433,11 @@ fn a_bare_activation_observer_sees_a_mana_ability_of_its_query() {
     );
     let elf = add(&mut engine, 0, "elf", "Creature \u{2014} Elf", Vec::new());
     let land = add(&mut engine, 0, "land", "Land", Vec::new());
-    engine.enqueue_mana_ability_activated_triggers(&elf, &["{G}".to_string()]);
+    engine.enqueue_mana_ability_activated_triggers(&elf, &["{G}".to_string()], true);
     let fired = triggered(&engine);
     assert_eq!(fired.len(), 1, "only the observer of every activation");
     assert_eq!(fired[0].card.instance_id, "observer");
-    engine.enqueue_mana_ability_activated_triggers(&land, &["{G}".to_string()]);
+    engine.enqueue_mana_ability_activated_triggers(&land, &["{G}".to_string()], true);
     assert_eq!(
         triggered(&engine).len(),
         1,
@@ -451,7 +451,7 @@ fn a_bare_activation_observer_sees_a_mana_ability_of_its_query() {
         "Creature \u{2014} Elf",
         Vec::new(),
     );
-    engine.enqueue_mana_ability_activated_triggers(&their_elf, &["{G}".to_string()]);
+    engine.enqueue_mana_ability_activated_triggers(&their_elf, &["{G}".to_string()], true);
     assert_eq!(triggered(&engine).len(), 1);
 }
 

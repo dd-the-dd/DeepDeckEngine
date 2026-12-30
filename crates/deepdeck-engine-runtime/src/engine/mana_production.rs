@@ -617,18 +617,6 @@ impl GameEngine {
         } else {
             self.try_attached_mana_trigger_options(permanent, resolve)?
         };
-        if !attached_mana_options.is_empty() {
-            choices = choices
-                .into_iter()
-                .flat_map(|choice| {
-                    attached_mana_options.iter().map(move |extra| {
-                        let mut augmented = choice.clone();
-                        augmented.symbols.extend(extra.clone());
-                        augmented
-                    })
-                })
-                .collect();
-        }
         if is_land(&permanent.definition)
             && self
                 .shared_battlefield_static_modifiers()
@@ -649,6 +637,25 @@ impl GameEngine {
         }
         if counterfactual {
             return Ok(choices);
+        }
+        // An attachment adds mana of its own (`Whenever enchanted land is
+        // tapped for mana`): what the land makes is replaced without it.
+        if !attached_mana_options.is_empty() {
+            choices = choices
+                .into_iter()
+                .flat_map(|choice| {
+                    let tapped = choice
+                        .program(permanent)
+                        .is_none_or(|rule| rule_taps_its_source(rule));
+                    if !tapped || choice.symbols.is_empty() {
+                        return vec![choice];
+                    }
+                    attached_mana_options
+                        .iter()
+                        .map(|extra| choice.with_triggered(extra))
+                        .collect()
+                })
+                .collect();
         }
         Ok(self.with_triggered_mana(permanent, choices))
     }

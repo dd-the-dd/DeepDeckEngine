@@ -323,7 +323,7 @@ fn a_land_tapped_for_mana_triggers_observers_of_any_player() {
         engine
             .admit_explicit_test_fixture_objects()
             .expect("fixture construction precedes references");
-        engine.enqueue_mana_ability_activated_triggers(&tapped, &["G".to_string()]);
+        engine.enqueue_mana_ability_activated_triggers(&tapped, &["G".to_string()], true);
         assert_eq!(triggers_put_on_stack(&engine), expected, "{tapped_type}");
         if expected == 1 {
             assert_eq!(

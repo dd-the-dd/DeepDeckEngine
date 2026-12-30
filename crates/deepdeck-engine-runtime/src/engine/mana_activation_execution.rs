@@ -223,7 +223,7 @@ impl GameEngine {
             Some(source.instance_id.clone()),
             detail,
         );
-        self.enqueue_mana_ability_activated_triggers(source, &produced_symbols);
+        self.enqueue_mana_ability_activated_triggers(source, &produced_symbols, has_tap_cost);
         self.check_quantity_failure()?;
         for source in tapped_sources {
             self.enqueue_permanent_tapped_triggers(&source);

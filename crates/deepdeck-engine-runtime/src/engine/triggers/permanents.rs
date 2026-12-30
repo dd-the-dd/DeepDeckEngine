@@ -760,7 +760,10 @@ impl GameEngine {
         &mut self,
         mana_source: &CardInstance,
         produced_mana: &[String],
+        tapped: bool,
     ) {
+        // CR 106.12a: tapped for mana, by a {T} cost, and some made.
+        let tapped_for_mana = tapped && !produced_mana.is_empty();
         // CR 605.4a: a triggered mana ability added its mana already.
         let resolved = self.mana_triggers_resolved_at_once(mana_source, produced_mana);
         // Permanents with their rules, then the cards in a graveyard or the
@@ -814,8 +817,14 @@ impl GameEngine {
                                 Some("manaAbilityActivated") => {
                                     trigger_source.instance_id == mana_source.instance_id
                                 }
-                                Some("controlledPermanentManaAbilityActivated") => self
-                                    .tapped_for_mana_observed(event, &trigger_source, mana_source),
+                                Some("controlledPermanentManaAbilityActivated") => {
+                                    tapped_for_mana
+                                        && self.tapped_for_mana_observed(
+                                            event,
+                                            &trigger_source,
+                                            mana_source,
+                                        )
+                                }
                                 // CR 605.3a: only an observer of every
                                 // activated ability sees a mana ability
                                 // (`an ability of a creature`); `that isn't
@@ -852,6 +861,8 @@ impl GameEngine {
                 }
             }
         }
-        self.publish_created_mana_ability_triggers(mana_source, &decisions, &resolved);
+        if tapped_for_mana {
+            self.publish_created_mana_ability_triggers(mana_source, &decisions, &resolved);
+        }
     }
 }

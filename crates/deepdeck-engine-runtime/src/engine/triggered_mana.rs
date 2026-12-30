@@ -10,7 +10,7 @@
 //!
 //! What this module does not resolve at once stays an ordinary trigger: one
 //! that does something else than add mana to the tapping player, and one with a
-//! condition or a limit.
+//! limit.
 use super::mana_projection_context::ExecutableManaOutputs;
 use super::*;
 
@@ -23,8 +23,7 @@ struct TriggeredMana {
 }
 
 /// The attributes this module does not evaluate.
-const UNREAD: [&str; 5] = [
-    "condition",
+const UNREAD: [&str; 4] = [
     "eventCondition",
     "declaration",
     "triggerLimit",
@@ -71,6 +70,14 @@ impl ManaChoice {
     /// What the mana ability itself produces, without its triggers.
     pub(super) fn own_symbols(&self) -> &[String] {
         &self.symbols[..self.symbols.len().saturating_sub(self.triggered.len())]
+    }
+
+    /// This choice with `more` added by triggered mana abilities.
+    pub(super) fn with_triggered(&self, more: &[String]) -> Self {
+        let mut choice = self.clone();
+        choice.symbols.extend(more.iter().cloned());
+        choice.triggered.extend(more.iter().cloned());
+        choice
     }
 }
 
@@ -197,6 +204,13 @@ impl GameEngine {
         let mut decisions = Self::mana_trigger_decisions(mana_source, produced);
         Self::merge_created_trigger_decisions(rule, &mut decisions);
         let pending = self.pending_trigger(observer, &decisions, Some(rule));
+        // CR 603.4: with its `if` not met it adds nothing.
+        if rule
+            .get("condition")
+            .is_some_and(|condition| !self.pending_trigger_condition_holds(condition, &pending))
+        {
+            return Some(vec![Vec::new()]);
+        }
         // CR 603.2d: an ability may trigger an additional time; a created
         // trigger is no ability of a permanent.
         let times = if created {
@@ -254,18 +268,13 @@ impl GameEngine {
                 if !tapped || choice.symbols.is_empty() {
                     return vec![choice];
                 }
-                self.triggered_mana_of(permanent, &choice.symbols)
+                self.triggered_mana_of(permanent, choice.own_symbols())
                     .iter()
                     .fold(vec![Vec::new()], |added, trigger| {
                         with_each(&added, &trigger.options)
                     })
                     .into_iter()
-                    .map(|triggered| {
-                        let mut choice = choice.clone();
-                        choice.symbols.extend(triggered.iter().cloned());
-                        choice.triggered = triggered;
-                        choice
-                    })
+                    .map(|triggered| choice.with_triggered(&triggered))
                     .collect()
             })
             .collect()

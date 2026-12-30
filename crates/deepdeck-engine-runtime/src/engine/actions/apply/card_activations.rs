@@ -376,7 +376,7 @@ impl GameEngine {
                         "spendRestriction": spend_restriction,
                     }),
                 );
-                engine.enqueue_mana_ability_activated_triggers(&source, &mana_symbols);
+                engine.enqueue_mana_ability_activated_triggers(&source, &mana_symbols, false);
                 for tapped_source in tapped_sources {
                     engine.enqueue_permanent_tapped_triggers(&tapped_source);
                 }
