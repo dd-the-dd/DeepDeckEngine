@@ -4147,7 +4147,7 @@ impl Builder {
                         .net
                         .kinds
                         .get(&(side, *card))
-                        .is_none_or(|info| info.token)
+                        .is_none_or(|info| info.token || !info.card_copy)
                         || !is_type(copied, "Creature".into())
                         || !events.is_empty()
                             && !events

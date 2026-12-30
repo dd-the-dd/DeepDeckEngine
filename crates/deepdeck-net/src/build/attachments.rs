@@ -6,6 +6,7 @@ use super::tools::{
     none_in, one, parts, some_in, tag, text_of, text_or, tok, type_line, variant, who,
 };
 use crate::cards::cast_profile::card_colors;
+use crate::cards::face_down::gone_to;
 use crate::cards::graph::other;
 use crate::cards::readers::{
     animates_target, is_type, mana_value, number, permanent_types, raises, sacrifices_linked,
@@ -888,6 +889,16 @@ impl Builder {
                     .collect()
             };
             let (taken, put) = (seats(&t.inputs), seats(&t.outputs));
+            let many = |b: &Self, arcs: &Arcs, of: (Sym, Sym)| -> f64 {
+                let arcs = arcs.iter().filter(|(p, _)| {
+                    let (zone, q, kind) = parts(*p);
+                    p.matches(':').count() >= 2
+                        && BATTLEFIELD_ZONES.contains(&zone)
+                        && (q, kind) == (of.0.as_str(), of.1.as_str())
+                        || b.net.pairs.get(p) == Some(&of)
+                });
+                arcs.map(|(_, w)| w.constant().unwrap_or(1.0)).sum()
+            };
             // one creature of a kind changes kind per move: a second of it taken takes no Aura along
             for source in taken.iter().copied().collect::<Set<_>>() {
                 let Some(worn) = links.get(&source) else {
@@ -898,6 +909,9 @@ impl Builder {
                     && t.told("kind").sym() == Some(source.1)
                     && put.contains(&source)
                     && self.net.kinds.get(&source).is_some_and(is_model);
+                if !again && many(self, &t.outputs, source) >= many(self, &t.inputs, source) {
+                    continue; // as many stay: it only paid, and keeps its Auras
+                }
                 // the same card as another kind: not a creature entering alongside
                 let Some(target) = put.iter().find(|k| {
                     if again {
@@ -1819,24 +1833,31 @@ impl Builder {
         )]
     }
 
+    fn brings_its_wearer(&self, side: Sym, name: Sym) -> bool {
+        let definition = self.card_def(side, name);
+        let mut rules = definition.get("rules").items().iter();
+        rules.any(attaches_what_it_brings)
+    }
+
+    /// Whether a move marks this place.
+    fn asks_for(&self, request: Sym) -> bool {
+        let mut moves = self.net.transitions.values();
+        moves.any(|t| t.outputs.iter().any(|(p, _)| *p == request))
+    }
+
     /// `enters_attached`: an Equipment that enters attached to what its own trigger brings, in one move. Run once
     /// every move is built.
     pub fn enters_attached(&mut self) {
-        let mut cards: Vec<(Sym, Sym, Ir)> = vec![];
+        let mut cards: Vec<(Sym, Sym)> = vec![];
         for q in self.net.players.clone() {
             cards.extend(
                 self.sorted_definitions(q)
                     .into_iter()
-                    .map(|(name, d)| (q, name, d)),
+                    .map(|(name, _)| (q, name)),
             );
         }
-        for (side, name, definition) in cards {
-            if !definition
-                .get("rules")
-                .items()
-                .iter()
-                .any(attaches_what_it_brings)
-            {
+        for (side, name) in cards {
+            if !self.brings_its_wearer(side, name) {
                 continue;
             }
             if !self.is_gear(side, name) {
@@ -1844,13 +1865,19 @@ impl Builder {
                 continue;
             }
             let loose = sym!("loose:{side}:{name}");
+            let worn = format!("carry:{side}:{name}:");
             let moved: Vec<Sym> = self
                 .not_moved_this_turn(side, name)
                 .iter()
                 .map(|g| g.place)
                 .collect(); // (entering is not equipping)
             for t in self.net.transitions.all() {
-                if !t.outputs.iter().any(|(p, _)| *p == loose) || t.takes(loose) {
+                if !t.outputs.iter().any(|(p, _)| *p == loose)
+                    || t.takes(loose)
+                    || t.inputs.iter().any(|(p, _)| p.starts_with(&worn))
+                    || t.told("noLibrary").truthy()
+                // (it was there, on a creature; or nothing is brought: it stays where it enters)
+                {
                     continue;
                 }
                 let there: Set<&str> = t
@@ -1911,6 +1938,14 @@ impl Builder {
                 );
                 self.at(t.id).outputs = outputs;
             }
+            let request = sym!("equipReq:{side}:{name}");
+            if !self.asks_for(request) {
+                for t in self.net.transitions.all() {
+                    if t.takes(request) {
+                        self.net.transitions.remove(t.id);
+                    }
+                }
+            }
         }
     }
 
@@ -1928,7 +1963,11 @@ impl Builder {
             let extra: Vec<Sym> = bonus.keywords.iter().copied().collect();
             let request = sym!("equipReq:{side}:{name}");
             if !self.net.has(request) {
-                continue;
+                if !self.brings_its_wearer(side, name) {
+                    continue;
+                }
+                // (it has no equip: `enters_attached` reads these moves, then drops them)
+                self.passing_place(request, side);
             }
             let attach = |id: Sym, label: Sym, to: Sym| Transition {
                 provenance: ir!({"card": name, "attach": to}),
@@ -2023,14 +2062,7 @@ impl Builder {
                         // its own trigger on becoming unattached sacrifices the creature it leaves (CR 603.2)
                         let info = &self.net.kinds[&(side, source)];
                         let (card, owner) = (card_of(info, source), owner_of(side, source));
-                        let gone: Arcs = if info.token {
-                            vec![]
-                        } else {
-                            vec![
-                                (sym!("gy:{owner}"), one()),
-                                (sym!("gy:{owner}:{card}"), one()),
-                            ]
-                        };
+                        let gone = gone_to("gy", owner, card, info.token);
                         left = IDLE_ZONES
                             .iter()
                             .map(|zone| {
@@ -2193,7 +2225,8 @@ impl Builder {
     /// `attach_at_once`: an Equipment's attach is chosen as its equip or trigger resolves: while a request is open,
     /// only the moves that answer one and the urgent ones are enabled. Run last.
     pub fn attach_at_once(&mut self) {
-        let requests = self.net.places_from("equipReq:");
+        let mut requests = self.net.places_from("equipReq:");
+        requests.retain(|request| self.asks_for(*request));
         let answered: Set<Sym> = self
             .net
             .transitions

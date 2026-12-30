@@ -8,6 +8,7 @@ use crate::build::core::{Builder, card_of, parts_of, str_or};
 use crate::build::mana::{joined, picks, tallied};
 use crate::build::targets::{combat_zones, without_combat};
 use crate::build::tools::{none_in, parts, some_in, text_of, variant, who};
+use crate::cards::face_down::gone_to;
 use crate::cards::game_pieces::GIVEN_UP;
 use crate::cards::graph::other;
 use crate::cards::readers::{
@@ -1085,16 +1086,8 @@ impl Builder {
         left_out: Option<Sym>,
     ) -> Vec<Transition> {
         let mut ways: Vec<(Sym, &str, Arcs, Arcs)> = Vec::new();
-        let back = |owner: Sym, card: Sym, token: bool| -> Arcs {
-            if token {
-                vec![]
-            } else {
-                vec![
-                    (sym!("hand:{owner}"), one()),
-                    (sym!("hand:{owner}:{card}"), one()),
-                ]
-            }
-        };
+        let back =
+            |owner: Sym, card: Sym, token: bool| -> Arcs { gone_to("hand", owner, card, token) };
         for ((q, kind), info) in self.sorted_kinds() {
             if q != side
                 || UNKNOWN_KINDS.contains(&kind.as_str())
