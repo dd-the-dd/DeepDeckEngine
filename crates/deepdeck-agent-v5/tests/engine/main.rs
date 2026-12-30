@@ -10,6 +10,7 @@ mod exiled;
 mod flashbacks;
 mod legends;
 mod may;
+mod naming;
 mod nomads;
 mod now;
 mod order;
