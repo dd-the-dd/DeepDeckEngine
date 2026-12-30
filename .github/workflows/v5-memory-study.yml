@@ -1,0 +1,31 @@
+# Temporary study, never merged.
+name: v5 memory study
+on:
+  push:
+    branches: ["study/v5-memory*"]
+permissions:
+  contents: read
+jobs:
+  play:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: rustup show
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - shell: bash
+        run: |
+          build() { cargo test --release --no-run -p deepdeck-agent-v5 --test long_game 2>&1 | grep -E "^error|Executable" -A5; cp $(ls -t target/release/deps/long_game-* | grep -v '\.d$' | head -1) "./$1"; }
+          build fixed
+          git checkout a5e81c7af -- crates/deepdeck-agent-v5/src
+          touch crates/deepdeck-agent-v5/src/lib.rs
+          build before
+          cmp fixed before && exit 1
+          for s in 1 2; do for w in fixed before; do
+            env SEED=$s READINGS=15000 TURNS=2000 ALL_IN=80 POSITIONS=600 LIFE=60 LAST=50 /usr/bin/time -v ./$w --nocapture > log_${s}_$w 2>&1 &
+          done; done
+          wait
+          for f in log_*; do echo "=== $f"; grep -E "END|STOPPED|panicked|Elapsed|Maximum" $f; done
+          for s in 1 2; do for w in fixed before; do grep '^D|' log_${s}_$w | awk -F'|' '{print $2,$3,$4,$8,$9}' > d_${s}_$w; done; wc -l d_${s}_*; cmp d_${s}_fixed d_${s}_before && echo "SAME $s"; done
