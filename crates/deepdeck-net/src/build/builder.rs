@@ -430,6 +430,7 @@ impl Builder {
         self.amasses();
         self.earthbends();
         self.tapped_creature_mana();
+        self.tolls_paid();
         self.sacrifices_asked();
         self.edicts();
         self.offered_sacrifices();

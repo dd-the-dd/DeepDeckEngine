@@ -9,6 +9,7 @@ mod mill_until;
 mod names;
 mod offers;
 mod protection;
+mod tolls;
 
 use deepdeck_card_compiler::{PlayableCardInput, compile_playable_card};
 use deepdeck_engine_runtime::engine::{

@@ -9,6 +9,7 @@ use crate::search::landmarks::Landmarks;
 use crate::search::mover::Mover;
 use crate::search::seat::Seat;
 use crate::search::step::{MarkingKey, Moved, Step, bits, marking_key};
+use crate::search::tolls::Toll;
 use deepdeck_net::kinds::{power_of, toughness_left};
 use deepdeck_net::pynum::{first_max, first_min, pymax, pymin, round_to};
 use deepdeck_net::stop::{Stop, fed, raise};
@@ -134,11 +135,22 @@ pub struct Clock {
     now: Rc<dyn Fn() -> f64>,
     pub deadline: Cell<Option<f64>>,
     pub halted: RefCell<Option<Rc<dyn Fn() -> bool>>>,
+    steps: Cell<u64>,
+    /// By the clock, or by the steps (`begins`).
+    timed: Cell<bool>,
 }
 
 impl Clock {
     pub fn now(&self) -> f64 {
         (self.now)()
+    }
+    /// The time, or the steps made when the work is counted.
+    fn work(&self) -> f64 {
+        if self.timed.get() {
+            self.now()
+        } else {
+            self.steps.get() as f64
+        }
     }
     pub fn late(&self) -> bool {
         let Some(deadline) = self.deadline.get() else {
@@ -152,6 +164,7 @@ impl Clock {
     }
     /// Ends the reading (`Stop::OutOfTime`) once it is late.
     pub fn check(&self) {
+        self.steps.set(self.steps.get() + 1);
         fed();
         if self.late() {
             raise(Stop::OutOfTime);
@@ -169,6 +182,82 @@ struct TurnKey {
     settled: bool,
     /// The block sets it was read with, when they cut something.
     width: Option<i64>,
+}
+
+/// The sets of objects found to pay with in a position.
+struct TollSets {
+    sets: Vec<Vec<Sym>>,
+    /// The time cut nothing.
+    all: bool,
+    work: f64,
+}
+
+/// What a search spends on the sets of objects a payment may take, beyond one of them: never more than on all the rest, so that
+/// they are looked at as long as it lasts and it goes on.
+pub struct Sides {
+    clock: Rc<Clock>,
+    since: Cell<f64>,
+    over: Cell<f64>,
+    /// When the one under way began.
+    under: Cell<Option<f64>>,
+    pub looked: Cell<i64>,
+    pub played: Cell<i64>,
+}
+
+/// Ends what is `under` way, however it ends.
+struct Under<'a>(&'a Sides);
+
+impl Drop for Under<'_> {
+    fn drop(&mut self) {
+        self.0.over.set(self.0.spent());
+        self.0.under.set(None);
+    }
+}
+
+impl Sides {
+    fn new(clock: Rc<Clock>) -> Self {
+        Self {
+            since: Cell::new(clock.work()),
+            clock,
+            over: Cell::default(),
+            under: Cell::default(),
+            looked: Cell::default(),
+            played: Cell::default(),
+        }
+    }
+    /// A search begins.
+    pub fn begins(&self, timed: bool) {
+        self.clock.timed.set(timed);
+        self.since.set(self.clock.work());
+        self.over.set(0.0);
+        self.looked.set(0);
+        self.played.set(0);
+    }
+    /// Another search begins, told by the same clock.
+    pub fn again(&self) {
+        self.begins(self.clock.timed.get());
+    }
+    fn spent(&self) -> f64 {
+        let under = self.under.get().map_or(0.0, |at| self.clock.work() - at);
+        self.over.get() + under
+    }
+    /// What the rest of the search took more than the sets.
+    fn left(&self) -> f64 {
+        self.clock.work() - self.since.get() - 2.0 * self.spent()
+    }
+    /// Whether the sets took less than this part of what the rest did.
+    fn room(&self, part: f64) -> bool {
+        let spent = self.spent();
+        spent < part * (self.clock.work() - self.since.get() - spent)
+    }
+    fn beside<T>(&self, work: impl FnOnce() -> T) -> T {
+        if self.under.get().is_some() {
+            return work(); // (one within another is counted once)
+        }
+        self.under.set(Some(self.clock.work()));
+        let _under = Under(self);
+        work()
+    }
 }
 
 /// `win_share.py:164`
@@ -191,6 +280,12 @@ pub struct WinShare {
     pub in_step: Map<Option<Sym>, Vec<(usize, Arc<Transition>)>>,
     /// By place: the sacrifices a player owes and chooses (an edict, annihilator).
     owed: Map<Sym, Vec<Arc<Transition>>>,
+    /// The triggers that sacrifice their permanent unless something is paid, by the place where each waits.
+    unless: Map<Sym, Vec<Arc<Transition>>>,
+    /// The payments of objects that player chooses.
+    tolls: Vec<Toll>,
+    toll_sets: RefCell<FxHashMap<(MarkingKey, RootKey), Rc<TollSets>>>,
+    pub sides: Sides,
     pub(super) debts: Debts,
     pub seats: RefCell<Map<Sym, Rc<Seat>>>,
     turns: RefCell<FxHashMap<TurnKey, Out>>,
@@ -289,13 +384,31 @@ impl WinShare {
         for t in net.transitions.values() {
             if !t.urgent
                 && t.told("edict").truthy()
+                && !t.told("toll").truthy()
                 && let Some(place) = t.told("owes").sym()
             {
                 owed.entry(place).or_default().push(t.clone());
             }
         }
+        let mut unless: Map<Sym, Vec<Arc<Transition>>> = Map::default();
+        for t in listed().filter(|t| !t.urgent) {
+            if let Some(place) = t.told("unless").sym() {
+                unless.entry(place).or_default().push(t.clone());
+            }
+        }
+        let clock = Rc::new(Clock {
+            now: clock,
+            deadline: Cell::new(None),
+            halted: RefCell::default(),
+            steps: Cell::default(),
+            timed: Cell::default(),
+        });
         Self {
             owed,
+            unless,
+            tolls: Toll::all(&net),
+            toll_sets: RefCell::default(),
+            sides: Sides::new(clock.clone()),
             debts: Debts::of(&net),
             potential,
             player: search.player,
@@ -308,11 +421,7 @@ impl WinShare {
             block_sets: Cell::new(BLOCK_SETS),
             readings: Cell::new(0),
             hits: Cell::new(0),
-            clock: Rc::new(Clock {
-                now: clock,
-                deadline: Cell::new(None),
-                halted: RefCell::default(),
-            }),
+            clock,
             in_step,
             seats: RefCell::new(Map::from_iter([(search.player, search.clone())])),
             turns: RefCell::default(),
@@ -334,6 +443,7 @@ impl WinShare {
         self.turns.take();
         self.steps.take();
         self.leaves.take();
+        self.toll_sets.take();
         self.debts.turned();
         if let Some(potential) = &self.potential {
             potential.turned();
@@ -482,6 +592,20 @@ impl WinShare {
             && let Some((side, ways)) = self.owed_sacrifice(marking)
         {
             return self.sacrificed(side, player, marking, &ways, &|m| {
+                self.leaf(root, m, player, events, bounded)
+            });
+        }
+        if found.is_none()
+            && let Some(toll) = self.toll_waiting(marking)
+        {
+            return self.tolled(root, marking, toll, player, &|m| {
+                self.leaf(root, m, player, events, bounded)
+            });
+        }
+        if found.is_none()
+            && let Some((side, ends)) = self.unless_waiting(marking)
+        {
+            return Self::chosen(side, player, &ends, &|m| {
                 self.leaf(root, m, player, events, bounded)
             });
         }
@@ -929,6 +1053,16 @@ impl WinShare {
                     self.played(attacker, m, &root, depth, script, settled)
                 });
             }
+            if let Some(toll) = self.toll_waiting(&current) {
+                return self.tolled(&root, &current, toll, attacker, &|m| {
+                    self.played(attacker, m, &root, depth, script, settled)
+                });
+            }
+            if let Some((side, ends)) = self.unless_waiting(&current) {
+                return Self::chosen(side, attacker, &ends, &|m| {
+                    self.played(attacker, m, &root, depth, script, settled)
+                });
+            }
             let (owner, index) = self.where_(&current);
             if owner.is_none() || owner == Some(attacker) && index >= ATTACKS {
                 break;
@@ -1024,7 +1158,7 @@ impl WinShare {
         {
             return self.resolving(attacker, marking, root, depth, script);
         }
-        if self.owed_sacrifice(marking).is_some() {
+        if self.owed_sacrifice(marking).is_some() || self.toll_waiting(marking).is_some() {
             return self.resolving(attacker, marking, root, depth, script);
         }
         let goes_on = match answer_at(script, self.other(attacker), ATTACK) {
@@ -1090,6 +1224,11 @@ impl WinShare {
         self.check();
         if let Some(over) = self.over(root, marking, attacker) {
             return over;
+        }
+        if let Some(toll) = self.toll_waiting(marking) {
+            return self.tolled(root, marking, toll, attacker, &|m| {
+                self.resolving(attacker, m, root, depth, script)
+            });
         }
         let owed = self.owed_sacrifice(marking);
         if owed.is_none() && self.where_(marking) != (Some(attacker), ATTACKS) {
@@ -1195,15 +1334,141 @@ impl WinShare {
         best.expect("a way at least")
     }
 
+    /// A trigger that sacrifices its permanent unless something is paid, waiting here, and each end of it: a permanent that
+    /// is to go is not read as one that stays.
+    fn unless_waiting(&self, marking: &Marking) -> Option<(Sym, Vec<Marking>)> {
+        self.unless.iter().find_map(|(place, moves)| {
+            if marking.at(*place) < 1.0 {
+                return None;
+            }
+            let side = moves.first()?.side?;
+            let seat = self.seat(side);
+            let ends = moves.iter().filter_map(|t| {
+                let mut m = marking.clone();
+                for step in seat.all_my_moves.with_mana(marking, t)? {
+                    let mana = self.net.transitions.need(step.transition);
+                    for _ in 0..step.times {
+                        m = self.net.fire(&m, &mana);
+                    }
+                }
+                Some(self.net.settle(&self.net.fire(&m, t)))
+            });
+            let ends: Vec<Marking> = ends.collect();
+            (!ends.is_empty()).then_some((side, ends))
+        })
+    }
+
+    fn toll_waiting(&self, marking: &Marking) -> Option<&Toll> {
+        self.tolls.iter().find(|toll| toll.waits(marking))
+    }
+
+    /// The sets of objects that pay, the one that leaves the most to its player first; as many as there is `room` to look at.
+    fn toll_sets(&self, root: &Marking, marking: &Marking, toll: &Toll) -> Rc<TollSets> {
+        let key = (marking_key(marking), self.root_key(root));
+        if let Some(known) = self.toll_sets.borrow().get(&key) {
+            // (cut short: looked for again once there is room for twice the work)
+            if known.all || self.sides.left() <= 2.0 * known.work {
+                return known.clone();
+            }
+        }
+        let (began, cut) = (self.sides.spent(), Cell::new(false));
+        let sets = toll.among(marking).map_or_else(Vec::new, |among| {
+            self.sides.beside(|| {
+                let mut worth = |set: &[Sym]| {
+                    self.check();
+                    self.sides.looked.set(self.sides.looked.get() + 1);
+                    let after = self.given_up(root, &toll.given(&self.net, marking, set));
+                    self.signed(root, &after, toll.side)
+                };
+                let go = |part: f64, _: usize| {
+                    let room = self.sides.room(part);
+                    cut.set(cut.get() || !room);
+                    room
+                };
+                among.looked(&mut worth, &go)
+            })
+        });
+        let found = Rc::new(TollSets {
+            sets: sets.into_iter().map(|(set, _)| set).collect(),
+            all: !cut.get(),
+            work: self.sides.spent() - began,
+        });
+        let mut known = self.toll_sets.borrow_mut();
+        if known.values().map(|found| found.sets.len()).sum::<usize>() >= MEMO {
+            known.clear();
+        }
+        known.insert(key, found.clone());
+        found
+    }
+
+    /// A payment of objects, as `toll.side` does better for what `then` is worth to it (`then` counts for `player`): refusing it
+    /// and the best set are played on, then the next best ones as long as there is `room`.
+    fn tolled(
+        &self,
+        root: &Marking,
+        marking: &Marking,
+        toll: &Toll,
+        player: Sym,
+        then: &dyn Fn(&Marking) -> Out,
+    ) -> Out {
+        let mut best = then(&toll.refused(&self.net, marking));
+        let found = self.toll_sets(root, marking, toll);
+        for (at, set) in found.sets.iter().enumerate() {
+            let end = || then(&toll.given(&self.net, marking, set));
+            let out = if at == 0 {
+                end()
+            } else if self.sides.room(1.0) {
+                self.sides.beside(end)
+            } else {
+                break;
+            };
+            self.sides.played.set(self.sides.played.get() + 1);
+            let better = if toll.side == player {
+                out.0 > best.0
+            } else {
+                out.0 < best.0
+            };
+            if better {
+                best = out;
+            }
+        }
+        best
+    }
+
+    /// The end `side` chooses, for what `then` is worth to it (`then` counts for `player`).
+    fn chosen(side: Sym, player: Sym, ends: &[Marking], then: &dyn Fn(&Marking) -> Out) -> Out {
+        let outs = ends.iter().map(then);
+        let best = if side == player {
+            first_max(outs, |o| o.0)
+        } else {
+            first_min(outs, |o| o.0)
+        };
+        best.expect("a way at least")
+    }
+
     /// `marking` once each player has sacrificed what it owes, each choosing what is worth the most to it there.
     pub fn given_up(&self, root: &Marking, marking: &Marking) -> Marking {
-        let Some((side, ways)) = self.owed_sacrifice(marking) else {
+        let owed = self.owed_sacrifice(marking).map(|(side, ways)| {
+            let ends = ways.iter();
+            let ends = ends.map(|t| self.net.settle(&self.net.fire(marking, t)));
+            (side, ends.collect())
+        });
+        let tolled = || {
+            // (the sets come in the order of what is compared here: the first is the best)
+            let toll = self.toll_waiting(marking)?;
+            let found = self.toll_sets(root, marking, toll);
+            let mut ends = vec![toll.refused(&self.net, marking)];
+            let best = found.sets.first();
+            ends.extend(best.map(|set| toll.given(&self.net, marking, set)));
+            Some((toll.side, ends))
+        };
+        let ends = owed.or_else(tolled);
+        let Some((side, ends)) = ends.or_else(|| self.unless_waiting(marking)) else {
             return marking.clone();
         };
         self.check();
-        let ends = ways.iter().map(|t| {
-            let after = self.net.settle(&self.net.fire(marking, t));
-            let after = self.given_up(root, &after);
+        let ends = ends.iter().map(|after| {
+            let after = self.given_up(root, after);
             (self.signed(root, &after, side), after)
         });
         first_max(ends, |x| x.0).expect("a way at least").1

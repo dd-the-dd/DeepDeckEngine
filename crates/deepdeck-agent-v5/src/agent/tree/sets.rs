@@ -4,20 +4,22 @@
 
 use crate::deck::card_sets::{admits, legal_set, may_grow};
 use deepdeck_net::pynum::first_max;
-use deepdeck_net::{Ir, Map, Sym};
+use deepdeck_net::{Ir, Map, Set, Sym};
 
 /// The sets looked at one by one at most; and when the work is counted and not timed, those looked at in all.
-pub(super) const LISTED: usize = 200;
+pub(crate) const LISTED: usize = 200;
 /// A set is better than another by more than the rounding of a sum.
 const BETTER: f64 = 1e-9;
 
 /// The cards to choose from, cards of one name together, and how many are taken.
-pub(super) struct Among {
+pub(crate) struct Among {
     kinds: Vec<Vec<Sym>>,
     least: usize,
     most: usize,
     /// The choice, for what it asks of the set as a whole; null when it asks nothing.
     choice: Ir,
+    /// The only sets that may be answered, by their kinds in order, when there are fewer than the choice allows (`offering`).
+    offered: Option<Set<Vec<usize>>>,
 }
 
 /// The sets looked at, by their kinds in order.
@@ -42,7 +44,7 @@ impl Looked<'_> {
         }
         let ids = self.among.ids(set);
         let value = (self.value)(&ids);
-        if self.among.allows(&ids) {
+        if self.among.may_answer(set) {
             self.found.insert(key.clone(), (set.to_vec(), value));
         }
         self.seen.insert(key, value);
@@ -51,7 +53,7 @@ impl Looked<'_> {
 }
 
 impl Among {
-    pub(super) fn new(
+    pub(crate) fn new(
         from: &[Sym],
         (least, most): (usize, usize),
         name: &dyn Fn(Sym) -> Sym,
@@ -66,23 +68,64 @@ impl Among {
             least,
             most: most.min(from.len()),
             choice,
+            offered: None,
         }
     }
 
-    pub(super) fn most(&self) -> usize {
+    /// Only these sets may be answered. None when none of them is made of the cards to choose from.
+    pub(crate) fn offering(mut self, sets: &[Vec<Sym>]) -> Option<Self> {
+        let kinds = self.kinds.iter().enumerate();
+        let kind_of: Map<Sym, usize> = kinds
+            .flat_map(|(at, kind)| kind.iter().map(move |id| (*id, at)))
+            .collect();
+        let known = |set: &Vec<Sym>| -> Option<Vec<usize>> {
+            let mut kinds: Vec<usize> = set
+                .iter()
+                .map(|id| kind_of.get(id).copied())
+                .collect::<Option<_>>()?;
+            kinds.sort_unstable();
+            Some(kinds)
+        };
+        let offered: Set<Vec<usize>> = sets.iter().filter_map(known).collect();
+        if offered.is_empty() {
+            return None;
+        }
+        self.offered = Some(offered);
+        Some(self)
+    }
+
+    /// Whether this set may be answered; one the choice allows may not be offered.
+    fn may_answer(&self, set: &[usize]) -> bool {
+        if !self.enough(set) {
+            return false;
+        }
+        match &self.offered {
+            Some(offered) => {
+                let mut kinds = set.to_vec();
+                kinds.sort_unstable();
+                offered.contains(&kinds)
+            }
+            None => self.allows(&self.ids(set)),
+        }
+    }
+
+    pub(crate) fn most(&self) -> usize {
         self.most
     }
 
-    pub(super) fn cards(&self) -> impl Iterator<Item = Sym> + '_ {
+    pub(crate) fn cards(&self) -> impl Iterator<Item = Sym> + '_ {
         self.kinds.iter().flatten().copied()
     }
 
-    pub(super) fn allows(&self, ids: &[Sym]) -> bool {
+    pub(crate) fn allows(&self, ids: &[Sym]) -> bool {
         (self.least..=self.most).contains(&ids.len()) && admits(&self.choice, ids)
     }
 
-    /// How many sets there are, what the choice asks of a set as a whole left aside.
-    pub(super) fn count(&self) -> f64 {
+    /// How many sets there are: those offered, or else what the choice asks of a set as a whole left aside.
+    pub(crate) fn count(&self) -> f64 {
+        if let Some(offered) = &self.offered {
+            return offered.len() as f64;
+        }
         let mut ways = vec![0.0; self.most + 1];
         ways[0] = 1.0;
         for kind in &self.kinds {
@@ -95,7 +138,10 @@ impl Among {
     }
 
     /// Every set allowed; of cards of one name, which one is no matter.
-    pub(super) fn all(&self) -> Vec<Vec<Sym>> {
+    pub(crate) fn all(&self) -> Vec<Vec<Sym>> {
+        if let Some(offered) = &self.offered {
+            return offered.iter().map(|set| self.ids(set)).collect();
+        }
         let mut out = vec![];
         for count in self.least..=self.most {
             each_set(&self.kinds, count, &mut vec![], &mut |ids| {
@@ -108,7 +154,7 @@ impl Among {
     }
 
     /// The set of the cards worth the most by themselves. None when no allowed set was found.
-    pub(super) fn dearest(&self, worth: &dyn Fn(Sym) -> f64) -> Option<Vec<Sym>> {
+    pub(crate) fn dearest(&self, worth: &dyn Fn(Sym) -> f64) -> Option<Vec<Sym>> {
         let mut cards: Vec<Sym> = self.cards().collect();
         cards.sort_by(|a, b| worth(*b).total_cmp(&worth(*a)));
         let set = legal_set(&self.choice, &cards[..self.most], &cards);
@@ -126,17 +172,29 @@ impl Among {
             .collect()
     }
 
-    /// Whether there are cards enough for this set, and more may still make it an allowed one.
-    fn fits(&self, set: &[usize]) -> bool {
+    /// Whether there are cards enough for this set.
+    fn enough(&self, set: &[usize]) -> bool {
         set.iter()
             .all(|kind| set.iter().filter(|k| *k == kind).count() <= self.kinds[*kind].len())
-            && may_grow(&self.choice, &self.ids(set))
+    }
+
+    /// Whether there are cards enough for this set, and more may still make it an allowed one.
+    fn fits(&self, set: &[usize]) -> bool {
+        self.enough(set)
+            && match &self.offered {
+                Some(offered) => {
+                    let mut kinds = set.to_vec();
+                    kinds.sort_unstable();
+                    offered.iter().any(|whole| within(&kinds, whole))
+                }
+                None => may_grow(&self.choice, &self.ids(set)),
+            }
     }
 
     /// Sets looked at, the best first, each with what it is worth: all of them when they are few. `value` is asked of sets still
     /// too small too. `go`: whether there is time once this share of it is used and so many sets were looked at. The set the
     /// time ends on is completed, so there is one unless the choice allows none.
-    pub(super) fn looked(
+    pub(crate) fn looked(
         &self,
         value: &mut dyn FnMut(&[Sym]) -> f64,
         go: &dyn Fn(f64, usize) -> bool,
@@ -217,6 +275,18 @@ impl Among {
         if !looked.found.is_empty() {
             return;
         }
+        if let Some(offered) = &self.offered {
+            // the offered set that holds those taken, and beside them the best ones
+            let mut taken = taken.to_vec();
+            taken.sort_unstable();
+            let rank = |kind: &usize| order.iter().position(|k| k == kind).unwrap_or(0);
+            let far = |set: &Vec<usize>| set.iter().map(rank).sum::<usize>();
+            let whole = offered.iter().filter(|set| within(&taken, set));
+            if let Some(set) = whole.min_by_key(|set| far(set)) {
+                looked.at(set, true);
+            }
+            return;
+        }
         let first = self.ids(taken);
         let rest = order.iter().flat_map(|kind| self.kinds[*kind].iter());
         let mut cards = first.clone();
@@ -253,8 +323,8 @@ impl Among {
         go: &dyn Fn(f64, usize) -> bool,
     ) -> Result<Option<(Vec<usize>, f64)>, ()> {
         if !(self.least..=self.most).contains(&set.len())
-            || !self.fits(&set)
-            || !self.allows(&self.ids(&set))
+            || !self.may_answer(&set)
+            || self.offered.is_none() && !self.fits(&set)
         {
             return Ok(None);
         }
@@ -344,8 +414,14 @@ fn each_set(kinds: &[Vec<Sym>], count: usize, taken: &mut Vec<Sym>, found: &mut 
     }
 }
 
+/// Whether all of `part` is in `whole`, both in order.
+fn within(part: &[usize], whole: &[usize]) -> bool {
+    let mut rest = whole.iter();
+    part.iter().all(|kind| rest.any(|k| k == kind))
+}
+
 /// How many sets, as it is said.
-pub(super) fn told(count: f64) -> String {
+pub(crate) fn told(count: f64) -> String {
     if count < 1e9 {
         format!("{count:.0}")
     } else {
@@ -445,5 +521,35 @@ mod tests {
         assert_eq!(found[0].1, 20.0);
         let dearest = sets.dearest(&|id| number(&id) as f64).expect("a set");
         assert!(sum(&dearest) <= 20.0);
+    }
+
+    /// Of thirty cards any number may be taken, and only the sets of three that begin with one of the first ten are offered.
+    #[test]
+    fn only_the_sets_offered_are_answered() {
+        let cards = many(30);
+        let cards: Vec<&str> = cards.iter().map(String::as_str).collect();
+        let mut offered = vec![];
+        for a in 0..10 {
+            for b in a + 1..30 {
+                for c in b + 1..30 {
+                    offered.push([a, b, c].map(|k| Sym::new(cards[k])).to_vec());
+                }
+            }
+        }
+        let is_offered = |ids: &[Sym]| {
+            let of: Vec<usize> = ids.iter().map(number).collect();
+            of.len() == 3 && of.iter().any(|n| *n < 10)
+        };
+        let sets = among(&cards, (0, 30), Ir::Null).offering(&offered);
+        let sets = sets.expect("sets");
+        assert_eq!(sets.count(), offered.len() as f64);
+        let mut worth = |ids: &[Sym]| ids.iter().map(number).sum::<usize>() as f64;
+        let found = sets.looked(&mut worth, &|_, _| true);
+        assert!(found.iter().all(|(ids, _)| is_offered(ids)));
+        assert_eq!(found[0].1, 9.0 + 28.0 + 29.0);
+        let found = sets.looked(&mut worth, &|_, _| false);
+        assert!(found.len() == 1 && is_offered(&found[0].0));
+        let none = among(&cards[..2], (0, 2), Ir::Null).offering(&offered[5..6]);
+        assert!(none.is_none());
     }
 }
