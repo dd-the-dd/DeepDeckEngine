@@ -1750,6 +1750,14 @@ impl Builder {
         guard
     }
     pub fn several(&self, side: Sym, kind: Sym, info: &Kind) -> bool {
+        // (a creature that wears an Equipment there is one copy of is alone in its kind)
+        let sole = |(q, gear): &(Sym, Sym)| {
+            let held = self.counts.get(q);
+            held.is_some_and(|held| held.get(gear) == Some(&1))
+        };
+        if info.worn.iter().any(sole) {
+            return false;
+        }
         info.token
             || self
                 .counts
@@ -1870,8 +1878,10 @@ impl Builder {
             power: info.power,
             toughness: info.toughness,
             pumped: false,
+            worn: info.worn.clone(),
         };
         if let Some(equal) = same_kind(&self.net, side, &body) {
+            self.stolen_bare(side, owner, equal, &info);
             return equal;
         }
         // its lineage is its kind's, stolen: its parents' lasting bonuses come along
@@ -1900,17 +1910,32 @@ impl Builder {
         let made = &mut self.net.kinds_mut()[&(side, name)];
         made.token = info.token;
         made.card_copy = info.card_copy;
+        made.worn = info.worn.clone();
         if !parents.is_empty() {
             made.parents = parents;
         }
         if base.is_some() {
             made.blank = true;
             made.base = base;
-            made.colors_set = info.colors_set;
+            made.colors_set = info.colors_set.clone();
             made.may_attack = info.may_attack;
             made.turn_of = info.turn_of;
         }
+        self.stolen_bare(side, owner, name, &info);
         name
+    }
+    /// What a stolen creature is once an Equipment on it is off: what the creature it was would be, stolen.
+    fn stolen_bare(&mut self, side: Sym, owner: Sym, stolen: Sym, info: &Kind) {
+        for (whose, gear, bare) in &info.bare {
+            if self.net.kinds[&(side, stolen)]
+                .without(*whose, *gear)
+                .is_none()
+            {
+                let bare = self.stolen_kind(side, owner, *bare);
+                let made = &mut self.net.kinds_mut()[&(side, stolen)];
+                made.bare.push((*whose, *gear, bare));
+            }
+        }
     }
     pub fn enter_arcs(
         &mut self,

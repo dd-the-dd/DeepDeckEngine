@@ -14,7 +14,7 @@ use crate::cards::readers::{
 };
 use crate::kinds::{
     Body, COLORLESS, EARTH, UNKNOWN_KIND, UNKNOWN_TOKEN, animated_kinds, color_word, keyword_kind,
-    land_aura_kind, lineage, protection_keyword, same_kind, toughness_left,
+    land_aura_kind, lineage, protection_keyword, same_kind, toughness_left, wearing_kind,
 };
 use crate::net::{BIG_GUARD, count};
 use crate::pynum::floor_div_f;
@@ -136,6 +136,7 @@ pub fn stolen_aura_kind(
             power: info.power,
             toughness: info.toughness,
             pumped: false,
+            worn: info.worn.clone(),
         },
     )
 }
@@ -373,6 +374,7 @@ fn read_decision(
     // the keywords an Equipment gives move with it (`equipment_moves`): the creature it is on is in its kind with them,
     // whether the Engine shows them or not
     let mut worn: Map<Sym, Vec<Sym>> = Map::default();
+    let mut gears_on: Map<Sym, Vec<(Sym, Sym)>> = Map::default(); // the Equipment on each creature
     let mut hasted: Set<Sym> = Set::default(); // the creatures an Equipment gives haste
     for side in net.players.iter().copied() {
         for card in maps(player_of(&sides, side), "battlefield") {
@@ -385,6 +387,8 @@ fn read_decision(
                         .push((side, name));
                 }
                 if let Some(gear) = net.equipment.get(&(side, name)) {
+                    let on = gears_on.entry(holder_of(card)).or_default();
+                    on.push((side, name));
                     if !gear.keywords.is_empty() {
                         worn.entry(holder_of(card))
                             .or_default()
@@ -930,6 +934,9 @@ fn read_decision(
                 .chain(worn.get(&instance).into_iter().flatten().copied())
                 .chain(protections_given(observation, card, instance))
                 .collect();
+            if let Some(gears) = gears_on.get(&instance).filter(|_| creature) {
+                kind = wearing_kind(net, side, kind, gears);
+            }
             if creature && !keywords_on.is_empty() && is_kind(kind) {
                 // a keyword the Engine shows on it (granted this turn), or its Equipment gives: the kind derived for it
                 kind = keyword_kind(net, side, kind, keywords_on);
@@ -1272,39 +1279,24 @@ fn read_decision(
         }
     }
     for (side, name, holder) in attachments {
-        // an Equipment is attached to a creature of a kind, or to nothing
-        let carrier = placed.get(&holder).copied();
-        let mut place = match carrier {
-            Some((q, kind)) if q == side => sym!("carry:{side}:{name}:{kind}"),
-            _ => sym!("loose:{side}:{name}"),
-        };
-        if let Some(carrier) = carrier.filter(|_| !net.has(place))
-            && let Some(info) = net.kinds.get(&carrier)
-        {
-            // on a creature in the kind its keywords made: carried by its own kind
-            let line = lineage(carrier.1, info);
-            place = sym!("carry:{side}:{name}:{}", line[line.len() - 1]);
-        }
+        // an Equipment is attached to a creature of a kind that wears it (`wearing_kind`), or to nothing
+        let wearer = placed.get(&holder);
+        let on = wearer.and_then(|(q, kind)| {
+            let info = net.kinds.get(&(*q, *kind))?;
+            (info.wears(side, name) > 0).then(|| lineage(*kind, info)[info.parents.len()])
+        });
+        let place = on.map_or_else(
+            || sym!("loose:{side}:{name}"),
+            |root| {
+                let root = root
+                    .as_str()
+                    .strip_prefix("stolen:")
+                    .unwrap_or(root.as_str());
+                sym!("carry:{side}:{name}:{root}")
+            },
+        );
         if net.has(place) {
             marking.add(place, 1.0);
-        }
-        // its bonus is on the kind that wears it (`equipment_moves`): one derived from that kind until end of turn reads it
-        // there, and leaves it there. Not when another creature is in that kind: it would have it too
-        if let Some((_, kind)) = carrier.filter(|(q, _)| *q == side)
-            && let (Some(info), Some(gear)) = (
-                net.kinds.get(&(side, kind)),
-                net.equipment.get(&(side, name)),
-            )
-            && let Some(ends) = info.base.filter(|b| !b.is_empty() && *b != kind)
-            && info.parents.contains(&ends)
-            && !placed.values().any(|held| *held == (side, ends))
-        {
-            for (zone, more) in [("boost", gear.power), ("tough", gear.toughness)] {
-                if more != 0.0 {
-                    marking.add(sym!("{zone}:{side}:{ends}"), more);
-                    marking.add(sym!("{zone}:{side}:{kind}"), -more);
-                }
-            }
         }
     }
     for (side, name, holder) in auras {
