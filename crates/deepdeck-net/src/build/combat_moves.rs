@@ -3,7 +3,7 @@
 
 use crate::kinds::{
     ALL_MUST_BLOCK, BLOCKS_ONLY_FLYERS, COUNTER_DAMAGE, DESTROYS_DAMAGED, Keywords, LIFE_ON_DAMAGE,
-    MUST_BE_BLOCKED, owner_of, power_of, protects, toughness_left, toughness_of,
+    MUST_BE_BLOCKED, PROTECTION, owner_of, power_of, protects, toughness_left, toughness_of,
 };
 use crate::net::count;
 use crate::pynum::pymax;
@@ -133,14 +133,19 @@ pub fn protected(creature: &Kind, source: &Kind) -> bool {
 }
 
 /// `b` may not block `a`, but may have blocked it before `a` was given protection from its colour: the attacker stays
-/// blocked. Only for the kinds of the proof (`Builder::written`): a model kind is blocked by both (`shields`).
+/// blocked. It had the other keywords it has now: one with flying was not blocked by a creature that could block it without.
+/// Only for the kinds of the proof (`Builder::written`): a model kind is blocked by both (`shields`).
 fn blocked_before(net: &PetriNet, p: Sym, a: &Kind, b: &Kind) -> bool {
+    let plain = |info: &Kind| -> Keywords {
+        let held = info.keywords.iter();
+        held.filter(|k| !k.starts_with(PROTECTION)).collect()
+    };
     net.written
         && protected(a, b)
         && a.parents
             .iter()
             .filter_map(|parent| net.kinds.get(&(p, *parent)))
-            .any(|before| can_block(before, b))
+            .any(|before| plain(before) == plain(a) && can_block(before, b))
 }
 
 /// `block_requirements`: the declare-blockers step of `p`'s combat ends only once each attacker that must be
