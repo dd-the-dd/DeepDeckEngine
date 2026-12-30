@@ -741,8 +741,7 @@ impl GameEngine {
             Some("isAttacking") => permanent.flags.get("attacking").copied().unwrap_or(false),
             Some("isAttackingAlone") => self.permanent_is_attacking_alone(permanent),
             Some("isLegendary") => {
-                permanent.definition.type_line.starts_with("Legendary ")
-                    || self.ring_bearer_level(permanent) >= 1
+                self.permanent_is_legendary(permanent)
                     || self.permanent_has_added_supertype(permanent, "Legendary")
             }
             // CR 105.2: the number of colors is read from the effective color
@@ -1040,6 +1039,26 @@ impl GameEngine {
                     }
                 }
         })
+    }
+
+    /// Whether a permanent is legendary by its own characteristics (CR
+    /// 205.4b, 701.54c), unless a static ability removes the supertype
+    /// (`NAME isn't legendary if it's a token`, CR 613.1d).
+    pub(in crate::engine) fn permanent_is_legendary(&self, permanent: &CardInstance) -> bool {
+        self.ring_bearer_level(permanent) >= 1
+            || (permanent.definition.type_line.starts_with("Legendary ")
+                && !self
+                    .shared_battlefield_static_modifiers()
+                    .iter()
+                    .any(|(source, modifier)| {
+                        value_kind(modifier) == Some("removeSupertype")
+                            && modifier["supertype"].as_str() == Some("Legendary")
+                            && Self::static_selector_matches(
+                                source,
+                                &modifier["objects"],
+                                permanent,
+                            )
+                    }))
     }
 
     /// A continuous `addSupertype` modifier (CR 205.4) applying to this permanent.

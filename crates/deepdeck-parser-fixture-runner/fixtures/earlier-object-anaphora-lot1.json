@@ -1,0 +1,574 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "earlier-object-anaphora-lot1",
+  "cases": [
+    {
+      "id": "exact-suspend",
+      "request": {
+        "cardName": "Suspend",
+        "typeLine": "Instant",
+        "manaCost": "{U}",
+        "oracleText": "Exile target creature and put two time counters on it. If it doesn't have suspend, it gains suspend. (At the beginning of its owner's upkeep, they remove a time counter. When the last is removed, they may play it without paying its mana cost. If it's a creature, it has haste.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"suspendPermanent\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"timeCounters\":{\"kind\":\"integer\",\"value\":2}"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-epochrasite",
+      "request": {
+        "cardName": "Epochrasite",
+        "typeLine": "Artifact Creature — Construct",
+        "manaCost": "{2}",
+        "oracleText": "This creature enters with three +1/+1 counters on it if you didn't cast it from your hand.\nWhen this creature dies, exile it with three time counters on it and it gains suspend.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"gainsSuspend\":true"
+              },
+              {
+                "pointer": "",
+                "contains": "\"counter\":\"time\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-taigam-master-opportunist",
+      "request": {
+        "cardName": "Taigam, Master Opportunist",
+        "typeLine": "Legendary Creature — Human Monk",
+        "manaCost": "{1}{U}",
+        "oracleText": "Flurry — Whenever you cast your second spell each turn, copy it, then exile the spell you cast with four time counters on it. If it doesn't have suspend, it gains suspend.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"copyStackItem\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"suspendStackItem\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"timeCounters\":{\"kind\":\"integer\",\"value\":4}"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-artifact-exiled-with-suspend",
+      "request": {
+        "cardName": "Probe Card",
+        "typeLine": "Instant",
+        "manaCost": "{U}",
+        "oracleText": "Exile target artifact and put three time counters on it. If it doesn't have suspend, it gains suspend.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"suspendPermanent\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-mana-drain",
+      "request": {
+        "cardName": "Mana Drain",
+        "typeLine": "Instant",
+        "manaCost": "{U}{U}",
+        "oracleText": "Counter target spell. At the beginning of your next main phase, add an amount of {C} equal to that spell's mana value.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"counteredSpellManaValue"
+              },
+              {
+                "pointer": "",
+                "contains": "\"boundValue\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-plasm-capture",
+      "request": {
+        "cardName": "Plasm Capture",
+        "typeLine": "Instant",
+        "manaCost": "{G}{G}{U}{U}",
+        "oracleText": "Counter target spell. At the beginning of your next first main phase, add X mana in any combination of colors, where X is that spell's mana value.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"counteredSpellManaValue"
+              },
+              {
+                "pointer": "",
+                "contains": "\"boundValue\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-wild-ricochet",
+      "request": {
+        "cardName": "Wild Ricochet",
+        "typeLine": "Instant",
+        "manaCost": "{2}{R}{R}",
+        "oracleText": "You may choose new targets for target instant or sorcery spell. Then copy that spell. You may choose new targets for the copy.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"copyStackItem\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-storm-kings-thunder",
+      "request": {
+        "cardName": "Storm King's Thunder",
+        "typeLine": "Instant",
+        "manaCost": "{X}{R}{R}{R}",
+        "oracleText": "When you next cast an instant or sorcery spell this turn, copy that spell X times. You may choose new targets for the copies.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"copyStackItem\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"xValue\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-animists-awakening",
+      "request": {
+        "cardName": "Animist's Awakening",
+        "typeLine": "Sorcery",
+        "manaCost": "{X}{G}",
+        "oracleText": "Reveal the top X cards of your library. Put all land cards from among them onto the battlefield tapped and the rest on the bottom of your library in a random order.\nSpell mastery — If there are two or more instant and/or sorcery cards in your graveyard, untap those lands.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"movedOntoBattlefield\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"untapPermanent"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-ajanis-chosen",
+      "request": {
+        "cardName": "Ajani's Chosen",
+        "typeLine": "Creature — Cat Soldier",
+        "manaCost": "{2}{W}{W}",
+        "oracleText": "Whenever an enchantment you control enters, create a 2/2 white Cat creature token. If that enchantment is an Aura, you may attach it to the token.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"createTokens\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"Aura\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-mageta-the-lion",
+      "request": {
+        "cardName": "Mageta the Lion",
+        "typeLine": "Legendary Creature — Human Spellshaper",
+        "manaCost": "{3}{W}{W}",
+        "oracleText": "{2}{W}{W}, {T}, Discard two cards: Destroy all creatures except for Mageta. Those creatures can't be regenerated.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"destroy"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-rising-waters",
+      "request": {
+        "cardName": "Rising Waters",
+        "typeLine": "Enchantment",
+        "manaCost": "{3}{U}",
+        "oracleText": "Lands don't untap during their controllers' untap steps.\nAt the beginning of each player's upkeep, that player untaps a land they control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"untapPermanent"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-jaxis-the-troublemaker",
+      "request": {
+        "cardName": "Jaxis, the Troublemaker",
+        "typeLine": "Legendary Creature — Human Warrior",
+        "manaCost": "{3}{R}",
+        "oracleText": "{R}, {T}, Discard a card: Create a token that's a copy of another target creature you control. It gains haste and \"When this token dies, draw a card.\" Sacrifice it at the beginning of the next end step. Activate only as a sorcery.\nBlitz {1}{R}",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"copyOf\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"installDelayedStepTrigger\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"permanentDied\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-redoubled-stormsinger",
+      "request": {
+        "cardName": "Redoubled Stormsinger",
+        "typeLine": "Creature — Orc Wizard",
+        "manaCost": "{2}{R}",
+        "oracleText": "First strike\nWhenever this creature attacks, for each creature token you control that entered this turn, create a tapped and attacking token that's a copy of that token. At the beginning of the next end step, sacrifice those tokens.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"object\":{\"id\":\"iteratedMember0\",\"kind\":\"boundValue\"}"
+              },
+              {
+                "pointer": "",
+                "contains": "\"sacrificePermanents\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-reincarnation",
+      "request": {
+        "cardName": "Reincarnation",
+        "typeLine": "Instant",
+        "manaCost": "{1}{G}{G}",
+        "oracleText": "Choose target creature. When that creature dies this turn, return a creature card from its owner's graveyard to the battlefield under the control of that creature's owner.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"player\":{\"kind\":\"ownerOf\",\"object\":{\"kind\":\"candidate\"}}"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-mysterious-limousine",
+      "request": {
+        "cardName": "Mysterious Limousine",
+        "typeLine": "Artifact — Vehicle",
+        "manaCost": "{3}{W}{W}",
+        "oracleText": "Whenever this Vehicle enters or attacks, exile up to one other target creature until this Vehicle leaves the battlefield. If a creature is put into exile this way, return each other card exiled with this Vehicle to the battlefield under its owner's control.\nCrew 2",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"setDifference\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"cardsExiledWithSource\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-other-exiled-cards-to-the-graveyard",
+      "request": {
+        "cardName": "Probe Card",
+        "typeLine": "Artifact",
+        "manaCost": "{3}",
+        "oracleText": "Whenever a nontoken creature dies, you may exile that card. If you do, return each other card exiled with this artifact to its owner's graveyard.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"setDifference\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"cardsExiledWithSource\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-damaged-creature-names-the-dealer",
+      "request": {
+        "cardName": "Probe Card",
+        "typeLine": "Creature — Human",
+        "manaCost": "{2}",
+        "oracleText": "Whenever a creature deals combat damage to this creature, destroy that creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"destroyPermanent\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"triggeringPermanent\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-suspend-given-without-time-counters",
+      "request": {
+        "cardName": "Probe Card",
+        "typeLine": "Instant",
+        "manaCost": "{U}",
+        "oracleText": "Exile target creature. If it doesn't have suspend, it gains suspend.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "lower.suspend-grant.exile"
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -29,6 +29,19 @@ pub(in crate::oracle::canonical) fn unspent_mana_count_starts(
 pub(in crate::oracle::canonical) fn recognize_unspent_mana_count(
     cursor: &mut OracleTokenCursor<'_>,
 ) -> MachineResult<NumericExpression> {
+    let symbol = recognize_unspent_mana_pool(cursor)?;
+    cursor.enter("numeric.unspent-mana.holder");
+    cursor.consume_phrase(&["you", "have"])?;
+    Ok(NumericExpression::Quantity(Box::new(
+        NumericQuantity::UnspentMana { symbol },
+    )))
+}
+
+/// `unspent [COLOR] mana`: the counted mana, without its holder, and the
+/// one mana type it is limited to.
+pub(in crate::oracle::canonical) fn recognize_unspent_mana_pool(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<Option<&'static str>> {
     cursor.enter("numeric.unspent-mana.head");
     cursor.consume("unspent")?;
     let symbol = cursor.peek().and_then(mana_type);
@@ -36,11 +49,9 @@ pub(in crate::oracle::canonical) fn recognize_unspent_mana_count(
         cursor.enter("numeric.unspent-mana.type");
         cursor.advance_to(cursor.position() + 1)?;
     }
-    cursor.enter("numeric.unspent-mana.holder");
-    cursor.consume_phrase(&["mana", "you", "have"])?;
-    Ok(NumericExpression::Quantity(Box::new(
-        NumericQuantity::UnspentMana { symbol },
-    )))
+    cursor.enter("numeric.unspent-mana.noun");
+    cursor.consume("mana")?;
+    Ok(symbol)
 }
 
 #[cfg(test)]

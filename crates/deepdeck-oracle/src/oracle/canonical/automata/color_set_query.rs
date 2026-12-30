@@ -1,11 +1,30 @@
 //! Shared color-set grammar. A color set is neither color identity nor a set
 //! of mana types; the mana and characteristic parents consume the same query.
 use super::super::{MachineResult, OracleTokenCursor};
-use super::{ObjectControllerScope, ObjectKind, ObjectPredicate, recognize_object_collection};
+use super::{
+    ColorQuantity, ObjectControllerScope, ObjectKind, ObjectPredicate, recognize_object_collection,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate::oracle::canonical) enum ColorSetQueryNode {
     PermanentsControlledByAbilityController,
+    /// `monocolored|multicolored permanents you control` (CR 105.2a, 105.2b):
+    /// only the permanents whose own color count qualifies give their colors.
+    ColorCountedPermanentsControlledByAbilityController(ColorQuantity),
+}
+
+/// `ADJECTIVE permanent` with one color-count adjective.
+fn color_counted_permanent(predicate: &ObjectPredicate) -> Option<ColorQuantity> {
+    let ObjectPredicate::Intersection(operands) = predicate else {
+        return None;
+    };
+    match operands.as_slice() {
+        [
+            ObjectPredicate::ColorQuantity(quantity),
+            ObjectPredicate::ObjectKind(ObjectKind::Permanent),
+        ] => Some(*quantity),
+        _ => None,
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -14,7 +33,7 @@ enum ColorSetQueryState {
     Color,
     Relation,
     Objects,
-    Complete,
+    Complete(ColorSetQueryNode),
 }
 
 /// `for each color among permanents you control` leaves punctuation to its
@@ -48,17 +67,28 @@ pub(in crate::oracle::canonical) fn recognize_color_set_query(
             ColorSetQueryState::Objects => {
                 cursor.enter("query.colors.permanent-domain");
                 let objects = recognize_object_collection(cursor)?;
+                let query = if objects.predicate
+                    == ObjectPredicate::ObjectKind(ObjectKind::Permanent)
+                {
+                    Some(ColorSetQueryNode::PermanentsControlledByAbilityController)
+                } else {
+                    color_counted_permanent(&objects.predicate)
+                        .map(ColorSetQueryNode::ColorCountedPermanentsControlledByAbilityController)
+                };
                 cursor.require(
                     !objects.exclude_source
-                        && objects.predicate == ObjectPredicate::ObjectKind(ObjectKind::Permanent)
                         && objects.controller == Some(ObjectControllerScope::AbilityController),
-                    "the supported unfiltered permanent set controlled by the ability controller",
+                    "the permanent set controlled by the ability controller",
                 )?;
-                ColorSetQueryState::Complete
+                let query = cursor.require_value(
+                    query,
+                    "permanents, unfiltered or qualified by their number of colors",
+                )?;
+                ColorSetQueryState::Complete(query)
             }
-            ColorSetQueryState::Complete => {
+            ColorSetQueryState::Complete(query) => {
                 cursor.enter("query.colors.complete");
-                return Ok(ColorSetQueryNode::PermanentsControlledByAbilityController);
+                return Ok(query);
             }
         }
     }

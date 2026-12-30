@@ -1,0 +1,103 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "target-players-graveyard-cards-lot1c",
+  "cases": [
+    {
+      "id": "exact-suffer-the-past",
+      "request": {
+        "cardName": "Suffer the Past",
+        "typeLine": "Instant",
+        "manaCost": "{X}{B}",
+        "oracleText": "Exile X target cards from target player's graveyard. For each card exiled this way, that player loses 1 life and you gain 1 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"possessorTargetPlayer"
+              },
+              {
+                "pointer": "",
+                "contains": "\"loseLife\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"gainLife\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-drafnas-restoration",
+      "request": {
+        "cardName": "Drafna's Restoration",
+        "typeLine": "Sorcery",
+        "manaCost": "{U}",
+        "oracleText": "Put any number of target artifact cards from target player's graveyard on top of their library in any order.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"possessorTargetPlayer"
+              },
+              {
+                "pointer": "",
+                "contains": "\"Artifact\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-target-opponents-graveyard",
+      "request": {
+        "cardName": "Probe Sweep",
+        "typeLine": "Sorcery",
+        "manaCost": "{B}",
+        "oracleText": "Exile up to two target creature cards from target opponent's graveyard.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"possessorTargetPlayer"
+              },
+              {
+                "pointer": "",
+                "contains": "\"isOpponentOf\""
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

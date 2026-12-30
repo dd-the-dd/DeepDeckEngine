@@ -544,6 +544,22 @@ pub(in crate::oracle::canonical) fn permanent_subject_after_effect(
         {
             previous
         }
+        // `Put a creature card from among them onto the battlefield and the
+        // rest on the bottom of your library. That creature gains haste`:
+        // moving the cards the battlefield move left behind names no
+        // permanent, so the one it put onto the battlefield stays the
+        // antecedent (CR 400.7, 608.2c).
+        LocalEffectNode::CardAction(CardActionNode::Move {
+            cards: CardOperandNode::Reference(CardCollectionReferenceNode::Remainder),
+            destination,
+        }) if destination.zone != CardZoneName::Battlefield => match previous {
+            Local(Some(
+                reference @ PermanentEffectReference::Observed(
+                    TypedObservedEventObject::MovedOntoBattlefield,
+                ),
+            )) => Local(Some(reference)),
+            _ => Local(None),
+        },
         LocalEffectNode::CardAction(_)
         | LocalEffectNode::CounterSpell(_)
         | LocalEffectNode::CopyStackObject(_)
@@ -990,6 +1006,20 @@ pub(in crate::oracle::canonical) fn prior_object_set_from(
             selector: predicate.map(TargetSelector::Object),
             number: GrammaticalNumber::Plural,
             tokens: false,
+        });
+    }
+    // `Put all land cards from among them onto the battlefield tapped and
+    // the rest on the bottom of your library. Untap those lands.`: the move
+    // of the cards left behind names no permanent; the set the battlefield
+    // move recorded stays the nearest one (CR 400.7, 608.2c).
+    if let LocalEffectNode::CardAction(CardActionNode::Move {
+        cards: CardOperandNode::Reference(CardCollectionReferenceNode::Remainder),
+        destination,
+    }) = effect
+        && destination.zone != CardZoneName::Battlefield
+    {
+        return prior_object_set_from(&effects[..effect_index], inherited).filter(|set| {
+            set.denotes == ObjectSetDenotation::Bound(moved_onto_battlefield_set_reference())
         });
     }
     let operand = ordinary_permanent_operand(effect)?;

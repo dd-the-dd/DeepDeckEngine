@@ -225,6 +225,21 @@ fn exchange_control_requires_one_pair_of_targets() {
 }
 
 #[test]
+fn a_control_change_lasts_until_the_end_of_your_next_turn() {
+    // CR 514.2, 611.2a: through the cleanup step of that turn.
+    let rule = last_rule(
+        "Probe",
+        "Sorcery",
+        "Gain control of target creature until end of your next turn.",
+    );
+    assert_eq!(rule["effects"][0]["kind"], "gainControlPermanent");
+    assert_eq!(
+        rule["effects"][0]["duration"],
+        json!({"kind": "untilEndOfNextTurn", "player": controller()})
+    );
+}
+
+#[test]
 fn control_change_near_misses_fail_explicitly() {
     // Table-driven: one row per former value-only duplicate test.
     for (_case, v0, v1, v2, v3, v4) in [
@@ -232,7 +247,7 @@ fn control_change_near_misses_fail_explicitly() {
             "control_change_near_misses_fail_explicitly",
             "Exchange control of target creature.",
             "Exchange control of two target creatures until end of turn.",
-            "Gain control of target creature until end of your next turn.",
+            "Gain control of target creature until your next turn.",
             "Gain control of target player.",
             "Sorcery",
         ),

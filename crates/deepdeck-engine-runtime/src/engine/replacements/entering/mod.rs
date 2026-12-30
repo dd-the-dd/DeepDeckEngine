@@ -233,6 +233,7 @@ impl GameEngine {
             .iter()
             .any(|(source, modifier)| {
                 value_kind(modifier) == Some("permanentsEnterTapped")
+                    && value_kind(&modifier["objects"]) == Some("permanents")
                     && matches_card_filter(&card.definition, &modifier["objects"]["where"])
                     && (modifier["objects"]["controller"].is_null()
                         || self.event_player_reference_matches(
@@ -242,6 +243,21 @@ impl GameEngine {
                         ))
             })
         {
+            card.tapped = true;
+        }
+        // CR 614.12: a permanent's own `NAME enters tapped and ...` applies
+        // to its entry, read from the characteristics it enters with.
+        if card.definition.printed_rules().iter().any(|rule| {
+            value_kind(rule) == Some("staticAbility")
+                && rule["modifiers"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .any(|modifier| {
+                        value_kind(modifier) == Some("permanentsEnterTapped")
+                            && value_kind(&modifier["objects"]) == Some("self")
+                    })
+        }) {
             card.tapped = true;
         }
         if is_land(&card.definition)
@@ -573,27 +589,7 @@ impl GameEngine {
         {
             self.mark_saga_entry_lore_pending(card, read_ahead_chapter);
         }
-        if has_card_type(&card.definition, "Planeswalker")
-            && !card.counters.contains_key("loyalty")
-            && let Some(starting_loyalty) = card
-                .definition
-                .printed_rules()
-                .iter()
-                .filter_map(|rule| {
-                    entering_counter_count(&rule["startingLoyalty"], initial_decisions)
-                })
-                .max()
-        {
-            // CR 702.150a: compleated lowers the entering loyalty.
-            let reduction = entering_keywords::compleated_loyalty_reduction(
-                &card.definition,
-                initial_decisions,
-            );
-            card.counters.insert(
-                "loyalty".to_string(),
-                starting_loyalty.saturating_sub(reduction).max(0),
-            );
-        }
+        Self::put_starting_loyalty(card, initial_decisions);
         // CR 310.4b: a battle enters with its printed defense.
         if has_card_type(&card.definition, "Battle")
             && !card.counters.contains_key("defense")
@@ -631,6 +627,37 @@ impl GameEngine {
             card.tapped = false;
         }
         Ok(())
+    }
+}
+
+impl GameEngine {
+    /// CR 306.5b: a planeswalker enters with loyalty counters equal to its
+    /// printed loyalty, unless its entry already gave it loyalty.
+    pub(in crate::engine) fn put_starting_loyalty(
+        card: &mut CardInstance,
+        initial_decisions: &BTreeMap<String, Value>,
+    ) {
+        if has_card_type(&card.definition, "Planeswalker")
+            && !card.counters.contains_key("loyalty")
+            && let Some(starting_loyalty) = card
+                .definition
+                .printed_rules()
+                .iter()
+                .filter_map(|rule| {
+                    entering_counter_count(&rule["startingLoyalty"], initial_decisions)
+                })
+                .max()
+        {
+            // CR 702.150a: compleated lowers the entering loyalty.
+            let reduction = entering_keywords::compleated_loyalty_reduction(
+                &card.definition,
+                initial_decisions,
+            );
+            card.counters.insert(
+                "loyalty".to_string(),
+                starting_loyalty.saturating_sub(reduction).max(0),
+            );
+        }
     }
 }
 

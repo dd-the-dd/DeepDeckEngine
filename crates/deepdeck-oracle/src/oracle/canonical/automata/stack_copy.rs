@@ -485,6 +485,7 @@ fn bound_stack_object_starts(cursor: &OracleTokenCursor<'_>, offset: usize) -> b
                     .is_some_and(|declared| {
                         super::stack_domain_selector_supported(&declared.selector)
                     })
+                || super::step_stack_target(environment).is_some()
         })
 }
 
@@ -626,7 +627,8 @@ fn performer_copier(performer: &super::PerformerNode) -> CopyingPlayer {
         | super::PerformerNode::Chosen { .. }
         | super::PerformerNode::LinkedExileOwner
         | super::PerformerNode::DamageSourceController
-        | super::PerformerNode::TurnPlayer => CopyingPlayer::OnePerformer,
+        | super::PerformerNode::TurnPlayer
+        | super::PerformerNode::EnchantedPlayer => CopyingPlayer::OnePerformer,
     }
 }
 

@@ -73,7 +73,10 @@ impl GameEngine {
                         })
                         .or_else(|| {
                             self.numeric_expression_with_source_and_decisions(
-                                &operation["count"],
+                                &stored_choice_binding::bind_made_choices(
+                                    &operation["count"],
+                                    decisions,
+                                ),
                                 &card.controller,
                                 Some(card),
                                 decisions,
@@ -397,6 +400,33 @@ impl GameEngine {
                                 &BTreeMap::new(),
                                 decisions,
                             )?;
+                        }
+                    }
+                    // CR 614.12: the counters are put on the copy as it
+                    // enters, by the characteristics the copy has.
+                    for entry in operation["counters"].as_array().into_iter().flatten() {
+                        if entry
+                            .get("where")
+                            .is_some_and(|filter| !matches_card_filter(&card.definition, filter))
+                        {
+                            continue;
+                        }
+                        let count = self
+                            .numeric_expression_with_source_and_decisions(
+                                &entry["count"],
+                                &card.controller,
+                                Some(card),
+                                decisions,
+                            )
+                            .unwrap_or(0)
+                            .max(0);
+                        let counter = entry["counter"].as_str().unwrap_or_default().to_string();
+                        if counter == "loyalty" {
+                            // CR 306.5b: additional to the copy's own loyalty.
+                            Self::put_starting_loyalty(card, decisions);
+                        }
+                        if !counter.is_empty() && count > 0 {
+                            *card.counters.entry(counter).or_default() += count;
                         }
                     }
                     card.tapped = operation["tapped"].as_bool().unwrap_or(false);

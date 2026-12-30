@@ -582,7 +582,19 @@ pub(in crate::oracle::canonical) fn read_event_modifier_tail(
             if tail.first_time_each_turn {
                 return Err(duplicate(cursor));
             }
-            cursor.consume_phrase(&["for", "the", "first", "time", "each", "turn"])?;
+            cursor.consume_phrase(&["for", "the", "first", "time"])?;
+            if word_at(cursor, 0, "during") {
+                // `during each of your turns`: the first occurrence of a
+                // turn whose owner is the ability's controller (CR 603.2).
+                cursor.consume_phrase(&["during", "each", "of", "your", "turns"])?;
+                cursor.enter("event.modifier.turn-owner");
+                if tail.turn_owner.is_some() {
+                    return Err(duplicate(cursor));
+                }
+                tail.turn_owner = Some(EventTurnOwner::ControllerTurn);
+            } else {
+                cursor.consume_phrase(&["each", "turn"])?;
+            }
             tail.first_time_each_turn = true;
         } else if turn_owner_modifier_starts(cursor) {
             if tail.turn_owner.is_some() {
