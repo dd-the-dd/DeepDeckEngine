@@ -5,7 +5,7 @@
 
 use super::core::{Builder, counters_entered_with};
 use super::tools::{parts, text_of, type_line};
-use super::unread::{answers, text_gaps, unmapped};
+use super::unread::{answers, color_changes, text_gaps, unmapped};
 use crate::cards::cast_profile::{TURNS_AHEAD, entering_options};
 use crate::cards::graph::other;
 use crate::cards::readers::{
@@ -960,7 +960,11 @@ fn built(
     net.most = None;
     let cards: Vec<Ir> = deck_a.iter().chain(deck_b).cloned().collect();
     net.unread = text_gaps(&cards);
-    for told in [unmapped(&graph), answers(&cards, None).0] {
+    for told in [
+        unmapped(&graph),
+        color_changes(&cards),
+        answers(&cards, None).0,
+    ] {
         for (name, parts) in told {
             let held = net.unread.entry(name).or_default();
             let new: Vec<Sym> = parts

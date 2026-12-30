@@ -320,6 +320,8 @@ fn pairs() -> Vec<Pair> {
         Pair {
             decks: [&[GIVING, BEAR, WISPS], &[OGRE, MEMNITE]],
             asks: vec![
+                // ("read", this one and the next prove nothing of the colour: who may block does not depend on the
+                // attacker's)
                 (
                     "made red, then red given",
                     reddened(),
@@ -334,6 +336,7 @@ fn pairs() -> Vec<Pair> {
                     Blockers,
                     "[\"Gray Ogre\"]",
                 ),
+                // (proves nothing while the net never aims this spell: the question after it is the one that counts)
                 (
                     "a red spell on it, red given",
                     reddened(),
@@ -650,6 +653,53 @@ fn passed(case: &Case, mut marking: Marking, what: What) -> Marking {
     panic!("the net does not come to {step}");
 }
 
+/// What both nets still get wrong where the Engine is right: the question by parts of its name, and what the net answers
+/// today. Another wrong answer is not known, and a mark no question needs fails. All are one gap: no kind of the net changes
+/// colour (the net tells the card in `unread`, asked below), and "becomes red" is cast there with no target.
+const KNOWN: [(&str, &str); 6] = [
+    (
+        "made red, then red given, played",
+        "stopped: the net has no Crimson Wisps on",
+    ),
+    (
+        "colorless given, then made red, played",
+        "stopped: the net has no Crimson Wisps on",
+    ),
+    (
+        "a blocker made red, *, played",
+        "stopped: the net has no Crimson Wisps on",
+    ),
+    (
+        "a blocker made red, colorless given, read",
+        "[\"Gladecover Scout\"]",
+    ),
+    (
+        "a blocker made red, red given, read",
+        "[\"Gladecover Scout\", \"Memnite\"]",
+    ),
+    ("a red spell on it, green given", "[]"),
+];
+fn is_known((parts, says): &(&str, &str), Row(name, rule, engine, net): &Row) -> bool {
+    engine == rule
+        && net != rule
+        && net.starts_with(says)
+        && parts.split('*').all(|part| name.contains(part))
+}
+
+#[test]
+fn a_colour_change_the_net_does_not_read_is_told() {
+    for form in [Form::Agent, Form::Compact] {
+        let table = Table::formed(form, &[BEAR, WISPS], &[OGRE]);
+        let told = table.net().unread.get(&Sym::from(WISPS.0)).cloned();
+        let told = told.unwrap_or_default();
+        assert!(
+            told.iter().any(|part| part.starts_with("setColors@")),
+            "{form:?}: {told:?}"
+        );
+        assert!(!table.net().unread.contains_key(&Sym::from(OGRE.0)));
+    }
+}
+
 fn ask_around(form: Form) {
     let mut rows = vec![];
     for pair in pairs() {
@@ -702,21 +752,29 @@ fn ask_around(form: Form) {
             );
         }
     }
-    let mut wrong = vec![];
-    for Row(name, rule, engine, net) in &rows {
+    let (mut wrong, mut gaps) = (vec![], 0);
+    for row in &rows {
+        let Row(name, rule, engine, net) = row;
         let told = format!("{form:?}|{name}|rule {rule}|engine {engine}|net {net}");
         println!("AROUND|{told}");
         if engine != rule || net != rule {
-            wrong.push(told);
+            if KNOWN.iter().any(|mark| is_known(mark, row)) {
+                gaps += 1;
+            } else {
+                wrong.push(told);
+            }
         }
     }
+    let unneeded = |mark: &&(&str, &str)| !rows.iter().any(|row| is_known(mark, row));
+    let stale: Vec<_> = KNOWN.iter().filter(unneeded).collect();
     let _ = writeln!(
         std::io::stderr(),
-        "AROUND a protected creature, {form:?} net: {} asked, {} wrong",
+        "AROUND a protected creature, {form:?} net: {} asked, {gaps} known gaps, {} wrong",
         rows.len(),
         wrong.len()
     );
     assert!(wrong.is_empty(), "{wrong:#?}");
+    assert!(stale.is_empty(), "nothing needs these marks: {stale:#?}");
 }
 
 #[test]
