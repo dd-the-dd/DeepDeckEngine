@@ -33,7 +33,7 @@ struct Case {
     table: Table,
 }
 
-fn case((word, letter, other): (&'static str, char, char)) -> Case {
+fn case((word, letter, other): (&'static str, char, char), form: Form) -> Case {
     let colorless = letter == 'C';
     let cost = |c: char| {
         if c == 'C' {
@@ -123,7 +123,7 @@ fn case((word, letter, other): (&'static str, char, char)) -> Case {
         letter,
         other,
         printed,
-        table: Table::new(&mine, &theirs),
+        table: Table::formed(form, &mine, &theirs),
     }
 }
 
@@ -247,7 +247,7 @@ impl Case {
     fn grant(&self, marking: &Marking, subject: &str) -> Arc<Transition> {
         let letter = format!("+protection:{}", self.letter);
         self.table
-            .net
+            .net()
             .enabled_transitions(marking)
             .into_iter()
             .find(|t| {
@@ -259,11 +259,11 @@ impl Case {
             .unwrap_or_else(|| panic!("{NO_GRANT} on {subject}"))
     }
     fn go(&self, marking: &Marking, t: &Transition) -> Marking {
-        let net = &self.table.net;
+        let net = self.table.net();
         net.resolve_held(&net.fire(marking, t))
     }
     fn pass(&self, marking: &Marking) -> Option<Marking> {
-        let moves = self.table.net.enabled_transitions(marking);
+        let moves = self.table.net().enabled_transitions(marking);
         let next = moves
             .iter()
             .find(|t| ["strike", "assign", "hit", "die"].contains(&t.kind.as_str()))
@@ -287,7 +287,7 @@ impl Case {
 
     /// The lives and the creatures of each player.
     fn left(&self, marking: &Marking) -> String {
-        let net = &self.table.net;
+        let net = self.table.net();
         let life = |p: &str| {
             marking.at(sym!("startLife:{p}")) + marking.at(sym!("lifeGained:{p}"))
                 - marking.at(sym!("lifeLost:{p}"))
@@ -341,7 +341,7 @@ fn aimed(state: &GameState, request: &EngineDecisionRequest, subject: &str) -> S
     )
 }
 fn net_aimed(case: &Case, marking: &Marking, kind: &str, side: &str, subject: &str) -> String {
-    let moves = case.table.net.enabled_transitions(marking).into_iter();
+    let moves = case.table.net().enabled_transitions(marking).into_iter();
     sorted(
         moves
             .filter(|t| t.is(kind) && t.of(side))
@@ -363,7 +363,7 @@ fn blockers(state: &GameState, request: &EngineDecisionRequest) -> String {
     )
 }
 fn net_blockers(case: &Case, marking: &Marking) -> String {
-    let moves = case.table.net.enabled_transitions(marking).into_iter();
+    let moves = case.table.net().enabled_transitions(marking).into_iter();
     sorted(
         moves
             .filter(|t| t.is("block"))
@@ -396,12 +396,14 @@ fn tried(ask: impl FnOnce() -> String) -> String {
 }
 
 fn asked(
+    case: &Case,
     rows: &mut Vec<Row>,
     name: String,
     rule: &str,
     engine: impl FnOnce() -> String,
-    net: impl FnOnce() -> String,
+    net: impl Fn() -> String,
 ) {
+    let net = || case.table.whole(&net);
     rows.push(Row(name, rule.into(), tried(engine), tried(net)));
 }
 
@@ -469,6 +471,7 @@ fn ask_all(case: &Case, rows: &mut Vec<Row>) {
             aimed(&state, &request, subject)
         };
         asked(
+            case,
             rows,
             name("target, read"),
             "[\"Stray Shock\"]",
@@ -479,6 +482,7 @@ fn ask_all(case: &Case, rows: &mut Vec<Row>) {
             },
         );
         asked(
+            case,
             rows,
             name("target, played"),
             "[\"Stray Shock\"]",
@@ -490,11 +494,19 @@ fn ask_all(case: &Case, rows: &mut Vec<Row>) {
             let (state, request) = case.play(&attack, plan(DeclareAttackers), Until::Blocks);
             blockers(&state, &request)
         };
-        asked(rows, name("block, read"), "[\"Stray\"]", blocked_by, || {
-            let (state, _) = case.play(&attack, plan(DeclareAttackers), Until::Blocks);
-            net_blockers(case, &read(&state))
-        });
         asked(
+            case,
+            rows,
+            name("block, read"),
+            "[\"Stray\"]",
+            blocked_by,
+            || {
+                let (state, _) = case.play(&attack, plan(DeclareAttackers), Until::Blocks);
+                net_blockers(case, &read(&state))
+            },
+        );
+        asked(
+            case,
             rows,
             name("block, played"),
             "[\"Stray\"]",
@@ -523,6 +535,7 @@ fn ask_all(case: &Case, rows: &mut Vec<Row>) {
         if given {
             let grave = "in the graveyard";
             asked(
+                case,
                 rows,
                 name("an Aura on it"),
                 grave,
@@ -534,6 +547,7 @@ fn ask_all(case: &Case, rows: &mut Vec<Row>) {
                 || said(own(&with("Veil")).at(sym!("gy:me")) > 0.0, grave),
             );
             asked(
+                case,
                 rows,
                 name("an Equipment on it"),
                 "on nothing",
@@ -552,6 +566,7 @@ fn ask_all(case: &Case, rows: &mut Vec<Row>) {
             );
         } else {
             asked(
+                case,
                 rows,
                 name("equip"),
                 "[]",
@@ -586,6 +601,7 @@ fn ask_all(case: &Case, rows: &mut Vec<Row>) {
         };
         let here = || case.play(&calm, plan(PrecombatMain), Until::Mine);
         asked(
+            case,
             rows,
             name("another Giver"),
             rule,
@@ -605,6 +621,7 @@ fn ask_all(case: &Case, rows: &mut Vec<Row>) {
         );
         // 4. the damage, with no target; it is then the only creature left, and not blocked
         asked(
+            case,
             rows,
             name("damage to each creature"),
             &format!("20 17 [\"me {subject}\"]"),
@@ -617,7 +634,7 @@ fn ask_all(case: &Case, rows: &mut Vec<Row>) {
             },
             || {
                 let there = own(&attack);
-                let moves = case.table.net.enabled_transitions(&there);
+                let moves = case.table.net().enabled_transitions(&there);
                 let storm = moves
                     .iter()
                     .find(|t| t.is("cast") && t.card.is_some_and(|c| c == *"Storm"))
@@ -642,6 +659,7 @@ fn ask_all(case: &Case, rows: &mut Vec<Row>) {
         for (foe, rule) in [("Soldier", &*safe), ("Gold", &safe), ("Stray", &dead)] {
             let fight = || left(&case.play(&duel(foe), plan(DeclareBlockers), Until::After).0);
             asked(
+                case,
                 rows,
                 name(&format!("it blocks {foe}, played")),
                 rule,
@@ -649,6 +667,7 @@ fn ask_all(case: &Case, rows: &mut Vec<Row>) {
                 || case.left(&case.fought(&own(&duel(foe)), "opponent")),
             );
             asked(
+                case,
                 rows,
                 name(&format!("it blocks {foe}, read")),
                 rule,
@@ -686,41 +705,53 @@ fn ask_all(case: &Case, rows: &mut Vec<Row>) {
         let plan = || give(DeclareBlockers, subject);
         let fight = || left(&case.play(&position, plan(), Until::After).0);
         let name = |way: &str| format!("{quality}|after blocks|{subject} blocked by {foe}, {way}");
-        asked(rows, name("played"), rule, fight, || {
+        asked(case, rows, name("played"), rule, fight, || {
             let (start, _) = case.play(&position, Plan::default(), Until::Start);
             let start = case.table.marking(&start, "me");
             let there = case.go(&start, &case.grant(&start, subject));
             case.left(&case.fought(&there, "me"))
         });
-        asked(rows, name("read"), rule, fight, || {
+        asked(case, rows, name("read"), rule, fight, || {
             let (before, _) = case.play(&position, plan(), Until::Mine);
             case.left(&case.fought(&case.table.marking(&before, "me"), "me"))
         });
     }
 }
 
-/// What the net still gets wrong where the Engine is right: the questions by parts of their name, and why.
-const KNOWN: [(&str, &str); 3] = [
-    (
-        "white|*|another Giver",
-        "CR 702.16b: the net lets an ability that grants something aim at a creature protected from its source's colour",
-    ),
+/// What the net still gets wrong where the Engine is right: the questions by parts of their name, why, and whether the
+/// compact net does too.
+const KNOWN: [(&str, &str, bool); 2] = [
     (
         "|after blocks|",
         "CR 509.1h, 702.16e: a blocked attacker cannot be given protection from its blocker's colour; writing every such \
          pair ahead takes a net of three cards from 29,169 moves to over 100,000",
+        false,
     ),
     (
         "|given|it blocks *, played",
         "CR 702.16e: a creature that already blocks cannot be given protection: the grants reach no blocker of a pair",
+        true,
     ),
 ];
 
 #[test]
 fn each_part_of_protection_is_as_the_engine_plays_it() {
+    ask_the_engine(Form::Agent);
+}
+#[test]
+fn each_part_of_protection_is_the_same_in_the_compact_net() {
+    ask_the_engine(Form::Compact);
+}
+
+fn ask_the_engine(form: Form) {
+    let marks: Vec<_> = KNOWN
+        .iter()
+        .filter(|(_, _, both)| *both || matches!(form, Form::Agent))
+        .map(|(parts, why, _)| (*parts, *why))
+        .collect();
     let mut rows = vec![];
     for quality in QUALITIES {
-        match catch_unwind(AssertUnwindSafe(|| case(quality))) {
+        match catch_unwind(AssertUnwindSafe(|| case(quality, form))) {
             Ok(case) => ask_all(&case, &mut rows),
             Err(_) => rows.push(Row(
                 format!("{}|the table", quality.0),
@@ -738,8 +769,8 @@ fn each_part_of_protection_is_as_the_engine_plays_it() {
             (false, true) => "ENGINE WRONG",
             (false, false) => "BOTH WRONG",
         };
-        println!("PROTECTION|{name}|{said}|rule {rule}|engine {engine}|net {net}");
-        let known = KNOWN
+        println!("PROTECTION|{form:?}|{name}|{said}|rule {rule}|engine {engine}|net {net}");
+        let known = marks
             .iter()
             .any(|(parts, _)| parts.split('*').all(|part| name.contains(part)));
         // (a question that stopped has no answer: never a known gap)
@@ -756,12 +787,12 @@ fn each_part_of_protection_is_as_the_engine_plays_it() {
         let mut asked = rows.iter().filter(|r| r.3 != r.1);
         asked.any(|r| parts.split('*').all(|part| r.0.contains(part)))
     };
-    let stale: Vec<_> = KNOWN.iter().filter(|(parts, _)| !needed(parts)).collect();
+    let stale: Vec<_> = marks.iter().filter(|(parts, _)| !needed(parts)).collect();
     let gaps = rows.len() - right - wrong;
     // (read in the log of a test that passes too)
     let _ = writeln!(
         std::io::stderr(),
-        "PROTECTION: {} asked, {right} right, {gaps} known gaps, {wrong} wrong; the net has no such grant for \
+        "PROTECTION, {form:?} net: {} asked, {right} right, {gaps} known gaps, {wrong} wrong; the net has no such grant for \
          {lacking}, {stopped} without an answer",
         rows.len()
     );

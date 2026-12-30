@@ -1096,21 +1096,17 @@ impl GameEngine {
                     .ok_or_else(|| {
                         EngineError::new("ordering requires an available object collection")
                     })?;
-                // This legacy menu enumerates orders. Never silently expose
-                // only a prefix of the legal permutations. A future structured
-                // order provider can remove this explicit resource bound.
-                let mut permutations = 1usize;
-                for count in 2..=objects.len() {
-                    permutations = permutations
-                        .checked_mul(count)
-                        .filter(|permutations| *permutations <= 128)
-                        .ok_or_else(|| {
-                            EngineError::new(
-                                "ordering exceeds the supported budget of 128 permutations",
-                            )
-                        })?;
+                // The player answers with the cards in its order, and any
+                // order of exactly these cards is accepted: the options are
+                // every order only when there are few.
+                let mut prompt = Self::resolution_choice_prompt(decision_id, next_effect, true);
+                if objects.len() > Self::LISTED_ORDER_CARDS {
+                    prompt.push_str(&format!(
+                        " Any order of these {} cards can be given; the options listed are only two of them.",
+                        objects.len()
+                    ));
                 }
-                let values = Self::resolution_orders(&objects, 128);
+                let values = Self::resolution_orders(&objects);
                 self.make_resolution_decision(
                     decision_id,
                     &player_id,
@@ -1118,7 +1114,7 @@ impl GameEngine {
                     DecisionChoice::CardOrder {
                         decision_id: decision_id.to_string(),
                         card_instance_ids: objects,
-                        prompt: Self::resolution_choice_prompt(decision_id, next_effect, true),
+                        prompt,
                     },
                     values,
                     decisions,
