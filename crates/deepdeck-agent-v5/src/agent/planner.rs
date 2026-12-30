@@ -405,6 +405,8 @@ pub struct EquipAim {
     pub from: Option<Sym>,
     /// Whether the move says which of the two it is.
     pub held: bool,
+    /// Whether it is aimed at the creature it is on (the move takes it from nowhere).
+    pub again: bool,
     /// The creature it is on, when the move takes it off that one itself: whose, and its kind.
     pub leaves: Option<(Sym, Sym)>,
     /// The state of the creature it moves to.

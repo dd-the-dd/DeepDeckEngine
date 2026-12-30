@@ -1023,9 +1023,14 @@ fn read_decision(
                         number(live.get("currentToughness")),
                     )
                 } else {
+                    // (what the kind says is on it gives its bonus: the printed ones do not have it)
+                    let gears = info.worn.iter().filter_map(|gear| net.equipment.get(gear));
+                    let (more, tougher) = gears.fold((0.0, 0.0), |(p, t), gear| {
+                        (p + gear.power, t + gear.toughness)
+                    });
                     (
-                        live_stat(card, &definition, "power"),
-                        live_stat(card, &definition, "toughness"),
+                        live_stat(card, &definition, "power") + more,
+                        live_stat(card, &definition, "toughness") + tougher,
                     )
                 };
                 boosts.entry(kind).or_default().push(power - info.power);

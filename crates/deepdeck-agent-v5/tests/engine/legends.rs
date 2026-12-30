@@ -3,8 +3,9 @@
 
 use crate::{Match, Printed, answer, asked, at, nothing};
 use deepdeck_agent_v5::search::comparator::observed_marking;
-use deepdeck_net::sym;
+use deepdeck_net::{Live, Marking, sym};
 use serde_json::json;
+use std::rc::Rc;
 
 const DEPTHS: Printed = (
     "Dark Depths",
@@ -33,6 +34,13 @@ const POWER: Printed = (
     "{1}",
     "",
     "Equipped creature gets +1/+0.\nEquip {0}",
+);
+const AURA: Printed = (
+    "Small Wings",
+    "Enchantment — Aura",
+    "{U}",
+    "",
+    "Enchant creature\nEnchanted creature gets +1/+0.",
 );
 const FLYER: Printed = ("Flying Men", "Creature — Human", "{U}", "1/1", "Flying");
 const FOREST: Printed = ("Forest", "Basic Land — Forest", "", "", "{T}: Add {G}.");
@@ -76,10 +84,9 @@ fn the_legend_the_plan_goes_on_with_stays() {
     assert!(attacked, "Marit Lage did not attack");
 }
 
-/// A bonus on one of three alike creatures is read as a third on each: together they still deal all of it.
-#[test]
-fn a_bonus_shared_by_alike_creatures_is_whole_together() {
-    let cards = Match::new(&[FLYER, POWER, ISLAND], &[ISLAND]);
+/// Three Flying Men, the first with this on it, as the net reads them; with the power the Engine shows, or without.
+fn three_men(on: Printed, shown: bool) -> (Rc<Live>, Marking) {
+    let cards = Match::new(&[FLYER, on, ISLAND], &[ISLAND]);
     let net = cards.net();
     let men = |more| at("Flying Men", more);
     let there = json!({
@@ -87,7 +94,7 @@ fn a_bonus_shared_by_alike_creatures_is_whole_together() {
         "players": [
             {"playerId": "me", "life": 20, "library": vec![at("Island", json!({})); 10], "battlefield": [
                 men(json!({"localId": "first"})), men(json!({})), men(json!({})),
-                at("Shuko", json!({"attachedTo": "first"})),
+                at(on.0, json!({"attachedTo": "first"})),
             ]},
             {"playerId": "opponent", "life": 4, "library": vec![at("Island", json!({})); 10]},
         ],
@@ -96,11 +103,36 @@ fn a_bonus_shared_by_alike_creatures_is_whole_together() {
     cards.play(&there, |state, request| {
         let mut raw = asked(state, request).game.raw.clone();
         let stats = deepdeck_engine_runtime::engine::GameEngine::calculated_permanent_stats(state);
-        raw = raw.with("calculatedStats", crate::read(&stats));
+        if shown {
+            raw = raw.with("calculatedStats", crate::read(&stats));
+        }
         read = Some(observed_marking(&net, &raw, "me", None));
         None
     });
-    let each = 1.0 + read.expect("a decision").at(sym!("boost:me:Flying Men"));
+    (net, read.expect("a decision"))
+}
+
+/// The one that wears an Equipment is apart: its power is its own, and the others have none of it.
+#[test]
+fn the_bonus_of_an_equipment_is_on_the_one_that_wears_it() {
+    for shown in [true, false] {
+        let (net, m) = three_men(POWER, shown);
+        assert_eq!(m.at(sym!("bf:me:Flying Men")), 2.0);
+        assert_eq!(m.at(sym!("boost:me:Flying Men")), 0.0);
+        let mut wearers = net.kinds.iter().filter(|((side, kind), info)| {
+            *side == *"me" && !info.worn.is_empty() && m.at(sym!("bf:me:{kind}")) == 1.0
+        });
+        let ((_, kind), info) = wearers.next().expect("one wears it");
+        assert_eq!(info.power + m.at(sym!("boost:me:{kind}")), 2.0, "{shown}");
+        assert!(wearers.next().is_none());
+    }
+}
+
+/// A bonus on one of three alike creatures is read as a third on each: together they still deal all of it.
+#[test]
+fn a_bonus_shared_by_alike_creatures_is_whole_together() {
+    let (_, read) = three_men(AURA, true);
+    let each = 1.0 + read.at(sym!("boost:me:Flying Men"));
     // (in whatever order they are dealt, after another's whole damage too)
     for before in 0..4 {
         let dealt = (0..3).fold(f64::from(before), |sum, _| sum + each);

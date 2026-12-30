@@ -884,8 +884,8 @@ impl Planner {
         let card_of = |kind: Sym| fold(&card_or(kind_of(net, side_of(t), kind), kind));
         let is_a = |i: Sym, card: Sym| names(card_name(decision, i)).contains(&card);
         let card = card_of(attach);
-        // (it goes to the creature it is on: only what is aimed at it counts. Never, when the net tells what each one wears)
-        let again = aim.held && aim.from == Some(attach) && !net.worn_told;
+        // (it goes to the creature it is on: only what is aimed at it counts)
+        let again = aim.again;
         let from = aim.from.map(card_of);
         let fitting: Vec<Action> = actions
             .iter()
@@ -909,7 +909,7 @@ impl Planner {
             holders(a)
                 .iter()
                 .all(|i| wears(decision, left.as_ref(), *i))
-                && target(a).iter().all(|i| wears(decision, to.as_ref(), *i))
+                && (again || target(a).iter().all(|i| wears(decision, to.as_ref(), *i)))
         });
         // of two of these, the one in the state the plan's is in
         or_all(fitting, |a| {
@@ -1773,6 +1773,8 @@ pub fn equip_aim(net: &PetriNet, plan: &[Step], at: usize) -> Option<EquipAim> {
         to,
         from: from.map(Sym::new),
         held: from.is_some() || places().any(|p| p == loose),
+        again: from == Some(to.as_str())
+            && u.reads.iter().any(|(p, _)| p.starts_with(carried.as_str())),
         leaves: {
             let on = |p: &str| {
                 let mut parts = p.splitn(3, ':');
