@@ -138,6 +138,11 @@ fn every_ability_leaves_the_same() {
         ];
         let start = position("precombatMain", &[], mine, vec![at(BEAR.0, json!({}))]);
         let (engine, net) = ends(&table, &start, SHADE.0, 0, &places);
+        if net != engine {
+            for t in table.net().transitions.all().iter().filter(|t| t.id.starts_with("act:me:Night Shade:4")) {
+                eprintln!("DEBUG {} in {:?} out {:?} guards {:?}", t.id, t.inputs, t.outputs, t.guards);
+            }
+        }
         assert_eq!(net, engine, "with {loyalty}");
     }
 }

@@ -29,6 +29,7 @@ mod own_turn;
 mod payments;
 mod plays;
 mod protection;
+mod quiet_cards;
 #[path = "../shared/same_moves.rs"]
 mod same_moves;
 mod searches;

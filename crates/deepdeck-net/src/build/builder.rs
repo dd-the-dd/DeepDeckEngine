@@ -630,6 +630,8 @@ impl Builder {
         self.discard_requests();
         self.random_discards();
         self.net.breath.stage("discard_requests", &self.net);
+        self.buried_yards();
+        self.net.breath.stage("buried_yards", &self.net);
         self.put_back_requests();
         self.net.breath.stage("put_back_requests", &self.net);
         self.look_requests();

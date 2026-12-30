@@ -7,7 +7,7 @@ use crate::build::combat_moves::shielded;
 use crate::build::core::{Builder, EachDestroyed, TARGET_POWER, creatures};
 use crate::build::declared::unread_condition;
 use crate::build::time_counters::in_set_aside;
-use crate::build::tools::{Entry, effect_at, one, path_of, rule_at, text_of, text_or, tok};
+use crate::build::tools::{Entry, effect_at, one, parts, path_of, rule_at, text_of, text_or, tok};
 use crate::cards::face_down::FACE_DOWN;
 use crate::cards::game_pieces::GIVEN_UP;
 use crate::cards::graph::other;
@@ -460,6 +460,27 @@ pub fn taps_itself(rules: &Ir, edge: &Ir) -> bool {
     node_at(rules, path_of(edge)).get("permanent").kind() == "self"
 }
 
+/// Whether the effect at this path is done by a target player, chosen among all, or by nobody ("up to one").
+fn aimed_player(rules: &Ir, at: Sym) -> bool {
+    let Some((each, _)) = at.rsplit_once(".effects[") else {
+        return false;
+    };
+    let each = node_at(rules, each.into());
+    let rule = node_at(
+        rules,
+        at.split_once('.').map_or(&*at, |(rule, _)| rule).into(),
+    );
+    let decisions = rule.get("declaration").get("decisions");
+    each.kind() == "forEachPlayer"
+        && each.get("players").kind() == "chosenTargets"
+        && decisions.items().iter().any(|d| {
+            d.get("id") == each.get("players").get("id")
+                && d.get("candidates").kind() == "players"
+                && !d.get("candidates").get("where").truthy()
+                && number(d.get("minimum")) == 0.0
+                && number(d.get("maximum")) == 1.0
+        })
+}
 /// An ability activated from the graveyard whose effect moves its own card from there.
 pub fn returns_itself(rules: &Ir, index: i64) -> bool {
     let rule = rule_of(rules, index);
@@ -1578,6 +1599,45 @@ impl Builder {
         }
     }
 
+    /// `buried_yards`: the graveyard a target player puts under their library, or none (`aimed_player`).
+    pub fn buried_yards(&mut self) {
+        for request in self.net.places_from("buryReq:") {
+            let side: Sym = parts(request).1.into();
+            let prov = ir!({"request": request});
+            let done = |what: Sym, label: Sym| Transition {
+                inputs: vec![(request, one())],
+                urgent: true,
+                provenance: prov.clone(),
+                ..Transition::new(
+                    sym!("bury:{side}:{what}"),
+                    "putBack",
+                    Some(side),
+                    None,
+                    label,
+                )
+            };
+            self.net
+                .add(done("none".into(), sym!("{side} aims at no graveyard")));
+            for owner in self.net.players.clone() {
+                let label = sym!("the graveyard of {owner} goes under their library");
+                let mut t = done(owner, label);
+                let mut whole = vec![(sym!("gy:{owner}"), sym!("lib:{owner}"))];
+                for held in self.whole_cards(owner) {
+                    let mut place = |zone: &str| {
+                        self.net
+                            .place(sym!("{zone}:{owner}:{held}"), "card", Some(owner))
+                    };
+                    whole.push((place("gy"), place("lib")));
+                }
+                for (from, to) in whole {
+                    t.inputs.push((from, tok(from)));
+                    t.outputs.push((to, tok(from)));
+                }
+                self.net.add(t);
+            }
+        }
+    }
+
     /// The cards of a player's deck the net names as cards: no piece, no other face.
     pub fn whole_cards(&self, owner: Sym) -> Vec<Sym> {
         let mut names: Vec<Sym> = self
@@ -1779,6 +1839,11 @@ impl Builder {
                 pick(picks, edge.clone()); // a card found and put on top (which one the other player takes is theirs)
             }
         } else if matches!(source, "hand" | "graveyard") && target == "library" && same && all {
+            if source == "graveyard" && aimed_player(&r.rules, at) {
+                // "up to one target player puts all the cards from their graveyard ...": whose is chosen (`buried_yards`)
+                outputs.push((self.rule_place(sym!("buryReq:{side}"), side), one()));
+                return;
+            }
             // a whole hand or graveyard shuffled into the library: every card, by name
             let whole = if source == "hand" { "hand" } else { "gy" };
             let held = tok(sym!("{whole}:{owner}"));

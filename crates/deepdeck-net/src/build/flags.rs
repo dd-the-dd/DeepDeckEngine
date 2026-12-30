@@ -24,6 +24,25 @@ use crate::{
 const INDESTRUCTIBLE: &str = "indestructible";
 type Key = (Sym, Sym);
 
+/// The permanent of these a place of the battlefield holds.
+fn thing_in(place: Sym, things: &Set<Key>) -> Option<Key> {
+    let (zone, q, name) = parts(place);
+    let key: Key = (q.into(), name.into());
+    (IDLE_ZONES.contains(&zone) && things.contains(&key)).then_some(key)
+}
+/// The one of these a destroy effect puts into its owner's graveyard.
+fn destroyed_thing(t: &Transition, things: &Set<Key>) -> Option<Key> {
+    if t.told("effect").text() != "destroyPermanent" || t.told("fizzle").truthy() {
+        return None;
+    }
+    let target = text_of(t.told("target"));
+    let taken = t.inputs.iter().filter_map(|(p, _)| thing_in(*p, things));
+    taken.into_iter().find(|(q, name)| {
+        let grave = format!("gy:{q}");
+        *name == target && t.outputs.iter().any(|(p, _)| p.starts_with(&grave))
+    })
+}
+
 /// The +1/+1 (1) or -1/-1 (-1) counters a permanent always enters with, when their number is counted on the board.
 pub fn counted_entry(definition: &Ir) -> Vec<(Ir, i64)> {
     let mut out = Vec::new();
@@ -362,6 +381,22 @@ impl Builder {
                 })
                 .map(|(key, _)| *key),
         );
+        // (a permanent that is no creature: The One Ring)
+        let things: Set<Key> = self
+            .net
+            .players
+            .iter()
+            .flat_map(|q| {
+                self.sorted_definitions(*q)
+                    .into_iter()
+                    .map(|(n, d)| ((*q, n), d))
+            })
+            .filter(|(key, definition)| {
+                !kinds.contains_key(key) && keywords(definition).contains(&Sym::new(INDESTRUCTIBLE))
+            })
+            .map(|(key, _)| key)
+            .collect();
+        printed.extend(things.iter().copied());
         if printed.is_empty() && flagged.is_empty() {
             return;
         }
@@ -381,7 +416,10 @@ impl Builder {
                     .copied()
                     .filter(|(a, b)| {
                         !(b.starts_with("gy:")
-                            && self.kind_in(*a).is_some_and(|k| printed.contains(&k)))
+                            && self
+                                .kind_in(*a)
+                                .or_else(|| thing_in(*a, &things))
+                                .is_some_and(|k| printed.contains(&k)))
                     })
                     .collect();
                 if kept.len() != t.transfers.len() {
@@ -410,6 +448,7 @@ impl Builder {
             }
             if let Some(kind) = self
                 .destroyed(&t)
+                .or_else(|| destroyed_thing(&t, &things))
                 .filter(|k| printed.contains(k) || flagged.contains_key(k))
             {
                 if printed.contains(&kind) {
@@ -464,7 +503,12 @@ impl Builder {
                     self.net.resolvers.entry(mark).or_default().push(added);
                 }
             } else {
-                guards.push(some_in(sym!("creatures:{}", kind.0)));
+                let there = if things.contains(&kind) {
+                    "perms"
+                } else {
+                    "creatures"
+                };
+                guards.push(some_in(sym!("{there}:{}", kind.0)));
                 self.net.add(Transition {
                     inputs: vec![t.inputs[0]],
                     guards,
@@ -481,6 +525,7 @@ impl Builder {
         }
         let mut all: Vec<Key> = printed
             .iter()
+            .filter(|key| !things.contains(key))
             .chain(flagged.keys())
             .copied()
             .collect::<Set<Key>>()

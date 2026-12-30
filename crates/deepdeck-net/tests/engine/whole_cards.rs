@@ -88,6 +88,17 @@ pub fn ends(
     before: usize,
     places: &[&str],
 ) -> (BTreeSet<Vec<String>>, BTreeSet<Vec<String>>) {
+    ends_from(table, position, &vec![name; before], name, places)
+}
+/// `ends`, once each of these was played, one after the other.
+pub fn ends_from(
+    table: &Table,
+    position: &Value,
+    setup: &[&str],
+    name: &str,
+    places: &[&str],
+) -> (BTreeSet<Vec<String>>, BTreeSet<Vec<String>>) {
+    let before = setup.len();
     let (mut engine, mut start) = (BTreeSet::new(), None);
     let mut scripts: Vec<Vec<usize>> = vec![vec![]];
     let mut games = 0;
@@ -107,20 +118,23 @@ pub fn ends(
                 if plays == before && start.is_none() {
                     start = Some(table.marking(state, "me"));
                 }
+                let named = setup.get(plays).copied().unwrap_or(name);
                 plays += 1;
                 let found = request.options.iter().enumerate().filter(|(_, o)| {
                     // (its mana ability is another kind of move; plot is told, not played)
                     let aside = ["manaAbility", "plot"];
-                    matches!(o.kind, ActionKind::CastSpell | ActionKind::ActivateAbility)
-                        && !aside
-                            .iter()
-                            .any(|how| o.decisions.get(*how) == Some(&json!(true)))
+                    matches!(
+                        o.kind,
+                        ActionKind::PlayLand | ActionKind::CastSpell | ActionKind::ActivateAbility
+                    ) && !aside
+                        .iter()
+                        .any(|how| o.decisions.get(*how) == Some(&json!(true)))
                         && o.card_instance_id
                             .as_ref()
-                            .is_some_and(|id| name_of(state, id) == name)
+                            .is_some_and(|id| name_of(state, id) == named)
                 });
                 let found: Vec<usize> = found.map(|(i, _)| i).collect();
-                assert!(!found.is_empty(), "{name} may not be played");
+                assert!(!found.is_empty(), "{named} may not be played");
                 found
             };
             if plays <= before {
@@ -143,13 +157,15 @@ pub fn ends(
     let start = start.expect("my priority");
     let net = table.net();
     let plays = net.enabled_transitions(&start).into_iter();
-    let mut waiting: Vec<Marking> = plays
-        .filter(|t| (t.is("cast") || t.is("activate")) && t.card == Some(name.into()))
-        .map(|t| net.resolve_held(&net.fire(&start, &t)))
+    let mut waiting: Vec<(Marking, String)> = plays
+        .filter(|t| {
+            (t.is("cast") || t.is("activate") || t.is("land")) && t.card == Some(name.into())
+        })
+        .map(|t| (net.resolve_held(&net.fire(&start, &t)), t.id.to_string()))
         .collect();
     let mut found = BTreeSet::new();
     let mut steps = 0;
-    while let Some(marking) = waiting.pop() {
+    while let Some((marking, trail)) = waiting.pop() {
         steps += 1;
         assert!(steps < 5_000, "{name}: the net does not come to an end");
         // (what happens by itself, or is still to choose)
@@ -161,11 +177,15 @@ pub fn ends(
             .filter(|t| !left.iter().any(|kind| t.is(kind)))
             .collect();
         if next.is_empty() {
-            found.insert(held(&marking, places));
+            let end = held(&marking, places);
+            if !engine.contains(&end) {
+                eprintln!("DEBUG wrong end {trail} :: {end:?} :: {marking:?}");
+            }
+            found.insert(end);
         }
         waiting.extend(
             next.iter()
-                .map(|t| net.resolve_held(&net.fire(&marking, t))),
+                .map(|t| (net.resolve_held(&net.fire(&marking, t)), format!("{trail} > {}", t.id))),
         );
     }
     (engine, found)
