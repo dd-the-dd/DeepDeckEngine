@@ -3,6 +3,7 @@
 pub mod adversary;
 pub mod ahead;
 pub mod decision;
+pub mod foreseen;
 pub mod loop_shortcut;
 pub mod mulligan;
 pub mod naming;

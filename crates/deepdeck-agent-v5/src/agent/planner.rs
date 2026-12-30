@@ -810,6 +810,7 @@ impl Planner {
             ways,
             depth: depth.max(0) as usize,
             near,
+            wide: false,
             refused: self.refused.clone(),
         }
     }

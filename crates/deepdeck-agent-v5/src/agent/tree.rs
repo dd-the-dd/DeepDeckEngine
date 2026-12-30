@@ -3293,6 +3293,7 @@ impl TreeAgent {
             .collect();
         let again: usize = games.values().map(Map::len).sum();
         tally(&self.value_counters, "tree.reused", again as i64);
+        crate::agent::foreseen::asked(std::ptr::from_ref(self) as usize, tree, root, again);
         let centre = exact::mean(&prior.values().copied().collect::<Vec<f64>>());
         let turns = self.turns as i64;
         let mut played = 0_i64;
@@ -3410,6 +3411,16 @@ impl TreeAgent {
             self.cost
                 .set(pymax(0.01, seconds * self.turns as f64 / played as f64));
         }
+        crate::agent::foreseen::searched(
+            std::ptr::from_ref(self) as usize,
+            tree,
+            root,
+            &games,
+            &got,
+            count,
+            played,
+            1000.0 * seconds,
+        );
         if let Some(lines) = lines {
             let moves = prior
                 .keys()

@@ -6,6 +6,7 @@ autotests = false
 description = "The v5 agent's search on the Petri net. No I/O or environment; threads in `native` only."
 
 [dependencies]
+serde_json = "1"
 deepdeck-net = { path = "../deepdeck-net" }
 indexmap = "2"
 rustc-hash = "2"
