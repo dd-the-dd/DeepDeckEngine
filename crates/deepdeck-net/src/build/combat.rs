@@ -1,9 +1,10 @@
 //! Port of `petri_build_combat.py`: what cards add to combat and damage.
 
-use super::combat_moves::{dies, gains_life, to_graveyard};
+use super::combat_moves::{dies, gains_life, strike_steps, to_graveyard};
 use super::core::{Builder, EachDestroyed, card_of, colored, counters_entered_with, name_of};
 use super::flags::{counted_entry, reads_places};
 use super::legends::is_legendary;
+use super::targets::COLOURS;
 use super::tools::{none_in, one, parts, some_in, tag, terms_of, text_of, tok, who};
 use crate::cards::card_fields::is_digits;
 use crate::cards::cast_profile::card_colors;
@@ -1552,6 +1553,8 @@ impl Builder {
     /// blockers, and the attacker's combat bookkeeping with it. That bookkeeping is shared by the kind's blocked
     /// attackers, so with two of one kind blocked it moves with the first; a pair the derived kind has no place for gets
     /// no variant (flying given to an attacker blocked by a creature that cannot block one with flying): it is said. Run right after the combat net.
+    /// The same for the colours given to an attacker, between its strikes and after them too, and for a blocker
+    /// (`coloured_blockers`).
     pub fn blocked_grants(&mut self) {
         let mut places: Vec<Sym> = self
             .net
@@ -1574,7 +1577,8 @@ impl Builder {
             }
         }
         for t in self.net.transitions.all() {
-            let grown = t.told("pumpedKind").truthy();
+            let coloured = t.told(COLOURS).truthy();
+            let grown = t.told("pumpedKind").truthy() || coloured;
             let from = |p: &Sym| p.starts_with("atk:").then(|| Sym::new(parts(*p).2));
             let kind = if grown {
                 t.inputs.iter().find_map(|(p, _)| from(p))
@@ -1597,7 +1601,7 @@ impl Builder {
                 .outputs
                 .iter()
                 .map(|(p, _)| *p)
-                .find(|p| p.starts_with("atk:") && Some(*p) != attacking)
+                .find(|p| p.starts_with("atk:") && (coloured || Some(*p) != attacking))
                 // one more protection for a model kind: the kind stays (`shields`)
                 .or(attacking.filter(|_| !t.told(crate::shields::GIVES).is_null()));
             let (Some(attacking), Some(ending)) = (attacking, ending) else {
@@ -1606,6 +1610,29 @@ impl Builder {
             let (_, q, derived) = parts(ending);
             let base = format!("{q}:{kind}");
             let of_base = named.get(base.as_str()).map_or(&[][..], Vec::as_slice);
+            if coloured {
+                let twice = strike_steps(&self.net.kinds[&(Sym::new(q), kind)].keywords).len() > 1;
+                for zone in ["struck", "done"].iter().skip(usize::from(!twice)) {
+                    let mut variant = super::tools::variant(
+                        &t,
+                        sym!("{stem}@{zone}"),
+                        sym!("{} ({zone})", t.label),
+                    );
+                    variant.resets = t.resets.clone();
+                    variant.transfers = t.transfers.clone();
+                    let moved = |arcs: &mut Arcs, from: Sym, to: Sym| {
+                        arcs.iter_mut()
+                            .filter(|(p, _)| *p == from)
+                            .for_each(|arc| arc.0 = to);
+                    };
+                    moved(&mut variant.inputs, attacking, sym!("{zone}:{base}"));
+                    moved(&mut variant.outputs, ending, sym!("{zone}:{q}:{derived}"));
+                    let id = self.net.add(variant);
+                    if self.target_bases.contains_key(&t.id) {
+                        self.same_base(id, t.id);
+                    }
+                }
+            }
             for (pair, ends) in of_base {
                 let Some(rest) = ends.strip_prefix(':').filter(|_| pair.starts_with("pair:"))
                 else {
@@ -1623,7 +1650,7 @@ impl Builder {
                 );
                 variant.resets = t.resets.clone();
                 variant.transfers = t.transfers.clone();
-                for (place, ends) in of_base {
+                for (place, ends) in of_base.iter().filter(|_| ending != attacking) {
                     let prefix = parts(*place).0;
                     if matches!(prefix, "pair" | "blockedKind") {
                         continue;
@@ -1657,6 +1684,180 @@ impl Builder {
                 }
             }
         }
+        self.coloured_blockers();
+    }
+
+    /// `coloured_blockers`: a blocker given other colours blocks the same attacker (CR 509.1h): a variant per pair it may be
+    /// in, and per attacker it helps to block, which moves the pair to the one of its new kind, its strikes left and its
+    /// share of the damage with it. The move itself is left for a blocker whose attacker is gone. A block the net has no
+    /// place for is said.
+    fn coloured_blockers(&mut self) {
+        let half = |place: Sym| lin(0.0, [(0.5, place, false)], 0.0);
+        for t in self.net.transitions.all() {
+            if !t.told(COLOURS).truthy() {
+                continue;
+            }
+            let blocking = |arcs: &Arcs| {
+                let mut there = arcs.iter().map(|(p, _)| *p);
+                there.find(|p| p.starts_with("blocking:"))
+            };
+            let (Some(from), Some(to)) = (blocking(&t.inputs), blocking(&t.outputs)) else {
+                continue;
+            };
+            if from == to {
+                continue; // (nothing of the block changes)
+            }
+            let (_, q, kind) = parts(from);
+            let (_, _, into) = parts(to);
+            let p = other(q);
+            let strikes = |b: &Self, side: &str, kind: &str| {
+                let info = &b.net.kinds[&(Sym::new(side), Sym::new(kind))];
+                constant(strike_steps(&info.keywords).len() as f64)
+            };
+            let mine = strikes(self, q, kind);
+            // per block: its name, the place it is held in, and the arcs that move: from, to, how many
+            type Moved = Vec<(Sym, Sym, Expr)>;
+            let mut blocks: Vec<(String, Sym, Option<Moved>)> = vec![];
+            let mut pairs: Vec<(Sym, Sym)> = (self.net.pairs.iter())
+                .filter(|(_, (side, _))| *side == *p)
+                .map(|(pair, (_, a))| (*pair, *a))
+                .collect();
+            pairs.sort();
+            for (pair, a) in pairs {
+                let front = format!("pair:{p}:{a}:{q}:");
+                let Some(label) = pair.as_str().strip_prefix(&front) else {
+                    continue;
+                };
+                // alone, or one of two (menace)
+                let known = |k: &str| self.net.kinds.contains_key(&(Sym::new(q), Sym::new(k)));
+                let beside = if label == kind {
+                    None
+                } else {
+                    let first = label.strip_prefix(kind).and_then(|l| l.strip_prefix('+'));
+                    let second = label.strip_suffix(kind).and_then(|l| l.strip_suffix('+'));
+                    let whole = known(label);
+                    let Some(other) = first.or(second).filter(|k| known(k) && !whole) else {
+                        continue;
+                    };
+                    Some(other)
+                };
+                let labels = match beside {
+                    None => vec![into.to_string()],
+                    Some(other) => vec![format!("{into}+{other}"), format!("{other}+{into}")],
+                };
+                let place = |zone: &str, label: &str| sym!("{zone}:{p}:{a}:{q}:{label}");
+                let new = labels
+                    .iter()
+                    .find(|label| self.net.has(place("pair", label)));
+                let moved = new.map(|new| {
+                    let mut moved: Moved = vec![
+                        (pair, place("pair", new), one()),
+                        (
+                            place("owedA", label),
+                            place("owedA", new),
+                            strikes(self, p, &a),
+                        ),
+                        (place("firstB", kind), place("firstB", into), one()),
+                    ];
+                    let owed = place("owedB", &format!("{label}:{kind}"));
+                    let after = |k: &str| place("owedB", &format!("{new}:{k}"));
+                    if beside == Some(kind) {
+                        // (two of the kind: each has half of the strikes left)
+                        moved.push((owed, after(into), half(owed)));
+                        moved.push((owed, after(kind), half(owed)));
+                    } else {
+                        moved.push((owed, after(into), mine));
+                        if let Some(other) = beside {
+                            let theirs = place("owedB", &format!("{label}:{other}"));
+                            moved.push((theirs, after(other), strikes(self, q, other)));
+                        }
+                    }
+                    moved.extend(self.shares_of(p, &a, q, kind, into));
+                    moved
+                });
+                blocks.push((blockers_tag(pair) + "@" + &tagged(&a), pair, moved));
+            }
+            let attackers: Vec<Sym> = (self.sorted_kinds().into_iter())
+                .filter(|((side, _), _)| *side == *p)
+                .map(|((_, a), _)| a)
+                .collect();
+            for a in attackers {
+                let [help, helps] = [kind, into].map(|b| sym!("help:{p}:{a}:{q}:{b}"));
+                if !self.net.has(help) {
+                    continue;
+                }
+                let moved = self.net.has(helps).then(|| {
+                    let [owed, owes] = [kind, into].map(|b| sym!("owedH:{p}:{a}:{q}:{b}"));
+                    let mut moved: Moved = vec![(help, helps, one()), (owed, owes, mine)];
+                    moved.extend(self.shares_of(p, &a, q, kind, into));
+                    moved
+                });
+                blocks.push((format!("help@{}", tagged(&a)), help, moved));
+            }
+            let Some((_, first, _)) = blocks.first() else {
+                continue;
+            };
+            let rest = blocks[1..].iter().map(|(_, held, _)| (-1.0, *held, false));
+            let nothing = Guard::le(*first, lin(0.0, rest, -BIG_GUARD));
+            for (how, _, moved) in &blocks {
+                let Some(moved) = moved else {
+                    self.said("colour:noSuchBlock");
+                    continue;
+                };
+                let mut variant = super::tools::variant(
+                    &t,
+                    sym!("{}@{how}", t.id),
+                    sym!("{} (blocking)", t.label),
+                );
+                (variant.resets, variant.transfers) = (t.resets.clone(), t.transfers.clone());
+                for (from, to, n) in moved {
+                    let n = if n.constant() == Some(1.0) && from.starts_with("pair:")
+                        || from.starts_with("help:")
+                    {
+                        *n
+                    } else {
+                        least(*n, tok(*from))
+                    };
+                    variant.inputs.push((*from, n));
+                    variant.outputs.push((*to, n));
+                }
+                let id = self.net.add(variant);
+                if self.target_bases.contains_key(&t.id) {
+                    self.same_base(id, t.id);
+                }
+            }
+            self.at(t.id).guards.push(nothing);
+        }
+    }
+
+    /// What a blocker of `kind` has of the damage an attacker divides, to be moved to its new kind: its share assigned, and
+    /// the damage marked as the step began.
+    fn shares_of(
+        &self,
+        p: &str,
+        a: &str,
+        q: &str,
+        kind: &str,
+        into: &str,
+    ) -> Vec<(Sym, Sym, Expr)> {
+        let mut moved: Vec<(Sym, Sym, Expr)> = [
+            ("assigned", ""),
+            ("takeLethal", ":firstStrikeDamage"),
+            ("takeLethal", ":combatDamage"),
+            ("takeRest", ":firstStrikeDamage"),
+            ("takeRest", ":combatDamage"),
+        ]
+        .map(|(zone, step)| {
+            let at = |b: &str| sym!("{zone}:{p}:{a}:{q}:{b}{step}");
+            (at(kind), at(into), one())
+        })
+        .to_vec();
+        moved.extend(["marked", "carried"].map(|zone| {
+            let at = |b: &str| sym!("{zone}:{p}:{q}:{b}");
+            (at(kind), at(into), tok(at(kind)))
+        }));
+        moved.retain(|(from, to, _)| self.net.has(*from) && self.net.has(*to));
+        moved
     }
 
     /// The combat places that name a creature kind.

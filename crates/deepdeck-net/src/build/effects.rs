@@ -28,7 +28,7 @@ use crate::zones::{BATTLEFIELD_ZONES, engine_step};
 use crate::{Arcs, Expr, Ir, Map, Set, Sym, Transition, constant, ir, least, lin, sym, tokens};
 
 /// Effects on a targeted creature the net plays (`expand_targets`).
-const TARGET_EFFECTS: [&str; 8] = [
+const TARGET_EFFECTS: [&str; 10] = [
     "destroyPermanent",
     "exilePermanent",
     "returnToOwnersHand",
@@ -37,6 +37,8 @@ const TARGET_EFFECTS: [&str; 8] = [
     "gainControlPermanent",
     "damageByPower",
     "installLoseAllAbilities",
+    "setColors",
+    "addColors",
 ];
 /// Larger than any arc an X-conditional branch gates (`x_gate`).
 const X_GATE: f64 = 1e6;

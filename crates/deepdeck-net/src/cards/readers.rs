@@ -480,6 +480,41 @@ pub fn animation_colors(definition: &Ir) -> Option<(Sym, Keywords)> {
         .then(|| (sym!("rules[{index}].effects[{at}]"), colors.collect()))
 }
 
+/// The colours the effect at `path` gives one target creature until end of turn, and whether they are added to its own
+/// (CR 105.3). None for a colour chosen or not stated, another duration, a target that may be no creature, and when another
+/// effect of the same list is done to a target, but keywords given to that creature.
+pub fn target_colors(definition: &Ir, path: Sym) -> Option<(Keywords, bool)> {
+    let rules = definition.get("rules");
+    let effect = node_at(rules, path);
+    let object = effect.get("object");
+    let adds = match effect.kind() {
+        "setColors" => false,
+        "addColors" => true,
+        _ => return None,
+    };
+    let colors = effect.get("colors");
+    let until = |e: &Ir| e.get("duration").kind() == "untilEndOfCurrentTurn";
+    if object.kind() != "chosenTarget" || !until(&effect) || !colors.is_list() {
+        return None;
+    }
+    let letters: Keywords = colors.items().iter().filter_map(Ir::sym).collect();
+    let stated = letters
+        .iter()
+        .all(|c| crate::zones::WUBRG.contains(c.as_str()));
+    let decision = target_decision(definition, path, &["object".into()])?;
+    let candidates = decision.get("candidates");
+    let creature = candidates.kind() == "permanents"
+        && crate::cards::walker::battlefield_resource(candidates.get("where")) == "creatures";
+    let (list, _) = path.rsplit_once('[')?;
+    let alone = node_at(rules, list.into()).items().iter().all(|beside| {
+        *beside == effect
+            || !beside.repr().contains("chosenTarget")
+            || (beside.kind() == "grantKeyword" && beside.get("object") == object && until(beside))
+    });
+    (stated && letters.len() == colors.items().len() && creature && alone)
+        .then_some((letters, adds))
+}
+
 /// What a permanent an ability chooses becomes (`animates_target`).
 #[derive(Clone, Debug)]
 pub struct Animated {

@@ -14,8 +14,9 @@ use crate::cards::readers::{
     number,
 };
 use crate::kinds::{
-    Body, COLORLESS, EARTH, UNKNOWN_KIND, UNKNOWN_TOKEN, animated_kinds, color_word, keyword_kind,
-    land_aura_kind, lineage, protection_keyword, same_kind, toughness_left,
+    Body, COLORLESS, EARTH, Keywords, UNKNOWN_KIND, UNKNOWN_TOKEN, animated_kinds, color_word,
+    keyword_kind, land_aura_kind, lineage, protection_keyword, same_kind, shown_kind,
+    toughness_left,
 };
 use crate::net::{BIG_GUARD, count};
 use crate::pynum::floor_div_f;
@@ -954,6 +955,13 @@ fn read_decision(
             } else if !creature && net.has(fresh) && arrived {
                 marking.add(fresh, 1.0); // it entered this turn (`animated_variants`)
             }
+            if creature && is_kind(kind) {
+                // the colours an effect gave it, and whether it lost its abilities this turn
+                let own = net.kinds[&(side, kind)].colors.as_ref();
+                let colors = colors_given(observation, &definition, own);
+                let blank = abilities_lost(observation, instance);
+                kind = shown_kind(net, side, kind, colors.as_ref(), blank);
+            }
             let keywords_on: Vec<Sym> = live
                 .get("keywords")
                 .items()
@@ -962,7 +970,8 @@ fn read_decision(
                 .chain(worn.get(&instance).into_iter().flatten().copied())
                 .chain(protections_given(observation, card, instance))
                 .collect();
-            if creature && !keywords_on.is_empty() && is_kind(kind) {
+            let bare = |kind: Sym| net.kinds.get(&(side, kind)).is_none_or(|info| info.blank);
+            if creature && !keywords_on.is_empty() && !bare(kind) {
                 // a keyword the Engine shows on it (granted this turn), or its Equipment gives: the kind derived for it
                 kind = keyword_kind(net, side, kind, keywords_on);
             }
@@ -1863,6 +1872,38 @@ fn protections_given<'a>(
         )
         .filter_map(quality_color)
         .map(|color| protection_keyword([color]))
+}
+
+/// The colours the effects on a permanent give it (the Engine's markers in its rules, in their order, CR 613.7): the latest
+/// set, then those added since, or added to its `own`. None where no effect gives it any.
+fn colors_given(observation: &Ir, definition: &Ir, own: Option<&Keywords>) -> Option<Keywords> {
+    let turn = number(observation.get("turnNumber"));
+    let mut colors: Option<Keywords> = None;
+    for marker in maps(definition, "rules").filter(|r| {
+        let until = r.get("temporaryUntilTurn");
+        until.is_null() || number(until) >= turn
+    }) {
+        let letters = || marker.get("colors").items().iter().filter_map(Ir::sym);
+        match marker.kind() {
+            "colorSetModification" => colors = Some(letters().collect()),
+            "colorAddModification" => {
+                colors = Some(colors.as_ref().or(own)?.with(letters()));
+            }
+            _ => {}
+        }
+    }
+    colors
+}
+
+/// Whether an effect took all the abilities of this permanent for a while.
+fn abilities_lost(observation: &Ir, instance: Sym) -> bool {
+    let turn = number(observation.get("turnNumber"));
+    maps(observation, "ruleModifiers").any(|m| {
+        let until = m.get("expiresAfterTurn");
+        m.kind() == "loseAllAbilities"
+            && text_of(m.get("cardInstanceId")) == instance
+            && (until.is_null() || number(until) >= turn)
+    })
 }
 
 /// The flags of a card, set or not.

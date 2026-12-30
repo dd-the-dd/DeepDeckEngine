@@ -1802,6 +1802,104 @@ impl Builder {
         }
         name
     }
+    /// The kind a creature of `kind` is until end of turn once an effect sets its colours to `letters`, or adds them to its
+    /// own (CR 105.3, 613.7: the latest one wins). Itself when nothing changes, the kind it was when its colours are again
+    /// those it ends the turn with. One name whatever came first: `<card's kind>+coloured:<letters>`, then what else it was
+    /// given.
+    pub fn coloured_kind(
+        &mut self,
+        q: Sym,
+        kind: Sym,
+        info: &Kind,
+        letters: &Keywords,
+        adds: bool,
+    ) -> Sym {
+        const COLOURED: &str = "+coloured:";
+        let printed = self.printed_colors(q, card_of(info, kind));
+        let now = info.colors_set.clone().or_else(|| printed.clone());
+        let wanted = match &now {
+            Some(now) if adds => now.with(letters.iter()),
+            None if adds => {
+                self.said("colour:addedToUnknown");
+                return kind;
+            }
+            _ => letters.clone(),
+        };
+        if now.as_ref() == Some(&wanted) {
+            return kind;
+        }
+        let shown: String = WUBRG
+            .chars()
+            .filter(|c| wanted.has(&c.to_string()))
+            .collect();
+        if info.blank {
+            let body = (Some(info.power), Some(info.toughness));
+            let bare = Kind {
+                colors_set: None,
+                ..info.clone()
+            };
+            let given = (printed.as_ref() != Some(&wanted)).then(|| shown.into());
+            let made = self.blank_kind(q, kind, &bare, given, body.0, body.1);
+            let held = &mut self.net.kinds_mut()[&(q, made)];
+            held.may_attack = held.may_attack.or(info.may_attack);
+            held.turn_of = held.turn_of.or(info.turn_of);
+            return made;
+        }
+        let ends = info.ends_as(kind);
+        let lasting = self
+            .net
+            .kinds
+            .get(&(q, ends))
+            .and_then(|info| info.colors_set.clone());
+        let set = if lasting.clone().or(printed).as_ref() == Some(&wanted) {
+            lasting
+        } else {
+            Some(wanted)
+        };
+        let line = lineage(kind, info);
+        let root = line[line.len() - 1];
+        let body = Body {
+            card: info.card,
+            token: info.token,
+            stolen: kind.starts_with("stolen:"),
+            keywords: info.keywords.clone(),
+            power: info.power,
+            toughness: info.toughness,
+            pumped: info.pumped,
+            colors_set: set.clone(),
+        };
+        if let Some(other) = same_kind(&self.net, q, &body) {
+            let held = &mut self.net.kinds_mut()[&(q, other)];
+            if !held.parents.is_empty() && !line.contains(&other) {
+                held.parents = joined_parents(&held.parents, line, root);
+            }
+            return other;
+        }
+        // (what it was given, without the colours of an earlier one)
+        let given = kind.as_str().strip_prefix(root.as_str()).unwrap_or("");
+        let given = given
+            .strip_prefix(COLOURED)
+            .map_or(given, |rest| rest.find('+').map_or("", |at| &rest[at..]));
+        let shown = if shown.is_empty() { "C" } else { &shown };
+        let name = register_kind(
+            &mut self.net,
+            q,
+            sym!("{root}{COLOURED}{shown}{given}"),
+            info.power,
+            info.toughness,
+            info.keywords.iter(),
+            info.card,
+        );
+        let made = &mut self.net.kinds_mut()[&(q, name)];
+        (made.card_copy, made.token) = (info.card_copy, info.token);
+        (made.pumped, made.colors_set) = (info.pumped, set);
+        (made.parents, made.base) = (line, Some(ends));
+        if info.until.is_none() {
+            // (a creature until end of turn: it ends as none. Until a later turn: it ends as that creature)
+            (made.animated, made.animators) = (info.animated, info.animators.clone());
+        }
+        name
+    }
     pub fn keyword_derived(&mut self, q: Sym, kind: Sym, info: &Kind, keyword: Sym) -> Sym {
         let shields = self.written.is_none() && keyword.starts_with(PROTECTION);
         if shields && is_model(info) {

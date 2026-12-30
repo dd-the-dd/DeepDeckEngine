@@ -7,7 +7,7 @@
 use super::targets::becomes;
 use super::tools::{text_of, text_or};
 use crate::cards::card_rest::paragraphs;
-use crate::cards::readers::{animation_colors, effect_paths};
+use crate::cards::readers::{animation_colors, effect_paths, target_colors};
 use crate::{Ir, Map, Sym, ir, sym};
 use sha2::{Digest, Sha256};
 
@@ -48,8 +48,9 @@ pub fn unmapped(graph: &Ir) -> Map<Sym, Vec<Sym>> {
 }
 
 /// Per card, each effect that changes a colour and that no kind of the net reads, `kind@path`: a creature keeps there the
-/// colour of its card. The effect graph calls these effects neutral (`walker`), so `unmapped` never told them. Two forms are
-/// read: beside a "loses all abilities" (`becomes`), and a permanent that makes itself a creature (`animation_colors`).
+/// colour of its card. The effect graph calls these effects neutral (`walker`), so `unmapped` never told them. Three forms are
+/// read: beside a "loses all abilities" (`becomes`), a permanent that makes itself a creature (`animation_colors`), and a
+/// target creature until end of turn (`target_colors`). The creature types a target gets are told too: no kind holds them.
 pub fn color_changes(cards: &[Ir]) -> Map<Sym, Vec<Sym>> {
     const CHANGES: [&str; 5] = [
         "setColors",
@@ -64,14 +65,18 @@ pub fn color_changes(cards: &[Ir]) -> Map<Sym, Vec<Sym>> {
         let effects = effect_paths(definition.get("rules"), "rules".into());
         let awake = animation_colors(definition).map(|(path, _)| path);
         for (path, effect) in &effects {
+            let typed = effect.kind() == "modifySubtypeSet"
+                && effect.get("object").kind() == "chosenTarget"
+                && effect.get("subtypeClass").text() != "land"; // (a land's: `unmapped`)
             let read = awake == Some(*path)
+                || target_colors(definition, *path).is_some()
                 || effects.iter().any(|(p, e)| {
                     e.kind() == "installLoseAllAbilities"
                         && list(p.as_str()) == list(path.as_str())
                         && e.get("object") == effect.get("object")
                         && becomes(definition, *p).is_some_and(|(colors, ..)| colors.is_some())
                 });
-            if !CHANGES.contains(&effect.kind()) || read {
+            if !typed && (!CHANGES.contains(&effect.kind()) || read) {
                 continue;
             }
             let said = sym!("{}@{path}", effect.kind());

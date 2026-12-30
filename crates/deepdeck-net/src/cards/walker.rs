@@ -2006,6 +2006,21 @@ impl<'a> CardWalker<'a> {
                     x! {"effect": kind, "filter": filter, "temporary": temporary},
                 );
             }
+            // "Target creature becomes red until end of turn" (Crimson Wisps): what is not read so stays as it was
+            "setColors" | "addColors"
+                if crate::cards::readers::target_colors(&self.definition, path.into())
+                    .is_some() =>
+            {
+                let target = aimed_at(self);
+                let filter = target.get("where");
+                self.emit(
+                    "targets",
+                    Ability,
+                    Res(foe, battlefield_resource(filter)),
+                    path,
+                    x! {"effect": kind, "filter": filter, "temporary": temporary},
+                );
+            }
             // "As this enters, discard any number of <filter> cards" (Indominus Rex)
             "discardEntryChoices" => {
                 let quantity =
