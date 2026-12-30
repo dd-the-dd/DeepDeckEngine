@@ -751,13 +751,16 @@ pub fn ways(tree: &TurnTree, marking: &Marking, item: &Ir, side: Sym) -> Ways {
             .into();
     }
     // (what waits for "enters untapped" or "enters from a graveyard" has its place among the enter triggers)
-    let places: Set<Sym> = mine
+    let mut places: Set<Sym> = mine
         .iter()
         .map(|t| crate::agent::planner::said(t.card))
         .flat_map(|card| {
             ["", "enterready", "entergy"].map(|when| sym!("trig:{side}:{card}:{when}{index}"))
         })
         .collect();
+    if !places.iter().any(|place| tree.net.has(*place)) {
+        places.extend(entering_place(&mine, item, index));
+    }
     let Some(places) = set_off(tree, item, side, places) else {
         let card = text(item.get("card").get("definition").get("name"));
         return Ways {
@@ -832,6 +835,35 @@ fn no_card(way: &Move, effect: &Move) -> (Move, Move) {
     (Arc::new(way), Arc::new(effect))
 }
 
+/// Whether the trigger of this index is the only one of its card that aims at something as the card enters.
+fn aims_entering(item: &Ir, index: usize) -> bool {
+    let aims = |rule: &Ir| {
+        rule.kind() == "triggeredAbility"
+            && rule.get("event").kind() == "enterBattlefield"
+            && rule.get("event").get("object").kind() == "self"
+            && rule.get("declaration").get("decisions").truthy()
+    };
+    let rules = item.get("card").get("definition").get("rules").items();
+    rules.get(index).is_some_and(aims) && rules.iter().filter(|rule| aims(rule)).count() == 1
+}
+
+/// Where that trigger waits when a move other than its card's cast brings the card in (`Builder::pending_enter`): its moves
+/// say all it may do, to a player too. None when there are several such places.
+fn entering_place(mine: &[Move], item: &Ir, index: usize) -> Option<Sym> {
+    let waits = |p: &Sym| {
+        let (_, last) = p.rsplit_once(":enter").unwrap_or_default();
+        p.starts_with("trig:") && !last.is_empty() && last.bytes().all(|b| b.is_ascii_digit())
+    };
+    let taken = mine.iter().filter(|t| t.is("trigger"));
+    let found: Set<Sym> = taken
+        .flat_map(|t| t.inputs.iter().map(|(p, _)| *p))
+        .filter(waits)
+        .collect();
+    let mut found = found.into_iter();
+    let only = found.next().filter(|_| aims_entering(item, index))?;
+    found.next().is_none().then_some(only)
+}
+
 /// The targets of an "as it enters" trigger. The net takes them with the spell that brings the permanent, so the trigger alone is
 /// what each way to cast it does beyond the cast without a target. Nothing for a card with two such triggers, or with an X.
 fn entered(
@@ -841,14 +873,7 @@ fn entered(
     item: &Ir,
     index: usize,
 ) -> Vec<(Move, Move)> {
-    let aims = |rule: &Ir| {
-        rule.kind() == "triggeredAbility"
-            && rule.get("event").kind() == "enterBattlefield"
-            && rule.get("event").get("object").kind() == "self"
-            && rule.get("declaration").get("decisions").truthy()
-    };
-    let rules = item.get("card").get("definition").get("rules").items();
-    if !rules.get(index).is_some_and(aims) || rules.iter().filter(|rule| aims(rule)).count() != 1 {
+    if !aims_entering(item, index) {
         return vec![];
     }
     let mut out: Vec<(Move, Move)> = vec![];
