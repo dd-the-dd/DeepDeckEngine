@@ -6,6 +6,7 @@
 //!                   ["while" CONDITION]
 //!                 | PLAYER "would" "lose" "the" "game"
 //!                 | "you" "would" "lose" "unspent" "mana"
+//!                 | "you" "would" "begin" "your" "turn" "while" CONDITION
 //!                 | SOURCE "would" "enter" ["the" "battlefield"]
 //! PLAYER         := "you" | "an" "opponent" | "a" "player" | "target" "player"
 //! DRAW-EXCEPTION := "except" "the" "first" "one" PRONOUN "draw" "in" "each"
@@ -26,6 +27,10 @@
 //!                 | ["you" "may"] PROGRAM' "instead" "." [PROGRAM'']
 //!                   -- the event does not happen; the program is performed
 //!                   -- instead (CR 614.1a, 104.3)
+//! BODY (turn)    := "you" "may" "skip" "that" "turn" "instead" "."
+//!                   "If" "you" "do" "," PROGRAM
+//!                   -- the turn does not happen; the program is the first
+//!                   -- thing of the next turn taken (CR 614.10, 614.10b)
 //! BODY (mana)    := "that" "mana" "becomes" COLOR "instead" "."
 //! BODY (entry)   := ["you" "may"] COST "instead" "."
 //!                   "If" "you" "do" "," "put" SOURCE "onto" "the" "battlefield" "."
@@ -80,6 +85,9 @@ pub(in crate::oracle::canonical) enum ReplacedEventNode {
     /// `PLAYER would lose the game` (CR 104.3, 614.1a): any way the player
     /// would lose, a state-based loss or an effect's.
     LoseGame { player: ReplacedEventPlayer },
+    /// `you would begin your turn` (CR 500.11, 614.10): any turn the
+    /// controller is due to take, an extra one included.
+    BeginTurn,
     /// `SOURCE would enter [the battlefield]` (CR 614.1c, 614.12): the
     /// source's own entry, replaced before it happens.
     SourceEntry,
@@ -576,6 +584,16 @@ fn recognize_event_replacement_until(
     cursor.enter("replacement.event.verb");
     let event = if introducer == ReplacementIntroducer::If
         && player == ReplacedEventPlayer::Controller
+        && word_at(cursor, 0, "begin")
+        && word_at(cursor, 1, "your")
+        && word_at(cursor, 2, "turn")
+    {
+        cursor.enter("replacement.event.turn-beginning");
+        cursor.consume_phrase(&["begin", "your", "turn"])?;
+        commit.commit();
+        ReplacedEventNode::BeginTurn
+    } else if introducer == ReplacementIntroducer::If
+        && player == ReplacedEventPlayer::Controller
         && word_at(cursor, 0, "lose")
         && word_at(cursor, 1, "unspent")
         && word_at(cursor, 2, "mana")
@@ -614,8 +632,11 @@ fn recognize_event_replacement_until(
     let condition = if word_at(cursor, 0, "while") {
         cursor.enter("replacement.event.while");
         cursor.require(
-            matches!(event, ReplacedEventNode::Draw { .. }) && !next_time_only,
-            "a `while` condition on a static replaced draw",
+            matches!(
+                event,
+                ReplacedEventNode::Draw { .. } | ReplacedEventNode::BeginTurn
+            ) && !next_time_only,
+            "a `while` condition on a static replaced draw or turn beginning",
         )?;
         cursor.consume("while")?;
         Some(recognize_static_condition(
@@ -648,6 +669,14 @@ fn recognize_event_replacement_until(
             let (body, optional) = recognize_performed_instead_body(cursor)?;
             (ReplacementProgramNode::PerformInstead, body, optional)
         }
+        ReplacedEventNode::BeginTurn => {
+            recognize_offered_turn_skip(cursor)?;
+            (
+                ReplacementProgramNode::PerformInstead,
+                DrawReplacementBody::Follows,
+                true,
+            )
+        }
         ReplacedEventNode::SourceEntry => unreachable!("the source entry returned above"),
     };
     let body = match body {
@@ -670,6 +699,18 @@ fn recognize_event_replacement_until(
         next_time_only,
         condition,
     })
+}
+
+/// `you may skip that turn instead. If you do,`: the offered skip of the
+/// replaced turn (CR 614.10); the cursor is left where the program that
+/// follows the skip begins.
+fn recognize_offered_turn_skip(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<()> {
+    cursor.enter("replacement.program.skip-turn");
+    cursor.consume_phrase(&["you", "may"])?;
+    consume_lemma(cursor, VerbLemma::Skip, VerbAgreement::Base)?;
+    cursor.consume_phrase(&["that", "turn", "instead", "."])?;
+    cursor.enter("replacement.program.skip-turn.done");
+    cursor.consume_phrase(&["if", "you", "do", ","])
 }
 
 /// `["you" "may"] "instead" PROGRAM` or `["you" "may"] PROGRAM "instead" "."

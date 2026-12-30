@@ -347,7 +347,9 @@ fn an_extra_turn_is_granted_to_the_player_who_takes_it() {
             .count();
         assert_eq!(granted_turns, 1, "{text}");
         // The next turn is that player's (CR 500.7).
-        engine.advance_to_next_turn_player();
+        engine
+            .pass_to_next_turn(&mut EmeritusDecisionProvider)
+            .unwrap();
         assert_eq!(
             engine.state.players[engine.state.active_player].id, granted,
             "{text}"

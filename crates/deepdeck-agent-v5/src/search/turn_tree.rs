@@ -2284,6 +2284,7 @@ impl TurnTree {
     /// `_Base.combat`: the usual blocks, the best one for the defender, played to the end of the combat.
     fn blocs(&self, q: Sym, m: &Marking, root: &Marking) -> Marking {
         let seat = self.e.seat(q);
+        let m = &self.e.blockers_ready(seat.opponent, m);
         let mut choix = vec![m.clone()];
         let debut = format!("atk:{q}:");
         if m.iter().any(|(p, v)| v > 0.0 && p.starts_with(&debut)) {

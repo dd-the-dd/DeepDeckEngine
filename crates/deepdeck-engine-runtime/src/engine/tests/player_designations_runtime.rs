@@ -122,14 +122,18 @@ fn a_skipped_turn_passes_to_the_next_player_once() {
         }),
         &controller_stack_object(&source, "player-1"),
     );
-    engine.advance_to_next_turn_player();
+    engine
+        .pass_to_next_turn(&mut EmeritusDecisionProvider)
+        .unwrap();
     assert_eq!(engine.state.active_player, 2);
     // The skip is consumed: player 1 takes their following turn.
-    engine.state.turn_number += 1;
-    engine.advance_to_next_turn_player();
+    engine
+        .pass_to_next_turn(&mut EmeritusDecisionProvider)
+        .unwrap();
     assert_eq!(engine.state.active_player, 0);
-    engine.state.turn_number += 1;
-    engine.advance_to_next_turn_player();
+    engine
+        .pass_to_next_turn(&mut EmeritusDecisionProvider)
+        .unwrap();
     assert_eq!(engine.state.active_player, 1);
 }
 

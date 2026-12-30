@@ -88,8 +88,9 @@ fn damage_cant_be_prevented(engine: &GameEngine) -> bool {
 
 /// Ends the current turn and starts the next one in turn order.
 fn begin_next_turn(engine: &mut GameEngine) {
-    engine.advance_to_next_turn_player();
-    engine.state.turn_number += 1;
+    engine
+        .pass_to_next_turn(&mut EmeritusDecisionProvider)
+        .unwrap();
 }
 
 #[test]

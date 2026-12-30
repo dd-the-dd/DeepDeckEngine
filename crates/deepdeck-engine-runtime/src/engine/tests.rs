@@ -21190,6 +21190,12 @@ mod player_control_runtime;
 #[path = "tests/extra_turn_runtime.rs"]
 mod extra_turn_runtime;
 
+#[path = "tests/skipped_turn_replacement_runtime.rs"]
+mod skipped_turn_replacement_runtime;
+
+#[path = "tests/shuffled_pile_runtime.rs"]
+mod shuffled_pile_runtime;
+
 #[path = "tests/created_turn_runtime.rs"]
 mod created_turn_runtime;
 
@@ -21282,6 +21288,8 @@ mod spell_set_grant_runtime;
 mod stack_and_damage_cells_runtime;
 #[path = "tests/static_frame_runtime.rs"]
 mod static_frame_runtime;
+#[path = "tests/trigger_count_limit_runtime.rs"]
+mod trigger_count_limit_runtime;
 #[path = "tests/where_x_declaration_runtime.rs"]
 mod where_x_declaration_runtime;
 

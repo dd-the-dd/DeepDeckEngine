@@ -1132,12 +1132,17 @@ impl GameEngine {
 /// being a creature until it becomes unattached. The keyword's abilities
 /// carry their template provenance on the flattened rules.
 pub(super) fn reconfigured_while_attached(permanent: &CardInstance) -> bool {
-    permanent.attached_to.is_some()
-        && permanent
-            .definition
-            .printed_rules()
-            .iter()
-            .any(|rule| rule["keywordProvenance"]["keyword"].as_str() == Some("reconfigure"))
+    permanent.attached_to.is_some() && has_reconfigure(permanent)
+}
+
+/// Whether the permanent has reconfigure: the one Equipment that is a
+/// creature and can still be attached to one (CR 301.5c).
+pub(super) fn has_reconfigure(permanent: &CardInstance) -> bool {
+    permanent
+        .definition
+        .printed_rules()
+        .iter()
+        .any(|rule| rule["keywordProvenance"]["keyword"].as_str() == Some("reconfigure"))
 }
 
 // ---------------------------------------------------------------------------

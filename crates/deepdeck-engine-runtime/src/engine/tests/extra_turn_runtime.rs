@@ -54,7 +54,9 @@ fn an_extra_turn_given_to_a_non_active_player_is_taken_next() {
     let mut engine = three_player_engine();
     engine.state.active_player = 0;
     grant_extra_turn(&mut engine, "player-2");
-    engine.advance_to_next_turn_player();
+    engine
+        .pass_to_next_turn(&mut EmeritusDecisionProvider)
+        .unwrap();
     assert_eq!(engine.state.active_player, 2);
     assert_eq!(pending_extra_turns(&engine), 0);
 }
@@ -65,16 +67,20 @@ fn the_most_recent_extra_turn_is_taken_first_and_the_older_one_follows() {
     engine.state.active_player = 0;
     grant_extra_turn(&mut engine, "player-0");
     grant_extra_turn(&mut engine, "player-1");
-    engine.advance_to_next_turn_player();
+    engine
+        .pass_to_next_turn(&mut EmeritusDecisionProvider)
+        .unwrap();
     assert_eq!(engine.state.active_player, 1);
     assert_eq!(pending_extra_turns(&engine), 1);
-    engine.state.turn_number += 1;
-    engine.advance_to_next_turn_player();
+    engine
+        .pass_to_next_turn(&mut EmeritusDecisionProvider)
+        .unwrap();
     assert_eq!(engine.state.active_player, 0);
     assert_eq!(pending_extra_turns(&engine), 0);
     // Turn order then resumes after player 0's original turn.
-    engine.state.turn_number += 1;
-    engine.advance_to_next_turn_player();
+    engine
+        .pass_to_next_turn(&mut EmeritusDecisionProvider)
+        .unwrap();
     assert_eq!(engine.state.active_player, 1);
 }
 
@@ -82,8 +88,9 @@ fn the_most_recent_extra_turn_is_taken_first_and_the_older_one_follows() {
 fn following_turns(engine: &mut GameEngine, count: usize) -> Vec<usize> {
     (0..count)
         .map(|_| {
-            engine.advance_to_next_turn_player();
-            engine.state.turn_number += 1;
+            engine
+                .pass_to_next_turn(&mut EmeritusDecisionProvider)
+                .unwrap();
             engine.state.active_player
         })
         .collect()
@@ -143,7 +150,9 @@ fn without_an_extra_turn_the_next_live_player_takes_the_turn() {
         "afterTurn": engine.state.turn_number + 5,
     }));
     engine.state.players[1].has_lost = true;
-    engine.advance_to_next_turn_player();
+    engine
+        .pass_to_next_turn(&mut EmeritusDecisionProvider)
+        .unwrap();
     assert_eq!(engine.state.active_player, 2);
     assert_eq!(pending_extra_turns(&engine), 1);
 }

@@ -207,6 +207,14 @@ fn supports_known_effect(effect: &Value) -> bool {
                     .is_none_or(Value::is_boolean)
         }
         Some("move") => move_operation_supported(effect),
+        // The source in its owner's graveyard and the top cards of a
+        // library, named together before they move.
+        Some("gatherPile") => {
+            value_kind(&effect["object"]) == Some("self")
+                && library_zone_supported(&effect["zone"])
+                && effect["count"].as_u64().is_some_and(|count| count > 0)
+                && effect["bind"].is_string()
+        }
 
         _ => false,
     }
@@ -224,6 +232,49 @@ impl GameEngine {
     ) -> Result<bool, EngineError> {
         self.execute_card_movement_domain_known(effect, stack_object, bindings, decisions, provider)
             .map(|()| true)
+    }
+
+    /// Binds the source and the top N cards of the library, or nothing: a
+    /// pile that can't be exiled whole is not exiled at all, whether the
+    /// library is too small or the source has left the graveyard.
+    fn gather_pile(
+        &self,
+        effect: &Value,
+        stack_object: &StackObject,
+        bindings: &mut BTreeMap<String, RuntimeBinding>,
+    ) {
+        let source_id = &stack_object.card.instance_id;
+        let count = effect["count"]
+            .as_u64()
+            .and_then(|count| usize::try_from(count).ok())
+            .unwrap_or(usize::MAX);
+        let pile = self
+            .resolve_player(&effect["zone"]["player"], stack_object, bindings)
+            .and_then(|player_id| self.player_index(&player_id).ok())
+            .map(|player_index| &self.state.players[player_index])
+            .filter(|player| {
+                player.library.len() >= count
+                    && player
+                        .graveyard
+                        .iter()
+                        .any(|card| card.instance_id == *source_id)
+            })
+            .map(|player| {
+                std::iter::once(source_id.clone())
+                    .chain(
+                        player
+                            .library
+                            .iter()
+                            .rev()
+                            .take(count)
+                            .map(|card| card.instance_id.clone()),
+                    )
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
+        if let Some(binding) = effect["bind"].as_str() {
+            bindings.insert(binding.to_string(), RuntimeBinding::Objects(pile));
+        }
     }
 
     fn execute_card_movement_domain_known(
@@ -1042,6 +1093,9 @@ impl GameEngine {
                 for instance_id in instance_ids {
                     self.move_card_to_exile(&instance_id, from_zone, &from_player_id, "effect")?;
                 }
+            }
+            Some("gatherPile") => {
+                self.gather_pile(effect, stack_object, bindings);
             }
             Some("moveTargetCard") => {
                 if let Some(TargetRef::Card { instance_id }) =

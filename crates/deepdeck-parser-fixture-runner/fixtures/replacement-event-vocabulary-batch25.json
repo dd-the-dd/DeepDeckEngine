@@ -599,6 +599,52 @@
           }
         ]
       }
+    },
+    {
+      "id": "exact-time-vault-turn-skipped-while-tapped",
+      "request": {
+        "cardName": "Time Vault",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "This artifact enters tapped.\nThis artifact doesn't untap during your untap step.\nIf you would begin your turn while this artifact is tapped, you may skip that turn instead. If you do, untap this artifact.\n{T}: Take an extra turn after this one.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 4,
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "replacePlayerEvent"
+              },
+              {
+                "pointer": "/modifiers/0/event",
+                "equals": {
+                  "kind": "beginTurn"
+                }
+              },
+              {
+                "pointer": "/modifiers/0/optional",
+                "equals": true
+              },
+              {
+                "pointer": "/modifiers/0/effects",
+                "contains": "untapPermanent"
+              },
+              {
+                "pointer": "/condition/kind",
+                "equals": "isTapped"
+              }
+            ]
+          }
+        ]
+      }
     }
   ]
 }

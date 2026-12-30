@@ -256,21 +256,23 @@ pub(in crate::oracle::canonical) fn trigger_limit_starts(cursor: &OracleTokenCur
         .all(|(offset, word)| word_at(cursor, offset, word))
 }
 
-/// How often the enclosing triggered ability may trigger: a count (`once`)
+/// How often the enclosing triggered ability may trigger: a count (`once`,
+/// `twice`, `N times`)
 /// and the period that resets it. Without a period the count is never
 /// reset for that object: a new object is created by a zone change (CR
 /// 400.7), so the limit is kept per game object.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate::oracle::canonical) enum TriggerLimitNode {
-    /// `This ability triggers only once each turn.`
-    OnceEachTurn,
+    /// `This ability triggers only once [twice, N times] each turn.`
+    EachTurn(u32),
     /// `This ability triggers only once.` (no reset period).
     OncePerGameObject,
 }
 
-/// Reads `This ability triggers only once [each turn].`; `None` when no
+/// Reads `This ability triggers only COUNT each turn.` or `This ability
+/// triggers only once.`; `None` when no
 /// limit sentence starts here. Any other `triggers only ...` clause (a zone
-/// or condition `only if ...`, another count or period) is an explicit
+/// or condition `only if ...`, a greater count without a period) is an explicit
 /// failure.
 pub(in crate::oracle::canonical) fn recognize_optional_trigger_limit(
     cursor: &mut OracleTokenCursor<'_>,
@@ -281,13 +283,13 @@ pub(in crate::oracle::canonical) fn recognize_optional_trigger_limit(
     cursor.enter("trigger.limit.head");
     cursor.consume_phrase(&["this", "ability", "triggers", "only"])?;
     cursor.enter("trigger.limit.clause");
-    cursor.consume("once")?;
+    let count = recognize_turn_count(cursor)?;
     // The period is the one optional child; its absence is a distinct
     // limit, never a defaulted turn.
     cursor.enter("trigger.limit.period");
-    let limit = if word_at(cursor, 0, "each") {
+    let limit = if count > 1 || word_at(cursor, 0, "each") {
         cursor.consume_phrase(&["each", "turn"])?;
-        TriggerLimitNode::OnceEachTurn
+        TriggerLimitNode::EachTurn(count)
     } else {
         TriggerLimitNode::OncePerGameObject
     };
@@ -410,6 +412,7 @@ pub(in crate::oracle::canonical) fn recognize_activation_restriction_sentence(
     if word_at(cursor, 0, "no") {
         cursor.enter("activation.restriction.count-limit");
         cursor.consume_phrase(&["no", "more", "than"])?;
+        cursor.enter("activation.restriction.count");
         let count = recognize_turn_count(cursor)?;
         cursor.consume_phrase(&["each", "turn"])?;
         node.limit = Some(ActivationCountLimit::PerTurn(count));
@@ -454,9 +457,8 @@ pub(in crate::oracle::canonical) fn recognize_activation_restriction_sentence(
     Ok(node)
 }
 
-/// `once`, `twice`, `N times`.
+/// `once`, `twice`, `N times`; the caller names the grammar state.
 fn recognize_turn_count(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<u32> {
-    cursor.enter("activation.restriction.count");
     if word_at(cursor, 0, "once") {
         cursor.consume("once")?;
         return Ok(1);
@@ -470,7 +472,7 @@ fn recognize_turn_count(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<u32
         .and_then(parse_number_word)
         .and_then(|count| u32::try_from(count).ok())
         .filter(|count| *count >= 1);
-    let count = cursor.require_value(count, "a fixed positive activation count")?;
+    let count = cursor.require_value(count, "a fixed positive count")?;
     cursor.advance_to(cursor.position() + 1)?;
     cursor.consume("times")?;
     Ok(count)
