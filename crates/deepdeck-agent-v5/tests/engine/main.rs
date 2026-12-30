@@ -12,6 +12,7 @@ mod exile_costs;
 mod exiled;
 mod faces;
 mod flashbacks;
+mod last_blocker;
 mod legends;
 mod made_once;
 mod may;
