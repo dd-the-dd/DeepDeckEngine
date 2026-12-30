@@ -112,13 +112,34 @@ fn paid(tree: &TurnTree, way: &Move, rule: &Ir) -> Move {
         .collect();
     let lost = sym!("lifeLost:{side}");
     let source = effect.inputs.iter().any(|(p, _)| mine.contains(p));
+    // (what else it puts there counts: the land a fetch land finds is a land and a permanent more)
+    let whole: Set<Sym> = ["perms", "lands", "creatures", "artifacts"]
+        .iter()
+        .map(|z| sym!("{z}:{side}"))
+        .collect();
+    let gone: Vec<Sym> = ["gy", "exile"]
+        .iter()
+        .filter(|z| {
+            effect
+                .outputs
+                .iter()
+                .any(|(p, _)| *p == sym!("{z}:{side}:{card}"))
+        })
+        .map(|z| sym!("{z}:{side}"))
+        .collect();
     let outputs = effect
         .outputs
         .iter()
         .filter(|(p, w)| {
-            !(source && mine.contains(p)) && !(*p == lost && life.contains(&w.constant()))
+            let paid = source && mine.contains(p) && !whole.contains(p);
+            let more = gone.contains(p) && w.constant() != Some(1.0);
+            (!paid || more) && !(*p == lost && life.contains(&w.constant()))
         })
-        .copied()
+        .map(|(p, w)| match w.constant() {
+            // (its own source went there as it was paid)
+            Some(n) if source && gone.contains(p) => (*p, constant(n - 1.0)),
+            _ => (*p, *w),
+        })
         .collect();
     let inputs = effect
         .inputs
@@ -300,11 +321,26 @@ fn read(
         item,
         cards,
     );
+    let kept: Vec<(Move, Move)> = ways
+        .iter()
+        .filter(|(way, _)| kept.iter().any(|t| t.id == way.id))
+        .cloned()
+        .collect();
+    // a card found in a library: which one is chosen as it resolves, and only then is the library known
+    let named = |b: &Move| {
+        let mut places = b.inputs.iter().map(|(p, _)| p);
+        places.any(|p| p.starts_with("lib:") && p.matches(':').count() == 2)
+    };
+    if kept.iter().any(|(_, effect)| named(effect)) {
+        return Some(Pending {
+            side,
+            name,
+            obj: Rc::new(Objet::Choix(kept)),
+            read: true,
+        });
+    }
     let mut found: Vec<(f64, Sym, Objet)> = vec![];
-    for (way, effect) in ways {
-        if !kept.iter().any(|t| t.id == way.id) {
-            continue;
-        }
+    for (way, effect) in kept {
         let id = way.id;
         let obj = Objet::Effet(way, effect);
         if let Some(after) = tree.resout_si(marking, &obj) {
@@ -539,6 +575,7 @@ pub fn nothing_new(objects: &[Pending]) -> bool {
                     .iter()
                     .any(|(place, _)| place.contains("Req:"))
         }
+        Objet::Choix(_) => false, // (a library is searched)
         Objet::Attend(_) => true,
     })
 }
