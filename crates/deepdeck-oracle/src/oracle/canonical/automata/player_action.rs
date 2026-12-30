@@ -82,6 +82,15 @@ pub(in crate::oracle::canonical) enum SingularPlayerAction {
     /// (CR 500.11): that part of the acting player's future turns does not
     /// happen.
     Skip(SkipTurnPartNode),
+    /// `you control PLAYER during their next turn` (CR 724): the ability's
+    /// controller makes that player's decisions (`player_control.rs`).
+    Controlled(super::PlayerControlNode),
+    /// `exile it and the top N cards of your library in a face-down pile.
+    /// If you do, shuffle that pile and put it back on top of your library`
+    /// (`shuffled_pile.rs`).
+    ShuffledPile {
+        count: i64,
+    },
     /// `can't ACTION LIFETIME` (CR 101.2, 611.2a): a prohibition on the
     /// acting player (`can't cast creature spells this turn`, `can't gain
     /// life for the rest of the game`).
@@ -652,6 +661,14 @@ pub(in crate::oracle::canonical) fn try_recognize_player_action_with_object_ante
                 super::PlayerDesignationAction::RingTemptation,
             ),
         }));
+    }
+    // `you [gain] control [of] PLAYER during ...` (CR 724.1): the controlled
+    // player is the action's player.
+    if super::player_control_starts(cursor) {
+        return super::recognize_player_control(cursor, binding, antecedent, context).map(Some);
+    }
+    if super::shuffled_pile_starts(cursor) {
+        return super::recognize_shuffled_pile(cursor, context).map(Some);
     }
     // `[have] two target players exchange life totals` (CR 701.12c): a
     // declared pair is the reciprocal subject of one exchange. The clause

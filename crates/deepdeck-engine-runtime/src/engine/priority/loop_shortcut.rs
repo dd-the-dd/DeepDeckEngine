@@ -142,6 +142,7 @@ impl<'a> LoopShortcutDecisionProvider<'a> {
             "Use this same choice for the remaining loop iterations?"
         };
         let policy_request = EngineDecisionRequest {
+            decided_by_player_id: None,
             id: format!(
                 "loop-choice-policy:{}:{}:{slot_index}",
                 request.player_id, request.id

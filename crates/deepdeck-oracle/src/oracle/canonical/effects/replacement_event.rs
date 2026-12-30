@@ -134,6 +134,16 @@ fn lower_event_replacement(
         (ReplacedEventNode::LoseGame { player }, ReplacementProgramNode::PerformInstead) => {
             lower_player_event_replacement(cursor, "loseGame", *player, node)?
         }
+        // CR 614.10: the controller's turn is skipped; the program is the
+        // first thing of the next turn taken (CR 614.10b).
+        (ReplacedEventNode::BeginTurn, ReplacementProgramNode::PerformInstead) => {
+            lower_player_event_replacement(
+                cursor,
+                "beginTurn",
+                ReplacedEventPlayer::Controller,
+                node,
+            )?
+        }
         _ => {
             return Err(cursor.fail("a replacement program that applies to the replaced event"));
         }

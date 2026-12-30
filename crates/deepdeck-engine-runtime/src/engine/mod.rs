@@ -294,6 +294,7 @@ pub use activated_rule_execution::{CanonicalActivatedAbilityActivation, Canonica
 use activated_rule_execution::{
     activation_limit_flag, activation_limit_use_count, activation_limit_use_prefix,
 };
+use deepdeck_engine_state::restore_printed_values;
 pub use deepdeck_engine_state::state::*;
 pub use deepdeck_engine_state::{CardDefinitionSource, SelectionConstraint, card_source};
 use invariants::LoopResourceSnapshot;
@@ -315,6 +316,7 @@ mod evaluation;
 mod filters;
 mod game_engine;
 mod game_position;
+mod player_control;
 mod players;
 mod pregame_actions;
 mod priority;
@@ -335,7 +337,7 @@ pub use attractions::attach_attraction_lights;
 use card_facts::*;
 use casting::{
     CastManaBill, CastingDeclaration, DELVE_CARDS, STAGED_TARGETS, SpellCastOrigin, TargetStaging,
-    declared_delve_payment, declared_payment_count, has_delve, payment_count_key,
+    TargetingSource, declared_delve_payment, declared_payment_count, has_delve, payment_count_key,
     payment_deferred_key, spell_grant_origin_admits, spell_grant_origin_supported,
     with_assist_receipt,
 };

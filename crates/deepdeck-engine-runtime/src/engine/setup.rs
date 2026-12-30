@@ -106,6 +106,7 @@ impl GameEngine {
             let action = self.choose_action(
                 provider,
                 EngineDecisionRequest {
+                    decided_by_player_id: None,
                     id: format!("openingHandSelection:{player_id}:{selected_count}"),
                     kind: DecisionKind::OpeningHandSelection,
                     player_id: player_id.to_string(),
@@ -550,6 +551,7 @@ impl GameEngine {
                 let action = self.choose_action(
                     provider,
                     EngineDecisionRequest {
+                        decided_by_player_id: None,
                         id: format!("mulligan:{player_id}:{mulligan_count}"),
                         kind: DecisionKind::Mulligan,
                         player_id: player_id.clone(),
@@ -617,6 +619,7 @@ impl GameEngine {
                 let action = self.choose_action(
                     provider,
                     EngineDecisionRequest {
+                        decided_by_player_id: None,
                         id: format!("mulliganBottom:{player_id}:{bottom_index}"),
                         kind: DecisionKind::MulliganBottom,
                         player_id: player_id.clone(),

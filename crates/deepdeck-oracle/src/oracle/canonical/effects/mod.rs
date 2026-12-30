@@ -132,9 +132,11 @@ mod owner_library_reveal;
 mod permanent_died_effect_sequence;
 mod permanent_entered_effect_sequence;
 mod phase_trigger_sequence;
+mod player_control;
 mod player_counter_sweep;
 mod player_designation;
 mod player_resource_lowering;
+mod shuffled_pile;
 
 mod casting_permission;
 mod damage_prevention;
@@ -310,9 +312,11 @@ pub(super) use owner_library_reveal::*;
 pub(super) use permanent_died_effect_sequence::*;
 pub(super) use permanent_entered_effect_sequence::*;
 pub(super) use phase_trigger_sequence::*;
+pub(super) use player_control::*;
 pub(super) use player_counter_sweep::*;
 pub(super) use player_designation::*;
 pub(super) use player_resource_lowering::*;
+pub(super) use shuffled_pile::*;
 
 pub(super) use casting_permission::*;
 pub(super) use damage_prevention::*;

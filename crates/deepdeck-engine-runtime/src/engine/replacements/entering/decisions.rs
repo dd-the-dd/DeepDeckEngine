@@ -35,6 +35,7 @@ impl GameEngine {
         let choice = self.choose_action(
             provider,
             EngineDecisionRequest {
+                decided_by_player_id: None,
                 id: format!("replacement:{}:enterAsCopy", card.instance_id),
                 kind: DecisionKind::ReplacementChoice,
                 player_id: card.controller.clone(),
@@ -101,6 +102,7 @@ impl GameEngine {
         let choice = self.choose_action(
             provider,
             EngineDecisionRequest {
+                decided_by_player_id: None,
                 id: format!("replacement:{}:{decision_id}", card.instance_id),
                 kind: DecisionKind::ReplacementChoice,
                 player_id: card.controller.clone(),
@@ -181,6 +183,7 @@ impl GameEngine {
         let choice = self.choose_action(
             provider,
             EngineDecisionRequest {
+                decided_by_player_id: None,
                 id: format!("replacement:{}:{decision_id}", card.instance_id),
                 kind: DecisionKind::ReplacementChoice,
                 player_id: card.controller.clone(),
@@ -254,6 +257,7 @@ impl GameEngine {
         let choice = self.choose_action(
             provider,
             EngineDecisionRequest {
+                decided_by_player_id: None,
                 id: format!("replacement:{}:{decision_id}", card.instance_id),
                 kind: DecisionKind::ReplacementChoice,
                 player_id: card.controller.clone(),
@@ -348,6 +352,7 @@ impl GameEngine {
         let choice = self.choose_action(
             provider,
             EngineDecisionRequest {
+                decided_by_player_id: None,
                 id: format!("replacement:{}:{decision_id}", card.instance_id),
                 kind: DecisionKind::ReplacementChoice,
                 player_id: card.controller.clone(),
@@ -429,6 +434,7 @@ impl GameEngine {
         let choice = self.choose_action(
             provider,
             EngineDecisionRequest {
+                decided_by_player_id: None,
                 id: format!("replacement:{}:{decision_id}", card.instance_id),
                 kind: DecisionKind::ReplacementChoice,
                 player_id: card.controller.clone(),
@@ -476,6 +482,7 @@ impl GameEngine {
         let choice = self.choose_action(
             provider,
             EngineDecisionRequest {
+                decided_by_player_id: None,
                 id: format!("replacement:{}:{decision_id}", card.instance_id),
                 kind: DecisionKind::ReplacementChoice,
                 player_id: card.controller.clone(),
@@ -528,6 +535,7 @@ impl GameEngine {
         let choice = self.choose_action(
             provider,
             EngineDecisionRequest {
+                decided_by_player_id: None,
                 id: format!("replacement:{}:{decision_id}", card.instance_id),
                 kind: DecisionKind::ReplacementChoice,
                 player_id: card.controller.clone(),
@@ -580,6 +588,7 @@ impl GameEngine {
         let choice = self.choose_action(
             provider,
             EngineDecisionRequest {
+                decided_by_player_id: None,
                 id: format!("replacement:{}:{decision_id}", card.instance_id),
                 kind: DecisionKind::ReplacementChoice,
                 player_id: card.controller.clone(),
@@ -632,6 +641,7 @@ impl GameEngine {
         let choice = self.choose_action(
             provider,
             EngineDecisionRequest {
+                decided_by_player_id: None,
                 id: format!("replacement:{}:{decision_id}", card.instance_id),
                 kind: DecisionKind::ReplacementChoice,
                 player_id: card.controller.clone(),
@@ -695,6 +705,7 @@ impl GameEngine {
             })
             .collect::<Vec<_>>();
         let request = EngineDecisionRequest {
+            decided_by_player_id: None,
             id: format!("replacement:{}:{decision_id}", card.instance_id),
             kind: DecisionKind::ReplacementChoice,
             player_id: card.controller.clone(),
@@ -708,7 +719,8 @@ impl GameEngine {
             options,
         };
         self.check_quantity_failure()?;
-        let chosen_name = provider.choose_card_name(&self.state, &request)?;
+        let chosen_name =
+            provider.choose_card_name(&self.state, &self.state.addressed_request(&request))?;
         let chosen_name = chosen_name.trim();
         if chosen_name.is_empty()
             || chosen_name.chars().count() > 256
@@ -759,6 +771,7 @@ impl GameEngine {
         let choice = self.choose_action(
             provider,
             EngineDecisionRequest {
+                decided_by_player_id: None,
                 id: format!("replacement:{}:{decision_id}", card.instance_id),
                 kind: DecisionKind::ReplacementChoice,
                 player_id: card.controller.clone(),
@@ -814,6 +827,7 @@ impl GameEngine {
         let choice = self.choose_action(
             provider,
             EngineDecisionRequest {
+                decided_by_player_id: None,
                 id: format!("replacement:{}:{decision_id}", card.instance_id),
                 kind: DecisionKind::ReplacementChoice,
                 player_id: card.controller.clone(),
@@ -868,6 +882,7 @@ impl GameEngine {
         let choice = self.choose_action(
             provider,
             EngineDecisionRequest {
+                decided_by_player_id: None,
                 id: format!("replacement:{}:{decision_id}", card.instance_id),
                 kind: DecisionKind::ReplacementChoice,
                 player_id: card.controller.clone(),
@@ -929,6 +944,7 @@ impl GameEngine {
         let choice = self.choose_action(
             provider,
             EngineDecisionRequest {
+                decided_by_player_id: None,
                 id: format!("replacement:{}:{decision_id}", card.instance_id),
                 kind: DecisionKind::ReplacementChoice,
                 player_id: card.controller.clone(),

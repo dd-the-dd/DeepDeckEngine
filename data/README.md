@@ -1,6 +1,26 @@
 # Local card catalog
 
-DeepDeckEngine does not redistribute Scryfall bulk data or card images.
+DeepDeckEngine does not redistribute Scryfall bulk data, card texts or card
+images. It ships one table of printed values, described next.
+
+## Printed values
+
+`printed-values/printed-values-v1.tsv` holds, for each card face that prints
+one, its English name and its power and toughness, loyalty or defense. The
+engine reads them there when a game starts, so a planeswalker enters with its
+loyalty whatever the caller sent or left out. For a face the table knows, the
+table wins; any other card (custom, or newer than the table) keeps the caller's
+values, and a game is refused when nobody states them. A custom card must not
+reuse the name of a printed card.
+
+The values come from a Scryfall `default_cards` snapshot of December 28, 2026.
+Rebuild the table when a set is released, from a snapshot you already have:
+
+```powershell
+python scripts/build-printed-values.py --snapshot D:\data\default-cards.json
+```
+
+## Catalog file
 
 Generate or obtain the minimized catalog through your own permitted data
 pipeline, place it at `data/cards-minimized.json`, or point the engine to it:

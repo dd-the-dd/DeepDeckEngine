@@ -12,6 +12,7 @@ use crate::search::seat::Seat;
 use crate::search::step::Step;
 use deepdeck_net::build::reader::known_library_depth;
 use deepdeck_net::cards::readers::wished;
+use deepdeck_net::kinds::protected_colors;
 use deepdeck_net::{Ir, Live, Map, PetriNet, Set, Sym, Transition, sym};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -325,6 +326,8 @@ pub struct Planned {
     /// The card of the creature the last chosen step sacrifices, and the state it is in.
     pub sacrifice: Option<Sym>,
     pub sacrifice_state: Option<&'static str>,
+    /// The colour the step's protection is from, chosen as it resolves.
+    pub colour: Option<char>,
     /// The target the step's trigger picks as it resolves: (the cards it may be of, the target's card, it is theirs).
     pub aimed: Option<(Set<Sym>, Sym, bool)>,
     pub picks: Option<Picks>,
@@ -484,6 +487,7 @@ impl Planner {
         self.note_shortcut(decision);
         let response = self
             .planned_sacrifice(decision)
+            .or_else(|| self.coloured(decision))
             .unwrap_or_else(|| self.fall_back(decision));
         // no proof is ever run: `_proof_verified` is None
         let told = self.explanation.borrow().clone();
@@ -820,6 +824,35 @@ impl Planner {
         Some(decision.choose(&action))
     }
 
+    /// The colour asked as a protection resolves: the one the plan gives it for.
+    fn coloured(&self, decision: &Decision) -> Option<Ir> {
+        let colour = self.planned.borrow().colour?;
+        if !decision.is("resolutionChoice") {
+            return None;
+        }
+        let word = match colour {
+            'W' => "white",
+            'U' => "blue",
+            'B' => "black",
+            'R' => "red",
+            _ => "green",
+        };
+        let says = |value: &Ir| value.sym().is_some_and(|v| v.eq_ignore_ascii_case(word));
+        let action = decision.actions().into_iter().find(|a| {
+            let mut values = a.decisions().entries().iter().map(|(_, v)| v);
+            values.any(|v| says(v) || v.is_list() && v.items().iter().any(says))
+        })?;
+        self.planned.borrow_mut().colour = None;
+        self.count("planned.colour");
+        self.explain_choice(
+            decision,
+            word.into(),
+            format!("Protection from {word}: the plan's step gives it."),
+            "net-astar/v1",
+        );
+        Some(decision.choose(&action))
+    }
+
     pub fn explain_choice(&self, decision: &Decision, choice: Sym, reason: String, model: &str) {
         *self.explanation.borrow_mut() = Ir::map([
             ("kind", Ir::Str(decision.kind())),
@@ -836,6 +869,10 @@ impl Planner {
             let mut planned = self.planned.borrow_mut();
             planned.sacrifice = sacrificed.map(|kind| kind_name(net, Sym::new("me"), kind));
             planned.sacrifice_state = sacrificed_state(t);
+            planned.colour = match protected_colors(t.told("grant").sym())[..] {
+                [colour] => Some(colour),
+                _ => None,
+            };
         }
         let kind = if t.is("cast") {
             "castSpell"

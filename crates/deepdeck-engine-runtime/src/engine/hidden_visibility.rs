@@ -58,7 +58,7 @@ pub(super) const SEARCHED_LIBRARY_OWNER: &str = "@searchedLibraryOwner";
 /// from, with the player whose zone it is: `candidates.zone` of a `cards`
 /// candidate set, and every `cardsInZone` set under `from` (a union of
 /// zones, as Surgical Extraction searches graveyard, hand and library).
-fn searched_hidden_zone_references(effect: &Value) -> Vec<&Value> {
+pub(super) fn searched_hidden_zone_references(effect: &Value) -> Vec<&Value> {
     fn collect<'a>(value: &'a Value, zones: &mut Vec<&'a Value>) {
         match value {
             Value::Object(object) => {

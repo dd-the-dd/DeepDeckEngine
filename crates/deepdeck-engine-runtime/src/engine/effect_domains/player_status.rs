@@ -20,6 +20,7 @@ fn supports_known_effect(effect: &Value) -> bool {
             player_reference_supported(&effect["player"])
                 && effect.get("bindTurn").is_none_or(Value::is_string)
         }
+        Some("controlPlayer") => player_control::control_player_supported(effect),
         Some("grantNoMaximumHandSize") => player_reference_supported(&effect["player"]),
         Some("loseGame" | "winGame") => player_reference_supported(&effect["player"]),
         // CR 723.1: no operand; the turn domain owns the action.
@@ -245,6 +246,13 @@ impl GameEngine {
                         bindings.insert(binding.to_string(), RuntimeBinding::Integer(turn_id));
                     }
                     self.state.rule_modifiers.push(modifier);
+                }
+            }
+            Some("controlPlayer") => {
+                if let Some(player_id) =
+                    self.resolve_player(&effect["player"], stack_object, bindings)
+                {
+                    self.gain_control_of_player(effect, &player_id, stack_object);
                 }
             }
             Some("ventureDungeon") => {

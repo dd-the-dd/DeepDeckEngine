@@ -98,6 +98,7 @@ fn glaring_aegis_enchants_any_creature_and_taps_only_an_opponents() {
     enchantable.sort_unstable();
     assert_eq!(enchantable, vec!["opposing-dragon", "own-bear"]);
     let priority = EngineDecisionRequest {
+        decided_by_player_id: None,
         id: "priority".to_string(),
         kind: DecisionKind::Priority,
         player_id: "player-0".to_string(),
@@ -291,6 +292,7 @@ fn a_granted_tap_ability_is_a_distinct_labeled_action() {
     );
     assert_eq!(printed.len() + granted.len(), activations.len());
     let request = EngineDecisionRequest {
+        decided_by_player_id: None,
         id: "priority".to_string(),
         kind: DecisionKind::Priority,
         player_id: "player-0".to_string(),

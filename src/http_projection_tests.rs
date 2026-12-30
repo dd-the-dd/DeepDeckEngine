@@ -189,6 +189,7 @@ fn an_agent_observation_carries_the_engine_calculated_stats_of_a_pumped_creature
     wurm.counters.insert("+1/+1".to_string(), 2);
     view.state.players[0].battlefield.push(wurm);
     let request = crate::engine::EngineDecisionRequest {
+        decided_by_player_id: None,
         id: "priority:1".to_string(),
         kind: crate::engine::DecisionKind::Priority,
         player_id: "player-2".to_string(),
@@ -955,4 +956,55 @@ fn a_seat_told_its_playable_cards_opens_one_and_announces_x() {
         .expect("test worker starts")
         .join()
         .expect("test worker passes");
+}
+
+/// CR 724.4-724.5: whoever controls a player gets that player's decision and
+/// sees their hand, but not the cards they own outside the game.
+#[test]
+fn a_controlled_players_decision_and_hand_go_to_the_controller() {
+    let (_, mut view) = hidden_search_session(oracle_definition(
+        "spark",
+        "Spark",
+        "Instant",
+        "You gain 1 life.",
+    ));
+    let sideboard_card = view.state.players[0].library[0].clone();
+    view.state.players[0].sideboard = vec![sideboard_card];
+    let decision = view.decision.as_mut().expect("a pending decision");
+    assert_eq!(decision.player_id, "one");
+    decision.decided_by_player_id = Some("two".to_string());
+    view.state.rule_modifiers.push(json!({
+        "kind": "playerControl",
+        "controllerId": "two",
+        "playerId": "one",
+        "window": "nextTurn",
+        "createdAt": 1,
+    }));
+    let named = |view: &GameSessionView| {
+        view.state.players[0]
+            .hand
+            .iter()
+            .filter(|card| card.definition.name == "Spark")
+            .count()
+    };
+    let held = view.state.players[0].hand.len();
+    assert!(held > 0);
+
+    let controller = project_session_view(view.clone(), "two");
+    let decision = controller.decision.as_ref().expect("the controller's");
+    assert_eq!(decision.player_id, "one");
+    assert_eq!(decision.deciding_player_id(), "two");
+    assert_eq!(named(&controller), held);
+    assert_ne!(
+        controller.state.players[0].sideboard[0].definition.name,
+        "Spark"
+    );
+
+    let controlled = project_session_view(view, "one");
+    assert!(controlled.decision.is_none());
+    assert_eq!(named(&controlled), held);
+    assert_ne!(
+        controlled.state.players[1].hand[0].definition.name, "Spark",
+        "the controlled player learns nothing of the controller"
+    );
 }

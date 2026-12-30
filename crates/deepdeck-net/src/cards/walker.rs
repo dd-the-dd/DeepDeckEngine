@@ -1595,7 +1595,37 @@ impl<'a> CardWalker<'a> {
         }
     }
 
+    /// "Reveals the top card of a library. If it's a land card, ...": the card as each branch finds it, one the condition's
+    /// filter accepts, or one it does not.
+    fn top_card_sorted(&self, condition: &Ir) -> [Option<(Sym, Ir)>; 2] {
+        let (object, where_) = (condition.get("object"), condition.get("where"));
+        let id = text(object, "binding");
+        let bound = self.bindings.get(&id).filter(|b| {
+            condition.kind() == "objectMatchesFilter"
+                && object.kind() == "singleBoundObject"
+                && where_.is_map()
+                && *b.get("look") == one()
+        });
+        let Some(bound) = bound else {
+            return [None, None];
+        };
+        let top = bound.without(&["look"]);
+        let other = ir!({"kind": "not", "operand": where_});
+        [where_.clone(), other].map(|w| Some((id, top.with("where", w))))
+    }
+
     pub fn effect(&mut self, effect: &Ir, path: &str, optional: bool) {
+        // an action whose subject is the player the event names: "you" inside it is that player (the Engine's
+        // `effect_performer`)
+        let performer = effect.get("performer");
+        let theirs;
+        let effect = if performer.kind() == "triggeringPlayer" && !self.event_controlled(performer)
+        {
+            theirs = as_player(&effect.without(&["performer"]), performer);
+            &theirs
+        } else {
+            effect
+        };
         let outer = self.either;
         self.either = ["player", "recipient", "performer"].iter().any(|who| {
             effect.get(who).kind() == "triggeringPlayer" && self.event_controlled(effect.get(who))
@@ -1644,8 +1674,14 @@ impl<'a> CardWalker<'a> {
                 if kind == "conditional" && effect.get("condition").is_map() {
                     self.condition(effect.get("condition"), &format!("{path}.condition"));
                 }
-                self.effects(effect.get("then"), &format!("{path}.then"), optional);
-                self.effects(effect.get("else"), &format!("{path}.else"), optional);
+                let sorted = self.top_card_sorted(effect.get("condition"));
+                for (branch, narrowed) in ["then", "else"].into_iter().zip(sorted) {
+                    let kept = narrowed.map(|(id, bound)| (id, self.bindings.insert(id, bound)));
+                    self.effects(effect.get(branch), &format!("{path}.{branch}"), optional);
+                    if let Some((id, Some(bound))) = kept {
+                        self.bind(id, bound);
+                    }
+                }
             }
             "chooseOneEffect" => {
                 // Modal: each option may be the one chosen (Pestermite: tap or untap).

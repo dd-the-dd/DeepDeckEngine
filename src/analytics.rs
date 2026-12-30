@@ -2845,6 +2845,7 @@ mod tests {
             calculated_stats: Default::default(),
         };
         let request = EngineDecisionRequest {
+            decided_by_player_id: None,
             id: "test".to_string(),
             kind: DecisionKind::Priority,
             player_id: "player-1".to_string(),

@@ -259,8 +259,9 @@ impl GameEngine {
         nonpass_action_taken: bool,
     ) -> Result<ReplayedPriority, EngineError> {
         let player_id = self.state.players[player_index].id.clone();
-        let requires_explicit_pass = protocol.requests_explicit_priority_pass(&player_id);
-        let submits = protocol.submits_priority_actions(&player_id);
+        let requires_explicit_pass =
+            protocol.requests_explicit_priority_pass(self.state.deciding_player_id(&player_id));
+        let submits = protocol.submits_priority_actions(self.state.deciding_player_id(&player_id));
         // Whether the window would ask the player (see `should_prompt`), and
         // whether its decision has more than one option.
         let asked = |summary: &ReplayOptionSummary| {

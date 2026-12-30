@@ -107,7 +107,8 @@ impl GameEngine {
             options.extend(standing);
             options
         };
-        let mut decision = EngineDecisionRequest {
+        let decision = EngineDecisionRequest {
+            decided_by_player_id: None,
             id: decision_id.to_string(),
             kind: DecisionKind::Priority,
             player_id: self.state.players[player_index].id.clone(),
@@ -116,11 +117,13 @@ impl GameEngine {
             choice: None,
             options: unopened(),
         };
+        // CR 724.5: whoever controls the player answers, its own way.
+        let mut decision = self.state.addressed_request(&decision).into_owned();
         let mut opened = None::<OpenedCard>;
-        let told = provider.told_playable_cards(&decision.player_id);
+        let told = provider.told_playable_cards(decision.deciding_player_id());
         let mut refusal = None;
         let mut refusals = 0;
-        let submits = provider.submits_priority_actions(&decision.player_id);
+        let submits = provider.submits_priority_actions(decision.deciding_player_id());
         let (rounds, refusals_allowed) = if told {
             (usize::MAX, usize::MAX)
         } else if submits {
