@@ -6,6 +6,8 @@
 //! change a result; the benchmark, which runs only with
 //! `DEEPDECK_PERF_BENCH=1`, times repeated calls.
 
+#[path = "many_permanents_tests.rs"]
+mod many_permanents_tests;
 #[path = "recorded_board_tests.rs"]
 mod recorded_board_tests;
 
