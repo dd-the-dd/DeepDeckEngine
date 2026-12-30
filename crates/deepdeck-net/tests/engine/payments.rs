@@ -27,7 +27,10 @@ fn asking(name: &'static str, text: &str) -> Printed {
 }
 
 fn cards(names: &[&str]) -> Vec<Value> {
-    names.iter().map(|name| at(name, json!({}))).collect()
+    names
+        .iter()
+        .map(|name| json!({"definitionId": name}))
+        .collect()
 }
 
 /// Permanents, each told apart from the others of its name.

@@ -96,15 +96,18 @@ fn a_card_is_paid_for_unless_its_mana_wins() {
     }
 }
 
-/// "When you do" is weighed with the payment: over three walls, only the Bear with two counters more and flying deals four.
+/// "When you do" is weighed with the payment: over three walls, only the Bear with two counters more and flying
+/// deals four, and there is no next turn: their own Bear is lethal.
 #[test]
 fn a_payment_and_the_target_that_follows_win_the_game() {
-    let cards = Match::new(&[GUIDE, BEAR, MEMNITE, MOUNTAIN], &[WALL]);
+    let cards = Match::new(&[GUIDE, BEAR, MEMNITE, MOUNTAIN], &[WALL, BEAR]);
+    let mut theirs = named(&["Wall", "Wall", "Wall"]);
+    theirs.push(at("Bear", json!({"tapped": true})));
     let there = json!({
     "turnNumber": 5, "activePlayerId": "me", "step": "precombatMain", "players": [
-        {"playerId": "me", "life": 20, "counters": {"energy": 3},
+        {"playerId": "me", "life": 2, "counters": {"energy": 3},
          "battlefield": named(&["Guide of Souls", "Bear", "Memnite", "Mountain"]), "library": named(&["Mountain"; 12])},
-        {"playerId": "opponent", "life": 4, "battlefield": named(&["Wall", "Wall", "Wall"]), "library": named(&["Wall"; 12])},
+        {"playerId": "opponent", "life": 4, "battlefield": theirs, "library": named(&["Wall"; 12])},
     ]});
     let (said, agent) = answers(&cards, &there, "");
     let counters = agent.value_counters.borrow().clone();
