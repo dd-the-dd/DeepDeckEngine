@@ -142,7 +142,7 @@ fn the_copy_counts_once_two_other_lands_pay_for_it() {
     let with = |more: &[&str], library: &str| {
         let there = [&["Dark Depths", "Thespian's Stage"][..], more].concat();
         // (a card that may be played, so that there is a decision to read)
-        let mine = json!({"battlefield": row(&there), "hand": row(&["Memnite"]), "library": row(&[library; 20])});
+        let mine = json!({"battlefield": row(&there), "hand": row(&["Memnite"]), "library": row(&[library; 15])});
         odds(&cards, "copy", "Dark Depths", mine)
     };
     for taxed in [&[][..], &["Sphere of Resistance"]] {
@@ -198,7 +198,7 @@ fn each_piece_takes_the_land_drop_of_a_turn() {
 #[test]
 fn the_colours_have_to_be_there() {
     let cards = Match::new(
-        &[REANIMATE, ENTOMB, WURM, FOREST, SWAMP, GIANT, SPHERE],
+        &[REANIMATE, ENTOMB, WURM, FREE, FOREST, SWAMP, GIANT, SPHERE],
         &[ISLAND],
     );
     let with = |there: &[&str]| {
