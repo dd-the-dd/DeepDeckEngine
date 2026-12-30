@@ -34,6 +34,34 @@ fn asks(decision: &Decision) -> Option<Sym> {
     Some(Sym::from(format!("stack:{}", parts.get(at + 1)?)))
 }
 
+/// The object that resolves when I was asked nothing while it was on the stack: its card's spell, or the only ability of its
+/// card that asks for such cards.
+fn unseen(decision: &Decision, card: &Ir) -> Option<Ir> {
+    let definition = card.get("definition");
+    let item =
+        ir!({"card": card.clone(), "controller": decision.player_id, "targets": Ir::empty()});
+    let line = definition.get("typeLine").py_str();
+    if ["Instant", "Sorcery"]
+        .iter()
+        .any(|kind| line.contains(kind))
+    {
+        return Some(item);
+    }
+    let asks = |rule: &&Ir| {
+        rule.walk().into_iter().any(|node| {
+            let id = text(node.get("id"));
+            let named = id.as_str().trim_end_matches(|c: char| c.is_ascii_digit());
+            ASKED.contains(&named)
+        })
+    };
+    let mut rules = definition.get("rules").items().iter().filter(asks);
+    let only = rules.next()?;
+    rules.next().is_none().then(|| {
+        item.with("abilityKind", only.kind())
+            .with("abilityRule", only.clone())
+    })
+}
+
 /// The cards an option takes, as a move of the net is compared with them.
 fn taking(ids: &[Sym]) -> Action {
     let cards = ids
@@ -76,6 +104,7 @@ impl TreeAgent {
         } else {
             let options: Vec<Action> = sets.iter().map(|ids| taking(ids)).collect();
             let item = self.on_stack.borrow().get(&stack).cloned();
+            let item = item.or_else(|| unseen(decision, &card));
             let read = attempt(|| {
                 self.way_weighed(decision, item.as_ref()?, name, &options, "picks")
                     .ok()
