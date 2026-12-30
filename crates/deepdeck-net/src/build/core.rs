@@ -1,6 +1,7 @@
 //! Port of `petri_build_core.py`: the state every rule family shares, the IR quantities as arc weights, the
 //! filters on cards and kinds, the enter and event signals, and what a permanent leaving takes with it.
 
+use crate::build::legends::tokens_not_legendary;
 use crate::build::statics::card_types;
 use crate::build::tools::Entry;
 use crate::build::turn::rules_net;
@@ -494,6 +495,8 @@ pub struct Builder {
     pub entered: Vec<Sym>,
     pub etb: Map<Sym, Vec<Entry>>,
     pub etb_if: Map<Sym, Vec<(Entry, (Sym, f64))>>,
+    /// The permanents a spell untaps by targeting them (`chosen_untaps`).
+    pub untapped_targets: Vec<super::chosen_untaps::Untapped>,
     pub untapped_lands: Set<Sym>,
     pub target_bases: Map<Sym, Arc<Transition>>,
     /// The moves of `target_bases` whose base is an object of its own in Python, not the net's move of that id
@@ -535,6 +538,8 @@ pub struct Builder {
     pub flash_requests: Map<Sym, (Sym, Ir, bool, Sym)>,
     /// The cards with suspend (side, card), and the time counters they are exiled with (`suspend`).
     pub suspended: Map<(Sym, Sym), i64>,
+    /// The cards an effect may exile with time counters, and the most it puts on them (`cards_given_time`).
+    pub given_time: Map<(Sym, Sym), i64>,
     pub offered: Map<Sym, (Sym, Sym, Ir, i64)>,
     pub gives: Map<Sym, (Sym, Sym, crate::cards::readers::Give)>,
     pub nth_draws: Map<Sym, (Sym, i64)>,
@@ -626,6 +631,10 @@ pub struct Builder {
     /// "Whenever a Ninja you control deals combat damage to a player": (its trigger place, side, card, which creatures).
     pub combat_watchers: Vec<(Sym, Sym, Sym, Ir)>,
     pub block_triggers: Vec<(Sym, Sym, Sym, (Sym, Ir, bool))>,
+    /// What triggers when the other player destroys a permanent (`destructions_watched`).
+    pub destroyed_watchers: Vec<super::destructions::Waiting>,
+    /// What triggers once for a declaration of attackers (`attack_declarations`).
+    pub attack_declared: Vec<super::attack_declarations::Waiting>,
     pub statics: Vec<(Sym, Sym, Ir)>,
     pub scope: Option<(Sym, Sym)>,
     /// The counters the ability has put on its own permanent before the effect being read (`counters_put_before`).
@@ -649,6 +658,8 @@ pub struct Builder {
     pub copy_arcs: Vec<(Sym, Expr)>,
     pub named_effects: Map<(Sym, Sym), Vec<crate::build::names::NamedEffect>>,
     pub named_moves: Map<(Sym, Sym), Map<Sym, Set<Sym>>>,
+    /// Per lasting bonus place, the counters of the permanents that chose a creature type and give it (`typed_counters`).
+    pub typed_pools: Map<Sym, Vec<Sym>>,
     /// The kind a creature leaves and the one it goes to as an Aura falls off it: one creature, though neither kind is in the
     /// lineage of the other (`same_object_moved`).
     pub shed_kinds: Set<((Sym, Sym), (Sym, Sym))>,
@@ -658,6 +669,11 @@ pub struct Builder {
     pub given_types: Vec<(Sym, Sym, Ir)>,
     /// The statics that change what a land tapped for mana makes: the marker of their source, the modifier (`land_mana_replaced`).
     pub land_mana: Vec<(Sym, Ir)>,
+    /// The permanents that enter tapped by a static of their own (`sources_enter_tapped`).
+    pub tapped_themselves: Vec<(Sym, Sym)>,
+    pub mana_multipliers: Vec<crate::build::mana_multiplied::ManaMultiplier>,
+    pub enchanted_costs: Vec<crate::build::enchanted_costs::EnchantedCost>,
+    pub enchanted_sizes: Vec<crate::build::enchanted_costs::EnchantedSize>,
     /// Per `perCast:` place: the spells it counts, and the marker of its source (`taxes_per_spell`).
     pub taxed_per_cast: Map<Sym, (Sym, Sym)>,
     pub holds: Vec<(Sym, Sym, Sym, Sym, i64, Ir)>,
@@ -1374,6 +1390,9 @@ impl Builder {
                     .place_as(sym!("damaged:{q}"), "counter", Some(q), "", false),
                 1.0,
             );
+        }
+        if let Some(counted) = self.events_counted(quantity, side) {
+            return counted;
         }
         if kind == "sumPowers" && of_creatures() {
             // the total power of a side's creatures: each kind's, by how many are in play, and their +1/+1 counters
@@ -2465,6 +2484,8 @@ impl Builder {
         legendary: bool,
     ) -> Sym {
         let definition = self.defined(side, card).cloned().unwrap_or_else(Ir::empty);
+        let mut rules = definition.get("rules").items().iter();
+        let legendary = legendary && !rules.any(tokens_not_legendary);
         let (power, toughness) =
             body.unwrap_or_else(|| (read::power(&definition), read::toughness(&definition)));
         let kind = sym!(

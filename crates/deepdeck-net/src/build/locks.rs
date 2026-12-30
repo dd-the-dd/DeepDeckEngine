@@ -812,7 +812,7 @@ impl Builder {
     }
 
     /// Is {T} in the cost of this mana ability? (a basic land type's has no rule of its own)
-    fn taps_for_mana(&self, t: &Transition) -> bool {
+    pub fn taps_for_mana(&self, t: &Transition) -> bool {
         self.activated_mana(t)
             .is_none_or(|(_, _, rule)| rule.get("costs").items().iter().any(|c| c.kind() == "tap"))
     }

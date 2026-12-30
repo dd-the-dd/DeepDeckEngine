@@ -1,9 +1,12 @@
 //! Port of `petri_build_abilities.py`: activated and triggered abilities, and the signals that feed triggers.
 
 use super::attachments::enchants_own;
+use super::attack_declarations::{Declared, declared_attack};
 use super::core::{Builder, card_of};
 use super::counters::any_exiled;
+use super::destructions::DESTROYED_BY_FOE;
 use super::effects::times;
+use super::life_payments::{paid_life, pays_life};
 use super::statics::IN_PLAY;
 use super::tools::{
     Entry, none_in, one, parts, path_of, rest_after, some_in, tag, terms_of, text_of, text_or, tok,
@@ -1477,6 +1480,7 @@ impl Builder {
             let block = block_event(item);
             let mut blocks = false; // read as a block trigger
             let mut arrived: Option<Ir> = None;
+            let mut declared: Option<Declared> = None;
             let mut chapters: Vec<i64> = vec![];
             let label: Option<Sym> = if kind == "stepBegan" {
                 // (`step_pass` reads whose step it is: its controller's, or `@` the player's)
@@ -1559,6 +1563,13 @@ impl Builder {
                         .collect::<Vec<_>>()
                         .join(", ")
                 ))
+            } else if kind == DESTROYED_BY_FOE && player == "controllerOf" {
+                Some("a permanent of its controller's is destroyed".into())
+            } else if pays_life(item) {
+                Some("life paid".into())
+            } else if let Some(found) = declared_attack(item) {
+                declared = Some(found);
+                Some("attackers are declared".into())
             } else if let Some(found) = arrival(item) {
                 arrived = Some(found);
                 Some("put into a graveyard".into())
@@ -1628,7 +1639,7 @@ impl Builder {
                 } else {
                     self.combat_watchers.push((place, side, name, where_));
                 }
-            } else if kind == "controlledCreaturesAttacked" {
+            } else if kind == "controlledCreaturesAttacked" && declared.is_none() {
                 self.attack_triggers
                     .push((place, side, item.get("where").clone()));
             } else if let Some(block) = block.filter(|_| blocks) {
@@ -1703,6 +1714,17 @@ impl Builder {
                 }
             } else if attached {
                 // registered above
+            } else if kind == DESTROYED_BY_FOE {
+                self.destroyed_watchers
+                    .push((place, side, name, index, item.get("where").clone())); // `destructions_watched`
+            } else if kind == "lifeLost" {
+                for (s, there) in &places {
+                    let listening = self.listeners.entry(paid_life(*s)).or_default();
+                    listening.push((*there, side, name)); // `life_payments`
+                }
+            } else if let Some(declared) = declared {
+                self.attack_declared
+                    .push((place, side, name, index, declared)); // `attack_declarations`
             } else if let Some(arrived) = arrived {
                 let yard = rule.get("triggerZone").text() == "graveyard";
                 self.arrivals.push(
