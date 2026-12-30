@@ -3,7 +3,7 @@
 name: Net short speed
 on:
   push:
-    branches: ["feat/net-short-speed"]
+    branches: ["feat/net-short-room"]
 permissions:
   contents: read
 env:
@@ -27,23 +27,6 @@ jobs:
           name: probe
           path: probe
           retention-days: 3
-  changes:
-    name: changes (${{ matrix.pair }})
-    needs: build
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        pair: ["taxes green", "taxes breakfast", "few few", "taxes taxes"]
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: probe
-      - shell: bash
-        run: |
-          chmod +x probe
-          CHANGES=1 MEASURE="${{ matrix.pair }} short" timeout 2400 ./probe --nocapture --exact compact_speed::a_measure_of_the_two_nets 2>&1 | grep --line-buffered -E "^(BUILT|SEARCH|STAGES|CAUSES|NAMED|GROWTH|GREW|PARTS|CHANGES|WHY|PROGRESS)|panicked|FAILED" || echo "STOPPED|${{ matrix.pair }}"
   timing:
     name: timing (${{ matrix.pair }})
     needs: build
@@ -60,4 +43,4 @@ jobs:
       - shell: bash
         run: |
           chmod +x probe
-          MEASURE="${{ matrix.pair }} short" timeout 2400 ./probe --nocapture --exact compact_speed::a_measure_of_the_two_nets 2>&1 | grep --line-buffered -E "^(BUILT|SEARCH|STAGES|CAUSES|NAMED|PROGRESS)|panicked|FAILED" || echo "STOPPED|${{ matrix.pair }}"
+          MEASURE="${{ matrix.pair }} short" timeout 2400 ./probe --nocapture --exact compact_speed::a_measure_of_the_two_nets 2>&1 | grep --line-buffered -E "^(BUILT|SEARCH|STAGES|ROOM|CAUSES|NAMED|PROGRESS)|panicked|FAILED" || echo "STOPPED|${{ matrix.pair }}"

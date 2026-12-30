@@ -851,6 +851,15 @@ fn search(what: &str, start: &Rc<Live>, places: &[(&str, &str)], most: f64) -> R
                 let took = wrote.elapsed().as_secs_f64();
                 writing += took;
                 stages(what);
+                println!(
+                    "ROOM|{what}|time {again}|kernel {} MiB, was {} MiB|{} items left behind, were {}|moves {}|peak {} MiB",
+                    net.kernel_bytes() >> 20,
+                    before.kernel_bytes() >> 20,
+                    net.lost(),
+                    before.lost(),
+                    net.transitions.len(),
+                    peak()
+                );
                 if let Some(changes) = &mut changes {
                     changes.see(&before, &net, took);
                     println!(
