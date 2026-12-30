@@ -116,7 +116,7 @@ fn said(table: &Table) -> bool {
 }
 
 /// My main phase with these permanents, these cards in my hand and my graveyard; the other player's permanents.
-fn main_phase(mine: Vec<Value>, foes: Vec<Value>, hand: &[&str], graveyard: &[&str]) -> Value {
+pub fn main_phase(mine: Vec<Value>, foes: Vec<Value>, hand: &[&str], graveyard: &[&str]) -> Value {
     let named = |cards: &[&str]| -> Vec<Value> {
         cards.iter().map(|c| json!({"definitionId": c})).collect()
     };
@@ -191,7 +191,7 @@ fn shown(moves: &BTreeSet<String>) -> String {
     names.join(", ")
 }
 /// What I may cast at my first priority, the same in the Engine and in the net.
-fn cast(table: &Table, position: &Value) -> String {
+pub fn cast(table: &Table, position: &Value) -> String {
     let asked = table.try_turns(position, 1, |_, request| {
         (!mine(request)).then(|| idle(request))
     });

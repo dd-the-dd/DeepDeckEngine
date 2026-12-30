@@ -437,6 +437,8 @@ impl Builder {
         self.net.breath.stage("blank_moves", &self.net);
         self.prowess();
         self.net.breath.stage("prowess", &self.net);
+        self.enchanted_costs_less();
+        self.net.breath.stage("enchanted_costs_less", &self.net);
         self.equipment_moves();
         self.net.breath.stage("equipment_moves", &self.net);
         self.exile_instead();
@@ -505,6 +507,8 @@ impl Builder {
         self.net.breath.stage("power_block_restrictions", &self.net);
         self.combat_restrictions();
         self.net.breath.stage("combat_restrictions", &self.net);
+        self.attacks_alone();
+        self.net.breath.stage("attacks_alone", &self.net);
         self.regenerations();
         self.net.breath.stage("regenerations", &self.net);
         self.zero_toughness_dies();
@@ -533,6 +537,8 @@ impl Builder {
         self.net.breath.stage("auras_leave", &self.net);
         self.count_bonuses();
         self.net.breath.stage("count_bonuses", &self.net);
+        self.enchanted_sizes_kept();
+        self.net.breath.stage("enchanted_sizes_kept", &self.net);
         self.artifacts_leave();
         self.net.breath.stage("artifacts_leave", &self.net);
         self.permanent_counters_leave();
@@ -704,10 +710,14 @@ impl Builder {
         self.net.breath.stage("marks_follow", &self.net);
         self.read_flags();
         self.net.breath.stage("read_flags", &self.net);
+        self.sources_enter_tapped();
+        self.net.breath.stage("sources_enter_tapped", &self.net);
         self.enters_tapped();
         self.net.breath.stage("enters_tapped", &self.net);
         self.untaps_entered();
         self.net.breath.stage("untaps_entered", &self.net);
+        self.tapped_arrivals();
+        self.net.breath.stage("tapped_arrivals", &self.net);
         self.life_gain_prohibited();
         self.net.breath.stage("life_gain_prohibited", &self.net);
         // the presence, count and tally guards: every kind of the card is now known
@@ -731,6 +741,8 @@ impl Builder {
         self.net.breath.stage("counter_locks", &self.net);
         self.locks();
         self.net.breath.stage("locks", &self.net);
+        self.mana_multiplied();
+        self.net.breath.stage("mana_multiplied", &self.net);
         self.land_mana_replaced();
         self.net.breath.stage("land_mana_replaced", &self.net);
         self.free_locks();

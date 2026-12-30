@@ -51,7 +51,7 @@ const STRUCTURAL: [&str; 26] = [
     "chooseNumber",
     "unattachPermanent",
 ];
-const STATIC_NEUTRAL: [&str; 22] = [
+const STATIC_NEUTRAL: [&str; 24] = [
     "blockRestriction", // (the build tells those it does not read: `CombatRule`)
     "retainUnspentMana",
     "grantKeyword",
@@ -74,6 +74,8 @@ const STATIC_NEUTRAL: [&str; 22] = [
     "legendRuleDoesNotApply",
     "increaseOwnCastingCost",
     "convertUnspentMana",
+    "multiplyManaProduction",
+    "attackAlone",
 ];
 const COUNT_KINDS: [&str; 6] = [
     "countObjects",
@@ -1268,6 +1270,10 @@ impl<'a> CardWalker<'a> {
                     x! {"effect": kind},
                 );
             }
+            // (a copy token's: `Builder::copy_kind`)
+            "removeSupertype" if objects.kind() == "self" => {}
+            // (its own entry, not another permanent's)
+            "permanentsEnterTapped" if objects.kind() == "self" => {}
             // Hosers on the opponent: their triggers (Torpor Orb), their spells, their lands.
             "suppressTriggerCreation"
             | "prohibitCast"

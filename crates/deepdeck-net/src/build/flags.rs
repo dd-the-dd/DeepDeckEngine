@@ -129,7 +129,7 @@ fn idle(side: Sym, kind: Sym) -> Vec<Sym> {
 }
 
 /// One of the arcs is on an idle place of `kind`.
-fn from_idle(arcs: &Arcs, side: Sym, kind: Sym) -> bool {
+pub fn from_idle(arcs: &Arcs, side: Sym, kind: Sym) -> bool {
     arcs.iter()
         .any(|(p, _)| holds(*p, side, kind) && IDLE_ZONES.contains(&parts(*p).0))
 }

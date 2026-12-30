@@ -1,6 +1,7 @@
 //! Port of `petri_build_core.py`: the state every rule family shares, the IR quantities as arc weights, the
 //! filters on cards and kinds, the enter and event signals, and what a permanent leaving takes with it.
 
+use crate::build::legends::tokens_not_legendary;
 use crate::build::statics::card_types;
 use crate::build::tools::Entry;
 use crate::build::turn::rules_net;
@@ -636,6 +637,11 @@ pub struct Builder {
     pub given_types: Vec<(Sym, Sym, Ir)>,
     /// The statics that change what a land tapped for mana makes: the marker of their source, the modifier (`land_mana_replaced`).
     pub land_mana: Vec<(Sym, Ir)>,
+    /// The permanents that enter tapped by a static of their own (`sources_enter_tapped`).
+    pub tapped_themselves: Vec<(Sym, Sym)>,
+    pub mana_multipliers: Vec<crate::build::mana_multiplied::ManaMultiplier>,
+    pub enchanted_costs: Vec<crate::build::enchanted_costs::EnchantedCost>,
+    pub enchanted_sizes: Vec<crate::build::enchanted_costs::EnchantedSize>,
     /// Per `perCast:` place: the spells it counts, and the marker of its source (`taxes_per_spell`).
     pub taxed_per_cast: Map<Sym, (Sym, Sym)>,
     pub holds: Vec<(Sym, Sym, Sym, Sym, i64, Ir)>,
@@ -2422,6 +2428,8 @@ impl Builder {
         legendary: bool,
     ) -> Sym {
         let definition = self.defined(side, card).cloned().unwrap_or_else(Ir::empty);
+        let mut rules = definition.get("rules").items().iter();
+        let legendary = legendary && !rules.any(tokens_not_legendary);
         let (power, toughness) =
             body.unwrap_or_else(|| (read::power(&definition), read::toughness(&definition)));
         let kind = sym!(
