@@ -21438,11 +21438,11 @@ mod owned_exile_count_runtime;
 mod parsed_card_support;
 #[path = "tests/pay_by_hand_runtime.rs"]
 mod pay_by_hand_runtime;
-#[path = "tests/tapped_others_payment_runtime.rs"]
-mod tapped_others_payment_runtime;
 #[path = "tests/prevention_rider_runtime.rs"]
 mod prevention_rider_runtime;
 #[path = "tests/repeated_loop_choices_runtime.rs"]
 mod repeated_loop_choices_runtime;
+#[path = "tests/tapped_others_payment_runtime.rs"]
+mod tapped_others_payment_runtime;
 #[path = "tests/tribute_and_enlist_runtime.rs"]
 mod tribute_and_enlist_runtime;
