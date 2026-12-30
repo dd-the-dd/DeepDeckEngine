@@ -206,7 +206,12 @@ pub fn unless_discard(definition: &Ir, path: Sym) -> Option<(Ir,)> {
 }
 
 fn player_target(definition: &Ir, path: Sym) -> Option<Ir> {
-    target_decision(definition, path, &["player".into(), "recipient".into()])
+    let keys = ["player".into(), "recipient".into()];
+    // (the tokens of "target player creates")
+    let created = || target_decision(definition, path, &["controller".into()]);
+    let made = node_at(definition.get("rules"), path);
+    target_decision(definition, path, &keys)
+        .or_else(|| (made.kind() == "createTokens").then(created).flatten())
 }
 
 /// Is the effect at `path` aimed at a chosen target that may be either player (its candidates are players or any target,
@@ -1227,11 +1232,13 @@ impl Builder {
                     piece
                 };
                 entered.extend(self.tokens_enter(owner, token, count, &types));
-                outputs.extend(if spec.is_map() {
-                    self.times_tokens(owner, &entered)
-                } else {
-                    entered
-                });
+                if spec.is_map() {
+                    entered = self.times_tokens(owner, &entered);
+                }
+                for arc in &entered {
+                    self.note_player_arc(r.ability, side, name, edge, owner, *arc);
+                }
+                outputs.extend(entered);
             }
             "mana" => {} // mana abilities are read with their colours; reducers are statics
             "stack" if let Some((where_, anew)) = self.copied_spells(&r.card, edge) => {
@@ -1343,7 +1350,11 @@ impl Builder {
             }
             entered.push((place, amount));
         }
-        outputs.extend(self.times_tokens(owner, &entered));
+        let entered = self.times_tokens(owner, &entered);
+        for arc in &entered {
+            self.note_player_arc(r.ability, side, name, edge, owner, *arc);
+        }
+        outputs.extend(entered);
     }
 
     /// Whether another edge of the same effect targets a player's things (`res:<player>:`).
@@ -2330,7 +2341,9 @@ impl Builder {
     /// An effect on a target player (damage to any target, "target player loses life", "target player draws") reaches the
     /// one player chosen (CR 115.1): the move hits the opponent, and a variant hits its controller instead. The walker
     /// gives the opponent's arc, and both players' when it reads the target as either: the variant keeps one of them. The
-    /// effects aimed at one chosen player move together (one variant, not one per effect).
+    /// effects aimed at one chosen player move together (one variant, not one per effect); two players chosen apart ("target
+    /// player creates", "target player draws" of two modes) are told by their decision (`aims`), and `targetPlayer` when they
+    /// are the same.
     ///
     /// An arc equal to a noted one is taken for it; once a number is chosen, one arc for each noted: another effect may do
     /// as much with that number alone.
@@ -2346,7 +2359,8 @@ impl Builder {
             {
                 continue;
             }
-            for group in groups.values() {
+            for (chosen, group) in groups {
+                let chosen = chosen.split_once('#').map_or("", |(_, id)| id);
                 let of = |who: Sym| group.get(&who).map_or(&[][..], Vec::as_slice);
                 let (foes, owns) = (of(foe), of(side));
                 if foes.is_empty() {
@@ -2376,24 +2390,51 @@ impl Builder {
                         continue;
                     }
                     let without = |arcs: &Arcs, gone: &[(Sym, Expr)]| split(arcs, gone).1;
+                    // (what is taken, a mill's cards: an arc that gives is not one of a target that leaves)
+                    let taken = |noted: &[(Sym, Expr)]| -> Arcs {
+                        let gives = |arc: &&(Sym, Expr)| base.outputs.contains(*arc);
+                        noted.iter().filter(|arc| !gives(arc)).copied().collect()
+                    };
                     let mut aimed = without(&base.outputs, foes);
                     for foe in &there {
                         // the same effect on its controller: the walker's own arc, else the foe's mirrored
-                        let place = sym!(
-                            "{}:{side}",
-                            foe.0
-                                .as_str()
-                                .rsplit_once(':')
-                                .map_or(foe.0.as_str(), |(front, _)| front)
-                        );
-                        if !base
-                            .outputs
-                            .iter()
-                            .any(|arc| arc.0 == place && owns.contains(arc))
+                        let (zone, at, kind) = foe.0.parts();
+                        let named = at == other(side).as_str() && !kind.is_empty();
+                        let place = if named {
+                            sym!("{zone}:{side}:{kind}")
+                        } else {
+                            let front = foe.0.as_str().rsplit_once(':');
+                            sym!(
+                                "{}:{side}",
+                                front.map_or(foe.0.as_str(), |(front, _)| front)
+                            )
+                        };
+                        // (what the other player's own cards see of it is not mirrored on mine)
+                        let mirrored = !named || !foe.0.starts_with("trig:") && self.net.has(place);
+                        if mirrored
+                            && !base
+                                .outputs
+                                .iter()
+                                .any(|arc| arc.0 == place && owns.contains(arc))
                         {
                             aimed.push((place, foe.1));
                         }
                     }
+                    let before = base.told("aims").entries();
+                    let aims = |who: &str| {
+                        let all = base.told("aims").with(chosen, who);
+                        let same = before.iter().all(|(_, other)| *other == *who);
+                        let said = if same { Ir::from(who) } else { Ir::Null };
+                        base.provenance.with("aims", all).with("targetPlayer", said)
+                    };
+                    // (one name for each when several players are chosen)
+                    let own = |of: Sym, one: &str, more: &str| {
+                        if before.is_empty() {
+                            sym!("{of}{one}")
+                        } else {
+                            sym!("{of}{more}{chosen}")
+                        }
+                    };
                     // a mill also takes the cards from the library of the player it is aimed at; a keyword granted to a
                     // team (its transfers) and the resets go with each variant
                     let made =
@@ -2407,20 +2448,24 @@ impl Builder {
                             transfers: base.transfers.clone(),
                             max_fires: base.max_fires,
                             paid: base.paid.clone(),
-                            provenance: base.provenance.with("targetPlayer", who),
+                            provenance: aims(who),
                             ..Transition::new(id, base.kind.as_str(), base.side, base.card, label)
                         };
                     variants.push(made(
                         base.id,
                         base.label,
-                        without(&base.inputs, owns),
+                        without(&base.inputs, &taken(owns)),
                         without(&base.outputs, owns),
                         "opponent",
                     ));
                     variants.push(made(
-                        sym!("{}^self", base.id),
-                        sym!("{}, aimed at its controller", base.label),
-                        without(&base.inputs, foes),
+                        own(base.id, "^self", "^self="),
+                        own(
+                            base.label,
+                            ", aimed at its controller",
+                            ", its controller for ",
+                        ),
+                        without(&base.inputs, &taken(foes)),
                         aimed,
                         "me",
                     ));

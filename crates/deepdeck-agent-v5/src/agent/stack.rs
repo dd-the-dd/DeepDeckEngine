@@ -170,6 +170,27 @@ const WHERE: [&str; 11] = [
     "bf", "tapped", "new", "atk", "struck", "done", "pair", "blocking", "gy", "exile", "hand",
 ];
 
+/// The players a way is aimed at, each once.
+fn players_told(way: &Transition) -> Vec<Sym> {
+    let aims = way.told("aims").entries().iter();
+    let mut told: Vec<Sym> = aims.filter_map(|(_, who)| who.sym()).collect();
+    if told.is_empty() {
+        told.extend(way.told("targetPlayer").sym());
+    }
+    told.sort();
+    told.dedup();
+    told
+}
+
+/// Whether each player chosen apart is the one the way has there.
+fn told_by_decision(way: &Transition, item: &Ir) -> bool {
+    let controller = Sym::from(item.get("controller").py_str());
+    let given = item.get("targets");
+    way.told("aims").entries().iter().all(|(id, who)| {
+        !matches!(target(given.get(id)), Some(Target::Player(p)) if (p == controller) != (*who == "me"))
+    })
+}
+
 /// The ways that are on the targets the object was given, each with what it has left to do: those that do, best first by where
 /// the target is. None when the net tells its ways apart by their target and has none on this one, or not on all of them.
 pub fn on_targets(
@@ -216,23 +237,20 @@ pub fn on_targets(
     }
     let aimed: Vec<&Seen> = aimed.into_iter().flatten().collect();
     let cards_only = aimed.iter().all(|c| !on_table(c));
-    let said: Vec<(Option<Sym>, Vec<Sym>)> = ways
+    let said: Vec<(Vec<Sym>, Vec<Sym>)> = ways
         .iter()
-        .map(|(way, _)| {
-            (
-                way.told("targetPlayer").sym(),
-                told_on(tree, way, cards_only),
-            )
-        })
+        .map(|(way, _)| (players_told(way), told_on(tree, way, cards_only)))
         .collect();
     // (what no way says, the net does not tell apart)
-    let player_told = said.iter().any(|(player, _)| player.is_some());
+    let player_told = said.iter().any(|(told, _)| !told.is_empty());
     let card_told = said.iter().any(|(_, kinds)| !kinds.is_empty());
     let mut found: Vec<(i64, (Move, Move))> = vec![];
-    for ((way, effect), (player, kinds)) in ways.into_iter().zip(said) {
-        let on_player = match player {
-            Some(player) => players.contains(&player),
-            None => players.is_empty() || !player_told,
+    for ((way, effect), (told, kinds)) in ways.into_iter().zip(said) {
+        let on_player = if told.is_empty() {
+            players.is_empty() || !player_told
+        } else {
+            told.iter().all(|player| players.contains(player))
+                && (told.len() == 1 || told_by_decision(&way, item))
         };
         let (mut left, mut rank) = (aimed.clone(), 0);
         let on_cards = kinds.iter().all(|kind| {

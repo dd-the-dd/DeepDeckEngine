@@ -582,14 +582,8 @@ impl Planner {
         }
         // the card of my hand the plan exiles to pay: another one may be what the plan is about
         actions.retain(|a| same_pitch(t, decision, a));
-        let aimed = t.told("targetPlayer");
-        if *aimed == "me" || *aimed == "opponent" {
-            let mine = *aimed == "me";
-            actions = or_all(actions, |a| {
-                target_players(a.raw().get("decisions"))
-                    .iter()
-                    .any(|p| (*p == decision.player_id) == mine)
-            });
+        if t.told("targetPlayer").truthy() || several_aims(t) {
+            actions = or_all(actions, |a| aimed_as_told(t, decision, a) == Some(true));
         }
         if actions.len() > 1 {
             // of copies of one name, the one in the state the move needs
@@ -2082,8 +2076,6 @@ pub fn fits_targets(decision: &Decision, net: &PetriNet, t: &Transition, action:
         }
     }
     // the players
-    let aimed = t.provenance.get("targetPlayer");
-    let wanted = if *aimed == *"me" { me() } else { opponent() };
     let side_of_player = |id: Sym| {
         if id == decision.player_id {
             me()
@@ -2091,9 +2083,11 @@ pub fn fits_targets(decision: &Decision, net: &PetriNet, t: &Transition, action:
             opponent()
         }
     };
-    if players.iter().any(|id| side_of_player(*id) != wanted)
-        || players.is_empty() && aimed.truthy()
-    {
+    if several_aims(t) {
+        if aimed_as_told(t, decision, action) != Some(true) {
+            return Fit::No;
+        }
+    } else if !one_player(decision, t, &players) {
         return Fit::No;
     }
     // the cards
@@ -2281,13 +2275,43 @@ pub fn target_ids(value: &Ir) -> Set<Sym> {
 
 /// Is the player the action targets the one the move is aimed at? One that names none fits any move.
 pub fn same_player(t: &Transition, decision: &Decision, action: &Action) -> bool {
+    aimed_as_told(t, decision, action).unwrap_or(true)
+}
+
+/// Whether the move says who each of several players chosen apart is ("target player" of two modes).
+fn several_aims(t: &Transition) -> bool {
+    t.told("aims").entries().len() > 1
+}
+
+/// Whether the players the action targets are those the move is aimed at; None when one of the two names none.
+fn aimed_as_told(t: &Transition, decision: &Decision, action: &Action) -> Option<bool> {
+    let decisions = action.decisions();
+    let on = |chosen: &Ir, who: &Ir| {
+        let named = target_players(chosen);
+        let as_told = |p: &Sym| (*p == decision.player_id) == (*who == "me");
+        (!named.is_empty()).then(|| named.iter().any(as_told))
+    };
+    if several_aims(t) {
+        let aims = t.told("aims").entries().iter();
+        let told: Vec<bool> = aims
+            .filter_map(|(id, who)| on(decisions.get(id), who))
+            .collect();
+        return (!told.is_empty()).then(|| told.iter().all(|as_told| *as_told));
+    }
     let aimed = t.told("targetPlayer");
-    let named = target_players(action.raw().get("decisions"));
-    !(*aimed == "me" || *aimed == "opponent")
-        || named.is_empty()
-        || named
-            .iter()
-            .any(|p| (*p == decision.player_id) == (*aimed == "me"))
+    if *aimed == "me" || *aimed == "opponent" {
+        on(action.raw().get("decisions"), aimed)
+    } else {
+        None
+    }
+}
+
+/// The one player the move names, or the other one when it names none, and nobody else.
+fn one_player(decision: &Decision, t: &Transition, players: &[Sym]) -> bool {
+    let aimed = t.told("targetPlayer");
+    let mine = *aimed == "me";
+    let named = |id: &Sym| (*id == decision.player_id) == mine;
+    players.iter().all(named) && !(players.is_empty() && aimed.truthy())
 }
 
 /// Does the action exile from my hand the card the move pays with? One that names none fits any move.
