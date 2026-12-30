@@ -58,68 +58,37 @@ impl GameEngine {
                 else {
                     return Ok(());
                 };
-                let outputs = self.try_runtime_mana_options(
+                let scalar = |expression: &Value| {
+                    self.runtime_numeric_expression(expression, stack_object, bindings, decisions)
+                };
+                let asked = self.ask_mana_groups(
                     &effect["mana"],
                     &player_id,
                     stack_object,
-                    bindings,
-                    decisions,
+                    &scalar,
+                    provider,
                 )?;
-                let options = match outputs {
-                    mana_projection_context::ExecutableManaOutputs::NoMana(_) => return Ok(()),
-                    mana_projection_context::ExecutableManaOutputs::Choices(options) => options,
-                };
-                let symbols = if options.len() <= 1 {
-                    let Some(only) = options.into_iter().next() else {
-                        return Err(EngineError::new(
-                            "mana.execution.empty-choice-set: executable output invariant failed",
-                        ));
-                    };
-                    only
+                let symbols = if let Some(symbols) = asked {
+                    symbols
                 } else {
-                    let actions = options
-                        .iter()
-                        .enumerate()
-                        .map(|(index, symbols)| LegalAction {
-                            id: format!("resolve:{}:mana:{index}", stack_object.id),
-                            kind: ActionKind::ChooseResolution,
-                            player_id: player_id.clone(),
-                            label: format!(
-                                "Add {}",
-                                symbols
-                                    .iter()
-                                    .map(|symbol| format!("{{{symbol}}}"))
-                                    .collect::<String>()
-                            ),
-                            card_instance_id: Some(stack_object.card.instance_id.clone()),
-                            payment_sources: Vec::new(),
-                            decisions: BTreeMap::from([("manaChoice".to_string(), json!(symbols))]),
-                            targets: BTreeMap::new(),
-                            target_order: Vec::new(),
-                            attacker_id: None,
-                            blocker_id: None,
-                        })
-                        .collect::<Vec<_>>();
-                    self.choose_action(
+                    let outputs = self.try_runtime_mana_options(
+                        &effect["mana"],
+                        &player_id,
+                        stack_object,
+                        bindings,
+                        decisions,
+                    )?;
+                    let options = match outputs {
+                        mana_projection_context::ExecutableManaOutputs::NoMana(_) => return Ok(()),
+                        mana_projection_context::ExecutableManaOutputs::Choices(options) => options,
+                    };
+                    self.choose_mana_output(
+                        format!("resolution:{}:mana", stack_object.id),
+                        &player_id,
+                        stack_object,
+                        options,
                         provider,
-                        EngineDecisionRequest {
-                            decided_by_player_id: None,
-                            id: format!("resolution:{}:mana", stack_object.id),
-                            kind: DecisionKind::ResolutionChoice,
-                            player_id: player_id.clone(),
-                            source_card: Some(stack_object.card.clone()),
-                            source_card_instance_id: Some(stack_object.card.instance_id.clone()),
-                            choice: None,
-                            options: actions,
-                        },
                     )?
-                    .decisions["manaChoice"]
-                        .as_array()
-                        .into_iter()
-                        .flatten()
-                        .filter_map(Value::as_str)
-                        .map(ToOwned::to_owned)
-                        .collect()
                 };
                 if symbols.is_empty() {
                     // A selected zero-output branch resolves without producing
@@ -193,5 +162,66 @@ impl GameEngine {
             }
         }
         Ok(())
+    }
+
+    /// One of `options`, asked when there are several.
+    pub(in crate::engine) fn choose_mana_output(
+        &self,
+        request_id: String,
+        player_id: &str,
+        stack_object: &StackObject,
+        options: Vec<Vec<String>>,
+        provider: &mut dyn DecisionProvider,
+    ) -> Result<Vec<String>, EngineError> {
+        if options.len() <= 1 {
+            return options.into_iter().next().ok_or_else(|| {
+                EngineError::new(
+                    "mana.execution.empty-choice-set: executable output invariant failed",
+                )
+            });
+        }
+        let actions = options
+            .iter()
+            .enumerate()
+            .map(|(index, symbols)| LegalAction {
+                id: format!("resolve:{}:mana:{index}", stack_object.id),
+                kind: ActionKind::ChooseResolution,
+                player_id: player_id.to_string(),
+                label: format!(
+                    "Add {}",
+                    symbols
+                        .iter()
+                        .map(|symbol| format!("{{{symbol}}}"))
+                        .collect::<String>()
+                ),
+                card_instance_id: Some(stack_object.card.instance_id.clone()),
+                payment_sources: Vec::new(),
+                decisions: BTreeMap::from([("manaChoice".to_string(), json!(symbols))]),
+                targets: BTreeMap::new(),
+                target_order: Vec::new(),
+                attacker_id: None,
+                blocker_id: None,
+            })
+            .collect::<Vec<_>>();
+        let chosen = self.choose_action(
+            provider,
+            EngineDecisionRequest {
+                decided_by_player_id: None,
+                id: request_id,
+                kind: DecisionKind::ResolutionChoice,
+                player_id: player_id.to_string(),
+                source_card: Some(stack_object.card.clone()),
+                source_card_instance_id: Some(stack_object.card.instance_id.clone()),
+                choice: None,
+                options: actions,
+            },
+        )?;
+        Ok(chosen.decisions["manaChoice"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .map(ToOwned::to_owned)
+            .collect())
     }
 }

@@ -20,6 +20,7 @@ mod picks;
 mod repeats;
 mod repeats_win;
 mod returned;
+mod shares;
 mod storm;
 mod tolls;
 mod unless;

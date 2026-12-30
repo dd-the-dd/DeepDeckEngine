@@ -1113,7 +1113,9 @@ impl TreeAgent {
             }
             if !entering {
                 return or_v2(
-                    or_note(&|| self.mana_chosen(decision)).or_else(|| self.picked(decision)),
+                    or_note(&|| self.mana_chosen(decision))
+                        .or_else(|| or_note(&|| self.mana_shared(decision)))
+                        .or_else(|| self.picked(decision)),
                 );
             }
             return or_v2(self.entered(decision).or_else(|| self.entry_paid(decision)));
@@ -1307,6 +1309,60 @@ impl TreeAgent {
         if offered.len() < 2 || offered.len() != actions.len() {
             return Ok(None);
         }
+        let (best, told) = self.mana_weighed(decision, offered.keys().copied().collect())?;
+        self.say(
+            decision,
+            offered[&best].label(),
+            format!("Add {best}: {told}."),
+            ir!({"model": V5}),
+        );
+        Ok(Some(decision.choose(&offered[&best])))
+    }
+
+    /// How many of one colour, of the mana to share between the colours left: the share of the best combination, each one
+    /// played out as `mana_chosen` does. The next colours are asked in their turn, with what was taken before.
+    fn mana_shared(&self, decision: &Decision) -> Found<Option<Ir>> {
+        let choice = decision.choice();
+        let actions = decision.actions();
+        let [action] = actions.as_slice() else {
+            return Ok(None);
+        };
+        let asked = action.decisions().get("manaDistribution").clone();
+        if choice.kind() != "numberSelection" || !asked.get("types").is_list() {
+            return Ok(None);
+        }
+        let texts =
+            |key: &str| -> Vec<String> { asked.get(key).items().iter().map(Ir::py_str).collect() };
+        let (types, taken) = (texts("types"), texts("chosen").concat());
+        let Some(left) = choice
+            .find("maximum")
+            .and_then(whole)
+            .and_then(|n| usize::try_from(n).ok())
+        else {
+            return Ok(None);
+        };
+        let Some(first) = types.first() else {
+            return Ok(None);
+        };
+        let shares = shares_of(&types, left);
+        let made: Vec<Sym> = shares
+            .iter()
+            .map(|share| sym!("{taken}{}", share.concat()))
+            .collect();
+        let (best, told) = self.mana_weighed(decision, made.clone())?;
+        let share = &shares[made.iter().position(|m| *m == best).expect("one of them")];
+        let count = share.iter().filter(|unit| *unit == first).count() as i64;
+        self.say(
+            decision,
+            format!("{count} of {first}"),
+            format!("Add {best}: {told}."),
+            ir!({"model": V5}),
+        );
+        Ok(Some(decision.choose_number(count)))
+    }
+
+    /// The best of some lots of mana added now, and what the best ones are worth.
+    fn mana_weighed(&self, decision: &Decision, offered: Vec<Sym>) -> Found<(Sym, String)> {
         self.begins();
         let bare = decision.bare();
         let seat = self.seat(&bare)?;
@@ -1332,11 +1388,11 @@ impl TreeAgent {
             })
         };
         let prior: Map<Sym, f64> = offered
-            .keys()
+            .iter()
             .map(|made| (*made, tree.note(&root, &holding(*made, &root), me())))
             .collect();
         self.count("mana.weighed");
-        let names = offered.keys().map(|k| (*k, sym!("Add {k}"))).collect();
+        let names = offered.iter().map(|k| (*k, sym!("Add {k}"))).collect();
         let found = self
             .explore(&tree, &prior, &play, &bare, &root, &names, None, None)
             .unwrap_or(prior);
@@ -1346,13 +1402,7 @@ impl TreeAgent {
             .take(4)
             .map(|(k, v)| format!("{v:+.3} ({k})"))
             .collect();
-        self.say(
-            decision,
-            offered[&best].label(),
-            format!("Add {best}: {}.", shown.join(", ")),
-            ir!({"model": V5}),
-        );
-        Ok(Some(decision.choose(&offered[&best])))
+        Ok((best, shown.join(", ")))
     }
 
     /// The copy of a legendary permanent to keep (CR 704.5j): each one played out over the next turns, the others in their
@@ -5052,6 +5102,50 @@ fn settled(got: &Map<Sym, Vec<f64>>) -> bool {
 
 // Not used by v5, not ported: `_plan_passes` (always None), `prefer` (the live `_decide` gives none), `submits`, `store` and `_trace`
 // (the caller's), `_named`
+
+/// The ways to share `left` units between `types`: all of them while they are few, else the ones that repeat a sharing of
+/// fewer units, the odd ones going to the first types of it.
+fn shares_of(types: &[String], left: usize) -> Vec<Vec<String>> {
+    const MOST: usize = 126;
+    fn each(types: &[String], units: usize) -> Vec<Vec<String>> {
+        match types {
+            [] => vec![],
+            [last] => vec![vec![last.clone(); units]],
+            [first, rest @ ..] => (0..=units)
+                .flat_map(|n| {
+                    each(rest, units - n).into_iter().map(move |more| {
+                        let mut all = vec![first.clone(); n];
+                        all.extend(more);
+                        all
+                    })
+                })
+                .collect(),
+        }
+    }
+    // (the number of ways to share n units between k types, by Pascal's rule)
+    let ways = |n: usize| {
+        let mut row = vec![1_usize; n + 1];
+        for _ in 1..types.len() {
+            for i in 1..=n {
+                row[i] = row[i].saturating_add(row[i - 1]);
+            }
+        }
+        row[n]
+    };
+    let units = (1..=left)
+        .take_while(|n| ways(*n) <= MOST)
+        .last()
+        .unwrap_or(left.min(1));
+    let mut out = vec![];
+    for few in each(types, units) {
+        let mut all: Vec<String> = few.iter().cycle().take(left).cloned().collect();
+        all.sort_by_key(|unit| types.iter().position(|kind| kind == unit));
+        if !out.contains(&all) {
+            out.push(all);
+        }
+    }
+    out
+}
 
 #[cfg(test)]
 mod tests {
