@@ -638,8 +638,8 @@
                 "contains": "untapPermanent"
               },
               {
-                "pointer": "/condition",
-                "contains": "tapped"
+                "pointer": "/condition/kind",
+                "equals": "isTapped"
               }
             ]
           }
