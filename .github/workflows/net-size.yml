@@ -2,7 +2,8 @@
 name: Net size
 
 on:
-  pull_request:
+  push:
+    branches: [fix/v5-enter-as-copy]
     paths: ["crates/deepdeck-net/**", "crates/deepdeck-agent-v5/**", ".github/workflows/net-size.yml"]
 
 permissions:
@@ -27,13 +28,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 2
+          fetch-depth: 0
       - name: Install pinned Rust toolchain
         run: rustup show
       - name: Take main's sources
         if: matrix.net == 'main'
         run: |
-          git checkout HEAD^1 -- crates/deepdeck-net/src crates/deepdeck-agent-v5/src
+          git checkout origin/main -- crates/deepdeck-net/src crates/deepdeck-agent-v5/src
           sed -i '/^\/\/\/ A creature in play that shows/,$d; s/{in_play_places, shown_name}/in_play_places/' crates/deepdeck-net/tests/engine/copies.rs
       - run: |
           cargo test --locked --release -p deepdeck-net --test engine -- copies:: --nocapture
@@ -48,13 +49,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 2
+          fetch-depth: 0
       - name: Install pinned Rust toolchain
         run: rustup show
       - name: Take main's sources
         if: matrix.net == 'main'
         run: |
-          git checkout HEAD^1 -- crates/deepdeck-net/src crates/deepdeck-agent-v5/src
+          git checkout origin/main -- crates/deepdeck-net/src crates/deepdeck-agent-v5/src
           sed -i '/^\/\/\/ A creature in play that shows/,$d; s/{in_play_places, shown_name}/in_play_places/' crates/deepdeck-net/tests/engine/copies.rs
       - run: |
           cargo test --locked --release -p deepdeck-agent-v5 --test search -- copies:: --nocapture
@@ -69,13 +70,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 2
+          fetch-depth: 0
       - name: Install pinned Rust toolchain
         run: rustup show
       - name: Take main's sources
         if: matrix.net == 'main'
         run: |
-          git checkout HEAD^1 -- crates/deepdeck-net/src crates/deepdeck-agent-v5/src
+          git checkout origin/main -- crates/deepdeck-net/src crates/deepdeck-agent-v5/src
           sed -i '/^\/\/\/ A creature in play that shows/,$d; s/{in_play_places, shown_name}/in_play_places/' crates/deepdeck-net/tests/engine/copies.rs
       - run: |
           cargo test --locked --release -p deepdeck-net --test engine -- size:: --nocapture
