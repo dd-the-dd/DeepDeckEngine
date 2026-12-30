@@ -181,14 +181,23 @@ const BANNER: Printed = (
     "As this artifact enters, choose a creature type.\nCreatures you control of the chosen type get +1/+1.",
 );
 
-/// The type the agent chooses as this card enters, twice as many Humans in my deck as Merfolk; and its counters.
-fn chosen_type(card: Printed, hand: &str, library: &str) -> (String, String) {
-    let cards = Match::new(&[card, FISH, SOLDIER, SQUIRE, SWAMP], &[SWAMP]);
+const BRUTE: Printed = (
+    "Blind Brute",
+    "Creature — Giant",
+    "{3}{R}",
+    "3/3",
+    "This creature can't block.",
+);
+
+/// The type the agent chooses as this card enters, twice as many Humans in my deck as Merfolk; and its counters. The Brute
+/// kills me in two of their turns: only a creature cast now attacks before that, and it wins.
+fn chosen_type(card: Printed, hand: &str) -> (String, String) {
+    let cards = Match::new(&[card, FISH, SOLDIER, SQUIRE, SWAMP], &[BRUTE, SWAMP]);
     let agent = cards.agent();
     let position = json!({"turnNumber": 5, "activePlayerId": "me", "step": "precombatMain", "players": [
-        {"playerId": "me", "life": 20, "hand": [at(card.0, json!({})), at(hand, json!({}))],
-         "battlefield": [at("Swamp", json!({}))], "library": vec![at(library, json!({})); 12]},
-        {"playerId": "opponent", "life": 20, "library": vec![at("Swamp", json!({})); 12]},
+        {"playerId": "me", "life": 6, "hand": [at(card.0, json!({})), at(hand, json!({}))],
+         "battlefield": [at("Swamp", json!({}))], "library": vec![at("Swamp", json!({})); 12]},
+        {"playerId": "opponent", "life": 2, "battlefield": [at("Blind Brute", json!({}))], "library": vec![at("Swamp", json!({})); 12]},
     ]});
     let mut named = None;
     cards.play(&position, |state, request| {
@@ -217,16 +226,16 @@ fn chosen_type(card: Printed, hand: &str, library: &str) -> (String, String) {
 
 #[test]
 fn a_land_names_the_type_of_the_creature_it_can_pay_for() {
-    let (named, told) = chosen_type(CAVERN, "Small Fish", "Swamp");
+    let (named, told) = chosen_type(CAVERN, "Small Fish");
     assert_eq!(named, "Choose Merfolk", "{told}");
     assert!(told.contains("name.weighed"), "{told}");
-    let (named, told) = chosen_type(CAVERN, "Swamp", "Old Soldier");
+    let (named, told) = chosen_type(CAVERN, "Old Soldier");
     assert_eq!(named, "Choose Human", "{told}");
 }
 
 #[test]
 fn a_type_whose_use_is_not_read_is_the_one_of_my_deck_and_counted() {
-    let (named, told) = chosen_type(BANNER, "Small Fish", "Swamp");
+    let (named, told) = chosen_type(BANNER, "Small Fish");
     assert_eq!(named, "Choose Human", "{told}");
     assert!(told.contains("type.unread.Old Banner"), "{told}");
 }
