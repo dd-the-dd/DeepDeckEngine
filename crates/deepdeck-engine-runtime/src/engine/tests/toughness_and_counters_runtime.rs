@@ -16,6 +16,9 @@ fn checked(rules: Vec<Value>, counters: &[(&str, i32)], damage: i32) -> GameEngi
     let mut engine = test_engine(2);
     engine.state.players[0].battlefield = vec![bear];
     engine
+        .admit_explicit_test_fixture_objects()
+        .expect("fixture objects are admitted with an incarnation");
+    engine
         .check_state_based_actions_with_provider(None)
         .expect("state-based actions are performed");
     engine
