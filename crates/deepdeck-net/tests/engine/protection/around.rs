@@ -174,10 +174,11 @@ fn pairs() -> Vec<Pair> {
             vec![there(CONCLAVE), there(OGRE)],
         )
     };
+    // (the Ogre is a target from the start: the Engine passes for a player who can do nothing)
     let blade = || Scene {
         pool: [&["B", "C"], &["U", "C", "B", "R"]],
         hand: [&["Doom Blade"], &[]],
-        ..main_phase(vec![], vec![there(CONCLAVE), there(KEYRUNE)])
+        ..main_phase(vec![], vec![there(CONCLAVE), there(KEYRUNE), there(OGRE)])
     };
     let reddened = || Scene {
         pool: [&["R"], &[]],
@@ -376,7 +377,7 @@ fn pairs() -> Vec<Pair> {
             ],
         },
         Pair {
-            decks: [&[BLADE], &[CONCLAVE, KEYRUNE]],
+            decks: [&[BLADE], &[CONCLAVE, KEYRUNE, OGRE]],
             asks: vec![
                 (
                     "a spell on a nonblack creature, a land made blue",
@@ -731,8 +732,9 @@ fn passed(case: &Case, mut marking: Marking, what: What) -> Marking {
 }
 
 /// What both nets still get wrong where the Engine is right: the question by parts of its name, and what the net answers
-/// today. Another wrong answer is not known, and a mark no question needs fails. All are one gap: a
-/// spell that sets the colour of its target is not read (the net tells the card in `unread`, asked below), and "becomes red" is cast there with no target.
+/// today. Another wrong answer is not known, and a mark no question needs fails. All are one gap: a spell
+/// that sets the colour of its target is not read (the net tells the card in `unread`, asked below), and "becomes red" is
+/// cast there with no target.
 const KNOWN: [(&str, &str); 6] = [
     (
         "made red, then red given, played",
