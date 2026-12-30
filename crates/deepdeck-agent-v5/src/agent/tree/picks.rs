@@ -151,7 +151,8 @@ impl TreeAgent {
             let item = self.on_stack.borrow().get(&stack).cloned();
             let item = item.or_else(|| unseen(decision, &card));
             let read = attempt(|| {
-                self.way_weighed(decision, item.as_ref()?, name, &options, "picks")
+                let leaves = |at: usize| moved(decision, &card, &sets[at]);
+                self.way_weighed(decision, item.as_ref()?, name, &options, "picks", &leaves)
                     .ok()
                     .flatten()
             });
@@ -215,6 +216,64 @@ impl TreeAgent {
         }
         out.into_values().collect()
     }
+}
+
+/// The observation once these cards are where the instruction puts them. None when that is not told, or when a card does something
+/// as it enters.
+fn moved(decision: &Decision, source: &Ir, ids: &[Sym]) -> Option<Ir> {
+    let raw = &decision.game.raw;
+    let named = format!(
+        "{}:{}",
+        decision.request_id,
+        text(decision.choice().get("decisionId"))
+    );
+    let rules = source.get("definition").get("rules");
+    let to = rules.walk().into_iter().find_map(|node| {
+        let id = text(node.get("cards").get("decisionId"));
+        let asked = !id.is_empty() && named.split(':').any(|part| part == id.as_str());
+        (node.kind() == "moveCards" && asked).then(|| node.get("to"))
+    })?;
+    let zone = ["battlefield", "hand", "graveyard"]
+        .into_iter()
+        .find(|zone| *zone == to.kind())?;
+    let mut cards: Vec<Ir> = vec![];
+    for id in ids {
+        let card = decision.game.card(Some(*id))?.raw().clone();
+        let acts = |rule: &Ir| {
+            let event = rule.get("event");
+            event.kind() == "enterBattlefield" && event.get("object").kind() == "self"
+                || rule.kind() == "replacementEffect"
+        };
+        if zone == "battlefield" && card.get("definition").get("rules").items().iter().any(acts) {
+            return None;
+        }
+        cards.push(
+            card.with("controller", decision.player_id)
+                .with("tapped", to.get("tapped").truthy())
+                .with("summoningSick", true),
+        );
+    }
+    let gone = |card: &Ir| {
+        ids.iter()
+            .any(|id| card.get("instanceId").py_str() == id.as_str())
+    };
+    let seats = raw.get("players").items().iter().map(|seat| {
+        let mut out = seat.clone();
+        for from in ["library", "graveyard", "hand", "exile"] {
+            let held = seat.get(from).items();
+            if held.iter().any(gone) {
+                let left = held.iter().filter(|card| !gone(card)).cloned();
+                out = out.with(from, Ir::list(left.collect::<Vec<Ir>>()));
+            }
+        }
+        if seat.get("id").py_str() == decision.player_id.as_str() {
+            let mut there = out.get(zone).items().to_vec();
+            there.extend(cards.iter().cloned());
+            out = out.with(zone, Ir::list(there));
+        }
+        out
+    });
+    Some(raw.with("players", Ir::list(seats.collect::<Vec<Ir>>())))
 }
 
 /// The cards the selection allows, of the same names together, and how many.

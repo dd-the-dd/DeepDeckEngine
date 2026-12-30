@@ -5,6 +5,8 @@
 //!
 //! - `again:...:all`: a card that gives every card of a library one more colour is on the battlefield, and every card of
 //!   that library then passes the test: the process goes on until the library is empty. Certain, one move.
+//! - `again:...:all` too when the test asks each card milled to be of a kind every card of that library is of: no land in
+//!   the deck, for "until they reveal a land card".
 //! - `again:...:yes` and `again:...:no`: otherwise it depends on the cards milled. `turn_tree` reads them in the order of
 //!   the library it plays; a chance node weighs both by the library left, a proof answers both.
 
@@ -28,6 +30,12 @@ impl Builder {
                     let Some(process) = read_process(&whole) else {
                         continue;
                     }; // (reported where the effect is read)
+                    // (what a permanent does as it enters is done by the move that casts it)
+                    let rule = definition.get("rules").items().get(index as usize);
+                    let enters = rule.is_some_and(|rule| {
+                        let event = rule.get("event");
+                        event.kind() == "enterBattlefield" && event.get("object").kind() == "self"
+                    });
                     for q in players.iter().copied() {
                         let (library, graveyard) = (sym!("lib:{q}"), sym!("gy:{q}"));
                         let first: Vec<Sym> = self
@@ -37,7 +45,8 @@ impl Builder {
                             .filter(|t| {
                                 t.side == Some(side)
                                     && t.card == Some(name)
-                                    && *t.told("ability") == Ir::Int(index)
+                                    && (*t.told("ability") == Ir::Int(index)
+                                        || enters && t.is("cast"))
                                     && t.inputs.iter().any(|(p, _)| *p == library)
                                     && t.outputs.iter().any(|(p, _)| *p == graveyard)
                             })
@@ -202,6 +211,40 @@ impl Builder {
                     sym!("{name} mills the whole library of {q}: every card shares a colour"),
                 )
             });
+        }
+        // no card of this library can stop it, whatever is on the battlefield
+        let always = process.trait_.is_none()
+            && process.where_.truthy()
+            && process.common <= process.count
+            && extra.is_empty()
+            && traits.len() == self.definitions[&q].len();
+        if always {
+            let mut outputs: Arcs = vec![
+                (sym!("libOut:{q}"), everything),
+                (sym!("gy:{q}"), everything),
+            ];
+            for p in &named {
+                let buried = sym!("gy:{}", &p.as_str()[4..]);
+                outputs.push((self.net.place(buried, "card", Some(q)), tok(*p)));
+            }
+            self.net.add(Transition {
+                urgent: true,
+                guards: vec![some, some_in(library)],
+                outputs,
+                provenance: ir!({"card": name, "path": path}),
+                inputs: [(request, tok(request)), (library, everything)]
+                    .into_iter()
+                    .chain(named.iter().map(|p| (*p, tok(*p))))
+                    .collect(),
+                ..Transition::new(
+                    sym!("{base}:all"),
+                    "clear",
+                    Some(side),
+                    Some(name),
+                    sym!("{name} mills the whole library of {q}: no card of it ends that"),
+                )
+            });
+            return;
         }
         let free: Vec<Guard> = whole
             .iter()

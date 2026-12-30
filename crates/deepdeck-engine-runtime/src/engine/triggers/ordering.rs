@@ -69,7 +69,8 @@ impl GameEngine {
         if start == self.state.stack.len() {
             return Ok(());
         }
-        let pending = self.state.stack.split_off(start);
+        // (they stay on the stack while their players are asked: a player sees what it puts in order)
+        let pending = self.state.stack[start..].to_vec();
         let player_count = self.state.players.len().max(1);
         let apnap = (0..player_count)
             .map(|offset| {
@@ -98,6 +99,7 @@ impl GameEngine {
                 .decisions
                 .insert(ORDER_SETTLED.to_string(), Value::Bool(true));
         }
+        self.state.stack.truncate(start);
         self.state.stack.extend(ordered);
         Ok(())
     }

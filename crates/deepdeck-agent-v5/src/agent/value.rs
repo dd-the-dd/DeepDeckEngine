@@ -266,6 +266,12 @@ pub struct TreeAgent {
     pub gone: Cell<(usize, i64)>,
     /// The optional action being done (`tree::optional`), and the objects seen on the stack, by id.
     pub performed: RefCell<Option<Performed>>,
+    /// The order chosen for the cards kept on top of my library.
+    pub on_top: RefCell<Vec<Sym>>,
+    /// The object that had me order cards last, and that order: what its "you may shuffle" keeps.
+    pub just_ordered: RefCell<(String, Vec<Sym>)>,
+    /// The order chosen for triggers put on the stack together, by their ids, the first to resolve first.
+    pub first_to_last: RefCell<Vec<Sym>>,
     /// The cards still to discard of those chosen at once at the end of the turn.
     pub discarding: RefCell<Vec<Sym>>,
     pub on_stack: RefCell<Map<Sym, Ir>>,
@@ -373,6 +379,9 @@ impl TreeAgent {
             gone: Cell::new((0, 0)),
             performed: RefCell::default(),
             discarding: RefCell::default(),
+            on_top: RefCell::default(),
+            just_ordered: RefCell::default(),
+            first_to_last: RefCell::default(),
             on_stack: RefCell::default(),
             went: RefCell::default(),
             stood: RefCell::default(),
@@ -1898,19 +1907,31 @@ pub fn scenarios(line: &Line) -> String {
     format!("Scenarios: {}.", told.join("; "))
 }
 
-/// The names a card goes by (`names`).
+/// The names a card goes by (`names`), those of its faces too.
 fn known_as(card: &Ir) -> Set<Sym> {
-    names(Some(text(card.get("name"))))
+    let faces = shown_faces(card).map(|face| text(face.get("name")));
+    std::iter::once(text(card.get("name")))
+        .chain(faces)
+        .flat_map(|name| names(Some(name)))
+        .collect()
+}
+
+/// The faces of a card that transforms: the Engine names it after the one it shows.
+fn shown_faces(card: &Ir) -> impl Iterator<Item = &Ir> {
+    let rules = card.get("rules").items().iter();
+    rules.flat_map(|rule| rule.get("transformFaces").items())
 }
 
 /// `_faces`: the names of a card, a face each.
 pub fn faces(card: &Ir) -> Vec<Sym> {
-    text(card.get("name"))
-        .as_str()
-        .split(" // ")
+    let mut out: Vec<Sym> = std::iter::once(card)
+        .chain(shown_faces(card))
+        .flat_map(|named| text(named.get("name")).as_str().split(" // "))
         .filter(|name| !name.is_empty())
         .map(crate::agent::decision::fold)
-        .collect()
+        .collect();
+    out.dedup();
+    out
 }
 
 /// The observation once the stack resolves, as far as the cards in play go: each card of the opponent's on it, last in its
