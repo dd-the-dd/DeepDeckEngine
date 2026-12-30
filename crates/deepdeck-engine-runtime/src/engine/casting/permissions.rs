@@ -367,7 +367,7 @@ impl GameEngine {
             && !self.state.players.iter().any(|player| {
                 player.battlefield.iter().any(|permanent| {
                     permanent.controller == player_id
-                        && permanent.definition.type_line.starts_with("Legendary ")
+                        && self.permanent_is_legendary(permanent)
                         && (self.permanent_is_creature(permanent)
                             || has_card_type(&permanent.definition, "Planeswalker"))
                 })
@@ -506,7 +506,7 @@ impl GameEngine {
         }) && self.state.players.iter().any(|player| {
             player.battlefield.iter().any(|permanent| {
                 permanent.controller == player_id
-                    && permanent.definition.type_line.starts_with("Legendary ")
+                    && self.permanent_is_legendary(permanent)
                     && permanent.flags.get("attacking").copied().unwrap_or(false)
             })
         });

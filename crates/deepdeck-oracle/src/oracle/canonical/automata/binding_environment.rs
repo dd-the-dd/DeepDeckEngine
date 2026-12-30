@@ -124,6 +124,11 @@ pub(in crate::oracle::canonical) struct FrameBindings {
     /// creature attacks or would attack (CR 506.2, 508.1c, 509.1b). Only
     /// the static combat-restriction parent sets it.
     pub combat_defending_player: bool,
+    /// The amount being read is that of a static change of the source's own
+    /// power or toughness: `defending player` names the player the source is
+    /// attacking now (CR 506.2, 611.3a). Only the static amount parent sets
+    /// it.
+    pub attacked_player_amount: bool,
     /// The card selector of the permanent an earlier program step put onto
     /// the battlefield, when a following independent step inherits that
     /// moved permanent as its antecedent (`inherit_program_step_antecedents`,
@@ -3491,6 +3496,12 @@ pub(in crate::oracle::canonical) fn recognize_bound_player_reference(
     environment: &BindingEnvironment,
 ) -> MachineResult<BoundPlayerReference> {
     if defending_player_starts(cursor) {
+        if environment.frame.attacked_player_amount {
+            cursor.enter("player-subject.defending-player");
+            cursor.consume_phrase(&["defending", "player"])?;
+            cursor.enter("player-subject.complete");
+            return Ok(BoundPlayerReference::DefendingPlayer);
+        }
         return recognize_defending_player(cursor, environment.frame.defending_player);
     }
     if that_player_starts(cursor) {
@@ -3592,6 +3603,17 @@ pub(in crate::oracle::canonical) fn with_combat_defending_player<T>(
 ) -> T {
     let mut environment = installed_binding_environment(cursor);
     environment.frame.combat_defending_player = true;
+    with_installed_environment(cursor, environment, read)
+}
+
+/// Reads the amount of a static change of the source's own power or
+/// toughness: `defending player` in it is the player the source attacks.
+pub(in crate::oracle::canonical) fn with_attacked_player_amount<T>(
+    cursor: &mut OracleTokenCursor<'_>,
+    read: impl FnOnce(&mut OracleTokenCursor<'_>) -> T,
+) -> T {
+    let mut environment = installed_binding_environment(cursor);
+    environment.frame.attacked_player_amount = true;
     with_installed_environment(cursor, environment, read)
 }
 

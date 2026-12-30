@@ -376,7 +376,7 @@ fn trait_write(modifier: &Value) -> Option<String> {
     let (prefix, key) = match value_kind(modifier) {
         Some("addCardType" | "temporaryCardType" | "removeCardTypeWhile") => ("type", "cardType"),
         Some("addSubtype" | "temporarySubtype") => ("subtype", "subtype"),
-        Some("addSupertype") => ("supertype", "supertype"),
+        Some("addSupertype" | "removeSupertype") => ("supertype", "supertype"),
         Some("setSubtypes") => return Some("subtype:*".into()),
         // Only land types are set or added (CR 305.7, 205.1a).
         Some("setLandSubtype" | "nonbasicLandsBecomeMountains" | "addAllBasicLandTypes") => {

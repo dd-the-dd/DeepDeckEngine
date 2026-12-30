@@ -816,6 +816,11 @@ pub(in crate::engine) fn battlefield_static_modifier_supported(modifier: &Value)
                 && modifier["cardType"].is_string()
                 && condition_supported(&modifier["condition"])
         }
+        Some("removeSupertype") => {
+            static_object_selector_supported(&modifier["objects"])
+                && modifier["supertype"].as_str() == Some("Legendary")
+                && modifier.get("condition").is_none()
+        }
         Some("replaceGraveyardDestination") => {
             replacement_pipeline::graveyard_destination_modifier_supported(modifier)
         }

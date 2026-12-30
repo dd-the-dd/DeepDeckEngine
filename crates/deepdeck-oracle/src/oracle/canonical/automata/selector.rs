@@ -3053,8 +3053,13 @@ fn recognize_player_relation(
                             // 109.4); the program lowering resolves the
                             // declared target as it does a relation anchor.
                             cursor.require(
-                                matches!(other, super::BoundPlayerReference::Bound(_))
-                                    || matches!(
+                                matches!(
+                                    other,
+                                    super::BoundPlayerReference::Bound(_)
+                                        // Only the static amount of the
+                                        // attacking source reads it.
+                                        | super::BoundPlayerReference::DefendingPlayer
+                                ) || matches!(
                                         other,
                                         super::BoundPlayerReference::ObjectRelation {
                                             object: super::PermanentEffectReference::Target(_),
