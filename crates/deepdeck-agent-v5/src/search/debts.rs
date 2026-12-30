@@ -74,6 +74,10 @@ impl Debts {
     pub fn owed(&self, marking: &Marking) -> bool {
         self.places.iter().any(|p| marking.at(*p) >= 1.0)
     }
+
+    fn count(&self, marking: &Marking) -> f64 {
+        self.places.iter().map(|p| marking.at(*p)).sum()
+    }
 }
 
 /// What `value` is once its player loses at a later step: a loss, a little better than one now, the order kept.
@@ -182,6 +186,17 @@ impl WinShare {
             let t = self.net.transitions.need(stepped.0.transition);
             if loses(&t) {
                 found = t.side;
+                break;
+            }
+            // (a trigger with nothing to choose resolves with the pass into its step)
+            if self.debts.count(&stepped.1) < self.debts.count(&current)
+                && let Some(over) = self.result(&stepped.1, self.player)
+            {
+                found = match over {
+                    v if v < 0.0 => Some(self.player),
+                    v if v > 0.0 => Some(self.opponent),
+                    _ => None,
+                };
                 break;
             }
             current = stepped.1.clone();
