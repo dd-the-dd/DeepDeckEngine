@@ -197,7 +197,12 @@ impl Builder {
             let asks: Arcs = t
                 .inputs
                 .iter()
-                .filter(|arc| arc.0.starts_with("trig:") || arc.0.starts_with("retarget:"))
+                .filter(|(p, _)| {
+                    let fronts = ["trig:", "retarget:"];
+                    fronts.iter().any(|front| p.starts_with(front))
+                        || p.starts_with("owed:")
+                            && (p.contains(":enters:") || p.contains(":reflex:"))
+                })
                 .copied()
                 .collect();
             let unpaid = sym!("{}~unpaid", t.id);

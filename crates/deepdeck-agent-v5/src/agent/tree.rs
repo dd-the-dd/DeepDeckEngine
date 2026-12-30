@@ -2622,6 +2622,7 @@ impl TreeAgent {
             end = tree.net.settle(&tree.net.try_fire(&end, &t)?);
         }
         self.count("repeat.found");
+        self.repeats.set(true);
         let first = tree.net.transitions.need(steps.first()?.transition).label;
         Some(Line {
             value: 1.0,
@@ -3824,6 +3825,7 @@ impl TreeAgent {
     ) -> Ir {
         let net = &seat.net;
         let marking = point.map_or(&seat.marking, |p| &p.marking);
+        self.repeats.set(false);
         let choice = self
             .weigh(decision, seat, going_on, point.map(|p| &p.marking))
             .or_else(|| self.choice.borrow().clone());
@@ -3929,11 +3931,19 @@ impl TreeAgent {
             actions = vec![passing];
             top = None;
         }
+        // beside a repetition that wins, what follows a line's last play is weighed again: its reading over two turns, which
+        // passes there, does not hold the repetition its playouts went on with
+        let cut = played
+            .filter(|line| self.repeats.get() && line.plays > 0)
+            .map(|line| Line {
+                scenarios: vec![],
+                ..line.clone()
+            });
         match (played, &choice) {
             (Some(line), Some(choice)) => self.keep(
                 seat,
                 choice,
-                line,
+                cut.as_ref().unwrap_or(line),
                 going_on.map(|plan| &plan.origin),
                 going_on.map(|plan| plan.refused.borrow().clone()),
             ),

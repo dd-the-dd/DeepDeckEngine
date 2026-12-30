@@ -2,6 +2,7 @@
 //! The cards are compiled from their Oracle text, as for a match.
 
 mod cast_facts;
+mod compact;
 mod equipment;
 mod graveyard_pick;
 mod impending;
@@ -10,6 +11,7 @@ mod mill_until;
 mod names;
 mod offers;
 mod protection;
+mod same_moves;
 mod tolls;
 
 use deepdeck_card_compiler::{PlayableCardInput, compile_playable_card};
@@ -17,12 +19,13 @@ use deepdeck_engine_runtime::engine::{
     ActionKind, CardDefinition, DecisionProvider, EngineDecisionRequest, EngineError, GameEngine,
     GamePosition, GameSetup, GameState, LegalAction, PlayerDeck, TargetRef,
 };
-use deepdeck_net::build::builder::build_petri_net;
+use deepdeck_net::build::builder::{build_petri_net, build_short_net};
 use deepdeck_net::build::reader::marking_from_decision;
-use deepdeck_net::stop::Breath;
+use deepdeck_net::stop::{Breath, Stop, catching, raise};
 use deepdeck_net::{Ir, Live, Marking, Sym, ir};
 use deepdeck_oracle::oracle::OracleCardParseRequest;
 use serde_json::{Value, json};
+use std::cell::Cell;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
@@ -83,26 +86,68 @@ pub fn playable((name, type_line, cost, _, text): Printed) -> bool {
     compile_playable_card(card).is_ok_and(|c| c.unexecutable_rule_count == 0)
 }
 
+/// The net asked: the one the agent reads, or the compact one (`build_short_net`).
+#[derive(Clone, Copy, Debug)]
+pub enum Form {
+    Agent,
+    Compact,
+}
+
 /// A pair of decks: its net, and what the Engine needs to play it.
 pub struct Table {
     decks: [Vec<CardDefinition>; 2],
-    pub net: Live,
+    pub net: &'static Live,
+    /// The net, with the creature states met so far (`whole`).
+    grown: Cell<&'static Live>,
 }
 
 impl Table {
+    /// With the net the agent reads.
     pub fn new(mine: &[Printed], theirs: &[Printed]) -> Self {
-        Self::of([mine, theirs].map(|cards| cards.iter().map(|c| compiled(*c)).collect()))
+        Self::formed(Form::Agent, mine, theirs)
+    }
+    /// With the net of this form.
+    pub fn formed(form: Form, mine: &[Printed], theirs: &[Printed]) -> Self {
+        let read = |cards: &[Printed]| cards.iter().map(|c| compiled(*c)).collect();
+        Self::made(form, [read(mine), read(theirs)])
     }
 
+    /// The same, of definitions.
     pub fn of(decks: [Vec<CardDefinition>; 2]) -> Self {
+        Self::made(Form::Agent, decks)
+    }
+    fn made(form: Form, decks: [Vec<CardDefinition>; 2]) -> Self {
         let [me, opponent] = decks.each_ref().map(|cards| {
             let json = serde_json::to_string(cards).expect("definitions");
             Ir::parse(&json).expect("definitions").items().to_vec()
         });
-        let net = build_petri_net(&me, &opponent, false, 0, None, &Breath::default());
+        let build = match form {
+            Form::Agent => build_petri_net,
+            Form::Compact => build_short_net,
+        };
+        let net = build(&me, &opponent, false, 0, None, &Breath::default());
+        let net: &'static Live = Box::leak(Box::new(Live::new(Arc::new(net))));
         Self {
             decks,
-            net: Live::new(Arc::new(net)),
+            net,
+            grown: Cell::new(net),
+        }
+    }
+
+    pub fn net(&self) -> &'static Live {
+        self.grown.get()
+    }
+    /// What `work` gives, the net written again with each creature state it turns out to need.
+    pub fn whole<T>(&self, work: impl Fn() -> T) -> T {
+        loop {
+            match catching(&work) {
+                Ok(done) => return done,
+                Err(Stop::Unwritten) => {
+                    let grown = self.net().grown();
+                    self.grown.set(&*Box::leak(Box::new(grown)));
+                }
+                Err(stop) => raise(stop),
+            }
         }
     }
 
@@ -187,7 +232,7 @@ impl Table {
         let json = shown.to_string();
         let observation = Ir::parse(&json).expect("a state");
         marking_from_decision(
-            &self.net,
+            self.net(),
             &ir!({"playerId": viewer, "observation": observation}),
             None,
         )

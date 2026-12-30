@@ -18,8 +18,12 @@ mod mana_condition;
 mod may_put_from_hand;
 mod one_spell;
 mod optional_actions;
+mod protections;
+mod reflexes;
 mod refused_casts;
 mod relaxed_count;
+#[path = "../shared/same_moves.rs"]
+mod same_moves;
 mod stack_target;
 mod static_conditions;
 mod suspend;
