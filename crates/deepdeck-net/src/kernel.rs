@@ -54,7 +54,25 @@ pub enum Weight {
 #[derive(Default)]
 pub struct Memo(FxHashMap<Expr, u32>);
 
+/// Bytes held by a list.
+fn bytes<T>(list: &Vec<T>) -> usize {
+    list.capacity() * size_of::<T>()
+}
+
 impl Program {
+    fn bytes(&self) -> usize {
+        // (an entry of the index: its key, its number and a byte of its table)
+        let index = self.index.capacity() * (size_of::<(Sym, u32)>() + 1);
+        let terms = bytes(&self.coef) + bytes(&self.place) + bytes(&self.harmful);
+        bytes(&self.names) + index + bytes(&self.nodes) + terms
+    }
+    fn shrink(&mut self) {
+        self.nodes.shrink_to_fit();
+        self.coef.shrink_to_fit();
+        self.place.shrink_to_fit();
+        self.harmful.shrink_to_fit();
+    }
+
     pub fn place(&mut self, name: Sym) -> u32 {
         let names = &mut self.names;
         *self.index.entry(name).or_insert_with(|| {
@@ -207,6 +225,13 @@ impl<T> Rows<T> {
     pub fn items(&self) -> &[T] {
         &self.items
     }
+    fn bytes(&self) -> usize {
+        bytes(&self.spans) + bytes(&self.items)
+    }
+    fn shrink(&mut self) {
+        self.spans.shrink_to_fit();
+        self.items.shrink_to_fit();
+    }
     pub fn len(&self) -> usize {
         self.spans.len()
     }
@@ -287,6 +312,8 @@ pub struct NetKernel {
     top: Option<i32>,
     /// The places that name a creature state no move was written for (`shields::States`).
     unwritten: Vec<bool>,
+    /// Its bytes when it was last written from the start (`grown`).
+    whole: usize,
 }
 
 impl NetKernel {
@@ -296,15 +323,46 @@ impl NetKernel {
             out.program.place(*place);
         }
         out.write(net, &[]);
+        out.whole = out.bytes();
         out
     }
-    /// That of the net this one has grown into: the rows of the moves written again, and those of the new ones.
+    /// That of the net this one has grown into: the rows of the moves written again, and those of the new ones. The rows and
+    /// the weights written again leave what they were behind them: a kernel twice as large as when it was last written from
+    /// the start is written from the start, with the same rows in the same order.
     pub fn grown(&self, net: &PetriNet, grown: &Grown) -> Self {
+        if self.bytes() > 2 * self.whole {
+            return Self::new(net);
+        }
         let mut out = self.clone();
         debug_assert_eq!(out.len(), grown.first as usize);
         net.breath.stage("states: kernel copied", net);
         out.write(net, &grown.changed);
         out
+    }
+
+    /// The bytes of its rows and its weights, those left behind included.
+    pub fn bytes(&self) -> usize {
+        let arrows = [&self.inputs, &self.reads, &self.outputs];
+        let rows = [&self.resets, &self.anchored, &self.by_place];
+        arrows.iter().map(|r| r.bytes()).sum::<usize>()
+            + rows.iter().map(|r| r.bytes()).sum::<usize>()
+            + self.guards.bytes()
+            + self.transfers.bytes()
+            + bytes(&self.turns)
+            + self.program.bytes()
+    }
+    /// Gives back the room a list takes in advance as it grows.
+    fn shrink(&mut self) {
+        for rows in [&mut self.inputs, &mut self.reads, &mut self.outputs] {
+            rows.shrink();
+        }
+        for rows in [&mut self.resets, &mut self.anchored, &mut self.by_place] {
+            rows.shrink();
+        }
+        self.guards.shrink();
+        self.transfers.shrink();
+        self.turns.shrink_to_fit();
+        self.program.shrink();
     }
 
     /// Writes the rows of these moves again, then those of the moves it has none for.
@@ -373,6 +431,7 @@ impl NetKernel {
                 }
             }
         }
+        self.shrink();
     }
 
     fn write_row(&mut self, memo: &mut Memo, i: usize, t: &Transition) {
@@ -897,6 +956,10 @@ impl Live {
     /// Room the rows written again took in the kernel, in items.
     pub fn lost(&self) -> usize {
         self.kernel.lost()
+    }
+    /// The bytes of its kernel (`NetKernel::bytes`).
+    pub fn kernel_bytes(&self) -> usize {
+        self.kernel.bytes()
     }
     pub fn fork(&self) -> Self {
         Self {
