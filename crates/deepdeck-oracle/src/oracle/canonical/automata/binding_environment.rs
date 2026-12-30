@@ -254,8 +254,9 @@ pub(in crate::oracle::canonical) struct FrameBindings {
     pub graveyard_holder: bool,
     /// The singular permanent targets earlier independent steps of the
     /// program declared (`You may untap target creature. That creature
-    /// gains haste`): targets are declared with the whole ability (CR
-    /// 601.2c), so a later step's nominal anaphor names them. Keyed in the
+    /// gains haste`), and the stack object they retargeted or copied
+    /// (`step_stack_target`): targets are declared with the whole ability
+    /// (CR 601.2c), so a later step's nominal anaphor names them. Keyed in the
     /// step-target space (`step_target_binding`); only the program parent
     /// sets it (`inherit_program_step_antecedents`).
     pub inherited_step_targets: Vec<DeclaredTargetAntecedent>,
@@ -948,6 +949,9 @@ pub(in crate::oracle::canonical) fn publish_program_antecedents(
         .frame
         .inherited_step_targets
         .iter()
+        .filter(|declared| {
+            super::permanent_subject::selector_guarantees_permanent(&declared.selector)
+        })
         .cloned()
         .chain(program_declared_objects(effects))
         .collect();
@@ -1178,21 +1182,54 @@ pub(in crate::oracle::canonical) fn step_target_binding(ordinal: usize) -> super
 /// The singular permanent targets an independent program step declared, in
 /// declaration order, under the step's own bindings: those of a plain
 /// sentence group and of an optional one (`You may untap target
-/// creature.`). Any other step publishes none, so a later reference to
-/// its targets keeps its diagnostic.
+/// creature.`), then the stack object that step leaves on the stack
+/// (`stack_target_left_on_stack`). Any other step publishes none, so a
+/// later reference to its targets keeps its diagnostic.
 pub(in crate::oracle::canonical) fn program_step_declared_objects(
     step: &super::EffectProgramNode,
 ) -> Vec<DeclaredTargetAntecedent> {
-    match step {
-        super::EffectProgramNode::Sequence(sequence) => program_declared_objects(&sequence.effects),
+    let sequence = match step {
+        super::EffectProgramNode::Sequence(sequence) => sequence,
         super::EffectProgramNode::Optional { body, .. } => match body.as_ref() {
-            super::EffectProgramNode::Sequence(sequence) => {
-                program_declared_objects(&sequence.effects)
-            }
-            _ => Vec::new(),
+            super::EffectProgramNode::Sequence(sequence) => sequence,
+            _ => return Vec::new(),
         },
-        _ => Vec::new(),
-    }
+        _ => return Vec::new(),
+    };
+    let mut declared = program_declared_objects(&sequence.effects);
+    declared.extend(stack_target_left_on_stack(&sequence.effects));
+    declared
+}
+
+/// The one stack object `effects` declared, when the action that declared
+/// it is a reassignment of its targets or a copy of it: the object is still
+/// on the stack afterwards, whether or not an optional action was performed
+/// (CR 115.7, 707.10). `You may choose new targets for target instant or
+/// sorcery spell. Then copy that spell.` A counter may have removed it.
+fn stack_target_left_on_stack(
+    effects: &[super::LocalEffectNode],
+) -> Option<DeclaredTargetAntecedent> {
+    program_declared_target(effects).filter(|declared| {
+        matches!(
+            effects.get(declared.binding.effect_index),
+            Some(super::LocalEffectNode::Retarget(_) | super::LocalEffectNode::CopyStackObject(_))
+        )
+    })
+}
+
+/// The stack object the latest earlier step of the program declared and
+/// left on the stack (`stack_target_left_on_stack`): the antecedent of
+/// `that spell [or ability]` when the step being read declared none (CR
+/// 601.2c, 608.2c).
+pub(in crate::oracle::canonical) fn step_stack_target(
+    environment: &BindingEnvironment,
+) -> Option<&DeclaredTargetAntecedent> {
+    environment
+        .frame
+        .inherited_step_targets
+        .iter()
+        .rev()
+        .find(|declared| super::stack_domain_selector_supported(&declared.selector))
 }
 
 /// Every exactly-one permanent target slot the actions read so far declared,
@@ -2006,6 +2043,10 @@ fn program_declared_target(effects: &[super::LocalEffectNode]) -> Option<Declare
                 super::ChoiceDomainNode::DeclaredTargets(targets) => Some(targets),
                 _ => None,
             },
+            // `You may choose new targets for target instant or sorcery
+            // spell. Then copy that spell.` (CR 115.7, 608.2c): the spell
+            // whose targets changed is still on the stack.
+            super::LocalEffectNode::Retarget(node) => Some(&node.target),
             _ => None,
         };
         if let Some(targets) = targets {
@@ -2111,6 +2152,31 @@ fn publish_produced_antecedent(
 pub(in crate::oracle::canonical) fn preposed_condition_subject(
     condition: &super::ConditionNode,
 ) -> Option<PermanentEffectReference> {
+    sole_condition_object(condition).filter(|object| {
+        matches!(
+            object,
+            PermanentEffectReference::Source(_)
+                | PermanentEffectReference::Attached(_)
+                | PermanentEffectReference::Target(_)
+        )
+    })
+}
+
+/// Whether a preposed condition is about the permanent whose entry
+/// triggered the ability (`If that enchantment is an Aura, ... it ...`):
+/// it is then the nearest antecedent of the clause the condition gates,
+/// before any object an earlier action of the program produced (CR 608.2c).
+pub(in crate::oracle::canonical) fn condition_names_entering_permanent(
+    condition: &super::ConditionNode,
+) -> bool {
+    sole_condition_object(condition)
+        == Some(PermanentEffectReference::Observed(
+            TypedObservedEventObject::EnteringPermanent,
+        ))
+}
+
+/// The one permanent every object atom of `condition` names.
+fn sole_condition_object(condition: &super::ConditionNode) -> Option<PermanentEffectReference> {
     fn subjects(
         condition: &super::ConditionNode,
         found: &mut Vec<Option<PermanentEffectReference>>,
@@ -2151,15 +2217,7 @@ pub(in crate::oracle::canonical) fn preposed_condition_subject(
     subjects(condition, &mut found);
     let mut named = found.into_iter().flatten();
     let first = named.next()?;
-    if !named.all(|reference| reference == first) {
-        return None;
-    }
-    match first {
-        PermanentEffectReference::Source(_)
-        | PermanentEffectReference::Attached(_)
-        | PermanentEffectReference::Target(_) => Some(first),
-        _ => None,
-    }
+    named.all(|reference| reference == first).then_some(first)
 }
 
 /// Whether a preposed condition names its object only through cast facts or
@@ -2253,6 +2311,30 @@ pub(in crate::oracle::canonical) fn publish_preposed_condition_antecedent(
                 selector: TargetSelector::Player(super::PlayerPredicate::Any),
             });
             cursor.replace_binding_environment(Some(std::sync::Arc::new(environment)));
+        }
+        return;
+    }
+    // `create a token. If that enchantment is an Aura, attach it to the
+    // token`: the condition restates the entering permanent after an action
+    // made another object the nearest antecedent.
+    if condition_names_entering_permanent(condition) {
+        let installed = installed_binding_environment(cursor);
+        if installed.local_object_scope {
+            let selector = installed
+                .frame
+                .event_object
+                .as_ref()
+                .map(|slot| TargetSelector::Object(slot.predicate.clone()));
+            publish_produced_antecedent(
+                cursor,
+                ObjectSubjectAntecedent {
+                    reference: PermanentEffectReference::Observed(
+                        TypedObservedEventObject::EnteringPermanent,
+                    ),
+                    selector,
+                },
+                ObjectProducer::PreposedCondition,
+            );
         }
         return;
     }
@@ -3330,12 +3412,18 @@ fn registered_nominal(surface: &str) -> Option<TargetNominal> {
 }
 
 /// Whether the demonstrative nominal `raw` (`creature`, `creature's`,
-/// `permanent`) names a member of a collection of `predicate`: a nominal the
-/// predicate guarantees, or `permanent` for any battlefield collection.
+/// `permanent`, `token`) names a member of a collection of `predicate`: a
+/// nominal the predicate guarantees, or `permanent` for any battlefield
+/// collection.
 pub(in crate::oracle::canonical) fn member_nominal_names(
     raw: &str,
     predicate: &ObjectPredicate,
 ) -> bool {
+    // `For each creature token you control, create a token that's a copy of
+    // that token` (CR 111.1): the query itself describes a token.
+    if token_nominal_number(raw) == Some(GrammaticalNumber::Singular) {
+        return predicate_describes_token(predicate);
+    }
     registered_nominal(raw)
         .or_else(|| possessive_nominal(raw))
         .is_some_and(|nominal| {
@@ -6178,6 +6266,34 @@ pub(in crate::oracle::canonical) fn recognize_object_set_reference(
         cursor.enter("permanent.subject.object-set-anaphor.player-set");
         return Err(cursor.fail(PLAYER_SET_FOR_OBJECT_SET));
     }
+    // `for each creature token ..., create a token that's a copy of that
+    // token`: without created tokens to name, the noun names the singular
+    // object antecedent described as a token (CR 111.1, 608.2c).
+    if head.tokens
+        && head.number == GrammaticalNumber::Singular
+        && !matches!(
+            environment.plural_antecedent(),
+            Some(PluralAntecedent::Objects(set)) if set.tokens
+        )
+        && let Some(object) = &environment.object
+        && object.reference
+            != PermanentEffectReference::Observed(super::TypedObservedEventObject::CreatedTokens)
+        // A token that left the battlefield is no operand (CR 111.7).
+        && !environment
+            .frame
+            .event_object
+            .as_ref()
+            .is_some_and(|slot| slot.departed && slot.reference == object.reference)
+        && object
+            .selector
+            .as_ref()
+            .is_some_and(selector_describes_token)
+    {
+        cursor.enter("permanent.subject.object-set-anaphor.described-token");
+        let reference = object.reference;
+        cursor.advance_to(cursor.position() + head.width)?;
+        return Ok(super::PermanentOperandNode::BoundReference(reference));
+    }
     cursor.enter("permanent.subject.object-set-anaphor.antecedent");
     // The set the preceding action produced is the nearest antecedent; the
     // objects a batch event recorded answer only when no action produced
@@ -6234,6 +6350,25 @@ pub(in crate::oracle::canonical) fn recognize_object_set_reference(
     }
     cursor.advance_to(cursor.position() + head.width)?;
     Ok(set.denotes.operand())
+}
+
+/// Whether every object a predicate admits is described as a token.
+fn predicate_describes_token(predicate: &ObjectPredicate) -> bool {
+    match predicate {
+        ObjectPredicate::IsToken => true,
+        ObjectPredicate::Intersection(members) => members.iter().any(predicate_describes_token),
+        _ => false,
+    }
+}
+
+/// Whether every object a selector admits is described as a token.
+fn selector_describes_token(selector: &TargetSelector) -> bool {
+    match selector {
+        TargetSelector::Object(predicate) | TargetSelector::ControlledObject { predicate, .. } => {
+            predicate_describes_token(predicate)
+        }
+        _ => false,
+    }
 }
 
 /// Whether an object set answers a nominal head of the stated number: the

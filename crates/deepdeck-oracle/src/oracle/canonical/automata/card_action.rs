@@ -382,6 +382,12 @@ pub(in crate::oracle::canonical) enum CardActionNode {
     /// `CARDS gain(s) flashback until end of turn` (CR 702.34a): a keyword
     /// the cards have where they are, fixed on resolution (CR 611.2c).
     GrantKeyword(CardKeywordGrantNode),
+    /// `exile the spell you cast with N time counters on it. If it doesn't
+    /// have suspend, it gains suspend.` (CR 702.62b): the spell the cast
+    /// record binds becomes a suspended card.
+    SuspendEventSpell {
+        time_counters: i64,
+    },
     /// `CARDS perpetually CHANGE ...` (Alchemy): characteristic changes of
     /// cards in any zone with the card-identity lifetime
     /// (`digital_card_action.rs`).
@@ -776,6 +782,7 @@ fn card_pronoun_object_antecedent(
         | CardCollectionReferenceNode::Zone
         | CardCollectionReferenceNode::Exiled
         | CardCollectionReferenceNode::Linked
+        | CardCollectionReferenceNode::LinkedOther
         | CardCollectionReferenceNode::Revealed => None,
     }
 }
@@ -4109,6 +4116,7 @@ pub(in crate::oracle::canonical) fn effects_read_only_observed_cards(
                 | CardActionNode::ChooseHidden(_)
                 | CardActionNode::ChooseTargetCards(_)
                 | CardActionNode::GrantKeyword(_)
+                | CardActionNode::SuspendEventSpell { .. }
                 | CardActionNode::PerpetualChange(_)
                 | CardActionNode::Shuffle { .. } => false,
             },

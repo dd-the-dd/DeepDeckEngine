@@ -692,13 +692,14 @@ fn event_object_slot(event: &GenericTriggerEventNode) -> Option<EventObjectSlot>
                     DamageRecipient::Permanent(recipient) => {
                         permanent(recipient.predicate.clone(), false, false)
                     }
-                    DamageRecipient::Player(_) | DamageRecipient::PlayerBatch(_) => {
-                        subject_slot(false)
-                    }
-                    // A batch of damaged permanents names no one object; the
-                    // damaged source is the ability's own object, and the
-                    // record binds no dealing permanent to name instead.
-                    DamageRecipient::PermanentBatch(_) | DamageRecipient::Source(_) => None,
+                    // The damaged source is the ability's own object, named
+                    // as such: `that creature` is the dealing permanent, as
+                    // it is when a player is damaged (CR 120.1, 608.2c).
+                    DamageRecipient::Player(_)
+                    | DamageRecipient::PlayerBatch(_)
+                    | DamageRecipient::Source(_) => subject_slot(false),
+                    // A batch of damaged permanents names no one object.
+                    DamageRecipient::PermanentBatch(_) => None,
                 },
                 _ => None,
             }

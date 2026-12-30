@@ -1289,6 +1289,22 @@ fn lower_local_effect_sequence_with_collections(
                 }
                 effects.push(effect);
             }
+            LocalEffectNode::CardAction(CardActionNode::GrantKeyword(grant))
+                if grant.keyword.name == KeywordAbilityName::Suspend =>
+            {
+                cursor.enter("lower.suspend-grant.exile");
+                if !suspend_grant_lowering::grant_suspend_to_exiled_card(&mut effects) {
+                    return Err(EffectSequenceLoweringFailure::UnsupportedSupportLimit(
+                        cursor.fail(
+                            "the one card the preceding instruction exiled with time counters",
+                        ),
+                    ));
+                }
+                // The exile and its counters are now one instruction.
+                action_starts
+                    .iter_mut()
+                    .for_each(|(start, _)| *start = (*start).min(effects.len()));
+            }
             LocalEffectNode::CardAction(action) => {
                 let declarations = match context {
                     EffectSequenceLoweringContext::NoExternalX => {
@@ -1307,7 +1323,7 @@ fn lower_local_effect_sequence_with_collections(
                 // Its numeric reads (`equal to its power`) read the same
                 // declarations, and an action of a created departure trigger
                 // names that trigger's event card.
-                collections.bind_numeric_targets(sequence_numeric_target_slots(
+                collections.bind_numeric_targets(sequence_action_numeric_slots(
                     sequence,
                     &target_bindings,
                 ));
@@ -4070,6 +4086,31 @@ fn lower_local_effect_sequence_with_collections(
                 }
                 effects.push(lowered);
             }
+            // `add an amount of {C} equal to that spell's mana value`: every
+            // amount is read in the program that declared the object.
+            LocalEffectNode::AddMana(production) => {
+                cursor.enter("lower.add-mana.amount");
+                let mut refused = None;
+                let lowered = super::lower_add_mana_effect_with(production, &mut |amount| {
+                    // An amount of the program's own numeric vocabulary
+                    // keeps its targetless form.
+                    if !amount.requires_target_binding() {
+                        return super::lower_numeric_expression(amount);
+                    }
+                    lower_sequence_bound_amount(cursor, amount, sequence, &target_bindings, context)
+                        .map_err(|failure| refused = Some(failure))
+                        .ok()
+                });
+                match (lowered, refused) {
+                    (Some(lowered), None) => effects.push(lowered),
+                    (_, Some(failure)) => return Err(failure),
+                    (None, None) => {
+                        return Err(EffectSequenceLoweringFailure::UnsupportedSupportLimit(
+                            cursor.fail("a mana amount the shared numeric lowering represents"),
+                        ));
+                    }
+                }
+            }
             LocalEffectNode::GainLife(life) => {
                 effects.push(lower_sequence_bound_life(
                     cursor,
@@ -4508,6 +4549,13 @@ fn lower_local_effect_sequence_with_collections(
         cursor,
         &sequence.connectors,
         sequence.effects.len(),
+        &mut action_starts,
+        &mut effects,
+    )?;
+    affected_collection_lowering::record_countered_mana_values_when_read(
+        cursor,
+        sequence,
+        &target_bindings,
         &mut action_starts,
         &mut effects,
     )?;
@@ -6240,6 +6288,8 @@ mod delayed_frame_lowering;
 
 #[path = "affected_collection_lowering.rs"]
 mod affected_collection_lowering;
+#[path = "suspend_grant_lowering.rs"]
+mod suspend_grant_lowering;
 
 #[path = "created_token_controller.rs"]
 mod created_token_controller;
@@ -6424,6 +6474,20 @@ fn sequence_numeric_target_slots(
         .collect()
 }
 
+/// The slots an action's own amount may read: the declared permanents, and
+/// the spell an earlier action countered, whose mana value is recorded
+/// before it leaves the stack (`record_countered_mana_values_when_read`).
+fn sequence_action_numeric_slots(
+    sequence: &EffectSequenceNode,
+    bindings: &[(TargetBinding, String)],
+) -> Vec<NumericTargetSlot> {
+    let mut slots = sequence_numeric_target_slots(sequence, bindings);
+    slots.extend(where_x_declaration::countered_spell_slots(
+        sequence, bindings,
+    ));
+    slots
+}
+
 /// The optional singular slot (`up to one other target creature`) a
 /// distributive subject declared, when it is this damage's own source: the
 /// numeric context of that one member.
@@ -6504,7 +6568,7 @@ fn lower_sequence_bound_amount(
             cursor.fail("a declared numeric variable in the current face"),
         ));
     }
-    let slots = sequence_numeric_target_slots(sequence, targets);
+    let slots = sequence_action_numeric_slots(sequence, targets);
     lower_numeric_expression_for_targets(amount, &slots).map_err(|error| {
         let (state, expected) = match error {
             TargetNumericLoweringError::MissingBinding => (

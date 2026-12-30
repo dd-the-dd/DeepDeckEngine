@@ -187,6 +187,7 @@ fn in_slice(sequence: &EffectSequenceNode, nested: bool) -> bool {
             | CardActionNode::ChooseFromZone(_)
             | CardActionNode::ChooseHidden(_)
             | CardActionNode::GrantKeyword(_)
+            | CardActionNode::SuspendEventSpell { .. }
             | CardActionNode::PerpetualChange(_)
             | CardActionNode::PayOrPlaceEach(_)
             | CardActionNode::ChooseTargetCards(_)
@@ -317,7 +318,10 @@ impl CollectionScope {
     ) -> Result<Option<i64>, ProgramResolutionError> {
         const STATE: &str = "lower.card-action.bindings";
         // A linked set is not an observation of this program (CR 607.2a).
-        if reference == CardCollectionReferenceNode::Linked {
+        if matches!(
+            reference,
+            CardCollectionReferenceNode::Linked | CardCollectionReferenceNode::LinkedOther
+        ) {
             return Ok(None);
         }
         if !self.observation {
@@ -341,6 +345,7 @@ impl CollectionScope {
             | CardCollectionReferenceNode::Zone
             | CardCollectionReferenceNode::Exiled
             | CardCollectionReferenceNode::Linked
+            | CardCollectionReferenceNode::LinkedOther
             | CardCollectionReferenceNode::Revealed => {
                 unreachable!("structurally outside the checked scope slice")
             }
@@ -524,6 +529,7 @@ fn resolve_sequence(
                 | CardActionNode::ChooseFromZone(_)
                 | CardActionNode::ChooseHidden(_)
                 | CardActionNode::GrantKeyword(_)
+                | CardActionNode::SuspendEventSpell { .. }
                 | CardActionNode::PerpetualChange(_)
                 | CardActionNode::PayOrPlaceEach(_)
                 | CardActionNode::ChooseTargetCards(_)

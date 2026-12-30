@@ -21412,6 +21412,9 @@ mod batch3_lane_b_chosen_and_enchanted_players_runtime;
 #[path = "tests/batch3_objects_and_zones_runtime.rs"]
 mod batch3_objects_and_zones_runtime;
 
+#[path = "tests/earlier_object_anaphora_runtime.rs"]
+mod earlier_object_anaphora_runtime;
+
 #[path = "tests/alternative_activation_costs_runtime.rs"]
 mod alternative_activation_costs_runtime;
 #[path = "tests/alternative_stat_change_runtime.rs"]

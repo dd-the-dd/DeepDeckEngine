@@ -955,7 +955,20 @@ pub(in crate::oracle::canonical) fn recognize_temporary_keyword_grant_subject<'t
             }
             TemporaryKeywordGrantState::Duration => {
                 cursor.enter("effect.keyword-grant.duration");
-                let stated = recognize_trailing_or_supplied_duration(cursor, preposed_duration)?;
+                // `It gains haste and "When this token dies, draw a card."
+                // Sacrifice it ...`: the quoted ability's own period closed
+                // the sentence without a duration (CR 611.2a).
+                let closed_by_quote = preposed_duration.is_none()
+                    && !abilities.is_empty()
+                    && quoted_sentence_just_closed(cursor)
+                    && cursor
+                        .peek()
+                        .is_some_and(|raw| raw.starts_with(|first: char| first.is_uppercase()));
+                let stated = if closed_by_quote {
+                    EffectDurationNode::Indefinite
+                } else {
+                    recognize_trailing_or_supplied_duration(cursor, preposed_duration)?
+                };
                 cursor.require(
                     !stative || stated != EffectDurationNode::Indefinite,
                     "a stated window for the stative grant `has` (`for as long as`, `until`)",

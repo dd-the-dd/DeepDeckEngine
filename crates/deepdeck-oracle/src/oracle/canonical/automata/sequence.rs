@@ -1396,6 +1396,28 @@ fn recognize_effect_sequence_attempt_scoped(
                         action_context.permanent_subject_scope =
                             super::PermanentSubjectScope::Local(Some(object));
                     }
+                    // `create a token. If that enchantment is an Aura, you may
+                    // attach it to the token`: the entering permanent the
+                    // branch's condition is about is the antecedent of its
+                    // first clause (`publish_preposed_condition_antecedent`).
+                    if let Some(ConditionalBranch::Then(index)) = memory.open_branch
+                        && matches!(
+                            memory.permanent_subject_scope,
+                            super::PermanentSubjectScope::Local(_)
+                        )
+                        && memory.conditionals.get(index).is_some_and(|conditional| {
+                            conditional.then_first == memory.effects.len()
+                                && super::condition_names_entering_permanent(&conditional.condition)
+                        })
+                    {
+                        action_context.permanent_subject_scope =
+                            super::PermanentSubjectScope::Local(Some(
+                                super::PermanentEffectReference::Observed(
+                                    super::TypedObservedEventObject::EnteringPermanent,
+                                ),
+                            ));
+                        action_context.permanent_subject_selector = None;
+                    }
                     // The counter set the open `if` branch's condition
                     // restates (`if it has N or more KIND counters on it,
                     // remove them`). The branch may open inside this
@@ -1448,6 +1470,24 @@ fn recognize_effect_sequence_attempt_scoped(
                         if causative {
                             attempt.enter("effect.causative.verb");
                             super::consume_causative_introducer(attempt)?;
+                        }
+                        // `If it doesn't have suspend, it gains suspend`
+                        // over the card the previous action exiled.
+                        if !causative
+                            && !memory.effects.is_empty()
+                            && let Some(grant) = super::try_recognize_suspend_grant(attempt)
+                        {
+                            return Ok(LocalEffectNode::CardAction(
+                                super::CardActionNode::GrantKeyword(grant),
+                            ));
+                        }
+                        if !causative
+                            && let Some(time_counters) =
+                                super::try_recognize_event_spell_suspension(attempt)
+                        {
+                            return Ok(LocalEffectNode::CardAction(
+                                super::CardActionNode::SuspendEventSpell { time_counters },
+                            ));
                         }
                         // `create N of those tokens`: more tokens of the kind
                         // an earlier creation of this program described.
@@ -1903,6 +1943,14 @@ fn recognize_effect_sequence_attempt_scoped(
                                     super::enclosing_declared_objects(
                                         &memory.effects,
                                         &context.inherited_declared_objects,
+                                    );
+                                // The tokens this sequence created stay the
+                                // object set of the permitted action (`You
+                                // may attach that Aura to the token`).
+                                permission_context.frame.inherited_created_tokens =
+                                    created_tokens_for_permission(
+                                        &memory,
+                                        action_context.frame.inherited_created_tokens.as_ref(),
                                     );
                                 // The permission reading owns the clause once
                                 // its body failed past the `you may` the
@@ -5314,12 +5362,17 @@ fn recognize_tap_frame(
         return super::recognize_tap_selected_permanents_effect(cursor)
             .map(|fragment| LocalEffectNode::SelectedPermanents(fragment.node));
     }
-    let targets = super::recognize_contextual_permanent_operand(
-        &mut trial,
-        inputs.name_links,
-        inputs.name_failure,
-        inputs.context,
-    )?;
+    let targets = if super::chosen_permanent_operand_starts(&trial) {
+        super::recognize_chosen_permanent_operand(&mut trial)
+            .map(super::PermanentOperandNode::Chosen)?
+    } else {
+        super::recognize_contextual_permanent_operand(
+            &mut trial,
+            inputs.name_links,
+            inputs.name_failure,
+            inputs.context,
+        )?
+    };
     *cursor = trial;
     Ok(LocalEffectNode::TapPermanents(
         super::TapPermanentsEffectNode {
@@ -5336,6 +5389,27 @@ fn recognize_untap_frame(
     inputs: &EffectFrameInputs<'_>,
 ) -> MachineResult<LocalEffectNode> {
     let context = inputs.context;
+    // `untaps a land they control`: one permanent the performer chooses
+    // while the action resolves (CR 608.2d, 701.26b). A written count keeps
+    // the untap selection below.
+    let mut chosen = cursor.clone();
+    chosen.enter("effect.untap.object");
+    chosen.consume(
+        crate::oracle::canonical::automata::verb_entry(VerbLemma::Untap).surface(VerbForm::Base),
+    )?;
+    if super::chosen_permanent_operand_starts(&chosen)
+        && !super::resolution_selection_count_starts(&chosen)
+    {
+        let targets = super::recognize_chosen_permanent_operand(&mut chosen)
+            .map(super::PermanentOperandNode::Chosen)?;
+        *cursor = chosen;
+        return Ok(LocalEffectNode::TapPermanents(
+            super::TapPermanentsEffectNode {
+                targets,
+                untap: true,
+            },
+        ));
+    }
     if super::operand_determiner(cursor, 1) != super::OperandDeterminer::It {
         let mut historical = cursor.clone();
         match super::recognize_untap_permanents_effect(&mut historical) {
@@ -5525,6 +5599,11 @@ fn recognize_destroy_frame(
                 || super::recognize_restated_collection_regeneration_amendment(
                     cursor,
                     &collection.objects,
+                )?
+                || super::recognize_nominal_collection_regeneration_amendment(
+                    cursor,
+                    &collection.objects,
+                    collection.exclude_source,
                 )?;
             Ok(LocalEffectNode::DestroyCollection(collection))
         }
@@ -6315,6 +6394,29 @@ fn tokens_created_per_member(memory: &SequenceMemory) -> bool {
                 .iter()
                 .any(|frame| frame.first_effect <= producer && producer < frame.end_effect)
         })
+}
+
+/// The created tokens a `you may ...` action of this sequence inherits as
+/// its object set (CR 111.1, 608.2c): the ones its latest actions created or
+/// acted on. Several written token bodies, or tokens created once per member
+/// of an iteration, are several creations; a nested reader binds only one,
+/// so it inherits none of them.
+fn created_tokens_for_permission(
+    memory: &SequenceMemory,
+    inherited: Option<&super::ObjectSetAntecedent>,
+) -> Option<super::ObjectSetAntecedent> {
+    let several_creations = memory.effects.iter().any(|effect| {
+        matches!(effect, LocalEffectNode::CreateExplicitTokens(node) if !node.additional.is_empty())
+    });
+    if several_creations || tokens_created_per_member(memory) {
+        return None;
+    }
+    super::permanent_subject::prior_object_set_from(&memory.effects, inherited).filter(|set| {
+        set.denotes
+            == super::ObjectSetDenotation::Bound(super::PermanentEffectReference::Observed(
+                super::TypedObservedEventObject::CreatedTokens,
+            ))
+    })
 }
 
 fn iterated_object_set(memory: &SequenceMemory) -> Option<super::ObjectSetAntecedent> {
