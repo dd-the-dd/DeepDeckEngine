@@ -4,6 +4,7 @@
 mod copies;
 mod countered;
 mod discards;
+mod exile_costs;
 mod exiled;
 mod flashbacks;
 mod nomads;
