@@ -550,6 +550,10 @@
       "parameter": "count",
       "rulesClause": "firebending.cr-702-189a",
       "rulesSection": "702.189a",
+      "namedAction": {
+        "lemma": "firebending",
+        "performedBy": "resolution"
+      },
       "abilities": [
         "Whenever this creature attacks, add $Nrepeat[{R}]. Until end of combat, you don't lose this mana as steps and phases end."
       ],

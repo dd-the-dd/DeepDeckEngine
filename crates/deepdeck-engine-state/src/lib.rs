@@ -24,9 +24,9 @@ pub use action_selection::{ActionSelection, STAGED_TARGETS};
 pub use card_source::CardDefinitionSource;
 pub use command_zone_variants::{CommandZoneVariants, PlanarDieRolls, VariantDeck};
 pub use decision_provider::{
-    DecisionProvider, OpenNumber, OpenedCard, PlayableCard, PriorityProposal,
-    PriorityProposalRequest, ProposalRefusal, decision_number_bounds,
-    validate_decision_card_instance_ids,
+    DecisionProvider, OpenNumber, OpenPayment, OpenedCard, PaymentProposal, PaymentSource,
+    PlayableCard, PriorityProposal, PriorityProposalRequest, ProposalRefusal,
+    decision_number_bounds, validate_decision_card_instance_ids,
 };
 pub use error::EngineError;
 pub use player_control::{PLAYER_CONTROL, player_control_record};

@@ -168,12 +168,16 @@ pub(in crate::oracle::canonical) struct KeywordNamedAction {
 pub(in crate::oracle::canonical) enum KeywordActionPerformer {
     /// The ability's controller sacrifices a permanent as it resolves.
     Sacrifice,
+    /// The ability resolves (CR 702.189b: a player firebends whenever a
+    /// firebending ability they control resolves).
+    Resolution,
 }
 
 impl KeywordActionPerformer {
     pub(in crate::oracle::canonical) fn as_str(self) -> &'static str {
         match self {
             Self::Sacrifice => "sacrifice",
+            Self::Resolution => "resolution",
         }
     }
 }
@@ -446,6 +450,26 @@ pub(in crate::oracle::canonical) fn template_keyword_atom_head(
                 || parameter_starts(parameter, tokens.get(loaded.lexeme.len()))))
         .then_some((loaded.lexeme.len(), parameter))
     })
+}
+
+/// The items of a keyword line of several keywords (CR 702.1) of which at
+/// least one is a template keyword, or `None` for any other line. Every item
+/// must start with a keyword, so a comma inside one keyword's own parameter
+/// (`fabricate X, where X is ...`) never splits it.
+pub(in crate::oracle::canonical) fn template_keyword_line_items(
+    tokens: &[RecognizedEntity],
+) -> Option<Vec<(usize, usize)>> {
+    let items = keyword_line_item_ranges(tokens, 0, KeywordLineSeparators::Punctuation);
+    let is_template =
+        |(start, end): &(usize, usize)| claimed_template(&tokens[*start..*end]).is_some();
+    let is_keyword = |item: &(usize, usize)| {
+        item.0 < item.1
+            && (tokens[item.0].token_type == "keywordWord"
+                || is_template(item)
+                || parameterized_keyword_starts(&tokens[item.0..item.1]).is_some())
+    };
+    (items.len() >= 2 && items.iter().all(is_keyword) && items.iter().any(is_template))
+        .then_some(items)
 }
 
 /// Reads a keyword line owned by a template keyword. `None` when no template

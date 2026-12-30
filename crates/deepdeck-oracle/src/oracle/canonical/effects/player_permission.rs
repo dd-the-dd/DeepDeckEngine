@@ -106,6 +106,18 @@ fn lower_temporary_rule_modifiers(
                 .map(|modifier| vec![modifier])
                 .map_err(|_| TargetlessLoweringError::UnsupportedEffect)
         }
+        // CR 101.2: the printed zone prohibition's modifier, read at each
+        // cast while the rule lasts.
+        TemporaryRuleNode::CastZoneProhibition {
+            players,
+            spells,
+            zones,
+        } => {
+            let mut cursor = OracleTokenCursor::new("temporary-rule.lowering", &[]);
+            lower_cast_zone_prohibition(&mut cursor, *players, spells, zones.clone())
+                .map(|modifier| vec![modifier])
+                .map_err(|_| TargetlessLoweringError::UnsupportedEffect)
+        }
         // CR 101.2: the quota's origin is fixed as the rule is installed.
         TemporaryRuleNode::RemainingCasts { subject, node } => {
             let players = match subject {

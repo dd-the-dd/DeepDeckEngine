@@ -387,31 +387,7 @@ impl GameEngine {
                     if !selected_remove_counter_costs_are_payable {
                         continue;
                     }
-                    let selected_tap_costs_are_payable = rule["costs"]
-                        .as_array()
-                        .into_iter()
-                        .flatten()
-                        .filter(|cost| {
-                            value_kind(cost) == Some("tap")
-                                && value_kind(&cost["object"]) == Some("chosenTarget")
-                        })
-                        .all(|cost| {
-                            cost["object"]["id"]
-                                .as_str()
-                                .and_then(|target_id| declaration.targets.get(target_id))
-                                .and_then(|target| match target {
-                                    TargetRef::Permanent { instance_id } => {
-                                        self.permanent_position(instance_id)
-                                    }
-                                    _ => None,
-                                })
-                                .is_some_and(|(target_player, target_index)| {
-                                    let candidate = &self.state.players[target_player].battlefield
-                                        [target_index];
-                                    candidate.controller == player.id && !candidate.tapped
-                                })
-                        });
-                    if !selected_tap_costs_are_payable {
+                    if !self.chosen_tap_costs_are_payable(&rule, &declaration.targets, &player.id) {
                         continue;
                     }
                     if rule.get("activationCondition").is_some_and(|condition| {
