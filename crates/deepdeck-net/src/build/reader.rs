@@ -1583,8 +1583,19 @@ pub fn hidden_card(card: &Ir) -> bool {
         || matches!(card_name(card).as_str(), "" | "Hidden card")
 }
 
-/// The protections from a colour an effect gave this creature and that last (CR 702.16): the Engine shows that it has
-/// protection among its keywords, and keeps what it is from with the effect.
+/// The colour of a protection's quality: a printed one is a word, one chosen as the ability resolves a test of the source.
+fn quality_color(quality: &Ir) -> Option<char> {
+    let chosen = quality.kind() == "colorContains";
+    let word = if chosen {
+        quality.get("value")
+    } else {
+        quality
+    };
+    color_word(&word.text().to_lowercase())
+}
+
+/// The protections from a colour this creature has now (CR 702.16): the Engine shows that it has protection among its
+/// keywords, and keeps what it is from with the effect, or among the card's rules when the ability is given to it.
 fn protections_given<'a>(
     observation: &'a Ir,
     card: &'a Ir,
@@ -1607,16 +1618,20 @@ fn protections_given<'a>(
             m.get("expiresAfterTurn").is_null() || number(m.get("expiresAfterTurn")) >= turn
         })
         .flat_map(|m| m.get("from").items())
-        .filter_map(|quality| {
-            // a printed colour is a word; one chosen as the ability resolves, a test of the source
-            let chosen = quality.kind() == "colorContains";
-            let word = if chosen {
-                quality.get("value")
-            } else {
-                quality
-            };
-            color_word(&word.text().to_lowercase())
-        })
+        .chain(
+            card.get("definition")
+                .get("rules")
+                .items()
+                .iter()
+                .flat_map(|rule| {
+                    let alone = (rule.kind() == "keywordAbility").then(|| rule.get("ability"));
+                    let group = rule.get("abilities").items().iter();
+                    let held = alone.into_iter().chain(group);
+                    held.filter(|a| a.kind() == "protection")
+                        .flat_map(|a| a.get("from").items())
+                }),
+        )
+        .filter_map(quality_color)
         .map(|color| protection_keyword([color]))
 }
 

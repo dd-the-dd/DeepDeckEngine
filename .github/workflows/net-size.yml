@@ -22,6 +22,8 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
       - name: Install pinned Rust toolchain
         run: rustup show
       - name: Protection as the Engine plays it
@@ -37,8 +39,7 @@ jobs:
       - name: The same with main's net
         if: always()
         run: |
-          git fetch --depth 1 origin 7a4f05857208b63c2df9b4c1701798fa99df2337  # where the branch starts
-          git checkout FETCH_HEAD -- crates/deepdeck-net/src
+          git checkout HEAD^1 -- crates/deepdeck-net/src
           cargo test --locked --release -p deepdeck-net --test rules -- size --nocapture
           cargo test --locked --release -p deepdeck-net --test engine -- --nocapture || true
           cargo test --locked --release -p deepdeck-agent-v5 --test search -- protection:: --nocapture || true

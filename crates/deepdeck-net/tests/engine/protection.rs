@@ -588,16 +588,19 @@ fn ask_all(case: &Case, rows: &mut Vec<Row>) {
         );
         // 5. the damage in combat, of a creature it blocks
         let duel = |foe: &str| {
-            let mine = vec![at(subject, json!({"blocking": foe})), at(GIVER, json!({}))];
+            // (two Givers: one may always aim at the other, so I am always asked)
+            let mine = vec![
+                at(subject, json!({"blocking": foe})),
+                at(GIVER, json!({})),
+                at(GIVER, json!({})),
+            ];
             let foe = vec![at(foe, json!({"attacking": "me", "tapped": true}))];
             case.position("opponent", "declareBlockers", mine, foe, &[])
         };
-        let safe = format!("20 20 [\"me Giver of Runes\", \"me {subject}\"]");
-        for (foe, rule) in [
-            ("Soldier", &*safe),
-            ("Gold", &safe),
-            ("Stray", "20 20 [\"me Giver of Runes\"]"),
-        ] {
+        let givers = "\"me Giver of Runes\", \"me Giver of Runes\"";
+        let safe = format!("20 20 [{givers}, \"me {subject}\"]");
+        let dead = format!("20 20 [{givers}]");
+        for (foe, rule) in [("Soldier", &*safe), ("Gold", &safe), ("Stray", &dead)] {
             let fight = || left(&case.play(&duel(foe), plan(DeclareBlockers), Until::After).0);
             asked(
                 rows,
@@ -657,28 +660,24 @@ fn ask_all(case: &Case, rows: &mut Vec<Row>) {
     }
 }
 
-/// What is still wrong: whose fault, the questions by parts of their name, and why.
-const KNOWN: [(&str, &str, &str); 4] = [
+/// What the net still gets wrong where the Engine is right: the questions by parts of their name, and why.
+const KNOWN: [(&str, &str); 4] = [
     (
-        "net",
         "colorless|",
         "CR 105.2c: the net gives and reads protection from the five colours only",
     ),
     (
-        "net",
         "|after blocks|",
         "CR 509.1h, 702.16e: a blocked attacker cannot be given protection from its blocker's colour; writing every such \
          pair ahead takes a net of three cards from 29,169 moves to over 100,000",
     ),
     (
-        "net",
         "|given|it blocks *, played",
         "CR 702.16e: a creature that already blocks cannot be given protection: the grants reach no blocker of a pair",
     ),
     (
-        "both",
         "|an Equipment on it",
-        "CR 702.16d, 704.5n: the Engine leaves it attached, and the net does as it does",
+        "CR 702.16d, 704.5n: the net leaves it attached",
     ),
 ];
 
@@ -700,10 +699,10 @@ fn each_part_of_protection_is_as_the_engine_plays_it() {
             (false, false) => "BOTH WRONG",
         };
         println!("PROTECTION|{name}|{said}|rule {rule}|engine {engine}|net {net}");
-        let known = KNOWN.iter().any(|(whose, parts, _)| {
-            parts.split('*').all(|part| name.contains(part)) && (*whose == "both" || engine == rule)
-        });
-        if said != "right" && !known {
+        let known = KNOWN
+            .iter()
+            .any(|(parts, _)| parts.split('*').all(|part| name.contains(part)));
+        if engine != rule || net != rule && !known {
             wrong += 1;
         }
     }
