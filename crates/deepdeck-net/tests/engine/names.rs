@@ -1,0 +1,87 @@
+//! A card name chosen for good (Disruptor Flute), and a card with two faces: only the name it is cast by taxes it.
+
+use super::*;
+use deepdeck_engine_runtime::engine::{ActionKind, DecisionKind, GameStep};
+use deepdeck_net::sym;
+
+const DELVER: &str = "Delver of Secrets // Insectile Aberration";
+const FACES: [Printed; 2] = [
+    (
+        "Delver of Secrets",
+        "Creature — Human Wizard",
+        "{U}",
+        "1/1",
+        "At the beginning of your upkeep, look at the top card of your library. You may reveal that card. If an instant or sorcery card is revealed this way, transform this creature.",
+    ),
+    (
+        "Insectile Aberration",
+        "Creature — Human Insect",
+        "",
+        "3/2",
+        "Flying",
+    ),
+];
+const FLUTE: Printed = (
+    "Disruptor Flute",
+    "Artifact",
+    "{2}",
+    "",
+    "Flash\nAs this artifact enters, choose a card name.\nSpells with the chosen name cost {3} more to cast.\nActivated abilities of sources with the chosen name can't be activated unless they're mana abilities.",
+);
+const ISLAND: Printed = ("Island", "Basic Land — Island", "", "", "{T}: Add {U}.");
+
+/// My main phase, one Island up and a Delver in hand, once the opponent's Flute has named a card in my draw step: whether
+/// the Engine lets me cast the Delver, and whether the net does.
+fn castable(table: &Table, chosen: &str) -> (bool, bool) {
+    let there = json!({"turnNumber": 5, "activePlayerId": "me", "step": "draw", "players": [
+        {"playerId": "me", "life": 20, "hand": [{"definitionId": DELVER}], "graveyard": [{"definitionId": DELVER}],
+         "battlefield": [
+            {"definitionId": DELVER, "transformed": true, "noEnterTriggers": true},
+            {"definitionId": "Island", "noEnterTriggers": true}]},
+        {"playerId": "opponent", "life": 20, "hand": [{"definitionId": "Disruptor Flute"}], "manaPool": ["C", "C"]}]});
+    let wanted = format!("Choose {chosen}");
+    let mut named = false;
+    let (state, request) = table.play(&there, |state, request| {
+        let find = |is: &dyn Fn(&LegalAction) -> bool| request.options.iter().position(is);
+        if let Some(i) = find(&|o| o.label == wanted) {
+            named = true;
+            return Some(i);
+        }
+        if request.kind != DecisionKind::Priority {
+            return Some(0);
+        }
+        if request.player_id == "me" && state.step == GameStep::PrecombatMain {
+            return None;
+        }
+        let flute = find(&|o| request.player_id != "me" && o.kind == ActionKind::CastSpell);
+        flute.or_else(|| find(&|o| o.kind == ActionKind::PassPriority))
+    });
+    assert!(named, "{chosen} was never asked");
+    let engine = request.options.iter().any(|o| {
+        let id = o.card_instance_id.as_deref().unwrap_or_default();
+        o.kind == ActionKind::CastSpell && name_of(&state, id) == "Delver of Secrets"
+    });
+    let marking = table.marking(&state, "me");
+    let net = table.net.enabled_transitions(&marking);
+    (
+        engine,
+        net.iter()
+            .any(|t| t.is("cast") && t.card.is_some_and(|c| c == *DELVER)),
+    )
+}
+
+#[test]
+fn naming_the_back_of_a_transforming_card_taxes_nothing() {
+    let delver = transforming(DELVER, FACES);
+    let mut mine = vec![delver; 3];
+    mine.push(compiled(ISLAND));
+    let table = Table::of([mine, vec![compiled(FLUTE)]]);
+    let has = |name: &str| {
+        let place = sym!("named:opponent:Disruptor Flute:{name}");
+        table.net.places.contains_key(&place)
+    };
+    assert!(has("Delver of Secrets"));
+    assert!(!has("Insectile Aberration") && !has(DELVER));
+    assert_eq!(castable(&table, "Insectile Aberration"), (true, true));
+    assert_eq!(castable(&table, "Delver of Secrets"), (false, false));
+}

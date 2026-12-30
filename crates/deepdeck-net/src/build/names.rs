@@ -1,14 +1,17 @@
 //! Port of `petri_build_names.py`: a card name chosen as a permanent enters, and what its statics do to that name.
 //!
 //! "As this enters, choose a card name" (CR 201.4) followed by statics on the sources with that name: their activated
-//! abilities can't be activated, or cost more, their spells cost more. Each name a list holds has a place
+//! abilities can't be activated, or cost more, their spells cost more. Each name one of these changes a move of has a place
 //! `named:<side>:<card>:<name>`, the copies of `<card>` that named it. Only the moves of that name read it, of both
-//! players when the static says so, and mana abilities are left alone when it spares them. The entering moves carry the
-//! names that take something from the opponent (`names`, each with its place).
+//! players when the static says so, and mana abilities are left alone when it spares them. A card with two faces has the
+//! name of the one that is cast, or up (`own_names`): the back of a transforming card is never cast, and naming it does
+//! nothing to its front. The entering moves carry the names that take something from the opponent (`names`, each with its
+//! place).
 
 use crate::build::core::{Builder, card_of, str_or};
 use crate::cards::card_fields::is_digits;
 use crate::cards::card_fields::symbols;
+use crate::cards::readers::split_faces;
 use crate::net::count;
 use crate::zones::BATTLEFIELD_ZONES;
 use crate::{Expr, Family, Guard, Ir, Map, Set, Sym, Transition, constant, ir, lin, sym};
@@ -132,29 +135,65 @@ impl Builder {
                     {
                         continue;
                     }
-                    let mut faces: Vec<Sym> = std::iter::once(card)
-                        .chain(card.as_str().split(" // ").map(Sym::from))
-                        .collect();
-                    faces.sort();
-                    faces.dedup();
-                    for face in faces {
-                        let place = self.named_place(side, name, card);
-                        let where_ = ir!({"kind": "nameEquals", "value": face});
+                    if self.is_piece(q, card) && !self.borrowed[&q].contains(&card) {
+                        continue; // a token, the back of a transforming card: in play only, never cast
+                    }
+                    for named in self.own_names(q, card, &definition) {
+                        let place = self.named_place(side, name, named);
+                        let where_ = ir!({"kind": "nameEquals", "value": card});
                         self.reducers
                             .entry(q)
                             .or_default()
                             .push((where_, (effect.amount, place, true)));
+                        self.names_a_move(side, name, named, q);
                     }
-                    self.named_moves
-                        .entry((side, name))
-                        .or_default()
-                        .entry(card)
-                        .or_default()
-                        .insert(q);
                 }
             }
         }
         true
+    }
+
+    /// The names this card has as it is cast and as it is in play: the front face of a transforming card (CR 712.8a) and of
+    /// one with an Adventure (CR 715.4), each half of a fused spell or a Room (CR 709.4). A split or modal double-faced card
+    /// is cast and played by its faces, that are here cards of their own.
+    fn own_names(&self, side: Sym, card: Sym, definition: &Ir) -> Vec<Sym> {
+        if !split_faces(definition).is_empty() {
+            return vec![];
+        }
+        let mut faces = card.as_str().split(" // ").map(Sym::from);
+        let front_only = self.backs[&side].contains_key(&card)
+            || self.adventures[&side].values().any(|held| *held == card);
+        if front_only {
+            faces.next().into_iter().collect()
+        } else {
+            faces.collect()
+        }
+    }
+
+    /// The card whose rules a permanent of this kind has: its own when it is one (a back face, a face, a token), else the one
+    /// the kind was made from.
+    fn printed_as(&self, side: Sym, kind: Sym) -> Sym {
+        let own = |name: Sym| self.defined(side, name).is_some_and(Ir::truthy);
+        let info = self.net.kinds.get(&(side, kind));
+        let made_from = info.into_iter().flat_map(|info| {
+            info.base
+                .into_iter()
+                .chain(info.parents.iter().rev().copied())
+        });
+        std::iter::once(kind)
+            .chain(made_from)
+            .find(|name| own(*name))
+            .unwrap_or_else(|| info.map_or(kind, |info| card_of(info, kind)))
+    }
+
+    /// Naming `named` changes a move of `q`'s.
+    fn names_a_move(&mut self, side: Sym, name: Sym, named: Sym, q: Sym) {
+        self.named_moves
+            .entry((side, name))
+            .or_default()
+            .entry(named)
+            .or_default()
+            .insert(q);
     }
 
     pub fn named_place(&mut self, side: Sym, name: Sym, chosen: Sym) -> Sym {
@@ -182,11 +221,7 @@ impl Builder {
                     .into_iter()
                     .find(|v| v.truthy());
                 let kind = kind.map_or(named, |v| v.py_str().into());
-                let card = self
-                    .net
-                    .kinds
-                    .get(&(side, kind))
-                    .map_or(kind, |info| card_of(info, kind));
+                let card = self.printed_as(side, kind);
                 moves
                     .entry((side, card))
                     .or_default()
@@ -215,13 +250,14 @@ impl Builder {
                     if !self.matches(&definition, asked.get("where")) {
                         continue;
                     }
-                    let place = self.named_place(side, name, card);
-                    self.named_moves
-                        .entry((side, name))
-                        .or_default()
-                        .entry(card)
-                        .or_default()
-                        .insert(q);
+                    let places: Vec<Sym> = self
+                        .own_names(q, card, &definition)
+                        .into_iter()
+                        .map(|named| {
+                            self.names_a_move(side, name, named, q);
+                            self.named_place(side, name, named)
+                        })
+                        .collect();
                     // the untargeted move of a targeted one too: what it does not have is asked again as the ability
                     // resolves (`held_targets`), and one activated before the name was chosen resolves
                     let mut each: Set<Sym> = reached.iter().copied().collect();
@@ -232,11 +268,13 @@ impl Builder {
                             .map(|base| base.id),
                     );
                     let change = |t: &mut Transition| {
-                        if effect.kind == "activate" {
-                            t.guards
-                                .push(Guard::le(place, constant(0.0)).family(Family::Prohibition));
-                        } else {
-                            t.generic = Self::taxed(t, effect.amount, place);
+                        for place in &places {
+                            if effect.kind == "activate" {
+                                let none = Guard::le(*place, constant(0.0));
+                                t.guards.push(none.family(Family::Prohibition));
+                            } else {
+                                t.generic = Self::taxed(t, effect.amount, *place);
+                            }
                         }
                     };
                     for id in each {

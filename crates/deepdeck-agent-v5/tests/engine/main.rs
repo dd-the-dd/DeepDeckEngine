@@ -4,6 +4,7 @@
 mod copies;
 mod countered;
 mod exiled;
+mod naming;
 mod nomads;
 mod repeats;
 
@@ -20,7 +21,7 @@ use deepdeck_engine_runtime::engine::{
 use deepdeck_net::build::builder::build_petri_net;
 use deepdeck_net::stop::Breath;
 use deepdeck_net::{Ir, Live, Map, Sym};
-use deepdeck_oracle::oracle::OracleCardParseRequest;
+use deepdeck_oracle::oracle::{OracleCardFace, OracleCardParseRequest};
 use serde_json::{Value, json};
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -54,6 +55,51 @@ pub fn compiled((name, type_line, cost, size, text): Printed) -> CardDefinition 
             oracle_text: Some(text.into()),
             layout: None,
             faces: vec![],
+        },
+    })
+    .unwrap_or_else(|error| panic!("{name}: {error}"));
+    assert_eq!(compilation.unexecutable_rule_count, 0, "{name}");
+    compilation.card
+}
+
+/// A transforming card, by its two faces as printed.
+pub fn transforming(name: &str, faces: [Printed; 2]) -> CardDefinition {
+    let size = |size: &str| -> (Option<String>, Option<String>) {
+        size.split_once('/')
+            .map_or((None, None), |(p, t)| (Some(p.into()), Some(t.into())))
+    };
+    let [front, back] = faces;
+    let (power, toughness) = size(front.3);
+    let compilation = compile_playable_card(PlayableCardInput {
+        id: name.into(),
+        face_id: None,
+        is_token: false,
+        is_game_piece: false,
+        is_sideboard: false,
+        power,
+        toughness,
+        oracle: OracleCardParseRequest {
+            card_name: name.into(),
+            type_line: format!("{} // {}", front.1, back.1),
+            mana_cost: Some(front.2.into()),
+            oracle_text: None,
+            layout: Some("transform".into()),
+            faces: faces
+                .iter()
+                .map(|(name, type_line, cost, printed, text)| {
+                    let (power, toughness) = size(printed);
+                    OracleCardFace {
+                        id: (*name).into(),
+                        name: (*name).into(),
+                        type_line: (*type_line).into(),
+                        mana_cost: Some((*cost).into()),
+                        oracle_text: (*text).into(),
+                        power,
+                        toughness,
+                        loyalty: None,
+                    }
+                })
+                .collect(),
         },
     })
     .unwrap_or_else(|error| panic!("{name}: {error}"));
