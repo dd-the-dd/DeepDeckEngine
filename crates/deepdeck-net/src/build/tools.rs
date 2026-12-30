@@ -195,6 +195,10 @@ impl Builder {
             .get(&side)
             .is_some_and(|held| held.contains(&name))
     }
+    /// A piece that ceases to exist off the battlefield (CR 111.7): not what a card became (`copies`).
+    pub fn is_token_piece(&self, side: Sym, name: Sym) -> bool {
+        self.is_piece(side, name) && self.form(side, name).is_none()
+    }
     /// `self.returned_as.get(side, {}).get(name)`.
     pub fn returned(&self, side: Sym, name: Sym) -> Option<Sym> {
         self.returned_as

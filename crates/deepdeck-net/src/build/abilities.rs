@@ -2195,7 +2195,7 @@ impl Builder {
             } else {
                 vec!["bf", "tapped"]
             };
-            let token = self.is_piece(side, name) || info.is_some_and(|info| info.token);
+            let token = self.is_token_piece(side, name) || info.is_some_and(|info| info.token);
             // (a kind made from a card, or another player's)
             let (owner, card) = (
                 owner_of(side, name),

@@ -11,6 +11,12 @@ indexmap = "2"
 rustc-hash = "2"
 libm = "0.2"
 
+# Cards compiled from their Oracle text (`tests/copies.rs`).
+[dev-dependencies]
+deepdeck-card-compiler = { path = "../deepdeck-card-compiler" }
+deepdeck-oracle = { path = "../deepdeck-oracle" }
+serde_json = "1"
+
 [[test]]
 name = "search"
 path = "tests/search.rs"

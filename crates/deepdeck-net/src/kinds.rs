@@ -128,6 +128,63 @@ impl Keywords {
     }
 }
 
+/// Between the copied creature's name and the card's, in the name of what a card is once it entered as a copy.
+pub const FORM: &str = " <- ";
+
+/// The name a creature shows on the battlefield: a card that entered as a copy has the copied one's.
+pub fn shown_name(name: &str) -> &str {
+    name.split(FORM).next().unwrap_or(name)
+}
+
+/// What a card is once it entered as a copy of a creature (`build::copies`): a kind of its own.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Form {
+    /// The card it is anywhere but on the battlefield.
+    pub card: Sym,
+    /// The creature it is a copy of.
+    pub copied: Sym,
+    /// The words of its type line, sorted.
+    pub line: Sym,
+    /// Its type line is the copied creature's.
+    pub plain: bool,
+    /// The copied creature's mana value.
+    pub mana_value: i64,
+}
+
+/// The words of a type line, sorted: what a form is known by in play, beside its name.
+pub fn line_words(line: &str) -> Sym {
+    let mut words: Vec<&str> = line
+        .split_whitespace()
+        .filter(|w| !matches!(*w, "—" | "-" | "Token"))
+        .collect();
+    words.sort_unstable();
+    words.join(" ").into()
+}
+
+/// The form of `side`'s that a creature with this name and this type line is; None for a card of its list. The type line
+/// tells a copy from the card, when the copy has more in it; a name `side` has no card of is a copy's.
+pub fn form_shown(net: &PetriNet, side: Sym, name: Sym, line: &str) -> Option<(Sym, Form)> {
+    let listed = net
+        .kinds
+        .get(&(side, name))
+        .is_some_and(|info| info.card_copy && !info.token);
+    let line = line_words(line);
+    let forms = net.kinds.iter().filter_map(|((s, kind), info)| {
+        info.form
+            .filter(|f| *s == side && f.copied == name && info.card == Some(*kind))
+            .map(|f| (*kind, f))
+    });
+    let mut forms: Vec<(Sym, Form)> = forms.collect();
+    forms.sort_unstable_by_key(|(kind, _)| *kind);
+    let same = forms.iter().find(|(_, f)| f.line == line);
+    match same {
+        Some((_, form)) if listed && form.plain => None,
+        Some(form) => Some(*form),
+        None if listed => None,
+        None => forms.first().copied(),
+    }
+}
+
 /// What the net knows of a kind of creature (`net.kinds[(side, kind)]`).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Kind {
@@ -153,6 +210,8 @@ pub struct Kind {
     pub turn_of: Option<Option<Sym>>,
     pub copy_of: Option<Sym>,
     pub not_legendary: bool,
+    /// A card that entered as a copy.
+    pub form: Option<Form>,
 }
 
 impl Kind {
@@ -182,6 +241,7 @@ impl Kind {
             ("turnOf", self.turn_of.flatten().into()),
             ("copyOf", self.copy_of.into()),
             ("notLegendary", self.not_legendary.into()),
+            ("formOf", self.form.map(|f| f.card).into()),
         ] {
             if value.truthy() {
                 out = out.with(key, value);

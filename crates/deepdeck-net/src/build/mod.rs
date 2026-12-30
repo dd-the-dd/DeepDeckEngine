@@ -6,6 +6,7 @@ pub mod builder;
 pub mod casts;
 pub mod combat;
 pub mod combat_moves;
+pub mod copies;
 pub mod core;
 pub mod counters;
 pub mod effects;

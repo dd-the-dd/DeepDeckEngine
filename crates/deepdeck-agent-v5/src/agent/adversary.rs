@@ -352,9 +352,10 @@ impl Planner {
             held.copy = None;
             held.picks = None;
             if let Some(copies) = t.told("copies").sym() {
+                let whose = t.told("copiesOf").sym().unwrap_or(side_of(t));
                 held.copy = Some((
                     names(Some(said(acting_card(net, t)))),
-                    card_or(kind_of(net, side_of(t), copies), copies),
+                    card_or(kind_of(net, whose, copies), copies),
                 ));
             }
             held.clone()

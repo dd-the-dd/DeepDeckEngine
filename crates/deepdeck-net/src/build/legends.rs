@@ -76,6 +76,15 @@ impl Builder {
         {
             return None;
         }
+        let (owner, name) = (owner_of(side, kind), self.shown_of(side, kind, info)?);
+        // a card that entered as a copy has the copied one's name
+        let called = self.form(owner, name).map_or(name, |f| f.copied);
+        Some((called, self.defined(owner, name)?.clone()))
+    }
+
+    /// The name of the definition a creature of `kind` shows, in its owner's list.
+    pub fn shown_of(&self, side: Sym, kind: Sym, info: &Kind) -> Option<Sym> {
+        let known = |kind: Sym| self.net.kinds.get(&(side, kind));
         let root = info
             .parents
             .last()
@@ -90,7 +99,7 @@ impl Builder {
         [Some(shown), info.card]
             .into_iter()
             .flatten()
-            .find_map(|name| Some((name, self.defined(owner, name)?.clone())))
+            .find(|name| self.defines(owner, *name))
     }
 
     pub fn groups(&self) -> Vec<Legend> {

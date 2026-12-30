@@ -172,6 +172,8 @@ impl Builder {
             );
             if definition.get("transformedFrom").truthy() {
                 self.kind_mut(side, name).card = Some(text_of(definition.get("transformedFrom"))); // dies as its card
+            } else if let Some(form) = self.form(side, name) {
+                self.kind_mut(side, name).form = Some(form); // a card in play, and its card anywhere else
             } else if self.is_piece(side, name)
                 || definition.get("isToken").truthy()
                 || type_line(definition)
@@ -498,6 +500,7 @@ impl Builder {
         self.life_gain_bonuses();
         self.player_signals();
         self.repeated_processes();
+        self.forms_leave();
         self.library_seen_leaves();
         self.milled_names();
         self.known_library_order();
@@ -562,6 +565,8 @@ impl Builder {
         self.own_attacks_counted();
         self.combat_is_over();
         self.whole_zones_left();
+        self.forms_leave(); // (the moves made since)
+        self.copies_paid();
         merge_duplicates(&mut self.net);
         crate::moves::attach(&mut self.net);
         self.net.builder_base_kinds = std::mem::take(&mut self.base_kinds);

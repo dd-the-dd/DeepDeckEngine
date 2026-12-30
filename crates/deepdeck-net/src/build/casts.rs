@@ -1,6 +1,7 @@
 //! Port of `petri_build_casts.py`: one transition per way to cast a card (its faces, an adventure, from the
 //! graveyard, its modes, X, kicker, a copy) and per land play.
 
+use super::copies::{TRIGGERS_STOPPED, copying};
 use super::core::Builder;
 use super::statics::conjuncts;
 use super::tools::{none_in, one, parts, some_in, text_of, text_or, tok, variant, waits_for, who};
@@ -17,7 +18,6 @@ use crate::cards::readers::{
 };
 use crate::cards::walker::types_in;
 use crate::expr::Node;
-use crate::kinds::{UNKNOWN_KINDS, present};
 use crate::moves::{OPEN, WRITTEN, compared};
 use crate::net::{Ask, BIG_GUARD, Family, Op, bind_arcs};
 use crate::zones::{
@@ -325,67 +325,6 @@ pub fn as_cast(condition: &Ir, kicked: bool) -> Option<bool> {
         );
     }
     None
-}
-
-/// `_entry_copy`: the filter of the creature a permanent may enter as a copy of; Null otherwise.
-pub fn entry_copy(definition: &Ir) -> Ir {
-    for rule in definition.get("rules").items() {
-        if rule.kind() != "replacementEffect"
-            || rule.get("event").kind() != "wouldEnterBattlefield"
-            || rule.get("event").get("object").kind() != "self"
-        {
-            continue;
-        }
-        for replacement in rule
-            .get("replacement")
-            .items()
-            .iter()
-            .filter(|r| r.kind() == "copyEnteringPermanent")
-        {
-            let decision = rule
-                .get("decisions")
-                .items()
-                .iter()
-                .find(|d| d.is_map() && d.get("id") == replacement.get("decisionId"));
-            if let Some(decision) = decision.filter(|d| d.kind() == "chooseBattlefieldPermanent") {
-                let where_ = decision.get("where");
-                return if where_.truthy() {
-                    where_.clone()
-                } else {
-                    ir!({"kind": "cardTypeContains", "value": "Creature"})
-                };
-            }
-        }
-    }
-    Ir::Null
-}
-
-/// `_entry_copy_unread`: what `copy_variants` leaves aside of a permanent that enters as a copy.
-pub fn entry_copy_unread(definition: &Ir) -> Vec<Sym> {
-    let copies: Vec<(&Ir, &Ir)> = definition
-        .get("rules")
-        .items()
-        .iter()
-        .filter(|r| r.kind() == "replacementEffect")
-        .flat_map(|r| r.get("replacement").items().iter().map(move |e| (r, e)))
-        .filter(|(_, e)| e.kind() == "copyEnteringPermanent")
-        .collect();
-    let mut out = vec![];
-    if copies.iter().any(|(r, _)| {
-        r.get("decisions")
-            .items()
-            .iter()
-            .any(|d| !d.get("controlledByEnteringController").truthy())
-    }) {
-        out.push("theirs".into());
-    }
-    if copies
-        .iter()
-        .any(|(_, e)| e.get("except").truthy() || e.get("grantKeywords").truthy())
-    {
-        out.push("except".into());
-    }
-    out
 }
 
 pub fn toughness_printed(definition: &Ir) -> f64 {
@@ -2319,7 +2258,9 @@ impl Builder {
         let mut aimless = ON_STACK.iter().any(|a| aims.contains(&Sym::from(*a)))
             || aims.contains(&Sym::from("permanents")) && !acts;
         // a spell's X: one cast per X, unless it picks X cards (`x_picks` has a cast per X then)
-        let x_in_cost = if spell_x(definition)
+        // (what a permanent may enter as a copy of may be bounded by the mana spent: X is announced for it too)
+        let spends = copying(definition).is_some_and(|how| how.by_mana);
+        let x_in_cost = if (spell_x(definition) || spends)
             && !picks
                 .iter()
                 .any(|(edge, _, _)| mentions_x(edge.get("quantity")))
@@ -2355,25 +2296,24 @@ impl Builder {
             let asked = self.asked_to_pay(side, &spell_rules, storm);
             let mut cases = vec![];
             for x_case in self.x_variants(&base, side, name, definition) {
-                for (at, copy_case) in self
-                    .copy_variants(&x_case, side, name, definition)
-                    .into_iter()
-                    .enumerate()
-                {
-                    cases.extend(self.conditioned(
-                        &copy_case,
-                        side,
-                        name,
-                        if at == 0 { &picks } else { &[] },
-                        permanent,
-                    ));
+                let entering = if permanent {
+                    self.copy_variants(&x_case, side, name, definition, &picks)
+                } else {
+                    vec![(x_case, picks.clone(), name)]
+                };
+                for (case, picks, entered) in entering {
+                    cases.extend(
+                        self.conditioned(&case, side, entered, &picks, permanent)
+                            .into_iter()
+                            .map(|(case, picks)| (case, picks, entered)),
+                    );
                 }
             }
-            for (case, case_picks) in cases {
+            for (case, case_picks, entered) in cases {
                 for made in self.expand_picks(&case, &case_picks) {
-                    for made in self.attach_variants(&made, side, name) {
+                    for made in self.attach_variants(&made, side, entered) {
                         let mut aimed = vec![];
-                        for player in self.player_variants(&made, side, name) {
+                        for player in self.player_variants(&made, side, entered) {
                             aimed.extend(self.target_player_edict(
                                 &player,
                                 side,
@@ -2428,7 +2368,7 @@ impl Builder {
         }
     }
     /// `self.etb.get(key) or self.etb_if.get(key)`.
-    fn has_enter_triggers(&self, key: Sym) -> bool {
+    pub fn has_enter_triggers(&self, key: Sym) -> bool {
         self.etb.get(&key).is_some_and(|held| !held.is_empty())
             || self.etb_if.get(&key).is_some_and(|held| !held.is_empty())
     }
@@ -2600,7 +2540,16 @@ impl Builder {
         }
         if x_in_cost != 0 && choices.is_empty() {
             // a spell's X, announced as it is cast and paid with its mana cost (CR 107.3, 601.2b): one cast per X
-            choices.push((X_DECISION.into(), 0, self.written(&all), None));
+            let copies = base
+                .card
+                .and_then(|card| copying(self.defined(side, card)?))
+                .is_some_and(|how| how.by_mana);
+            let most = if copies {
+                WRITTEN.max(3 + self.highest_number())
+            } else {
+                self.written(&all)
+            };
+            choices.push((X_DECISION.into(), 0, most, None));
             x_cost = Some((x_in_cost, None));
         }
         if choices.len() > 1 {
@@ -2702,8 +2651,24 @@ impl Builder {
             self.locked = Some(locked);
             return WRITTEN;
         }
+        self.locked = Some(locked);
+        let highest = self.highest_number();
+        let printed = walk(rules)
+            .into_iter()
+            .filter(|n| n.kind() == "integer")
+            .filter_map(|n| match n.get("value") {
+                Ir::Int(n) => Some(*n),
+                _ => None,
+            });
+        WRITTEN.max(3 + printed.fold(highest, i64::max))
+    }
+
+    /// The highest mana value, power or toughness of the cards.
+    fn highest_number(&mut self) -> i64 {
         let highest = self.highest.unwrap_or_else(|| {
-            cards()
+            self.definitions
+                .values()
+                .flat_map(|side| side.values())
                 .flat_map(|d| {
                     [
                         mana_value(d),
@@ -2714,15 +2679,8 @@ impl Builder {
                 .reduce(f64::max)
                 .unwrap_or(0.0) as i64
         });
-        (self.locked, self.highest) = (Some(locked), Some(highest));
-        let printed = walk(rules)
-            .into_iter()
-            .filter(|n| n.kind() == "integer")
-            .filter_map(|n| match n.get("value") {
-                Ir::Int(n) => Some(*n),
-                _ => None,
-            });
-        WRITTEN.max(3 + printed.fold(highest, i64::max))
+        self.highest = Some(highest);
+        highest
     }
 
     /// What a creature of its own kind leaves on the battlefield as it enters.
@@ -2757,24 +2715,13 @@ impl Builder {
     ) -> Vec<Transition> {
         let most = self.written(definition.get("rules"));
         let options = x_entering(definition, most);
-        let Some(info) = self
-            .net
-            .kinds
-            .get(&(side, name))
-            .filter(|_| !options.is_empty())
-        else {
+        if options.is_empty() || !self.net.kinds.contains_key(&(side, name)) {
             return vec![base.clone()];
-        };
-        let live = info.toughness;
+        }
         let per_x = text_or(definition.get("manaCost")).matches("{X}").count() as f64;
-        let printed = toughness_printed(definition);
-        let stays = self.staying(side, name);
         let mut out = vec![];
         for option in options {
             let x = number(option.get("x")) as i64;
-            let counters = option.get("counters");
-            let (plus, minus) = (number(counters.get("+1/+1")), number(counters.get("-1/-1")));
-            let grow = plus - minus;
             let paid = per_x * x as f64;
             let mut t = variant(
                 base,
@@ -2784,34 +2731,7 @@ impl Builder {
             if paid != 0.0 {
                 t.generic = dearer(t.generic, side, paid);
             }
-            if printed + grow <= 0.0 {
-                t.outputs.retain(|(p, _)| !stays.contains(p));
-                t.outputs.extend([
-                    (sym!("gy:{side}:{name}"), one()),
-                    (sym!("gy:{side}"), one()),
-                ]);
-            } else {
-                if grow != 0.0 {
-                    t.outputs
-                        .push((sym!("boost:{side}:{name}"), constant(grow)));
-                }
-                if printed + grow != live {
-                    t.outputs
-                        .push((sym!("tough:{side}:{name}"), constant(printed + grow - live)));
-                }
-                if plus + minus != 0.0 {
-                    t.outputs
-                        .push((sym!("counters:{side}"), constant(plus + minus)));
-                }
-                for (count, n) in [("ctr", plus), ("mctr", minus)] {
-                    if n != 0.0 {
-                        t.outputs.push((
-                            self.rule_place(sym!("{count}:{side}:{name}"), side),
-                            constant(n),
-                        ));
-                    }
-                }
-            }
+            self.x_entered(&mut t, side, name, definition, &option);
             t.tell("x", x);
             if option.get("open").truthy() {
                 t.tell(OPEN, "x");
@@ -2821,58 +2741,51 @@ impl Builder {
         out
     }
 
-    /// `copy_variants`: a creature that may enter as a copy of a creature its controller has: one cast per creature
-    /// kind of mine its filter accepts, and the cast that copies nothing, which enters as itself (the first).
-    pub fn copy_variants(
+    /// `t` puts the creature `name` onto the battlefield with the counters of this X.
+    pub fn x_entered(
         &mut self,
-        base: &Transition,
+        t: &mut Transition,
         side: Sym,
         name: Sym,
         definition: &Ir,
-    ) -> Vec<Transition> {
-        let choice = entry_copy(definition);
-        if choice.is_null() || !self.net.kinds.contains_key(&(side, name)) {
-            return vec![base.clone()];
-        }
-        for part in entry_copy_unread(definition) {
-            self.said(sym!("entersAsCopy:{part}"));
-        }
-        let stays = self.staying(side, name);
-        let mut out = vec![base.clone()]; // it copies nothing: it enters as itself (`zero_toughness_dies`)
-        for ((q, kind), info) in self.sorted_kinds() {
-            let copied = self.definition_of(side, kind, &info);
-            if q != side
-                || kind == name
-                || UNKNOWN_KINDS.contains(&kind.as_str())
-                || !info.parents.is_empty()
-                || copied.is_null()
-                || !self.matches(&copied, &choice)
-            {
-                continue;
-            }
-            let mut t = variant(
-                base,
-                sym!("{}~copy:{kind}", base.id),
-                sym!("{}, as a copy of {kind}", base.label),
-            );
+        option: &Ir,
+    ) {
+        let Some(live) = self.net.kinds.get(&(side, name)).map(|info| info.toughness) else {
+            return;
+        };
+        let printed = toughness_printed(definition);
+        let counters = option.get("counters");
+        let (plus, minus) = (number(counters.get("+1/+1")), number(counters.get("-1/-1")));
+        let grow = plus - minus;
+        if printed + grow <= 0.0 {
+            let stays = self.staying(side, name);
             t.outputs.retain(|(p, _)| !stays.contains(p));
-            let entered = self.enter_arcs(side, kind, &copied, false);
-            t.outputs.extend(entered);
-            for (ins, outs, _) in self
-                .etb
-                .get(&sym!("{side}:{kind}"))
-                .into_iter()
-                .flatten()
-                .filter(|_| !self.quiet)
-            {
-                t.inputs.extend(ins);
-                t.outputs.extend(outs);
-            }
-            t.guards.push(present(side, kind));
-            t.tell("copies", kind);
-            out.push(t);
+            t.outputs.extend([
+                (sym!("gy:{side}:{name}"), one()),
+                (sym!("gy:{side}"), one()),
+            ]);
+            return;
         }
-        out
+        if grow != 0.0 {
+            t.outputs
+                .push((sym!("boost:{side}:{name}"), constant(grow)));
+        }
+        if printed + grow != live {
+            t.outputs
+                .push((sym!("tough:{side}:{name}"), constant(printed + grow - live)));
+        }
+        if plus + minus != 0.0 {
+            t.outputs
+                .push((sym!("counters:{side}"), constant(plus + minus)));
+        }
+        for (count, n) in [("ctr", plus), ("mctr", minus)] {
+            if n != 0.0 {
+                t.outputs.push((
+                    self.rule_place(sym!("{count}:{side}:{name}"), side),
+                    constant(n),
+                ));
+            }
+        }
     }
 
     pub fn spell_counters(
@@ -2917,7 +2830,7 @@ impl Builder {
         permanent: bool,
     ) -> Vec<(Transition, Vec<Pick>)> {
         let mut cases = vec![(t.clone(), picks.to_vec())];
-        if !permanent || self.quiet {
+        if !permanent || self.quiet || t.told(TRIGGERS_STOPPED).truthy() {
             return cases;
         }
         for ((ins, outs, more), (place, least)) in self
@@ -2928,7 +2841,7 @@ impl Builder {
         {
             if *place == WAS_CAST {
                 // "if you cast it": what the card's own cast does, and no other way in
-                if t.is("cast") && t.card == Some(name) {
+                if t.is("cast") && (t.card == Some(name) || t.told("enters").sym() == Some(name)) {
                     for (case, case_picks) in &mut cases {
                         case.inputs.extend(ins);
                         case.outputs.extend(outs);

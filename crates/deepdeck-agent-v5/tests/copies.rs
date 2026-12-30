@@ -1,0 +1,112 @@
+//! A card that may enter as a copy, with a good creature in play or none.
+
+use super::whole::{AtOnce, agent, asked, card, chosen, offer, position};
+use deepdeck_agent_v5::agent::decision::Decision;
+use deepdeck_card_compiler::{PlayableCardInput, compile_playable_card};
+use deepdeck_net::Ir;
+use deepdeck_oracle::oracle::OracleCardParseRequest;
+use std::rc::Rc;
+
+fn compiled(name: &str, type_line: &str, cost: &str, size: &str, text: &str) -> Ir {
+    let (power, toughness) = size
+        .split_once('/')
+        .map_or((None, None), |(p, t)| (Some(p.into()), Some(t.into())));
+    let card = compile_playable_card(PlayableCardInput {
+        id: name.into(),
+        face_id: None,
+        is_token: false,
+        is_game_piece: false,
+        is_sideboard: false,
+        power,
+        toughness,
+        oracle: OracleCardParseRequest {
+            card_name: name.into(),
+            type_line: type_line.into(),
+            mana_cost: Some(cost.into()),
+            oracle_text: Some(text.into()),
+            layout: None,
+            faces: vec![],
+        },
+    })
+    .unwrap_or_else(|error| panic!("{name}: {error}"));
+    assert_eq!(card.unexecutable_rule_count, 0, "{name}");
+    let json = serde_json::to_string(&card.card).expect("a definition");
+    Ir::parse(&json).expect("a definition")
+}
+
+fn bird() -> Ir {
+    compiled(
+        "Mockingbird",
+        "Creature — Bird Bard",
+        "{X}{U}",
+        "1/1",
+        "Flying\nYou may have this creature enter as a copy of any creature on the battlefield with mana value less than or equal to the amount of mana spent to cast this creature, except it's a Bird in addition to its other types and it has flying.",
+    )
+}
+fn guide() -> Ir {
+    compiled(
+        "Soul Guide",
+        "Creature — Human Cleric",
+        "{W}",
+        "1/2",
+        "Whenever another creature you control enters, you gain 1 life and get {E}.",
+    )
+}
+fn goyf() -> Ir {
+    compiled(
+        "Goyf",
+        "Creature — Lhurgoyf",
+        "{2}{B}",
+        "5/6",
+        "Deathtouch, lifelink",
+    )
+}
+fn island() -> Ir {
+    compiled("Island", "Basic Land — Island", "", "", "")
+}
+
+/// My main phase with these Islands, the bird in my hand and these creatures: what is cast, and what the plan copies.
+fn planned(lands: usize, mine: Vec<Ir>, theirs: Vec<Ir>) -> (String, Option<String>) {
+    let agent = agent(&[bird(), guide(), island()], Rc::<AtOnce>::default());
+    let mut board: Vec<Ir> = (0..lands)
+        .map(|i| card(&format!("l{i}"), island(), "p1"))
+        .collect();
+    let there = |cards: Vec<Ir>, owner: &str| -> Vec<Ir> {
+        let each = cards.into_iter().enumerate();
+        each.map(|(i, c)| card(&format!("{owner}c{i}"), c, owner))
+            .collect()
+    };
+    board.extend(there(mine, "p1"));
+    let mut options: Vec<Ir> = (0..lands as i64)
+        .map(|x| {
+            offer("castSpell", "h1")
+                .with("id", format!("cast:x{x}"))
+                .with("decisions", deepdeck_net::ir!({"xValue": x}))
+        })
+        .collect();
+    options.push(deepdeck_net::ir!({"id": "pass", "kind": "passPriority", "label": "Pass"}));
+    let decision: Decision = asked(
+        "priority",
+        options,
+        position(
+            "precombatMain",
+            20,
+            vec![card("h1", bird(), "p1")],
+            board,
+            there(theirs, "p2"),
+            &[],
+        ),
+    );
+    let action = chosen(&agent, &decision);
+    let copied = agent.planner.planned.borrow().copy.clone();
+    println!("PLAN|{lands} lands|{action}|{copied:?}");
+    (action, copied.map(|(_, name)| name.to_string()))
+}
+
+#[test]
+fn it_copies_the_best_creature_it_pays_for() {
+    let guide_copied = planned(1, vec![guide()], vec![]);
+    assert_eq!(guide_copied, ("cast:x0".into(), Some("Soul Guide".into())));
+    let goyf_copied = planned(3, vec![guide()], vec![goyf()]);
+    assert_eq!(goyf_copied, ("cast:x2".into(), Some("Goyf".into())));
+}
