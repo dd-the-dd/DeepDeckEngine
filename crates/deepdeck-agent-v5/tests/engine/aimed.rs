@@ -85,6 +85,49 @@ const RAIN: Printed = (
 const RING: Printed = ("Sol Ring", "Artifact", "{1}", "", "{T}: Add {C}{C}.");
 const PEARL: Printed = ("Mox Pearl", "Artifact", "{0}", "", "{T}: Add {W}.");
 
+const WAYFINDER: Printed = (
+    "Civic Wayfinder",
+    "Creature — Elf Warrior Druid",
+    "{2}{G}",
+    "2/2",
+    "When this creature enters, you may search your library for a basic land card, reveal it, put it into your hand, then shuffle.",
+);
+const SKATEBOARD: Printed = (
+    "Skateboard",
+    "Artifact — Equipment",
+    "{1}",
+    "",
+    "When this Equipment enters, tap target permanent.\nEquipped creature gets +1/+0 and has haste.\nEquip {1} ({1}: Attach to target creature you control. Equip only as a sorcery.)",
+);
+const CUTTER: Printed = (
+    "Cori-Steel Cutter",
+    "Artifact — Equipment",
+    "{1}{R}",
+    "",
+    "Equipped creature gets +1/+1 and has trample and haste.\nFlurry — Whenever you cast your second spell each turn, create a 1/1 white Monk creature token with prowess. You may attach this Equipment to it. (Whenever you cast a noncreature spell, the token gets +1/+1 until end of turn.)\nEquip {1}{R}",
+);
+const TEZZERET: Printed = (
+    "Tezzeret, Cruel Captain",
+    "Legendary Planeswalker — Tezzeret",
+    "{3}",
+    "4",
+    "Whenever an artifact you control enters, put a loyalty counter on Tezzeret.\n0: Untap target artifact or creature. If it's an artifact creature, put a +1/+1 counter on it.\n−3: Search your library for an artifact card with mana value 1 or less, reveal it, put it into your hand, then shuffle.\n−7: You get an emblem with \"At the beginning of combat on your turn, put three +1/+1 counters on target artifact you control. If it's not a creature, it becomes a 0/0 Robot artifact creature.\"",
+);
+const ORNITHOPTER: Printed = (
+    "Ornithopter",
+    "Artifact Creature — Thopter",
+    "{0}",
+    "0/2",
+    "Flying",
+);
+const WELDER: Printed = (
+    "Goblin Welder",
+    "Creature — Goblin Artificer",
+    "{R}",
+    "1/1",
+    "{T}: Choose target artifact a player controls and target artifact card in that player's graveyard. If both targets are still legal as this ability resolves, that player simultaneously sacrifices the artifact and returns the artifact card to the battlefield.",
+);
+
 const CONFLUENCE: Printed = (
     "Eldrazi Confluence",
     "Instant",
@@ -156,11 +199,25 @@ fn names_it(value: &Value, id: &str) -> bool {
 /// the last stack I see, against what the Engine does.
 fn check(case: &str, casts: &[(Printed, &[On])], copy: &[On], mine: Value, theirs: Value) {
     let spells: Vec<Printed> = casts.iter().map(|(card, _)| *card).collect();
-    let bodies = [BEAR, GIANT, WURM, PLAINS, ISLAND, REACH, RING, PEARL];
+    let bodies = [
+        BEAR, GIANT, WURM, PLAINS, ISLAND, REACH, RING, PEARL, WAYFINDER,
+    ];
     let their: Vec<Printed> = spells
         .iter()
         .copied()
-        .chain([BEAR, GIANT, WURM, PLAINS, ISLAND, SWAMP, MOUNTAIN])
+        .chain([
+            BEAR,
+            GIANT,
+            WURM,
+            PLAINS,
+            ISLAND,
+            SWAMP,
+            MOUNTAIN,
+            RING,
+            PEARL,
+            WAYFINDER,
+            ORNITHOPTER,
+        ])
         .collect();
     let cards = Match::new(&bodies, &their);
     let (net, agent) = (cards.net(), cards.agent());
@@ -241,6 +298,9 @@ fn check(case: &str, casts: &[(Printed, &[On])], copy: &[On], mine: Value, their
             after = Some(marking());
             return None;
         }
+        if done == 0 && !state.stack.is_empty() {
+            return Some(nothing(request)); // (what the permanents placed there triggered as they entered)
+        }
         if request.player_id == "opponent" && done < casts.len() {
             let (card, on) = casts[done];
             done += 1;
@@ -258,11 +318,14 @@ fn check(case: &str, casts: &[(Printed, &[On])], copy: &[On], mine: Value, their
         }
         if !state.stack.is_empty() {
             let raw = &decision.game.raw;
-            // (a permanent spell is on nothing, its trigger is; and a spell that copies makes its copy first)
+            // (a permanent spell is on nothing, its trigger is; a spell that copies makes its copy first; and what a
+            // reanimated creature triggers has no target)
             let early = raw.get("stack").items().iter().any(|item| {
                 let card = item.get("card").get("definition");
                 let line = card.get("typeLine").text();
-                *card.get("name") == *TWINCAST.0
+                let cast = spells.iter().any(|c| *card.get("name") == *c.0);
+                !cast
+                    || *card.get("name") == *TWINCAST.0
                     || !item.get("abilityKind").truthy() && line.contains("Creature")
             });
             if early {
@@ -504,4 +567,64 @@ fn a_spell_whose_target_is_not_read_may_still_be_countered() {
         "{targets:?}\n{taken} {why}"
     );
     assert!(taken.contains("Counterspell"), "{targets:?}\n{taken} {why}");
+}
+
+/// The card its trigger finds is not the target.
+#[test]
+fn a_reanimation_is_on_the_creature_that_searches_as_it_enters() {
+    let there = || json!({"graveyard": [at(WAYFINDER.0, json!({})), at(BEAR.0, json!({}))]});
+    for player in ["me", "opponent"] {
+        let on = On::Card(player, "graveyard", WAYFINDER.0, false);
+        check(player, &[(REANIMATE, &[on])], &[], there(), there());
+    }
+}
+
+/// An artifact and the card that enters in its place: two targets, of the same player.
+#[test]
+fn a_swap_is_on_the_artifact_and_on_the_card() {
+    let there = |cards: &[Printed]| {
+        let table: Vec<Value> = cards.iter().map(|c| at(c.0, json!({}))).collect();
+        json!({"battlefield": table, "graveyard": [at(PEARL.0, json!({})), at(RING.0, json!({}))]})
+    };
+    for player in ["me", "opponent"] {
+        for (leaves, enters) in [(RING, PEARL), (PEARL, RING), (RING, RING)] {
+            let on: &[On] = &[
+                On::Card(player, "battlefield", leaves.0, false),
+                On::Card(player, "graveyard", enters.0, false),
+            ];
+            let case = format!("{} for {} of {player}", leaves.0, enters.0);
+            let theirs = there(&[WELDER, RING, PEARL]);
+            check(&case, &[(WELDER, on)], &[], there(&[RING, PEARL]), theirs);
+        }
+    }
+}
+
+/// The Equipment goes to that creature, tapped or not.
+#[test]
+fn an_equip_is_on_the_creature_it_targets() {
+    for gear in [SKATEBOARD, CUTTER] {
+        for (name, tapped) in [(BEAR.0, false), (BEAR.0, true), (GIANT.0, false)] {
+            let theirs = json!({"battlefield": [
+                at(gear.0, json!({})), at(BEAR.0, json!({"tapped": name == BEAR.0 && tapped})), at(GIANT.0, json!({}))
+            ]});
+            let on = On::Card("opponent", "battlefield", name, tapped);
+            let case = format!("{} on {name}, tapped: {tapped}", gear.0);
+            // (the one placed there taps a permanent of mine)
+            let mine = json!({"battlefield": [at(ISLAND.0, json!({}))]});
+            check(&case, &[(gear, &[on])], &[], mine, theirs);
+        }
+    }
+}
+
+/// A creature, a card that is none, and an artifact creature, which gets a counter too.
+#[test]
+fn an_untap_is_on_the_permanent_it_targets() {
+    for name in [BEAR.0, RING.0, ORNITHOPTER.0] {
+        let tapped = |c: Printed| at(c.0, json!({"tapped": true}));
+        let theirs = json!({"battlefield": [
+            at(TEZZERET.0, json!({"counters": {"loyalty": 4}})), tapped(BEAR), tapped(RING), tapped(ORNITHOPTER)
+        ]});
+        let on = On::Card("opponent", "battlefield", name, true);
+        check(name, &[(TEZZERET, &[on])], &[], json!({}), theirs);
+    }
 }

@@ -9,7 +9,7 @@ const SWAMP: Printed = ("Swamp", "Basic Land — Swamp", "", "", "");
 const BEAR: Printed = ("Grizzly Bears", "Creature — Bear", "{1}{G}", "2/2", "");
 const DRONE: Printed = ("Plain Drone", "Creature — Eldrazi Drone", "{3}", "2/2", "");
 /// One instant per colour, and one that asks for two blue mana.
-const RAYS: [Printed; 5] = [
+pub(super) const RAYS: [Printed; 5] = [
     ("White Ray", "Instant", "{W}", "", "You gain 1 life."),
     ("Blue Ray", "Instant", "{U}", "", "You gain 1 life."),
     ("Black Ray", "Instant", "{B}", "", "You gain 1 life."),
@@ -183,7 +183,7 @@ fn idle(request: &EngineDecisionRequest) -> usize {
     found.unwrap_or(0)
 }
 /// The names without "cast ", joined.
-fn shown(moves: &BTreeSet<String>) -> String {
+pub(super) fn shown(moves: &BTreeSet<String>) -> String {
     let names: Vec<&str> = moves
         .iter()
         .map(|m| m.trim_start_matches("cast "))

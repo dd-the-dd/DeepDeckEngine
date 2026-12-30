@@ -3358,6 +3358,43 @@ impl TurnTree {
         m
     }
 
+    /// The counterspells of `qui` that stop the spell `cible`, the best one: what it is worth to `qui`, the card, and the
+    /// position once it is paid for. `fin` gives what follows when it resolves, and when it is countered in its turn.
+    fn meilleur_contre(
+        &self,
+        qui: Sym,
+        m: &Marking,
+        cible: &Transition,
+        root: &Marking,
+        fin: &dyn Fn(&Marking) -> (Marking, Marking),
+    ) -> Option<(f64, Sym, Marking)> {
+        let face = self.autre(qui);
+        let tour = self.e.where_(m).0;
+        let mut choix = vec![];
+        for c in self.contres[&qui].keys() {
+            if m.at(sym!("hand:{qui}:{c}")) < 1.0 || !self.vise(m, qui, *c, cible) {
+                continue;
+            }
+            let (Some(n), taxe, _) = self.contrer(m, qui, *c, tour) else {
+                continue;
+            };
+            if taxe.is_some_and(|taxe| self.taxe(&n, face, taxe).is_some()) {
+                continue;
+            }
+            // (it does not see whether the other can counter this one too)
+            let p = self.risque(qui, &n, &self.lance[&(qui, *c)]);
+            let (resolu, contre) = fin(&n);
+            let v = (1.0 - p) * self.loin(root, &resolu, qui);
+            let v = if p == 0.0 {
+                v
+            } else {
+                v + p * self.loin(root, &contre, qui)
+            };
+            choix.push((v, *c, n));
+        }
+        first_max(choix, |z| (z.0, z.1))
+    }
+
     /// q may counter the counterspell `ct` that aims at its spell `obj`.
     pub fn parole_contre(
         &self,
@@ -3368,36 +3405,14 @@ impl TurnTree {
         root: &Marking,
         prof: i64,
     ) -> Marking {
-        let r = ct.side.expect("a counterspell has its player");
         let (perdu, touche) = self.contree(m, ct, obj);
         if !touche {
             return self.resout(&perdu, obj);
         }
         let v0 = self.loin(root, &perdu, q);
-        let tour = self.e.where_(m).0;
-        // the counterspells of `qui` that stop `cible`, each with what it is worth to it
-        let contre = |qui: Sym,
-                      face: Sym,
-                      m: &Marking,
-                      cible: &Transition,
-                      fin: &dyn Fn(&Marking) -> Marking| {
-            let mut choix = vec![];
-            for c in self.contres[&qui].keys() {
-                if m.at(sym!("hand:{qui}:{c}")) < 1.0 || !self.vise(m, qui, *c, cible) {
-                    continue;
-                }
-                let (Some(n), taxe, _) = self.contrer(m, qui, *c, tour) else {
-                    continue;
-                };
-                if taxe.is_some_and(|taxe| self.taxe(&n, face, taxe).is_some()) {
-                    continue;
-                }
-                choix.push((self.loin(root, &fin(&n), qui), *c, n));
-            }
-            first_max(choix, |z| (z.0, z.1))
-        };
         let b = if prof < 6 {
-            contre(q, r, m, ct, &|n| self.resout(n, obj))
+            let fin = |n: &Marking| (self.resout(n, obj), self.contre(n, obj));
+            self.meilleur_contre(q, m, ct, root, &fin)
         } else {
             None
         };
@@ -3415,20 +3430,34 @@ impl TurnTree {
         self.compter("reponses", 1);
         self.compter("contre un contresort", 1);
         self.joue_carte(Some(b.1));
-        // r may still counter that counterspell: then `ct` resolves and `obj` is lost
-        let n = b.2;
-        let a = if prof + 1 < 6 {
-            contre(r, q, &n, &self.lance[&(q, b.1)], &|x| self.contre(x, obj))
+        self.replique(q, &b.2, b.1, obj, root, prof + 1)
+    }
+
+    /// q has paid for its counterspell `nom`, on the counterspell that is on its spell `obj`: the other player may still
+    /// counter `nom`, and then `obj` is lost.
+    pub fn replique(
+        &self,
+        q: Sym,
+        m: &Marking,
+        nom: Sym,
+        obj: &Objet,
+        root: &Marking,
+        prof: i64,
+    ) -> Marking {
+        let r = self.autre(q);
+        let g = self.resout(m, obj);
+        let a = if prof < 6 {
+            let fin = |n: &Marking| (self.contre(n, obj), self.resout(n, obj));
+            self.meilleur_contre(r, m, &self.lance[&(q, nom)], root, &fin)
         } else {
             None
         };
-        let g = self.resout(&n, obj);
         if let Some(a) = a
             && a.0 > self.loin(root, &g, r) + 0.01
         {
             self.compter("reponses", 1);
             self.joue_carte(Some(a.1));
-            return self.parole_contre(q, &a.2, &self.lance[&(r, a.1)], obj, root, prof + 2);
+            return self.parole_contre(q, &a.2, &self.lance[&(r, a.1)], obj, root, prof + 1);
         }
         g
     }

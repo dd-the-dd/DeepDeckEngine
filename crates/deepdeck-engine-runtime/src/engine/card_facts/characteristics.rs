@@ -38,6 +38,9 @@ pub(in crate::engine) fn reset_after_leaving_battlefield(card: &mut CardInstance
     crate::engine::off_battlefield_characteristics::apply_off_battlefield_characteristics(card);
 }
 
+/// The colors of an object: those of its mana cost and of its color indicator
+/// (CR 105.2, 202.2). A commander's color identity (CR 903.4) also counts the
+/// symbols of its rules text and is not its color.
 pub(in crate::engine) fn card_color_symbols(card: &CardDefinition) -> BTreeSet<String> {
     // A resolved color-setting effect recorded on this object (CR 105.3),
     // including one on a spell on the stack, replaces its printed colors.
@@ -59,16 +62,6 @@ pub(in crate::engine) fn card_color_symbols(card: &CardDefinition) -> BTreeSet<S
         .iter()
         .flat_map(|rule| rule["colorIndicator"].as_array().into_iter().flatten())
         .filter_map(Value::as_str)
-    {
-        symbols.insert(symbol.to_string());
-    }
-    for symbol in card
-        .printed_rules()
-        .iter()
-        .filter(|rule| value_kind(rule) == Some("rulesMarker"))
-        .flat_map(|rule| rule["colorIdentity"].as_array().into_iter().flatten())
-        .filter_map(Value::as_str)
-        .filter(|symbol| ["W", "U", "B", "R", "G"].contains(symbol))
     {
         symbols.insert(symbol.to_string());
     }

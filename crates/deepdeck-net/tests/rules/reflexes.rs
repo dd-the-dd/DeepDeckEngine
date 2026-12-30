@@ -36,6 +36,25 @@ fn owed(marking: &Marking) -> bool {
     })
 }
 
+/// "Only as a sorcery" is one guard of each move of the ability, however many targets it has.
+#[test]
+fn a_condition_guards_each_activation_once() {
+    let cards = Cards::read(include_str!("../fixtures/protections_ir.json"));
+    let bears = ["Bear", "Elk", "Ogre"].map(|name| creature(name, "2"));
+    let mine = [vec![cards.get(MINSC).clone(); 4], vec![bears; 4].concat()].concat();
+    let net = build_net_together(&mine, &mine);
+    let window = |t: &Transition| {
+        let guards = t.guards.iter();
+        guards.filter(|g| g.place == *"window:sorcery:me").count()
+    };
+    let moves = net.transitions.values();
+    let moves =
+        moves.filter(|t| t.is("activate") && t.of("me") && t.card.is_some_and(|c| *c == *MINSC));
+    let counts: Vec<(Sym, usize)> = moves.map(|t| (t.id, window(t))).collect();
+    assert!(counts.len() > 9, "{counts:?}");
+    assert!(counts.iter().all(|(_, n)| *n == 1), "{counts:?}");
+}
+
 #[test]
 fn a_sacrifice_then_its_trigger_reach_what_the_pairs_of_choices_do() {
     let cards = Cards::read(include_str!("../fixtures/protections_ir.json"));
