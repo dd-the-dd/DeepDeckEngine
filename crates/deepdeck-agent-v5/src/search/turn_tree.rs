@@ -2344,7 +2344,8 @@ impl TurnTree {
     }
 
     pub fn passe(&self, m: &Marking) -> Option<Marking> {
-        self.passage(m).map(|t| self.fire_settled(m, &t))
+        self.passage(m)
+            .map(|t| self.e.hand_kept(m, &t, self.fire_settled(m, &t)))
     }
 
     fn passage(&self, m: &Marking) -> Option<Move> {
@@ -4131,7 +4132,7 @@ impl TurnTree {
             if self.fonce.get() && mien {
                 self.suite_jouee.borrow_mut().push(Step::new(t.id));
             }
-            m = self.fire_settled(&m, &t);
+            m = self.e.hand_kept(&m, &t, self.fire_settled(&m, &t));
         }
         m
     }

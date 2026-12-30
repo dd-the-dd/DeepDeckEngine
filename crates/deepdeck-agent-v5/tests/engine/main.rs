@@ -31,7 +31,9 @@ mod stated;
 mod storm;
 mod tolls;
 mod unless;
+mod unread;
 mod wide;
+mod wills;
 
 use deepdeck_agent_v5::agent::ahead::{Ahead, Brought, Counted, Made, Want};
 use deepdeck_agent_v5::agent::decision::{Decision, Table};

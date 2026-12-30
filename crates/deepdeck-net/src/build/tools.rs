@@ -8,6 +8,9 @@ use crate::zones::PRIORITY_MOVES;
 use crate::{Arcs, Guard, Ir, Kind, Sym, Transition, constant, sym};
 use std::sync::Arc;
 
+/// Where what is said of no card in particular is listed.
+pub const THE_DECKS: &str = "(the decks)";
+
 /// `str(x)` of a name that may be None.
 pub fn who(name: Option<Sym>) -> Sym {
     name.unwrap_or_else(|| "None".into())
@@ -205,22 +208,29 @@ impl Builder {
     pub fn rule_place(&mut self, id: Sym, side: Sym) -> Sym {
         self.net.place(id, "rule", Some(side))
     }
-    /// `self.net.unclassified[key] += 1`, and the part of the card being read it is about (`PetriNet.unread`): a loss is
-    /// told with its card. A pick with no card to take in these decks (`:noMatch`) is no loss.
+    /// `self.net.unclassified[key] += 1`, and the same of the card it is said of, among what the net does not read of it
+    /// (`build_petri_net` keeps there what stands once the net is whole), alone and with the rule it is in when that is
+    /// known. `THE_DECKS`: the card is not known here. A pick with no card to take in these decks (`:noMatch`) is no loss.
     pub fn said(&mut self, key: impl Into<Sym>) {
         let key: Sym = key.into();
         crate::net::count(&mut self.net.unclassified, key);
-        let Some((card, rule)) = self.reading else {
+        let scope = self.scope.map(|(_, name)| name);
+        let card = self.reading.map(|(card, _)| card).or(scope);
+        let held = self
+            .net
+            .unread
+            .entry(card.unwrap_or_else(|| THE_DECKS.into()));
+        let held = held.or_default();
+        if !held.contains(&key) {
+            held.push(key);
+        }
+        let Some((card, rule)) = self.reading.filter(|(_, rule)| *rule >= 0) else {
             return;
         };
         if key.ends_with(":noMatch") {
             return;
         }
-        let part = if rule < 0 {
-            key
-        } else {
-            sym!("{key}@rules[{rule}]")
-        };
+        let part = sym!("{key}@rules[{rule}]");
         if !self.unread_parts.contains(&(card, part)) {
             self.unread_parts.push((card, part));
         }

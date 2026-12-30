@@ -1088,6 +1088,11 @@ impl Builder {
                         let mut tokens = t.told("destroysTokens").items().to_vec();
                         tokens.push(place.into());
                         t.tell("destroysTokens", Ir::list(tokens));
+                        if !made && !info.token {
+                            // a face-down card: one more in the graveyard, no name known
+                            let count = sym!("gy:{}", owner_of(q, kind));
+                            gone.entry(count).or_default().push(place);
+                        }
                     } else {
                         let owner = owner_of(q, kind);
                         gone.entry(sym!("gy:{owner}")).or_default().push(place);

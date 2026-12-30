@@ -8,6 +8,7 @@ mod counter_tax;
 mod damage_watchers;
 mod declared;
 mod equipment;
+mod face_down;
 mod falls_and_shroud;
 mod granted_mana;
 mod graveyard_pick;
@@ -18,6 +19,7 @@ mod mobilize;
 mod names;
 mod new_object;
 mod offers;
+mod payments;
 mod protection;
 #[path = "../shared/same_moves.rs"]
 mod same_moves;
