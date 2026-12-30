@@ -6,6 +6,7 @@
 use crate::build::combat_moves::shielded;
 use crate::build::core::{Builder, EachDestroyed, TARGET_POWER, creatures};
 use crate::build::tools::{Entry, effect_at, one, path_of, rule_at, text_of, text_or, tok};
+use crate::cards::face_down::FACE_DOWN;
 use crate::cards::game_pieces::GIVEN_UP;
 use crate::cards::graph::other;
 use crate::cards::readers::{
@@ -1499,6 +1500,32 @@ impl Builder {
         names
     }
 
+    /// The top cards of `side`'s library put onto the battlefield face down: they leave the library as milled cards do, no
+    /// name known, and no more of them than it holds (`arrivals_from_no_library`).
+    fn put_face_down(
+        &mut self,
+        side: Sym,
+        done: &Ir,
+        quantity: &Ir,
+        inputs: &mut Arcs,
+        outputs: &mut Arcs,
+    ) {
+        let kind = Sym::from(FACE_DOWN);
+        let given = done.get("to").get("faceDownAbilities");
+        if self.card_def(side, kind).get("rules").items() != given.items() {
+            self.said("faceDown:abilities"); // one cloaked, one manifested: the same name, not the same abilities
+        }
+        self.said("faceDown:turnedUp"); // its controller may turn it face up: no move does
+        let library = sym!("lib:{side}");
+        let there = least(self.asked(quantity, side), tok(library));
+        inputs.push((library, there));
+        for count in ["libOut", "creatures", "perms"] {
+            outputs.push((sym!("{count}:{side}"), there));
+        }
+        outputs.push((sym!("new:{side}:{kind}"), there));
+        outputs.extend(self.tokens_enter(side, kind, there, &["Creature".into()]));
+    }
+
     /// A `moves` edge.
     fn moved(
         &mut self,
@@ -1514,8 +1541,15 @@ impl Builder {
         let (owner_to, target) = resource_of(edge.get("to"));
         let q = edge.get("quantity");
         let done = node_at(&r.rules, at);
+        if edge.get("faceDown").truthy() {
+            self.put_face_down(owner, &done, q, inputs, outputs);
+            return;
+        }
         let all = q.kind() == "all";
         let same = owner == owner_to;
+        if done.kind() == "playLandsFromGraveyard" {
+            return; // a permission, no land put onto the battlefield (`land_play`)
+        }
         if source == "exile" && read_in_flicker(&r.card, at) {
             return; // the exiled target comes back: read on each of its variants (`expand_targets`)
         }

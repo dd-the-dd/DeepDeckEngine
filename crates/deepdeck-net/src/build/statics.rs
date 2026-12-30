@@ -1303,9 +1303,11 @@ impl Builder {
         self.count_filters.clear();
         self.count_bonuses_of.clear();
         self.gy_exile.clear();
+        self.yard_ways.clear();
         self.gated_grants.clear();
         self.counter_plus.clear();
         for (at, (side, name, rule)) in self.statics.clone().into_iter().enumerate() {
+            self.about = Some(name);
             let gate = self.static_gate(side, rule.get("condition"));
             // what the source gives while it is there (Python fills the card's own list without a condition)
             let mut presence = Presence::new();
@@ -1375,6 +1377,7 @@ impl Builder {
             }
         }
         self.lasting_statics();
+        self.about = None;
     }
 
     /// What an effect lets a player do, or forbids, for a time ("you may cast spells this turn as though they had flash",
@@ -1385,11 +1388,16 @@ impl Builder {
     fn lasting_statics(&mut self) {
         for side in self.net.players.clone() {
             for (name, definition) in self.sorted_definitions(side) {
+                self.about = Some(name);
                 for (path, effect) in effect_paths(definition.get("rules"), "rules".into()) {
-                    if effect.kind() != "installTemporaryStaticModifiers"
-                        || path.contains("splitFaces")
-                    {
+                    if path.contains("splitFaces") {
                         continue; // (a face has a definition of its own)
+                    }
+                    if effect.kind() == "installGraveyardDestinationReplacement" {
+                        self.graveyard_replaced(side, name, path, &effect);
+                    }
+                    if effect.kind() != "installTemporaryStaticModifiers" {
+                        continue;
                     }
                     let duration = effect.get("duration");
                     let until = match duration.kind() {
@@ -1435,6 +1443,39 @@ impl Builder {
         }
     }
 
+    /// "If a card would be put into your graveyard from anywhere this turn, exile that card instead" (CR 614.1a): the cards
+    /// there already stay (`stays:side:card`), and one that comes goes on to exile (`graveyard_stays`). Another
+    /// replacement of the kind is said.
+    fn graveyard_replaced(&mut self, side: Sym, name: Sym, path: Sym, effect: &Ir) {
+        if effect.get("objects").truthy() {
+            return; // (of the permanents damaged: no whole graveyard)
+        }
+        let replacement = effect.get("replacement");
+        let where_ = replacement.get("where");
+        let every_card =
+            !where_.truthy() || where_.kind() == "not" && where_.get("operand").kind() == "isToken";
+        if effect.get("duration").kind() != "untilEndOfCurrentTurn"
+            || replacement.get("to").kind() != "exile"
+            || replacement.get("from").kind() != "anyZone"
+            || replacement.get("object").truthy()
+            || !every_card
+        {
+            self.said("lasting:replaceGraveyardDestination");
+            return;
+        }
+        for q in Self::sides_of(side, replacement.get("graveyardOwners").kind()) {
+            let place = self.loose_place(sym!("gyExileEot:{q}"), "rule", Some(q));
+            for (card, _) in self.sorted_definitions(q) {
+                if !self.is_piece(q, card) {
+                    self.loose_place(sym!("stays:{q}:{card}"), "rule", Some(q));
+                }
+            }
+            let filled = self.lasting.entry((side, name)).or_default();
+            filled.push((path, place));
+        }
+        self.family("lasting:replaceGraveyardDestination");
+    }
+
     /// Have the moves read `place` for this modifier; false when none would.
     fn reads_lasting(
         &mut self,
@@ -1460,6 +1501,28 @@ impl Builder {
             }
             "prohibitCast" if !targets.is_empty() && !where_.repr().contains("chosenCardName") => {
                 self.bans.push((kind.into(), place, side, modifier.clone()));
+            }
+            // "you may play lands", "cast spells from your graveyard" (`land_play`, `cast`)
+            "playLandsFromGraveyard" if targets == [side] => {
+                let ways = self.yard_ways.entry(side).or_default();
+                ways.push((kind.into(), Ir::Null, place));
+            }
+            "castingPermission"
+                if targets == [side]
+                    && modifier.get("sourceZone").text() == "graveyard"
+                    && ![
+                        "object",
+                        "usingKeyword",
+                        "withoutPayingManaCost",
+                        "additionalCost",
+                        "onceEachTurn",
+                        "asThoughFlash",
+                    ]
+                    .iter()
+                    .any(|k| modifier.get(k).truthy()) =>
+            {
+                let ways = self.yard_ways.entry(side).or_default();
+                ways.push((kind.into(), where_.clone(), place));
             }
             "prohibitPlayerAction" if modifier.get("action").text() == "gainLife" => {
                 for q in targets {
