@@ -11,3 +11,9 @@ rustc-hash = "2"
 serde_json = "1"
 sha2 = "0.10"
 serde = "1"
+
+# The Engine, to play the same moves as the net (`tests/engine`).
+[dev-dependencies]
+deepdeck-card-compiler = { path = "../deepdeck-card-compiler" }
+deepdeck-engine-runtime = { path = "../deepdeck-engine-runtime" }
+deepdeck-oracle = { path = "../deepdeck-oracle" }
