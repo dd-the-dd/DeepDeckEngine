@@ -513,6 +513,7 @@ fn bowmasters_waits_for_the_attack_and_blocks() {
 /// The opponent's main phase, a 3/3 of its own on the battlefield, and I hold Orcish Bowmasters with its mana: what casting it
 /// now is worth, and what holding it is, by what the opponent knows of my hand (printed).
 #[test]
+#[ignore = "a measure: it prints, and checks nothing"]
 fn what_a_card_unseen_is_worth() {
     let mine = [SWAMP, SWAMP, BOWMASTERS].map(compiled);
     let theirs = [BEAST, FOREST].map(compiled);
@@ -591,6 +592,7 @@ fn what_a_card_unseen_is_worth() {
 
 /// My main phase, two lands and Orcish Bowmasters: the agent's choice (printed).
 #[test]
+#[ignore = "a measure: it prints, and checks nothing"]
 fn bowmasters_now_or_later() {
     let thread = std::thread::Builder::new().stack_size(256 << 20);
     let play = || {
