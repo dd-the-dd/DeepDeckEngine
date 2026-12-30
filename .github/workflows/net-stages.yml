@@ -1,0 +1,28 @@
+# Temporary: what each stage takes on the pairs that are slow for their size, before and after. Never merged.
+name: Net stages
+on:
+  push:
+    branches: ["feat/net-stage-probe"]
+permissions:
+  contents: read
+jobs:
+  stages:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - shell: bash
+        run: |
+          for version in before after; do
+            if [ $version = after ]; then git diff 76dee5113 d3d380590 -- crates/deepdeck-net/src | git apply -; fi
+            cargo build --locked --release -p deepdeck-net --example net_stages 2>&1 | grep -E "^error|Finished" -A8
+            for pair in "taxes green bare whole" "taxes green plain short" "breakfast taxes bare short" "breakfast taxes plain short" "breakfast taxes bare whole" "taxes taxes bare short"; do
+              read -r mine theirs how form <<< "$pair"
+              timeout 400 target/release/examples/net_stages "$mine" "$theirs" "$how" "$form" 2>&1 | sed "s/^/$version|/"
+            done
+          done
+          git checkout HEAD -- crates/deepdeck-net/src
+      - if: always()
+        run: cargo test --locked -p deepdeck-net --test engine falls_size -- --nocapture
