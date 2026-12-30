@@ -1,0 +1,1166 @@
+{
+ "cases": [
+  {
+   "id": "Squee, the Immortal",
+   "request": {
+    "cardName": "Squee, the Immortal",
+    "typeLine": "Legendary Creature — Goblin",
+    "manaCost": "{1}{R}{R}",
+    "oracleText": "You may cast this card from your graveyard or from exile.",
+    "layout": "normal",
+    "faces": [],
+    "power": "2",
+    "toughness": "1"
+   },
+   "expect": {
+    "outcome": "success"
+   }
+  },
+  {
+   "id": "Strong Back",
+   "request": {
+    "cardName": "Strong Back",
+    "typeLine": "Enchantment — Aura",
+    "manaCost": "{2}{G}",
+    "oracleText": "Enchant creature\nEquip abilities you activate that target enchanted creature cost {3} less to activate.\nAura spells you cast that target enchanted creature cost {3} less to cast.\nEnchanted creature gets +2/+2 for each Aura and Equipment attached to it.",
+    "layout": "normal",
+    "faces": []
+   },
+   "expect": {
+    "outcome": "success"
+   }
+  },
+  {
+   "id": "Tectonic Split",
+   "request": {
+    "cardName": "Tectonic Split",
+    "typeLine": "Enchantment",
+    "manaCost": "{4}{G}{G}",
+    "oracleText": "As an additional cost to cast this spell, sacrifice half the lands you control, rounded up.\nHexproof\nLands you control have \"{T}: Add three mana of any one color.\"",
+    "layout": "normal",
+    "faces": []
+   },
+   "expect": {
+    "outcome": "success"
+   }
+  },
+  {
+   "id": "Watery Grasp",
+   "request": {
+    "cardName": "Watery Grasp",
+    "typeLine": "Enchantment — Aura",
+    "manaCost": "{U}",
+    "oracleText": "Enchant creature\nEnchanted creature doesn't untap during its controller's untap step.\nWaterbend {5}: Enchanted creature's owner shuffles it into their library. (While paying a waterbend cost, you can tap your artifacts and creatures to help. Each one pays for {1}.)",
+    "layout": "normal",
+    "faces": []
+   },
+   "expect": {
+    "outcome": "success"
+   }
+  },
+  {
+   "id": "Toph, Greatest Earthbender",
+   "request": {
+    "cardName": "Toph, Greatest Earthbender",
+    "typeLine": "Legendary Creature — Human Warrior Ally",
+    "manaCost": "{2}{R}{G}",
+    "oracleText": "When Toph enters, earthbend X, where X is the amount of mana spent to cast her.\nLand creatures you control have double strike.",
+    "layout": "normal",
+    "faces": [],
+    "power": "3",
+    "toughness": "3"
+   },
+   "expect": {
+    "outcome": "success"
+   }
+  },
+  {
+   "id": "The Unagi of Kyoshi Island",
+   "request": {
+    "cardName": "The Unagi of Kyoshi Island",
+    "typeLine": "Legendary Creature — Serpent",
+    "manaCost": "{3}{U}{U}",
+    "oracleText": "Flash\nWard—Waterbend {4}. (Whenever this creature becomes the target of a spell or ability an opponent controls, counter it unless that player pays {4}. They can tap their artifacts and creatures to help. Each one pays for {1}.)\nWhenever an opponent draws their second card each turn, you draw two cards.",
+    "layout": "normal",
+    "faces": [],
+    "power": "5",
+    "toughness": "5"
+   },
+   "expect": {
+    "outcome": "success"
+   }
+  },
+  {
+   "id": "Karmic Justice",
+   "request": {
+    "cardName": "Karmic Justice",
+    "typeLine": "Enchantment",
+    "manaCost": "{2}{W}",
+    "oracleText": "Whenever a spell or ability an opponent controls destroys a noncreature permanent you control, you may destroy target permanent that opponent controls.",
+    "layout": "normal",
+    "faces": []
+   },
+   "expect": {
+    "outcome": "success"
+   }
+  },
+  {
+   "id": "Treasure Nabber",
+   "request": {
+    "cardName": "Treasure Nabber",
+    "typeLine": "Creature — Goblin Rogue",
+    "manaCost": "{2}{R}",
+    "oracleText": "Whenever an opponent taps an artifact for mana, gain control of that artifact until the end of your next turn.",
+    "layout": "normal",
+    "faces": [],
+    "power": "3",
+    "toughness": "2"
+   },
+   "expect": {
+    "outcome": "success"
+   }
+  },
+  {
+   "id": "Ainok Strike Leader",
+   "request": {
+    "cardName": "Ainok Strike Leader",
+    "typeLine": "Creature — Dog Warrior",
+    "manaCost": "{1}{W}",
+    "oracleText": "Whenever you attack with this creature and/or your commander, for each opponent, create a 1/1 red Goblin creature token that's tapped and attacking that player.\nSacrifice this creature: Creature tokens you control gain indestructible until end of turn.",
+    "layout": "normal",
+    "faces": [],
+    "power": "2",
+    "toughness": "2"
+   },
+   "expect": {
+    "outcome": "success"
+   }
+  },
+  {
+   "id": "Font of Agonies",
+   "request": {
+    "cardName": "Font of Agonies",
+    "typeLine": "Enchantment",
+    "manaCost": "{B}",
+    "oracleText": "Whenever you pay life, put that many blood counters on this enchantment.\n{1}{B}, Remove four blood counters from this enchantment: Destroy target creature.",
+    "layout": "normal",
+    "faces": []
+   },
+   "expect": {
+    "outcome": "success"
+   }
+  },
+  {
+   "id": "Tale of Katara and Toph",
+   "request": {
+    "cardName": "Tale of Katara and Toph",
+    "typeLine": "Enchantment",
+    "manaCost": "{2}{G}",
+    "oracleText": "Creatures you control have \"Whenever this creature becomes tapped for the first time during each of your turns, put a +1/+1 counter on it.\"",
+    "layout": "normal",
+    "faces": []
+   },
+   "expect": {
+    "outcome": "success"
+   }
+  },
+  {
+   "id": "Norin the Wary",
+   "request": {
+    "cardName": "Norin the Wary",
+    "typeLine": "Legendary Creature — Human Warrior",
+    "manaCost": "{R}",
+    "oracleText": "When a player casts a spell or a creature attacks, exile Norin. Return it to the battlefield under its owner's control at the beginning of the next end step.",
+    "layout": "normal",
+    "faces": [],
+    "power": "2",
+    "toughness": "1"
+   },
+   "expect": {
+    "outcome": "success"
+   }
+  },
+  {
+   "id": "Komainu Battle Armor",
+   "request": {
+    "cardName": "Komainu Battle Armor",
+    "typeLine": "Artifact Creature — Equipment Dog",
+    "manaCost": "{2}{R}",
+    "oracleText": "Menace\nEquipped creature gets +2/+2 and has menace.\nWhenever this creature or equipped creature deals combat damage to a player, goad each creature that player controls.\nReconfigure {4} ({4}: Attach to target creature you control; or unattach from a creature. Reconfigure only as a sorcery. While attached, this isn't a creature.)",
+    "layout": "normal",
+    "faces": [],
+    "power": "2",
+    "toughness": "2"
+   },
+   "expect": {
+    "outcome": "success"
+   }
+  },
+  {
+   "id": "Kindred Summons",
+   "request": {
+    "cardName": "Kindred Summons",
+    "typeLine": "Instant",
+    "manaCost": "{5}{G}{G}",
+    "oracleText": "Choose a creature type. Reveal cards from the top of your library until you reveal X creature cards of the chosen type, where X is the number of creatures you control of that type. Put those cards onto the battlefield, then shuffle the rest of the revealed cards into your library.",
+    "layout": "normal",
+    "faces": []
+   },
+   "expect": {
+    "outcome": "success"
+   }
+  },
+  {
+   "id": "For the Ancestors",
+   "request": {
+    "cardName": "For the Ancestors",
+    "typeLine": "Instant",
+    "manaCost": "{2}{G}",
+    "oracleText": "Choose a creature type. Look at the top six cards of your library. You may reveal any number of cards of the chosen type from among them and put the revealed cards into your hand. Put the rest on the bottom of your library in a random order.\nFlashback {3}{G} (You may cast this card from your graveyard for its flashback cost. Then exile it.)",
+    "layout": "normal",
+    "faces": []
+   },
+   "expect": {
+    "outcome": "success"
+   }
+  },
+  {
+   "id": "Tarnation Vista",
+   "request": {
+    "cardName": "Tarnation Vista",
+    "typeLine": "Land",
+    "manaCost": "",
+    "oracleText": "This land enters tapped. As it enters, choose a color.\n{T}: Add one mana of the chosen color.\n{1}, {T}: For each color among monocolored permanents you control, add one mana of that color.",
+    "layout": "normal",
+    "faces": []
+   },
+   "expect": {
+    "outcome": "success"
+   }
+  },
+  {
+   "id": "HELIOS One",
+   "request": {
+    "cardName": "HELIOS One",
+    "typeLine": "Land",
+    "manaCost": "",
+    "oracleText": "{T}: Add {C}.\n{1}, {T}: You get {E} (an energy counter).\n{3}, {T}, Pay X {E}, Sacrifice this land: Destroy target nonland permanent with mana value X. Activate only as a sorcery.",
+    "layout": "normal",
+    "faces": []
+   },
+   "expect": {
+    "outcome": "success"
+   }
+  },
+  {
+   "id": "Timber Paladin",
+   "request": {
+    "cardName": "Timber Paladin",
+    "typeLine": "Artifact Creature — Knight",
+    "manaCost": "{1}{G}",
+    "oracleText": "As long as this creature is enchanted by exactly one Aura, it has base power and toughness 3/3.\nAs long as this creature is enchanted by exactly two Auras, it has base power and toughness 5/5 and vigilance.\nAs long as this creature is enchanted by three or more Auras, it has base power and toughness 10/10, vigilance, and trample.",
+    "layout": "normal",
+    "faces": [],
+    "power": "1",
+    "toughness": "1"
+   },
+   "expect": {
+    "outcome": "success"
+   }
+  },
+  {
+   "id": "Yuan-Ti Malison",
+   "request": {
+    "cardName": "Yuan-Ti Malison",
+    "typeLine": "Creature — Snake Rogue",
+    "manaCost": "{1}{U}",
+    "oracleText": "This creature can't be blocked as long as it's attacking alone.\nWhenever this creature deals combat damage to a player, venture into the dungeon. (Enter the first room or advance to the next room.)",
+    "layout": "normal",
+    "faces": [],
+    "power": "2",
+    "toughness": "1"
+   },
+   "expect": {
+    "outcome": "success"
+   }
+  },
+  {
+   "id": "Errantry",
+   "request": {
+    "cardName": "Errantry",
+    "typeLine": "Enchantment — Aura",
+    "manaCost": "{1}{R}",
+    "oracleText": "Enchant creature\nEnchanted creature gets +3/+0 and can only attack alone.",
+    "layout": "normal",
+    "faces": []
+   },
+   "expect": {
+    "outcome": "success"
+   }
+  },
+  {
+   "id": "Traxos, Scourge of Kroog",
+   "request": {
+    "cardName": "Traxos, Scourge of Kroog",
+    "typeLine": "Legendary Artifact Creature — Dragon Construct",
+    "manaCost": "{4}",
+    "oracleText": "Trample\nTraxos enters tapped and doesn't untap during your untap step.\nWhenever you cast a historic spell, untap Traxos. (Artifacts, legendaries, and Sagas are historic.)",
+    "layout": "normal",
+    "faces": [],
+    "power": "7",
+    "toughness": "7"
+   },
+   "expect": {
+    "outcome": "success"
+   }
+  },
+  {
+   "id": "Elturel Survivors",
+   "request": {
+    "cardName": "Elturel Survivors",
+    "typeLine": "Creature — Tiefling Peasant",
+    "manaCost": "{3}{R}",
+    "oracleText": "Trample, myriad (Whenever this creature attacks, for each opponent other than defending player, you may create a token copy that's tapped and attacking that player or a planeswalker they control. Exile the tokens at end of combat.)\nAs long as this creature is attacking, it gets +X/+0, where X is the number of lands defending player controls.",
+    "layout": "normal",
+    "faces": [],
+    "power": "0",
+    "toughness": "4"
+   },
+   "expect": {
+    "outcome": "success"
+   }
+  },
+  {
+   "id": "Aeve, Progenitor Ooze",
+   "request": {
+    "cardName": "Aeve, Progenitor Ooze",
+    "typeLine": "Legendary Creature — Ooze",
+    "manaCost": "{2}{G}{G}{G}",
+    "oracleText": "Storm (When you cast this spell, copy it for each spell cast before it this turn. Copies become tokens.)\nAeve isn't legendary if it's a token.\nAeve enters with a +1/+1 counter on it for each other Ooze you control.",
+    "layout": "normal",
+    "faces": [],
+    "power": "2",
+    "toughness": "2"
+   },
+   "expect": {
+    "outcome": "success"
+   }
+  },
+  {
+   "id": "Delney, Streetwise Lookout",
+   "request": {
+    "cardName": "Delney, Streetwise Lookout",
+    "typeLine": "Legendary Creature — Human Scout",
+    "manaCost": "{2}{W}",
+    "oracleText": "Creatures you control with power 2 or less can't be blocked by creatures with power 3 or greater.\nIf a triggered ability of a creature you control with power 2 or less triggers, that ability triggers an additional time.",
+    "layout": "normal",
+    "faces": [],
+    "power": "2",
+    "toughness": "2"
+   },
+   "expect": {
+    "outcome": "success"
+   }
+  },
+  {
+   "id": "Tajuru Preserver",
+   "request": {
+    "cardName": "Tajuru Preserver",
+    "typeLine": "Creature — Elf Shaman",
+    "manaCost": "{1}{G}",
+    "oracleText": "Spells and abilities your opponents control can't cause you to sacrifice permanents.",
+    "layout": "normal",
+    "faces": [],
+    "power": "2",
+    "toughness": "1"
+   },
+   "expect": {
+    "outcome": "success"
+   }
+  },
+  {
+   "id": "Ozai, the Phoenix King",
+   "request": {
+    "cardName": "Ozai, the Phoenix King",
+    "typeLine": "Legendary Creature — Human Noble",
+    "manaCost": "{2}{B}{B}{R}{R}",
+    "oracleText": "Trample, firebending 4, haste\nIf you would lose unspent mana, that mana becomes red instead.\nOzai has flying and indestructible as long as you have six or more unspent mana.",
+    "layout": "normal",
+    "faces": [],
+    "power": "7",
+    "toughness": "7"
+   },
+   "expect": {
+    "outcome": "success"
+   }
+  },
+  {
+   "id": "Suspend",
+   "request": {
+    "cardName": "Suspend",
+    "typeLine": "Instant",
+    "manaCost": "{U}",
+    "oracleText": "Exile target creature and put two time counters on it. If it doesn't have suspend, it gains suspend. (At the beginning of its owner's upkeep, they remove a time counter. When the last is removed, they may play it without paying its mana cost. If it's a creature, it has haste.)",
+    "layout": "normal",
+    "faces": []
+   },
+   "expect": {
+    "outcome": "success"
+   }
+  },
+  {
+   "id": "Epochrasite",
+   "request": {
+    "cardName": "Epochrasite",
+    "typeLine": "Artifact Creature — Construct",
+    "manaCost": "{2}",
+    "oracleText": "This creature enters with three +1/+1 counters on it if you didn't cast it from your hand.\nWhen this creature dies, exile it with three time counters on it and it gains suspend. (At the beginning of its owner's upkeep, they remove a time counter. When the last is removed, they may cast this card without paying its mana cost. It has haste.)",
+    "layout": "normal",
+    "faces": [],
+    "power": "1",
+    "toughness": "1"
+   },
+   "expect": {
+    "outcome": "success"
+   }
+  },
+  {
+   "id": "Taigam, Master Opportunist",
+   "request": {
+    "cardName": "Taigam, Master Opportunist",
+    "typeLine": "Legendary Creature — Human Monk",
+    "manaCost": "{1}{U}",
+    "oracleText": "Flurry — Whenever you cast your second spell each turn, copy it, then exile the spell you cast with four time counters on it. If it doesn't have suspend, it gains suspend. (At the beginning of its owner's upkeep, they remove a time counter. When the last is removed, they may play it without paying its mana cost. If it's a creature, it has haste.)",
+    "layout": "normal",
+    "faces": [],
+    "power": "2",
+    "toughness": "2"
+   },
+   "expect": {
+    "outcome": "success"
+   }
+  },
+  {
+   "id": "Mana Drain",
+   "request": {
+    "cardName": "Mana Drain",
+    "typeLine": "Instant",
+    "manaCost": "{U}{U}",
+    "oracleText": "Counter target spell. At the beginning of your next main phase, add an amount of {C} equal to that spell's mana value.",
+    "layout": "normal",
+    "faces": []
+   },
+   "expect": {
+    "outcome": "success"
+   }
+  },
+  {
+   "id": "Plasm Capture",
+   "request": {
+    "cardName": "Plasm Capture",
+    "typeLine": "Instant",
+    "manaCost": "{G}{G}{U}{U}",
+    "oracleText": "Counter target spell. At the beginning of your next first main phase, add X mana in any combination of colors, where X is that spell's mana value.",
+    "layout": "normal",
+    "faces": []
+   },
+   "expect": {
+    "outcome": "success"
+   }
+  },
+  {
+   "id": "Wild Ricochet",
+   "request": {
+    "cardName": "Wild Ricochet",
+    "typeLine": "Instant",
+    "manaCost": "{2}{R}{R}",
+    "oracleText": "You may choose new targets for target instant or sorcery spell. Then copy that spell. You may choose new targets for the copy.",
+    "layout": "normal",
+    "faces": []
+   },
+   "expect": {
+    "outcome": "success"
+   }
+  },
+  {
+   "id": "Storm King's Thunder",
+   "request": {
+    "cardName": "Storm King's Thunder",
+    "typeLine": "Instant",
+    "manaCost": "{X}{R}{R}{R}",
+    "oracleText": "When you next cast an instant or sorcery spell this turn, copy that spell X times. You may choose new targets for the copies.",
+    "layout": "normal",
+    "faces": []
+   },
+   "expect": {
+    "outcome": "success"
+   }
+  },
+  {
+   "id": "Animist's Awakening",
+   "request": {
+    "cardName": "Animist's Awakening",
+    "typeLine": "Sorcery",
+    "manaCost": "{X}{G}",
+    "oracleText": "Reveal the top X cards of your library. Put all land cards from among them onto the battlefield tapped and the rest on the bottom of your library in a random order.\nSpell mastery — If there are two or more instant and/or sorcery cards in your graveyard, untap those lands.",
+    "layout": "normal",
+    "faces": []
+   },
+   "expect": {
+    "outcome": "success"
+   }
+  },
+  {
+   "id": "Ajani's Chosen",
+   "request": {
+    "cardName": "Ajani's Chosen",
+    "typeLine": "Creature — Cat Soldier",
+    "manaCost": "{2}{W}{W}",
+    "oracleText": "Whenever an enchantment you control enters, create a 2/2 white Cat creature token. If that enchantment is an Aura, you may attach it to the token.",
+    "layout": "normal",
+    "faces": [],
+    "power": "3",
+    "toughness": "3"
+   },
+   "expect": {
+    "outcome": "success"
+   }
+  },
+  {
+   "id": "Mageta the Lion",
+   "request": {
+    "cardName": "Mageta the Lion",
+    "typeLine": "Legendary Creature — Human Spellshaper",
+    "manaCost": "{3}{W}{W}",
+    "oracleText": "{2}{W}{W}, {T}, Discard two cards: Destroy all creatures except for Mageta. Those creatures can't be regenerated.",
+    "layout": "normal",
+    "faces": [],
+    "power": "3",
+    "toughness": "3"
+   },
+   "expect": {
+    "outcome": "success"
+   }
+  },
+  {
+   "id": "Rising Waters",
+   "request": {
+    "cardName": "Rising Waters",
+    "typeLine": "Enchantment",
+    "manaCost": "{3}{U}",
+    "oracleText": "Lands don't untap during their controllers' untap steps.\nAt the beginning of each player's upkeep, that player untaps a land they control.",
+    "layout": "normal",
+    "faces": []
+   },
+   "expect": {
+    "outcome": "success"
+   }
+  },
+  {
+   "id": "Jaxis, the Troublemaker",
+   "request": {
+    "cardName": "Jaxis, the Troublemaker",
+    "typeLine": "Legendary Creature — Human Warrior",
+    "manaCost": "{3}{R}",
+    "oracleText": "{R}, {T}, Discard a card: Create a token that's a copy of another target creature you control. It gains haste and \"When this token dies, draw a card.\" Sacrifice it at the beginning of the next end step. Activate only as a sorcery.\nBlitz {1}{R} (If you cast this spell for its blitz cost, it gains haste and \"When this creature dies, draw a card.\" Sacrifice it at the beginning of the next end step.)",
+    "layout": "normal",
+    "faces": [],
+    "power": "2",
+    "toughness": "3"
+   },
+   "expect": {
+    "outcome": "success"
+   }
+  },
+  {
+   "id": "Redoubled Stormsinger",
+   "request": {
+    "cardName": "Redoubled Stormsinger",
+    "typeLine": "Creature — Orc Wizard",
+    "manaCost": "{2}{R}",
+    "oracleText": "First strike\nWhenever this creature attacks, for each creature token you control that entered this turn, create a tapped and attacking token that's a copy of that token. At the beginning of the next end step, sacrifice those tokens.",
+    "layout": "normal",
+    "faces": [],
+    "power": "3",
+    "toughness": "3"
+   },
+   "expect": {
+    "outcome": "success"
+   }
+  },
+  {
+   "id": "Reincarnation",
+   "request": {
+    "cardName": "Reincarnation",
+    "typeLine": "Instant",
+    "manaCost": "{1}{G}{G}",
+    "oracleText": "Choose target creature. When that creature dies this turn, return a creature card from its owner's graveyard to the battlefield under the control of that creature's owner.",
+    "layout": "normal",
+    "faces": []
+   },
+   "expect": {
+    "outcome": "success"
+   }
+  },
+  {
+   "id": "Mysterious Limousine",
+   "request": {
+    "cardName": "Mysterious Limousine",
+    "typeLine": "Artifact — Vehicle",
+    "manaCost": "{3}{W}{W}",
+    "oracleText": "Whenever this Vehicle enters or attacks, exile up to one other target creature until this Vehicle leaves the battlefield. If a creature is put into exile this way, return each other card exiled with this Vehicle to the battlefield under its owner's control.\nCrew 2",
+    "layout": "normal",
+    "faces": [],
+    "power": "4",
+    "toughness": "4"
+   },
+   "expect": {
+    "outcome": "success"
+   }
+  },
+  {
+   "id": "Banner of Kinship",
+   "request": {
+    "cardName": "Banner of Kinship",
+    "typeLine": "Artifact",
+    "manaCost": "{5}",
+    "oracleText": "As this artifact enters, choose a creature type. This artifact enters with a fellowship counter on it for each creature you control of the chosen type.\nCreatures you control of the chosen type get +1/+1 for each fellowship counter on this artifact.",
+    "layout": "normal",
+    "faces": []
+   },
+   "expect": {
+    "outcome": "success"
+   }
+  },
+  {
+   "id": "Stenn, Paranoid Partisan",
+   "request": {
+    "cardName": "Stenn, Paranoid Partisan",
+    "typeLine": "Legendary Creature — Human Wizard",
+    "manaCost": "{W}{U}",
+    "oracleText": "As Stenn enters, choose a card type other than creature or land.\nSpells you cast of the chosen type cost {1} less to cast.\n{1}{W}{U}: Exile Stenn. Return it to the battlefield under its owner's control at the beginning of the next end step.",
+    "layout": "normal",
+    "faces": [],
+    "power": "2",
+    "toughness": "2"
+   },
+   "expect": {
+    "outcome": "success"
+   }
+  },
+  {
+   "id": "Sheriff of Safe Passage",
+   "request": {
+    "cardName": "Sheriff of Safe Passage",
+    "typeLine": "Creature — Human Knight",
+    "manaCost": "{2}{W}",
+    "oracleText": "This creature enters with a +1/+1 counter on it plus an additional +1/+1 counter on it for each other creature you control.\nPlot {1}{W} (You may pay {1}{W} and exile this card from your hand. Cast it as a sorcery on a later turn without paying its mana cost. Plot only as a sorcery.)",
+    "layout": "normal",
+    "faces": [],
+    "power": "0",
+    "toughness": "0"
+   },
+   "expect": {
+    "outcome": "success"
+   }
+  },
+  {
+   "id": "Realmwalker",
+   "request": {
+    "cardName": "Realmwalker",
+    "typeLine": "Creature — Shapeshifter",
+    "manaCost": "{2}{G}",
+    "oracleText": "Changeling (This card is every creature type.)\nAs this creature enters, choose a creature type.\nYou may look at the top card of your library any time.\nYou may cast creature spells of the chosen type from the top of your library.",
+    "layout": "normal",
+    "faces": [],
+    "power": "2",
+    "toughness": "3"
+   },
+   "expect": {
+    "outcome": "success"
+   }
+  },
+  {
+   "id": "Spark Double",
+   "request": {
+    "cardName": "Spark Double",
+    "typeLine": "Creature — Illusion",
+    "manaCost": "{3}{U}",
+    "oracleText": "You may have this creature enter as a copy of a creature or planeswalker you control, except it enters with an additional +1/+1 counter on it if it's a creature, it enters with an additional loyalty counter on it if it's a planeswalker, and it isn't legendary.",
+    "layout": "normal",
+    "faces": [],
+    "power": "0",
+    "toughness": "0"
+   },
+   "expect": {
+    "outcome": "success"
+   }
+  },
+  {
+   "id": "Sakashima the Impostor",
+   "request": {
+    "cardName": "Sakashima the Impostor",
+    "typeLine": "Legendary Creature — Human Rogue",
+    "manaCost": "{2}{U}{U}",
+    "oracleText": "You may have Sakashima the Impostor enter as a copy of any creature on the battlefield, except its name is Sakashima the Impostor, it's legendary in addition to its other types, and it has \"{2}{U}{U}: Return Sakashima the Impostor to its owner's hand at the beginning of the next end step.\"",
+    "layout": "normal",
+    "faces": [],
+    "power": "3",
+    "toughness": "1"
+   },
+   "expect": {
+    "outcome": "success"
+   }
+  },
+  {
+   "id": "Littjara Mirrorlake",
+   "request": {
+    "cardName": "Littjara Mirrorlake",
+    "typeLine": "Land",
+    "manaCost": "",
+    "oracleText": "This land enters tapped.\n{T}: Add {U}.\n{2}{G}{G}{U}, {T}, Sacrifice this land: Create a token that's a copy of target creature you control, except it enters with an additional +1/+1 counter on it. Activate only as a sorcery.",
+    "layout": "normal",
+    "faces": []
+   },
+   "expect": {
+    "outcome": "success"
+   }
+  },
+  {
+   "id": "The Jolly Balloon Man",
+   "request": {
+    "cardName": "The Jolly Balloon Man",
+    "typeLine": "Legendary Creature — Human Clown",
+    "manaCost": "{1}{R}{W}",
+    "oracleText": "Haste\n{1}, {T}: Create a token that's a copy of another target creature you control, except it's a 1/1 red Balloon creature in addition to its other colors and types and it has flying and haste. Sacrifice it at the beginning of the next end step. Activate only as a sorcery.",
+    "layout": "normal",
+    "faces": [],
+    "power": "1",
+    "toughness": "4"
+   },
+   "expect": {
+    "outcome": "success"
+   }
+  },
+  {
+   "id": "Bitter Work",
+   "request": {
+    "cardName": "Bitter Work",
+    "typeLine": "Enchantment",
+    "manaCost": "{1}{R}{G}",
+    "oracleText": "Whenever you attack a player with one or more creatures with power 4 or greater, draw a card.\nExhaust — {4}: Earthbend 4. Activate only during your turn. (Target land you control becomes a 0/0 creature with haste that's still a land. Put four +1/+1 counters on it. When it dies or is exiled, return it to the battlefield tapped. Activate each exhaust ability only once.)",
+    "layout": "normal",
+    "faces": []
+   },
+   "expect": {
+    "outcome": "success"
+   }
+  },
+  {
+   "id": "Brainstealer Dragon",
+   "request": {
+    "cardName": "Brainstealer Dragon",
+    "typeLine": "Creature — Dragon Horror",
+    "manaCost": "{5}{B}{B}",
+    "oracleText": "Flying\nAt the beginning of your end step, exile the top card of each opponent's library. You may play those cards for as long as they remain exiled. If you cast a spell this way, you may spend mana as though it were mana of any color to cast it.\nWhenever a nonland permanent an opponent owns enters the battlefield under your control, they lose life equal to its mana value.",
+    "layout": "normal",
+    "faces": [],
+    "power": "6",
+    "toughness": "6"
+   },
+   "expect": {
+    "outcome": "success"
+   }
+  },
+  {
+   "id": "Nightveil Specter",
+   "request": {
+    "cardName": "Nightveil Specter",
+    "typeLine": "Creature — Specter",
+    "manaCost": "{U/B}{U/B}{U/B}",
+    "oracleText": "Flying\nWhenever this creature deals combat damage to a player, that player exiles the top card of their library.\nYou may play lands and cast spells from among cards exiled with this creature.",
+    "layout": "normal",
+    "faces": [],
+    "power": "2",
+    "toughness": "3"
+   },
+   "expect": {
+    "outcome": "success"
+   }
+  },
+  {
+   "id": "Azula, Cunning Usurper",
+   "request": {
+    "cardName": "Azula, Cunning Usurper",
+    "typeLine": "Legendary Creature — Human Noble Rogue",
+    "manaCost": "{2}{U}{B}{B}",
+    "oracleText": "Firebending 2 (Whenever this creature attacks, add {R}{R}. This mana lasts until end of combat.)\nWhen Azula enters, target opponent exiles a nontoken creature they control, then they exile a nonland card from their graveyard.\nDuring your turn, you may cast cards exiled with Azula and you may cast them as though they had flash. Mana of any type can be spent to cast those spells.",
+    "layout": "normal",
+    "faces": [],
+    "power": "4",
+    "toughness": "4"
+   },
+   "expect": {
+    "outcome": "success"
+   }
+  },
+  {
+   "id": "Boiling Rock Rioter",
+   "request": {
+    "cardName": "Boiling Rock Rioter",
+    "typeLine": "Creature — Human Rogue Ally",
+    "manaCost": "{2}{B}",
+    "oracleText": "Firebending 1 (Whenever this creature attacks, add {R}. This mana lasts until end of combat.)\nTap an untapped Ally you control: Exile target card from a graveyard.\nWhenever this creature attacks, you may cast an Ally spell from among cards you own exiled with this creature.",
+    "layout": "normal",
+    "faces": [],
+    "power": "3",
+    "toughness": "3"
+   },
+   "expect": {
+    "outcome": "success"
+   }
+  },
+  {
+   "id": "Cut a Deal",
+   "request": {
+    "cardName": "Cut a Deal",
+    "typeLine": "Sorcery",
+    "manaCost": "{2}{W}",
+    "oracleText": "Each opponent draws a card, then you draw a card for each opponent who drew a card this way.",
+    "layout": "normal",
+    "faces": []
+   },
+   "expect": {
+    "outcome": "success"
+   }
+  },
+  {
+   "id": "Mana Reflection",
+   "request": {
+    "cardName": "Mana Reflection",
+    "typeLine": "Enchantment",
+    "manaCost": "{4}{G}{G}",
+    "oracleText": "If you tap a permanent for mana, it produces twice as much of that mana instead.",
+    "layout": "normal",
+    "faces": []
+   },
+   "expect": {
+    "outcome": "success"
+   }
+  },
+  {
+   "id": "Fated Firepower",
+   "request": {
+    "cardName": "Fated Firepower",
+    "typeLine": "Enchantment",
+    "manaCost": "{X}{R}{R}{R}",
+    "oracleText": "Flash\nThis enchantment enters with X fire counters on it.\nIf a source you control would deal damage to an opponent or a permanent an opponent controls, it deals that much damage plus an amount of damage equal to the number of fire counters on this enchantment instead.",
+    "layout": "normal",
+    "faces": []
+   },
+   "expect": {
+    "outcome": "success"
+   }
+  },
+  {
+   "id": "Battle Angels of Tyr",
+   "request": {
+    "cardName": "Battle Angels of Tyr",
+    "typeLine": "Creature — Angel Knight",
+    "manaCost": "{2}{W}{W}",
+    "oracleText": "Flying, myriad\nWhenever this creature deals combat damage to a player, draw a card if that player has more cards in hand than each other player. Then you create a Treasure token if that player controls more lands than each other player. Then you gain 3 life if that player has more life than each other player.",
+    "layout": "normal",
+    "faces": [],
+    "power": "4",
+    "toughness": "4"
+   },
+   "expect": {
+    "outcome": "success"
+   }
+  },
+  {
+   "id": "Scavenger's Talent",
+   "request": {
+    "cardName": "Scavenger's Talent",
+    "typeLine": "Enchantment — Class",
+    "manaCost": "{B}",
+    "oracleText": "(Gain the next level as a sorcery to add its ability.)\nWhenever one or more creatures you control die, create a Food token. This ability triggers only once each turn.\n{1}{B}: Level 2\nWhenever you sacrifice a permanent, target player mills two cards.\n{2}{B}: Level 3\nAt the beginning of your end step, you may sacrifice three other nonland permanents. If you do, return a creature card from your graveyard to the battlefield with a finality counter on it.",
+    "layout": "normal",
+    "faces": []
+   },
+   "expect": {
+    "outcome": "success"
+   }
+  },
+  {
+   "id": "Conduit of Worlds",
+   "request": {
+    "cardName": "Conduit of Worlds",
+    "typeLine": "Artifact",
+    "manaCost": "{2}{G}{G}",
+    "oracleText": "You may play lands from your graveyard.\n{T}: Choose target nonland permanent card in your graveyard. If you haven't cast a spell this turn, you may cast that card. If you do, you can't cast additional spells this turn. Activate only as a sorcery.",
+    "layout": "normal",
+    "faces": []
+   },
+   "expect": {
+    "outcome": "success"
+   }
+  },
+  {
+   "id": "Chaos Wand",
+   "request": {
+    "cardName": "Chaos Wand",
+    "typeLine": "Artifact",
+    "manaCost": "{3}",
+    "oracleText": "{4}, {T}: Target opponent exiles cards from the top of their library until they exile an instant or sorcery card. You may cast that card without paying its mana cost. Then put the exiled cards that weren't cast this way on the bottom of that library in a random order.",
+    "layout": "normal",
+    "faces": []
+   },
+   "expect": {
+    "outcome": "success"
+   }
+  },
+  {
+   "id": "Perplex",
+   "request": {
+    "cardName": "Perplex",
+    "typeLine": "Instant",
+    "manaCost": "{1}{U}{B}",
+    "oracleText": "Counter target spell unless its controller discards their hand.\nTransmute {1}{U}{B} ({1}{U}{B}, Discard this card: Search your library for a card with the same mana value as this card, reveal it, put it into your hand, then shuffle. Transmute only as a sorcery.)",
+    "layout": "normal",
+    "faces": []
+   },
+   "expect": {
+    "outcome": "success"
+   }
+  },
+  {
+   "id": "Katara's Reversal",
+   "request": {
+    "cardName": "Katara's Reversal",
+    "typeLine": "Instant",
+    "manaCost": "{2}{U}{U}",
+    "oracleText": "Counter up to four target spells and/or abilities.\nUntap up to four target artifacts and/or creatures.",
+    "layout": "normal",
+    "faces": []
+   },
+   "expect": {
+    "outcome": "success"
+   }
+  },
+  {
+   "id": "Command Beacon",
+   "request": {
+    "cardName": "Command Beacon",
+    "typeLine": "Land",
+    "manaCost": "",
+    "oracleText": "{T}: Add {C}.\n{T}, Sacrifice this land: Put your commander into your hand from the command zone.",
+    "layout": "normal",
+    "faces": []
+   },
+   "expect": {
+    "outcome": "success"
+   }
+  },
+  {
+   "id": "Stardew Valley",
+   "request": {
+    "cardName": "Stardew Valley",
+    "typeLine": "Land",
+    "manaCost": "",
+    "oracleText": "{T}: Add {C}.\n{2}, {T}, Tap an untapped creature you control: Create a Food token.\n{3}, {T}: Choose target permanent you control. Draw a card, then another player of your choice may gain control of that permanent. Activate only as a sorcery.",
+    "layout": "normal",
+    "faces": []
+   },
+   "expect": {
+    "outcome": "success"
+   }
+  },
+  {
+   "id": "Solstice Revelations",
+   "request": {
+    "cardName": "Solstice Revelations",
+    "typeLine": "Instant — Lesson",
+    "manaCost": "{2}{R}",
+    "oracleText": "Exile cards from the top of your library until you exile a nonland card. You may cast that card without paying its mana cost if the spell's mana value is less than the number of Mountains you control. If you don't cast that card this way, put it into your hand.\nFlashback {6}{R} (You may cast this card from your graveyard for its flashback cost. Then exile it.)",
+    "layout": "normal",
+    "faces": []
+   },
+   "expect": {
+    "outcome": "success"
+   }
+  },
+  {
+   "id": "Living Death",
+   "request": {
+    "cardName": "Living Death",
+    "typeLine": "Sorcery",
+    "manaCost": "{3}{B}{B}",
+    "oracleText": "Each player exiles all creature cards from their graveyard, then sacrifices all creatures they control, then puts all cards they exiled this way onto the battlefield.",
+    "layout": "normal",
+    "faces": []
+   },
+   "expect": {
+    "outcome": "success"
+   }
+  },
+  {
+   "id": "Surge of Brilliance",
+   "request": {
+    "cardName": "Surge of Brilliance",
+    "typeLine": "Instant",
+    "manaCost": "{1}{U}",
+    "oracleText": "Paradox — Draw a card for each spell you've cast this turn from anywhere other than your hand.\nForetell {1}{U} (During your turn, you may pay {2} and exile this card from your hand face down. Cast it on a later turn for its foretell cost.)",
+    "layout": "normal",
+    "faces": []
+   },
+   "expect": {
+    "outcome": "success"
+   }
+  },
+  {
+   "id": "Outlaw Stitcher",
+   "request": {
+    "cardName": "Outlaw Stitcher",
+    "typeLine": "Creature — Human Warlock",
+    "manaCost": "{3}{U}",
+    "oracleText": "When this creature enters, create a 2/2 blue and black Zombie Rogue creature token, then put two +1/+1 counters on that token for each spell you've cast this turn other than the first.\nPlot {4}{U} (You may pay {4}{U} and exile this card from your hand. Cast it as a sorcery on a later turn without paying its mana cost. Plot only as a sorcery.)",
+    "layout": "normal",
+    "faces": [],
+    "power": "1",
+    "toughness": "4"
+   },
+   "expect": {
+    "outcome": "success"
+   }
+  },
+  {
+   "id": "War Room",
+   "request": {
+    "cardName": "War Room",
+    "typeLine": "Land",
+    "manaCost": "",
+    "oracleText": "{T}: Add {C}.\n{3}, {T}, Pay life equal to the number of colors in your commanders' color identity: Draw a card.",
+    "layout": "normal",
+    "faces": []
+   },
+   "expect": {
+    "outcome": "success"
+   }
+  },
+  {
+   "id": "Dream Salvage",
+   "request": {
+    "cardName": "Dream Salvage",
+    "typeLine": "Instant",
+    "manaCost": "{U/B}",
+    "oracleText": "Draw cards equal to the number of cards target opponent discarded this turn.",
+    "layout": "normal",
+    "faces": []
+   },
+   "expect": {
+    "outcome": "success"
+   }
+  },
+  {
+   "id": "Fraying Sanity",
+   "request": {
+    "cardName": "Fraying Sanity",
+    "typeLine": "Enchantment — Aura Curse",
+    "manaCost": "{2}{U}",
+    "oracleText": "Enchant player\nAt the beginning of each end step, enchanted player mills X cards, where X is the number of cards put into their graveyard from anywhere this turn.",
+    "layout": "normal",
+    "faces": []
+   },
+   "expect": {
+    "outcome": "success"
+   }
+  },
+  {
+   "id": "Nivix, Aerie of the Firemind",
+   "request": {
+    "cardName": "Nivix, Aerie of the Firemind",
+    "typeLine": "Land",
+    "manaCost": "",
+    "oracleText": "{T}: Add {C}.\n{2}{U}{R}, {T}: Exile the top card of your library. Until your next turn, you may cast it if it's an instant or sorcery spell.",
+    "layout": "normal",
+    "faces": []
+   },
+   "expect": {
+    "outcome": "success"
+   }
+  },
+  {
+   "id": "Rashmi, Eternities Crafter",
+   "request": {
+    "cardName": "Rashmi, Eternities Crafter",
+    "typeLine": "Legendary Creature — Elf Druid",
+    "manaCost": "{2}{G}{U}",
+    "oracleText": "Whenever you cast your first spell each turn, reveal the top card of your library. You may cast it without paying its mana cost if it's a spell with lesser mana value. If you don't cast it, put it into your hand.",
+    "layout": "normal",
+    "faces": [],
+    "power": "2",
+    "toughness": "3"
+   },
+   "expect": {
+    "outcome": "success"
+   }
+  },
+  {
+   "id": "Powerbalance",
+   "request": {
+    "cardName": "Powerbalance",
+    "typeLine": "Enchantment",
+    "manaCost": "{R}{R}",
+    "oracleText": "Whenever an opponent casts a spell, you may reveal the top card of your library. If you do, you may cast that card without paying its mana cost if the two spells have the same mana value.",
+    "layout": "normal",
+    "faces": []
+   },
+   "expect": {
+    "outcome": "success"
+   }
+  },
+  {
+   "id": "Empty the Laboratory",
+   "request": {
+    "cardName": "Empty the Laboratory",
+    "typeLine": "Sorcery",
+    "manaCost": "{X}{U}{U}",
+    "oracleText": "Sacrifice X Zombies, then reveal cards from the top of your library until you reveal a number of Zombie creature cards equal to the number of Zombies sacrificed this way. Put those cards onto the battlefield and the rest on the bottom of your library in a random order.",
+    "layout": "normal",
+    "faces": []
+   },
+   "expect": {
+    "outcome": "success"
+   }
+  },
+  {
+   "id": "Suffer the Past",
+   "request": {
+    "cardName": "Suffer the Past",
+    "typeLine": "Instant",
+    "manaCost": "{X}{B}",
+    "oracleText": "Exile X target cards from target player's graveyard. For each card exiled this way, that player loses 1 life and you gain 1 life.",
+    "layout": "normal",
+    "faces": []
+   },
+   "expect": {
+    "outcome": "success"
+   }
+  },
+  {
+   "id": "Drafna's Restoration",
+   "request": {
+    "cardName": "Drafna's Restoration",
+    "typeLine": "Sorcery",
+    "manaCost": "{U}",
+    "oracleText": "Put any number of target artifact cards from target player's graveyard on top of their library in any order.",
+    "layout": "normal",
+    "faces": []
+   },
+   "expect": {
+    "outcome": "success"
+   }
+  }
+ ]
+}
