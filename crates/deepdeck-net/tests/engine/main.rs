@@ -1,6 +1,7 @@
 //! The same moves played by the Engine and by the net, from the same position: what each allows and what each gives.
 //! The cards are compiled from their Oracle text, as for a match.
 
+mod cast_facts;
 mod compact;
 mod equipment;
 mod falls_and_shroud;

@@ -328,6 +328,187 @@
           }
         ]
       }
+    },
+    {
+      "id": "exact-toph-greatest-earthbender",
+      "request": {
+        "cardName": "Toph, Greatest Earthbender",
+        "typeLine": "Legendary Creature — Human Warrior Ally",
+        "manaCost": "{2}{R}{G}",
+        "oracleText": "When Toph enters, earthbend X, where X is the amount of mana spent to cast her.\nLand creatures you control have double strike.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/value",
+                "equals": {
+                  "kind": "manaSpentToCast",
+                  "spell": {
+                    "kind": "self"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "earthbend-mana-spent-to-cast-him",
+      "request": {
+        "cardName": "Toph, Greatest Earthbender",
+        "typeLine": "Legendary Creature — Human Warrior Ally",
+        "manaCost": "{2}{R}{G}",
+        "oracleText": "When Toph enters, earthbend X, where X is the amount of mana spent to cast him.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/value",
+                "equals": {
+                  "kind": "manaSpentToCast",
+                  "spell": {
+                    "kind": "self"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "earthbend-mana-spent-to-cast-them",
+      "request": {
+        "cardName": "Toph, Greatest Earthbender",
+        "typeLine": "Legendary Creature — Human Warrior Ally",
+        "manaCost": "{2}{R}{G}",
+        "oracleText": "When Toph enters, earthbend X, where X is the amount of mana spent to cast them.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/value",
+                "equals": {
+                  "kind": "manaSpentToCast",
+                  "spell": {
+                    "kind": "self"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "earthbend-mana-spent-to-cast-it",
+      "request": {
+        "cardName": "Toph, Greatest Earthbender",
+        "typeLine": "Legendary Creature — Human Warrior Ally",
+        "manaCost": "{2}{R}{G}",
+        "oracleText": "When Toph enters, earthbend X, where X is the amount of mana spent to cast it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/value",
+                "equals": {
+                  "kind": "manaSpentToCast",
+                  "spell": {
+                    "kind": "self"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "target-creature-mana-spent-to-cast-her",
+      "request": {
+        "cardName": "Toph, Greatest Earthbender",
+        "typeLine": "Legendary Creature — Human Warrior Ally",
+        "manaCost": "{2}{R}{G}",
+        "oracleText": "When Toph enters, put X +1/+1 counters on target creature, where X is the amount of mana spent to cast her.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/value",
+                "equals": {
+                  "kind": "manaSpentToCast",
+                  "spell": {
+                    "kind": "self"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "target-creature-mana-spent-to-cast-it-near-miss",
+      "request": {
+        "cardName": "Toph, Greatest Earthbender",
+        "typeLine": "Legendary Creature — Human Warrior Ally",
+        "manaCost": "{2}{R}{G}",
+        "oracleText": "When Toph enters, put X +1/+1 counters on target creature, where X is the amount of mana spent to cast it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
     }
   ]
 }

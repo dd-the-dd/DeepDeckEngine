@@ -666,7 +666,7 @@ impl GameEngine {
                 .decisions
                 .get("manaPayment")
                 .and_then(Value::as_array)
-                .is_some_and(|payments| !payments.is_empty())
+                .is_some_and(|payments| payments.iter().any(spends_something))
             || action
                 .decisions
                 .get("manaPoolPayment")
@@ -1031,4 +1031,15 @@ impl GameEngine {
             turn_number: self.state.turn_number,
         });
     }
+}
+
+/// Whether an entry of `manaPayment` is a cost. The metadata only tells how
+/// the payment is made, and a free cast has one too while its player has
+/// mana sources, unless it names mana taken from the pool.
+fn spends_something(entry: &Value) -> bool {
+    value_kind(entry) != Some("manaPaymentMetadata")
+        || entry
+            .get("manaPoolSymbols")
+            .and_then(Value::as_array)
+            .is_some_and(|symbols| !symbols.is_empty())
 }
