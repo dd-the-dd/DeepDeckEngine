@@ -9,8 +9,8 @@ use crate::cards::graph::other;
 use crate::cards::readers::{counted_value, is_type, kind_matches, mana_value, number, x_entering};
 use crate::expr::carried_const;
 use crate::kinds::{
-    LIFE_ON_DAMAGE, PROTECTION, UNKNOWN_KINDS, lasting, lineage, made_token, owner_of, power_of,
-    present, protects, toughness_left, toughness_of,
+    LIFE_ON_DAMAGE, PROTECTION, UNKNOWN_KINDS, is_model, lasting, lineage, made_token, owner_of,
+    power_of, present, protects, toughness_left, toughness_of,
 };
 use crate::net::{BIG_GUARD, Op};
 use crate::zones::{BATTLEFIELD_ZONES, COMBAT_SCRATCH, IDLE_ZONES, sorcery_window};
@@ -90,7 +90,7 @@ fn blockers_of(pair: Sym) -> &'static str {
 fn blockers_tag(pair: Sym) -> String {
     tagged(blockers_of(pair))
 }
-/// Part of a place in a move's name.
+/// Part of a place in a move's name (a protection keeps its own mark: `shields` finds it).
 fn tagged(text: &str) -> String {
     text.replace(':', "@").replace("protection@", PROTECTION)
 }
@@ -912,9 +912,21 @@ impl Builder {
                 };
                 count(&t.outputs) - count(&t.inputs)
             };
+            // one more protection for a creature in a model kind: its state changes, not its kind (`shields`)
+            let again: Option<(Sym, Sym)> = taken
+                .iter()
+                .find(|k| {
+                    !t.told(crate::shields::GIVES).is_null()
+                        && t.told("kind").sym() == Some(k.1)
+                        && put.contains(*k)
+                        && self.net.kinds.get(*k).is_some_and(is_model)
+                })
+                .copied();
             let mut paired: Set<(Sym, Sym)> = Set::default();
             for a in &taken {
-                let b = if more(a) < 0.0 {
+                let b = if again == Some(*a) {
+                    Some(*a)
+                } else if more(a) < 0.0 {
                     put.iter()
                         .find(|k| {
                             more(k) > 0.0 && !paired.contains(*k) && self.same_object_moved(*a, **k)
@@ -1055,7 +1067,21 @@ impl Builder {
                     spread.insert((q, kind));
                 }
             }
-            self.at(t.id).outputs = kept;
+            // (a model kind takes it but for the creatures protected from one of these: `shields`)
+            let modeled = kept
+                .iter()
+                .any(|(p, _)| p.starts_with("swept:") && p.contains(crate::kinds::ANY));
+            let t = self.at(t.id);
+            t.outputs = kept;
+            if modeled {
+                // (a source whose colours are not known: nothing is protected from it)
+                let from = if known {
+                    crate::shields::letters(&colors)
+                } else {
+                    "".into()
+                };
+                t.tell(crate::shields::SWEEPS, from);
+            }
         }
         spread.sort();
         self.swept_kinds = spread.into_iter().collect();
@@ -1167,7 +1193,7 @@ impl Builder {
     /// it stays blocked (CR 509.1h). Each grant made on an attacker gets a variant per block pair of the kind, which moves the pair to the derived kind's pair with the same
     /// blockers, and the attacker's combat bookkeeping with it. That bookkeeping is shared by the kind's blocked
     /// attackers, so with two of one kind blocked it moves with the first; a pair the derived kind has no place for gets
-    /// no variant. Run right after the combat net.
+    /// no variant (flying given to an attacker blocked by a creature that cannot block one with flying): it is said. Run right after the combat net.
     pub fn blocked_grants(&mut self) {
         let mut places: Vec<Sym> = self
             .net
@@ -1213,7 +1239,9 @@ impl Builder {
                 .outputs
                 .iter()
                 .map(|(p, _)| *p)
-                .find(|p| p.starts_with("atk:") && Some(*p) != attacking);
+                .find(|p| p.starts_with("atk:") && Some(*p) != attacking)
+                // one more protection for a model kind: the kind stays (`shields`)
+                .or(attacking.filter(|_| !t.told(crate::shields::GIVES).is_null()));
             let (Some(attacking), Some(ending)) = (attacking, ending) else {
                 continue;
             };
@@ -1227,6 +1255,7 @@ impl Builder {
                 };
                 let moved = sym!("pair:{q}:{derived}:{rest}");
                 if !self.net.has(moved) {
+                    self.said("blockedGrants:noSuchPair");
                     continue;
                 }
                 let mut variant = super::tools::variant(

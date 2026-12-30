@@ -129,11 +129,15 @@ impl Moves {
         self.held.get_index_of(&id)
     }
     pub(crate) fn insert(&mut self, t: Transition) {
+        self.push(Arc::new(t));
+    }
+    /// A move shared with another net.
+    pub(crate) fn push(&mut self, t: Arc<Transition>) {
         if self.held.get(&t.id).is_some_and(Option::is_none) {
             self.held.shift_remove(&t.id); // (removed, then added: the last of the list)
             self.gone -= 1;
         }
-        self.held.insert(t.id, Some(Arc::new(t)));
+        self.held.insert(t.id, Some(t));
     }
     /// A listed move, to change in place. An `Arc` taken before keeps what the move was: read it again by
     /// its id where Python goes on with the same object.
