@@ -19,7 +19,8 @@ use crate::agent::naming::{
 };
 use crate::agent::pending_stack::until_resolved;
 use crate::agent::planner::{
-    PASSES, Planner, acting_card, kind_name, meet, names, net_id, or_all, stacked_spells, tally,
+    PASSES, Planner, acting_card, kind_name, meet, names, net_id, or_all, permanent_state,
+    source_state, stacked_spells, tally,
 };
 use crate::agent::playouts::{PRIOR, exact, fitted, scores};
 use crate::agent::stack::{Act, LEAST_GAIN, nothing_new, play_out, read_stack, seen_on, weigh};
@@ -2209,7 +2210,13 @@ impl TreeAgent {
         let key = || {
             let t = net.transitions.need(line.steps[at].transition);
             let base = Sym::new(t.id.as_str().split('~').next().unwrap_or(""));
-            (base, if t.label.is_empty() { t.id } else { t.label })
+            // (an Equipment moved to another creature is another move)
+            let aim = line.steps[at + 1..]
+                .iter()
+                .map(|s| net.transitions.need(s.transition))
+                .take_while(|u| u.is("attach"))
+                .fold(base, |key, u| sym!("{key}>{}", u.id));
+            (aim, if t.label.is_empty() { t.id } else { t.label })
         };
         if decision.deferred() {
             return Some(key());
@@ -2483,6 +2490,7 @@ impl TreeAgent {
         let net = &seat.net;
         let tree = self.turn_tree(seat, decision);
         let root = Rc::new(marking.clone());
+        self.stand(decision, &root);
         let all_in = self.all_in(&tree, decision, &root);
         let mut choice = if decision.game.step().contains("Main") {
             self.every_move(choice, &tree, seat, &root)
@@ -2585,6 +2593,7 @@ impl TreeAgent {
         );
         let Some(means) = means else {
             self.count("tree.short");
+            choice.lines = self.no_way_back(net, &root, choice.lines);
             let best = Some(first_line(&choice.lines, &root, &drops(net, &choice.lines)));
             let lines = moves.values().cloned().collect();
             return self.gone_for(
@@ -2614,6 +2623,7 @@ impl TreeAgent {
                 },
             })
             .collect();
+        let lines = self.no_way_back(net, &root, lines);
         let best = Some(first_line(&lines, &root, &drops(net, &lines)));
         self.gone_for(
             Choice {
@@ -2627,6 +2637,40 @@ impl TreeAgent {
             &root,
             decision,
         )
+    }
+
+    /// Notes the position of this decision among those of the turn.
+    fn stand(&self, decision: &Decision, root: &Marking) {
+        let mut stood = self.stood.borrow_mut();
+        if stood.0 != decision.game.turn() {
+            *stood = (decision.game.turn(), Set::default());
+        }
+        stood.1.insert(stood_at(root));
+    }
+
+    /// The lines, a first move that only leads back to a position this turn was already at being worth no more than waiting:
+    /// all that can be done from there can be done without it. A move that changes anything (a card milled, a counter, a
+    /// trigger) leads somewhere else and keeps its value.
+    fn no_way_back(&self, net: &Rc<Live>, root: &Marking, lines: Vec<Line>) -> Vec<Line> {
+        let idle = lines.iter().filter(|li| waits(net, li)).map(|li| li.value);
+        let Some(idle) = first_max(idle, |v| *v) else {
+            return lines;
+        };
+        let stood = self.stood.borrow();
+        lines
+            .into_iter()
+            .map(|li| {
+                let back = li.value > idle
+                    && after_first(net, root, &li.steps)
+                        .is_some_and(|there| stood.1.contains(&stood_at(&there)));
+                if back {
+                    self.count("line.back");
+                    Line { value: idle, ..li }
+                } else {
+                    li
+                }
+            })
+            .collect()
     }
 
     /// `choice` with the moves worth more as the first of a turn played to its end (`all_in`) than for what they do: only that
@@ -2711,6 +2755,7 @@ impl TreeAgent {
             return choice;
         }
         self.count("allIn.scored");
+        let new = self.no_way_back(net, root, new);
         let best = Some(first_line(&new, root, &drops(net, &new)));
         Choice {
             lines: new,
@@ -2943,7 +2988,7 @@ impl TreeAgent {
         let read: Map<Vec<Sym>, &Line> = known
             .into_iter()
             .filter(|li| li.plays != 0 && !attacks(net, li))
-            .map(|li| (plays_of(net, &li.steps), li))
+            .map(|li| (aimed_plays(net, &li.steps), li))
             .collect();
         let mut found: Map<Sym, Line> = Map::default(); // by first move
         let mut seen: Set<MarkingKey> = [root.key()].into_iter().collect();
@@ -2979,7 +3024,7 @@ impl TreeAgent {
                         };
                         let moves: Vec<Step> =
                             line.steps.iter().chain(&coup.etapes).copied().collect();
-                        let names = plays_of(net, &moves);
+                        let names = aimed_plays(net, &moves);
                         let known = read.get(&names);
                         let longer = Line {
                             value: known.map_or(grown, |k| k.value),
@@ -4074,6 +4119,15 @@ fn plays_of(net: &PetriNet, steps: &[Step]) -> Vec<Sym> {
         .collect()
 }
 
+/// The plays of these steps, and where the Equipment they move goes.
+fn aimed_plays(net: &PetriNet, steps: &[Step]) -> Vec<Sym> {
+    steps
+        .iter()
+        .map(|s| s.transition)
+        .filter(|id| is_play(net, *id) || net.transitions.need(*id).is("attach"))
+        .collect()
+}
+
 fn attacks(net: &PetriNet, line: &Line) -> bool {
     line.steps
         .iter()
@@ -4085,8 +4139,44 @@ pub fn waits(net: &PetriNet, line: &Line) -> bool {
     !attacks(net, line) && !line.steps.iter().any(|s| is_play(net, s.transition))
 }
 
+/// What a position is told apart by from another of the same turn: not by the marks a move leaves for the search alone, which
+/// no reading of the game gives back.
+fn stood_at(m: &Marking) -> MarkingKey {
+    let mut out = m.clone();
+    for (place, _) in m.iter() {
+        if place.starts_with("equipped:") || place.starts_with("paid:") {
+            out.set(place, 0.0);
+        }
+    }
+    out.compact().key()
+}
+
+/// The position once the first play of these steps has resolved; None when there is none, or when it cannot be told.
+fn after_first(net: &Rc<Live>, root: &Marking, steps: &[Step]) -> Option<Marking> {
+    let at = steps.iter().position(|s| is_play(net, s.transition))?;
+    let aims = steps[at + 1..]
+        .iter()
+        .take_while(|s| net.transitions.need(s.transition).is("attach"))
+        .count();
+    let mut m = root.clone();
+    for (i, step) in steps[..=at + aims].iter().enumerate() {
+        let t = net.transitions.need(step.transition);
+        if i < at && !t.is("mana") {
+            return None; // (a later step's play)
+        }
+        for _ in 0..step.times.max(1) {
+            m = net.settle(&net.try_fire(&m, &t)?);
+        }
+    }
+    Some(if net.waiting(&m).is_empty() {
+        m
+    } else {
+        net.resolve_held(&m)
+    })
+}
+
 /// `_first`: the line with the best score. Between equal ones the land is played: its drop is lost with the turn. And a card that
-/// changes nothing is kept: it may still be of use later.
+/// changes nothing is kept: it may still be of use later. Then the one that plays less: a play worth nothing is not made.
 fn first_line(lines: &[Line], root: &Marking, drops: &Set<usize>) -> Line {
     let key = |(i, li): &(usize, &Line)| {
         let drop = if drops.contains(i) { LAND_DROP } else { 0.0 };
@@ -4094,6 +4184,7 @@ fn first_line(lines: &[Line], root: &Marking, drops: &Set<usize>) -> Line {
             round_to(li.value + drop, 9),
             Choice::rank(li),
             or_root(&li.position, root).of("hand:me"),
+            -li.plays,
         )
     };
     first_max(lines.iter().enumerate(), key)
@@ -4338,7 +4429,8 @@ fn may_answer(decision: &Decision) -> bool {
 }
 
 /// `_sources`: my objects that may be what this move is played from, the likeliest first: in the zone the net takes the card from
-/// (else the battlefield for an ability, the hand for the rest), an untapped one before a tapped one. Copies in another zone than
+/// (else the battlefield for an ability, the hand for the rest), one in the state the move takes it in first, then an untapped one
+/// before a tapped one. Copies in another zone than
 /// the battlefield are one, but for those an effect lets me play.
 fn sources(decision: &Decision, net: &PetriNet, move_: &Transition) -> Vec<Card> {
     let wanted = names(acting_card(net, move_));
@@ -4380,6 +4472,7 @@ fn sources(decision: &Decision, net: &PetriNet, move_: &Transition) -> Vec<Card>
             )
         })
         .collect();
+    let state = source_state(net, move_);
     let mut found: Map<Sym, Card> = Map::default();
     for zone in zones {
         let mut cards = decision.game.my_zone(zone);
@@ -4390,7 +4483,16 @@ fn sources(decision: &Decision, net: &PetriNet, move_: &Transition) -> Vec<Card>
                 .filter(|n| *n != 0)
                 .unwrap_or(1_000_000_000)
         };
-        cards.sort_by_key(|c| (c.tapped(), !allowed.contains_key(&c.id()), until(c)));
+        let other =
+            |c: &Card| state.is_some_and(|state| permanent_state(decision, c.id()) != Some(state));
+        cards.sort_by_key(|c| {
+            (
+                other(c),
+                c.tapped(),
+                !allowed.contains_key(&c.id()),
+                until(c),
+            )
+        });
         for card in cards
             .into_iter()
             .filter(|c| meet(&names(Some(c.name())), &wanted))
