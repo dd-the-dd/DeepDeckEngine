@@ -1,0 +1,33 @@
+# Temporary: the same games before and after, each net's print and the time of each stage. Never merged.
+name: Net same print
+on:
+  push:
+    branches: ["feat/net-same-print-measure"]
+permissions:
+  contents: read
+jobs:
+  games:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        version: [before, after]
+        pair: ["white creatures|blue tempo", "green toolbox|locus ramp"]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - if: matrix.version == 'after'
+        run: git checkout d3d380590c65e3f7048a2cefc2615318cc651695 -- crates/deepdeck-net/src
+      - run: rustup show
+      - run: cargo build --locked --release -p deepdeck-agent-v5 --example match_nets
+      - shell: bash
+        run: |
+          set +e
+          export PRINT=1
+          IFS='|' read -r A B <<< "${{ matrix.pair }}"
+          for knows in discover known; do for seed in 1 2; do
+            timeout 800 target/release/examples/match_nets "$A" "$B" steady $knows $seed 700 | grep -a "COST|\|PRINT|\|HELD|\|MATCH|" || echo "MATCH|failed"
+          done; done
+          true

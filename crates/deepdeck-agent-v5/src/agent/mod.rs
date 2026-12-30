@@ -2,6 +2,7 @@
 
 pub mod adversary;
 pub mod ahead;
+pub mod cost;
 pub mod decision;
 pub mod loop_shortcut;
 pub mod mulligan;
