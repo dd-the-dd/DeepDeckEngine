@@ -171,6 +171,8 @@ fn a_win_within_reach_is_never_left_out() {
     };
     let counted = told(&cards, &drawing(8, &[(SWAMP.0, 6), (DRAIN.0, 6)]));
     assert!(!counted.contains_key(&left_out), "{counted:?}");
+    // (my library is what my deck has left: one without the spell)
+    let cards = Match::new(&[READ, SHOCK, SWAMP], &[OGRE, SWAMP]);
     let counted = told(&cards, &drawing(8, &[(SWAMP.0, 12)]));
     assert!(counted.contains_key(&left_out), "{counted:?}");
 }
@@ -202,8 +204,8 @@ fn what_looking_for_a_win_costs() {
             2,
             table(&[(SWAMP.0, 1), (BEAR.0, 2), (SHOCK.0, 2)], 4, 14),
         ),
-        ("seven cards", 6, table(&seven(OGRE.0), 6, 14)),
-        ("seven cards that draw", 6, table(&seven(READ.0), 6, 8)),
+        ("seven cards", 2, table(&seven(OGRE.0), 6, 14)),
+        ("seven cards that draw", 2, table(&seven(READ.0), 6, 8)),
     ];
     let cards = Match::new(&[BEAR, SHOCK, OGRE, RITUAL, READ, SWAMP], &[OGRE, SWAMP]);
     let playouts = Sym::new("tree.playouts");
