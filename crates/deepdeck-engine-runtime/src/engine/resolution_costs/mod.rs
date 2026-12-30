@@ -2,6 +2,7 @@
 //! are independent of the effect that consumes their Boolean result.
 use super::*;
 
+mod asked_objects;
 mod card_costs;
 mod chosen_set_costs;
 mod mana;

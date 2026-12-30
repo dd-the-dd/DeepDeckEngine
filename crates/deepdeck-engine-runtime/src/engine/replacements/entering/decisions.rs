@@ -222,14 +222,21 @@ impl GameEngine {
             .collect::<Vec<_>>();
         let minimum = integer_value(&decision["minimum"]).unwrap_or(0).max(0) as usize;
         let maximum = integer_value(&decision["maximum"]).unwrap_or(0).max(0) as usize;
-        let mut selections = Vec::new();
-        for count in (minimum..=maximum.min(candidates.len())).rev() {
-            selections.extend(Self::resolution_selections(
-                &candidates,
-                count,
-                MAX_DECLARATION_OPTIONS.saturating_sub(selections.len()),
-            ));
-        }
+        let maximum = maximum.min(candidates.len());
+        let choice = ObjectChoice {
+            decision_id: decision_id.to_string(),
+            candidates,
+            minimum,
+            maximum,
+            constraints: Vec::new(),
+            prompt: "Choose the untapped lands to sacrifice.".to_string(),
+        };
+        let selections = match choice.sets(SetOrder::MostFirst) {
+            ObjectSets::Listed(selections) => selections,
+            ObjectSets::Asked => {
+                return self.ask_entry_object_set(card, &choice, decisions, provider);
+            }
+        };
         let options = selections
             .into_iter()
             .enumerate()

@@ -1,11 +1,14 @@
 //! "Sacrifice it unless you sacrifice any number of creatures with total power 12 or greater": refusing, and each set of
 //! objects the net may pay with, played out over the next turns. The better one is the answer.
 
+use super::given::OBJECTS;
 use super::sets::told;
 use super::{V5, front, ranked};
-use crate::agent::decision::{Action, Card, Decision, attempt, text};
+use crate::agent::adversary::candidates;
+use crate::agent::decision::{Action, Card, Decision, attempt, text, whole};
 use crate::agent::planner::{meet, names};
 use crate::agent::value::{Found, TreeAgent, me, signed};
+use crate::deck::card_sets::admits;
 use crate::search::tolls::{Toll, Way, objects_of, way_of};
 use crate::search::turn_tree::{Tirage, TurnTree};
 use deepdeck_net::cards::readers::unless_paid;
@@ -18,10 +21,55 @@ use std::rc::Rc;
 const ASKED: &str = "costPayment:";
 const NO: &str = "no";
 
-/// A way to pay: the objects given up, as the net tells them, and the Engine's option.
+/// The choice an option opens, when the Engine has too many sets to list and asks for one once the option is taken.
+const OPENS: &str = "costObjectSelection";
+
+/// A way to pay: the objects given up, as the net tells them, and the Engine's option; `named`: the objects themselves, when they
+/// are asked for after it.
 struct Paid {
     set: Vec<Sym>,
     action: Action,
+    named: Option<Vec<Sym>>,
+}
+
+/// The option that pays with any set the choice it opens allows.
+struct Free {
+    at: usize,
+    choice: Ir,
+    objects: Vec<(Sym, Given)>,
+}
+
+impl Free {
+    fn of(decision: &Decision, actions: &[Action]) -> Option<Self> {
+        let mut opens = actions.iter().map(|a| a.decisions().get(OPENS));
+        let at = opens.position(Ir::is_map)?;
+        let choice = actions[at].decisions().get(OPENS).clone();
+        let there = objects_there(decision);
+        let from = candidates(&choice).into_iter();
+        let objects = from.filter_map(|id| Some((id, *there.get(&id)?)));
+        Some(Self {
+            at,
+            objects: objects.collect(),
+            choice,
+        })
+    }
+
+    /// The objects given up in these ways, those whose powers are the nearest. None when the Engine does not allow them.
+    fn named(&self, ways: &[usize], given: &[Given]) -> Option<Vec<Sym>> {
+        let mut ids: Vec<Sym> = vec![];
+        for way in ways {
+            let (card, tapped, power) = given[*way];
+            let alike = self.objects.iter().filter(|(id, (name, down, _))| {
+                *name == card && *down == tapped && !ids.contains(id)
+            });
+            let nearest = first_max(alike, |(_, (_, _, its))| -(its - power).abs())?;
+            ids.push(nearest.0);
+        }
+        let bound = |key: &str, or: i64| self.choice.find(key).and_then(whole).unwrap_or(or);
+        let (least, most) = (bound("minimum", 0), bound("maximum", i64::MAX));
+        let allowed = (least..=most).contains(&(ids.len() as i64)) && admits(&self.choice, &ids);
+        allowed.then_some(ids)
+    }
 }
 
 impl TreeAgent {
@@ -51,12 +99,12 @@ impl TreeAgent {
                 asks.next().filter(|_| asks.next().is_none())
             })?;
         unless_paid(&rules[index])?;
-        let offers = offers(decision, &actions);
-        if offers.is_empty() {
+        let (offers, free) = (offers(decision, &actions), Free::of(decision, &actions));
+        if offers.is_empty() && free.is_none() {
             return None; // (mana, life: no choice of objects)
         }
         let read = attempt(|| {
-            self.toll_weighed(decision, name, index, &actions, offers, no)
+            self.toll_weighed(decision, name, index, &actions, (offers, free), no)
                 .ok()
                 .flatten()
         });
@@ -94,7 +142,7 @@ impl TreeAgent {
         name: Sym,
         index: usize,
         actions: &[Action],
-        mut offers: Vec<Offer>,
+        (mut offers, mut free): (Vec<Offer>, Option<Free>),
         no: &Action,
     ) -> Found<Option<Ir>> {
         self.max_ms.set(self.full_ms); // (as much as a play: what it keeps may be the reason of the play)
@@ -125,15 +173,23 @@ impl TreeAgent {
         if toll.spares_itself() {
             let asks = decision.raw().get("sourceCard").get("instanceId").sym();
             offers.retain(|(_, objects)| !objects.iter().any(|(id, _)| Some(*id) == asks));
-            if offers.is_empty() {
+            if let Some(free) = &mut free {
+                free.objects.retain(|(id, _)| Some(*id) != asks);
+            }
+            if offers.is_empty() && free.as_ref().is_none_or(|free| free.objects.is_empty()) {
                 return Ok(Some(self.nothing_to_give(decision, name, no)));
             }
         }
-        // (the Engine does not offer every set when they are thousands: only those it does are looked for)
-        let options = by_ways(&offers, &given_by(&tree, &toll, &root));
+        let given = given_by(&tree, &toll, &root);
+        let options = by_ways(&offers, &given);
         let sets: Vec<Vec<Sym>> = options.keys().map(|ways| objects_of(ways)).collect();
         let among = toll.among(&asked);
-        let Some(among) = among.and_then(|among| among.offering(&sets)) else {
+        // (only the sets offered are looked for, but when any may be answered)
+        let among = among.and_then(|among| match free {
+            Some(_) => Some(among),
+            None => among.offering(&sets),
+        });
+        let Some(among) = among else {
             return Ok(None);
         };
         // what resolves after the object that asks
@@ -170,9 +226,13 @@ impl TreeAgent {
             .filter_map(|(set, worth)| {
                 let mut ways: Vec<usize> = set.iter().map(|id| way_of(*id)).collect();
                 ways.sort_unstable();
-                let (_, at) = options.get(&ways)?;
-                let action = actions[*at].clone();
-                Some((Paid { set, action }, worth))
+                let (at, named) = match (options.get(&ways), &free) {
+                    (Some((_, at)), _) => (*at, None),
+                    (None, Some(free)) => (free.at, Some(free.named(&ways, &given)?)),
+                    (None, None) => return None,
+                };
+                let action = actions[at].clone();
+                Some((Paid { set, action, named }, worth))
             })
             .take(self.within_reach())
             .collect();
@@ -234,7 +294,14 @@ impl TreeAgent {
         let better = |key: &&Sym| (same(score(key)), std::cmp::Reverse(size(key)));
         let best = *first_max(prior.keys(), better).expect("refusing is always possible");
         let action = match best.strip_prefix("pays ").map(str::parse::<usize>) {
-            Some(Ok(at)) => &paid[at].0.action,
+            Some(Ok(at)) => {
+                let way = &paid[at].0;
+                if let Some(named) = &way.named {
+                    let next = sym!("{}{OBJECTS}", decision.request_id);
+                    *self.to_give.borrow_mut() = Some((next, named.clone()));
+                }
+                &way.action
+            }
             _ => no,
         };
         let shown: Vec<String> = ranked(&found)
@@ -283,8 +350,8 @@ fn given_by(tree: &TurnTree, toll: &Toll, root: &Marking) -> Vec<Given> {
 /// An option of the Engine: its place among them, and the objects it gives up.
 type Offer = (usize, Vec<(Sym, Given)>);
 
-/// The Engine's options that give up objects.
-fn offers(decision: &Decision, actions: &[Action]) -> Vec<Offer> {
+/// The objects a player may give up.
+fn objects_there(decision: &Decision) -> Map<Sym, Given> {
     let stats = decision.game.raw.get("calculatedStats");
     let mut there: Map<Sym, Given> = Map::default();
     for player in decision.game.raw.get("players").items() {
@@ -301,7 +368,16 @@ fn offers(decision: &Decision, actions: &[Action]) -> Vec<Offer> {
             }
         }
     }
+    there
+}
+
+/// The Engine's options that give up objects.
+fn offers(decision: &Decision, actions: &[Action]) -> Vec<Offer> {
+    let there = objects_there(decision);
     let given = |(at, action): (usize, &Action)| -> Option<Offer> {
+        if action.decisions().get(OPENS).is_map() {
+            return None; // (any of those it names: `Free`)
+        }
         let mut ids: Vec<Sym> = vec![];
         for (key, value) in action.decisions().entries() {
             if *key != *"manaPayment" {
