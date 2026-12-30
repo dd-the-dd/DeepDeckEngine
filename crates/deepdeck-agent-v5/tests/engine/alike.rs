@@ -1,5 +1,5 @@
-//! Two creatures of one card and of different sizes attack me: what v5 blocks, played by the Engine to the end of the turn. The
-//! same positions with two cards are the control.
+//! Two creatures of one card and of different sizes: what v5 blocks when they attack it, and whether it attacks with the one that
+//! can, played on by the Engine. The same positions with two cards are the control.
 
 use crate::{Match, Printed, answer, at, nothing};
 use deepdeck_engine_runtime::engine::ActionKind;
@@ -92,6 +92,96 @@ fn like_creatures_are_blocked_at_their_own_sizes() {
                 let dead = winner.as_deref() == Some("opponent");
                 println!("DECISION|{told}|{}", if dead { "dead" } else { "alive" });
                 if dead {
+                    wrong.push(told);
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// I have a Bear with two +1/+1 counters, a card named `grown`, and one without; one of them is tapped. The opponent has a tapped
+/// Ogre that kills me next turn unless the other one stays to block. The `grown` one able to attack wins at once (4 life left);
+/// the small one does not (3 left), and leaves me without a blocker. Who has won after the opponent's turn, with the attack v5
+/// declares or with those of `mine` when they are given; and what was declared.
+fn attacked(
+    grown: &str,
+    grown_first: bool,
+    grown_ready: bool,
+    mine: Option<bool>,
+) -> (Option<String>, Vec<String>) {
+    let cards = Match::new(&[BEAR, TWIN, SWAMP], &[OGRE, SWAMP]);
+    let library = vec![at("Swamp", json!({})); 12];
+    let mut field = vec![
+        at(
+            grown,
+            json!({"counters": {"+1/+1": 2}, "tapped": !grown_ready}),
+        ),
+        at(BEAR.0, json!({"tapped": grown_ready})),
+    ];
+    if !grown_first {
+        field.reverse();
+    }
+    let there = json!({"turnNumber": 6, "activePlayerId": "me", "step": "declareAttackers", "beginStep": true,
+    "players": [
+        {"playerId": "me", "life": 4, "library": library.clone(), "battlefield": field},
+        {"playerId": "opponent", "life": if grown_ready { 4 } else { 3 }, "library": library, "battlefield": [
+            at(OGRE.0, json!({"tapped": true}))]},
+    ]});
+    let agent = cards.agent();
+    let mut declared = vec![];
+    let winner = cards.outcome_in(&there, 2, |state, request| {
+        let of = |kind: ActionKind| request.options.iter().position(|o| o.kind == kind);
+        let attack = of(ActionKind::DeclareAttacker);
+        let block = of(ActionKind::DeclareBlocker);
+        if request.player_id == "opponent" {
+            return attack.unwrap_or_else(|| nothing(request));
+        }
+        let Some(done) = attack.or(block) else {
+            return nothing(request);
+        };
+        let taken = match mine {
+            None => answer(&agent, state, request),
+            Some(goes) if goes || attack.is_none() => done,
+            Some(_) => nothing(request),
+        };
+        declared.push(request.options[taken].label.clone());
+        taken
+    });
+    (winner, declared)
+}
+
+/// The Engine: the grown one wins by attacking; the small one loses by attacking, and does not by staying.
+#[test]
+fn only_the_grown_one_wins_by_attacking() {
+    for grown in [BEAR.0, TWIN.0] {
+        for (ready, goes, winner) in [
+            (true, true, Some("me")),
+            (true, false, None),
+            (false, true, Some("opponent")),
+            (false, false, None),
+        ] {
+            let (won, declared) = attacked(grown, true, ready, Some(goes));
+            assert_eq!(won.as_deref(), winner, "{grown}: {declared:?}");
+        }
+    }
+}
+
+/// v5 attacks with the grown one and keeps the small one, whether their cards are one or two.
+#[test]
+fn like_creatures_attack_at_their_own_sizes() {
+    let mut wrong = vec![];
+    for ready in [true, false] {
+        for first in [true, false] {
+            for (grown, what) in [(TWIN.0, "two cards"), (BEAR.0, "one card")] {
+                let (winner, declared) = attacked(grown, first, ready, None);
+                let told = format!(
+                    "ATTACK|{what}|the {} one can attack|the grown one {}|{declared:?}|won: {winner:?}",
+                    if ready { "grown" } else { "small" },
+                    if first { "first" } else { "last" },
+                );
+                println!("DECISION|{told}");
+                if winner.as_deref() != ready.then_some("me") {
                     wrong.push(told);
                 }
             }
