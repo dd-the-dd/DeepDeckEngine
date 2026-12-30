@@ -668,6 +668,11 @@ pub(in crate::oracle::canonical) struct BindingEnvironment {
     /// object subject (`recognize_object_set_reference` defers to it). The
     /// program parent publishes it (`publish_program_antecedents`).
     pub players: Option<PlayerSetAntecedent>,
+    /// The population action immediately before the action being read, whose
+    /// members' performance a counted player's relative restates (`for each
+    /// opponent who drew a card this way`, CR 608.2c). The program parent
+    /// publishes it (`publish_program_antecedents`).
+    pub performance_producer: Option<super::PopulationPerformanceProducer>,
     /// The latest singular target of the program whose selector admits a
     /// player (`target player`, `target opponent`, `target player or
     /// planeswalker`). The program parent publishes it from its earlier
@@ -938,6 +943,7 @@ pub(in crate::oracle::canonical) fn publish_program_antecedents(
 ) -> BindingEnvironment {
     environment.player_target = program_player_target(effects);
     environment.players = program_player_set(effects);
+    environment.performance_producer = super::population_performance_producer(effects);
     environment.result_object = super::permanent_subject::program_action_result(effects);
     environment.declared_target = program_declared_target(effects);
     environment.restated_damage_recipient = restated_damage_recipient(effects);

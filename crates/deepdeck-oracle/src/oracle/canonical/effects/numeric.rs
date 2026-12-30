@@ -955,6 +955,11 @@ fn lower_numeric_quantity(quantity: &NumericQuantity) -> Option<Value> {
         // CR 102.1-102.3: the members of a restricted population, counted
         // by the engine's player count over the same `filterPlayers` node.
         NumericQuantity::Players(query) => {
+            // `for each opponent who drew a card this way`: each member's
+            // own result, recorded by the preceding action's player loop.
+            if let Some(PlayerRelativePredicate::ActionResult(result)) = &query.predicate {
+                return super::pending_member_result_count(query, result);
+            }
             let players = lower_player_population_query(query, None).ok()?;
             // `players in the game` (CR 102.1): an unrestricted population of
             // every player is the bare player count.

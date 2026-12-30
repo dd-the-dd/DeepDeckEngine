@@ -4484,6 +4484,8 @@ fn lower_local_effect_sequence_with_collections(
         },
     )?;
     action_starts.push((effects.len(), decisions.len()));
+    super::bind_member_result_counts(cursor, &action_starts, &mut effects)
+        .map_err(EffectSequenceLoweringFailure::UnsupportedSupportLimit)?;
     let result_object_plans = plan_action_result_objects(
         sequence,
         &action_starts,

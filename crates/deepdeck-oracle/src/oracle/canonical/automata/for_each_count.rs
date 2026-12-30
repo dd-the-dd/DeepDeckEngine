@@ -1347,12 +1347,12 @@ fn recognize_player_population_count(
     let (players, plural) = counted_player_noun(&raw).expect("the player noun was checked");
     cursor.consume(&raw)?;
     cursor.enter("numeric.player-count.restriction");
+    let context = PlayerRelativeContext {
+        performance_producer: super::installed_binding_environment(cursor).performance_producer,
+        ..PlayerRelativeContext::default()
+    };
     let query = recognize_player_population_restriction_in_number(
-        cursor,
-        players,
-        false,
-        &PlayerRelativeContext::default(),
-        plural,
+        cursor, players, false, &context, plural,
     )?;
     cursor.require(
         query.predicate.is_some() && query.except.is_none(),

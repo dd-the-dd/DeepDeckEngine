@@ -4,6 +4,8 @@
 use super::lot1c_play_support::*;
 use super::*;
 
+const CUT_A_DEAL: &str =
+    "Each opponent draws a card, then you draw a card for each opponent who drew a card this way.";
 const SURGE: &str = "Paradox \u{2014} Draw a card for each spell you've cast this turn from anywhere other than your hand.";
 const STITCHER: &str = "When this creature enters, create a 2/2 blue and black Zombie Rogue creature token, then put two +1/+1 counters on that token for each spell you've cast this turn other than the first.";
 const WAR_ROOM: &str = "{T}: Add {C}.\n{3}, {T}, Pay life equal to the number of colors in your commanders' color identity: Draw a card.";
@@ -202,4 +204,26 @@ fn the_chosen_artifact_cards_go_on_top_of_their_owners_library() {
     assert_eq!(library.len(), before + 2);
     assert_eq!(ids(&library[before..]), ["relic-0", "relic-1"]);
     assert_eq!(ids(&engine.state.players[1].graveyard), ["bear-0"]);
+}
+
+#[test]
+fn only_the_opponents_who_drew_are_counted() {
+    // The second opponent has no card to draw (CR 121.4).
+    let deal = compiled("deal", "Sorcery", "{2}{W}", None, CUT_A_DEAL);
+    let mut engine = test_engine(3);
+    for player in &mut engine.state.players {
+        player.hand.clear();
+        player.library.clear();
+    }
+    let pool = table(3).state.players[0].mana_pool.clone();
+    engine.state.active_player = 0;
+    engine.state.step = GameStep::PrecombatMain;
+    engine.state.players[0].mana_pool = pool;
+    engine.state.players[0].hand = vec![card_of(deal, 0)];
+    engine.state.players[0].library = vanilla("mine", "Artifact", 0, 4);
+    engine.state.players[1].library = vanilla("theirs", "Artifact", 1, 4);
+    play(&mut engine, 0, "deal", is_cast);
+    assert_eq!(engine.state.players[1].hand.len(), 1);
+    assert!(engine.state.players[2].hand.is_empty());
+    assert_eq!(ids(&engine.state.players[0].hand), vec!["mine-3"]);
 }
