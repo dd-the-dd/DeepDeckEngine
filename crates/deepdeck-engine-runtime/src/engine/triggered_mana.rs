@@ -6,18 +6,21 @@
 //! triggered it (CR 605.4a), so its mana pays the very cost that ability was
 //! activated for. The planner of the tapped permanent counts it in each output
 //! (`ManaChoice::triggered`, the tail of `symbols`), the activation adds it, and
-//! the trigger publication leaves it out.
+//! the trigger publication leaves it out. What else it does (`and this
+//! enchantment deals 1 damage to the player`) follows its mana, at once too.
 //!
 //! What this module does not resolve at once stays an ordinary trigger: one
-//! that does something else than add mana to the tapping player, and one with a
+//! that adds no mana, adds it to another player than the tapping one, or has a
 //! limit.
 use super::mana_projection_context::ExecutableManaOutputs;
 use super::*;
 
 /// One triggered mana ability of a tapped permanent's mana ability.
 struct TriggeredMana {
-    observer_id: String,
+    observer: CardInstance,
     rule: Value,
+    /// How many times it triggers: none when its condition is not met.
+    times: usize,
     /// The outputs it may add, for all the times it triggers.
     options: Vec<Vec<String>>,
 }
@@ -30,19 +33,24 @@ const UNREAD: [&str; 4] = [
     "minimumClassLevel",
 ];
 
-fn adds_mana_only(rule: &Value) -> bool {
+fn is_mana_effect(effect: &Value) -> bool {
+    value_kind(effect) == Some("addMana")
+        && effect.as_object().is_some_and(|fields| {
+            fields
+                .keys()
+                .all(|key| matches!(key.as_str(), "kind" | "performer" | "player" | "mana"))
+        })
+}
+
+/// Whether the rule adds mana, by effects this module reads.
+fn adds_mana(rule: &Value) -> bool {
     UNREAD.iter().all(|key| rule.get(key).is_none())
         && rule["event"]["firstTimeEachTurn"].as_bool() != Some(true)
         && rule["effects"].as_array().is_some_and(|effects| {
-            !effects.is_empty()
-                && effects.iter().all(|effect| {
-                    value_kind(effect) == Some("addMana")
-                        && effect.as_object().is_some_and(|fields| {
-                            fields.keys().all(|key| {
-                                matches!(key.as_str(), "kind" | "performer" | "player" | "mana")
-                            })
-                        })
-                })
+            effects.iter().any(is_mana_effect)
+                && effects
+                    .iter()
+                    .all(|effect| is_mana_effect(effect) || !rule_contains_kind(effect, "addMana"))
         })
 }
 
@@ -85,7 +93,7 @@ impl GameEngine {
     /// Whether a triggered mana ability may add to what a permanent makes.
     /// Its unspent mana stays in the pool, which only the ordered payment keeps.
     pub(super) fn has_triggered_mana_abilities(&self) -> bool {
-        let adds = |rule: &Value| observes_tapping_for_mana(rule) && adds_mana_only(rule);
+        let adds = |rule: &Value| observes_tapping_for_mana(rule) && adds_mana(rule);
         self.state
             .players
             .iter()
@@ -164,7 +172,7 @@ impl GameEngine {
         let mut found = Vec::new();
         for (observer, rules, created) in observers {
             for rule in rules {
-                if adds_mana_only(&rule)
+                if adds_mana(&rule)
                     && triggered_rule_supported(&rule)
                     && triggered_event_variants(&rule["event"])
                         .iter()
@@ -172,7 +180,7 @@ impl GameEngine {
                             value_kind(event) == Some("controlledPermanentManaAbilityActivated")
                                 && self.tapped_for_mana_observed(event, &observer, mana_source)
                         })
-                    && let Some(options) = self.triggered_mana_options(
+                    && let Some((times, options)) = self.triggered_mana_options(
                         &observer,
                         &rule,
                         created,
@@ -181,8 +189,9 @@ impl GameEngine {
                     )
                 {
                     found.push(TriggeredMana {
-                        observer_id: observer.instance_id.clone(),
+                        observer: observer.clone(),
                         rule,
+                        times,
                         options,
                     });
                 }
@@ -191,7 +200,8 @@ impl GameEngine {
         found
     }
 
-    /// `None` when the ability is not one that resolves at once here.
+    /// The times it triggers and what it may add; `None` when the ability is
+    /// not one that resolves at once here.
     fn triggered_mana_options(
         &self,
         observer: &CardInstance,
@@ -199,7 +209,7 @@ impl GameEngine {
         created: bool,
         mana_source: &CardInstance,
         produced: &[String],
-    ) -> Option<Vec<Vec<String>>> {
+    ) -> Option<(usize, Vec<Vec<String>>)> {
         let tapper = &mana_source.controller;
         let mut decisions = Self::mana_trigger_decisions(mana_source, produced);
         Self::merge_created_trigger_decisions(rule, &mut decisions);
@@ -209,7 +219,7 @@ impl GameEngine {
             .get("condition")
             .is_some_and(|condition| !self.pending_trigger_condition_holds(condition, &pending))
         {
-            return Some(vec![Vec::new()]);
+            return Some((0, vec![Vec::new()]));
         }
         // CR 603.2d: an ability may trigger an additional time; a created
         // trigger is no ability of a permanent.
@@ -224,7 +234,8 @@ impl GameEngine {
         };
         let mut combined = vec![Vec::new()];
         for _ in 0..times {
-            for effect in rule["effects"].as_array().into_iter().flatten() {
+            let effects = rule["effects"].as_array().into_iter().flatten();
+            for effect in effects.filter(|effect| is_mana_effect(effect)) {
                 // `that player adds …`: the performer, before the ability's player.
                 let adds = effect.get("performer").unwrap_or(&effect["player"]);
                 if !performs_for_tapper(adds, observer, tapper) {
@@ -246,7 +257,7 @@ impl GameEngine {
                 combined = with_each(&combined, &options);
             }
         }
-        Some(combined)
+        Some((times, combined))
     }
 
     /// `choices` of `permanent` with the mana their triggers add.
@@ -292,8 +303,41 @@ impl GameEngine {
         }
         self.triggered_mana_of(mana_source, produced)
             .into_iter()
-            .map(|trigger| (trigger.observer_id, trigger.rule))
+            .map(|trigger| (trigger.observer.instance_id, trigger.rule))
             .collect()
+    }
+
+    /// What the triggered mana abilities of a permanent tapped for mana do
+    /// besides adding theirs (CR 605.4a).
+    pub(super) fn finish_triggered_mana_abilities(
+        &mut self,
+        mana_source: &CardInstance,
+        produced: &[String],
+        provider: &mut dyn DecisionProvider,
+    ) -> Result<(), EngineError> {
+        if produced.is_empty() || !self.has_triggered_mana_abilities() {
+            return Ok(());
+        }
+        for trigger in self.triggered_mana_of(mana_source, produced) {
+            let effects = trigger.rule["effects"].as_array().into_iter().flatten();
+            let others = effects
+                .filter(|effect| !is_mana_effect(effect))
+                .cloned()
+                .collect::<Vec<_>>();
+            if others.is_empty() {
+                continue;
+            }
+            let mut decisions = Self::mana_trigger_decisions(mana_source, produced);
+            Self::merge_created_trigger_decisions(&trigger.rule, &mut decisions);
+            let pending = self.pending_trigger(&trigger.observer, &decisions, Some(&trigger.rule));
+            let others = Value::Array(others);
+            for _ in 0..trigger.times {
+                let mut bindings = self.captured_reference_bindings(&pending);
+                let mut decisions = pending.decisions.clone();
+                self.execute_effects(&others, &pending, &mut bindings, &mut decisions, provider)?;
+            }
+        }
+        Ok(())
     }
 }
 

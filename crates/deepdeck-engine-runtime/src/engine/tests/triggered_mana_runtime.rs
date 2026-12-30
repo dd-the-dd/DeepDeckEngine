@@ -258,3 +258,75 @@ fn what_an_aura_adds_is_not_mana_the_land_made() {
         assert_eq!(pool(&engine), expected);
     }
 }
+
+/// The ability adds mana, so all of it is done at once, its damage too
+/// (CR 605.1b, 605.4a): after the mana, and once for each land tapped.
+#[test]
+fn what_a_triggered_mana_ability_does_besides_is_done_at_once() {
+    let overabundance = || {
+        compiled(
+            "Overabundance",
+            "Enchantment",
+            "{1}{R}{G}",
+            "Whenever a player taps a land for mana, that player adds one mana of any type that land produced, and this enchantment deals 1 damage to the player.",
+        )
+    };
+    let mut engine = board(vec![overabundance(), forest()], Vec::new());
+    play(&mut engine, "p-1");
+    assert_eq!(pool(&engine), "GG");
+    assert_eq!(engine.state.players[0].life, 19);
+    assert!(engine.state.stack.is_empty());
+
+    let mut engine = board(
+        vec![overabundance(), forest(), forest()],
+        vec![beast("{3}{G}")],
+    );
+    play(&mut engine, "h-0");
+    assert_eq!(pool(&engine), "");
+    assert_eq!(engine.state.players[0].life, 18);
+    assert_eq!(engine.state.players[1].life, 20);
+    assert_eq!(engine.state.stack.len(), 1, "the spell alone");
+}
+
+#[test]
+fn neither_the_mana_nor_the_damage_without_its_condition() {
+    let gremlin = compiled(
+        "Barbflare Gremlin",
+        "Creature — Gremlin",
+        "{2}{R}",
+        "Whenever a player taps a land for mana, if this creature is tapped, that player adds one mana of any type that land produced. Then that land deals 1 damage to that player.",
+    );
+    for (tapped, expected, life) in [(true, "GG", 19), (false, "G", 20)] {
+        let mut engine = board(vec![gremlin.clone(), forest()], Vec::new());
+        engine.state.players[0].battlefield[0].tapped = tapped;
+        play(&mut engine, "p-1");
+        assert_eq!(pool(&engine), expected);
+        assert_eq!(engine.state.players[0].life, life);
+        assert!(engine.state.stack.is_empty());
+    }
+}
+
+#[test]
+fn the_land_tapped_for_more_mana_stays_tapped_at_once() {
+    let night = compiled(
+        "Winter's Night",
+        "World Enchantment",
+        "{R}{G}{W}",
+        "Whenever a player taps a snow land for mana, that player adds one mana of any type that land produced. That land doesn't untap during its controller's next untap step.",
+    );
+    let snow = compiled(
+        "Snow-Covered Forest",
+        "Basic Snow Land — Forest",
+        "",
+        "({T}: Add {G}.)",
+    );
+    let mut engine = board(vec![night, snow, forest()], Vec::new());
+    for (land, expected) in [("p-1", "GG"), ("p-2", "GGG")] {
+        play(&mut engine, land);
+        assert_eq!(pool(&engine), expected);
+        assert!(engine.state.stack.is_empty());
+        let held = engine.state.rule_modifiers.iter();
+        let held = held.filter(|modifier| value_kind(modifier) == Some("skipNextUntap"));
+        assert_eq!(held.count(), 1, "the snow land alone, once");
+    }
+}
