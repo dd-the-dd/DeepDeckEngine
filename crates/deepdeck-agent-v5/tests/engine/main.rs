@@ -386,8 +386,10 @@ impl Table for Quiet {
         let one = ways.first().expect("a way to make the move");
         assert!(
             ways.iter().all(|way| way.kind() == one.kind()),
-            "Playbook v2 was asked: {}",
-            decision.kind()
+            "Playbook v2 was asked: {} {} {:?}",
+            decision.kind(),
+            decision.id(),
+            ways.iter().map(|way| way.label()).collect::<Vec<_>>()
         );
         decision.choose(one)
     }
