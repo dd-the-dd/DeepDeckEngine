@@ -9,9 +9,14 @@ pub(in crate::oracle::canonical) fn lower_additional_phases(node: &AdditionalPha
         AddedPhaseAnchor::CurrentMainPhase => "currentMainPhase",
         AddedPhaseAnchor::CurrentCombatPhase => "currentCombatPhase",
     };
-    json!({
+    let mut effect = json!({
         "kind": "addCombatPhase",
         "after": after,
         "followedByMainPhase": node.followed_by_main_phase,
-    })
+    });
+    // CR 508.1c: the only creatures that can attack in the added phase.
+    if let Some(attackers) = &node.only_attackers {
+        effect["onlyAttackers"] = lower_permanent_object_predicate(attackers);
+    }
+    effect
 }

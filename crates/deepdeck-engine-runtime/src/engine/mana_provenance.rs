@@ -18,6 +18,46 @@ pub(super) const PRODUCED_BY_SUBTYPES: &str = "producedBySubtypes";
 
 const SPENT_EVENT: &str = "manaFromSubtypesSpent";
 
+/// The unit attribute of mana whose producer has `When that mana is spent to
+/// cast SPELLS, EFFECTS.` (CR 106.6, 603.1): `{spells, effects}`, with the
+/// producer and the production bound when the unit is added.
+pub(super) const SPENT_ON_SPELL_TRIGGER: &str = "spentOnSpellTrigger";
+
+const SPENT_TRIGGER_EVENT: &str = "manaWithSpentTriggerSpent";
+
+/// Whether the attribute is one the payment can turn into a triggered
+/// ability: spells its producer's relations read, and executable effects.
+pub(super) fn spent_on_spell_trigger_supported(trigger: &Value) -> bool {
+    trigger.as_object().is_some_and(|fields| {
+        fields.keys().all(|key| {
+            matches!(
+                key.as_str(),
+                "spells" | "effects" | "sourceId" | "production"
+            )
+        })
+    }) && !trigger["spells"].is_null()
+        && super::described_object_anchor::static_spell_filter_supported(&trigger["spells"])
+        && trigger["effects"]
+            .as_array()
+            .is_some_and(|effects| !effects.is_empty() && effects.iter().all(effect_supported))
+}
+
+/// Binds the producer and the production into the attribute of the units
+/// one mana ability adds: the units of one production trigger together.
+pub(super) fn bind_spent_trigger(
+    attributes: &mut Option<Value>,
+    producer: &CardInstance,
+    production: usize,
+) {
+    if let Some(trigger) = attributes
+        .as_mut()
+        .and_then(|attributes| attributes.get_mut(SPENT_ON_SPELL_TRIGGER))
+    {
+        trigger["sourceId"] = json!(producer.instance_id);
+        trigger["production"] = json!(production);
+    }
+}
+
 /// The cast decision holding the spent mana of one recorded subtype.
 fn decision_key(subtype: &str) -> String {
     format!("manaSpentFromSubtype:{subtype}")
@@ -102,6 +142,110 @@ impl GameEngine {
             .flat_map(unit_subtypes)
             .collect::<Vec<_>>();
         self.publish_spent_subtypes(action, &subtypes);
+        let mut triggers = Vec::<Value>::new();
+        for trigger in indices
+            .iter()
+            .filter_map(|index| self.state.players[player_index].mana_pool.get(*index))
+            .filter_map(|mana| mana.spend_restriction.as_ref()?.get(SPENT_ON_SPELL_TRIGGER))
+        {
+            if !triggers.contains(trigger) {
+                triggers.push(trigger.clone());
+            }
+        }
+        let controller = self.state.players[player_index].id.clone();
+        for trigger in triggers {
+            self.publish_spent_trigger(action, &controller, trigger);
+        }
+    }
+
+    fn publish_spent_trigger(&mut self, action: &LegalAction, controller: &str, trigger: Value) {
+        self.record_event(
+            SPENT_TRIGGER_EVENT,
+            Some(controller.to_string()),
+            action.card_instance_id.clone(),
+            trigger,
+        );
+    }
+
+    /// Publishes the spent-mana trigger of the mana ability `rule` of
+    /// `producer`, whose mana the payment for `action` spends at once.
+    pub(super) fn publish_produced_spent_trigger(
+        &mut self,
+        action: &LegalAction,
+        producer: &CardInstance,
+        rule: Option<&Value>,
+    ) {
+        let mut attributes = rule
+            .and_then(|rule| rule["effects"].as_array())
+            .into_iter()
+            .flatten()
+            .find_map(|effect| {
+                let restriction = effect.get("spendRestriction")?;
+                restriction.get(SPENT_ON_SPELL_TRIGGER)?;
+                Some(restriction.clone())
+            });
+        bind_spent_trigger(&mut attributes, producer, self.state.events.len());
+        if let Some(attributes) = attributes {
+            let controller = producer.controller.clone();
+            self.publish_spent_trigger(
+                action,
+                &controller,
+                attributes[SPENT_ON_SPELL_TRIGGER].clone(),
+            );
+        }
+    }
+
+    /// Puts on the stack the triggers of the mana the cast of `action` spent
+    /// since `first_event` (CR 603.3): one for each production whose spells
+    /// the cast `spell` matches, controlled by the player who made the mana.
+    pub(super) fn put_spent_mana_triggers_on_stack(
+        &mut self,
+        first_event: usize,
+        action: &LegalAction,
+        spell: &CardDefinition,
+        stack_id: &str,
+    ) {
+        let spent = self
+            .state
+            .events
+            .iter()
+            .skip(first_event)
+            .filter(|event| {
+                event.kind == SPENT_TRIGGER_EVENT
+                    && event.card_instance_id == action.card_instance_id
+            })
+            .map(|event| (event.player_id.clone(), event.detail.clone()))
+            .collect::<Vec<_>>();
+        for (controller, trigger) in spent {
+            let Some(source_id) = trigger["sourceId"].as_str() else {
+                continue;
+            };
+            let source = self
+                .permanent_position(source_id)
+                .map(|(player, index)| &self.state.players[player].battlefield[index])
+                .or_else(|| self.card_outside_battlefield(source_id))
+                .cloned();
+            let (Some(mut source), Some(controller)) = (source, controller) else {
+                continue;
+            };
+            source.controller = controller;
+            if !self.static_spell_filter_matches(&source, spell, &trigger["spells"]) {
+                continue;
+            }
+            self.put_triggered_ability_on_stack_with_decisions(
+                &source,
+                json!({
+                    "kind": "triggeredAbility",
+                    "source": { "kind": "self" },
+                    "event": { "kind": "manaSpentToCast", "where": trigger["spells"] },
+                    "effects": trigger["effects"],
+                }),
+                BTreeMap::from([(
+                    "triggeringStackId".to_string(),
+                    Value::String(stack_id.to_string()),
+                )]),
+            );
+        }
     }
 
     /// Publishes the recorded subtypes of `amount` mana `producer` adds and

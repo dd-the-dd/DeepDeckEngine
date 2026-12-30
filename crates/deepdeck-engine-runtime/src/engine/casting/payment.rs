@@ -630,6 +630,12 @@ impl GameEngine {
                     .map(ToOwned::to_owned)
                     .collect::<Vec<_>>();
                 self.publish_produced_mana_provenance(action, &source, mana.len());
+                let rule = activation["ruleIndex"]
+                    .as_u64()
+                    .and_then(|index| usize::try_from(index).ok())
+                    .and_then(|index| source.definition.printed_rules().get(index))
+                    .or_else(|| activation["grantedManaProgram"].get("program"));
+                self.publish_produced_spent_trigger(action, &source, rule);
                 self.enqueue_mana_ability_activated_triggers(&source, &mana);
             }
         }

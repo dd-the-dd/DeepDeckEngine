@@ -3,6 +3,7 @@
 
 mod copies;
 mod countered;
+mod discards;
 mod exiled;
 mod naming;
 mod nomads;
@@ -13,7 +14,9 @@ use deepdeck_agent_v5::agent::decision::{Decision, Table};
 use deepdeck_agent_v5::agent::tree::TURNS;
 use deepdeck_agent_v5::agent::value::TreeAgent;
 use deepdeck_agent_v5::outside::Options;
-use deepdeck_card_compiler::{PlayableCardInput, compile_playable_card};
+use deepdeck_card_compiler::{
+    PlayableCardInput, add_starting_loyalty_marker, compile_playable_card,
+};
 use deepdeck_engine_runtime::engine::{
     CardDefinition, DecisionProvider, EngineDecisionRequest, EngineError, GameEngine, GamePosition,
     GameSetup, GameState, PlayerDeck,
@@ -27,7 +30,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// A card as printed: name, type line, mana cost, power and toughness ("" for none), Oracle text.
+/// A card as printed: name, type line, mana cost, power and toughness or loyalty ("" for none), Oracle text.
 pub type Printed = (
     &'static str,
     &'static str,
@@ -40,7 +43,7 @@ pub fn compiled((name, type_line, cost, size, text): Printed) -> CardDefinition 
     let (power, toughness) = size
         .split_once('/')
         .map_or((None, None), |(p, t)| (Some(p.into()), Some(t.into())));
-    let compilation = compile_playable_card(PlayableCardInput {
+    let mut compilation = compile_playable_card(PlayableCardInput {
         id: name.into(),
         face_id: None,
         is_token: false,
@@ -59,6 +62,7 @@ pub fn compiled((name, type_line, cost, size, text): Printed) -> CardDefinition 
     })
     .unwrap_or_else(|error| panic!("{name}: {error}"));
     assert_eq!(compilation.unexecutable_rule_count, 0, "{name}");
+    add_starting_loyalty_marker(&mut compilation.card.rules, type_line, Some(size));
     compilation.card
 }
 

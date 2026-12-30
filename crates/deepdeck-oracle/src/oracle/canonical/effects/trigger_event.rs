@@ -117,6 +117,9 @@ pub(in crate::oracle::canonical) fn lower_generic_trigger_event(
                 Some(SpellTurnNode::OpponentTurn) => lowered["duringOpponentTurn"] = json!(true),
                 None => {}
             }
+            if event.during_combat {
+                lowered["duringCombat"] = json!(true);
+            }
             // Facts of the cast record (CR 601.2b-f): the kicker paid, the
             // prepared copy, the casting choice, the card's starting deck.
             for fact in &event.record {
@@ -150,8 +153,10 @@ pub(in crate::oracle::canonical) fn lower_generic_trigger_event(
             if event.also_copy {
                 cursor.enter("trigger.spell-cast.copy-support");
                 cursor.require(
-                    event.caster == SpellCastEventCaster::Controller && event.ordinal.is_none(),
-                    "a spell copied by the ability controller (the copy observer's only player)",
+                    event.caster == SpellCastEventCaster::Controller
+                        && event.ordinal.is_none()
+                        && !event.during_combat,
+                    "a spell copied by the ability controller (the copy observer's only player), in any phase",
                 )?;
                 let copied = json!({"kind": "spellCopied", "player": controller(), "where": lowered["where"].clone()});
                 return Ok(json!({"kind": "oneOf", "events": [lowered, copied]}));
@@ -3099,7 +3104,19 @@ fn lower_attached_block_event(
 /// Keyword actions whose canonical producer emits the completed named-action
 /// signal (`emitAbilitySignal`) that the runtime observes. Another catalog
 /// action is recognized but has no inspected producer and fails explicitly.
-const SIGNALLED_NAMED_ACTIONS: [&str; 3] = ["scry", "surveil", "amass"];
+///
+/// The four bending actions are published by the paid waterbend cost (CR
+/// 701.67c), the earthbend and airbend programs (CR 701.66b, 701.65b) and a
+/// resolving firebending ability (CR 702.189b).
+const SIGNALLED_NAMED_ACTIONS: [&str; 7] = [
+    "scry",
+    "surveil",
+    "amass",
+    "waterbend",
+    "earthbend",
+    "firebending",
+    "airbend",
+];
 
 pub(in crate::oracle::canonical) fn event_actor_player(actor: EventActorScope) -> Value {
     match actor {

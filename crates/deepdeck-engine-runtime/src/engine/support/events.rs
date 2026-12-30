@@ -108,18 +108,6 @@ pub(in crate::engine) fn triggered_event_supported(event: &Value) -> bool {
         Some("becameTarget") => {
             targeting_triggers::became_target_event_supported(event).unwrap_or(false)
         }
-        Some("bendingPerformed") => {
-            player_reference_supported(&event["player"])
-                && event["forms"].as_array().is_some_and(|forms| {
-                    !forms.is_empty()
-                        && forms.iter().all(|form| {
-                            matches!(
-                                form.as_str(),
-                                Some("waterbend" | "earthbend" | "firebend" | "airbend")
-                            )
-                        })
-                })
-        }
         Some("cardDrawn" | "controlledCreaturesAttacked") => {
             (event["anyPlayer"].as_bool() == Some(true)
                 || player_reference_supported(&event["player"])

@@ -368,6 +368,33 @@ fn playable_rules_for_ability(ability: &ParsedOracleAbility, type_line: &str) ->
         .unwrap_or_default()
 }
 
+/// The rules of a modal double-faced card's faces the engine cannot run.
+/// The faces travel inside one marker that holds only their executable
+/// rules (`playable_rules_for_face`), so the omission is counted here: a
+/// card with a rule left out is never reported as fully executable.
+pub fn unexecutable_modal_face_rule_count(parser_result: &OracleCardParseResult) -> usize {
+    if parser_result
+        .card_structure
+        .as_ref()
+        .is_none_or(|structure| structure.kind != CardStructureKind::ModalDoubleFaced)
+    {
+        return 0;
+    }
+    parser_result
+        .context
+        .faces
+        .iter()
+        .flat_map(|face| {
+            parser_result
+                .abilities
+                .iter()
+                .filter(|ability| ability.source.face_id.as_deref() == Some(face.id.as_str()))
+                .flat_map(|ability| playable_rules_for_ability(ability, &face.type_line))
+        })
+        .filter(|rule| !rule_is_executable(rule))
+        .count()
+}
+
 pub fn playable_rules_for_face(
     parser_result: &OracleCardParseResult,
     selected_face_id: Option<&str>,
@@ -551,6 +578,48 @@ mod tests {
         })
     }
 
+    /// An unread ability of the face that is not selected still leaves the
+    /// card partly read.
+    #[test]
+    fn an_unread_other_face_is_never_reported_as_fully_read() {
+        let face = |id: &str, text: &str| deepdeck_oracle::oracle::OracleCardFace {
+            id: id.to_string(),
+            name: format!("Face {id}"),
+            type_line: "Creature — Human".to_string(),
+            mana_cost: None,
+            oracle_text: text.to_string(),
+            power: Some("1".to_string()),
+            toughness: Some("1".to_string()),
+            loyalty: None,
+        };
+        for layout in ["transform", "modal_dfc"] {
+            for (back, status) in [
+                ("Flying", "executable"),
+                ("Frobnicate every zorble twice.", "incomplete"),
+            ] {
+                let compiled = compile_playable_card(PlayableCardInput {
+                    id: "two-faces".to_string(),
+                    face_id: Some("front".to_string()),
+                    is_token: false,
+                    is_game_piece: false,
+                    is_sideboard: false,
+                    power: None,
+                    toughness: None,
+                    oracle: OracleCardParseRequest {
+                        card_name: "Face front // Face back".to_string(),
+                        type_line: "Creature — Human // Creature — Human".to_string(),
+                        mana_cost: None,
+                        oracle_text: None,
+                        layout: Some(layout.to_string()),
+                        faces: vec![face("front", "Vigilance"), face("back", back)],
+                    },
+                })
+                .expect("the card compiles");
+                assert_eq!(compiled.engine_status, status, "{layout}: {back}");
+            }
+        }
+    }
+
     #[test]
     fn intrinsic_basic_land_mana_reminder_is_not_a_playable_rule() {
         let parser_result = parse_single_face("Basic Land — Island", "({T}: Add {U}.)");
@@ -695,7 +764,13 @@ pub fn compile_playable_card(input: PlayableCardInput) -> Result<PlayableCardCom
                 .is_some_and(|structure| {
                     matches!(
                         structure.kind,
-                        CardStructureKind::Split | CardStructureKind::Rooms
+                        CardStructureKind::Split
+                            | CardStructureKind::Rooms
+                            // The other face is part of the same card: a
+                            // card with an unread face is not fully read.
+                            | CardStructureKind::Transform
+                            | CardStructureKind::Flip
+                            | CardStructureKind::ModalDoubleFaced
                     )
                 })
                 || ability.source.face_id.as_deref() == selected_face_id.as_deref()
@@ -718,7 +793,8 @@ pub fn compile_playable_card(input: PlayableCardInput) -> Result<PlayableCardCom
         .iter()
         .filter(|rule| rule_is_executable(rule))
         .count();
-    let unexecutable_rule_count = candidate_rules.len() - executable_rule_count;
+    let unexecutable_rule_count = candidate_rules.len() - executable_rule_count
+        + unexecutable_modal_face_rule_count(&parser_result);
     let mut rules = candidate_rules
         .into_iter()
         .filter(rule_is_executable)

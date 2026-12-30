@@ -1592,6 +1592,29 @@ fn declared_target_controller_relation(tokens: &[RecognizedEntity], offset: usiz
     false
 }
 
+/// The possessive at `offset` opens `POSSESSIVE opponents` in the pool of a
+/// permanent choice (`chooses a creature from among permanents your
+/// opponents control`): the clause's verb is the choice and only the pool's
+/// noun phrase stands between `from among` and the possessive.
+fn choice_pool_possessive(tokens: &[RecognizedEntity], offset: usize) -> bool {
+    let is = |index: usize, word: &str| {
+        tokens
+            .get(index)
+            .is_some_and(|token| token.raw.eq_ignore_ascii_case(word))
+    };
+    if !(is(0, "chooses") || is(0, "choose")) || !is(offset + 1, "opponents") {
+        return false;
+    }
+    let Some(among) = (1..offset).rev().find(|index| is(*index, "among")) else {
+        return false;
+    };
+    is(among - 1, "from")
+        && tokens[among..offset].iter().all(|token| {
+            !matches!(token.raw.as_str(), "." | ";" | "," | ":")
+                && lookup_verb(&token.raw, &super::ALL_LEMMAS).is_none()
+        })
+}
+
 /// The written token reclassified as `word` by the shared tokenizer.
 fn replace_word(token: &mut RecognizedEntity, word: &str) {
     if let Some(class) = recognize_entities(word).into_iter().next() {
@@ -1654,6 +1677,22 @@ pub(in crate::oracle::canonical) fn controller_reference_failure(
             "\"" | "\u{201c}" | "\u{201d}" => quoted = !quoted,
             _ if quoted => {}
             _ if declared_target_controller_relation(tokens, offset) => {}
+            // `from among permanents your opponents control`: the choice
+            // keeps this pool as the ability controller's own
+            // (`ObjectChoiceNode::controllers_pool`).
+            raw if raw.eq_ignore_ascii_case("your") && choice_pool_possessive(tokens, offset) => {}
+            // The chooser's own opponents would be read as that same pool.
+            raw if raw.eq_ignore_ascii_case("their") && choice_pool_possessive(tokens, offset) => {
+                let mut at = cursor.clone();
+                at.enter("clause.performer.chooser-opponents");
+                return Some(at.fail_with_span(
+                    "a choice pool of the ability controller's opponents, not of the chooser's",
+                    token.index,
+                    token.span_start,
+                    token.span_end,
+                    token.raw.clone(),
+                ));
+            }
             raw if ["you", "your", "yours", "you've"]
                 .iter()
                 .any(|word| raw.eq_ignore_ascii_case(word)) =>

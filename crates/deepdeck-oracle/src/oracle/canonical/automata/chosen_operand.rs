@@ -148,6 +148,7 @@ pub(in crate::oracle::canonical) fn recognize_chosen_permanent_operand(
         random,
         partition: None,
         unbounded: false,
+        controllers_pool: false,
     })
 }
 
