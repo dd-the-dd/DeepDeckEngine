@@ -306,11 +306,37 @@ fn read(
             continue;
         }
         let id = way.id;
+        let there = |m: &Marking| {
+            effect
+                .inputs
+                .iter()
+                .map(|(p, w)| format!("{p} {}/{}", m.at(*p), w.value(m)))
+                .collect::<Vec<_>>()
+        };
+        println!(
+            "VOIE|{id}|{:?}|{:?}|told {:?}",
+            there(marking),
+            effect
+                .outputs
+                .iter()
+                .map(|(p, _)| p.to_string())
+                .collect::<Vec<_>>(),
+            way.provenance
+        );
         let obj = Objet::Effet(way, effect);
         if let Some(after) = tree.resout_si(marking, &obj) {
             found.push((tree.note(marking, &after, side), id, obj));
         }
     }
+    println!(
+        "CHOIX|{:?}|{:?}",
+        found.iter().map(|x| (x.0, x.1)).collect::<Vec<_>>(),
+        marking
+            .iter()
+            .filter(|(p, _)| p.starts_with("lib:"))
+            .map(|(p, n)| format!("{p}={n}"))
+            .collect::<Vec<_>>()
+    );
     if let Some((_, _, obj)) = first_max(found, |x| (x.0, x.1)) {
         return Some(Pending {
             side,
@@ -378,6 +404,13 @@ pub fn play_out(
     later: usize,
 ) -> Option<(Marking, Ordre)> {
     let (mut m, mut order) = tree.melange(root, deal);
+    println!(
+        "DONNE|{:?}",
+        m.iter()
+            .filter(|(p, _)| p.starts_with("lib:"))
+            .map(|(p, n)| format!("{p}={n}"))
+            .collect::<Vec<_>>()
+    );
     let turn = tree.e.where_(root).0;
     *tree.root.borrow_mut() = root.clone();
     let (mut rest, mut first) = (objects, 0);
