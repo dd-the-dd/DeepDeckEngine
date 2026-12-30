@@ -122,8 +122,8 @@ fn a_mana_ability_of_the_hand_does_not_open_the_search_on_the_battlefield() {
     assert!(with <= without + 5, "{with} worlds, {without} without");
 }
 
-/// The board of an Everflowing Chalice with one counter and `petals` Lotus
-/// Petals, with the angels of these costs in hand. With `counts_all` the
+/// The board of `petals` Lotus Petals then an Everflowing Chalice with one
+/// counter, with the angels of these costs in hand. With `counts_all` the
 /// Chalice counts its counters of every kind, an output the engine does not
 /// bound.
 fn chalice_board(petals: usize, counts_all: bool, costs: &[&str]) -> GameEngine {
@@ -146,14 +146,14 @@ fn chalice_board(petals: usize, counts_all: bool, costs: &[&str]) -> GameEngine 
     if counts_all {
         chalice.rules.iter_mut().for_each(count_all);
     }
-    let mut battlefield = vec![chalice];
-    battlefield.extend((0..petals).map(|_| petal()));
+    let mut battlefield = (0..petals).map(|_| petal()).collect::<Vec<_>>();
+    battlefield.push(chalice);
     let hand = costs
         .iter()
         .map(|cost| creature(&format!("Angel {cost}"), cost))
         .collect();
     let mut engine = board(battlefield, hand);
-    engine.state.players[0].battlefield[0]
+    engine.state.players[0].battlefield[petals]
         .counters
         .insert("charge".to_string(), 1);
     engine.admit_explicit_test_fixture_objects().unwrap();
@@ -194,14 +194,14 @@ fn an_exhausted_search_leaves_the_other_actions() {
     let engine = chalice_board(5, true, &["{7}{W}{W}", "{3}{W}{W}"]);
     assert_eq!(
         engine.unbounded_mana_sources(0),
-        BTreeSet::from(["p-0".to_string()])
+        BTreeSet::from(["p-5".to_string()])
     );
     assert!(searched(&engine, "{7}{W}{W}").0);
     assert_eq!(castable(&engine), BTreeSet::from(["h-1".to_string()]));
 }
 
-/// The search gives up on a payment that needs every source, each Petal for
-/// its own color, and the Petals it can bound are not enough: this spell was
+/// The search tries the Petals before the Chalice, whose output it cannot
+/// bound: it gives up on a payment that needs each Petal for its own color, and the Petals it can bound are not enough: this spell was
 /// refused though its needs, read once, tell how to pay it.
 #[test]
 fn a_payable_spell_is_castable_when_the_search_gives_up() {
