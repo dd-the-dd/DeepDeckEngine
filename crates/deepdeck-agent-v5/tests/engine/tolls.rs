@@ -64,7 +64,8 @@ fn paid(board: &[&str]) -> Vec<String> {
     let cards = Match::new(&[DREADNOUGHT, ORB, WALL, TITAN, MOUNTAIN], &[MOUNTAIN]);
     let agent = cards.agent();
     let (mut cast, mut answered, mut gone) = (false, false, vec![]);
-    cards.play(&position(board), |state, request| {
+    // (up to my next turn, when I am asked again)
+    cards.play_turns(&position(board), 3, |state, request| {
         if request.kind == DecisionKind::ResolutionChoice {
             answered = true;
             return Some(answer(&agent, state, request));
