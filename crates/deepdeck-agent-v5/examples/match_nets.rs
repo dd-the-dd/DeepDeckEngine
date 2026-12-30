@@ -5,7 +5,7 @@ use deepdeck_agent_v5::agent::decision::{Decision, Table};
 use deepdeck_agent_v5::agent::tree::{DeckList, TURNS};
 use deepdeck_agent_v5::agent::value::TreeAgent;
 use deepdeck_agent_v5::native::beside::{Beside, Loads};
-use deepdeck_agent_v5::native::line::{Failures, First, TOLD, owned_by};
+use deepdeck_agent_v5::native::line::{Failures, First, owned_by};
 use deepdeck_agent_v5::outside::Options;
 use deepdeck_engine_runtime::engine::{
     CardDefinition, DecisionProvider, EngineDecisionRequest, EngineError, GameEngine, GameSetup,
@@ -325,7 +325,6 @@ fn play() {
         agent.game_starts(&raw, id.into(), &deck);
         agent
     });
-    TOLD.lock().expect("told").clear();
     let mut seats = Seats {
         agents,
         began: Instant::now(),
@@ -342,7 +341,6 @@ fn play() {
         ended = engine.run_next_turn_dyn(&mut seats, 30).err();
     }
     let secs = seats.began.elapsed().as_secs_f64();
-    let told = TOLD.lock().expect("told").clone();
     seats.ms.sort_by(f64::total_cmp);
     let at = |q: f64| {
         seats
@@ -351,24 +349,11 @@ fn play() {
             .copied()
             .unwrap_or(0.0)
     };
-    let part = |line: usize| {
-        let all: Vec<_> = told.iter().filter(|t| t.0 == line).collect();
-        let mut late: Vec<f64> = all.iter().map(|t| t.1).collect();
-        late.sort_by(f64::total_cmp);
-        let mean = |x: Vec<f64>| {
-            if x.is_empty() {
-                0.0
-            } else {
-                x.iter().sum::<f64>() / x.len() as f64
-            }
-        };
-        json!({"nets": all.len(), "readyMs": mean(late.clone()).round(), "readyMedianMs": late.get(late.len() / 2).copied().unwrap_or(0.0).round(), "workMs": mean(all.iter().map(|t| t.2).collect()).round()})
-    };
     let out = json!({
         "mine": mine, "theirs": theirs, "first": format!("{first:?}"), "knows": knows, "seed": seed, "seconds": secs.round(), "turn": engine.state().turn_number,
         "over": engine.state().outcome.is_some(), "ended": ended.map(|e| format!("{e:?}").chars().take(160).collect::<String>()),
         "decisions": seats.ms.len(), "ms": [at(0.5).round(), at(0.95).round(), at(0.9999).round()], "read": seats.read,
-        "netWaitMs": seats.net_wait.round(), "netHereMs": seats.net_here.round(), "whole": part(0), "near": part(1),
+        "netWaitMs": seats.net_wait.round(), "netHereMs": seats.net_here.round(),
         "failures": failures.lock().expect("failures").iter().take(3).collect::<Vec<_>>(),
     });
     println!("MATCH|{out}");
