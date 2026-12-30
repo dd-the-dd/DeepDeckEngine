@@ -433,7 +433,8 @@ fn four_blood_counters_destroy_a_creature() {
                 "precombatMain",
                 &["B", "B"],
                 [
-                    json!({"battlefield": [font]}),
+                    // (a land to play: I am asked, whatever the counters)
+                    json!({"battlefield": [font], "hand": [card("Swamp")]}),
                     json!({"battlefield": [at("Grizzly Bears", json!({}))]}),
                 ],
             )
