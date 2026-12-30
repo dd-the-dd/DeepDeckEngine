@@ -21,7 +21,7 @@ use crate::kinds::{
     ATTACKS_ALONE, BLOCKS_ONLY_FLYERS, UNKNOWN_KINDS, UNTARGETABLE, color_word, derive_kind,
     granted, is_combat_keyword, is_model, lineage, power_of, protects,
 };
-use crate::net::{BIG_GUARD, count};
+use crate::net::{BIG_GUARD, Uncounterable, count};
 use crate::shields::{AGAINST, AIMS};
 use crate::zones::{
     BATTLEFIELD_ZONES, IDLE_ZONES, SORCERY_STEPS, STEPS, UNOFFERED_STEPS, engine_step, phase_place,
@@ -1416,6 +1416,7 @@ impl Builder {
         self.counter_plus.clear();
         self.combat_rules.clear();
         self.mana_keepers.clear();
+        self.net.uncounterable.clear();
         for (at, (side, name, rule)) in self.statics.clone().into_iter().enumerate() {
             let index = self.rule_index(side, name, &rule);
             self.now_reading(side, name, index);
@@ -1592,6 +1593,23 @@ impl Builder {
         self.family("lasting:replaceGraveyardDestination");
     }
 
+    /// "Spells you control can't be countered", while `place` holds a token. False for another object than spells.
+    fn uncountered(&mut self, side: Sym, modifier: &Ir, place: Sym) -> bool {
+        let objects = modifier.get("objects");
+        if objects.kind() != "spells" {
+            return false;
+        }
+        for q in Self::sides_of(side, objects.get("controller").kind()) {
+            self.net.uncounterable.push(Uncounterable {
+                side: q,
+                card: None,
+                where_: objects.get("where").clone(),
+                place: Some(place),
+            });
+        }
+        true
+    }
+
     /// Have the moves read `place` for this modifier; false when none would.
     fn reads_lasting(
         &mut self,
@@ -1625,6 +1643,7 @@ impl Builder {
                     held.push(place);
                 }
             }
+            "cantBeCountered" => return self.uncountered(side, modifier, place),
             "prohibitCast" if !targets.is_empty() && !where_.repr().contains("chosenCardName") => {
                 self.bans.push((kind.into(), place, side, modifier.clone()));
             }
@@ -2179,6 +2198,22 @@ impl Builder {
             self.family("landType:given"); // `given_land_types`
         } else if kind == "replaceLifeGain" && self.life_gain_plus(side, name, modifier) {
             self.family("replace:lifeGain");
+        } else if kind == "cantBeCountered"
+            && !conditional
+            && modifier.get("object").kind() == "self"
+        {
+            self.family("cantBeCountered:self");
+            self.net.uncounterable.push(Uncounterable {
+                side,
+                card: Some(name),
+                where_: Ir::Null,
+                place: None,
+            });
+        } else if kind == "cantBeCountered"
+            && !conditional
+            && self.uncountered(side, modifier, here)
+        {
+            self.family("cantBeCountered");
         } else if kind == "prohibitManaPayment" && modifier.get("object").kind() == "self" {
             self.family("cost:noMana"); // (`manaless_casts`)
         } else if gives_mana(rule, modifier, side, gate) {

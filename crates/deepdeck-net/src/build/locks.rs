@@ -98,15 +98,16 @@ impl Builder {
             }
             return;
         }
-        let countered = t
+        let is_spell = t
             .card
             .and_then(|card| self.defined(side, card))
-            .is_some_and(|spell| {
-                !is_type(spell, "Land".into())
-                    && !spell.get("rules").repr().contains("cantBeCountered")
-            });
-        if !countered {
+            .is_some_and(|spell| !is_type(spell, "Land".into()));
+        let saved = t.card.and_then(|card| self.uncountered_by(side, card));
+        let Some(saved) = saved.filter(|_| is_spell) else {
             return;
+        };
+        if !saved.is_empty() {
+            self.said("counter:manaSpent:cantBeCountered"); // (the guard below does not say so)
         }
         let colored = asked == "colored";
         let paid: Vec<Sym> = if colored {

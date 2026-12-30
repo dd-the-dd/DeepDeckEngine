@@ -69,6 +69,13 @@ pub fn str_or(value: &Ir) -> String {
         String::new()
     }
 }
+/// A card's definition with the colours an effect set on its kind, for `card_colors`.
+pub fn colored(definition: &Ir, info: &Kind) -> Ir {
+    match &info.colors_set {
+        Some(colors) => definition.with("colorsSet", Ir::list(colors.iter())),
+        None => definition.clone(),
+    }
+}
 /// `str(info.get("card") or kind)`.
 pub fn card_of(info: &Kind, kind: Sym) -> Sym {
     info.card.filter(|c| !c.is_empty()).unwrap_or(kind)
@@ -1973,6 +1980,7 @@ impl Builder {
             power: info.power,
             toughness: info.toughness,
             pumped: false,
+            colors_set: info.colors_set.clone(),
         };
         if let Some(equal) = same_kind(&self.net, side, &body) {
             return equal;
@@ -2003,13 +2011,13 @@ impl Builder {
         let made = &mut self.net.kinds_mut()[&(side, name)];
         made.token = info.token;
         made.card_copy = info.card_copy;
+        made.colors_set = info.colors_set;
         if !parents.is_empty() {
             made.parents = parents;
         }
         if base.is_some() {
             made.blank = true;
             made.base = base;
-            made.colors_set = info.colors_set;
             made.may_attack = info.may_attack;
             made.turn_of = info.turn_of;
         }
@@ -2403,7 +2411,7 @@ impl Builder {
         self.defined(side, card)
             .filter(|d| d.truthy())
             .or_else(|| self.defined(owner_of(side, kind), card))
-            .cloned()
+            .map(|d| colored(d, info))
             .unwrap_or_default()
     }
     pub fn kind_accepts(&self, definition: Option<&Ir>, info: &Kind, where_: &Ir) -> bool {
@@ -2411,7 +2419,7 @@ impl Builder {
             .filter(|d| !d.is_null())
             .is_some_and(|definition| {
                 read::kind_matches(
-                    &definition.with("isToken", info.token),
+                    &colored(definition, info).with("isToken", info.token),
                     &info.keywords,
                     where_,
                     &|d, w| self.matches(d, w),

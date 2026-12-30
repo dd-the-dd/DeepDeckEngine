@@ -15,7 +15,7 @@ use crate::search::win_share::{ATTACKS, OPEN, WinShare, no_landmarks, put_off};
 use deepdeck_net::cards::cast_profile::{matches, parse_cost};
 use deepdeck_net::cards::repeated_process::passes_again;
 use deepdeck_net::expr::{constant, lin};
-use deepdeck_net::net::{GENERIC_FIRST, Op, bind_arcs, split_arcs};
+use deepdeck_net::net::{GENERIC_FIRST, Op, Uncounterable, bind_arcs, split_arcs};
 use deepdeck_net::pynum::{crc32, first_max, first_min, float_repr, pymax, pymin};
 use deepdeck_net::pyrandom::Random;
 use deepdeck_net::zones::{BATTLEFIELD_ZONES, STEPS, phase_place};
@@ -1423,6 +1423,15 @@ impl TurnTree {
             watch: Rc::default(),
             net,
         })
+    }
+
+    /// Whether this card is among the opponent's the tree was made with.
+    pub fn knows(&self, card: &Ir) -> bool {
+        let front = |name: &str| name.split(" // ").next().unwrap_or(name).to_string();
+        let name = front(&card.get("name").py_str());
+        self.cartes[&self.lui]
+            .keys()
+            .any(|known| front(known.as_str()) == name)
     }
 
     pub fn compter(&self, what: &str, n: i64) {
@@ -2961,8 +2970,18 @@ impl TurnTree {
         self.offertes.get(&place).map_or(&[], Vec::as_slice)
     }
 
-    /// May the counterspell `nom` of q aim at this spell, or this ability?
-    pub fn vise(&self, q: Sym, nom: Sym, t: &Transition) -> bool {
+    /// Can this spell of r's not be countered, at this position?
+    fn incontrable(&self, m: &Marking, r: Sym, nom: Sym, card: &Ir) -> bool {
+        self.net.uncounterable.iter().any(|u| {
+            u.side == r
+                && u.card.is_none_or(|own| own == nom)
+                && u.place.is_none_or(|p| m.at(p) >= 1.0)
+                && (u.card.is_some() || filtre(card, &u.where_))
+        })
+    }
+
+    /// Does the counterspell `nom` of q counter this spell, or this ability, at this position?
+    pub fn vise(&self, m: &Marking, q: Sym, nom: Sym, t: &Transition) -> bool {
         let x = &self.contres[&q][&nom];
         if t.is("trigger") || t.is("activate") {
             return x.pile && capacite(&t.kind, &x.ou);
@@ -2973,7 +2992,8 @@ impl TurnTree {
             .and_then(|(q, c)| self.cartes[&q].get(&c))
             .cloned()
             .unwrap_or_else(Ir::empty);
-        t.is("cast") && filtre(&card, &x.ou)
+        let sauf = |(r, nom)| self.incontrable(m, r, nom, &card);
+        t.is("cast") && filtre(&card, &x.ou) && !t.side.zip(t.card).is_some_and(sauf)
     }
 
     // -- what each believes of the other's hand
@@ -2992,7 +3012,7 @@ impl TurnTree {
         for (c, x) in &self.contres[&o] {
             let tenu = sym!("hand:{o}:{c}");
             let k = (m.at(tenu) + m.at(sym!("lib:{o}:{c}"))) as i64;
-            if k == 0 || !self.vise(o, *c, t) {
+            if k == 0 || !self.vise(m, o, *c, t) {
                 continue;
             }
             let mut avec = m.clone();
@@ -3091,7 +3111,7 @@ impl TurnTree {
         let mut choix: Vec<(f64, Sym, Reponse)> = vec![];
         let tour = self.e.where_(m).0;
         for c in self.contres[&r].keys() {
-            if !en_main(c) || !self.vise(r, *c, t) {
+            if !en_main(c) || !self.vise(m, r, *c, t) {
                 continue;
             }
             let (Some(n), taxe, _) = self.contrer(m, r, *c, tour) else {
@@ -3158,6 +3178,142 @@ impl TurnTree {
         }
     }
 
+    /// q may answer the counterspell `ct` with what keeps its spell `obj` from being countered (Veil of Summer): the best
+    /// position for it once both have resolved.
+    fn sauve(
+        &self,
+        q: Sym,
+        m: &Marking,
+        ct: &Transition,
+        obj: &Objet,
+        root: &Marking,
+        prof: i64,
+    ) -> Option<(f64, Marking)> {
+        let possible = |u: &Uncounterable| u.side == q && u.place.is_some();
+        if prof >= 6 || self.presse.get() || !self.net.uncounterable.iter().any(possible) {
+            return None;
+        }
+        let mut choix = vec![];
+        for (mv, _) in self.coups_rapides(q, m).iter() {
+            if let Some(fin) = self.sauve_par(q, m, mv, ct, obj, root, prof) {
+                choix.push((self.loin(root, &fin, q), mv[mv.len() - 1].transition, fin));
+            }
+        }
+        let (v, id, fin) = first_max(choix, |x| (x.0, x.1))?;
+        self.joue_carte(self.net.transitions.need(id).card);
+        Some((v, fin))
+    }
+
+    /// The same for one move of q's: None when it does not keep `obj` from being countered.
+    #[expect(clippy::too_many_arguments)]
+    pub fn sauve_par(
+        &self,
+        q: Sym,
+        m: &Marking,
+        mv: &[Step],
+        ct: &Transition,
+        obj: &Objet,
+        root: &Marking,
+        prof: i64,
+    ) -> Option<Marking> {
+        let (x, ob) = self.protege(m, mv, ct, obj)?;
+        let r = self.autre(q);
+        let n = self.parole(r, &x, &ob, root, prof + 1); // (r may answer that too)
+        Some(self.apres_contre(&n, ct, obj))
+    }
+
+    /// The move announced and paid, and what it has left to do, when it keeps `obj` from being countered by `ct`.
+    pub fn protege(
+        &self,
+        m: &Marking,
+        mv: &[Step],
+        ct: &Transition,
+        obj: &Objet,
+    ) -> Option<(Marking, Objet)> {
+        let (r, nom) = self.contresort(ct)?;
+        let (x, ob) = self.paye(m, mv)?;
+        let seul = self.resout(&x, &ob);
+        (self.vise(m, r, nom, obj.coup()) && !self.vise(&seul, r, nom, obj.coup()))
+            .then_some((x, ob))
+    }
+
+    /// The player and the card of a counterspell that is cast.
+    fn contresort(&self, ct: &Transition) -> Option<(Sym, Sym)> {
+        ct.side
+            .zip(ct.card)
+            .filter(|(r, nom)| ct.is("cast") && self.contres[r].contains_key(nom))
+    }
+
+    /// The position once the counterspell `ct` has resolved, then `obj` when it still can.
+    pub fn apres_contre(&self, m: &Marking, ct: &Transition, obj: &Objet) -> Marking {
+        if self.contresort(ct).is_none() {
+            return self.contre(m, obj);
+        }
+        let (n, perdu) = self.contree(m, ct, obj);
+        if perdu { n } else { self.resout(&n, obj) }
+    }
+
+    /// The counterspell `ct` resolves on `obj`, which is still on the stack: the position, and whether `obj` is countered. It is
+    /// not when it can't be, or when its player pays what is asked.
+    fn contree(&self, m: &Marking, ct: &Transition, obj: &Objet) -> (Marking, bool) {
+        let Some((r, nom)) = self.contresort(ct) else {
+            return (m.clone(), false);
+        };
+        if !self.vise(m, r, nom, obj.coup()) {
+            return (m.clone(), false);
+        }
+        let paye = self
+            .demande(m, r, nom, Some(ct))
+            .and_then(|k| self.taxe(m, self.autre(r), k));
+        paye.map_or_else(|| (self.contre(m, obj), true), |n| (n, false))
+    }
+
+    /// The object each counterspell of the stack is on, the first one to resolve first: the other player's nearest one below
+    /// (the copies of a counterspell are all on the same). `read_stack` reads no stack where that is not what it aims at.
+    pub fn cibles(&self, objets: &[&Objet]) -> Vec<Option<usize>> {
+        (0..objets.len())
+            .map(|i| {
+                let (r, _) = self.contresort(objets[i].coup())?;
+                let autre = Some(self.autre(r));
+                (i + 1..objets.len()).find(|j| objets[*j].coup().side == autre)
+            })
+            .collect()
+    }
+
+    /// Is this object of the stack a counterspell the tree reads?
+    pub fn est_contresort(&self, obj: &Objet) -> bool {
+        self.contresort(obj.coup()).is_some()
+    }
+
+    /// The first of these objects resolves, nobody answering: the position, and the one it counters.
+    pub fn premier(&self, m: &Marking, objets: &[&Objet]) -> (Marking, Option<usize>) {
+        let m = self.resout(m, objets[0]);
+        let Some(j) = self.cibles(objets)[0] else {
+            return (m, None);
+        };
+        let (n, perdu) = self.contree(&m, objets[0].coup(), objets[j]);
+        (n, perdu.then_some(j))
+    }
+
+    /// They all resolve, nobody answering.
+    pub fn tous(&self, m: &Marking, objets: &[&Objet]) -> Marking {
+        let cibles = self.cibles(objets);
+        let mut parti = vec![false; objets.len()];
+        let mut m = m.clone();
+        for (i, obj) in objets.iter().enumerate() {
+            if parti[i] {
+                continue;
+            }
+            m = self.resout(&m, obj);
+            if let Some(j) = cibles[i].filter(|j| !parti[*j]) {
+                let (n, perdu) = self.contree(&m, obj.coup(), objets[j]);
+                parti[j] = perdu;
+                m = n;
+            }
+        }
+        m
+    }
+
     /// q may counter the counterspell `ct` that aims at its spell `obj`.
     pub fn parole_contre(
         &self,
@@ -3169,7 +3325,10 @@ impl TurnTree {
         prof: i64,
     ) -> Marking {
         let r = ct.side.expect("a counterspell has its player");
-        let perdu = self.contre(m, obj);
+        let (perdu, touche) = self.contree(m, ct, obj);
+        if !touche {
+            return self.resout(&perdu, obj);
+        }
         let v0 = self.loin(root, &perdu, q);
         let tour = self.e.where_(m).0;
         // the counterspells of `qui` that stop `cible`, each with what it is worth to it
@@ -3180,7 +3339,7 @@ impl TurnTree {
                       fin: &dyn Fn(&Marking) -> Marking| {
             let mut choix = vec![];
             for c in self.contres[&qui].keys() {
-                if m.at(sym!("hand:{qui}:{c}")) < 1.0 || !self.vise(qui, *c, cible) {
+                if m.at(sym!("hand:{qui}:{c}")) < 1.0 || !self.vise(m, qui, *c, cible) {
                     continue;
                 }
                 let (Some(n), taxe, _) = self.contrer(m, qui, *c, tour) else {
@@ -3198,6 +3357,14 @@ impl TurnTree {
         } else {
             None
         };
+        if let Some((v, fin)) = self.sauve(q, m, ct, obj, root, prof)
+            && v > v0 + 0.01
+            && b.as_ref().is_none_or(|b| v > b.0)
+        {
+            self.compter("reponses", 1);
+            self.compter("sauve d'un contresort", 1);
+            return fin;
+        }
         let Some(b) = b.filter(|b| !(b.0 <= v0 + 0.01)) else {
             return perdu;
         };
@@ -3232,13 +3399,36 @@ impl TurnTree {
         ordre: &mut Ordre,
     ) -> Marking {
         let mut m = m;
-        for obj in objets {
+        let objets: Vec<&Objet> = objets.into_iter().collect();
+        let cibles = self.cibles(&objets);
+        let mut parti = vec![false; objets.len()];
+        for (i, obj) in objets.iter().enumerate() {
+            if parti[i] {
+                continue; // (countered)
+            }
             self.e.check();
             if self.e.result(&m, self.moi).is_some() {
                 break;
             }
             let q = obj.coup().side.expect("an object has its player");
-            m = self.pioche(self.parole(self.autre(q), &m, obj, root, 0), ordre);
+            let n = match cibles[i] {
+                None => self.parole(self.autre(q), &m, obj, root, 0),
+                Some(j) => {
+                    let n = self.resout(&m, obj);
+                    if parti[j] {
+                        n // (what it was on is gone)
+                    } else if (i + 1..j).all(|k| parti[k]) {
+                        // its player may save it, or let it go: it is done either way
+                        parti[j] = true;
+                        self.parole_contre(self.autre(q), &n, obj.coup(), objets[j], root, 1)
+                    } else {
+                        let (n, perdu) = self.contree(&n, obj.coup(), objets[j]);
+                        parti[j] = perdu;
+                        n
+                    }
+                }
+            };
+            m = self.pioche(n, ordre);
         }
         m
     }

@@ -3059,27 +3059,32 @@ impl Builder {
                 .collect();
             let value = self
                 .defined(key.0, key.1)
-                .filter(|d| {
-                    cast && t.side.is_some() && !d.get("rules").repr().contains("cantBeCountered")
-                })
+                .filter(|_| cast && t.side.is_some())
                 .map(|d| {
                     (mana_value(d)
                         + text_or(d.get("manaCost")).matches("{X}").count() as f64
                             * x.unwrap_or(0.0)) as i64
                 })
                 .filter(|value| *value <= most);
+            let saved = self.uncountered_by(key.0, key.1);
             let t = self.at(t.id);
             t.outputs.extend(entered.map(|n| (place(key, n), one())));
             t.resets.extend(
                 left.into_iter()
                     .flat_map(|held| (0..=most).map(move |n| place(held, n))),
             );
-            if let Some(value) = value {
-                t.guards.extend(
-                    locks
-                        .iter()
-                        .map(|lock| none_in(place(*lock, value)).family(Family::Prohibition)),
-                );
+            if let (Some(value), Some(saved)) = (value, saved) {
+                // (no bound once something keeps it from being countered)
+                let most = lin(0.0, saved.iter().map(|p| (BIG_GUARD, *p, false)), 0.0);
+                t.guards.extend(locks.iter().map(|lock| {
+                    let lock = place(*lock, value);
+                    let guard = if saved.is_empty() {
+                        none_in(lock)
+                    } else {
+                        Guard::le(lock, most.clone())
+                    };
+                    guard.family(Family::Prohibition)
+                }));
             }
         }
     }
