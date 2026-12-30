@@ -44,6 +44,8 @@ const GIVEN: [&str; 5] = [
     "copied:",
 ];
 const INFINI: f64 = f64::INFINITY;
+/// The share of the time left that one combat of a game played ahead may take for the less usual blocks (`blocs`).
+const RIPOSTE: f64 = 0.01;
 
 type Move = Arc<Transition>;
 /// Each library's order, by player (and `meulees:<player>`: the cards just milled).
@@ -1065,6 +1067,8 @@ pub struct TurnTree {
     pub tient: Cell<bool>,
     /// The scores read, by position (`loin`'s under true).
     pub notes: RefCell<FxHashMap<(bool, MarkingKey), f64>>,
+    /// The end of each combat met, by its attacker and its position (`blocs`).
+    ripostes: RefCell<FxHashMap<(Sym, MarkingKey), Marking>>,
     pub coups: RefCell<Coups>,
     base: RefCell<Option<Rc<Anonymes>>>,
     dus: Vec<Move>,
@@ -1356,6 +1360,7 @@ impl TurnTree {
             compte_de: RefCell::default(),
             tient: Cell::new(false),
             notes: RefCell::default(),
+            ripostes: RefCell::default(),
             coups: RefCell::default(),
             base: RefCell::default(),
             legendes: dus.iter().any(|t| t.told("legend").truthy()),
@@ -2315,27 +2320,53 @@ impl TurnTree {
         first_min(ici, |(order, _)| *order).map(|(_, t)| t.clone())
     }
 
-    /// `_Base.combat`: the usual blocks, the best one for the defender, played to the end of the combat.
+    /// The end of the combat with the blocks that cost the attacker the most: the usual ones, then all the others, the most
+    /// damage stopped first, while this combat's share of the time lasts.
     fn blocs(&self, q: Sym, m: &Marking, root: &Marking) -> Marking {
-        let seat = self.e.seat(q);
-        let m = &self.e.blockers_ready(seat.opponent, m);
-        let mut choix = vec![m.clone()];
+        let e = &self.e;
+        let seat = e.seat(q);
+        let m = &e.blockers_ready(seat.opponent, m);
+        let k = (q, marking_key(m));
+        if let Some(known) = self.ripostes.borrow().get(&k) {
+            return known.clone();
+        }
+        let fin = |x: &Marking| {
+            let z = e.fight(q, x, &self.racine(root, x)).0;
+            (self.note(root, &z, q), z)
+        };
+        let mut pire = fin(m);
         let debut = format!("atk:{q}:");
         if m.iter().any(|(p, v)| v > 0.0 && p.starts_with(&debut)) {
-            choix.extend(
-                seat.natural_block_sets(m, &no_landmarks(), &seat.blocks)
-                    .into_iter()
-                    .map(|(_, x)| x),
-            );
+            let mut vus: Set<MarkingKey> = Set::default();
+            let mut essaye = |x: &Marking| {
+                if vus.insert(marking_key(x)) {
+                    let y = fin(x);
+                    if y.0 < pire.0 {
+                        pire = y;
+                    }
+                }
+                // (the attacker has lost: nothing costs it more)
+                pire.0 > -1.0
+            };
+            let usuels = seat.natural_block_sets(m, &no_landmarks(), &seat.blocks);
+            if usuels.iter().all(|(_, x)| essaye(x)) && !usuels.is_empty() {
+                let ici = e.now();
+                let fini = e.deadline.get().map(|d| ici + (d - ici) * RIPOSTE);
+                let mut suite = seat.open_walk(m);
+                while fini.is_none_or(|t| e.now() <= t) {
+                    e.check();
+                    let Some((_, x)) = seat.next_best_block_set(&mut suite) else {
+                        break;
+                    };
+                    self.compter("blocages", 1);
+                    if !essaye(&x) {
+                        break;
+                    }
+                }
+            }
         }
-        let mut fins: Vec<Marking> = choix
-            .iter()
-            .map(|x| self.e.fight(q, x, &self.racine(root, x)).0)
-            .collect();
-        if fins.len() == 1 {
-            return fins.remove(0);
-        }
-        first_min(fins, |z| self.note(root, z, q)).expect("a combat")
+        self.ripostes.borrow_mut().insert(k, pire.1.clone());
+        pire.1
     }
 
     // -- `TurnTree`
@@ -3259,6 +3290,7 @@ impl TurnTree {
         let k = (self.e.root_key(root), refuses);
         if held.as_ref() != Some(&k) {
             self.notes.borrow_mut().clear();
+            self.ripostes.borrow_mut().clear();
             self.coups.borrow_mut().clear();
             *held = Some(k);
         }
@@ -4311,6 +4343,7 @@ impl TurnTree {
         let (o, i) = self.e.where_(&m);
         if self.notes.borrow().len() > 20000 {
             self.notes.borrow_mut().clear();
+            self.ripostes.borrow_mut().clear();
         }
         if self.coups.borrow().len() > 10000 {
             self.coups.borrow_mut().clear();

@@ -295,6 +295,8 @@ pub struct WinShare {
     pub shares: Map<Sym, Map<Sym, Vec<Arc<Transition>>>>,
     pub legends: Vec<Arc<Transition>>,
     pub block_sets: Cell<i64>,
+    /// Whether a combat was read with declarations left out, since this was last put back.
+    pub blocks_left: Cell<bool>,
     pub readings: Cell<i64>,
     pub hits: Cell<i64>,
     clock: Rc<Clock>,
@@ -441,6 +443,7 @@ impl WinShare {
             shares,
             legends,
             block_sets: Cell::new(BLOCK_SETS),
+            blocks_left: Cell::new(false),
             readings: Cell::new(0),
             hits: Cell::new(0),
             clock,
@@ -1699,6 +1702,7 @@ impl WinShare {
             seat.every_block_set(marking, &seat.blocks, Some(width))
         };
         let bounded = sets.is_none();
+        self.blocks_left.set(self.blocks_left.get() || bounded);
         let sets = sets.unwrap_or_else(|| {
             // too many to play out: the ones a defender thinks of, then the best-first order's first ones (it orders, the
             // net values)
