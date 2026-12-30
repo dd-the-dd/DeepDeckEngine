@@ -453,6 +453,7 @@ impl Builder {
         self.left_this_turn();
         self.activation_gates();
         self.free_cost_gates();
+        self.own_graveyard_gates();
         self.mana_while();
         self.mana_counted();
         self.emptied_sources();
