@@ -497,6 +497,12 @@ fn life_gain_replacements_modify_only_the_affected_players_gain() {
         12,
         "two doublers commute"
     );
+    let mut engine = engine_with(vec![reflection.clone(); 12], "Enchantment");
+    assert_eq!(
+        gain(&mut engine, "player-0", 3).expect("gain"),
+        3 << 12,
+        "twelve doublers commute too"
+    );
     let mut engine = engine_with(vec![vitality, reflection], "Creature - Angel");
     let error = gain(&mut engine, "player-0", 1).expect_err("order-dependent result");
     assert!(

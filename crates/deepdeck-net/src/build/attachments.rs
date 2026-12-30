@@ -10,7 +10,7 @@ use crate::cards::readers::{
 };
 use crate::kinds::{
     ANIMATED, Kind, LIFE_ON_DAMAGE, RESTRICTIONS, UNKNOWN_KINDS, animated_kinds, derive_kind,
-    dressed_kind, in_play_places, land_aura_kind, lineage, owner_of, present, protects,
+    dressed_kind, in_play_places, is_model, land_aura_kind, lineage, owner_of, present, protects,
     register_kind,
 };
 use crate::net::{Family, Gear, Paid, renamed_arcs};
@@ -1007,7 +1007,8 @@ impl Builder {
                 continue;
             };
             let colors = card_colors(&self.card_def(side, aura));
-            if !protects(&info.keywords, colors.iter().map(|c| c.as_str())) {
+            let model = is_model(info);
+            if !model && !protects(&info.keywords, colors.iter().map(|c| c.as_str())) {
                 continue;
             }
             // the creature it enchants has protection from its colour: it goes to the graveyard (CR 704.5m) and its
@@ -1015,6 +1016,9 @@ impl Builder {
             let (power, toughness) = self.aura_bonus(side, aura, q, kind);
             let mut shed = falls;
             shed.id = sym!("{}:protection", shed.id);
+            if model {
+                shed.tell(crate::shields::NEEDS, crate::shields::letters(&colors));
+            }
             shed.label = sym!("{} (protection from its colour)", shed.label);
             shed.outputs.extend(linked.into_iter().chain(bonus_arcs(
                 q,
@@ -1055,7 +1059,6 @@ impl Builder {
         };
         let mut moved: Vec<(Sym, Sym)> = vec![];
         if !sacrificed && self.copies(side, name) == 1 {
-            // (of several copies, another creature may be in this kind: it keeps its own)
             let lasting = BONUS_ZONES.iter().copied();
             for zone in lasting.chain(["dmg", "dmgEach", "ctr", "mctr", "shield"]) {
                 let (from, to) = (sym!("{zone}:{q}:{kind}"), sym!("{zone}:{q}:{bare}"));
@@ -1063,6 +1066,10 @@ impl Builder {
                     moved.push((from, to));
                 }
             }
+        }
+        if !sacrificed && self.copies(side, name) > 1 {
+            // another creature may be in this kind: whose damage and counters these are is not known
+            self.said("equipment:marksOfOneOfSeveral");
         }
         let mut out = vec![];
         for zone in IN_PLAY_ZONES {
@@ -1239,9 +1246,9 @@ impl Builder {
         }
     }
 
-    /// Does a creature of this kind lose an Equipment of these colours?
+    /// Does a creature of this kind lose an Equipment of these colours? (One of a model kind may: `NEEDS` tells which.)
     fn sheds_equipment(info: &Kind, colors: &Set<Sym>) -> bool {
-        protects(&info.keywords, colors.iter().map(|c| c.as_str()))
+        is_model(info) || protects(&info.keywords, colors.iter().map(|c| c.as_str()))
     }
 
     /// `equipment_falls`: an Equipment on a creature that has protection from its quality becomes unattached and stays on the
@@ -1273,6 +1280,9 @@ impl Builder {
                             sym!("{name} falls off {kind} (protection)"),
                         )
                     };
+                    if is_model(&info) {
+                        t.tell(crate::shields::NEEDS, crate::shields::letters(&colors));
+                    }
                     t.inputs.extend(off.taken);
                     t.outputs.extend(off.put);
                     self.net.add(t);
@@ -1630,7 +1640,9 @@ impl Builder {
                 if seen.insert(dressed) {
                     waiting.push(dressed);
                 }
-                if !Self::sheds_equipment(&self.net.kinds[&(side, kind)], &colors) {
+                // (one given protections may be equipped, unless one of them is from this Equipment: `AGAINST`)
+                let info = &self.net.kinds[&(side, kind)];
+                if is_model(info) || !Self::sheds_equipment(info, &colors) {
                     targets.push((kind, dressed));
                 }
             }
@@ -1670,6 +1682,38 @@ impl Builder {
             roots.dedup();
             let carried =
                 |b: &mut Self, root: Sym| b.passing_place(sym!("carry:{side}:{name}:{root}"), side);
+            // of several copies, the one that moves comes off first, then goes on: two choices, not their product
+            let apart = copies > 1 && !sacrifices_when_unattached(&self.card_def(side, name));
+            let off_now = sym!("{request}<off");
+            if apart {
+                let asked = self.passing_place(off_now, side);
+                for ((q, kind), worn) in &wearing {
+                    let place = carried(self, rooted(*kind, worn));
+                    for off in self.comes_off((side, name), (*q, *kind)) {
+                        if !IDLE_ZONES.contains(&off.zone) {
+                            continue;
+                        }
+                        let mut t = Transition {
+                            guards: once.clone(),
+                            inputs: vec![(request, one()), (place, one())],
+                            outputs: vec![(asked, one()), (loose, one())],
+                            transfers: off.moved,
+                            provenance: ir!({"card": name, "leaves": *kind}),
+                            ..Transition::new(
+                                sym!("attach:{side}:{name}:{q}:{kind}{}>off", tag(off.zone)),
+                                "attach",
+                                Some(side),
+                                Some(name),
+                                sym!("{name} comes off {kind}"),
+                            )
+                        };
+                        t.inputs.extend(off.taken);
+                        t.outputs.extend(off.put);
+                        self.net.add(t);
+                    }
+                }
+                requests.push((asked, None));
+            }
             if copies == 1 {
                 for root in roots {
                     let leaves = self.passing_place(sym!("unequip:{side}:{name}:{root}"), side);
@@ -1736,10 +1780,17 @@ impl Builder {
                             continue;
                         }
                         for held in &from {
+                            if apart && only.is_none() && !held.off.is_empty() {
+                                continue; // it comes off by a move of its own
+                            }
                             if held.leaves.is_some() && target.wears(side, name) > 0 {
                                 continue; // it is on it
                             }
-                            let entered = if only.is_some() { ":entered" } else { "" };
+                            let entered = match only {
+                                Some(_) => ":entered",
+                                None if *ask == off_now => ":off",
+                                None => "",
+                            };
                             let id = sym!(
                                 "attach:{side}:{name}:{}>{kind}{}{entered}",
                                 held.name,
@@ -1749,6 +1800,9 @@ impl Builder {
                             t.inputs = vec![(*ask, one()), (held.place, one())];
                             t.guards = once.clone();
                             t.outputs = moved.clone();
+                            if is_model(&target) {
+                                t.tell(crate::shields::AGAINST, crate::shields::letters(&colors));
+                            }
                             if let Some(leaves) = held.leaves {
                                 t.reads = vec![here];
                                 t.outputs.extend([(leaves, one()), (puts, one())]);

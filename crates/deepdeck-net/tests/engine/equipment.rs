@@ -495,9 +495,21 @@ fn equips(gears: &[(Printed, Option<usize>)], bears: usize, taken: Option<usize>
         if !t.is("activate") {
             continue;
         }
-        let asked = table.net.settle(&table.net.fire(&start, &t));
-        for to in table.net.enabled_transitions(&asked) {
-            assert!(to.is("attach"), "{} while an Equipment moves", to.id);
+        // of several copies, the one that moves comes off first: then it goes on, and nothing else may be done
+        let mut open = vec![table.net.settle(&table.net.fire(&start, &t))];
+        let mut choices = vec![];
+        while let Some(asked) = open.pop() {
+            for to in table.net.enabled_transitions(&asked) {
+                assert!(to.is("attach"), "{} while an Equipment moves", to.id);
+                if to.told("leaves").is_null() {
+                    choices.push((asked.clone(), to));
+                } else {
+                    open.push(table.net.settle(&table.net.fire(&asked, &to)));
+                }
+            }
+        }
+        assert!(!choices.is_empty(), "nowhere to go");
+        for (asked, to) in choices {
             moves += usize::from(goes(&to));
             let mut now = table.net.fire(&asked, &to);
             made.insert(dressed(&table.net, &table.net.settle(&now)));

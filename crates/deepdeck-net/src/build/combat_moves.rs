@@ -3,7 +3,7 @@
 
 use crate::kinds::{
     ALL_MUST_BLOCK, BLOCKS_ONLY_FLYERS, COUNTER_DAMAGE, DESTROYS_DAMAGED, Keywords, LIFE_ON_DAMAGE,
-    MUST_BE_BLOCKED, owner_of, power_of, protects, toughness_left, toughness_of,
+    MUST_BE_BLOCKED, PROTECTION, owner_of, power_of, protects, toughness_left, toughness_of,
 };
 use crate::net::count;
 use crate::pynum::pymax;
@@ -130,6 +130,23 @@ pub fn can_block(attacker: &Kind, blocker: &Kind) -> bool {
 pub fn protected(creature: &Kind, source: &Kind) -> bool {
     let colors = source.colors.as_ref();
     colors.is_some_and(|held| protects(&creature.keywords, held.iter().map(|c| c.as_str())))
+}
+
+/// `b` may not block `a`, but may have blocked it before `a` was given protection from its colour: the attacker stays
+/// blocked. It had the other keywords it has now: one with flying was not blocked by a creature that could block it without
+/// (given flying once blocked, it stays blocked too, CR 509.1h: no net holds that, `Builder::blocked_grants` says it).
+/// Only for the kinds of the proof (`Builder::written`): a model kind is blocked by both (`shields`).
+fn blocked_before(net: &PetriNet, p: Sym, a: &Kind, b: &Kind) -> bool {
+    let plain = |info: &Kind| -> Keywords {
+        let held = info.keywords.iter();
+        held.filter(|k| !k.starts_with(PROTECTION)).collect()
+    };
+    net.written
+        && protected(a, b)
+        && a.parents
+            .iter()
+            .filter_map(|parent| net.kinds.get(&(p, *parent)))
+            .any(|before| plain(before) == plain(a) && can_block(before, b))
 }
 
 /// `block_requirements`: the declare-blockers step of `p`'s combat ends only once each attacker that must be
@@ -282,7 +299,9 @@ pub fn add_combat(net: &mut PetriNet) {
         }
         let blockers: Vec<(Sym, &Kind)> = kinds
             .iter()
-            .filter(|((side, _), b)| *side == q && can_block(info, b))
+            .filter(|((side, _), b)| {
+                *side == q && (can_block(info, b) || blocked_before(net, p, info, b))
+            })
             .map(|((_, b), i)| (*b, i))
             .collect();
         let alone = has("maxOneBlocker"); // it can't be blocked by more than one creature
@@ -525,19 +544,21 @@ pub fn add_blocked_pair(
         outputs.push((owed_b, constant(strike_steps(&binfo.keywords).len() as f64)));
     }
     let blocker = net.kinds[&(q, names[0])].card;
-    net.add(Transition {
-        batch: true,
-        inputs,
-        reads: vec![(phase_place(&p, "declareBlockers"), one())],
-        outputs,
-        ..Transition::new(
-            sym!("block:{p}:{a}:{q}:{label}"),
-            "block",
-            foe,
-            blocker,
-            sym!("{q} blocks {a} with {label}"),
-        )
-    });
+    if !infos.iter().any(|b| protected(info, b)) {
+        net.add(Transition {
+            batch: true,
+            inputs,
+            reads: vec![(phase_place(&p, "declareBlockers"), one())],
+            outputs,
+            ..Transition::new(
+                sym!("block:{p}:{a}:{q}:{label}"),
+                "block",
+                foe,
+                blocker,
+                sym!("{q} blocks {a} with {label}"),
+            )
+        });
+    }
     // the attacker's strikes: lethal damage to the first blocker, the excess to the player with trample
     let to_blocker = if has("deathtouch") {
         tough // any damage is lethal: mark the toughness left
@@ -740,7 +761,7 @@ pub fn add_helper(
         outputs.push((net.place(sym!("helpTough:{p}:{a}"), "combat", me), share));
     }
     outputs.push((owed, constant(h_steps.len() as f64)));
-    net.add(Transition {
+    let joins = Transition {
         inputs: vec![(sym!("bf:{q}:{b}"), one())],
         guards: guards.to_vec(),
         reads: vec![
@@ -755,7 +776,10 @@ pub fn add_helper(
             binfo.card,
             sym!("{q} also blocks {a} with {b}"),
         )
-    });
+    };
+    if !protected(info, binfo) {
+        net.add(joins);
+    }
     let dealt = if theirs.has("deathtouch") {
         toughness_of(p, a, info)
     } else {

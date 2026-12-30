@@ -66,7 +66,10 @@ pub(super) fn position(net: &Live, side: &str, other: &str, board: &[(&str, &str
     }
     marking.set(sym!("lifeLost:{other}"), 18.0);
     for (q, name) in board {
-        marking.set(sym!("bf:{q}:{name}"), 1.0);
+        let creature = sym!("bf:{q}:{name}");
+        net.checked([(creature, 1.0)].into_iter().collect()); // (a state it has no moves for yet)
+        assert!(net.has(creature), "the net has no {creature}");
+        marking.set(creature, 1.0);
         for count in ["creatures", "perms"] {
             let place = sym!("{count}:{q}");
             marking.set(place, marking.at(place) + 1.0);
