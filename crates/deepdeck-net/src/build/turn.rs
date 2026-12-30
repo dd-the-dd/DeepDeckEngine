@@ -233,6 +233,7 @@ pub fn step_pass(
             }
         }
         t.resets.extend(starting(net, &["fired:"])); // "once each turn" triggers
+        super::speed::speed_of_the_turn(net, &mut t, p);
         // the life each player has lost so far: "life lost this turn" counts from here
         t.resets
             .extend(players.iter().map(|q| sym!("lostAtTurn:{q}")));
