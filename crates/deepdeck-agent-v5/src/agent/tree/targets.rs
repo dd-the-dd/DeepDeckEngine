@@ -218,7 +218,14 @@ impl TreeAgent {
         let moves = ways(&tree, &at, item, side);
         let mut read: Map<Sym, (Done, usize)> = Map::default();
         let mut unread = 0;
+        // (for half the time at most: the options not reached are told as not read)
+        let until = self.now() + self.left().max(0.0) / 2.0;
         for (i, action) in options.iter().enumerate() {
+            if !read.is_empty() && self.now() > until {
+                self.count(&format!("{kind}.outOfTime"));
+                unread += options.len() - i;
+                break;
+            }
             let fit = |wanted: Fit| {
                 moves
                     .iter()
@@ -308,10 +315,15 @@ impl TreeAgent {
         };
         let deals = self.deals(&bare, &root);
         let first = deals.get(0);
-        let mut prior: Vec<(Sym, f64)> = read
-            .keys()
-            .map(|key| (*key, tree.note(&root, &after(*key, &first).0, me())))
-            .collect();
+        let mut prior: Vec<(Sym, f64)> = vec![];
+        for key in read.keys() {
+            if prior.len() > 1 && self.left() <= 0.0 {
+                self.count(&format!("{kind}.outOfTime"));
+                unread += read.len() - prior.len();
+                break;
+            }
+            prior.push((*key, tree.note(&root, &after(*key, &first).0, me())));
+        }
         prior.sort_by(|a, b| b.1.total_cmp(&a.1));
         let prior: Map<Sym, f64> = prior.into_iter().collect();
         let labels: Map<Sym, Sym> = prior

@@ -1,10 +1,14 @@
 //! The cards a spell or ability of mine takes from a zone as it resolves: a tutor's, a fetch land's, the one returned from a
 //! graveyard. The card is certain once chosen: each choice is the net's move that takes that card, played out over the next
-//! turns. What no move takes is counted by card, and the dearest card is taken.
+//! turns; several cards at once are the position they leave (`taken`). What is not read is counted by card, and the dearest
+//! cards are taken.
 
 use super::V5;
-use crate::agent::adversary::{candidates, card_ids, card_name};
+use super::sets::{Among, LISTED};
+use super::taken::called;
+use crate::agent::adversary::{candidates, card_ids, card_name, pick_names};
 use crate::agent::decision::{Action, Decision, attempt, text, whole};
+use crate::agent::planner::same_card;
 use crate::agent::value::TreeAgent;
 use deepdeck_net::cards::readers::mana_value;
 use deepdeck_net::pynum::first_max;
@@ -86,8 +90,37 @@ impl TreeAgent {
         }
         let choice = decision.choice();
         let selects = choice.kind() == "cardSelection";
-        let sets = if selects {
-            self.sets_of(decision, &choice)?
+        let card = decision.raw().get("sourceCard").clone();
+        let name = text(card.get("definition").get("name"));
+        let among = selects.then(|| among(decision, &choice));
+        if let Some(among) = among.as_ref().filter(|a| a.most() > 1 && a.count() > 1.0) {
+            let item = self.on_stack.borrow().get(&stack).cloned();
+            let item = item.or_else(|| unseen(decision, &card));
+            let read = attempt(|| {
+                let item = item.as_ref()?;
+                let rule = item.get("abilityRule");
+                let rule = if rule.is_map() {
+                    rule
+                } else {
+                    item.get("card").get("definition").get("rules")
+                };
+                self.sets_weighed(decision, rule, name, among)
+                    .ok()
+                    .flatten()
+            });
+            match read {
+                Ok(Some(set)) => return Some(decision.choose_cards(&set)),
+                Ok(None) => {}
+                Err(error) => self.note(error),
+            }
+        }
+        let sets = if let Some(among) = &among {
+            if among.count() <= LISTED as f64 {
+                among.all()
+            } else {
+                self.count(&format!("picks.partly.{name}"));
+                self.sets_named(decision, name, among)
+            }
         } else {
             let mut seen: Map<Vec<Sym>, Vec<Sym>> = Map::default();
             for action in &actions {
@@ -96,11 +129,23 @@ impl TreeAgent {
             }
             seen.into_values().collect()
         };
-        let card = decision.raw().get("sourceCard").clone();
-        let name = text(card.get("definition").get("name"));
-        let best = if sets.len() == 1 {
+        let worth = |id: Sym| {
+            let card = decision.game.card(Some(id));
+            card.map_or(0.0, |c| 1.0 + mana_value(c.definition()))
+        };
+        let dearest = |sets: &[Vec<Sym>]| -> Option<Vec<Sym>> {
+            match &among {
+                Some(among) => among.dearest(&worth),
+                None => {
+                    let whole = |set: &&Vec<Sym>| set.iter().map(|id| worth(*id)).sum::<f64>();
+                    first_max(sets, whole).cloned()
+                }
+            }
+        };
+        let every = among.as_ref().is_none_or(|a| a.count() <= LISTED as f64);
+        let set = if every && sets.len() == 1 {
             self.count("picks.only");
-            0
+            sets[0].clone()
         } else {
             let options: Vec<Action> = sets.iter().map(|ids| taking(ids)).collect();
             let item = self.on_stack.borrow().get(&stack).cloned();
@@ -111,62 +156,65 @@ impl TreeAgent {
                     .ok()
                     .flatten()
             });
-            read.unwrap_or_else(|error| {
+            let read = read.unwrap_or_else(|error| {
                 self.note(error);
                 None
-            })
-            .unwrap_or_else(|| {
+            });
+            if let Some(best) = read {
+                sets[best].clone()
+            } else {
                 self.count(&format!("picks.unread.{name}"));
-                let worth = |at: &usize| {
-                    sets[*at]
-                        .iter()
-                        .filter_map(|id| decision.game.card(Some(*id)))
-                        .map(|c| 1.0 + mana_value(c.definition()))
-                        .sum::<f64>()
-                };
-                let best = first_max(0..sets.len(), worth).expect("a set");
+                let set = dearest(&sets)?;
                 self.say(
                     decision,
-                    Sym::from(
-                        names_of(decision, &sets[best])
-                            .iter()
-                            .map(Sym::to_string)
-                            .collect::<Vec<_>>()
-                            .join(" + "),
-                    ),
+                    called(decision, &set),
                     format!("{name}: what it does is not read; the dearest card is taken."),
                     ir!({"model": V5, "unread": name}),
                 );
-                best
-            })
+                set
+            }
         };
         if selects {
-            return Some(decision.choose_cards(&sets[best]));
+            return Some(decision.choose_cards(&set));
         }
         let action = actions
             .iter()
-            .find(|a| card_ids(decision, a.decisions()) == sets[best])
+            .find(|a| card_ids(decision, a.decisions()) == set)
             .expect("a set is an option's");
         Some(decision.choose(action))
     }
 
-    /// Each set of cards the selection allows, of the same names once.
-    fn sets_of(&self, decision: &Decision, choice: &Ir) -> Option<Vec<Vec<Sym>>> {
-        let from = candidates(choice);
-        let bound = |key: &str, or: usize| {
-            choice
-                .find(key)
-                .and_then(whole)
-                .map_or(or, |n| usize::try_from(n).unwrap_or(0))
-                .min(from.len())
+    /// The sets the net's moves of this card take by name: no other can be read on it, so they are not listed.
+    fn sets_named(&self, decision: &Decision, name: Sym, among: &Among) -> Vec<Vec<Sym>> {
+        let Ok(net) = self.net_of(&decision.bare()) else {
+            return vec![];
         };
-        let sets = super::discards::sets_among(
-            &from,
-            (bound("minimum", 0), bound("maximum", from.len())),
-            &|id| card_name(decision, id).unwrap_or_else(|| Sym::new("")),
-            &|ids| crate::deck::card_sets::admits(choice, ids),
-        );
-        (!sets.is_empty()).then_some(sets)
+        let mut out: Map<Vec<Sym>, Vec<Sym>> = Map::default();
+        if among.allows(&[]) {
+            out.insert(vec![], vec![]);
+        }
+        for t in net.transitions.values() {
+            let Some(picked) = t.told("picks").sym() else {
+                continue;
+            };
+            if !same_card(Some(name), t.card) {
+                continue;
+            }
+            let mut set: Vec<Sym> = vec![];
+            for (wanted, count) in pick_names(picked) {
+                let of_name = among
+                    .cards()
+                    .filter(|id| same_card(Some(wanted), card_name(decision, *id)));
+                set.extend(of_name.take(usize::try_from(count).unwrap_or(0)));
+            }
+            if !set.is_empty() && among.allows(&set) {
+                out.entry(names_of(decision, &set)).or_insert(set);
+            }
+        }
+        if out.values().all(Vec::is_empty) {
+            return vec![]; // (nothing is no answer when no card can be read)
+        }
+        out.into_values().collect()
     }
 }
 
@@ -228,7 +276,22 @@ fn moved(decision: &Decision, source: &Ir, ids: &[Sym]) -> Option<Ir> {
     Some(raw.with("players", Ir::list(seats.collect::<Vec<Ir>>())))
 }
 
-fn names_of(decision: &Decision, ids: &[Sym]) -> Vec<Sym> {
+/// The cards the selection allows, of the same names together, and how many.
+fn among(decision: &Decision, choice: &Ir) -> Among {
+    let from = candidates(choice);
+    let bound = |key: &str, or: usize| {
+        choice
+            .find(key)
+            .and_then(whole)
+            .map_or(or, |n| usize::try_from(n).unwrap_or(0))
+            .min(from.len())
+    };
+    let bounds = (bound("minimum", 0), bound("maximum", from.len()));
+    let name = |id| card_name(decision, id).unwrap_or_else(|| Sym::new(""));
+    Among::new(&from, bounds, &name, choice.clone())
+}
+
+pub(super) fn names_of(decision: &Decision, ids: &[Sym]) -> Vec<Sym> {
     let mut names: Vec<Sym> = ids
         .iter()
         .filter_map(|id| card_name(decision, *id))

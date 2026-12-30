@@ -5,10 +5,13 @@ use super::core::{Builder, card_of};
 use super::tools::{none_in, one, parts, tag, text_of, text_or, tok, type_line, variant, who};
 use crate::cards::cast_profile::card_colors;
 use crate::cards::graph::other;
-use crate::cards::readers::{is_type, number, raises, sacrifices_linked};
+use crate::cards::readers::{
+    animates_target, is_type, mana_value, number, permanent_types, raises, sacrifices_linked,
+};
 use crate::kinds::{
-    Body, Keywords, Kind, LIFE_ON_DAMAGE, RESTRICTIONS, UNKNOWN_KINDS, derive_kind, in_play_places,
-    land_aura_kind, lineage, owner_of, present, protects, same_kind,
+    ANIMATED, Body, Keywords, Kind, LIFE_ON_DAMAGE, RESTRICTIONS, UNKNOWN_KINDS, animated_kinds,
+    derive_kind, in_play_places, land_aura_kind, lineage, owner_of, present, protects,
+    register_kind, same_kind,
 };
 use crate::net::{Family, Paid, renamed_arcs};
 use crate::zones::{BATTLEFIELD_ZONES, IDLE_ZONES, IN_PLAY_ZONES, sorcery_window};
@@ -438,16 +441,164 @@ impl Builder {
         }
     }
 
+    /// The permanents of `side` that an ability of either player may make a creature (`animates_target`): each gets the kind
+    /// it is then (`card+creature`), back to the permanent when that ends (`base`, `until`). One body per card: another
+    /// ability that gives it another body, or for another time, is said.
+    pub fn targets_animated(&mut self, side: Sym) {
+        for q in self.net.players.clone() {
+            for (name, source) in self.sorted_definitions(q) {
+                for (index, rule) in source.get("rules").items().iter().enumerate() {
+                    let Some(read) = animates_target(rule) else {
+                        continue;
+                    };
+                    let mut kinds: Map<(Sym, Sym), Option<Sym>> = Map::default();
+                    for (card, definition) in self.sorted_definitions(side) {
+                        let elsewhere = self.borrowed[&side].contains(&card)
+                            || self.faces[&side].contains_key(&card);
+                        if !(if q == side { read.own } else { read.foe })
+                            || elsewhere
+                            || is_type(&definition, "Creature".into())
+                            || permanent_types(&definition).is_empty()
+                            || read.where_.truthy() && !self.matches(&definition, &read.where_)
+                        {
+                            continue;
+                        }
+                        let value = mana_value(&definition);
+                        let (power, toughness) = read.body.unwrap_or((value, value));
+                        if toughness <= 0.0 {
+                            kinds.insert((side, card), None);
+                            continue;
+                        }
+                        let until = read.until_next_turn.then_some(q);
+                        let kind = match until {
+                            Some(until) => sym!("{card}{ANIMATED} (until {until})"),
+                            None => sym!("{card}{ANIMATED}"),
+                        };
+                        match self.net.kinds.get(&(side, kind)) {
+                            None => {
+                                let keywords = read.keywords.iter().copied();
+                                register_kind(
+                                    &mut self.net,
+                                    side,
+                                    kind,
+                                    power,
+                                    toughness,
+                                    keywords,
+                                    Some(card),
+                                );
+                                let token = self.is_piece(side, card)
+                                    && self.returned(side, card).is_none()
+                                    || definition.get("isToken").truthy();
+                                let info = self.kind_mut(side, kind);
+                                (info.base, info.animated, info.until) = (Some(card), true, until);
+                                if token {
+                                    (info.card_copy, info.token) = (false, true);
+                                }
+                            }
+                            Some(known) if (known.power, known.toughness) != (power, toughness) => {
+                                self.said("animate:otherBody");
+                                continue;
+                            }
+                            _ => {}
+                        }
+                        kinds.insert((side, card), Some(kind));
+                        let info = self.kind_mut(side, kind);
+                        if !info.animators.contains(&(q, name)) {
+                            info.animators.push((q, name));
+                        }
+                    }
+                    let held = self.animating.entry((q, name, index as i64)).or_default();
+                    held.extend(kinds);
+                }
+            }
+        }
+    }
+
+    /// An activation that makes a chosen permanent a creature: one move per permanent it may choose, tapped or not (it stays
+    /// so). One that entered since its controller's turn began is summoning sick (`fresh:`, CR 302.6). One with no toughness
+    /// is put into its graveyard at once (CR 704.5f). The move without a target stays when it may have none.
+    pub fn animations(&mut self) {
+        if self.animating.is_empty() {
+            return;
+        }
+        for t in self.net.transitions.all() {
+            let (Some(side), Some(name), true) = (t.side, t.card, t.is("activate")) else {
+                continue;
+            };
+            let Some(index) = t.told("ability").num().map(|n| n as i64) else {
+                continue;
+            };
+            let Some(found) = self.animating.get(&(side, name, index)) else {
+                continue;
+            };
+            let mut found: Vec<_> = found.iter().map(|(at, kind)| (*at, *kind)).collect();
+            found.sort();
+            for ((q, card), kind) in found {
+                let whole = self.returned(q, card).unwrap_or(card);
+                let piece = self.is_piece(q, card) && whole == card;
+                for zone in ["bf", "tapped"] {
+                    let there = self.net.place(sym!("{zone}:{q}:{card}"), "card", Some(q));
+                    let suffix = if zone == "bf" { "" } else { "@tapped" };
+                    let mut made = (*t).clone();
+                    made.id = sym!("{}@{q}:{card}{suffix}", t.id);
+                    made.label = sym!("{} -> {q} {card}", t.label);
+                    made.inputs.push((there, one()));
+                    match kind {
+                        Some(kind) => made.outputs.extend([
+                            (sym!("{zone}:{q}:{kind}"), one()),
+                            (sym!("creatures:{q}"), one()),
+                        ]),
+                        None => {
+                            made.inputs.push((sym!("perms:{q}"), one()));
+                            if !piece {
+                                made.outputs.extend([
+                                    (sym!("gy:{q}"), one()),
+                                    (sym!("gy:{q}:{whole}"), one()),
+                                ]);
+                            }
+                        }
+                    }
+                    made.tell("target", card);
+                    made.tell("targetSide", q);
+                    made.tell("animates", kind);
+                    if let Some(kind) = kind.filter(|_| zone == "bf") {
+                        let fresh = self.net.place(sym!("fresh:{q}:{card}"), "zone", Some(q));
+                        let mut sick = made.clone();
+                        sick.id = sym!("{}@fresh", made.id);
+                        sick.inputs.push((fresh, one()));
+                        let ready = sym!("bf:{q}:{kind}");
+                        for (place, _) in &mut sick.outputs {
+                            if *place == ready {
+                                *place = sym!("new:{q}:{kind}");
+                            }
+                        }
+                        self.net.add(sick);
+                        made.guards
+                            .push(Guard::ge(there, lin(1.0, [(1.0, fresh, false)], 0.0)));
+                    }
+                    self.net.add(made);
+                }
+            }
+            let definition = self.card_def(side, name);
+            let rule = &definition.get("rules").items()[index as usize];
+            let chosen = &rule.get("declaration").get("decisions").items()[0];
+            if number(chosen.get("minimum")) > 0.0 {
+                self.net.transitions.remove(t.id);
+            }
+        }
+    }
+
     /// `animated_variants`: a permanent that becomes a creature (`card+creature`): its activation from a tapped
     /// permanent, a land played this turn, its mana abilities. Run once the activations, the land plays and the mana
     /// abilities are built.
     pub fn animated_variants(&mut self) {
-        let animated: Map<(Sym, Sym), Sym> = self
+        let animated: Map<(Sym, Sym), Vec<Sym>> = self
             .net
             .kinds
             .iter()
             .filter(|(_, info)| info.animated)
-            .map(|((q, kind), info)| ((who(info.base), *q), *kind))
+            .map(|((q, _), info)| (who(info.base), *q))
+            .map(|(card, q)| ((card, q), animated_kinds(&self.net, q, card)))
             .collect();
         for (card, q) in animated.keys() {
             self.net.place(sym!("fresh:{q}:{card}"), "zone", Some(*q));
@@ -457,9 +608,10 @@ impl Builder {
         }
         for t in self.net.transitions.all() {
             let (q, card) = (who(t.side), who(t.card));
-            let Some(kind) = animated.get(&(card, q)).copied() else {
+            let Some(kinds) = animated.get(&(card, q)) else {
                 continue;
             };
+            let kind = sym!("{card}{ANIMATED}"); // (what its own ability makes of it)
             let (ready, tapped, fresh) = (
                 sym!("bf:{q}:{card}"),
                 sym!("tapped:{q}:{card}"),
@@ -471,14 +623,28 @@ impl Builder {
                 |arcs: &Arcs, from: Sym, to: Sym| renamed_arcs(arcs, &Map::from_iter([(from, to)]));
             if t.is("land") {
                 self.at(t.id).outputs.push((fresh, one()));
-            } else if t.is("mana") && t.takes(ready) {
-                let swap = Map::from_iter([(ready, made), (tapped, down)]);
-                let mut new = (*t).clone();
-                new.id = sym!("{}@{kind}", t.id);
-                new.inputs = renamed_arcs(&t.inputs, &swap);
-                new.outputs = renamed_arcs(&t.outputs, &swap);
-                new.tell("animated", kind);
-                self.net.add(new);
+            } else if let Some((_, entered)) = t
+                .outputs
+                .iter()
+                .find(|(p, _)| *p == ready && t.is("cast") && !t.takes(ready) && !t.takes(tapped))
+            {
+                self.at(t.id).outputs.push((fresh, *entered));
+            } else if (t.is("mana") || t.is("activate") && !gives(made) && !gives(down))
+                && t.takes(ready)
+            {
+                for kind in kinds.iter().copied() {
+                    let (made, down) = (sym!("bf:{q}:{kind}"), sym!("tapped:{q}:{kind}"));
+                    let swap = Map::from_iter([(ready, made), (tapped, down)]);
+                    let mut new = (*t).clone();
+                    new.id = sym!("{}@{kind}", t.id);
+                    new.inputs = renamed_arcs(&t.inputs, &swap);
+                    new.outputs = renamed_arcs(&t.outputs, &swap);
+                    if !gives(ready) && !gives(tapped) {
+                        new.inputs.push((sym!("creatures:{q}"), one())); // (sacrificed, say)
+                    }
+                    new.tell("animated", kind);
+                    self.net.add(new);
+                }
             } else if t.is("activate") && gives(made) && t.takes(ready) {
                 if gives(tapped) {
                     // its cost taps it: the permanent it tapped becomes the creature, tapped
@@ -914,7 +1080,7 @@ impl Builder {
                     );
                     if bare != source {
                         // the protection ends with the turn
-                        let ends = own.base.filter(|b| !b.is_empty()).unwrap_or(source);
+                        let ends = own.ends_as(source);
                         self.kind_mut(side, bare).base.get_or_insert(ends);
                     }
                     bare
