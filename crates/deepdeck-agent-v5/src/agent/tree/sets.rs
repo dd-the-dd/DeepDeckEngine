@@ -109,6 +109,10 @@ impl Among {
         }
     }
 
+    pub(crate) fn least(&self) -> usize {
+        self.least
+    }
+
     pub(crate) fn most(&self) -> usize {
         self.most
     }

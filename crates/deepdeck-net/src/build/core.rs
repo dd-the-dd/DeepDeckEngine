@@ -74,12 +74,7 @@ pub fn card_of(info: &Kind, kind: Sym) -> Sym {
 }
 /// `place.partition(":")` twice: the zone, the owner and the rest ("" where there is none).
 pub fn parts_of(place: Sym) -> (&'static str, &'static str, &'static str) {
-    let (zone, rest) = place
-        .as_str()
-        .split_once(':')
-        .unwrap_or((place.as_str(), ""));
-    let (owner, name) = rest.split_once(':').unwrap_or((rest, ""));
-    (zone, owner, name)
+    place.parts()
 }
 
 pub fn pips(cost: Sym, colors: &[Sym]) -> i64 {
@@ -2443,7 +2438,7 @@ impl Builder {
     }
     pub fn leaving(&self, t: &Transition) -> Vec<(Sym, Sym, Sym)> {
         let mut out = Vec::new();
-        let on = |place: Sym| BATTLEFIELD_ZONES.contains(&parts_of(place).0) && place.contains(':');
+        let on = |place: Sym| place.on_battlefield() && place.colons() > 0;
         let held_in: Vec<(Sym, Expr)> = t.inputs.iter().copied().filter(|(p, _)| on(*p)).collect();
         if held_in.is_empty() && !t.inputs.iter().any(|(p, _)| p.starts_with("perms:")) {
             return out; // (it takes no permanent: asked of every move by several passes)
@@ -2452,16 +2447,17 @@ impl Builder {
         let or_one = |w: Expr| w.constant().filter(|c| *c != 0.0).unwrap_or(1.0);
         let some = |w: Expr| w.constant().unwrap_or(0.0) > 0.0;
         for side in self.net.players.iter().copied() {
-            let perms = sym!("perms:{side}");
+            // (`perms:{side}`, not made for each move)
+            let perms = |p: Sym| p.colons() == 1 && p.parts() == ("perms", side.as_str(), "");
             let taken: f64 = t
                 .inputs
                 .iter()
-                .filter(|(p, _)| *p == perms)
+                .filter(|(p, _)| perms(*p))
                 .fold(0.0, |sum, (_, w)| sum + or_one(*w));
             let given: f64 = t
                 .outputs
                 .iter()
-                .filter(|(p, w)| *p == perms && !token_extra(*w))
+                .filter(|(p, w)| perms(*p) && !token_extra(*w))
                 .fold(0.0, |sum, (_, w)| sum + or_one(*w));
             if taken <= given {
                 // another permanent entering as one leaves: the one taken from the battlefield to a named zone has left
@@ -2536,9 +2532,7 @@ impl Builder {
                     t.inputs
                         .iter()
                         .find(|(p, _)| {
-                            p.starts_with("dmg:")
-                                && side == *parts_of(*p).1
-                                && p.matches(':').count() >= 2
+                            p.starts_with("dmg:") && side == *parts_of(*p).1 && p.colons() >= 2
                         })
                         .map(|(p, _)| parts_of(*p).2.into())
                 })
