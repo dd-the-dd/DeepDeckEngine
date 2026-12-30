@@ -3,6 +3,7 @@
 use super::*;
 
 const TEEG: &str = "Gaddock Teeg";
+const ALTAR: &str = "Skirk Prospector";
 const FLARE: &str = "Flare of Duplication";
 
 fn sorcery(name: &str, cost: &str) -> Ir {
@@ -19,6 +20,7 @@ fn net() -> Live {
         .with(sorcery("Four", "{4}"))
         .with(sorcery("Any", "{X}{G}"))
         .with(red("Raider"))
+        .with(creature("Bear", "2"))
         .four_of_all();
     built(&deck, &deck)
 }
@@ -42,6 +44,31 @@ fn a_ban_on_noncreature_spells_reads_the_mana_value_and_the_x() {
                 assert_eq!(ways(&there) == 0, banned, "{side} {card}, {keeper}");
             }
         }
+    }
+}
+
+#[test]
+fn a_creature_sacrificed_for_mana_is_gone() {
+    let net = net();
+    for (side, _) in SEATS {
+        let start = net.settle(
+            &put!(initial(&net, side, "main1"); "bf:{side}:{ALTAR}" => 1, "bf:{side}:Raider" => 1,
+            "bf:{side}:Bear" => 1, "creatures:{side}" => 3, "perms:{side}" => 3),
+        );
+        let there = |m: &Marking| [ALTAR, "Raider", "Bear"].map(|c| m.at(sym!("bf:{side}:{c}")));
+        let mut left: Vec<[f64; 3]> = moves(&net, &start, "mana", side, ALTAR)
+            .iter()
+            .map(|t| {
+                let after = go(&net, &start, t);
+                assert_eq!(after.at(sym!("mana:{side}:R")), 1.0, "{}", t.id);
+                assert_eq!(after.at(sym!("creatures:{side}")), 2.0, "{}", t.id);
+                assert_eq!(after.at(sym!("perms:{side}")), 2.0, "{}", t.id);
+                there(&after)
+            })
+            .collect();
+        left.sort_by(|a, b| a.partial_cmp(b).expect("numbers"));
+        // a Goblin, itself included, and no Bear
+        assert_eq!(left, [[0.0, 1.0, 1.0], [1.0, 0.0, 1.0]]);
     }
 }
 
