@@ -7,6 +7,7 @@ mod discards;
 mod exiled;
 mod flashbacks;
 mod nomads;
+mod now;
 mod repeats;
 
 use deepdeck_agent_v5::agent::ahead::{Ahead, Brought, Counted, Made, Want};
