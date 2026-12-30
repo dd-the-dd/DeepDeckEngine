@@ -31,7 +31,7 @@ use crate::agent::value::{
 };
 use crate::deck::card_sets::admits;
 use crate::search::combat_search::CombatSearch;
-use crate::search::comparator::ON_BATTLEFIELD;
+use crate::search::comparator::{ON_BATTLEFIELD, compare, view};
 use crate::search::debts::on_scale;
 use crate::search::premove::{Plan, Point, once_less};
 use crate::search::relevant::postponed;
@@ -57,6 +57,9 @@ use std::sync::Arc;
 
 mod discards;
 mod optional;
+mod picks;
+mod sets;
+mod taken;
 mod targets;
 pub use optional::Performed;
 
@@ -975,6 +978,10 @@ impl TreeAgent {
         *self.tree.borrow_mut() = None;
         *self.at.borrow_mut() = None;
         self.after.borrow_mut().clear();
+        let turn = decision.game.turn();
+        if self.present.replace(turn) != turn {
+            self.turned();
+        }
         self.meter.borrow_mut().observe(decision);
         self.remember_stack(decision);
         if let Err(error) = attempt(|| self.learn(&decision.game.raw, decision.player_id)) {
@@ -1064,7 +1071,7 @@ impl TreeAgent {
             }
         };
         if decision.choice().kind() == "cardSelection" {
-            return or_v2(or_note(&|| self.dug(decision)));
+            return or_v2(or_note(&|| self.dug(decision)).or_else(|| self.picked(decision)));
         }
         let entering = decision.is("replacementChoice");
         if entering || decision.is("resolutionChoice") {
@@ -1076,7 +1083,9 @@ impl TreeAgent {
                 return or_v2(named);
             }
             if !entering {
-                return or_v2(or_note(&|| self.mana_chosen(decision)));
+                return or_v2(
+                    or_note(&|| self.mana_chosen(decision)).or_else(|| self.picked(decision)),
+                );
             }
             return or_v2(self.entered(decision));
         }
@@ -1416,6 +1425,19 @@ impl TreeAgent {
                 )
             })
             .collect();
+        if let Some(kept) = self.legend_planned(&seat, &roots) {
+            self.count("legend.planned");
+            self.say(
+                decision,
+                kept,
+                format!(
+                    "Keep the copy that is {}: the plan goes on with it.",
+                    told[&kept]
+                ),
+                ir!({"model": V5}),
+            );
+            return Ok(Some(decision.choose(&offered[&kept])));
+        }
         let play = |key: Sym, deal: &Rc<Tirage>| {
             let (t, r, d) = (tree.clone(), roots[&key].clone(), deal.clone());
             self.game_of(&tree, &root, move || t.melange(&r, &d))
@@ -1457,6 +1479,33 @@ impl TreeAgent {
             ir!({"model": V5}),
         );
         Ok(Some(decision.choose(&offered[&best])))
+    }
+
+    /// The copy the plan goes on with: with it alone, what the choice changes is as in the next position the plan expects.
+    fn legend_planned(&self, seat: &Seat, roots: &Map<Sym, Rc<Marking>>) -> Option<Sym> {
+        let plan = self.plan.borrow().clone()?;
+        if !Rc::ptr_eq(&plan.net, &seat.net) {
+            return None;
+        }
+        let points = plan.points.borrow();
+        let next = view(&seat.net, &points.get(plan.index.get())?.marking);
+        let left: Vec<_> = roots
+            .iter()
+            .map(|(kept, root)| (*kept, view(&seat.net, &seat.net.settle(root))))
+            .collect();
+        // (which lands the Engine tapped, and the life one of them cost, is the same whichever copy stays)
+        let changed: Set<Sym> = left
+            .iter()
+            .flat_map(|(_, there)| compare(&left[0].1, there, None, &seat.skip))
+            .map(|d| d.quantity)
+            .collect();
+        let mut fits = left.iter().filter(|(_, there)| {
+            compare(&next, there, None, &seat.skip)
+                .iter()
+                .all(|d| !changed.contains(&d.quantity) || d.quantity.starts_with("manaLeft:"))
+        });
+        let (kept, _) = fits.next()?;
+        fits.next().is_none().then_some(*kept)
     }
 
     /// The card name (or the creature type) a card of mine asks for: the one that adds the most to the net's score

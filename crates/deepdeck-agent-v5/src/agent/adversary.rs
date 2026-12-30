@@ -2101,7 +2101,9 @@ pub fn fits_targets(decision: &Decision, net: &PetriNet, t: &Transition, action:
         }
     }
     let both = t.told("targets");
-    if both.is_list() && both.items().len() > 1 {
+    if !named.is_empty() && named.len() == cards.len() {
+        // (the cards it takes are the whole choice: what else it tells is its own source)
+    } else if both.is_list() && both.items().len() > 1 {
         let kinds = both.items().iter().map(|k| Sym::from(k.py_str()));
         named.extend(kinds.map(|kind| creature(Some(opponent()), kind)));
     } else {

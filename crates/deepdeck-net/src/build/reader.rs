@@ -30,6 +30,9 @@ type AuraKinds = Map<(Sym, Sym, Sym, Sym), Sym>;
 /// The (side, kind) of each permanent, by its instance.
 type Placed = Map<Sym, (Sym, Sym)>;
 
+/// The parts of a unit an average is read in: a power of two.
+const GRID: f64 = 1_048_576.0;
+
 /// The maps of a list.
 fn maps<'a>(owner: &'a Ir, key: &str) -> impl DoubleEndedIterator<Item = &'a Ir> + Clone {
     owner.get(key).items().iter().filter(|x| x.is_map())
@@ -370,6 +373,7 @@ fn read_decision(
     // the keywords an Equipment gives move with it (`equipment_moves`): the creature it is on is in its kind with them,
     // whether the Engine shows them or not
     let mut worn: Map<Sym, Vec<Sym>> = Map::default();
+    let mut hasted: Set<Sym> = Set::default(); // the creatures an Equipment gives haste
     for side in net.players.iter().copied() {
         for card in maps(player_of(&sides, side), "battlefield") {
             let name = named_as(card);
@@ -380,14 +384,15 @@ fn read_decision(
                         .or_default()
                         .push((side, name));
                 }
-                if let Some(gear) = net
-                    .equipment
-                    .get(&(side, name))
-                    .filter(|gear| !gear.keywords.is_empty())
-                {
-                    worn.entry(holder_of(card))
-                        .or_default()
-                        .extend(&gear.keywords);
+                if let Some(gear) = net.equipment.get(&(side, name)) {
+                    if !gear.keywords.is_empty() {
+                        worn.entry(holder_of(card))
+                            .or_default()
+                            .extend(&gear.keywords);
+                    }
+                    if gear.hasty {
+                        hasted.insert(holder_of(card));
+                    }
                 }
             }
             // a keyword it has while an opponent is poisoned enough (the Engine may not show it)
@@ -930,14 +935,15 @@ fn read_decision(
                 kind = keyword_kind(net, side, kind, keywords_on);
             }
             // summoning sickness holds back a creature only, and not one with haste (CR 302.6, 702.10): a land or an
-            // artifact that entered this turn taps at once; the haste of its kind, or of the card as the Engine shows it (a
-            // haste granted this turn); as blocks are declared, the defending player's creatures block, sick or not (CR
-            // 302.6)
+            // artifact that entered this turn taps at once; the haste of its kind, of its Equipment, or of the card as the
+            // Engine shows it (a haste granted this turn); as blocks are declared, the defending player's creatures block,
+            // sick or not (CR 302.6)
             let info = net.kinds.get(&(side, kind));
             let sick = arrived
                 && creature
                 && !(blocks_now && (side == me) != (active_now == me_id))
                 && !info.is_some_and(|info| info.keywords.has("haste"))
+                && !hasted.contains(&instance)
                 && !keywords(&definition).iter().any(|k| *k == "haste");
             let mut zone = if card.get("tapped").truthy() {
                 "tapped"
@@ -1092,7 +1098,10 @@ fn read_decision(
                 }
             }
         }
-        let mean = |values: &[f64]| values.iter().fold(0.0, |sum, v| sum + v) / values.len() as f64;
+        // (a third has no exact float: three times it would fall short of the whole, and an exact attack of the life left. On
+        // this grid sums are exact: a power is rounded up and a toughness down, so what is reached together counts as reached)
+        let mean =
+            |values: &[f64]| GRID * values.iter().fold(0.0, |sum, v| sum + v) / values.len() as f64;
         for (kind, values) in &boosts {
             // one kind, one power: the creatures' live power differs from the kind's by its average; the side's anthem, which
             // the net adds itself, is out of a live power
@@ -1101,7 +1110,7 @@ fn read_decision(
             } else {
                 0.0
             };
-            let bonus = mean(values) - anthem;
+            let bonus = mean(values).ceil() / GRID - anthem;
             // the live value replaces what a static's presence put on the kind (an anthem whose condition does not hold now
             // adds nothing), a zero too
             let place = sym!("boost:{side}:{kind}");
@@ -1129,7 +1138,7 @@ fn read_decision(
         for (kind, values) in &toughs {
             let place = sym!("tough:{side}:{kind}");
             if values.iter().any(|v| *v != 0.0) || marking.at(place) != 0.0 {
-                marking.set(place, mean(values));
+                marking.set(place, mean(values).floor() / GRID);
             }
         }
         for kind in boosts.keys() {
