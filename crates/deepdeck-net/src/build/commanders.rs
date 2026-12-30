@@ -16,6 +16,8 @@ pub const FROM_COMMAND: &str = "@fromCommand";
 /// The combat damage of one commander that makes a player lose.
 pub const COMMANDER_DAMAGE: f64 = 21.0;
 const DEALT: &str = "commanderDamage";
+/// The choices owed for the commanders, all in one place: one guard on each move of a player, not one for each zone.
+const WAITING: &str = "commandersWait";
 /// Where a card its owner may put back in the command zone lands; `top`: on top of the library, known there.
 const LANDS: [&str; 5] = ["gy", "hand", "top", "lib", "exile"];
 /// The places that say what may become of an exiled card, one token a card.
@@ -111,7 +113,9 @@ impl Builder {
     fn back_to_command(&mut self, side: Sym, name: Sym, zone: &str, marks: &[Sym]) -> Sym {
         let waits = self.rule_place(owed_with(side, name, zone, marks), side);
         let from = if zone == "top" { "lib" } else { zone };
-        let mut inputs = vec![(waits, one()), (sym!("{from}:{side}"), one())];
+        let waiting = self.net.place(WAITING, "rule", None);
+        let mut inputs = vec![(waits, one()), (waiting, one())];
+        inputs.push((sym!("{from}:{side}"), one()));
         if zone != "exile" {
             inputs.push((sym!("{from}:{side}:{name}"), one()));
         }
@@ -136,7 +140,7 @@ impl Builder {
         let waits = owed_with(side, name, zone, marks);
         let told = ir!({"card": name, "edict": true, "owes": waits, "commander": "stays"});
         self.net.add(Transition {
-            inputs: vec![(waits, one())],
+            inputs: vec![(waits, one()), (WAITING.into(), one())],
             provenance: told,
             ..Transition::new(
                 sym!("{waits}:stays"),
@@ -153,7 +157,7 @@ impl Builder {
         // (exiled instead of buried: that is the zone it is in)
         self.net.add(Transition {
             urgent: true,
-            inputs: vec![(waits, tok(waits))],
+            inputs: vec![(waits, tok(waits)), (WAITING.into(), tok(waits))],
             guards: vec![some_in(waits), none_in(there)],
             ..Transition::new(
                 sym!("{waits}:gone"),
@@ -246,7 +250,6 @@ impl Builder {
     /// moves cards is made.
     pub fn commanders_leave(&mut self) {
         let every = self.every_commander();
-        let mut waits: Set<Sym> = Set::default();
         let mut written: Set<(Sym, Sym, &'static str, Vec<Sym>)> = Set::default();
         let mut asked = vec![];
         for t in if every.is_empty() {
@@ -262,7 +265,7 @@ impl Builder {
                     let place = owed_with(*side, *name, zone, &marks);
                     self.rule_place(place, *side);
                     asked.push((t.id, (place, amount)));
-                    waits.insert(place);
+                    asked.push((t.id, (WAITING.into(), amount)));
                     written.insert((*side, *name, zone, marks));
                 }
             }
@@ -274,9 +277,9 @@ impl Builder {
                 self.commander_stays(side, name, zone, &marks);
             }
         }
-        let mut waits: Vec<Sym> = waits.into_iter().collect();
-        waits.sort();
-        self.nobody_before(&waits.into_iter().map(waits_for).collect::<Vec<_>>());
+        if self.net.has(WAITING.into()) {
+            self.nobody_before(&[waits_for(WAITING)]);
+        }
     }
 
     /// Where this move puts the commander: the zone, how many times, and what else holds the exiled card.
