@@ -2242,6 +2242,13 @@ pub fn target_controllers(definition: &Ir, path: Sym) -> Set<Sym> {
     let object = controller.get("object");
     match controller.kind() {
         "opponentsOf" | "opponent" => sides(&["foe"]),
+        // "you don't control": every player but the source's controller
+        "playersExcept"
+            if controller.get("player").kind() == "controllerOf"
+                && controller.get("player").get("object").kind() == "self" =>
+        {
+            sides(&["foe"])
+        }
         "you" | "controllerOf" if !object.truthy() || object.kind() == "self" => sides(&["own"]),
         _ => sides(&["foe", "own"]),
     }

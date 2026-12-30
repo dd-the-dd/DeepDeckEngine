@@ -1053,6 +1053,11 @@ fn lower_local_effect_sequence_with_collections(
                         effects.push(lower_player_control(*control, lowered.player));
                         continue;
                     }
+                    SingularPlayerAction::ShuffledPile { count } => {
+                        cursor.enter("lower.player-action.shuffled-pile");
+                        effects.extend(lower_shuffled_pile(*count, lowered.player));
+                        continue;
+                    }
                     SingularPlayerAction::Skip(skip) => {
                         cursor.enter("lower.player-action.skip");
                         effects.push(lower_skip_turn_part(*skip, lowered.player));

@@ -110,8 +110,8 @@ fn compiled((name, type_line, cost, size, text): Printed) -> CardDefinition {
     compilation.card
 }
 
-fn read<T: serde::Serialize + ?Sized>(value: &T) -> Ir {
-    Ir::parse(&serde_json::to_string(value).expect("plain data")).expect("plain data")
+fn read(value: Value) -> Ir {
+    Ir::parse(&value.to_string()).expect("plain data")
 }
 
 /// Playbook v2 has no part here but for the questions of a resolution: it pays when it may, and takes the first card.
@@ -255,8 +255,8 @@ impl Seats<'_> {
         let decision = Decision::new(
             Sym::new(&request.id),
             "me".into(),
-            read(request),
-            read(state),
+            read(json!(request)),
+            read(json!(state)),
             None,
         );
         self.agent.make_decision(&decision)
@@ -352,7 +352,7 @@ impl Game {
             Some(work),
         );
         agent.face(&Map::default(), vec![], false);
-        let deck: Vec<Ir> = read(&mine)
+        let deck: Vec<Ir> = read(json!(mine))
             .items()
             .iter()
             .map(|c| c.with("quantity", COPIES as i64).with("section", "main"))

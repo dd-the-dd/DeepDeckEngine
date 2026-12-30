@@ -37,10 +37,40 @@ impl<'a> ManaDiscoverySession<'a> {
         controller: &str,
         casting_source: Option<&CardInstance>,
     ) -> Result<Option<Vec<CastingDeclaration>>, EngineError> {
+        self.declarations_for_targeting_source(
+            card,
+            controller,
+            TargetingSource::spell(card),
+            casting_source,
+        )
+    }
+    /// The declarations of an ability whose targets are judged against its
+    /// `source` (CR 702.16b).
+    pub(super) fn declarations_for_ability(
+        &self,
+        ability: &CardDefinition,
+        controller: &str,
+        source: &CardDefinition,
+    ) -> Result<Option<Vec<CastingDeclaration>>, EngineError> {
+        self.declarations_for_targeting_source(
+            ability,
+            controller,
+            TargetingSource::ability(source),
+            None,
+        )
+    }
+    fn declarations_for_targeting_source(
+        &self,
+        card: &CardDefinition,
+        controller: &str,
+        targeting: TargetingSource<'_>,
+        casting_source: Option<&CardInstance>,
+    ) -> Result<Option<Vec<CastingDeclaration>>, EngineError> {
         self.engine
             .try_declarations_for_card_source_with_budget(
                 card,
                 controller,
+                targeting,
                 casting_source,
                 true,
                 &mut |controller, spending| {

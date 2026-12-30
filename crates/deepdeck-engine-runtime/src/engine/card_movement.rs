@@ -210,6 +210,11 @@ impl GameEngine {
                 ObjectTransitionReason::Move
             };
             self.commit_movement_identity(&mut moved, &actual, reason)?;
+            // A card exiled face down is a new object in a hand or a library
+            // (CR 400.7): it does not stay marked face down there.
+            if matches!(reason, ObjectTransitionReason::Move) {
+                moved.card.flags.remove("faceDown");
+            }
             prepared.push(moved.card);
         }
         self.put_cards_in_owners_private_zones(prepared, destination)

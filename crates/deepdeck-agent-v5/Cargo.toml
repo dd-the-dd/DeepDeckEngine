@@ -20,13 +20,16 @@ name = "memory"
 path = "tests/memory.rs"
 
 [[test]]
+name = "duel"
+path = "tests/duel.rs"
+
+[[test]]
 name = "pacts"
 path = "tests/pacts.rs"
 
-# The Engine, which judges what the agent plays (`tests/pacts.rs`).
+# The Engine, to play what the agent answers (`tests/duel.rs`, `tests/pacts.rs`).
 [dev-dependencies]
 deepdeck-card-compiler = { path = "../deepdeck-card-compiler" }
 deepdeck-engine-runtime = { path = "../deepdeck-engine-runtime" }
 deepdeck-oracle = { path = "../deepdeck-oracle" }
-serde = "1"
 serde_json = "1"

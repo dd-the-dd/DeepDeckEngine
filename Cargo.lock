@@ -111,7 +111,6 @@ dependencies = [
  "indexmap",
  "libm",
  "rustc-hash",
- "serde",
  "serde_json",
 ]
 

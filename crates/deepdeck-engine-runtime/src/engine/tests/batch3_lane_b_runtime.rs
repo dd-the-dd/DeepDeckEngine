@@ -147,8 +147,8 @@ fn protection_from_the_chosen_player_covers_targets_blocks_and_auras_of_that_pla
     let target = TargetRef::Permanent {
         instance_id: "nemesis".to_string(),
     };
-    assert!(!engine.declared_target_is_legal(&spell, "player-1", &target));
-    assert!(engine.declared_target_is_legal(&spell, "player-0", &target));
+    assert!(!engine.declared_target_is_legal(TargetingSource::spell(&spell), "player-1", &target));
+    assert!(engine.declared_target_is_legal(TargetingSource::spell(&spell), "player-0", &target));
     assert!(!engine.can_block(find(&engine, "foe"), nemesis));
     assert!(engine.can_block(find(&engine, "foe"), find(&engine, "friend")));
     assert!(!engine.permanent_is_protected_from_player(find(&engine, "friend"), "player-1"));
