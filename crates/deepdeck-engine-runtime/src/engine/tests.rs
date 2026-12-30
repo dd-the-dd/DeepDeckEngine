@@ -21459,6 +21459,8 @@ mod off_timing_cast_runtime;
 mod offered_unless_payment_runtime;
 #[path = "tests/own_condition_triggers_runtime.rs"]
 mod own_condition_triggers_runtime;
+#[path = "tests/granted_mana_holders_runtime.rs"]
+mod granted_mana_holders_runtime;
 #[path = "tests/owned_exile_count_runtime.rs"]
 mod owned_exile_count_runtime;
 #[path = "tests/parsed_card_support.rs"]

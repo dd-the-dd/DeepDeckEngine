@@ -7,6 +7,7 @@ mod compact;
 mod counter_tax;
 mod damage_watchers;
 mod equipment;
+mod granted_mana;
 mod graveyard_pick;
 mod impending;
 mod lasting;

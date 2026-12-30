@@ -1993,7 +1993,13 @@ impl Builder {
         let Some(index) = ability_of(t).filter(|index| *index >= 0) else {
             return vec![];
         };
-        node(&self.card_of_move(t), &format!("rules[{index}]"))
+        // (one given to the permanent is a rule of its own, not one of its card's: `granted_mana`)
+        let card = if t.told("manaGiven").truthy() {
+            self.card_def(who(t.side), text_of(t.told("card")))
+        } else {
+            self.card_of_move(t)
+        };
+        node(&card, &format!("rules[{index}]"))
             .walk()
             .into_iter()
             .filter(|n| n.kind() == "addMana")
