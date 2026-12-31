@@ -67,6 +67,9 @@ struct Plan {
     idle: u64,
     /// Cards that draw or look are paid for first.
     digs: bool,
+    /// The answers still to draw are cast as answers, before its threats. Off: those that cost mana are not, and its threats have
+    /// that mana.
+    fights: bool,
     /// Its creatures block: 0 none, 1 those in play, 2 all of them, 3 all of them until renewal `WAIT`; the others attack.
     holds: u8,
 }
@@ -75,6 +78,7 @@ const FIRST: Plan = Plan {
     kept: 0,
     idle: 0,
     digs: true,
+    fights: true,
     holds: 0,
 };
 
@@ -368,6 +372,11 @@ fn trade(card: &Card) -> Option<(Trade, Cost)> {
     };
     Some((found, card.cost))
 }
+/// The same for a card still to draw: what may be a threat instead is one.
+fn to_come(card: &Card, plan: Plan) -> Option<(Trade, Cost)> {
+    let used = |cost: Cost| card.sends.is_none() && (plan.fights || cost.mana == 0);
+    trade(card).filter(|(_, cost)| used(*cost))
+}
 /// The cards that can be the other ones an answer takes.
 fn fits(card: &Card) -> u64 {
     if card.fits == 0 { u64::MAX } else { card.fits }
@@ -598,7 +607,7 @@ impl Answers {
         for (c, n) in seat.pool.iter().enumerate().filter(|(_, n)| **n > 0) {
             let known = &table.cards[c];
             // (what may be a threat instead is one)
-            let found = trade(known).filter(|_| known.sends.is_none());
+            let found = to_come(known, plan);
             let found = found
                 .or_else(|| {
                     let used = !idle(plan, u8::try_from(c).unwrap_or(NOBODY));
@@ -1030,7 +1039,7 @@ impl Sheet {
                 each.1 += f64::from(known.draws.max(1).min(known.sees)) * share;
                 drain += f64::from(known.cost.mana) * share;
             }
-            let answer = trade(known).filter(|_| known.sends.is_none());
+            let answer = to_come(known, plan);
             if let Some((found, cost)) = answer {
                 // (their creatures stay back: it is for one that stands in the way)
                 let clears = found.board && its.holds > 0 && known.body.is_none();
@@ -2288,6 +2297,14 @@ impl Match<'_> {
                 ..plan
             });
         }
+        let there = seat.pool.iter().zip(&table.cards).filter(|(n, _)| **n > 0);
+        let stay = |c: &Card| to_come(c, FIRST).is_some_and(|(_, cost)| cost.mana > 0);
+        if there.into_iter().any(|(_, c)| stay(c)) {
+            out.push(Plan {
+                fights: !plan.fights,
+                ..plan
+            });
+        }
         let attacked = it.units.iter().any(|u| u.body.power > 0.0);
         if attacked && !seat.units.is_empty() || any(&|c| c.body.is_some() && !c.land) {
             out.extend([1, 2, 3].map(|more| Plan {
@@ -2930,6 +2947,36 @@ mod tests {
         // my only piece is stopped as often as both are there
         is(read(60), 1.0 - 0.125);
         is(read(5), 1.0 - 0.3);
+    }
+
+    /// Promise: nobody is kept from winning by the removals it may draw later: the mana goes to what wins.
+    #[test]
+    fn what_is_still_to_draw_does_not_take_the_mana_of_what_wins() {
+        let jolt = Card {
+            burn: 3.0,
+            brake: Some(Brake::Kill { upto: 3.0 }),
+            ..spell(1)
+        };
+        let their = Table {
+            cards: vec![jolt],
+            lines: vec![],
+        };
+        let mine = Table {
+            cards: vec![Card {
+                body: Some(beast(3.0, 3.0)),
+                ..spell(3)
+            }],
+            lines: vec![],
+        };
+        // one land, one such card held and all the others to draw: three life now, or six in two turns
+        let (mut me, mut it) = (seat(4, &[5]), seat(1, &[20]));
+        (me.hand, it.hand) = (vec![0], vec![0]);
+        for (life, turns) in [(3.0, 1), (6.0, 2)] {
+            me.life = life;
+            let found = told([&mine, &their], [&me, &it], 1, Begins::Turn, true);
+            let by = found[1].by();
+            assert_eq!((by[turns - 1], turns), (1.0, turns), "{by:?}");
+        }
     }
 
     #[test]
