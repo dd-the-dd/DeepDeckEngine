@@ -299,6 +299,9 @@ impl Sheet {
                 }
             }));
         }
+        // (what is paid with the graveyard is worth nothing while no card goes there)
+        let locked = opening.is_none() && me.locks.iter().any(|l| l.graveyard);
+        let fits = |t: &Threat| !locked || t.helpers.0 <= t.helpers.1;
         let mut held: Vec<Threat> = vec![];
         for known in hand.iter().map(card) {
             held_lands += usize::from(known.land);
@@ -310,7 +313,7 @@ impl Sheet {
                 spent += known.sends.map_or(price, |c| f64::from(c.mana));
                 continue;
             }
-            held.extend(threat(known));
+            held.extend(threat(known).filter(fits));
             match known.brake {
                 Some(Brake::Kill { upto }) if !turns(known) && target(upto) => spent += price,
                 Some(Brake::Counter { unless }) if unless.is_none() || plan.taxes => {
@@ -407,7 +410,9 @@ impl Sheet {
             }
             if known.land {
                 land_copies += copies;
-            } else if let Some(one) = threat(known).filter(|_| !(turns(known) && plan.shoots)) {
+            } else if let Some(one) =
+                threat(known).filter(|t| fits(t) && !(turns(known) && plan.shoots))
+            {
                 many += copies;
                 free += if one.free { copies } else { 0 };
                 sum.cost += n * one.cost;
@@ -451,7 +456,7 @@ impl Sheet {
             more,
             each: each / size.max(1) as f64,
             yard: me.graveyard.len() as f64,
-            locked: opening.is_none() && me.locks.iter().any(|l| l.graveyard),
+            locked,
             drawn_steps: usize::from(begun.is_some()) + me.top.len().min(2),
             attacked: matches!(begins, Some(Begins::After { .. })),
             answers: Answers::new(their, it, other),
@@ -1015,6 +1020,39 @@ mod tests {
             wins: true,
             ..Line::default()
         }
+    }
+
+    #[test]
+    fn a_threat_paid_with_the_graveyard_is_nothing_while_it_is_closed() {
+        // seven helpers, two of them creatures: the rest are cards of the graveyard
+        let mut big = Card {
+            body: Some(Body {
+                power: 8.0,
+                toughness: 8.0,
+                ..Body::default()
+            }),
+            stays: true,
+            ..Card::default()
+        };
+        (big.cost.helpers, big.cost.creatures) = (7, 2);
+        let land = Card {
+            land: true,
+            ..Card::default()
+        };
+        let table = Table {
+            cards: vec![land, big],
+            ..Table::default()
+        };
+        let empty = Table::default();
+        let mut me = seat(3, &[20, 20]);
+        let it = seat(0, &[]);
+        let won = |me: &Seat| Sheet::new([&table, &empty], [me, &it], None, [FIRST; 2]).won(8);
+        assert!(won(&me) > 0.0);
+        me.locks.push(Lock {
+            graveyard: true,
+            lines: 0,
+        });
+        is(won(&me), 0.0);
     }
 
     #[test]

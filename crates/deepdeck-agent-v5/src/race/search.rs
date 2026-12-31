@@ -13,7 +13,8 @@
 //! the node knows more than I do: its upper bound still takes the best move (knowing more never hurts), its lower bound and its
 //! estimate only what I can commit to blindly, to pass. The other side is taken to know my hand, the worst case for me.
 //!
-//! The game searched is smaller than the real one. A player answers what is on the stack, and an attack before the damage;
+//! The game searched is smaller than the real one. A player answers a spell or an ability once it is announced, and an attack
+//! before the damage; an answer is not answered in its turn;
 //! outside its main phases the active player only attacks and passes; each cost is paid one way; a counterspell stops the
 //! spell on top of the stack, whose player pays what is asked whenever it can. A request this search cannot read is `stuck`: it keeps the bounds -1 and 1.
 //!
@@ -215,11 +216,23 @@ pub(super) type Next = (Kind, Vec<(f64, Marking, Sym, Mark)>);
 pub(super) struct Mark {
     pub dealt: [bool; 2],
     pub deal: Option<(u8, u8)>,
+    /// A spell or an ability its player is paying for, the mana made and nothing else done yet: the other side may answer.
+    pub cast: Option<Sym>,
+}
+
+/// A move: where it leads, what it is called, the position it is announced in when it can be answered there, and whether it ends
+/// what waited (a counterspell).
+struct Act {
+    after: Marking,
+    name: Sym,
+    announced: Option<Marking>,
+    ends: bool,
 }
 /// Mine is known, theirs is not.
 const THEIRS: Mark = Mark {
     dealt: [true, false],
     deal: None,
+    cast: None,
 };
 
 pub struct Search<'a> {
@@ -508,7 +521,7 @@ impl<'a> Search<'a> {
     }
 
     /// The plays side `i` could make now with cards nobody has named, each with what is left once they are used.
-    fn unseen_plays(&self, m: &Marking, i: usize) -> Vec<(Marking, Sym)> {
+    fn unseen_plays(&self, m: &Marking, i: usize, waits: Option<&Transition>) -> Vec<Act> {
         let o = self.players[i];
         let hidden = self.hidden(m, i);
         let pool = named(m, "lib", o);
@@ -519,18 +532,25 @@ impl<'a> Search<'a> {
             all.add(sym!("hand:{o}:{card}"), lent(*n));
         }
         let mut out = vec![];
-        for (mut after, name) in self.moves(&all, i) {
+        for mut act in self.moves(&all, i, waits) {
             let mut used = 0;
             for (card, n) in &pool {
                 let (hand, library) = (sym!("hand:{o}:{card}"), sym!("lib:{o}:{card}"));
-                let gone = (lent(*n) - after.at(hand).min(lent(*n))).max(0.0);
+                let gone = (lent(*n) - act.after.at(hand).min(lent(*n))).max(0.0);
                 // (what the play leaves of the lent ones goes back; those shown before are kept)
-                after.add(hand, gone - lent(*n));
-                after.add(library, -gone);
+                for at in [Some(&mut act.after), act.announced.as_mut()]
+                    .into_iter()
+                    .flatten()
+                {
+                    at.add(hand, gone - lent(*n));
+                    at.add(library, -gone);
+                }
                 used += gone as i64;
             }
             if used > 0 && used <= hidden {
-                out.push((after.compact(), name));
+                act.after = act.after.compact();
+                act.announced = act.announced.map(|m| m.compact());
+                out.push(act);
             }
         }
         out
@@ -583,6 +603,9 @@ impl<'a> Search<'a> {
         };
         if let Some((side, class)) = mark.deal {
             return Ok(self.deals(m, usize::from(side), class, mark));
+        }
+        if let Some(id) = mark.cast {
+            return self.replies(m, id, mark);
         }
         // the cards a library just put into the graveyard, one at a time
         for q in self.players {
@@ -817,18 +840,18 @@ impl<'a> Search<'a> {
             .iter()
             .find(|t| self.net.enabled(m, t))
             .ok_or(first)?;
-        let quick = self.moves(m, i);
+        let quick = self.moves(m, i, None);
         if self.ranks && self.asks_hand(m, i, mark) {
-            let unseen = self.unseen_plays(m, i);
+            let unseen = self.unseen_plays(m, i, None);
             let mut made = vec![(1.0, self.fires(m, step), sym!("resolves"), mark)];
-            made.extend(quick.into_iter().map(|(m, id)| (1.0, m, id, mark)));
+            made.extend(quick.into_iter().map(|act| self.led(act, mark, 1.0)));
             return Ok(self.ranked(i, made, unseen, mark));
         }
-        if self.asks_hand(m, i, mark) && self.could_answer(m, i) {
+        if self.asks_hand(m, i, mark) && self.could_answer(m, i, None) {
             return Ok(Self::hand(m, i, mark));
         }
         let mut made = vec![(1.0, self.fires(m, step), sym!("resolves"), mark)];
-        made.extend(quick.into_iter().map(|(m, id)| (1.0, m, id, mark)));
+        made.extend(quick.into_iter().map(|act| self.led(act, mark, 1.0)));
         Ok((self.side(i), made))
     }
 
@@ -837,13 +860,13 @@ impl<'a> Search<'a> {
         &self,
         i: usize,
         mut made: Vec<(f64, Marking, Sym, Mark)>,
-        unseen: Vec<(Marking, Sym)>,
+        unseen: Vec<Act>,
         mark: Mark,
     ) -> Next {
         if unseen.is_empty() {
             return (self.side(i), made);
         }
-        made.extend(unseen.into_iter().map(|(m, id)| (0.0, m, id, mark)));
+        made.extend(unseen.into_iter().map(|act| self.led(act, mark, 0.0)));
         (Kind::Ranked, made)
     }
 
@@ -860,18 +883,18 @@ impl<'a> Search<'a> {
     }
 
     /// Whether some unseen card could be cast now, if it were in the hidden hand.
-    fn could_answer(&self, m: &Marking, i: usize) -> bool {
+    fn could_answer(&self, m: &Marking, i: usize, waits: Option<&Transition>) -> bool {
         let o = self.players[i];
         let mut all = m.clone();
         for (card, _) in named(m, "lib", o) {
             all.add(sym!("hand:{o}:{card}"), 1.0);
         }
-        !self.moves(&all, i).is_empty()
+        !self.moves(&all, i, waits).is_empty()
     }
 
     /// The casts, lands and abilities of a player, each paid for.
     /// A counterspell is one only with a spell of the other side on top of the stack that it stops.
-    fn moves(&self, m: &Marking, i: usize) -> Vec<(Marking, Sym)> {
+    fn moves(&self, m: &Marking, i: usize, waits: Option<&Transition>) -> Vec<Act> {
         if self.mutes == Some(i) {
             return vec![];
         }
@@ -884,14 +907,135 @@ impl<'a> Search<'a> {
             if t.side == Some(q)
                 && ["cast", "land", "activate", "attach"].contains(&t.kind.as_str())
             {
-                let after = match t.card.and_then(|c| self.reader.counter(i, c)) {
-                    Some(by) => self.countered(m, after, i, by),
-                    None => Some(after),
+                let by = t.card.and_then(|c| self.reader.counter(i, c));
+                let after = match (by, waits) {
+                    (Some(by), Some(spell)) => self.stopped(m, after, i, by, spell),
+                    (Some(by), None) => self.countered(m, after, i, by),
+                    (None, _) => Some(after),
                 };
-                out.extend(after.map(|after| (after, last.transition)));
+                // (the net itself keeps some on its stack; an answer is not answered in its turn)
+                let atomic = matches!(t.kind.as_str(), "cast" | "activate")
+                    && t.told("held").is_null()
+                    && by.is_none()
+                    && waits.is_none()
+                    && self.mutes != Some(1 - i);
+                let announced = atomic.then(|| {
+                    let mut at = m.clone();
+                    for step in &steps[..steps.len() - 1] {
+                        let t = self.net.transitions.need(step.transition);
+                        for _ in 0..step.times {
+                            at = self.net.fire(&at, &t);
+                        }
+                    }
+                    at
+                });
+                out.extend(after.map(|after| Act {
+                    after,
+                    name: last.transition,
+                    announced,
+                    ends: by.is_some(),
+                }));
             }
         }
         out
+    }
+
+    /// Where a move leads: to its announcement when it can be answered, else to what it does.
+    fn led(&self, act: Act, mark: Mark, p: f64) -> (f64, Marking, Sym, Mark) {
+        match act.announced {
+            Some(at) => {
+                let cast = Some(act.name);
+                (p, at, act.name, Mark { cast, ..mark })
+            }
+            None => (p, act.after, act.name, mark),
+        }
+    }
+
+    /// A spell or an ability is announced: the other side lets it resolve, answers and may answer again, or counters it.
+    fn replies(&self, m: &Marking, id: Sym, mark: Mark) -> Result<Next, Sym> {
+        let t = self.net.transitions.need(id);
+        let j = usize::from(t.side == Some(self.players[0]));
+        let done = Mark { cast: None, ..mark };
+        let resolved = if self.net.enabled(m, &t) {
+            self.fires(m, &t)
+        } else {
+            // (what it aims at is gone)
+            self.net.settle(&self.given_up(m, m, &t))
+        };
+        let asks = self.asks_hand(m, j, mark);
+        if asks && !self.ranks && self.could_answer(m, j, Some(&t)) {
+            return Ok(Self::hand(m, j, mark));
+        }
+        let quick = self.moves(m, j, Some(&t));
+        let unseen = if asks && self.ranks {
+            self.unseen_plays(m, j, Some(&t))
+        } else {
+            vec![]
+        };
+        if quick.is_empty() && unseen.is_empty() {
+            return self.next(&resolved, done);
+        }
+        let to = |act: Act, p: f64| (p, act.after, act.name, if act.ends { done } else { mark });
+        let hidden = !unseen.is_empty();
+        let mut made = vec![(1.0, resolved, sym!("resolves"), done)];
+        made.extend(quick.into_iter().map(|act| to(act, 1.0)));
+        made.extend(unseen.into_iter().map(|act| to(act, 0.0)));
+        Ok((if hidden { Kind::Ranked } else { self.side(j) }, made))
+    }
+
+    /// `at`, with what this move costs paid and nothing it does: its card is in the graveyard. `before`: where it was announced.
+    fn given_up(&self, before: &Marking, at: &Marking, t: &Transition) -> Marking {
+        let r = t.side.unwrap_or(self.players[0]);
+        let mut out = at.clone();
+        let paid = [sym!("hand:{r}"), sym!("mana:{r}")];
+        let cost = |p: &Sym| {
+            paid.iter()
+                .any(|z| p == z || p.starts_with(&format!("{z}:")))
+        };
+        if let Some(fired) = self.net.try_fire(before, t) {
+            let spent = before.iter().filter(|(p, _)| cost(p));
+            let spent: Vec<(Sym, f64)> = spent.map(|(p, n)| (p, n - fired.at(p))).collect();
+            for (p, n) in spent.into_iter().filter(|(_, n)| *n > 0.0) {
+                out.add(p, -n);
+            }
+        } else {
+            for (p, w) in t.inputs.iter().filter(|(p, _)| cost(p)) {
+                out.add(*p, -w.value(before).min(out.at(*p)));
+            }
+        }
+        if let Some(card) = t.card.filter(|c| t.takes(sym!("hand:{r}:{c}")))
+            && out.at(sym!("gyExile:{r}")) < 1.0
+        {
+            out.add(sym!("gy:{r}:{card}"), 1.0);
+            out.add(sym!("gy:{r}"), 1.0);
+        }
+        out.compact()
+    }
+
+    /// `after`: this counterspell was paid for, against `spell`, announced at `before`. It is countered, unless its player can pay
+    /// what is asked: it does then, and the spell resolves.
+    fn stopped(
+        &self,
+        before: &Marking,
+        after: Marking,
+        i: usize,
+        by: &Contresort,
+        spell: &Transition,
+    ) -> Option<Marking> {
+        if !spell.is("cast") || !self.reader.stops(i, by, spell, before) {
+            return None;
+        }
+        let r = self.players[1 - i];
+        if let Some(n) = by.taxe
+            && self
+                .pays(&self.given_up(before, &after, spell), r, n as f64)
+                .is_some()
+            && self.net.enabled(&after, spell)
+        {
+            let resolved = self.fires(&after, spell);
+            return Some(self.pays(&resolved, r, n as f64).unwrap_or(resolved));
+        }
+        Some(self.net.settle(&self.given_up(before, &after, spell)))
     }
 
     /// `after`: this counterspell was paid for. The spell on top of the stack goes to the graveyard, unless its player can pay
@@ -988,7 +1132,11 @@ impl<'a> Search<'a> {
         if !ranks && main && self.asks_hand(m, i, mark) {
             return Ok(Self::hand(m, i, mark));
         }
-        if !ranks && fights && self.asks_hand(m, chooses, mark) && self.could_answer(m, chooses) {
+        if !ranks
+            && fights
+            && self.asks_hand(m, chooses, mark)
+            && self.could_answer(m, chooses, None)
+        {
             return Ok(Self::hand(m, chooses, mark));
         }
         // (the pass first: what a player does who does not look)
@@ -998,9 +1146,9 @@ impl<'a> Search<'a> {
             .collect();
         if main {
             made.extend(
-                self.moves(m, i)
+                self.moves(m, i, None)
                     .into_iter()
-                    .map(|(m, id)| (1.0, m, id, mark)),
+                    .map(|act| self.led(act, mark, 1.0)),
             );
         } else {
             let own = |t: &&Arc<Transition>| kinds.contains(&t.kind.as_str());
@@ -1012,15 +1160,15 @@ impl<'a> Search<'a> {
             );
             // (the player attacked can still answer before the damage)
             if fights {
-                let quick = self.moves(m, chooses).into_iter();
-                made.extend(quick.map(|(m, id)| (1.0, m, id, mark)));
+                let quick = self.moves(m, chooses, None).into_iter();
+                made.extend(quick.map(|act| self.led(act, mark, 1.0)));
             }
         }
         if made.is_empty() {
             return Err(sym!("nothing at {step}"));
         }
         if ranks {
-            let unseen = self.unseen_plays(m, chooses);
+            let unseen = self.unseen_plays(m, chooses, None);
             return Ok(self.ranked(chooses, made, unseen, mark));
         }
         Ok((self.side(chooses), made))
@@ -1190,13 +1338,20 @@ impl<'a> Search<'a> {
             .branches
             .iter()
             .map(|b| {
-                let at = self.nodes[b.1 as usize].at.as_ref();
-                (b.2, at.map(|m| self.reader.threat(&self.quiet(m))))
+                let node = &self.nodes[b.1 as usize];
+                let at = node.at.as_ref().map(|m| self.done(m, node.mark));
+                (b.2, at.map(|m| self.reader.threat(&self.quiet(&m))))
             })
             .collect();
         let value = |t: &Option<Threat>| t.as_ref().and_then(|t| t.value).unwrap_or(0.5);
         out.sort_by(|a, b| value(&b.1).total_cmp(&value(&a.1)));
         out
+    }
+    /// The position once what is announced has resolved.
+    fn done(&self, m: &Marking, mark: Mark) -> Marking {
+        let spell = mark.cast.map(|id| self.net.transitions.need(id));
+        let spell = spell.filter(|t| self.net.enabled(m, t));
+        spell.map_or_else(|| m.clone(), |t| self.fires(m, &t))
     }
     /// The position once what waits has resolved by itself, nobody answering.
     fn quiet(&self, m: &Marking) -> Marking {
@@ -1307,7 +1462,7 @@ impl<'a> Search<'a> {
         let Some(base) = seen(rest.1) else { return };
         let needs = node.plays.as_ref().map_or(&[][..], |p| &p.needs);
         let left = made.iter().zip(&node.branches).find(|(_, b)| b.1 == rest.1);
-        let Some(left) = left.map(|(m, _)| self.quiet(&m.1)) else {
+        let Some(left) = left.map(|(m, _)| self.quiet(&self.done(&m.1, m.3))) else {
             return;
         };
         for ((m, b), need) in made.iter().zip(&node.branches).zip(needs) {
@@ -1322,7 +1477,12 @@ impl<'a> Search<'a> {
                 continue;
             }
             found.retain(|f| f.0 != b.2);
-            found.push((b.2, b.0, loss, self.broken(&left, &self.quiet(&m.1))));
+            found.push((
+                b.2,
+                b.0,
+                loss,
+                self.broken(&left, &self.quiet(&self.done(&m.1, m.3))),
+            ));
         }
     }
     fn broken(&self, left: &Marking, after: &Marking) -> Vec<Sym> {
@@ -1567,6 +1727,7 @@ mod tests {
             mark: Mark {
                 dealt: [true, dealt],
                 deal: None,
+                cast: None,
             },
         }
     }

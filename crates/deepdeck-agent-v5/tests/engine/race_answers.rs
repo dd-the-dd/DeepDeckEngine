@@ -220,6 +220,26 @@ fn their_plays_ranked_are_worth_what_all_their_hands_are() {
     let none = 8.0 * 7.0 / (12.0 * 11.0);
     assert!((best(&ranked) - none).abs() < 1e-3, "{none} {all}");
     assert!((best(&ranked) - best(&dealt)).abs() < 1e-3, "{all}");
+    // what is called proven holds the value read hand by hand, move by move
+    for of in [&ranked, &dealt] {
+        for one in of.get("moves").items() {
+            let same = |m: &&Ir| m.get("move").text() == one.get("move").text();
+            let whole = dealt
+                .get("moves")
+                .items()
+                .iter()
+                .find(same)
+                .expect("the same moves");
+            let sure = one.get("sure").items();
+            let (low, high) = (
+                sure[0].num().expect("a floor"),
+                sure[1].num().expect("a ceiling"),
+            );
+            if let Some(value) = whole.get("seen").num() {
+                assert!(low - 1e-3 <= value && value <= high + 1e-3, "{all}");
+            }
+        }
+    }
     let opened = |of: &Ir| of.get("opened").num().expect("a count");
     assert!(opened(&ranked) < opened(&dealt), "{all}");
 }

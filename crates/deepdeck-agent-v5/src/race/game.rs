@@ -154,6 +154,7 @@ impl<'a> Game<'a> {
         let known = |mine: bool| Mark {
             dealt: [mine, false],
             deal: None,
+            cast: None,
         };
         out.places.push(Place {
             at: None,
@@ -204,6 +205,7 @@ impl<'a> Game<'a> {
         } else {
             // (a hand half dealt is no position yet)
             if mark.deal.is_none()
+                && mark.cast.is_none()
                 && let Ok(done) = Finished::of(&self.net, &at)
             {
                 self.valued += 1;
@@ -260,7 +262,9 @@ impl<'a> Game<'a> {
             Some(side) => {
                 let other = self.reader.player(1 - usize::from(side));
                 let next = self.sets.len() as u32;
-                let key = view(&at, other, round, &names);
+                // (what is announced is seen by both, though it is still among the cards of the hand)
+                let announced: Vec<Sym> = names.iter().copied().chain(mark.cast).collect();
+                let key = view(&at, other, round, &announced);
                 let set = *self.sets.entry(key).or_insert(next);
                 Spot::Choice {
                     side,
