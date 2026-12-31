@@ -1481,7 +1481,8 @@ impl Reader {
             seat.library = at("lib").max(0.0) as usize;
             seat.hidden = ((at("hand") + at("drawReq")) as i64 - named[s]).clamp(0, 60) as usize;
             let known: i64 = library[s].iter().map(|n| i64::from(*n)).sum();
-            seat.pool = if known > 0 {
+            // (an empty library holds nothing, whatever the list says)
+            seat.pool = if known > 0 || seat.library == 0 {
                 std::mem::take(&mut library[s])
             } else {
                 out[s].iter().map(|n| (*n).max(0) as u8).collect()
