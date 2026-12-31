@@ -19,6 +19,7 @@ use super::search::{Proven, Search};
 use super::solve::{Edge, Given, Kind, Known, Leaf, Plans, Solved};
 use deepdeck_net::{Ir, Live, Map, Marking, MarkingKey, Sym, ir, marking_key, sym};
 use rustc_hash::{FxHashMap, FxHasher};
+use std::collections::VecDeque;
 use std::hash::{Hash, Hasher};
 use std::rc::Rc;
 use std::time::Instant;
@@ -67,7 +68,7 @@ pub struct Grid<'a> {
     /// By side and rank, the cards nobody had shown at the start.
     all: [Vec<i64>; 2],
     nodes: Vec<Node>,
-    left: Vec<u32>,
+    left: VecDeque<u32>,
     known: FxHashMap<u64, u32>,
     /// The ends to be given an estimate: the position, the hands there may be, what is left of the lists; and their worth.
     ends: Vec<Pairs>,
@@ -124,7 +125,7 @@ impl<'a> Grid<'a> {
             hands: Default::default(),
             all: Default::default(),
             nodes: vec![],
-            left: vec![],
+            left: VecDeque::new(),
             known: FxHashMap::default(),
             ends: vec![],
             grids: FxHashMap::default(),
@@ -242,7 +243,7 @@ impl<'a> Grid<'a> {
                 Some(Kind::Grid(id))
             }
             None => {
-                self.left.push(id);
+                self.left.push_back(id);
                 None
             }
         };
@@ -682,11 +683,18 @@ impl<'a> Grid<'a> {
     fn follows(&mut self, late: &dyn Fn() -> bool) -> bool {
         let began = Instant::now();
         let before = self.table.seconds;
-        while let Some(id) = self.left.pop() {
+        while let Some(id) = self.left.pop_front() {
             if late() {
                 return false;
             }
-            self.open(id, id == 0);
+            if self.held >= HELD {
+                *self.stuck.entry(sym!("too many positions")).or_insert(0) = 1;
+                let node = &mut self.nodes[id as usize];
+                node.kind = Some(Kind::End(self.lends));
+                (node.half, node.shut) = (true, true);
+                continue;
+            }
+            self.open(id, false);
             if self.hands.iter().any(|h| h.more) {
                 break;
             }
@@ -779,7 +787,8 @@ impl<'a> Grid<'a> {
         let change = self
             .change
             .map(|(sum, n)| if n > 0.0 { sum / n } else { 2.0 });
-        let change = change[1].max(change[2]);
+        // (a move hardly read is not left out for what the others changed so far: at least half of all is supposed)
+        let change = change[1].max(change[2]).max(1.0);
         let of = |a: usize, sign: f64| solved.moves[a].1 + sign * change * (1.0 - self.shares[a]);
         let there: Vec<usize> = (0..solved.moves.len())
             .filter(|a| !solved.moves[*a].1.is_nan())
@@ -851,12 +860,11 @@ impl<'a> Grid<'a> {
                 }
             }
         }
+        // (what I do now is first worth what comes when I do nothing)
+        let first = self.nodes[0].half && !order.is_empty();
         if self.cells < CELLS && self.held < HELD && self.nodes.len() < self.read.positions {
-            let half = self
-                .nodes
-                .iter()
-                .enumerate()
-                .filter(|n| n.1.half && !n.1.shut);
+            let half = self.nodes.iter().enumerate();
+            let half = half.filter(|n| n.1.half && !n.1.shut && !first);
             order.extend(half.map(|(id, _)| ((gain[2] * halves[id]) as f32, u32::MAX, id as u32)));
         } else if self.nodes.iter().any(|n| n.half) {
             *self.stuck.entry(sym!("too many positions")).or_insert(0) = 1;
