@@ -15,4 +15,5 @@ pub mod deck;
 pub mod later;
 pub mod native;
 pub mod outside;
+pub mod race;
 pub mod search;

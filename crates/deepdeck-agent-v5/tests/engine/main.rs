@@ -11,6 +11,7 @@ mod commanders;
 mod copies;
 mod countered;
 mod created_tokens;
+mod cuts;
 mod delved;
 mod digs;
 mod discards;
@@ -43,6 +44,9 @@ mod other_player;
 mod own_legend;
 mod payments;
 mod picks;
+mod race_answers;
+mod race_clock;
+mod race_read;
 mod repeats;
 mod repeats_win;
 mod replaced;
@@ -157,6 +161,13 @@ impl Match {
         chief.is_commander = true;
         made.decks[0].push(chief);
         made
+    }
+
+    /// Both lists as the net reads them, mine first.
+    pub fn lists(&self) -> [Vec<Ir>; 2] {
+        self.decks
+            .each_ref()
+            .map(|cards| read(cards).items().to_vec())
     }
 
     pub fn net(&self) -> Rc<Live> {

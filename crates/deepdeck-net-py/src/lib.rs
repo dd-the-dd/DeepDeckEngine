@@ -7,6 +7,12 @@
 mod agent;
 mod memory;
 
+use deepdeck_agent_v5::deck::deck_lines::{DeckLines, MAX_LINES};
+use deepdeck_agent_v5::race::game::{Leaves, Reading, weigh};
+use deepdeck_agent_v5::race::read::{Deck, Reader as Race};
+use deepdeck_agent_v5::race::search::brief::glance;
+use deepdeck_agent_v5::race::search::decide;
+use deepdeck_agent_v5::race::told;
 use deepdeck_net::build::builder::build_petri_net;
 use deepdeck_net::build::reader::marking_from_decision;
 use deepdeck_net::build::unread;
@@ -213,6 +219,162 @@ impl Reader {
             &marking_from_decision(&mut net, &read(decision)?, decks.as_ref()),
         )
     }
+    /// The race at a position, as JSON: `decks` is the JSON object of card lists by side, an entry a copy. `cards`: with what is
+    /// read of each card.
+    #[pyo3(signature = (m, decks, *, turns=4, opens=256, cards=false))]
+    fn race(
+        &self,
+        m: &Bound<'_, PyDict>,
+        decks: &str,
+        turns: usize,
+        opens: usize,
+        cards: bool,
+    ) -> PyResult<String> {
+        let (decks, marking) = (read(decks)?, marking(m)?);
+        let found = catching(|| {
+            let made = racing(std::rc::Rc::new(self.0.fork()), &decks);
+            let mut out = made.told(&marking, turns, opens);
+            if cards {
+                out = out.with("mine", made.cards(&marking, 0));
+                out = out.with("theirs", made.cards(&marking, 1));
+            }
+            out.json(false)
+        });
+        found.map_err(|_| bad("the race was not read"))
+    }
+    /// The chance of each side to win on each of its turns when it has not yet, as JSON: a list by position, of what each number of
+    /// `opens` gives, with its `seconds`.
+    #[pyo3(signature = (positions, decks, *, turns=4, opens=vec![256]))]
+    fn hazards(
+        &self,
+        positions: Vec<Bound<'_, PyDict>>,
+        decks: &str,
+        turns: usize,
+        opens: Vec<usize>,
+    ) -> PyResult<String> {
+        let decks = read(decks)?;
+        let positions = positions.iter().map(marking);
+        let positions: Vec<Marking> = positions.collect::<PyResult<_>>()?;
+        let found = catching(|| {
+            let made = racing(std::rc::Rc::new(self.0.fork()), &decks);
+            let one = |m: &Marking, opens: usize| {
+                let began = std::time::Instant::now();
+                let told = made.hazards_told(m, turns, opens);
+                told.with("seconds", began.elapsed().as_secs_f64())
+            };
+            let each =
+                |m: &Marking| Ir::list(opens.iter().map(|n| one(m, *n)).collect::<Vec<Ir>>());
+            Ir::list(positions.iter().map(each).collect::<Vec<Ir>>()).json(false)
+        });
+        found.map_err(|_| bad("the hazards were not read"))
+    }
+    /// Who arrives first from each of these positions, as JSON: the estimate of a leaf of the search, and its cost.
+    #[pyo3(signature = (positions, decks, *, shown=false, apart=None, hands=0))]
+    fn arrivals(
+        &self,
+        positions: Vec<Bound<'_, PyDict>>,
+        decks: &str,
+        shown: bool,
+        apart: Option<(usize, usize)>,
+        hands: usize,
+    ) -> PyResult<String> {
+        let decks = read(decks)?;
+        let positions = positions.iter().map(marking);
+        let positions: Vec<Marking> = positions.collect::<PyResult<_>>()?;
+        let found = catching(|| {
+            let made = racing(std::rc::Rc::new(self.0.fork()), &decks);
+            let told = positions
+                .iter()
+                .map(|m| made.arrival_told(m, shown, apart, hands));
+            Ir::list(told.collect::<Vec<Ir>>()).json(false)
+        });
+        found.map_err(|_| bad("the arrivals were not read"))
+    }
+    /// What the cards of each side take away from the other, as JSON, mine first.
+    fn cuts(&self, decks: &str) -> PyResult<String> {
+        let decks = read(decks)?;
+        let found = catching(|| {
+            let made = racing(std::rc::Rc::new(self.0.fork()), &decks);
+            Ir::tuple([0, 1].map(|side| made.cuts(side).told())).json(false)
+        });
+        found.map_err(|_| bad("the cuts were not read"))
+    }
+    /// The first look at each move there, as JSON: only the cards that cut something, and the combat.
+    #[pyo3(signature = (m, decks, *, seconds=5.0, positions=300_000))]
+    fn glance(
+        &self,
+        m: &Bound<'_, PyDict>,
+        decks: &str,
+        seconds: f64,
+        positions: usize,
+    ) -> PyResult<String> {
+        let (decks, marking) = (read(decks)?, marking(m)?);
+        let found = catching(|| {
+            let net = std::rc::Rc::new(self.0.fork());
+            let reader = racing(net.clone(), &decks);
+            glance(&net, &reader, &marking, seconds, positions).json(false)
+        });
+        found.map_err(|_| bad("the look was stopped"))
+    }
+    /// The exact search of `rounds` turns (mine, then theirs) from a position where I have the turn, as JSON: for `seconds`, or
+    /// until `positions` were made.
+    #[pyo3(signature = (m, decks, *, rounds=2, seconds=5.0, positions=300_000))]
+    fn search(
+        &self,
+        m: &Bound<'_, PyDict>,
+        decks: &str,
+        rounds: u8,
+        seconds: f64,
+        positions: usize,
+    ) -> PyResult<String> {
+        let (decks, marking) = (read(decks)?, marking(m)?);
+        let found = catching(|| {
+            let net = std::rc::Rc::new(self.0.fork());
+            let reader = racing(net.clone(), &decks);
+            decide(&net, &reader, &marking, rounds, seconds, positions).json(false)
+        });
+        found.map_err(|_| bad("the search was stopped"))
+    }
+    /// The same decision with one plan a side, neither seeing the other's hand, as JSON. `alone`: as if my hand was seen.
+    /// `apart`: every hand read apart, to check that hands read together are worth the same.
+    /// The horizons 1 to `rounds` are read one after the other: the answer is that of the last one finished.
+    #[pyo3(signature = (m, decks, *, rounds=2, seconds=5.0, positions=150_000, alone=false, apart=false, leaves="precise", cores=1))]
+    #[allow(clippy::too_many_arguments)]
+    fn plans(
+        &self,
+        m: &Bound<'_, PyDict>,
+        decks: &str,
+        rounds: u8,
+        seconds: f64,
+        positions: usize,
+        alone: bool,
+        apart: bool,
+        leaves: &str,
+        cores: usize,
+    ) -> PyResult<String> {
+        let leaves = match leaves {
+            "quick" => Leaves::Quick,
+            "both" => Leaves::Both,
+            "precise" => Leaves::Precise,
+            _ => return Err(bad("quick, both or precise")),
+        };
+        let (decks, marking) = (read(decks)?, marking(m)?);
+        let found = catching(|| {
+            let net = std::rc::Rc::new(self.0.fork());
+            let reader = racing(net.clone(), &decks);
+            let read = Reading {
+                rounds,
+                seconds,
+                positions,
+                alone,
+                apart,
+                leaves,
+                cores,
+            };
+            weigh(&net, &reader, &marking, read).json(false)
+        });
+        found.map_err(|_| bad("the search was stopped"))
+    }
     /// (h, hmax, actions, the plan) of the relaxation for `player`.
     fn relaxed(
         &self,
@@ -258,6 +420,34 @@ fn silent_parts(
     .map_err(|stop| stopped(stop, &raised))
 }
 
+/// The two decks read for the race, mine then the other's.
+fn racing(net: std::rc::Rc<Live>, decks: &Ir) -> Race {
+    let began = std::time::Instant::now();
+    let clock = || began.elapsed().as_secs_f64();
+    let deck = |side: &str| {
+        let list = decks.get(side).items();
+        let mut counts: Map<Sym, i64> = Map::default();
+        for card in list {
+            *counts
+                .entry(Sym::from(card.get("name").py_str()))
+                .or_insert(0) += 1;
+        }
+        Deck {
+            cards: list.to_vec(),
+            counts,
+            lines: Some(DeckLines::of_deck(list, MAX_LINES, 5.0, &clock)),
+        }
+    };
+    Race::new(net, "me".into(), [&deck("me"), &deck("opponent")])
+}
+
+/// The race of two plain sides (`race::told::case`), as JSON.
+#[pyfunction]
+fn race(case: &str) -> PyResult<String> {
+    let case = read(case)?;
+    catching(|| told::case(&case).json(false)).map_err(|_| bad("the race was not read"))
+}
+
 /// A marking's key, for the comparison: two markings are one position when it is the same.
 #[pyfunction]
 fn key(m: &Bound<'_, PyDict>) -> PyResult<Vec<(&'static str, f64)>> {
@@ -282,5 +472,6 @@ fn deepdeck_net_rs(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("OutOfTime", m.py().get_type::<OutOfTime>())?;
     m.add_function(wrap_pyfunction!(kept, m)?)?;
     m.add_function(wrap_pyfunction!(silent_parts, m)?)?;
+    m.add_function(wrap_pyfunction!(race, m)?)?;
     m.add_function(wrap_pyfunction!(key, m)?)
 }
