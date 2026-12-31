@@ -74,7 +74,7 @@ impl<'a> Finished<'a> {
         // (nor a combat half resolved)
         let fights = |p: &Sym| p.starts_with("atk:") || p.starts_with("blocking:");
         let fight = marking.iter().find(|(p, n)| *n >= 1.0 && fights(p));
-        if let Some(place) = due(marking).or(fight.map(|(p, _)| p)) {
+        if let Some(place) = due(net, marking).or(fight.map(|(p, _)| p)) {
             return Err(place);
         }
         if let Some(t) = net.enabled_transitions(marking).iter().find(|t| t.urgent) {
@@ -94,8 +94,8 @@ impl<'a> Finished<'a> {
     }
 }
 
-fn due(marking: &Marking) -> Option<Sym> {
-    due_now(marking).or_else(|| {
+fn due(net: &Live, marking: &Marking) -> Option<Sym> {
+    due_now(net, marking).or_else(|| {
         let strike = |p: &Sym| STRIKES.contains(&p.parts().0);
         let all = marking.iter().filter(|(p, n)| *n >= 1.0 && strike(p));
         all.map(|(p, _)| p).min()
@@ -103,10 +103,12 @@ fn due(marking: &Marking) -> Option<Sym> {
 }
 
 /// The same, less the strikes that wait for their step.
-fn due_now(marking: &Marking) -> Option<Sym> {
+fn due_now(net: &Live, marking: &Marking) -> Option<Sym> {
     let waits = |place: Sym| {
         let zone = place.parts().0;
-        (DUE.contains(&zone) || zone.ends_with("Req")) && !STRIKES.contains(&zone)
+        // (a card held under a permanent stays there: nothing resolves it)
+        let stays = zone == "held" && net.resolving(place).is_empty();
+        (DUE.contains(&zone) || zone.ends_with("Req")) && !STRIKES.contains(&zone) && !stays
     };
     let all = marking.iter().filter(|(p, n)| *n >= 1.0 && waits(*p));
     all.map(|(p, _)| p).min()
@@ -1106,7 +1108,7 @@ impl<'a> Search<'a> {
         if let Some(first) = waiting.first().filter(|_| !announced) {
             return self.answers(m, *first, mark);
         }
-        if let Some(place) = due_now(m) {
+        if let Some(place) = due_now(&self.net, m) {
             let found = self.owed(m, &enabled);
             return found.map(|(kind, made)| (kind, keep(made))).ok_or(place);
         }
@@ -1179,7 +1181,9 @@ impl<'a> Search<'a> {
             Some((_, step)) => step == "untap" || step == "cleanup",
             None => true,
         };
-        if apart || self.table || self.settled(&m, mark) || self.result(&m).is_some() {
+        // (what the first look starts from is no end of it)
+        let ends = self.opened > 1 && self.settled(&m, mark);
+        if apart || self.table || ends || self.result(&m).is_some() {
             return Ok((Kind::Chance, vec![(1.0, m, sym!("on"), mark)]));
         }
         self.next(&m, mark)

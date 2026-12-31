@@ -124,7 +124,7 @@ impl Search<'_> {
         let fights = self
             .active(m)
             .is_some_and(|(i, step)| Some(i) == brief.turn && FIGHT.contains(&step));
-        mark.top().is_none() && !fights && due(m).is_none()
+        mark.top().is_none() && !fights && due(&self.net, m).is_none()
     }
     /// The estimate there, made once for all the positions it reads the same.
     pub(super) fn settles_at(&mut self, id: u32, done: &Finished) -> Option<f64> {
