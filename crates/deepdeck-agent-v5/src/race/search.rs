@@ -45,7 +45,10 @@ pub struct Finished<'a>(&'a Marking);
 impl<'a> Finished<'a> {
     /// The place that still waits, otherwise.
     pub fn of(net: &Live, marking: &'a Marking) -> Result<Self, Sym> {
-        if let Some(place) = due(marking) {
+        // (nor a combat half resolved)
+        let fights = |p: &Sym| p.starts_with("atk:") || p.starts_with("blocking:");
+        let fight = marking.iter().find(|(p, n)| *n >= 1.0 && fights(p));
+        if let Some(place) = due(marking).or(fight.map(|(p, _)| p)) {
             return Err(place);
         }
         if let Some(t) = net.enabled_transitions(marking).iter().find(|t| t.urgent) {
@@ -895,6 +898,7 @@ mod tests {
             "held:me:cast:me:Ponder",
             "stack:me",
             "owed:legend:me",
+            "atk:me:Mockingbird",
         ] {
             let mut m = rest.clone();
             m.set(Sym::new(waits), 1.0);

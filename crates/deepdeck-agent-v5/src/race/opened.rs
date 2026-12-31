@@ -6,12 +6,12 @@
 //! are one position. What is opened next is where the most is still unknown: its probability times how far apart its bounds are.
 
 use super::duel::{
-    Begins, Brake, Card, Cost, Duel, Game, Listed, Mana, Player, Race, Stance, Table, next_path,
-    spread,
+    Begins, Brake, Card, Chance, Cost, Duel, Game, Mana, Player, Race, Stance, Table, spread,
 };
 use rustc_hash::FxHashMap;
 use std::cmp::Ordering;
 use std::collections::BinaryHeap;
+use std::rc::Rc;
 
 /// Where a position stands: a hand still to be dealt, class by class, or a turn to play.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -24,9 +24,46 @@ struct Node {
     chance: f64,
     /// How much of it each side may win at the very most.
     most: [f64; 2],
-    players: [Player; 2],
+    /// None once opened.
+    players: Option<Rc<[Player; 2]>>,
     next: Next,
+    /// The cards already drawn in this turn, which is played again up to the next draw.
+    drawn: Vec<u8>,
     opened: bool,
+}
+
+/// The cards of `drawn` in order, then nothing: `asked` keeps the next draw that is not told yet, as a chance node of its own.
+struct Told<'a> {
+    pools: [Vec<u8>; 2],
+    drawn: &'a [u8],
+    asked: Option<Vec<(u8, f64)>>,
+}
+impl Chance for Told<'_> {
+    fn draw(&mut self, side: usize) -> Option<u8> {
+        if self.asked.is_some() {
+            return None; // (the rest of this turn is not read)
+        }
+        let pool = &mut self.pools[side];
+        if let Some((card, rest)) = self.drawn.split_first() {
+            pool[usize::from(*card)] -= 1;
+            self.drawn = rest;
+            return Some(*card);
+        }
+        let all: f64 = pool.iter().map(|n| f64::from(*n)).sum();
+        if all > 0.0 {
+            let each = pool.iter().enumerate().filter(|(_, n)| **n > 0);
+            let each = each.map(|(c, n)| (c as u8, f64::from(*n) / all));
+            self.asked = Some(each.collect());
+        }
+        None
+    }
+    fn take(&mut self, side: usize, card: u8) -> bool {
+        let there = self.pools[side].get_mut(usize::from(card));
+        there.filter(|n| **n > 0).map(|n| *n -= 1).is_some()
+    }
+    fn back(&mut self, side: usize, card: u8) {
+        self.pools[side][usize::from(card)] += 1;
+    }
 }
 
 struct Waiting(f64, usize);
@@ -308,6 +345,10 @@ impl Opening<'_> {
     }
 
     fn put(&mut self, chance: f64, players: [Player; 2], next: Next) {
+        self.waits(chance, Rc::new(players), next, vec![]);
+    }
+
+    fn waits(&mut self, chance: f64, players: Rc<[Player; 2]>, next: Next, drawn: Vec<u8>) {
         let half = match next {
             Next::Turn(half) => half,
             Next::Deal { .. } => 0,
@@ -321,6 +362,7 @@ impl Opening<'_> {
             Next::Deal { side, class } => vec![1, side as u8, class as u8],
         };
         players.iter().for_each(|p| p.write(&mut key));
+        key.extend(&drawn);
         if let Some(at) = self.known.get(&key).copied()
             && !self.nodes[at].opened
         {
@@ -337,8 +379,9 @@ impl Opening<'_> {
         self.nodes.push(Node {
             chance,
             most,
-            players,
+            players: Some(players),
             next,
+            drawn,
             opened: false,
         });
         self.known.insert(key, at);
@@ -373,10 +416,11 @@ impl Opening<'_> {
     fn open(&mut self, at: usize) {
         self.nodes[at].opened = true;
         let (chance, next) = (self.nodes[at].chance, self.nodes[at].next);
-        let players = self.nodes[at].players.clone();
+        let players = self.nodes[at].players.take().expect("opened once");
+        let drawn = std::mem::take(&mut self.nodes[at].drawn);
         match next {
-            Next::Deal { side, class } => self.deal(chance, players, side, class),
-            Next::Turn(half) => self.play(chance, players, half),
+            Next::Deal { side, class } => self.deal(chance, (*players).clone(), side, class),
+            Next::Turn(half) => self.play(chance, players, half, &drawn),
         }
     }
 
@@ -421,7 +465,7 @@ impl Opening<'_> {
         }
     }
 
-    fn play(&mut self, chance: f64, players: [Player; 2], half: usize) {
+    fn play(&mut self, chance: f64, players: Rc<[Player; 2]>, half: usize, drawn: &[u8]) {
         let q = if half % 2 == 0 {
             self.first
         } else {
@@ -430,52 +474,46 @@ impl Opening<'_> {
         let begins = if half == 0 { self.begins } else { Begins::Turn };
         if self.alone.is_some_and(|one| one != q) {
             // (it untaps, blocks and counters)
-            let mut players = players;
+            let mut players = (*players).clone();
             let it = &mut players[q];
             it.seat.units.iter_mut().for_each(|u| u.tapped = false);
             it.mana = Mana::of(&it.seat.sources);
             self.put(chance, players, Next::Turn(half + 1));
             return;
         }
+        self.race.plays += 1;
+        let mut game = Game {
+            tables: self.tables,
+            players: (*players).clone(),
+            chance: Told {
+                pools: [players[0].seat.pool.clone(), players[1].seat.pool.clone()],
+                drawn,
+                asked: None,
+            },
+            turns: self.turns,
+            taken: [vec![], vec![]],
+        };
+        let won = game.turn(q, begins);
+        let (mut after, told, taken) = (game.players, game.chance, game.taken);
+        if let Some(asked) = told.asked {
+            for (card, p) in asked {
+                let mut more = drawn.to_vec();
+                more.push(card);
+                self.waits(chance * p, players.clone(), Next::Turn(half), more);
+            }
+            return;
+        }
         if self.alone.is_some() {
             self.reached[half / 2] += chance;
         }
-        let mut path = vec![];
-        loop {
-            self.race.plays += 1;
-            let mut game = Game {
-                tables: self.tables,
-                players: players.clone(),
-                chance: Listed {
-                    pools: [players[0].seat.pool.clone(), players[1].seat.pool.clone()],
-                    path,
-                    at: 0,
-                    weight: 1.0,
-                },
-                turns: self.turns,
-                taken: [vec![], vec![]],
-            };
-            let won = game.turn(q, begins);
-            let Game {
-                mut players,
-                chance: listed,
-                taken,
-                ..
-            } = game;
-            let p = chance * listed.weight;
-            self.taken[q][half / 2].push((taken[q].iter().sum(), p));
-            if let Some(winner) = won {
-                self.race.first[winner][half / 2] += p;
-            } else {
-                for (player, pool) in players.iter_mut().zip(listed.pools) {
-                    player.seat.pool = pool;
-                }
-                self.put(p, players, Next::Turn(half + 1));
+        self.taken[q][half / 2].push((taken[q].iter().sum(), chance));
+        if let Some(winner) = won {
+            self.race.first[winner][half / 2] += chance;
+        } else {
+            for (player, pool) in after.iter_mut().zip(told.pools) {
+                player.seat.pool = pool;
             }
-            path = listed.path;
-            if !next_path(&mut path) {
-                break;
-            }
+            self.put(chance, after, Next::Turn(half + 1));
         }
     }
 }
