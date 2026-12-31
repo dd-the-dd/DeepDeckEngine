@@ -3,6 +3,7 @@
 //! any more. It is a symmetry of what has been read, and nothing is averaged: whoever holds one of the two would play and win as
 //! with the other.
 
+use super::bits::low;
 use super::hands::Moved;
 use rustc_hash::{FxHashMap, FxHasher};
 use std::hash::{Hash, Hasher};
@@ -138,7 +139,7 @@ impl Parts {
             there.sort_unstable_by_key(|t| t.0);
             let mut hasher = FxHasher::default();
             for (class, p) in &there {
-                (class, p.to_bits()).hash(&mut hasher);
+                (class, low(*p)).hash(&mut hasher);
             }
             marks[hand as usize] = hasher.finish() | 1;
         }

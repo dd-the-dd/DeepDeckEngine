@@ -82,7 +82,7 @@ pub struct Card {
     pub full: Option<Cost>,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Sweep {
     pub mana: u8,
     /// Mana to pay on an earlier turn, for what grows on it first; and what it has then.
@@ -93,7 +93,7 @@ pub struct Sweep {
 }
 
 /// A card that can go to the graveyard, from the hand or from play.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Throw {
     pub card: u8,
     pub mana: u8,
@@ -129,7 +129,7 @@ pub struct Grown {
     pub when: When,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Cost {
     pub mana: u8,
     /// W, U, B, R, G, counted in `mana` too.
@@ -144,7 +144,7 @@ pub struct Cost {
     pub lands: u8,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Source {
     pub made: u8,
     /// Bits W, U, B, R, G; none: colourless.
@@ -219,7 +219,7 @@ pub struct Table {
 }
 
 /// What a permanent of the other side closes for as long as it stays.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Lock {
     /// No card reaches the graveyard any more; the ones there stay.
     pub graveyard: bool,
@@ -271,7 +271,7 @@ impl Seat {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Begins {
     /// It untaps and draws first.
     #[default]

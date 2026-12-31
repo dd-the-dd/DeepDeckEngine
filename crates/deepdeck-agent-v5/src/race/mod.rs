@@ -3,6 +3,7 @@
 
 pub mod asked;
 pub mod belief;
+mod bits;
 pub mod cells;
 pub mod clock;
 pub mod duel;

@@ -5,6 +5,7 @@
 //! Left out, and so worth nothing here: mana made once (rituals), abilities that take no life, the creatures a card makes besides
 //! its strongest, a permanent that closes something while it is still held, planeswalkers, and any effect the net has not read.
 
+use super::bits::Bits;
 use super::duel::{
     Begins, Body, Brake, Card, Cost, Duel, Grown, Growth, Line, Lock, Need, Race, Seat, Source,
     Sweep, Table, Throw, Unit, Way, When,
@@ -1727,12 +1728,18 @@ impl Reader {
                 "new alone",
                 "rough",
                 "rough alone",
+                "rough fine",
+                "fine rough",
+                "rough near",
             ][how as usize],
             || match how {
                 0 | 2 => super::quick::both_blind(tables, seats, at.first, at.begins),
                 1 => routes::both_blind(tables, seats, at.first, at.begins, &self.shared),
                 4 => routes::both_rough(tables, seats, at.first, at.begins, &self.shared),
                 5 => routes::both_rough(tables, seats, at.first, at.begins, &own),
+                6 => routes::both_rough_fine(tables, seats, at.first, at.begins, &self.shared),
+                7 => routes::both_fine_rough(tables, seats, at.first, at.begins, &self.shared),
+                8 => routes::both_rough_near(tables, seats, at.first, at.begins, &self.shared),
                 _ => routes::both_blind(tables, seats, at.first, at.begins, &own),
             },
         )
@@ -1743,8 +1750,7 @@ impl Reader {
     /// The same number for two positions between which the estimate makes no difference: it reads nothing else of them.
     pub fn reading(&self, marking: &Marking) -> u64 {
         let at = self.position(marking);
-        let all = (&at.tables, &at.seats, at.first, at.begins);
-        routes::key(format_args!("{all:?}"))
+        super::bits::key(&|into| ((&at.tables, &at.seats), (at.first, at.begins)).bits(into))
     }
     /// For the record: the same with each side's hazards, and what reading it cost, the position apart.
     /// `hands`: their hidden hand read as each hand it can be as well, when there are no more of them than that.

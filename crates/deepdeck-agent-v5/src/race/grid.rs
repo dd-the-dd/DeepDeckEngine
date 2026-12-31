@@ -1236,6 +1236,9 @@ impl<'a> Grid<'a> {
             "new alone",
             "rough",
             "rough alone",
+            "rough fine",
+            "fine rough",
+            "rough near",
         ]
         .into_iter()
         .enumerate()
@@ -1252,8 +1255,8 @@ impl<'a> Grid<'a> {
                         .map_or(Ir::Null, |v| Ir::from((1e4 * v).round() / 1e4))
                 })
                 .collect();
-            if [0, 1, 4].contains(&k) {
-                values.push(Ir::list(v));
+            if ![2, 3, 5].contains(&k) {
+                values.push(Ir::list(vec![Ir::from(name), Ir::list(v)]));
             }
             out.push((sym!("t {name}"), say(probe::take())));
         }
