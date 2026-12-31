@@ -1102,7 +1102,8 @@ impl<'a> Search<'a> {
             }
             if unnamed > 0 {
                 let mut lots = self.lots(m, i, mark);
-                let lost = lots.holds(unnamed - 1);
+                let alike = lots.alike(&self.pool(m, i));
+                let lost = lots.holds(unnamed - 1) * usize::from(!alike);
                 self.held.lost.set(self.held.lost.get() + lost);
                 let mut then = mark;
                 then.lots[i] = self.number(lots);

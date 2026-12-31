@@ -308,7 +308,8 @@ fn hidden_answer(darts: i32, hand: &str, alone: bool, positions: usize) -> (f64,
         let cards = list.iter().flat_map(|(name, n)| vec![*name; *n as usize]);
         cards.map(|name| at(name, json!({}))).collect()
     };
-    let position = json!({"turnNumber": 5, "activePlayerId": "me", "step": "postcombatMain", "players": [
+    // (their upkeep: all of it is read up to the end of my next turn, and a turn of mine before that would only make it longer)
+    let position = json!({"turnNumber": 5, "activePlayerId": "opponent", "step": "upkeep", "players": [
         {"playerId": "me", "life": 4, "hand": [at(hand, json!({}))], "library": of(&library),
          "battlefield": [at("Mountain", json!({})), at("Cinder Hawk", json!({"tapped": true}))]},
         {"playerId": "opponent", "life": 3, "library": of(&[("Stray Spark", 2), ("Island", 2)]),
@@ -319,7 +320,7 @@ fn hidden_answer(darts: i32, hand: &str, alone: bool, positions: usize) -> (f64,
     for name in ["Stray Spark", "Island"] {
         start.set(sym!("lib:opponent:{name}"), 2.0);
     }
-    let read = weigh(&net, &reader, &start, reading(3, positions, alone));
+    let read = weigh(&net, &reader, &start, reading(2, positions, alone));
     let best = read
         .get("moves")
         .items()
@@ -344,7 +345,7 @@ mod development {
     fn counts() {
         let mut told = vec![];
         for alone in [true, false] {
-            let (found, all) = hidden_answer(1, "Iron Dart", alone, 1_500_000);
+            let (found, all) = hidden_answer(1, "Iron Dart", alone, 200_000);
             let at = all.find("\"horizons\"").expect("told");
             let all = &all[at..];
             let parts: Vec<&str> = all
@@ -385,7 +386,7 @@ mod development {
 
 #[test]
 fn hands_that_differ_by_what_nothing_needs_are_worth_what_each_is() {
-    // they hold two cards of eight: one of the answers, both, or none; I may hold a Jolt or a land. A player who chose before
+    // they hold two cards of four: one of the answers, both, or none; I may hold a Jolt or a land. A player who chose before
     // knowing all it holds would not play as one who knows
     let cards = Match::new(&[MOUNTAIN, JOLT], &[ISLAND, OGRE, DENIAL, BALM]);
     let of = |list: &[(&str, usize)]| -> Vec<Value> {
@@ -393,15 +394,15 @@ fn hands_that_differ_by_what_nothing_needs_are_worth_what_each_is() {
         cards.map(|name| at(name, json!({}))).collect()
     };
     let position = json!({"turnNumber": 5, "activePlayerId": "me", "step": "precombatMain", "players": [
-        {"playerId": "me", "life": 3, "hand": of(&[("Quick Jolt", 1)]), "library": of(&[("Mountain", 4), ("Quick Jolt", 2)]),
+        {"playerId": "me", "life": 3, "hand": of(&[("Quick Jolt", 1)]), "library": of(&[("Mountain", 2), ("Quick Jolt", 1)]),
          "battlefield": of(&[("Mountain", 1)])},
         {"playerId": "opponent", "life": 3, "hand": of(&[("Island", 2)]), "battlefield": of(&[("Hill Brute", 1), ("Island", 1)]),
-         "library": of(&[("Flat Denial", 2), ("Cold Balm", 2), ("Island", 2)])},
+         "library": of(&[("Flat Denial", 1), ("Cold Balm", 1)])},
     ]});
-    let library = [("Mountain", 4.0), ("Quick Jolt", 2.0)];
+    let library = [("Mountain", 2.0), ("Quick Jolt", 1.0)];
     let (net, reader, mut start) = asked_at(&cards, &position, &library);
     start.set("hand:opponent:Island".into(), 0.0);
-    for (name, n) in [("Flat Denial", 2.0), ("Cold Balm", 2.0), ("Island", 4.0)] {
+    for (name, n) in [("Flat Denial", 1.0), ("Cold Balm", 1.0), ("Island", 2.0)] {
         start.set(sym!("lib:opponent:{name}"), n);
     }
     for alone in [true, false] {

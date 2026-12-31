@@ -134,6 +134,12 @@ fn odds(pool: &[(Sym, i64)], hand: &[(Sym, i64)]) -> f64 {
     all / ways(size, cards)
 }
 
+/// How far the value of the hand I hold may still be from that of two perfect plans, in chance to win: what it would gain by a
+/// better reply, and what they would if all they still have to gain, over all my hands, were against this one alone.
+fn off(slack: [f64; 2], each: f64, mine: f64) -> f64 {
+    (each + slack[1] / mine) / 2.0
+}
+
 fn named(m: &Marking, zone: &str, q: Sym) -> Vec<(Sym, i64)> {
     let prefix = format!("{zone}:{q}:");
     let mut out: Vec<(Sym, i64)> = m
@@ -550,9 +556,9 @@ impl<'a> Game<'a> {
             }
         };
         if whole {
+            let mine = self.mine;
             self.solve(&mut |rounds, slack, each| {
-                let solved = slack.iter().chain([&each]).all(|x| x / 2.0 < SOLVED);
-                solved || rounds >= LAST || late()
+                off(slack, each, mine) < SOLVED || rounds >= LAST || late()
             });
         }
         whole
@@ -664,8 +670,7 @@ impl<'a> Game<'a> {
                 "slack",
                 Ir::list(solved.slack.map(|x| share(x / 2.0)).to_vec()),
             )
-            // (what the hand I hold, or all of them, would still gain by the best reply)
-            .with("each", share(solved.each / 2.0))
+            .with("off", share(off(solved.slack, solved.each, self.mine)))
             .with("over", share(won))
             .with("cut", solved.cut as i64)
             .with("forgets", solved.forgets as i64)

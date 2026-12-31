@@ -52,6 +52,15 @@ impl Lots {
     pub fn cards(&self) -> i64 {
         self.0.iter().map(|lot| lot.cards).sum()
     }
+    /// Whether as much is known of each of them, for the cards of this pool: any one is then as good as another.
+    pub fn alike(&self, pool: &Pool) -> bool {
+        let same = |c: &(Sym, i64, u8)| {
+            self.0
+                .windows(2)
+                .all(|two| two[0].may(c.2) == two[1].may(c.2))
+        };
+        pool.iter().all(same)
+    }
     pub fn may_hold(&self, rank: u8) -> bool {
         rank != LATE && self.0.iter().any(|lot| lot.may(rank))
     }
