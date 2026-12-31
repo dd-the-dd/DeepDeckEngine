@@ -111,6 +111,8 @@ pub struct Grid<'a> {
     hands: [Hands; 2],
     /// By side and rank, the cards nobody had shown at the start.
     all: [Vec<i64>; 2],
+    /// By side and cell, the rank of the one name it has among those cards. None: several, and a card of it has no name.
+    only: [Vec<Option<usize>>; 2],
     nodes: Vec<Node>,
     left: VecDeque<u32>,
     known: FxHashMap<u64, u32>,
@@ -175,6 +177,7 @@ impl<'a> Grid<'a> {
             rounds: 0,
             hands: Default::default(),
             all: Default::default(),
+            only: Default::default(),
             nodes: vec![],
             left: VecDeque::new(),
             known: FxHashMap::default(),
@@ -261,6 +264,16 @@ impl<'a> Grid<'a> {
             }
             (sets[i], pools[i], self.prior[i]) = (set, pool, prior);
             self.all[i].clone_from(all);
+            let of = &hands;
+            let ranks = |cell| (0..all.len()).filter(move |k| of.cell(*k) == cell);
+            let only = (0..hands.cells()).map(|cell| {
+                let mut there = ranks(cell).filter(|k| all[*k] > 0);
+                match (there.next(), there.next()) {
+                    (_, Some(_)) => None,
+                    (one, _) => Some(one.unwrap_or(usize::from(hands.stands[cell]))),
+                }
+            });
+            self.only[i] = only.collect();
             self.hands[i] = hands;
         }
         self.put(root, sets, pools, 0, 1.0);
@@ -324,7 +337,7 @@ impl<'a> Grid<'a> {
             return *known;
         }
         let hands = &self.hands[i];
-        let named = |cell: usize| !hands.many(cell);
+        let named = |cell: usize| self.only[i][cell].is_some();
         let marks = hands.set(set);
         let marks = marks.iter().map(|id| {
             let class = hands.class(*id);
@@ -342,7 +355,7 @@ impl<'a> Grid<'a> {
         id
     }
 
-    /// The estimate for this pair of hands. A card whose cell is of several names is not named: its odds are those of the list, and so
+    /// The estimate for this pair of hands. A card whose cell has several names left in the list is not named: its odds are those of the list, and so
     /// are all those of a hand that is not named.
     fn estimate(&mut self, pair: Pairs) -> f64 {
         let began = Instant::now();
@@ -354,21 +367,27 @@ impl<'a> Grid<'a> {
             let class = (classes[i] != ANY).then(|| hands.class(classes[i]));
             for (k, copies) in self.all[i].iter().enumerate() {
                 let (cell, [hand, library]) = (hands.cell(k), self.table.place(i, k));
-                if hands.many(cell) {
-                    m.set(library, *copies as f64);
-                    continue;
+                match self.only[i][cell] {
+                    None => {
+                        m.set(library, *copies as f64);
+                        continue;
+                    }
+                    Some(one) if one != k => {
+                        m.set(library, 0.0);
+                        continue;
+                    }
+                    _ => {}
                 }
                 let held = class.map_or(0, |class| i64::from(class.hand[cell]));
                 m.set(hand, held as f64);
                 m.set(library, (hands.pool(pools[i])[cell] - held) as f64);
             }
             let top = class.map_or(&[][..], |class| &class.top);
-            for (d, cell) in top
-                .iter()
-                .enumerate()
-                .filter(|t| !hands.many(usize::from(*t.1)))
-            {
-                let name = names[usize::from(hands.stands[usize::from(*cell)])];
+            for (d, cell) in top.iter().enumerate() {
+                let Some(one) = self.only[i][usize::from(*cell)] else {
+                    continue;
+                };
+                let name = names[one];
                 m.set(sym!("top:{q}:{}:{name}", d + 1), 1.0);
             }
         }

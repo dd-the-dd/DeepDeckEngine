@@ -136,9 +136,6 @@ impl Hands {
     pub fn cells(&self) -> usize {
         self.stands.len()
     }
-    pub fn many(&self, cell: usize) -> bool {
-        self.many[cell]
-    }
     pub fn cell(&self, rank: usize) -> usize {
         usize::from(self.of[rank])
     }
