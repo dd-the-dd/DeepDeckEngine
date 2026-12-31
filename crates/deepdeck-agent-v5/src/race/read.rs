@@ -11,7 +11,7 @@ use super::duel::{
 };
 use super::opened::{Hazard, in_turn};
 use super::position::{Hidden, Position as Asked};
-use super::routes::{self, Arrival, arrival};
+use super::routes::{self, Arrival, arrival, arrival_by_hand};
 use super::search::Finished;
 use crate::deck::deck_lines::{DeckLines, card_of_kind};
 use crate::deck::win::{WinTargets, share};
@@ -1690,12 +1690,14 @@ impl Reader {
         routes::both_blind(tables, seats, at.first, at.begins)
     }
     /// For the record: the same with each side's hazards, and what reading it cost, the position apart.
+    /// `hands`: their hidden hand read as each hand it can be as well, when there are no more of them than that.
     /// `apart`: so many ways to draw told apart, a side's threats and the other's answers.
     pub fn arrival_told(
         &self,
         marking: &Marking,
         shown: bool,
         apart: Option<(usize, usize)>,
+        hands: usize,
     ) -> Ir {
         let began = std::time::Instant::now();
         let at = self.position(marking);
@@ -1722,7 +1724,15 @@ impl Reader {
                 "arrives": Ir::list(by.collect::<Vec<Ir>>()),
                 "silent": Ir::list(unread.collect::<Vec<Ir>>())})
         };
-        ir!({"win": share(found.mine), "lose": share(found.theirs), "unread": share(found.unread),
+        let began = std::time::Instant::now();
+        let by_hand = (hands > 0)
+            .then(|| arrival_by_hand(tables, seats, at.first, at.begins, shown, hands))
+            .flatten();
+        let by_hand = by_hand.map_or(Ir::Null, |(found, n)| {
+            ir!({"value": found.value().map_or(Ir::Null, share), "hands": n as i64,
+                "micros": 1e6 * began.elapsed().as_secs_f64()})
+        });
+        ir!({"byHand": by_hand, "win": share(found.mine), "lose": share(found.theirs), "unread": share(found.unread),
             "value": found.value().map_or(Ir::Null, share), "mine": side(0), "theirs": side(1),
             "leads": at.first == 0, "readMicros": 1e6 * read, "leafMicros": 1e6 * took})
     }
@@ -1853,5 +1863,50 @@ impl Reader {
             "lines": Ir::list(lines.collect::<Vec<Ir>>()),
             "seat": format!("{:?}", at.seats[side])
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// What a land does to creatures, from the rules the net is built from.
+    #[test]
+    fn a_land_that_holds_creatures_is_read_from_its_rules() {
+        let read = |rules: &str| Ir::parse(&format!("{{\"rules\":[{rules}]}}")).expect("rules");
+        let beast = |cost: &str| {
+            let text = format!("{{\"typeLine\":\"Creature\",\"manaCost\":\"{cost}\"}}");
+            Ir::parse(&text).expect("a card")
+        };
+        let (one, two) = (beast("{R}"), beast("{1}{G}"));
+        let bodies = [(3, &one), (5, &two)];
+        let tap = r#"{"kind":"tap","object":{"kind":"self"}}"#;
+        let creature = r#"{"kind":"cardTypeContains","value":"Creature"}"#;
+        let keeps = read(&format!(
+            r#"{{"kind":"activatedAbility","costs":[{tap}],
+            "declaration":[{{"kind":"chooseTargets","candidates":{{"where":{creature}}}}}],
+            "effects":[{{"kind":"preventDamage","recipient":{{"kind":"chosenTarget"}},"recipientAlsoSource":true}}]}}"#
+        ));
+        assert_eq!(grip(&keeps, &bodies).pins, Some((Cost::default(), 0)));
+        let taxes = read(&format!(
+            r#"{{"kind":"staticAbility","modifiers":[{{"kind":"grantTriggeredAbility",
+            "objects":{{"where":{creature}}},"ability":{{"event":{{"kind":"stepBegan"}},
+            "effects":[{{"kind":"tryPayCost","cost":{{"manaCost":"{{1}}"}}}},{{"kind":"destroyPermanent"}}]}}}}]}}"#
+        ));
+        assert_eq!(grip(&taxes, &bodies).rent, 1);
+        let grows = read(&format!(
+            r#"{{"kind":"replacementEffect","with":{{"kind":"putEnteringCounters","counter":"charge",
+            "count":{{"kind":"integer","value":1}}}}}},
+            {{"kind":"activatedAbility","costs":[{{"kind":"payMana","manaCost":"{{X}}{{X}}"}},{tap}],
+            "effects":[{{"kind":"putCounters","counter":"charge"}}]}},
+            {{"kind":"activatedAbility","costs":[{{"kind":"payMana","manaCost":"{{3}}"}},{tap},
+            {{"kind":"sacrificePermanent","permanent":{{"kind":"self"}}}}],
+            "effects":[{{"kind":"destroyPermanent","permanent":{{"kind":"eachPermanent","where":
+            {{"kind":"compare","left":{{"kind":"manaValueOf"}},
+            "right":{{"kind":"countCounters","counter":"charge","object":{{"kind":"self"}}}}}}}}}}]}}"#
+        ));
+        let found = grip(&grows, &bodies).sweeps;
+        let found: Vec<(u8, u8, u64)> = found.iter().map(|s| (s.mana, s.before, s.hits)).collect();
+        assert_eq!(found, [(3, 0, 1 << 3), (3, 2, 1 << 5)]);
     }
 }

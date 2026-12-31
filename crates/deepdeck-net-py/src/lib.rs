@@ -268,20 +268,23 @@ impl Reader {
         found.map_err(|_| bad("the hazards were not read"))
     }
     /// Who arrives first from each of these positions, as JSON: the estimate of a leaf of the search, and its cost.
-    #[pyo3(signature = (positions, decks, *, shown=false, apart=None))]
+    #[pyo3(signature = (positions, decks, *, shown=false, apart=None, hands=0))]
     fn arrivals(
         &self,
         positions: Vec<Bound<'_, PyDict>>,
         decks: &str,
         shown: bool,
         apart: Option<(usize, usize)>,
+        hands: usize,
     ) -> PyResult<String> {
         let decks = read(decks)?;
         let positions = positions.iter().map(marking);
         let positions: Vec<Marking> = positions.collect::<PyResult<_>>()?;
         let found = catching(|| {
             let made = racing(std::rc::Rc::new(self.0.fork()), &decks);
-            let told = positions.iter().map(|m| made.arrival_told(m, shown, apart));
+            let told = positions
+                .iter()
+                .map(|m| made.arrival_told(m, shown, apart, hands));
             Ir::list(told.collect::<Vec<Ir>>()).json(false)
         });
         found.map_err(|_| bad("the arrivals were not read"))

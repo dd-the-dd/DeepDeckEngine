@@ -1576,6 +1576,8 @@ impl Sheet {
                 // (it is not attacked into: the turn is lost, and no more)
                 return match (trade.once, stops) {
                     (true, false) => 0.0,
+                    // (it has to be there to attack later)
+                    (false, false) if usize::from(trade.until) < MOST => 0.0,
                     (false, true) => all,
                     _ => next.power.min(all),
                 };
@@ -2178,8 +2180,9 @@ impl Match<'_> {
             let both = [0, 1].map(|x| self.hazard(x, plans, apart));
             let r = self.told(&both);
             let lead = r.mine - r.theirs;
-            // (as likely to win either way: the way where the other side arrives later)
-            (if q == 0 { lead } else { -lead }) + LATER * lasts(&both[1 - q])
+            // (as likely to win either way: the way where it arrives sooner, or the other side later)
+            let lasts = LATER * (lasts(&both[1 - q]) - lasts(&both[q]));
+            (if q == 0 { lead } else { -lead }) + lasts
         };
         // (all the plans on few ways to draw; then, for each side's last word, the near ones on all of them)
         let last = |at: usize| !turns[at + 1..].contains(&turns[at]);
@@ -2190,7 +2193,16 @@ impl Match<'_> {
             for rank in 0..self.others(q, plans[q]).len() {
                 let mut tried = plans;
                 tried[q] = self.others(q, plans[q])[rank];
-                let more = lead(tried, q, ROUGH) - lead(plans, q, ROUGH);
+                // (to wait or not turns on what is still to draw: too few ways to draw say nothing of it)
+                let waits = tried[q].holds == 3 || plans[q].holds == 3;
+                if waits && !fine {
+                    continue;
+                }
+                let more = if waits {
+                    0.0
+                } else {
+                    lead(tried, q, ROUGH) - lead(plans, q, ROUGH)
+                };
                 let better = if fine {
                     more > -CLOSE && lead(tried, q, self.fine) > lead(plans, q, self.fine) + 1e-9
                 } else {
@@ -2224,6 +2236,95 @@ pub fn arrival(
         read: RefCell::default(),
     };
     race.settle().2
+}
+
+/// Every hand the other side may hold, cards that read the same being one, and its odds. None: more of them than `most`.
+fn hands(tables: [&Table; 2], seat: &Seat, most: usize) -> Option<Vec<(f64, Vec<u8>)>> {
+    let [mine, table] = tables;
+    let mut named = 0u64;
+    for need in table.lines.iter().flat_map(|l| &l.needs) {
+        let ways = need.ways.iter().flat_map(|w| [Some(w.card), w.finds]);
+        let cards = ways.flatten().chain(need.binned.iter().copied());
+        named |= cards.filter(|c| *c < 64).fold(0, |all, c| all | 1 << c);
+    }
+    // (what tells one of its cards from another by rank)
+    let marks = |of: &Card| {
+        let mut out = vec![of.misses, of.pins.map_or(0, |p| p.1)];
+        out.extend(of.sweeps.iter().map(|s| s.hits));
+        out
+    };
+    let mut masks: Vec<u64> = mine.cards.iter().flat_map(marks).collect();
+    let with = table.cards.iter().flat_map(|c| &c.throws).map(|t| t.with);
+    masks.extend(with.chain([named]));
+    masks.retain(|m| *m != 0);
+    let same = |a: usize, b: usize| {
+        let (x, y) = (a as u8, b as u8);
+        !has(named, x)
+            && table.cards[a] == table.cards[b]
+            && masks.iter().all(|m| has(*m, x) == has(*m, y))
+    };
+    let mut kinds: Vec<Vec<u8>> = vec![];
+    for card in (0..seat.pool.len()).filter(|c| seat.pool[*c] > 0) {
+        let known = kinds.iter_mut().find(|k| same(usize::from(k[0]), card));
+        let copies = (0..seat.pool[card]).map(|_| card as u8);
+        match known {
+            Some(of) => of.extend(copies),
+            None => kinds.push(copies.collect()),
+        }
+    }
+    let size: usize = kinds.iter().map(Vec::len).sum();
+    let mut all = vec![(1.0, vec![])];
+    let (mut left, dealt) = (size, seat.hidden.min(size));
+    for of in &kinds {
+        left -= of.len();
+        let mut next = vec![];
+        for (p, hand) in all {
+            let (p, hand): (f64, Vec<u8>) = (p, hand);
+            let short = dealt - hand.len();
+            for k in short.saturating_sub(left)..=short.min(of.len()) {
+                let odds = p * odds(of.len(), of.len() + left, short, k);
+                let more = hand.iter().chain(&of[..k]).copied().collect();
+                next.push((odds, more));
+            }
+        }
+        if next.len() > most {
+            return None;
+        }
+        all = next;
+    }
+    Some(all)
+}
+
+/// The race with the other side's hidden hand read as each hand it can be, at its exact odds: what the search finds once it
+/// has named that hand, on average. The chances are such that `value` is the average of the values, a race nobody is seen to win
+/// being worth one half; and how many hands. None: more than `most`. It costs a whole race for each hand.
+pub fn arrival_by_hand(
+    tables: [&Table; 2],
+    seats: [&Seat; 2],
+    first: usize,
+    begins: Begins,
+    shown: bool,
+    most: usize,
+) -> Option<(Arrival, usize)> {
+    let hands = hands(tables, seats[1], most)?;
+    let (mut mine, mut read) = (0.0, 0.0);
+    for (odds, hand) in &hands {
+        let mut it = seats[1].clone();
+        for card in hand {
+            it.pool[usize::from(*card)] -= 1;
+        }
+        it.hidden -= hand.len();
+        it.hand.extend(hand);
+        let found = arrival(tables, [seats[0], &it], first, begins, shown);
+        mine += odds * found.value().unwrap_or(0.5);
+        read += odds * (found.mine + found.theirs);
+    }
+    let found = Arrival {
+        mine: read * mine,
+        theirs: read * (1.0 - mine),
+        unread: 1.0 - read,
+    };
+    Some((found, hands.len()))
 }
 
 /// The same with both hands named: each side plans on what it sees, and the plans then meet.
@@ -2329,7 +2430,9 @@ pub fn silent(table: &Table, card: usize) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::super::duel::{Body, Cost, Line, Lock, Need, Source, Unit, Way as Meets};
+    use super::super::duel::{
+        Body, Cost, Line, Lock, Need, Source, Sweep, Throw, Unit, Way as Meets,
+    };
     use super::*;
     use crate::deck::line_odds::comb;
 
@@ -2614,6 +2717,187 @@ mod tests {
         it.life = 12.0;
         me.life = 16.0;
         assert!(worth(cards(), &me, &it, &plain()) > 0.9);
+    }
+
+    #[test]
+    fn one_answer_more_never_speeds_the_other_side_up() {
+        let kill = |upto: f64| Card {
+            brake: Some(Brake::Kill { upto }),
+            ..spell(1)
+        };
+        // (a blocker that stops one attack, a removal for the small one, a removal for any)
+        let their = Table {
+            cards: vec![Card::default(), kill(3.0), kill(9.0)],
+            lines: vec![],
+        };
+        let mut me = seat(0, &[40]);
+        me.units = [(2.0, 2.0), (3.0, 3.0), (5.0, 5.0)]
+            .map(|(power, toughness)| there(beast(power, toughness)))
+            .to_vec();
+        let by = |answers: &[u8]| {
+            let mut it = seat(3, &[40, 0, 0]);
+            it.units = vec![there(beast(1.0, 1.0))];
+            it.hand = answers.to_vec();
+            let blocks = Plan { holds: 1, ..FIRST };
+            let none = plain();
+            let sheet = Sheet::new([&none, &their], [&me, &it], None, BEHIND, [FIRST, blocks]);
+            (0..MOST).map(|n| sheet.won(n)).collect::<Vec<f64>>()
+        };
+        for hand in [&[1][..], &[2], &[1, 1], &[1, 2], &[2, 2]] {
+            let (fewer, all) = (by(&hand[1..]), by(hand));
+            let never = fewer.iter().zip(&all).all(|(a, b)| *b <= a + 1e-9);
+            assert!(never, "{hand:?}: {all:?}, {fewer:?} without the first");
+        }
+    }
+
+    #[test]
+    fn a_removal_still_to_draw_opens_the_way() {
+        let mine = |brake| Table {
+            cards: vec![Card { brake, ..spell(1) }, Card::default()],
+            lines: vec![],
+        };
+        let (mut me, mut it) = (seat(4, &[10, 30]), seat(4, &[40]));
+        me.units = vec![there(beast(4.0, 4.0))];
+        it.units = vec![there(beast(5.0, 5.0))];
+        let waits = Plan { holds: 2, ..FIRST };
+        let won = |table: &Table| {
+            let none = plain();
+            Sheet::new([table, &none], [&me, &it], None, BEHIND, [FIRST, waits]).won(MOST - 1)
+        };
+        is(won(&mine(None)), 0.0);
+        assert!(won(&mine(Some(Brake::Kill { upto: 5.0 }))) > 0.5);
+    }
+
+    #[test]
+    fn a_land_slows_the_other_side_by_what_it_takes_away() {
+        let land = Card {
+            land: true,
+            stays: true,
+            ..Card::default()
+        };
+        let sweep = Sweep {
+            mana: 1,
+            hits: 1,
+            ..Sweep::default()
+        };
+        let lands = [
+            Card {
+                pins: Some((Cost::default(), 0)),
+                ..land.clone()
+            },
+            Card {
+                rent: 1,
+                ..land.clone()
+            },
+            Card {
+                sweeps: vec![sweep],
+                ..land.clone()
+            },
+        ];
+        let their = Table {
+            cards: vec![Card {
+                body: Some(beast(4.0, 4.0)),
+                ..spell(2)
+            }],
+            lines: vec![],
+        };
+        let mut it = seat(0, &[0]);
+        it.units = vec![Unit {
+            card: Some(0),
+            ..there(beast(4.0, 4.0))
+        }];
+        let value = |of: &Card, play: bool| {
+            let mine = Table {
+                cards: vec![of.clone(), Card::default()],
+                lines: vec![],
+            };
+            let mut me = seat(2, &[0, 40]);
+            me.units = vec![there(beast(1.0, 1.0))];
+            if play {
+                me.play = vec![(0, 0)];
+            } else {
+                me.hand = vec![0];
+            }
+            let found = arrival([&mine, &their], [&me, &it], 0, Begins::Turn, true);
+            found.mine - found.theirs
+        };
+        for of in &lands {
+            for play in [true, false] {
+                let (with, without) = (value(of, play), value(&land, play));
+                assert!(with > without + 0.5, "{of:?} {play}: {with}, {without}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_piece_wanted_in_the_graveyard_gets_there_from_the_hand() {
+        let mut line = wins(&[0]);
+        (line.needs[0].binned, line.needs[0].ways) = (vec![0], vec![]);
+        let outlet = Card {
+            throws: vec![Throw {
+                card: 0,
+                ..Throw::default()
+            }],
+            ..piece()
+        };
+        let mine = Table {
+            cards: vec![Card::default(), outlet, Card::default()],
+            lines: vec![line],
+        };
+        let won = |hand: &[u8], closed: bool| {
+            let mut me = seat(4, &[0, 0, 40]);
+            me.hand = hand.to_vec();
+            let lock = Lock {
+                graveyard: true,
+                lines: 0,
+            };
+            me.locks.extend(closed.then_some(lock));
+            let (none, it) = (plain(), seat(0, &[40]));
+            Sheet::new([&mine, &none], [&me, &it], None, BEHIND, [FIRST; 2]).won(1)
+        };
+        is(won(&[0, 1], false), 1.0);
+        is(won(&[0], false), 0.0);
+        is(won(&[0, 1], true), 0.0);
+    }
+
+    #[test]
+    fn a_hidden_hand_is_worth_the_average_of_the_hands_it_may_be() {
+        let their = Table {
+            cards: vec![
+                Card {
+                    burn: 3.0,
+                    ..spell(1)
+                },
+                // (two that do the same)
+                spell(2),
+                spell(2),
+            ],
+            lines: vec![],
+        };
+        let mut me = seat(0, &[40]);
+        (me.life, me.units) = (9.0, vec![there(beast(4.0, 4.0))]);
+        let it = |hand: &[u8]| {
+            let mut it = seat(2, &[6, 4, 10]);
+            it.hidden = 2 - hand.len();
+            for card in hand {
+                it.pool[usize::from(*card)] -= 1;
+            }
+            it.hand = hand.to_vec();
+            it
+        };
+        let none = plain();
+        let read = |it: &Seat| {
+            let found = arrival_by_hand([&none, &their], [&me, it], 0, Begins::Turn, true, 100);
+            let (found, hands) = found.expect("few hands");
+            (found.value().expect("a race"), hands)
+        };
+        let (value, hands) = read(&it(&[]));
+        assert_eq!(hands, 3);
+        // 20 cards, 6 of them burn
+        let odds = [14.0 * 13.0, 2.0 * 6.0 * 14.0, 6.0 * 5.0].map(|n| n / 380.0);
+        let named = [&[1, 2], &[0, 1], &[0, 0]].map(|hand| read(&it(hand)).0);
+        is(value, odds.iter().zip(named).map(|(p, v)| p * v).sum());
+        assert!(named[0] > named[2] + 0.1);
     }
 
     #[test]
