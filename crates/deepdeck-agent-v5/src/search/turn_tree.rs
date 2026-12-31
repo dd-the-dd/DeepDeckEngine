@@ -1497,7 +1497,30 @@ impl TurnTree {
         m
     }
 
+    #[track_caller]
     pub fn note(&self, root: &Marking, m: &Marking, q: Sym) -> f64 {
+        if cfg!(debug_assertions) || std::env::var_os("DEEPDECK_CHECK_SETTLED").is_some() {
+            let waiting: Vec<_> = self.net.waiting(m).iter().map(|p| p.to_string()).collect();
+            let settled = self.net.settle(m);
+            let moved: Vec<_> = m
+                .iter()
+                .filter(|(p, n)| settled.at(*p) != *n)
+                .map(|(p, _)| p.to_string())
+                .collect();
+            let owed: Vec<_> = m
+                .iter()
+                .filter(|(p, n)| {
+                    *n > 0.0 && p.split(':').next().is_some_and(|z| z.ends_with("Req"))
+                })
+                .map(|(p, _)| p.to_string())
+                .collect();
+            if !waiting.is_empty() || !moved.is_empty() || !owed.is_empty() {
+                eprintln!(
+                    "UNSETTLED {} stack {waiting:?} urgent {moved:?} owed {owed:?}",
+                    std::panic::Location::caller()
+                );
+            }
+        }
         let k = (false, marking_key(m));
         let known = self.notes.borrow().get(&k).copied();
         let v = known.unwrap_or_else(|| {
