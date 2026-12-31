@@ -1172,7 +1172,7 @@ impl<'a> Search<'a> {
             Some((_, step)) => step == "untap" || step == "cleanup",
             None => true,
         };
-        if apart || self.table || self.result(&m).is_some() {
+        if apart || self.table || self.settled(&m, mark) || self.result(&m).is_some() {
             return Ok((Kind::Chance, vec![(1.0, m, sym!("on"), mark)]));
         }
         self.next(&m, mark)
