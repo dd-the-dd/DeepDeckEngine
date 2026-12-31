@@ -6,10 +6,11 @@
 //! What it finds is a line of the net fired from the position to the win, the opponent answering nothing. A line is shown;
 //! none found proves nothing.
 
+use crate::deck::win::Push;
 use crate::search::step::PLENTY;
 use deepdeck_net::marking::MarkingKey;
 use deepdeck_net::pynum::pymax;
-use deepdeck_net::{Live, Map, Marking, Set, Sym, Transition, sym};
+use deepdeck_net::{Ir, Live, Map, Marking, Set, Sym, Transition, ir, sym};
 use std::cmp::Reverse;
 use std::collections::{BinaryHeap, VecDeque};
 use std::sync::Arc;
@@ -103,6 +104,76 @@ fn payments(net: &Live, m: &Marking, side: Sym, t: &Transition) -> Vec<(Played, 
     out
 }
 
+/// What a round trip leaves its player with, beyond all it gives back.
+#[derive(Clone, Debug, Default)]
+pub struct Gain {
+    /// What it takes from the opponent.
+    pub push: Push,
+    /// Cards drawn or put elsewhere from my library, mana, life, and what else there is more of: permanents, counters.
+    pub draws: f64,
+    pub mana: f64,
+    pub life: f64,
+    pub more: Map<Sym, f64>,
+}
+
+impl Gain {
+    pub fn any(&self) -> bool {
+        self.push.any()
+            || self.draws > 0.0
+            || self.mana > 0.0
+            || self.life > 0.0
+            || !self.more.is_empty()
+    }
+
+    /// Whether it is of each kind `other` is of.
+    pub fn holds(&self, other: &Gain) -> bool {
+        let axes = |g: &Gain| {
+            [
+                g.push.life,
+                g.push.poison,
+                g.push.mill,
+                g.draws,
+                g.mana,
+                g.life,
+            ]
+        };
+        let same = axes(self).into_iter().zip(axes(other));
+        same.into_iter().all(|(a, b)| b <= 0.0 || a > 0.0)
+            && other.more.keys().all(|place| self.more.contains_key(place))
+    }
+
+    pub fn told(&self) -> Ir {
+        let more = self.more.iter().map(|(place, n)| (*place, Ir::from(*n)));
+        ir!({
+            "life": self.push.life, "poison": self.push.poison, "theirLibrary": self.push.mill, "draws": self.draws,
+            "mana": self.mana, "myLife": self.life, "more": Ir::map(more.collect::<Vec<(Sym, Ir)>>())
+        })
+    }
+}
+
+/// What there is more of for `side` at `m` than at `was`.
+pub(crate) fn brings(was: &Marking, m: &Marking, side: Sym, foe: Sym) -> Gain {
+    let up = |place: Sym| pymax(m.at(place) - was.at(place), 0.0);
+    let down = |place: Sym| pymax(was.at(place) - m.at(place), 0.0);
+    let kept = ["perms", "boost", "tough", "ctr", "pctr"].map(|zone| format!("{zone}:{side}"));
+    let grown = m.iter().map(|(p, _)| p);
+    let grown = grown.filter(|p| kept.iter().any(|front| p.starts_with(front.as_str())));
+    Gain {
+        push: Push {
+            life: pymax(life(was, foe) - life(m, foe), 0.0),
+            poison: up(sym!("poison:{foe}")),
+            mill: down(sym!("lib:{foe}")),
+        },
+        draws: down(sym!("lib:{side}")),
+        mana: up(sym!("mana:{side}")),
+        life: pymax(life(m, side) - life(was, side), 0.0),
+        more: grown
+            .map(|p| (p, up(p)))
+            .filter(|(_, n)| *n > 0.0)
+            .collect(),
+    }
+}
+
 /// A line to the win: what is played, move after move. The first may be answers alone, to what waits already.
 #[derive(Clone, Debug)]
 pub struct Repeated {
@@ -118,12 +189,12 @@ struct Node {
     m: Marking,
 }
 
-pub(super) fn life(m: &Marking, q: Sym) -> f64 {
+pub(crate) fn life(m: &Marking, q: Sym) -> f64 {
     m.at(sym!("startLife:{q}")) + m.at(sym!("lifeGained:{q}")) - m.at(sym!("lifeLost:{q}"))
 }
 /// What `side` had at `start` and no longer has: what a round trip has still to give back, one move for each at best. A permanent
 /// that was tapped and is there untapped is given back.
-pub(super) fn owed(start: &Marking, m: &Marking, side: Sym) -> f64 {
+pub(crate) fn owed(start: &Marking, m: &Marking, side: Sym) -> f64 {
     let (inside, last) = (format!(":{side}:"), format!(":{side}"));
     start
         .iter()
@@ -277,7 +348,7 @@ pub(crate) fn answered(
 }
 
 /// The positions after a move whose triggers wait, one ability activated before the last of them has resolved.
-fn over_triggers(
+pub(crate) fn over_triggers(
     net: &Live,
     m: &Marking,
     side: Sym,
@@ -317,7 +388,7 @@ fn over_triggers(
 
 /// `trip` played again from `m`: the same moves and rooms, any card drawn. None when one of them is not there.
 /// It ends as soon as `foe` has lost.
-pub(super) fn again(
+pub(crate) fn again(
     net: &Live,
     m: &Marking,
     (side, foe): (Sym, Sym),
@@ -373,6 +444,19 @@ pub fn plays_on(net: &Live, m: &Marking, side: Sym, answers: &Played) -> Option<
     again(net, m, (side, foe), given, &Eye { round, veil }).map(|(_, m)| m)
 }
 
+/// The position these moves lead to from `m`, with nothing hidden of it.
+pub(crate) fn played_as_is(
+    net: &Live,
+    m: &Marking,
+    side: Sym,
+    script: &[Played],
+    round: &Set<Sym>,
+) -> Option<Marking> {
+    let foe = net.players.iter().copied().find(|q| *q != side)?;
+    let veil = &|m: Marking| m;
+    again(net, m, (side, foe), script, &Eye { round, veil }).map(|(_, m)| m)
+}
+
 /// Whether these moves, played from `m`, leave the opponent with a lost game.
 pub fn wins_on(net: &Live, m: &Marking, side: Sym, script: &[Played]) -> bool {
     let Some(foe) = net.players.iter().copied().find(|q| *q != side) else {
@@ -381,6 +465,48 @@ pub fn wins_on(net: &Live, m: &Marking, side: Sym, script: &[Played]) -> bool {
     let round = &round(net, side, &of_mana);
     let veil = &|m: Marking| m;
     again(net, m, (side, foe), script, &Eye { round, veil }).is_some_and(|(_, m)| lost(&m, foe))
+}
+
+/// A round trip that wins nothing by itself and leaves something more each time: what leads to it, its moves, what each brings.
+#[derive(Clone, Debug)]
+pub struct Growing {
+    pub before: Vec<Played>,
+    pub trip: Vec<Played>,
+    pub gain: Gain,
+}
+
+/// Up to `rounds` times round, `before` made first, while there is time: the position after each.
+pub fn grown(
+    net: &Live,
+    m: &Marking,
+    side: Sym,
+    growing: &Growing,
+    rounds: usize,
+    more: &dyn Fn() -> bool,
+) -> Vec<Marking> {
+    let Some(foe) = net.players.iter().copied().find(|q| *q != side) else {
+        return vec![];
+    };
+    let round = &round(net, side, &of_mana);
+    let eye = &Eye {
+        round,
+        veil: &|m: Marking| m,
+    };
+    let Some((_, mut now)) = again(net, m, (side, foe), &growing.before, eye) else {
+        return vec![];
+    };
+    let mut out = vec![];
+    while out.len() < rounds && more() {
+        let Some((_, next)) = again(net, &now, (side, foe), &growing.trip, eye) else {
+            break;
+        };
+        if owed(&now, &next, side) > 0.0 || !brings(&now, &next, side, foe).any() {
+            break;
+        }
+        now = next;
+        out.push(now.clone());
+    }
+    out
 }
 
 /// A line that repeats one move of `side`, or a round trip of several, until the opponent has lost, the shortest of those found; `side` may play now, or
@@ -392,25 +518,36 @@ pub fn repeated_win(
     effort: Effort,
     more: &dyn Fn() -> bool,
 ) -> Option<Repeated> {
+    repeated_or_growing(net, marking, side, effort, more).0
+}
+
+/// The same, and the round trips found on the way that win nothing by themselves, one for each kind of gain.
+pub fn repeated_or_growing(
+    net: &Live,
+    marking: &Marking,
+    side: Sym,
+    effort: Effort,
+    more: &dyn Fn() -> bool,
+) -> (Option<Repeated>, Vec<Growing>) {
+    let mut growing = vec![];
     let veil = &|m: Marking| m;
-    let looked = |round: &Set<Sym>, effort: Effort| {
+    let mut looked = |round: &Set<Sym>, effort: Effort| {
         let eye = &Eye { round, veil };
-        repeated_from(net, marking, side, effort, eye, more)
+        read_from(net, marking, side, effort, eye, more, &mut growing)
     };
     // what costs nothing comes first: there are many ways to pay on a wide board, and the time may end on them
     let free = &round(net, side, &|_| false);
-    if let Some(found) = looked(free, effort) {
-        return Some(found);
+    let mut found = looked(free, effort);
+    if found.is_none() {
+        let round = &round(net, side, &of_mana);
+        let paid = Effort {
+            paid: true,
+            ..effort
+        };
+        // (then a creature a trigger untaps is tapped again before it does)
+        found = looked(round, paid).or_else(|| looked(round, Effort { over: true, ..paid }));
     }
-    let round = &round(net, side, &of_mana);
-    let paid = Effort {
-        paid: true,
-        ..effort
-    };
-    looked(round, paid).or_else(|| {
-        // (a creature a trigger untaps is tapped again before it does)
-        looked(round, Effort { over: true, ..paid })
-    })
+    (found, growing)
 }
 
 /// The same, each position looked at this way.
@@ -421,6 +558,18 @@ pub(super) fn repeated_from(
     effort: Effort,
     eye: &Eye,
     more: &dyn Fn() -> bool,
+) -> Option<Repeated> {
+    read_from(net, marking, side, effort, eye, more, &mut vec![])
+}
+
+fn read_from(
+    net: &Live,
+    marking: &Marking,
+    side: Sym,
+    effort: Effort,
+    eye: &Eye,
+    more: &dyn Fn() -> bool,
+    growing: &mut Vec<Growing>,
 ) -> Option<Repeated> {
     let foe = net.players.iter().copied().find(|q| *q != side)?;
     let round = eye.round;
@@ -547,7 +696,28 @@ pub(super) fn repeated_from(
         while let Some(start) = before.filter(|b| *b != usize::MAX) {
             before = nodes[start].from.as_ref().map(|(from, _)| *from);
             let taken = life(&nodes[start].m, foe) - life(&m, foe);
-            if taken <= 0.0 || !same_rooms(&nodes[start].m, &m, side) {
+            if !same_rooms(&nodes[start].m, &m, side) {
+                continue;
+            }
+            if taken <= 0.0 {
+                let was = &nodes[start].m;
+                let gain = brings(was, &m, side, foe);
+                // (one that draws is looked for apart: `digs`)
+                if gain.any()
+                    && gain.draws <= 0.0
+                    && life(&m, side) >= life(was, side)
+                    && owed(was, &m, side) <= 0.0
+                    && !growing.iter().any(|held| held.gain.holds(&gain))
+                {
+                    let trip = line_to(&nodes, at, start);
+                    let there = again(net, &m, (side, foe), &trip, eye);
+                    if there.is_some_and(|(_, next)| {
+                        owed(&m, &next, side) <= 0.0 && brings(&m, &next, side, foe).any()
+                    }) {
+                        let before = line_to(&nodes, start, usize::MAX);
+                        growing.push(Growing { before, trip, gain });
+                    }
+                }
                 continue;
             }
             let trip = line_to(&nodes, at, start);

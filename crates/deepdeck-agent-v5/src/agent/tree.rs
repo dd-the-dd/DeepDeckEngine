@@ -40,7 +40,7 @@ use crate::search::comparator::{ON_BATTLEFIELD, compare, view};
 use crate::search::debts::on_scale;
 use crate::search::premove::{Plan, Point, once_less};
 use crate::search::relevant::postponed;
-use crate::search::repeats::{Effort, move_at, repeated_win};
+use crate::search::repeats::{Effort, Growing, move_at, repeated_or_growing};
 use crate::search::scenarios::{Choice, Line, PLAYS};
 use crate::search::step::Step;
 use crate::search::turn_tree::{Bras, Objet, Ordre, Ouvre, Partie, Tirage, TurnTree};
@@ -2887,13 +2887,21 @@ impl TreeAgent {
 
     /// A move that is there again once it has resolved, played until it wins: a line like another, longer than those the turn's
     /// search reads; its answers are read by the playouts.
-    fn repeated(&self, decision: &Decision, tree: &TurnTree, root: &Marking) -> Option<Line> {
+    fn repeated(
+        &self,
+        decision: &Decision,
+        tree: &TurnTree,
+        root: &Marking,
+        growing: &mut Vec<Growing>,
+    ) -> Option<Line> {
         if !decision.is("priority") || decision.game.raw.get("stack").truthy() {
             return None;
         }
         let until = self.now() + REPEAT_SHARE * self.left();
         let more = || self.counted.is_some() || self.now() < until;
-        let found = repeated_win(&tree.net, root, me(), Effort::default(), &more)?;
+        let (found, grows) = repeated_or_growing(&tree.net, root, me(), Effort::default(), &more);
+        *growing = grows;
+        let found = found?;
         // (a first element with no move of mine is an answer to what waits: not here, the stack is empty)
         let steps: Vec<Step> = found
             .line
@@ -3025,7 +3033,8 @@ impl TreeAgent {
         self.stand(decision, &root);
         let given = choice;
         // (looked for first, with all the time there is: the win it finds is a fact, what follows is weighed)
-        let repeated = self.repeated(decision, &tree, &root);
+        let mut growing = vec![];
+        let repeated = self.repeated(decision, &tree, &root, &mut growing);
         let sought = self.win_sought(&tree, decision, &root);
         let all_in = self.all_in(&tree, decision, &root);
         let mut choice = if decision.game.step().contains("Main") {
@@ -3074,6 +3083,17 @@ impl TreeAgent {
             self.count("dig.certain");
             return self.dug_for(choice, dug.as_ref(), net);
         }
+        if self.scripts.borrow().is_empty() && !growing.is_empty() {
+            let waiting = choice
+                .lines
+                .iter()
+                .filter(|li| waits(net, li))
+                .map(|li| li.value);
+            let idle = first_max(waiting, |v| *v).unwrap_or(choice.standing);
+            choice
+                .lines
+                .extend(self.grown_lines(decision, &tree, &root, &growing, idle));
+        }
         let mut moves: Map<Sym, Line> = Map::default();
         let mut called: Map<Sym, Sym> = Map::default();
         // v3.2 stops at the moves two turns cannot make better than its best one: over four turns they may be
@@ -3089,6 +3109,11 @@ impl TreeAgent {
             let Some((key, name)) = self.move_of(decision, net, line) else {
                 continue;
             }; // (the Engine does not offer it)
+            let key = if self.grows(line) {
+                sym!("{key}#{}", line.label)
+            } else {
+                key
+            };
             moves.entry(key).or_insert_with(|| line.clone());
             called.entry(key).or_insert(name);
         }

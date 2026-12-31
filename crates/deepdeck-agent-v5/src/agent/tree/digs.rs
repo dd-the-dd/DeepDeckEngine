@@ -11,8 +11,12 @@ use crate::agent::decision::{Action, Decision, attempt, text};
 use crate::agent::planner::{meet, names};
 use crate::agent::stack::read_stack;
 use crate::agent::value::{TreeAgent, me};
+use crate::search::debts::on_scale;
 use crate::search::digs::{Found, dig, dig_round, played_through, wins_through, won_with};
-use crate::search::repeats::{Effort, Played, move_at, plays_on, wins_on};
+use crate::search::repeats::{
+    Effort, Growing, Played, grown, move_at, of_mana, played_as_is, plays_on, round as round_of,
+    wins_on,
+};
 use crate::search::scenarios::{Choice, Line};
 use crate::search::step::Step;
 use crate::search::turn_tree::TurnTree;
@@ -160,6 +164,8 @@ fn answers_of(net: &Live, m: &Marking, on: &Transition, script: &Script) -> Opti
 enum Aim {
     /// The line wins once it is played to its end; with a card of my hand, the rest of it not looked at.
     Win { kept: Option<Sym> },
+    /// The line is played to its end for what it leaves, so many times round.
+    Gain { rounds: usize },
     /// The moves from `trip` on are made again until one of these cards has come.
     Card {
         trip: usize,
@@ -269,6 +275,11 @@ impl Script {
                 let rest = &self.moves[self.at..];
                 wins_on(net, m, me(), rest) || wins_through(net, m, me(), rest, round, *kept)
             }
+            Aim::Gain { .. } => {
+                let whole = &round_of(net, me(), &of_mana);
+                let rest = &self.moves[self.at..];
+                played_as_is(net, m, me(), rest, whole).is_some()
+            }
             Aim::Card { trip, wanted, .. } => {
                 let last = wanted.values().map(|card| card.last).max();
                 let rest = &self.moves[self.at..];
@@ -297,6 +308,10 @@ impl Script {
                 "goal": "win", "with": Ir::from(*kept),
                 "move": self.at as i64, "of": self.moves.len() as i64
             }),
+            Aim::Gain { rounds } => ir!({
+                "goal": "gain", "rounds": *rounds as i64,
+                "move": self.at as i64, "of": self.moves.len() as i64
+            }),
             Aim::Card {
                 trip,
                 drawn,
@@ -313,6 +328,86 @@ impl Script {
 }
 
 impl TreeAgent {
+    /// The round trips that leave something more each time, as lines like the others: each played as many times as it can be, and
+    /// as few as leave as good a position. What they are worth is said by the playouts, from the position they lead to.
+    pub(super) fn grown_lines(
+        &self,
+        decision: &Decision,
+        tree: &TurnTree,
+        root: &Marking,
+        found: &[Growing],
+        idle: f64,
+    ) -> Vec<Line> {
+        let mut out = vec![];
+        let until = self.now() + REPEAT_SHARE * self.left().max(0.0);
+        let more = || self.counted.is_some() || self.now() < until;
+        tree.compte(root);
+        let _timed = Timed(&*tree.e);
+        tree.e.deadline.set(None);
+        // (None: the position is not read)
+        let read = |m: &Marking| catching(|| on_scale(tree.acquis(root, m, me()))).ok();
+        let Some(here) = read(root) else {
+            return out;
+        };
+        let worth = |m: &Marking| read(m).unwrap_or(f64::NEG_INFINITY);
+        for growing in found {
+            let most = Effort::default().moves / growing.trip.len().max(1);
+            let ends = grown(&tree.net, root, me(), growing, most, &more);
+            let Some(last) = ends.len().checked_sub(1) else {
+                continue;
+            };
+            // (the times round looked at: each twice the one before, and the last)
+            let mut looked: Vec<usize> = (0..)
+                .map(|k| (1 << k) - 1)
+                .take_while(|at| *at < last)
+                .collect();
+            looked.push(last);
+            let values: Vec<f64> = looked.iter().map(|at| worth(&ends[*at])).collect();
+            let best = first_max(values.iter().copied(), |v| *v).unwrap_or(here);
+            let fewest = values.iter().position(|v| *v >= best).unwrap_or(0);
+            let mut chosen = vec![(looked[fewest], values[fewest])];
+            if looked[fewest] != last {
+                chosen.push((last, *values.last().expect("the last one is looked at")));
+            }
+            for (at, value) in chosen.into_iter().filter(|(_, value)| value.is_finite()) {
+                let trips = std::iter::repeat_n(&growing.trip, at + 1).flatten();
+                let moves: Vec<Played> = growing.before.iter().chain(trips).cloned().collect();
+                let steps: Vec<Step> = moves.iter().flatten().map(|id| Step::new(*id)).collect();
+                let first = moves
+                    .first()
+                    .and_then(|first| first.get(move_at(&tree.net, first)?));
+                let Some(first) = first else {
+                    continue;
+                };
+                let rounds = at + 1;
+                let label = sym!(
+                    "{}, {rounds} times round",
+                    tree.net.transitions.need(*first).label
+                );
+                let line = Line {
+                    value: idle + value - here,
+                    plays: moves.len() as i64,
+                    ..Line::new(steps, ends[at].clone(), label)
+                };
+                self.count("growing.found");
+                let script = Script::new(decision, label, moves, Aim::Gain { rounds });
+                self.scripts.borrow_mut().push(script);
+                out.push(line);
+            }
+        }
+        out
+    }
+
+    /// Whether this line is a repetition for what it leaves: it is weighed beside the lines that begin with the same move.
+    pub(super) fn grows(&self, line: &Line) -> bool {
+        let scripts = self.scripts.borrow();
+        let gains = |script: &&Script| matches!(script.aim, Aim::Gain { .. });
+        scripts
+            .iter()
+            .filter(gains)
+            .any(|script| script.label == line.label)
+    }
+
     /// What a round trip that draws leads to from here, looked for with a part of the time of its own.
     pub(super) fn dig_found(
         &self,
@@ -803,6 +898,7 @@ impl TreeAgent {
     ) -> Option<&'a Action> {
         let kept: Set<Sym> = match &script.aim {
             Aim::Win { kept } => kept.iter().copied().collect(),
+            Aim::Gain { .. } => Set::default(),
             Aim::Card { wanted, .. } => wanted.keys().copied().collect(),
         };
         let kept: Vec<Set<Sym>> = kept.iter().map(|card| names(Some(*card))).collect();
