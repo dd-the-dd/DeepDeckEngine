@@ -6,68 +6,35 @@
 //! picks for each of its own hands, never by the other's. When the odds change the plans are chosen again, never copied: each
 //! public history has its own, over the same positions.
 //!
-//! Solved by regret matching (CFR+, each time guessing that the next gains are the last ones), over every hand and every chance at
-//! its own weight. What each side could still gain by the best reply is measured (`slack`): the value is between the two.
+//! The plans are found by `solve`, over every hand and every chance at its own weight. What each side could still gain by the best
+//! reply is measured (`slack`): the value is between the two.
 //!
 //! A horizon (the end of this turn, then of the next one) has an answer once all of it is read.
 
-use super::game::{LAST, Reading, SOLVED, off};
-use super::hands::{Event, Hands, Moved, Went, orders};
+use super::game::{Reading, off};
+use super::hands::{Event, Hands, Went, orders};
 use super::read::Reader;
 use super::search::table::{Cards, Change, How, Step, Table, To, Top};
 use super::search::{Proven, Search};
+use super::solve::{Edge, Given, Kind, Plans, Solved};
 use deepdeck_net::{Ir, Live, Map, Marking, Sym, ir, sym};
 use rustc_hash::{FxHashMap, FxHasher};
 use std::hash::{Hash, Hasher};
 use std::rc::Rc;
 use std::time::Instant;
 
-/// How many improvements between two measures of what is left to gain.
-const BETWEEN: usize = 25;
-/// A way back to a position already passed: worth nothing to either side.
-const CUT: u32 = u32::MAX;
-
-struct Edge {
-    to: u32,
-    /// By side, what becomes of its hands. None: each stays itself.
-    by: [Option<Rc<Moved>>; 2],
-}
 struct Act {
     name: Sym,
     edges: Vec<Edge>,
-}
-#[derive(Clone)]
-enum Kind {
-    Open,
-    /// The same worth for all the hands.
-    End(f64),
-    /// By hand of mine, then of theirs.
-    Grid(Rc<Vec<f64>>),
-    /// All the edges of its single act happen, each at its odds.
-    Chance,
-    Choice(usize),
 }
 struct Node {
     at: u32,
     sets: [u32; 2],
     pools: [u32; 2],
     told: u64,
-    kind: Kind,
+    /// None: not read yet.
+    kind: Option<Kind>,
     acts: Vec<Act>,
-}
-
-/// The two plans found and what they are worth, by node and hand; won less lost.
-#[derive(Default)]
-struct Solved {
-    plan: Vec<Vec<f64>>,
-    slack: [f64; 2],
-    /// By move at the start, what it is worth to the hand I hold; no number: it cannot make it.
-    moves: Vec<f64>,
-    each: f64,
-    rounds: usize,
-    cut: usize,
-    /// How much of what the plans lead to is a game over.
-    over: f64,
 }
 
 pub struct Grid<'a> {
@@ -193,11 +160,11 @@ impl<'a> Grid<'a> {
         }
         let here = self.table.seen(at);
         let kind = match here.over {
-            Some(value) => Kind::End(value),
-            None if here.last => Kind::Grid(self.estimates(at, sets, pools)),
+            Some(value) => Some(Kind::End(value)),
+            None if here.last => Some(Kind::Grid(self.estimates(at, sets, pools))),
             None => {
                 self.left.push(id);
-                Kind::Open
+                None
             }
         };
         self.nodes.push(Node {
@@ -365,7 +332,7 @@ impl<'a> Grid<'a> {
         match &*step {
             Step::Stuck(place) => {
                 *self.stuck.entry(*place).or_insert(0) += 1;
-                self.nodes[id as usize].kind = Kind::End(0.0);
+                self.nodes[id as usize].kind = Some(Kind::End(0.0));
                 return;
             }
             Step::On(to) => acts.push(Act {
@@ -512,11 +479,11 @@ impl<'a> Grid<'a> {
             self.lost += met.iter().filter(|m| !**m).count();
         }
         let node = &mut self.nodes[id as usize];
-        node.kind = match whose {
+        node.kind = Some(match whose {
             _ if acts.is_empty() => Kind::End(0.0),
             Some(side) if acts.len() > 1 => Kind::Choice(side),
             _ => Kind::Chance,
-        };
+        });
         node.acts = acts;
     }
 
@@ -562,103 +529,15 @@ impl<'a> Grid<'a> {
     }
 
     fn solve(&mut self, late: &dyn Fn() -> bool) {
-        let odds = self.prior[0][self.mine];
-        let mut flat = Flat::new(
-            &mut self.nodes,
-            &self.hands,
-            [&self.prior[0], &self.prior[1]],
-        );
-        let mut now = flat.even();
-        let mut regret: Vec<Vec<f64>> = now.iter().map(|p| vec![0.0; p.len()]).collect();
-        let mut sum = regret.clone();
-        let mut found = Solved::default();
-        for round in 1.. {
-            for side in 0..2 {
-                flat.brings(&now);
-                let before = now.clone();
-                let weight = (round * round) as f64;
-                flat.weighs(
-                    side,
-                    &mut |node, values, worth, own| {
-                        let acts = values.len() / worth.len();
-                        let (plan, regret, sum) =
-                            (&mut now[node], &mut regret[node], &mut sum[node]);
-                        for c in 0..worth.len() {
-                            let of = c * acts..(c + 1) * acts;
-                            let mut all = 0.0;
-                            for a in of.clone().filter(|a| !values[*a].is_nan()) {
-                                sum[a] += weight * own[c] * plan[a];
-                                let gain = values[a] - worth[c];
-                                regret[a] = (regret[a] + gain).max(0.0);
-                                plan[a] = (regret[a] + gain).max(0.0);
-                                all += plan[a];
-                            }
-                            let some =
-                                values[of.clone()].iter().filter(|v| !v.is_nan()).count() as f64;
-                            for a in of.filter(|a| !values[*a].is_nan()) {
-                                plan[a] = if all > 0.0 { plan[a] / all } else { 1.0 / some };
-                            }
-                        }
-                    },
-                    Some(&before),
-                );
-            }
-            if round % BETWEEN != 0 {
-                continue;
-            }
-            let plan = flat.shares(&sum);
-            flat.brings(&plan);
-            let mut slack = [0.0; 2];
-            let mut each = 0.0;
-            let mut moves = vec![];
-            let mine = self.mine;
-            for side in 0..2 {
-                let value = flat.weighs(side, &mut |_, _, _, _| {}, Some(&plan));
-                let mut first = |node: usize, values: &[f64], worth: &[f64], _: &[f64]| {
-                    if node == 0 && side == 0 {
-                        moves = values
-                            .chunks(values.len() / worth.len())
-                            .nth(mine)
-                            .unwrap_or(&[])
-                            .to_vec();
-                    }
-                };
-                let reply = flat.weighs(side, &mut first, None);
-                let gains = reply[0]
-                    .iter()
-                    .zip(&value[0])
-                    .map(|(a, b)| (a - b).max(0.0));
-                let gains: Vec<f64> = gains.collect();
-                slack[side] = gains
-                    .iter()
-                    .zip(&self.prior[side])
-                    .map(|(g, p)| g * p)
-                    .sum();
-                if side == 0 {
-                    each = gains[mine];
-                }
-            }
-            let ends = off(slack, each, odds) < SOLVED || round >= LAST || late();
-            if ends
-                || found.rounds == 0
-                || off(slack, each, odds) < off(found.slack, found.each, odds)
-            {
-                found = Solved {
-                    over: flat.over(),
-                    plan,
-                    moves,
-                    slack,
-                    each,
-                    rounds: round,
-                    cut: flat.cut,
-                };
-            }
-            if ends {
-                break;
-            }
-        }
-        self.seconds[3] = flat.grids();
-        self.solved = Some(found);
+        let given = self.nodes.iter().map(|n| Given {
+            kind: n.kind.clone().unwrap_or(Kind::End(0.0)),
+            hands: [0, 1].map(|i| self.hands[i].set(n.sets[i]).len()),
+            acts: n.acts.iter().map(|a| &a.edges[..]).collect(),
+        });
+        let given: Vec<Given> = given.collect();
+        let mut plans = Plans::new(&given, [&self.prior[0], &self.prior[1]]);
+        self.solved = Some(plans.solve(self.mine, late));
+        self.seconds[3] = plans.grids();
     }
 
     /// My moves with my real hand, the best first: the odds my plan gives each, and my chance to win after it, answering their plan the
@@ -667,15 +546,10 @@ impl<'a> Grid<'a> {
         let (Some(solved), Some(root)) = (&self.solved, self.nodes.first()) else {
             return vec![];
         };
-        if !matches!(root.kind, Kind::Choice(0)) {
-            return vec![];
-        }
-        let acts = root.acts.len();
-        let plan = &solved.plan[0][self.mine * acts..(self.mine + 1) * acts];
-        let all = root.acts.iter().zip(plan).zip(&solved.moves);
-        let all = all.filter(|(_, value)| !value.is_nan());
+        let all = root.acts.iter().zip(&solved.moves);
+        let all = all.filter(|(_, (_, value))| !value.is_nan());
         let mut out: Vec<(Sym, f64, f64)> = all
-            .map(|((act, odds), value)| (act.name, *odds, (value + 1.0) / 2.0))
+            .map(|(act, (odds, value))| (act.name, *odds, (value + 1.0) / 2.0))
             .collect();
         out.sort_by(|a, b| b.2.total_cmp(&a.2));
         out
@@ -704,7 +578,7 @@ impl<'a> Grid<'a> {
         let edges: usize = edges
             .map(|e| e.by.iter().flatten().map(|by| by.from.len()).sum::<usize>())
             .sum();
-        let ends = |n: &&Node| matches!(n.kind, Kind::Grid(_));
+        let ends = |n: &&Node| matches!(n.kind, Some(Kind::Grid(_)));
         let seconds = ir!({"net": self.table.seconds, "estimates": self.seconds[0], "hands": self.seconds[1],
             "plans": self.seconds[2], "gridsOnce": self.seconds[3]});
         let out = ir!({"horizon": i64::from(self.rounds), "finished": whole, "opened": self.opened as i64,
@@ -730,279 +604,4 @@ impl<'a> Grid<'a> {
             .with("cut", solved.cut as i64)
             .with("rounds", solved.rounds as i64)
     }
-}
-
-/// The nodes in the order they come, with the odds of each hand where they are.
-struct Flat<'n> {
-    nodes: &'n [Node],
-    first_last: Vec<u32>,
-    prior: [&'n [f64]; 2],
-    /// By side and node: the odds that each of its hands comes there, by chance and by its own plan.
-    odds: [Vec<Vec<f64>>; 2],
-    /// By side, node and edge: how much of these odds the edge brings.
-    brought: [Vec<Vec<f64>>; 2],
-    /// By node where a side chooses: by hand and move, whether it can.
-    can: Vec<Vec<bool>>,
-    cut: usize,
-}
-
-/// What is asked at each choice of a side: the node, the worth of each move by hand (no number: it cannot), that of the hand, its odds.
-type Sees<'s> = dyn FnMut(usize, &[f64], &[f64], &[f64]) + 's;
-
-fn each(by: &Option<Rc<Moved>>, size: usize, f: &mut dyn FnMut(usize, usize, f64)) {
-    match by {
-        None => (0..size).for_each(|c| f(c, c, 1.0)),
-        Some(by) => {
-            for ((i, j), p) in by.from.iter().zip(&by.to).zip(&by.by) {
-                f(*i as usize, *j as usize, *p);
-            }
-        }
-    }
-}
-
-impl<'n> Flat<'n> {
-    fn new(nodes: &'n mut [Node], hands: &[Hands; 2], prior: [&'n [f64]; 2]) -> Self {
-        // (a way back is cut, the rest put in order)
-        let mut state = vec![0u8; nodes.len()];
-        let (mut order, mut cut) = (vec![], 0);
-        let mut stack = vec![(0u32, 0usize)];
-        state[0] = 1;
-        while let Some((at, next)) = stack.pop() {
-            let mut edges = nodes[at as usize]
-                .acts
-                .iter_mut()
-                .flat_map(|a| &mut a.edges);
-            let Some(edge) = edges.nth(next) else {
-                state[at as usize] = 2;
-                order.push(at);
-                continue;
-            };
-            stack.push((at, next + 1));
-            if edge.to == CUT {
-                cut += 1;
-                continue;
-            }
-            match state[edge.to as usize] {
-                0 => {
-                    state[edge.to as usize] = 1;
-                    stack.push((edge.to, 0));
-                }
-                1 => {
-                    cut += 1;
-                    edge.to = CUT;
-                }
-                _ => {}
-            }
-        }
-        order.reverse();
-        let nodes = &*nodes;
-        let odds = [0, 1].map(|i| {
-            let size = |n: &Node| vec![0.0; hands[i].set(n.sets[i]).len()];
-            nodes.iter().map(size).collect::<Vec<_>>()
-        });
-        let edges = |n: &Node| n.acts.iter().map(|a| a.edges.len()).sum::<usize>();
-        let brought = [0, 1].map(|_| {
-            nodes
-                .iter()
-                .map(|n| vec![0.0; edges(n)])
-                .collect::<Vec<_>>()
-        });
-        let can = nodes.iter().enumerate().map(|(id, n)| {
-            let Kind::Choice(side) = n.kind else {
-                return vec![];
-            };
-            let size = odds[side][id].len();
-            let mut can = vec![false; size * n.acts.len()];
-            for (a, act) in n.acts.iter().enumerate() {
-                for edge in &act.edges {
-                    each(&edge.by[side], size, &mut |c, _, _| {
-                        can[c * n.acts.len() + a] = true
-                    });
-                }
-            }
-            can
-        });
-        let can = can.collect();
-        Self {
-            nodes,
-            first_last: order,
-            prior,
-            odds,
-            brought,
-            can,
-            cut,
-        }
-    }
-    /// Every move a hand can make as likely.
-    fn even(&self) -> Vec<Vec<f64>> {
-        self.shares(
-            &self
-                .can
-                .iter()
-                .map(|c| vec![0.0; c.len()])
-                .collect::<Vec<_>>(),
-        )
-    }
-    fn shares(&self, of: &[Vec<f64>]) -> Vec<Vec<f64>> {
-        let all = of.iter().zip(&self.can).zip(self.nodes);
-        all.map(|((of, can), node)| {
-            let mut out = vec![0.0; of.len()];
-            let acts = node.acts.len().max(1);
-            for (c, can) in can.chunks(acts).enumerate() {
-                let of = &of[c * acts..(c + 1) * acts];
-                let all: f64 = of.iter().sum();
-                let some = can.iter().filter(|x| **x).count().max(1) as f64;
-                for (a, can) in can.iter().enumerate().filter(|x| *x.1) {
-                    out[c * acts + a] = if all > 0.0 {
-                        of[a] / all
-                    } else {
-                        f64::from(u8::from(*can)) / some
-                    };
-                }
-            }
-            out
-        })
-        .collect()
-    }
-
-    /// The odds of every hand everywhere, both sides keeping to these plans.
-    fn brings(&mut self, plan: &[Vec<f64>]) {
-        for side in 0..2 {
-            self.odds[side].iter_mut().for_each(|o| o.fill(0.0));
-            self.odds[side][0].copy_from_slice(self.prior[side]);
-            for id in &self.first_last {
-                let id = *id as usize;
-                let node = &self.nodes[id];
-                if node.acts.is_empty() {
-                    continue;
-                }
-                let here = std::mem::take(&mut self.odds[side][id]);
-                let own = matches!(node.kind, Kind::Choice(whose) if whose == side);
-                let mut e = 0;
-                for (a, act) in node.acts.iter().enumerate() {
-                    for edge in &act.edges {
-                        let mut all = 0.0;
-                        if edge.to != CUT {
-                            let there = &mut self.odds[side][edge.to as usize];
-                            each(&edge.by[side], here.len(), &mut |i, j, p| {
-                                let odds = here[i]
-                                    * p
-                                    * if own {
-                                        plan[id][i * node.acts.len() + a]
-                                    } else {
-                                        1.0
-                                    };
-                                there[j] += odds;
-                                all += odds;
-                            });
-                        }
-                        self.brought[side][id][e] = all;
-                        e += 1;
-                    }
-                }
-                self.odds[side][id] = here;
-            }
-        }
-    }
-
-    /// What each hand of `side` is worth to it at each node, against all the hands of the other at their odds. Its plan, or the best
-    /// reply when there is none.
-    fn weighs(&self, side: usize, sees: &mut Sees, plan: Option<&Vec<Vec<f64>>>) -> Vec<Vec<f64>> {
-        let (sign, other) = (if side == 0 { 1.0 } else { -1.0 }, 1 - side);
-        let mut worth: Vec<Vec<f64>> = vec![vec![]; self.nodes.len()];
-        for id in self.first_last.iter().rev() {
-            let id = *id as usize;
-            let (node, theirs) = (&self.nodes[id], &self.odds[other][id]);
-            let size = self.odds[side][id].len();
-            let all: f64 = theirs.iter().sum();
-            if let Kind::End(value) = node.kind {
-                worth[id] = vec![sign * value * all; size];
-                continue;
-            }
-            if let Kind::Grid(grid) = &node.kind {
-                worth[id] = against(grid, side, theirs, size);
-                continue;
-            }
-            let acts = node.acts.len();
-            let own = matches!(node.kind, Kind::Choice(whose) if whose == side);
-            let columns = if own { acts } else { 1 };
-            let mut values = vec![0.0; size * columns];
-            if own {
-                let cannot = values.iter_mut().zip(&self.can[id]).filter(|v| !*v.1);
-                cannot.for_each(|v| *v.0 = f64::NAN);
-            }
-            let mut e = 0;
-            for (a, act) in node.acts.iter().enumerate() {
-                for edge in &act.edges {
-                    let brought = self.brought[other][id][e];
-                    e += 1;
-                    if edge.to == CUT || brought <= 0.0 {
-                        continue;
-                    }
-                    // (this way there is a share of all the ways there: what is believed is the same by each)
-                    let to = edge.to as usize;
-                    let share = brought / self.odds[other][to].iter().sum::<f64>();
-                    let column = if own { a } else { 0 };
-                    each(&edge.by[side], size, &mut |i, j, p| {
-                        values[i * columns + column] += share * p * worth[to][j]
-                    });
-                }
-            }
-            if !own {
-                worth[id] = values;
-                continue;
-            }
-            worth[id] = (0..size)
-                .map(|c| {
-                    let of = &values[c * acts..(c + 1) * acts];
-                    let some = of.iter().enumerate().filter(|v| !v.1.is_nan());
-                    match plan {
-                        Some(plan) => some.map(|(a, v)| v * plan[id][c * acts + a]).sum(),
-                        None => some.map(|v| *v.1).reduce(f64::max).unwrap_or(0.0),
-                    }
-                })
-                .collect();
-            sees(id, &values, &worth[id], &self.odds[side][id]);
-        }
-        worth
-    }
-
-    /// How long the products of all the grids take, once for each side.
-    fn grids(&self) -> f64 {
-        let began = Instant::now();
-        let mut all = 0.0;
-        for (id, node) in self.nodes.iter().enumerate() {
-            if let Kind::Grid(grid) = &node.kind {
-                for side in 0..2 {
-                    all += against(
-                        grid,
-                        side,
-                        &self.odds[1 - side][id],
-                        self.odds[side][id].len(),
-                    )[0];
-                }
-            }
-        }
-        std::hint::black_box(all);
-        began.elapsed().as_secs_f64()
-    }
-    fn over(&self) -> f64 {
-        let ends = self.nodes.iter().enumerate();
-        let ends = ends.filter(|(_, n)| matches!(n.kind, Kind::End(v) if v.abs() == 1.0));
-        let odds = |i: usize, id: usize| self.odds[i][id].iter().sum::<f64>();
-        ends.map(|(id, _)| odds(0, id) * odds(1, id)).sum()
-    }
-}
-
-/// A grid times the odds of the other side's hands.
-fn against(grid: &[f64], side: usize, theirs: &[f64], size: usize) -> Vec<f64> {
-    if side == 0 {
-        let row = |row: &[f64]| row.iter().zip(theirs).map(|(v, p)| v * p).sum();
-        return grid.chunks(theirs.len()).map(row).collect();
-    }
-    let mut out = vec![0.0; size];
-    for (row, p) in grid.chunks(size).zip(theirs) {
-        out.iter_mut().zip(row).for_each(|(o, v)| *o -= p * v);
-    }
-    out
 }

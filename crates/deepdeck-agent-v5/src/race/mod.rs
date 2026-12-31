@@ -15,6 +15,7 @@ pub mod ranked;
 pub mod read;
 pub mod routes;
 pub mod search;
+pub mod solve;
 #[cfg(test)]
 mod tests;
 pub mod told;
