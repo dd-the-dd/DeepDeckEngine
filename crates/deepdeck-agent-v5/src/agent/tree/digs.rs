@@ -145,10 +145,14 @@ fn answers_of(net: &Live, m: &Marking, on: &Transition, script: &Script) -> Opti
     }
     let mut waits = on.inputs.iter().map(|(p, _)| *p);
     let waits = waits.find(|p| p.starts_with("trig:"))?;
-    let mut ways = script.answers.iter().map(|id| net.transitions.need(*id));
-    let way = ways.find(|t| t.is("trigger") && t.takes(waits))?;
+    let ways = script.answers.iter().map(|id| net.transitions.need(*id));
+    let ways: Vec<Arc<Transition>> = ways.collect();
+    let at = (ways.iter()).position(|t| t.is("trigger") && t.takes(waits))?;
+    // (with what it asks in its turn, up to the next trigger: the cards it draws)
+    let rest = ways[at + 1..].iter().take_while(|t| !t.is("trigger"));
+    let said: Played = [&ways[at]].into_iter().chain(rest).map(|t| t.id).collect();
     let there = m.with(waits, m.at(waits) + 1.0);
-    Some(net.settle(&net.try_fire(&there, &way)?))
+    plays_on(net, &there, me(), &said)
 }
 
 /// What the moves of a repetition are for.
@@ -637,34 +641,6 @@ impl TreeAgent {
         let stands = script.come(&m).is_some() || script.holds(&tree.net, &m);
         if !stands {
             self.count("stands.gone");
-            eprintln!(
-                "DIAG at {} round {} moves {:?} answers {:?} aim {:?}",
-                script.at, script.round, script.moves, script.answers, script.aim
-            );
-            eprintln!("DIAG root {:?}", root.iter().collect::<Vec<_>>());
-            eprintln!("DIAG m {:?}", m.iter().collect::<Vec<_>>());
-            let mut now = crate::search::digs::veiled(m.clone(), me(), None);
-            for id in script.moves[script.at..].iter().flatten() {
-                let ways: Vec<Sym> = tree
-                    .net
-                    .enabled_transitions(&now)
-                    .iter()
-                    .map(|t| t.id)
-                    .collect();
-                eprintln!("DIAG {id} there {} enabled {ways:?}", ways.contains(id));
-                let t = tree.net.transitions.need(*id);
-                let Some(next) = tree.net.try_fire(&now, &t) else {
-                    break;
-                };
-                now = tree.net.settle(&next);
-            }
-            let ways: Vec<Sym> = tree
-                .net
-                .enabled_transitions(&now)
-                .iter()
-                .map(|t| t.id)
-                .collect();
-            eprintln!("DIAG end {ways:?}");
         }
         stands
     }
