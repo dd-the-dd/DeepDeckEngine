@@ -118,6 +118,8 @@ struct Node {
     kind: Kind,
     low: f64,
     high: f64,
+    /// The same bounds with nothing taken from an estimate: only games won and lost count.
+    sure: (f64, f64),
     /// From the finished positions reached so far, chances weighed. None: none was.
     seen: Option<f64>,
     branches: Vec<Branch>,
@@ -221,6 +223,7 @@ impl<'a> Search<'a> {
             kind: Kind::Open,
             low: -1.0,
             high: 1.0,
+            sure: (-1.0, 1.0),
             seen: None,
             branches: vec![],
             at: Some(at),
@@ -272,7 +275,8 @@ impl<'a> Search<'a> {
         let at = node.at.take().expect("a node is opened once");
         let (round, mark) = (node.round, (node.dealt, node.deal));
         self.opened += 1;
-        let over = self.result(&at).or_else(|| {
+        let result = self.result(&at);
+        let over = result.or_else(|| {
             // (the last cleanup read: just before the other side renews, for all that comes before takes no time)
             let last = round + 1 == self.rounds;
             let ends = round >= self.rounds
@@ -285,6 +289,9 @@ impl<'a> Search<'a> {
             self.valued += 1;
             let node = &mut self.nodes[id as usize];
             (node.kind, node.low, node.high, node.seen) = (Kind::End, value, value, Some(value));
+            if result.is_some() {
+                node.sure = (value, value);
+            }
             return;
         }
         let (kind, made) = match self.next(&at, mark) {
@@ -706,12 +713,16 @@ impl<'a> Search<'a> {
     }
 
     fn weigh(&mut self, id: u32) {
-        let Some((low, high, seen)) = weighed(&self.nodes, id) else {
+        let bounds = |n: &Node| (n.low, n.high);
+        let Some((low, high)) = weighed(&self.nodes, id, &bounds) else {
             return;
         };
+        let sure = weighed(&self.nodes, id, &|n| n.sure).unwrap_or((-1.0, 1.0));
+        let seen = estimated(&self.nodes, id);
         let node = &mut self.nodes[id as usize];
         // (bounds never widen: another way to the same position may have been weighed since)
         (node.low, node.high, node.seen) = (node.low.max(low), node.high.min(high), seen);
+        node.sure = (node.sure.0.max(sure.0), node.sure.1.min(sure.1));
     }
 
     /// The branch to go down, none when all of them are settled or lead back.
@@ -804,12 +815,14 @@ impl<'a> Search<'a> {
     }
 
     pub fn told(&self) -> Ir {
-        let share = |x: f64| Ir::from((10_000.0 * x).round() / 10_000.0);
+        // (my chance to win: a game nobody won counts for one half)
+        let share = |x: f64| Ir::from((5_000.0 * (x + 1.0)).round() / 10_000.0);
+        let sure = |n: &Node| Ir::list(vec![share(n.sure.0), share(n.sure.1)]);
         let seen = |n: &Node| n.seen.map_or(Ir::Null, share);
         let root = &self.nodes[0];
         let moves = root.branches.iter().map(|(p, to, name)| {
             let kid = &self.nodes[*to as usize];
-            ir!({"move": *name, "chance": *p, "low": share(kid.low), "high": share(kid.high), "seen": seen(kid)})
+            ir!({"move": *name, "chance": *p, "low": share(kid.low), "high": share(kid.high), "seen": seen(kid), "sure": sure(kid)})
         });
         let won = |round: u8| {
             let end = |n: &&Node| n.kind == Kind::End && n.round == round && n.seen == Some(1.0);
@@ -818,7 +831,7 @@ impl<'a> Search<'a> {
         let kinds = |k: Kind| self.nodes.iter().filter(|n| n.kind == k).count() as i64;
         let stuck = self.stuck.iter().map(|(p, n)| (*p, Ir::from(*n)));
         ir!({
-            "low": share(root.low), "high": share(root.high), "seen": seen(root), "decided": self.decided(),
+            "low": share(root.low), "high": share(root.high), "seen": seen(root), "sure": sure(root), "decided": self.decided(),
             "moves": Ir::list(moves.collect::<Vec<Ir>>()),
             // (the ways to win found, by the renewals the other side had before)
             "won": Ir::list((0..self.rounds).map(won).collect::<Vec<Ir>>()),
@@ -831,42 +844,47 @@ impl<'a> Search<'a> {
 
 /// The bounds and the estimate of a node, from its branches. My nodes before the hidden hand is dealt take one move for all
 /// the hands it may be: the chances are weighed below that choice, never above it.
-fn weighed(nodes: &[Node], id: u32) -> Option<(f64, f64, Option<f64>)> {
+fn weighed(nodes: &[Node], id: u32, of: &dyn Fn(&Node) -> (f64, f64)) -> Option<(f64, f64)> {
     let node = &nodes[id as usize];
     let kids = || {
         node.branches
             .iter()
-            .map(|(p, to, _)| (*p, &nodes[*to as usize]))
+            .map(|(p, to, _)| (*p, of(&nodes[*to as usize])))
     };
-    let most = |of: &dyn Fn(&Node) -> f64| kids().map(|(_, n)| of(n)).fold(-1.0, f64::max);
-    let least = |of: &dyn Fn(&Node) -> f64| kids().map(|(_, n)| of(n)).fold(1.0, f64::min);
-    let (low, high, seen) = match node.kind {
-        Kind::Mine if node.dealt => {
-            let blind = &nodes[node.branches[0].1 as usize];
-            (blind.low, most(&|n| n.high), blind.seen)
-        }
+    Some(match node.kind {
         Kind::Mine => {
-            let seen = kids().filter_map(|(_, n)| n.seen).reduce(f64::max);
-            (most(&|n| n.low), most(&|n| n.high), seen)
+            let (low, high) = kids().fold((-1.0, -1.0), |(a, b): (f64, f64), (_, (l, h))| {
+                (a.max(l), b.max(h))
+            });
+            let blind = kids().next().map_or(-1.0, |(_, (low, _))| low);
+            (if node.dealt { blind } else { low }, high)
         }
-        Kind::Theirs => {
-            let seen = kids().filter_map(|(_, n)| n.seen).reduce(f64::min);
-            (least(&|n| n.low), least(&|n| n.high), seen)
-        }
-        Kind::Chance => {
-            let sum = |of: &dyn Fn(&Node) -> f64| kids().map(|(p, n)| p * of(n)).sum::<f64>();
-            let there = kids().filter(|(_, n)| n.seen.is_some());
-            let all: f64 = there.map(|(p, _)| p).sum();
-            let seen = kids().filter_map(|(p, n)| Some(p * n.seen?)).sum::<f64>();
-            (
-                sum(&|n| n.low),
-                sum(&|n| n.high),
-                (all > 0.0).then(|| seen / all),
-            )
-        }
+        Kind::Theirs => kids().fold((1.0, 1.0), |(a, b): (f64, f64), (_, (l, h))| {
+            (a.min(l), b.min(h))
+        }),
+        Kind::Chance => kids().fold((0.0, 0.0), |(a, b), (p, (l, h))| (a + p * l, b + p * h)),
         _ => return None,
-    };
-    Some((low, high, seen))
+    })
+}
+
+/// The estimate of a node from those of its branches that have one.
+fn estimated(nodes: &[Node], id: u32) -> Option<f64> {
+    let node = &nodes[id as usize];
+    let seen = |b: &Branch| nodes[b.1 as usize].seen.map(|v| (b.0, v));
+    let mut kids = node.branches.iter().filter_map(seen);
+    match node.kind {
+        Kind::Mine if node.dealt => node.branches.first().and_then(seen).map(|(_, v)| v),
+        Kind::Mine => kids.map(|(_, v)| v).reduce(f64::max),
+        Kind::Theirs => kids.map(|(_, v)| v).reduce(f64::min),
+        Kind::Chance => {
+            let first = kids.next()?;
+            let (all, sum) = kids.fold((first.0, first.0 * first.1), |(all, sum), (p, v)| {
+                (all + p, sum + p * v)
+            });
+            (all > 0.0).then(|| sum / all)
+        }
+        _ => None,
+    }
 }
 
 /// The orders of these cards, each once.
@@ -949,6 +967,7 @@ mod tests {
             kind,
             low: if end { value } else { -1.0 },
             high: if end { value } else { 1.0 },
+            sure: (-1.0, 1.0),
             seen: end.then_some(value),
             branches: branches
                 .iter()
@@ -973,7 +992,9 @@ mod tests {
         ];
         nodes.extend([end(1.0), end(-1.0)]);
         for id in [1, 2, 0] {
-            let (low, high, seen) = weighed(&nodes, id).expect("a choice or a chance");
+            let (low, high) =
+                weighed(&nodes, id, &|n| (n.low, n.high)).expect("a choice or a chance");
+            let seen = estimated(&nodes, id);
             let it = &mut nodes[id as usize];
             (it.low, it.high, it.seen) = (low, high, seen);
         }
@@ -985,7 +1006,8 @@ mod tests {
         // chosen after the deal, it is not claimed as mine: the floor is what I do blindly, only the ceiling sees the hand
         let mine = node(Kind::Mine, 0.0, true, &[(1.0, 1), (1.0, 0)]);
         let known = vec![end(1.0), end(-1.0), mine];
-        assert_eq!(weighed(&known, 2), Some((-1.0, 1.0, Some(-1.0))));
+        assert_eq!(weighed(&known, 2, &|n| (n.low, n.high)), Some((-1.0, 1.0)));
+        assert_eq!(estimated(&known, 2), Some(-1.0));
     }
 
     #[test]

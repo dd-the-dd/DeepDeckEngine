@@ -9,7 +9,7 @@ use super::duel::{
     Begins, Body, Brake, Card, Cost, Duel, Line, Lock, Need, Race, Seat, Source, Table, Unit, Way,
 };
 use super::opened::{Hazard, in_turn};
-use super::position::{Hidden, Position};
+use super::position::{Hidden, Position as Asked};
 use super::search::Finished;
 use crate::deck::deck_lines::{DeckLines, card_of_kind};
 use crate::deck::win::{WinTargets, share};
@@ -936,9 +936,9 @@ impl Reader {
         self.sides[side].q
     }
     /// The position as the search takes it: their hand counted, mine shown to them.
-    pub fn asked(&self, marking: &Marking) -> Position {
+    pub fn asked(&self, marking: &Marking) -> Asked {
         let hidden = self.position(marking).seats[1].hidden;
-        Position {
+        Asked {
             seen: marking.clone(),
             theirs: Hidden::Counted {
                 cards: hidden,

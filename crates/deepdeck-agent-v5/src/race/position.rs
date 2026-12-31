@@ -1,5 +1,7 @@
 //! What a value is asked about: what both players see, and what each does not know of the other's hand. A card nobody showed is
 //! worth something by itself: the other side has to choose one answer for all the hands it may be.
+//!
+//! In the letters of the reference equation V(E, P, Q): `seen` is E, `theirs` is P, `mine` is Q.
 
 use deepdeck_net::{Marking, Sym};
 
