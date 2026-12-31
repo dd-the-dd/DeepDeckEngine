@@ -88,8 +88,9 @@ pub use digs::Script;
 pub use optional::Performed;
 
 pub const V5: &str = "turn-tree-v5";
-/// The part of a decision's time spent looking for a move that repeats.
-const REPEAT_SHARE: f64 = 0.05;
+/// The part of a decision's time a search for moves that repeat may take at most: it ends by itself, once it has gone on from so
+/// many positions (`Effort`), and before that when nothing comes back.
+const REPEAT_SHARE: f64 = 0.25;
 pub const CANDIDATES: usize = 8;
 pub const TURNS: usize = 4;
 /// The playouts per move aimed at before the most promising ones have the rest.
@@ -3004,6 +3005,8 @@ impl TreeAgent {
         let root = Rc::new(marking.clone());
         self.stand(decision, &root);
         let given = choice;
+        // (looked for first, with all the time there is: the win it finds is a fact, what follows is weighed)
+        let repeated = self.repeated(decision, &tree, &root);
         let sought = self.win_sought(&tree, decision, &root);
         let all_in = self.all_in(&tree, decision, &root);
         let mut choice = if decision.game.step().contains("Main") {
@@ -3040,7 +3043,7 @@ impl TreeAgent {
                 ..Line::new(steps, end, label)
             });
         }
-        choice.lines.extend(self.repeated(decision, &tree, &root));
+        choice.lines.extend(repeated);
         let dug = if self.scripts.borrow().is_empty() {
             self.dig_found(decision, &tree, &root)
         } else {
