@@ -3113,10 +3113,13 @@ impl TurnTree {
     ) -> bool {
         let mut m = m.clone();
         for (at, played) in line.iter().enumerate() {
-            let Some(first) = played.first() else {
+            let made = played
+                .iter()
+                .position(|id| !self.net.transitions.need(*id).is("mana"));
+            let Some(made) = made.map(|at| at + 1) else {
                 continue;
             };
-            let step = [Step::new(*first)];
+            let step: Vec<Step> = played[..made].iter().map(|id| Step::new(*id)).collect();
             let Some((n, obj)) = self.paye(&m, &step) else {
                 return true;
             };
@@ -3127,7 +3130,7 @@ impl TurnTree {
                 m = after;
             }
             // (once it has answered, the move is made already: what it asks is left)
-            for id in &played[usize::from(answered)..] {
+            for id in &played[if answered { made } else { 0 }..] {
                 let t = self.net.transitions.need(*id);
                 let Some(next) = self.net.try_fire(&m, &t) else {
                     return true;

@@ -6,11 +6,12 @@
 //! What it finds is a line of the net fired from the position to the win, the opponent answering nothing. A line is shown;
 //! none found proves nothing.
 
+use crate::search::step::PLENTY;
 use deepdeck_net::marking::MarkingKey;
 use deepdeck_net::pynum::pymax;
 use deepdeck_net::{Live, Map, Marking, Set, Sym, Transition, sym};
 use std::cmp::Reverse;
-use std::collections::BinaryHeap;
+use std::collections::{BinaryHeap, VecDeque};
 use std::sync::Arc;
 
 /// The moves of a player with priority, against the answers to what a move of its own asks.
@@ -19,6 +20,8 @@ const PLAYED: [&str; 7] = [
 ];
 /// Times the move is made to come back to where it was: more than the rooms of the longest dungeon.
 const TRIP: usize = 12;
+/// Positions looked at to pay for one move.
+const PAYMENTS: usize = 256;
 
 /// The work this may do.
 #[derive(Clone, Copy, Debug)]
@@ -27,18 +30,78 @@ pub struct Effort {
     pub positions: usize,
     /// Moves of one line.
     pub moves: usize,
+    /// Whether an ability is also activated while the triggers of the move before it wait.
+    pub over: bool,
+    /// Whether mana is made for its moves by sources that do not come back.
+    pub paid: bool,
 }
 impl Default for Effort {
     fn default() -> Self {
         Self {
             positions: 400,
             moves: 1000,
+            over: false,
+            paid: false,
         }
     }
 }
 
-/// One move, then the answers to what it asks, in order: the transitions fired. (The urgent ones follow by themselves.)
+/// One move, after the mana made for it, then the answers to what it asks, in order: the transitions fired. (The urgent ones follow by themselves.)
 pub type Played = Vec<Sym>;
+
+/// Where the move itself is in what is played: after the mana made for it.
+pub fn move_at(net: &Live, played: &Played) -> Option<usize> {
+    let mut steps = played.iter();
+    steps.position(|id| !net.transitions.need(*id).is("mana"))
+}
+
+/// Mana made by sources that do not come back is spent by a round trip as life is taken: it ends when they are tapped.
+pub(crate) fn of_mana(place: Sym) -> bool {
+    place.starts_with("mana:")
+}
+
+/// Whether this move has a mana cost.
+fn costs_mana(t: &Transition) -> bool {
+    t.generic.is_some() || t.inputs.iter().any(|(p, _)| of_mana(*p))
+}
+
+/// The ways to pay for `t` with what makes mana here: no source more than it takes, each position they leave once.
+fn payments(net: &Live, m: &Marking, side: Sym, t: &Transition) -> Vec<(Played, Marking)> {
+    let pool = format!("mana:{side}");
+    let mut rich = m.clone();
+    for place in net.places.keys().filter(|p| p.starts_with(&pool)) {
+        rich.set(*place, PLENTY);
+    }
+    if !net.enabled(&rich, t) {
+        return vec![]; // (something else than mana is missing)
+    }
+    let mut out = vec![];
+    let mut seen: Set<MarkingKey> = Set::default();
+    let mut open = VecDeque::from([(vec![], m.clone())]);
+    while let Some((made, m)) = open.pop_front() {
+        if net.enabled(&m, t) {
+            out.push((made, m));
+            continue;
+        }
+        if seen.len() >= PAYMENTS {
+            continue;
+        }
+        for source in net.enabled_transitions(&m) {
+            if source.side != Some(side) || !source.is("mana") {
+                continue;
+            }
+            let Some(next) = net.try_fire(&m, &source) else {
+                continue;
+            };
+            let next = net.settle(&next);
+            if seen.insert(next.key()) {
+                let made: Played = made.iter().copied().chain([source.id]).collect();
+                open.push_back((made, next));
+            }
+        }
+    }
+    out
+}
 
 /// A line to the win: what is played, move after move. The first may be answers alone, to what waits already.
 #[derive(Clone, Debug)]
@@ -74,7 +137,7 @@ pub(super) fn owed(start: &Marking, m: &Marking, side: Sym) -> f64 {
         })
         .sum()
 }
-pub(super) fn lost(m: &Marking, q: Sym) -> bool {
+pub(crate) fn lost(m: &Marking, q: Sym) -> bool {
     m.at(sym!("Lost:{q}")) >= 1.0 || life(m, q) <= 0.0
 }
 
@@ -87,14 +150,14 @@ enum Asked {
 }
 
 /// How a position is looked at: the moves a round trip may be made of, and what is left of a position to go on from.
-pub(super) struct Eye<'a> {
+pub(crate) struct Eye<'a> {
     pub round: &'a Set<Sym>,
     pub veil: &'a dyn Fn(Marking) -> Marking,
 }
 
 /// The moves a round trip may be made of: each token such a move takes for good is given back by another of them, but for the
 /// `spent` places. What takes a card, a land or a counter nothing of a turn gives back is in none, however far one looks.
-pub(super) fn round(net: &Live, side: Sym, spent: &dyn Fn(Sym) -> bool) -> Set<Sym> {
+pub(crate) fn round(net: &Live, side: Sym, spent: &dyn Fn(Sym) -> bool) -> Set<Sym> {
     let outside = |t: &Transition| {
         t.outputs.iter().any(|(p, _)| p.starts_with("phase:"))
             || ["land", "attack", "block", "pass"]
@@ -184,7 +247,7 @@ fn asked(net: &Live, m: &Marking, side: Sym, round: &Set<Sym>) -> Asked {
 }
 
 /// Every position after `m` once all that waits is answered, with the answers.
-pub(super) fn answered(
+pub(crate) fn answered(
     net: &Live,
     m: Marking,
     side: Sym,
@@ -207,6 +270,45 @@ pub(super) fn answered(
                         open.push((steps, net.settle(&next)));
                     }
                 }
+            }
+        }
+    }
+    out
+}
+
+/// The positions after a move whose triggers wait, one ability activated before the last of them has resolved.
+fn over_triggers(
+    net: &Live,
+    m: &Marking,
+    side: Sym,
+    made: &Played,
+    eye: &Eye,
+) -> Vec<(Played, Marking)> {
+    let waits = format!("trig:{side}:");
+    let mut seen: Set<(bool, MarkingKey)> = Set::default();
+    let mut open = vec![(made.clone(), net.settle(m), false)];
+    let mut out = vec![];
+    while let Some((played, m, over)) = open.pop() {
+        if played.len() > 40 || lost(&m, side) || !seen.insert((over, m.key())) {
+            continue;
+        }
+        let answers = match asked(net, &m, side, eye.round) {
+            Asked::Nothing if over => {
+                out.push((played, (eye.veil)(m)));
+                continue;
+            }
+            Asked::Nothing | Asked::Theirs => continue,
+            Asked::Ways(ways) => ways.into_iter().map(|t| (t, over)),
+        };
+        let mut quick = vec![];
+        if !over && m.iter().any(|(p, n)| n >= 1.0 && p.starts_with(&waits)) {
+            quick = net.enabled_transitions(&m);
+            quick.retain(|t| t.side == Some(side) && t.is("activate") && eye.round.contains(&t.id));
+        }
+        for (t, over) in answers.chain(quick.into_iter().map(|t| (t, true))) {
+            if let Some(next) = net.try_fire(&m, &t) {
+                let steps = played.iter().copied().chain([t.id]).collect();
+                open.push((steps, net.settle(&next), over));
             }
         }
     }
@@ -265,7 +367,7 @@ pub(super) fn again(
 /// The position once what a move of mine asks is answered this way. None when one of the answers is not there.
 pub fn plays_on(net: &Live, m: &Marking, side: Sym, answers: &Played) -> Option<Marking> {
     let foe = net.players.iter().copied().find(|q| *q != side)?;
-    let round = &round(net, side, &|_| false);
+    let round = &round(net, side, &of_mana);
     let veil = &|m: Marking| m;
     let given = std::slice::from_ref(answers);
     again(net, m, (side, foe), given, &Eye { round, veil }).map(|(_, m)| m)
@@ -276,7 +378,7 @@ pub fn wins_on(net: &Live, m: &Marking, side: Sym, script: &[Played]) -> bool {
     let Some(foe) = net.players.iter().copied().find(|q| *q != side) else {
         return false;
     };
-    let round = &round(net, side, &|_| false);
+    let round = &round(net, side, &of_mana);
     let veil = &|m: Marking| m;
     again(net, m, (side, foe), script, &Eye { round, veil }).is_some_and(|(_, m)| lost(&m, foe))
 }
@@ -290,9 +392,25 @@ pub fn repeated_win(
     effort: Effort,
     more: &dyn Fn() -> bool,
 ) -> Option<Repeated> {
-    let round = &round(net, side, &|_| false);
     let veil = &|m: Marking| m;
-    repeated_from(net, marking, side, effort, &Eye { round, veil }, more)
+    let looked = |round: &Set<Sym>, effort: Effort| {
+        let eye = &Eye { round, veil };
+        repeated_from(net, marking, side, effort, eye, more)
+    };
+    // what costs nothing comes first: there are many ways to pay on a wide board, and the time may end on them
+    let free = &round(net, side, &|_| false);
+    if let Some(found) = looked(free, effort) {
+        return Some(found);
+    }
+    let round = &round(net, side, &of_mana);
+    let paid = Effort {
+        paid: true,
+        ..effort
+    };
+    looked(round, paid).or_else(|| {
+        // (a creature a trigger untaps is tapped again before it does)
+        looked(round, Effort { over: true, ..paid })
+    })
 }
 
 /// The same, each position looked at this way.
@@ -306,6 +424,10 @@ pub(super) fn repeated_from(
 ) -> Option<Repeated> {
     let foe = net.players.iter().copied().find(|q| *q != side)?;
     let round = eye.round;
+    let costly = net.transitions.values();
+    let costly = costly.filter(|t| t.side == Some(side) && (t.is("cast") || t.is("activate")));
+    let costly = costly.filter(|t| effort.paid && round.contains(&t.id) && costs_mana(t));
+    let costly: Vec<Arc<Transition>> = costly.cloned().collect();
     let mut nodes: Vec<Node> = answered(net, marking.clone(), side, vec![], eye)
         .into_iter()
         .map(|(played, m)| Node {
@@ -366,21 +488,31 @@ pub(super) fn repeated_from(
             continue; // only a round trip as long as the one found, or shorter, is still looked for
         }
         if depth < TRIP {
-            let plays: Vec<Arc<Transition>> = net
-                .enabled_transitions(&m)
-                .into_iter()
-                .filter(|t| t.side == Some(side) && (t.is("cast") || t.is("activate")))
-                .filter(|t| {
-                    let known = moves.as_ref().is_none_or(|known| known.contains(&t.id));
-                    known || round.contains(&t.id)
-                })
-                .collect();
+            let may = |t: &Transition| {
+                let known = moves.as_ref().is_none_or(|known| known.contains(&t.id));
+                known || round.contains(&t.id)
+            };
+            let mut plays: Vec<(Played, Marking, Arc<Transition>)> = vec![];
+            for t in net.enabled_transitions(&m) {
+                if t.side == Some(side) && (t.is("cast") || t.is("activate")) && may(&t) {
+                    plays.push((vec![], m.clone(), t));
+                }
+            }
+            for t in costly.iter().filter(|t| may(t) && !net.enabled(&m, t)) {
+                let paid = payments(net, &m, side, t).into_iter();
+                plays.extend(paid.map(|(mana, m)| (mana, m, t.clone())));
+            }
             let mut back = moves.clone().unwrap_or_default();
-            for t in plays {
+            for (mana, m, t) in plays {
                 let Some(next) = net.try_fire(&m, &t) else {
                     continue;
                 };
-                for (played, m) in answered(net, next, side, vec![t.id], eye) {
+                let made: Played = mana.into_iter().chain([t.id]).collect();
+                let mut ends = answered(net, next.clone(), side, made.clone(), eye);
+                if effort.over {
+                    ends.extend(over_triggers(net, &next, side, &made, eye));
+                }
+                for (played, m) in ends {
                     let over = lost(&m, foe);
                     let there = net.enabled(&m, &t);
                     if !over && !there && !round.contains(&t.id) {

@@ -467,6 +467,42 @@ impl TreeAgent {
         if beneath.is_none() {
             self.count("optional.stackUnread");
         }
+        // (the line the move was chosen for says it already)
+        let ids = |way: &Way| match way {
+            Way::Move(doing) => Some(doing.coup().id),
+            Way::Turned(_, way) => Some(way.id),
+            Way::Matches(..) => None,
+        };
+        if let Some((label, answers)) = self.in_line(decision, "optional") {
+            let mut said = answers
+                .iter()
+                .filter_map(|id| tree.net.transitions.get(*id));
+            let refuses = said.any(|t| {
+                t.told("declined").truthy()
+                    && *t.told("ability") == Ir::Int(index as i64)
+                    && meet(&own, &names(t.card))
+            });
+            if refuses {
+                self.count("line.followed.optional");
+                self.says_carried(decision, no.label(), label);
+                return Ok(Some(decision.choose(no)));
+            }
+        }
+        let named = read.values().filter_map(ids);
+        if let Some((label, id)) = self.line_answer(decision, "optional", named) {
+            let way = match read.values().find(|way| ids(way) == Some(id)) {
+                Some(Way::Move(doing)) => Some(doing.coup().clone()),
+                Some(Way::Turned(_, way)) => Some(way.clone()),
+                _ => None,
+            };
+            let action = Self::yes_for(decision, &actions, way.as_deref(), yes);
+            let choice = way.as_ref().map_or(yes.label(), |way| way.label);
+            *self.performed.borrow_mut() = way
+                .zip(resolving(decision))
+                .map(|(way, stack)| Performed { stack, way });
+            self.says_carried(decision, choice, label);
+            return Ok(Some(decision.choose(action)));
+        }
         let beneath: Rc<Vec<Pending>> = Rc::new(beneath.unwrap_or_default());
         let holding = Rc::new(holding);
         let after = move |tree: &TurnTree,

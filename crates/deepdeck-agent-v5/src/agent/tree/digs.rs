@@ -12,7 +12,7 @@ use crate::agent::planner::{meet, names};
 use crate::agent::stack::read_stack;
 use crate::agent::value::{TreeAgent, me};
 use crate::search::digs::{Found, dig, dig_round, played_through, wins_through, won_with};
-use crate::search::repeats::{Effort, Played, plays_on, wins_on};
+use crate::search::repeats::{Effort, Played, move_at, plays_on, wins_on};
 use crate::search::scenarios::{Choice, Line};
 use crate::search::step::Step;
 use crate::search::turn_tree::TurnTree;
@@ -149,7 +149,7 @@ fn answers_of(net: &Live, m: &Marking, on: &Transition, script: &Script) -> Opti
     let ways: Vec<Arc<Transition>> = ways.collect();
     let at = (ways.iter()).position(|t| t.is("trigger") && t.takes(waits))?;
     // (with what it asks in its turn, up to the next trigger: the cards it draws)
-    let rest = ways[at + 1..].iter().take_while(|t| !t.is("trigger"));
+    let rest = (ways[at + 1..].iter()).take_while(|t| !t.is("trigger") && !t.is("activate"));
     let said: Played = [&ways[at]].into_iter().chain(rest).map(|t| t.id).collect();
     let there = m.with(waits, m.at(waits) + 1.0);
     plays_on(net, &there, me(), &said)
@@ -206,18 +206,52 @@ impl Script {
         }
     }
 
+    /// A line that wins once what is under way has resolved, with these answers.
+    pub(super) fn under_way(
+        decision: &Decision,
+        label: Sym,
+        moves: Vec<Played>,
+        answers: Played,
+    ) -> Self {
+        let mut script = Self::repeated(decision, label, moves);
+        script.answers = answers;
+        script
+    }
+
+    /// The move of mine still to make while the triggers of the last one wait: it is made over them.
+    fn over(&self, net: &Live) -> Option<usize> {
+        let mut answers = self.answers.iter();
+        answers.position(|id| net.transitions.need(*id).is("activate"))
+    }
+
     /// The same, so many of its moves made.
-    fn from(&self, at: usize) -> Self {
+    fn from(&self, net: &Live, at: usize) -> Self {
         let mut script = self.clone();
         for _ in 0..at {
-            script.moves_on();
+            script.moves_on(net);
         }
         script
     }
 
+    /// Its next move is made, or only the mana `floated` for it.
+    fn goes_on(&mut self, net: &Live, floated: Option<Sym>) {
+        let made = floated.and_then(|mana| {
+            let next = self.moves.get(self.at)?;
+            next.iter().position(|id| *id == mana)
+        });
+        match made {
+            Some(at) => {
+                self.moves[self.at].remove(at);
+            }
+            None => self.moves_on(net),
+        }
+    }
+
     /// Its next move is made: the one after it is next.
-    fn moves_on(&mut self) {
-        self.answers = self.moves[self.at][1..].to_vec();
+    fn moves_on(&mut self, net: &Live) {
+        let made = &self.moves[self.at];
+        let at = move_at(net, made).map_or(made.len(), |at| at + 1);
+        self.answers = made[at..].to_vec();
         self.at += 1;
         if let Aim::Card { trip, .. } = self.aim
             && self.at == self.moves.len()
@@ -371,8 +405,16 @@ impl TreeAgent {
                 }
             },
         };
-        let first = net.transitions.need(*moves.first()?.first()?);
-        let after = net.settle(&net.try_fire(root, &first)?);
+        let first = moves.first()?;
+        let made: Vec<Step> = first[..=move_at(net, first)?]
+            .iter()
+            .map(|id| Step::new(*id))
+            .collect();
+        let first = net.transitions.need(made.last()?.transition);
+        let mut after = (**root).clone();
+        for step in &made {
+            after = net.settle(&net.try_fire(&after, &net.transitions.need(step.transition))?);
+        }
         let mine = if whole {
             (**root).clone()
         } else {
@@ -390,7 +432,7 @@ impl TreeAgent {
                 }
                 let (m, _) = tree.melange(&mine, &(cards, Map::default()));
                 tree.repond(&m, asked, root, &|m, at| {
-                    let still = script.from(at).holds(net, m);
+                    let still = script.from(net, at).holds(net, m);
                     if !still {
                         self.count("dig.restGone");
                     }
@@ -416,7 +458,7 @@ impl TreeAgent {
             value: won,
             plays: 1,
             weighed: true,
-            ..Line::new(vec![Step::new(first.id)], after, label)
+            ..Line::new(made, after, label)
         };
         if self.move_of(decision, net, &line).is_none() {
             self.count("dig.notOffered");
@@ -440,7 +482,10 @@ impl TreeAgent {
         let waiting = choice.lines.iter().filter(|li| waits(net, li));
         let waiting = first_max(waiting.map(|li| li.value), |v| *v).unwrap_or(choice.standing);
         let value = won + (1.0 - won) * waiting.min(1.0);
-        let first = script.moves.first().and_then(|played| played.first());
+        let first = script
+            .moves
+            .first()
+            .and_then(|played| played.get(move_at(net, played)?));
         let same = |best: &Line| *won > 0.0 && first_move(net, best) == first.copied();
         let better = |best: &Line| {
             best.value >= value && (best.sure || *won < 1.0) && (best.sure || !same(best))
@@ -467,7 +512,10 @@ impl TreeAgent {
         let first = played.and_then(|line| first_move(net, line));
         let chosen = |script: &Script| played.is_some_and(|line| line.label == script.label);
         let same = |script: &Script| {
-            let begins = script.moves.first().and_then(|played| played.first());
+            let begins = script
+                .moves
+                .first()
+                .and_then(|played| played.get(move_at(net, played)?));
             matches!(script.aim, Aim::Win { .. }) && begins.copied() == first
         };
         let at = found.iter().position(chosen);
@@ -475,7 +523,7 @@ impl TreeAgent {
         let mut held = at.and_then(|at| found.into_iter().nth(at));
         if let Some(script) = &mut held {
             self.count("script.begun");
-            script.moves_on();
+            script.goes_on(net, self.floated.get());
         }
         *self.script.borrow_mut() = held;
     }
@@ -507,6 +555,8 @@ impl TreeAgent {
                     return ends("answered"); // (what they did changes it: it is weighed)
                 }
                 self.count("script.stands");
+            } else if let Some(made) = self.over_triggers(decision, &script) {
+                return Some(made);
             }
             let passing = decision.first("passPriority")?;
             self.count("script.waits");
@@ -528,11 +578,16 @@ impl TreeAgent {
             if !holds {
                 return Some(Err("gone".to_owned()));
             }
-            let step = Step::new(script.moves[script.at][0]);
-            let actions = self.offered(decision, &seat.net, &[step]);
+            let made = &script.moves[script.at];
+            let made = &made[..=move_at(&seat.net, made)?];
+            let steps: Vec<Step> = made.iter().map(|id| Step::new(*id)).collect();
+            let actions = self.offered(decision, &seat.net, &steps);
             let actions = actions.filter(|a| !a.is_empty());
             Some(match actions {
-                Some(actions) => Ok((actions, m.clone())),
+                Some(actions) => {
+                    script.goes_on(&seat.net, self.floated.get());
+                    Ok((actions, m.clone()))
+                }
                 None => Err("notOffered".to_owned()),
             })
         });
@@ -546,12 +601,32 @@ impl TreeAgent {
             }
         };
         self.tells(decision, &script, actions[0].label(), &m);
-        script.moves_on();
         *self.script.borrow_mut() = Some(script);
         *self.plan.borrow_mut() = None;
         *self.performed.borrow_mut() = None;
         self.count("script.played");
         Some(decision.choose(&actions[0]))
+    }
+
+    /// The move the repetition makes while my triggers wait, once nothing else of mine does.
+    fn over_triggers(&self, decision: &Decision, script: &Script) -> Option<Ir> {
+        let mut stack = decision.game.stack().into_iter();
+        if script.answers.is_empty() || !stack.all(|o| *o.get("abilityKind") == *"triggeredAbility")
+        {
+            return None;
+        }
+        let seat = self.seat(&decision.answering(may_answer(decision))).ok()?;
+        let at = script.over(&seat.net)?;
+        let step = Step::new(script.answers[at]);
+        let actions = self.offered(decision, &seat.net, &[step]);
+        // (not offered yet: a trigger over the others has first to untap what it taps)
+        let action = actions.and_then(|found| found.into_iter().next())?;
+        let mut script = script.clone();
+        script.answers.remove(at);
+        self.count("script.over");
+        self.tells(decision, &script, action.label(), &seat.marking);
+        *self.script.borrow_mut() = Some(script);
+        Some(decision.choose(&action))
     }
 
     /// The win a card that has come gives: the line it was looked for with, at once or once the round is over, or the one found
@@ -586,7 +661,8 @@ impl TreeAgent {
             let more = || self.counted.is_some() || self.now() < until;
             won_with(net, m, me(), card, Effort::default(), &more).map(|won| won.line)
         })?;
-        let first = net.transitions.need(*found.first()?.first()?).label;
+        let first = found.first()?;
+        let first = net.transitions.need(first[move_at(net, first)?]).label;
         let label = sym!("{first}, until they have lost, with {card}");
         Some(Script::new(decision, label, found, Aim::Win { kept }))
     }
@@ -638,7 +714,9 @@ impl TreeAgent {
             self.count("stands.unread");
             return false;
         };
-        let stands = script.come(&m).is_some() || script.holds(&tree.net, &m);
+        let m = self.once_empty(decision, &seat, m);
+        let over = script.over(&tree.net).is_some(); // (a move of it was to be made over them)
+        let stands = !over && (script.come(&m).is_some() || script.holds(&tree.net, &m));
         if !stands {
             self.count("stands.gone");
         }
