@@ -32,6 +32,8 @@ pub struct Effort {
     pub moves: usize,
     /// Whether an ability is also activated while the triggers of the move before it wait.
     pub over: bool,
+    /// Whether mana is made for its moves by sources that do not come back.
+    pub paid: bool,
 }
 impl Default for Effort {
     fn default() -> Self {
@@ -39,6 +41,7 @@ impl Default for Effort {
             positions: 400,
             moves: 1000,
             over: false,
+            paid: false,
         }
     }
 }
@@ -389,17 +392,24 @@ pub fn repeated_win(
     effort: Effort,
     more: &dyn Fn() -> bool,
 ) -> Option<Repeated> {
-    let round = &round(net, side, &of_mana);
     let veil = &|m: Marking| m;
-    let eye = &Eye { round, veil };
-    let found = repeated_from(net, marking, side, effort, eye, more);
-    found.or_else(|| {
-        // (a creature a trigger untaps is tapped again before it does)
-        let effort = Effort {
-            over: true,
-            ..effort
-        };
+    let looked = |round: &Set<Sym>, effort: Effort| {
+        let eye = &Eye { round, veil };
         repeated_from(net, marking, side, effort, eye, more)
+    };
+    // what costs nothing comes first: there are many ways to pay on a wide board, and the time may end on them
+    let free = &round(net, side, &|_| false);
+    if let Some(found) = looked(free, effort) {
+        return Some(found);
+    }
+    let round = &round(net, side, &of_mana);
+    let paid = Effort {
+        paid: true,
+        ..effort
+    };
+    looked(round, paid).or_else(|| {
+        // (a creature a trigger untaps is tapped again before it does)
+        looked(round, Effort { over: true, ..paid })
     })
 }
 
@@ -416,7 +426,7 @@ pub(super) fn repeated_from(
     let round = eye.round;
     let costly = net.transitions.values();
     let costly = costly.filter(|t| t.side == Some(side) && (t.is("cast") || t.is("activate")));
-    let costly = costly.filter(|t| round.contains(&t.id) && costs_mana(t));
+    let costly = costly.filter(|t| effort.paid && round.contains(&t.id) && costs_mana(t));
     let costly: Vec<Arc<Transition>> = costly.cloned().collect();
     let mut nodes: Vec<Node> = answered(net, marking.clone(), side, vec![], eye)
         .into_iter()

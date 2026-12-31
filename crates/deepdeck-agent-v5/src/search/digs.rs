@@ -8,7 +8,7 @@
 //! opponent's answers, which are asked for apart.
 
 use super::repeats::{
-    Effort, Eye, Played, Repeated, again, answered, life, lost, of_mana, owed, repeated_from, round,
+    Effort, Eye, Played, Repeated, again, answered, life, lost, owed, repeated_from, round,
 };
 use deepdeck_net::marking::MarkingKey;
 use deepdeck_net::{Live, Map, Marking, Set, Sym, Transition, sym};
@@ -68,9 +68,7 @@ fn of_library(place: Sym, side: Sym) -> bool {
 
 /// The moves a round trip that may draw is made of.
 pub fn dig_round(net: &Live, side: Sym) -> Set<Sym> {
-    round(net, side, &|place| {
-        of_library(place, side) || of_mana(place)
-    })
+    round(net, side, &|place| of_library(place, side))
 }
 
 /// `script` played from `m`, my hand but `kept` not looked at: the position it leads to. None when a move of it is not there.
