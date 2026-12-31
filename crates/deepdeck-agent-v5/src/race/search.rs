@@ -1055,7 +1055,8 @@ impl<'a> Search<'a> {
                 // (exiled instead: it never comes there, and nothing sees it come)
                 let comes = m.at(sym!("gyExile:{q}")) < 1.0;
                 let top: Vec<(Sym, i64)> = self.top(m, q).into_iter().map(|c| (c, 1)).collect();
-                let made = self.cards(m, q, &top, mark).into_iter().map(|(p, card)| {
+                let found = self.told_apart(q, self.cards(m, q, &top, mark));
+                let made = found.into_iter().map(|(p, card)| {
                     let mut after = m.clone();
                     after.add(sym!("lib:{q}:{card}"), -1.0);
                     after.add(sym!("gy:{q}:{card}"), 1.0);

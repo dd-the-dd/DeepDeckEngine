@@ -1909,6 +1909,16 @@ impl Reader {
         let kept = cards.filter(|(k, (_, card))| card.returns || binned.contains(&(*k as u8)));
         kept.map(|(_, (name, _))| *name).collect()
     }
+    /// The types of a card of this side, as its type line has them.
+    pub fn types(&self, side: usize, card: Sym) -> String {
+        let line = self.rules[side]
+            .get(&card)
+            .map(|c| c.get("typeLine").text());
+        let line = line.unwrap_or_default();
+        let types = line.split('—').next().unwrap_or("").split_whitespace();
+        let types = types.filter(|t| !matches!(*t, "Legendary" | "Basic" | "Snow"));
+        types.collect::<Vec<_>>().join(" ")
+    }
     /// The lands a line of this side needs.
     pub fn planned_lands(&self, side: usize) -> Set<Sym> {
         let of = &self.sides[side];

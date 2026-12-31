@@ -2,7 +2,8 @@
 //! combat of the turn; the estimate says the rest. Every other card stays in the hand or the library it is in, at its odds.
 //!
 //! Left out here, so left to the estimate: a second spell of mine after the move, my own tricks in the combat, a land they
-//! destroy that is in no plan, what they do that cuts nothing, and the name of a card drawn.
+//! destroy that is in no plan, what they do that cuts nothing, and the name of a card drawn. A card milled is told from another
+//! by its types and by what may bring it back.
 
 use super::{Act, Finished, Kind, Mark, Proven, Search, due};
 use crate::deck::cuts::{Cut, How, there};
@@ -135,6 +136,35 @@ impl Search<'_> {
             brief.seconds += began.elapsed().as_secs_f64();
             value.map(|v| (v + 1.0) / 2.0)
         })
+    }
+    /// Of these cards put into a graveyard, one of each sort: those of the same types that nothing brings back are worth the same
+    /// there.
+    pub(super) fn told_apart(&self, q: Sym, cards: Vec<(f64, Sym)>) -> Vec<(f64, Sym)> {
+        if self.brief.is_none() {
+            return cards;
+        }
+        let side = usize::from(q != self.players[0]);
+        let back = self.reader.returned(side);
+        let mut sorts: Vec<((String, Option<Sym>), f64, (f64, Sym))> = vec![];
+        for (p, card) in cards {
+            let sort = (
+                self.reader.types(side, card),
+                back.contains(&card).then_some(card),
+            );
+            match sorts.iter_mut().find(|known| known.0 == sort) {
+                Some((_, all, most)) => {
+                    *all += p;
+                    if p > most.0 {
+                        *most = (p, card);
+                    }
+                }
+                None => sorts.push((sort, p, (p, card))),
+            }
+        }
+        sorts
+            .into_iter()
+            .map(|(_, p, (_, card))| (p, card))
+            .collect()
     }
     /// Of these plays, those the first look keeps.
     pub(super) fn looks_at(
