@@ -47,6 +47,8 @@ pub struct Leaf {
     pub theirs: usize,
     pub worth: Vec<f64>,
     pub known: Vec<Known>,
+    /// The least and the most any of it can be.
+    pub between: [f64; 2],
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Known {
@@ -147,6 +149,8 @@ pub struct Lead<'l> {
     pub halves: &'l [f64],
     /// The odds that all that is met is read.
     pub read: f64,
+    /// How much less, and how much more, what is not read may bring, the plans staying as they are.
+    pub more: [f64; 2],
 }
 
 fn each(by: Option<&Moved>, size: usize, mut f: impl FnMut(usize, usize, f64)) {
@@ -630,7 +634,7 @@ impl Plans {
             halves.fill(0.0);
             clear.fill(0.0);
             clear[0] = self.all[0][0] * self.all[1][0];
-            let mut read = 0.0;
+            let (mut read, mut left, mut more) = (0.0, 0.0, [0.0; 2]);
             for (s, spot) in self
                 .spots
                 .iter()
@@ -662,11 +666,17 @@ impl Plans {
                             .filter(|r| *r.1 > 0.0)
                         {
                             let of = *row as usize * leaf.theirs..(*row as usize + 1) * leaf.theirs;
-                            let known = &leaf.known[of.clone()];
-                            for ((o, q), known) in out[of].iter_mut().zip(theirs).zip(known) {
+                            let known = leaf.known[of.clone()].iter().zip(&leaf.worth[of.clone()]);
+                            for ((o, q), (known, worth)) in
+                                out[of].iter_mut().zip(theirs).zip(known)
+                            {
                                 *o += p * q;
                                 if *known == Known::Read {
                                     read += share * p * q;
+                                } else {
+                                    left += share * p * q;
+                                    more[0] += share * p * q * (worth - leaf.between[0]);
+                                    more[1] += share * p * q * (leaf.between[1] - worth);
                                 }
                             }
                         }
@@ -674,10 +684,13 @@ impl Plans {
                     _ => {}
                 }
             }
+            // (what lies past something read by halves may be anything)
+            let past = 2.0 * (1.0 - read - left).max(0.0);
             sees(&Lead {
                 cells: &out,
                 halves: &halves,
                 read,
+                more: more.map(|m| m + past),
             });
         }
     }

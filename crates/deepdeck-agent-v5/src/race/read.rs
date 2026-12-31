@@ -18,7 +18,8 @@ use crate::search::turn_tree::{Contresort, contresort, filtre};
 use deepdeck_net::kinds::{power_of, toughness_left};
 use deepdeck_net::zones::{IN_PLAY_ZONES, KNOWN_DEPTH_CAP, STEPS, WUBRG, phase_place};
 use deepdeck_net::{Expr, Family, Guard, Ir, Live, Map, Marking, Set, Sym, Transition, ir, sym};
-use rustc_hash::FxHashMap;
+use rustc_hash::{FxHashMap, FxHasher};
+use std::hash::Hasher;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -1043,6 +1044,21 @@ impl Reader {
         let at = self.position(at.marking());
         let (tables, seats) = ([&at.tables[0], &at.tables[1]], [&at.seats[0], &at.seats[1]]);
         routes::both_blind(tables, seats, at.first, at.begins)
+    }
+    /// The same number for two positions between which the estimate makes no difference: it reads nothing else of them.
+    pub fn reading(&self, marking: &Marking) -> u64 {
+        struct Into(FxHasher);
+        impl std::fmt::Write for Into {
+            fn write_str(&mut self, s: &str) -> std::fmt::Result {
+                self.0.write(s.as_bytes());
+                Ok(())
+            }
+        }
+        let at = self.position(marking);
+        let mut into = Into(FxHasher::default());
+        let all = (&at.tables, &at.seats, at.first, at.begins);
+        std::fmt::write(&mut into, format_args!("{all:?}")).expect("only hashed");
+        into.0.finish()
     }
     /// For the record: the same with each side's hazards, and what reading it cost, the position apart.
     pub fn arrival_told(&self, marking: &Marking, shown: bool) -> Ir {
