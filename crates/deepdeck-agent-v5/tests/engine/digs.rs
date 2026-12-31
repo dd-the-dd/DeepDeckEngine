@@ -99,7 +99,17 @@ fn played(
                 let begun = counters
                     .iter()
                     .any(|(what, _)| what.as_str() == "script.begun");
-                begun && !state.stack.is_empty() && request.kind == DecisionKind::Priority
+                // (with my swapper tapped I have nothing to do but pass, and the Engine does not ask me)
+                let ready = |card: &Value| {
+                    card["definition"]["name"] == "Scrap Swapper"
+                        && !card["tapped"].as_bool().unwrap_or(false)
+                };
+                let shown = serde_json::to_value(state).expect("plain data");
+                let mine = shown["players"][0]["battlefield"].as_array();
+                begun
+                    && !state.stack.is_empty()
+                    && request.kind == DecisionKind::Priority
+                    && mine.is_some_and(|cards| cards.iter().any(ready))
             });
             return used.unwrap_or_else(|| nothing(request));
         }
