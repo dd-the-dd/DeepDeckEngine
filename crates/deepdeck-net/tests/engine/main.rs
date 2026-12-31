@@ -3,6 +3,7 @@
 
 mod attack_alone;
 mod attack_limits;
+mod attack_requirements;
 mod cast_facts;
 mod cast_from_zones;
 mod chosen_types;
@@ -21,6 +22,7 @@ mod graveyard_pick;
 mod impending;
 mod lands_set;
 mod lasting;
+mod legend_targets;
 mod mana_colors;
 mod mana_multiplied;
 mod mass_returns;
@@ -44,6 +46,7 @@ mod spells_kept_going;
 mod storm_tokens;
 mod tapped_arrivals;
 mod tapped_costs;
+mod targeted_tokens;
 mod tolls;
 mod trap_costs;
 mod turn_events;

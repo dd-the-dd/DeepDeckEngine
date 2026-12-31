@@ -1,12 +1,14 @@
-//! A move that is there again once it has resolved, played over and over until it wins: Acererak cast for nothing through a
-//! whole dungeon, as many times as the opponent has life. The turn's search plays move by move and sees no further than a few of
-//! them; here the round trip is found, then played on in the net to its end, each time with the same choices.
+//! A move that is there again once it has resolved, or a few moves of which each gives back what another takes, played over and
+//! over until they win: Acererak cast for nothing through a whole dungeon, as many times as the opponent has life. The turn's
+//! search plays move by move and sees no further than a few of them; here the round trip is found, then played on in the net to
+//! its end, each time with the same choices.
 //!
 //! What it finds is a line of the net fired from the position to the win, the opponent answering nothing. A line is shown;
 //! none found proves nothing.
 
+use deepdeck_net::marking::MarkingKey;
 use deepdeck_net::pynum::pymax;
-use deepdeck_net::{Live, Marking, Set, Sym, Transition, sym};
+use deepdeck_net::{Live, Map, Marking, Set, Sym, Transition, sym};
 use std::sync::Arc;
 
 /// The moves of a player with priority, against the answers to what a move of its own asks.
@@ -66,7 +68,68 @@ enum Asked {
     Theirs,
 }
 
-fn asked(net: &Live, m: &Marking, side: Sym) -> Asked {
+/// The moves a round trip may be made of: each token such a move takes for good is given back by another of them. What takes a
+/// card, a land or a counter nothing of a turn gives back is in none, however far one looks.
+fn round(net: &Live, side: Sym) -> Set<Sym> {
+    let outside = |t: &Transition| {
+        t.outputs.iter().any(|(p, _)| p.starts_with("phase:"))
+            || ["land", "attack", "block", "pass"]
+                .iter()
+                .any(|kind| t.is(kind))
+            || t.side != Some(side) && PLAYED.iter().any(|kind| t.is(kind))
+    };
+    let mut takers: Map<Sym, Vec<usize>> = Map::default();
+    let mut givers: Map<Sym, usize> = Map::default();
+    let mut moves: Vec<(Sym, Vec<Sym>, bool)> = vec![];
+    for t in net.transitions.all() {
+        if outside(&t) {
+            continue;
+        }
+        let sum = |arcs: &[(Sym, deepdeck_net::Expr)], place: Sym| -> Option<f64> {
+            let on = arcs.iter().filter(|(p, _)| *p == place);
+            on.map(|(_, w)| w.constant()).sum()
+        };
+        // (a number that is not told is one it may give, and may not take)
+        let kept = |place: Sym| match (sum(&t.inputs, place), sum(&t.outputs, place)) {
+            (Some(taken), Some(given)) => given - taken,
+            (_, None) => 1.0,
+            (None, Some(given)) => given,
+        };
+        let mut given: Set<Sym> = t.outputs.iter().map(|(p, _)| *p).collect();
+        given.retain(|p| kept(*p) > 0.0);
+        given.extend(t.transfers.iter().map(|(_, to)| *to));
+        let mut taken: Set<Sym> = t.inputs.iter().map(|(p, _)| *p).collect();
+        taken.retain(|p| kept(*p) < 0.0);
+        for place in &given {
+            *givers.entry(*place).or_default() += 1;
+        }
+        for place in taken {
+            takers.entry(place).or_default().push(moves.len());
+        }
+        moves.push((t.id, given.into_iter().collect(), true));
+    }
+    let mut dry: Vec<Sym> = takers.keys().copied().collect();
+    dry.retain(|p| !givers.contains_key(p));
+    while let Some(place) = dry.pop() {
+        for at in takers.get(&place).into_iter().flatten() {
+            let (_, given, stays) = &mut moves[*at];
+            if !std::mem::take(stays) {
+                continue;
+            }
+            for place in given {
+                let left = givers.get_mut(place).expect("it is counted");
+                *left -= 1;
+                if *left == 0 {
+                    dry.push(*place);
+                }
+            }
+        }
+    }
+    let stay = moves.into_iter().filter(|(_, _, stays)| *stays);
+    stay.map(|(id, _, _)| id).collect()
+}
+
+fn asked(net: &Live, m: &Marking, side: Sym, round: &Set<Sym>) -> Asked {
     let ways: Vec<Arc<Transition>> = net
         .enabled_transitions(m)
         .into_iter()
@@ -82,21 +145,34 @@ fn asked(net: &Live, m: &Marking, side: Sym) -> Asked {
         [only] => return Asked::Ways(vec![only.clone()]),
         _ => return Asked::Theirs,
     }
-    // each room is tried; of other choices (a target, a card kept on top) the first will do
+    // each room is tried; of the other choices of one ability (a target, a card kept on top), each that a round trip may be made
+    // of, and the first
     if ways.iter().all(|t| t.told("choice").truthy()) {
         return Asked::Ways(ways);
     }
-    Asked::Ways(ways.into_iter().take(1).collect())
+    let first = ways[0].clone();
+    let same = |t: &Transition| {
+        t.kind == first.kind && t.card == first.card && t.told("ability") == first.told("ability")
+    };
+    let ways = ways.into_iter();
+    let ways = ways.filter(|t| t.id == first.id || round.contains(&t.id) && same(t));
+    Asked::Ways(ways.collect())
 }
 
 /// Every position after `m` once all that waits is answered, with the answers.
-fn answered(net: &Live, m: Marking, side: Sym, played: Played) -> Vec<(Played, Marking)> {
+fn answered(
+    net: &Live,
+    m: Marking,
+    side: Sym,
+    played: Played,
+    round: &Set<Sym>,
+) -> Vec<(Played, Marking)> {
     let (mut open, mut out) = (vec![(played, net.settle(&m))], vec![]);
     while let Some((played, m)) = open.pop() {
         if played.len() > 40 {
             continue; // something that never ends
         }
-        match asked(net, &m, side) {
+        match asked(net, &m, side, round) {
             _ if lost(&m, side) => {}
             Asked::Nothing => out.push((played, m)),
             Asked::Theirs => {}
@@ -120,6 +196,7 @@ fn again(
     m: &Marking,
     (side, foe): (Sym, Sym),
     trip: &[Played],
+    round: &Set<Sym>,
 ) -> Option<(Vec<Played>, Marking)> {
     let (mut m, mut line) = (m.clone(), vec![]);
     for played in trip {
@@ -129,7 +206,7 @@ fn again(
             let there = net.try_fire(&m, &t).map(|next| (t.id, next));
             let (id, next) = there.or_else(|| {
                 // another card on top than the first time
-                let Asked::Ways(ways) = asked(net, &m, side) else {
+                let Asked::Ways(ways) = asked(net, &m, side, round) else {
                     return None;
                 };
                 let same = ways
@@ -144,14 +221,14 @@ fn again(
         if lost(&m, foe) {
             break;
         }
-        if lost(&m, side) || !matches!(asked(net, &m, side), Asked::Nothing) {
+        if lost(&m, side) || !matches!(asked(net, &m, side, round), Asked::Nothing) {
             return None;
         }
     }
     Some((line, m))
 }
 
-/// A line that repeats one move of `side` until the opponent has lost, the shortest of those found; `side` may play now, or
+/// A line that repeats one move of `side`, or a round trip of several, until the opponent has lost, the shortest of those found; `side` may play now, or
 /// has to answer what waits. `more` is asked now and then whether there is time left.
 pub fn repeated_win(
     net: &Live,
@@ -161,7 +238,8 @@ pub fn repeated_win(
     more: &dyn Fn() -> bool,
 ) -> Option<Repeated> {
     let foe = net.players.iter().copied().find(|q| *q != side)?;
-    let mut nodes: Vec<Node> = answered(net, marking.clone(), side, vec![])
+    let round = &round(net, side);
+    let mut nodes: Vec<Node> = answered(net, marking.clone(), side, vec![], round)
         .into_iter()
         .map(|(played, m)| Node {
             from: Some((usize::MAX, played)).filter(|(_, p)| !p.is_empty()),
@@ -195,8 +273,20 @@ pub fn repeated_win(
         }
     };
     let mut moves: Option<Set<Sym>> = None; // those that come back, once known
-    let mut at = 0;
-    while at < nodes.len() && at < effort.positions && more() {
+    let mut seen: Set<MarkingKey> = nodes.iter().map(|node| node.m.key()).collect();
+    // from position to position, the nearest first; of those as near, the ones with the least life left to them
+    let mut open: Vec<usize> = (0..nodes.len()).rev().collect();
+    let (mut after, mut read) = (vec![], 0);
+    while read < effort.positions && more() {
+        if open.is_empty() {
+            open.append(&mut after);
+            open.sort_by(|a: &usize, b: &usize| {
+                let left = |at: usize| life(&nodes[at].m, foe);
+                left(*b).total_cmp(&left(*a)).then(b.cmp(a))
+            });
+        }
+        let Some(at) = open.pop() else { break };
+        read += 1;
         let (m, depth) = (nodes[at].m.clone(), nodes[at].depth);
         if found_at.is_some_and(|found| depth > found) {
             break; // the round trips as long as the one found are all read
@@ -206,19 +296,29 @@ pub fn repeated_win(
                 .enabled_transitions(&m)
                 .into_iter()
                 .filter(|t| t.side == Some(side) && (t.is("cast") || t.is("activate")))
-                .filter(|t| moves.as_ref().is_none_or(|known| known.contains(&t.id)))
+                .filter(|t| {
+                    let known = moves.as_ref().is_none_or(|known| known.contains(&t.id));
+                    known || round.contains(&t.id)
+                })
                 .collect();
             let mut back = moves.clone().unwrap_or_default();
             for t in plays {
                 let Some(next) = net.try_fire(&m, &t) else {
                     continue;
                 };
-                for (played, m) in answered(net, next, side, vec![t.id]) {
+                for (played, m) in answered(net, next, side, vec![t.id], round) {
                     let over = lost(&m, foe);
-                    if !over && !net.enabled(&m, &t) {
+                    let there = net.enabled(&m, &t);
+                    if !over && !there && !round.contains(&t.id) {
                         continue; // it is not there again
                     }
-                    back.insert(t.id);
+                    if !over && !seen.insert(m.key()) {
+                        continue;
+                    }
+                    if there {
+                        back.insert(t.id);
+                    }
+                    after.push(nodes.len());
                     nodes.push(Node {
                         from: Some((at, played)),
                         depth: depth + 1,
@@ -253,7 +353,7 @@ pub fn repeated_win(
             }
             for _ in 0..trips {
                 // (its last moves may be too many: the line ends with the win)
-                let Some((played, next)) = again(net, &now, (side, foe), &trip) else {
+                let Some((played, next)) = again(net, &now, (side, foe), &trip, round) else {
                     break;
                 };
                 line.extend(played);
@@ -268,7 +368,6 @@ pub fn repeated_win(
                 found_at.get_or_insert(depth);
             }
         }
-        at += 1;
     }
     best
 }

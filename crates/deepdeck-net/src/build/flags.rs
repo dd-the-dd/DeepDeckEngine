@@ -104,10 +104,36 @@ pub fn effects_done(rule: &Ir) -> Vec<Ir> {
     }
 }
 
+/// "You may tap or untap target creature": what a trigger that only does one of these to its one target untaps.
+pub fn untap_chosen(rule: &Ir) -> Option<Ir> {
+    let effects = effects_done(rule);
+    let [choice] = &effects[..] else { return None };
+    if rule.kind() != "triggeredAbility" || choice.kind() != "chooseOneEffect" {
+        return None;
+    }
+    let ways: Option<Vec<&Ir>> = choice
+        .get("options")
+        .items()
+        .iter()
+        .map(|option| match option.get("effects").items() {
+            [only] if matches!(only.kind(), "tapPermanent" | "untapPermanent") => Some(only),
+            _ => None,
+        })
+        .collect();
+    let ways = ways?;
+    let aimed = ways.first()?.get("permanent");
+    let same = aimed.kind() == "chosenTarget" && ways.iter().all(|e| e.get("permanent") == aimed);
+    let untaps = ways.iter().find(|e| e.kind() == "untapPermanent");
+    untaps.filter(|_| same).map(|e| (*e).clone())
+}
+
 /// The effects of a trigger that untap something whenever it resolves, "you may" included.
 pub fn own_untaps(rule: &Ir) -> Vec<Ir> {
     if rule.kind() != "triggeredAbility" || untaps_entered(rule) {
         return vec![];
+    }
+    if let Some(untaps) = untap_chosen(rule) {
+        return vec![untaps];
     }
     effects_done(rule)
         .into_iter()
@@ -1121,12 +1147,14 @@ impl Builder {
             for (name, definition) in self.sorted_definitions(side) {
                 for (index, rule) in definition.get("rules").items().iter().enumerate() {
                     let found = own_untaps(rule);
+                    let either = untap_chosen(rule).is_some(); // (its tapping has its moves; its entering waits)
                     let (base, place) = (
                         sym!("trigger:{side}:{name}:{index}"),
                         sym!("trig:{side}:{name}:{index}"),
                     );
                     if found.is_empty()
                         || (rule.get("event").kind() == "enterBattlefield"
+                            && !either
                             && !self.entry_feeds(side, name, rule, place))
                         || !self.net.has(place)
                     {
@@ -1146,6 +1174,9 @@ impl Builder {
                         })
                         .map(|(i, _)| i)
                         .collect();
+                    if either {
+                        moves.retain(|i| *i == base);
+                    }
                     if moves.iter().any(|i| {
                         i.strip_prefix(base.as_str())
                             .is_some_and(|rest| rest.starts_with(['@', '#']))
@@ -1301,6 +1332,11 @@ impl Builder {
             v.inputs.push((sym!("tapped:{side}:{kind}"), one()));
             v.outputs.push((ready, one()));
             v.tell("untaps", *kind);
+            if untap_chosen(rule).is_some() {
+                // (told apart from the moves that tap the same target)
+                v.tell("target", *kind);
+                v.tell("effect", "untapPermanent");
+            }
             out.push(self.net.add(v));
         }
         if what.kind() == "self" {

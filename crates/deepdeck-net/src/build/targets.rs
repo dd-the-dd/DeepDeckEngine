@@ -1878,13 +1878,14 @@ impl Builder {
                 out.insert(0, alone);
             }
         } else if mandatory
-            && modal
+            && (modal || base.is("activate") || base.is("cast") && rule.kind() == "spellAbility")
             && matches!(
                 effect.as_str(),
                 "destroyPermanent" | "exilePermanent" | "returnToOwnersHand"
             )
         {
-            out.clear(); // no card of the game may be the target of the mode chosen
+            // no card of the game may be the target: the spell, the ability or the mode is not chosen (CR 601.2c, 602.2b)
+            out.clear();
         }
         out
     }

@@ -4,6 +4,7 @@ pub mod abilities;
 pub mod attachments;
 pub mod attack_alone;
 pub mod attack_declarations;
+pub mod attack_requirements;
 pub mod builder;
 pub mod cast_from_zones;
 pub mod casts;
