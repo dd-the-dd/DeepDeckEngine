@@ -467,4 +467,38 @@ mod tests {
         }
         assert!(more > 0);
     }
+
+    #[test]
+    fn a_hidden_answer_is_worth_what_they_spend_without_knowing() {
+        // They may spend their land now to grow. By hand, my chance to win: with the answer 1 if they spend it (I answer the
+        // sacrifice, before it has grown) and 1/4 if they keep it (they answer mine with it); without, 0 and 1/2.
+        // Known, they choose for each hand: 1/4 with the answer, 0 without. Hidden, held q of the time, spending leaves me q and
+        // keeping q/4 + (1 - q)/2: at q = 1/5 that is 0.2 against 0.45, they spend and the answer is worth 1. At q = 3/5 it is 0.6
+        // against 0.35, they keep it and hiding is worth nothing: 1/4 again.
+        let game = |q: f64, known: bool| {
+            let theirs = |set: u32, first: u32| Spot::Choice {
+                side: 1,
+                set: if known { set } else { 0 },
+                to: vec![first, first + 1],
+            };
+            let ends = [1.0, 0.25, 0.0, 0.5].map(end);
+            let mut spots = vec![
+                Spot::Chance(vec![(q, 1), (1.0 - q, 2)]),
+                theirs(0, 3),
+                theirs(1, 5),
+            ];
+            spots.extend(ends);
+            let solved = solve(spots, 4000).0;
+            [chance(solved.best[0]), chance(solved.best[1])]
+        };
+        let near = |found: [f64; 2], expected: [f64; 2]| {
+            for (a, b) in found.iter().zip(expected) {
+                assert!((a - b).abs() < 2e-3, "{found:?}, not {expected:?}");
+            }
+        };
+        near(game(0.2, true), [0.05, 0.25]);
+        near(game(0.2, false), [0.2, 1.0]);
+        near(game(0.6, true), [0.15, 0.25]);
+        near(game(0.6, false), [0.35, 0.25]);
+    }
 }
