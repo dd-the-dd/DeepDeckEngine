@@ -515,6 +515,9 @@ impl DeckLines {
         };
         sought.seconds = clock() - started;
         if checks {
+            for set in &sought.sets {
+                eprintln!("[loop-set] {}", set.json(false));
+            }
             eprintln!("[loop] {}", sought.told().json(false));
         }
         let wins = loops.iter().filter(|found| found.wins());

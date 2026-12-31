@@ -45,6 +45,8 @@ pub struct Sought {
     pub left: usize,
     /// Those of which a beginning had more positions than were gone on from.
     pub cut: usize,
+    /// Each set played: what it may bring, its moves, and the time it took.
+    pub sets: Vec<Ir>,
     pub moves: usize,
     pub seconds: f64,
     /// When the arcs were read.
@@ -590,7 +592,7 @@ pub fn net_loops(
     sought.read = clock();
     let by_name: Vec<Sym> = defs.keys().copied().collect();
     let mut found: Vec<(Vec<usize>, NetLoop)> = vec![];
-    for (at, (_, set, stay)) in allowed.iter().enumerate() {
+    for (at, (axis, set, stay)) in allowed.iter().enumerate() {
         if !more() {
             sought.left = allowed.len() - at;
             break;
@@ -604,6 +606,7 @@ pub fn net_loops(
             continue;
         }
         sought.played += 1;
+        let since = clock();
         let round: Set<Sym> = stay.iter().map(|held| held.id).collect();
         // (nothing is known of what it draws: only the cards it begins with)
         let named: Set<Sym> = set
@@ -654,7 +657,9 @@ pub fn net_loops(
         });
         let mut cut = false;
         let mut begun: Option<usize> = None;
+        let mut tried = 0_i64;
         for there in starts {
+            tried += 1;
             if begun.is_some_and(|size| there.len() > size) {
                 break;
             }
@@ -714,6 +719,11 @@ pub fn net_loops(
             found.push((set.clone(), made));
         }
         sought.cut += usize::from(cut);
+        let names: Vec<Ir> = set.iter().map(|card| Ir::Str(by_name[*card])).collect();
+        sought.sets.push(ir!({
+            "cards": Ir::list(names), "for": *axis as i64, "moves": stay.len() as i64, "beginnings": tried,
+            "seconds": clock() - since, "cut": cut
+        }));
     }
     (found.into_iter().map(|(_, l)| l).collect(), sought, net)
 }
