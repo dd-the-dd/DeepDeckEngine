@@ -2012,8 +2012,8 @@ mod tests {
         // it does not kill that one, and three damage saves no turn
         it.units = vec![there(beast(4.0, 4.0))];
         is(worth(cards(), &me, &it, &plain()), 0.0);
-        // at the player it is worth the turn it saves
-        it.life = 15.0;
+        // at the player it is worth the turn it saves (not the first: their creature is untapped then, and blocks)
+        it.life = 12.0;
         me.life = 16.0;
         assert!(worth(cards(), &me, &it, &plain()) > 0.9);
     }
@@ -2459,9 +2459,11 @@ mod tests {
             let cut = |q: usize| both[q].hazards[..turns].to_vec();
             let read = super::super::opened::in_turn(&cut(0), &cut(1));
             let (one, two) = (played.chance(0), played.chance(1));
-            // (what was not played out may be either's)
-            let off = |read: f64, least: f64| (least - read).max(read - least - played.unseen);
-            worst = worst.max(off(read.0, one)).max(off(read.1, two));
+            // (over the races somebody wins, when they are more than a few)
+            if one + two > 0.2 {
+                let share = |a: f64, b: f64| a / (a + b);
+                worst = worst.max((share(read.0, read.1) - share(one, two)).abs());
+            }
             let by = |q: usize| {
                 both[q]
                     .by()
