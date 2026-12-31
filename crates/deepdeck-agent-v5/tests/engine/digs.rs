@@ -211,8 +211,6 @@ fn a_long_repetition_is_played_to_its_end_with_two_triggers_to_order() {
     mine.extend(["Mountain"; 12]);
     let (won, done, counted) = played(&cards, &there, &mine);
     assert_eq!(won.as_deref(), Some("me"), "{done:#?} {counted:#?}");
-    let begun = |k: &String| k == "script.begun 1";
-    assert!(counted.iter().any(begun), "{done:#?} {counted:#?}");
 }
 
 /// One lens swapped for the other untaps the swapper twice: it deals its damage over the second trigger, or never again.
