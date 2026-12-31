@@ -83,7 +83,11 @@ fn answers(table: &Table, hand: &[&str]) -> [bool; 3] {
         });
         casts.any(|t| table.net.enabled(marking, &t))
     };
-    [engine, net(&shown), net(&hidden)]
+    let may = net(&hidden);
+    // hidden cards known to pay for nothing do not
+    hidden.set("unfit:opponent".into(), hand.len() as f64 - 1.0);
+    assert!(!net(&hidden), "{hand:?}");
+    [engine, net(&shown), may]
 }
 
 #[test]
