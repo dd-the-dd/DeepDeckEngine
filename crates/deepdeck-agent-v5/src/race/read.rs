@@ -1042,8 +1042,7 @@ impl Reader {
     pub fn hidden_value(&self, at: &Finished) -> Option<f64> {
         let at = self.position(at.marking());
         let (tables, seats) = ([&at.tables[0], &at.tables[1]], [&at.seats[0], &at.seats[1]]);
-        let found = routes::both_blind(tables, seats, at.first, at.begins);
-        found.value().map(|v| 2.0 * v - 1.0)
+        routes::both_blind(tables, seats, at.first, at.begins)
     }
     /// For the record: the same with each side's hazards, and what reading it cost, the position apart.
     pub fn arrival_told(&self, marking: &Marking, shown: bool) -> Ir {
@@ -1111,17 +1110,6 @@ impl Reader {
         });
         spell.is("cast") && filtre(rules, &by.ou) && !safe
     }
-    /// The cards of a side that stop something of the other's, and that it can pay for now.
-    pub fn stoppers(&self, marking: &Marking, side: usize) -> Vec<Sym> {
-        let at = self.position(marking);
-        let mana: u32 = at.seats[side].ready.iter().map(|s| u32::from(s.made)).sum();
-        let cards = at.tables[side].cards.iter().zip(&self.sides[side].names);
-        let cards = cards.filter(|(c, _)| {
-            (c.brake.is_some() || c.sends.is_some()) && u32::from(c.cost.mana) <= mana
-        });
-        cards.map(|(_, name)| *name).collect()
-    }
-
     pub fn player(&self, side: usize) -> Sym {
         self.sides[side].q
     }

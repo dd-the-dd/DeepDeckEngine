@@ -26,6 +26,8 @@ pub const MOST: usize = 16;
 const SMALL: f64 = 0.02;
 /// The answers still to draw that are told apart.
 const DRAWN: usize = 3;
+/// What a whole race survived is worth beside a win: only to tell apart what the race itself leaves equal.
+const LATER: f64 = 1e-3;
 const NEVER: u8 = 100;
 
 /// What a side does with the cards that have several uses. The best for it is taken.
@@ -134,6 +136,15 @@ struct Sheet {
     drawn_steps: usize,
     attacked: bool,
     answers: Answers,
+}
+
+/// The share of the renewals read before this side arrives.
+fn lasts(hazard: &[f64; MOST]) -> f64 {
+    let left = hazard.iter().scan(1.0, |left, h| {
+        *left *= 1.0 - h;
+        Some(*left)
+    });
+    left.sum::<f64>() / MOST as f64
 }
 
 fn chosen(n: usize, k: usize) -> f64 {
@@ -845,6 +856,8 @@ impl Match<'_> {
             let lead = r.mine - r.theirs;
             if q == 0 { lead } else { -lead }
         };
+        // (as likely to win either way: the way where the other side arrives later)
+        let later = |both: &[[f64; MOST]; 2], q: usize| LATER * lasts(&both[1 - q]);
         for q in turns.iter().copied() {
             for bit in 0..5 {
                 let Some(plan) = self.others(q, plans[q]).nth(bit) else {
@@ -864,7 +877,7 @@ impl Match<'_> {
                     next[1 - q] = self.hazard(1 - q, tried);
                 }
                 let result = self.told(&next);
-                if ahead(&result, q) > ahead(&found, q) + 1e-9 {
+                if ahead(&result, q) + later(&next, q) > ahead(&found, q) + later(&both, q) + 1e-9 {
                     (plans, both, found) = (tried, next, result);
                 }
             }
@@ -893,7 +906,12 @@ pub fn arrival(
 }
 
 /// The same with both hands named: each side plans on what it sees, and the plans then meet.
-pub fn both_blind(tables: [&Table; 2], seats: [&Seat; 2], first: usize, begins: Begins) -> Arrival {
+pub fn both_blind(
+    tables: [&Table; 2],
+    seats: [&Seat; 2],
+    first: usize,
+    begins: Begins,
+) -> Option<f64> {
     let race = |seats| Match {
         tables,
         seats,
@@ -909,7 +927,10 @@ pub fn both_blind(tables: [&Table; 2], seats: [&Seat; 2], first: usize, begins: 
         .improve([FIRST; 2], &[1, 0, 1])
         .0[1];
     let real = race(seats);
-    real.told(&[0, 1].map(|q| real.hazard(q, [mine, theirs])))
+    let both = [0, 1].map(|q| real.hazard(q, [mine, theirs]));
+    // (won less lost, and a trace of who lasts longer)
+    let value = real.told(&both).value().map(|v| 2.0 * v - 1.0);
+    value.map(|v| (1.0 - LATER) * v + LATER * (lasts(&both[1]) - lasts(&both[0])))
 }
 
 /// For the record: the hazards of both sides, mine first, and what each does with its cards.

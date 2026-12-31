@@ -132,16 +132,24 @@ struct Node {
     at: Option<Marking>,
     /// 0 my turn, 1 theirs, 2 my next one: the end of what is read.
     round: u8,
-    /// The hidden hand was dealt on the way here.
-    dealt: bool,
-    /// The class of the hidden hand to deal next.
-    deal: Option<u8>,
+    /// Nothing under it is left to open.
+    spent: bool,
+    mark: Mark,
 }
 
 /// What a position asks for: a kind of node, and its branches still to be made.
 pub(super) type Next = (Kind, Vec<(f64, Marking, Sym, Mark)>);
-/// What a branch changes of (the hidden hand was dealt, the class to deal next).
-pub(super) type Mark = (bool, Option<u8>);
+/// Whether each side's hand is all named by now, and what is to be dealt next: whose, and from which card of its list on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(super) struct Mark {
+    pub dealt: [bool; 2],
+    pub deal: Option<(u8, u8)>,
+}
+/// Mine is known, theirs is not.
+const THEIRS: Mark = Mark {
+    dealt: [true, false],
+    deal: None,
+};
 
 pub struct Search<'a> {
     net: Rc<Live>,
@@ -249,7 +257,7 @@ impl<'a> Search<'a> {
             closed: 0,
             narrowed: 0,
         };
-        out.put(start, 0, (false, None));
+        out.put(start, 0, THEIRS);
         out
     }
 
@@ -277,8 +285,8 @@ impl<'a> Search<'a> {
             branches: vec![],
             at: Some(at),
             round,
-            dealt: mark.0,
-            deal: mark.1,
+            spent: false,
+            mark,
         });
         self.known.insert(key, id);
         id
@@ -306,8 +314,8 @@ impl<'a> Search<'a> {
         })
     }
 
-    fn hidden(&self, m: &Marking) -> i64 {
-        let o = self.players[1];
+    fn hidden(&self, m: &Marking, i: usize) -> i64 {
+        let o = self.players[i];
         m.at(sym!("hand:{o}")) as i64 - count(&named(m, "hand", o))
     }
 
@@ -322,11 +330,12 @@ impl<'a> Search<'a> {
     fn open(&mut self, id: u32) {
         let node = &mut self.nodes[id as usize];
         let at = node.at.take().expect("a node is opened once");
-        let (round, mark) = (node.round, (node.dealt, node.deal));
+        let (round, mark) = (node.round, node.mark);
         self.opened += 1;
         if let Some(value) = self.result(&at) {
             let node = &mut self.nodes[id as usize];
             (node.kind, node.low, node.high) = (Kind::End, value, value);
+            node.spent = true;
             (node.sure, node.seen) = ((value, value), Some(value));
             return;
         }
@@ -341,18 +350,17 @@ impl<'a> Search<'a> {
             self.unread += found.unread;
             let node = &mut self.nodes[id as usize];
             node.kind = Kind::End;
-            // (nothing read: no estimate, and not one half)
-            if let Some(value) = found.value() {
-                let value = 2.0 * value - 1.0;
-                (node.low, node.high, node.seen) = (value, value, Some(value));
-            }
+            node.spent = true;
+            // (an estimate is no bound: it closes nothing. Nothing read: no estimate, and not one half)
+            node.seen = found.value().map(|value| 2.0 * value - 1.0);
             return;
         }
         let (kind, made) = match self.next(&at, mark) {
             Ok(found) => found,
             Err(place) => {
                 *self.stuck.entry(place).or_insert(0) += 1;
-                self.nodes[id as usize].kind = Kind::Stuck;
+                let node = &mut self.nodes[id as usize];
+                (node.kind, node.spent) = (Kind::Stuck, true);
                 return;
             }
         };
@@ -427,8 +435,8 @@ impl<'a> Search<'a> {
                 .map(|(p, m, name)| (p, m, name, mark))
                 .collect()
         };
-        if let Some(class) = mark.1 {
-            return Ok(self.deals(m, class));
+        if let Some((side, class)) = mark.deal {
+            return Ok(self.deals(m, usize::from(side), class, mark));
         }
         // the cards a library just put into the graveyard, one at a time
         for q in self.players {
@@ -463,9 +471,9 @@ impl<'a> Search<'a> {
                 .looks(m, q, request)
                 .map(|(kind, made)| (kind, keep(made)));
         }
-        for q in self.players {
+        for (i, q) in self.players.into_iter().enumerate() {
             if m.at(sym!("drawReq:{q}")) >= 1.0
-                && let Some(made) = self.draws(m, q, &enabled, mark.0)
+                && let Some(made) = self.draws(m, q, &enabled, mark.dealt[i])
             {
                 return Ok((Kind::Chance, keep(made)));
             }
@@ -497,21 +505,20 @@ impl<'a> Search<'a> {
     }
 
     /// The hidden hand, a class of cards at a time: how many of its copies it holds.
-    fn deals(&self, m: &Marking, class: u8) -> Next {
-        let o = self.players[1];
-        let hidden = self.hidden(m);
+    fn deals(&self, m: &Marking, i: usize, class: u8, mark: Mark) -> Next {
+        let o = self.players[i];
+        let hidden = self.hidden(m, i);
+        let mut done = mark;
+        (done.dealt[i], done.deal) = (true, None);
         let pool = named(m, "lib", o);
         // (the list the ranks stand for: every name still in it, those dealt out included)
-        let names = self.reader.names(1);
+        let names = self.reader.names(i);
         let left: Vec<(Sym, i64)> = names[usize::from(class).min(names.len())..]
             .iter()
             .filter_map(|c| pool.iter().find(|(name, _)| name == c).copied())
             .collect();
         let Some((card, copies)) = left.first().copied().filter(|_| hidden > 0) else {
-            return (
-                Kind::Chance,
-                vec![(1.0, m.clone(), sym!("hand"), (true, None))],
-            );
+            return (Kind::Chance, vec![(1.0, m.clone(), sym!("hand"), done)]);
         };
         let rank = names
             .iter()
@@ -524,7 +531,10 @@ impl<'a> Search<'a> {
             let mut after = m.clone();
             after.add(sym!("hand:{o}:{card}"), k as f64);
             after.add(sym!("lib:{o}:{card}"), -(k as f64));
-            let mark = (true, Some(rank as u8 + 1));
+            let mark = Mark {
+                deal: Some((i as u8, rank as u8 + 1)),
+                ..done
+            };
             (p > 0.0).then(|| (p, after.compact(), sym!("{k} {card}"), mark))
         });
         (Kind::Chance, made.collect())
@@ -547,7 +557,7 @@ impl<'a> Search<'a> {
         if all <= 0.0 {
             return None;
         }
-        if q == self.players[1] && !dealt {
+        if !dealt {
             // (one more card of a hand that is not dealt yet: no need to say which)
             let t = moves.iter().find(|t| of(t) > 0.0)?;
             let card = t.card?;
@@ -661,26 +671,34 @@ impl<'a> Search<'a> {
             .find(|t| self.net.enabled(m, t))
             .ok_or(first)?;
         let quick = self.moves(m, i);
-        if i == 1 && self.mutes != Some(1) && !mark.0 && self.hidden(m) > 0 && self.could_answer(m)
-        {
-            return Ok((
-                Kind::Chance,
-                vec![(1.0, m.clone(), sym!("hand"), (true, Some(0)))],
-            ));
+        if self.asks_hand(m, i, mark) && self.could_answer(m, i) {
+            return Ok(Self::hand(m, i, mark));
         }
         let mut made = vec![(1.0, self.fires(m, step), sym!("resolves"), mark)];
         made.extend(quick.into_iter().map(|(m, id)| (1.0, m, id, mark)));
         Ok((self.side(i), made))
     }
 
+    /// Whether this hand is still to be dealt before its player chooses.
+    fn asks_hand(&self, m: &Marking, i: usize, mark: Mark) -> bool {
+        self.mutes != Some(i) && !mark.dealt[i] && self.hidden(m, i) > 0
+    }
+    fn hand(m: &Marking, i: usize, mark: Mark) -> Next {
+        let mark = Mark {
+            deal: Some((i as u8, 0)),
+            ..mark
+        };
+        (Kind::Chance, vec![(1.0, m.clone(), sym!("hand"), mark)])
+    }
+
     /// Whether some unseen card could be cast now, if it were in the hidden hand.
-    fn could_answer(&self, m: &Marking) -> bool {
-        let o = self.players[1];
+    fn could_answer(&self, m: &Marking, i: usize) -> bool {
+        let o = self.players[i];
         let mut all = m.clone();
         for (card, _) in named(m, "lib", o) {
             all.add(sym!("hand:{o}:{card}"), 1.0);
         }
-        !self.moves(&all, 1).is_empty()
+        !self.moves(&all, i).is_empty()
     }
 
     /// The casts, lands and abilities of a player, each paid for.
@@ -798,12 +816,11 @@ impl<'a> Search<'a> {
         };
         let chooses = if step == "declareBlockers" { 1 - i } else { i };
         let fights = step == "declareBlockers" && self.fights(m);
-        let answers = fights && i == 0 && self.could_answer(m);
-        if (main && i == 1 || answers) && self.mutes != Some(1) && !mark.0 && self.hidden(m) > 0 {
-            return Ok((
-                Kind::Chance,
-                vec![(1.0, m.clone(), sym!("hand"), (true, Some(0)))],
-            ));
+        if main && self.asks_hand(m, i, mark) {
+            return Ok(Self::hand(m, i, mark));
+        }
+        if fights && self.asks_hand(m, chooses, mark) && self.could_answer(m, chooses) {
+            return Ok(Self::hand(m, chooses, mark));
         }
         // (the pass first: what a player does who does not look)
         let mut made: Vec<(f64, Marking, Sym, Mark)> = pass
@@ -847,10 +864,22 @@ impl<'a> Search<'a> {
         };
         let sure = weighed(&self.nodes, id, &|n| n.sure).unwrap_or((-1.0, 1.0));
         let seen = estimated(&self.nodes, id);
+        // (a branch that leads back is not gone down again)
+        let spent = self.nodes[id as usize]
+            .branches
+            .iter()
+            .all(|(_, to, _)| self.shut(*to) || self.loops.contains(&(id, *to)));
         let node = &mut self.nodes[id as usize];
+        node.spent |= spent;
         // (bounds never widen: another way to the same position may have been weighed since)
         (node.low, node.high, node.seen) = (node.low.max(low), node.high.min(high), seen);
         node.sure = (node.sure.0.max(sure.0), node.sure.1.min(sure.1));
+    }
+
+    /// Proven, or nothing left to open under it.
+    fn shut(&self, id: u32) -> bool {
+        let node = &self.nodes[id as usize];
+        node.spent || node.high - node.low <= 1e-12
     }
 
     /// The branch to go down, none when all of them are settled or lead back.
@@ -864,7 +893,7 @@ impl<'a> Search<'a> {
                 self.loops.insert((id, *to));
                 continue;
             }
-            if gap(kid) <= 1e-12 || matches!(kid.kind, Kind::Stuck | Kind::End) {
+            if self.shut(*to) {
                 continue;
             }
             let rank = match node.kind {
@@ -923,7 +952,7 @@ impl<'a> Search<'a> {
             .fold(-1.0, f64::max);
         open.retain(|to| {
             let kid = &self.nodes[*to as usize];
-            gap(to) > 1e-12 && !matches!(kid.kind, Kind::Stuck | Kind::End) && kid.sure.1 >= floor
+            !self.shut(*to) && kid.sure.1 >= floor
         });
         // (as wide: the one opened the least, by turns)
         open.sort_by(|a, b| gap(b).total_cmp(&gap(a)));
@@ -1090,7 +1119,7 @@ fn weighed(nodes: &[Node], id: u32, of: &dyn Fn(&Node) -> (f64, f64)) -> Option<
                 (a.max(l), b.max(h))
             });
             let blind = kids().next().map_or(-1.0, |(_, (low, _))| low);
-            (if node.dealt { blind } else { low }, high)
+            (if node.mark.dealt[1] { blind } else { low }, high)
         }
         Kind::Theirs => kids().fold((1.0, 1.0), |(a, b): (f64, f64), (_, (l, h))| {
             (a.min(l), b.min(h))
@@ -1106,7 +1135,7 @@ fn estimated(nodes: &[Node], id: u32) -> Option<f64> {
     let seen = |b: &Branch| nodes[b.1 as usize].seen.map(|v| (b.0, v));
     let mut kids = node.branches.iter().filter_map(seen);
     match node.kind {
-        Kind::Mine if node.dealt => node.branches.first().and_then(seen).map(|(_, v)| v),
+        Kind::Mine if node.mark.dealt[1] => node.branches.first().and_then(seen).map(|(_, v)| v),
         Kind::Mine => kids.map(|(_, v)| v).reduce(f64::max),
         Kind::Theirs => kids.map(|(_, v)| v).reduce(f64::min),
         Kind::Chance => {
@@ -1208,8 +1237,11 @@ mod tests {
                 .collect(),
             at: None,
             round: 0,
-            dealt,
-            deal: None,
+            spent: end,
+            mark: Mark {
+                dealt: [true, dealt],
+                deal: None,
+            },
         }
     }
 

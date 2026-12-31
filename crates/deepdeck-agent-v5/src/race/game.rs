@@ -1,12 +1,14 @@
 //! V(E, P, Q) on the net: the part of the game opened so far, solved for two plans, neither of which sees the other's hand.
 //!
-//! P and Q are a few classes of hands each, with their exact odds: which card that stops something is held, if any, and one hand
-//! that stands for each class (the cards its odds make the most of). My real hand stands for its own class. Every position holds
-//! both hands; what a side cannot see is left out of what it can tell apart (`view`), so its plan is the same for all of them.
-//! What each believes after a move follows from the plans (`plans::solve`).
+//! P and Q are exact. Each side holds, for the other, any hand its unseen cards can make, at its own odds; it is dealt card by card
+//! only where its player has a choice to make, and until then it stays counted, in the moves (none is made with a card that is not
+//! named) and in the estimate, which counts the same cards. Mine is two branches: the hand I hold, at the odds they give it, and any
+//! hand at all, which is what they plan against. Every position holds what was named so far of both hands; what a side cannot see is
+//! left out of what it can tell apart (`view`), so its plan is the same for all of them. What each believes after a move follows
+//! from the plans (`plans::solve`).
 //!
 //! Every card drawn is a chance branch at its own weight. What is opened next is the way the two plans and chance lead to the most,
-//! in proportion and never at random; at the root the two best moves and then the others, by turns. A position not opened yet has
+//! in proportion and never at random: half of it under the hand I hold, which their odds alone would hardly open. A position not opened yet has
 //! the estimate of the routes when it is finished; if not, that of the last finished position before it (`lent`): nothing
 //! unfinished is ever read.
 //!
@@ -14,14 +16,12 @@
 
 use super::plans::{Solved, Spot, solve};
 use super::read::Reader;
-use super::search::{Finished, Kind, Proven, Search};
+use super::search::{Finished, Kind, Mark, Proven, Search};
 use deepdeck_net::{Ir, Live, Marking, Sym, ir, sym};
 use rustc_hash::{FxHashMap, FxHasher};
 use std::hash::{Hash, Hasher};
 use std::rc::Rc;
 
-/// The classes of hands kept for each side, at most.
-const CLASSES: usize = 3;
 /// How much of what is opened follows no plan, so that a move is not left unread because it looked bad once.
 const APART: f64 = 0.25;
 const QUICK: usize = 60;
@@ -30,6 +30,7 @@ const LAST: usize = 400;
 struct Place {
     /// Kept until it is opened.
     at: Option<Marking>,
+    mark: Mark,
     round: u8,
     spot: Spot,
     names: Vec<Sym>,
@@ -54,75 +55,27 @@ pub struct Game<'a> {
     /// By set, its plan when it was last solved.
     plan: Vec<Vec<f64>>,
     solved: Option<Solved>,
-    /// The classes of each side: their odds, and the hand that stands for each.
-    pub classes: [Vec<(f64, Vec<Sym>)>; 2],
-    /// Which of mine is the real one.
-    real: usize,
+    /// The odds they give to the very hand I hold.
+    pub mine: f64,
     pub opened: usize,
     pub valued: usize,
     pub merged: usize,
     pub cut: usize,
 }
 
-/// `n` cards that stand for all the hands of these: each as many times as its share of them.
-fn standing(pool: &[(Sym, i64)], n: usize) -> Vec<Sym> {
-    let all: i64 = pool.iter().map(|(_, k)| k).sum();
-    let mut parts: Vec<(f64, i64, Sym)> = vec![];
-    let mut out = vec![];
-    for (card, k) in pool.iter().filter(|(_, k)| *k > 0) {
-        let share = (n as i64 * k) as f64 / all.max(1) as f64;
-        let whole = share.floor() as i64;
-        out.extend((0..whole).map(|_| *card));
-        if whole < *k {
-            parts.push((share.fract(), *k, *card));
-        }
+fn ways(n: i64, k: i64) -> f64 {
+    if k < 0 || k > n {
+        return 0.0;
     }
-    parts.sort_by(|a, b| b.0.total_cmp(&a.0).then(b.1.cmp(&a.1)).then(a.2.cmp(&b.2)));
-    let missing = n.saturating_sub(out.len());
-    out.extend(parts.iter().take(missing).map(|p| p.2));
-    out.sort_unstable();
-    out
+    (0..k.min(n - k)).fold(1.0, |all, i| all * (n - i) as f64 / (i + 1) as f64)
 }
-
-/// The classes of a hand of `n` cards out of these: none of `stops`, or the first of them it holds.
-fn classes(pool: &[(Sym, i64)], n: usize, stops: &[Sym]) -> Vec<(f64, Vec<Sym>)> {
+/// The odds of these very cards among all the hands of that many out of `pool`, themselves in it.
+fn odds(pool: &[(Sym, i64)], hand: &[(Sym, i64)]) -> f64 {
     let size: i64 = pool.iter().map(|(_, k)| k).sum();
-    let n = n.min(size as usize);
-    // (the likeliest ones; the others count as any card)
-    let mut stops: Vec<(Sym, i64)> = pool
-        .iter()
-        .filter(|(c, _)| stops.contains(c))
-        .copied()
-        .collect();
-    stops.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
-    stops.truncate(CLASSES - 1);
-    let miss = |copies: i64| {
-        (0..n as i64).fold(1.0, |all, i| {
-            all * (size - copies - i).max(0) as f64 / (size - i) as f64
-        })
-    };
-    let mut out = vec![];
-    let rest: Vec<(Sym, i64)> = pool
-        .iter()
-        .filter(|(c, _)| !stops.iter().any(|(s, _)| s == c))
-        .copied()
-        .collect();
-    let (mut before, mut copies) = (1.0, 0);
-    for (card, k) in &stops {
-        copies += k;
-        let now = miss(copies);
-        let mut hand = standing(&rest, n.saturating_sub(1));
-        hand.push(*card);
-        if n > 0 {
-            out.push((before - now, hand));
-        }
-        before = now;
-    }
-    out.push((before, standing(&rest, n)));
-    out.retain(|(p, hand)| *p > 1e-9 && hand.len() == n);
-    let all: f64 = out.iter().map(|c| c.0).sum();
-    out.iter_mut().for_each(|c| c.0 /= all);
-    out
+    let cards: i64 = hand.iter().map(|(_, k)| k).sum();
+    let copies = |c: &Sym| pool.iter().find(|(x, _)| x == c).map_or(0, |x| x.1);
+    let all: f64 = hand.iter().map(|(c, k)| ways(copies(c), *k)).product();
+    all / ways(size, cards)
 }
 
 fn named(m: &Marking, zone: &str, q: Sym) -> Vec<(Sym, i64)> {
@@ -136,16 +89,12 @@ fn named(m: &Marking, zone: &str, q: Sym) -> Vec<(Sym, i64)> {
     out
 }
 
-/// The position with this hand for `q`, the cards it no longer holds back in its library.
-fn holding(m: &Marking, q: Sym, hand: &[Sym]) -> Marking {
+/// The position with nothing of this hand named, its cards back among the unseen ones.
+fn unnamed(m: &Marking, q: Sym) -> Marking {
     let mut out = m.clone();
     for (card, n) in named(m, "hand", q) {
         out.add(sym!("hand:{q}:{card}"), -(n as f64));
         out.add(sym!("lib:{q}:{card}"), n as f64);
-    }
-    for card in hand {
-        out.add(sym!("hand:{q}:{card}"), 1.0);
-        out.add(sym!("lib:{q}:{card}"), -1.0);
     }
     out.compact()
 }
@@ -177,55 +126,12 @@ impl<'a> Game<'a> {
             Proven::default(),
         );
         let start = moves.start().expect("not opened yet");
-        let made = [0, 1].map(|s| {
-            let q = players[s];
-            let held = named(&start, "hand", q);
-            let mut pool = named(&start, "lib", q);
-            let mut n = start.at(sym!("hand:{q}")) as i64;
-            if s == 0 {
-                // (as they see it: any of my unseen cards)
-                for (card, k) in &held {
-                    match pool.iter_mut().find(|(c, _)| c == card) {
-                        Some(known) => known.1 += k,
-                        None => pool.push((*card, *k)),
-                    }
-                }
-                pool.sort_unstable();
-            } else {
-                n -= held.iter().map(|(_, k)| k).sum::<i64>();
-            }
-            let mut all = classes(&pool, n.max(0) as usize, &reader.stoppers(&start, s));
-            if s == 1 {
-                // (what they are known to hold is in every class)
-                let sure = held.iter().flat_map(|(c, k)| (0..*k).map(|_| *c));
-                let sure: Vec<Sym> = sure.collect();
-                all.iter_mut().for_each(|(_, hand)| hand.extend(&sure));
-            }
-            all
-        });
-        let [mut mine, theirs] = made;
-        let hand: Vec<Sym> = named(&start, "hand", players[0])
-            .into_iter()
-            .flat_map(|(c, k)| (0..k).map(move |_| c))
-            .collect();
-        let stops: Vec<Option<Sym>> = mine
-            .iter()
-            .map(|(_, h)| h.last().copied().filter(|_| h.len() == hand.len()))
-            .collect();
-        // (the class of my hand: the first stopper it holds, in the order of the classes; the last class has none)
-        let last = mine.len().saturating_sub(1);
-        let real = (0..last)
-            .find(|i| stops[*i].is_some_and(|c| hand.contains(&c)))
-            .unwrap_or(last);
-        match mine.get_mut(real) {
-            Some(class) => class.1 = hand,
-            None => mine.push((1.0, hand)),
-        }
-        let real = if alone {
-            mine = vec![(1.0, mine[real].1.clone())];
-            0
+        let hidden = unnamed(&start, players[0]);
+        let pool = named(&hidden, "lib", players[0]);
+        let mine = if alone {
+            1.0
         } else {
-            real
+            odds(&pool, &named(&start, "hand", players[0]))
         };
         let mut out = Self {
             net,
@@ -237,15 +143,19 @@ impl<'a> Game<'a> {
             sets: FxHashMap::default(),
             plan: vec![],
             solved: None,
-            classes: [mine, theirs],
-            real,
+            mine,
             opened: 0,
             valued: 0,
             merged: 0,
             cut: 0,
         };
+        let known = |mine: bool| Mark {
+            dealt: [mine, false],
+            deal: None,
+        };
         out.places.push(Place {
             at: None,
+            mark: known(true),
             round: 0,
             spot: Spot::Chance(vec![]),
             names: vec![],
@@ -255,22 +165,20 @@ impl<'a> Game<'a> {
             done: false,
             gone: vec![],
         });
-        let mut branches = vec![];
-        for (p, mine) in out.classes[0].clone() {
-            for (q, theirs) in out.classes[1].clone() {
-                let at = holding(&holding(&start, players[0], &mine), players[1], &theirs);
-                branches.push((p * q, out.put(at, 0, 0.0)));
-            }
+        // (any hand holds mine too, at these odds: counted twice, and next to nothing)
+        let mut branches = vec![(mine, out.put(start, 0, 0.0, known(true)))];
+        if !alone {
+            branches.push((1.0 - mine, out.put(hidden, 0, 0.0, known(false))));
         }
         out.places[0].gone = vec![0; branches.len()];
         out.places[0].spot = Spot::Chance(branches);
         out
     }
 
-    fn put(&mut self, at: Marking, round: u8, lent: f64) -> u32 {
+    fn put(&mut self, at: Marking, round: u8, lent: f64, mark: Mark) -> u32 {
         let mut hasher = FxHasher::default();
         deepdeck_net::marking_key(&at).hash(&mut hasher);
-        round.hash(&mut hasher);
+        (round, mark).hash(&mut hasher);
         let key = hasher.finish();
         if let Some(found) = self.known.get(&key) {
             self.merged += 1;
@@ -278,6 +186,7 @@ impl<'a> Game<'a> {
         }
         let id = self.places.len() as u32;
         let mut place = Place {
+            mark,
             round,
             spot: Spot::End(0.0),
             names: vec![],
@@ -291,7 +200,10 @@ impl<'a> Game<'a> {
         if let Some(value) = self.moves.result(&at) {
             (place.value, place.lent, place.done) = (value, false, true);
         } else {
-            if let Ok(done) = Finished::of(&self.net, &at) {
+            // (a hand half dealt is no position yet)
+            if mark.deal.is_none()
+                && let Ok(done) = Finished::of(&self.net, &at)
+            {
                 self.valued += 1;
                 if let Some(value) = self.reader.hidden_value(&done) {
                     (place.value, place.lent) = (value, false);
@@ -313,13 +225,13 @@ impl<'a> Game<'a> {
 
     fn open(&mut self, id: u32) {
         let place = &mut self.places[id as usize];
-        let (round, lent) = (place.round, place.value);
+        let (round, lent, mark) = (place.round, place.value, place.mark);
         let Some(at) = place.at.take() else {
             place.done = true;
             return;
         };
         self.opened += 1;
-        let Ok((kind, mut made)) = self.moves.next(&at, (true, None)) else {
+        let Ok((kind, mut made)) = self.moves.next(&at, mark) else {
             let place = &mut self.places[id as usize];
             (place.stuck, place.done) = (true, true);
             return;
@@ -335,12 +247,12 @@ impl<'a> Game<'a> {
         }
         let names: Vec<Sym> = made.iter().map(|m| m.2).collect();
         let mut to: Vec<(f64, u32)> = vec![];
-        for (p, after, _, _) in made {
+        for (p, after, _, mark) in made {
             let turned = matches!(
                 (round, self.moves.active(&after)),
                 (0, Some((1, _))) | (1, Some((0, _)))
             );
-            to.push((p, self.put(after, round + u8::from(turned), lent)));
+            to.push((p, self.put(after, round + u8::from(turned), lent, mark)));
         }
         let spot = match side {
             Some(side) => {
@@ -364,6 +276,8 @@ impl<'a> Game<'a> {
     fn branches(&self, id: u32) -> Vec<(f64, u32)> {
         match &self.places[id as usize].spot {
             Spot::End(_) => vec![],
+            // (the hand I hold and any hand: as much is opened under each)
+            Spot::Chance(to) if id == 0 => to.iter().map(|(_, to)| (0.5, *to)).collect(),
             Spot::Chance(to) => to.clone(),
             Spot::Choice { set, to, .. } => {
                 let even = 1.0 / to.len() as f64;
@@ -451,29 +365,38 @@ impl<'a> Game<'a> {
 
     /// My moves with my real hand: the odds my plan gives each, and my chance to win with it, both keeping to their plans.
     pub fn moves(&self) -> Vec<(Sym, f64, f64)> {
-        let (Some(solved), Spot::Chance(roots)) = (&self.solved, &self.places[0].spot) else {
+        let Some(solved) = &self.solved else {
             return vec![];
         };
-        let theirs = self.classes[1].len();
-        let mine = roots.iter().skip(self.real * theirs).take(theirs);
-        let mut out: Vec<(Sym, f64, f64)> = vec![];
-        let mut all = 0.0;
-        for (p, id) in mine {
-            let place = &self.places[*id as usize];
-            let Spot::Choice { set, to, .. } = &place.spot else {
-                continue;
-            };
-            all += p;
-            for (i, next) in to.iter().enumerate() {
-                let value = p * (solved.value[*next as usize] + 1.0) / 2.0;
-                match out.iter_mut().find(|m| m.0 == place.names[i]) {
-                    Some(known) => known.2 += value,
-                    None => out.push((place.names[i], solved.plan[*set as usize][i], value)),
-                }
+        let Spot::Chance(roots) = &self.places[0].spot else {
+            return vec![];
+        };
+        let place = &self.places[roots[0].1 as usize];
+        let Spot::Choice { set, to, .. } = &place.spot else {
+            return vec![];
+        };
+        let chance = |to: u32| (solved.value[to as usize] + 1.0) / 2.0;
+        let plan = &solved.plan[*set as usize];
+        let all = place.names.iter().zip(plan).zip(to);
+        let mut out: Vec<(Sym, f64, f64)> = all
+            .map(|((name, odds), to)| (*name, *odds, chance(*to)))
+            .collect();
+        out.sort_by(|a, b| b.2.total_cmp(&a.2));
+        out
+    }
+
+    /// By position, whether it is under the hand I hold.
+    fn under(&self) -> Vec<bool> {
+        let mut out = vec![false; self.places.len()];
+        let mut stack: Vec<u32> = match &self.places[0].spot {
+            Spot::Chance(to) => to.iter().take(1).map(|t| t.1).collect(),
+            _ => vec![],
+        };
+        while let Some(id) = stack.pop() {
+            if !std::mem::replace(&mut out[id as usize], true) {
+                stack.extend(self.branches(id).iter().map(|b| b.1));
             }
         }
-        out.iter_mut().for_each(|m| m.2 /= f64::max(all, 1e-12));
-        out.sort_by(|a, b| b.2.total_cmp(&a.2));
         out
     }
 
@@ -481,29 +404,28 @@ impl<'a> Game<'a> {
         let share = |x: f64| Ir::from((1e4 * x).round() / 1e4);
         let count =
             |of: &dyn Fn(&Place) -> bool| self.places.iter().filter(|p| of(p)).count() as i64;
-        let side = |s: usize| {
-            let all = self.classes[s].iter().map(|(p, hand)| {
-                let hand = hand.iter().map(|c| Ir::Str(*c)).collect::<Vec<Ir>>();
-                ir!({"odds": share(*p), "hand": Ir::list(hand)})
-            });
-            Ir::list(all.collect::<Vec<Ir>>())
-        };
         // (how much of what is reached with these plans rests on a position of its own, on one lent, on a game over)
-        let mut rests = [0.0; 3];
+        let mut rests = [[0.0; 3]; 2];
         if let Some(solved) = &self.solved {
-            for (place, reached) in self.places.iter().zip(&solved.reached) {
+            let under = self.under();
+            for (i, place) in self.places.iter().enumerate() {
                 if matches!(place.spot, Spot::End(_)) {
                     let over = place.done && place.at.is_none() && place.value.abs() == 1.0;
-                    rests[if place.lent {
+                    let kind = if place.lent {
                         1
                     } else if over {
                         2
                     } else {
                         0
-                    }] += reached;
+                    };
+                    rests[usize::from(!under[i])][kind] += solved.reached[i];
                 }
             }
         }
+        let [held, any] = rests.map(|r| {
+            let all: f64 = r.iter().sum();
+            Ir::list(r.map(|x| share(x / f64::max(all, 1e-300))).to_vec())
+        });
         let slack = self.solved.as_ref().map_or([0.0; 2], |s| s.slack);
         let moves = self.moves().into_iter().map(
             |(name, odds, value)| ir!({"move": name, "odds": share(odds), "value": share(value)}),
@@ -511,9 +433,10 @@ impl<'a> Game<'a> {
         ir!({"moves": Ir::list(moves.collect::<Vec<Ir>>()), "opened": self.opened as i64, "positions": self.places.len() as i64,
             "valued": self.valued as i64, "merged": self.merged as i64, "cut": self.cut as i64,
             "waiting": count(&|p| p.at.is_some()), "stuck": count(&|p| p.stuck), "sets": self.sets.len() as i64,
-            "read": share(rests[0]), "lent": share(rests[1]), "over": share(rests[2]),
+            // (of what the plans lead to: read by the estimate, lent by a position before it, games over)
+            "underMine": held, "underAny": any,
             "slack": Ir::list(slack.iter().map(|x| share(x / 2.0)).collect::<Vec<Ir>>()),
-            "mine": side(0), "theirs": side(1), "real": self.real as i64})
+            "myHandOdds": self.mine})
     }
 }
 
@@ -539,18 +462,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_hand_is_put_in_classes_with_its_exact_odds() {
+    fn the_hand_i_hold_has_the_odds_of_its_cards() {
         let of = |n: &str| Sym::new(n);
         let pool = [(of("Bolt"), 4), (of("Land"), 20), (of("Bear"), 16)];
-        let made = classes(&pool, 3, &[of("Bolt")]);
-        let none = 36.0 * 35.0 * 34.0 / (40.0 * 39.0 * 38.0);
-        assert_eq!(made.len(), 2);
-        assert!((made[0].0 - (1.0 - none)).abs() < 1e-12 && (made[1].0 - none).abs() < 1e-12);
-        assert_eq!(made[0].1.last(), Some(&of("Bolt")));
-        assert!(made.iter().all(|(_, hand)| hand.len() == 3));
-        assert!(!made[1].1.contains(&of("Bolt")));
-        // nothing that stops anything: one class
-        assert_eq!(classes(&pool, 3, &[]).len(), 1);
+        let found = odds(&pool, &[(of("Bolt"), 1), (of("Land"), 2)]);
+        assert!((found - 4.0 * 190.0 / 9880.0).abs() < 1e-12, "{found}");
     }
 
     #[test]
