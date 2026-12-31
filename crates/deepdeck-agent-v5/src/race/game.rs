@@ -26,6 +26,8 @@ use std::rc::Rc;
 
 /// How much of what is opened follows no plan, so that a move is not left unread because it looked bad once.
 const APART: f64 = 0.25;
+/// The odds my real hand gets on top of its own, so that its positions count before it has been dealt.
+const NAMED: f64 = 1e-6;
 /// The improvements of both plans each time more is opened, and at most in the end.
 const QUICK: usize = 50;
 const LAST: usize = 20_000;
@@ -183,10 +185,11 @@ impl<'a> Game<'a> {
             done: false,
             gone: vec![],
         });
-        // (any hand holds mine too, at these odds: counted twice, and next to nothing)
-        let mut branches = vec![(mine, out.put(start, 0, 0, 0.0, known(true)))];
+        // (mine is one of the hands dealt, at its odds, and the same position there: named here only to be opened first)
+        let extra = if alone { 1.0 } else { mine.min(NAMED) };
+        let mut branches = vec![(extra, out.put(start, 0, 0, 0.0, known(true)))];
         if !alone {
-            branches.push((1.0 - mine, out.put(hidden, 0, 0, 0.0, known(false))));
+            branches.push((1.0 - extra, out.put(hidden, 0, 0, 0.0, known(false))));
         }
         out.places[0].gone = vec![0; branches.len()];
         out.places[0].spot = Spot::Chance(branches);
