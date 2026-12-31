@@ -320,6 +320,7 @@ impl GameEngine {
             entering = engine.configure_game_position_body(position)?;
             Ok(())
         })?;
+        self.bind_position_permissions();
         self.publish_position_entries(&entering);
         Ok(())
     }

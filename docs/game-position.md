@@ -100,6 +100,12 @@ ignored.
 | `attacking` | player id or local id | Attacking that player, or the planeswalker or battle with that local id. Only in `declareAttackers` (with `beginStep: false`) or `declareBlockers`. |
 | `blocking` | local id | Blocking that attacker. Only in `declareBlockers` with `beginStep: false`. |
 
+One more field is accepted only in `exile`:
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `onAdventure` | bool | Exiled on an adventure (CR 715.3d). Its owner may cast it as its creature from exile, with normal timing and costs, until it leaves exile. The card must have a linked Adventure (`adventureSpell`). |
+
 Permanent fields (`ownerId` and every field after it) are rejected outside
 `battlefield`. Every deck card that the position does not list leaves the game;
 sideboards are kept.
@@ -121,7 +127,7 @@ A position has no field for:
 - Links between objects, such as cards exiled with or imprinted on a
   permanent, and choices made as a permanent entered (a color, a creature
   type, a card name).
-- Face-down, foretold, on-an-adventure, flipped, melded, merged, renowned,
+- Face-down, foretold, flipped, melded, merged, renowned,
   monstrous, suspected, saddled and phased-out permanents, Class levels,
   unlocked Rooms, the Ring-bearer, and Auras enchanting a player.
 - Player state beyond life, counters, mana pool and lands played this turn:
