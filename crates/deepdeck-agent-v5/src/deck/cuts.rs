@@ -11,7 +11,9 @@ use crate::race::read::{done, leaves};
 use crate::search::turn_tree::{Contresort, capacite, filtre, noeuds};
 use deepdeck_net::kinds::Kind;
 use deepdeck_net::zones::{IN_PLAY_ZONES, phase_place};
-use deepdeck_net::{Expr, Family, Guard, Ir, Live, Map, Marking, Set, Sym, Transition, ir, sym};
+use deepdeck_net::{
+    Expr, Family, Guard, Ir, Live, Map, Marking, Op, Set, Sym, Transition, ir, sym,
+};
 use std::sync::Arc;
 
 /// How a card of the other side is taken away, or made worth less.
@@ -150,6 +152,8 @@ struct Reading<'a> {
     quick: Set<Sym>,
     /// By card, the cheapest way to play it from the hand.
     paid: Map<Sym, Price>,
+    /// By what is announced, the price of the move that announced it and when it can be made.
+    announced: Map<Sym, (Price, When)>,
     found: Map<(Sym, Sym, Option<Sym>, How), Cut>,
 }
 
@@ -196,6 +200,7 @@ pub fn read(
         makers,
         quick,
         paid: Map::default(),
+        announced: Map::default(),
         found: Map::default(),
     };
     reading.prices(bare);
@@ -287,21 +292,42 @@ impl Reading<'_> {
         }
     }
     fn prices(&mut self, bare: &Marking) {
-        for t in self.net.transitions.values() {
-            if t.side != Some(self.q) || !t.is("cast") && !t.is("land") {
-                continue;
-            }
+        let moves = self.net.transitions.values();
+        let moves: Vec<&Arc<Transition>> = moves.filter(|t| t.side == Some(self.q)).collect();
+        // (one way that needs another card of its own in play counts only when there is no other)
+        let helped = |t: &Transition| {
+            let reads = t.reads.iter().map(|(p, _)| *p);
+            let bans = t.guards.iter().filter(|g| g.op == Op::Ge).map(|g| g.place);
+            let mut all = reads.chain(bans);
+            all.any(|p| there(self.net, self.q, p).is_some())
+        };
+        let mut cheapest: Map<Sym, (bool, Price)> = Map::default();
+        for t in moves.iter().filter(|t| t.is("cast") || t.is("land")) {
             let held = |by: &Sym| t.takes(sym!("hand:{}:{by}", self.q));
             let Some(by) = self.owner(t).filter(held) else {
                 continue;
             };
-            let price = self.spends(t, bare);
-            let known = self.paid.entry(by).or_insert(price);
+            let price = (helped(t), self.spends(t, bare));
+            let known = cheapest.entry(by).or_insert(price);
+            *known = (*known).min(price);
+        }
+        self.paid = cheapest.into_iter().map(|(by, p)| (by, p.1)).collect();
+        for t in moves {
+            let held = t.outputs.iter().find(|(p, _)| p.starts_with("held:"));
+            let (Some((held, _)), Some(by)) = (held, self.owner(t)) else {
+                continue;
+            };
+            let price = self.price(t, by, bare);
+            let known = self.announced.entry(*held).or_insert(price);
             *known = (*known).min(price);
         }
     }
     /// What this use of a card costs, and whether it can be made at any time.
     fn price(&self, t: &Transition, by: Sym, bare: &Marking) -> (Price, When) {
+        let mut said = t.inputs.iter().filter_map(|(p, _)| self.announced.get(p));
+        if let Some(said) = said.next() {
+            return *said;
+        }
         let when = match self.quick.contains(&t.card.unwrap_or(by)) {
             true if !t.is("trigger") => When::Response,
             _ => When::After,
@@ -365,7 +391,7 @@ impl Reading<'_> {
                     continue;
                 };
                 let hurt = match zone {
-                    "dmg" => 1.0,
+                    "dmg" | "swept" => 1.0,
                     "toughEot" => -1.0,
                     _ => continue,
                 };
