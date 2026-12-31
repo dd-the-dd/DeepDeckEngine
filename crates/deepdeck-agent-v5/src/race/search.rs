@@ -1243,7 +1243,7 @@ impl<'a> Search<'a> {
 
     /// By move of the root: the plays they may hold that hurt the line read after it, each at the moment it hurts the most.
     /// What it breaks: what I have less of than if they had let it be.
-    pub fn plays(&self) -> Ir {
+    pub fn harms(&self) -> Ir {
         let root = &self.nodes[0];
         let moves = root.branches.iter().map(|(_, to, name)| {
             let mut found: Vec<Hurt> = vec![];
@@ -1416,7 +1416,7 @@ pub fn decide(
     search
         .told()
         .with("passes", Ir::list(passes))
-        .with("plays", search.plays())
+        .with("plays", search.harms())
         .with("proven", known)
         .with("threats", Ir::list(threats.collect::<Vec<Ir>>()))
         .with("seconds", began.elapsed().as_secs_f64())
