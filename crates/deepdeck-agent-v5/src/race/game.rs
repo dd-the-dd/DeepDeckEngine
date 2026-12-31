@@ -357,6 +357,10 @@ impl<'a> Game<'a> {
 
     /// The branches as `side` hopes: its choices go where it may still gain by the other's plan.
     fn hoped(&self, id: u32, side: u8) -> Vec<(f64, u32)> {
+        // (what they do rests on all the hands I may hold, each at its odds)
+        if let (0, Spot::Chance(to)) = (id, &self.places[0].spot) {
+            return to.clone();
+        }
         let mut all = self.branches(id);
         if let (
             Spot::Choice {
