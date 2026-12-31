@@ -705,7 +705,7 @@ pub fn weigh(net: &Rc<Live>, reader: &Reader, at: &Marking, read: Reading) -> Ir
     let mut game = Game::new(net.clone(), reader, at, read);
     // (the last solving has its share of the time)
     let past = |share: f64| began.elapsed().as_secs_f64() >= share * read.seconds;
-    let mut answer = ir!({"horizon": 0i64, "moves": Ir::list(vec![])});
+    let mut answer = ir!({"horizon": 0i64, "moves": Ir::list(Vec::<Ir>::new())});
     let mut horizons = vec![];
     for rounds in 1..=read.rounds {
         let whole = game.reads(rounds, &|| past(0.8), &|| past(1.0));
