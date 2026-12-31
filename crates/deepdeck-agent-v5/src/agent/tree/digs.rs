@@ -137,6 +137,20 @@ fn first_move(net: &Live, line: &Line) -> Option<Sym> {
     steps.find(|id| !net.transitions.need(*id).is("mana"))
 }
 
+/// The position once a trigger of the move being made has resolved with the answer the repetition has for it. None when the
+/// object is no such trigger.
+fn answers_of(net: &Live, m: &Marking, on: &Transition, script: &Script) -> Option<Marking> {
+    if !on.is("trigger") {
+        return None;
+    }
+    let mut waits = on.inputs.iter().map(|(p, _)| *p);
+    let waits = waits.find(|p| p.starts_with("trig:"))?;
+    let mut ways = script.answers.iter().map(|id| net.transitions.need(*id));
+    let way = ways.find(|t| t.is("trigger") && t.takes(waits))?;
+    let there = m.with(waits, m.at(waits) + 1.0);
+    Some(net.settle(&net.try_fire(&there, &way)?))
+}
+
 /// What the moves of a repetition are for.
 #[derive(Clone, Debug)]
 enum Aim {
@@ -595,6 +609,13 @@ impl TreeAgent {
             })?;
             let mut m = (*root).clone();
             while !objects.is_empty() {
+                if objects[0].side == me()
+                    && let Some(after) = answers_of(&tree.net, &m, objects[0].obj.coup(), script)
+                {
+                    objects.remove(0);
+                    m = after;
+                    continue;
+                }
                 let all: Vec<_> = objects.iter().map(|o| &*o.obj).collect();
                 let (after, countered) = tree.premier(&m, &all);
                 m = after;
@@ -609,8 +630,15 @@ impl TreeAgent {
             }
             Some(m)
         });
-        let end = end.ok().flatten();
-        end.is_some_and(|m| script.come(&m).is_some() || script.holds(&tree.net, &m))
+        let Some(m) = end.ok().flatten() else {
+            self.count("stands.unread");
+            return false;
+        };
+        let stands = script.come(&m).is_some() || script.holds(&tree.net, &m);
+        if !stands {
+            self.count("stands.gone");
+        }
+        stands
     }
 
     fn tells(&self, decision: &Decision, script: &Script, choice: Sym, m: &Marking) {
