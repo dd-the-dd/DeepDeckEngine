@@ -1,40 +1,54 @@
 //! A repetition played on without weighing each of its moves again: "this round trip until one of these cards has come", or a
 //! line that wins. Each move and each answer is made through the Engine as any other. Before each of my moves the rest is
-//! played in the net from the position the Engine shows: once it is not there any more (they answered, a piece is gone), or a
-//! card looked for has come, the repetition is over and the position is weighed as any other.
+//! played in the net from the position the Engine shows: once it is not there any more (what they answered changes it, a piece
+//! is gone), the repetition is over and the position is weighed as any other. Once a card looked for has come, what it wins
+//! with is played the same way.
 
 use super::optional::{Performed, pay_or_not, paying, resolving, yes_and_no};
-use super::{REPEAT_SHARE, V5, waits};
+use super::{REPEAT_SHARE, Timed, V5, may_answer, waits};
 use crate::agent::adversary::{Fit, fits_targets};
 use crate::agent::decision::{Action, Decision, attempt, text};
 use crate::agent::planner::{meet, names};
+use crate::agent::stack::read_stack;
 use crate::agent::value::{TreeAgent, me};
-use crate::search::digs::{Found, dig, dig_round, played_through, wins_through};
-use crate::search::repeats::{Effort, Played};
+use crate::search::digs::{Found, dig, dig_round, played_through, wins_through, won_with};
+use crate::search::repeats::{Effort, Played, plays_on, wins_on};
 use crate::search::scenarios::{Choice, Line};
 use crate::search::step::Step;
 use crate::search::turn_tree::TurnTree;
 use deepdeck_net::pynum::{first_max, round_to};
+use deepdeck_net::stop::catching;
 use deepdeck_net::{Ir, Live, Map, Marking, Set, Sym, Transition, ir, sym};
 use std::rc::Rc;
 use std::sync::Arc;
 
 /// The part of a decision's time for what a round trip that draws may lead to, once there is one.
 const DIG_SHARE: f64 = 0.25;
+/// The part of a decision's time for the win a card that has come gives, when the line it was looked for with is not there.
+const COME_SHARE: f64 = 0.5;
 /// The hands of theirs it is played against, to say how often they stop it.
 const HANDS: usize = 12;
+
+/// A card looked for.
+#[derive(Clone, Debug)]
+struct Wanted {
+    /// Its copies in my library as the repetition began, and the last round it may come in.
+    there: f64,
+    last: usize,
+    /// What wins once it has come and the round is over.
+    line: Vec<Played>,
+}
 
 /// What the moves of a repetition are for.
 #[derive(Clone, Debug)]
 enum Aim {
     /// The line wins once it is played to its end; with a card of my hand, the rest of it not looked at.
     Win { kept: Option<Sym> },
-    /// The moves from `trip` on are made again until one of these cards has come: the copies of each in my library as it
-    /// began, and the last round it may come in.
+    /// The moves from `trip` on are made again until one of these cards has come.
     Card {
         trip: usize,
         drawn: usize,
-        wanted: Map<Sym, (f64, usize)>,
+        wanted: Map<Sym, Wanted>,
         chance: f64,
     },
 }
@@ -85,12 +99,12 @@ impl Script {
     fn holds(&self, net: &Live, m: &Marking) -> bool {
         let round = &dig_round(net, me());
         match &self.aim {
-            Aim::Win { kept: None } => {
-                crate::search::repeats::wins_on(net, m, me(), &self.moves[self.at..])
+            Aim::Win { kept } => {
+                let rest = &self.moves[self.at..];
+                wins_on(net, m, me(), rest) || wins_through(net, m, me(), rest, round, *kept)
             }
-            Aim::Win { kept } => wins_through(net, m, me(), &self.moves[self.at..], round, *kept),
             Aim::Card { trip, wanted, .. } => {
-                let last = wanted.values().map(|(_, last)| *last).max();
+                let last = wanted.values().map(|card| card.last).max();
                 let rest = &self.moves[self.at..];
                 last.is_some_and(|last| self.round <= last || self.at > *trip)
                     && played_through(net, m, me(), rest, round, None).is_some()
@@ -106,7 +120,7 @@ impl Script {
         let gone = |card: &Sym, there: f64| m.at(sym!("lib:me:{card}")) < there;
         let mut come = wanted
             .iter()
-            .filter(|(card, (there, _))| gone(card, *there));
+            .filter(|(card, wanted)| gone(card, wanted.there));
         come.next().map(|(card, _)| *card)
     }
 
@@ -178,20 +192,24 @@ impl TreeAgent {
         let net = &tree.net;
         let (moves, kept, chance, aim, what) = match found {
             Found::Now(card, line) => {
-                let aim = Aim::Win { kept: Some(card) };
+                let aim = Aim::Win { kept: card };
+                let with = card.map_or_else(String::new, |card| format!(", with {card}"));
                 (
                     line.line,
-                    Some(card),
+                    card,
                     1.0,
                     aim,
-                    sym!("until they have lost, with {card}"),
+                    sym!("until they have lost{with}"),
                 )
             }
             Found::Dig(dig) => {
-                let wanted: Map<Sym, (f64, usize)> = dig
+                let wanted: Map<Sym, Wanted> = dig
                     .wanted
-                    .iter()
-                    .map(|(card, last)| (*card, (root.at(sym!("lib:me:{card}")), *last)))
+                    .into_iter()
+                    .map(|(card, (last, line))| {
+                        let there = root.at(sym!("lib:me:{card}"));
+                        (card, Wanted { there, last, line })
+                    })
                     .collect();
                 let cards: Vec<&str> = wanted.keys().map(|card| card.as_str()).collect();
                 let what = sym!("again until {} has come", cards.join(" or "));
@@ -295,18 +313,27 @@ impl TreeAgent {
         }
         if let Some(top) = decision.game.stack().last() {
             if top.get("controller").py_str() != decision.player_id.as_str() {
-                return ends("answered"); // (they did something: it is weighed)
+                let stands = attempt(|| self.stands(decision, &script));
+                if !stands.is_ok_and(|stands| stands) {
+                    return ends("answered"); // (what they did changes it: it is weighed)
+                }
+                self.count("script.stands");
             }
             let passing = decision.first("passPriority")?;
             self.count("script.waits");
             self.tells(decision, &script, passing.label(), &Marking::new());
             return Some(decision.choose(&passing));
         }
+        let mut script = script;
         let read = attempt(|| {
             let seat = self.seat(decision).ok()?;
             let m = &seat.marking;
             if let Some(card) = script.come(m) {
-                return Some(Err(format!("come.{card}")));
+                let Some(won) = self.won_now(decision, &seat.net, m, &script, card) else {
+                    return Some(Err(format!("come.{card}")));
+                };
+                self.count("script.found");
+                script = won;
             }
             let holds = script.at < script.moves.len() && script.holds(&seat.net, m);
             if !holds {
@@ -329,7 +356,6 @@ impl TreeAgent {
                 return ends("error");
             }
         };
-        let mut script = script;
         self.tells(decision, &script, actions[0].label(), &m);
         script.moves_on();
         *self.script.borrow_mut() = Some(script);
@@ -337,6 +363,83 @@ impl TreeAgent {
         *self.performed.borrow_mut() = None;
         self.count("script.played");
         Some(decision.choose(&actions[0]))
+    }
+
+    /// The win a card that has come gives: the line it was looked for with, at once or once the round is over, or the one found
+    /// from this position.
+    fn won_now(
+        &self,
+        decision: &Decision,
+        net: &Live,
+        m: &Marking,
+        script: &Script,
+        card: Sym,
+    ) -> Option<Script> {
+        let Aim::Card { trip, wanted, .. } = &script.aim else {
+            return None;
+        };
+        let line = &wanted.get(&card)?.line;
+        let kept = Some(card);
+        let round = &dig_round(net, me());
+        let over: &[Played] = if script.at > *trip {
+            &script.moves[script.at..]
+        } else {
+            &[]
+        };
+        let after: Vec<Played> = over.iter().chain(line).cloned().collect();
+        let known = [line, &after];
+        let mut known = known.into_iter();
+        let found = known
+            .find(|line| wins_through(net, m, me(), line, round, kept))
+            .cloned();
+        let found = found.or_else(|| {
+            let until = self.now() + COME_SHARE * self.left();
+            let more = || self.counted.is_some() || self.now() < until;
+            won_with(net, m, me(), card, Effort::default(), &more).map(|won| won.line)
+        })?;
+        let first = net.transitions.need(*found.first()?.first()?).label;
+        let label = sym!("{first}, until they have lost, with {card}");
+        Some(Script::new(decision, label, found, Aim::Win { kept }))
+    }
+
+    /// Whether the rest of the repetition is there once the whole stack has resolved: what they put on it, then what is mine
+    /// under it, my move with the answers it has. False when something of it is not read.
+    fn stands(&self, decision: &Decision, script: &Script) -> bool {
+        let bare = decision.answering(may_answer(decision));
+        let Ok(seat) = self.seat(&bare) else {
+            return false;
+        };
+        let tree = self.turn_tree(&seat, decision);
+        let root = Rc::new(seat.marking.clone());
+        tree.compte(&root);
+        tree.c.borrow_mut().clear();
+        let end = catching(|| {
+            let _timed = Timed(&*tree.e);
+            tree.e.sides.begins(self.counted.is_none());
+            let until = self.now() + REPEAT_SHARE * self.left().max(0.0);
+            tree.e.deadline.set(Some(until));
+            let raw = &decision.game.raw;
+            let mut objects = read_stack(&tree, &root, raw, decision.player_id, &|what| {
+                self.count(what)
+            })?;
+            let mut m = (*root).clone();
+            while !objects.is_empty() {
+                let all: Vec<_> = objects.iter().map(|o| &*o.obj).collect();
+                let (after, countered) = tree.premier(&m, &all);
+                m = after;
+                let resolved = objects[0].clone();
+                if let Some(countered) = countered {
+                    objects.remove(countered);
+                }
+                objects.remove(0);
+                if resolved.side == me() && !resolved.obj.coup().is("trigger") {
+                    m = plays_on(&tree.net, &m, me(), &script.answers)?;
+                }
+            }
+            Some(m)
+        });
+        let end = end.ok().flatten();
+        end.is_some_and(|m| script.come(&m).is_some() || script.holds(&tree.net, &m))
     }
 
     fn tells(&self, decision: &Decision, script: &Script, choice: Sym, m: &Marking) {

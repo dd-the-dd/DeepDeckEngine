@@ -34,6 +34,13 @@ const SWAPPER: Printed = (
     "{T}: Choose target artifact a player controls and target artifact card in that player's graveyard. If both targets are still legal as this ability resolves, that player simultaneously sacrifices the artifact and returns the artifact card to the battlefield.",
 );
 const WALL: Printed = ("Plain Wall", "Creature — Wall", "{2}", "0/7", "Defender");
+const LANTERN: Printed = (
+    "Old Lantern",
+    "Artifact",
+    "{1}",
+    "",
+    "Sacrifice this artifact: You gain 1 life.",
+);
 const MOUNTAIN: Printed = ("Mountain", "Basic Land — Mountain", "", "", "{T}: Add {R}.");
 
 fn named(names: &[&str]) -> Vec<Value> {
@@ -42,13 +49,25 @@ fn named(names: &[&str]) -> Vec<Value> {
 
 /// The turn played with this library, its top card first: who won it, what was played, and what the agent counted.
 fn turn(library: &[&str], lands: usize) -> (Option<String>, Vec<String>, Vec<String>) {
-    let cards = Match::new(&[LENS, SCRAPS, PRESS, SWAPPER, MOUNTAIN], &[WALL, MOUNTAIN]);
+    turn_against(library, lands, &["Plain Wall"])
+}
+
+/// The same against this board: what may be sacrificed there is, as soon as something of mine is on the stack.
+fn turn_against(
+    library: &[&str],
+    lands: usize,
+    theirs: &[&str],
+) -> (Option<String>, Vec<String>, Vec<String>) {
+    let cards = Match::new(
+        &[LENS, SCRAPS, PRESS, SWAPPER, MOUNTAIN],
+        &[WALL, LANTERN, MOUNTAIN],
+    );
     // (no land: the card found has to be given up, and swapped in)
     let there = json!({"turnNumber": 5, "activePlayerId": "me", "step": "precombatMain", "players": [
         {"playerId": "me", "life": 20, "hand": named(&["Warm Scraps", "Mountain"]), "landsPlayedThisTurn": 1,
          "battlefield": named(&["Scrap Swapper", "Sly Lens"]),
          "graveyard": named(&["Warm Scraps"]), "library": named(library)},
-        {"playerId": "opponent", "life": 5, "battlefield": named(&["Plain Wall"]), "library": named(&["Mountain"; 12])},
+        {"playerId": "opponent", "life": 5, "battlefield": named(theirs), "library": named(&["Mountain"; 12])},
     ]});
     let mut there = there;
     let board = there["players"][0]["battlefield"].as_array_mut();
@@ -60,7 +79,10 @@ fn turn(library: &[&str], lands: usize) -> (Option<String>, Vec<String>, Vec<Str
     let won = cards.outcome(&there, |state, request| {
         agent.remember_stack(&asked(state, request));
         if request.player_id != "me" {
-            return nothing(request);
+            let mut options = request.options.iter();
+            let used = options.position(|o| o.label.contains("Old Lantern"));
+            let used = used.filter(|_| request.kind == DecisionKind::Priority);
+            return used.unwrap_or_else(|| nothing(request));
         }
         let taken = answer(&agent, state, request);
         if request.kind == DecisionKind::Priority || request.options.len() > 1 {
@@ -111,6 +133,15 @@ fn the_card_that_wins_is_dug_for_as_deep_as_it_can_be_used() {
     assert_eq!(won.as_deref(), Some("me"), "{done:#?} {counted:#?}");
     let round = |k: &String| k.starts_with("script.played");
     assert!(counted.iter().any(round), "{counted:#?}");
+}
+
+/// What they do while a move of it waits is let resolve when all that is left of it is still there.
+#[test]
+fn an_answer_that_changes_nothing_does_not_end_it() {
+    let (won, done, counted) = turn_against(&library(6), 2, &["Plain Wall", "Old Lantern"]);
+    assert_eq!(won.as_deref(), Some("me"), "{done:#?} {counted:#?}");
+    let stands = |k: &String| k.starts_with("script.stands");
+    assert!(counted.iter().any(stands), "{done:#?} {counted:#?}");
 }
 
 #[test]

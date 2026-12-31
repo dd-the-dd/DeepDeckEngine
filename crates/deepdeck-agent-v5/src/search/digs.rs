@@ -28,8 +28,8 @@ pub struct Dig {
     /// The cards each one takes from the library, and how many of them there can be.
     pub drawn: usize,
     pub rounds: usize,
-    /// The cards that win once drawn, each with the last round it may come in.
-    pub wanted: Map<Sym, usize>,
+    /// The cards that win once drawn, each with the last round it may come in and the line that wins once that round is over.
+    pub wanted: Map<Sym, (usize, Vec<Played>)>,
     /// How likely one of them comes in time, over every order of the library: 1, it does in all of them.
     pub chance: f64,
 }
@@ -37,8 +37,8 @@ pub struct Dig {
 /// What the cards at hand and those of the library give.
 #[derive(Clone, Debug)]
 pub enum Found {
-    /// It wins with this card of my hand.
-    Now(Sym, Repeated),
+    /// It wins, with this card of my hand or with none.
+    Now(Option<Sym>, Repeated),
     Dig(Dig),
 }
 
@@ -98,6 +98,21 @@ pub fn wins_through(
     let foe = net.players.iter().copied().find(|q| *q != side);
     let end = played_through(net, m, side, script, round, kept);
     foe.zip(end).is_some_and(|(foe, end)| lost(&end, foe))
+}
+
+/// The line that repeats a round trip until the opponent has lost, with this card of my hand and the rest of it not looked at.
+pub fn won_with(
+    net: &Live,
+    m: &Marking,
+    side: Sym,
+    card: Sym,
+    effort: Effort,
+    more: &dyn Fn() -> bool,
+) -> Option<Repeated> {
+    let round = &dig_round(net, side);
+    let veil = &|m: Marking| veiled(m, side, Some(card));
+    let there = veil(m.clone());
+    repeated_from(net, &there, side, effort, &Eye { round, veil }, more)
 }
 
 /// The first round trip found that takes cards of the library and gives the rest back, and the positions after each time round.
@@ -307,7 +322,8 @@ pub fn dig(
     };
     for (card, _) in named("hand") {
         if let Some(found) = wins(marking, card) {
-            return Some(Found::Now(card, found));
+            let alone = wins_through(net, marking, side, &found.line, round, None);
+            return Some(Found::Now(Some(card).filter(|_| !alone), found));
         }
     }
     let size = marking.at(sym!("lib:{side}")) as usize;
@@ -316,16 +332,16 @@ pub fn dig(
         if !more() || dig.chance >= 1.0 {
             break;
         }
-        if wins(&ends[0], card).is_none() {
+        let Some(line) = wins(&ends[0], card) else {
             continue;
-        }
+        };
         // (the last rounds may leave the library too short for what follows)
         let last = (1..=ends.len()).rev().take(4);
         let last = last
             .into_iter()
             .find(|round| wins(&ends[round - 1], card).is_some())
             .unwrap_or(1);
-        dig.wanted.insert(card, last);
+        dig.wanted.insert(card, (last, line.line));
         cards.push((copies, last * dig.drawn));
         dig.chance = in_time(&cards, size);
     }

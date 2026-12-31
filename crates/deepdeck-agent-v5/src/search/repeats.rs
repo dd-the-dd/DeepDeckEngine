@@ -246,6 +246,15 @@ pub(super) fn again(
     Some((line, m))
 }
 
+/// The position once what a move of mine asks is answered this way. None when one of the answers is not there.
+pub fn plays_on(net: &Live, m: &Marking, side: Sym, answers: &Played) -> Option<Marking> {
+    let foe = net.players.iter().copied().find(|q| *q != side)?;
+    let round = &round(net, side, &|_| false);
+    let veil = &|m: Marking| m;
+    let given = std::slice::from_ref(answers);
+    again(net, m, (side, foe), given, &Eye { round, veil }).map(|(_, m)| m)
+}
+
 /// Whether these moves, played from `m`, leave the opponent with a lost game.
 pub fn wins_on(net: &Live, m: &Marking, side: Sym, script: &[Played]) -> bool {
     let Some(foe) = net.players.iter().copied().find(|q| *q != side) else {
