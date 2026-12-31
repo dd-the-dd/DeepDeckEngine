@@ -15,6 +15,7 @@ pub mod line_odds;
 pub mod line_sim;
 pub mod lines;
 pub mod loops;
+pub mod net_loops;
 pub mod resources;
 pub mod spell_loops;
 pub mod win;

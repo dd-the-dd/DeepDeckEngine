@@ -58,7 +58,7 @@ pub fn veiled(m: Marking, side: Sym, kept: Option<Sym>) -> Marking {
 }
 
 /// The places of a library: a dig takes from them and gives nothing back.
-fn of_library(place: Sym, side: Sym) -> bool {
+pub(crate) fn of_library(place: Sym, side: Sym) -> bool {
     ["lib", "top", "known"].iter().any(|zone| {
         let rest = place.strip_prefix(zone).and_then(|p| p.strip_prefix(':'));
         let rest = rest.and_then(|p| p.strip_prefix(side.as_str()));

@@ -11,7 +11,7 @@ use crate::deck::line_odds::{
     Alternative, Cost, DeckView, Group, LineModel, ZERO, add_costs, cost_key, cost_total,
     exact_curve,
 };
-use crate::deck::loops::{GRAVEYARD, HAND, find_loops};
+use crate::deck::loops::{GRAVEYARD, HAND, Loop, find_loops};
 use crate::deck::win::{CLOCK_HITS, Push, WinTargets, combat_push, impact, toxic_of};
 use deepdeck_net::build::commanders::is_commander;
 use deepdeck_net::cards::cast_profile::{matches, parse_cost};
@@ -86,6 +86,8 @@ pub struct PieceSearch {
     max_land_mana: i64,
     fast_mana: i64,
     curves: RefCell<FxHashMap<Vec<Group>, Vec<f64>>>,
+    /// The loops played in the deck's net that win, each with how often (`net_loops`).
+    pub net_loops: Vec<(Loop, f64)>,
 }
 
 /// The threats and the routes of one cheat line.
@@ -153,6 +155,7 @@ impl PieceSearch {
             max_land_mana,
             fast_mana,
             curves: RefCell::default(),
+            net_loops: vec![],
             graph,
         }
     }
@@ -694,10 +697,17 @@ impl PieceSearch {
         if self.definitions.is_empty() {
             return vec![];
         }
-        let loops = find_loops(&self.definitions, &self.deck.copies);
+        let mut loops = self.net_loops.clone();
+        // (one read on the cards alone, unless it was played in the net)
+        let read = find_loops(&self.definitions, &self.deck.copies);
+        loops.extend(read.into_iter().map(|found| (found, 1.0)).filter(|(l, _)| {
+            let same =
+                |(held, _): &(Loop, f64)| held.cards().iter().all(|card| l.cards().contains(card));
+            !self.net_loops.iter().any(same)
+        }));
         let binned = loops
             .iter()
-            .flat_map(|l| &l.pieces)
+            .flat_map(|(l, _)| &l.pieces)
             .any(|p| p.zone == GRAVEYARD);
         let binners = if binned {
             RouteFinder::new(&self.graph).binners(self.side)
@@ -705,7 +715,7 @@ impl PieceSearch {
             vec![]
         };
         let mut nodes = Vec::new();
-        for found in loops {
+        for (found, chance) in loops {
             let mut groups: Vec<Group> = Vec::new();
             let mut open: Vec<Open> = Vec::new();
             for piece in &found.pieces {
@@ -761,7 +771,7 @@ impl PieceSearch {
                 }
                 groups.push(Group::new("loopFinisher", "finisher".into(), finish));
             }
-            nodes.push(self.node(found.cards(), "loop", groups, open, 1.0));
+            nodes.push(self.node(found.cards(), "loop", groups, open, chance));
         }
         nodes
     }

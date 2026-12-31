@@ -1,9 +1,11 @@
 //! Port of `deck_lines.py`: my deck's winning lines read at a position, how likely each is to be assembled, and when.
 
+use crate::agent::decision::attempt;
 use crate::deck::cast_report::card_effect;
 use crate::deck::lethal::keywords_of;
 use crate::deck::line_odds::{Group, comb, true_div};
 use crate::deck::lines::{Node, PieceSearch, chapters, whole};
+use crate::deck::net_loops::{NetLoop, Sought, net_loops};
 use crate::deck::resources::{CARD, Resources};
 use crate::deck::win::{
     CLOCK_HITS, Push, WinTargets, combat_push, impact, share as win_share, toxic_of,
@@ -26,6 +28,8 @@ pub const MAX_LINES: usize = 12;
 pub const MAX_NODES: usize = 200;
 /// The time the search for a deck's lines may take, once per deck, before the game.
 pub const SEARCH_SECONDS: f64 = 5.0;
+/// The same for the loops played in its net (`net_loops`), before it.
+pub const LOOP_SECONDS: f64 = 5.0;
 /// Line families of which the goal in play is one piece, never the whole: the others are done once their goal is.
 const STAYING: [&str; 8] = [
     "loop",
@@ -378,6 +382,9 @@ pub struct DeckLines {
     pub finders: Map<Sym, Set<Sym>>,
     /// How long the lines took to find.
     pub seconds: f64,
+    /// The loops played in the net of the deck, and what was looked at to find them (`net_loops`).
+    pub loops: Vec<NetLoop>,
+    pub sought: Sought,
     /// The cards a line needs, or that find one.
     pub pieces: Set<Sym>,
     needs: Vec<Vec<Need>>,
@@ -436,6 +443,8 @@ impl DeckLines {
             card_worth,
             finders,
             seconds: 0.0,
+            loops: vec![],
+            sought: Sought::default(),
             pieces: Set::default(),
             needs: vec![],
             relevant: vec![],
@@ -477,10 +486,44 @@ impl DeckLines {
     ) -> Rc<DeckLines> {
         let started = clock();
         let main = main_deck(deck);
-        let search = PieceSearch::new(build_effect_graph(deck, &[]), "me".into(), &main);
+        let mut search = PieceSearch::new(build_effect_graph(deck, &[]), "me".into(), &main);
         if search.cards.is_empty() {
             return Rc::new(Self::none());
         }
+        let more = || clock() - started < LOOP_SECONDS;
+        let played = attempt(|| net_loops(&main, &search.deck.copies, search.win.life, &more));
+        let checks = std::env::var("DEEPDECK_V5_CHECK").is_ok();
+        let (loops, mut sought) = match played {
+            Ok((loops, sought, net)) => {
+                if checks {
+                    let told = loops.iter().map(|found| found.told(&net).json(false));
+                    told.for_each(|told| eprintln!("[loop] {told}"));
+                }
+                (loops, sought)
+            }
+            Err(error) => {
+                eprintln!("[loop] none looked for: {error}");
+                (vec![], Sought::default())
+            }
+        };
+        sought.seconds = clock() - started;
+        if checks {
+            eprintln!("[loop] {}", sought.told().json(false));
+        }
+        let wins = loops.iter().filter(|found| found.wins());
+        search.net_loops = wins
+            .map(|found| {
+                (
+                    found.line(),
+                    if found.gain.push.any() {
+                        1.0
+                    } else {
+                        found.chance
+                    },
+                )
+            })
+            .collect();
+        let started_lines = clock();
         let freed = search.freed_copies();
         // (a free cost with a condition is no line by itself: its own lines say what meets the condition)
         let mut lines: Vec<DeckLine> = search
@@ -513,7 +556,9 @@ impl DeckLines {
         let tutors = find_tutors(&search.graph, &search.definitions, search.side);
         let costs = search.cards.keys().map(|n| (*n, total(n))).collect();
         let mut out = Self::new(lines, lands, tutors, costs, TURNS, card_cost);
-        out.seconds = clock() - started;
+        out.seconds = clock() - started_lines;
+        out.loops = loops;
+        out.sought = sought;
         Rc::new(out)
     }
 

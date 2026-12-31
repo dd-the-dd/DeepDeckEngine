@@ -34,6 +34,7 @@ mod looked_at;
 mod made_once;
 mod may;
 mod naming;
+mod net_loops;
 mod nomads;
 mod now;
 mod offers;

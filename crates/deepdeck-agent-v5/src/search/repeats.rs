@@ -6,10 +6,11 @@
 //! What it finds is a line of the net fired from the position to the win, the opponent answering nothing. A line is shown;
 //! none found proves nothing.
 
+use crate::deck::win::Push;
 use crate::search::step::PLENTY;
 use deepdeck_net::marking::MarkingKey;
 use deepdeck_net::pynum::pymax;
-use deepdeck_net::{Live, Map, Marking, Set, Sym, Transition, sym};
+use deepdeck_net::{Ir, Live, Map, Marking, Set, Sym, Transition, ir, sym};
 use std::cmp::Reverse;
 use std::collections::{BinaryHeap, VecDeque};
 use std::sync::Arc;
@@ -100,6 +101,76 @@ fn payments(net: &Live, m: &Marking, side: Sym, t: &Transition) -> Vec<(Played, 
     out
 }
 
+/// What a round trip leaves its player with, beyond all it gives back.
+#[derive(Clone, Debug, Default)]
+pub struct Gain {
+    /// What it takes from the opponent.
+    pub push: Push,
+    /// Cards drawn or put elsewhere from my library, mana, life, and what else there is more of: permanents, counters.
+    pub draws: f64,
+    pub mana: f64,
+    pub life: f64,
+    pub more: Map<Sym, f64>,
+}
+
+impl Gain {
+    pub fn any(&self) -> bool {
+        self.push.any()
+            || self.draws > 0.0
+            || self.mana > 0.0
+            || self.life > 0.0
+            || !self.more.is_empty()
+    }
+
+    /// Whether it is of each kind `other` is of.
+    pub fn holds(&self, other: &Gain) -> bool {
+        let axes = |g: &Gain| {
+            [
+                g.push.life,
+                g.push.poison,
+                g.push.mill,
+                g.draws,
+                g.mana,
+                g.life,
+            ]
+        };
+        let same = axes(self).into_iter().zip(axes(other));
+        same.into_iter().all(|(a, b)| b <= 0.0 || a > 0.0)
+            && other.more.keys().all(|place| self.more.contains_key(place))
+    }
+
+    pub fn told(&self) -> Ir {
+        let more = self.more.iter().map(|(place, n)| (*place, Ir::from(*n)));
+        ir!({
+            "life": self.push.life, "poison": self.push.poison, "theirLibrary": self.push.mill, "draws": self.draws,
+            "mana": self.mana, "myLife": self.life, "more": Ir::map(more.collect::<Vec<(Sym, Ir)>>())
+        })
+    }
+}
+
+/// What there is more of for `side` at `m` than at `was`.
+pub(crate) fn brings(was: &Marking, m: &Marking, side: Sym, foe: Sym) -> Gain {
+    let up = |place: Sym| pymax(m.at(place) - was.at(place), 0.0);
+    let down = |place: Sym| pymax(was.at(place) - m.at(place), 0.0);
+    let kept = ["perms", "boost", "tough", "ctr", "pctr"].map(|zone| format!("{zone}:{side}"));
+    let grown = m.iter().map(|(p, _)| p);
+    let grown = grown.filter(|p| kept.iter().any(|front| p.starts_with(front.as_str())));
+    Gain {
+        push: Push {
+            life: pymax(life(was, foe) - life(m, foe), 0.0),
+            poison: up(sym!("poison:{foe}")),
+            mill: down(sym!("lib:{foe}")),
+        },
+        draws: down(sym!("lib:{side}")),
+        mana: up(sym!("mana:{side}")),
+        life: pymax(life(m, side) - life(was, side), 0.0),
+        more: grown
+            .map(|p| (p, up(p)))
+            .filter(|(_, n)| *n > 0.0)
+            .collect(),
+    }
+}
+
 /// A line to the win: what is played, move after move. The first may be answers alone, to what waits already.
 #[derive(Clone, Debug)]
 pub struct Repeated {
@@ -115,12 +186,12 @@ struct Node {
     m: Marking,
 }
 
-pub(super) fn life(m: &Marking, q: Sym) -> f64 {
+pub(crate) fn life(m: &Marking, q: Sym) -> f64 {
     m.at(sym!("startLife:{q}")) + m.at(sym!("lifeGained:{q}")) - m.at(sym!("lifeLost:{q}"))
 }
 /// What `side` had at `start` and no longer has: what a round trip has still to give back, one move for each at best. A permanent
 /// that was tapped and is there untapped is given back.
-pub(super) fn owed(start: &Marking, m: &Marking, side: Sym) -> f64 {
+pub(crate) fn owed(start: &Marking, m: &Marking, side: Sym) -> f64 {
     let (inside, last) = (format!(":{side}:"), format!(":{side}"));
     start
         .iter()
@@ -274,7 +345,7 @@ pub(crate) fn answered(
 }
 
 /// The positions after a move whose triggers wait, one ability activated before the last of them has resolved.
-fn over_triggers(
+pub(crate) fn over_triggers(
     net: &Live,
     m: &Marking,
     side: Sym,
@@ -314,7 +385,7 @@ fn over_triggers(
 
 /// `trip` played again from `m`: the same moves and rooms, any card drawn. None when one of them is not there.
 /// It ends as soon as `foe` has lost.
-pub(super) fn again(
+pub(crate) fn again(
     net: &Live,
     m: &Marking,
     (side, foe): (Sym, Sym),
