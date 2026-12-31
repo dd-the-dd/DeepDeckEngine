@@ -3981,8 +3981,9 @@ impl TreeAgent {
             told = told.with(
                 "race",
                 ir!({
-                    "now": race.told(root, race.turns, 256), "moves": Ir::map(of.collect::<Vec<_>>()),
-                    "read": race.read.get() as i64
+                    "now": race.told(root, race.turns, 256, 32 * race.opens), "moves": Ir::map(of.collect::<Vec<_>>()),
+                    "read": race.read.get() as i64,
+                    "width": round_to(race.width.get() / race.read.get().max(1) as f64, 3)
                 }),
             );
         }

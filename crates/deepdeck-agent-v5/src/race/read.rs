@@ -14,7 +14,7 @@ use crate::deck::win::{WinTargets, share};
 use crate::search::step::marking_key;
 use crate::search::turn_tree::contresort;
 use deepdeck_net::kinds::{power_of, toughness_left};
-use deepdeck_net::zones::{IN_PLAY_ZONES, STEPS, WUBRG, phase_place};
+use deepdeck_net::zones::{IN_PLAY_ZONES, KNOWN_DEPTH_CAP, STEPS, WUBRG, phase_place};
 use deepdeck_net::{Expr, Family, Guard, Ir, Live, Map, Marking, Set, Sym, Transition, ir, sym};
 use rustc_hash::{FxHashMap, FxHasher};
 use std::cell::{Cell, RefCell};
@@ -40,6 +40,8 @@ enum Says {
     Library(usize, u8),
     Graveyard(usize, u8),
     Exile(usize, u8),
+    /// Known on top of the library, that deep.
+    Top(usize, u8, u8),
     /// A permanent of this kind, tapped, that came this turn.
     Play(usize, u16, bool, bool),
 }
@@ -96,6 +98,10 @@ pub struct Reader {
     says: FxHashMap<Sym, Says>,
     orders: Orders,
     pub turns: usize,
+    /// The turns played at the most to read a position, its draws at their own probabilities; 0: `orders`, drawn at random.
+    pub opens: usize,
+    /// The width of the intervals read, added up.
+    pub width: Cell<f64>,
     /// The opponent's cards known to me as the decision came.
     pub shown: Rc<RefCell<Map<Sym, i64>>>,
     /// By position: I am first, the other is, neither.
@@ -557,6 +563,7 @@ impl Reader {
         faced: Option<Rc<Side>>,
         turns: usize,
         draws: usize,
+        opens: usize,
     ) -> Self {
         let other = net
             .players
@@ -605,6 +612,9 @@ impl Reader {
                 says.insert(sym!("lib:{q}:{name}"), Says::Library(s, i));
                 says.insert(sym!("gy:{q}:{name}"), Says::Graveyard(s, i));
                 says.insert(sym!("exile:{q}:{name}"), Says::Exile(s, i));
+                for depth in 1..=KNOWN_DEPTH_CAP as u8 {
+                    says.insert(sym!("top:{q}:{depth}:{name}"), Says::Top(s, depth, i));
+                }
             }
             for (k, kind) in side.kind_names.iter().enumerate() {
                 for zone in IN_PLAY_ZONES {
@@ -630,6 +640,8 @@ impl Reader {
             says,
             orders,
             turns,
+            opens,
+            width: Cell::new(0.0),
             shown: Rc::default(),
             memo: RefCell::default(),
             read: Cell::new(0),
@@ -649,6 +661,7 @@ impl Reader {
             [0, 1].map(|s| self.sides[s].counts.iter().map(|n| i64::from(*n)).collect());
         let mut library: [Vec<u8>; 2] = [0, 1].map(|s| vec![0; self.sides[s].names.len()]);
         let mut closers: Vec<(usize, u16)> = vec![];
+        let mut top: [Vec<(u8, u8)>; 2] = [vec![], vec![]];
         for (place, n) in marking.iter().filter(|(_, n)| *n >= 1.0) {
             let Some(says) = self.says.get(&place) else {
                 continue;
@@ -672,6 +685,11 @@ impl Reader {
                 Says::Graveyard(s, card) => {
                     out[s][usize::from(card)] -= i64::from(copies);
                     seats[s].graveyard.extend((0..copies).map(|_| card));
+                }
+                Says::Top(s, depth, card) => {
+                    if f64::from(depth) <= marking.at(sym!("known:{}", self.sides[s].q)) {
+                        top[s].push((depth, card));
+                    }
                 }
                 Says::Exile(s, card) => out[s][usize::from(card)] -= i64::from(copies),
                 Says::Play(s, k, tapped, new) => {
@@ -727,6 +745,14 @@ impl Reader {
             } else {
                 out[s].iter().map(|n| (*n).max(0) as u8).collect()
             };
+            top[s].sort_by_key(|(depth, _)| std::cmp::Reverse(*depth));
+            for (_, card) in &top[s] {
+                let left = &mut seat.pool[usize::from(*card)];
+                if *left > 0 {
+                    *left -= 1;
+                    seat.top.push(*card);
+                }
+            }
             // (what floats, in its own colours)
             let pool = small(at("mana"));
             let mut left = pool;
@@ -842,17 +868,28 @@ impl Reader {
         (0, Begins::Turn)
     }
 
-    pub fn race(&self, marking: &Marking, turns: usize, orders: &Orders, tell: bool) -> Race {
+    /// `orders`: draws at random; None: each at its own probability, `opens` turns played.
+    pub fn race(
+        &self,
+        marking: &Marking,
+        turns: usize,
+        orders: Option<&Orders>,
+        opens: usize,
+        tell: bool,
+    ) -> Race {
         let at = self.position(marking);
         self.read.set(self.read.get() + 1);
-        Duel {
+        let duel = Duel {
             tables: [&at.tables[0], &at.tables[1]],
             seats: [&at.seats[0], &at.seats[1]],
             first: at.first,
             begins: at.begins,
             turns,
+        };
+        match orders {
+            Some(orders) => duel.sampled(orders, tell),
+            None => duel.opened(opens, 0.0),
         }
-        .sampled(orders, tell)
     }
 
     /// The draws every position is read with.
@@ -883,8 +920,18 @@ impl Reader {
         if let Some(known) = self.memo.borrow().get(&key) {
             return *known;
         }
-        let race = self.race(marking, self.turns, &self.orders, false);
-        let odds = [race.chance(0), race.chance(1), race.open];
+        let orders = (self.opens == 0).then_some(&self.orders);
+        let race = self.race(marking, self.turns, orders, self.opens, false);
+        let (low, high) = race.interval(0);
+        self.width.set(self.width.get() + high - low);
+        // (what was looked at stands for the rest: a guess inside the interval, not its middle, which would pull each position
+        // to 0 by how little of it was read)
+        let seen = 1.0 - race.unseen;
+        let odds = if seen > 0.0 {
+            [race.chance(0), race.chance(1), race.open].map(|p| p / seen)
+        } else {
+            [0.0, 0.0, 1.0]
+        };
         let mut memo = self.memo.borrow_mut();
         if memo.len() >= 200_000 {
             memo.clear();
@@ -894,9 +941,11 @@ impl Reader {
     }
 
     /// For the record: what each side has left to do, how fast, how that speed may turn out, and who is first when.
-    pub fn told(&self, marking: &Marking, turns: usize, draws: usize) -> Ir {
+    pub fn told(&self, marking: &Marking, turns: usize, draws: usize, opens: usize) -> Ir {
         let at = self.position(marking);
-        let race = self.race(marking, turns, &self.orders_of(draws), true);
+        let orders = (opens == 0).then(|| self.orders_of(draws));
+        let race = self.race(marking, turns, orders.as_ref(), opens, true);
+        let (low, high) = race.interval(0);
         let share = |x: f64| Ir::from((1000.0 * x).round() / 1000.0);
         let shares = |of: &[f64]| Ir::list(of.iter().map(|x| share(*x)).collect::<Vec<Ir>>());
         let given = race.given(at.first);
@@ -934,7 +983,8 @@ impl Reader {
         };
         ir!({
             "me": side(0), "opponent": side(1), "open": share(race.open), "first": at.first as i64,
-            "turns": turns as i64, "draws": draws as i64, "error": share(race.error(0.05))
+            "turns": turns as i64, "draws": if opens == 0 { draws as i64 } else { 0 }, "error": share(race.error(0.05)),
+            "played": race.plays as i64, "unseen": share(race.unseen), "interval": shares(&[low, high])
         })
     }
 

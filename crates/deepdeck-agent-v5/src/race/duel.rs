@@ -7,7 +7,8 @@
 //! one or the other in a turn, for it taps.
 //!
 //! What is not known (the hidden hand, the draws) is a chance node: `exact` goes through every one with its probability,
-//! `sampled` through some drawn once for all positions. A draw ends in "this side was first, on that turn", and only the ends
+//! `sampled` through some drawn once for all positions, `opened::Duel::opened` through the likeliest first, the rest kept as
+//! bounds. A draw ends in "this side was first, on that turn", and only the ends
 //! are weighed: no distance, speed or hand is averaged on the way.
 //!
 //! A side plays by a fixed policy with one choice left open, its `Stance`. It is made for all the hidden cards at once, as its
@@ -164,6 +165,8 @@ pub struct Seat {
     pub ready: Vec<Source>,
     /// What the other side's permanents close.
     pub locks: Vec<Lock>,
+    /// The cards on top of the library that are known, the next one last. They are not in `pool`.
+    pub top: Vec<u8>,
 }
 
 impl Seat {
@@ -216,6 +219,11 @@ pub struct Race {
     pub first: [Vec<f64>; 2],
     /// Neither side within the turns read. Given to nobody.
     pub open: f64,
+    /// The draws not looked at (`Duel::opened`), and how much of them each side may still win at the very most.
+    pub unseen: f64,
+    pub more: [f64; 2],
+    /// The turns played to read it.
+    pub plays: usize,
     /// The draws looked at; None: every one of them.
     pub draws: Option<usize>,
     /// By side and turn, the life its turn took from the other: the least, the tenth, the middle, the ninth tenth, the most.
@@ -231,6 +239,11 @@ impl Race {
     /// The chance to be first less the other's; the open part is in neither (`bounds`).
     pub fn value(&self, side: usize) -> f64 {
         self.chance(side) - self.chance(1 - side)
+    }
+    /// What the value can be, whatever the draws not looked at: a proof for this policy, not an estimate.
+    pub fn interval(&self, side: usize) -> (f64, f64) {
+        let value = self.value(side);
+        (value - self.more[1 - side], value + self.more[side])
     }
     /// The same said turn by turn: by side and turn, the chance to win on it when nobody has yet, `leads` playing first. Read off the
     /// ends of whole games, so what one side does to the other is in it.
@@ -273,7 +286,10 @@ impl Race {
         };
         for (weight, race) in parts {
             out.open += weight * race.open;
+            out.unseen += weight * race.unseen;
+            out.plays += race.plays;
             for side in 0..2 {
+                out.more[side] += weight * race.more[side];
                 out.slows[side] += weight * race.slows[side];
                 for (sum, p) in out.first[side].iter_mut().zip(&race.first[side]) {
                     *sum += weight * p;
@@ -327,10 +343,12 @@ pub fn simple_turn(distance: f64, speed: f64, more: f64, turns: usize) -> Option
 }
 
 /// What answers "which card is it?": the hidden cards of a side, then its draws.
-trait Chance {
+pub(super) trait Chance {
     fn draw(&mut self, side: usize) -> Option<u8>;
     /// This card is taken from the library, if it is there.
     fn take(&mut self, side: usize, card: u8) -> bool;
+    /// The library is shuffled with this card in it again.
+    fn back(&mut self, _side: usize, _card: u8) {}
 }
 
 /// Orders of both decks, drawn once: the same for every position read, so that two positions differ by what they are.
@@ -400,16 +418,16 @@ impl Chance for Drawn<'_> {
 }
 
 /// Every draw, one path at a time: `path` says which of the cards left came at each one.
-struct Listed {
-    pools: [Vec<u8>; 2],
+pub(super) struct Listed {
+    pub(super) pools: [Vec<u8>; 2],
     /// (the choice made, how many there were)
-    path: Vec<(usize, usize)>,
-    at: usize,
-    weight: f64,
+    pub(super) path: Vec<(usize, usize)>,
+    pub(super) at: usize,
+    pub(super) weight: f64,
 }
 
 /// The next path; false when all were taken.
-fn next_path(path: &mut Vec<(usize, usize)>) -> bool {
+pub(super) fn next_path(path: &mut Vec<(usize, usize)>) -> bool {
     while let Some((choice, of)) = path.pop() {
         if choice + 1 < of {
             path.push((choice + 1, of));
@@ -444,22 +462,25 @@ impl Chance for Listed {
         *n -= 1;
         true
     }
+    fn back(&mut self, side: usize, card: u8) {
+        self.pools[side][card as usize] += 1;
+    }
 }
 
 /// The mana of a turn: what there is and what was spent, by the colours each unit can be.
 #[derive(Clone, Copy, Debug, Default)]
-struct Mana {
-    total: u32,
+pub(super) struct Mana {
+    pub(super) total: u32,
     /// The units that cost no life.
-    free: u32,
+    pub(super) free: u32,
     /// By set of colours, the units that can be one of them.
-    by: [u8; 32],
-    spent: u32,
-    pips: [u8; 5],
+    pub(super) by: [u8; 32],
+    pub(super) spent: u32,
+    pub(super) pips: [u8; 5],
 }
 
 impl Mana {
-    fn of(sources: &[Source]) -> Self {
+    pub(super) fn of(sources: &[Source]) -> Self {
         let mut out = Self::default();
         sources.iter().for_each(|s| out.add(s));
         out
@@ -611,15 +632,16 @@ fn fight(attackers: &[Unit], home: &[Unit], life: f64) -> Fight {
 }
 
 /// A side as the turns go by.
-struct Player {
-    seat: Seat,
-    mana: Mana,
-    stance: Stance,
+#[derive(Clone)]
+pub(super) struct Player {
+    pub(super) seat: Seat,
+    pub(super) mana: Mana,
+    pub(super) stance: Stance,
     /// Its turns begun.
-    turn: usize,
-    drops: u8,
+    pub(super) turn: usize,
+    pub(super) drops: u8,
     /// The lines that did their thing.
-    done: Vec<bool>,
+    pub(super) done: Vec<bool>,
 }
 
 impl Player {
@@ -709,7 +731,7 @@ impl Player {
         self.seat.buries(card);
     }
     /// What the line needs and is neither in play, nor held, nor in the graveyard: the ranks of the needs.
-    fn missing(&self, line: &Line) -> Vec<usize> {
+    pub(super) fn missing(&self, line: &Line) -> Vec<usize> {
         let mut hand = self.seat.hand.clone();
         let mut play: Vec<u8> = self.seat.play.iter().map(|(c, _)| *c).collect();
         let mut used = |cards: &mut Vec<u8>, need: &Need| {
@@ -747,13 +769,13 @@ enum Play {
     Use(Cost, f64),
 }
 
-struct Game<'a, C> {
-    tables: [&'a Table; 2],
-    players: [Player; 2],
-    chance: C,
-    turns: usize,
+pub(super) struct Game<'a, C> {
+    pub(super) tables: [&'a Table; 2],
+    pub(super) players: [Player; 2],
+    pub(super) chance: C,
+    pub(super) turns: usize,
     /// By side and turn, the life taken.
-    taken: [Vec<f64>; 2],
+    pub(super) taken: [Vec<f64>; 2],
 }
 
 impl<C: Chance> Game<'_, C> {
@@ -764,7 +786,22 @@ impl<C: Chance> Game<'_, C> {
         }
         seat.library -= 1;
         // (a card nobody can name does nothing)
-        seat.hand.extend(self.chance.draw(q));
+        let card = seat.top.pop().or_else(|| self.chance.draw(q));
+        self.players[q].seat.hand.extend(card);
+        true
+    }
+
+    /// This card is taken out of the library, which is shuffled.
+    fn searched(&mut self, q: usize, card: u8) -> bool {
+        let top = &mut self.players[q].seat.top;
+        if let Some(at) = top.iter().position(|c| *c == card) {
+            top.remove(at);
+        } else if !self.chance.take(q, card) {
+            return false;
+        }
+        for card in std::mem::take(&mut self.players[q].seat.top) {
+            self.chance.back(q, card);
+        }
         true
     }
 
@@ -908,7 +945,7 @@ impl<C: Chance> Game<'_, C> {
                 me.drops -= u8::from(land);
                 me.arrives(table, card);
                 if let Some(piece) = way.finds
-                    && self.chance.take(q, piece)
+                    && self.searched(q, piece)
                 {
                     let me = &mut self.players[q];
                     me.seat.library = me.seat.library.saturating_sub(1);
@@ -1154,7 +1191,7 @@ impl<C: Chance> Game<'_, C> {
         self.players[q].arrives(table, card);
         if let Some(way) = way
             && let Some(piece) = way.finds
-            && self.chance.take(q, piece)
+            && self.searched(q, piece)
         {
             let me = &mut self.players[q];
             me.seat.library = me.seat.library.saturating_sub(1);
@@ -1178,7 +1215,7 @@ impl<C: Chance> Game<'_, C> {
                 break;
             }
             seat.library -= 1;
-            if let Some(card) = self.chance.draw(q) {
+            if let Some(card) = seat.top.pop().or_else(|| self.chance.draw(q)) {
                 self.players[q].seat.buries(card);
             }
         }
@@ -1329,7 +1366,7 @@ impl<C: Chance> Game<'_, C> {
     }
 
     /// A turn of `q`; the side that has won by its end.
-    fn turn(&mut self, q: usize, begins: Begins) -> Option<usize> {
+    pub(super) fn turn(&mut self, q: usize, begins: Begins) -> Option<usize> {
         let me = &mut self.players[q];
         me.turn += 1;
         self.taken[q].push(0.0);
@@ -1417,7 +1454,7 @@ impl Duel<'_> {
     }
 
     /// The stances open to a side: one is enough for a deck that slows nobody.
-    fn stances(&self, q: usize) -> &'static [Stance] {
+    pub(super) fn stances(&self, q: usize) -> &'static [Stance] {
         let (table, seat) = (self.tables[q], self.seats[q]);
         let held = seat.hand.iter().map(|c| *c as usize);
         let may = seat
@@ -1485,12 +1522,17 @@ impl Duel<'_> {
     }
 
     fn read(&self, tell: bool, cell: impl Fn([Stance; 2]) -> Option<Cell>) -> Option<Race> {
+        self.chosen(|stances| Some(self.gathered(&cell(stances)?, tell)))
+    }
+
+    /// The game of the two stances, each pair of them read by `cell`.
+    pub(super) fn chosen(&self, cell: impl Fn([Stance; 2]) -> Option<Race>) -> Option<Race> {
         let ways = [self.stances(0), self.stances(1)];
         let mut cells: Vec<Vec<Race>> = vec![];
         for mine in ways[0] {
             let mut row = vec![];
             for theirs in ways[1] {
-                row.push(self.gathered(&cell([*mine, *theirs])?, tell));
+                row.push(cell([*mine, *theirs])?);
             }
             cells.push(row);
         }
@@ -1530,21 +1572,11 @@ impl Duel<'_> {
             for side in 0..2 {
                 out.speed[side] = (0..self.turns)
                     .map_while(|t| {
-                        let mut seen: Vec<(f64, f64)> = cell
+                        let seen: Vec<(f64, f64)> = cell
                             .iter()
                             .filter_map(|(_, w, taken)| Some((*taken[side].get(t)?, *w)))
                             .collect();
-                        seen.sort_by(|a, b| a.0.total_cmp(&b.0));
-                        let all: f64 = seen.iter().map(|(_, w)| w).sum();
-                        let at = |part: f64| {
-                            let mut sum = 0.0;
-                            let found = seen.iter().find(|(_, w)| {
-                                sum += w;
-                                sum >= part * all - 1e-12
-                            });
-                            found.or(seen.last()).map_or(0.0, |(v, _)| *v)
-                        };
-                        (!seen.is_empty()).then(|| [at(0.0), at(0.1), at(0.5), at(0.9), at(1.0)])
+                        (!seen.is_empty()).then(|| spread(seen))
                     })
                     .collect();
             }
@@ -1553,9 +1585,23 @@ impl Duel<'_> {
     }
 }
 
+/// Of these numbers and their weights: the least, the tenth, the middle, the ninth tenth, the most.
+pub(super) fn spread(mut seen: Vec<(f64, f64)>) -> [f64; 5] {
+    seen.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let all: f64 = seen.iter().map(|(_, w)| w).sum();
+    [0.0, 0.1, 0.5, 0.9, 1.0].map(|part| {
+        let mut sum = 0.0;
+        let found = seen.iter().find(|(_, w)| {
+            sum += w;
+            sum >= part * all - 1e-12
+        });
+        found.or(seen.last()).map_or(0.0, |(v, _)| *v)
+    })
+}
+
 /// How often each player of a game of two choices each at most goes for each of them, best play on both sides: `values` are the
 /// first one's.
-fn settled(values: &[Vec<f64>]) -> [[f64; 2]; 2] {
+pub(super) fn settled(values: &[Vec<f64>]) -> [[f64; 2]; 2] {
     let (rows, columns) = (values.len(), values[0].len());
     let worst = |i: usize| values[i].iter().copied().fold(f64::INFINITY, f64::min);
     let best = |j: usize| {

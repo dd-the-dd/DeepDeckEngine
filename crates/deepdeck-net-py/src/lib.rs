@@ -218,13 +218,14 @@ impl Reader {
     }
     /// The race at a position, as JSON: `decks` is the JSON object of card lists by side, an entry a copy. `cards`: with what is
     /// read of each card. `times`: with the seconds of so many readings of the position, then of its races.
-    #[pyo3(signature = (m, decks, *, turns=4, draws=256, cards=false, times=0))]
+    #[pyo3(signature = (m, decks, *, turns=4, draws=256, opens=0, cards=false, times=0))]
     fn race(
         &self,
         m: &Bound<'_, PyDict>,
         decks: &str,
         turns: usize,
         draws: usize,
+        opens: usize,
         cards: bool,
         times: usize,
     ) -> PyResult<String> {
@@ -248,18 +249,27 @@ impl Reader {
             };
             let (mine, theirs) = (deck("me"), deck("opponent"));
             let net = std::rc::Rc::new(self.0.fork());
-            let made = Race::new(net, "me".into(), [&mine, &theirs], None, turns, draws);
-            let mut out = made.told(&marking, turns, draws);
+            let made = Race::new(
+                net,
+                "me".into(),
+                [&mine, &theirs],
+                None,
+                turns,
+                draws,
+                opens,
+            );
+            let mut out = made.told(&marking, turns, draws, opens);
             if cards {
                 out = out.with("mine", made.cards(&marking, 0));
                 out = out.with("theirs", made.cards(&marking, 1));
             }
             if times > 0 {
-                let orders = made.orders_of(draws);
+                let orders = (opens == 0).then(|| made.orders_of(draws));
                 let start = clock();
                 (0..times).for_each(|_| drop(made.position(&marking)));
                 let read = clock();
-                (0..times).for_each(|_| drop(made.race(&marking, turns, &orders, false)));
+                (0..times)
+                    .for_each(|_| drop(made.race(&marking, turns, orders.as_ref(), opens, false)));
                 out = out.with("seconds", Ir::list([read - start, clock() - read]));
             }
             out.json(false)

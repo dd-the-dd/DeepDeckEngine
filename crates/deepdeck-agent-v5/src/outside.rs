@@ -58,6 +58,7 @@ pub struct Options {
     pub proposes_loops: Option<bool>,
     /// Every decision is to be traced: the agent keeps the lines, the caller writes them.
     pub trace: bool,
-    /// The race as the value of a position (`race::read`): the turns of each side read, and the draws. None: not read.
-    pub race: Option<(usize, usize)>,
+    /// The race as the value of a position (`race::read`): the turns of each side read, the draws at random, and the turns played
+    /// with every draw at its own probability instead (0: at random). None: not read.
+    pub race: Option<(usize, usize, usize)>,
 }

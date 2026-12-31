@@ -95,6 +95,15 @@ fn raced(tables: [&Table; 2], seats: [&Seat; 2], first: usize, begins: Begins) -
     let race = duel.exact(200_000).expect("a small race");
     let sum = race.chance(0) + race.chance(1) + race.open;
     assert!((sum - 1.0).abs() < 1e-9, "{sum}");
+    // the same with each draw at its own probability, equal positions read once
+    let opened = duel.opened(200_000, 0.0);
+    is(opened.unseen, 0.0);
+    is(opened.open, race.open);
+    for q in 0..2 {
+        for (a, b) in opened.first[q].iter().zip(&race.first[q]) {
+            is(*a, *b);
+        }
+    }
     race
 }
 const NOW: Begins = Begins::Main { drops: 0 };
@@ -653,4 +662,62 @@ fn two_curves_read_apart_miss_what_one_side_does_to_the_other() {
     let (won, ..) = apart(&mine.first[0], &they.first[1], true);
     is(won, 1.0); // (I win on my fourth turn, they never before their fifth)
     is(whole.chance(0), 0.5); // (and half the time I do not get through)
+}
+
+#[test]
+fn what_is_not_looked_at_stays_in_the_interval() {
+    let cards = table(vec![
+        burn(mana(2), 4.0),
+        Card {
+            land: true,
+            makes: Some(made(8)),
+            stays: true,
+            ..Card::default()
+        },
+        burn(mana(9), 1.0),
+        burn(mana(9), 1.0),
+    ]);
+    let mut side = seat(12.0);
+    side.hidden = 3;
+    side.pool = vec![9, 7, 2, 1];
+    side.library = 16;
+    let duel = Duel {
+        tables: [&cards, &cards],
+        seats: [&side, &side],
+        first: 0,
+        begins: Begins::Main { drops: 1 },
+        turns: 5,
+    };
+    let all = duel.opened(10_000_000, 0.0);
+    is(all.unseen, 0.0);
+    let mut width = f64::INFINITY;
+    for most in [1, 30, 300, 3000] {
+        let some = duel.opened(most, 0.0);
+        let (low, high) = some.interval(0);
+        assert!(low - 1e-9 <= all.value(0) && all.value(0) <= high + 1e-9);
+        is(
+            some.chance(0) + some.chance(1) + some.open + some.unseen,
+            1.0,
+        );
+        assert!(high - low <= width + 1e-9);
+        width = high - low;
+    }
+}
+
+#[test]
+fn a_card_known_on_top_is_drawn_for_sure_until_the_library_is_shuffled() {
+    let cards = table(vec![burn(mana(1), 20.0), Card::default()]);
+    let none = table(vec![]);
+    let mut me = seat(20.0);
+    me.sources = vec![made(0)];
+    me.pool = vec![0, 9];
+    me.library = 10;
+    me.top = vec![0];
+    let race = raced([&cards, &none], [&me, &seat(20.0)], 0, Begins::Turn);
+    is(race.first[0][0], 1.0);
+    // one card deeper: a turn later
+    me.top = vec![0, 1];
+    me.pool = vec![0, 8];
+    let race = raced([&cards, &none], [&me, &seat(20.0)], 0, Begins::Turn);
+    is(race.first[0][1], 1.0);
 }

@@ -333,7 +333,7 @@ pub struct TreeAgent {
     /// The card of mine last weighed that chooses a name as it enters, and its best name.
     pub naming: RefCell<Option<(Sym, Sym)>>,
     /// `Options::race`
-    pub race: Option<(usize, usize)>,
+    pub race: Option<(usize, usize, usize)>,
     /// The opponent's cards known to me (`Reader::shown`).
     pub shown: Rc<RefCell<Map<Sym, i64>>>,
     /// The other side for a net of my deck alone (`Reader::new`).
@@ -923,7 +923,7 @@ impl TreeAgent {
 
     /// The race between the two decks, read on this net; None: it is not asked for, or the other's deck is not known.
     pub fn race_on(&self, net: &Rc<Live>) -> Option<Rc<Reader>> {
-        let (turns, draws) = self.race?;
+        let (turns, draws, opens) = self.race?;
         let guess = self.guess.borrow();
         let (_, theirs) = guess.first()?;
         let own = self.planner.my_deck();
@@ -954,7 +954,15 @@ impl TreeAgent {
             lines: Some(self.read_lines(&every)),
         };
         let faced = self.faced.borrow().clone();
-        let mut made = Reader::new(net.clone(), me(), [&mine, &other], faced, turns, draws);
+        let mut made = Reader::new(
+            net.clone(),
+            me(),
+            [&mine, &other],
+            faced,
+            turns,
+            draws,
+            opens,
+        );
         made.shown = self.shown.clone();
         Some(Rc::new(made))
     }
