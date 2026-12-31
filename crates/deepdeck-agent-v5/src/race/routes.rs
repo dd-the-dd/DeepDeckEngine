@@ -36,7 +36,7 @@ const SMALL: f64 = 0.02;
 const CLASSES: usize = 8;
 /// The ways to draw told apart, the likeliest first, for a side's threats and for the other's answers: what a value is made of,
 /// and what is enough to choose a plan. And the cards of each way.
-const FINE: (usize, usize) = (48, 16);
+const FINE: (usize, usize) = (48, 100);
 const ROUGH: (usize, usize) = (12, 6);
 /// Two plans nearer than this on the rough reading are compared on the fine one.
 const CLOSE: f64 = 0.06;
@@ -1481,7 +1481,8 @@ impl Sheet {
     }
 
     /// The life they take by the renewal `n`, these exchanges made: each takes one thing, and all together the most they can.
-    fn taken(&self, hits: &[Hit], trades: &[Trade], n: usize) -> f64 {
+    /// Told only as `enough` or not, unless that is no number.
+    fn taken(&self, hits: &[Hit], trades: &[Trade], n: usize, enough: f64) -> f64 {
         let hits = &hits[..hits.len().min(HITS)];
         let trades = &trades[..trades.len().min(TRADES)];
         let mut left = [0.0f64; HITS];
@@ -1592,20 +1593,34 @@ impl Sheet {
             };
             (since(h, start, n) - after).max(0.0)
         };
+        let mut lost_by = [[0.0f64; HITS]; TRADES];
+        let mut could = 0.0;
+        let answers = trades.iter().enumerate();
+        let answers = answers.filter(|(_, t)| usize::from(t.late) <= n && t.sweep == 0);
+        for (i, _) in answers.clone() {
+            for (x, g) in lost_by[i].iter_mut().enumerate().take(hits.len()) {
+                *g = lost(i, x);
+            }
+            could += lost_by[i].iter().copied().fold(0.0, f64::max);
+        }
         // (each answer in its turn takes the best left, or the best one that has another way moves over: the most they can
         // take together)
         let mut by = [NOBODY; HITS];
         let mut sum: f64 = left[..hits.len()].iter().sum();
-        let answers = trades.iter().enumerate();
-        for (i, _) in answers.filter(|(_, t)| usize::from(t.late) <= n && t.sweep == 0) {
-            let mut gain = [0.0f64; HITS];
-            let mut best = (0.0, 0);
-            for (x, g) in gain.iter_mut().enumerate().take(hits.len()) {
-                *g = lost(i, x);
-                if *g > best.0 {
-                    best = (*g, x);
-                }
+        for (i, _) in answers {
+            // (all that is left taking its best, or none of it, changes nothing)
+            if sum < enough || sum - could >= enough {
+                break;
             }
+            let mut gain = lost_by[i];
+            let best =
+                (0..hits.len()).fold(
+                    (0.0, 0),
+                    |best, x| {
+                        if gain[x] > best.0 { (gain[x], x) } else { best }
+                    },
+                );
+            could -= best.0;
             if best.0 <= 0.0 {
                 continue;
             }
@@ -1618,15 +1633,14 @@ impl Sheet {
             for _ in 0..hits.len() {
                 let mut moved = false;
                 for x in 0..hits.len() {
-                    let owner = by[x];
-                    if owner == NOBODY || gain[x] <= 0.0 {
+                    if by[x] == NOBODY || gain[x] <= 0.0 {
                         continue;
                     }
-                    let spare = gain[x] - lost(usize::from(owner), x);
+                    let owner = &lost_by[usize::from(by[x])];
+                    let spare = gain[x] - owner[x];
                     for y in (0..hits.len()).filter(|y| *y != x) {
-                        let more = lost(usize::from(owner), y);
-                        if more > 0.0 && spare + more > gain[y] + 1e-9 {
-                            (gain[y], came[y], moved) = (spare + more, x as u8, true);
+                        if owner[y] > 0.0 && spare + owner[y] > gain[y] + 1e-9 {
+                            (gain[y], came[y], moved) = (spare + owner[y], x as u8, true);
                         }
                     }
                 }
@@ -1636,7 +1650,7 @@ impl Sheet {
             }
             let worth = |x: usize| match by[x] {
                 NOBODY => gain[x],
-                owner => gain[x] - lost(usize::from(owner), x),
+                owner => gain[x] - lost_by[usize::from(owner)][x],
             };
             let end = (0..hits.len()).max_by(|a, b| worth(*a).total_cmp(&worth(*b)));
             let Some(mut x) = end.filter(|x| worth(*x) > 1e-9) else {
@@ -1697,7 +1711,7 @@ impl Sheet {
         let harm = |trade: Trade, reading: &mut Reading| {
             let world = World::of(1.0, &[trade]);
             self.deploy(reading, &world.toll, &self.left(&mana, &world.toll.gone));
-            self.taken(&reading.hits, &world.trades, n)
+            self.taken(&reading.hits, &world.trades, n, f64::NAN)
         };
         let alone = harm(NOTHING, &mut reading);
         let mut ranked: Vec<(f64, (Trade, usize, u8))> = vec![];
@@ -1831,8 +1845,9 @@ impl Sheet {
         }
         for ((_, of), plays) in groups.iter().zip(&plays) {
             for (odds, hits) in plays {
+                let enough = self.life - 1e-9;
                 let won =
-                    |trades: &[Trade], n: usize| self.taken(hits, trades, n) >= self.life - 1e-9;
+                    |trades: &[Trade], n: usize| self.taken(hits, trades, n, enough) >= enough;
                 let Some(least) = (0..MOST).find(|n| won(&[], *n)) else {
                     continue;
                 };
