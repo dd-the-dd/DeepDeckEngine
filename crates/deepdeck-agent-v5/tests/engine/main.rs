@@ -47,6 +47,7 @@ mod replaced;
 mod replies;
 mod returned;
 mod shares;
+mod sideboards;
 mod spell_values;
 mod stated;
 mod storm;

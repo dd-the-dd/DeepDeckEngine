@@ -659,6 +659,7 @@ impl TreeAgent {
         }
         self.game.borrow_mut().clear();
         self.earlier.borrow_mut().clear();
+        self.shown.borrow_mut().clear();
         self.guess.borrow_mut().clear();
         self.assume(vec![]);
     }
@@ -712,6 +713,7 @@ impl TreeAgent {
 
     /// What the opponent plays, as far as I may know.
     fn learn(&self, raw: &Ir, player_id: Sym) {
+        self.shows(raw, player_id);
         if self.knows == *"known" {
             let other = self
                 .decks
@@ -780,6 +782,7 @@ impl TreeAgent {
     /// `analyze_starting_situation`: the net of both decks, made before the game, and what a mulligan of my deck is worth.
     /// Playbook v2 is told by the caller.
     pub fn prepare(&self, observation: &Ir, known_deck: &[Ir]) {
+        self.brings(known_deck);
         if known_deck.iter().any(|c| c.get("rules").truthy()) {
             let deck = self.planner.my_deck();
             self.planner.set_deck(known_deck);
@@ -810,6 +813,7 @@ impl TreeAgent {
 
     /// `on_game_start`
     pub fn game_starts(&self, raw: &Ir, player_id: Sym, known_deck: &[Ir]) {
+        self.brings(known_deck);
         self.trees.borrow_mut().clear();
         *self.tried.borrow_mut() = None;
         self.game_over();
@@ -818,7 +822,7 @@ impl TreeAgent {
     }
 
     /// What a mulligan of my deck is worth, once per deck.
-    fn open_hands(&self) {
+    pub(crate) fn open_hands(&self) {
         let cards = self.planner.my_deck();
         // (a commander is in the command zone from the start: no card to draw)
         let (chiefs, drawn): (Vec<Ir>, Vec<Ir>) = cards.iter().cloned().partition(is_commander);
@@ -869,7 +873,8 @@ impl TreeAgent {
         *self.opening_raw.borrow_mut() = raw.clone();
         let asked = Decision::new(Sym::new("opening"), me(), question, raw, None);
         self.started.set(self.now());
-        self.budget.set(1000.0 * MULLIGAN_SECONDS);
+        let seconds = self.hands_seconds.get();
+        self.budget.set(1000.0 * seconds);
         let assumed = self.planner.assumed.take(); // (the net of my deck alone)
         // (a commander game gives the first mulligan for free: to seven cards again)
         let sizes: Vec<usize> = (SMALLEST..HAND + usize::from(!chiefs.is_empty()))
@@ -893,7 +898,9 @@ impl TreeAgent {
             let Ok(seat) = self.seat(&asked) else {
                 self.count("mulligan.noNet");
                 let ways = at_hand();
-                let seconds = 2.0 * MULLIGAN_SECONDS;
+                // (twice the time before a match; no more than there is between two games)
+                let more = if seconds < MULLIGAN_SECONDS { 1.0 } else { 2.0 };
+                let seconds = more * seconds;
                 let made: &dyn Fn(&Set<Sym>) -> Found<(Rc<TurnTree>, Marking)> =
                     &|hand| self.hand_tree(hand);
                 if prepare(&ways, seconds, most, &|| self.now(), made) > 0 {
@@ -915,7 +922,7 @@ impl TreeAgent {
             });
             let made: &dyn Fn(&Set<Sym>) -> Found<(Rc<TurnTree>, Marking)> =
                 &|hand| self.hand_tree(hand);
-            prepare(&ways, MULLIGAN_SECONDS, most, &|| self.now(), made);
+            prepare(&ways, seconds, most, &|| self.now(), made);
             keep(ways);
         });
         self.ahead.hold(false);
@@ -1155,6 +1162,11 @@ impl TreeAgent {
             {
                 return own;
             }
+        }
+        if decision.is("sideboarding")
+            && let Some(own) = self.sideboards(decision)
+        {
+            return own;
         }
         if decision.is("mulligan") || decision.is("mulliganBottom") {
             return self.opening_hand(decision);
