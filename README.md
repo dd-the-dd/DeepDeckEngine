@@ -90,23 +90,40 @@ tests coupled to the public runtime validator without putting that cost in the
 parser edit loop.
 
 `cargo check --all-targets` is intentionally part of CI because it type-checks
-every target. CI executes parser, runtime, parser-runtime contracts, and the
-application tests on Linux and Windows. Each library unit-test binary is built
-once; `scripts/run-test-partitions.ps1` runs the runtime binary in four
-run-time partitions (libtest module filters) and proves from `--list` that every
-test runs exactly once. `scripts/check-unit-test-partitions.ps1` guards the
+every target.
+
+Tests are of two kinds, and run at two moments:
+
+- **Unit tests** guard a rule in one piece of code and take under about a second.
+  A pull request runs those of the crates it changes and of every crate that uses
+  them, one CI job per part; main runs all of them, unless the merge has exactly
+  the files of a pull request that was green.
+- **Acceptance tests** keep a promise told in game words: a line or a game played
+  through the real Engine, or a search of several seconds. They run once a week on
+  main, Windows included, or by hand (`gh workflow run acceptance.yml -f group=<group>`)
+  before installing a version that touches them. A red week names each broken
+  promise and the merges since the last green one.
+
+`tests/acceptance-tests.txt` lists the acceptance tests; everything else is a unit
+test. `scripts/test_tiers.py` reads both kinds from the compiled binaries and fails
+when they do not add up to the whole. The same commands work locally:
+
+```powershell
+python scripts/test_tiers.py run unit deepdeck-agent-v5
+python scripts/test_tiers.py run acceptance <group>
+```
+
+`scripts/check-unit-test-partitions.ps1` guards the
 static inventory: dedicated engine test files must be reachable, legacy
 `ci-unit-tests-N` cfgs are rejected, and every `tests/*.rs` file must be a
 `mod` of exactly one `[[test]]` harness (packages set `autotests = false`, so a
 new file that is not registered would otherwise never compile).
-CI also executes the `integration` and `playable_model` harnesses of the root
-package, and blocks on the data fixture gates (`scripts/run-fixture-gates.ps1`:
+CI also blocks on the data fixture gates (`scripts/run-fixture-gates.ps1`:
 parser fixtures in NativeOnly and Full mode, contract and runtime fixtures).
 Known grammar gaps are known-gap fixture rows that pin today's diagnostic, never
 ignored Rust tests; `docs/test-migration-ledger.md` maps every Rust test that a
 fixture replaced, and `scripts/check-test-migration-ledger.ps1` keeps it valid.
-Full-game simulations (`cargo test --test slow`) run in the non-blocking `slow`
-job on pushes to main and on manual dispatch.
+Full-game simulations live in `cargo test --test slow`; the long ones are acceptance tests.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
 

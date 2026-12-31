@@ -739,6 +739,14 @@ impl Planner {
                     .any(|i| aimed_at(*i) && attacks_as(decision, *i, blocked))
             });
         }
+        if narrowed.len() > 1 && *t.told("effect") == *"tapPermanent" {
+            // copies of the card, some tapped already: the move taps one that is not
+            narrowed = or_all(narrowed, |a| {
+                aims(a)
+                    .iter()
+                    .any(|i| aimed_at(*i) && !tapped(decision, *i))
+            });
+        }
         if narrowed.len() > 1 && *t.told("enchants") == *kind {
             // copies of the card, some tapped: the Aura goes on one in the state the plan's variant names
             let wanted = t.told("enchantsTapped").truthy();
@@ -2011,10 +2019,10 @@ pub fn target_side(net: &PetriNet, t: &Transition, kind: Sym) -> Option<Sym> {
         .filter(|(zone, _, of)| *of == kind.as_str() && BATTLEFIELD_PLACES.contains(zone))
         .map(|(_, side, _)| Sym::new(side))
         .collect();
-    sides
-        .first()
-        .copied()
-        .filter(|side| sides.len() == 1 && net.players.contains(side))
+    let read = sides.first().copied().filter(|_| sides.len() == 1);
+    // (a blocked attacker is in no place of its own kind alone: the move says whose it is)
+    let told = || t.told("targetSide").sym().filter(|_| sides.is_empty());
+    read.or_else(told).filter(|side| net.players.contains(side))
 }
 
 /// Each card the move names besides its target: the two creatures that fight, the card it discards, the permanent it untaps

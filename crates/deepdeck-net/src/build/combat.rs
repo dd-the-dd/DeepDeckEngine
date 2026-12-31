@@ -1,6 +1,6 @@
 //! Port of `petri_build_combat.py`: what cards add to combat and damage.
 
-use super::combat_moves::{dies, gains_life, to_graveyard};
+use super::combat_moves::{dies, gains_life, strike_steps, to_graveyard};
 use super::core::{Builder, EachDestroyed, card_of, colored, counters_entered_with, name_of};
 use super::flags::{counted_entry, reads_places};
 use super::legends::is_legendary;
@@ -1583,7 +1583,9 @@ impl Builder {
             }
         }
         for t in self.net.transitions.all() {
-            let grown = t.told("pumpedKind").truthy();
+            // (one stopped, `stopped_attackers`, leaves its own strikes and its blockers' behind)
+            let stopped = t.told("stopped").truthy();
+            let grown = t.told("pumpedKind").truthy() || stopped;
             let from = |p: &Sym| p.starts_with("atk:").then(|| Sym::new(parts(*p).2));
             let kind = if grown {
                 t.inputs.iter().find_map(|(p, _)| from(p))
@@ -1646,6 +1648,17 @@ impl Builder {
                     {
                         continue; // another pair's strikes
                     }
+                    if stopped && matches!(prefix, "owedA" | "owedB" | "firstB") {
+                        // its own share of them: another attacker of its kind, blocked the same way, keeps its own
+                        variant.inputs.extend(self.pair_share(
+                            (q.into(), kind),
+                            *pair,
+                            *place,
+                            prefix,
+                            after,
+                        ));
+                        continue;
+                    }
                     let target = sym!("{prefix}:{q}:{derived}{ends}");
                     if self.net.has(target) {
                         variant.transfers.push((*place, target));
@@ -1666,6 +1679,51 @@ impl Builder {
                 }
             }
         }
+    }
+
+    /// What one blocked attacker of the kind has in a place the pairs of its kind share: the strikes it still has to make
+    /// (`owedA`), those of a blocker (`owedB`), its first blockers of a kind (`firstB`). Each of the `n` attackers in `pair`
+    /// has the same number of strikes `d` left, 0 to the steps of the striker: of the `n * d` in the place, `d` is
+    /// `n * d - (n - 1)`, at most those steps.
+    fn pair_share(
+        &self,
+        (q, kind): (Sym, Sym),
+        pair: Sym,
+        place: Sym,
+        prefix: &str,
+        after: &str,
+    ) -> Option<(Sym, Expr)> {
+        let (foe, named) = after.split_once(':')?;
+        let (_, blockers) = blockers_of(pair).split_once(':')?;
+        // how many of the one or two first blockers are of the kind (a kind's own name may hold a `+`)
+        let of_kind = |kind: &str| -> usize {
+            let known = |b: &str| self.net.kinds.contains_key(&(foe.into(), b.into()));
+            let rest = |b: Option<&str>| b.is_some_and(known);
+            if blockers == kind {
+                return 1;
+            }
+            let first = blockers
+                .strip_prefix(kind)
+                .and_then(|b| b.strip_prefix('+'));
+            let last = blockers
+                .strip_suffix(kind)
+                .and_then(|b| b.strip_suffix('+'));
+            usize::from(rest(first)) + usize::from(rest(last))
+        };
+        if prefix == "firstB" {
+            let times = of_kind(named) as f64;
+            return (times > 0.0).then(|| (place, least(constant(times), tok(place))));
+        }
+        let (steps, times) = if prefix == "owedA" {
+            (strike_steps(&self.net.kinds[&(q, kind)].keywords).len(), 1)
+        } else {
+            let striker = named.strip_prefix(blockers)?.strip_prefix(':')?;
+            let info = self.net.kinds.get(&(foe.into(), striker.into()))?;
+            (strike_steps(&info.keywords).len(), of_kind(striker).max(1))
+        };
+        let times = times as f64;
+        let due = lin(times, [(1.0, place, false), (-times, pair, false)], 0.0);
+        Some((place, least(constant(steps as f64 * times), due)))
     }
 
     /// The combat places that name a creature kind.

@@ -2,7 +2,7 @@ $ErrorActionPreference = "Stop"
 
 # Static half of the test-partition guarantee. CI no longer compiles the unit
 # tests once per `ci-unit-tests-N` Cargo feature: each library test binary is
-# built once and `scripts/run-test-partitions.ps1` splits it at run time,
+# built once and `scripts/test_tiers.py` splits it at run time in two kinds,
 # proving from `--list` that every compiled test runs exactly once. This script
 # proves that every test source is compiled into some binary:
 #   * no legacy partition feature/cfg remains (it would silently drop tests);
@@ -134,7 +134,7 @@ function Get-IntegrationHarnessInventory([string]$Root){
 }
 
 $legacy=@(Get-LegacyPartitionReferences $repoRoot)
-if($legacy.Count){throw "Compile-time ci-unit-tests partitions were replaced by scripts/run-test-partitions.ps1; remove the legacy cfg/feature at: $($legacy -join ', ')"}
+if($legacy.Count){throw "Compile-time ci-unit-tests partitions were replaced by scripts/test_tiers.py; remove the legacy cfg/feature at: $($legacy -join ', ')"}
 
 $coreTestModules = @(
     "src/agent_protocol.rs",
@@ -200,4 +200,4 @@ if($total-ne$expectedUnitTestCount){throw "Unit-test inventory contains $total t
 
 $harnessInventory=Get-IntegrationHarnessInventory $repoRoot
 
-Write-Host "Unit-test inventory verified: $total tests ($coreTestCount core, $($engineInventory.Count) engine) in $($engineInventory.Files.Count) dedicated engine files; $($harnessInventory.Modules) integration-test files registered in $($harnessInventory.Harnesses) harnesses. Runtime partitions are proved by scripts/run-test-partitions.ps1."
+Write-Host "Unit-test inventory verified: $total tests ($coreTestCount core, $($engineInventory.Count) engine) in $($engineInventory.Files.Count) dedicated engine files; $($harnessInventory.Modules) integration-test files registered in $($harnessInventory.Harnesses) harnesses. The unit and acceptance kinds are counted by scripts/test_tiers.py."

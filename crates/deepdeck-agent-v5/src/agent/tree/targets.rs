@@ -177,6 +177,9 @@ impl TreeAgent {
             let leaves = |at: usize| Some(turned(decision, rule, options[at].targets())?.0);
             let weighed = self.way_weighed(decision, item.as_ref()?, name, &options, kind, &leaves);
             let best = weighed.ok().flatten()?;
+            if let Some((_, way)) = turned(decision, rule, options[best].targets()) {
+                self.carries_on(decision, way.label, way.id);
+            }
             Some(decision.choose(&options[best]))
         });
         let own = read.unwrap_or_else(|error| {
@@ -276,6 +279,9 @@ impl TreeAgent {
             self.count(what);
         }
         let moves = found.moves;
+        let (line, carried) = self
+            .in_line(decision, kind)
+            .unwrap_or_else(|| (Sym::new(""), vec![]));
         let mut read: Map<Sym, (Done, usize)> = Map::default();
         let mut unread = 0;
         // (for half the time at most: the options not reached are told as not read)
@@ -285,6 +291,15 @@ impl TreeAgent {
                 self.count(&format!("{kind}.outOfTime"));
                 unread += options.len() - i;
                 break;
+            }
+            let fits = |(way, _): &&(Arc<Transition>, Arc<Transition>)| {
+                carried.contains(&way.id)
+                    && fits_targets(decision, &tree.net, way, action) == Fit::Exact
+            };
+            if let Some((way, _)) = moves.iter().find(fits) {
+                self.count(&format!("line.followed.{kind}"));
+                self.says_carried(decision, way.label, line);
+                return Ok(Some(i));
             }
             let fit = |wanted: Fit| {
                 moves
@@ -321,6 +336,9 @@ impl TreeAgent {
                     None => unread += 1,
                 },
             }
+        }
+        if !carried.is_empty() {
+            self.count(&format!("line.notInIt.{kind}"));
         }
         if read.is_empty() {
             return Ok(None);
@@ -433,6 +451,12 @@ impl TreeAgent {
             ),
             ir!({"model": V5}),
         );
+        // (what it was aimed for answers what it asks as it resolves)
+        if let Done::Move(doing) = &read[&best].0
+            && !doing.coup().told("declined").truthy()
+        {
+            self.carries_on(decision, labels[&best], doing.coup().id);
+        }
         Ok(Some(read[&best].1))
     }
 

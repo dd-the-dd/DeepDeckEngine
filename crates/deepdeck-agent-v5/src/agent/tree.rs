@@ -40,7 +40,7 @@ use crate::search::comparator::{ON_BATTLEFIELD, compare, view};
 use crate::search::debts::on_scale;
 use crate::search::premove::{Plan, Point, once_less};
 use crate::search::relevant::postponed;
-use crate::search::repeats::{Effort, repeated_win};
+use crate::search::repeats::{Effort, move_at, repeated_win};
 use crate::search::scenarios::{Choice, Line, PLAYS};
 use crate::search::step::Step;
 use crate::search::turn_tree::{Bras, Objet, Ordre, Ouvre, Partie, Tirage, TurnTree};
@@ -63,9 +63,11 @@ use std::collections::BinaryHeap;
 use std::rc::Rc;
 use std::sync::Arc;
 
+mod carried;
 mod commander_zone;
 mod copy_targets;
 mod costs;
+mod digs;
 mod discards;
 mod draws;
 mod entries;
@@ -78,16 +80,20 @@ mod picks;
 mod replaced;
 pub(crate) mod sets;
 mod shares;
+mod stack_wins;
 mod taken;
 mod targets;
 mod tolls;
 mod unless;
 mod ways;
+pub use carried::{Carried, Told, checks};
+pub use digs::Script;
 pub use optional::Performed;
 
 pub const V5: &str = "turn-tree-v5";
-/// The part of a decision's time spent looking for a move that repeats.
-const REPEAT_SHARE: f64 = 0.05;
+/// The part of a decision's time a search for moves that repeat may take at most: it ends by itself, once it has gone on from so
+/// many positions (`Effort`), and before that when nothing comes back.
+const REPEAT_SHARE: f64 = 0.25;
 pub const CANDIDATES: usize = 8;
 pub const TURNS: usize = 4;
 /// The playouts per move aimed at before the most promising ones have the rest.
@@ -1041,10 +1047,21 @@ impl TreeAgent {
             self.full_ms.min(ELSEWHERE_MS)
         });
         self.begins();
+        // (a pass leaves the move under it to resolve: its line still answers. Any other move has its own)
+        let priority = decision.is("priority");
+        let held = priority.then(|| self.carried.take()).flatten();
+        self.worth_now.set(None);
         let response = self.decide_in_time(decision);
-        if decision.is("priority") {
+        self.checks_value(decision);
+        if priority {
             let id = action_id(&response);
             let actions = decision.actions();
+            let passes = actions
+                .iter()
+                .any(|a| Some(a.id()) == id && a.is("passPriority"));
+            if passes && decision.game.raw.get("stack").truthy() {
+                *self.carried.borrow_mut() = held;
+            }
             *self.playing.borrow_mut() = actions.into_iter().find(|a| Some(a.id()) == id);
         }
         let rest = action_id(&response).and_then(|id| self.after.borrow_mut().shift_remove(&id));
@@ -1117,6 +1134,9 @@ impl TreeAgent {
             {
                 return counted;
             }
+        }
+        if let Some(own) = self.script_goes_on(decision) {
+            return own;
         }
         if let Some(own) = self.given_up(decision) {
             return own;
@@ -2888,13 +2908,23 @@ impl TreeAgent {
         }
         self.count("repeat.found");
         self.repeats.set(true);
-        let first = tree.net.transitions.need(steps.first()?.transition).label;
-        Some(Line {
+        let first = found.line.first()?;
+        let first = tree
+            .net
+            .transitions
+            .need(first[move_at(&tree.net, first)?])
+            .label;
+        let label = sym!("{first}, {} times", found.line.len());
+        let line = Line {
             value: 1.0,
             plays: found.line.len() as i64,
             weighed: true,
-            ..Line::new(steps, end, sym!("{first}, {} times", found.line.len()))
-        })
+            ..Line::new(steps, end, label)
+        };
+        self.scripts
+            .borrow_mut()
+            .push(Script::repeated(decision, label, found.line));
+        Some(line)
     }
 
     /// Whether a card in my hand asks its player for something later, or loses it the game.
@@ -2994,6 +3024,8 @@ impl TreeAgent {
         let root = Rc::new(marking.clone());
         self.stand(decision, &root);
         let given = choice;
+        // (looked for first, with all the time there is: the win it finds is a fact, what follows is weighed)
+        let repeated = self.repeated(decision, &tree, &root);
         let sought = self.win_sought(&tree, decision, &root);
         let all_in = self.all_in(&tree, decision, &root);
         let mut choice = if decision.game.step().contains("Main") {
@@ -3030,7 +3062,18 @@ impl TreeAgent {
                 ..Line::new(steps, end, label)
             });
         }
-        choice.lines.extend(self.repeated(decision, &tree, &root));
+        choice.lines.extend(repeated);
+        let dug = if self.scripts.borrow().is_empty() {
+            self.dig_found(decision, &tree, &root)
+        } else {
+            None
+        };
+        let dug = self.repetition(dug, &tree, &root, decision);
+        if dug.as_ref().is_some_and(|dug| dug.won >= 1.0) {
+            // (it always wins: nothing is worth more, and nothing else is weighed)
+            self.count("dig.certain");
+            return self.dug_for(choice, dug.as_ref(), net);
+        }
         let mut moves: Map<Sym, Line> = Map::default();
         let mut called: Map<Sym, Sym> = Map::default();
         // v3.2 stops at the moves two turns cannot make better than its best one: over four turns they may be
@@ -3070,11 +3113,12 @@ impl TreeAgent {
             .max(2) as usize;
         let kept: Vec<Sym> = moves.keys().copied().take(most).collect();
         if kept.len() < 2 {
-            return if choice.cut {
+            let choice = if choice.cut {
                 again(self.left())
             } else {
                 choice
             };
+            return self.dug_for(choice, dug.as_ref(), net);
         }
         let idle: RefCell<Map<usize, Rc<Partie>>> = RefCell::default(); // by deal, the game where nothing is played this turn
         let pass = Sym::new("pass");
@@ -3125,7 +3169,7 @@ impl TreeAgent {
                 &wins_later(&tree.e, net, &root, &choice.lines),
             ));
             let lines = moves.values().cloned().collect();
-            return self.gone_for(
+            let choice = self.gone_for(
                 Choice { best, ..choice },
                 lines,
                 all_in.as_ref(),
@@ -3133,6 +3177,7 @@ impl TreeAgent {
                 &root,
                 decision,
             ); // (the scores so far)
+            return self.dug_for(choice, dug.as_ref(), net);
         };
         // a move that was not followed keeps its first score, on the playouts' scale
         let values = |of: Vec<f64>| exact::mean(&of);
@@ -3159,7 +3204,7 @@ impl TreeAgent {
             &drops(net, &lines),
             &wins_later(&tree.e, net, &root, &lines),
         ));
-        self.gone_for(
+        let choice = self.gone_for(
             Choice {
                 lines: lines.clone(),
                 best,
@@ -3170,7 +3215,8 @@ impl TreeAgent {
             &tree,
             &root,
             decision,
-        )
+        );
+        self.dug_for(choice, dug.as_ref(), net)
     }
 
     /// The moves, and beside each one that casts a card from my hand the same with its copy in exile that I may play: that one
@@ -3975,6 +4021,8 @@ impl TreeAgent {
             ),
         );
         *self.tree.borrow_mut() = Some(told);
+        self.worth_now
+            .set(first_max(means.values().copied(), |v| *v));
         Some(means)
     }
 
@@ -4151,6 +4199,11 @@ impl TreeAgent {
         if let Some(paid) = self.paid_for(decision) {
             return Ok(paid);
         }
+        if !items.is_empty()
+            && let Some(own) = self.won_over_the_stack(decision)?
+        {
+            return Ok(own);
+        }
         let mine = |o: &Ir| o.get("controller").py_str() == decision.player_id.as_str();
         if items.last().is_some_and(|top| !mine(top)) {
             if let Some(answer) = self.answered(decision, items)? {
@@ -4233,6 +4286,7 @@ impl TreeAgent {
         let net = &seat.net;
         let marking = point.map_or(&seat.marking, |p| &p.marking);
         self.repeats.set(false);
+        self.scripts.borrow_mut().clear();
         let choice = self
             .weigh(decision, seat, going_on, point.map(|p| &p.marking))
             .or_else(|| self.choice.borrow().clone());
@@ -4356,6 +4410,9 @@ impl TreeAgent {
             ),
             _ => *self.plan.borrow_mut() = None,
         }
+        self.begins_script(&seat.net, played);
+        self.carries(decision, &seat.net, played);
+        self.worth_now.set(played.map(|line| line.value));
         let out = if actions.len() == 1 {
             decision.choose(&actions[0])
         } else {

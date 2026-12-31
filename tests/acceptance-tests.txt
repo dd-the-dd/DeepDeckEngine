@@ -1,0 +1,176 @@
+# The acceptance tests: promises told in game words, played through the real
+# Engine or searched for more than about a second. They run once a week
+# (.github/workflows/acceptance.yml). Every other test is a unit test and runs
+# at each change that can break it: a test left out of this list still runs.
+#
+# `[group] package`, then `target test`, the target being `lib` or the name of a
+# [[test]]. `module::` takes every test of the module, new ones included.
+# A new group is also added to the choices of acceptance.yml; CI checks both.
+
+# What the Engine does with a crowded table, and the loops it ends.
+[engine-rules] deepdeck-engine-runtime
+lib engine::actions::legal::perf_tests::counted_mana_answers_as_the_ordered_search_does
+lib engine::actions::legal::perf_tests::gained_and_conditional_mana_keep_the_payment_search_bounded
+lib engine::actions::legal::perf_tests::giving_up_needless_sources_changes_only_the_payments
+lib engine::actions::legal::perf_tests::many_permanents_tests::a_landfall_chain_on_a_wide_board
+lib engine::actions::legal::perf_tests::performance_boards_keep_their_exact_legal_priority_actions
+lib engine::actions::legal::perf_tests::recorded_board_tests::recorded_slow_boards_project_few_states
+lib engine::actions::legal::perf_tests::the_pruned_payment_search_finds_what_the_exhaustive_search_finds
+lib engine::actions::legal::playable_tests::a_card_is_playable_exactly_when_the_full_list_has_an_action_of_it
+lib engine::actions::legal::playable_tests::a_projection_derived_from_its_parent_is_the_direct_one
+lib engine::actions::legal::playable_tests::an_opened_card_offers_the_actions_of_the_full_list
+lib engine::actions::legal::proposal_tests::a_game_of_proposals_is_the_game_of_the_lists
+lib engine::actions::legal::proposal_tests::opening_a_source_offers_exactly_its_actions_of_the_full_list
+lib engine::actions::legal::submission_tests::a_player_has_something_to_play_exactly_when_its_list_does
+lib engine::actions::legal::submission_tests::every_listed_action_is_accepted_as_stated
+lib engine::priority::loop_protocol_tests::a_decision_the_body_did_not_make_stops_the_shortcut
+lib engine::priority::loop_protocol_tests::a_free_cast_is_repeated_as_often_as_named_beside_a_treasure
+lib engine::priority::loop_protocol_tests::a_loop_whose_repeats_are_not_named_still_meets_the_decision_budget
+lib engine::priority::loop_protocol_tests::a_named_count_of_repeats_is_not_cut_short_by_the_decision_budget
+lib engine::priority::loop_protocol_tests::new_legal_action_breakpoint_gives_the_defender_priority_once_it_can_cast
+lib engine::priority::loop_protocol_tests::two_hundred_replayed_iterations_reach_the_state_of_two_hundred_manual_ones
+lib engine::priority::loop_stack_tests::a_player_that_never_stops_activating_neither_loses_the_stack_nor_the_turn
+lib engine::priority::stack_pass_tests::a_pile_of_ventures_resolves_room_by_room
+lib engine::target_reassignment::tests::incomplete_joint_enumeration_is_an_error_never_a_truncated_option_list
+lib engine::tests::granted_mana_conditional_statics_runtime::a_large_granting_board_pays_beside_kaito
+lib engine::tests::payment_search_bounds_runtime::a_payable_spell_is_castable_when_the_search_gives_up
+lib engine::tests::payment_search_bounds_runtime::an_exhausted_search_leaves_the_other_actions
+
+# The net finds and plays the same lines as the Engine.
+[net-lines] deepdeck-net
+engine attack_limits::the_compact_net_has_the_same_limits
+engine commanders::a_deck_without_a_commander_keeps_its_net
+engine compact::
+engine equipment::an_equipment_that_gives_a_keyword_falls
+engine equipment::an_equipment_that_gives_none_falls_from_a_lone_creature
+engine falls_and_shroud::a_creature_an_aura_falls_off_keeps_its_damage_and_its_counters
+engine falls_and_shroud::an_aura_that_falls_leaves_what_another_gives
+engine falls_and_shroud::an_aura_that_falls_near_a_like_creature
+engine falls_and_shroud::an_aura_that_falls_takes_what_it_gave
+engine falls_and_shroud::shroud_stops_its_own_player_and_hexproof_does_not
+engine falls_and_shroud::the_aura_of_the_creature_that_gives_stays_on_it
+engine falls_and_shroud::two_copies_of_an_aura_on_one_creature_are_not_read
+engine falls_and_shroud::what_another_aura_gives_stays_after_the_turn
+engine lands_set::they_enter_as_what_they_will_be
+engine new_object::a_new_object_has_nothing_of_the_one_that_left
+engine new_object::what_its_equipment_gave_leaves_with_it
+engine once_a_turn::an_ability_used_this_turn_is_not_given_again
+engine protection::around::what_changes_around_a_protected_creature_is_as_the_engine_plays_it
+engine protection::around::what_changes_around_a_protected_creature_is_the_same_in_the_compact_net
+engine protection::each_part_of_protection_is_as_the_engine_plays_it
+engine protection::each_part_of_protection_is_the_same_in_the_compact_net
+engine walkers::attackers_lose_power_until_my_next_turn
+engine walkers::half_a_library_is_drawn_in_whole_cards
+engine walkers::the_compact_net_weakens_the_same_attackers
+engine whole_cards::a_copy_needs_one_creature_of_mine_in_any_state
+rules enabled_moves::the_moves_of_the_held_places_are_all_the_enabled_ones
+rules legend_arrivals::the_net_is_the_one_with_the_moves_of_every_arrival
+rules protections::a_net_that_grows_keeps_its_names_and_its_order
+rules protections::the_moves_of_a_protected_creature_are_those_of_the_whole_net
+rules protections::the_net_an_agent_reads_is_written_out
+rules reflexes::a_cast_then_its_enter_trigger_reach_what_the_pairs_of_choices_do
+rules reflexes::a_condition_guards_each_activation_once
+rules reflexes::a_sacrifice_then_its_trigger_reach_what_the_pairs_of_choices_do
+rules refused_casts::
+
+# The v5 agent searches a position and plays the right line in the Engine.
+[agent-lines] deepdeck-agent-v5
+lib race::plans::tests::long_games_with_two_hidden_hands_are_solved_too
+lib race::tests::what_is_not_looked_at_stays_in_the_interval
+engine aimed::a_reanimation_is_on_the_card_of_the_graveyard_it_targets
+engine aimed::a_reanimation_is_on_the_creature_that_searches_as_it_enters
+engine aimed::a_spell_on_an_artifact_or_a_land_is_on_the_one_it_targets
+engine aimed::a_swap_is_on_the_artifact_and_on_the_card
+engine aimed::an_equip_is_on_the_creature_it_targets
+engine aimed::an_untap_is_on_the_permanent_it_targets
+engine choice_time::a_card_is_searched_for_within_the_time
+engine choice_time::a_net_that_does_not_come_is_waited_for_within_the_time
+engine choice_time::cards_are_discarded_within_the_time
+engine copies::a_free_equipment_is_not_moved_back_and_forth
+engine copies::a_free_equipment_still_aims_at_what_rewards_it_again_and_again
+engine countered::a_countered_ability_has_paid_its_cost
+engine digs::a_long_repetition_is_played_to_its_end_with_two_triggers_to_order
+engine digs::a_repetition_goes_on_after_they_remove_a_piece_of_it
+engine digs::a_round_trip_that_begins_with_a_tapped_permanent_is_made_again
+engine digs::an_answer_that_changes_nothing_does_not_end_it
+engine digs::lands_are_tapped_for_the_first_move_of_a_repetition
+engine digs::nothing_is_dug_for_when_no_card_wins
+engine digs::the_card_that_wins_is_dug_for_as_deep_as_it_can_be_used
+engine digs::the_card_that_wins_is_dug_for_from_the_top_of_the_library
+engine digs::the_card_that_wins_is_the_last_of_the_library
+engine faces::
+engine flashbacks::a_win_paid_with_three_creatures_is_played
+engine given::the_set_that_wins_is_found_behind_others
+engine nomads::the_loop_does_not_empty_a_library_that_brings_nothing
+engine nomads::the_loop_mills_the_library_in_their_turn_then_the_oracle_wins
+engine nomads::the_loop_mills_the_library_then_the_oracle_wins
+engine nomads::the_loop_mills_the_spell_that_returns_the_oracle
+engine opening::a_hand_with_a_two_faced_card_is_weighed
+engine order::seven_triggers_are_put_in_order_in_time
+engine other_player::the_player_who_set_it_off_is_the_one_it_acts_on
+engine picks::five_cards_of_a_library_are_chosen_in_time
+engine picks::seven_cards_are_put_back_in_order_in_time
+engine race_answers::a_hidden_answer_is_worth_what_it_is_by_hand
+engine race_answers::a_second_answer_comes_as_often_as_over_all_their_hands
+engine race_answers::an_answer_they_do_not_see_is_worth_more_kept_until_they_have_spent
+engine race_answers::development::
+engine race_answers::their_plays_ranked_are_worth_what_all_their_hands_are
+engine returned::a_card_put_on_top_is_drawn_and_cast_the_same_turn
+engine returned::a_mill_brought_back_wins_at_their_next_draw
+engine shares::the_share_that_wins_is_found_behind_many_others
+engine spell_values::the_value_of_the_spell_says_whether_the_card_may_be_cast
+engine swap_loop::the_swap_is_repeated_until_the_opponent_is_dead
+engine tolls::many_different_creatures_are_weighed_in_time
+engine wills::v5_finds_the_six_spells_in_10_seconds
+engine wills::v5_finds_the_six_spells_in_2_seconds
+engine wills::v5_finds_the_six_spells_in_30_seconds
+engine win_now::a_win_within_reach_is_never_left_out
+engine win_now::what_looking_for_a_win_costs
+search attack_declaration::an_attack_whose_trigger_waits_is_declared
+search offers::a_card_that_may_be_suspended_is_weighed_whole
+search offers::a_number_that_would_be_countered_is_left_out_of_the_choice
+search offers::what_is_answered_is_offered_when_it_is
+search payments::a_creature_of_either_colour_pays_a_hybrid_symbol
+search payments::a_reducer_and_delve_pay_together
+search payments::no_mana_pays_for_a_spell_that_forbids_it
+search protection::an_attack_no_creature_can_block_wins
+search sure::a_search_stopped_early_is_never_sure_of_what_it_did_not_read
+search trigger_targets::it_takes_the_creature_worth_the_most
+search whole::a_listed_card_there_was_no_room_for_is_read_once_it_is_played
+
+# The v5 agent plays turns and whole games against an opponent.
+[agent-duels] deepdeck-agent-v5
+duel an_attacker_gains_evasion
+duel bowmasters_waits_for_the_attack_and_blocks
+duel everything_attacks_when_that_wins
+duel protection_is_given_before_blocks
+duel the_only_blocker_is_removed
+duel the_only_blocker_is_tapped
+duel the_unblocked_attacker_is_pumped
+long_game what_is_held_does_not_grow_with_the_turns
+memory a_thread_with_no_memory_left_stops_and_the_next_match_plays
+pacts a_counterspell_to_pay_for_later_is_weighed_with_its_price
+pacts a_debt_is_remembered_until_it_is_paid
+pacts a_loss_that_nothing_pays_for_is_seen_too
+pacts a_pact_is_cast_when_its_mana_will_be_there
+pacts a_pact_is_not_cast_when_no_mana_can_pay_for_it
+pacts a_pact_is_paid_when_it_can_be_and_the_game_is_lost_when_it_cannot
+pacts a_pact_that_wins_this_turn_is_cast_whatever_it_costs_later
+pacts no_pact_of_the_cycle_is_cast_for_nothing_when_it_cannot_be_paid
+
+# Whole games through the server, and the scenarios it proposes.
+[server-games] mtg-engine
+integration player_control_session::an_agent_plays_the_turn_of_the_person_it_controls
+lib agent_protocol::tests::a_session_plays_an_agent_that_proposes_its_priority_actions
+lib punching_bag::tests::generator_keeps_only_complete_replayable_scenarios
+lib punching_bag::tests::progressive_search_starts_with_seven_cards_and_no_mulligan
+lib punching_bag::tests::random_win_can_be_turned_into_a_bounded_tree
+slow best_of_session::legacy_one_and_three_are_actual_completed_series_not_just_subgame_status
+slow multiplayer_simulation::random_clients_trace_the_decisions_they_receive
+slow multiplayer_simulation::random_simulations_complete_for_every_supported_seat_count
+slow random_game_engine::random_ai_games_execute_canonical_damage_rules_deterministically
+slow random_game_engine::random_ai_games_terminate_on_empty_library_draws
+
+# One deck plays random games to their end, for half an hour.
+[random-games] mtg-engine
+slow four_color_random_games::reviewed_four_color_deck_completes_random_games

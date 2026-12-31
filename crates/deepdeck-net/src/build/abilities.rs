@@ -11,6 +11,7 @@ use super::life_payments::{paid_life, pays_life};
 use super::locks::PUT_TAPPED;
 use super::revealed_cards::reveals_always;
 use super::statics::IN_PLAY;
+use super::stopped_attackers::stops;
 use super::tools::{
     Entry, none_in, one, parts, path_of, rest_after, some_in, tag, terms_of, text_of, text_or, tok,
     variant, waits_for, who,
@@ -713,7 +714,8 @@ impl Builder {
             t.outputs.extend(mana_arcs(side, units));
         }
         let effects = rule.get("effects").items();
-        let untaps = effects.iter().any(|e| e.kind() == "untapPermanent");
+        let stops = stops(side, rule);
+        let untaps = stops.is_none() && effects.iter().any(|e| e.kind() == "untapPermanent");
         // "tap it": each copy of its source that is not in combat (one there keeps its place)
         let mut taps: Vec<(Sym, Sym)> = vec![];
         if effects
@@ -734,10 +736,15 @@ impl Builder {
         let takes = picks
             .iter()
             .any(|(_, from, _)| matches!(from.as_str(), "graveyard" | "library" | "hand"));
-        if t.outputs.is_empty() && !takes && !untaps && !pays_counters {
+        if t.outputs.is_empty() && !takes && !untaps && stops.is_none() && !pays_counters {
             self.said("activated:noProduct");
         }
-        if added.is_empty() && taps.is_empty() && !untaps && self.in_two_moves(rule) {
+        if added.is_empty()
+            && taps.is_empty()
+            && !untaps
+            && stops.is_none()
+            && self.in_two_moves(rule)
+        {
             self.reflexive(t, costs_end, side, name, index, rule, &picks);
             return;
         }
@@ -789,7 +796,14 @@ impl Builder {
                     .as_ref()
                     .map(|paid| Arc::new(with_cards_paid(paid, index, &picks, &picked, &chosen)));
                 for aimed in self.player_variants(&picked, side, name) {
-                    for made in self.each_target_player(&aimed, side, name, rule) {
+                    let mut ways = self.each_target_player(&aimed, side, name, rule);
+                    if let Some(stops) = &stops {
+                        ways = ways
+                            .iter()
+                            .flat_map(|made| self.stopped_attackers(made, side, stops))
+                            .collect();
+                    }
+                    for made in ways {
                         for paid in self.paid_variants(&made, side, name, rule, untaps) {
                             if !seen.insert((move_key(&paid), paid_key(&paid))) {
                                 continue; // the same move by other choices (sacrifices in another order)
