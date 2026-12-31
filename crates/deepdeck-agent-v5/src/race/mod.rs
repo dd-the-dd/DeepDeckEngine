@@ -5,6 +5,7 @@ pub mod belief;
 pub mod clock;
 pub mod duel;
 pub mod game;
+pub mod held;
 pub mod opened;
 pub mod plans;
 pub mod position;

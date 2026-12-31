@@ -177,7 +177,7 @@ fn an_answer_they_do_not_see_is_worth_more_kept_until_they_have_spent() {
     ]});
     let library = [("Cinder Hawk", 6.0), ("Mountain", 3.0), ("Iron Dart", 1.0)];
     let (net, reader, start) = asked_at(&cards, &position, &library);
-    let read = |alone| weigh(&net, &reader, &start, 2, 60.0, 2_500, alone);
+    let read = |alone| weigh(&net, &reader, &start, 2, 60.0, 2_500, alone, false);
     let (kept, seen) = (read(false), read(true));
     let value = |of: &Ir, part: &str| {
         let moves = of.get("moves").items().iter();
@@ -307,7 +307,7 @@ fn hidden_answer(darts: i32, hand: &str, alone: bool, positions: usize) -> (f64,
     for name in ["Stray Spark", "Island"] {
         start.set(sym!("lib:opponent:{name}"), 2.0);
     }
-    let read = weigh(&net, &reader, &start, 3, 60.0, positions, alone);
+    let read = weigh(&net, &reader, &start, 3, 60.0, positions, alone, false);
     let best = read
         .get("moves")
         .items()
@@ -422,28 +422,30 @@ fn a_second_answer_comes_as_often_as_over_all_their_hands() {
     for (name, n) in [("Flat Denial", 4.0), ("Island", 8.0)] {
         start.set(sym!("lib:opponent:{name}"), n);
     }
-    // (the Jolt cast now, for this turn settles it: to wait is worth as much, and rests on much more to open)
     let right = 60.0 / 66.0;
-    let cast = |read: &Ir, value: &str| {
-        let mut moves = read.get("moves").items().iter();
-        let cast = moves.find(|m| m.get("move").text() == "cast:me:Quick Jolt");
-        cast.and_then(|m| m.get(value).num())
-            .expect("the Jolt is read")
+    let best = |read: &Ir, value: &str| {
+        let moves = read.get("moves").items().iter();
+        let all = moves.filter_map(|m| m.get(value).num());
+        all.fold(0.0, f64::max)
     };
     let asked = reader.asked(&start);
     let mut search = Search::new(net.clone(), &reader, &asked, 2, None, Proven::default());
     search.run(&|s| s.positions() >= 20_000);
     let read = search.told();
     assert!(
-        (cast(&read, "seen") - right).abs() < 1e-3,
+        (best(&read, "seen") - right).abs() < 1e-3,
         "{}",
         read.json(false)
     );
-    // every hand dealt, my plays the same whatever they hold
-    let dealt = weigh(&net, &reader, &start, 2, 60.0, 5_000, true);
-    assert!(
-        (cast(&dealt, "value") - right).abs() < 1e-3,
-        "{}",
-        dealt.json(false)
-    );
+    // against plans, all of it read: nothing is left to a position before the end of a line
+    let whole = weigh(&net, &reader, &start, 2, 60.0, 60_000, true, false);
+    let told = whole.json(false);
+    assert!((best(&whole, "value") - right).abs() < 1e-3, "{told}");
+    let within: Vec<f64> = whole
+        .get("within")
+        .items()
+        .iter()
+        .filter_map(|x| x.num())
+        .collect();
+    assert!(within[1] - within[0] < 0.01, "{told}");
 }
