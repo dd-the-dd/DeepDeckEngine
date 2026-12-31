@@ -43,6 +43,8 @@ const DUELIST: Printed = (
     "2/2",
     "Double strike\nWhenever this creature deals combat damage to a player, draw a card.",
 );
+/// Mine, never cast: a player who can do nothing is not asked.
+const PEBBLE: Printed = ("Small Pebble", "Artifact", "{0}", "", "");
 const THOUGHT: Printed = ("Slow Thought", "Instant", "{1}{U}", "", "Draw a card.");
 
 fn named(names: &[&str]) -> Vec<Value> {
@@ -148,16 +150,23 @@ fn made(net: &Live, here: &Marking, card: &str, on: (&str, &str)) -> Option<Mark
 fn passed(net: &Live, from: &Marking, until: &str) -> Marking {
     let until = Sym::from(format!("phase:{until}"));
     let mut here = net.settle(from);
-    for _ in 0..16 {
+    for _ in 0..64 {
         if here.at(until) >= 1.0 {
             return here;
         }
         let all = net.transitions.all();
-        let next = all
-            .iter()
-            .filter(|t| t.is("pass"))
-            .find_map(|t| net.try_fire(&here, t));
-        here = net.settle(&next.expect("a step ends"));
+        // (a draw step ends once the card is drawn)
+        let next = ["pass", "draw"].iter().find_map(|kind| {
+            all.iter()
+                .filter(|t| t.is(kind))
+                .find_map(|t| net.try_fire(&here, t))
+        });
+        let phase = || {
+            here.iter()
+                .map(|(p, _)| p)
+                .find(|p| p.starts_with("phase:"))
+        };
+        here = net.settle(&next.unwrap_or_else(|| panic!("{:?} does not end", phase())));
     }
     panic!("{until} never comes");
 }
@@ -178,15 +187,19 @@ fn agree(
 
 /// In my main phase: the land named is tapped, whose ever it is, and the net and the Engine agree on every permanent.
 fn taps(owner: &'static str, land: &'static str) {
-    let cards = Match::new(&[WHARF, WELL, HEDGE, SWAMP], &[ISLAND, GIANT, THOUGHT]);
+    let cards = Match::new(
+        &[WHARF, WELL, HEDGE, SWAMP, PEBBLE],
+        &[ISLAND, GIANT, THOUGHT],
+    );
     let (net, agent) = (cards.net(), cards.agent());
-    let start = there(
+    let mut start = there(
         "precombatMain",
         "me",
         &["Quiet Wharf", "Dry Well", "Winding Hedge"],
         &["Island", "Plain Giant"],
         &[],
     );
+    start["players"][0]["hand"] = json!(named(&["Small Pebble"]));
     let (mut waiting, mut done, mut failed) = (None, false, vec![]);
     cards.play(&start, |state, request| {
         if request.player_id != "me"
@@ -571,10 +584,9 @@ fn nothing_is_stopped_outside_a_combat() {
     let all = net.transitions.all();
     let made = all
         .iter()
-        .filter(|t| t.card == Some("Winding Hedge".into()));
+        .filter(|t| t.is("activate") && t.card == Some("Winding Hedge".into()));
     assert!(
-        made.clone()
-            .all(|t| !t.told("target").is_null() || t.is("land")),
+        made.clone().all(|t| !t.told("target").is_null()),
         "each aims at an attacker: {:?}",
         made.map(|t| t.id).collect::<Vec<_>>()
     );
