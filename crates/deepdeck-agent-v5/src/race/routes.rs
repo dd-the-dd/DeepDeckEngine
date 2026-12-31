@@ -611,26 +611,21 @@ impl Draw {
             self.class += 1;
         }
     }
-    /// The rest at its middle place: the copies left of all the classes together, spread evenly among the cards left, each class
-    /// as often as it has copies. (Each class apart, the first of any of them would come far too late.)
+    /// The rest at its middle place: the copies left of a class spread evenly among the cards left.
     fn spread(&mut self, classes: usize, sees: &[usize; MOST]) {
         let before = if self.at == 0 { 0 } else { sees[self.at - 1] };
-        let all: usize = self.copies[..classes].iter().map(|c| usize::from(*c)).sum();
-        let mut due = [0.0f64; CLASSES + 8];
-        for k in 1..=all {
-            let place = before + (k * (self.whole + 1) / (all + 1)).max(1);
-            let Some(from) = (self.at..MOST).find(|i| sees[*i] >= place) else {
-                break;
+        for class in 0..classes {
+            let copies = usize::from(self.copies[class]);
+            let (start, size) = if class < self.class {
+                (sees[self.at], self.whole - (sees[self.at] - before))
+            } else {
+                (before, self.whole)
             };
-            for (due, copies) in due.iter_mut().zip(&self.copies[..classes]) {
-                *due += f64::from(*copies) / all as f64;
-            }
-            // (the best first among those as due)
-            let class = (1..classes).fold(0, |best, c| if due[c] > due[best] { c } else { best });
-            due[class] -= 1.0;
-            // (none of the classes already told is among the cards of this renewal)
-            let from = from.max(self.at + usize::from(class < self.class));
-            if from < MOST {
+            for k in 1..=copies.min(4) {
+                let place = start + (k * (size + 1) / (copies + 1)).max(1);
+                let Some(from) = (self.at..MOST).find(|i| sees[*i] >= place) else {
+                    break;
+                };
                 self.add(class, from);
             }
         }
@@ -640,7 +635,7 @@ impl Draw {
     }
 }
 
-/// The ways to draw cards of these classes, so many of `size` seen by each renewal: the likeliest is told apart first, card by
+/// The ways to draw cards of these classes, so many of `size` seen by each renewal: the likeliest and the soonest are told apart first, card by
 /// card with its exact odds, until there are `most` of them; the rest of each is then taken at its middle place.
 fn ways_to_draw(copies: &[usize], sees: &[usize; MOST], size: usize, most: usize) -> Vec<Draw> {
     let classes = copies.len().min(CLASSES + 8);
@@ -667,8 +662,9 @@ fn ways_to_draw(copies: &[usize], sees: &[usize; MOST], size: usize, most: usize
     }
     while told.len() + open.len() < most {
         let likeliest = (0..open.len()).max_by(|a, b| {
-            let odds = |i: &usize| -> f64 { open[*i].odds };
-            odds(a).total_cmp(&odds(b))
+            // (a card a renewal later weighs half as much: what is left of it can be told at its middle place)
+            let weighs = |i: &usize| -> f64 { open[*i].odds * 0.5f64.powi(open[*i].at as i32) };
+            weighs(a).total_cmp(&weighs(b))
         });
         let Some(at) = likeliest.filter(|i| open[*i].odds >= RARE) else {
             break;
