@@ -14,7 +14,7 @@
 //! estimate only what I can commit to blindly, to pass. The other side is taken to know my hand, the worst case for me.
 //!
 //! The game searched is smaller than the real one. A player answers a spell or an ability once it is announced, and an attack
-//! before the damage; an answer is not answered in its turn;
+//! before the damage; the other player also acts once the card of the turn is drawn and in the end step;
 //! outside its main phases the active player only attacks and passes; each cost is paid one way; a counterspell stops the
 //! spell on top of the stack, whose player pays what is asked whenever it can. A request this search cannot read is `stuck`: it keeps the bounds -1 and 1.
 //!
@@ -216,8 +216,30 @@ pub(super) type Next = (Kind, Vec<(f64, Marking, Sym, Mark)>);
 pub(super) struct Mark {
     pub dealt: [bool; 2],
     pub deal: Option<(u8, u8)>,
-    /// A spell or an ability its player is paying for, the mana made and nothing else done yet: the other side may answer.
-    pub cast: Option<Sym>,
+    /// Announced and not resolved, the last one on top: spells and abilities, the mana made and nothing else done yet.
+    pub cast: [Option<Sym>; DEEP],
+}
+/// Answers to answers that are told apart; one more resolves at once.
+pub(super) const DEEP: usize = 3;
+impl Mark {
+    fn top(&self) -> Option<Sym> {
+        self.cast.iter().rev().find_map(|id| *id)
+    }
+    fn full(&self) -> bool {
+        self.cast[DEEP - 1].is_some()
+    }
+    fn with(mut self, id: Sym) -> Self {
+        if let Some(free) = self.cast.iter_mut().find(|c| c.is_none()) {
+            *free = Some(id);
+        }
+        self
+    }
+    fn less(mut self) -> Self {
+        if let Some(last) = self.cast.iter_mut().rev().find(|c| c.is_some()) {
+            *last = None;
+        }
+        self
+    }
 }
 
 /// A move: where it leads, what it is called, the position it is announced in when it can be answered there, and whether it ends
@@ -232,7 +254,7 @@ struct Act {
 const THEIRS: Mark = Mark {
     dealt: [true, false],
     deal: None,
-    cast: None,
+    cast: [None; DEEP],
 };
 
 pub struct Search<'a> {
@@ -521,7 +543,7 @@ impl<'a> Search<'a> {
     }
 
     /// The plays side `i` could make now with cards nobody has named, each with what is left once they are used.
-    fn unseen_plays(&self, m: &Marking, i: usize, waits: Option<&Transition>) -> Vec<Act> {
+    fn unseen_plays(&self, m: &Marking, i: usize, waits: Option<(&Transition, bool)>) -> Vec<Act> {
         let o = self.players[i];
         let hidden = self.hidden(m, i);
         let pool = named(m, "lib", o);
@@ -604,7 +626,7 @@ impl<'a> Search<'a> {
         if let Some((side, class)) = mark.deal {
             return Ok(self.deals(m, usize::from(side), class, mark));
         }
-        if let Some(id) = mark.cast {
+        if let Some(id) = mark.top() {
             return self.replies(m, id, mark);
         }
         // the cards a library just put into the graveyard, one at a time
@@ -883,7 +905,7 @@ impl<'a> Search<'a> {
     }
 
     /// Whether some unseen card could be cast now, if it were in the hidden hand.
-    fn could_answer(&self, m: &Marking, i: usize, waits: Option<&Transition>) -> bool {
+    fn could_answer(&self, m: &Marking, i: usize, waits: Option<(&Transition, bool)>) -> bool {
         let o = self.players[i];
         let mut all = m.clone();
         for (card, _) in named(m, "lib", o) {
@@ -894,7 +916,8 @@ impl<'a> Search<'a> {
 
     /// The casts, lands and abilities of a player, each paid for.
     /// A counterspell is one only with a spell of the other side on top of the stack that it stops.
-    fn moves(&self, m: &Marking, i: usize, waits: Option<&Transition>) -> Vec<Act> {
+    /// `waits`: what is announced on top, and whether one more may be.
+    fn moves(&self, m: &Marking, i: usize, waits: Option<(&Transition, bool)>) -> Vec<Act> {
         if self.mutes == Some(i) {
             return vec![];
         }
@@ -909,15 +932,15 @@ impl<'a> Search<'a> {
             {
                 let by = t.card.and_then(|c| self.reader.counter(i, c));
                 let after = match (by, waits) {
-                    (Some(by), Some(spell)) => self.stopped(m, after, i, by, spell),
+                    (Some(by), Some((spell, _))) => self.stopped(m, after, i, by, spell),
                     (Some(by), None) => self.countered(m, after, i, by),
                     (None, _) => Some(after),
                 };
-                // (the net itself keeps some on its stack; an answer is not answered in its turn)
+                // (the net itself keeps some on its stack)
                 let atomic = matches!(t.kind.as_str(), "cast" | "activate")
                     && t.told("held").is_null()
-                    && by.is_none()
-                    && waits.is_none()
+                    && (by.is_none() || waits.is_some())
+                    && waits.is_none_or(|(_, more)| more)
                     && self.mutes != Some(1 - i);
                 let announced = atomic.then(|| {
                     let mut at = m.clone();
@@ -933,7 +956,7 @@ impl<'a> Search<'a> {
                     after,
                     name: last.transition,
                     announced,
-                    ends: by.is_some(),
+                    ends: by.is_some() && waits.is_some(),
                 }));
             }
         }
@@ -943,43 +966,55 @@ impl<'a> Search<'a> {
     /// Where a move leads: to its announcement when it can be answered, else to what it does.
     fn led(&self, act: Act, mark: Mark, p: f64) -> (f64, Marking, Sym, Mark) {
         match act.announced {
-            Some(at) => {
-                let cast = Some(act.name);
-                (p, at, act.name, Mark { cast, ..mark })
-            }
+            Some(at) => (p, at, act.name, mark.with(act.name)),
+            None if act.ends => (p, act.after, act.name, mark.less()),
             None => (p, act.after, act.name, mark),
         }
     }
 
-    /// A spell or an ability is announced: the other side lets it resolve, answers and may answer again, or counters it.
+    /// What is on top once it resolves: where it leads, and what is still announced then.
+    fn resolves(&self, m: &Marking, t: &Transition, mark: Mark) -> (Marking, Mark) {
+        let below = mark.less();
+        let after = if self.net.enabled(m, t) {
+            self.fires(m, t)
+        } else {
+            // (what it aims at is gone)
+            self.net.settle(&self.given_up(m, m, t))
+        };
+        let i = usize::from(t.side != Some(self.players[0]));
+        let by = t.card.and_then(|c| self.reader.counter(i, c));
+        if let (Some(by), Some(id)) = (by, below.top()) {
+            let spell = self.net.transitions.need(id);
+            if let Some(after) = self.stopped(m, after.clone(), i, by, &spell) {
+                return (after, below.less());
+            }
+        }
+        (after, below)
+    }
+
+    /// A spell or an ability is announced: the other side lets it resolve or answers, and that is announced in its turn.
     fn replies(&self, m: &Marking, id: Sym, mark: Mark) -> Result<Next, Sym> {
         let t = self.net.transitions.need(id);
         let j = usize::from(t.side == Some(self.players[0]));
-        let done = Mark { cast: None, ..mark };
-        let resolved = if self.net.enabled(m, &t) {
-            self.fires(m, &t)
-        } else {
-            // (what it aims at is gone)
-            self.net.settle(&self.given_up(m, m, &t))
-        };
+        let (resolved, done) = self.resolves(m, &t, mark);
         let asks = self.asks_hand(m, j, mark);
-        if asks && !self.ranks && self.could_answer(m, j, Some(&t)) {
+        let on = Some((&*t, !mark.full()));
+        if asks && !self.ranks && self.could_answer(m, j, on) {
             return Ok(Self::hand(m, j, mark));
         }
-        let quick = self.moves(m, j, Some(&t));
+        let quick = self.moves(m, j, on);
         let unseen = if asks && self.ranks {
-            self.unseen_plays(m, j, Some(&t))
+            self.unseen_plays(m, j, on)
         } else {
             vec![]
         };
         if quick.is_empty() && unseen.is_empty() {
             return self.next(&resolved, done);
         }
-        let to = |act: Act, p: f64| (p, act.after, act.name, if act.ends { done } else { mark });
         let hidden = !unseen.is_empty();
         let mut made = vec![(1.0, resolved, sym!("resolves"), done)];
-        made.extend(quick.into_iter().map(|act| to(act, 1.0)));
-        made.extend(unseen.into_iter().map(|act| to(act, 0.0)));
+        made.extend(quick.into_iter().map(|act| self.led(act, mark, 1.0)));
+        made.extend(unseen.into_iter().map(|act| self.led(act, mark, 0.0)));
         Ok((if hidden { Kind::Ranked } else { self.side(j) }, made))
     }
 
@@ -1126,8 +1161,14 @@ impl<'a> Search<'a> {
             "declareBlockers" => &["block"],
             _ => &["assign"],
         };
-        let chooses = if step == "declareBlockers" { 1 - i } else { i };
-        let fights = step == "declareBlockers" && self.fights(m);
+        // (the other player's last moments before something changes: once the card is drawn, at the end of the turn)
+        let late = step == "draw" || step == "end";
+        let chooses = if step == "declareBlockers" || late {
+            1 - i
+        } else {
+            i
+        };
+        let fights = late || step == "declareBlockers" && self.fights(m);
         let ranks = self.ranks && (main || fights) && self.asks_hand(m, chooses, mark);
         if !ranks && main && self.asks_hand(m, i, mark) {
             return Ok(Self::hand(m, i, mark));
@@ -1349,9 +1390,11 @@ impl<'a> Search<'a> {
     }
     /// The position once what is announced has resolved.
     fn done(&self, m: &Marking, mark: Mark) -> Marking {
-        let spell = mark.cast.map(|id| self.net.transitions.need(id));
-        let spell = spell.filter(|t| self.net.enabled(m, t));
-        spell.map_or_else(|| m.clone(), |t| self.fires(m, &t))
+        let (mut at, mut mark) = (m.clone(), mark);
+        while let Some(id) = mark.top() {
+            (at, mark) = self.resolves(&at, &self.net.transitions.need(id), mark);
+        }
+        at
     }
     /// The position once what waits has resolved by itself, nobody answering.
     fn quiet(&self, m: &Marking) -> Marking {
@@ -1727,7 +1770,7 @@ mod tests {
             mark: Mark {
                 dealt: [true, dealt],
                 deal: None,
-                cast: None,
+                cast: [None; DEEP],
             },
         }
     }

@@ -49,6 +49,8 @@ pub struct Solved {
     pub reached: Vec<f64>,
     /// By spot, the odds that chance and the other side alone bring to it, for each side.
     pub brought: [Vec<f64>; 2],
+    /// By spot, for the side 0, when it answers the other's plan the best way it was found.
+    pub best: Vec<f64>,
     /// What each side would still gain by the best reply it was found.
     pub slack: [f64; 2],
 }
@@ -168,7 +170,10 @@ pub fn solve(mut spots: Vec<Spot>, rounds: usize) -> (Solved, usize) {
     }
     let reach = reaches(&spots, &last_first, &sets);
     values(&spots, &last_first, &sets, &mut value);
-    let slack = [0, 1].map(|side| reply(&spots, &last_first, &sets, &reach.cf[side], &value, side));
+    let [(gain, mut best), (other, _)] =
+        [0, 1].map(|side| reply(&spots, &last_first, &sets, &reach.cf[side], &value, side));
+    let slack = [gain, other];
+    best.truncate(known);
     value.truncate(known);
     let Reach { mut all, mut cf } = reach;
     all.truncate(known);
@@ -178,6 +183,7 @@ pub fn solve(mut spots: Vec<Spot>, rounds: usize) -> (Solved, usize) {
         plan: sets.into_iter().map(|s| s.now).collect(),
         reached: all,
         brought: cf,
+        best,
         slack,
     };
     (solved, cut)
@@ -247,7 +253,7 @@ fn reply(
     brought: &[f64],
     value: &[f64],
     side: usize,
-) -> f64 {
+) -> (f64, Vec<f64>) {
     let mut sets = sets.to_vec();
     let mut best = value.to_vec();
     let sign = if side == 0 { 1.0 } else { -1.0 };
@@ -283,7 +289,7 @@ fn reply(
             break;
         }
     }
-    (sign * (best[0] - value[0])).max(0.0)
+    ((sign * (best[0] - value[0])).max(0.0), best)
 }
 
 #[cfg(test)]
@@ -408,5 +414,57 @@ mod tests {
         let (found, cut) = solve(spots, 400);
         assert_eq!(cut, 1);
         assert!((found.value[0] - 0.5).abs() < 1e-2);
+    }
+
+    #[test]
+    fn a_hand_they_do_not_see_is_never_worth_less() {
+        // every game of two hands, two moves each and two replies, won or lost: whatever I hold, what I can make of it against a
+        // plan that does not know it is at least what I get when it is known
+        let mut more = 0;
+        for all in 0u32..256 {
+            let won = |h: u32, m: u32, r: u32| {
+                if all >> (4 * h + 2 * m + r) & 1 == 1 {
+                    1.0
+                } else {
+                    -1.0
+                }
+            };
+            let mut spots = vec![
+                Spot::Chance(vec![(0.5, 1), (0.5, 2)]),
+                Spot::Choice {
+                    side: 0,
+                    set: 0,
+                    to: vec![3, 4],
+                },
+                Spot::Choice {
+                    side: 0,
+                    set: 1,
+                    to: vec![5, 6],
+                },
+            ];
+            for (h, m) in [(0, 0), (0, 1), (1, 0), (1, 1)] {
+                let first = 7 + 4 * h + 2 * m;
+                spots.push(Spot::Choice {
+                    side: 1,
+                    set: 2 + m,
+                    to: vec![first, first + 1],
+                });
+            }
+            for i in 0..8 {
+                spots.push(Spot::End(won(i / 4, i / 2 % 2, i % 2)));
+            }
+            let (solved, _) = solve(spots, 400);
+            for h in 0..2 {
+                let known = |m| won(h, m, 0).min(won(h, m, 1));
+                let known = known(0).max(known(1));
+                let hidden = solved.best[1 + h as usize];
+                assert!(
+                    hidden >= known - 1e-9,
+                    "game {all}, hand {h}: {hidden} under {known}"
+                );
+                more += usize::from(hidden > known + 0.1);
+            }
+        }
+        assert!(more > 0);
     }
 }

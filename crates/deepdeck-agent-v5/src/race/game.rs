@@ -16,7 +16,7 @@
 
 use super::plans::{Solved, Spot, solve};
 use super::read::Reader;
-use super::search::{Finished, Kind, Mark, Proven, Search};
+use super::search::{DEEP, Finished, Kind, Mark, Proven, Search};
 use deepdeck_net::{Ir, Live, Marking, Sym, ir, sym};
 use rustc_hash::{FxHashMap, FxHasher};
 use std::hash::{Hash, Hasher};
@@ -154,7 +154,7 @@ impl<'a> Game<'a> {
         let known = |mine: bool| Mark {
             dealt: [mine, false],
             deal: None,
-            cast: None,
+            cast: [None; DEEP],
         };
         out.places.push(Place {
             at: None,
@@ -205,7 +205,7 @@ impl<'a> Game<'a> {
         } else {
             // (a hand half dealt is no position yet)
             if mark.deal.is_none()
-                && mark.cast.is_none()
+                && mark.cast[0].is_none()
                 && let Ok(done) = Finished::of(&self.net, &at)
             {
                 self.valued += 1;
@@ -263,7 +263,11 @@ impl<'a> Game<'a> {
                 let other = self.reader.player(1 - usize::from(side));
                 let next = self.sets.len() as u32;
                 // (what is announced is seen by both, though it is still among the cards of the hand)
-                let announced: Vec<Sym> = names.iter().copied().chain(mark.cast).collect();
+                let announced: Vec<Sym> = names
+                    .iter()
+                    .copied()
+                    .chain(mark.cast.into_iter().flatten())
+                    .collect();
                 let key = view(&at, other, round, &announced);
                 let set = *self.sets.entry(key).or_insert(next);
                 Spot::Choice {
@@ -369,7 +373,7 @@ impl<'a> Game<'a> {
         self.places.len()
     }
 
-    /// My moves with my real hand: the odds my plan gives each, and my chance to win with it, both keeping to their plans.
+    /// My moves with my real hand: the odds my plan gives each, and my chance to win after it, answering their plan the best I can.
     pub fn moves(&self) -> Vec<(Sym, f64, f64)> {
         let Some(solved) = &self.solved else {
             return vec![];
@@ -381,7 +385,8 @@ impl<'a> Game<'a> {
         let Spot::Choice { set, to, .. } = &place.spot else {
             return vec![];
         };
-        let chance = |to: u32| (solved.value[to as usize] + 1.0) / 2.0;
+        // (what I can make of it against their plan, whatever my own plan does after a move it never makes)
+        let chance = |to: u32| (solved.best[to as usize] + 1.0) / 2.0;
         let plan = &solved.plan[*set as usize];
         let all = place.names.iter().zip(plan).zip(to);
         let mut out: Vec<(Sym, f64, f64)> = all
