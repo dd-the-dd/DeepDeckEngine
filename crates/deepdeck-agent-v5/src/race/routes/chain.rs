@@ -954,12 +954,18 @@ impl<'a> Chain<'a> {
                     let Some(hit) = hit else { break };
                     let body = self.body(hit.1, i);
                     let stops = wall.toughness > body.power || wall.power >= body.toughness;
-                    if stops {
-                        hit.0 = 0.0;
-                    } else if !trade.once && usize::from(trade.until) == MOST {
-                        // (it stops one attack and dies)
-                        hit.0 = 0.0;
-                        key.stops -= 1 << (4 * at);
+                    let waits = usize::from(trade.until) < MOST;
+                    match (trade.once, stops) {
+                        // (it is not attacked into, turn after turn)
+                        (false, true) => hit.0 = 0.0,
+                        // (it has to be there to attack itself)
+                        (true, false) => {}
+                        (false, false) if waits => {}
+                        // (one attack, and no more)
+                        _ => {
+                            hit.0 = 0.0;
+                            key.stops -= 1 << (4 * at);
+                        }
                     }
                 }
             }
