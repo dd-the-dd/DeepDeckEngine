@@ -8,6 +8,7 @@
 use super::duel::{
     Begins, Body, Brake, Card, Cost, Duel, Line, Lock, Need, Race, Seat, Source, Table, Unit, Way,
 };
+use super::opened::{Hazard, in_turn};
 use super::search::Finished;
 use crate::deck::deck_lines::{DeckLines, card_of_kind};
 use crate::deck::win::{WinTargets, share};
@@ -885,17 +886,49 @@ impl Reader {
         Self::duel(&self.position(marking), turns).opened(opens, 0.0)
     }
 
-    /// The chance that I am first less that the other is, by what stands: the permanents and the hands known. The cards still to
-    /// be drawn, and a hand not dealt, do nothing: an estimate, with no bound proven on what that leaves out.
-    pub fn stands(&self, at: &Finished, turns: usize) -> f64 {
-        let mut at = self.position(at.marking());
-        for seat in &mut at.seats {
-            seat.pool.fill(0);
-            seat.hidden = 0;
+    /// The hazards of both sides, mine first, and whether I lead.
+    pub fn hazards(&self, marking: &Marking, turns: usize, opens: usize) -> ([Hazard; 2], bool) {
+        let at = self.position(marking);
+        let duel = Self::duel(&at, turns);
+        ([0, 1].map(|q| duel.alone(q, opens)), at.first == 0)
+    }
+
+    /// The chance that I am first less that the other is, both hazards told in turn: an estimate. It leaves out what one side's new
+    /// cards do to the other, but for its counterspells, and `opens` turns are played for each side.
+    pub fn stands(&self, at: &Finished, turns: usize, opens: usize) -> f64 {
+        let ([mine, theirs], leads) = self.hazards(at.marking(), turns, opens);
+        let (mine, theirs) = (mine.chances, theirs.chances);
+        if leads {
+            let (me, it, _) = in_turn(&mine, &theirs);
+            me - it
+        } else {
+            let (it, me, _) = in_turn(&theirs, &mine);
+            me - it
         }
-        // (nothing is drawn: one way for each pair of stances)
-        let race = Self::duel(&at, turns).exact(1);
-        race.map_or(0.0, |race| race.value(0))
+    }
+
+    /// For the record: both hazards, and what they say together.
+    pub fn hazards_told(&self, marking: &Marking, turns: usize, opens: usize) -> Ir {
+        let (both, leads) = self.hazards(marking, turns, opens);
+        let list = |of: &[f64]| {
+            Ir::list(
+                of.iter()
+                    .map(|x| Ir::from((1e4 * x).round() / 1e4))
+                    .collect::<Vec<_>>(),
+            )
+        };
+        let one = |h: &Hazard| {
+            ir!({"h": list(&h.chances), "first": list(&h.first), "reached": list(&h.reached), "unseen": h.unseen,
+                "plays": h.plays as i64})
+        };
+        let [mine, theirs] = &both;
+        let (me, it, neither) = if leads {
+            in_turn(&mine.chances, &theirs.chances)
+        } else {
+            let (it, me, neither) = in_turn(&theirs.chances, &mine.chances);
+            (me, it, neither)
+        };
+        ir!({"mine": one(mine), "theirs": one(theirs), "leads": leads, "win": me, "lose": it, "neither": neither})
     }
 
     pub fn player(&self, side: usize) -> Sym {

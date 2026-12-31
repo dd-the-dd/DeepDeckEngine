@@ -726,3 +726,100 @@ fn a_land_destroyed_or_held_tapped_delays_what_it_would_pay_for() {
     is(first(land(false, Some(mana(1))), 2).open, 1.0);
     is(first(land(false, Some(mana(1))), 1).first[1][0], 1.0);
 }
+
+/// A side of four lands with a library of 40: the pieces of `counts`, blanks after them.
+fn pieces(counts: &[u8]) -> Seat {
+    let rest = 40 - counts.iter().sum::<u8>();
+    Seat {
+        pool: counts.iter().copied().chain([rest]).collect(),
+        sources: vec![made(4); 4],
+        ..seat(20.0)
+    }
+}
+fn wins(needs: &[u8]) -> Line {
+    Line {
+        needs: needs.iter().map(|c| need(*c, mana(1))).collect(),
+        wins: true,
+        ..Line::default()
+    }
+}
+fn alone(tables: [&Table; 2], seats: [&Seat; 2]) -> super::opened::Hazard {
+    let duel = Duel {
+        tables,
+        seats,
+        first: 0,
+        begins: Begins::Turn,
+        turns: TURNS,
+    };
+    duel.alone(0, 200_000)
+}
+
+#[test]
+fn a_combination_comes_all_at_once_and_a_turn_is_won_once() {
+    let blank = Card::default();
+    let piece = Card {
+        cost: mana(1),
+        stays: true,
+        ..Card::default()
+    };
+    let cards = vec![piece.clone(), piece.clone(), piece, blank.clone()];
+    let nothing = table(vec![blank]);
+    let idle = Seat {
+        pool: vec![40],
+        ..seat(20.0)
+    };
+    let me = pieces(&[4, 4, 4]);
+    let read = |lines: Vec<Line>| {
+        let mine = Table {
+            cards: cards.clone(),
+            lines,
+        };
+        alone([&mine, &nothing], [&me, &idle])
+    };
+    // the first with one of the second or the third among n draws: counted, and compared
+    let none = |copies: i64, n: i64| 1.0 - hits(copies, 40, n);
+    let two = |n: i64| 1.0 - 2.0 * none(4, n) + none(8, n);
+    let either = |n: i64| 1.0 - none(4, n) - none(8, n) + none(12, n);
+    let one = read(vec![wins(&[0, 1])]);
+    let both = read(vec![wins(&[0, 1]), wins(&[0, 2])]);
+    is(one.chances[0], 0.0);
+    for (found, expected) in [(&one, &two as &dyn Fn(i64) -> f64), (&both, &either)] {
+        is(found.unseen, 0.0);
+        let (mut so_far, mut before) = (0.0, 0.0);
+        for t in 0..TURNS {
+            so_far += found.first[t];
+            let all = expected(t as i64 + 1);
+            is(so_far, all);
+            is(found.chances[t], (all - before) / (1.0 - before));
+            before = all;
+        }
+    }
+    // (not the sum of the two)
+    let sum: f64 = both.first.iter().sum();
+    assert!(sum < 2.0 * one.first.iter().sum::<f64>());
+}
+
+#[test]
+fn a_hidden_counterspell_stops_the_line_as_often_as_it_is_held() {
+    let piece = Card {
+        cost: mana(1),
+        ..Card::default()
+    };
+    let mine = Table {
+        cards: vec![piece, Card::default()],
+        lines: vec![wins(&[0])],
+    };
+    let theirs = table(vec![counter(Cost::default()), Card::default()]);
+    let me = Seat {
+        hand: vec![0],
+        ..pieces(&[0])
+    };
+    let it = Seat {
+        hidden: 2,
+        pool: vec![4, 38],
+        ..seat(20.0)
+    };
+    let found = alone([&mine, &theirs], [&me, &it]);
+    is(found.first[0], 1.0 - hits(4, 42, 2));
+    is(found.first[1..].iter().sum(), 0.0); // (the piece is lost, and it was the last)
+}

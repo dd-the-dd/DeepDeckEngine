@@ -240,14 +240,31 @@ impl Reader {
         });
         found.map_err(|_| bad("the race was not read"))
     }
+    /// The chance of each side to win on each of its turns when it has not yet, as JSON.
+    #[pyo3(signature = (m, decks, *, turns=4, opens=256))]
+    fn hazards(
+        &self,
+        m: &Bound<'_, PyDict>,
+        decks: &str,
+        turns: usize,
+        opens: usize,
+    ) -> PyResult<String> {
+        let (decks, marking) = (read(decks)?, marking(m)?);
+        let found = catching(|| {
+            let made = racing(std::rc::Rc::new(self.0.fork()), &decks);
+            made.hazards_told(&marking, turns, opens).json(false)
+        });
+        found.map_err(|_| bad("the hazards were not read"))
+    }
     /// The exact search of `rounds` turns (mine, then theirs) from a position where I have the turn, as JSON: for `seconds`, or
     /// until `positions` were made.
-    #[pyo3(signature = (m, decks, *, turns=4, rounds=2, seconds=5.0, positions=300_000))]
+    #[pyo3(signature = (m, decks, *, turns=4, opens=64, rounds=2, seconds=5.0, positions=300_000))]
     fn search(
         &self,
         m: &Bound<'_, PyDict>,
         decks: &str,
         turns: usize,
+        opens: usize,
         rounds: u8,
         seconds: f64,
         positions: usize,
@@ -257,7 +274,7 @@ impl Reader {
             let net = std::rc::Rc::new(self.0.fork());
             let reader = racing(net.clone(), &decks);
             let began = std::time::Instant::now();
-            let mut search = Search::new(net, &reader, &marking, turns, rounds);
+            let mut search = Search::new(net, &reader, &marking, (turns, opens), rounds);
             search.run(&|s| began.elapsed().as_secs_f64() >= seconds || s.positions() >= positions);
             search
                 .told()

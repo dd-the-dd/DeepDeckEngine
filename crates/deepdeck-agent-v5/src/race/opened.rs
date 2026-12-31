@@ -6,7 +6,8 @@
 //! are one position. What is opened next is where the most is still unknown: its probability times how far apart its bounds are.
 
 use super::duel::{
-    Begins, Card, Cost, Duel, Game, Listed, Mana, Player, Race, Stance, Table, next_path, spread,
+    Begins, Brake, Card, Cost, Duel, Game, Listed, Mana, Player, Race, Stance, Table, next_path,
+    spread,
 };
 use rustc_hash::FxHashMap;
 use std::cmp::Ordering;
@@ -249,6 +250,34 @@ impl Player {
     }
 }
 
+/// How a side that plays alone wins, turn by turn (`Duel::alone`).
+#[derive(Clone, Debug, Default)]
+pub struct Hazard {
+    /// The chance to win on its turn t when it has not yet, over the draws looked at: an estimate as long as some are not.
+    pub chances: Vec<f64>,
+    /// The chance to win on its turn t, over the draws looked at: a lower bound.
+    pub first: Vec<f64>,
+    /// How much of the chance was looked at on each turn.
+    pub reached: Vec<f64>,
+    /// The chance not looked at that may still win: with it, `first` gives an upper bound.
+    pub unseen: f64,
+    pub plays: usize,
+}
+
+/// Two hazards told in turn, as if neither time depended on the other: (the leader first, the other first, neither). They add up
+/// to 1.
+pub fn in_turn(leads: &[f64], follows: &[f64]) -> (f64, f64, f64) {
+    let (mut one, mut two, mut left) = (0.0, 0.0, 1.0);
+    for t in 0..leads.len().max(follows.len()) {
+        for (sum, h) in [(&mut one, leads), (&mut two, follows)] {
+            let won = left * h.get(t).copied().unwrap_or(0.0);
+            *sum += won;
+            left -= won;
+        }
+    }
+    (one, two, left)
+}
+
 /// The race of one pair of stances, `most` turns played at the most.
 struct Opening<'a> {
     tables: [&'a Table; 2],
@@ -263,6 +292,10 @@ struct Opening<'a> {
     race: Race,
     /// By side and turn: the life it took, and with what probability.
     taken: [Vec<Vec<(f64, f64)>>; 2],
+    /// The only side that plays (`Duel::alone`).
+    alone: Option<usize>,
+    /// By turn of that side: how much of the chance was looked at there, nobody having won before.
+    reached: Vec<f64>,
 }
 
 impl Opening<'_> {
@@ -297,7 +330,8 @@ impl Opening<'_> {
         }
         let most = [0, 1].map(|q| {
             let left = self.left(half, q);
-            f64::from(u8::from(may_win(self.tables, &players, q, left)))
+            let plays = self.alone.is_none_or(|one| one == q);
+            f64::from(u8::from(plays && may_win(self.tables, &players, q, left)))
         });
         let at = self.nodes.len();
         self.nodes.push(Node {
@@ -311,11 +345,22 @@ impl Opening<'_> {
         if most == [0.0; 2] {
             self.nodes[at].opened = true;
             self.race.open += self.nodes[at].chance; // (nobody can: nothing to look at)
+            self.passes(half, self.nodes[at].chance);
             self.nodes[at].chance = 0.0;
             // (another way to it comes back here as a new one)
             return;
         }
         self.wait(at);
+    }
+
+    /// This much of the chance does not win from this half turn on.
+    fn passes(&mut self, half: usize, chance: f64) {
+        let Some(q) = self.alone else { return };
+        for h in half..2 * self.turns {
+            if (h % 2 == 0) == (q == self.first) {
+                self.reached[h / 2] += chance;
+            }
+        }
     }
 
     fn wait(&mut self, at: usize) {
@@ -383,6 +428,18 @@ impl Opening<'_> {
             1 - self.first
         };
         let begins = if half == 0 { self.begins } else { Begins::Turn };
+        if self.alone.is_some_and(|one| one != q) {
+            // (it untaps, blocks and counters)
+            let mut players = players;
+            let it = &mut players[q];
+            it.seat.units.iter_mut().for_each(|u| u.tapped = false);
+            it.mana = Mana::of(&it.seat.sources);
+            self.put(chance, players, Next::Turn(half + 1));
+            return;
+        }
+        if self.alone.is_some() {
+            self.reached[half / 2] += chance;
+        }
         let mut path = vec![];
         loop {
             self.race.plays += 1;
@@ -427,6 +484,51 @@ impl Duel<'_> {
     /// The race with every draw at its own probability, `most` turns played at the most for each pair of stances; `until`: the
     /// width of the interval that is narrow enough. What is left is in `Race::unseen` and `Race::more`.
     pub fn opened(&self, most: usize, until: f64) -> Race {
+        self.each_way(None, most, until).0
+    }
+
+    /// The race of `q` alone: the other side draws, casts and attacks nothing; what it has in play blocks and closes, and the
+    /// counterspells it holds, its hidden hand dealt with exact probabilities, are cast at the first threat they can meet. A piece
+    /// countered is lost: the line waits for another. All the lines of `q` are played from the same draws and the same mana, so a
+    /// turn is won once, however many of them would do.
+    pub fn alone(&self, q: usize, most: usize) -> Hazard {
+        let o = 1 - q;
+        let counters = |c: &Card| matches!(c.brake, Some(Brake::Counter { .. }));
+        let sleeps = Table {
+            cards: self.tables[o]
+                .cards
+                .iter()
+                .map(|c| Card {
+                    cost: if counters(c) { c.cost } else { Cost::default() },
+                    brake: c.brake.filter(|_| counters(c)),
+                    ..Card::default()
+                })
+                .collect(),
+            lines: vec![],
+        };
+        let mut tables = self.tables;
+        tables[o] = &sleeps;
+        let seats = self.seats;
+        let (race, reached) = Duel {
+            tables,
+            seats,
+            ..*self
+        }
+        .each_way(Some(q), most, 0.0);
+        let turns = race.first[q].iter().zip(&reached);
+        let chances = turns
+            .map(|(won, there)| if *there > 1e-12 { won / there } else { 0.0 })
+            .collect();
+        Hazard {
+            chances,
+            first: race.first[q].clone(),
+            reached,
+            unseen: race.more[q],
+            plays: race.plays,
+        }
+    }
+
+    fn each_way(&self, alone: Option<usize>, most: usize, until: f64) -> (Race, Vec<f64>) {
         let [mine, theirs] = self.tables.map(classes);
         let tables = [&mine.0, &theirs.0];
         let first = [&mine.1, &theirs.1];
@@ -455,7 +557,8 @@ impl Duel<'_> {
             list.sort_by_key(|c| std::cmp::Reverse(seats[s].pool[usize::from(*c)]));
             list
         });
-        self.chosen(|stances: [Stance; 2]| {
+        let mut reached = vec![];
+        let mut way = |stances: [Stance; 2]| {
             let players = [0, 1].map(|q| Player {
                 seat: seats[q].clone(),
                 mana: Mana::of(&seats[q].ready),
@@ -479,6 +582,8 @@ impl Duel<'_> {
                     ..Race::default()
                 },
                 taken: [vec![vec![]; self.turns], vec![vec![]; self.turns]],
+                alone,
+                reached: vec![0.0; self.turns],
             };
             all.put(1.0, players, Next::Deal { side: 0, class: 0 });
             let mut looked = 0;
@@ -505,9 +610,16 @@ impl Duel<'_> {
                 let seen = turns.into_iter().take_while(|seen| !seen.is_empty());
                 seen.map(spread).collect()
             });
-            Some(all.race)
-        })
-        .unwrap_or_default()
+            reached = all.reached;
+            all.race
+        };
+        if alone.is_some() {
+            let race = way([Stance::Race; 2]);
+            return (race, reached);
+        }
+        let way = std::cell::RefCell::new(way);
+        let race = self.chosen(|stances| Some((way.borrow_mut())(stances)));
+        (race.unwrap_or_default(), vec![])
     }
 }
 

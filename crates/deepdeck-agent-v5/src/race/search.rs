@@ -139,6 +139,8 @@ pub struct Search<'a> {
     reader: &'a Reader,
     /// The turns the value of a finished position looks at.
     turns: usize,
+    /// The turns played for each side to read its hazard.
+    opens: usize,
     /// 1: my turn; 2: theirs too.
     rounds: u8,
     nodes: Vec<Node>,
@@ -170,7 +172,7 @@ impl<'a> Search<'a> {
         net: Rc<Live>,
         reader: &'a Reader,
         root: &Marking,
-        turns: usize,
+        (turns, opens): (usize, usize),
         rounds: u8,
     ) -> Self {
         let players = [reader.player(0), reader.player(1)];
@@ -188,6 +190,7 @@ impl<'a> Search<'a> {
             players,
             reader,
             turns,
+            opens,
             rounds,
             nodes: vec![],
             known: FxHashMap::default(),
@@ -266,7 +269,7 @@ impl<'a> Search<'a> {
             let ends = round >= self.rounds;
             // (what is still due is opened first, even past the last turn read)
             let done = ends.then(|| Finished::of(&self.net, &at).ok()).flatten()?;
-            Some(self.reader.stands(&done, self.turns))
+            Some(self.reader.stands(&done, self.turns, self.opens))
         });
         if let Some(value) = over {
             self.valued += 1;
