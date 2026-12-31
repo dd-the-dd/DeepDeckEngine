@@ -239,6 +239,15 @@ struct Answers {
     early: usize,
 }
 
+/// What an exchange takes from each hit by a renewal, and the most of these; and the same for each kind of exchange and renewal.
+type Loss = ([f64; HITS], f64);
+struct Losses {
+    /// The play they are read for: the rows of the others are stale.
+    play: usize,
+    rows: Vec<(usize, Loss)>,
+}
+static NO_LOSS: Loss = ([0.0; HITS], 0.0);
+
 /// A threat once it is played: which, and when it comes.
 #[derive(Clone, Copy, PartialEq)]
 struct Hit {
@@ -1618,7 +1627,15 @@ impl Sheet {
 
     /// The life they take by the renewal `n`, these exchanges made: each takes one thing, and all together the most they can.
     /// Told only as `enough` or not, unless that is no number.
-    fn taken(&self, hits: &[Hit], trades: &[Trade], n: usize, enough: f64) -> f64 {
+    /// `known`: what these exchanges were read to take from these hits before, and which of its rows are theirs.
+    fn taken(
+        &self,
+        hits: &[Hit],
+        trades: &[Trade],
+        n: usize,
+        enough: f64,
+        known: Option<(&mut Losses, &[usize])>,
+    ) -> f64 {
         let hits = &hits[..hits.len().min(HITS)];
         let trades = &trades[..trades.len().min(TRADES)];
         let mut left = [0.0f64; HITS];
@@ -1660,6 +1677,10 @@ impl Sheet {
                 }
             }
             swept = gone;
+        }
+        let mut sum: f64 = left[..hits.len()].iter().sum();
+        if sum < enough {
+            return sum;
         }
         // (a blocker stands until it is taken out of the way: the best it can take)
         let mut ends = [0u8; TRADES];
@@ -1729,26 +1750,50 @@ impl Sheet {
             };
             (since(h, start, n) - after).max(0.0)
         };
-        let mut lost_by = [[0.0f64; HITS]; TRADES];
-        let mut could = 0.0;
-        let answers = trades.iter().enumerate();
-        let answers = answers.filter(|(_, t)| usize::from(t.late) <= n && t.sweep == 0);
-        for (i, _) in answers.clone() {
-            for (x, g) in lost_by[i].iter_mut().enumerate().take(hits.len()) {
+        let row = |i: usize| -> Loss {
+            let mut by = [0.0f64; HITS];
+            for (x, g) in by.iter_mut().enumerate().take(hits.len()) {
                 *g = lost(i, x);
             }
-            could += lost_by[i].iter().copied().fold(0.0, f64::max);
+            (by, by.iter().copied().fold(0.0, f64::max))
+        };
+        let mut own = vec![];
+        let answers = trades.iter().enumerate();
+        let answers = answers.filter(|(_, t)| usize::from(t.late) <= n && t.sweep == 0);
+        let rows: [&Loss; TRADES] = match known {
+            Some((of, ranks)) => {
+                let at = |i: usize| ranks[i] * MOST + n;
+                for (i, _) in answers.clone() {
+                    if of.rows[at(i)].0 != of.play {
+                        of.rows[at(i)] = (of.play, row(i));
+                    }
+                }
+                let of = &*of;
+                let known = |i: &usize| of.rows[at(*i)].0 == of.play;
+                std::array::from_fn(|i| {
+                    let there = (i < trades.len()).then_some(i).filter(known);
+                    there.map_or(&NO_LOSS, |i| &of.rows[at(i)].1)
+                })
+            }
+            None => {
+                own.resize(trades.len(), NO_LOSS);
+                answers.clone().for_each(|(i, _)| own[i] = row(i));
+                std::array::from_fn(|i| own.get(i).unwrap_or(&NO_LOSS))
+            }
+        };
+        let mut could = 0.0;
+        for (i, _) in answers.clone() {
+            could += rows[i].1;
         }
         // (each answer in its turn takes the best left, or the best one that has another way moves over: the most they can
         // take together)
         let mut by = [NOBODY; HITS];
-        let mut sum: f64 = left[..hits.len()].iter().sum();
         for (i, _) in answers {
             // (all that is left taking its best, or none of it, changes nothing)
             if sum < enough || sum - could >= enough {
                 break;
             }
-            let mut gain = lost_by[i];
+            let mut gain = rows[i].0;
             let best =
                 (0..hits.len()).fold(
                     (0.0, 0),
@@ -1772,7 +1817,7 @@ impl Sheet {
                     if by[x] == NOBODY || gain[x] <= 0.0 {
                         continue;
                     }
-                    let owner = &lost_by[usize::from(by[x])];
+                    let owner = &rows[usize::from(by[x])].0;
                     let spare = gain[x] - owner[x];
                     for y in (0..hits.len()).filter(|y| *y != x) {
                         if owner[y] > 0.0 && spare + owner[y] > gain[y] + 1e-9 {
@@ -1786,7 +1831,7 @@ impl Sheet {
             }
             let worth = |x: usize| match by[x] {
                 NOBODY => gain[x],
-                owner => gain[x] - lost_by[usize::from(owner)][x],
+                owner => gain[x] - rows[usize::from(owner)].0[x],
             };
             let end = (0..hits.len()).max_by(|a, b| worth(*a).total_cmp(&worth(*b)));
             let Some(mut x) = end.filter(|x| worth(*x) > 1e-9) else {
@@ -1849,7 +1894,7 @@ impl Sheet {
         let harm = |trade: Trade, reading: &mut Reading| {
             let world = World::of(1.0, &[trade]);
             self.deploy(reading, &world.toll, &self.left(&mana, &world.toll.gone));
-            self.taken(&reading.hits, &world.trades, n, f64::NAN)
+            self.taken(&reading.hits, &world.trades, n, f64::NAN, None)
         };
         let alone = harm(NOTHING, &mut reading);
         let mut ranked: Vec<(f64, (Trade, usize, u8))> = vec![];
@@ -1983,17 +2028,40 @@ impl Sheet {
                 }
             }
         }
+        // (the same exchange takes the same in every world where none sweeps and nothing clears the way: read once for each play)
+        let mut kinds: Vec<Trade> = vec![];
+        let mut rank = |trade: &Trade| {
+            kinds.iter().position(|t| t == trade).unwrap_or_else(|| {
+                kinds.push(*trade);
+                kinds.len() - 1
+            })
+        };
+        let ranks = worlds.iter().map(|world| {
+            let sweeps = world.trades.iter().any(|t| t.sweep != 0);
+            (!sweeps).then(|| world.trades.iter().map(&mut rank).collect())
+        });
+        let ranks: Vec<Option<Vec<usize>>> = ranks.collect();
+        let mut losses = Losses {
+            play: 0,
+            rows: vec![(0, NO_LOSS); kinds.len() * MOST],
+        };
         for ((_, of), plays) in groups.iter().zip(&plays) {
             for (odds, hits) in plays {
                 let enough = self.life - 1e-9;
-                let won =
-                    |trades: &[Trade], n: usize| self.taken(hits, trades, n, enough) >= enough;
-                let Some(least) = (0..MOST).find(|n| won(&[], *n)) else {
+                let bare = |n: &usize| self.taken(hits, &[], *n, enough, None) >= enough;
+                let Some(least) = (0..MOST).find(bare) else {
                     continue;
                 };
+                losses.play += 1;
+                let clears = hits.iter().any(|h| self.threats[h.of].clears.is_some());
                 for w in of {
-                    let world = &worlds[*w];
-                    if let Some(n) = (least..MOST).find(|n| won(&world.trades, *n)) {
+                    let (world, ranks) = (&worlds[*w], &ranks[*w]);
+                    let mut won = |n: &usize| {
+                        let known = ranks.as_ref().filter(|_| !clears);
+                        let known = known.map(|ranks| (&mut losses, &ranks[..]));
+                        self.taken(hits, &world.trades, *n, enough, known) >= enough
+                    };
+                    if let Some(n) = (least..MOST).find(|n| won(n)) {
                         out[n] += odds * world.odds;
                     }
                 }
