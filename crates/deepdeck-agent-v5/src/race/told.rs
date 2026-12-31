@@ -80,6 +80,9 @@ fn card(of: &Ir) -> Card {
         ability: some(of.get("ability"), |a| {
             (cost(a.get("cost")), number(a, "life"))
         }),
+        wastes: of.get("wastes").truthy(),
+        frail: of.get("frail").truthy(),
+        ties: some(of.get("ties"), cost),
     }
 }
 fn line(of: &Ir) -> Line {
