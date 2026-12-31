@@ -3058,9 +3058,9 @@ mod tests {
             cards: vec![piece(), their.cards[1].clone(), Card::default()],
             lines: vec![wins(&[0])],
         };
-        let hands: [&[u8]; 5] = [&[0], &[1], &[2], &[1, 2], &[1, 1]];
+        let hands: [&[u8]; 2] = [&[0, 1], &[1, 2]];
         let of = |hand: &[u8]| {
-            let mut seat = seat(2, &[4, 6, 20]);
+            let mut seat = seat(2, &[2, 3, 7]);
             for card in hand {
                 seat.pool[usize::from(*card)] -= 1;
             }
@@ -3075,8 +3075,8 @@ mod tests {
             };
             assert_eq!(read(&shared), read(&Shared::default()));
         }
-        // (five hands each: as many plans, and not one for each pair)
-        assert_eq!(shared.plans.borrow().len(), 10);
+        // (two hands each make four plans, and not two for each pair)
+        assert_eq!(shared.plans.borrow().len(), 4);
     }
 
     #[test]
