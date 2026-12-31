@@ -1273,6 +1273,20 @@ impl<'a> Search<'a> {
 
     /// The branch to go down, none when all of them are settled or lead back.
     fn follow(&mut self, id: u32, path: &[u32]) -> Option<u32> {
+        // (what happens when they let it be is read first: without it no play of theirs can be compared to anything)
+        if let Some(plays) = &self.nodes[id as usize].plays {
+            let all = self.nodes[id as usize].branches.iter().zip(&plays.needs);
+            let sure = all.filter(|(_, need)| need.is_none()).map(|(b, _)| b.1);
+            let unread = sure
+                .clone()
+                .all(|to| self.nodes[to as usize].seen.is_none());
+            let first = sure
+                .filter(|_| unread)
+                .find(|to| !self.shut(*to) && !path.contains(to));
+            if first.is_some() {
+                return first;
+            }
+        }
         // (their plays: the largest chance times what is not known of it)
         let mut hopes = vec![];
         if let Some(mut plays) = self.nodes[id as usize].plays.take() {
