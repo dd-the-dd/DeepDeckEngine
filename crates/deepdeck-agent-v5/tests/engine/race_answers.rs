@@ -303,8 +303,17 @@ fn a_hidden_answer_is_worth_what_it_is_by_hand() {
         for name in ["Stray Spark", "Island"] {
             start.set(sym!("lib:opponent:{name}"), 2.0);
         }
+        // development test, remove at the end
+        let dump = start.iter().map(|(p, n)| (p, Ir::from(n)));
+        let lists = cards.lists().map(|list| Ir::list(list).json(false));
+        told.push(format!(
+            "DUMP {}\nLISTS {}\nLISTS {}",
+            Ir::map(dump.collect::<Vec<_>>()).json(false),
+            lists[0],
+            lists[1]
+        ));
         for (alone, by_hand) in [(false, hidden), (true, shown)] {
-            let read = weigh(&net, &reader, &start, 3, 10.0, 40_000, alone);
+            let read = weigh(&net, &reader, &start, 3, 5.0, 40_000, alone);
             let best = read
                 .get("moves")
                 .items()
