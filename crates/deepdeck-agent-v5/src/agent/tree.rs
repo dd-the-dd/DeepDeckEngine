@@ -66,6 +66,7 @@ use std::sync::Arc;
 mod commander_zone;
 mod copy_targets;
 mod costs;
+mod digs;
 mod discards;
 mod draws;
 mod entries;
@@ -83,6 +84,7 @@ mod targets;
 mod tolls;
 mod unless;
 mod ways;
+pub use digs::Script;
 pub use optional::Performed;
 
 pub const V5: &str = "turn-tree-v5";
@@ -1117,6 +1119,9 @@ impl TreeAgent {
             {
                 return counted;
             }
+        }
+        if let Some(own) = self.goes_on(decision) {
+            return own;
         }
         if let Some(own) = self.given_up(decision) {
             return own;
@@ -2889,12 +2894,17 @@ impl TreeAgent {
         self.count("repeat.found");
         self.repeats.set(true);
         let first = tree.net.transitions.need(steps.first()?.transition).label;
-        Some(Line {
+        let label = sym!("{first}, {} times", found.line.len());
+        let line = Line {
             value: 1.0,
             plays: found.line.len() as i64,
             weighed: true,
-            ..Line::new(steps, end, sym!("{first}, {} times", found.line.len()))
-        })
+            ..Line::new(steps, end, label)
+        };
+        self.scripts
+            .borrow_mut()
+            .push(Script::repeated(decision, label, found.line));
+        Some(line)
     }
 
     /// Whether a card in my hand asks its player for something later, or loses it the game.
@@ -3031,6 +3041,7 @@ impl TreeAgent {
             });
         }
         choice.lines.extend(self.repeated(decision, &tree, &root));
+        let dug = self.dig_found(decision, &tree, &root);
         let mut moves: Map<Sym, Line> = Map::default();
         let mut called: Map<Sym, Sym> = Map::default();
         // v3.2 stops at the moves two turns cannot make better than its best one: over four turns they may be
@@ -3070,11 +3081,12 @@ impl TreeAgent {
             .max(2) as usize;
         let kept: Vec<Sym> = moves.keys().copied().take(most).collect();
         if kept.len() < 2 {
-            return if choice.cut {
+            let choice = if choice.cut {
                 again(self.left())
             } else {
                 choice
             };
+            return self.dug_for(choice, dug, &tree, &root, decision);
         }
         let idle: RefCell<Map<usize, Rc<Partie>>> = RefCell::default(); // by deal, the game where nothing is played this turn
         let pass = Sym::new("pass");
@@ -3125,7 +3137,7 @@ impl TreeAgent {
                 &wins_later(&tree.e, net, &root, &choice.lines),
             ));
             let lines = moves.values().cloned().collect();
-            return self.gone_for(
+            let choice = self.gone_for(
                 Choice { best, ..choice },
                 lines,
                 all_in.as_ref(),
@@ -3133,6 +3145,7 @@ impl TreeAgent {
                 &root,
                 decision,
             ); // (the scores so far)
+            return self.dug_for(choice, dug, &tree, &root, decision);
         };
         // a move that was not followed keeps its first score, on the playouts' scale
         let values = |of: Vec<f64>| exact::mean(&of);
@@ -3159,7 +3172,7 @@ impl TreeAgent {
             &drops(net, &lines),
             &wins_later(&tree.e, net, &root, &lines),
         ));
-        self.gone_for(
+        let choice = self.gone_for(
             Choice {
                 lines: lines.clone(),
                 best,
@@ -3170,7 +3183,8 @@ impl TreeAgent {
             &tree,
             &root,
             decision,
-        )
+        );
+        self.dug_for(choice, dug, &tree, &root, decision)
     }
 
     /// The moves, and beside each one that casts a card from my hand the same with its copy in exile that I may play: that one
@@ -4233,6 +4247,7 @@ impl TreeAgent {
         let net = &seat.net;
         let marking = point.map_or(&seat.marking, |p| &p.marking);
         self.repeats.set(false);
+        self.scripts.borrow_mut().clear();
         let choice = self
             .weigh(decision, seat, going_on, point.map(|p| &p.marking))
             .or_else(|| self.choice.borrow().clone());
@@ -4356,6 +4371,7 @@ impl TreeAgent {
             ),
             _ => *self.plan.borrow_mut() = None,
         }
+        self.begins_script(played);
         let out = if actions.len() == 1 {
             decision.choose(&actions[0])
         } else {

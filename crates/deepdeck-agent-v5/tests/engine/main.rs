@@ -12,6 +12,7 @@ mod copies;
 mod countered;
 mod created_tokens;
 mod delved;
+mod digs;
 mod discards;
 mod drained;
 mod dredged;

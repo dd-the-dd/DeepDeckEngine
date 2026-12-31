@@ -3101,6 +3101,33 @@ impl TurnTree {
         self.jouees.borrow_mut().extend(card);
     }
 
+    /// Whether the other player, with the cards this position gives it, would answer one of these moves of mine, each made after
+    /// the one before it went through. A move that cannot be read is one it answers.
+    pub fn repond(&self, m: &Marking, line: &[Vec<Sym>], root: &Marking) -> bool {
+        let mut m = m.clone();
+        for played in line {
+            let Some(first) = played.first() else {
+                continue;
+            };
+            let step = [Step::new(*first)];
+            let Some((n, obj)) = self.paye(&m, &step) else {
+                return true;
+            };
+            let through = self.resout(&n, &obj);
+            if self.parole(self.lui, &n, &obj, root, 0).key() != through.key() {
+                return true;
+            }
+            for id in played {
+                let t = self.net.transitions.need(*id);
+                let Some(next) = self.net.try_fire(&m, &t) else {
+                    return true;
+                };
+                m = self.net.settle(&next);
+            }
+        }
+        false
+    }
+
     /// q casts; the other may speak, then q, ... until two passes. The position when the stack is empty.
     fn annonce(&self, q: Sym, m: &Marking, mv: &[Step], root: &Marking, prof: i64) -> Marking {
         let (joue, vises) = aimed_apart(&self.net, mv);
