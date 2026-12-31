@@ -72,8 +72,9 @@ pub struct Reading {
     pub tally: bool,
 }
 
-/// What chance decides: the cards of a hand, a card drawn, the top of a library looked at, a card milled; or nothing.
-const CAUSES: [&str; 5] = ["hands", "draws", "looks", "mills", "none"];
+/// What chance decides: the cards of a hand, a card drawn, the top of a library looked at, a card of mine then of theirs that comes with no
+/// name where everybody sees it, or anything else; or nothing.
+const CAUSES: [&str; 7] = ["hands", "draws", "looks", "mine", "theirs", "other", "none"];
 
 /// The positions as told apart by less and less: all that is in them, without the plays that led there, without what is tapped or
 /// floating, without their hand, without mine.
@@ -83,7 +84,7 @@ struct Tally {
     /// The choices opened, their moves, and how many are left when the targets, then the ways to pay, are not told apart.
     choices: [usize; 4],
     /// By what chance decides (`CAUSES`): how many times, and the branches.
-    chances: [[usize; 2]; 5],
+    chances: [[usize; 2]; 7],
 }
 
 pub struct Game<'a> {
@@ -684,6 +685,13 @@ impl<'a> Game<'a> {
     }
 }
 
+/// A card of this side lies in its graveyard or in exile with no name.
+fn unsaid(m: &Marking, q: &str) -> bool {
+    let said = |(_, n): (Sym, i64)| n;
+    let there: i64 = named(m, "gy", q.into()).into_iter().map(said).sum();
+    m.at(sym!("gy:{q}")) as i64 > there || m.at(sym!("unsaid:{q}")) >= 1.0
+}
+
 impl Tally {
     fn moves(&mut self, whose: Option<u8>, names: &[Sym], at: &Marking) {
         if whose.is_none() {
@@ -695,10 +703,12 @@ impl Tally {
             let due = |zone: &str| at.iter().any(|(p, n)| n >= 1.0 && p.starts_with(zone));
             let cause = match () {
                 () if hand => 0,
-                () if names.len() < 2 => 4,
+                () if names.len() < 2 => 6,
                 () if due("lookReq:") => 2,
                 () if due("drawReq:") => 1,
-                () => 3,
+                () if unsaid(at, "me") => 3,
+                () if unsaid(at, "opponent") => 4,
+                () => 5,
             };
             let of = &mut self.chances[cause];
             of[0] += 1;
