@@ -152,7 +152,11 @@ const DROPPER: Printed = (
 
 #[test]
 fn what_a_card_does_on_entering_is_behind_it_once_it_is_there() {
-    let of = read(&[SWAMP, SEEKER, DROPPER, BARGE], &[SWAMP], &[]);
+    let of = read(
+        &[SWAMP, SEEKER, DROPPER, BARGE],
+        &[SWAMP],
+        &["Careful Seeker"],
+    );
     assert!(of(0, "Careful Seeker").spent);
     assert!(!of(0, "Careless Dropper").spent && !of(0, "Old Barge").spent);
 }
