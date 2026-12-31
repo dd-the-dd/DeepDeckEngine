@@ -600,6 +600,38 @@ impl Side {
                     }
                 }
             }
+            // (one of my other cards, brought there from the library or the hand)
+            let fills = |t: &&Transition| {
+                let of = |zone: &str| format!("{zone}:{q}:");
+                let from = [of("lib"), of("hand")];
+                let comes = |p: &Sym| {
+                    from.iter().any(|z| {
+                        p.strip_prefix(z.as_str())
+                            .is_some_and(|c| c != name.as_str())
+                    })
+                };
+                t.card == Some(*name)
+                    && t.inputs.iter().any(|(p, _)| comes(p))
+                    && t.outputs.iter().any(|(p, _)| p.starts_with(&of("gy")))
+            };
+            let entered = |t: &&Transition| {
+                let place = t.inputs.iter().find(|(p, _)| p.starts_with("trig:"));
+                place.is_some_and(|(place, _)| {
+                    let mut from = moves
+                        .iter()
+                        .filter(|m| m.outputs.iter().any(|(p, _)| p == place));
+                    from.all(|m| m.is("cast") || m.card != Some(*name))
+                })
+            };
+            let mut filling = moves.iter().map(|t| &**t).filter(fills).peekable();
+            card.spent = filling.peek().is_some()
+                && filling.all(|t| entered(&t))
+                && !moves.iter().any(|t| {
+                    let asks = |p: &Sym| p.contains("Req:") && !p.starts_with("mana");
+                    t.is("activate")
+                        && t.card == Some(*name)
+                        && t.outputs.iter().any(|(p, _)| asks(p))
+                });
             table.cards.push(card);
             casts.push(ways);
             removes.push(gone);
@@ -786,6 +818,15 @@ impl Side {
                                     .binned
                                     .iter()
                                     .filter_map(|c| rank.get(c).copied())
+                                    .collect(),
+                                passing: need
+                                    .ways
+                                    .iter()
+                                    .filter(|w| {
+                                        !need.binned.is_empty() && !need.binned.contains(&w.card)
+                                    })
+                                    .filter_map(|w| rank.get(&w.card).copied())
+                                    .filter(|c| table.cards[usize::from(*c)].spent)
                                     .collect(),
                             }
                         })

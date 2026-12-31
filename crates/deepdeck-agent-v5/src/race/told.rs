@@ -92,6 +92,7 @@ fn card(of: &Ir) -> Card {
         frail: of.get("frail").truthy(),
         ties: some(of.get("ties"), cost),
         bins: of.get("bins").truthy(),
+        spent: of.get("spent").truthy(),
         types: number(of, "types") as u16,
         grows: some(of.get("grows"), |g| Growth {
             by: number(g, "by") as u64,
@@ -123,6 +124,7 @@ fn line(of: &Ir) -> Line {
             ways: each(n.get("ways"), way),
             stays: n.get("stays").truthy(),
             binned: bytes(n.get("binned")),
+            passing: bytes(n.get("passing")),
         }),
         wins: of.get("wins").truthy(),
         burn: number(of, "burn"),

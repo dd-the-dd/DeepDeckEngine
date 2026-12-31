@@ -57,6 +57,8 @@ pub struct Card {
     // (what follows is read by the routes alone, `routes`: the race played turn by turn does not know it)
     /// Used, it goes to the graveyard: a spell, or a permanent that is its own cost.
     pub bins: bool,
+    /// What it puts in the graveyard, it does on entering and no more: in play, it fills nothing again.
+    pub spent: bool,
     /// Its card types, a bit each, in the order of the net's places that count them in a graveyard.
     pub types: u16,
     /// How it grows once in play.
@@ -161,6 +163,8 @@ pub struct Need {
     pub stays: bool,
     /// Met too with one of these in the graveyard.
     pub binned: Vec<u8>,
+    /// The ways that put one there on entering and no more: in play, they meet nothing again.
+    pub passing: Vec<u8>,
 }
 
 /// Pieces that do something together.
@@ -754,18 +758,20 @@ impl Player {
     pub(super) fn missing(&self, line: &Line) -> Vec<usize> {
         let mut hand = self.seat.hand.clone();
         let mut play: Vec<u8> = self.seat.play.iter().map(|(c, _)| *c).collect();
-        let mut used = |cards: &mut Vec<u8>, need: &Need| {
-            let at = cards
-                .iter()
-                .position(|c| need.ways.iter().any(|w| w.card == *c && w.finds.is_none()));
+        let used = |cards: &mut Vec<u8>, need: &Need, there: bool| {
+            let meets = |c: &u8| {
+                need.ways.iter().any(|w| w.card == *c && w.finds.is_none())
+                    && (!there || !need.passing.contains(c))
+            };
+            let at = cards.iter().position(meets);
             at.map(|at| cards.remove(at)).is_some()
         };
         (0..line.needs.len())
             .filter(|i| {
                 let need = &line.needs[*i];
                 !(need.binned.iter().any(|c| self.seat.graveyard.contains(c))
-                    || need.stays && used(&mut play, need)
-                    || used(&mut hand, need))
+                    || need.stays && used(&mut play, need, true)
+                    || used(&mut hand, need, false))
             })
             .collect()
     }
@@ -882,6 +888,7 @@ impl<C: Chance> Game<'_, C> {
             }
             let there = play.iter().position(|(card, since)| {
                 need.stays
+                    && !need.passing.contains(card)
                     && need.ways.iter().any(|w| {
                         w.card == *card
                             && w.finds.is_none()

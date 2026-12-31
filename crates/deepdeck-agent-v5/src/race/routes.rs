@@ -854,7 +854,10 @@ impl Sheet {
                 if need.binned.iter().any(|c| me.graveyard.contains(c)) {
                     continue;
                 }
-                if let Some(at) = there.iter().position(|c| need.stays && meets(c)) {
+                if let Some(at) = there
+                    .iter()
+                    .position(|c| need.stays && meets(c) && !need.passing.contains(c))
+                {
                     there.remove(at);
                     continue;
                 }
@@ -1869,6 +1872,7 @@ mod tests {
             }],
             stays: true,
             binned: vec![],
+            passing: vec![],
         };
         Line {
             needs: needs.iter().map(need).collect(),
@@ -1912,6 +1916,29 @@ mod tests {
             lines: 0,
         });
         is(won(&me), 0.0);
+    }
+
+    /// Promise: a piece fetched is worth the needs it takes away, and an arrival already spent takes away none.
+    #[test]
+    fn the_piece_that_was_missing_changes_the_race_and_the_one_who_fetched_it_does_not() {
+        let mut line = wins(&[0, 1]);
+        // (the first need is card 2 in the graveyard, which card 0 puts there as it enters)
+        (line.needs[0].binned, line.needs[0].passing) = (vec![2], vec![0]);
+        let mine = Table {
+            cards: vec![piece(); 4],
+            lines: vec![line],
+        };
+        let none = Table {
+            cards: vec![Card::default()],
+            lines: vec![],
+        };
+        let (mut me, it) = (seat(4, &[2, 0, 1, 37]), seat(0, &[40]));
+        me.play = vec![(0, 0), (1, 0)];
+        let won = |me: &Seat| Sheet::new([&mine, &none], [me, &it], None, true, [FIRST; 2]).won(0);
+        // one draw, two copies of the card that fetches
+        is(won(&me), 2.0 / 40.0);
+        me.graveyard = vec![2];
+        is(won(&me), 1.0);
     }
 
     #[test]

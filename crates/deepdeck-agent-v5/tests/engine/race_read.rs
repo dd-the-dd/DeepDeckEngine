@@ -134,3 +134,25 @@ fn an_answer_is_read_with_what_it_cannot_take() {
     // one that counters what is black only does nothing to the three others: the land, the Bear, the Giant
     assert_eq!(of(0, "Red Scolding").misses.count_ones(), 3);
 }
+
+const SEEKER: Printed = (
+    "Careful Seeker",
+    "Creature — Goblin",
+    "{B}",
+    "1/1",
+    "When this creature enters, you may search your library for an artifact card, put it into your graveyard, then shuffle.",
+);
+const DROPPER: Printed = (
+    "Careless Dropper",
+    "Creature — Goblin",
+    "{B}",
+    "1/1",
+    "{T}: Draw a card, then discard a card.",
+);
+
+#[test]
+fn what_a_card_does_on_entering_is_behind_it_once_it_is_there() {
+    let of = read(&[SWAMP, SEEKER, DROPPER, BARGE], &[SWAMP], &[]);
+    assert!(of(0, "Careful Seeker").spent);
+    assert!(!of(0, "Careless Dropper").spent && !of(0, "Old Barge").spent);
+}

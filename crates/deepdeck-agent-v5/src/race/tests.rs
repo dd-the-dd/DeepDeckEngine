@@ -81,6 +81,7 @@ fn need(card: u8, cost: Cost) -> Need {
         }],
         stays: true,
         binned: vec![],
+        passing: vec![],
     }
 }
 /// Side 0 is me.
