@@ -64,13 +64,24 @@ fn an_ability_given_to_the_lands_of_a_name() {
 }
 #[test]
 fn an_attacker_untapped_and_its_damage_prevented() {
+    let (_, parts) = told((
+        "Winding Hedge",
+        "Land",
+        "",
+        "",
+        "{T}: Untap target attacking creature. Prevent all combat damage that would be dealt to and dealt by that creature this turn.",
+    ));
+    assert!(parts.is_empty(), "it is read whole: {parts:?}");
+}
+#[test]
+fn an_attacker_untapped_that_still_deals_its_damage() {
     tells(
         (
-            "Maze of Ith",
+            "Open Hedge",
             "Land",
             "",
             "",
-            "{T}: Untap target attacking creature. Prevent all combat damage that would be dealt to and dealt by that creature this turn.",
+            "{T}: Untap target attacking creature.",
         ),
         "untap:noTarget@rules[0]",
     );

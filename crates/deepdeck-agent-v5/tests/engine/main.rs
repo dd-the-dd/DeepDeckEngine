@@ -53,6 +53,7 @@ mod stated;
 mod storm;
 mod swap_choices;
 mod swap_loop;
+mod taps_and_stops;
 mod tolls;
 mod uncounterable;
 mod unless;
