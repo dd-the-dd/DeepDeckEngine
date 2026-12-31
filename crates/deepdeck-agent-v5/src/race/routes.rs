@@ -32,9 +32,10 @@ pub const MOST: usize = 16;
 const SMALL: f64 = 0.02;
 /// The classes of cards told apart, the best first: the others are blank.
 const CLASSES: usize = 8;
-/// The ways to draw told apart, the likeliest first, for a side's threats and for the other's answers; the cards of each.
-const DRAWS: usize = 40;
-const HELD: usize = 8;
+/// The ways to draw told apart, the likeliest first, for a side's threats and for the other's answers: what a value is made of,
+/// and what is enough to choose a plan. And the cards of each way.
+const FINE: (usize, usize) = (48, 16);
+const ROUGH: (usize, usize) = (10, 4);
 const EVENTS: usize = 14;
 /// The answers of one way at most.
 const DRAWN: usize = 6;
@@ -210,6 +211,8 @@ struct Sheet {
     drawn_steps: usize,
     attacked: bool,
     answers: Answers,
+    /// How many ways to draw are told apart.
+    apart: (usize, usize),
 }
 
 /// The share of the renewals read before this side arrives.
@@ -787,6 +790,7 @@ impl Sheet {
             drawn_steps: usize::from(begun.is_some()) + me.top.len().min(2),
             attacked: matches!(begins, Some(Begins::After { .. })),
             answers: stops,
+            apart: FINE,
         };
         out.sees = std::array::from_fn(|n| out.cards(n, out.more.0, out.each.0));
         out.takes = std::array::from_fn(|n| out.cards(n, out.more.1, out.each.1).max(1));
@@ -1263,7 +1267,7 @@ impl Sheet {
         let copies: Vec<usize> = it.drawn.iter().take(CLASSES).map(|d| d.1).collect();
         let sees = std::array::from_fn(|n| (it.hidden + n + it.early).min(it.size));
         let mut worlds: Vec<World> = vec![];
-        for way in ways_to_draw(&copies, &sees, it.size, HELD) {
+        for way in ways_to_draw(&copies, &sees, it.size, self.apart.1) {
             let picked = way.events().iter().take(DRAWN).map(|(class, from)| {
                 let (trade, _, mana) = it.drawn[usize::from(*class)];
                 let paid = (f64::from(mana) - it.lands).max(0.0) as usize;
@@ -1324,7 +1328,7 @@ impl Sheet {
         let copies: Vec<usize> = copies.chain(self.classes.iter().copied()).collect();
         let mut reading = self.reading();
         let mut drawn: Vec<usize> = vec![];
-        for way in ways_to_draw(&copies, &self.sees, self.size, DRAWS) {
+        for way in ways_to_draw(&copies, &self.sees, self.size, self.apart.0) {
             reading.list.truncate(self.known);
             drawn.clear();
             let mut found = [0usize; 3];
@@ -1569,7 +1573,10 @@ struct Match<'a> {
     begins: Begins,
     /// My side as the other sees it. None: it sees my hand.
     seen: Option<Seat>,
+    /// What was read of a side for each pair of plans.
+    read: RefCell<Vec<Known>>,
 }
+type Known = ((usize, [Plan; 2]), [f64; MOST]);
 
 /// A side as the other sees it: its hand among its unseen cards.
 pub fn unseen(seat: &Seat) -> Seat {
@@ -1582,12 +1589,30 @@ pub fn unseen(seat: &Seat) -> Seat {
 }
 
 impl Match<'_> {
-    fn hazard(&self, q: usize, plans: [Plan; 2]) -> [f64; MOST] {
+    fn sheet(&self, q: usize, plans: [Plan; 2]) -> Sheet {
         let begins = (q == self.first).then_some(self.begins);
         let of = |x: usize| (self.tables[x], self.seats[x], plans[x]);
         let ((table, seat, plan), (their, it, other)) = (of(q), of(1 - q));
         let behind = begins.is_none() && self.begins != Begins::Turn;
-        Sheet::new([table, their], [seat, it], begins, behind, [plan, other]).hazard()
+        Sheet::new([table, their], [seat, it], begins, behind, [plan, other])
+    }
+    fn hazard(&self, q: usize, plans: [Plan; 2]) -> [f64; MOST] {
+        self.sheet(q, plans).hazard()
+    }
+    /// The same with fewer ways to draw told apart, once for each pair of plans: to compare plans.
+    fn rough(&self, q: usize, plans: [Plan; 2]) -> [f64; MOST] {
+        let mut of = plans;
+        // (what only concerns the other side's own way there)
+        of[1 - q].digs = true;
+        let key = (q, of);
+        let known = self.read.borrow().iter().find(|(k, _)| *k == key).copied();
+        known.map(|(_, h)| h).unwrap_or_else(|| {
+            let mut sheet = self.sheet(q, of);
+            sheet.apart = ROUGH;
+            let hazard = sheet.hazard();
+            self.read.borrow_mut().push((key, hazard));
+            hazard
+        })
     }
     fn told(&self, both: &[[f64; MOST]; 2]) -> Arrival {
         let first = self.first;
@@ -1645,57 +1670,43 @@ impl Match<'_> {
         out
     }
     fn settle(&self) -> ([Plan; 2], [[f64; MOST]; 2], Arrival) {
-        let Some(seen) = &self.seen else {
-            return self.improve([FIRST; 2], &[0, 1, 0, 1]);
+        let plans = match &self.seen {
+            None => self.improve([FIRST; 2], &[0, 1, 0, 1]),
+            // (its plan first, against what it sees of me; then mine, against that plan)
+            Some(seen) => {
+                let theirs = Match {
+                    seats: [seen, self.seats[1]],
+                    seen: None,
+                    read: RefCell::default(),
+                    ..*self
+                };
+                let plans = theirs.improve([FIRST; 2], &[0, 1, 0, 1]);
+                self.improve([FIRST, plans[1]], &[0, 0])
+            }
         };
-        // (its plan first, against what it sees of me; then mine, against that plan)
-        let theirs = Match {
-            seats: [seen, self.seats[1]],
-            seen: None,
-            tables: self.tables,
-            first: self.first,
-            begins: self.begins,
-        };
-        let (plans, _, _) = theirs.improve([FIRST; 2], &[0, 1, 0, 1]);
-        self.improve([FIRST, plans[1]], &[0, 0])
+        let both = [0, 1].map(|q| self.hazard(q, plans));
+        (plans, both, self.told(&both))
     }
     /// Each side in turn, one use at a time: a good answer to the other's plan, not a proof of the best.
-    fn improve(
-        &self,
-        mut plans: [Plan; 2],
-        turns: &[usize],
-    ) -> ([Plan; 2], [[f64; MOST]; 2], Arrival) {
-        let mut both = [self.hazard(0, plans), self.hazard(1, plans)];
-        let mut found = self.told(&both);
-        let ahead = |r: &Arrival, q: usize| {
+    fn improve(&self, mut plans: [Plan; 2], turns: &[usize]) -> [Plan; 2] {
+        let mut both = [0, 1].map(|q| self.rough(q, plans));
+        let ahead = |both: &[[f64; MOST]; 2], q: usize| {
+            let r = self.told(both);
             let lead = r.mine - r.theirs;
-            if q == 0 { lead } else { -lead }
+            // (as likely to win either way: the way where the other side arrives later)
+            (if q == 0 { lead } else { -lead }) + LATER * lasts(&both[1 - q])
         };
-        // (as likely to win either way: the way where the other side arrives later)
-        let later = |both: &[[f64; MOST]; 2], q: usize| LATER * lasts(&both[1 - q]);
         for q in turns.iter().copied() {
             for rank in 0..self.others(q, plans[q]).len() {
-                let plan = self.others(q, plans[q])[rank];
                 let mut tried = plans;
-                tried[q] = plan;
-                // (what only concerns its own way there leaves the other's as it is)
-                let own = Plan {
-                    opens: plan.opens,
-                    digs: plan.digs,
-                    ..plans[q]
-                } == plan;
-                let mut next = both;
-                next[q] = self.hazard(q, tried);
-                if !own {
-                    next[1 - q] = self.hazard(1 - q, tried);
-                }
-                let result = self.told(&next);
-                if ahead(&result, q) + later(&next, q) > ahead(&found, q) + later(&both, q) + 1e-9 {
-                    (plans, both, found) = (tried, next, result);
+                tried[q] = self.others(q, plans[q])[rank];
+                let next = [0, 1].map(|x| self.rough(x, tried));
+                if ahead(&next, q) > ahead(&both, q) + 1e-9 {
+                    (plans, both) = (tried, next);
                 }
             }
         }
-        (plans, both, found)
+        plans
     }
 }
 
@@ -1714,6 +1725,7 @@ pub fn arrival(
         first,
         begins,
         seen: (!shown).then(|| unseen(seats[0])),
+        read: RefCell::default(),
     };
     race.settle().2
 }
@@ -1731,14 +1743,11 @@ pub fn both_blind(
         first,
         begins,
         seen: None,
+        read: RefCell::default(),
     };
     let hidden = [unseen(seats[0]), unseen(seats[1])];
-    let mine = race([seats[0], &hidden[1]])
-        .improve([FIRST; 2], &[0, 1, 0])
-        .0[0];
-    let theirs = race([&hidden[0], seats[1]])
-        .improve([FIRST; 2], &[1, 0, 1])
-        .0[1];
+    let mine = race([seats[0], &hidden[1]]).improve([FIRST; 2], &[0, 1, 0])[0];
+    let theirs = race([&hidden[0], seats[1]]).improve([FIRST; 2], &[1, 0, 1])[1];
     let real = race(seats);
     let both = [0, 1].map(|q| real.hazard(q, [mine, theirs]));
     // (won less lost, and a trace of who lasts longer)
@@ -1776,6 +1785,7 @@ pub fn told(
         first,
         begins,
         seen: (!shown).then(|| unseen(seats[0])),
+        read: RefCell::default(),
     };
     let (plans, both, _) = race.settle();
     [0, 1].map(|q| Told {
