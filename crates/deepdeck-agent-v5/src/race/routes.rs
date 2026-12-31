@@ -2871,6 +2871,58 @@ mod tests {
         }
     }
 
+    /// Promise: an answer that takes a card with it is held only with a card that fits, at the exact odds of both; with the mana it
+    /// needs none.
+    #[test]
+    fn an_answer_that_takes_a_card_counts_only_with_one_that_fits() {
+        let taxed = Cost {
+            others: 1,
+            ..Cost::default()
+        };
+        let force = |full: u8| Card {
+            cost: taxed,
+            // (the second card of the table, and no other)
+            fits: 1 << 1,
+            full: Some(spell(full).cost),
+            brake: Some(Brake::Counter { unless: None }),
+            ..Card::default()
+        };
+        // ten cards unseen, three of them in hand: one such answer, two that fit
+        let read = |full: u8| {
+            let their = Table {
+                cards: vec![force(full), Card::default(), Card::default()],
+                lines: vec![],
+            };
+            let mine = Table {
+                cards: vec![piece(), Card::default()],
+                lines: vec![wins(&[0])],
+            };
+            let mut me = seat(1, &[0, 40]);
+            me.hand = vec![0];
+            let mut it = seat(5, &[1, 2, 7]);
+            (it.hidden, it.library) = (3, 7);
+            let seats = [&me, &it];
+            chain::row(
+                [&mine, &their],
+                seats,
+                (0, Begins::Turn),
+                true,
+                chain::KEPT,
+                None,
+            )
+        };
+        let row = read(60);
+        let odds = |of: &dyn Fn(&chain::Entry) -> bool| -> f64 {
+            row.entries.iter().filter(|e| of(e)).map(|e| e.odds).sum()
+        };
+        is(odds(&|_| true), 1.0);
+        is(odds(&|e| e.held[0] > 0), 0.3);
+        is(odds(&|e| e.held[0] > 0 && e.feed), 0.125);
+        // my only piece is stopped as often as that
+        assert!((row.arrives[0][0] - 0.875).abs() < 1e-6);
+        assert!((read(5).arrives[0][0] - 0.7).abs() < 1e-6);
+    }
+
     #[test]
     fn a_removal_still_to_draw_opens_the_way() {
         let mine = |brake| Table {
