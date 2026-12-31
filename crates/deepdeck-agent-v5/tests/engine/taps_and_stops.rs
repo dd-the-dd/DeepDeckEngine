@@ -9,6 +9,7 @@ use deepdeck_net::build::reader::marking_from_decision;
 use deepdeck_net::{Live, Marking, Sym, Transition, ir};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
+use std::io::Write;
 use std::sync::Arc;
 
 const WHARF: Printed = (
@@ -622,7 +623,9 @@ fn the_moves_they_add_are_counted() {
             .filter(|t| t.card == Some(card.into()) && !t.told("target").is_null())
             .count()
     };
-    println!(
+    // (written past the harness, which shows what a test prints only when it fails)
+    let _ = writeln!(
+        std::io::stderr(),
         "moves: {} in all, {} tap a land, {} stop an attacker",
         all.len(),
         of("Quiet Wharf"),
