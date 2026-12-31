@@ -833,11 +833,17 @@ impl<'a> Search<'a> {
             let kid = &self.nodes[*to as usize];
             ir!({"move": *name, "chance": *p, "low": share(kid.low), "high": share(kid.high), "seen": seen(kid)})
         });
+        let won = |round: u8| {
+            let end = |n: &&Node| n.kind == Kind::End && n.round == round && n.seen == Some(1.0);
+            Ir::from(self.nodes.iter().filter(end).count() as i64)
+        };
         let kinds = |k: Kind| self.nodes.iter().filter(|n| n.kind == k).count() as i64;
         let stuck = self.stuck.iter().map(|(p, n)| (*p, Ir::from(*n)));
         ir!({
             "low": share(root.low), "high": share(root.high), "seen": seen(root), "decided": self.decided(),
             "moves": Ir::list(moves.collect::<Vec<Ir>>()),
+            // (the ways to win found, by the renewals the other side had before)
+            "won": Ir::list((0..self.rounds).map(won).collect::<Vec<Ir>>()),
             "opened": self.opened as i64, "positions": self.nodes.len() as i64, "merged": self.merged as i64,
             "valued": self.valued as i64, "waiting": kinds(Kind::Open), "mine": kinds(Kind::Mine),
             "theirs": kinds(Kind::Theirs), "chances": kinds(Kind::Chance), "stuck": Ir::map(stuck.collect::<Vec<_>>())

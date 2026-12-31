@@ -42,6 +42,7 @@ mod other_player;
 mod own_legend;
 mod payments;
 mod picks;
+mod race_clock;
 mod repeats;
 mod repeats_win;
 mod replaced;

@@ -1018,11 +1018,14 @@ impl<C: Chance> Game<'_, C> {
         let kept = if finishing { 0 } else { me.kept(table) };
         let lasts = self.lasts(q);
         let slow = me.stance == Stance::Slow && !finishing;
-        let able = |cost: &Cost| {
+        // (`itself`: a card of the hand is no other card to pay its own cost with)
+        let pays = |cost: &Cost, itself: usize| {
             me.mana.pays(cost, kept)
-                && usize::from(cost.others) < me.seat.hand.len()
+                && usize::from(cost.others) + itself <= me.seat.hand.len()
                 && f64::from(cost.life) < me.seat.life
         };
+        let able = |cost: &Cost| pays(cost, 1);
+        let uses = |cost: &Cost| pays(cost, 0);
         let waits = me.seat.hand.iter().any(|c| {
             let c = &table.cards[*c as usize];
             !c.land && u32::from(c.cost.mana) > me.mana.total
@@ -1103,10 +1106,10 @@ impl<C: Chance> Game<'_, C> {
                 mana: 1,
                 ..Cost::default()
             };
-            if slow && known.wastes && self.frail(1 - q).is_some() && able(&itself) {
+            if slow && known.wastes && self.frail(1 - q).is_some() && uses(&itself) {
                 offer(1, 0.0, Play::Waste(*card));
             }
-            if let Some(cost) = known.ties.map(|c| together(c, &itself)).filter(&able) {
+            if let Some(cost) = known.ties.map(|c| together(c, &itself)).filter(&uses) {
                 let ties = |c: &&(u8, usize)| table.cards[c.0 as usize].ties.is_some();
                 let tied = usize::from(it.tied);
                 if slow
@@ -1121,7 +1124,7 @@ impl<C: Chance> Game<'_, C> {
                     offer(8, 0.0, Play::Tie(cost));
                 }
             }
-            if let Some((cost, life)) = known.ability.filter(|(c, _)| c.mana > 0 && able(c)) {
+            if let Some((cost, life)) = known.ability.filter(|(c, _)| c.mana > 0 && uses(c)) {
                 offer(if finishing { 0 } else { 7 }, life, Play::Use(cost, life));
             }
         }
