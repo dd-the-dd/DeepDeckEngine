@@ -106,8 +106,15 @@ fn due(net: &Live, marking: &Marking) -> Option<Sym> {
 fn due_now(net: &Live, marking: &Marking) -> Option<Sym> {
     let waits = |place: Sym| {
         let zone = place.parts().0;
-        // (a card held under a permanent stays there: nothing resolves it)
-        let stays = zone == "held" && net.resolving(place).is_empty();
+        // (a card held under a permanent stays there: its place says that permanent, and nothing resolves it)
+        let under = |place: Sym| {
+            let mut parts = place.as_str().split(':').skip(1);
+            let (Some(side), Some(name)) = (parts.next(), parts.next()) else {
+                return false;
+            };
+            net.cards.contains_key(&sym!("{side}:{name}"))
+        };
+        let stays = zone == "held" && under(place) && net.resolving(place).is_empty();
         (DUE.contains(&zone) || zone.ends_with("Req")) && !STRIKES.contains(&zone) && !stays
     };
     let all = marking.iter().filter(|(p, n)| *n >= 1.0 && waits(*p));
