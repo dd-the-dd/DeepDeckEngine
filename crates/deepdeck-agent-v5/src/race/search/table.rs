@@ -6,7 +6,7 @@
 //! there tells it from another (`cells::kinds`). Which hands there are, and their odds, is not known here (`hands`).
 
 use super::super::cells::kinds;
-use super::{Finished, Kind, Mark, Search, unnamed_in_graveyard};
+use super::{Finished, Kind, Mark, Search, unfinished, unnamed_in_graveyard};
 use crate::race::read::Reader;
 use deepdeck_net::{Marking, Sym, Transition, marking_key, sym};
 use rustc_hash::{FxHashMap, FxHasher};
@@ -541,7 +541,7 @@ impl<'a> Table<'a> {
         let urgent = enabled
             .first()
             .is_some_and(|t| t.urgent && mark.top() != Some(t.id));
-        if !urgent && mark.top().is_none() {
+        if !urgent && (mark.top().is_none() || unfinished(&at, players)) {
             for i in 0..2 {
                 if let Some(step) = self.unnamed(id, i)? {
                     return Ok(step);

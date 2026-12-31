@@ -104,6 +104,18 @@ fn due(marking: &Marking) -> Option<Sym> {
     found.first().copied()
 }
 
+/// Whether what resolved last is not over: a card to draw, to look at, to choose. What is announced waits until it is.
+fn unfinished(marking: &Marking, players: [Sym; 2]) -> bool {
+    let waits = |place: Sym| {
+        let zone = place.parts().0;
+        zone.ends_with("Req") || zone == "digLeft" || zone.starts_with("owed")
+    };
+    marking.iter().any(|(p, n)| n >= 1.0 && waits(p))
+        || players
+            .iter()
+            .any(|q| unnamed_in_graveyard(marking, *q) > 0)
+}
+
 fn named(marking: &Marking, zone: &str, q: Sym) -> Vec<(Sym, i64)> {
     let prefix = format!("{zone}:{q}:");
     let mut found: Vec<(Sym, i64)> = marking
@@ -1013,7 +1025,8 @@ impl<'a> Search<'a> {
             }
             return self.onward(self.fires(m, t), mark);
         }
-        if let Some(id) = mark.top() {
+        let announced = mark.top().is_some();
+        if let Some(id) = mark.top().filter(|_| !unfinished(m, self.players)) {
             return self.replies(m, id, mark);
         }
         if !self.table
@@ -1064,7 +1077,7 @@ impl<'a> Search<'a> {
             }
         }
         let waiting = self.net.waiting(m);
-        if let Some(first) = waiting.first() {
+        if let Some(first) = waiting.first().filter(|_| !announced) {
             return self.answers(m, *first, mark);
         }
         if let Some(place) = due(m) {
