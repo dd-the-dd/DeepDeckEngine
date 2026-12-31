@@ -7,7 +7,7 @@
 
 use super::duel::{
     Begins, Body, Brake, Card, Cost, Duel, Grown, Growth, Line, Lock, Need, Race, Seat, Source,
-    Table, Unit, Way, When,
+    Sweep, Table, Throw, Unit, Way, When,
 };
 use super::opened::{Hazard, in_turn};
 use super::position::{Hidden, Position as Asked};
@@ -16,6 +16,7 @@ use super::search::Finished;
 use crate::deck::deck_lines::{DeckLines, card_of_kind};
 use crate::deck::win::{WinTargets, share};
 use crate::search::turn_tree::{Contresort, contresort, filtre, noeuds};
+use deepdeck_net::cards::cast_profile::parse_cost;
 use deepdeck_net::kinds::{power_of, toughness_left};
 use deepdeck_net::zones::{IN_PLAY_ZONES, KNOWN_DEPTH_CAP, STEPS, WUBRG, phase_place};
 use deepdeck_net::{Expr, Family, Guard, Ir, Live, Map, Marking, Set, Sym, Transition, ir, sym};
@@ -93,6 +94,8 @@ pub struct Side {
     kind_names: Vec<Sym>,
     /// The lands of the other side its permanents destroy.
     wasted: Set<Sym>,
+    /// By card, where the counters its sweep is measured by are, how many it comes with, and the mana of one more.
+    levels: Vec<Option<(Sym, u8, u8)>>,
 }
 
 /// The other side's next turn as the routes read it: an estimate, to order moves and to say why.
@@ -125,6 +128,145 @@ pub struct Reader {
     rules: [Map<Sym, Ir>; 2],
     counters: [Map<Sym, Contresort>; 2],
     says: FxHashMap<Sym, Says>,
+}
+
+/// A filter of permanents, for a card in play: what only a combat or a counter says is taken as so.
+fn fits(card: &Ir, w: &Ir) -> bool {
+    match w.kind() {
+        "isAttacking" | "compare" => true,
+        "or" => w.get("operands").items().iter().any(|x| fits(card, x)),
+        "and" => w.get("operands").items().iter().all(|x| fits(card, x)),
+        "not" => !fits(card, w.get("operand")),
+        _ => filtre(card, w),
+    }
+}
+fn price(mana_cost: &Ir) -> u8 {
+    small(parse_cost(mana_cost).get("total").num().unwrap_or(0.0))
+}
+
+/// What a permanent does to the creatures of the other side by its rules: the net has no move for what only keeps one from
+/// attacking. `bodies`: those creatures, by rank.
+struct Grip {
+    pins: Option<(Cost, u64)>,
+    rent: u8,
+    sweeps: Vec<Sweep>,
+    /// The counter its sweep is measured by, how many it comes with, and the mana of one more.
+    level: Option<(Sym, u8, u8)>,
+}
+fn grip(card: &Ir, bodies: &[(usize, &Ir)]) -> Grip {
+    let mut out = Grip {
+        pins: None,
+        rent: 0,
+        sweeps: vec![],
+        level: None,
+    };
+    let rules = card.get("rules").items();
+    let mask = |w: &Ir, also: &dyn Fn(&Ir) -> bool| {
+        let of = bodies.iter().filter(|(_, c)| fits(c, w) && also(c));
+        of.fold(0u64, |all, (i, _)| all | 1 << i)
+    };
+    let all = mask(&Ir::Null, &|_| true);
+    for rule in rules {
+        if rule.kind() == "staticAbility" {
+            for given in noeuds(rule.get("modifiers"), &["grantTriggeredAbility"]) {
+                let (of, ability) = (given.get("objects").get("where"), given.get("ability"));
+                let dies = !noeuds(ability, &["destroyPermanent", "sacrificePermanent"]).is_empty();
+                let turn = ability.get("event").kind() == "stepBegan";
+                if of.kind() == "cardTypeContains" && mask(of, &|_| true) == all && dies && turn {
+                    let paid = noeuds(ability, &["tryPayCost"]).into_iter();
+                    let paid = paid.map(|p| price(p.get("cost").get("manaCost")));
+                    out.rent = out.rent.saturating_add(paid.sum());
+                }
+            }
+        }
+        if rule.kind() != "activatedAbility" {
+            continue;
+        }
+        let costs = rule.get("costs").items();
+        let own = |c: &Ir, what: &str| c.get(what).kind() == "self";
+        let taps = costs.iter().any(|c| c.kind() == "tap" && own(c, "object"));
+        let goes = |c: &Ir| c.kind() == "sacrificePermanent" && own(c, "permanent");
+        let known = |c: &Ir| c.kind() == "payMana" || c.kind() == "tap" && own(c, "object");
+        if !costs.iter().all(|c| known(c) || goes(c)) {
+            continue;
+        }
+        let mana: u8 = costs.iter().map(|c| price(c.get("manaCost"))).sum();
+        let effects = rule.get("effects").items();
+        let aimed = |e: &Ir, what: &str| e.get(what).kind() == "chosenTarget";
+        let still = effects.iter().any(|e| match e.kind() {
+            "preventDamage" => aimed(e, "recipient") && e.get("recipientAlsoSource").truthy(),
+            "tapPermanent" => aimed(e, "permanent"),
+            "returnToOwnersHand" => aimed(e, "object"),
+            _ => false,
+        });
+        if still && taps && !costs.iter().any(goes) {
+            let of = noeuds(rule.get("declaration"), &["chooseTargets"]);
+            let of = of.first().map(|d| d.get("candidates").get("where"));
+            let hits = of.map_or(0, |w| mask(w, &|_| true));
+            if hits != 0 {
+                let cost = Cost {
+                    mana,
+                    ..Cost::default()
+                };
+                out.pins = Some((cost, all & !hits));
+            }
+        }
+        let each = effects
+            .iter()
+            .filter(|e| matches!(e.kind(), "destroyPermanent" | "exilePermanent"))
+            .map(|e| e.get("permanent"))
+            .find(|p| p.kind() == "eachPermanent");
+        let Some(of) = each.map(|p| p.get("where")) else {
+            continue;
+        };
+        let measured = noeuds(of, &["compare"]).into_iter().find(|c| {
+            c.get("left").kind() == "manaValueOf"
+                && c.get("right").kind() == "countCounters"
+                && own(c.get("right"), "object")
+        });
+        let Some(measured) = measured else {
+            let hits = mask(of, &|_| true);
+            if hits != 0 && noeuds(of, &["compare"]).is_empty() {
+                out.sweeps.push(Sweep {
+                    mana,
+                    hits,
+                    ..Sweep::default()
+                });
+            }
+            continue;
+        };
+        let counter = measured.get("right").get("counter").py_str();
+        let puts = |r: &Ir, kind: &str| {
+            let found = noeuds(r, &[kind]).into_iter();
+            let found = found.filter(|p| p.get("counter").py_str() == counter);
+            found.last().cloned()
+        };
+        let start = rules.iter().find_map(|r| puts(r, "putEnteringCounters"));
+        let start = start.map_or(0, |p| {
+            small(p.get("count").get("value").num().unwrap_or(0.0))
+        });
+        let more = rules
+            .iter()
+            .find(|r| r.kind() == "activatedAbility" && puts(r, "putCounters").is_some());
+        let more = more.map(|r| {
+            let costs = r.get("costs").items().iter();
+            let xs = costs.map(|c| c.get("manaCost").py_str().matches("{X}").count());
+            xs.sum::<usize>().max(1) as u8
+        });
+        for level in start..=start + if more.is_some() { 4 } else { 0 } {
+            let hits = mask(of, &|c| price(c.get("manaCost")) == level);
+            if hits != 0 {
+                out.sweeps.push(Sweep {
+                    mana,
+                    before: more.unwrap_or(0) * (level - start),
+                    level,
+                    hits,
+                });
+            }
+        }
+        out.level = Some((Sym::from(counter), start, more.unwrap_or(0)));
+    }
+    out
 }
 
 fn small(n: f64) -> u8 {
@@ -863,6 +1005,7 @@ impl Side {
                 .take(64)
                 .collect();
         }
+        Self::throws(q, &moves, &names, &uses, &mut table);
         for kind in &mut kinds {
             kind.makes
                 .sort_by_key(|m| (m.life, std::cmp::Reverse(m.colours.count_ones())));
@@ -883,6 +1026,84 @@ impl Side {
             faces,
             kind_names,
             wasted,
+            levels: vec![],
+        }
+    }
+
+    /// By card, which cards that a line wants in the graveyard it can put there, from the hand or from play.
+    fn throws(
+        q: Sym,
+        moves: &[Move],
+        names: &[Sym],
+        uses: &[Vec<Vec<(Sym, Expr)>>],
+        table: &mut Table,
+    ) {
+        let needs = table.lines.iter().flat_map(|l| &l.needs);
+        let wanted: Set<u8> = needs.flat_map(|n| n.binned.iter().copied()).collect();
+        let places = |card: u8| {
+            let name = names[usize::from(card)];
+            ["hand", "bf", "gy"].map(|zone| sym!("{zone}:{q}:{name}"))
+        };
+        let wanted: Vec<(u8, [Sym; 3])> = wanted.into_iter().map(|c| (c, places(c))).collect();
+        if wanted.is_empty() {
+            return;
+        }
+        let empty = Marking::default();
+        let rank: Map<Sym, usize> = names.iter().enumerate().map(|(i, n)| (*n, i)).collect();
+        let yard: Map<Sym, usize> = (0..names.len().min(64))
+            .map(|c| (places(c as u8)[2], c))
+            .collect();
+        for t in moves {
+            let Some(at) = t.card.and_then(|c| rank.get(&c)).copied() else {
+                continue;
+            };
+            let gets = |p: Sym| t.inputs.iter().any(|(i, _)| *i == p);
+            let found = wanted.iter().find_map(|(card, [hand, play, yard])| {
+                let from_play = gets(*play);
+                let moved = usize::from(*card) != at && (gets(*hand) || from_play);
+                (moved && t.outputs.iter().any(|(p, _)| p == yard)).then_some((*card, from_play))
+            });
+            let Some((card, from_play)) = found else {
+                continue;
+            };
+            // (once it is there itself, or as it comes from the hand)
+            let there = (t.is("activate") || t.is("mana")) && gets(places(at as u8)[1]);
+            let comes = uses[at]
+                .first()
+                .is_some_and(|did| did.iter().any(|(p, _)| p.starts_with("trig:") && gets(*p)));
+            if !there && !comes {
+                continue;
+            }
+            let with = t.inputs.iter().filter_map(|(p, _)| yard.get(p));
+            let with = with.fold(0u64, |all, c| all | 1 << c);
+            let mana = small(
+                sum(&t.inputs, sym!("mana:{q}"), &empty)
+                    + t.generic.map_or(0.0, |(_, w)| w.value(&empty)),
+            );
+            let known = &mut table.cards[at].throws;
+            let same = known
+                .iter_mut()
+                .find(|k| (k.card, k.from_play) == (card, from_play));
+            match same {
+                // (it asks for nothing one way: that one)
+                Some(k) if k.with == 0 || with == 0 => {
+                    k.mana = if (k.with == 0) == (with == 0) {
+                        k.mana.min(mana)
+                    } else if with == 0 {
+                        mana
+                    } else {
+                        k.mana
+                    };
+                    k.with = 0;
+                }
+                Some(k) => (k.mana, k.with) = (k.mana.min(mana), k.with | with),
+                None => known.push(Throw {
+                    card,
+                    mana,
+                    from_play,
+                    with,
+                }),
+            }
         }
     }
 
@@ -1102,6 +1323,31 @@ impl Reader {
                 sides[s].table.cards[at].misses = misses;
             }
         }
+        // what holds the creatures of the other side
+        for s in 0..2 {
+            let other = &sides[1 - s];
+            let bodies = other.table.cards.iter().enumerate().take(64);
+            let bodies = bodies.filter(|(_, c)| c.body.is_some());
+            let bodies: Vec<(usize, &Ir)> = bodies
+                .filter_map(|(i, _)| Some((i, rules[1 - s].get(&other.names[i])?)))
+                .collect();
+            let grips = sides[s].names.iter().map(|n| rules[s].get(n));
+            let grips: Vec<Option<Grip>> = grips.map(|c| Some(grip(c?, &bodies))).collect();
+            let side = &mut sides[s];
+            for (at, found) in grips.into_iter().enumerate() {
+                let card = &mut side.table.cards[at];
+                let found = found.filter(|_| card.stays);
+                side.levels.push(found.as_ref().and_then(|f| {
+                    let (counter, start, each) = f.level?;
+                    let (q, name) = (side.q, side.names[at]);
+                    Some((sym!("pctr:{q}:{name}:{counter}"), start, each))
+                }));
+                if let Some(found) = found {
+                    card.pins = found.pins.filter(|_| card.ties.is_none());
+                    (card.rent, card.sweeps) = (found.rent, found.sweeps);
+                }
+            }
+        }
         let mut says = FxHashMap::default();
         for (s, side) in sides.iter().enumerate() {
             let q = side.q;
@@ -1277,6 +1523,14 @@ impl Reader {
                     card.brake = Some(Brake::Kill {
                         upto: w.value(marking),
                     });
+                }
+                // (what already grew on it)
+                if let Some((place, start, each)) = side.levels[at] {
+                    let now = small(marking.at(place)).max(start);
+                    card.sweeps.retain(|s| s.level >= now);
+                    for sweep in &mut card.sweeps {
+                        sweep.before = each * (sweep.level - now);
+                    }
                 }
                 let price = |way: &Cast| {
                     let forbidden = !way.guards.iter().all(|g| g.holds(marking))

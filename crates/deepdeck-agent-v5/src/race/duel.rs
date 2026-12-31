@@ -67,6 +67,36 @@ pub struct Card {
     pub grown: Option<Grown>,
     /// The cards of the other side it cannot take out of play, by rank under 64.
     pub misses: u64,
+    /// In play, for this much and itself tapped, one creature of the other side does nothing that turn; and those it cannot
+    /// take, by rank under 64.
+    pub pins: Option<(Cost, u64)>,
+    /// In play, what each creature of either side costs its player a turn.
+    pub rent: u8,
+    /// In play, what it destroys all at once, itself with it: one entry for each choice of what.
+    pub sweeps: Vec<Sweep>,
+    /// The cards of its own side it can put into the graveyard.
+    pub throws: Vec<Throw>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Sweep {
+    pub mana: u8,
+    /// Mana to pay on an earlier turn, for what grows on it first; and what it has then.
+    pub before: u8,
+    pub level: u8,
+    /// The cards of the other side it destroys, by rank under 64.
+    pub hits: u64,
+}
+
+/// A card that can go to the graveyard, from the hand or from play.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Throw {
+    pub card: u8,
+    pub mana: u8,
+    /// It has to be in play; off: in hand.
+    pub from_play: bool,
+    /// One of these has to be in the graveyard, by rank under 64; 0: nothing.
+    pub with: u64,
 }
 
 /// A creature that grows each time one of these cards of its side is used.

@@ -3,7 +3,7 @@
 
 use super::duel::{
     Begins, Body, Brake, Card, Cost, Duel, Grown, Growth, Line, Lock, Need, Race, Seat, Source,
-    Table, Unit, Way, When,
+    Sweep, Table, Throw, Unit, Way, When,
 };
 use super::routes::arrival;
 use deepdeck_net::{Ir, ir};
@@ -109,6 +109,20 @@ fn card(of: &Ir) -> Card {
             },
         }),
         misses: number(of, "misses") as u64,
+        pins: some(of.get("pins"), |p| (cost(p), number(p, "misses") as u64)),
+        rent: byte(of, "rent"),
+        sweeps: each(of.get("sweeps"), |s| Sweep {
+            mana: byte(s, "mana"),
+            before: byte(s, "before"),
+            level: byte(s, "level"),
+            hits: number(s, "hits") as u64,
+        }),
+        throws: each(of.get("throws"), |t| Throw {
+            card: byte(t, "card"),
+            mana: byte(t, "mana"),
+            from_play: t.get("play").truthy(),
+            with: number(t, "with") as u64,
+        }),
     }
 }
 fn line(of: &Ir) -> Line {

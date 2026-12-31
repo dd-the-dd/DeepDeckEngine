@@ -24,7 +24,9 @@
 //! times are put together as if neither depended on the other. Not read at all: abilities that take life, planeswalkers, what
 //! kills a piece of a line, what protects a threat.
 
-use super::duel::{Begins, Body, Brake, Card, Cost, Grown, Growth, Seat, Table, When};
+use super::duel::{
+    Begins, Body, Brake, Card, Cost, Grown, Growth, Line, Need, Seat, Table, Unit, When,
+};
 use std::cell::RefCell;
 
 /// The renewals read at most, and the share nobody has won that is small enough to stop.
@@ -41,10 +43,15 @@ const CLOSE: f64 = 0.06;
 const EVENTS: usize = 14;
 /// The answers of one way at most.
 const DRAWN: usize = 6;
+/// The threats of one way, and the answers to them, at most.
+const HITS: usize = 24;
+const TRADES: usize = 24;
 /// What is not worth telling apart.
 const RARE: f64 = 2e-3;
 /// What a whole race survived is worth beside a win: only to tell apart what the race itself leaves equal.
 const LATER: f64 = 1e-3;
+/// The renewal a side that held everything back attacks on.
+const WAIT: usize = MOST / 2;
 const NEVER: u8 = 100;
 const NOBODY: u8 = u8::MAX;
 
@@ -55,17 +62,17 @@ struct Plan {
     opens: bool,
     /// By place in the hand: this one is not used as an answer. Burn goes at the player, a creature is the threat it is.
     kept: u32,
-    /// Its lands go at the other side's.
-    strips: bool,
+    /// By rank among its cards: this permanent is not used against the other side. A land then only makes its mana.
+    idle: u64,
     /// Cards that draw or look are paid for first.
     digs: bool,
-    /// Its creatures block: 0 none, 1 those in play, 2 all of them; the others attack.
+    /// Its creatures block: 0 none, 1 those in play, 2 all of them, 3 all of them until renewal `WAIT`; the others attack.
     holds: u8,
 }
 const FIRST: Plan = Plan {
     opens: false,
     kept: 0,
-    strips: true,
+    idle: 0,
     digs: true,
     holds: 0,
 };
@@ -85,7 +92,29 @@ struct Threat {
     there: bool,
     /// The colours it needs that no land gives yet, by rank in `Sheet::short`.
     wants: u8,
+    /// It takes no life, but a blocker no tougher than this out of the way, none of these cards.
+    clears: Option<(f64, u64)>,
 }
+const BLANK: Threat = Threat {
+    card: NOBODY,
+    cost: Cost {
+        mana: 0,
+        pips: [0; 5],
+        others: 0,
+        life: 0,
+        helpers: 0,
+        creatures: 0,
+        lands: 0,
+    },
+    body: None,
+    burn: 0.0,
+    mills: 0,
+    grows: None,
+    grown: None,
+    there: false,
+    wants: 0,
+    clears: None,
+};
 
 /// What a threat takes by each renewal, by the one it came on: `[came][by]`.
 struct Pace {
@@ -111,8 +140,15 @@ struct Trade {
     back: bool,
     /// It stands in the way of one attacker.
     wall: Option<(Body, u8)>,
-    /// Once only, before it attacks itself.
+    /// Once only, before it attacks itself; or until this renewal.
     once: bool,
+    until: u8,
+    /// One attacker does nothing, turn after turn.
+    pin: bool,
+    /// All of these cards at once, by rank under 64.
+    sweep: u64,
+    /// Each creature costs its player so much more a turn.
+    rent: u8,
     /// The first renewal it can be there.
     late: u8,
 }
@@ -127,6 +163,10 @@ const NOTHING: Trade = Trade {
     back: false,
     wall: None,
     once: false,
+    until: MOST as u8,
+    pin: false,
+    sweep: 0,
+    rent: 0,
     late: 0,
 };
 
@@ -135,9 +175,15 @@ const NOTHING: Trade = Trade {
 struct World {
     odds: f64,
     trades: Vec<Trade>,
-    /// More mana for the first spell, and the lands gone by each renewal.
+    toll: Toll,
+}
+
+/// What answers cost the other side in mana: more for its first spell; by renewal, the lands gone and what each creature costs.
+#[derive(Clone, Copy, Default, PartialEq)]
+struct Toll {
     tax: u8,
     gone: [u8; MOST],
+    rent: [u8; MOST],
 }
 
 /// A line to the win: the cards that meet each need still open, and what it costs.
@@ -148,6 +194,15 @@ struct Way {
     late: usize,
     /// The cards that replace the piece hardest to find again, once countered.
     again: u64,
+}
+
+/// What puts a card in the graveyard for a line.
+#[derive(Clone, Copy)]
+enum By {
+    There,
+    Held(u8),
+    /// One of these cards, by rank under 64.
+    Drawn(u64),
 }
 
 /// What the other side stops things with.
@@ -170,6 +225,8 @@ struct Answers {
 struct Hit {
     of: usize,
     from: usize,
+    /// The renewal it is there no more.
+    to: usize,
 }
 
 struct Sheet {
@@ -182,7 +239,10 @@ struct Sheet {
     held_lands: Vec<u8>,
     /// What it pays beside its threats: how much, from which renewal on; and each turn.
     spent: Vec<(u8, usize)>,
-    each_turn: u8,
+    each_turn: [u8; MOST],
+    /// The lands it plays for something else than their mana, first; and what each of its creatures costs it a turn.
+    apart_lands: usize,
+    rent: [u8; MOST],
     /// The threats in play and held, then one of each class still to draw, the best first; and how each goes.
     threats: Vec<Threat>,
     paces: Vec<Pace>,
@@ -292,12 +352,49 @@ fn trade(card: &Card) -> Option<(Trade, Cost)> {
     let misses = card.misses;
     Some((Trade { misses, ..found }, card.cost))
 }
-/// The same for a land in play or held: a land of the other side.
-fn strip(card: &Card) -> Option<Trade> {
-    (card.wastes || card.ties.is_some()).then_some(Trade {
-        land: true,
+/// What a permanent takes from the other side for as long as it is there, or as it goes; and the mana that costs, its own apart.
+/// Of what it may destroy all at once, the most power among these creatures.
+fn grips(card: &Card, units: &[Unit]) -> Option<(Trade, u8)> {
+    if card.wastes || card.ties.is_some() {
+        let land = Trade {
+            land: true,
+            ..NOTHING
+        };
+        return Some((land, card.ties.map_or(0, |c| c.mana)));
+    }
+    if let Some((cost, misses)) = card.pins {
+        let pin = Trade {
+            pin: true,
+            misses,
+            ..NOTHING
+        };
+        return Some((pin, cost.mana));
+    }
+    if card.rent > 0 {
+        let rent = card.rent;
+        return Some((Trade { rent, ..NOTHING }, 0));
+    }
+    let power = |hits: u64| -> f64 {
+        let of = units.iter().filter(|u| has(hits, u.card.unwrap_or(NOBODY)));
+        of.map(|u| u.body.power).sum()
+    };
+    let best = card.sweeps.iter().map(|s| (power(s.hits), s));
+    let best = best.max_by(|a, b| a.0.total_cmp(&b.0).then(b.1.before.cmp(&a.1.before)))?;
+    let (_, sweep) = Some(best).filter(|(power, _)| *power > 0.0)?;
+    let all = Trade {
+        sweep: sweep.hits,
         ..NOTHING
-    })
+    };
+    Some((all, sweep.mana.saturating_add(sweep.before)))
+}
+/// It has a use beside its mana that its player may leave out.
+fn special(card: &Card) -> bool {
+    card.stays
+        && (card.wastes || card.ties.is_some() || card.pins.is_some() || !card.sweeps.is_empty())
+        || card.land && card.rent > 0
+}
+fn idle(plan: Plan, card: u8) -> bool {
+    has(plan.idle, card)
 }
 /// `all`: a creature that takes no life counts too, for what it pays.
 fn threat(card: &Card, rank: usize, all: bool) -> Option<Threat> {
@@ -312,8 +409,7 @@ fn threat(card: &Card, rank: usize, all: bool) -> Option<Threat> {
         mills: card.mills,
         grows: card.grows,
         grown: card.grown,
-        there: false,
-        wants: 0,
+        ..BLANK
     })
 }
 
@@ -327,7 +423,14 @@ fn used(plan: Plan, at: usize) -> bool {
 }
 
 impl Answers {
-    fn new(table: &Table, seat: &Seat, plan: Plan, (after, early): (usize, usize)) -> Self {
+    fn new(
+        table: &Table,
+        (seat, against): (&Seat, &Seat),
+        plan: Plan,
+        (after, early): (usize, usize),
+        // (it has a land to play before the other side's first renewal)
+        drops: bool,
+    ) -> Self {
         let lands: f64 = seat.sources.iter().map(|s| f64::from(s.made)).sum();
         let mut out = Self {
             size: seat.pool.iter().map(|n| usize::from(*n)).sum(),
@@ -343,6 +446,7 @@ impl Answers {
         let wall = |body: Body, card: u8, late: u8, stays: u8| Trade {
             wall: Some((body, card)),
             once: plan.holds < stays,
+            until: if plan.holds == 3 { WAIT + after } else { MOST } as u8,
             late: late + after as u8,
             ..NOTHING
         };
@@ -352,10 +456,22 @@ impl Answers {
             late: 0,
             ..wall(u.body, u.card.unwrap_or(NOBODY), 0, 1)
         }));
-        if plan.strips {
-            let there = seat.play.iter().filter_map(|(c, _)| strip(card(*c)));
-            out.known.extend(there);
+        // (the mana left for it once its own is not made; what grows first takes a turn more)
+        let ready = |known: &Card, mana: u8| -> u8 {
+            let own = known.makes.map_or(0.0, |m| f64::from(m.made));
+            let left = (lands - own).max(1.0);
+            ((f64::from(mana) / left).ceil() - 1.0).clamp(0.0, 90.0) as u8
+        };
+        for (c, _) in &seat.play {
+            let known = card(*c);
+            let used = known.rent > 0 || !idle(plan, *c);
+            let found = grips(known, &against.units).filter(|_| used);
+            out.known.extend(found.map(|(found, mana)| Trade {
+                late: ready(known, mana),
+                ..found
+            }));
         }
+        let mut next = after as u8 + u8::from(!drops && after == 0);
         let opening = opener(table, &seat.hand, plan);
         for (i, c) in seat.hand.iter().enumerate() {
             let known = card(*c);
@@ -371,8 +487,17 @@ impl Answers {
             {
                 out.known.push(wall(body, *c, late(known.cost.mana), 2));
             }
-            if let Some(found) = strip(known).filter(|_| plan.strips) {
-                let late = known.ties.map_or(0, |_| 1);
+            // (one land a turn)
+            let found = grips(known, &against.units).filter(|_| !idle(plan, *c));
+            let found = found.filter(|_| known.land || castable(known));
+            if let Some((found, mana)) = found {
+                let soon = if known.land {
+                    next += 1;
+                    next - 1
+                } else {
+                    late(known.cost.mana)
+                };
+                let late = soon.max(late(mana));
                 out.known.push(Trade { late, ..found });
             }
         }
@@ -381,7 +506,17 @@ impl Answers {
             // (what may be a threat instead is one)
             let found = trade(known).filter(|_| known.sends.is_none());
             let found = found
-                .or_else(|| Some((strip(known).filter(|_| plan.strips)?, Cost::default())))
+                .or_else(|| {
+                    let used = !idle(plan, u8::try_from(c).unwrap_or(NOBODY));
+                    let known_cost = known.cost.mana;
+                    let (found, mana) = grips(known, &against.units)
+                        .filter(|_| used && (known.land || castable(known)))?;
+                    let cost = Cost {
+                        mana: known_cost.max(mana),
+                        ..Cost::default()
+                    };
+                    Some((found, cost))
+                })
                 .or_else(|| {
                     let body = known.body.filter(|_| !known.land)?;
                     castable(known).then_some((
@@ -567,16 +702,18 @@ impl Sheet {
         tables: [&Table; 2],
         seats: [&Seat; 2],
         begins: Option<Begins>,
-        // (the other side has the turn, and its draw is behind it)
-        behind: bool,
+        // (the other side has the turn: where it is in it)
+        other: Option<Begins>,
         plans: [Plan; 2],
     ) -> Self {
-        let ([table, their], [me, it], [plan, other]) = (tables, seats, plans);
+        let ([table, their], [me, it], [plan, its]) = (tables, seats, plans);
+        let behind = other.is_some_and(|b| b != Begins::Turn);
         let card = |c: &u8| &table.cards[usize::from(*c)];
         let begun = begins.filter(|b| *b != Begins::Turn);
         let mut lands: f64 = me.sources.iter().map(|s| f64::from(s.made)).sum();
         let mut hand: Vec<(usize, u8)> = me.hand.iter().copied().enumerate().collect();
-        let (mut spent, mut each_turn): (Vec<(u8, usize)>, u8) = (vec![], 0);
+        let mut spent: Vec<(u8, usize)> = vec![];
+        let (mut each_turn, mut rent) = ([0u8; MOST], [0u8; MOST]);
         let mut more = (0.0, 0.0);
         let mut held_lands: Vec<u8> = vec![];
         let opening = opener(table, &me.hand, plan);
@@ -603,7 +740,11 @@ impl Sheet {
             // (who has the turn is ahead of the other's answers to come)
             let after = usize::from(begins.is_some());
             let turn = begins.is_none() && !behind;
-            Answers::new(their, it, other, (after, usize::from(turn)))
+            let drops = !matches!(
+                other,
+                Some(Begins::Main { drops: 0 } | Begins::After { drops: 0 })
+            );
+            Answers::new(their, (it, me), its, (after, usize::from(turn)), drops)
         };
         let mut answers: Vec<usize> = vec![];
         for (at, c) in &hand {
@@ -641,14 +782,44 @@ impl Sheet {
                 hand.remove(at);
             }
         }
-        if plan.strips {
-            for (c, _) in &me.play {
-                let known = card(c);
-                if known.wastes {
-                    lands = (lands - 1.0).max(0.0);
-                } else if let Some(cost) = known.ties {
-                    each_turn = each_turn.saturating_add(cost.mana + 1);
-                }
+        // what its permanents cost it: the mana they do not make, what each use takes, and what they ask of all creatures
+        let drops = match begins {
+            Some(Begins::Main { drops } | Begins::After { drops }) => usize::from(drops),
+            _ => 1,
+        };
+        let from = |all: &mut [u8; MOST], at: usize, n: u8| {
+            let of = all.iter_mut().skip(at);
+            of.for_each(|x| *x = x.saturating_add(n));
+        };
+        for (c, _) in &me.play {
+            let known = card(c);
+            from(&mut rent, 0, known.rent);
+            let Some((found, mana)) = grips(known, &it.units).filter(|_| !idle(plan, *c)) else {
+                continue;
+            };
+            let own = known.makes.map_or(0, |m| m.made);
+            if known.wastes {
+                lands = (lands - 1.0).max(0.0);
+            } else if found.sweep != 0 {
+                lands = (lands - f64::from(own)).max(0.0);
+                spent.push((mana, 0));
+            } else if found.land || found.pin {
+                from(&mut each_turn, 0, mana.saturating_add(own));
+            }
+        }
+        let used_land = |c: &u8| {
+            let known = card(c);
+            grips(known, &it.units).filter(|_| known.land && !idle(plan, *c))
+        };
+        let mut apart_lands = 0;
+        for (found, mana) in hand.iter().filter_map(|(_, c)| used_land(c)) {
+            let at = apart_lands + usize::from(drops == 0);
+            apart_lands += 1;
+            from(&mut rent, at, found.rent);
+            if found.sweep != 0 {
+                spent.push((mana, at));
+            } else {
+                from(&mut each_turn, at, mana);
             }
         }
         // (what is paid with the graveyard is worth nothing while no card goes there)
@@ -660,7 +831,7 @@ impl Sheet {
             !locked || short <= me.graveyard.len()
         };
         let mut threats: Vec<Threat> = vec![];
-        if plan.holds == 0 {
+        if matches!(plan.holds, 0 | 3) {
             for u in &me.units {
                 let known = u.card.map(|c| card(&c));
                 let grown = known.and_then(|c| c.grown);
@@ -673,7 +844,7 @@ impl Sheet {
                     grows: known.and_then(|c| c.grows),
                     grown: grown.filter(|g| g.body.power > u.body.power),
                     there: true,
-                    wants: 0,
+                    ..BLANK
                 });
             }
         }
@@ -681,7 +852,7 @@ impl Sheet {
         for (at, c) in &hand {
             let known = card(c);
             if known.land {
-                if known.wastes && plan.strips {
+                if used_land(c).is_some() {
                     continue;
                 }
                 held_lands.extend(known.makes.map(|m| m.made).filter(|m| *m > 0));
@@ -695,7 +866,7 @@ impl Sheet {
                 burn: if answers { 0.0 } else { t.burn },
                 ..t
             });
-            held.extend(one.filter(|t| fits(t) && (plan.holds < 2 || t.body.is_none())));
+            held.extend(one.filter(|t| fits(t) && (plan.holds != 2 || t.body.is_none())));
             if known.sees > 0 && plan.digs && known.body.is_none() {
                 spent.push((known.cost.mana, 0));
                 more.0 += f64::from(known.sees);
@@ -739,14 +910,27 @@ impl Sheet {
             }
             let answer = trade(known).filter(|_| known.sends.is_none());
             if let Some((found, cost)) = answer {
+                // (their creatures stay back: it is for one that stands in the way)
+                let clears = found.board && its.holds > 0 && known.body.is_none();
                 if (!found.board || targets) && !both(known) {
-                    drain += f64::from(cost.mana) * share;
+                    drain += if clears {
+                        0.0
+                    } else {
+                        f64::from(cost.mana) * share
+                    };
                     // (the cards it takes with it are not there for anything else)
                     each.0 -= f64::from(cost.others) * share;
                     each.1 -= f64::from(cost.others) * share;
                 }
                 // (a removal that is burn too goes where there is something to remove)
                 if known.body.is_none() && targets {
+                    let way = Threat {
+                        card: u8::try_from(c).unwrap_or(NOBODY),
+                        cost,
+                        clears: Some((found.upto, found.misses)),
+                        ..BLANK
+                    };
+                    drawn.extend(clears.then_some((way, usize::from(*n))));
                     continue;
                 }
             }
@@ -754,13 +938,9 @@ impl Sheet {
                 continue;
             }
             let one = threat(known, c, pays);
-            let one = one.filter(|t| fits(t) && (plan.holds < 2 || t.body.is_none()));
+            let one = one.filter(|t| fits(t) && (plan.holds != 2 || t.body.is_none()));
             drawn.extend(one.map(|t| (t, usize::from(*n))));
         }
-        let drops = match begins {
-            Some(Begins::Main { drops } | Begins::After { drops }) => usize::from(drops),
-            _ => 1,
-        };
         let ready = me.ready.iter().map(|s| f64::from(s.made)).sum();
         let mut out = Self {
             life: it.life,
@@ -770,6 +950,8 @@ impl Sheet {
             held_lands,
             spent,
             each_turn,
+            apart_lands,
+            rent,
             threats,
             paces: vec![],
             known,
@@ -796,22 +978,28 @@ impl Sheet {
         };
         out.sees = std::array::from_fn(|n| out.cards(n, out.more.0, out.each.0));
         out.takes = std::array::from_fn(|n| out.cards(n, out.more.1, out.each.1).max(1));
+        let wait = if plan.holds == 3 { WAIT } else { 0 };
         out.paces = out
             .threats
             .iter()
-            .map(|t| out.pace(t, table, me, &hand))
+            .map(|t| out.pace(t, table, me, &hand, wait))
             .collect();
         // the best first: what each takes by the middle of the race, from the turn it can be paid for
         let mut drawn: Vec<(Threat, usize, Pace, f64)> = drawn
             .into_iter()
             .map(|(t, n)| {
-                let pace = out.pace(&t, table, me, &hand);
+                let pace = out.pace(&t, table, me, &hand, wait);
                 let short = (f64::from(t.cost.mana) - out.lands).max(1.0) as usize;
                 let from = (short + usize::from(t.cost.helpers > 0)).min(MOST / 2);
                 let worth = t.burn + pace.dealt[from][MOST / 2 + 1];
                 (t, n, pace, worth)
             })
             .collect();
+        // (what opens the way comes after the best of what goes through it)
+        let most = drawn.iter().map(|d| d.3).fold(0.0, f64::max);
+        for d in drawn.iter_mut().filter(|d| d.0.clears.is_some()) {
+            d.3 = most * 0.9;
+        }
         drawn.sort_by(|a, b| b.3.total_cmp(&a.3).then(a.0.card.cmp(&b.0.card)));
         for (t, n, pace, _) in drawn.into_iter().take(CLASSES) {
             out.threats.push(t);
@@ -830,6 +1018,8 @@ impl Sheet {
             .iter()
             .filter(|_| closes)
             .fold(0, |all, l| all | l.lines);
+        // (no card goes to a closed graveyard)
+        let shut = closes && me.locks.iter().any(|l| l.graveyard);
         let mut ways = vec![];
         for (i, line) in table.lines.iter().enumerate().take(64) {
             let ends = line.wins || line.burn >= it.life;
@@ -839,46 +1029,12 @@ impl Sheet {
             if closed >> i & 1 == 1 || !(ends || big) {
                 continue;
             }
-            let mut there: Vec<u8> = me.play.iter().map(|p| p.0).collect();
-            let mut held = hand.to_vec();
-            let mut way = Way {
-                needs: vec![],
-                mana: 0.0,
-                late: usize::from(!ends),
-                again: 0,
-            };
-            let mut possible = true;
-            let mut rarest = usize::MAX;
-            for need in &line.needs {
-                let meets = |c: &u8| need.ways.iter().any(|w| w.card == *c);
-                if need.binned.iter().any(|c| me.graveyard.contains(c)) {
-                    continue;
+            let read = |thrown| Self::way(table, me, line, hand, usize::from(!ends), shut, thrown);
+            ways.extend(read(None));
+            for (at, need) in line.needs.iter().enumerate() {
+                if !need.binned.is_empty() && !shut {
+                    ways.extend(read(Some(at)));
                 }
-                if let Some(at) = there
-                    .iter()
-                    .position(|c| need.stays && meets(c) && !need.passing.contains(c))
-                {
-                    there.remove(at);
-                    continue;
-                }
-                let of = need.ways.iter().filter(|w| w.card < 64);
-                let of = of.fold(0u64, |all, w| all | 1 << w.card);
-                let copies = copies_of(&me.pool, of);
-                if copies < rarest {
-                    (rarest, way.again) = (copies, of);
-                }
-                let cost = need.ways.iter().map(|w| w.cost.mana).min().unwrap_or(0);
-                way.mana += f64::from(cost);
-                possible &= cost < NEVER;
-                if let Some(at) = held.iter().position(meets) {
-                    held.remove(at);
-                    continue;
-                }
-                possible &= copies > 0;
-                way.needs.push(of);
-            }
-            if possible {
-                ways.push(way);
             }
         }
         ways.sort_by(|a: &Way, b| {
@@ -887,8 +1043,150 @@ impl Sheet {
                 .cmp(&b.needs.len())
                 .then(a.mana.total_cmp(&b.mana))
         });
-        ways.truncate(4);
-        ways
+        let mut kept: Vec<Way> = vec![];
+        for way in ways {
+            if !kept
+                .iter()
+                .any(|w| w.needs == way.needs && w.late <= way.late)
+            {
+                kept.push(way);
+            }
+        }
+        kept.truncate(4);
+        kept
+    }
+
+    /// What a line still needs and costs; None: it cannot be. `thrown`: that need is a card in the graveyard, and one I hold or
+    /// have in play goes there.
+    fn way(
+        table: &Table,
+        me: &Seat,
+        line: &Line,
+        hand: &[u8],
+        late: usize,
+        shut: bool,
+        thrown: Option<usize>,
+    ) -> Option<Way> {
+        let mut there: Vec<u8> = me.play.iter().map(|p| p.0).collect();
+        let mut held = hand.to_vec();
+        let mut way = Way {
+            needs: vec![],
+            mana: 0.0,
+            late,
+            again: 0,
+        };
+        let mut rarest = usize::MAX;
+        if let Some(at) = thrown {
+            let need = &line.needs[at];
+            if need.binned.iter().any(|c| me.graveyard.contains(c)) {
+                return None;
+            }
+            let (goes, mana, by) = Self::thrown(table, me, &held, need)?;
+            if let Some(i) = held.iter().position(|c| *c == goes) {
+                held.remove(i);
+            } else if let Some(i) = there.iter().position(|c| *c == goes) {
+                there.remove(i);
+            }
+            way.mana += f64::from(mana);
+            match by {
+                By::Held(card) => {
+                    let i = held.iter().position(|c| *c == card)?;
+                    held.remove(i);
+                }
+                By::There => {}
+                By::Drawn(of) => {
+                    (rarest, way.again) = (copies_of(&me.pool, of), of);
+                    way.needs.push(of);
+                }
+            }
+        }
+        for (at, need) in line.needs.iter().enumerate() {
+            let meets = |c: &u8| need.ways.iter().any(|w| w.card == *c);
+            if thrown == Some(at) || need.binned.iter().any(|c| me.graveyard.contains(c)) {
+                continue;
+            }
+            if shut && !need.binned.is_empty() {
+                return None;
+            }
+            if let Some(at) = there
+                .iter()
+                .position(|c| need.stays && meets(c) && !need.passing.contains(c))
+            {
+                there.remove(at);
+                continue;
+            }
+            let of = need.ways.iter().filter(|w| w.card < 64);
+            let of = of.fold(0u64, |all, w| all | 1 << w.card);
+            let copies = copies_of(&me.pool, of);
+            if copies < rarest {
+                (rarest, way.again) = (copies, of);
+            }
+            let cost = need.ways.iter().map(|w| w.cost.mana).min().unwrap_or(0);
+            way.mana += f64::from(cost);
+            if cost >= NEVER {
+                return None;
+            }
+            if let Some(at) = held.iter().position(meets) {
+                held.remove(at);
+                continue;
+            }
+            if copies == 0 {
+                return None;
+            }
+            way.needs.push(of);
+        }
+        Some(way)
+    }
+
+    /// The card of this need that can go to the graveyard for the least mana, what that costs, and what puts it there: something
+    /// in play or held if any, else any card still to draw that does.
+    fn thrown(table: &Table, me: &Seat, held: &[u8], need: &Need) -> Option<(u8, u8, By)> {
+        let mut sure: Option<(u8, u8, By)> = None;
+        let mut far: Option<(u8, u8, By)> = None;
+        for card in &need.binned {
+            let mine = held.contains(card);
+            let play = me.play.iter().any(|(c, _)| c == card);
+            for (by, known) in table.cards.iter().enumerate().take(64) {
+                let by = by as u8;
+                for throw in known.throws.iter().filter(|t| t.card == *card) {
+                    let first = match throw.from_play {
+                        true if play => 0,
+                        true if mine => table.cards[usize::from(*card)].cost.mana,
+                        false if mine => 0,
+                        _ => continue,
+                    };
+                    let fed = throw.with == 0 || me.graveyard.iter().any(|c| has(throw.with, *c));
+                    if first >= NEVER || !fed {
+                        continue;
+                    }
+                    let mana = first.saturating_add(throw.mana);
+                    let cast = mana.saturating_add(known.cost.mana);
+                    let found = if me.play.iter().any(|(c, _)| *c == by) {
+                        (*card, mana, By::There)
+                    } else if !castable(known) {
+                        continue;
+                    } else if held.contains(&by) {
+                        (*card, cast, By::Held(by))
+                    } else if me.pool.get(usize::from(by)).is_some_and(|n| *n > 0) {
+                        // (any of them: at the price of the cheapest)
+                        let (mut all, mut least) = (1u64 << by, cast);
+                        if let Some((known, price, By::Drawn(of))) = far
+                            && known == *card
+                        {
+                            (all, least) = (all | of, least.min(price));
+                        }
+                        far = Some((*card, least, By::Drawn(all)));
+                        continue;
+                    } else {
+                        continue;
+                    };
+                    if sure.is_none_or(|(_, price, _)| found.1 < price) {
+                        sure = Some(found);
+                    }
+                }
+            }
+        }
+        sure.or(far)
     }
 
     /// The colours a threat needs that the lands there do not give, and which lands to draw would.
@@ -935,7 +1233,7 @@ impl Sheet {
     }
 
     /// What this threat takes by each renewal, whenever it comes.
-    fn pace(&self, t: &Threat, table: &Table, me: &Seat, hand: &[u8]) -> Pace {
+    fn pace(&self, t: &Threat, table: &Table, me: &Seat, hand: &[u8], wait: usize) -> Pace {
         let share = |mask: u64| copies_of(&self.pool, mask) as f64 / self.size.max(1) as f64;
         // (the cards that make it grow: those in play that are their own cost, then one held a turn, then those drawn)
         let fed: [f64; MOST] = std::array::from_fn(|i| {
@@ -982,7 +1280,7 @@ impl Sheet {
             bodies: vec![],
         };
         for from in 0..MOST {
-            let first = from + usize::from(!(body.haste || t.there));
+            let first = (from + usize::from(!(body.haste || t.there))).max(wait);
             let mut sum = 0.0;
             pace.dealt.push(std::array::from_fn(|i| {
                 if t.body.is_some() && i >= first && !(self.attacked && i == 0) {
@@ -1079,9 +1377,10 @@ impl Sheet {
         for (i, m) in out.iter_mut().enumerate() {
             let drawn = lands.iter().filter(|from| **from <= i).count();
             most += if i == 0 { self.drops } else { 1 };
+            let room = most.saturating_sub(self.apart_lands);
             played = (played + if i == 0 { self.drops } else { 1 })
                 .min(self.held_lands.len() + drawn)
-                .min(most);
+                .min(room);
             let held = self.held_lands.iter().take(played);
             let held: f64 = held.map(|m| f64::from(*m)).sum();
             let drops = held + played.saturating_sub(self.held_lands.len()) as f64;
@@ -1094,7 +1393,7 @@ impl Sheet {
             owed += self.drain * (self.seen(i) - before) as f64;
             let paid = owed.floor().min(there + drops);
             owed -= paid;
-            *m = (there + drops - paid - f64::from(self.each_turn)).max(0.0);
+            *m = (there + drops - paid - f64::from(self.each_turn[i])).max(0.0);
         }
         out
     }
@@ -1112,8 +1411,8 @@ impl Sheet {
     }
 
     /// When each of these threats comes: on the first renewal that has the whole of what it costs.
-    fn deploy(&self, reading: &mut Reading, tax: u8, left: &[u8; MOST]) {
-        let (n, mut left, mut tax) = (MOST - 1, *left, tax);
+    fn deploy(&self, reading: &mut Reading, toll: &Toll, left: &[u8; MOST]) {
+        let (n, mut left, mut tax) = (MOST - 1, *left, toll.tax);
         let mut exiled = 0.0;
         let mut creatures = [0u8; MOST];
         let mut milled = [0u8; MOST];
@@ -1167,76 +1466,222 @@ impl Sheet {
                 let Some(from) = from else { continue };
                 creatures[from] += u8::from(t.body.is_some());
                 milled[from] += if self.locked || t.there { 0 } else { t.mills };
-                reading.hits.push(Hit { of: *of, from });
+                // (what it costs to keep, turn after turn: gone on the first that has not that much)
+                let begun = usize::from(!t.there || self.now.is_some());
+                let to = (from + begun..MOST).filter(|_| t.body.is_some()).find(|i| {
+                    let rent = self.rent[*i].saturating_add(toll.rent[*i]);
+                    let gone = left[*i] < rent;
+                    left[*i] = left[*i].saturating_sub(rent);
+                    gone
+                });
+                let to = to.unwrap_or(MOST);
+                reading.hits.push(Hit { of: *of, from, to });
             }
         }
     }
 
-    /// The life they take by the renewal `n`, these exchanges made: each takes the most it can, and one thing.
+    /// The life they take by the renewal `n`, these exchanges made: each takes one thing, and all together the most they can.
     fn taken(&self, hits: &[Hit], trades: &[Trade], n: usize) -> f64 {
-        let mut left = [0.0f64; 40];
-        let hits = &hits[..hits.len().min(40)];
-        for (l, h) in left.iter_mut().zip(hits) {
-            if h.from <= n {
-                *l = self.paces[h.of].dealt[h.from][n] + self.threats[h.of].burn;
+        let hits = &hits[..hits.len().min(HITS)];
+        let trades = &trades[..trades.len().min(TRADES)];
+        let mut left = [0.0f64; HITS];
+        // (the last turn it takes something, and what it took before a turn)
+        let last = |h: &Hit| n.min(h.to.saturating_sub(1));
+        let since = |h: &Hit, from: usize, to: usize| -> f64 {
+            let dealt = &self.paces[h.of].dealt[h.from];
+            let to = to.min(last(h));
+            if from > to {
+                return 0.0;
             }
+            dealt[to] - if from == 0 { 0.0 } else { dealt[from - 1] }
+        };
+        for (l, h) in left.iter_mut().zip(hits).filter(|(_, h)| h.from <= n) {
+            *l = since(h, 0, n) + self.threats[h.of].burn;
         }
-        let mut struck = 0u64;
-        for trade in trades.iter().filter(|t| usize::from(t.late) <= n) {
-            let late = usize::from(trade.late);
-            let lost = |x: usize, h: &Hit| -> f64 {
-                let (t, pace) = (&self.threats[h.of], &self.paces[h.of]);
-                if struck >> x & 1 == 1 || has(trade.misses, t.card) {
-                    return 0.0;
-                }
-                let dealt = &pace.dealt[h.from];
-                if trade.stack || trade.held {
-                    // (on its way after the answer is there; or still held then)
-                    let on_time = h.from >= late + usize::from(trade.held);
-                    return if t.there || !on_time { 0.0 } else { left[x] };
-                }
-                let start = late.max(h.from);
-                if start > n || t.body.is_none() {
-                    return 0.0;
-                }
-                let before = if start == 0 { 0.0 } else { dealt[start - 1] };
-                let [new, next] = pace.bodies[h.from];
-                let body = if late > h.from { next } else { new };
-                if let Some((wall, _)) = trade.wall {
-                    let free = body.apart || next.flies && !(wall.flies || wall.reaches);
-                    if free || body.power <= 0.0 && next.power <= 0.0 {
-                        return 0.0;
-                    }
-                    // (one that dies alone stops one attack)
-                    let stops = wall.toughness > next.power || wall.power >= next.toughness;
-                    // (it is not attacked into: the turn is lost, and no more)
-                    return if trade.once && !stops {
-                        0.0
-                    } else if stops && !trade.once {
-                        dealt[n] - before
-                    } else {
-                        next.power.min(dealt[n] - before)
-                    };
-                }
-                if !trade.board || body.apart || body.toughness > trade.upto {
-                    return 0.0;
-                }
-                let again = if trade.back { start + 1 } else { MOST };
-                let after = if again <= n {
-                    pace.dealt[again][n]
+        let mut swept = 0u64;
+        for trade in trades.iter().filter(|t| t.sweep != 0) {
+            let hit = |x: usize, h: &Hit, t: usize| -> f64 {
+                let known = has(trade.sweep, self.threats[h.of].card) && swept >> x & 1 == 0;
+                if known && h.from <= t {
+                    since(h, t, n)
                 } else {
                     0.0
-                };
-                (dealt[n] - before - after).max(0.0)
+                }
             };
-            let best = hits.iter().enumerate().map(|(x, h)| (x, lost(x, h)));
-            let best = best.max_by(|a, b| a.1.total_cmp(&b.1));
-            if let Some((x, lost)) = best.filter(|(_, l)| *l > 0.0) {
-                struck |= 1 << x;
-                left[x] -= lost;
+            let all =
+                |t: usize| -> f64 { hits.iter().enumerate().map(|(x, h)| hit(x, h, t)).sum() };
+            let best = (usize::from(trade.late)..=n).max_by(|a, b| all(*a).total_cmp(&all(*b)));
+            let Some(at) = best.filter(|t| all(*t) > 0.0) else {
+                continue;
+            };
+            let mut gone = swept;
+            for (x, h) in hits.iter().enumerate() {
+                let lost = hit(x, h, at);
+                if lost > 0.0 {
+                    left[x] -= lost;
+                    gone |= 1 << x;
+                }
+            }
+            swept = gone;
+        }
+        // (a blocker stands until it is taken out of the way: the best it can take)
+        let mut ends = [0u8; TRADES];
+        for (end, trade) in ends.iter_mut().zip(trades) {
+            *end = trade.until;
+        }
+        for h in hits.iter().filter(|h| h.from <= n) {
+            let Some((upto, misses)) = self.threats[h.of].clears else {
+                continue;
+            };
+            let walls = trades.iter().zip(&ends).enumerate();
+            let walls = walls.filter_map(|(i, (t, end))| {
+                let (body, card) = t.wall.filter(|_| *end == t.until)?;
+                let takes = body.toughness <= upto && !has(misses, card);
+                takes.then_some((i, body.power + body.toughness))
+            });
+            if let Some((i, _)) = walls.max_by(|a, b| a.1.total_cmp(&b.1)) {
+                ends[i] = ends[i].min(trades[i].late.max(h.from as u8));
             }
         }
-        left.iter().sum::<f64>()
+        let lost = |i: usize, x: usize| -> f64 {
+            let (trade, h) = (&trades[i], &hits[x]);
+            let (t, pace) = (&self.threats[h.of], &self.paces[h.of]);
+            if h.from > n || swept >> x & 1 == 1 || has(trade.misses, t.card) {
+                return 0.0;
+            }
+            let late = usize::from(trade.late);
+            if trade.stack || trade.held {
+                // (on its way after the answer is there; or still held then)
+                let on_time = h.from >= late + usize::from(trade.held);
+                return if t.there || !on_time { 0.0 } else { left[x] };
+            }
+            let start = late.max(h.from);
+            if t.body.is_none() {
+                return 0.0;
+            }
+            let [new, next] = pace.bodies[h.from];
+            let body = if late > h.from { next } else { new };
+            if trade.pin {
+                return if body.apart { 0.0 } else { since(h, start, n) };
+            }
+            if let Some((wall, _)) = trade.wall {
+                let free = body.apart || next.flies && !(wall.flies || wall.reaches);
+                let end = usize::from(ends[i]);
+                if free || start >= end || body.power <= 0.0 && next.power <= 0.0 {
+                    return 0.0;
+                }
+                // (one that dies alone stops one attack)
+                let stops = wall.toughness > next.power || wall.power >= next.toughness;
+                let all = since(h, start, end - 1);
+                // (it is not attacked into: the turn is lost, and no more)
+                return match (trade.once, stops) {
+                    (true, false) => 0.0,
+                    (false, true) => all,
+                    _ => next.power.min(all),
+                };
+            }
+            if !trade.board || body.apart || body.toughness > trade.upto {
+                return 0.0;
+            }
+            let after = if trade.back && start < n {
+                pace.dealt[start + 1][n]
+            } else {
+                0.0
+            };
+            (since(h, start, n) - after).max(0.0)
+        };
+        // (each answer in its turn takes the best left, or the best one that has another way moves over: the most they can
+        // take together)
+        let mut by = [NOBODY; HITS];
+        let mut sum: f64 = left[..hits.len()].iter().sum();
+        let answers = trades.iter().enumerate();
+        for (i, _) in answers.filter(|(_, t)| usize::from(t.late) <= n && t.sweep == 0) {
+            let mut gain = [0.0f64; HITS];
+            let mut best = (0.0, 0);
+            for (x, g) in gain.iter_mut().enumerate().take(hits.len()) {
+                *g = lost(i, x);
+                if *g > best.0 {
+                    best = (*g, x);
+                }
+            }
+            if best.0 <= 0.0 {
+                continue;
+            }
+            if by[best.1] == NOBODY {
+                by[best.1] = i as u8;
+                sum -= best.0;
+                continue;
+            }
+            let mut came = [NOBODY; HITS];
+            for _ in 0..hits.len() {
+                let mut moved = false;
+                for x in 0..hits.len() {
+                    let owner = by[x];
+                    if owner == NOBODY || gain[x] <= 0.0 {
+                        continue;
+                    }
+                    let spare = gain[x] - lost(usize::from(owner), x);
+                    for y in (0..hits.len()).filter(|y| *y != x) {
+                        let more = lost(usize::from(owner), y);
+                        if more > 0.0 && spare + more > gain[y] + 1e-9 {
+                            (gain[y], came[y], moved) = (spare + more, x as u8, true);
+                        }
+                    }
+                }
+                if !moved {
+                    break;
+                }
+            }
+            let worth = |x: usize| match by[x] {
+                NOBODY => gain[x],
+                owner => gain[x] - lost(usize::from(owner), x),
+            };
+            let end = (0..hits.len()).max_by(|a, b| worth(*a).total_cmp(&worth(*b)));
+            let Some(mut x) = end.filter(|x| worth(*x) > 1e-9) else {
+                continue;
+            };
+            sum -= worth(x);
+            for _ in 0..hits.len() {
+                let from = came[x];
+                if from == NOBODY {
+                    break;
+                }
+                by[x] = by[usize::from(from)];
+                x = usize::from(from);
+            }
+            by[x] = i as u8;
+        }
+        sum
+    }
+
+    /// Two answers that do the same to each of these threats, whenever it comes.
+    fn alike(&self, a: &Trade, b: &Trade) -> bool {
+        let same = Trade {
+            upto: b.upto,
+            misses: b.misses,
+            wall: b.wall,
+            ..*a
+        };
+        if same != *b || a.wall.is_some() != b.wall.is_some() {
+            return false;
+        }
+        let bodies = |of: usize| {
+            let known = self.threats[of].body.is_some();
+            let paces = self.paces[of].bodies.iter().take(WAIT);
+            paces.filter(move |_| known)
+        };
+        (0..self.threats.len()).all(|of| {
+            let card = self.threats[of].card;
+            let does = |t: &Trade, [new, next]: &[Body; 2]| match t.wall {
+                Some((wall, _)) => (
+                    next.flies && !(wall.flies || wall.reaches),
+                    wall.toughness > next.power || wall.power >= next.toughness,
+                ),
+                None => (new.toughness <= t.upto, next.toughness <= t.upto),
+            };
+            has(a.misses, card) == has(b.misses, card)
+                && bodies(of).all(|pair| does(a, pair) == does(b, pair))
+        })
     }
 
     /// The answers still to draw, the worst for this side first, those that take nothing from it left out.
@@ -1249,7 +1694,7 @@ impl Sheet {
         let mana = self.mana(&[1, 3, 5]);
         let harm = |trade: Trade, reading: &mut Reading| {
             let world = World::of(1.0, &[trade]);
-            self.deploy(reading, world.tax, &self.left(&mana, &world.gone));
+            self.deploy(reading, &world.toll, &self.left(&mana, &world.toll.gone));
             self.taken(&reading.hits, &world.trades, n)
         };
         let alone = harm(NOTHING, &mut reading);
@@ -1263,7 +1708,18 @@ impl Sheet {
             }
         }
         ranked.sort_by(|a, b| a.0.total_cmp(&b.0));
-        self.answers.drawn = ranked.into_iter().map(|(_, t)| t).collect();
+        // (what does the same here is one class of cards)
+        let mut kept: Vec<(Trade, usize, u8)> = vec![];
+        for (_, (trade, copies, mana)) in ranked {
+            let same = kept
+                .iter_mut()
+                .find(|(t, _, m)| *m == mana && self.alike(t, &trade));
+            match same {
+                Some((_, n, _)) => *n += copies,
+                None => kept.push((trade, copies, mana)),
+            }
+        }
+        self.answers.drawn = kept;
     }
 
     /// The answers the other side has and when, the likeliest ways first, with their odds.
@@ -1293,7 +1749,7 @@ impl Sheet {
             // (two that take the same are one)
             let same = worlds
                 .iter_mut()
-                .find(|w| w.trades == made.trades && w.tax == made.tax && w.gone == made.gone);
+                .find(|w| w.trades == made.trades && w.toll == made.toll);
             match same {
                 Some(w) => w.odds += made.odds,
                 None => worlds.push(made),
@@ -1318,14 +1774,12 @@ impl Sheet {
             return out;
         }
         // (the answers that leave the same mana are read on the same plays)
-        let mut groups: Vec<(u8, &[u8; MOST], Vec<usize>)> = vec![];
+        let mut groups: Vec<(&Toll, Vec<usize>)> = vec![];
         for (w, world) in worlds.iter().enumerate() {
-            let same = groups
-                .iter_mut()
-                .find(|(tax, gone, _)| *tax == world.tax && **gone == world.gone);
+            let same = groups.iter_mut().find(|(toll, _)| **toll == world.toll);
             match same {
-                Some((.., of)) => of.push(w),
-                None => groups.push((world.tax, &world.gone, vec![w])),
+                Some((_, of)) => of.push(w),
+                None => groups.push((&world.toll, vec![w])),
             }
         }
         let lands = self.lands_left.len();
@@ -1365,15 +1819,15 @@ impl Sheet {
                 }
             }
             let mana = self.mana(&drawn);
-            for ((tax, gone, _), plays) in groups.iter().zip(&mut plays) {
-                self.deploy(&mut reading, *tax, &self.left(&mana, gone));
+            for ((toll, _), plays) in groups.iter().zip(&mut plays) {
+                self.deploy(&mut reading, toll, &self.left(&mana, &toll.gone));
                 match plays.iter_mut().find(|(_, hits)| *hits == reading.hits) {
                     Some((odds, _)) => *odds += way.odds,
                     None => plays.push((way.odds, reading.hits.clone())),
                 }
             }
         }
-        for ((.., of), plays) in groups.iter().zip(&plays) {
+        for ((_, of), plays) in groups.iter().zip(&plays) {
             for (odds, hits) in plays {
                 let won =
                     |trades: &[Trade], n: usize| self.taken(hits, trades, n) >= self.life - 1e-9;
@@ -1397,9 +1851,9 @@ impl Sheet {
         let dear = self.ways.iter().map(|w| w.mana).fold(0.0, f64::max);
         let read = |mana: &[f64; MOST], size: usize, seen: usize| -> f64 {
             let of = worlds.iter().map(|world| {
-                let left = self.left(mana, &world.gone);
+                let left = self.left(mana, &world.toll.gone);
                 let most = left[..=n].iter().max().copied().unwrap_or(0);
-                let mana = f64::from(most) - f64::from(world.tax);
+                let mana = f64::from(most) - f64::from(world.toll.tax);
                 let stops = world.trades.iter();
                 let stops = stops.filter(|t| (t.stack || t.held) && usize::from(t.late) <= n);
                 let stops = stops.count();
@@ -1417,7 +1871,11 @@ impl Sheet {
         // (the lands to draw are told apart only when their mana is wanted)
         let bare = self.mana(&[]);
         let spent: u8 = self.spent.iter().map(|(p, _)| *p).sum();
-        let taxed = worlds.iter().map(|w| w.tax + w.gone[n]).max().unwrap_or(0);
+        let taxed = worlds
+            .iter()
+            .map(|w| w.toll.tax + w.toll.gone[n])
+            .max()
+            .unwrap_or(0);
         if self.land_copies == 0 || bare[0] >= dear + f64::from(spent) + f64::from(taxed) {
             return read(&bare, self.size, seen);
         }
@@ -1551,10 +2009,15 @@ impl World {
         };
         for trade in trades {
             if let Some(more) = trade.unless {
-                out.tax = out.tax.saturating_add(more);
+                out.toll.tax = out.toll.tax.saturating_add(more);
             } else if trade.land {
                 let late = usize::from(trade.late).min(MOST);
-                out.gone[late..].iter_mut().for_each(|n| *n += 1);
+                out.toll.gone[late..].iter_mut().for_each(|n| *n += 1);
+            } else if trade.rent > 0 {
+                // (a second one of these is the same one again)
+                let late = usize::from(trade.late).min(MOST);
+                let of = out.toll.rent[late..].iter_mut();
+                of.for_each(|n| *n = (*n).max(trade.rent));
             } else {
                 out.trades.push(*trade);
             }
@@ -1609,8 +2072,14 @@ impl Match<'_> {
         let begins = (q == self.first).then_some(self.begins);
         let of = |x: usize| (self.tables[x], self.seats[x], plans[x]);
         let ((table, seat, plan), (their, it, other)) = (of(q), of(1 - q));
-        let behind = begins.is_none() && self.begins != Begins::Turn;
-        Sheet::new([table, their], [seat, it], begins, behind, [plan, other])
+        let their_turn = begins.is_none().then_some(self.begins);
+        Sheet::new(
+            [table, their],
+            [seat, it],
+            begins,
+            their_turn,
+            [plan, other],
+        )
     }
     /// Its chance to win on each renewal, so many ways to draw told apart; read once for each pair of plans.
     fn hazard(&self, q: usize, plans: [Plan; 2], apart: (usize, usize)) -> [f64; MOST] {
@@ -1660,12 +2129,15 @@ impl Match<'_> {
                 });
             }
         }
-        let strips = seat.play.iter().any(|(c, _)| strip(card(c)).is_some());
-        if strips || any(&|c| strip(c).is_some()) {
-            out.push(Plan {
-                strips: !plan.strips,
-                ..plan
-            });
+        let mut told = 0u64;
+        for c in seat.play.iter().map(|(c, _)| c).chain(&seat.hand) {
+            if *c < 64 && special(card(c)) && !has(told, *c) {
+                told |= 1 << c;
+                out.push(Plan {
+                    idle: plan.idle ^ 1 << c,
+                    ..plan
+                });
+            }
         }
         if any(&|c| c.sees > 0 && c.body.is_none()) {
             out.push(Plan {
@@ -1675,8 +2147,8 @@ impl Match<'_> {
         }
         let attacked = it.units.iter().any(|u| u.body.power > 0.0);
         if attacked && !seat.units.is_empty() || any(&|c| c.body.is_some() && !c.land) {
-            out.extend([1, 2].map(|more| Plan {
-                holds: (plan.holds + more) % 3,
+            out.extend([1, 2, 3].map(|more| Plan {
+                holds: (plan.holds + more) % 4,
                 ..plan
             }));
         }
@@ -1844,16 +2316,25 @@ pub fn silent(table: &Table, card: usize) -> bool {
         known.brake,
         Some(Brake::Kill { .. } | Brake::Counter { .. })
     );
-    !(known.land || taken || piece || known.sees > 0 || known.opens || known.sends.is_some())
+    let held = known.pins.is_some() || known.rent > 0 || !known.sweeps.is_empty();
+    !(known.land
+        || taken
+        || piece
+        || held
+        || known.sees > 0
+        || known.opens
+        || known.sends.is_some())
         && threat(known, card, false).is_none()
 }
 
 #[cfg(test)]
 mod tests {
-    use super::super::duel::{Body, Cost, Line, Lock, Need, Source, Unit, Way as By};
+    use super::super::duel::{Body, Cost, Line, Lock, Need, Source, Unit, Way as Meets};
     use super::*;
     use crate::deck::line_odds::comb;
 
+    /// The other side has the turn, its draw behind it.
+    const BEHIND: Option<Begins> = Some(Begins::Main { drops: 1 });
     fn is(found: f64, expected: f64) {
         assert!((found - expected).abs() < 1e-9, "{found}, not {expected}");
     }
@@ -1883,10 +2364,10 @@ mod tests {
     }
     fn wins(needs: &[u8]) -> Line {
         let need = |card: &u8| Need {
-            ways: vec![By {
+            ways: vec![Meets {
                 card: *card,
                 cost: piece().cost,
-                ..By::default()
+                ..Meets::default()
             }],
             stays: true,
             binned: vec![],
@@ -1927,7 +2408,7 @@ mod tests {
         me.graveyard = vec![0; 3];
         let it = seat(0, &[]);
         let won =
-            |me: &Seat| Sheet::new([&table, &empty], [me, &it], None, true, [FIRST; 2]).won(8);
+            |me: &Seat| Sheet::new([&table, &empty], [me, &it], None, BEHIND, [FIRST; 2]).won(8);
         assert!(won(&me) > 0.0);
         me.locks.push(Lock {
             graveyard: true,
@@ -1952,7 +2433,8 @@ mod tests {
         };
         let (mut me, it) = (seat(4, &[2, 0, 1, 37]), seat(0, &[40]));
         me.play = vec![(0, 0), (1, 0)];
-        let won = |me: &Seat| Sheet::new([&mine, &none], [me, &it], None, true, [FIRST; 2]).won(0);
+        let won =
+            |me: &Seat| Sheet::new([&mine, &none], [me, &it], None, BEHIND, [FIRST; 2]).won(0);
         // one draw, two copies of the card that fetches
         is(won(&me), 2.0 / 40.0);
         me.graveyard = vec![2];
@@ -1972,7 +2454,7 @@ mod tests {
         let (me, it) = (seat(4, &[4, 4, 4, 28]), seat(0, &[40]));
         let miss = |copies: i64, n: i64| comb(40 - copies, n) as f64 / comb(40, n) as f64;
         let read = |mine: &Table| {
-            let sheet = Sheet::new([mine, &none], [&me, &it], None, true, [FIRST; 2]);
+            let sheet = Sheet::new([mine, &none], [&me, &it], None, BEHIND, [FIRST; 2]);
             (0..8).map(|n| sheet.won(n)).collect::<Vec<f64>>()
         };
         for (n, found) in read(&mine).into_iter().enumerate() {
@@ -2007,7 +2489,7 @@ mod tests {
         let mut it = seat(0, &[40]);
         let blocks = Plan { holds: 1, ..FIRST };
         let when = |me: &Seat, it: &Seat| {
-            let sheet = Sheet::new([&none, &none], [me, it], None, true, [FIRST, blocks]);
+            let sheet = Sheet::new([&none, &none], [me, it], None, BEHIND, [FIRST, blocks]);
             sheet.hazard().iter().position(|h| *h >= 1.0)
         };
         assert_eq!(when(&me, &it), Some(3));
@@ -2213,7 +2695,7 @@ mod tests {
         me.hand = vec![0];
         let mut it = seat(3, &[0, 40]);
         let read =
-            |it: &Seat| Sheet::new([&mine, &their], [&me, it], None, true, [FIRST; 2]).won(0);
+            |it: &Seat| Sheet::new([&mine, &their], [&me, it], None, BEHIND, [FIRST; 2]).won(0);
         is(read(&it), 1.0);
         it.hand = vec![0];
         is(read(&it), 0.1);
@@ -2290,8 +2772,9 @@ mod tests {
         let mut me = seat(3, &[40]);
         me.hidden = 3;
         let it = seat(0, &[40]);
-        let read =
-            |me: &Seat| Sheet::new([&table, &plain()], [me, &it], None, true, [FIRST; 2]).hazard();
+        let read = |me: &Seat| {
+            Sheet::new([&table, &plain()], [me, &it], None, BEHIND, [FIRST; 2]).hazard()
+        };
         let hidden = read(&me);
         me.hidden = 0;
         me.hand = vec![0; 3];
@@ -2313,7 +2796,7 @@ mod tests {
         let mut me = seat(3, &[2, 38]);
         me.hidden = 5;
         let it = seat(0, &[40]);
-        let sheet = Sheet::new([&table, &plain()], [&me, &it], None, true, [FIRST; 2]);
+        let sheet = Sheet::new([&table, &plain()], [&me, &it], None, BEHIND, [FIRST; 2]);
         // held or drawn by the first turn, two attacks later
         is(sheet.won(1), 0.0);
         let found = sheet.won(3);
@@ -2346,7 +2829,7 @@ mod tests {
         me.hand = vec![0];
         let it = seat(0, &[40]);
         let read =
-            |me: &Seat| Sheet::new([&table, &plain()], [me, &it], None, true, [FIRST; 2]).won(3);
+            |me: &Seat| Sheet::new([&table, &plain()], [me, &it], None, BEHIND, [FIRST; 2]).won(3);
         is(read(&me), 1.0);
         me.sources = vec![source(1); 2];
         let found = read(&me);
@@ -2383,7 +2866,7 @@ mod tests {
         let mut it = seat(0, &[40]);
         it.life = 14.0;
         let when = |me: &Seat| {
-            let sheet = Sheet::new([&table, &plain()], [me, &it], None, true, [FIRST; 2]);
+            let sheet = Sheet::new([&table, &plain()], [me, &it], None, BEHIND, [FIRST; 2]);
             sheet.hazard().iter().position(|h| *h >= 1.0)
         };
         let grown = when(&me).expect("it wins");
