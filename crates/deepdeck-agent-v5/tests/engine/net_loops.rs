@@ -41,6 +41,7 @@ const SINKER: Printed = (
     "1/1",
     "When this creature enters, you may search your library for an artifact card, put it into your graveyard, then shuffle.",
 );
+const WALL: Printed = ("Plain Wall", "Creature — Wall", "{2}", "0/7", "Defender");
 const OGRE: Printed = ("Plain Ogre", "Creature — Ogre", "{1}{R}", "3/3", "");
 const MOUNTAIN: Printed = ("Mountain", "Basic Land — Mountain", "", "", "{T}: Add {R}.");
 
@@ -67,15 +68,17 @@ fn sorted(cards: impl IntoIterator<Item = deepdeck_net::Sym>) -> Vec<String> {
 
 #[test]
 fn a_loop_that_wins_is_a_line_of_the_deck_with_its_needs() {
-    let found = lines(&[OGRE, LENS, PRESS, SWAPPER, MOUNTAIN]);
+    let found = lines(&[OGRE, SINKER, LENS, PRESS, SWAPPER, MOUNTAIN]);
     let told = format!("{:?} {:?}", found.loops, found.sought);
     let pieces = ["Scrap Swapper", "Sly Lens", "Spark Press"];
     let wins = found.loops.iter().find(|l| l.gain.push.life > 0.0);
     assert_eq!(sorted(wins.expect(&told).cards()), pieces, "{told}");
     let line = found.lines.iter().find(|line| line.family == *"loop");
-    let line = line.expect("a line of the deck");
+    let line = line.expect(&told);
     assert_eq!(sorted(line.goal.iter().copied()), pieces);
-    assert_eq!(line.needs.len(), 3, "{line:?}");
+    let sinks = line.needs.iter().flat_map(|need| &need.ways);
+    let sinks = sinks.filter(|way| way.card == *"Scrap Sinker").count();
+    assert!(sinks > 0, "{line:?}");
     assert_eq!((found.sought.left, found.sought.cut), (0, 0), "{told}");
 }
 
@@ -100,7 +103,10 @@ fn without_what_untaps_the_source_there_is_no_loop() {
 /// A piece is missing: what puts it where the loop needs it is played before a better body of the same cost.
 #[test]
 fn the_card_that_finds_the_missing_piece_comes_first() {
-    let cards = Match::new(&[OGRE, SINKER, LENS, PRESS, SWAPPER, MOUNTAIN], &[MOUNTAIN]);
+    let cards = Match::new(
+        &[OGRE, SINKER, LENS, PRESS, SWAPPER, MOUNTAIN],
+        &[WALL, MOUNTAIN],
+    );
     let there = json!({
         "turnNumber": 5, "activePlayerId": "me", "step": "precombatMain",
         "players": [
@@ -108,7 +114,7 @@ fn the_card_that_finds_the_missing_piece_comes_first() {
              "library": named(&["Mountain", "Spark Press", "Mountain", "Mountain"]),
              "hand": named(&["Plain Ogre", "Scrap Sinker"]),
              "battlefield": named(&["Scrap Swapper", "Sly Lens", "Mountain", "Mountain"])},
-            {"playerId": "opponent", "life": 20, "library": vec![at("Mountain", json!({})); 12]},
+            {"playerId": "opponent", "life": 20, "battlefield": named(&["Plain Wall"]), "library": vec![at("Mountain", json!({})); 12]},
         ],
     });
     let agent = cards.agent();
@@ -119,12 +125,15 @@ fn the_card_that_finds_the_missing_piece_comes_first() {
         }
         let taken = answer(&agent, state, request);
         let label = request.options[taken].label.clone();
+        let why = agent.last_decision_explanation().json(false);
         let cast = label.contains("Ogre") || label.contains("Sinker");
-        played.push(label);
+        played.push(format!("{label} [{why}]"));
         (!cast).then_some(taken)
     });
     assert!(
-        played.last().is_some_and(|l| l.contains("Sinker")),
+        played
+            .last()
+            .is_some_and(|l| l.starts_with("Cast Scrap Sinker")),
         "{played:?}"
     );
 }

@@ -29,6 +29,9 @@ const POSITIONS: usize = 200;
 /// What each colour of mana is while a loop is looked for: it may begin with mana, and has to give it back.
 const FLOATING: f64 = 100.0;
 
+/// The cards in hand, nothing told of them, that a loop may give up first: it has to draw them back.
+const HELD: f64 = 2.0;
+
 /// What was looked at, and what was not.
 #[derive(Clone, Debug, Default)]
 pub struct Sought {
@@ -60,6 +63,8 @@ pub struct NetLoop {
     pub gain: Gain,
     /// The mana that has to be there to begin.
     pub mana: f64,
+    /// The cards of my hand it gives up before it draws, whichever they are.
+    pub hand: f64,
     pub sick: Vec<Sym>,
     /// It draws the library until one of these cards wins, this often over every order of the library.
     pub finds: Vec<Sym>,
@@ -95,7 +100,7 @@ impl NetLoop {
         ir!({
             "needs": Ir::list(self.pieces.iter().map(|p| ir!({"card": p.card, "zone": p.zone, "count": p.count})).collect::<Vec<Ir>>()),
             "moves": Ir::list(self.trip.iter().map(label).collect::<Vec<Ir>>()),
-            "each": self.gain.told(), "mana": self.mana,
+            "each": self.gain.told(), "mana": self.mana, "cardsInHand": self.hand,
             "finds": Ir::list(self.finds.iter().map(|c| Ir::Str(*c)).collect::<Vec<Ir>>()), "chance": self.chance
         })
     }
@@ -176,8 +181,14 @@ fn moves_of(net: &Live, names: &Map<Sym, usize>) -> Vec<Move> {
         }
         cards.sort_unstable();
         cards.dedup();
-        let found = t.inputs.iter().any(|(p, _)| p.starts_with("lib:me:")); // (a card of the library is there once)
-        if cards.len() <= CARDS && !found {
+        // a draw is one whatever the card is, and nothing counts on which; a card looked for in the library is there once
+        let asked = Sym::new("drawReq:me");
+        if t.inputs.iter().any(|(p, _)| *p == asked) {
+            cards.clear();
+        } else if t.inputs.iter().any(|(p, _)| p.starts_with("lib:me:")) {
+            continue;
+        }
+        if cards.len() <= CARDS {
             out.push(Move {
                 id: t.id,
                 cards,
@@ -262,6 +273,7 @@ struct Trip {
     trip: Vec<Played>,
     gain: Gain,
     mana: f64,
+    hand: f64,
     tapped: Set<Sym>,
 }
 
@@ -325,7 +337,8 @@ fn round_trip(
             }
             // the least mana on the way says how much it begins with
             let mut now = was.clone();
-            let (mut least, mut tapped) = (0.0_f64, Set::default());
+            let (mut least, mut given_up, mut tapped) = (0.0_f64, 0.0_f64, Set::default());
+            let hand = Sym::new("hand:me");
             for id in trip.iter().flatten() {
                 let t = net.transitions.need(*id);
                 if t.is("activate") || t.is("mana") {
@@ -341,12 +354,14 @@ fn round_trip(
                 };
                 now = net.settle(&next);
                 least = least.max(mana(was) - mana(&now));
+                given_up = given_up.max(was.at(hand) - now.at(hand));
             }
             return (
                 Some(Trip {
                     trip,
                     gain,
                     mana: least,
+                    hand: given_up,
                     tapped,
                 }),
                 true,
@@ -421,6 +436,7 @@ fn begins(
         m.set(sym!("mana:me:{color}"), FLOATING);
     }
     m.set(Sym::new("mana:me"), 6.0 * FLOATING);
+    m.add(Sym::new("hand:me"), HELD);
     m
 }
 
@@ -553,7 +569,11 @@ pub fn net_loops(
             )
         });
         let mut cut = false;
+        let mut begun: Option<usize> = None;
         for there in starts {
+            if begun.is_some_and(|size| there.len() > size) {
+                break;
+            }
             if !more() {
                 cut = true;
                 break;
@@ -565,7 +585,7 @@ pub fn net_loops(
                 continue;
             };
             // the same gain with a card less is another loop's
-            let known = found.iter().filter(|(held, _)| within(held));
+            let known = found.iter().filter(|(held, _)| held != set && within(held));
             if known.into_iter().any(|(_, l)| l.gain.holds(&trip.gain)) {
                 continue;
             }
@@ -583,6 +603,7 @@ pub fn net_loops(
                 trip: trip.trip,
                 gain: trip.gain,
                 mana: trip.mana,
+                hand: trip.hand,
                 finds: vec![],
                 chance: 0.0,
             };
@@ -604,8 +625,9 @@ pub fn net_loops(
                     made.chance = dig.chance;
                 }
             }
+            // (it may begin in other ways with as many cards: each has its own needs)
+            begun = Some(there.len());
             found.push((set.clone(), made));
-            break;
         }
         sought.cut += usize::from(cut);
     }
