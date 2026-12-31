@@ -304,7 +304,7 @@ fn a_hidden_answer_is_worth_what_it_is_by_hand() {
             start.set(sym!("lib:opponent:{name}"), 2.0);
         }
         for (alone, by_hand) in [(false, hidden), (true, shown)] {
-            let read = weigh(&net, &reader, &start, 3, 20.0, 40_000, alone);
+            let read = weigh(&net, &reader, &start, 3, 10.0, 40_000, alone);
             let best = read
                 .get("moves")
                 .items()

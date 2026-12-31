@@ -468,7 +468,16 @@ impl<'a> Game<'a> {
                 .max_by(|a, b| a.0.0.total_cmp(&b.0.0));
             let Some(((p, to), name)) = next else { break };
             let best = self.solved.as_ref().map_or(0.0, |s| s.best[*to as usize]);
-            out.push(Ir::from(format!("{name} {p:.2} {:.3}", (best + 1.0) / 2.0)));
+            // (at a choice: who makes it, knowing what, and the other moves)
+            let mut told = format!("{name} {p:.2} {:.3}", (best + 1.0) / 2.0);
+            if let Spot::Choice { side, set, .. } = &place.spot {
+                told += &format!(" | {side} set {set}:");
+                for ((p, to), name) in all.iter().zip(&place.names) {
+                    let best = self.solved.as_ref().map_or(0.0, |s| s.best[*to as usize]);
+                    told += &format!(" {name} {p:.2} {:.3};", (best + 1.0) / 2.0);
+                }
+            }
+            out.push(Ir::from(told));
             at = *to;
         }
         Ir::list(out)
