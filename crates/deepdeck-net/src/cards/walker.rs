@@ -1941,13 +1941,21 @@ impl<'a> CardWalker<'a> {
                 path,
                 x! {"effect": kind},
             ),
-            "tapPermanent" => self.emit(
-                "targets",
-                Ability,
-                Res(foe, "permanents"),
-                path,
-                x! {"effect": kind},
-            ),
+            "tapPermanent" => {
+                let aimed = effect.get("permanent").or(effect.get("object"));
+                let bound = (aimed.kind() == "decisionResult").then(|| self.bound(aimed));
+                let chosen = bound
+                    .flatten()
+                    .filter(Ir::truthy)
+                    .unwrap_or_else(|| self.binding(aimed, "id"));
+                self.emit(
+                    "targets",
+                    Ability,
+                    Res(foe, "permanents"),
+                    path,
+                    x! {"effect": kind, "filter": chosen.get("where")},
+                );
+            }
             "becomeCreature" => {
                 self.emit(
                     "produces",

@@ -23,8 +23,8 @@ use crate::cards::readers::{
     number, weakened_by,
 };
 use crate::kinds::{
-    Body, COLORLESS, EARTH, UNKNOWN_KIND, UNKNOWN_TOKEN, animated_kinds, color_word, keyword_kind,
-    land_aura_kind, lineage, protection_keyword, same_kind, toughness_left,
+    Body, COLORLESS, EARTH, STILLED, UNKNOWN_KIND, UNKNOWN_TOKEN, animated_kinds, color_word,
+    keyword_kind, land_aura_kind, lineage, protection_keyword, same_kind, toughness_left,
 };
 use crate::net::{BIG_GUARD, count};
 use crate::pynum::floor_div_f;
@@ -1031,6 +1031,12 @@ fn read_decision(
                 .map(text_of)
                 .chain(worn.get(&instance).into_iter().flatten().copied())
                 .chain(protections_given(observation, card, instance))
+                .chain(
+                    (creature
+                        && stopped(observation, instance)
+                        && !(attacking.contains(&instance) && card.get("tapped").truthy()))
+                    .then(|| STILLED.into()),
+                )
                 .collect();
             if creature && !keywords_on.is_empty() && is_kind(kind) {
                 // a keyword the Engine shows on it (granted this turn), or its Equipment gives: the kind derived for it
@@ -1647,6 +1653,15 @@ fn read_decision(
             marking.set(*place, if installed >= 1.0 { there } else { 0.0 });
         }
     }
+    // replaced for as long as a permanent stays: whatever is there now was there before it came
+    for (q, _) in &sides {
+        let front = format!("keeps:{q}:");
+        let replaced = marking.at(sym!("gyExile:{q}")) >= 1.0;
+        for place in net.places.keys().filter(|p| p.starts_with(&front)) {
+            let there = marking.at(sym!("gy:{q}:{}", &place.as_str()[front.len()..]));
+            marking.set(*place, if replaced { there } else { 0.0 });
+        }
+    }
     for (product, (casts, there)) in &net.per_cast {
         let copies: f64 = there.iter().fold(0.0, |sum, p| sum + marking.at(*p));
         marking.set(*product, marking.at(*casts) * copies);
@@ -1793,7 +1808,7 @@ pub fn combat_progress(
         let info = &net.kinds[&(p, a)];
         let due = owed((p, a));
         let Some(blocked_by) = blockers_of.get(&attacker) else {
-            if due < strike_steps(&info.keywords).len() {
+            if due < strike_steps(&info.keywords).len() && !info.keywords.has(STILLED) {
                 marking.add(free, -1.0);
                 marking.add(
                     sym!("{}:{p}:{a}", if due != 0 { "struck" } else { "done" }),
@@ -1971,6 +1986,28 @@ fn protections_given<'a>(
         )
         .filter_map(quality_color)
         .map(|color| protection_keyword([color]))
+}
+
+/// Whether all the combat damage dealt to this creature and by it is prevented this turn (`stopped_attackers`): the Engine
+/// keeps one shield for each.
+fn stopped(observation: &Ir, instance: Sym) -> bool {
+    let turn = number(observation.get("turnNumber"));
+    let whole = |m: &&Ir| {
+        m.kind() == "damagePreventionShield"
+            && m.get("combatOnly").truthy()
+            && m.get("remaining").is_null()
+            && !m.get("nextTimeOnly").truthy()
+            && (m.get("expiresAfterTurn").is_null() || number(m.get("expiresAfterTurn")) >= turn)
+    };
+    let (mut to, mut by) = (false, false);
+    for shield in maps(observation, "ruleModifiers").filter(whole) {
+        let (recipient, source) = (shield.get("recipient"), shield.get("sourcePermanentId"));
+        let aimed = *recipient.get("permanentId") == *instance;
+        let dealt = *source == *instance;
+        to |= aimed && (source.is_null() || dealt);
+        by |= dealt && (recipient.is_null() || aimed);
+    }
+    to && by
 }
 
 /// The flags of a card, set or not.

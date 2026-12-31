@@ -129,23 +129,33 @@ impl Builder {
         }
     }
 
-    /// While the cards that would go to a graveyard are exiled for a turn (`graveyard_replaced`), those that were there as the
-    /// effect came stay: `stays:side:card` counts them, one fewer for each that leaves. One more in the graveyard than that
-    /// goes on to exile. Run once every move is built.
+    /// While the cards that would go to a graveyard are exiled, those that were there as the effect came stay: `stays:side:card`
+    /// counts them for an effect of the turn (`graveyard_replaced`), `keeps:side:card` for that of a permanent
+    /// (`exile_instead`), one fewer for each that leaves. One more in the graveyard than that goes on to exile. Run once every
+    /// move is built.
     pub fn graveyard_stays(&mut self) {
+        self.graveyard_kept("gyExileEot", "stays", true);
+        self.graveyard_kept("gyExile", "keeps", false);
+    }
+
+    /// The cards kept (`count`) while `mark` holds a token; `moves` adds the moves to exile, when no pass has.
+    fn graveyard_kept(&mut self, mark: &str, count: &str, moves: bool) {
         for q in self.net.players.clone() {
-            let mark = sym!("gyExileEot:{q}");
+            let mark = sym!("{mark}:{q}");
             if !self.net.has(mark) {
                 continue;
             }
             let cards: Vec<(Sym, Sym, Sym)> = self
                 .sorted_definitions(q)
                 .into_iter()
-                .map(|(c, _)| (c, sym!("gy:{q}:{c}"), sym!("stays:{q}:{c}")))
+                .map(|(c, _)| (c, sym!("gy:{q}:{c}"), sym!("{count}:{q}:{c}")))
                 .filter(|(_, there, stays)| self.net.has(*there) && self.net.has(*stays))
                 .collect();
             let staying: Map<Sym, Sym> = cards.iter().map(|(_, y, s)| (*y, *s)).collect();
             for t in self.net.transitions.all() {
+                if t.id.starts_with("exileInstead:") {
+                    continue; // (the card that goes on to exile is no kept one)
+                }
                 let begins = t.outputs.iter().any(|(p, _)| *p == mark);
                 let mut taken: Arcs = vec![];
                 for (place, weight) in &t.inputs {
@@ -163,6 +173,9 @@ impl Builder {
                 if begins {
                     // every card there now stays, but one the move itself takes
                     for (_, there, stays) in &cards {
+                        if emptied.contains(stays) {
+                            continue; // (the move empties that graveyard too)
+                        }
                         let gone: f64 = t
                             .inputs
                             .iter()
@@ -182,7 +195,7 @@ impl Builder {
                 listed.outputs.extend(kept);
                 listed.resets.extend(emptied);
             }
-            for (card, there, stays) in cards {
+            for (card, there, stays) in cards.into_iter().filter(|_| moves) {
                 self.net.add(Transition {
                     inputs: vec![(there, one()), (sym!("gy:{q}"), one())],
                     guards: vec![

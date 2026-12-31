@@ -1101,7 +1101,8 @@ impl Builder {
         (ins, rds, outs)
     }
 
-    /// `exile_instead`: a card that reaches a graveyard while that graveyard is replaced by exile goes on to exile.
+    /// `exile_instead`: a card that reaches a graveyard while that graveyard is replaced by exile goes on to exile. The
+    /// cards that were there before stay (CR 614.1a): `keeps:side:card` counts them (`graveyard_stays`).
     pub fn exile_instead(&mut self) {
         let mut sides: Vec<Sym> = self.gy_exile.iter().copied().collect();
         sides.sort();
@@ -1111,9 +1112,15 @@ impl Builder {
                 if !self.net.has(place) {
                     continue;
                 }
+                let keeps = self
+                    .net
+                    .place_as(sym!("keeps:{q}:{card}"), "rule", Some(q), "", false);
                 self.net.add(Transition {
                     inputs: vec![(place, one()), (sym!("gy:{q}"), one())],
-                    guards: vec![some_in(sym!("gyExile:{q}"))],
+                    guards: vec![
+                        some_in(sym!("gyExile:{q}")),
+                        Guard::ge(place, lin(1.0, [(1.0, keeps, false)], 0.0)),
+                    ],
                     outputs: vec![(sym!("exile:{q}"), one())],
                     urgent: true,
                     provenance: ir!({"card": card, "path": "replaceGraveyardDestination"}),

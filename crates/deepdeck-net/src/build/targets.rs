@@ -1474,7 +1474,8 @@ impl Builder {
             attack_trigger =
                 rule.kind() == "triggeredAbility" && rule.get("event").kind() == "declaredAttacker";
         }
-        if sides.is_empty() {
+        let taps = effect == "tapPermanent";
+        if sides.is_empty() && !(taps && owns) {
             return same();
         }
         // an "any target" ping on a creature of its controller's own: one variant per kind, on any creature of the
@@ -1667,7 +1668,7 @@ impl Builder {
             }
             let ready = sym!("bf:{q}:{kind}");
             let counts = [(sym!("creatures:{q}"), one()), (sym!("perms:{q}"), one())];
-            let leaves = effect != "tapPermanent"; // `inputs is leave`
+            let leaves = !taps; // `inputs is leave`
             let mut outputs: Arcs;
             if !leaves {
                 outputs = vec![(sym!("tapped:{q}:{kind}"), one())];
@@ -1838,6 +1839,10 @@ impl Builder {
             )
         {
             out.extend(self.noncreature_targets(&base, edge, effect, &sides, side, another));
+        } else if taps {
+            // a land, an artifact: its controller's own too, which only a filter that names a side keeps out
+            let sides = whose(true);
+            out.extend(self.noncreature_targets(&base, edge, effect, &sides, side, another));
         }
         let variants = self.departed_variants(&base, ability, &decision, &out[1..]);
         out = same();
@@ -1886,6 +1891,13 @@ impl Builder {
         {
             // no card of the game may be the target: the spell, the ability or the mode is not chosen (CR 601.2c, 602.2b)
             out.clear();
+        } else if mandatory
+            && taps
+            && base.is("activate")
+            && rule.get("effects").items().len() == 1
+            && !(owns && self.creature_accepted(side, &accepted))
+        {
+            out.clear(); // the same, for an ability that only taps
         }
         out
     }
@@ -2396,7 +2408,22 @@ impl Builder {
         }
     }
 
-    /// `_noncreature_targets`: a permanent that is no creature as the target of a destroy, exile or bounce.
+    /// Whether a creature kind of `side` passes the filter.
+    fn creature_accepted(&self, side: Sym, accepted: &Ir) -> bool {
+        self.sorted_kinds().iter().any(|((q, kind), info)| {
+            *q == side
+                && !UNKNOWN_KINDS.contains(&kind.as_str())
+                && (!accepted.truthy()
+                    || self.kind_accepts(
+                        Some(&self.definition_of(side, *kind, info)),
+                        info,
+                        accepted,
+                    ))
+        })
+    }
+
+    /// `_noncreature_targets`: a permanent that is no creature as the target of a destroy, exile, bounce or tap. A tapped one
+    /// stays, tapped: only an untapped one is worth a move.
     pub fn noncreature_targets(
         &mut self,
         base: &Transition,
@@ -2436,6 +2463,25 @@ impl Builder {
                         .iter()
                         .any(|w| w.truthy() && !self.matches(&definition, w))
                 {
+                    continue;
+                }
+                let mine = if q == side { ":mine" } else { "" };
+                if effect == "tapPermanent" {
+                    let ready = sym!("bf:{q}:{name}");
+                    if self.net.has(ready) {
+                        let mut t = variant(
+                            base,
+                            sym!("{}@{name}{mine}", base.id),
+                            sym!("{} -> {name}", base.label),
+                        );
+                        let tapped = self.net.place(sym!("tapped:{q}:{name}"), "card", Some(q));
+                        t.inputs.push((ready, one()));
+                        t.outputs.push((tapped, one()));
+                        t.tell("target", name);
+                        t.tell("effect", effect);
+                        t.tell("targetSide", q);
+                        out.push(t);
+                    }
                     continue;
                 }
                 let counts: Arcs = [("Land", "lands"), ("Artifact", "artifacts")]
@@ -2479,7 +2525,6 @@ impl Builder {
                     if !self.net.has(place) {
                         continue;
                     }
-                    let mine = if q == side { ":mine" } else { "" };
                     let mut t = variant(
                         base,
                         sym!("{}@{name}{}{mine}", base.id, tag(zone)),
