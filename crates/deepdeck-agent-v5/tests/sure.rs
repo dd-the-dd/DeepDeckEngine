@@ -1,13 +1,14 @@
 //! An attack is won for sure only once every block, and every answer the defending player may have, was read. A search the
 //! clock stops before that says what the attack seems worth, never that it is sure.
 
-use super::attack_declaration::{ARCHON, STIFLE, holding, live, made, position};
+use super::attack_declaration::{ARCHON, STIFLE, holding, live, made, position, share};
 use deepdeck_agent_v5::search::scenarios::{Choice, ScenarioSearch};
 use deepdeck_agent_v5::search::seat::Seat;
 use deepdeck_agent_v5::search::win_share::WinShare;
 use deepdeck_net::build::builder::build_petri_net;
+use deepdeck_net::holdings::Holdings;
 use deepdeck_net::stop::Breath;
-use deepdeck_net::{Ir, Live, Marking, ir, sym};
+use deepdeck_net::{Ir, Live, Marking, Sym, ir, sym};
 use std::cell::Cell;
 use std::rc::Rc;
 
@@ -153,5 +154,77 @@ fn an_answer_left_out_is_not_an_answer_they_lack() {
         let best = choice.best.as_ref().map(|b| (b.value, b.sure, b.label));
         println!("SURE|answers {answers}|{best:?}|limits {:?}", choice.limits);
         assert!(!sure(&choice), "{answers} answers: {best:?}");
+    }
+}
+
+/// A spell that gains 3 life for {U} or for another blue card of its player's hand saves the opponent from an attack for 2.
+/// Ten cards of its list are not seen, three of them in its hand: the spell, two other blue cards, seven that are not. Of the
+/// 120 hands 36 hold the spell, and 15 a blue card beside it.
+#[test]
+fn an_answer_paid_with_a_hidden_card_is_there_as_often_as_both_are() {
+    let balm = Ir::parse(
+        r#"{"name": "Balm", "typeLine": "Instant", "manaCost": "{U}", "rules": [
+        {"kind": "keywordAbility", "source": {"kind": "self"}, "ability": {"kind": "alternativeCost", "costs": [
+            {"kind": "exileCard", "where": {"kind": "colorContains", "value": "Blue"},
+             "zone": {"kind": "hand", "player": {"kind": "controllerOf", "object": {"kind": "self"}}}}]}},
+        {"kind": "spellAbility", "source": {"kind": "self"}, "effects": [
+            {"kind": "gainLife", "amount": {"kind": "integer", "value": 3},
+             "player": {"kind": "controllerOf", "object": {"kind": "self"}}}]}]}"#,
+    )
+    .expect("a card");
+    let merfolk = ir!({"name": "Merfolk", "typeLine": "Creature — Merfolk", "manaCost": "{U}", "power": "1",
+        "toughness": "1", "rules": Ir::list(Vec::<Ir>::new())});
+    let quick: [Body; 1] = [("Quick", 2, 2)];
+    let mut theirs = deck(&quick);
+    theirs.extend([balm, merfolk]);
+    let net = build_petri_net(&deck(&quick), &theirs, false, 0, None, &Breath::default());
+    let net = live(net);
+    for (land, listed, hands) in [
+        (false, true, 15.0),
+        (true, true, 36.0),
+        (false, false, 36.0),
+    ] {
+        let mut root = position(&net, "me", "opponent", &[("me", "Quick")]);
+        if land {
+            root = holding(&root, "opponent", false);
+        }
+        root.set(sym!("hand:opponent"), 3.0);
+        let copies = [
+            ("Balm", 1.0),
+            ("Merfolk", 2.0),
+            ("Quick", 3.0),
+            ("Island", 4.0),
+        ];
+        let holdings = Holdings {
+            copies: copies
+                .map(|(card, n)| (Sym::new(card), n))
+                .into_iter()
+                .collect(),
+            unseen: 10.0,
+            hand: 3.0,
+            listed,
+        };
+        let lines = ScenarioSearch::new(share(&net, "me"), 2, 64, 32, 6, false);
+        let choice = lines.choose(
+            &root,
+            Some(&holdings),
+            false,
+            None,
+            true,
+            1.0,
+            None,
+            None,
+            true,
+            false,
+            false,
+        );
+        let best = choice.best.expect("an attack");
+        let answered = best.scenarios.iter().filter(|s| s.answer.is_some());
+        let often: f64 = answered.map(|s| s.probability).sum();
+        assert!(
+            (often - hands / 120.0).abs() < 1e-9,
+            "a land {land}, a list {listed}: {often}, {:?}",
+            best.to_dict().json(false)
+        );
     }
 }

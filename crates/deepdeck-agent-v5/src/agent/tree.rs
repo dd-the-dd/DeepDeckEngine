@@ -606,6 +606,7 @@ impl Planner {
         if lists.is_empty() {
             return Some(holdings); // (how many copies the deck has of the cards seen earlier is not known)
         }
+        holdings.listed = true;
         let seen = cards_seen(&decision.game.raw, decision.player_id);
         for (name, n) in &mut holdings.copies {
             let sum: i64 = lists
