@@ -2,8 +2,8 @@
 //! combat of the turn; the estimate says the rest. Every other card stays in the hand or the library it is in, at its odds.
 //!
 //! They use what I do not see once. Left out here, so left to the estimate: a second hidden answer, a second spell of mine after the move, my own tricks in the combat, a land they
-//! destroy that is in no plan, what they do that cuts nothing, and the name of a card drawn. A card milled is told from another
-//! by its types and by what may bring it back.
+//! destroy that is in no plan, what they do that cuts nothing, and which card of its sort a card drawn, seen or milled is
+//! (`told_apart`).
 
 use super::{Act, Finished, Kind, Mark, Proven, Search, due};
 use crate::deck::cuts::{Cut, How, there};
@@ -29,8 +29,8 @@ const FIGHT: [&str; 7] = [
 pub(super) struct Brief {
     /// By side, then by card, what it takes away.
     cuts: [Map<Sym, Vec<Cut>>; 2],
-    /// By side, the lands a plan needs.
-    lands: [Set<Sym>; 2],
+    /// By side, the cards a plan needs.
+    plans: [Set<Sym>; 2],
     /// Whose turn it was, and whether its combat was still to come.
     turn: Option<usize>,
     /// The estimates made, by what they read of a position; and the positions given each.
@@ -50,7 +50,7 @@ impl Brief {
         });
         Self {
             cuts,
-            lands: [0, 1].map(|side| reader.planned_lands(side)),
+            plans: [0, 1].map(|side| reader.planned(side)),
             turn,
             known: FxHashMap::default(),
             ends: FxHashMap::default(),
@@ -106,7 +106,7 @@ impl Brief {
         });
         let mut touched = touched.filter(|(card, _)| {
             let land = net.cards.get(&sym!("{o}:{card}"));
-            !land.is_some_and(|c| c.land) || self.lands[0].contains(card)
+            !land.is_some_and(|c| c.land) || self.plans[0].contains(card)
         });
         touched.any(|(card, kind)| {
             let same = |cut: &Cut| cut.takes == card || cut.token.is_some_and(|k| k == kind);
@@ -139,34 +139,42 @@ impl Search<'_> {
             value.map(|v| (v + 1.0) / 2.0)
         })
     }
-    /// Of these cards put into a graveyard, one of each sort: those of the same types that nothing brings back are worth the same
-    /// there.
-    pub(super) fn told_apart(&self, q: Sym, cards: Vec<(f64, Sym)>) -> Vec<(f64, Sym)> {
-        if self.brief.is_none() {
-            return cards;
-        }
+    /// Of these branches, each the card of `q` it is about, one of each sort. A card put into a graveyard (`yard`) is told from
+    /// another by its types and by what may bring it back; one drawn or seen by what it is there for, a piece of a plan by its name.
+    pub(super) fn told_apart<T>(
+        &self,
+        q: Sym,
+        yard: bool,
+        found: Vec<(f64, T)>,
+        card: impl Fn(&T) -> Sym,
+    ) -> Vec<(f64, T)> {
+        let Some(brief) = &self.brief else {
+            return found;
+        };
         let side = usize::from(q != self.players[0]);
         let back = self.reader.returned(side);
-        let mut sorts: Vec<((String, Option<Sym>), f64, (f64, Sym))> = vec![];
-        for (p, card) in cards {
-            let sort = (
-                self.reader.types(side, card),
-                back.contains(&card).then_some(card),
-            );
+        // (the sort, the likeliest of it and its own chance)
+        let mut sorts: Vec<((String, Option<Sym>), f64, (f64, T))> = vec![];
+        for (p, one) in found {
+            let card = card(&one);
+            let sort = if yard {
+                let back = back.contains(&card).then_some(card);
+                (self.reader.types(side, card), back)
+            } else {
+                let piece = brief.plans[side].contains(&card).then_some(card);
+                (self.reader.role(side, card).to_owned(), piece)
+            };
             match sorts.iter_mut().find(|known| known.0 == sort) {
                 Some((_, all, most)) => {
                     *all += p;
                     if p > most.0 {
-                        *most = (p, card);
+                        *most = (p, one);
                     }
                 }
-                None => sorts.push((sort, p, (p, card))),
+                None => sorts.push((sort, p, (p, one))),
             }
         }
-        sorts
-            .into_iter()
-            .map(|(_, p, (_, card))| (p, card))
-            .collect()
+        sorts.into_iter().map(|(_, p, (_, one))| (p, one)).collect()
     }
     /// Whether they have used a hidden card since the first look began.
     pub(super) fn answered(&self, m: &Marking) -> bool {

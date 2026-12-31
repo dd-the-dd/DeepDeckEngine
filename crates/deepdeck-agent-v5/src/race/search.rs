@@ -1058,7 +1058,7 @@ impl<'a> Search<'a> {
                 // (exiled instead: it never comes there, and nothing sees it come)
                 let comes = m.at(sym!("gyExile:{q}")) < 1.0;
                 let top: Vec<(Sym, i64)> = self.top(m, q).into_iter().map(|c| (c, 1)).collect();
-                let found = self.told_apart(q, self.cards(m, q, &top, mark));
+                let found = self.told_apart(q, true, self.cards(m, q, &top, mark), |card| *card);
                 let made = found.into_iter().map(|(p, card)| {
                     let mut after = m.clone();
                     after.add(sym!("lib:{q}:{card}"), -1.0);
@@ -1090,8 +1090,7 @@ impl<'a> Search<'a> {
         }
         for (i, q) in self.players.into_iter().enumerate() {
             if m.at(sym!("drawReq:{q}")) >= 1.0
-                && let Some(made) =
-                    self.draws(m, q, &enabled, mark.dealt[i] && self.brief.is_none())
+                && let Some(made) = self.draws(m, q, &enabled, mark.dealt[i])
             {
                 return Ok((Kind::Chance, keep(made)));
             }
@@ -1249,8 +1248,12 @@ impl<'a> Search<'a> {
             return Some(vec![(1.0, after.compact(), sym!("a card"))]);
         }
         let made = moves.iter().filter(|t| of(t) > 0.0);
+        let made = made.map(|t| (of(t) / all, *t)).collect();
+        let made = self
+            .told_apart(q, false, made, |t| t.card.unwrap_or(t.id))
+            .into_iter();
         Some(
-            made.map(|t| (of(t) / all, self.fires(m, t), t.card.unwrap_or(t.id)))
+            made.map(|(p, t)| (p, self.fires(m, t), t.card.unwrap_or(t.id)))
                 .collect(),
         )
     }
@@ -1301,7 +1304,8 @@ impl<'a> Search<'a> {
                 return Err(request);
             }
             let seen: Vec<(Sym, i64)> = top.iter().map(|c| (*c, 1)).collect();
-            let made = self.cards(m, q, &seen, mark).into_iter().map(|(p, card)| {
+            let found = self.told_apart(q, false, self.cards(m, q, &seen, mark), |card| *card);
+            let made = found.into_iter().map(|(p, card)| {
                 let mut now = top.clone();
                 now.push(card);
                 if orders {

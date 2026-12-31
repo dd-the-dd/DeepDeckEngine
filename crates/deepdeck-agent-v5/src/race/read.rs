@@ -1920,15 +1920,26 @@ impl Reader {
         let types = types.filter(|t| !matches!(*t, "Legendary" | "Basic" | "Snow"));
         types.collect::<Vec<_>>().join(" ")
     }
-    /// The lands a line of this side needs.
-    pub fn planned_lands(&self, side: usize) -> Set<Sym> {
+    /// The cards a line of this side needs.
+    pub fn planned(&self, side: usize) -> Set<Sym> {
         let of = &self.sides[side];
         let needs = of.table.lines.iter().flat_map(|line| &line.needs);
-        let ways = needs
-            .flat_map(|need| &need.ways)
-            .map(|way| usize::from(way.card));
-        let lands = ways.filter(|card| of.table.cards[*card].land);
-        lands.map(|card| of.names[card]).collect()
+        let ways = needs.flat_map(|need| &need.ways);
+        ways.map(|way| of.names[usize::from(way.card)]).collect()
+    }
+    /// What a card of this side is there for, first of all.
+    pub fn role(&self, side: usize, card: Sym) -> &'static str {
+        let of = &self.sides[side];
+        let Some(at) = of.names.iter().position(|name| *name == card) else {
+            return "other";
+        };
+        match &of.table.cards[at] {
+            card if card.land => "land",
+            card if card.body.is_some() => "creature",
+            card if card.burn > 0.0 => "burn",
+            card if card.brake.is_some() || !of.removes[at].is_empty() => "answer",
+            _ => "other",
+        }
     }
     pub fn names(&self, side: usize) -> &[Sym] {
         &self.sides[side].names
