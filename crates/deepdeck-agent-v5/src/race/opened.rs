@@ -239,6 +239,7 @@ impl Player {
             self.turn as u8,
             self.drops,
         ]);
+        out.push(self.tied);
         out.extend(self.done.iter().map(|d| u8::from(*d)));
         out.extend(
             seat.locks
@@ -462,6 +463,7 @@ impl Duel<'_> {
                 turn: 0,
                 drops: 0,
                 done: vec![false; tables[q].lines.len()],
+                tied: 0,
             });
             let mut all = Opening {
                 tables,

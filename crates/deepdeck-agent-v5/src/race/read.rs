@@ -82,6 +82,8 @@ pub struct Side {
     /// By card, the kinds of the other side it takes out of play.
     removes: Vec<Set<Sym>>,
     kind_names: Vec<Sym>,
+    /// The lands of the other side its permanents destroy.
+    wasted: Set<Sym>,
 }
 
 /// One reading of a position.
@@ -262,8 +264,10 @@ impl Side {
                 // what it does, with what its triggers do as it comes
                 let mut arcs: Vec<(Sym, Expr)> = t.outputs.clone();
                 for (p, _) in &t.outputs {
+                    // (another permanent's trigger is not this card's doing, and that permanent may not be there)
                     if let Some(trigger) = triggers.get(p).and_then(|all| {
                         all.iter()
+                            .filter(|t| t.card == Some(*name))
                             .max_by_key(|t| (t.outputs.len(), std::cmp::Reverse(t.id)))
                     }) {
                         arcs.extend(trigger.outputs.iter().copied());
@@ -403,6 +407,48 @@ impl Side {
                 table.cards[usize::from(*at)].ability = Some((cost, life));
             }
         }
+        // what a permanent does to the lands of the other side
+        let mut wasted: Set<Sym> = Set::default();
+        let lands = sym!("lands:{o}");
+        for t in moves.iter().filter(|t| !t.is("cast") && !t.is("land")) {
+            let Some(at) = t.card.and_then(|c| rank.get(&c)) else {
+                continue;
+            };
+            let hit = t.inputs.iter().find_map(|(p, _)| {
+                let kind = p.as_str().strip_prefix(format!("bf:{o}:").as_str())?;
+                Some(Sym::from(kind))
+            });
+            let Some(hit) = hit else { continue };
+            let known = &mut table.cards[usize::from(*at)];
+            let held = t.inputs.iter().any(|(p, _)| p.starts_with("held:"));
+            let own = [sym!("bf:{q}:{}", names[usize::from(*at)])];
+            if !known.stays || !(held || t.inputs.iter().any(|(p, _)| own.contains(p))) {
+                continue;
+            }
+            if sum(&t.inputs, lands, &empty) > sum(&t.outputs, lands, &empty) {
+                known.wastes = true;
+                wasted.insert(hit);
+            } else if t
+                .outputs
+                .iter()
+                .any(|(p, _)| *p == sym!("tapped:{o}:{hit}"))
+            {
+                // (what it costs is on the move that starts it)
+                let of = moves
+                    .iter()
+                    .filter(|m| m.is("activate") && m.card == t.card)
+                    .map(|m| {
+                        small(
+                            sum(&m.inputs, sym!("mana:{q}"), &empty)
+                                + m.generic.map_or(0.0, |(_, w)| w.value(&empty)),
+                        )
+                    });
+                known.ties = Some(Cost {
+                    mana: of.max().unwrap_or(0),
+                    ..Cost::default()
+                });
+            }
+        }
         // a land that leaves play to put another there makes that one's mana, for the life it costs
         for (card, finds) in deck.lines.iter().flat_map(|l| &l.finders) {
             let Some(at) = rank.get(card) else { continue };
@@ -523,6 +569,7 @@ impl Side {
             kinds,
             removes,
             kind_names,
+            wasted,
         }
     }
 
@@ -594,6 +641,12 @@ impl Reader {
                         })
                     })
                 });
+            }
+        }
+        for s in 0..2 {
+            let wasted = std::mem::take(&mut sides[1 - s].wasted);
+            for (name, card) in sides[s].names.iter().zip(&mut sides[s].table.cards) {
+                card.frail = card.land && wasted.contains(name);
             }
         }
         let [mine, theirs] = sides.map(Rc::new);
@@ -785,6 +838,11 @@ impl Reader {
             let side = &self.sides[s];
             let mut table = side.table.clone();
             for (at, card) in table.cards.iter_mut().enumerate() {
+                // (a land that makes mana only while something is there: as things stand)
+                let kind = side.kind_names.iter().position(|k| *k == side.names[at]);
+                if let Some(k) = kind.filter(|k| !side.kinds[*k].makes.is_empty()) {
+                    card.makes = side.source(k, marking);
+                }
                 let price = |way: &Cast| {
                     let forbidden = !way.guards.iter().all(|g| g.holds(marking));
                     let mana = f64::from(way.cost.mana)

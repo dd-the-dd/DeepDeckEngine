@@ -721,3 +721,42 @@ fn a_card_known_on_top_is_drawn_for_sure_until_the_library_is_shuffled() {
     let race = raced([&cards, &none], [&me, &seat(20.0)], 0, Begins::Turn);
     is(race.first[0][1], 1.0);
 }
+
+#[test]
+fn a_land_destroyed_or_held_tapped_delays_what_it_would_pay_for() {
+    let land = |wastes, ties| Card {
+        land: true,
+        makes: Some(made(0)),
+        stays: true,
+        frail: true,
+        wastes,
+        ties,
+        ..Card::default()
+    };
+    // they have two lands, no more to draw, and a spell of two mana that wins
+    let theirs = table(vec![
+        burn(mana(2), 20.0),
+        land(false, None),
+        Card::default(),
+    ]);
+    let mut it = seat(20.0);
+    it.hand = vec![0];
+    it.play = vec![(1, 0), (1, 0)];
+    it.sources = vec![made(0); 2];
+    it.pool = vec![0, 0, 9];
+    it.library = 9;
+    let first = |card: Card, lands: usize| {
+        let mine = table(vec![card, Card::default()]);
+        let mut me = seat(20.0);
+        me.play = vec![(0, 0); lands];
+        me.sources = vec![made(0); lands];
+        me.pool = vec![0, 9];
+        me.library = 9;
+        raced([&mine, &theirs], [&me, &it], 0, Begins::Turn)
+    };
+    is(first(land(false, None), 2).first[1][0], 1.0);
+    // destroyed: never; held tapped each turn: never either, for as long as it is paid for
+    is(first(land(true, None), 1).open, 1.0);
+    is(first(land(false, Some(mana(1))), 2).open, 1.0);
+    is(first(land(false, Some(mana(1))), 1).first[1][0], 1.0);
+}

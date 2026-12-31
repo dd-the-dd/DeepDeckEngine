@@ -42,6 +42,12 @@ pub struct Card {
     pub opens: bool,
     /// An ability it has in play: its cost, and the life the other side loses each time.
     pub ability: Option<(Cost, f64)>,
+    /// In play, it can go with a land of the other side that is `frail`.
+    pub wastes: bool,
+    /// A land the other side's cards can destroy.
+    pub frail: bool,
+    /// In play, for this much and itself tapped, a land of the other side makes nothing in its next turn.
+    pub ties: Option<Cost>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -642,6 +648,8 @@ pub(super) struct Player {
     pub(super) drops: u8,
     /// The lines that did their thing.
     pub(super) done: Vec<bool>,
+    /// Its lands that make nothing in its next turn.
+    pub(super) tied: u8,
 }
 
 impl Player {
@@ -718,6 +726,17 @@ impl Player {
         self.drops += known.drops;
         self.seat.life += known.gain;
     }
+    /// A permanent that is no creature leaves play.
+    fn goes(&mut self, table: &Table, card: u8) {
+        if let Some(at) = self.seat.play.iter().position(|(c, _)| *c == card) {
+            self.seat.play.remove(at);
+        }
+        let made = table.cards[card as usize].makes;
+        if let Some(at) = made.and_then(|made| self.seat.sources.iter().position(|s| *s == made)) {
+            self.seat.sources.remove(at);
+        }
+        self.seat.buries(card);
+    }
     fn loses(&mut self, table: &Table, unit: usize) {
         let unit = self.seat.units.remove(unit);
         let Some(card) = unit.card else { return };
@@ -767,6 +786,10 @@ enum Play {
     Find(usize, Way),
     /// The ability of a permanent.
     Use(Cost, f64),
+    /// This permanent goes with a land of the other side.
+    Waste(u8),
+    /// A land of the other side is held tapped.
+    Tie(Cost),
 }
 
 pub(super) struct Game<'a, C> {
@@ -1151,14 +1174,47 @@ impl<C: Chance> Game<'_, C> {
             }
         }
         for (card, _) in &me.seat.play {
-            if let Some((cost, life)) = table.cards[*card as usize]
-                .ability
-                .filter(|(c, _)| c.mana > 0 && able(c))
-            {
+            let known = &table.cards[*card as usize];
+            // (its own mana goes with it)
+            let itself = Cost {
+                mana: 1,
+                ..Cost::default()
+            };
+            if slow && known.wastes && self.frail(1 - q).is_some() && able(&itself) {
+                offer(1, 0.0, Play::Waste(*card));
+            }
+            if let Some(cost) = known.ties.map(|c| together(c, &itself)).filter(&able) {
+                let ties = |c: &&(u8, usize)| table.cards[c.0 as usize].ties.is_some();
+                let tied = usize::from(it.tied);
+                if slow
+                    && tied
+                        < me.seat
+                            .play
+                            .iter()
+                            .filter(ties)
+                            .count()
+                            .min(it.seat.sources.len())
+                {
+                    offer(8, 0.0, Play::Tie(cost));
+                }
+            }
+            if let Some((cost, life)) = known.ability.filter(|(c, _)| c.mana > 0 && able(c)) {
                 offer(if finishing { 0 } else { 7 }, life, Play::Use(cost, life));
             }
         }
         best.map(|(_, play)| play)
+    }
+
+    /// The land of `q` that can be destroyed and makes the most.
+    fn frail(&self, q: usize) -> Option<u8> {
+        let table = self.tables[q];
+        let known = |c: &u8| &table.cards[*c as usize];
+        let play = self.players[q].seat.play.iter().map(|(c, _)| *c);
+        play.filter(|c| known(c).frail && known(c).makes.is_some())
+            .max_by_key(|c| {
+                let made = known(c).makes.unwrap_or_default();
+                (made.made, made.colours.count_ones(), std::cmp::Reverse(*c))
+            })
     }
 
     fn does(&mut self, q: usize, play: Play) {
@@ -1167,6 +1223,23 @@ impl<C: Chance> Game<'_, C> {
             Play::Use(cost, life) => {
                 self.players[q].pay(&cost);
                 self.hurts(q, life);
+                return;
+            }
+            Play::Waste(card) => {
+                let itself = Cost {
+                    mana: 1,
+                    ..Cost::default()
+                };
+                self.players[q].pay(&itself);
+                self.players[q].goes(table, card);
+                if let Some(land) = self.frail(o) {
+                    self.players[o].goes(self.tables[o], land);
+                }
+                return;
+            }
+            Play::Tie(cost) => {
+                self.players[q].pay(&cost);
+                self.players[o].tied += 1;
                 return;
             }
             Play::Cast(at, target) => (at, target, None),
@@ -1373,7 +1446,10 @@ impl<C: Chance> Game<'_, C> {
         match begins {
             Begins::Turn => {
                 me.seat.units.iter_mut().for_each(|u| u.tapped = false);
-                me.mana = Mana::of(&me.seat.sources);
+                let mut sources = me.seat.sources.clone();
+                sources.sort_by_key(|s| std::cmp::Reverse((s.made, s.colours.count_ones())));
+                me.mana = Mana::of(&sources[usize::from(me.tied).min(sources.len())..]);
+                me.tied = 0;
                 me.drops = 1 + me
                     .seat
                     .play
@@ -1426,6 +1502,7 @@ impl Duel<'_> {
             turn: 0,
             drops: 0,
             done: vec![false; self.tables[q].lines.len()],
+            tied: 0,
         };
         let mut game = Game {
             tables: self.tables,
@@ -1456,14 +1533,18 @@ impl Duel<'_> {
     /// The stances open to a side: one is enough for a deck that slows nobody.
     pub(super) fn stances(&self, q: usize) -> &'static [Stance] {
         let (table, seat) = (self.tables[q], self.seats[q]);
-        let held = seat.hand.iter().map(|c| *c as usize);
+        let held = seat.hand.iter().chain(seat.play.iter().map(|(c, _)| c));
+        let held = held.map(|c| *c as usize);
         let may = seat
             .pool
             .iter()
             .enumerate()
             .filter(|(_, n)| **n > 0)
             .map(|(c, _)| c);
-        if held.chain(may).any(|c| table.cards[c].brake.is_some()) {
+        if held.chain(may).any(|c| {
+            let card = &table.cards[c];
+            card.brake.is_some() || card.wastes || card.ties.is_some()
+        }) {
             &STANCES
         } else {
             &STANCES[..1]
@@ -1551,6 +1632,25 @@ impl Duel<'_> {
         }
         let mut out = Race::mixed(&parts);
         out.slows = [mine[1], theirs[1]];
+        // (the game of the lowest values, and of the highest: that of the true ones is in between, whatever the stances then are)
+        if out.unseen > 0.0 {
+            let side = |high: bool| {
+                let of = |r: &Race| {
+                    let (low, top) = r.interval(0);
+                    if high { top } else { low }
+                };
+                let values: Vec<Vec<f64>> = cells
+                    .iter()
+                    .map(|row| row.iter().map(of).collect())
+                    .collect();
+                let [p, q] = settled(&values);
+                let each = values.iter().zip(p);
+                each.map(|(row, p)| p * row.iter().zip(q).map(|(v, q)| v * q).sum::<f64>())
+                    .sum::<f64>()
+            };
+            let value = out.value(0);
+            out.more = [side(true) - value, value - side(false)];
+        }
         if let Some((_, most)) = parts.iter().max_by(|a, b| a.0.total_cmp(&b.0)) {
             out.speed = most.speed.clone();
         }
