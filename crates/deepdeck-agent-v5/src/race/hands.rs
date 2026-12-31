@@ -215,7 +215,7 @@ impl Hands {
             .collect();
         for _ in 0..top.err().unwrap_or(0) {
             let seen = found.iter().flat_map(|(class, p)| {
-                let next = self.goes(class, &pool, &Event::Look(false));
+                let next = self.goes(class, &pool, &pool, &Event::Look(false));
                 next.into_iter()
                     .map(|(class, q)| (class, p * q))
                     .collect::<Vec<_>>()
@@ -278,15 +278,21 @@ impl Hands {
         some.map(|(c, n)| (c as u8, *n as f64 / all as f64))
             .collect()
     }
-    /// What this hand becomes, and the odds of each; nothing when that cannot happen to it.
-    fn goes(&self, class: &Class, pool: &[i64], event: &Event) -> Vec<(Class, f64)> {
+    /// Whether this can happen to the hand, and only asks something of it.
+    fn asks(&self, class: &Class, pool: &[i64], event: &Event) -> (bool, bool) {
+        let Event::Do { change, also, not } = event else {
+            return (true, false);
+        };
+        let can = |c: &Change| self.can(class, pool, c);
+        let does = can(change) && also.iter().all(can) && !not.iter().any(can);
+        let bare = change.hand.is_empty() && change.library.is_empty() && change.top == Top::Same;
+        (does, bare)
+    }
+    /// What this hand becomes when that can happen to it, and the odds of each; `then`: what is left of the list after it.
+    fn goes(&self, class: &Class, pool: &[i64], then: &[i64], event: &Event) -> Vec<(Class, f64)> {
         let mut out = class.clone();
         match event {
-            Event::Do { change, also, not } => {
-                let can = |c: &Change| self.can(class, pool, c);
-                if !can(change) || !also.iter().all(can) || not.iter().any(can) {
-                    return vec![];
-                }
+            Event::Do { change, .. } => {
                 match change.top {
                     Top::Same => {}
                     Top::On(k) => {
@@ -304,11 +310,11 @@ impl Hands {
                     }
                     *held = now as u8;
                 }
-                if self
-                    .left(&out, &self.then(pool, event))
-                    .iter()
-                    .any(|n| *n < 0)
-                {
+                let on_top = |c: usize| out.top.iter().filter(|t| usize::from(**t) == c).count();
+                let short = then.iter().zip(&out.hand).enumerate();
+                let mut short =
+                    short.filter(|(c, (n, h))| **n < i64::from(**h) + on_top(*c) as i64);
+                if short.next().is_some() {
                     return vec![];
                 }
                 vec![(out, 1.0)]
@@ -412,16 +418,24 @@ impl Hands {
         let mut found: Vec<(usize, u32, u32, f64)> = vec![];
         let mut then = None;
         for (e, event) in asked.2.iter().enumerate() {
+            let after = self.then(&left, event);
             for (i, id) in from.iter().enumerate() {
-                for (class, p) in self.goes(&self.classes[*id as usize], &left, event) {
-                    found.push((e, i as u32, self.class_of(class), p));
+                let class = &self.classes[*id as usize];
+                match self.asks(class, &left, event) {
+                    (false, _) => continue,
+                    (true, true) => found.push((e, i as u32, *id, 1.0)),
+                    _ => {
+                        for (class, p) in self.goes(class, &left, &after, event) {
+                            found.push((e, i as u32, self.class_of(class), p));
+                        }
+                    }
                 }
                 if found.len() > CROWD.max(from.len()) {
                     self.crowd = true;
                     return Rc::default();
                 }
             }
-            then.get_or_insert_with(|| self.then(&left, event));
+            then.get_or_insert(after);
         }
         let then = self.pool_of(then.unwrap_or_else(|| left.to_vec()));
         let mut out = vec![];

@@ -661,6 +661,10 @@ impl<'a> Grid<'a> {
         // (each hand has a move, or something happens to it)
         for i in 0..2 {
             let size = self.hands[i].set(self.nodes[id as usize].sets[i]).len();
+            let mut edges = acts.iter().flat_map(|a| &a.edges);
+            if edges.any(|e| e.by[i].is_none()) {
+                continue;
+            }
             let mut met = vec![false; size];
             for edge in acts.iter().flat_map(|a| &a.edges) {
                 match &edge.by[i] {

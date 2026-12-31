@@ -165,9 +165,10 @@ pub struct Walk<'w> {
 /// the ways past nothing read by halves.
 #[derive(Default)]
 struct Brought {
-    theirs: Vec<f64>,
+    /// (one list for all the positions between which it does not change)
+    theirs: Rc<Vec<f64>>,
     few: Vec<(u32, u32, f64)>,
-    others: Vec<f64>,
+    others: Rc<Vec<f64>>,
     clear: Vec<f64>,
 }
 
@@ -678,11 +679,11 @@ impl Plans {
         let chooses = matches!(self.spots[0].kind, Kind::Choice(0));
         let mut there: Vec<Brought> = self.spots.iter().map(|_| Brought::default()).collect();
         there[0] = Brought {
-            theirs: prior.to_vec(),
+            theirs: Rc::new(prior.to_vec()),
             few: (0..acts.len())
                 .map(|l| (l as u32, mine as u32, 1.0))
                 .collect(),
-            others: others.map_or(vec![], <[f64]>::to_vec),
+            others: Rc::new(others.map_or(vec![], <[f64]>::to_vec)),
             clear: vec![1.0; leads],
         };
         for (s, spot) in self.spots.iter().enumerate() {
@@ -744,7 +745,13 @@ impl Plans {
                 let next = &self.spots[line.to as usize];
                 let to = &mut there[line.to as usize];
                 let moved = line.each.map(|by| parts.moved(by).map(|b| &**b));
-                let goes = |side: usize, from: &[f64], to: &mut Vec<f64>| {
+                let goes = |side: usize, from: &Rc<Vec<f64>>, to: &mut Rc<Vec<f64>>| {
+                    let own = matches!(spot.kind, Kind::Choice(whose) if whose == side);
+                    if moved[side].is_none() && !own && to.is_empty() {
+                        *to = from.clone();
+                        return from.iter().sum();
+                    }
+                    let to = Rc::make_mut(to);
                     to.resize(next.hands[side], 0.0);
                     let mut all = 0.0;
                     each(moved[side], from.len(), |i, j, p| {
