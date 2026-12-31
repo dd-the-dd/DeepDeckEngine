@@ -1710,9 +1710,35 @@ impl Reader {
     }
     /// Won less lost at a position where both hands are named, each side planning on what it sees. None: nothing was read.
     pub fn hidden_value(&self, at: &Finished) -> Option<f64> {
-        let at = self.position(at.marking());
+        let at = super::probe::timed("position", || self.position(at.marking()));
         let (tables, seats) = ([&at.tables[0], &at.tables[1]], [&at.seats[0], &at.seats[1]]);
         routes::both_blind(tables, seats, at.first, at.begins, &self.shared)
+    }
+    /// (measure, not kept)
+    pub fn probed(&self, marking: &Marking, how: u8) -> Option<f64> {
+        let at = self.position(marking);
+        let (tables, seats) = ([&at.tables[0], &at.tables[1]], [&at.seats[0], &at.seats[1]]);
+        let own = routes::Shared::default();
+        super::probe::timed(
+            [
+                "old",
+                "new",
+                "old alone",
+                "new alone",
+                "rough",
+                "rough alone",
+            ][how as usize],
+            || match how {
+                0 | 2 => super::quick::both_blind(tables, seats, at.first, at.begins),
+                1 => routes::both_blind(tables, seats, at.first, at.begins, &self.shared),
+                4 => routes::both_rough(tables, seats, at.first, at.begins, &self.shared),
+                5 => routes::both_rough(tables, seats, at.first, at.begins, &own),
+                _ => routes::both_blind(tables, seats, at.first, at.begins, &own),
+            },
+        )
+    }
+    pub fn forget(&self) {
+        self.shared.clear();
     }
     /// The same number for two positions between which the estimate makes no difference: it reads nothing else of them.
     pub fn reading(&self, marking: &Marking) -> u64 {

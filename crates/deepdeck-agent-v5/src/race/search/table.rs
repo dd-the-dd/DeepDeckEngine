@@ -336,7 +336,7 @@ impl<'a> Table<'a> {
     }
     /// All that the estimate reads of this position.
     pub fn reading(&self, m: &Marking) -> u64 {
-        self.reader.reading(m)
+        crate::race::probe::timed("reading", || self.reader.reading(m))
     }
     /// The estimate of this position, the cards of both sides named in `m` as far as they are.
     pub fn estimate(&self, m: &Marking) -> Option<f64> {

@@ -128,6 +128,7 @@ pub struct Grid<'a> {
     /// By all that an estimate reads, for the positions that differ in nothing else.
     readings: FxHashMap<u64, Option<f64>>,
     asked: usize,
+    tried: Vec<Marking>,
     /// By move at the start of the hand I hold, how much of what follows is read.
     shares: Vec<f64>,
     /// How much less and how much more each may be worth by what is not read.
@@ -190,6 +191,7 @@ impl<'a> Grid<'a> {
             values: FxHashMap::default(),
             readings: FxHashMap::default(),
             asked: 0,
+            tried: vec![],
             took: Default::default(),
             cells: 0,
             sizes: Default::default(),
@@ -400,6 +402,7 @@ impl<'a> Grid<'a> {
             let value = self.table.estimate(&m);
             self.unread += usize::from(value.is_none());
             self.valued += 1;
+            self.tried.push(m.clone());
             self.readings.insert(reading, value);
             value
         });
@@ -1203,6 +1206,60 @@ impl<'a> Grid<'a> {
         out
     }
 
+    /// (measure, not kept)
+    fn measured(&self) -> Ir {
+        use super::probe;
+        let say = |of: Vec<(&'static str, f64, u64)>| {
+            Ir::map(
+                of.into_iter()
+                    .map(|(n, s, k)| {
+                        (
+                            Sym::from(n),
+                            Ir::list(vec![Ir::from(1e3 * s), Ir::from(k as i64)]),
+                        )
+                    })
+                    .collect::<Vec<_>>(),
+            )
+        };
+        let search = say(probe::take());
+        let every = (self.tried.len() / 300).max(1);
+        let some: Vec<&Marking> = self.tried.iter().step_by(every).collect();
+        let mut out = vec![
+            ("search".into(), search),
+            ("n".into(), Ir::from(some.len() as i64)),
+        ];
+        let mut values = vec![];
+        for (k, name) in [
+            "old",
+            "new",
+            "old alone",
+            "new alone",
+            "rough",
+            "rough alone",
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            if k == 3 && some.len() > 150 {
+                continue;
+            }
+            self.reader.forget();
+            let v: Vec<Ir> = some
+                .iter()
+                .map(|m| {
+                    self.reader
+                        .probed(m, k as u8)
+                        .map_or(Ir::Null, |v| Ir::from((1e4 * v).round() / 1e4))
+                })
+                .collect();
+            if [0, 1, 4].contains(&k) {
+                values.push(Ir::list(v));
+            }
+            out.push((sym!("t {name}"), say(probe::take())));
+        }
+        out.push(("values".into(), Ir::list(values)));
+        Ir::map(out)
+    }
     /// What this horizon says; its moves only when it is finished.
     pub fn told(&self, whole: bool) -> Ir {
         let share = |x: f64| Ir::from((1e4 * x).round() / 1e4);
@@ -1228,7 +1285,12 @@ impl<'a> Grid<'a> {
         let ends = |n: &&Node| matches!(n.kind, Some(Kind::Grid(_)));
         let seconds = ir!({"net": self.table.seconds, "estimates": self.seconds[0], "hands": self.seconds[1],
             "plans": self.seconds[2], "next": self.seconds[3]});
-        let out = ir!({"horizon": i64::from(self.rounds), "finished": self.done, "opened": self.opened as i64,
+        let measured = if std::env::var("DDMEASURE").is_ok() {
+            self.measured()
+        } else {
+            Ir::Null
+        };
+        let out = ir!({"measure": measured, "horizon": i64::from(self.rounds), "finished": self.done, "opened": self.opened as i64,
             "positions": self.nodes.len() as i64, "waiting": self.nodes.iter().filter(|n| n.half || n.kind.is_none()).count() as i64, "valued": self.valued as i64,
             "unread": self.unread as i64, "merged": self.merged as i64, "lost": self.lost as i64,
             "stuck": Ir::map(stuck.collect::<Vec<_>>()), "again": self.again as i64, "wasted": self.wasted as i64,
