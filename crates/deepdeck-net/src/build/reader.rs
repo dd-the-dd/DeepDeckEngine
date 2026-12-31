@@ -1647,6 +1647,15 @@ fn read_decision(
             marking.set(*place, if installed >= 1.0 { there } else { 0.0 });
         }
     }
+    // replaced for as long as a permanent stays: whatever is there now was there before it came
+    for (q, _) in &sides {
+        let front = format!("keeps:{q}:");
+        let replaced = marking.at(sym!("gyExile:{q}")) >= 1.0;
+        for place in net.places.keys().filter(|p| p.starts_with(&front)) {
+            let there = marking.at(sym!("gy:{q}:{}", &place.as_str()[front.len()..]));
+            marking.set(*place, if replaced { there } else { 0.0 });
+        }
+    }
     for (product, (casts, there)) in &net.per_cast {
         let copies: f64 = there.iter().fold(0.0, |sum, p| sum + marking.at(*p));
         marking.set(*product, marking.at(*casts) * copies);
