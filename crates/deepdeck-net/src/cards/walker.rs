@@ -1912,11 +1912,12 @@ impl<'a> CardWalker<'a> {
             "becomeCopyOfPermanent" | "copyEnteringPermanent" => {
                 // A permanent that becomes a copy does not enter: entering replacements (counters) skip it.
                 let entering = kind == "copyEnteringPermanent";
-                let mut filter = if entering {
+                let copied = if entering {
                     Ir::Null
                 } else {
-                    self.binding(effect.get("copy"), "id").get("where").clone()
+                    self.binding(effect.get("copy"), "id")
                 };
+                let mut filter = copied.get("where").clone();
                 for rule in self.definition.get("rules").items() {
                     for decision in rule.get("decisions").items() {
                         if decision.get("id") == effect.get("decisionId") {
@@ -1929,7 +1930,8 @@ impl<'a> CardWalker<'a> {
                     Ability,
                     Res(me, battlefield_resource(&filter)),
                     path,
-                    x! {"entering": entering, "filter": filter},
+                    // (the zone of a copied card that is not in play: "a copy of target permanent card in your graveyard")
+                    x! {"entering": entering, "filter": filter, "zone": copied.get("zone")},
                 );
             }
             "untapPermanent" | "untapPermanents" => self.emit(
