@@ -34,6 +34,18 @@ fn asked_at(
         None
     });
     let mut start = found.expect("a decision");
+    // (the Engine shows a test the order of my library: I do not know it)
+    let order: Vec<Sym> = start
+        .iter()
+        .map(|(p, _)| p)
+        .filter(|p| p.starts_with("top:"))
+        .collect();
+    for place in order
+        .into_iter()
+        .chain([sym!("known:me"), sym!("libSeen:me")])
+    {
+        start.set(place, 0.0);
+    }
     for (name, n) in library {
         start.set(sym!("lib:me:{name}"), *n);
     }

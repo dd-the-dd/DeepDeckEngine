@@ -1176,11 +1176,12 @@ impl<'a> Search<'a> {
                 let after = match (by, waits) {
                     (Some(by), Some((spell, _))) => self.stopped(m, after, i, by, spell, deep - 1),
                     (Some(by), None) => self.countered(m, after, i, by),
+                    // (one more than the search announces: before what is under it)
+                    (None, Some(_)) if deep >= DEEP => self.at_once(m, after),
                     (None, _) => Some(after),
                 };
                 // (the net itself keeps some on its stack)
                 let atomic = matches!(t.kind.as_str(), "cast" | "activate")
-                    && t.told("held").is_null()
                     && (by.is_none() || waits.is_some())
                     && deep < DEEP
                     && self.mutes != Some(1 - i);
@@ -1268,16 +1269,26 @@ impl<'a> Search<'a> {
         out.compact()
     }
 
+    /// What the net makes wait has been answered already: it resolves at once. None when what it aims at is gone.
+    fn at_once(&self, before: &Marking, after: Marking) -> Option<Marking> {
+        let old = self.net.waiting(before);
+        let held = self.net.waiting(&after);
+        let Some(first) = held.iter().find(|p| !old.contains(p)) else {
+            return Some(after);
+        };
+        let step = self.net.resolving(*first);
+        let step = step.iter().find(|t| self.net.enabled(&after, t))?;
+        Some(self.fires(&after, step))
+    }
+
     /// What is on top once it resolves: where it leads, and what is still announced then.
     fn resolves(&self, m: &Marking, t: &Transition, mark: Mark) -> (Marking, Mark) {
         let below = mark.less().acted();
         let deep = mark.deep() - 1;
         let back = self.unkept(m, deep, true);
-        let after = match self.net.try_fire(&back, t) {
-            Some(after) => self.settles(after),
-            // (what it aims at is gone)
-            None => self.settles(self.given_up(m, t, deep)),
-        };
+        let after = self.net.try_fire(&back, t);
+        let after = after.and_then(|after| self.at_once(&back, self.settles(after)));
+        let after = after.unwrap_or_else(|| self.settles(self.given_up(m, t, deep)));
         let i = usize::from(t.side != Some(self.players[0]));
         let by = t
             .card
