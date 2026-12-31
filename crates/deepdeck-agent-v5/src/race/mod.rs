@@ -1,6 +1,7 @@
 //! Who wins first: the value of a position as a race between the two players. A study: no decision of v5 asks it
 //! anything, and it asks nothing of v5's playouts. Nothing here is drawn at random.
 
+pub mod belief;
 pub mod clock;
 pub mod duel;
 pub mod game;
