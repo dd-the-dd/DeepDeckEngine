@@ -637,6 +637,34 @@ impl TreeAgent {
         let stands = script.come(&m).is_some() || script.holds(&tree.net, &m);
         if !stands {
             self.count("stands.gone");
+            eprintln!(
+                "DIAG at {} round {} moves {:?} answers {:?} aim {:?}",
+                script.at, script.round, script.moves, script.answers, script.aim
+            );
+            eprintln!("DIAG root {:?}", root.iter().collect::<Vec<_>>());
+            eprintln!("DIAG m {:?}", m.iter().collect::<Vec<_>>());
+            let mut now = crate::search::digs::veiled(m.clone(), me(), None);
+            for id in script.moves[script.at..].iter().flatten() {
+                let ways: Vec<Sym> = tree
+                    .net
+                    .enabled_transitions(&now)
+                    .iter()
+                    .map(|t| t.id)
+                    .collect();
+                eprintln!("DIAG {id} there {} enabled {ways:?}", ways.contains(id));
+                let t = tree.net.transitions.need(*id);
+                let Some(next) = tree.net.try_fire(&now, &t) else {
+                    break;
+                };
+                now = tree.net.settle(&next);
+            }
+            let ways: Vec<Sym> = tree
+                .net
+                .enabled_transitions(&now)
+                .iter()
+                .map(|t| t.id)
+                .collect();
+            eprintln!("DIAG end {ways:?}");
         }
         stands
     }
