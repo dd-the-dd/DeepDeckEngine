@@ -40,7 +40,7 @@ use crate::search::comparator::{ON_BATTLEFIELD, compare, view};
 use crate::search::debts::on_scale;
 use crate::search::premove::{Plan, Point, once_less};
 use crate::search::relevant::postponed;
-use crate::search::repeats::{Effort, repeated_win};
+use crate::search::repeats::{Effort, move_at, repeated_win};
 use crate::search::scenarios::{Choice, Line, PLAYS};
 use crate::search::step::Step;
 use crate::search::turn_tree::{Bras, Objet, Ordre, Ouvre, Partie, Tirage, TurnTree};
@@ -2908,7 +2908,12 @@ impl TreeAgent {
         }
         self.count("repeat.found");
         self.repeats.set(true);
-        let first = tree.net.transitions.need(steps.first()?.transition).label;
+        let first = found.line.first()?;
+        let first = tree
+            .net
+            .transitions
+            .need(first[move_at(&tree.net, first)?])
+            .label;
         let label = sym!("{first}, {} times", found.line.len());
         let line = Line {
             value: 1.0,

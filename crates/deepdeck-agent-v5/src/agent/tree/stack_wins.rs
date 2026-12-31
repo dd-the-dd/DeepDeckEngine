@@ -8,7 +8,7 @@ use super::{REPEAT_SHARE, Timed, V5, may_answer};
 use crate::agent::decision::{Decision, attempt};
 use crate::agent::stack::{Pending, on_targets, read_stack, seen, ways};
 use crate::agent::value::{Found, Seat, TreeAgent, me};
-use crate::search::repeats::{Effort, Eye, Played, answered, lost, repeated_win, round};
+use crate::search::repeats::{Effort, Eye, Played, answered, lost, of_mana, repeated_win, round};
 use crate::search::step::Step;
 use crate::search::turn_tree::{Objet, TurnTree};
 use deepdeck_net::marking::MarkingKey;
@@ -56,7 +56,7 @@ impl TreeAgent {
         let seat = self.seat(&decision.answering(may_answer(decision)))?;
         let tree = self.turn_tree(&seat, decision);
         let root = Rc::new(seat.marking.clone());
-        if round(&tree.net, me(), &|_| false).is_empty() {
+        if round(&tree.net, me(), &of_mana).is_empty() {
             return Ok(None); // (nothing gives back what it takes)
         }
         tree.compte(&root);
@@ -139,8 +139,7 @@ impl TreeAgent {
         if waits.iter().any(|w| !w.object.read && w.ways.is_empty()) {
             return None; // (what it does is not read)
         }
-        let every = |_: Sym| false;
-        let known = &round(net, me(), &every);
+        let known = &round(net, me(), &of_mana);
         let veil = &|m: Marking| m;
         let eye = &Eye { round: known, veil };
         let foe = net.players.iter().copied().find(|q| *q != me())?;

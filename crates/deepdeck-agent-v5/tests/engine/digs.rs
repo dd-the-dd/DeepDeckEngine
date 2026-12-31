@@ -238,6 +238,30 @@ fn an_ability_is_activated_while_a_trigger_that_untaps_its_source_waits() {
     assert_eq!(won.as_deref(), Some("me"), "{done:#?} {counted:#?}");
 }
 
+/// The mana is in the lands, as in a real game: the ability that untaps the swapper is paid from them, then the swaps are free.
+#[test]
+fn lands_are_tapped_for_the_first_move_of_a_repetition() {
+    const FORGE: Printed = (
+        "Scrap Forge",
+        "Artifact",
+        "{2}",
+        "",
+        "{2}, {T}, Sacrifice another artifact: You gain 1 life.",
+    );
+    let cards = Match::new(&[LENS, PRESS, FORGE, SWAPPER, MOUNTAIN], &[WALL, MOUNTAIN]);
+    let mut there = json!({"turnNumber": 5, "activePlayerId": "me", "step": "precombatMain", "players": [
+        {"playerId": "me", "life": 20, "landsPlayedThisTurn": 1,
+         "battlefield": named(&["Scrap Swapper", "Spark Press", "Sly Lens", "Scrap Forge", "Mountain", "Mountain"]),
+         "library": named(&["Mountain"; 12])},
+        {"playerId": "opponent", "life": 9, "battlefield": named(&["Plain Wall"]), "library": named(&["Mountain"; 12])},
+    ]});
+    there["players"][0]["battlefield"][0] = at("Scrap Swapper", json!({"tapped": true}));
+    let mut mine = vec!["Scrap Swapper", "Spark Press", "Sly Lens", "Scrap Forge"];
+    mine.extend(["Mountain"; 14]);
+    let (won, done, counted) = played(&cards, &there, &mine);
+    assert_eq!(won.as_deref(), Some("me"), "{done:#?} {counted:#?}");
+}
+
 /// They kill the swapper that turns in the middle of the repetition: it is looked for again from there, with the other one.
 #[test]
 fn a_repetition_goes_on_after_they_remove_a_piece_of_it() {
