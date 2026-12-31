@@ -451,28 +451,29 @@ impl<'a> Grid<'a> {
             let whole = ways(ranks.iter().map(copies).sum(), held);
             let mut ends: Vec<(Vec<i64>, i64, f64)> = vec![(vec![], held, 1.0 / whole)];
             for (n, k) in ranks.iter().enumerate() {
-                let last = n + 1 == ranks.len();
-                let more = ends.iter().flat_map(|(hand, left, p)| {
-                    let least = if last { *left } else { 0 };
-                    (least..=(*left).min(copies(k))).map(move |h| {
+                let mut more = vec![];
+                for (hand, left, p) in ends {
+                    let least = if n + 1 == ranks.len() { left } else { 0 };
+                    for h in least..=left.min(copies(k)) {
                         let hand = hand.iter().copied().chain([h]).collect();
-                        (hand, left - h, p * ways(copies(k), h))
-                    })
-                });
-                ends = more.collect();
+                        more.push((hand, left - h, p * ways(copies(k), h)));
+                    }
+                }
+                ends = more;
             }
-            let named = all.iter().flat_map(|(m, p)| {
-                ends.iter().map(|(hand, _, q)| {
+            let mut named = vec![];
+            for (m, p) in &all {
+                for (hand, _, q) in &ends {
                     let mut m = m.clone();
                     for (k, h) in ranks.iter().zip(hand).filter(|x| *x.1 > 0) {
                         let [hand, library] = self.table.place(i, *k);
                         m.set(hand, *h as f64);
                         m.set(library, (copies(k) - h) as f64);
                     }
-                    (m, p * q)
-                })
-            });
-            all = named.collect();
+                    named.push((m, p * q));
+                }
+            }
+            all = named;
         }
         all
     }
