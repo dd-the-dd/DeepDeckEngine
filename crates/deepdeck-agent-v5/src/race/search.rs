@@ -1227,7 +1227,7 @@ impl<'a> Search<'a> {
                 .strip_prefix(zone)
                 .and_then(|p| p.strip_prefix(':'));
             place.is_some_and(|p| {
-                p == r
+                r == p
                     || p.strip_prefix(r.as_str())
                         .is_some_and(|p| p.starts_with(':'))
             })
@@ -1624,7 +1624,7 @@ impl<'a> Search<'a> {
         if let Some((odds, mut value, rest, before)) = plays.order(&worth) {
             // (they would have made one of these plays: that they let it be says they hold none of them)
             if rest == 0 && !before.is_empty() && odds[0] > 0.0 {
-                let to = self.quiet(id, &mut plays, &before);
+                let to = self.let_be(id, &mut plays, &before);
                 plays.now = Some(to);
                 if let (Some(then), Some(known)) = (self.nodes[to as usize].seen, worth[0]) {
                     value += odds[0] * (then - known);
@@ -1643,7 +1643,7 @@ impl<'a> Search<'a> {
     }
 
     /// The position after they let it be, when they would have made any of these plays.
-    fn quiet(&mut self, id: u32, plays: &mut Plays, before: &[u8]) -> u32 {
+    fn let_be(&mut self, id: u32, plays: &mut Plays, before: &[u8]) -> u32 {
         let mut would = before.to_vec();
         would.sort_unstable();
         if let Some(known) = plays.quiet.get(&would) {

@@ -250,3 +250,73 @@ fn their_plays_ranked_are_worth_what_all_their_hands_are() {
     let opened = |of: &Ir| of.get("opened").num().expect("a count");
     assert!(opened(&ranked) < opened(&dealt), "{all}");
 }
+
+const WELL: Printed = (
+    "Sunken Well",
+    "Land",
+    "",
+    "",
+    "{T}, Sacrifice this land: Target creature you control gets +1/+1 until end of turn.\n{T}, Sacrifice this land: Draw a card.",
+);
+const SPARK: Printed = (
+    "Stray Spark",
+    "Instant",
+    "{0}",
+    "",
+    "Stray Spark deals 4 damage to any target.",
+);
+
+#[test]
+fn a_hidden_answer_is_worth_what_it_is_by_hand() {
+    // I win next turn. In theirs the Brute deals 3 of my 4 life, and their Well either makes it 4 or draws a card; two of the
+    // four cards of their library are Sparks, which win at once. By hand: half the time the card of their turn is a Spark. If
+    // not, they grow the Brute, which wins unless I answer with the Dart, or they draw, and win with 2 cards of the 3 left.
+    // They see the Dart: they draw, 1/2 x 1/3; they see that it is a land: they grow it, and I lose. They do not see it, and I
+    // hold it with odds q: growing leaves me q, drawing 1/3. At q = 1/5 they grow it: 1/2 with the Dart, nothing without. At
+    // q = 3/5 they draw: 1/6 with either.
+    let cards = Match::new(&[MOUNTAIN, DART, HAWK], &[ISLAND, OGRE, WELL, SPARK]);
+    let mut told = vec![];
+    let mut wrong = false;
+    for (darts, hand, hidden, shown) in [
+        (1, "Iron Dart", 1.0 / 2.0, 1.0 / 6.0),
+        (1, "Mountain", 0.0, 0.0),
+        (3, "Iron Dart", 1.0 / 6.0, 1.0 / 6.0),
+        (3, "Mountain", 1.0 / 6.0, 0.0),
+    ] {
+        let mut library = vec![("Iron Dart", darts), ("Mountain", 5 - darts)];
+        library
+            .iter_mut()
+            .filter(|c| c.0 == hand)
+            .for_each(|c| c.1 -= 1);
+        let of = |list: &[(&str, i32)]| -> Vec<Value> {
+            let cards = list.iter().flat_map(|(name, n)| vec![*name; *n as usize]);
+            cards.map(|name| at(name, json!({}))).collect()
+        };
+        let position = json!({"turnNumber": 5, "activePlayerId": "me", "step": "postcombatMain", "players": [
+            {"playerId": "me", "life": 4, "hand": [at(hand, json!({}))], "library": of(&library),
+             "battlefield": [at("Mountain", json!({})), at("Cinder Hawk", json!({"tapped": true}))]},
+            {"playerId": "opponent", "life": 3, "library": of(&[("Stray Spark", 2), ("Island", 2)]),
+             "battlefield": [at("Hill Brute", json!({})), at("Sunken Well", json!({}))]},
+        ]});
+        let named: Vec<(&str, f64)> = library.iter().map(|(c, n)| (*c, f64::from(*n))).collect();
+        let (net, reader, mut start) = asked_at(&cards, &position, &named);
+        for name in ["Stray Spark", "Island"] {
+            start.set(sym!("lib:opponent:{name}"), 2.0);
+        }
+        for (alone, by_hand) in [(false, hidden), (true, shown)] {
+            let read = weigh(&net, &reader, &start, 3, 20.0, 40_000, alone);
+            let best = read
+                .get("moves")
+                .items()
+                .iter()
+                .filter_map(|m| m.get("value").num());
+            let best = best.fold(0.0, f64::max);
+            wrong |= (best - by_hand).abs() > 0.01;
+            told.push(format!(
+                "{darts} darts, {hand}, seen {alone}: {best}, by hand {by_hand}\n{}",
+                read.json(false)
+            ));
+        }
+    }
+    assert!(!wrong, "{}", told.join("\n"));
+}
