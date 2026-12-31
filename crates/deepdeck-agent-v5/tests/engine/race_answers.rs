@@ -341,6 +341,29 @@ mod development {
     use super::*;
 
     #[test]
+    fn counts() {
+        let mut told = vec![];
+        for alone in [true, false] {
+            let (found, all) = hidden_answer(1, "Iron Dart", alone, 1_500_000);
+            let at = all.find("\"horizons\"").expect("told");
+            let all = &all[at..];
+            let parts: Vec<&str> = all
+                .split("\"line\"")
+                .map(|p| &p[..p.len().min(60)])
+                .collect();
+            let heads = all
+                .match_indices("\"horizon\":")
+                .map(|(i, _)| &all[i..(i + 260).min(all.len())]);
+            told.push(format!(
+                "{alone} {found} {:?} {}",
+                heads.collect::<Vec<_>>(),
+                parts.len()
+            ));
+        }
+        panic!("{}", told.join("\n"));
+    }
+
+    #[test]
     fn the_other_hands_of_the_hidden_answer() {
         let mut told = vec![];
         for (darts, hand, alone, by_hand, positions) in [
@@ -494,11 +517,6 @@ fn a_second_answer_comes_as_often_as_over_all_their_hands() {
     let whole = weigh(&net, &reader, &start, reading(2, 60_000, true));
     let told = whole.json(false);
     assert!((best(&whole, "value") - right).abs() < 1e-3, "{told}");
-    let within: Vec<f64> = whole
-        .get("within")
-        .items()
-        .iter()
-        .filter_map(|x| x.num())
-        .collect();
-    assert!(within[1] - within[0] < 0.01, "{told}");
+    assert_eq!(whole.get("horizon").num(), Some(2.0), "{told}");
+    assert_eq!(whole.get("waiting").num(), Some(0.0), "{told}");
 }

@@ -395,9 +395,12 @@ impl Plans {
                 Spot::Chance(to) => to.iter().map(|t| gain(t.1)).fold(0.0, f64::max),
                 _ => slack[0],
             };
-            let better = best
-                .as_ref()
-                .is_none_or(|b| slack[0] + slack[1] + each < b.slack[0] + b.slack[1] + b.each);
+            // (the last ones when they are what was asked for, unless they are worse all over)
+            let ends = stop(round, slack, each);
+            let all = |s: [f64; 2]| s[0] + s[1];
+            let better = best.as_ref().is_none_or(|b| {
+                all(slack) + each < all(b.slack) + b.each || ends && all(slack) < all(b.slack)
+            });
             if better {
                 best = Some(Solved {
                     value: value[..known].to_vec(),
@@ -412,7 +415,7 @@ impl Plans {
                     rounds: round,
                 });
             }
-            if stop(round, slack, each) {
+            if ends {
                 break;
             }
         }
