@@ -43,6 +43,9 @@ struct Node {
     /// Too many hands to follow further: it keeps what it was worth, and counts as not read.
     shut: bool,
     plan: Option<Plan>,
+    /// How likely it is among all that was found with it; and what it is worth as long as it is not read.
+    odds: f64,
+    lent: f64,
 }
 /// An end to be given an estimate: what an estimate asks of the hands of each side (`Parts`), and what has been read of it.
 struct End {
@@ -91,6 +94,8 @@ const EACH: usize = 1_000_000;
 const AFTER: f64 = 0.25;
 /// How much better read is much.
 const LEVEL: f64 = 0.05;
+/// What a chance brings less often than this is only read when its turn comes.
+const SELDOM: f64 = 0.03;
 /// So much is put in order at a time.
 const NEXT: usize = 5_000;
 /// How often a move the plans leave out is read all the same.
@@ -258,11 +263,11 @@ impl<'a> Grid<'a> {
             self.all[i].clone_from(all);
             self.hands[i] = hands;
         }
-        self.put(root, sets, pools, 0);
+        self.put(root, sets, pools, 0, 1.0);
         true
     }
 
-    fn put(&mut self, at: u32, sets: [u32; 2], pools: [u32; 2], told: u64) -> u32 {
+    fn put(&mut self, at: u32, sets: [u32; 2], pools: [u32; 2], told: u64, odds: f64) -> u32 {
         let at = self.table.follow(at);
         let mut hasher = FxHasher::default();
         (at, sets, pools, told).hash(&mut hasher);
@@ -270,6 +275,7 @@ impl<'a> Grid<'a> {
         let id = *self.known.entry(hasher.finish()).or_insert(next);
         if id < next {
             self.merged += 1;
+            self.nodes[id as usize].odds += odds;
             return id;
         }
         let here = self.table.seen(at);
@@ -306,6 +312,8 @@ impl<'a> Grid<'a> {
             half: false,
             shut: false,
             plan: None,
+            odds,
+            lent: self.lends,
         });
         id
     }
@@ -408,11 +416,19 @@ impl<'a> Grid<'a> {
         let (set, pool, split) = (node.sets[i], node.pools[i], self.shown(i));
         self.hands[i].after(set, pool, events, split)
     }
-    fn edges(&mut self, at: u32, both: [&[Went]; 2], told: u64) -> Vec<Edge> {
+    fn edges(&mut self, id: u32, at: u32, both: [&[Went]; 2], told: u64) -> Vec<Edge> {
+        let (odds, sets) = (self.nodes[id as usize].odds, self.nodes[id as usize].sets);
+        let share = [0, 1].map(|i| 1.0 / self.hands[i].set(sets[i]).len() as f64);
+        // (a hand that cannot make a move is no less likely for it: only a chance is)
+        let comes = |i: usize, went: &Went| match &went.by {
+            Some(by) if by.by.iter().any(|p| *p < 1.0) => by.by.iter().sum::<f64>() * share[i],
+            _ => 1.0,
+        };
         let mut out = vec![];
         for a in both[0] {
             for b in both[1] {
-                let to = self.put(at, [a.set, b.set], [a.pool, b.pool], told);
+                let odds = odds * comes(0, a) * comes(1, b);
+                let to = self.put(at, [a.set, b.set], [a.pool, b.pool], told, odds);
                 out.push(Edge {
                     to,
                     by: [a.by.clone(), b.by.clone()],
@@ -438,7 +454,7 @@ impl<'a> Grid<'a> {
             let (also, not) = (also[i].clone(), not[i].clone());
             self.happens(id, i, vec![Event::Do { change, also, not }])
         });
-        let mut out = self.edges(to.at, [&both[0], &both[1]], told);
+        let mut out = self.edges(id, to.at, [&both[0], &both[1]], told);
         let asks = |i: usize| {
             let change = &to.change[i];
             let (needs, looks) = (change.needs.clone(), change.looks.clone());
@@ -537,7 +553,7 @@ impl<'a> Grid<'a> {
                     _ => Event::Draw,
                 };
                 let both = pair(*i, self.happens(id, *i, vec![event]), self.stays(id, 1 - i));
-                let edges = self.edges(*to, [&both[0], &both[1]], told);
+                let edges = self.edges(id, *to, [&both[0], &both[1]], told);
                 acts.push(Act {
                     name: sym!("a card"),
                     edges,
@@ -567,7 +583,7 @@ impl<'a> Grid<'a> {
                         told
                     };
                     let both = pair(*i, self.happens(id, *i, vec![event]), self.stays(id, 1 - i));
-                    let more = self.edges(to, [&both[0], &both[1]], told);
+                    let more = self.edges(id, to, [&both[0], &both[1]], told);
                     if gives && !more.is_empty() {
                         acts.push(Act { name, edges: more });
                     } else {
@@ -607,7 +623,7 @@ impl<'a> Grid<'a> {
                 let wents = self.happens(id, *i, events);
                 for went in wents.iter() {
                     let both = pair(*i, Rc::new(vec![went.clone()]), self.stays(id, 1 - i));
-                    let edges = self.edges(to, [&both[0], &both[1]], heard);
+                    let edges = self.edges(id, to, [&both[0], &both[1]], heard);
                     acts.push(Act {
                         name: sym!("{said} {}", went.event),
                         edges,
@@ -622,7 +638,7 @@ impl<'a> Grid<'a> {
                     let (also, not) = (vec![], vec![]);
                     let own = self.happens(id, *i, vec![Event::Do { change, also, not }]);
                     let both = pair(*i, own, self.stays(id, 1 - i));
-                    let edges = self.edges(*shuffled, [&both[0], &both[1]], heard);
+                    let edges = self.edges(id, *shuffled, [&both[0], &both[1]], heard);
                     acts.push(Act {
                         name: sym!("shuffle"),
                         edges,
@@ -693,7 +709,7 @@ impl<'a> Grid<'a> {
             }
             self.lays();
             let given = self.nodes.iter().map(|n| Given {
-                kind: n.kind.clone().unwrap_or(Kind::End(0.0)),
+                kind: n.kind.clone().unwrap_or(Kind::End(n.lent)),
                 hands: [0, 1].map(|i| self.hands[i].set(n.sets[i]).len()),
                 acts: n.acts.iter().map(|a| &a.edges[..]).collect(),
                 half: n.half || n.kind.is_none(),
@@ -775,6 +791,9 @@ impl<'a> Grid<'a> {
         let began = Instant::now();
         let before = self.table.seconds;
         while let Some(id) = self.left.pop_front() {
+            if self.nodes[id as usize].odds < SELDOM {
+                continue;
+            }
             if late() {
                 return false;
             }
@@ -786,7 +805,7 @@ impl<'a> Grid<'a> {
         self.seconds[1] += began.elapsed().as_secs_f64() - (self.table.seconds - before);
         true
     }
-    /// All the moves of a position of which one was read.
+    /// All the moves of a position of which one was read; or that one, when none was.
     fn widens(&mut self, id: u32, late: &dyn Fn() -> bool) -> usize {
         let worth = self
             .solved
@@ -796,7 +815,10 @@ impl<'a> Grid<'a> {
             self.lends = f64::from(worth);
             self.widened.push((id, self.lends));
         }
-        self.open(id, true);
+        let node = &mut self.nodes[id as usize];
+        node.odds = 1.0;
+        let wide = node.kind.is_some();
+        self.open(id, wide);
         self.follows(late);
         2
     }
@@ -1068,7 +1090,7 @@ impl<'a> Grid<'a> {
         let root = self.nodes[0].half;
         let first = root && self.ends.iter().any(End::blank);
         let half = self.nodes.iter().enumerate();
-        let mut half = half.filter(|n| n.1.half && !n.1.shut);
+        let mut half = half.filter(|n| (n.1.half || n.1.kind.is_none()) && !n.1.shut);
         if self.cells < CELLS && self.nodes.len() < self.read.positions {
             let half = half.filter(|_| !first);
             order
@@ -1187,7 +1209,7 @@ impl<'a> Grid<'a> {
         let seconds = ir!({"net": self.table.seconds, "estimates": self.seconds[0], "hands": self.seconds[1],
             "plans": self.seconds[2], "next": self.seconds[3]});
         let out = ir!({"horizon": i64::from(self.rounds), "finished": self.done, "opened": self.opened as i64,
-            "positions": self.nodes.len() as i64, "waiting": self.nodes.iter().filter(|n| n.half).count() as i64, "valued": self.valued as i64,
+            "positions": self.nodes.len() as i64, "waiting": self.nodes.iter().filter(|n| n.half || n.kind.is_none()).count() as i64, "valued": self.valued as i64,
             "unread": self.unread as i64, "merged": self.merged as i64, "lost": self.lost as i64,
             "stuck": Ir::map(stuck.collect::<Vec<_>>()), "again": self.again as i64, "wasted": self.wasted as i64,
             "matters": list(matters.to_vec()), "myHandOdds": self.prior[0].get(self.mine).copied().unwrap_or(0.0),

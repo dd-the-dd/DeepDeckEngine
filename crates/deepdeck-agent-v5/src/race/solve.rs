@@ -614,7 +614,7 @@ impl Plans {
                     }
                 }
             }
-            let ends = hurry || off(slack, each, odds) < SOLVED || round >= most.min(LAST);
+            let ends = hurry || off(slack, each, odds) < SOLVED / 4.0 || round >= most.min(LAST);
             if ends
                 || found.rounds == 0
                 || off(slack, each, odds) < off(found.slack, found.each, odds)
