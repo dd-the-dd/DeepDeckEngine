@@ -149,7 +149,8 @@ fn what_is_exiled_instead_is_not_seen_to_reach_the_graveyard() {
         (named(&[]), [2.0, 1.0]),
         (named(&["Leyline of the Void"]), [3.0, 0.0]),
     ] {
-        let mut board = named(&["Night Mourner", "Frail Page"]);
+        // (a second Page: a player with nothing to play is asked nothing)
+        let mut board = named(&["Night Mourner", "Frail Page", "Frail Page"]);
         board.push(at("Fading Husk", json!({"counters": {"-1/-1": 3}})));
         let there = json!({"turnNumber": 5, "activePlayerId": "me", "step": "precombatMain", "players": [
             {"playerId": "me", "life": 20, "battlefield": board, "library": named(&["Swamp"; 12])},
