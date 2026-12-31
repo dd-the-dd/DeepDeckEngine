@@ -20,8 +20,7 @@ use deepdeck_net::cards::cast_profile::parse_cost;
 use deepdeck_net::kinds::{power_of, toughness_left};
 use deepdeck_net::zones::{IN_PLAY_ZONES, KNOWN_DEPTH_CAP, STEPS, WUBRG, phase_place};
 use deepdeck_net::{Expr, Family, Guard, Ir, Live, Map, Marking, Set, Sym, Transition, ir, sym};
-use rustc_hash::{FxHashMap, FxHasher};
-use std::hash::Hasher;
+use rustc_hash::FxHashMap;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -131,6 +130,7 @@ pub struct Reader {
     rules: [Map<Sym, Ir>; 2],
     counters: [Map<Sym, Contresort>; 2],
     says: FxHashMap<Sym, Says>,
+    shared: routes::Shared,
 }
 
 /// A filter of permanents, for a card in play: what only a combat or a counter says is taken as so.
@@ -1399,6 +1399,7 @@ impl Reader {
             rules,
             counters,
             says,
+            shared: routes::Shared::default(),
         }
     }
     pub fn position(&self, marking: &Marking) -> Position {
@@ -1710,22 +1711,13 @@ impl Reader {
     pub fn hidden_value(&self, at: &Finished) -> Option<f64> {
         let at = self.position(at.marking());
         let (tables, seats) = ([&at.tables[0], &at.tables[1]], [&at.seats[0], &at.seats[1]]);
-        routes::both_blind(tables, seats, at.first, at.begins)
+        routes::both_blind(tables, seats, at.first, at.begins, &self.shared)
     }
     /// The same number for two positions between which the estimate makes no difference: it reads nothing else of them.
     pub fn reading(&self, marking: &Marking) -> u64 {
-        struct Into(FxHasher);
-        impl std::fmt::Write for Into {
-            fn write_str(&mut self, s: &str) -> std::fmt::Result {
-                self.0.write(s.as_bytes());
-                Ok(())
-            }
-        }
         let at = self.position(marking);
-        let mut into = Into(FxHasher::default());
         let all = (&at.tables, &at.seats, at.first, at.begins);
-        std::fmt::write(&mut into, format_args!("{all:?}")).expect("only hashed");
-        into.0.finish()
+        routes::key(format_args!("{all:?}"))
     }
     /// For the record: the same with each side's hazards, and what reading it cost, the position apart.
     /// `hands`: their hidden hand read as each hand it can be as well, when there are no more of them than that.

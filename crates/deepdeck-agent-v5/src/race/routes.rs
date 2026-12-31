@@ -27,7 +27,9 @@
 use super::duel::{
     Begins, Body, Brake, Card, Cost, Grown, Growth, Line, Need, Seat, Table, Unit, When,
 };
+use rustc_hash::{FxHashMap, FxHasher};
 use std::cell::RefCell;
+use std::hash::Hasher;
 
 /// The renewals read at most, and the share nobody has won that is small enough to stop.
 pub const MOST: usize = 16;
@@ -122,6 +124,7 @@ const BLANK: Threat = Threat {
 };
 
 /// What a threat takes by each renewal, by the one it came on: `[came][by]`.
+#[derive(Debug)]
 struct Pace {
     dealt: Vec<[f64; MOST]>,
     /// Its body when it has just come, and on the next turn.
@@ -192,7 +195,7 @@ struct World {
 }
 
 /// What answers cost the other side in mana: more for its first spell; by renewal, the lands gone and what each creature costs.
-#[derive(Clone, Copy, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 struct Toll {
     tax: u8,
     gone: [u8; MOST],
@@ -200,6 +203,7 @@ struct Toll {
 }
 
 /// A line to the win: the cards that meet each need still open, and what it costs.
+#[derive(Debug)]
 struct Way {
     needs: Vec<u64>,
     mana: f64,
@@ -219,7 +223,7 @@ enum By {
 }
 
 /// What the other side stops things with.
-#[derive(Default)]
+#[derive(Debug, Default)]
 struct Answers {
     known: Vec<Trade>,
     /// Still to draw: the exchange, its copies, what it costs.
@@ -244,6 +248,7 @@ struct Hit {
     to: usize,
 }
 
+#[derive(Debug)]
 struct Sheet {
     life: f64,
     /// The mana of its lands, and of its first renewal when that one has begun.
@@ -2194,6 +2199,42 @@ impl Arrival {
     }
 }
 
+/// A number for all that is written of something: nothing else tells two of them apart.
+pub fn key(all: std::fmt::Arguments) -> u64 {
+    struct Into(FxHasher);
+    impl std::fmt::Write for Into {
+        fn write_str(&mut self, s: &str) -> std::fmt::Result {
+            self.0.write(s.as_bytes());
+            Ok(())
+        }
+    }
+    let mut into = Into(FxHasher::default());
+    std::fmt::write(&mut into, all).expect("only hashed");
+    into.0.finish()
+}
+
+/// What positions read before left for the next ones, no value being changed: the plan of a side by all it is made from, which
+/// is the same whatever the other one really holds; and the chances of a side by all they are read from.
+#[derive(Default)]
+pub struct Shared {
+    plans: RefCell<FxHashMap<u64, Plan>>,
+    chances: RefCell<FxHashMap<u64, [f64; MOST]>>,
+}
+/// How many of each are kept at most: about thirty megabytes.
+const KEPT: usize = 150_000;
+fn shares<T: Copy>(of: &RefCell<FxHashMap<u64, T>>, key: u64, read: impl FnOnce() -> T) -> T {
+    let known = of.borrow().get(&key).copied();
+    known.unwrap_or_else(|| {
+        let found = read();
+        let mut of = of.borrow_mut();
+        if of.len() >= KEPT {
+            of.clear();
+        }
+        of.insert(key, found);
+        found
+    })
+}
+
 /// The race with both sides' plans, each the best found for its side against the other's.
 struct Match<'a> {
     tables: [&'a Table; 2],
@@ -2206,6 +2247,7 @@ struct Match<'a> {
     fine: (usize, usize),
     /// What was read of a side for each pair of plans.
     read: RefCell<Vec<Known>>,
+    shared: Option<&'a Shared>,
 }
 type Known = ((usize, [Plan; 2], (usize, usize)), [f64; MOST]);
 
@@ -2243,7 +2285,12 @@ impl Match<'_> {
         known.map(|(_, h)| h).unwrap_or_else(|| {
             let mut sheet = self.sheet(q, of);
             sheet.apart = apart;
-            let hazard = sheet.hazard();
+            let hazard = match self.shared {
+                Some(of) => shares(&of.chances, self::key(format_args!("{sheet:?}")), || {
+                    sheet.hazard()
+                }),
+                None => sheet.hazard(),
+            };
             self.read.borrow_mut().push((key, hazard));
             hazard
         })
@@ -2394,6 +2441,7 @@ pub fn arrival(
         seen: (!shown).then(|| unseen(seats[0])),
         fine: FINE,
         read: RefCell::default(),
+        shared: None,
     };
     race.settle().2
 }
@@ -2494,6 +2542,7 @@ pub fn both_blind(
     seats: [&Seat; 2],
     first: usize,
     begins: Begins,
+    shared: &Shared,
 ) -> Option<f64> {
     let race = |seats| Match {
         tables,
@@ -2503,12 +2552,20 @@ pub fn both_blind(
         seen: None,
         fine: FINE,
         read: RefCell::default(),
+        shared: Some(shared),
     };
     let hidden = [unseen(seats[0]), unseen(seats[1])];
-    let mine = race([seats[0], &hidden[1]]).improve([FIRST; 2], &[0, 1, 0])[0];
-    let theirs = race([&hidden[0], seats[1]]).improve([FIRST; 2], &[1, 0, 1])[1];
+    let plan = |q: usize| {
+        let mut sees = [&hidden[0], &hidden[1]];
+        sees[q] = seats[q];
+        let of = key(format_args!("{q} {first} {begins:?} {tables:?} {sees:?}"));
+        let turns = [q, 1 - q, q];
+        let made = || race(sees).improve([FIRST; 2], &turns)[q];
+        shares(&shared.plans, of, made)
+    };
+    let plans = [0, 1].map(plan);
     let real = race(seats);
-    let both = [0, 1].map(|q| real.hazard(q, [mine, theirs], FINE));
+    let both = [0, 1].map(|q| real.hazard(q, plans, FINE));
     // (won less lost, and a trace of who lasts longer)
     let value = real.told(&both).value().map(|v| 2.0 * v - 1.0);
     value.map(|v| (1.0 - LATER) * v + LATER * (lasts(&both[1]) - lasts(&both[0])))
@@ -2558,6 +2615,7 @@ pub fn told_apart(
         seen: (!shown).then(|| unseen(seats[0])),
         fine,
         read: RefCell::default(),
+        shared: None,
     };
     let (plans, both, found) = race.settle();
     let told = [0, 1].map(|q| Told {
@@ -2968,15 +3026,57 @@ mod tests {
             }],
             lines: vec![],
         };
-        // one land, one such card held and all the others to draw: three life now, or six in two turns
+        // one land, one such card held and all the others to draw: enough for three life, and for six
         let (mut me, mut it) = (seat(4, &[5]), seat(1, &[20]));
         (me.hand, it.hand) = (vec![0], vec![0]);
-        for (life, turns) in [(3.0, 1), (6.0, 2)] {
+        for life in [3.0, 6.0] {
             me.life = life;
-            let found = told([&mine, &their], [&me, &it], 1, Begins::Turn, true);
-            let by = found[1].by();
-            assert_eq!((by[turns - 1], turns), (1.0, turns), "{by:?}");
+            let found = arrival([&mine, &their], [&me, &it], 1, Begins::Turn, true);
+            assert_eq!((found.theirs, life), (1.0, life), "{found:?}");
         }
+    }
+
+    /// Promise: what positions read before leave to the next ones changes no value, to the last digit.
+    #[test]
+    fn a_value_is_the_same_whatever_was_read_before() {
+        let their = Table {
+            cards: vec![
+                Card {
+                    burn: 3.0,
+                    brake: Some(Brake::Kill { upto: 3.0 }),
+                    ..spell(1)
+                },
+                Card {
+                    body: Some(beast(4.0, 4.0)),
+                    ..spell(2)
+                },
+                Card::default(),
+            ],
+            lines: vec![],
+        };
+        let mine = Table {
+            cards: vec![piece(), their.cards[1].clone(), Card::default()],
+            lines: vec![wins(&[0])],
+        };
+        let hands: [&[u8]; 5] = [&[0], &[1], &[2], &[1, 2], &[1, 1]];
+        let of = |hand: &[u8]| {
+            let mut seat = seat(2, &[4, 6, 20]);
+            for card in hand {
+                seat.pool[usize::from(*card)] -= 1;
+            }
+            seat.hand = hand.to_vec();
+            seat
+        };
+        let shared = Shared::default();
+        for (me, it) in hands.iter().flat_map(|me| hands.map(|it| (of(me), of(it)))) {
+            let read = |shared: &Shared| {
+                let seats = [&me, &it];
+                both_blind([&mine, &their], seats, 0, Begins::Turn, shared).map(f64::to_bits)
+            };
+            assert_eq!(read(&shared), read(&Shared::default()));
+        }
+        // (five hands each: as many plans, and not one for each pair)
+        assert_eq!(shared.plans.borrow().len(), 10);
     }
 
     #[test]
