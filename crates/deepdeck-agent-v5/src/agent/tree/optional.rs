@@ -588,7 +588,29 @@ impl TreeAgent {
         Ok(Some(decision.choose(action)))
     }
 
-    /// The answer the way being done has for this question: the amount paid, the cards discarded.
+    /// "Tap or untap target creature": the option whose effect is the one of the way being done.
+    fn same_effect(&self, decision: &Decision, held: &Performed) -> Option<Action> {
+        let does = held.way.told("effect");
+        let stack = self.on_stack.borrow();
+        let rule = stack.get(&held.stack)?.get("abilityRule");
+        let nodes = rule.walk().into_iter();
+        let choice = nodes
+            .filter(|node| node.kind() == "chooseOneEffect")
+            .find(|node| {
+                let mut options = node.get("options").items().iter();
+                options.all(|o| o.get("effects").items().len() == 1)
+            })?;
+        let mut options = choice.get("options").items().iter();
+        let option = options.find(|o| *does == *o.get("effects").items()[0].kind())?;
+        decision.actions().into_iter().find(|a| {
+            a.decisions()
+                .entries()
+                .iter()
+                .any(|(_, v)| matches!(v.items(), [only] if only == option.get("label")))
+        })
+    }
+
+    /// The answer the way being done has for this question: the amount paid, the cards discarded, the effect chosen.
     fn as_performed(&self, decision: &Decision) -> Option<Ir> {
         let held = self.performed.borrow().clone()?;
         let asked = decision.request_id.as_str();
@@ -611,6 +633,16 @@ impl TreeAgent {
                 ir!({"model": V5}),
             );
             return Some(decision.choose_number(n));
+        }
+        if let Some(action) = self.same_effect(decision, &held) {
+            self.count("optional.followed");
+            self.say(
+                decision,
+                action.label(),
+                format!("{}: as it was weighed.", action.label()),
+                ir!({"model": V5}),
+            );
+            return Some(decision.choose(&action));
         }
         let (one, exiled) = (held.way.told("discards"), held.way.told("imprints"));
         let wanted: Vec<Sym> = if one.truthy() {

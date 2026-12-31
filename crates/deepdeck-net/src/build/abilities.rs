@@ -6,6 +6,7 @@ use super::core::{Builder, card_of};
 use super::counters::any_exiled;
 use super::destructions::DESTROYED_BY_FOE;
 use super::effects::times;
+use super::flags::untap_chosen;
 use super::life_payments::{paid_life, pays_life};
 use super::locks::PUT_TAPPED;
 use super::revealed_cards::reveals_always;
@@ -1356,13 +1357,14 @@ impl Builder {
                     || waits_there
                     || self.enters_wait
                     || price
-                    || unless_paid(rule).is_some())
+                    || unless_paid(rule).is_some()
+                    || untap_chosen(rule).is_some())
                     && (condition.is_null() || price)
                     && modes.is_none()
                     && copied.is_none()
                 {
                     // a deck here counters triggered abilities (Stifle), or its effect is on each creature there, the one
-                    // entering among them, or it is a payment to make or refuse: the trigger waits where it can be, and resolves
+                    // entering among them, or it is a payment to make or refuse, or it may untap its target: the trigger waits where it can be, and resolves
                     // once that one is in play
                     let waits = self.waits_entered(side, name, index);
                     if events.len() == 1 {

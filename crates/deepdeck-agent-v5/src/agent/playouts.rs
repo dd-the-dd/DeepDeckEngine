@@ -136,6 +136,24 @@ pub fn spread(got: &Map<Sym, Vec<f64>>, first: &Map<Sym, f64>) -> Option<(f64, f
     ))
 }
 
+/// How much deals differ, those included that only the best moves were tried on: the ones after the deals every move had are
+/// where two moves of the same worth would be told apart by nothing but which of them was tried more often.
+fn between(got: &Map<Sym, Vec<f64>>, chance: f64) -> f64 {
+    let common = got.values().map(Vec::len).min().unwrap_or(0);
+    let most = got.values().map(Vec::len).max().unwrap_or(0);
+    let own: Vec<(&Vec<f64>, f64)> = got.values().map(|v| (v, mean(&v[..common]))).collect();
+    let (mut deals, mut read) = (vec![], 0.0);
+    for n in 0..most {
+        let here = own
+            .iter()
+            .filter_map(|(v, own)| Some(v.get(n)? - own))
+            .collect::<Vec<f64>>();
+        read += 1.0 / here.len() as f64;
+        deals.push(mean(&here));
+    }
+    pymax(0.0, variance(&deals) - chance * read / most as f64)
+}
+
 /// The scores, and how they err together: two moves tried on the same deals err alike, their gap less than each.
 pub struct Fit {
     pub scores: Map<Sym, Score>,
@@ -292,7 +310,8 @@ pub fn fitted(
             .collect(),
     );
     let (mut draw, mut free, mut chance) = (PRIOR, FREE, 0.0);
-    if let Some((in_playout, apart, between)) = varied {
+    if let Some((in_playout, apart, _)) = varied {
+        let between = between(&whole, in_playout);
         chance = in_playout;
         draw = chance / apart;
         free = if between > 0.0 {
@@ -439,6 +458,20 @@ mod tests {
         let deals = [0.9, -0.8, 0.1, 0.4, -0.3];
         let fit = fit(&[("a", &deals), ("b", &deals)]);
         assert!(fit.varied && fit.at_stake().abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_move_is_not_worth_less_for_having_been_tried_on_two_more_bad_deals() {
+        let good = [0.45; 11];
+        let more = [&good[..], &[0.0, 0.0]].concat();
+        let fit = fit(&[("idle", &good), ("pass", &more), ("worst", &[-0.99; 3])]);
+        let mean = |k: &str| fit.scores[&Sym::new(k)].mean;
+        assert!(
+            (mean("idle") - mean("pass")).abs() < 1e-3,
+            "{} and {}",
+            mean("idle"),
+            mean("pass")
+        );
     }
 
     #[test]

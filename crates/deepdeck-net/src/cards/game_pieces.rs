@@ -654,6 +654,7 @@ pub fn inline_token(token: &Ir) -> Option<Ir> {
         })
         .collect();
     let types = std::iter::once("Token".to_owned())
+        .chain(token.get("supertypes").items().iter().map(Ir::py_str))
         .chain(token.get("types").items().iter().map(Ir::py_str))
         .collect::<Vec<_>>()
         .join(" ");

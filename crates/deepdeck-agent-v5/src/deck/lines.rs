@@ -493,7 +493,9 @@ impl PieceSearch {
             })
             .collect();
         let mut enablers: Map<Sym, Cost> = Map::default();
-        for edge in self.mine("copies").filter(|e| !e.get("entering").truthy()) {
+        // (one that copies a card in a graveyard does nothing with the land in play)
+        let in_play = |e: &&Ir| !e.get("entering").truthy() && !e.get("zone").truthy();
+        for edge in self.mine("copies").filter(in_play) {
             let card = card_of(edge);
             if self.cards.contains_key(&card) && self.is_land(card) {
                 // Its activation, plus the copy land's own mana (it taps itself).

@@ -170,6 +170,27 @@ const WHERE: [&str; 11] = [
     "bf", "tapped", "new", "atk", "struck", "done", "pair", "blocking", "gy", "exile", "hand",
 ];
 
+/// The players a way is aimed at, each once.
+fn players_told(way: &Transition) -> Vec<Sym> {
+    let aims = way.told("aims").entries().iter();
+    let mut told: Vec<Sym> = aims.filter_map(|(_, who)| who.sym()).collect();
+    if told.is_empty() {
+        told.extend(way.told("targetPlayer").sym());
+    }
+    told.sort();
+    told.dedup();
+    told
+}
+
+/// Whether each player chosen apart is the one the way has there.
+fn told_by_decision(way: &Transition, item: &Ir) -> bool {
+    let controller = Sym::from(item.get("controller").py_str());
+    let given = item.get("targets");
+    way.told("aims").entries().iter().all(|(id, who)| {
+        !matches!(target(given.get(id)), Some(Target::Player(p)) if (p == controller) != (*who == "me"))
+    })
+}
+
 /// The ways that are on the targets the object was given, each with what it has left to do: those that do, best first by where
 /// the target is. None when the net tells its ways apart by their target and has none on this one, or not on all of them.
 pub fn on_targets(
@@ -216,23 +237,20 @@ pub fn on_targets(
     }
     let aimed: Vec<&Seen> = aimed.into_iter().flatten().collect();
     let cards_only = aimed.iter().all(|c| !on_table(c));
-    let said: Vec<(Option<Sym>, Vec<Sym>)> = ways
+    let said: Vec<(Vec<Sym>, Vec<Sym>)> = ways
         .iter()
-        .map(|(way, _)| {
-            (
-                way.told("targetPlayer").sym(),
-                told_on(tree, way, cards_only),
-            )
-        })
+        .map(|(way, _)| (players_told(way), told_on(tree, way, cards_only)))
         .collect();
     // (what no way says, the net does not tell apart)
-    let player_told = said.iter().any(|(player, _)| player.is_some());
+    let player_told = said.iter().any(|(told, _)| !told.is_empty());
     let card_told = said.iter().any(|(_, kinds)| !kinds.is_empty());
     let mut found: Vec<(i64, (Move, Move))> = vec![];
-    for ((way, effect), (player, kinds)) in ways.into_iter().zip(said) {
-        let on_player = match player {
-            Some(player) => players.contains(&player),
-            None => players.is_empty() || !player_told,
+    for ((way, effect), (told, kinds)) in ways.into_iter().zip(said) {
+        let on_player = if told.is_empty() {
+            players.is_empty() || !player_told
+        } else {
+            told.iter().all(|player| players.contains(player))
+                && (told.len() == 1 || told_by_decision(&way, item))
         };
         let (mut left, mut rank) = (aimed.clone(), 0);
         let on_cards = kinds.iter().all(|kind| {
@@ -751,13 +769,16 @@ pub fn ways(tree: &TurnTree, marking: &Marking, item: &Ir, side: Sym) -> Ways {
             .into();
     }
     // (what waits for "enters untapped" or "enters from a graveyard" has its place among the enter triggers)
-    let places: Set<Sym> = mine
+    let mut places: Set<Sym> = mine
         .iter()
         .map(|t| crate::agent::planner::said(t.card))
         .flat_map(|card| {
             ["", "enterready", "entergy"].map(|when| sym!("trig:{side}:{card}:{when}{index}"))
         })
         .collect();
+    if !places.iter().any(|place| tree.net.has(*place)) {
+        places.extend(entering_place(&mine, item, index));
+    }
     let Some(places) = set_off(tree, item, side, places) else {
         let card = text(item.get("card").get("definition").get("name"));
         return Ways {
@@ -832,6 +853,35 @@ fn no_card(way: &Move, effect: &Move) -> (Move, Move) {
     (Arc::new(way), Arc::new(effect))
 }
 
+/// Whether the trigger of this index is the only one of its card that aims at something as the card enters.
+fn aims_entering(item: &Ir, index: usize) -> bool {
+    let aims = |rule: &Ir| {
+        rule.kind() == "triggeredAbility"
+            && rule.get("event").kind() == "enterBattlefield"
+            && rule.get("event").get("object").kind() == "self"
+            && rule.get("declaration").get("decisions").truthy()
+    };
+    let rules = item.get("card").get("definition").get("rules").items();
+    rules.get(index).is_some_and(aims) && rules.iter().filter(|rule| aims(rule)).count() == 1
+}
+
+/// Where that trigger waits when a move other than its card's cast brings the card in (`Builder::pending_enter`): its moves
+/// say all it may do, to a player too. None when there are several such places.
+fn entering_place(mine: &[Move], item: &Ir, index: usize) -> Option<Sym> {
+    let waits = |p: &Sym| {
+        let (_, last) = p.rsplit_once(":enter").unwrap_or_default();
+        p.starts_with("trig:") && !last.is_empty() && last.bytes().all(|b| b.is_ascii_digit())
+    };
+    let taken = mine.iter().filter(|t| t.is("trigger"));
+    let found: Set<Sym> = taken
+        .flat_map(|t| t.inputs.iter().map(|(p, _)| *p))
+        .filter(waits)
+        .collect();
+    let mut found = found.into_iter();
+    let only = found.next().filter(|_| aims_entering(item, index))?;
+    found.next().is_none().then_some(only)
+}
+
 /// The targets of an "as it enters" trigger. The net takes them with the spell that brings the permanent, so the trigger alone is
 /// what each way to cast it does beyond the cast without a target. Nothing for a card with two such triggers, or with an X.
 fn entered(
@@ -841,14 +891,7 @@ fn entered(
     item: &Ir,
     index: usize,
 ) -> Vec<(Move, Move)> {
-    let aims = |rule: &Ir| {
-        rule.kind() == "triggeredAbility"
-            && rule.get("event").kind() == "enterBattlefield"
-            && rule.get("event").get("object").kind() == "self"
-            && rule.get("declaration").get("decisions").truthy()
-    };
-    let rules = item.get("card").get("definition").get("rules").items();
-    if !rules.get(index).is_some_and(aims) || rules.iter().filter(|rule| aims(rule)).count() != 1 {
+    if !aims_entering(item, index) {
         return vec![];
     }
     let mut out: Vec<(Move, Move)> = vec![];
