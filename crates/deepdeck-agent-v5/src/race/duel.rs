@@ -38,6 +38,10 @@ pub struct Card {
     pub stays: bool,
     /// It removes a permanent of the other side that closes something (`Lock`).
     pub opens: bool,
+    /// The cost of its other face, when that is the one that does so: the card is spent then.
+    pub face: Option<Cost>,
+    /// It can be cast from the graveyard too.
+    pub returns: bool,
     /// An ability it has in play: its cost, and the life the other side loses each time.
     pub ability: Option<(Cost, f64)>,
     /// In play, it can go with a land of the other side that is `frail`.
@@ -56,6 +60,9 @@ pub struct Cost {
     /// Other cards of the hand it takes.
     pub others: u8,
     pub life: u8,
+    /// Paid by creatures tapped and cards of the graveyard exiled, so many together, and at least so many creatures.
+    pub helpers: u8,
+    pub creatures: u8,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -460,6 +467,8 @@ fn together(sum: Cost, more: &Cost) -> Cost {
         pips: std::array::from_fn(|i| sum.pips[i].saturating_add(more.pips[i])),
         others: sum.others.saturating_add(more.others),
         life: sum.life.saturating_add(more.life),
+        helpers: sum.helpers.saturating_add(more.helpers),
+        creatures: sum.creatures.saturating_add(more.creatures),
     }
 }
 
@@ -606,6 +615,29 @@ impl Player {
     }
     fn pay(&mut self, cost: &Cost) {
         self.seat.life -= self.mana.pay(cost);
+        // (cards first, then the weakest creatures)
+        let most = usize::from(cost.helpers - cost.creatures.min(cost.helpers));
+        let cards = most.min(self.seat.graveyard.len());
+        for _ in 0..cards {
+            self.seat.graveyard.pop();
+        }
+        for _ in cards..usize::from(cost.helpers) {
+            let units = self.seat.units.iter_mut().filter(|u| !u.tapped);
+            if let Some(unit) = units.min_by(|a, b| a.body.power.total_cmp(&b.body.power)) {
+                unit.tapped = true;
+            }
+        }
+    }
+    fn helped(&self, cost: &Cost, itself: usize) -> bool {
+        let units = self
+            .seat
+            .units
+            .iter()
+            .filter(|u| !u.tapped && !u.body.apart);
+        let units = units.count();
+        cost.helpers == 0
+            || units >= usize::from(cost.creatures)
+                && units + self.seat.graveyard.len() - itself >= usize::from(cost.helpers)
     }
     /// The other cards a cost takes: lands, then what does the least.
     fn pitch(&mut self, table: &Table, n: u8) {
@@ -707,6 +739,10 @@ enum Play {
     Cast(usize, Option<usize>),
     /// The same, for the piece it finds.
     Find(usize, Way),
+    /// The other face of the card at this place of the hand, which removes what closes something.
+    Open(usize),
+    /// The card at this place of the graveyard.
+    Return(usize),
     /// The ability of a permanent.
     Use(Cost, f64),
     /// This permanent goes with a land of the other side.
@@ -834,6 +870,7 @@ impl<C: Chance> Game<'_, C> {
             out.cards.push((at, way));
         }
         let able = me.mana.pays(&out.cost, 0)
+            && me.helped(&out.cost, 0)
             && usize::from(out.cost.others) + out.cards.len() <= me.seat.hand.len()
             && f64::from(out.cost.life) < me.seat.life;
         able.then_some(out)
@@ -1023,6 +1060,7 @@ impl<C: Chance> Game<'_, C> {
             me.mana.pays(cost, kept)
                 && usize::from(cost.others) + itself <= me.seat.hand.len()
                 && f64::from(cost.life) < me.seat.life
+                && me.helped(cost, 0)
         };
         let able = |cost: &Cost| pays(cost, 1);
         let uses = |cost: &Cost| pays(cost, 0);
@@ -1056,7 +1094,7 @@ impl<C: Chance> Game<'_, C> {
                     offer(if slow { 1 } else { 5 }, saved, Play::Cast(at, Some(unit)));
                 }
             }
-            if known.opens && !me.seat.locks.is_empty() {
+            if known.opens && known.face.is_none() && !me.seat.locks.is_empty() {
                 offer(1, 0.0, Play::Cast(at, None));
             }
             if known.brake == Some(Brake::Take) && !it.seat.hand.is_empty() {
@@ -1079,6 +1117,18 @@ impl<C: Chance> Game<'_, C> {
                 offer(4, f64::from(known.draws), Play::Cast(at, None));
             } else if known.body.is_some() || known.ability.is_some() || known.gain > 0.0 {
                 offer(6, known.gain, Play::Cast(at, None));
+            }
+        }
+        for (at, card) in me.seat.hand.iter().enumerate() {
+            let face = table.cards[usize::from(*card)].face;
+            if !me.seat.locks.is_empty() && face.is_some_and(|cost| able(&cost)) {
+                offer(1, 0.0, Play::Open(at));
+            }
+        }
+        for (at, card) in me.seat.graveyard.iter().enumerate() {
+            let known = &table.cards[usize::from(*card)];
+            if known.returns && pays(&known.cost, 0) && me.helped(&known.cost, 1) {
+                offer(3, known.body.map_or(0.0, |b| b.power), Play::Return(at));
             }
         }
         for (line, _) in table
@@ -1168,6 +1218,26 @@ impl<C: Chance> Game<'_, C> {
                 self.players[o].tied += 1;
                 return;
             }
+            Play::Open(at) => {
+                let me = &mut self.players[q];
+                let card = me.seat.hand.remove(at);
+                me.pay(&table.cards[usize::from(card)].face.unwrap_or_default());
+                if !self.countered(q) {
+                    self.players[q].seat.locks.pop();
+                }
+                return;
+            }
+            Play::Return(at) => {
+                let me = &mut self.players[q];
+                let card = me.seat.graveyard.remove(at);
+                me.pay(&table.cards[usize::from(card)].cost);
+                if self.countered(q) {
+                    self.players[q].seat.buries(card);
+                } else {
+                    self.players[q].arrives(table, card);
+                }
+                return;
+            }
             Play::Cast(at, target) => (at, target, None),
             Play::Find(at, way) => (at, None, Some(way)),
         };
@@ -1200,7 +1270,7 @@ impl<C: Chance> Game<'_, C> {
                 me.seat.hand.push(piece);
             }
         }
-        if known.opens && target.is_none() {
+        if known.opens && known.face.is_none() && target.is_none() {
             self.players[q].seat.locks.pop();
         }
         match (target, known.brake) {

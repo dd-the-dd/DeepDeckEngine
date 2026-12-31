@@ -823,3 +823,41 @@ fn a_hidden_counterspell_stops_the_line_as_often_as_it_is_held() {
     is(found.first[0], 1.0 - hits(4, 42, 2));
     is(found.first[1..].iter().sum(), 0.0); // (the piece is lost, and it was the last)
 }
+
+#[test]
+fn what_a_card_costs_is_paid_with_what_it_asks_for() {
+    // a big creature paid by seven helpers, two of them creatures at least; two creatures there and five cards in the graveyard
+    let big = Card {
+        cost: Cost {
+            helpers: 7,
+            creatures: 2,
+            ..Cost::default()
+        },
+        body: Some(Body {
+            power: 20.0,
+            toughness: 8.0,
+            haste: true,
+            ..Body::default()
+        }),
+        stays: true,
+        returns: true,
+        ..Card::default()
+    };
+    let mine = table(vec![big, Card::default()]);
+    let none = table(vec![]);
+    let with = |creatures: usize, cards: usize, hand: Vec<u8>, yard: Vec<u8>| {
+        let me = Seat {
+            hand,
+            graveyard: yard.into_iter().chain(vec![1; cards]).collect(),
+            units: vec![unit(0.0, 1.0, false); creatures],
+            ..seat(20.0)
+        };
+        raced([&mine, &none], [&me, &seat(20.0)], 0, Begins::Turn).first[0][0]
+    };
+    is(with(2, 5, vec![0], vec![]), 1.0);
+    is(with(2, 4, vec![0], vec![]), 0.0);
+    is(with(1, 9, vec![0], vec![]), 0.0);
+    // the same from the graveyard, where it is no card to pay with
+    is(with(2, 5, vec![], vec![0]), 1.0);
+    is(with(2, 4, vec![], vec![0]), 0.0);
+}

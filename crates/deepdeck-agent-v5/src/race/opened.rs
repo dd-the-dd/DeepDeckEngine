@@ -165,6 +165,14 @@ fn may_win(tables: [&Table; 2], players: &[Player; 2], q: usize, left: usize) ->
         })
     };
     let more = |c: &Card| c.draws > 0 || c.mills > 0;
+    if me
+        .seat
+        .graveyard
+        .iter()
+        .any(|c| table.cards[usize::from(*c)].returns)
+    {
+        return true; // (not bounded here)
+    }
     let held = || me.seat.hand.iter().map(|c| usize::from(*c));
     let there = me.seat.play.iter().map(|(c, _)| usize::from(*c));
     if there
@@ -325,7 +333,8 @@ struct Opening<'a> {
     turns: usize,
     nodes: Vec<Node>,
     known: FxHashMap<Vec<u8>, usize>,
-    queue: BinaryHeap<Waiting>,
+    /// By turn, the hands to deal first.
+    queues: Vec<BinaryHeap<Waiting>>,
     race: Race,
     /// By side and turn: the life it took, and with what probability.
     taken: [Vec<Vec<(f64, f64)>>; 2],
@@ -396,6 +405,19 @@ impl Opening<'_> {
         self.wait(at);
     }
 
+    /// The widest node of each turn in turn.
+    fn next(&mut self, from: &mut usize) -> Option<Waiting> {
+        let all = self.queues.len();
+        for i in 0..all {
+            let at = (*from + i) % all;
+            if let Some(found) = self.queues[at].pop() {
+                *from = at + 1;
+                return Some(found);
+            }
+        }
+        None
+    }
+
     /// This much of the chance does not win from this half turn on.
     fn passes(&mut self, half: usize, chance: f64) {
         let Some(q) = self.alone else { return };
@@ -409,7 +431,13 @@ impl Opening<'_> {
     fn wait(&mut self, at: usize) {
         let node = &self.nodes[at];
         let width = node.most[0] + node.most[1];
-        self.queue.push(Waiting(node.chance * width, at));
+        // (one side alone is asked its chance turn by turn: each turn gets as much of the work as the others, or the later ones
+        // would be read from nothing)
+        let queue = match node.next {
+            Next::Turn(half) if self.alone.is_some() => 1 + half / 2,
+            _ => 0,
+        };
+        self.queues[queue].push(Waiting(node.chance * width, at));
     }
 
     /// One node opened: every branch out of it, with its probability.
@@ -614,7 +642,7 @@ impl Duel<'_> {
                 turns: self.turns,
                 nodes: vec![],
                 known: FxHashMap::default(),
-                queue: BinaryHeap::new(),
+                queues: (0..=self.turns).map(|_| BinaryHeap::new()).collect(),
                 race: Race {
                     first: [vec![0.0; self.turns], vec![0.0; self.turns]],
                     ..Race::default()
@@ -625,7 +653,8 @@ impl Duel<'_> {
             };
             all.put(1.0, players, Next::Deal { side: 0, class: 0 });
             let mut looked = 0;
-            while let Some(Waiting(_, at)) = all.queue.pop() {
+            let mut next = 0;
+            while let Some(Waiting(_, at)) = all.next(&mut next) {
                 if all.nodes[at].opened {
                     continue; // (it was put twice as more ways led to it)
                 }

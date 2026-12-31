@@ -30,6 +30,8 @@ fn cost(of: &Ir) -> Cost {
         pips: std::array::from_fn(|i| pips.get(i).copied().unwrap_or(0)),
         others: byte(of, "others"),
         life: byte(of, "life"),
+        helpers: byte(of, "helpers"),
+        creatures: byte(of, "creatures"),
     }
 }
 fn source(of: &Ir) -> Source {
@@ -76,6 +78,8 @@ fn card(of: &Ir) -> Card {
         brake: some(of.get("brake"), brake),
         stays: of.get("stays").truthy(),
         opens: of.get("opens").truthy(),
+        face: some(of.get("face"), cost),
+        returns: of.get("returns").truthy(),
         ability: some(of.get("ability"), |a| {
             (cost(a.get("cost")), number(a, "life"))
         }),

@@ -67,6 +67,8 @@ struct Made {
 struct Cast {
     cost: Cost,
     generic: Option<Expr>,
+    /// The permanents of its player that have to be there.
+    reads: Vec<Sym>,
     /// What forbids it while it is there.
     guards: Vec<Guard>,
 }
@@ -80,6 +82,8 @@ pub struct Side {
     kinds: Vec<Permanent>,
     /// By card, the kinds of the other side it takes out of play.
     removes: Vec<Set<Sym>>,
+    /// By card, the same for its other face, and what that costs.
+    faces: Vec<Option<(Set<Sym>, Cost)>>,
     kind_names: Vec<Sym>,
     /// The lands of the other side its permanents destroy.
     wasted: Set<Sym>,
@@ -224,6 +228,7 @@ impl Side {
         let mut table = Table::default();
         let mut casts = vec![];
         let mut removes = vec![];
+        let mut faces = vec![];
         for (at, name) in names.iter().enumerate() {
             let rules = deck
                 .cards
@@ -240,7 +245,38 @@ impl Side {
                         && t.inputs.iter().any(|(p, _)| *p == held)
                 })
                 .collect();
+            // (a face that is another card: cast from the same place of the hand)
+            let mut face: Option<(Set<Sym>, Cost)> = None;
+            for t in moves.iter().filter(|t| {
+                t.is("cast") && t.card != Some(*name) && t.inputs.iter().any(|(p, _)| *p == held)
+            }) {
+                let taken = t.inputs.iter().filter_map(|(p, _)| {
+                    let kind = p.as_str().strip_prefix(format!("bf:{o}:").as_str())?;
+                    Some(Sym::from(kind))
+                });
+                let taken: Vec<Sym> = taken.collect();
+                if !taken.is_empty() {
+                    let mut cost = Cost {
+                        mana: small(
+                            sum(&t.inputs, sym!("mana:{q}"), &empty)
+                                + t.generic.map_or(0.0, |(_, w)| w.value(&empty)),
+                        ),
+                        ..Cost::default()
+                    };
+                    for (i, c) in WUBRG.chars().enumerate() {
+                        cost.pips[i] = small(sum(&t.inputs, sym!("mana:{q}:{c}"), &empty));
+                    }
+                    let known = face.get_or_insert_with(|| (Set::default(), cost));
+                    known.0.extend(taken);
+                }
+            }
+            let yard = sym!("gy:{q}:{name}");
             let mut card = Card {
+                returns: moves.iter().any(|t| {
+                    t.is("cast")
+                        && t.card == Some(*name)
+                        && t.inputs.iter().any(|(p, _)| *p == yard)
+                }),
                 land: own.iter().any(|t| t.is("land")),
                 ..Card::default()
             };
@@ -334,6 +370,20 @@ impl Side {
                     for (i, c) in WUBRG.chars().enumerate() {
                         cost.pips[i] = small(sum(&t.inputs, sym!("mana:{q}:{c}"), &empty));
                     }
+                    let helps = |p: &Sym| p.starts_with("cvk:");
+                    let arcs = t.inputs.iter().filter(|(p, _)| helps(p));
+                    cost.creatures = small(arcs.map(|(_, w)| w.value(&empty)).sum());
+                    if cost.creatures > 0 {
+                        let cards = sum(&t.outputs, sym!("delveReq:{q}"), &empty);
+                        cost.helpers = cost.creatures + small(cards);
+                    }
+                    let mine = |p: &Sym| {
+                        IN_PLAY_ZONES
+                            .iter()
+                            .any(|z| p.starts_with(&format!("{z}:{q}:")))
+                    };
+                    let reads = t.reads.iter().map(|(p, _)| *p).filter(mine);
+                    let reads: Vec<Sym> = reads.collect();
                     let guards: Vec<Guard> = t
                         .guards
                         .iter()
@@ -341,13 +391,16 @@ impl Side {
                         .copied()
                         .collect();
                     let generic = t.generic.map(|(_, w)| w);
-                    if !ways
-                        .iter()
-                        .any(|w| w.cost == cost && w.generic == generic && w.guards == guards)
-                    {
+                    if !ways.iter().any(|w| {
+                        w.cost == cost
+                            && w.generic == generic
+                            && w.guards == guards
+                            && w.reads == reads
+                    }) {
                         ways.push(Cast {
                             cost,
                             generic,
+                            reads,
                             guards,
                         });
                     }
@@ -376,6 +429,7 @@ impl Side {
             table.cards.push(card);
             casts.push(ways);
             removes.push(gone);
+            faces.push(face);
         }
         // what a permanent does for mana: the life the other side loses
         for t in moves.iter().filter(|t| t.is("activate")) {
@@ -556,6 +610,7 @@ impl Side {
             casts,
             kinds,
             removes,
+            faces,
             kind_names,
             wasted,
         }
@@ -790,7 +845,8 @@ impl Reader {
                     card.makes = side.source(k, marking);
                 }
                 let price = |way: &Cast| {
-                    let forbidden = !way.guards.iter().all(|g| g.holds(marking));
+                    let forbidden = !way.guards.iter().all(|g| g.holds(marking))
+                        || way.reads.iter().any(|p| marking.at(*p) < 1.0);
                     let mana = f64::from(way.cost.mana)
                         + way.generic.map_or(0.0, |w| w.value(marking).max(0.0));
                     Cost {
@@ -805,17 +861,27 @@ impl Reader {
                     .min_by_key(|c| {
                         let counter = matches!(card.brake, Some(Brake::Counter { .. }));
                         let cards = if counter { 0 } else { c.others };
-                        (c.mana == NEVER, cards, c.mana, c.life)
+                        // (of the ways creatures and graveyard pay, the one that asks the fewest creatures)
+                        (c.mana == NEVER, cards, c.mana, c.life, c.creatures)
                     })
                     .unwrap_or(Cost {
                         mana: if card.land { 0 } else { NEVER },
                         ..Cost::default()
                     });
-                card.opens = closers.iter().any(|(owner, kind)| {
-                    *owner != s
-                        && side.removes[at]
-                            .contains(&self.sides[*owner].kind_names[usize::from(*kind)])
-                });
+                let closes = |of: &Set<Sym>| {
+                    closers.iter().any(|(owner, kind)| {
+                        *owner != s
+                            && of.contains(&self.sides[*owner].kind_names[usize::from(*kind)])
+                    })
+                };
+                let face = side.faces[at].as_ref();
+                card.face = face.filter(|(of, _)| closes(of)).map(|(_, cost)| *cost);
+                card.opens = card.face.is_some()
+                    || closers.iter().any(|(owner, kind)| {
+                        *owner != s
+                            && side.removes[at]
+                                .contains(&self.sides[*owner].kind_names[usize::from(*kind)])
+                    });
             }
             for line in &mut table.lines {
                 for way in line.needs.iter_mut().flat_map(|n| &mut n.ways) {
