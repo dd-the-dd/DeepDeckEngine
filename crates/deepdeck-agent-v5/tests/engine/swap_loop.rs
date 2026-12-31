@@ -7,21 +7,21 @@ use deepdeck_agent_v5::search::repeats::{Effort, repeated_win};
 use deepdeck_net::Sym;
 use serde_json::{Value, json};
 
-const LENS: Printed = (
+pub const LENS: Printed = (
     "Sly Lens",
     "Artifact",
     "{1}",
     "",
     "When this artifact enters or leaves the battlefield, you may tap or untap target creature.",
 );
-const PRESS: Printed = (
+pub const PRESS: Printed = (
     "Spark Press",
     "Artifact",
     "{2}",
     "",
     "When this artifact enters, it deals 2 damage to any target.",
 );
-const SWAPPER: Printed = (
+pub const SWAPPER: Printed = (
     "Scrap Swapper",
     "Creature — Goblin Artificer",
     "{R}",
@@ -29,7 +29,7 @@ const SWAPPER: Printed = (
     "{T}: Choose target artifact a player controls and target artifact card in that player's graveyard. If both targets are still legal as this ability resolves, that player simultaneously sacrifices the artifact and returns the artifact card to the battlefield.",
 );
 const WALL: Printed = ("Plain Wall", "Creature — Wall", "{2}", "0/7", "Defender");
-const MOUNTAIN: Printed = ("Mountain", "Basic Land — Mountain", "", "", "{T}: Add {R}.");
+pub const MOUNTAIN: Printed = ("Mountain", "Basic Land — Mountain", "", "", "{T}: Add {R}.");
 
 #[test]
 fn the_swap_is_repeated_until_the_opponent_is_dead() {

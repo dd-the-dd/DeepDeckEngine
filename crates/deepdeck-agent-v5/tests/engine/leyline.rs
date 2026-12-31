@@ -107,3 +107,83 @@ fn a_leyline_leaves_the_cards_already_in_the_graveyard() {
     assert_eq!(done, script.len(), "every step was played");
     assert!(net.has(sym!("keeps:opponent:Memnite")));
 }
+
+const HUSK: Printed = (
+    "Fading Husk",
+    "Creature — Shade",
+    "{B}",
+    "5/5",
+    "This creature enters with three -1/-1 counters on it.\nWhenever one or more permanent cards are put into your graveyard from anywhere, remove a -1/-1 counter from this creature.",
+);
+const MOURNER: Printed = (
+    "Night Mourner",
+    "Creature — Human",
+    "{1}{B}",
+    "2/2",
+    "Whenever another creature you control dies, each opponent loses 1 life.",
+);
+const PAGE: Printed = (
+    "Frail Page",
+    "Creature — Human",
+    "{B}",
+    "1/1",
+    "Sacrifice this creature: You gain 1 life.",
+);
+
+/// My Husk's -1/-1 counters, and the life the opponent has lost.
+fn answered(m: &Marking) -> [f64; 2] {
+    let life = ["startLife", "lifeGained", "lifeLost"].map(|p| m.at(sym!("{p}:opponent")));
+    [
+        m.at(Sym::new("mctr:me:Fading Husk")),
+        20.0 - (life[0] + life[1] - life[2]),
+    ]
+}
+
+/// CR 614.6: a card exiled instead never reaches the graveyard, so nothing that watches for it happens, nor what watches for
+/// a death.
+#[test]
+fn what_is_exiled_instead_is_not_seen_to_reach_the_graveyard() {
+    let cards = Match::new(&[HUSK, MOURNER, PAGE, SWAMP], &[LEYLINE, SWAMP]);
+    let net = cards.net();
+    for (theirs, after) in [
+        (named(&[]), [2.0, 1.0]),
+        (named(&["Leyline of the Void"]), [3.0, 0.0]),
+    ] {
+        // (a second Page: a player with nothing to play is asked nothing)
+        let mut board = named(&["Night Mourner", "Frail Page", "Frail Page"]);
+        board.push(at("Fading Husk", json!({"counters": {"-1/-1": 3}})));
+        let there = json!({"turnNumber": 5, "activePlayerId": "me", "step": "precombatMain", "players": [
+            {"playerId": "me", "life": 20, "battlefield": board, "library": named(&["Swamp"; 12])},
+            {"playerId": "opponent", "life": 20, "battlefield": theirs, "library": named(&["Swamp"; 12])}
+        ]});
+        let (mut before, mut played) = (None, None);
+        cards.play(&there, |state, request| {
+            if request.player_id != "me"
+                || request.kind != DecisionKind::Priority
+                || !state.stack.is_empty()
+            {
+                return Some(nothing(request));
+            }
+            let here = seen(&net, state);
+            if before.is_some() {
+                played = Some(answered(&here));
+                return None;
+            }
+            before = Some(here);
+            let offered = asked(state, request).actions();
+            offered
+                .iter()
+                .position(|a| a.label().as_str().contains("Frail Page"))
+        });
+        assert_eq!(played, Some(after), "in the Engine");
+        let before = before.expect("a decision");
+        assert_eq!(answered(&before), [3.0, 0.0]);
+        let moves = net.transitions.all();
+        let fired = moves
+            .iter()
+            .filter(|t| t.is("activate") && t.card == Some(Sym::new("Frail Page")))
+            .find_map(|t| net.try_fire(&before, t));
+        let found = answered(&net.settle(&fired.expect("a sacrifice")));
+        assert_eq!(found, after, "in the net");
+    }
+}

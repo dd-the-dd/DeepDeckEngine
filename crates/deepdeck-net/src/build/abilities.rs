@@ -3867,6 +3867,15 @@ impl Builder {
                         .defined(side, card)
                         .is_some_and(|d| is_type(d, "Creature".into()));
                 let died = zone == "gy" && creature;
+                // (a token is no card: most replacements leave it its death)
+                let token = info.as_ref().is_some_and(|info| info.token);
+                let dies = |b: &Self, w: &Watcher, weight: Expr| {
+                    if w.died && !token {
+                        b.if_it_arrives(owner_of(side, kind), weight)
+                    } else {
+                        weight
+                    }
+                };
                 for w in &watchers {
                     if w.died && !died {
                         continue;
@@ -3884,9 +3893,9 @@ impl Builder {
                             let bare =
                                 w.bare.is_some_and(|bare| bare == "-1/-1") && self.net.has(held);
                             let fired = w.kinds.get(&kind).sym().unwrap_or(w.place);
-                            self.at(t.id)
-                                .outputs
-                                .push((fired, if bare { unless(held, one()) } else { one() }));
+                            let weight = if bare { unless(held, one()) } else { one() };
+                            let weight = dies(self, w, weight);
+                            self.at(t.id).outputs.push((fired, weight));
                         }
                         continue;
                     }
@@ -3932,6 +3941,7 @@ impl Builder {
                         };
                         fired = split;
                     }
+                    let presence = dies(self, w, presence);
                     let t = self.at(t.id);
                     t.outputs.push((fired, presence));
                     fires(t, fired);
@@ -4047,11 +4057,9 @@ impl Builder {
                 own.insert(fired);
             }
             for key in watched {
-                self.net.arrivals.entry(key).or_default().push((
-                    fired,
-                    weight,
-                    watch.get("from").sym(),
-                ));
+                let weight = self.if_it_arrives(key.0, weight);
+                let arrivals = self.net.arrivals.entry(key).or_default();
+                arrivals.push((fired, weight, watch.get("from").sym()));
             }
         }
         for t in if self.net.arrivals.is_empty() {
@@ -4093,7 +4101,7 @@ impl Builder {
                     let weight = if w.constant() == Some(1.0) {
                         *weight
                     } else if own.contains(fired) {
-                        *w
+                        self.if_it_arrives(key.0, *w)
                     } else {
                         least(times(*w, BIG_GUARD), *weight)
                     };
@@ -4348,8 +4356,15 @@ impl Builder {
                         };
                         fired = split;
                     }
+                    let mut weight = least(one(), lin(0.0, links, 0.0));
+                    // (one that watches it leave for anywhere sees the exile)
+                    let leaves = self.attached_zones.get(place);
+                    let dies = leaves.is_none_or(|zones| !zones.contains(&Sym::new("exile")));
+                    if dies && !info.token {
+                        weight = self.if_it_arrives(owner_of(q, kind), weight);
+                    }
                     let t = self.at(t.id);
-                    t.outputs.push((fired, least(one(), lin(0.0, links, 0.0))));
+                    t.outputs.push((fired, weight));
                     fires(t, fired);
                 }
             }
