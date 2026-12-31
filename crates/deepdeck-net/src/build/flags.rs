@@ -1481,6 +1481,16 @@ impl Builder {
 }
 
 impl Builder {
+    /// `weight`, and nothing while the cards that would go to `q`'s graveyard are exiled instead, by a permanent (`gyExile`)
+    /// or for the turn (`gyExileEot`): the event is the exile, nothing reached the graveyard and nothing died (CR 614.6,
+    /// 700.4). The net still moves the card there and on (`exile_instead`); what watches for the event reads this.
+    pub fn if_it_arrives(&self, q: Sym, weight: Expr) -> Expr {
+        [sym!("gyExile:{q}"), sym!("gyExileEot:{q}")]
+            .into_iter()
+            .filter(|mark| self.net.has(*mark))
+            .fold(weight, |weight, mark| unless(mark, weight))
+    }
+
     /// "If three or more cards were put into an opponent's graveyard this turn" (`cardsEnteredGraveyard`): every move that
     /// puts cards into a player's graveyard counts them (`gyArrived`, reset as a turn starts), but those a replacement
     /// exiles instead (CR 614.6, `gyExile`). Only when a rule reads it.
@@ -1490,8 +1500,6 @@ impl Builder {
             if !self.net.has(counted) {
                 continue;
             }
-            let exiled = sym!("gyExile:{q}");
-            let exiled = self.net.has(exiled).then_some(exiled);
             for t in self.net.transitions.all() {
                 let put: Vec<Expr> = t
                     .outputs
@@ -1504,7 +1512,7 @@ impl Builder {
                             .filter(|(_, b)| *b == yard)
                             .map(|(a, _)| tok(*a)),
                     )
-                    .map(|w| exiled.map_or(w, |exiled| unless(exiled, w)))
+                    .map(|w| self.if_it_arrives(q, w))
                     .collect();
                 if !put.is_empty() {
                     let put = put.into_iter().map(|w| (counted, w));

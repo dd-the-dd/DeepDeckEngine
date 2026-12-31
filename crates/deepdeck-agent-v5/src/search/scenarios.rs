@@ -5,7 +5,8 @@ use crate::search::mover::move_id;
 use crate::search::seat::Seat;
 use crate::search::step::{Step, joined};
 use crate::search::win_share::{
-    ATTACK, ATTACKS, Answer, BLOCKED, DECLARED, EPS, MAIN, MODEL, NATURAL, OPEN, Reading, WinShare,
+    ATTACK, ATTACKS, Answer, BLOCKED, DECLARED, EPS, Event, MAIN, MODEL, NATURAL, OPEN, Reading,
+    WinShare,
 };
 use deepdeck_net::holdings::Holdings;
 use deepdeck_net::kinds::toughness_of;
@@ -174,6 +175,41 @@ pub struct Group {
     pub holds: f64,
     pub answers: Vec<Answer>,
     pub hand: Option<Sym>,
+    /// By move paid with cards of the hidden hand: the chance that they hold it and the cards that pay for it.
+    pays: Map<Sym, f64>,
+}
+
+impl Group {
+    /// What the group does at worst (`worst`, over the answers given), and how often. What is paid with hidden cards is there
+    /// as often as they hold the card and those that pay for it; the rest of the time, the worst of the other ways is.
+    pub fn at_worst<W>(
+        &self,
+        mut worst: impl FnMut(&[Answer]) -> Option<(Reading, W)>,
+    ) -> Vec<(f64, Reading, W)> {
+        let Some((reading, with)) = worst(&self.answers) else {
+            return vec![];
+        };
+        let own = |e: &&Event| e.answer.as_ref().is_some_and(|a| a.label == self.label);
+        let steps = reading.events.iter().filter(own).flat_map(|e| &e.steps);
+        let paid = steps.filter_map(|s| self.pays.get(&s.transition)).next();
+        let Some(paid) = paid.copied().filter(|paid| *paid < self.holds) else {
+            return vec![(self.holds, reading, with)];
+        };
+        let mut found = vec![];
+        if paid > 0.0 {
+            found.push((paid, reading, with));
+        }
+        let mut others = self.answers.clone();
+        for answer in &mut others {
+            answer.transitions.retain(|t| !self.pays.contains_key(t));
+        }
+        others.retain(|answer| !answer.transitions.is_empty());
+        if let Some((reading, with)) = worst(&others) {
+            // (`expected` weighs it over the times the first one is not there)
+            found.push(((self.holds - paid) / (1.0 - paid), reading, with));
+        }
+        found
+    }
 }
 
 /// The last complete pass of a `choose` (or what a first one, cut, had read).
@@ -1211,6 +1247,19 @@ impl ScenarioSearch {
                     continue;
                 }
             }
+            let mut pays = Map::default();
+            if let Some(holdings) = holdings.filter(|_| side == self.e.opponent) {
+                for id in &source.any {
+                    let t = self.e.net.transitions.need(*id);
+                    let Some(n) = t.told("unseen").num() else {
+                        continue;
+                    };
+                    let fits = t.told("fits").items().iter();
+                    let fits: Vec<Sym> = fits.filter_map(Ir::sym).collect();
+                    let card = hidden.map(|_| source.label);
+                    pays.insert(*id, holdings.p_pays(card, &fits, n as i64));
+                }
+            }
             let mut answers = vec![];
             for window in windows {
                 // a move of a permanent is weighed at the first window only
@@ -1237,6 +1286,7 @@ impl ScenarioSearch {
                     holds,
                     answers,
                     hand: source.hand,
+                    pays,
                 });
             }
         }
@@ -1372,29 +1422,26 @@ impl ScenarioSearch {
     ) {
         let e = &*self.e;
         for group in theirs {
-            let mut worst: Option<(Reading, &Answer)> = None;
-            for answer in &group.answers {
-                if answer.window == ATTACK && e.ways(answer, &line.position).is_empty() {
-                    continue; // not legal at that window, or its mana does not pay for it
+            let found = group.at_worst(|answers| {
+                let mut worst: Option<(Reading, i64)> = None;
+                for answer in answers {
+                    if answer.window == ATTACK && e.ways(answer, &line.position).is_empty() {
+                        continue; // not legal at that window, or its mana does not pay for it
+                    }
+                    let reading = self.read(line, root, std::slice::from_ref(answer), mine);
+                    if reading.used(answer)
+                        && worst
+                            .as_ref()
+                            .is_none_or(|(held, _)| reading.value < held.value - EPS)
+                    {
+                        worst = Some((reading, if answer.window == ATTACK { 2 } else { 3 }));
+                    }
                 }
-                let reading = self.read(line, root, std::slice::from_ref(answer), mine);
-                if reading.used(answer)
-                    && worst
-                        .as_ref()
-                        .is_none_or(|(held, _)| reading.value < held.value - EPS)
-                {
-                    worst = Some((reading, answer));
-                }
-            }
-            if let Some((reading, answer)) = worst {
-                let order = if answer.window == ATTACK { 2 } else { 3 };
-                scenarios.push(Scenario::new(
-                    order,
-                    Some(group.label),
-                    group.holds,
-                    reading.value,
-                    reading,
-                ));
+                worst
+            });
+            for (holds, reading, order) in found {
+                let label = Some(group.label);
+                scenarios.push(Scenario::new(order, label, holds, reading.value, reading));
             }
         }
     }

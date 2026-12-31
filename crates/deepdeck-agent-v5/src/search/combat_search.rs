@@ -826,27 +826,25 @@ impl CombatSearch {
         let mut unread = base.unread || self.s.answers_left_out();
         let mut scenarios = vec![Scenario::new(1, None, 1.0, base.value, base)];
         for group in tricks {
-            let mut worst: Option<Reading> = None;
-            for answer in &group.answers {
-                let ways = e.ways(answer, &one.position);
-                unread |= ways.len() >= VARIANTS;
-                for (steps, child) in ways {
-                    let (end, start) = e.fight(e.opponent, &child, root);
-                    let found = reading(&end, &start, Some(made(e, answer, &steps)));
-                    unread |= found.unread;
-                    if worst.as_ref().is_none_or(|w| found.value < w.value) {
-                        worst = Some(found);
+            let found = group.at_worst(|answers| {
+                let mut worst: Option<Reading> = None;
+                for answer in answers {
+                    let ways = e.ways(answer, &one.position);
+                    unread |= ways.len() >= VARIANTS;
+                    for (steps, child) in ways {
+                        let (end, start) = e.fight(e.opponent, &child, root);
+                        let found = reading(&end, &start, Some(made(e, answer, &steps)));
+                        unread |= found.unread;
+                        if worst.as_ref().is_none_or(|w| found.value < w.value) {
+                            worst = Some(found);
+                        }
                     }
                 }
-            }
-            if let Some(worst) = worst.filter(|w| w.value < least) {
-                scenarios.push(Scenario::new(
-                    2,
-                    Some(group.label),
-                    group.holds,
-                    worst.value,
-                    worst,
-                ));
+                worst.filter(|w| w.value < least).map(|w| (w, ()))
+            });
+            for (holds, worst, ()) in found {
+                let label = Some(group.label);
+                scenarios.push(Scenario::new(2, label, holds, worst.value, worst));
             }
         }
         one.line.unread = unread;

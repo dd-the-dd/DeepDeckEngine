@@ -118,21 +118,40 @@ impl RouteFinder {
             self.resource(edge.get("to")),
         ))
     }
+    /// Does this move put a card I choose into my graveyard, from the library ("search") or the hand ("outlet")?
+    fn bins(&self, edge: &Ir, side: Sym) -> Option<&'static str> {
+        let ((s_from, r_from), (s_to, r_to)) = self.moved(edge, side)?;
+        if s_from != side || s_to != side || r_to.as_str() != "graveyard" {
+            return None;
+        }
+        match r_from.as_str() {
+            "library" if edge.get("chosen").truthy() => Some("search"),
+            "hand" => Some("outlet"),
+            _ => None,
+        }
+    }
+    /// The cards that do so as they enter and never again: a copy in play has done it.
+    pub fn bins_on_entering(&self, side: Sym) -> Set<Sym> {
+        let mut only: Map<Sym, bool> = Map::default();
+        for edge in &self.edges {
+            if self.bins(edge, side).is_some() {
+                let ability = self.ability(edge.get("via"));
+                let known = only
+                    .entry(ability.get("card").py_str().into())
+                    .or_insert(true);
+                *known &= ability.get("ownEntry").truthy();
+            }
+        }
+        only.into_iter()
+            .filter(|(_, only)| *only)
+            .map(|(card, _)| card)
+            .collect()
+    }
     /// Ways to put a chosen card of mine into my graveyard.
     pub fn binners(&self, side: Sym) -> Vec<Ir> {
         let mut found: Map<Sym, Ir> = Map::default();
         for edge in &self.edges {
-            let Some(((s_from, r_from), (s_to, r_to))) = self.moved(edge, side) else {
-                continue;
-            };
-            if s_from != side || s_to != side || r_to.as_str() != "graveyard" {
-                continue;
-            }
-            let kind = if r_from.as_str() == "library" && edge.get("chosen").truthy() {
-                "search"
-            } else if r_from.as_str() == "hand" {
-                "outlet"
-            } else {
+            let Some(kind) = self.bins(edge, side) else {
                 continue;
             };
             let name: Sym = self.ability(edge.get("via")).get("card").py_str().into();

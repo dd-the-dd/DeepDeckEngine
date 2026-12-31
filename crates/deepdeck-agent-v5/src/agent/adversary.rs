@@ -169,6 +169,7 @@ impl Planner {
             copies: copies.collect(),
             unseen: marking.of("lib:opponent") + hidden,
             hand: hidden,
+            listed: false,
         })
     }
 

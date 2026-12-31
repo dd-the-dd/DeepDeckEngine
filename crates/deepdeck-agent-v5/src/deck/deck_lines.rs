@@ -2,7 +2,7 @@
 
 use crate::deck::cast_report::card_effect;
 use crate::deck::lethal::keywords_of;
-use crate::deck::line_odds::{Group, comb, true_div};
+use crate::deck::line_odds::{comb, true_div};
 use crate::deck::lines::{Node, PieceSearch, chapters, whole};
 use crate::deck::resources::{CARD, Resources};
 use crate::deck::win::{
@@ -52,6 +52,8 @@ pub struct Way {
     pub delay: i64,
     /// It is no piece itself: cast from hand, it finds one.
     pub finds: bool,
+    /// It meets the need as it enters: a copy already in play has done it, and meets it no more.
+    pub entering: bool,
 }
 
 impl Way {
@@ -61,6 +63,7 @@ impl Way {
             mana,
             delay: 0,
             finds: false,
+            entering: false,
         }
     }
 }
@@ -170,6 +173,7 @@ impl PieceSearch {
     /// The complete lines, best bound first (`time.monotonic` is `clock`).
     pub fn pieces(&self, max_lines: usize, seconds: f64, clock: &dyn Fn() -> f64) -> Vec<DeckLine> {
         let started = clock();
+        let entering = RouteFinder::new(&self.graph).bins_on_entering(self.side);
         let mut open: Vec<Node> = self
             .starts()
             .into_iter()
@@ -188,7 +192,7 @@ impl PieceSearch {
                 first_min(0..open.len(), |i| (open[*i].priority, open[*i].order)).unwrap_or(0);
             let node = open.swap_remove(next);
             if node.open.is_empty() {
-                let line = self.line(&node.goal, node.family, &node.groups, node.impact);
+                let line = self.line(&node, &entering);
                 if !found
                     .iter()
                     .any(|known| known.goal == line.goal && known.needs == line.needs)
@@ -205,8 +209,11 @@ impl PieceSearch {
         found
     }
 
-    fn line(&self, goal: &[Sym], family: Sym, groups: &[Group], size: f64) -> DeckLine {
-        let needs = groups
+    /// `entering`: the cards that fill my graveyard only as they enter.
+    fn line(&self, node: &Node, entering: &Set<Sym>) -> DeckLine {
+        let (goal, family, size) = (&node.goal[..], node.family, node.impact);
+        let needs = node
+            .groups
             .iter()
             .map(|group| {
                 let role = group.role.as_str();
@@ -232,6 +239,7 @@ impl PieceSearch {
                             mana: a.mana(),
                             delay: group.delay,
                             finds: false,
+                            entering: BINS.contains(&role) && entering.contains(&a.card),
                         })
                         .collect(),
                     stays: permanent && !matches!(role, "inHand" | "pitch"),
@@ -537,6 +545,7 @@ impl DeckLines {
                     mana,
                     delay: way.delay + waits,
                     finds: true,
+                    entering: false,
                 });
             }
         }
@@ -653,7 +662,7 @@ impl DeckLines {
             if let Some(there) = need
                 .ways
                 .iter()
-                .find(|w| need.stays && !w.finds && held(&play, w.card) > 0)
+                .find(|w| need.stays && !w.finds && !w.entering && held(&play, w.card) > 0)
             {
                 *play.entry(there.card).or_insert(0) -= 1;
                 continue;

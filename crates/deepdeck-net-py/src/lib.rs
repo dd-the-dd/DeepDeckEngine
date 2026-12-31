@@ -333,7 +333,7 @@ impl Reader {
     /// The same decision with one plan a side, neither seeing the other's hand, as JSON. `alone`: as if my hand was seen.
     /// `apart`: every hand read apart, to check that hands read together are worth the same.
     /// The horizons 1 to `rounds` are read one after the other: the answer is that of the last one finished.
-    #[pyo3(signature = (m, decks, *, rounds=2, seconds=5.0, positions=150_000, alone=false, apart=false, tally=false))]
+    #[pyo3(signature = (m, decks, *, rounds=2, seconds=5.0, positions=150_000, alone=false, apart=false))]
     #[allow(clippy::too_many_arguments)]
     fn plans(
         &self,
@@ -344,7 +344,6 @@ impl Reader {
         positions: usize,
         alone: bool,
         apart: bool,
-        tally: bool,
     ) -> PyResult<String> {
         let (decks, marking) = (read(decks)?, marking(m)?);
         let found = catching(|| {
@@ -356,7 +355,6 @@ impl Reader {
                 positions,
                 alone,
                 apart,
-                tally,
             };
             weigh(&net, &reader, &marking, read).json(false)
         });
