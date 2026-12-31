@@ -10,6 +10,7 @@ use crate::agent::stack::{Pending, on_targets, read_stack, seen, target_unread, 
 use crate::agent::value::{Found, TreeAgent, me, signed};
 use crate::search::turn_tree::{Objet, Ordre, Tirage, TurnTree};
 use deepdeck_net::build::effects::pay_or_lose;
+use deepdeck_net::build::flags::untap_chosen;
 use deepdeck_net::cards::readers::{
     X_DECISION, discards_to_draw, is_may, mana_value, offered_at_a_price, takes_from_its_player,
     turns_over_when_won,
@@ -556,7 +557,21 @@ impl TreeAgent {
             )
             .unwrap_or_else(|| prior.clone());
         let score = |key: &Sym| found.get(key).copied().unwrap_or(f64::NEG_INFINITY);
-        let best = *first_max(prior.keys(), |key| score(key)).expect("no is always possible");
+        // (all that can be done with a permanent of mine tapped can be done with it untapped: doing that alone is worth no less
+        // than declining, whatever the deals played say)
+        let untaps = |key: &Sym| {
+            untap_chosen(rule).is_some()
+                && matches!(read.get(key), Some(Way::Move(doing)) if doing.coup().told("untaps").truthy())
+        };
+        let score = |key: &Sym| {
+            if untaps(key) {
+                score(key).max(score(&no_key))
+            } else {
+                score(key)
+            }
+        };
+        let best = *first_max(prior.keys(), |key| (score(key), untaps(key)))
+            .expect("no is always possible");
         let action = match read.get(&best) {
             None => no,
             Some(Way::Move(doing)) => paying(decision, &actions, doing.coup()).unwrap_or(yes),
