@@ -1,7 +1,7 @@
 //! What the first pass of the race proves: a line is lost only once my blocks and what I can still cast in their turn are read.
 
 use crate::{Match, Printed, asked, at};
-use deepdeck_agent_v5::race::game::weigh;
+use deepdeck_agent_v5::race::game::{Reading, weigh};
 use deepdeck_agent_v5::race::read::{Deck, Reader};
 use deepdeck_agent_v5::race::search::{Proven, Search, decide};
 use deepdeck_agent_v5::search::comparator::observed_marking;
@@ -70,6 +70,18 @@ fn read_at(cards: &Match, there: &[Value], hand: &[Value]) -> Ir {
     ]});
     let (net, reader, start) = asked_at(cards, &position, &[("Mountain", 12.0)]);
     decide(&net, &reader, &start, 2, 40.0, 12_000)
+}
+
+/// The two plans, so many turns read, so many positions of each horizon at most.
+fn reading(rounds: u8, positions: usize, alone: bool) -> Reading {
+    Reading {
+        rounds,
+        seconds: 60.0,
+        positions,
+        alone,
+        apart: false,
+        tally: false,
+    }
 }
 
 /// The proven ceiling of each move, by what its name holds.
@@ -177,7 +189,7 @@ fn an_answer_they_do_not_see_is_worth_more_kept_until_they_have_spent() {
     ]});
     let library = [("Cinder Hawk", 6.0), ("Mountain", 3.0), ("Iron Dart", 1.0)];
     let (net, reader, start) = asked_at(&cards, &position, &library);
-    let read = |alone| weigh(&net, &reader, &start, 2, 60.0, 2_500, alone, false);
+    let read = |alone| weigh(&net, &reader, &start, reading(2, 2_500, alone));
     let (kept, seen) = (read(false), read(true));
     let value = |of: &Ir, part: &str| {
         let moves = of.get("moves").items().iter();
@@ -307,7 +319,7 @@ fn hidden_answer(darts: i32, hand: &str, alone: bool, positions: usize) -> (f64,
     for name in ["Stray Spark", "Island"] {
         start.set(sym!("lib:opponent:{name}"), 2.0);
     }
-    let read = weigh(&net, &reader, &start, 3, 60.0, positions, alone, false);
+    let read = weigh(&net, &reader, &start, reading(3, positions, alone));
     let best = read
         .get("moves")
         .items()
@@ -438,7 +450,7 @@ fn a_second_answer_comes_as_often_as_over_all_their_hands() {
         read.json(false)
     );
     // against plans, all of it read: nothing is left to a position before the end of a line
-    let whole = weigh(&net, &reader, &start, 2, 60.0, 60_000, true, false);
+    let whole = weigh(&net, &reader, &start, reading(2, 60_000, true));
     let told = whole.json(false);
     assert!((best(&whole, "value") - right).abs() < 1e-3, "{told}");
     let within: Vec<f64> = whole
