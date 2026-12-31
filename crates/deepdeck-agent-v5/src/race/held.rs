@@ -43,13 +43,43 @@ impl Lots {
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
     }
+    /// So many cards, none of which has been asked for.
+    pub fn of(cards: i64) -> Self {
+        let mut out = Self::default();
+        out.holds(cards.max(0));
+        out
+    }
+    pub fn cards(&self) -> i64 {
+        self.0.iter().map(|lot| lot.cards).sum()
+    }
+    /// The same cards but one, for each lot it may come from: its player knows which. One alone when as much is known of all of
+    /// them, for the cards of this pool: any one is then as good as another.
+    pub fn less(&self, pool: &Pool) -> Vec<Self> {
+        let lots = if self.alike(pool) { 1 } else { self.0.len() };
+        let made = (0..lots).map(|i| {
+            let mut out = self.0.clone();
+            let from = out.len() - 1 - i;
+            out[from].cards -= 1;
+            out.retain(|lot| lot.cards > 0);
+            Self(out)
+        });
+        made.collect()
+    }
+    fn alike(&self, pool: &Pool) -> bool {
+        let same = |c: &(Sym, i64, u8)| {
+            self.0
+                .windows(2)
+                .all(|two| two[0].may(c.2) == two[1].may(c.2))
+        };
+        pool.iter().all(same)
+    }
     pub fn may_hold(&self, rank: u8) -> bool {
         rank != LATE && self.0.iter().any(|lot| lot.may(rank))
     }
     /// The hand has so many unnamed cards now: the new ones were drawn. The cards lost with no name are taken from the last ones,
     /// and how many of them could have been others is what is returned: 0 is exact.
     pub fn holds(&mut self, cards: i64) -> usize {
-        let now: i64 = self.0.iter().map(|lot| lot.cards).sum();
+        let now = self.cards();
         if cards > now {
             match self.0.last_mut().filter(|lot| lot.not == 0) {
                 Some(last) => last.cards += cards - now,

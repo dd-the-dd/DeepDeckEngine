@@ -36,6 +36,9 @@ pub struct Solved {
     pub best: Vec<f64>,
     /// What each side would still gain by the best reply.
     pub slack: [f64; 2],
+    /// The most the side 0 would still gain from one of the first positions, whatever its odds: a hand seldom held weighs next
+    /// to nothing in `slack`, and may still be played badly.
+    pub each: f64,
     /// Ways back to a spot already passed, cut and worth nothing to either side.
     pub cut: usize,
     /// By side, its best reply were all the ends not known yet to go its way: what it chooses by set, and what the game is then
@@ -300,7 +303,7 @@ impl Plans {
         &mut self,
         mut spots: Vec<Spot>,
         open: &[bool],
-        stop: &mut dyn FnMut(usize, [f64; 2]) -> bool,
+        stop: &mut dyn FnMut(usize, [f64; 2], f64) -> bool,
     ) -> Solved {
         let known = spots.len();
         spots.push(Spot::End(0.0));
@@ -387,9 +390,17 @@ impl Plans {
                 (mine[0] - value[0]).max(0.0),
                 (value[0] - theirs[0]).max(0.0),
             ];
-            let better = best
-                .as_ref()
-                .is_none_or(|b| slack[0] + slack[1] < b.slack[0] + b.slack[1]);
+            let gain = |to: u32| mine[to as usize] - value[to as usize];
+            let each = match &spots[0] {
+                Spot::Chance(to) => to.iter().map(|t| gain(t.1)).fold(0.0, f64::max),
+                _ => slack[0],
+            };
+            // (the last ones when they are what was asked for, unless they are worse all over)
+            let ends = stop(round, slack, each);
+            let all = |s: [f64; 2]| s[0] + s[1];
+            let better = best.as_ref().is_none_or(|b| {
+                all(slack) + each < all(b.slack) + b.each || ends && all(slack) < all(b.slack)
+            });
             if better {
                 best = Some(Solved {
                     value: value[..known].to_vec(),
@@ -397,13 +408,14 @@ impl Plans {
                     plan,
                     best: mine[..known].to_vec(),
                     slack,
+                    each,
                     hope: Default::default(),
                     cut,
                     forgets: a + b,
                     rounds: round,
                 });
             }
-            if stop(round, slack) {
+            if ends {
                 break;
             }
         }
@@ -419,7 +431,7 @@ impl Plans {
 /// Both plans after about `rounds` improvements of each, from the spot 0.
 #[cfg(test)]
 pub fn solve(spots: Vec<Spot>, rounds: usize) -> (Solved, usize) {
-    let solved = Plans::default().solve(spots, &[], &mut |round, _| round >= rounds);
+    let solved = Plans::default().solve(spots, &[], &mut |round, _, _| round >= rounds);
     let cut = solved.cut;
     (solved, cut)
 }
@@ -676,7 +688,7 @@ mod tests {
     fn long_games_with_two_hidden_hands_are_solved_too() {
         for (hands, depth) in [(1, 6), (2, 5), (4, 4)] {
             let mut left = [1.0; 2];
-            let solved = Plans::default().solve(deep(hands, depth), &[], &mut |round, slack| {
+            let solved = Plans::default().solve(deep(hands, depth), &[], &mut |round, slack, _| {
                 left = slack;
                 slack[0] + slack[1] < 0.01 || round >= 4000
             });
@@ -701,7 +713,7 @@ mod tests {
             };
             let spots = vec![choice, Spot::End(0.0), Spot::End(lent)];
             let open = [false, false, true];
-            Plans::default().solve(spots, &open, &mut |round, _| round >= 100)
+            Plans::default().solve(spots, &open, &mut |round, _, _| round >= 100)
         };
         let solved = game(0.9);
         assert!(solved.slack[0] + solved.slack[1] < 0.01);
@@ -719,7 +731,7 @@ mod tests {
         let mut plans = Plans::default();
         let mut rounds = [0; 2];
         for made in &mut rounds {
-            let solved = plans.solve(deep(3, 4), &[], &mut |round, slack| {
+            let solved = plans.solve(deep(3, 4), &[], &mut |round, slack, _| {
                 slack[0] + slack[1] < 0.02 || round >= 4000
             });
             assert!(

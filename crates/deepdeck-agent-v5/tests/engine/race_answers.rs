@@ -1,7 +1,7 @@
 //! What the first pass of the race proves: a line is lost only once my blocks and what I can still cast in their turn are read.
 
 use crate::{Match, Printed, asked, at};
-use deepdeck_agent_v5::race::game::weigh;
+use deepdeck_agent_v5::race::game::{Reading, weigh};
 use deepdeck_agent_v5::race::read::{Deck, Reader};
 use deepdeck_agent_v5::race::search::{Proven, Search, decide};
 use deepdeck_agent_v5::search::comparator::observed_marking;
@@ -70,6 +70,18 @@ fn read_at(cards: &Match, there: &[Value], hand: &[Value]) -> Ir {
     ]});
     let (net, reader, start) = asked_at(cards, &position, &[("Mountain", 12.0)]);
     decide(&net, &reader, &start, 2, 40.0, 12_000)
+}
+
+/// The two plans, so many turns read, so many positions of each horizon at most.
+fn reading(rounds: u8, positions: usize, alone: bool) -> Reading {
+    Reading {
+        rounds,
+        seconds: 60.0,
+        positions,
+        alone,
+        apart: false,
+        tally: false,
+    }
 }
 
 /// The proven ceiling of each move, by what its name holds.
@@ -177,7 +189,7 @@ fn an_answer_they_do_not_see_is_worth_more_kept_until_they_have_spent() {
     ]});
     let library = [("Cinder Hawk", 6.0), ("Mountain", 3.0), ("Iron Dart", 1.0)];
     let (net, reader, start) = asked_at(&cards, &position, &library);
-    let read = |alone| weigh(&net, &reader, &start, 2, 60.0, 2_500, alone, false);
+    let read = |alone| weigh(&net, &reader, &start, reading(2, 2_500, alone));
     let (kept, seen) = (read(false), read(true));
     let value = |of: &Ir, part: &str| {
         let moves = of.get("moves").items().iter();
@@ -307,7 +319,12 @@ fn hidden_answer(darts: i32, hand: &str, alone: bool, positions: usize) -> (f64,
     for name in ["Stray Spark", "Island"] {
         start.set(sym!("lib:opponent:{name}"), 2.0);
     }
-    let read = weigh(&net, &reader, &start, 3, 60.0, positions, alone, false);
+    // (some ninety thousand positions up to the end of their turn when my hand is hidden)
+    let how = Reading {
+        seconds: 240.0,
+        ..reading(2, positions, alone)
+    };
+    let read = weigh(&net, &reader, &start, how);
     let best = read
         .get("moves")
         .items()
@@ -318,33 +335,50 @@ fn hidden_answer(darts: i32, hand: &str, alone: bool, positions: usize) -> (f64,
 
 #[test]
 fn a_hidden_answer_is_worth_what_it_is_by_hand() {
-    let (hidden, told) = hidden_answer(1, "Iron Dart", false, 6_000);
+    let (hidden, told) = hidden_answer(1, "Iron Dart", false, 150_000);
     assert!((hidden - 1.0 / 2.0).abs() < 0.01, "{told}");
-    let (shown, told) = hidden_answer(1, "Iron Dart", true, 4_000);
+    let (shown, told) = hidden_answer(1, "Iron Dart", true, 150_000);
     assert!((shown - 1.0 / 6.0).abs() < 0.01, "{told}");
 }
 
-/// Development tests, to remove before the merge.
-mod development {
-    use super::*;
-
-    #[test]
-    fn the_other_hands_of_the_hidden_answer() {
-        let mut told = vec![];
-        for (darts, hand, alone, by_hand, positions) in [
-            (1, "Mountain", false, 0.0, 8_000),
-            (1, "Mountain", true, 0.0, 4_000),
-            (3, "Iron Dart", false, 1.0 / 6.0, 20_000),
-            (3, "Mountain", false, 1.0 / 6.0, 30_000),
-        ] {
-            let (found, all) = hidden_answer(darts, hand, alone, positions);
-            if (found - by_hand).abs() > 0.01 {
-                told.push(format!(
-                    "{darts} darts, {hand}, seen {alone}: {found}, by hand {by_hand}\n{all}"
-                ));
-            }
-        }
-        assert!(told.is_empty(), "{}", told.join("\n"));
+#[test]
+fn hands_that_differ_by_what_nothing_needs_are_worth_what_each_is() {
+    // they hold two cards of four: one of the answers, both, or none; I may hold a Jolt or a land. A player who chose before
+    // knowing all it holds would not play as one who knows
+    let cards = Match::new(&[MOUNTAIN, JOLT], &[ISLAND, OGRE, DENIAL, BALM]);
+    let of = |list: &[(&str, usize)]| -> Vec<Value> {
+        let cards = list.iter().flat_map(|(name, n)| vec![*name; *n]);
+        cards.map(|name| at(name, json!({}))).collect()
+    };
+    let position = json!({"turnNumber": 5, "activePlayerId": "me", "step": "precombatMain", "players": [
+        {"playerId": "me", "life": 3, "hand": of(&[("Quick Jolt", 1)]), "library": of(&[("Mountain", 2), ("Quick Jolt", 1)]),
+         "battlefield": of(&[("Mountain", 1)])},
+        {"playerId": "opponent", "life": 3, "hand": of(&[("Island", 2)]), "battlefield": of(&[("Hill Brute", 1), ("Island", 1)]),
+         "library": of(&[("Flat Denial", 1), ("Cold Balm", 1)])},
+    ]});
+    let library = [("Mountain", 2.0), ("Quick Jolt", 1.0)];
+    let (net, reader, mut start) = asked_at(&cards, &position, &library);
+    start.set("hand:opponent:Island".into(), 0.0);
+    for (name, n) in [("Flat Denial", 1.0), ("Cold Balm", 1.0), ("Island", 2.0)] {
+        start.set(sym!("lib:opponent:{name}"), n);
+    }
+    for alone in [true, false] {
+        let read = |apart| {
+            let how = Reading {
+                apart,
+                ..reading(2, 100_000, alone)
+            };
+            weigh(&net, &reader, &start, how)
+        };
+        let (merged, whole) = (read(false), read(true));
+        let told = format!("{}\n{}", merged.json(false), whole.json(false));
+        let best = |of: &Ir| {
+            assert_eq!(of.get("horizon").num(), Some(2.0), "not all read: {told}");
+            let moves = of.get("moves").items().iter();
+            let all = moves.filter_map(|m| m.get("value").num());
+            all.fold(0.0, f64::max)
+        };
+        assert!((best(&merged) - best(&whole)).abs() < 0.01, "{told}");
     }
 }
 
@@ -438,14 +472,128 @@ fn a_second_answer_comes_as_often_as_over_all_their_hands() {
         read.json(false)
     );
     // against plans, all of it read: nothing is left to a position before the end of a line
-    let whole = weigh(&net, &reader, &start, 2, 60.0, 60_000, true, false);
+    let whole = weigh(&net, &reader, &start, reading(2, 60_000, true));
     let told = whole.json(false);
     assert!((best(&whole, "value") - right).abs() < 1e-3, "{told}");
-    let within: Vec<f64> = whole
-        .get("within")
-        .items()
-        .iter()
-        .filter_map(|x| x.num())
-        .collect();
-    assert!(within[1] - within[0] < 0.01, "{told}");
+    assert_eq!(whole.get("horizon").num(), Some(2.0), "{told}");
+    assert_eq!(whole.get("waiting").num(), Some(0.0), "{told}");
+}
+
+/// I have this turn to win: all they hold is a Jolt cast at sorcery speed, and I am at 3. My hand, my library, what is in my
+/// graveyard, my lands. The game read by cells, and the one that names every card.
+fn this_turn(
+    hand: &[&str],
+    library: &[(&str, usize)],
+    graveyard: &[&str],
+    lands: &[&str],
+) -> [Ir; 2] {
+    const SLOW: Printed = (
+        "Slow Jolt",
+        "Sorcery",
+        "{R}",
+        "",
+        "Slow Jolt deals 3 damage to any target.",
+    );
+    let mine: [Printed; 12] = [
+        MOUNTAIN,
+        ISLAND,
+        JOLT,
+        OGRE,
+        ("Deep Sift", "Instant", "{R}", "", "Mill two cards."),
+        ("Grave Sift", "Instant", "{R}", "", "Mill a card."),
+        (
+            "Ash Jolt",
+            "Instant",
+            "{R}",
+            "",
+            "Ash Jolt deals 3 damage to any target.\nYou may cast this card from your graveyard.",
+        ),
+        (
+            "Grave Heat",
+            "Instant",
+            "{R}",
+            "",
+            "Grave Heat deals 1 damage to any target.\nDelirium — Grave Heat deals 3 damage instead if there are four or more card types among cards in your graveyard.",
+        ),
+        ("Slow Study", "Sorcery", "{3}{R}", "", "Delve\nDraw a card."),
+        SPARK,
+        (
+            "Brainstorm",
+            "Instant",
+            "{U}",
+            "",
+            "Draw three cards, then put two cards from your hand on top of your library in any order.",
+        ),
+        (
+            "Burnt Shore",
+            "Land",
+            "",
+            "",
+            "{T}, Pay 1 life, Sacrifice this land: Search your library for a Mountain card, put it onto the battlefield, then shuffle.",
+        ),
+    ];
+    let cards = Match::new(&mine, &[MOUNTAIN, SLOW]);
+    let one = |names: &[&str]| -> Vec<Value> { names.iter().map(|n| at(n, json!({}))).collect() };
+    let all: Vec<&str> = library.iter().flat_map(|(c, n)| vec![*c; *n]).collect();
+    let position = json!({"turnNumber": 5, "activePlayerId": "me", "step": "precombatMain", "players": [
+        {"playerId": "me", "life": 3, "hand": one(hand), "library": one(&all), "graveyard": one(graveyard),
+         "battlefield": one(lands)},
+        {"playerId": "opponent", "life": 3, "hand": one(&["Slow Jolt"]), "library": one(&["Slow Jolt"; 5]),
+         "battlefield": one(&["Mountain"])},
+    ]});
+    let named: Vec<(&str, f64)> = library.iter().map(|(c, n)| (*c, *n as f64)).collect();
+    let (net, reader, mut start) = asked_at(&cards, &position, &named);
+    start.set("hand:opponent:Slow Jolt".into(), 0.0);
+    start.set("lib:opponent:Slow Jolt".into(), 6.0);
+    [false, true].map(|apart| {
+        let how = Reading {
+            apart,
+            ..reading(2, 60_000, true)
+        };
+        weigh(&net, &reader, &start, how)
+    })
+}
+
+/// Both games, read to the end of their turn, give this value.
+fn both(read: &[Ir; 2], right: f64) {
+    for of in read {
+        let told = of.json(false);
+        assert_eq!(of.get("horizon").num(), Some(2.0), "not all read: {told}");
+        let moves = of.get("moves").items().iter();
+        let best = moves.filter_map(|m| m.get("value").num());
+        let best = best.fold(0.0, f64::max);
+        assert!((best - right).abs() < 0.01, "{right} {told}");
+    }
+}
+
+#[test]
+fn a_milled_card_is_worth_what_it_is_by_hand() {
+    // two of eight cards are cast from the graveyard, two are milled
+    let library = [("Mountain", 3), ("Ash Jolt", 2), ("Hill Brute", 3)];
+    let read = this_turn(&["Deep Sift"], &library, &[], &["Mountain"; 2]);
+    both(&read, 1.0 - 30.0 / 56.0);
+    let [cells, names] = read.map(|r| r.get("opened").num().expect("a count"));
+    assert!(cells < names, "{cells} {names}");
+    // three types are there: three creatures of eight cards make the fourth
+    let library = [("Mountain", 5), ("Hill Brute", 3)];
+    let there = ["Mountain", "Slow Study", "Quick Jolt"];
+    let hand = ["Grave Sift", "Grave Heat"];
+    both(
+        &this_turn(&hand, &library, &there, &["Mountain"; 2]),
+        3.0 / 8.0,
+    );
+}
+
+#[test]
+fn a_card_put_back_is_known_until_the_library_is_shuffled() {
+    // the Spark is one of six cards and Brainstorm sees three, then pays for the other draw from the graveyard: if the Spark was
+    // not there, that draw is a card put back
+    let library = [("Mountain", 1), ("Stray Spark", 1), ("Hill Brute", 4)];
+    let hand = ["Brainstorm", "Slow Study"];
+    let lands = ["Mountain", "Mountain", "Mountain", "Island"];
+    both(&this_turn(&hand, &library, &[], &lands), 1.0 / 2.0);
+    // this land takes the Mountain and shuffles: the draw is one of the four left. Taken first it would be 3/5
+    let lands = ["Mountain", "Island", "Burnt Shore"];
+    let after = 1.0 / 2.0 + 1.0 / 2.0 / 4.0;
+    both(&this_turn(&hand, &library, &[], &lands), after);
 }
