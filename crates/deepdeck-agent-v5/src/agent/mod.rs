@@ -11,6 +11,7 @@ pub mod pending_stack;
 pub mod planner;
 pub mod playbook_readers;
 pub mod playouts;
+pub mod sideboard;
 pub mod stack;
 pub mod tree;
 pub mod value;

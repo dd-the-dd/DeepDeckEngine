@@ -263,6 +263,14 @@ pub struct TreeAgent {
     pub game: RefCell<Map<Sym, (i64, Ir)>>,
     /// The same for the earlier games against this opponent ("discover").
     pub earlier: RefCell<Map<Sym, (i64, Ir)>>,
+    /// The same for every game of the match, whatever is known of the opponent's list: what a sideboard is chosen from.
+    pub shown: RefCell<Map<Sym, (i64, Ir)>>,
+    /// The list I brought to the match, its sideboard with it, in the Engine's order.
+    pub pool: RefCell<Vec<Ir>>,
+    /// Whether I begin the next game.
+    pub begins_next: Cell<bool>,
+    /// The time to weigh what a mulligan of my deck is worth (`MULLIGAN_SECONDS`, less between two games).
+    pub hands_seconds: Cell<f64>,
     /// What one cycle of the loop I play brings.
     pub meter: RefCell<LoopMeter>,
     /// What the last decision's playouts said.
@@ -393,6 +401,10 @@ impl TreeAgent {
             guess: RefCell::default(),
             game: RefCell::default(),
             earlier: RefCell::default(),
+            shown: RefCell::default(),
+            pool: RefCell::default(),
+            begins_next: Cell::new(false),
+            hands_seconds: Cell::new(crate::agent::tree::MULLIGAN_SECONDS),
             meter: RefCell::new(LoopMeter::new()),
             tree: RefCell::default(),
             looked: RefCell::default(),
