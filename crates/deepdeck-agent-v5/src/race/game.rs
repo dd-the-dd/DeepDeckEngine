@@ -72,6 +72,9 @@ pub struct Reading {
     pub tally: bool,
 }
 
+/// What chance decides: the cards of a hand, a card drawn, the top of a library looked at, a card milled; or nothing.
+const CAUSES: [&str; 5] = ["hands", "draws", "looks", "mills", "none"];
+
 /// The positions as told apart by less and less: all that is in them, without the plays that led there, without what is tapped or
 /// floating, without their hand, without mine.
 #[derive(Default)]
@@ -79,8 +82,8 @@ struct Tally {
     seen: [FxHashSet<u64>; 5],
     /// The choices opened, their moves, and how many are left when the targets, then the ways to pay, are not told apart.
     choices: [usize; 4],
-    /// By what chance decides (a card of their hand, of mine, anything else): how many times, and the branches.
-    chances: [[usize; 2]; 3],
+    /// By what chance decides (`CAUSES`): how many times, and the branches.
+    chances: [[usize; 2]; 5],
 }
 
 pub struct Game<'a> {
@@ -209,14 +212,19 @@ impl<'a> Game<'a> {
         });
         let mut branches = vec![];
         if self.read.alone {
-            branches.push((1.0, self.put(start, 0, 0, known(true))));
+            let mark = self.moves.knows(&start, known(true));
+            branches.push((1.0, self.put(start, 0, 0, mark)));
         } else {
             let hidden = unnamed(&start, me);
             self.mine = odds(&named(&hidden, "lib", me), &named(&start, "hand", me));
             // (mine is one of the hands dealt, at its odds, and the same position there: named here to be told apart)
             let extra = self.mine.min(NAMED);
-            branches.push((extra, self.put(start, 0, 0, known(true))));
-            branches.push((1.0 - extra, self.put(hidden, 0, 0, known(false))));
+            let marks = (
+                self.moves.knows(&start, known(true)),
+                self.moves.knows(&hidden, known(false)),
+            );
+            branches.push((extra, self.put(start, 0, 0, marks.0)));
+            branches.push((1.0 - extra, self.put(hidden, 0, 0, marks.1)));
         }
         self.places[0].gone = [0; 4].map(|_| vec![0; branches.len()]);
         self.places[0].spot = Spot::Chance(branches);
@@ -361,7 +369,7 @@ impl<'a> Game<'a> {
             to.push((p, self.put(after, round + u8::from(turned), told, mark)));
         }
         if self.read.tally {
-            self.tally.moves(whose, &names);
+            self.tally.moves(whose, &names, &at);
         }
         let spot = match side {
             Some(side) => {
@@ -666,14 +674,22 @@ impl<'a> Game<'a> {
 }
 
 impl Tally {
-    fn moves(&mut self, whose: Option<u8>, names: &[Sym]) {
+    fn moves(&mut self, whose: Option<u8>, names: &[Sym], at: &Marking) {
         if whose.is_none() {
             // (a card of a hand is named as "how many, which")
             let hand = names.first().is_some_and(|name| {
                 let count = name.as_str().split(' ').next().unwrap_or("");
                 count.parse::<u8>().is_ok()
             });
-            let of = &mut self.chances[usize::from(!hand)];
+            let due = |zone: &str| at.iter().any(|(p, n)| n >= 1.0 && p.starts_with(zone));
+            let cause = match () {
+                () if hand => 0,
+                () if names.len() < 2 => 4,
+                () if due("lookReq:") => 2,
+                () if due("drawReq:") => 1,
+                () => 3,
+            };
+            let of = &mut self.chances[cause];
             of[0] += 1;
             of[1] += names.len();
             return;
@@ -694,11 +710,14 @@ impl Tally {
     fn told(&self) -> Ir {
         let [all, history, taps, theirs, mine] = [0, 1, 2, 3, 4].map(|i| self.seen[i].len() as i64);
         let [choices, moves, unpaid, cards] = self.choices.map(|n| n as i64);
-        let [hands, other, _] = self.chances.map(|[n, to]| vec![n as i64, to as i64]);
+        let chances = CAUSES.iter().zip(self.chances);
         let list = |of: Vec<i64>| Ir::list(of.into_iter().map(Ir::from).collect::<Vec<Ir>>());
+        let chances =
+            chances.map(|(name, [n, to])| (Sym::new(name), list(vec![n as i64, to as i64])));
         ir!({"positions": all, "withoutHistory": history, "withoutTaps": taps, "withoutTheirHand": theirs,
             "withoutBothHands": mine, "choices": choices, "moves": moves, "movesWithoutPayments": unpaid,
-            "movesWithoutTargets": cards, "hands": list(hands), "otherChances": list(other)})
+            "movesWithoutTargets": cards,
+            "chances": Ir::map(chances.collect::<Vec<_>>())})
     }
 }
 

@@ -383,6 +383,8 @@ pub struct Search<'a> {
     /// named, all of them, and the hands that differ only by the others stay one.
     asks: bool,
     held: Held,
+    /// By side, the cards its list names in the hand and the library beyond what the two are said to hold, at the start.
+    beyond: [i64; 2],
     /// The other side knows my hand.
     shown: bool,
     /// By side, the casts that need a spell to aim at: its counterspells. (A mover offers none of them by itself.)
@@ -526,12 +528,14 @@ impl<'a> Search<'a> {
             ranks: true,
             asks: false,
             held: Held::default(),
+            beyond: [0; 2],
             origin: start.clone(),
             mutes,
             proven,
             closed: 0,
             narrowed: 0,
         };
+        out.beyond = [0, 1].map(|i| out.left_both(&start, i));
         out.put(start, 0, THEIRS);
         out
     }
@@ -626,6 +630,32 @@ impl<'a> Search<'a> {
     fn hidden(&self, m: &Marking, i: usize) -> i64 {
         let o = self.players[i];
         m.at(sym!("hand:{o}")) as i64 - count(&named(m, "hand", o))
+    }
+
+    /// The cards named in the hand and the library of side `i`, less how many the two are said to hold.
+    fn named_beyond(&self, m: &Marking, i: usize) -> i64 {
+        let q = self.players[i];
+        let names = count(&named(m, "lib", q)) + count(&named(m, "hand", q));
+        names - m.at(sym!("lib:{q}")) as i64 - m.at(sym!("hand:{q}")) as i64
+    }
+    /// How many cards left both the hand and the library of side `i` with no name, those it milled apart.
+    fn left_both(&self, m: &Marking, i: usize) -> i64 {
+        let milled = unnamed_in_graveyard(m, self.players[i]).max(0);
+        self.named_beyond(m, i) - self.beyond[i] - milled
+    }
+    /// The cards of a hand nobody has named, as its player counts them: a loss with no name is not known to be one of them.
+    fn unnamed_held(&self, i: usize, mark: Mark) -> i64 {
+        match mark.lots[i] {
+            0 => 0,
+            id => self.held.lots.borrow()[id as usize - 1].cards(),
+        }
+    }
+    /// The hands of `at` before anything is asked of them.
+    pub(super) fn knows(&self, at: &Marking, mut mark: Mark) -> Mark {
+        if self.asks {
+            mark.lots = [0, 1].map(|i| self.number(Lots::of(self.hidden(at, i))));
+        }
+        mark
     }
 
     fn side(&self, i: usize) -> Kind {
@@ -958,6 +988,9 @@ impl<'a> Search<'a> {
         if let Some(id) = mark.top() {
             return self.replies(m, id, mark);
         }
+        if let Some(lost) = self.loses(m, mark) {
+            return Ok(lost);
+        }
         // the cards a library just put into the graveyard, one at a time
         for q in self.players {
             if unnamed_in_graveyard(m, q) > 0 {
@@ -995,22 +1028,17 @@ impl<'a> Search<'a> {
             if m.at(sym!("drawReq:{q}")) >= 1.0
                 && let Some(made) = self.draws(m, q, &enabled, mark.dealt[i] && !self.asks)
             {
-                return Ok((Kind::Chance, keep(made)));
-            }
-        }
-        // more cards than the hand may hold: its player says which go
-        for (i, q) in self.players.into_iter().enumerate() {
-            let hand = named(m, "hand", q);
-            if count(&hand) > m.at(sym!("hand:{q}")) as i64 {
-                let made = hand.into_iter().map(|(card, _)| {
-                    let mut after = m.clone();
-                    after.add(sym!("hand:{q}:{card}"), -1.0);
-                    if m.at(sym!("gyExile:{q}")) < 1.0 {
-                        after.add(sym!("gy:{q}:{card}"), 1.0);
+                // (one more card of its hand that its player has not been asked about)
+                let made = made.into_iter().map(|(p, after, name)| {
+                    let mut then = mark;
+                    if self.asks {
+                        let mut lots = self.lots(m, i, mark);
+                        lots.holds(self.hidden(&after, i).max(0));
+                        then.lots[i] = self.number(lots);
                     }
-                    (1.0, self.net.settle(&after.compact()), card)
+                    (p, after, name, then)
                 });
-                return Ok((self.side(i), keep(made.collect())));
+                return Ok((Kind::Chance, made.collect()));
             }
         }
         let waiting = self.net.waiting(m);
@@ -1025,6 +1053,68 @@ impl<'a> Search<'a> {
             return found.map(|(kind, made)| (kind, keep(made))).ok_or(place);
         }
         self.plays(m, &enabled, mark)
+    }
+
+    /// A hand has fewer cards than those its player has: it says which one goes. Back into the library, or, when a cost took it,
+    /// out of both, for all to see. One it never had to name is "a card": nothing read uses any of them from the hand.
+    fn loses(&self, m: &Marking, mark: Mark) -> Option<Next> {
+        for (i, q) in self.players.into_iter().enumerate() {
+            let (hand, held) = (named(m, "hand", q), m.at(sym!("hand:{q}")) as i64);
+            let unnamed = self.unnamed_held(i, mark);
+            let discards = self.active(m).is_some_and(|a| a.1 == "cleanup");
+            let left = self.left_both(m, i);
+            let unsaid = sym!("unsaid:{q}");
+            if count(&hand) + unnamed <= held {
+                // (a card nobody named was paid with: now everybody sees which)
+                if m.at(unsaid) >= 1.0 {
+                    let (all, pool) = (self.held.matters[i].get(), self.pool(m, i));
+                    let other = |c: &&(Sym, i64, u8)| c.2 == LATE || all >> c.2 & 1 == 0;
+                    let some: Vec<&(Sym, i64, u8)> = pool.iter().filter(other).collect();
+                    let whole: i64 = some.iter().map(|c| c.1).sum();
+                    let made = some.into_iter().map(|(card, n, _)| {
+                        let mut after = m.clone();
+                        after.add(sym!("lib:{q}:{card}"), -1.0);
+                        after.add(unsaid, -1.0);
+                        (*n as f64 / whole as f64, after.compact(), *card, mark)
+                    });
+                    let made: Vec<_> = made.collect();
+                    return (!made.is_empty()).then_some((Kind::Chance, made));
+                }
+                continue;
+            }
+            if discards && unnamed > 0 {
+                // (what is in the graveyard may matter: every card it may be is told apart)
+                let ranks = self.pool(m, i).into_iter().filter(|c| c.2 != LATE);
+                self.matter(i, ranks.fold(0, |all, c| all | 1 << c.2));
+            }
+            let mut made = vec![];
+            for (card, _) in hand {
+                let mut after = m.clone();
+                after.add(sym!("hand:{q}:{card}"), -1.0);
+                if discards {
+                    if m.at(sym!("gyExile:{q}")) < 1.0 {
+                        after.add(sym!("gy:{q}:{card}"), 1.0);
+                    }
+                } else if left <= 0 {
+                    after.add(sym!("lib:{q}:{card}"), 1.0);
+                }
+                made.push((1.0, self.net.settle(&after.compact()), card, mark));
+            }
+            if unnamed > 0 {
+                let mut lots = self.lots(m, i, mark);
+                let lost = lots.holds(unnamed - 1);
+                self.held.lost.set(self.held.lost.get() + lost);
+                let mut then = mark;
+                then.lots[i] = self.number(lots);
+                let mut after = m.clone();
+                if left > 0 {
+                    after.add(unsaid, 1.0);
+                }
+                made.push((1.0, after, sym!("a card"), then));
+            }
+            return Some((self.side(i), made));
+        }
+        None
     }
 
     /// Who is asked, and in which step, while both let everything go on (what `goes` names is done when it can be).
@@ -1384,8 +1474,11 @@ impl<'a> Search<'a> {
             0 => Lots::default(),
             id => self.held.lots.borrow()[id as usize - 1].clone(),
         };
-        let lost = lots.holds(self.hidden(m, i).max(0));
-        self.held.lost.set(self.held.lost.get() + lost);
+        // (fewer cards than it knows of: which one goes is still to be said, `loses`)
+        let hidden = self.hidden(m, i);
+        if hidden > lots.cards() {
+            lots.holds(hidden);
+        }
         lots
     }
     fn number(&self, lots: Lots) -> u32 {
@@ -1423,10 +1516,13 @@ impl<'a> Search<'a> {
 
     /// The next name that matters its player has not looked for in its hand yet, none when it knows all it has to.
     fn untold(&self, m: &Marking, i: usize, mark: Mark) -> Option<Next> {
-        if !self.asks || self.mutes == Some(i) || self.hidden(m, i) <= 0 {
+        if !self.asks || self.mutes == Some(i) {
             return None;
         }
         let (all, lots) = (self.held.matters[i].get(), self.lots(m, i, mark));
+        if lots.is_empty() {
+            return None;
+        }
         let pool = self.pool(m, i);
         let asked = pool
             .iter()

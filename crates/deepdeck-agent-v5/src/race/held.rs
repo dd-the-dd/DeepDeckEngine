@@ -43,13 +43,22 @@ impl Lots {
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
     }
+    /// So many cards, none of which has been asked for.
+    pub fn of(cards: i64) -> Self {
+        let mut out = Self::default();
+        out.holds(cards.max(0));
+        out
+    }
+    pub fn cards(&self) -> i64 {
+        self.0.iter().map(|lot| lot.cards).sum()
+    }
     pub fn may_hold(&self, rank: u8) -> bool {
         rank != LATE && self.0.iter().any(|lot| lot.may(rank))
     }
     /// The hand has so many unnamed cards now: the new ones were drawn. The cards lost with no name are taken from the last ones,
     /// and how many of them could have been others is what is returned: 0 is exact.
     pub fn holds(&mut self, cards: i64) -> usize {
-        let now: i64 = self.0.iter().map(|lot| lot.cards).sum();
+        let now = self.cards();
         if cards > now {
             match self.0.last_mut().filter(|lot| lot.not == 0) {
                 Some(last) => last.cards += cards - now,
