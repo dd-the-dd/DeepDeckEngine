@@ -1,0 +1,5 @@
+[games] mtg-engine
+slow best_of_session::
+slow four_color_random_games::
+slow multiplayer_simulation::
+slow random_game_engine::

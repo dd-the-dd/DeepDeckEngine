@@ -1,0 +1,43 @@
+name: Dependency cache
+
+# The compiled third-party crates that every job of ci.yml and acceptance.yml
+# restores. They change with Cargo.lock; otherwise this ends in seconds.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dependency-cache
+  cancel-in-progress: false
+
+env:
+  # Part of the cache's key: the same values as the jobs that restore it.
+  CARGO_BUILD_JOBS: 2
+  RUST_MIN_STACK: 16777216
+
+jobs:
+  save:
+    name: Dependencies (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install pinned Rust toolchain
+        run: rustup show
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        id: cache
+        with:
+          shared-key: rust
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Compile them
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          cargo check --locked --workspace --all-targets
+          cargo test --locked --workspace --no-run

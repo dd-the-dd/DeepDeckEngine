@@ -31,10 +31,11 @@ that pins today's diagnostic, never an ignored Rust test.
 
 `cargo fmt --all -- --check` → `cargo check --locked --all-targets` →
 `./scripts/check-unit-test-partitions.ps1` → `./scripts/check-test-migration-ledger.ps1`
-→ `./scripts/check-engine-structure.ps1` → unit partitions
-(`./scripts/run-test-partitions.ps1`) → `./scripts/run-fixture-gates.ps1 -TargetDirectory target`
-→ `cargo test --locked --test integration --test playable_model` →
-`./scripts/check-public-tree.ps1`; `cargo test --locked --test slow` runs separately.
+→ `./scripts/check-engine-structure.ps1` → `./scripts/check-public-tree.ps1`;
+in parallel, `python scripts/test_tiers.py run unit <package>` for each package
+the change reaches, and `./scripts/run-fixture-gates.ps1 -TargetDirectory target`.
+Acceptance tests (`tests/acceptance-tests.txt`) run once a week, or by hand:
+`python scripts/test_tiers.py run acceptance <group>`.
 
 ## Keep output out of the context
 
