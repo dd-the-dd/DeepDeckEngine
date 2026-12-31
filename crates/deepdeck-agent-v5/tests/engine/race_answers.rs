@@ -216,7 +216,7 @@ fn their_plays_ranked_are_worth_what_all_their_hands_are() {
         let asked = reader.asked(&start);
         let mut search = Search::new(net.clone(), &reader, &asked, 2, None, Proven::default());
         if deals {
-            search.deal();
+            search.deal(true);
         }
         search.run(&|s| s.positions() >= 60_000);
         search.told()

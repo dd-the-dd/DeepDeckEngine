@@ -5,7 +5,9 @@
 //! named) and in the estimate, which counts the same cards. Mine is two branches: the hand I hold, at the odds they give it, and any
 //! hand at all, which is what they plan against. Every position holds what was named so far of both hands; what a side cannot see is
 //! left out of what it can tell apart (`view`), so its plan is the same for all of them. What each believes after a move follows
-//! from the plans (`plans::solve`).
+//! from the plans (`plans::Plans`), so two ways to the same position are one only when they say as much of both hands: every
+//! choice made by a player who holds something hidden is remembered (`Place::told`), and none made by a player with nothing
+//! hidden: it says nothing.
 //!
 //! Every card drawn is a chance branch at its own weight. What is opened next is the way the two plans and chance lead to the most,
 //! in proportion and never at random: half of it under the hand I hold, which their odds alone would hardly open. A position not opened yet has
@@ -14,30 +16,34 @@
 //!
 //! Told apart: what is proven (the first pass, `search::Proven`) and what is only estimated, which this whole file is.
 
-use super::plans::{Solved, Spot, solve};
+use super::plans::{Plans, Solved, Spot};
 use super::read::Reader;
 use super::search::{DEEP, Finished, Kind, Mark, Proven, Search};
-use deepdeck_net::{Ir, Live, Marking, Sym, ir, sym};
+use deepdeck_net::{Ir, Live, Map, Marking, Sym, ir, sym};
 use rustc_hash::{FxHashMap, FxHasher};
 use std::hash::{Hash, Hasher};
 use std::rc::Rc;
 
 /// How much of what is opened follows no plan, so that a move is not left unread because it looked bad once.
 const APART: f64 = 0.25;
-const QUICK: usize = 60;
-const LAST: usize = 400;
+/// The improvements of both plans each time more is opened, and at most in the end.
+const QUICK: usize = 50;
+const LAST: usize = 20_000;
+/// The plans are solved when neither side can gain more than this, in chance to win.
+const SOLVED: f64 = 0.002;
 
 struct Place {
     /// Kept until it is opened.
     at: Option<Marking>,
     mark: Mark,
     round: u8,
+    /// The choices made so far that say something of a hidden hand, as both players saw them.
+    told: u64,
     spot: Spot,
     names: Vec<Sym>,
     /// Its value while it is not opened, and whether that is another position's.
     value: f64,
     lent: bool,
-    stuck: bool,
     /// Nothing under it is left to open.
     done: bool,
     /// The times each branch was gone down.
@@ -52,9 +58,12 @@ pub struct Game<'a> {
     places: Vec<Place>,
     known: FxHashMap<u64, u32>,
     sets: FxHashMap<u64, u32>,
-    /// By set, its plan when it was last solved.
-    plan: Vec<Vec<f64>>,
+    /// My hand is known to the other side.
+    alone: bool,
+    plans: Plans,
     solved: Option<Solved>,
+    /// What could not be read, by the place that asks.
+    pub stuck: Map<Sym, i64>,
     /// The odds they give to the very hand I hold.
     pub mine: f64,
     pub opened: usize,
@@ -99,17 +108,22 @@ fn unnamed(m: &Marking, q: Sym) -> Marking {
     out.compact()
 }
 
-/// All that `s` can tell of a position: everything but the names in the other side's hand and library.
-fn view(m: &Marking, other: Sym, round: u8, names: &[Sym]) -> u64 {
-    let hidden = ["hand", "lib", "top"].map(|zone| format!("{zone}:{other}:"));
+/// All that can be told of a position by who does not see the hands and libraries of `others`: everything but the names there.
+fn view(m: &Marking, others: &[Sym], said: impl Hash) -> u64 {
+    let zones = ["hand", "lib", "top"];
+    let hidden: Vec<String> = others
+        .iter()
+        .flat_map(|o| zones.map(|zone| format!("{zone}:{o}:")))
+        .collect();
     let mut seen: Vec<(Sym, u64)> = m
         .iter()
-        .filter(|(p, n)| *n != 0.0 && !hidden.iter().any(|h| p.starts_with(h)))
+        .filter(|(p, n)| *n != 0.0 && !hidden.iter().any(|h| p.starts_with(h.as_str())))
         .map(|(p, n)| (p, n.to_bits()))
         .collect();
     seen.sort_unstable();
     let mut hasher = FxHasher::default();
-    (seen, round, names).hash(&mut hasher);
+    seen.hash(&mut hasher);
+    said.hash(&mut hasher);
     hasher.finish()
 }
 
@@ -126,7 +140,7 @@ impl<'a> Game<'a> {
             Proven::default(),
         );
         // (what they believe follows from what they do with each hand: the hands are dealt)
-        moves.deal();
+        moves.deal(alone);
         let start = moves.start().expect("not opened yet");
         let hidden = unnamed(&start, players[0]);
         let pool = named(&hidden, "lib", players[0]);
@@ -143,8 +157,10 @@ impl<'a> Game<'a> {
             places: vec![],
             known: FxHashMap::default(),
             sets: FxHashMap::default(),
-            plan: vec![],
+            alone,
+            plans: Plans::default(),
             solved: None,
+            stuck: Map::default(),
             mine,
             opened: 0,
             valued: 0,
@@ -153,35 +169,34 @@ impl<'a> Game<'a> {
         };
         let known = |mine: bool| Mark {
             dealt: [mine, false],
-            deal: None,
-            cast: [None; DEEP],
+            ..Mark::default()
         };
         out.places.push(Place {
             at: None,
             mark: known(true),
             round: 0,
+            told: 0,
             spot: Spot::Chance(vec![]),
             names: vec![],
             value: 0.0,
             lent: true,
-            stuck: false,
             done: false,
             gone: vec![],
         });
         // (any hand holds mine too, at these odds: counted twice, and next to nothing)
-        let mut branches = vec![(mine, out.put(start, 0, 0.0, known(true)))];
+        let mut branches = vec![(mine, out.put(start, 0, 0, 0.0, known(true)))];
         if !alone {
-            branches.push((1.0 - mine, out.put(hidden, 0, 0.0, known(false))));
+            branches.push((1.0 - mine, out.put(hidden, 0, 0, 0.0, known(false))));
         }
         out.places[0].gone = vec![0; branches.len()];
         out.places[0].spot = Spot::Chance(branches);
         out
     }
 
-    fn put(&mut self, at: Marking, round: u8, lent: f64, mark: Mark) -> u32 {
+    fn put(&mut self, at: Marking, round: u8, told: u64, lent: f64, mark: Mark) -> u32 {
         let mut hasher = FxHasher::default();
         deepdeck_net::marking_key(&at).hash(&mut hasher);
-        (round, mark).hash(&mut hasher);
+        (round, told, mark).hash(&mut hasher);
         let key = hasher.finish();
         if let Some(found) = self.known.get(&key) {
             self.merged += 1;
@@ -191,11 +206,11 @@ impl<'a> Game<'a> {
         let mut place = Place {
             mark,
             round,
+            told,
             spot: Spot::End(0.0),
             names: vec![],
             value: lent,
             lent: true,
-            stuck: false,
             done: false,
             gone: vec![],
             at: None,
@@ -227,48 +242,76 @@ impl<'a> Game<'a> {
         id
     }
 
+    /// Whether what this side does may say something of cards the other does not see.
+    fn secret(&self, m: &Marking, side: usize) -> bool {
+        let q = self.reader.player(side);
+        if side == 0 && self.alone || m.at(sym!("hand:{q}")) < 1.0 && m.at(sym!("known:{q}")) < 1.0
+        {
+            return false;
+        }
+        // (cards all of one name hide nothing)
+        let mut names: Vec<Sym> = ["hand", "lib"]
+            .iter()
+            .flat_map(|zone| named(m, zone, q))
+            .map(|c| c.0)
+            .collect();
+        names.sort_unstable();
+        names.dedup();
+        names.len() > 1
+    }
+
     fn open(&mut self, id: u32) {
         let place = &mut self.places[id as usize];
-        let (round, lent, mark) = (place.round, place.value, place.mark);
+        let (round, told, lent, mark) = (place.round, place.told, place.value, place.mark);
         let Some(at) = place.at.take() else {
             place.done = true;
             return;
         };
         self.opened += 1;
-        let Ok((kind, mut made)) = self.moves.next(&at, mark) else {
-            let place = &mut self.places[id as usize];
-            (place.stuck, place.done) = (true, true);
-            return;
+        let (kind, mut made) = match self.moves.next(&at, mark) {
+            Ok(found) => found,
+            Err(asks) => {
+                *self.stuck.entry(asks).or_insert(0) += 1;
+                self.places[id as usize].done = true;
+                return;
+            }
         };
-        let side = match kind {
+        let whose = match kind {
             Kind::Mine => Some(0u8),
             Kind::Theirs => Some(1),
             _ => None,
         };
+        // (a single move is no choice; it is told all the same, for the other side cannot see that it was the only one)
+        let side = whose.filter(|_| made.len() > 1);
         if side.is_some() {
             // (the same order wherever the same choices are met, whatever the hand of the other side)
             made.sort_by_key(|(_, _, name, _)| *name);
         }
         let names: Vec<Sym> = made.iter().map(|m| m.2).collect();
+        let players = [self.reader.player(0), self.reader.player(1)];
+        let tells = whose.filter(|side| self.secret(&at, usize::from(*side)));
+        let here = tells.map(|_| view(&at, &players, (round, told, mark.seen())));
         let mut to: Vec<(f64, u32)> = vec![];
-        for (p, after, _, mark) in made {
+        for (p, after, name, mark) in made {
             let turned = matches!(
                 (round, self.moves.active(&after)),
                 (0, Some((1, _))) | (1, Some((0, _)))
             );
-            to.push((p, self.put(after, round + u8::from(turned), lent, mark)));
+            let told = here.map_or(told, |here| {
+                let mut hasher = FxHasher::default();
+                (here, name).hash(&mut hasher);
+                hasher.finish()
+            });
+            to.push((
+                p,
+                self.put(after, round + u8::from(turned), told, lent, mark),
+            ));
         }
         let spot = match side {
             Some(side) => {
-                let other = self.reader.player(1 - usize::from(side));
+                let other = players[1 - usize::from(side)];
                 let next = self.sets.len() as u32;
-                // (what is announced is seen by both, though it is still among the cards of the hand)
-                let announced: Vec<Sym> = names
-                    .iter()
-                    .copied()
-                    .chain(mark.cast.into_iter().flatten())
-                    .collect();
-                let key = view(&at, other, round, &announced);
+                let key = view(&at, &[other], (side, round, told, mark.seen(), &names));
                 let set = *self.sets.entry(key).or_insert(next);
                 Spot::Choice {
                     side,
@@ -291,7 +334,10 @@ impl<'a> Game<'a> {
             Spot::Chance(to) => to.clone(),
             Spot::Choice { set, to, .. } => {
                 let even = 1.0 / to.len() as f64;
-                let plan = self.plan.get(*set as usize).filter(|p| p.len() == to.len());
+                let plans = self.solved.as_ref().map(|s| &s.plan);
+                let plan = plans
+                    .and_then(|p| p.get(*set as usize))
+                    .filter(|p| p.len() == to.len());
                 let odds = |i: usize| plan.map_or(even, |p| (1.0 - APART) * p[i] + APART * even);
                 to.iter()
                     .enumerate()
@@ -347,27 +393,28 @@ impl<'a> Game<'a> {
         !self.places[0].done
     }
 
-    fn solve(&mut self, rounds: usize) {
+    fn solve(&mut self, stop: &mut dyn FnMut(usize, [f64; 2]) -> bool) {
         let spots = self.places.iter().map(|p| match &p.spot {
             Spot::End(_) => Spot::End(p.value),
             spot => spot.clone(),
         });
-        let (solved, cut) = solve(spots.collect(), rounds);
-        self.cut = cut;
-        self.plan = solved.plan.clone();
+        let solved = self.plans.solve(spots.collect(), stop);
+        self.cut = solved.cut;
         self.solved = Some(solved);
     }
 
-    /// Opens and solves until `stop`, or nothing is left to open.
-    pub fn run(&mut self, stop: &dyn Fn(&Self) -> bool) {
+    /// Opens and solves until `stop`, or nothing is left to open; then solves until the plans are, or `late`.
+    pub fn run(&mut self, stop: &dyn Fn(&Self) -> bool, late: &dyn Fn() -> bool) {
         let mut next = 200;
         while !stop(self) && self.descend() {
             if self.opened >= next {
-                self.solve(QUICK);
+                self.solve(&mut |rounds, _| rounds >= QUICK);
                 next = self.opened + (self.opened / 4).max(200);
             }
         }
-        self.solve(LAST);
+        self.solve(&mut |rounds, slack| {
+            slack.iter().all(|x| x / 2.0 < SOLVED) || rounds >= LAST || late()
+        });
     }
     pub fn positions(&self) -> usize {
         self.places.len()
@@ -443,7 +490,9 @@ impl<'a> Game<'a> {
         );
         ir!({"moves": Ir::list(moves.collect::<Vec<Ir>>()), "opened": self.opened as i64, "positions": self.places.len() as i64,
             "valued": self.valued as i64, "merged": self.merged as i64, "cut": self.cut as i64,
-            "waiting": count(&|p| p.at.is_some()), "stuck": count(&|p| p.stuck), "sets": self.sets.len() as i64,
+            "waiting": count(&|p| p.at.is_some()), "stuck": Ir::map(self.stuck.iter().map(|(p, n)| (*p, Ir::from(*n))).collect::<Vec<_>>()),
+            "sets": self.sets.len() as i64, "forgets": self.solved.as_ref().map_or(0, |s| s.forgets) as i64,
+            "rounds": self.solved.as_ref().map_or(0, |s| s.rounds) as i64,
             // (of what the plans lead to: read by the estimate, lent by a position before it, games over)
             "underMine": held, "underAny": any,
             "slack": Ir::list(slack.iter().map(|x| share(x / 2.0)).collect::<Vec<Ir>>()),
@@ -464,7 +513,8 @@ pub fn weigh(
     let began = std::time::Instant::now();
     let mut game = Game::new(net.clone(), reader, at, rounds, alone);
     // (the last solving has its share of the time)
-    game.run(&|g| began.elapsed().as_secs_f64() >= 0.85 * seconds || g.positions() >= positions);
+    let past = |share: f64| began.elapsed().as_secs_f64() >= share * seconds;
+    game.run(&|g| past(0.7) || g.positions() >= positions, &|| past(1.0));
     game.told().with("seconds", began.elapsed().as_secs_f64())
 }
 
@@ -495,11 +545,8 @@ mod tests {
             m
         };
         let (bolt, bear) = (position("Bolt"), position("Bear"));
-        assert_eq!(
-            view(&bolt, "me".into(), 0, &[]),
-            view(&bear, "me".into(), 0, &[])
-        );
-        let mine = |m: &Marking| view(m, "opponent".into(), 0, &[]);
-        assert_ne!(mine(&bolt), mine(&bear));
+        let of = |m: &Marking, other: &str| view(m, &[other.into()], 0);
+        assert_eq!(of(&bolt, "me"), of(&bear, "me"));
+        assert_ne!(of(&bolt, "opponent"), of(&bear, "opponent"));
     }
 }
