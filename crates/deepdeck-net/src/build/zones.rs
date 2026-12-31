@@ -15,7 +15,7 @@ use crate::cards::readers::{
     target_decision,
 };
 use crate::expr::Node;
-use crate::kinds::UNKNOWN_KINDS;
+use crate::kinds::{UNKNOWN_KINDS, owner_of};
 use crate::net::{BIG_GUARD, Family, bind_arcs, mark_approximate};
 use crate::zones::{BATTLEFIELD_ZONES, IDLE_ZONES, IN_PLAY_ZONES, mirrored_arcs, phase_place};
 use crate::{Arcs, Expr, Guard, Ir, Map, Set, Sym, Transition, constant, ir, least, lin, sym};
@@ -2824,7 +2824,13 @@ impl Builder {
                 if *zone == "gy"
                     && (info.is_some() || is_type(&self.card_def(*side, card), "Creature".into()))
                 {
-                    out.push((sym!("creaturesDied:{side}"), one())); // "if a creature died this turn" (morbid)
+                    let token = info.is_some_and(|info| info.token);
+                    let died = if token {
+                        one()
+                    } else {
+                        self.if_it_arrives(owner_of(*side, *kind), one())
+                    };
+                    out.push((sym!("creaturesDied:{side}"), died)); // "if a creature died this turn" (morbid)
                 }
                 if info.is_some() && self.net.has(sym!("creaturesLeft:{side}")) {
                     out.push((sym!("creaturesLeft:{side}"), one()));
