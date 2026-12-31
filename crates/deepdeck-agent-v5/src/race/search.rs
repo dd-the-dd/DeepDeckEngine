@@ -143,6 +143,8 @@ struct Node {
     round: u8,
     /// Nothing under it is left to open.
     spent: bool,
+    /// The times it was gone through to open another.
+    tried: u32,
     mark: Mark,
     plays: Option<Box<Plays>>,
 }
@@ -491,6 +493,7 @@ impl<'a> Search<'a> {
             at: Some(at),
             round,
             spent: false,
+            tried: 0,
             mark,
             plays: None,
         });
@@ -1712,8 +1715,18 @@ impl<'a> Search<'a> {
         node.spent || node.high - node.low <= 1e-12
     }
 
-    /// The branch to go down, none when all of them are settled or lead back.
-    fn follow(&mut self, id: u32, path: &[u32]) -> Option<u32> {
+    /// The branch to go down, none when all of them are settled or lead back. `wide`: at a choice the move read the least, not
+    /// the best so far. As long as no bound is known the best one is all that is ever read, and the others keep the value of the
+    /// one line read under them.
+    fn follow(&mut self, id: u32, path: &[u32], wide: bool) -> Option<u32> {
+        let node = &self.nodes[id as usize];
+        if wide && matches!(node.kind, Kind::Mine | Kind::Theirs) {
+            let open = node.branches.iter().map(|b| b.1);
+            let open = open.filter(|to| !self.shut(*to) && !path.contains(to));
+            if let Some(to) = open.min_by_key(|to| self.nodes[*to as usize].tried) {
+                return Some(to);
+            }
+        }
         // (what happens when they let it be is read first: without it no play of theirs can be compared to anything)
         if let Some(plays) = &self.nodes[id as usize].plays {
             let all = self.nodes[id as usize].branches.iter().zip(&plays.needs);
@@ -1813,10 +1826,9 @@ impl<'a> Search<'a> {
 
     /// Opens positions until `stop` says so, or until one move is proven best, or nothing is left to open.
     pub fn run(&mut self, stop: &dyn Fn(&Self) -> bool) {
-        let mut dead = 0;
         let mut again = self.opened + 500;
-        while !stop(self) && !self.decided() && !self.nodes[0].spent && dead < 1000 {
-            if self.opened >= again || dead == 1 {
+        while !stop(self) && !self.decided() && !self.nodes[0].spent {
+            if self.opened >= again {
                 self.sweep();
                 again = self.opened + (self.opened / 4).max(500);
             }
@@ -1827,28 +1839,59 @@ impl<'a> Search<'a> {
                 if self.nodes[here as usize].kind == Kind::Open {
                     break;
                 }
+                let wide = path
+                    .get(1)
+                    .is_some_and(|to| self.nodes[*to as usize].tried % 4 == 3);
                 let next = if here == 0 {
-                    self.widest(dead)
+                    self.widest()
                 } else {
-                    self.follow(here, &path)
+                    self.follow(here, &path, wide)
                 };
                 match next {
                     Some(next) => path.push(next),
                     None => break,
                 }
             }
-            let last = *path.last().expect("the root");
-            if self.nodes[last as usize].kind == Kind::Open {
-                self.open(last);
-                dead = 0;
-            } else {
-                dead += 1;
+            if self.nodes[path[path.len() - 1] as usize].kind != Kind::Open {
+                let Some(left) = self.left() else { break };
+                path = left;
             }
-            path.iter().rev().for_each(|id| self.weigh(*id));
+            self.open(path[path.len() - 1]);
+            for id in path.iter().rev() {
+                self.nodes[*id as usize].tried += 1;
+                self.weigh(*id);
+            }
         }
         self.sweep();
     }
-    fn widest(&self, skip: usize) -> Option<u32> {
+    /// The shortest way to a position still to open, none when nothing is left: the best branches may all lead back to where
+    /// they come from while others wait.
+    fn left(&self) -> Option<Vec<u32>> {
+        let mut from = vec![u32::MAX; self.nodes.len()];
+        let mut next = std::collections::VecDeque::from([0u32]);
+        from[0] = 0;
+        while let Some(id) = next.pop_front() {
+            let node = &self.nodes[id as usize];
+            if node.kind == Kind::Open {
+                let mut path = vec![id];
+                while path[path.len() - 1] != 0 {
+                    path.push(from[path[path.len() - 1] as usize]);
+                }
+                path.reverse();
+                return Some(path);
+            }
+            let now = node.plays.as_ref().and_then(|p| p.now);
+            for to in node.branches.iter().map(|b| b.1).chain(now) {
+                if from[to as usize] == u32::MAX && !self.shut(to) {
+                    from[to as usize] = id;
+                    next.push_back(to);
+                }
+            }
+        }
+        None
+    }
+
+    fn widest(&self) -> Option<u32> {
         let gap = |to: &u32| {
             let kid = &self.nodes[*to as usize];
             kid.high - kid.low
@@ -1871,11 +1914,8 @@ impl<'a> Search<'a> {
             .copied()
             .filter(|to| gap(first) - gap(to) < 1e-9)
             .collect();
-        Some(if skip > 0 {
-            open[skip % open.len()]
-        } else {
-            tied[self.opened % tied.len()]
-        })
+        let tried = |to: &u32| self.nodes[*to as usize].tried;
+        tied.into_iter().min_by_key(tried)
     }
     /// The moves of the root, best estimate first, with what the other side then threatens. For order and explanation: no proof.
     pub fn threats(&self) -> Vec<(Sym, Option<Threat>)> {
@@ -2275,6 +2315,7 @@ mod tests {
             at: None,
             round: 0,
             spent: end,
+            tried: 0,
             plays: None,
             mark: Mark {
                 dealt: [true, dealt],

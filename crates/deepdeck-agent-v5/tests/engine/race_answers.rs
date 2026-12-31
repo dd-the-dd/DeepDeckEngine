@@ -177,7 +177,7 @@ fn an_answer_they_do_not_see_is_worth_more_kept_until_they_have_spent() {
     ]});
     let library = [("Cinder Hawk", 6.0), ("Mountain", 3.0), ("Iron Dart", 1.0)];
     let (net, reader, start) = asked_at(&cards, &position, &library);
-    let read = |alone| weigh(&net, &reader, &start, 2, 40.0, 8_000, alone);
+    let read = |alone| weigh(&net, &reader, &start, 2, 60.0, 2_500, alone);
     let (kept, seen) = (read(false), read(true));
     let value = |of: &Ir, part: &str| {
         let moves = of.get("moves").items().iter();
