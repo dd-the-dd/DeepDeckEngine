@@ -215,24 +215,20 @@ impl Work {
             }
             let from = self.next[of as usize];
             let at = kept.partition_point(|k| k.0 < when);
-            let shares = if at == 0 {
-                [(0, 1.0), (0, 0.0)]
-            } else if at == most {
-                [(most - 1, 1.0), (0, 0.0)]
+            let near = if at == 0 {
+                0
+            } else if at == most || when - kept[at - 1].0 < kept[at].0 - when {
+                at - 1
             } else {
-                let (low, high) = (kept[at - 1].0, kept[at].0);
-                let up = (when - low) / (high - low).max(1e-6);
-                [(at - 1, 1.0 - up), (at, up)]
+                at
             };
-            for (at, share) in shares.into_iter().filter(|(_, share)| *share > 0.0) {
-                let to = &mut self.next[kept[at].1 as usize];
-                to.mass += share * from.mass;
-                for (a, b) in to.odds.iter_mut().zip(&from.odds) {
-                    *a += share * b;
-                }
-                for (a, b) in to.seen.iter_mut().zip(&from.seen) {
-                    *a += share * b;
-                }
+            let to = &mut self.next[kept[near].1 as usize];
+            to.mass += from.mass;
+            for (a, b) in to.odds.iter_mut().zip(&from.odds) {
+                *a += b;
+            }
+            for (a, b) in to.seen.iter_mut().zip(&from.seen) {
+                *a += b;
             }
         }
         let next: Vec<State> = kept.iter().map(|k| self.next[k.1 as usize]).collect();
@@ -724,7 +720,6 @@ impl<'a> Chain<'a> {
     fn better(&self, key: &Key, i: usize, worth: f64, by: &Trade) -> bool {
         let sheet = self.sheet;
         let mana = self.mana((i + 1).min(MOST - 1), usize::from(key.played) + 1);
-        let yard = sheet.yard as i32 + i32::from(key.yard) - 128;
         self.kinds.iter().enumerate().any(|(kind, known)| {
             let t = &sheet.threats[known.of];
             let body = t.body.unwrap_or_default();
@@ -734,7 +729,6 @@ impl<'a> Chain<'a> {
                 && !apart
                 && !has(by.misses, t.card)
                 && i32::from(t.cost.mana) <= mana
-                && i32::from(t.cost.helpers) <= yard + 4
         })
     }
 
