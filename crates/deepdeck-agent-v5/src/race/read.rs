@@ -14,6 +14,7 @@ use super::opened::{Hazard, in_turn};
 use super::position::{Hidden, Position as Asked};
 use super::routes::{self, Arrival, arrival, arrival_by_hand};
 use super::search::Finished;
+use crate::deck::cuts::{self, Answer, Cuts, Piece, Price};
 use crate::deck::deck_lines::{DeckLines, card_of_kind};
 use crate::deck::win::{WinTargets, share};
 use crate::search::turn_tree::{Contresort, contresort, filtre, noeuds};
@@ -295,8 +296,8 @@ fn sum(arcs: &[(Sym, Expr)], place: Sym, marking: &Marking) -> f64 {
 }
 
 /// What a move does once nothing answers it: its own arcs, or those of each move that resolves it. (what it gives, what it takes)
-type Done = (Vec<(Sym, Expr)>, Vec<(Sym, Expr)>);
-fn done(net: &Live, t: &Transition) -> Vec<Done> {
+pub(crate) type Done = (Vec<(Sym, Expr)>, Vec<(Sym, Expr)>);
+pub(crate) fn done(net: &Live, t: &Transition) -> Vec<Done> {
     let held = t.outputs.iter().find(|(p, _)| p.starts_with("held:"));
     let Some((held, _)) = held else {
         return vec![(t.outputs.to_vec(), t.inputs.to_vec())];
@@ -304,6 +305,17 @@ fn done(net: &Live, t: &Transition) -> Vec<Done> {
     let ends = net.resolving(*held);
     let ends = ends.iter().map(|r| (r.outputs.to_vec(), r.inputs.to_vec()));
     ends.collect()
+}
+
+/// What a move that gives this leaves there, once all that follows by itself is done.
+pub(crate) fn leaves(net: &Live, m: &Marking, arcs: &[(Sym, Expr)]) -> Marking {
+    let mut out = m.clone();
+    for (place, w) in arcs {
+        if !place.starts_with("held:") && !place.starts_with("stack:") {
+            out.add(*place, w.value(m));
+        }
+    }
+    net.settle(&out)
 }
 
 /// The moves of the net tried on an empty table, to read what they leave there: what a card is once it is in play, and what
@@ -337,13 +349,7 @@ impl Bench<'_> {
         m
     }
     fn with(&self, m: &Marking, arcs: &[(Sym, Expr)]) -> Marking {
-        let mut out = m.clone();
-        for (place, w) in arcs {
-            if !place.starts_with("held:") && !place.starts_with("stack:") {
-                out.add(*place, w.value(m));
-            }
-        }
-        self.net.settle(&out)
+        leaves(self.net, m, arcs)
     }
     /// The strongest body this card has in play there, what it has until end of turn left out.
     fn body(&self, m: &Marking, card: u8) -> Option<Body> {
@@ -1816,6 +1822,57 @@ impl Reader {
                 && (u.card.is_some() || filtre(rules, &u.where_))
         });
         spell.is("cast") && filtre(rules, &by.ou) && !safe
+    }
+    /// All that the cards of `side` take away from those of the other one.
+    pub fn cuts(&self, side: usize) -> Cuts {
+        let (own, other) = (&self.sides[side], &self.sides[1 - side]);
+        let (none, empty) = (&Ir::Null, Marking::default());
+        let cards = own.names.iter().zip(&own.table.cards);
+        let answers = cards.map(|(name, card)| Answer {
+            name: *name,
+            rules: self.rules[side].get(name).unwrap_or(none),
+            price: Price {
+                mana: card.cost.mana,
+                cards: 1 + card.cost.others,
+                life: card.cost.life,
+            },
+            stays: card.stays || card.land || card.body.is_some(),
+            counter: self.counters[side].get(name),
+            holds: card.pins.map_or(vec![], |(_, spared)| {
+                let bodies = other.table.cards.iter().enumerate().take(64);
+                let held = bodies.filter(|(i, c)| c.body.is_some() && spared >> i & 1 == 0);
+                held.map(|(i, _)| other.names[i]).collect()
+            }),
+            rent: card.rent,
+        });
+        let grown = |i: usize| {
+            let kinds = other.kinds.iter().filter(|k| k.card == Some(i as u8));
+            kinds.map(|k| k.body.toughness).fold(0.0, f64::max)
+        };
+        let cards = other.names.iter().zip(&other.table.cards).enumerate();
+        let pieces = cards.map(|(i, (name, card))| Piece {
+            name: *name,
+            rules: self.rules[1 - side].get(name).unwrap_or(none),
+            toughness: card.body.map(|b| (b.toughness, b.toughness.max(grown(i)))),
+        });
+        let mut bare = empty;
+        for q in &self.net.players {
+            bare.set(sym!("startLife:{q}"), 20.0);
+            bare.set(sym!("life:{q}"), 20.0);
+        }
+        let stops = |by: &Answer, spell: &Transition| {
+            by.counter
+                .is_some_and(|c| self.stops(side, c, spell, &bare))
+        };
+        let players = [own.q, other.q];
+        cuts::read(
+            &self.net,
+            players,
+            answers.collect(),
+            pieces.collect(),
+            &bare,
+            &stops,
+        )
     }
     pub fn player(&self, side: usize) -> Sym {
         self.sides[side].q

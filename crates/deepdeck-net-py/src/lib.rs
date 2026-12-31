@@ -289,6 +289,15 @@ impl Reader {
         });
         found.map_err(|_| bad("the arrivals were not read"))
     }
+    /// What the cards of each side take away from the other, as JSON, mine first.
+    fn cuts(&self, decks: &str) -> PyResult<String> {
+        let decks = read(decks)?;
+        let found = catching(|| {
+            let made = racing(std::rc::Rc::new(self.0.fork()), &decks);
+            Ir::tuple([0, 1].map(|side| made.cuts(side).told())).json(false)
+        });
+        found.map_err(|_| bad("the cuts were not read"))
+    }
     /// The exact search of `rounds` turns (mine, then theirs) from a position where I have the turn, as JSON: for `seconds`, or
     /// until `positions` were made.
     #[pyo3(signature = (m, decks, *, rounds=2, seconds=5.0, positions=300_000))]
