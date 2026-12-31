@@ -661,12 +661,13 @@ fn ways_to_draw(copies: &[usize], sees: &[usize; MOST], size: usize, most: usize
         told.push(first);
     }
     while told.len() + open.len() < most {
-        let likeliest = (0..open.len()).max_by(|a, b| {
+        let likeliest = (0..open.len()).filter(|i| open[*i].odds >= RARE);
+        let likeliest = likeliest.max_by(|a, b| {
             // (a card a renewal later weighs half as much: what is left of it can be told at its middle place)
             let weighs = |i: &usize| -> f64 { open[*i].odds * 0.5f64.powi(open[*i].at as i32) };
             weighs(a).total_cmp(&weighs(b))
         });
-        let Some(at) = likeliest.filter(|i| open[*i].odds >= RARE) else {
+        let Some(at) = likeliest else {
             break;
         };
         let from: Draw = open.swap_remove(at);
