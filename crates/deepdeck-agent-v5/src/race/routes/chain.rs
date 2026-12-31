@@ -92,6 +92,7 @@ pub struct Work {
     table: Vec<u32>,
     order: Vec<(f32, u32)>,
     /// The most situations there were at once, and how many draws were followed.
+    pub note: String,
     pub widest: usize,
     pub moves: usize,
     pub chains: usize,
@@ -273,6 +274,8 @@ struct Labels {
     /// Those of the class being read, and those of all.
     list: Vec<Label>,
     all: Vec<Label>,
+    /// One of those answers is a threat too.
+    double: bool,
     /// By side: the cards that are answers.
     answers: [u64; 2],
     /// By side: the draws the answers are counted over, 0: not counted.
@@ -410,9 +413,17 @@ impl Labels {
             classes: kept,
             list: vec![],
             all: list,
+            double: false,
             answers: against.map(|a| real(&a.drawn).fold(0, |all, d| all | d.3)),
             window,
         }
+    }
+    /// The first class with as many answers in hand: for its own attack, which ones is no matter.
+    fn alike(&self, class: usize) -> usize {
+        let cards = |c: &Class| c.cards();
+        let of = cards(&self.classes[class]);
+        let first = self.classes.iter().position(|c| cards(c) == of);
+        first.filter(|_| !self.double).unwrap_or(class)
     }
     /// The columns of this class.
     fn of(&mut self, class: usize) {
@@ -1539,6 +1550,7 @@ pub struct Row {
     pub arrives: [Vec<f64>; 2],
     /// The chains read, the draws followed, the most situations at once.
     pub work: [usize; 3],
+    pub note: String,
 }
 impl Row {
     /// The value of the hand nobody named: the weighted sum of the row. None: next to nothing was read.
@@ -1565,6 +1577,11 @@ impl Field<'_> {
     fn hazards(&mut self, work: &mut Work, asked: Asked) -> usize {
         let (q, mut of, most, blind, class) = asked;
         of[1 - q].digs = true;
+        let class = if q == 1 {
+            self.labels.alike(class)
+        } else {
+            class
+        };
         let asked = (q, of, most, blind, class);
         if let Some(at) = self.known.iter().position(|(k, _)| *k == asked) {
             return at;
@@ -1582,6 +1599,44 @@ impl Field<'_> {
         let (chain, groups) = Chain::new(&self.sheets[at].1, &self.labels, q, &mut first);
         let attack = chain.read(first, &groups, most, work);
         let lines = chain.lines(&first, &groups);
+        if class == 0 && most > FEW {
+            use std::fmt::Write;
+            let show = |of: &[Odds]| -> Vec<i32> {
+                of.iter()
+                    .take(9)
+                    .map(|o| (100.0 * o.iter().sum::<f32>()) as i32)
+                    .collect()
+            };
+            let _ = writeln!(
+                work.note,
+                "TRACE q{q} {:?} first {first:?}\n attack {:?} lines {:?} owed {:?} sees {:?} life {} lands {} now {:?} held_lands {:?} yard {} fills {}",
+                of[q],
+                show(&attack),
+                show(&lines),
+                chain.owed,
+                chain.sheet.sees,
+                chain.sheet.life,
+                chain.sheet.lands,
+                chain.sheet.now,
+                chain.sheet.held_lands,
+                chain.sheet.yard,
+                chain.sheet.fills
+            );
+            for (i, k) in chain.kinds.iter().enumerate() {
+                let (t, p) = chain.threat(i);
+                let left = chain.classes.iter().find(|c| c.0 == i).map(|c| c.1[0]);
+                let _ = writeln!(
+                    work.note,
+                    "  kind {i} worth {:.1} left {left:?} {t:?} dealt0 {:?} dealt1 {:?}",
+                    k.worth,
+                    &p.dealt[0][..6],
+                    &p.dealt[1][..6]
+                );
+            }
+            for stop in &chain.stops {
+                let _ = writeln!(work.note, "  stop {stop:?}");
+            }
+        }
         let mut out = vec![];
         for (x, label) in self.labels.list.iter().enumerate() {
             let mut hazard = [0.0; MOST];
@@ -1673,11 +1728,13 @@ pub fn row(
     };
     let (race, blind) = (race(seats[0]), race(if shown { seats[0] } else { &hidden }));
     let sheets = [0, 1].map(|q| race.sheet(q, [FIRST; 2]));
-    let labels = Labels::new(
+    let mut labels = Labels::new(
         seats,
         [&sheets[1].answers, &sheets[0].answers],
         counts.unwrap_or(COUNTS),
     );
+    let own = |t: &Threat| t.clears.is_none() && labels.groups.iter().any(|g| has(g.0, t.card));
+    labels.double = sheets[1].threats.iter().any(own);
     let mut all = Field {
         race,
         blind,
@@ -1776,5 +1833,6 @@ pub fn row(
         plan: format!("{mine:?}"),
         arrives,
         work: [work.chains, work.moves, work.widest],
+        note: work.note,
     }
 }
