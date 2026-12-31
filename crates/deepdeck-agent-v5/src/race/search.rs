@@ -421,6 +421,7 @@ pub struct Search<'a> {
 #[derive(Default)]
 struct Held {
     lots: RefCell<Vec<Lots>>,
+    numbers: RefCell<FxHashMap<Lots, u32>>,
     /// What a play is worth to its player over doing nothing, by who, when, on what and with which card: for the order only.
     worth: RefCell<FxHashMap<u64, f64>>,
     /// Whether something could be done, by what everybody sees.
@@ -1206,7 +1207,7 @@ impl<'a> Search<'a> {
         if let Some(asked) = self.asked(m, i, mark, None) {
             return Ok(asked);
         }
-        let quick = self.left(m, i, mark, None);
+        let quick = self.not_offered(m, i, mark, None);
         let mark = mark.chosen();
         let then = mark.acted();
         if self.ranks && self.asks_hand(m, i, mark) {
@@ -1307,13 +1308,12 @@ impl<'a> Search<'a> {
             return 0;
         }
         let mut all = self.held.lots.borrow_mut();
-        // (the last ones first: they are met again soon)
-        let known = all.iter().rposition(|l| *l == lots);
-        let at = known.unwrap_or_else(|| {
-            all.push(lots);
-            all.len() - 1
-        });
-        at as u32 + 1
+        let next = all.len() as u32 + 1;
+        let mut numbers = self.held.numbers.borrow_mut();
+        *numbers.entry(lots).or_insert_with_key(|lots| {
+            all.push(lots.clone());
+            next
+        })
     }
     fn rank(&self, i: usize, card: Sym) -> Option<u8> {
         let at = self.reader.names(i).iter().position(|c| *c == card)?;
@@ -1385,7 +1385,7 @@ impl<'a> Search<'a> {
     }
 
     /// Its plays with cards that are named, but for those it was offered already.
-    fn left(
+    fn not_offered(
         &self,
         m: &Marking,
         i: usize,
@@ -1705,7 +1705,7 @@ impl<'a> Search<'a> {
         if let Some(asked) = self.asked(m, j, mark, on) {
             return Ok(asked);
         }
-        let quick = self.left(m, j, mark, on);
+        let quick = self.not_offered(m, j, mark, on);
         let (mark, done) = (mark.chosen(), done.chosen());
         let unseen = if asks && self.ranks {
             self.unseen_plays(m, j, on)
@@ -1889,7 +1889,7 @@ impl<'a> Search<'a> {
             {
                 return Ok(Self::hand(m, i, mark));
             }
-            if let Some(asked) = self.asked(m, i, mark, None).filter(|_| acts) {
+            if acts && let Some(asked) = self.asked(m, i, mark, None) {
                 return Ok(asked);
             }
             let (before, mark) = (mark, mark.chosen());
@@ -1901,7 +1901,7 @@ impl<'a> Search<'a> {
                 does(&mut made, own("block"));
             }
             if acts {
-                let quick = self.left(m, i, before, None).into_iter();
+                let quick = self.not_offered(m, i, before, None).into_iter();
                 made.extend(quick.map(|act| self.led(act, mark, 1.0)));
             }
             let unseen = if asks && self.ranks {
