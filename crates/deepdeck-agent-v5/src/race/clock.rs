@@ -25,7 +25,7 @@ pub fn renewed(net: &Live, start: &Marking, line: &[Sym]) -> Option<(Renewals, M
     let mut out = Renewals::default();
     for id in line {
         let before = step(net, &m);
-        m = net.settle(&net.try_fire(&m, net.transitions.get(*id)?)?);
+        m = net.settle(&net.try_fire(&m, &net.transitions.get(*id)?)?);
         if let (Some((was, late)), Some((is, now))) = (before, step(net, &m))
             // (a step of the same turn may come twice, but no turn goes back to its beginning)
             && (was != is || now < late && now <= main)

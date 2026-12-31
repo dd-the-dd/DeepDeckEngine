@@ -240,19 +240,29 @@ impl Reader {
         });
         found.map_err(|_| bad("the race was not read"))
     }
-    /// The chance of each side to win on each of its turns when it has not yet, as JSON.
-    #[pyo3(signature = (m, decks, *, turns=4, opens=256))]
+    /// The chance of each side to win on each of its turns when it has not yet, as JSON: a list by position, of what each number of
+    /// `opens` gives, with its `seconds`.
+    #[pyo3(signature = (positions, decks, *, turns=4, opens=vec![256]))]
     fn hazards(
         &self,
-        m: &Bound<'_, PyDict>,
+        positions: Vec<Bound<'_, PyDict>>,
         decks: &str,
         turns: usize,
-        opens: usize,
+        opens: Vec<usize>,
     ) -> PyResult<String> {
-        let (decks, marking) = (read(decks)?, marking(m)?);
+        let decks = read(decks)?;
+        let positions = positions.iter().map(marking);
+        let positions: Vec<Marking> = positions.collect::<PyResult<_>>()?;
         let found = catching(|| {
             let made = racing(std::rc::Rc::new(self.0.fork()), &decks);
-            made.hazards_told(&marking, turns, opens).json(false)
+            let one = |m: &Marking, opens: usize| {
+                let began = std::time::Instant::now();
+                let told = made.hazards_told(m, turns, opens);
+                told.with("seconds", began.elapsed().as_secs_f64())
+            };
+            let each =
+                |m: &Marking| Ir::list(opens.iter().map(|n| one(m, *n)).collect::<Vec<Ir>>());
+            Ir::list(positions.iter().map(each).collect::<Vec<Ir>>()).json(false)
         });
         found.map_err(|_| bad("the hazards were not read"))
     }
