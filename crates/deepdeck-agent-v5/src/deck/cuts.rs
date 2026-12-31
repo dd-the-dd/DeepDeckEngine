@@ -11,7 +11,7 @@ use crate::race::read::{done, leaves};
 use crate::search::turn_tree::{Contresort, capacite, filtre, noeuds};
 use deepdeck_net::kinds::Kind;
 use deepdeck_net::zones::{IN_PLAY_ZONES, phase_place};
-use deepdeck_net::{Expr, Family, Ir, Live, Map, Marking, Set, Sym, Transition, ir, sym};
+use deepdeck_net::{Expr, Family, Guard, Ir, Live, Map, Marking, Set, Sym, Transition, ir, sym};
 use std::sync::Arc;
 
 /// How a card of the other side is taken away, or made worth less.
@@ -36,8 +36,13 @@ pub enum How {
     Digs,
     /// It never reaches the graveyard.
     Closes,
-    /// This kind of move cannot be made with it; `offturn`: only while it is not its player's turn to play sorceries.
-    Forbids { what: Sym, offturn: bool },
+    /// This kind of move cannot be made with it; `offturn`: only while it is not its player's turn to play sorceries; `named`: when
+    /// this is what was chosen for the permanent, one choice alone.
+    Forbids {
+        what: Sym,
+        offturn: bool,
+        named: Option<Sym>,
+    },
     /// It costs so much more.
     Taxes(u8),
     /// It is tapped.
@@ -81,10 +86,11 @@ pub struct Cut {
 pub struct Answer<'a> {
     pub name: Sym,
     pub rules: &'a Ir,
-    pub price: Price,
     /// It stays in play.
     pub stays: bool,
     pub counter: Option<&'a Contresort>,
+    /// The cards of the other side it does nothing to, as the race has read it.
+    pub misses: Vec<Sym>,
     /// By card of the other side: it holds that creature back, and what it makes it cost each turn.
     pub holds: Vec<Sym>,
     pub rent: u8,
@@ -142,6 +148,8 @@ struct Reading<'a> {
     makers: Map<Sym, Set<Sym>>,
     /// The cards that can be used at any time.
     quick: Set<Sym>,
+    /// By card, the cheapest way to play it from the hand.
+    paid: Map<Sym, Price>,
     found: Map<(Sym, Sym, Option<Sym>, How), Cut>,
 }
 
@@ -167,6 +175,12 @@ pub fn read(
         }
         if t.side == Some(o) && WORKS.contains(&t.kind.as_str()) {
             for kind in t.outputs.iter().filter_map(|(p, _)| there(net, o, *p)) {
+                if t.inputs
+                    .iter()
+                    .any(|(p, _)| there(net, o, *p) == Some(kind))
+                {
+                    continue; // (moved, not made)
+                }
                 if card_of_kind(net, o, kind) != card {
                     makers.entry(kind).or_default().insert(card);
                 }
@@ -181,8 +195,10 @@ pub fn read(
         pieces: pieces.into_iter().map(|p| (p.name, p)).collect(),
         makers,
         quick,
+        paid: Map::default(),
         found: Map::default(),
     };
+    reading.prices(bare);
     reading.moves(bare);
     reading.stack(counters);
     reading.standing(bare);
@@ -198,18 +214,29 @@ pub fn read(
     });
     Cuts {
         unread: unread.collect(),
-        all: reading.found.into_values().collect(),
+        all: reading.kept(),
     }
 }
 
 impl Reading<'_> {
+    /// (a permanent that is a token of itself leaves for nowhere, when the card is said to leave for somewhere)
+    fn kept(&self) -> Vec<Cut> {
+        let gone = |cut: &Cut| matches!(cut.how, How::Removes { to, .. } if to == "gone");
+        let of = |cut: &Cut| (cut.by, cut.takes, cut.token);
+        let all = self.found.values();
+        let somewhere = all
+            .clone()
+            .filter(|c| matches!(c.how, How::Removes { .. }) && !gone(c));
+        let somewhere: Set<(Sym, Sym, Option<Sym>)> = somewhere.map(of).collect();
+        let kept = all.filter(|cut| !gone(cut) || !somewhere.contains(&of(cut)));
+        kept.copied().collect()
+    }
     /// Kept at its cheapest and its soonest.
     fn finds(&mut self, cut: Cut) {
         let known = self.found.entry((cut.by, cut.takes, cut.token, cut.how));
         let known = known.or_insert(cut);
-        if (cut.price.cards, cut.price.mana, cut.when)
-            < (known.price.cards, known.price.mana, known.when)
-        {
+        let order = |cut: &Cut| (cut.price.mana, cut.price.cards, cut.when);
+        if order(&cut) < order(known) {
             *known = cut;
         }
     }
@@ -245,30 +272,57 @@ impl Reading<'_> {
                 .copied()
         })
     }
+    /// What a move takes from its player: mana, cards of its hand, life.
+    fn spends(&self, t: &Transition, bare: &Marking) -> Price {
+        let of = |arcs: &[(Sym, Expr)], place: Sym| {
+            let arcs = arcs.iter().filter(|(p, _)| *p == place);
+            arcs.map(|(_, w)| w.value(bare)).sum::<f64>()
+        };
+        let q = self.q;
+        let generic = t.generic.map_or(0.0, |(_, w)| w.value(bare));
+        Price {
+            mana: small(of(&t.inputs, sym!("mana:{q}")) + generic),
+            cards: small(of(&t.inputs, sym!("hand:{q}"))),
+            life: small(of(&t.outputs, sym!("lifeLost:{q}"))),
+        }
+    }
+    fn prices(&mut self, bare: &Marking) {
+        for t in self.net.transitions.values() {
+            if t.side != Some(self.q) || !t.is("cast") && !t.is("land") {
+                continue;
+            }
+            let held = |by: &Sym| t.takes(sym!("hand:{}:{by}", self.q));
+            let Some(by) = self.owner(t).filter(held) else {
+                continue;
+            };
+            let price = self.spends(t, bare);
+            let known = self.paid.entry(by).or_insert(price);
+            *known = (*known).min(price);
+        }
+    }
     /// What this use of a card costs, and whether it can be made at any time.
     fn price(&self, t: &Transition, by: Sym, bare: &Marking) -> (Price, When) {
-        let answer = &self.answers[&by];
-        let used = |place: Sym| t.inputs.iter().any(|(p, _)| *p == place);
         let when = match self.quick.contains(&t.card.unwrap_or(by)) {
             true if !t.is("trigger") => When::Response,
             _ => When::After,
         };
-        let starts = t.is("cast") || t.is("activate");
-        let from_hand = used(sym!("hand:{}:{by}", self.q));
-        if !starts || from_hand && t.card == Some(by) {
-            return (answer.price, when);
-        }
-        let mana = |p: &Sym| *p == sym!("mana:{}", self.q);
-        let paid = t.inputs.iter().filter(|(p, _)| mana(p));
-        let paid = paid.map(|(_, w)| w.value(bare)).sum::<f64>();
-        let generic = t.generic.map_or(0.0, |(_, w)| w.value(bare));
-        // (its own place of the table taken and not given back: it is used up)
-        let own = |p: &Sym| there(self.net, self.q, *p) == Some(by);
-        let goes = t.inputs.iter().any(|(p, _)| own(p)) && !t.outputs.iter().any(|(p, _)| own(p));
-        let price = Price {
-            mana: small(paid + generic),
-            cards: u8::from(goes || from_hand),
-            life: 0,
+        let known = self.paid.get(&by).copied().unwrap_or_default();
+        let price = match t.kind.as_str() {
+            "cast" if t.card == Some(by) => known,
+            "cast" | "activate" => {
+                // (its own place of the table taken and not given back: it is used up)
+                let own = |p: &Sym| there(self.net, self.q, *p) == Some(by);
+                let gone =
+                    t.inputs.iter().any(|(p, _)| own(p)) && !t.outputs.iter().any(|(p, _)| own(p));
+                let price = self.spends(t, bare);
+                Price {
+                    cards: price.cards + u8::from(gone),
+                    ..price
+                }
+            }
+            // (what it does by itself, and stays)
+            _ if self.answers[&by].stays => Price { cards: 0, ..known },
+            _ => known,
         };
         (price, when)
     }
@@ -277,8 +331,10 @@ impl Reading<'_> {
     fn moves(&mut self, bare: &Marking) {
         let (net, q, o) = (self.net, self.q, self.o);
         let mut full = bare.clone();
-        for place in net.places_from(&format!("gyHas:{q}:")) {
-            full.set(place, 1.0);
+        for zone in ["gyHas", "gyTypesFrom"] {
+            for place in net.places_from(&format!("{zone}:{q}:")) {
+                full.set(place, 1.0);
+            }
         }
         // (by answer, what is dealt to each permanent, and those that die of it)
         let mut dealt: Map<(Sym, Sym), (f64, f64, Price, When)> = Map::default();
@@ -388,7 +444,7 @@ impl Reading<'_> {
                             ..cut
                         });
                     }
-                } else if from.starts_with(&format!("gy:{o}")) && gives(&format!("exile:{o}")) {
+                } else if from.starts_with(&format!("gy:{o}")) {
                     let named = card_in(from, "gy", o);
                     let all = self.pieces.keys().copied();
                     let all: Vec<Sym> = match named {
@@ -416,13 +472,16 @@ impl Reading<'_> {
                 .or_insert((any.0, any.1, price, when));
         }
         for ((by, kind), (now, most, price, when)) in dealt {
+            if most <= 0.0 {
+                continue; // (it takes damage away)
+            }
             for (takes, token) in self.cards(kind) {
                 let of = |k: &Kind| (k.toughness, k.toughness);
                 let own = net.kinds.get(&(o, kind)).map(of);
-                let size = self.pieces[&takes]
-                    .toughness
-                    .filter(|_| token.is_none())
-                    .or(own);
+                let size = match token {
+                    None => self.pieces[&takes].toughness,
+                    Some(_) => own,
+                };
                 let Some((toughness, grown)) = size else {
                     continue;
                 };
@@ -466,9 +525,11 @@ impl Reading<'_> {
                     continue;
                 }
                 let how = match spell {
-                    true if counters(answer, t) => How::Counters {
-                        unless: by.taxe.map(|n| small(n as f64)),
-                    },
+                    true if counters(answer, t) && !answer.misses.contains(&piece.name) => {
+                        How::Counters {
+                            unless: by.taxe.map(|n| small(n as f64)),
+                        }
+                    }
                     false if by.pile && capacite(&t.kind, &by.ou) => How::Silences,
                     _ => {
                         // (a card has several moves: another one may be of the kind it aims at)
@@ -482,7 +543,7 @@ impl Reading<'_> {
                     token: None,
                     how,
                     when: When::Response,
-                    price: answer.price,
+                    price: self.paid.get(&answer.name).copied().unwrap_or_default(),
                 });
             }
         }
@@ -493,6 +554,11 @@ impl Reading<'_> {
     /// again.
     fn standing(&mut self, bare: &Marking) {
         let (net, q, o) = (self.net, self.q, self.o);
+        // (what is only asked once, an Equipment to attach first, is no prohibition)
+        let lasts = |g: &&Guard| {
+            let zone = g.place.as_str().split(':').next().unwrap_or("");
+            g.family == Family::Prohibition && !zone.ends_with("Req")
+        };
         let kinds = ["cast", "land", "activate", "trigger", "attack", "mana"];
         let theirs = net.transitions.values().filter(|t| t.side == Some(o));
         let theirs: Vec<Arc<Transition>> = theirs
@@ -501,9 +567,7 @@ impl Reading<'_> {
             .cloned()
             .collect();
         let bans = theirs.iter().flat_map(|t| &t.guards);
-        let bans = bans
-            .filter(|g| g.family == Family::Prohibition)
-            .map(|g| g.place);
+        let bans = bans.filter(|g| lasts(g)).map(|g| g.place);
         let marks: Set<Sym> = bans.collect();
         // (its own turn to play sorceries, then any other moment)
         let at = |m: &Marking, own: bool| {
@@ -520,6 +584,7 @@ impl Reading<'_> {
         let mut found: Vec<Cut> = vec![];
         for answer in self.answers.values().filter(|a| a.stays) {
             let name = answer.name;
+            let price = self.paid.get(&name).copied().unwrap_or_default();
             let mut cut = |takes: Sym, how: How| {
                 found.push(Cut {
                     by: name,
@@ -527,10 +592,7 @@ impl Reading<'_> {
                     token: None,
                     how,
                     when: When::Before,
-                    price: Price {
-                        cards: 0,
-                        ..answer.price
-                    },
+                    price: Price { cards: 0, ..price },
                 })
             };
             for held in &answer.holds {
@@ -550,16 +612,25 @@ impl Reading<'_> {
             });
             let Some(own) = own else { continue };
             let arcs = done(net, own).into_iter().flat_map(|(out, _)| out);
-            let mut with = leaves(net, bare, &arcs.collect::<Vec<_>>());
-            // (what it names or counts: any of them)
+            let with = leaves(net, bare, &arcs.collect::<Vec<_>>());
+            // (what it names or counts, one at a time)
+            let mut tables = vec![(None, with.clone())];
             for place in &marks {
                 let mut parts = place.as_str().split(':').skip(1);
                 if parts.next() == Some(q.as_str()) && parts.next() == Some(name.as_str()) {
+                    let mut with = with.clone();
                     with.set(*place, 1.0);
+                    tables.push((parts.next().map(Sym::from), with));
                 }
             }
-            let after = [true, false].map(|own| at(&with, own));
-            for t in &theirs {
+            let tables = tables
+                .into_iter()
+                .map(|(named, m)| (named, [true, false].map(|own| at(&m, own))));
+            let tables: Vec<(Option<Sym>, [Marking; 2])> = tables.collect();
+            for (t, (named, after)) in theirs
+                .iter()
+                .flat_map(|t| tables.iter().map(move |w| (t, w)))
+            {
                 let card = t.card.or_else(|| {
                     let kind = t.inputs.iter().find_map(|(p, _)| there(net, o, *p))?;
                     Some(card_of_kind(net, o, kind))
@@ -567,10 +638,11 @@ impl Reading<'_> {
                 let Some(card) = card.filter(|c| self.pieces.contains_key(c)) else {
                     continue;
                 };
-                let bans = t.guards.iter().filter(|g| g.family == Family::Prohibition);
+                let bans = t.guards.iter().filter(|g| lasts(g));
                 let shut = [0, 1].map(|i| {
                     let mut bans = bans.clone();
-                    bans.any(|g| g.holds(&before[i]) && !g.holds(&after[i]))
+                    let known = |g: &&Guard| named.is_some() && !g.holds(&tables[0].1[i]);
+                    bans.any(|g| g.holds(&before[i]) && !g.holds(&after[i]) && !known(&g))
                 });
                 if shut[0] || shut[1] {
                     cut(
@@ -578,6 +650,7 @@ impl Reading<'_> {
                         How::Forbids {
                             what: t.kind,
                             offturn: !shut[0],
+                            named: *named,
                         },
                     );
                 }
@@ -621,9 +694,10 @@ impl Cuts {
                 How::Discards => ("discards", Ir::Null),
                 How::Digs => ("digs", Ir::Null),
                 How::Closes => ("closes", Ir::Null),
-                How::Forbids { what, offturn } => {
-                    ("forbids", ir!({"what": what, "offturn": offturn}))
-                }
+                How::Forbids { what, offturn, named } => (
+                    "forbids",
+                    ir!({"what": what, "offturn": offturn, "named": named.map_or(Ir::Null, Ir::from)}),
+                ),
                 How::Taxes(n) => ("taxes", count(n)),
                 How::Taps => ("taps", Ir::Null),
                 How::Holds => ("holds", Ir::Null),

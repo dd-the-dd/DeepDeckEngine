@@ -14,7 +14,7 @@ use super::opened::{Hazard, in_turn};
 use super::position::{Hidden, Position as Asked};
 use super::routes::{self, Arrival, arrival, arrival_by_hand};
 use super::search::Finished;
-use crate::deck::cuts::{self, Answer, Cuts, Piece, Price};
+use crate::deck::cuts::{self, Answer, Cuts, Piece};
 use crate::deck::deck_lines::{DeckLines, card_of_kind};
 use crate::deck::win::{WinTargets, share};
 use crate::search::turn_tree::{Contresort, contresort, filtre, noeuds};
@@ -1826,18 +1826,19 @@ impl Reader {
     /// All that the cards of `side` take away from those of the other one.
     pub fn cuts(&self, side: usize) -> Cuts {
         let (own, other) = (&self.sides[side], &self.sides[1 - side]);
-        let (none, empty) = (&Ir::Null, Marking::default());
+        let none = &Ir::Null;
         let cards = own.names.iter().zip(&own.table.cards);
         let answers = cards.map(|(name, card)| Answer {
             name: *name,
             rules: self.rules[side].get(name).unwrap_or(none),
-            price: Price {
-                mana: card.cost.mana,
-                cards: 1 + card.cost.others,
-                life: card.cost.life,
-            },
+
             stays: card.stays || card.land || card.body.is_some(),
             counter: self.counters[side].get(name),
+            misses: {
+                let all = other.names.iter().enumerate().take(64);
+                let missed = all.filter(|(i, _)| card.misses >> i & 1 == 1);
+                missed.map(|(_, name)| *name).collect()
+            },
             holds: card.pins.map_or(vec![], |(_, spared)| {
                 let bodies = other.table.cards.iter().enumerate().take(64);
                 let held = bodies.filter(|(i, c)| c.body.is_some() && spared >> i & 1 == 0);
@@ -1853,9 +1854,13 @@ impl Reader {
         let pieces = cards.map(|(i, (name, card))| Piece {
             name: *name,
             rules: self.rules[1 - side].get(name).unwrap_or(none),
-            toughness: card.body.map(|b| (b.toughness, b.toughness.max(grown(i)))),
+            toughness: card.body.map(|b| {
+                let most = card.grows.map_or(0.0, |g| g.to);
+                let most = most.max(card.grown.map_or(0.0, |g| g.body.toughness));
+                (b.toughness, b.toughness.max(most).max(grown(i)))
+            }),
         });
-        let mut bare = empty;
+        let mut bare = Marking::default();
         for q in &self.net.players {
             bare.set(sym!("startLife:{q}"), 20.0);
             bare.set(sym!("life:{q}"), 20.0);
