@@ -18,7 +18,7 @@
 //! unseen cards as likely as any other (`unseen`); I then answer that plan with the hand I have. Mine is made against its hidden
 //! cards, counted the same way.
 //!
-//! Estimates, and no bounds: a card seen among others comes at one of three places among them, a land or an answer at its middle one; cards that draw or look are
+//! Estimates, and no bounds: the likeliest ways to draw are told apart card by card and the rest of each comes at its middle place; cards that draw or look are
 //! so many cards more; what the answers and the looks still to draw will cost is the mana they cost on average; two colours
 //! still missing are found independently; a creature that grows with the graveyard does so at its expected pace; both sides'
 //! times are put together as if neither depended on the other. Not read at all: abilities that take life, planeswalkers, what
@@ -30,12 +30,15 @@ use std::cell::RefCell;
 /// The renewals read at most, and the share nobody has won that is small enough to stop.
 pub const MOST: usize = 16;
 const SMALL: f64 = 0.02;
-/// The answers still to draw that are told apart, and the threats.
-const DRAWN: usize = 3;
-const PICKED: usize = 4;
-/// The classes told apart, the best first: the others are blank.
-const CLASSES: usize = 10;
-/// What is not worth reading.
+/// The classes of cards told apart, the best first: the others are blank.
+const CLASSES: usize = 8;
+/// The ways to draw told apart, the likeliest first, for a side's threats and for the other's answers; the cards of each.
+const DRAWS: usize = 40;
+const HELD: usize = 8;
+const EVENTS: usize = 14;
+/// The answers of one way at most.
+const DRAWN: usize = 6;
+/// What is not worth telling apart.
 const RARE: f64 = 2e-3;
 /// What a whole race survived is worth beside a win: only to tell apart what the race itself leaves equal.
 const LATER: f64 = 1e-3;
@@ -184,9 +187,14 @@ struct Sheet {
     /// By class still to draw, its copies.
     classes: Vec<usize>,
     ways: Vec<Way>,
-    /// Colours short: which, and how many lands that make it are missing; the copies among the lands to draw.
-    short: Vec<(usize, usize, usize)>,
+    /// Colours short: which, and how many lands that make it are missing.
+    short: Vec<(usize, usize)>,
+    /// The lands to draw by the colours short they make, and their copies.
+    lands_left: Vec<(u8, usize)>,
     land_copies: usize,
+    /// By renewal, the cards of the pool seen, and those of them it could take.
+    sees: [usize; MOST],
+    takes: [usize; MOST],
     pool: Vec<u8>,
     size: usize,
     hidden: usize,
@@ -409,20 +417,144 @@ impl Answers {
     }
 }
 
-/// What is read at one number of renewals and one number of lands.
-struct Reading<'a> {
-    n: usize,
-    seen: usize,
-    worlds: &'a [World],
-    /// The worlds that leave the same mana and the same tax, by rank, and that mana.
-    groups: Vec<(u64, u8, [u8; MOST])>,
-    /// The threats whose colours are not there.
-    lacks: u8,
-    /// By colour found, the renewal it is there.
+/// The plays being read: the threats and when each is held, when each colour short is there, and when each comes.
+struct Reading {
     since: [usize; 3],
     list: Vec<(usize, usize)>,
     hits: Vec<Hit>,
-    out: f64,
+}
+
+/// One way to draw: the cards that count, by class and renewal, and its odds.
+#[derive(Clone, Copy)]
+struct Draw {
+    odds: f64,
+    events: [(u8, u8); EVENTS],
+    n: usize,
+    copies: [u8; CLASSES + 8],
+    /// The renewal and the class told next, the cards of that renewal not told yet.
+    at: usize,
+    class: usize,
+    left: usize,
+    /// The cards the next ones come from: before that renewal, and once the classes told are out of them.
+    whole: usize,
+    size: usize,
+}
+
+impl Draw {
+    fn events(&self) -> &[(u8, u8)] {
+        &self.events[..self.n]
+    }
+    fn add(&mut self, class: usize, from: usize) {
+        if self.n < EVENTS {
+            self.events[self.n] = (class as u8, from as u8);
+            self.n += 1;
+        }
+    }
+    /// To the next class that may be among the cards of a renewal; false: none before the end.
+    fn next(&mut self, classes: usize, sees: &[usize; MOST]) -> bool {
+        loop {
+            if self.left == 0 || self.class == classes {
+                if self.at + 1 >= MOST {
+                    return false;
+                }
+                let batch = sees[self.at] - if self.at == 0 { 0 } else { sees[self.at - 1] };
+                self.whole -= batch;
+                self.at += 1;
+                (self.class, self.size) = (0, self.whole);
+                self.left = sees[self.at] - sees[self.at - 1];
+                continue;
+            }
+            if self.copies[self.class] > 0 {
+                return true;
+            }
+            self.class += 1;
+        }
+    }
+    /// The rest at its middle place: the copies left of a class spread evenly among the cards left.
+    fn spread(&mut self, classes: usize, sees: &[usize; MOST]) {
+        let before = if self.at == 0 { 0 } else { sees[self.at - 1] };
+        for class in 0..classes {
+            let copies = usize::from(self.copies[class]);
+            let (start, size) = if class < self.class {
+                (sees[self.at], self.whole - (sees[self.at] - before))
+            } else {
+                (before, self.whole)
+            };
+            for k in 1..=copies.min(4) {
+                let place = start + (k * (size + 1) / (copies + 1)).max(1);
+                let Some(from) = (self.at..MOST).find(|i| sees[*i] >= place) else {
+                    break;
+                };
+                self.add(class, from);
+            }
+        }
+        let n = self.n;
+        // (in the order they come, the best first among those of a renewal)
+        self.events[..n].sort_unstable_by_key(|(class, from)| (*from, *class));
+    }
+}
+
+/// The ways to draw cards of these classes, so many of `size` seen by each renewal: the likeliest is told apart first, card by
+/// card with its exact odds, until there are `most` of them; the rest of each is then taken at its middle place.
+fn ways_to_draw(copies: &[usize], sees: &[usize; MOST], size: usize, most: usize) -> Vec<Draw> {
+    let classes = copies.len().min(CLASSES + 8);
+    let mut first = Draw {
+        odds: 1.0,
+        events: [(0, 0); EVENTS],
+        n: 0,
+        copies: [0; CLASSES + 8],
+        at: 0,
+        class: 0,
+        left: sees[0],
+        whole: size,
+        size,
+    };
+    for (to, n) in first.copies.iter_mut().zip(copies) {
+        *to = (*n).min(200) as u8;
+    }
+    let mut open = Vec::with_capacity(most + 4);
+    let mut told: Vec<Draw> = vec![];
+    if first.next(classes, sees) {
+        open.push(first);
+    } else {
+        told.push(first);
+    }
+    while told.len() + open.len() < most {
+        let likeliest = (0..open.len()).max_by(|a, b| {
+            let odds = |i: &usize| -> f64 { open[*i].odds };
+            odds(a).total_cmp(&odds(b))
+        });
+        let Some(at) = likeliest.filter(|i| open[*i].odds >= RARE) else {
+            break;
+        };
+        let from: Draw = open.swap_remove(at);
+        let copies = usize::from(from.copies[from.class]);
+        for k in 0..=copies.min(from.left) {
+            let p = odds(copies, from.size, from.left, k);
+            if p <= 0.0 {
+                continue;
+            }
+            let mut to = from;
+            to.odds *= p;
+            for _ in 0..k {
+                to.add(from.class, from.at);
+            }
+            to.copies[from.class] -= k as u8;
+            to.size -= copies;
+            to.left -= k;
+            to.class += 1;
+            if to.next(classes, sees) {
+                open.push(to);
+            } else {
+                told.push(to);
+            }
+        }
+    }
+    for mut draw in open {
+        draw.spread(classes, sees);
+        told.push(draw);
+    }
+    told
 }
 
 impl Sheet {
@@ -639,7 +771,10 @@ impl Sheet {
             classes: vec![],
             ways,
             short: vec![],
+            lands_left: vec![],
             land_copies,
+            sees: [0; MOST],
+            takes: [0; MOST],
             pool: me.pool.clone(),
             size,
             hidden: me.hidden,
@@ -653,6 +788,8 @@ impl Sheet {
             attacked: matches!(begins, Some(Begins::After { .. })),
             answers: stops,
         };
+        out.sees = std::array::from_fn(|n| out.cards(n, out.more.0, out.each.0));
+        out.takes = std::array::from_fn(|n| out.cards(n, out.more.1, out.each.1).max(1));
         out.paces = out
             .threats
             .iter()
@@ -762,17 +899,9 @@ impl Sheet {
                 if missing == 0 {
                     continue;
                 }
-                let known = self
-                    .short
-                    .iter()
-                    .position(|(of, m, _)| (*of, *m) == (c, missing));
+                let known = self.short.iter().position(|of| *of == (c, missing));
                 let at = known.unwrap_or_else(|| {
-                    let of = me.pool.iter().enumerate().filter(|(i, _)| {
-                        let land = &table.cards[*i];
-                        land.land && land.makes.is_some_and(|m| m.colours >> c & 1 == 1)
-                    });
-                    let copies = of.map(|(_, n)| usize::from(*n)).sum();
-                    self.short.push((c, missing, copies));
+                    self.short.push((c, missing));
                     self.short.len() - 1
                 });
                 if at < 3 {
@@ -781,6 +910,19 @@ impl Sheet {
             }
         }
         self.short.truncate(3);
+        for (c, n) in me.pool.iter().enumerate().filter(|(_, n)| **n > 0) {
+            let land = &table.cards[c];
+            let Some(makes) = land.makes.filter(|m| land.land && m.made > 0) else {
+                continue;
+            };
+            let short = self.short.iter().enumerate();
+            let gives = short.filter(|(_, (of, _))| makes.colours >> of & 1 == 1);
+            let gives = gives.fold(0u8, |all, (i, _)| all | 1 << i);
+            match self.lands_left.iter_mut().find(|(g, _)| *g == gives) {
+                Some((_, copies)) => *copies += usize::from(*n),
+                None => self.lands_left.push((gives, usize::from(*n))),
+            }
+        }
     }
 
     /// What this threat takes by each renewal, whenever it comes.
@@ -896,7 +1038,7 @@ impl Sheet {
 
     /// The cards of its pool it has seen by its renewal `n`, from 0; and those of them it could take.
     fn seen(&self, n: usize) -> usize {
-        self.cards(n, self.more.0, self.each.0)
+        self.sees[n.min(MOST - 1)]
     }
     fn cards(&self, n: usize, more: f64, each: f64) -> usize {
         let steps = (n + 1).saturating_sub(self.drawn_steps) as f64;
@@ -920,15 +1062,13 @@ impl Sheet {
             .unwrap_or(MOST - 1)
     }
 
-    /// The mana of each renewal when `lands` of them were drawn among `seen`, before the lands the other side takes.
-    fn mana(&self, seen: usize, lands: usize) -> [f64; MOST] {
+    /// The mana of each renewal when the lands drawn come then, before the lands the other side takes.
+    fn mana(&self, lands: &[usize]) -> [f64; MOST] {
         let mut out = [0.0; MOST];
         let (mut played, mut most) = (0, 0);
         let mut owed = 0.0;
         for (i, m) in out.iter_mut().enumerate() {
-            let drawn = (1..=lands)
-                .filter(|k| self.comes(*k, lands, seen) <= i)
-                .count();
+            let drawn = lands.iter().filter(|from| **from <= i).count();
             most += if i == 0 { self.drops } else { 1 };
             played = (played + if i == 0 { self.drops } else { 1 })
                 .min(self.held_lands.len() + drawn)
@@ -951,9 +1091,9 @@ impl Sheet {
     }
 
     /// The same with what these answers leave of it, and what it pays first.
-    fn left(&self, mana: &[f64; MOST], world: &World) -> [u8; MOST] {
+    fn left(&self, mana: &[f64; MOST], gone: &[u8; MOST]) -> [u8; MOST] {
         let mut out: [u8; MOST] =
-            std::array::from_fn(|i| (mana[i] - f64::from(world.gone[i])).clamp(0.0, 200.0) as u8);
+            std::array::from_fn(|i| (mana[i] - f64::from(gone[i])).clamp(0.0, 200.0) as u8);
         for (price, from) in self.spent.iter().filter(|(p, _)| *p > 0) {
             if let Some(m) = out.iter_mut().skip(*from).find(|m| **m >= *price) {
                 *m -= price;
@@ -964,7 +1104,8 @@ impl Sheet {
 
     /// When each of these threats comes: on the first renewal that has the whole of what it costs.
     fn deploy(&self, reading: &mut Reading, tax: u8, left: &[u8; MOST]) {
-        let (n, mut left, mut tax) = (reading.n, *left, tax);
+        let (n, mut left, mut tax) = (MOST - 1, *left, tax);
+        let mut exiled = 0.0;
         let mut creatures = [0u8; MOST];
         let mut milled = [0u8; MOST];
         reading.hits.clear();
@@ -972,7 +1113,7 @@ impl Sheet {
             for (of, seen) in &reading.list {
                 let t = &self.threats[*of];
                 let helped = t.cost.helpers > 0 && !t.there;
-                if helped != late || t.wants & reading.lacks != 0 {
+                if helped != late {
                     continue;
                 }
                 let colours = (0..3).filter(|c| t.wants >> c & 1 == 1);
@@ -981,16 +1122,29 @@ impl Sheet {
                 let from = if t.there {
                     Some(0)
                 } else if helped {
-                    let (mut bodies, mut cards) = (0, 0.0);
-                    (0..=n).find(|i| {
+                    // (creatures pay for it when it asks for some; what the graveyard pays is there no more for the next one)
+                    let (mut bodies, mut cards) = (0, -exiled);
+                    let convokes = t.cost.creatures > 0;
+                    let from = (0..=n).find(|i| {
                         bodies += creatures[*i];
                         cards += f64::from(milled[*i]);
                         let yard = self.yard + cards + (self.fills * self.seen(*i) as f64).floor();
                         *i >= seen
                             && bodies >= t.cost.creatures
-                            && f64::from(bodies) + yard >= f64::from(t.cost.helpers)
+                            && f64::from(if convokes { bodies } else { 0 }) + yard
+                                >= f64::from(t.cost.helpers)
                             && left[*i] >= t.cost.mana
-                    })
+                    });
+                    if let Some(i) = from {
+                        left[i] -= t.cost.mana;
+                        let paid = if convokes {
+                            bodies.min(t.cost.helpers)
+                        } else {
+                            0
+                        };
+                        exiled += f64::from(t.cost.helpers - paid);
+                    }
+                    from
                 } else {
                     // (a tax is paid once, by the first spell that costs something)
                     let price = t.cost.mana + if t.cost.mana > 0 { tax } else { 0 };
@@ -1077,14 +1231,14 @@ impl Sheet {
     /// The answers still to draw, the worst for this side first, those that take nothing from it left out.
     fn rank(&mut self) {
         let n = MOST / 2;
-        let mut reading = self.reading(n, &[]);
+        let mut reading = self.reading();
         reading
             .list
             .extend((self.known..self.threats.len()).take(3).map(|of| (of, 1)));
-        let mana = self.mana(self.seen(n), self.land_copies.min(3));
+        let mana = self.mana(&[1, 3, 5]);
         let harm = |trade: Trade, reading: &mut Reading| {
             let world = World::of(1.0, &[trade]);
-            self.deploy(reading, world.tax, &self.left(&mana, &world));
+            self.deploy(reading, world.tax, &self.left(&mana, &world.gone));
             self.taken(&reading.hits, &world.trades, n)
         };
         let alone = harm(NOTHING, &mut reading);
@@ -1101,55 +1255,31 @@ impl Sheet {
         self.answers.drawn = ranked.into_iter().map(|(_, t)| t).collect();
     }
 
-    /// The answers the other side has by the renewal `n`, with their odds.
-    fn worlds(&self, n: usize) -> Vec<World> {
+    /// The answers the other side has and when, the likeliest ways first, with their odds.
+    fn worlds(&self) -> Vec<World> {
         let it = &self.answers;
-        let seen = (it.hidden + n + it.early).min(it.size);
-        let mut out: Vec<(f64, Vec<Trade>)> = vec![];
-        let mut open: Vec<(f64, usize, usize, Vec<Trade>)> = vec![(1.0, it.size, seen, vec![])];
-        for (trade, copies, mana) in &it.drawn {
-            let mut next = vec![];
-            for (p, size, left, picked) in open {
-                let most = (*copies).min(left).min(DRAWN.saturating_sub(picked.len()));
-                if most == 0 {
-                    next.push((p, size, left, picked));
-                    continue;
-                }
-                let mut rest = p;
-                for k in 0..=most {
-                    // (the last one: so many or more)
-                    let q = if k == most {
-                        rest
-                    } else {
-                        p * odds(*copies, size, left, k)
-                    };
-                    rest -= q;
-                    if q < RARE {
-                        continue;
-                    }
-                    let mut picked = picked.clone();
-                    for i in 1..=k {
-                        // (its middle place among the cards seen: held already, or so many draws later)
-                        let place = i * (seen + 1) / (k + 1);
-                        let drawn = place.saturating_sub(it.hidden);
-                        let paid = (f64::from(*mana) - it.lands).max(0.0) as usize;
-                        let late = drawn.saturating_sub(it.early).max(paid);
-                        let wall = if trade.wall.is_some() { it.after } else { 0 };
-                        let late = (late + if drawn > 0 { 0 } else { wall }).min(MOST) as u8;
-                        picked.push(Trade { late, ..*trade });
-                    }
-                    next.push((q, size - copies, left - k, picked));
-                }
-            }
-            open = next;
-        }
-        out.extend(open.into_iter().map(|(p, _, _, picked)| (p, picked)));
-        let all: f64 = out.iter().map(|(p, _)| p).sum();
-        // (two that take the same are one)
+        let copies: Vec<usize> = it.drawn.iter().take(CLASSES).map(|d| d.1).collect();
+        let sees = std::array::from_fn(|n| (it.hidden + n + it.early).min(it.size));
         let mut worlds: Vec<World> = vec![];
-        for (p, picked) in out {
+        for way in ways_to_draw(&copies, &sees, it.size, HELD) {
+            let picked = way.events().iter().take(DRAWN).map(|(class, from)| {
+                let (trade, _, mana) = it.drawn[usize::from(*class)];
+                let paid = (f64::from(mana) - it.lands).max(0.0) as usize;
+                // (a creature held is there to block once its player has had a turn)
+                let turn = if trade.wall.is_some() && *from == 0 {
+                    it.after
+                } else {
+                    0
+                };
+                let late = usize::from(*from).max(paid) + turn;
+                Trade {
+                    late: late.min(MOST) as u8,
+                    ..trade
+                }
+            });
             let trades: Vec<Trade> = it.known.iter().copied().chain(picked).collect();
-            let made = World::of(p / all, &trades);
+            let made = World::of(way.odds, &trades);
+            // (two that take the same are one)
             let same = worlds
                 .iter_mut()
                 .find(|w| w.trades == made.trades && w.tax == made.tax && w.gone == made.gone);
@@ -1158,141 +1288,131 @@ impl Sheet {
                 None => worlds.push(made),
             }
         }
-        worlds.sort_by(|a, b| b.odds.total_cmp(&a.odds));
-        worlds.truncate(64);
         worlds
     }
 
-    fn reading<'a>(&self, n: usize, worlds: &'a [World]) -> Reading<'a> {
+    fn reading(&self) -> Reading {
         Reading {
-            n,
-            seen: self.seen(n),
-            worlds,
-            groups: vec![],
-            lacks: 0,
             since: [0; 3],
             list: (0..self.known).map(|of| (of, 0)).collect(),
             hits: vec![],
-            out: 0.0,
         }
     }
 
-    /// The threats told so far: the worlds they win in, `open` those still to win.
-    fn wins(&self, reading: &mut Reading, open: u64) -> u64 {
-        let mut won = 0;
-        for g in 0..reading.groups.len() {
-            let (mask, tax, left) = reading.groups[g];
-            if mask & open == 0 {
-                continue;
+    /// The chance that the threats have taken the life on each renewal: each way to draw them against each way the other side
+    /// may answer, and the first renewal on which the life is gone.
+    fn attack(&self, worlds: &[World]) -> [f64; MOST] {
+        let mut out = [0.0; MOST];
+        if self.threats.is_empty() {
+            return out;
+        }
+        // (the answers that leave the same mana are read on the same plays)
+        let mut groups: Vec<(u8, &[u8; MOST], Vec<usize>)> = vec![];
+        for (w, world) in worlds.iter().enumerate() {
+            let same = groups
+                .iter_mut()
+                .find(|(tax, gone, _)| *tax == world.tax && **gone == world.gone);
+            match same {
+                Some((.., of)) => of.push(w),
+                None => groups.push((world.tax, &world.gone, vec![w])),
             }
-            self.deploy(reading, tax, &left);
-            let all = self.taken(&reading.hits, &[], reading.n);
-            if all < self.life - 1e-9 {
-                continue;
-            }
-            for (w, world) in reading.worlds.iter().enumerate() {
-                if (mask & open) >> w & 1 == 1
-                    && self.taken(&reading.hits, &world.trades, reading.n) >= self.life - 1e-9
-                {
-                    won |= 1 << w;
+        }
+        let lands = self.lands_left.len();
+        let copies = self.lands_left.iter().map(|l| l.1);
+        let copies: Vec<usize> = copies.chain(self.classes.iter().copied()).collect();
+        let mut reading = self.reading();
+        let mut drawn: Vec<usize> = vec![];
+        for way in ways_to_draw(&copies, &self.sees, self.size, DRAWS) {
+            reading.list.truncate(self.known);
+            drawn.clear();
+            let mut found = [0usize; 3];
+            reading.since = [MOST; 3];
+            for (at, (class, from)) in way.events().iter().enumerate() {
+                // (no more cards are taken than it could)
+                let mut from = usize::from(*from);
+                while from < MOST && self.takes[from] <= at {
+                    from += 1;
                 }
-            }
-        }
-        won
-    }
-
-    /// The threats to draw from the class `at` on, the best first: `left` cards of `size` not told yet, `room` of them taken.
-    fn draws(
-        &self,
-        reading: &mut Reading,
-        (at, picked): (usize, usize),
-        (size, left): (usize, usize),
-        p: f64,
-        open: u64,
-    ) {
-        if open == 0 || p < RARE {
-            return;
-        }
-        if at == self.classes.len() || left == 0 || picked >= PICKED {
-            if !self.ways.is_empty() {
-                let line = self.lines(reading, open, left, size);
-                reading.out += p * line;
-            }
-            return;
-        }
-        let copies = self.classes[at];
-        let of = self.known + at;
-        let usable = self.threats[of].wants & reading.lacks == 0;
-        let most = copies.min(left).min(PICKED - picked);
-        let mut rest = 1.0;
-        for k in 0..=most {
-            let q = if k == most {
-                rest
-            } else {
-                odds(copies, size, left, k)
-            };
-            rest -= q;
-            if p * q < RARE {
-                continue;
-            }
-            let next = (at + 1, picked + k);
-            let rest = (size - copies, left - k);
-            if k == 0 || !usable {
-                self.draws(reading, next, rest, p * q, open);
-                continue;
-            }
-            // (when the first of them comes: early, in the middle or late, a third each; the others spread behind it)
-            let times = [1.0, 3.0, 5.0].map(|part: f64| {
-                let first = 1.0 - (1.0 - part / 6.0).powf(1.0 / k as f64);
-                let place = |i: usize| first + (1.0 - first) * i as f64 / k as f64;
-                let place = |i: usize| (place(i) * reading.seen as f64).ceil() as usize;
-                std::array::from_fn::<usize, PICKED, _>(|i| self.when(place(i.min(k - 1)).max(1)))
-            });
-            let before = reading.list.len();
-            for (t, when) in times.iter().enumerate() {
-                // (the same time is read once)
-                if times[..t].contains(when) {
+                if from >= MOST {
+                    break;
+                }
+                let class = usize::from(*class);
+                if class >= lands {
+                    reading.list.push((self.known + class - lands, from));
                     continue;
                 }
-                let share = times.iter().filter(|w| *w == when).count() as f64 / 3.0;
-                reading.list.extend(when.iter().take(k).map(|w| (of, *w)));
-                let won = self.wins(reading, open);
-                reading.out += p * q * share * reading.weigh(won);
-                self.draws(reading, next, rest, p * q * share, open & !won);
-                reading.list.truncate(before);
-            }
-        }
-    }
-
-    /// The chance that one of the lines is there, over the worlds still open.
-    fn lines(&self, reading: &Reading, open: u64, left: usize, size: usize) -> f64 {
-        let mut out = 0.0;
-        for (mask, tax, mana) in &reading.groups {
-            let of = mask & open;
-            if of == 0 {
-                continue;
-            }
-            let most = mana[..=reading.n].iter().max().copied().unwrap_or(0);
-            let pieced = self.pieced(reading.n, f64::from(most) - f64::from(*tax), left, size);
-            for (w, world) in reading.worlds.iter().enumerate() {
-                if of >> w & 1 == 1 {
-                    let stops = world
-                        .trades
-                        .iter()
-                        .filter(|t| (t.stack || t.held) && usize::from(t.late) <= reading.n);
-                    let stops = stops.count();
-                    out += world.odds
-                        * if stops == 0 {
-                            pieced
-                        } else {
-                            let mana = f64::from(most) - f64::from(*tax);
-                            let again = self.ways.iter();
-                            let again = again.filter(|w| w.mana <= mana && w.late <= reading.n);
-                            let again = again.map(|w| self.again(w, stops, left, size));
-                            again.fold(0.0, f64::max)
-                        };
+                drawn.push(from);
+                for (i, (_, missing)) in self.short.iter().enumerate() {
+                    if self.lands_left[class].0 >> i & 1 == 1 {
+                        found[i] += 1;
+                        if found[i] == *missing {
+                            reading.since[i] = from;
+                        }
+                    }
                 }
             }
+            let mana = self.mana(&drawn);
+            for (tax, gone, of) in &groups {
+                self.deploy(&mut reading, *tax, &self.left(&mana, gone));
+                let won = |trades: &[Trade], n: usize| {
+                    self.taken(&reading.hits, trades, n) >= self.life - 1e-9
+                };
+                let Some(least) = (0..MOST).find(|n| won(&[], *n)) else {
+                    continue;
+                };
+                for w in of {
+                    let world = &worlds[*w];
+                    if let Some(n) = (least..MOST).find(|n| won(&world.trades, *n)) {
+                        out[n] += way.odds * world.odds;
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    /// The chance that one of the lines is there by the renewal `n`.
+    fn lines(&self, n: usize, worlds: &[World]) -> f64 {
+        let seen = self.seen(n);
+        let dear = self.ways.iter().map(|w| w.mana).fold(0.0, f64::max);
+        let read = |mana: &[f64; MOST], size: usize, seen: usize| -> f64 {
+            let of = worlds.iter().map(|world| {
+                let left = self.left(mana, &world.gone);
+                let most = left[..=n].iter().max().copied().unwrap_or(0);
+                let mana = f64::from(most) - f64::from(world.tax);
+                let stops = world.trades.iter();
+                let stops = stops.filter(|t| (t.stack || t.held) && usize::from(t.late) <= n);
+                let stops = stops.count();
+                if stops == 0 {
+                    return world.odds * self.pieced(n, mana, seen, size);
+                }
+                // (a piece countered or taken has to be found again)
+                let ready = self.ways.iter();
+                let ready = ready.filter(|w| w.mana <= mana && w.late <= n);
+                let ready = ready.map(|w| self.again(w, stops, seen, size));
+                world.odds * ready.fold(0.0, f64::max)
+            });
+            of.sum()
+        };
+        // (the lands to draw are told apart only when their mana is wanted)
+        let bare = self.mana(&[]);
+        let spent: u8 = self.spent.iter().map(|(p, _)| *p).sum();
+        let taxed = worlds.iter().map(|w| w.tax + w.gone[n]).max().unwrap_or(0);
+        if self.land_copies == 0 || bare[0] >= dear + f64::from(spent) + f64::from(taxed) {
+            return read(&bare, self.size, seen);
+        }
+        let mut out = 0.0;
+        for lands in 0..=self.land_copies.min(seen) {
+            let p = odds(self.land_copies, self.size, seen, lands);
+            if p < RARE {
+                continue;
+            }
+            let from: Vec<usize> = (1..=lands).map(|k| self.comes(k, lands, seen)).collect();
+            out += p * read(
+                &self.mana(&from),
+                self.size - self.land_copies,
+                seen - lands,
+            );
         }
         out
     }
@@ -1367,117 +1487,38 @@ impl Sheet {
         out.clamp(0.0, 1.0)
     }
 
-    /// Whether anything could win by the renewal `n`, all of it there at once and nothing in its way.
-    fn may(&self, n: usize) -> bool {
-        if self.ways.iter().any(|w| w.late <= n) {
-            return true;
-        }
-        let all = |x: usize| {
-            let from = usize::from(!self.threats[x].there && self.threats[x].cost.helpers > 0);
-            self.paces[x].dealt[from][n] + self.threats[x].burn
-        };
-        let known: f64 = (0..self.known).map(all).sum();
-        let drawn = (self.known..self.threats.len()).map(all);
-        let best = drawn.fold(0.0, f64::max);
-        known + PICKED as f64 * best >= self.life - 1e-9
+    /// The chance to have won by each of its renewals, the threats and the lines as if they were drawn apart.
+    fn by(&self) -> [f64; MOST] {
+        let worlds = self.worlds();
+        let mut attack = 0.0;
+        let mut line: f64 = 0.0;
+        let hits = self.attack(&worlds);
+        std::array::from_fn(|n| {
+            attack += hits[n];
+            if !self.ways.is_empty() {
+                line = line.max(self.lines(n, &worlds));
+            }
+            1.0 - (1.0 - f64::min(attack, 1.0)) * (1.0 - line)
+        })
     }
-
-    /// The chance to have won by its renewal `n`.
+    #[cfg(test)]
     fn won(&self, n: usize) -> f64 {
-        if !self.may(n) {
-            return 0.0;
-        }
-        let worlds = self.worlds(n);
-        let mut reading = self.reading(n, &worlds);
-        let seen = reading.seen;
-        let took = self.cards(n, self.more.1, self.each.1);
-        let every = if worlds.len() == 64 {
-            u64::MAX
-        } else {
-            (1 << worlds.len()) - 1
-        };
-        let (mut out, mut read) = (0.0, 0.0);
-        for lands in 0..=self.land_copies.min(seen) {
-            let p = odds(self.land_copies, self.size, seen, lands);
-            if p < RARE {
-                continue;
-            }
-            read += p;
-            // (no more cards are taken than it could: the lands it plays, then the best of the rest)
-            let took = took.max(1);
-            let played = lands.min(took).min(n + 1);
-            let (size, left) = (self.size - self.land_copies, seen - lands);
-            let mana = self.mana(seen, played);
-            reading.groups.clear();
-            for (w, world) in worlds.iter().enumerate() {
-                let left = self.left(&mana, world);
-                let same = reading
-                    .groups
-                    .iter_mut()
-                    .find(|(_, tax, m)| *tax == world.tax && *m == left);
-                match same {
-                    Some((mask, ..)) => *mask |= 1 << w,
-                    None => reading.groups.push((1 << w, world.tax, left)),
-                }
-            }
-            for (i, (_, m, copies)) in self.short.iter().enumerate() {
-                let found = (lands * copies).div_ceil(self.land_copies.max(1));
-                reading.since[i] = self.comes(*m, found.max(*m), seen);
-            }
-            for lacks in 0u8..1 << self.short.len() {
-                let found = self.short.iter().enumerate().map(|(i, (_, m, copies))| {
-                    let miss: f64 = (0..*m)
-                        .map(|k| odds(*copies, self.land_copies, lands, k))
-                        .sum();
-                    if lacks >> i & 1 == 1 {
-                        miss
-                    } else {
-                        1.0 - miss
-                    }
-                });
-                let q = p * found.product::<f64>();
-                if q < RARE {
-                    continue;
-                }
-                reading.lacks = lacks;
-                reading.out = 0.0;
-                let won = self.wins(&mut reading, every);
-                reading.out += reading.weigh(won);
-                let room = PICKED.saturating_sub(took.saturating_sub(played));
-                self.draws(&mut reading, (0, room), (size, left), 1.0, every & !won);
-                out += q * reading.out;
-            }
-        }
-        if read > 0.0 {
-            (out / read).min(1.0)
-        } else {
-            0.0
-        }
+        self.by()[n]
     }
 
     /// The chance to win on each renewal given nobody has.
     fn hazard(&self) -> [f64; MOST] {
         let mut out = [0.0; MOST];
         let mut before: f64 = 0.0;
-        for (n, h) in out.iter_mut().enumerate() {
+        for (h, now) in out.iter_mut().zip(self.by()) {
             if 1.0 - before < SMALL {
                 *h = 1.0;
                 break;
             }
-            let now = self.won(n).max(before);
             *h = (now - before) / (1.0 - before);
             before = now;
         }
         out
-    }
-}
-
-impl Reading<'_> {
-    fn weigh(&self, won: u64) -> f64 {
-        let of = self.worlds.iter().enumerate();
-        of.filter(|(w, _)| won >> w & 1 == 1)
-            .map(|(_, w)| w.odds)
-            .sum()
     }
 }
 
@@ -2234,7 +2275,7 @@ mod tests {
         is(read(&me), 1.0);
         me.sources = vec![source(1); 2];
         let found = read(&me);
-        assert!((found - (1.0 - none(10, 40, 4))).abs() < 0.01, "{found}");
+        is(found, 1.0 - none(10, 40, 3));
     }
 
     #[test]

@@ -510,10 +510,11 @@ impl Side {
                     let helps = |p: &Sym| p.starts_with("cvk:");
                     let arcs = t.inputs.iter().filter(|(p, _)| helps(p));
                     cost.creatures = small(arcs.map(|(_, w)| w.value(&empty)).sum());
-                    if cost.creatures > 0 {
-                        let cards = sum(&t.outputs, sym!("delveReq:{q}"), &empty);
-                        cost.helpers = cost.creatures + small(cards);
-                    }
+                    // (cards of the graveyard pay too, named after the creature they make when it counts them)
+                    let delved = format!("delveReq:{q}");
+                    let cards = t.outputs.iter().filter(|(p, _)| p.starts_with(&delved));
+                    let cards: f64 = cards.map(|(_, w)| w.value(&empty)).sum();
+                    cost.helpers = cost.creatures + small(cards);
                     let mine = |p: &Sym| {
                         IN_PLAY_ZONES
                             .iter()
