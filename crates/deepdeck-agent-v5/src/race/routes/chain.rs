@@ -6,8 +6,10 @@
 //! policy: the best threat that can be paid for is cast, and what can answer it does. Cards that do the same here are one kind, and
 //! two draws that end in the same situation are one.
 //!
-//! When there are more situations than are kept (`most`), the rarest are given to the two kept ones that would arrive just before
-//! and just after them, so that the expected arrival does not move. With `most` large enough nothing is given away.
+//! When there are more situations than are kept (`most`), some are kept on every part of the way, by when they would arrive, and
+//! each of the others is given to the one that arrives nearest to it. With `most` large enough nothing is given away.
+//!
+//! No agent uses this one: it stands beside the estimate of `routes` for their gaps to be compared.
 //!
 //! The other side's hidden hand is read by classes: which answers it holds, and whether another card is there to pay for one that
 //! takes one with it. Every situation carries its odds for each class at once, so one reading gives the row of all of them, and the
@@ -23,7 +25,7 @@ use super::*;
 const LABELS: usize = 4;
 type Odds = [f32; LABELS];
 /// The situations kept: for a value, and to compare plans.
-pub const KEPT: usize = 32;
+pub const KEPT: usize = 64;
 const FEW: usize = 12;
 /// The classes of the hidden hand told apart, and those the plans are chosen on.
 const HANDS: usize = 10;
@@ -92,7 +94,6 @@ pub struct Work {
     table: Vec<u32>,
     order: Vec<(f32, u32)>,
     /// The most situations there were at once, and how many draws were followed.
-    pub note: String,
     pub widest: usize,
     pub moves: usize,
     pub chains: usize,
@@ -1549,7 +1550,6 @@ pub struct Row {
     pub arrives: [Vec<f64>; 2],
     /// The chains read, the draws followed, the most situations at once.
     pub work: [usize; 3],
-    pub note: String,
 }
 impl Row {
     /// The value of the hand nobody named: the weighted sum of the row. None: next to nothing was read.
@@ -1598,44 +1598,6 @@ impl Field<'_> {
         let (chain, groups) = Chain::new(&self.sheets[at].1, &self.labels, q, &mut first);
         let attack = chain.read(first, &groups, most, work);
         let lines = chain.lines(&first, &groups);
-        if class == 0 && most > FEW {
-            use std::fmt::Write;
-            let show = |of: &[Odds]| -> Vec<i32> {
-                of.iter()
-                    .take(9)
-                    .map(|o| (100.0 * o.iter().sum::<f32>()) as i32)
-                    .collect()
-            };
-            let _ = writeln!(
-                work.note,
-                "TRACE q{q} {:?} first {first:?}\n attack {:?} lines {:?} owed {:?} sees {:?} life {} lands {} now {:?} held_lands {:?} yard {} fills {}",
-                of[q],
-                show(&attack),
-                show(&lines),
-                chain.owed,
-                chain.sheet.sees,
-                chain.sheet.life,
-                chain.sheet.lands,
-                chain.sheet.now,
-                chain.sheet.held_lands,
-                chain.sheet.yard,
-                chain.sheet.fills
-            );
-            for (i, k) in chain.kinds.iter().enumerate() {
-                let (t, p) = chain.threat(i);
-                let left = chain.classes.iter().find(|c| c.0 == i).map(|c| c.1[0]);
-                let _ = writeln!(
-                    work.note,
-                    "  kind {i} worth {:.1} left {left:?} {t:?} dealt0 {:?} dealt1 {:?}",
-                    k.worth,
-                    &p.dealt[0][..6],
-                    &p.dealt[1][..6]
-                );
-            }
-            for stop in &chain.stops {
-                let _ = writeln!(work.note, "  stop {stop:?}");
-            }
-        }
         let mut out = vec![];
         for (x, label) in self.labels.list.iter().enumerate() {
             let mut hazard = [0.0; MOST];
@@ -1832,6 +1794,5 @@ pub fn row(
         plan: format!("{mine:?}"),
         arrives,
         work: [work.chains, work.moves, work.widest],
-        note: work.note,
     }
 }

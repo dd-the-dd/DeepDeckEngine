@@ -652,6 +652,33 @@ impl Answers {
 }
 
 impl Answers {
+    /// These answers with what pays for the first one that takes another card with it: a card that is no answer, at its exact
+    /// odds among the others seen; else another answer that fits; else its mana, once there is enough.
+    fn paid(&self, trades: Vec<Trade>, sees: &[usize; MOST]) -> Vec<(f64, Vec<Trade>)> {
+        let takes = |t: &Trade| t.pitch && t.late < t.dear;
+        let Some(at) = trades.iter().position(takes).filter(|_| self.feeds.0 == 0) else {
+            return vec![(1.0, trades)];
+        };
+        let late = trades[at].late;
+        let answers = |t: &&Trade| t.wall.is_none() && t.late <= late;
+        let drawn = trades.iter().skip(self.known.len()).filter(answers).count();
+        let copies = self.drawn.iter().filter(|d| d.0.wall.is_none());
+        let size = self.size - copies.map(|d| d.1).sum::<usize>().min(self.size);
+        let seen = sees[usize::from(late).min(MOST - 1)].saturating_sub(drawn);
+        let there = 1.0 - none(self.feeds.1.min(size), size.max(1), seen.min(size));
+        let mut without = trades.clone();
+        let other =
+            (0..trades.len()).find(|i| *i != at && trades[*i].feeds && trades[*i].late <= late);
+        if let Some(other) = other {
+            without.remove(other);
+        } else if usize::from(trades[at].dear) < MOST {
+            without[at].late = trades[at].dear;
+        } else {
+            without.remove(at);
+        }
+        let both = [(there, trades), (1.0 - there, without)];
+        both.into_iter().filter(|(odds, _)| *odds > 0.0).collect()
+    }
     /// What takes a creature takes what would have blocked too: the best of them it can.
     fn opened(&mut self, by: Trade) {
         if !by.board {
@@ -1864,14 +1891,16 @@ impl Sheet {
                 }
             });
             let trades: Vec<Trade> = it.known.iter().copied().chain(picked).collect();
-            let made = World::of(way.odds, &trades);
-            // (two that take the same are one)
-            let same = worlds
-                .iter_mut()
-                .find(|w| w.trades == made.trades && w.toll == made.toll);
-            match same {
-                Some(w) => w.odds += made.odds,
-                None => worlds.push(made),
+            for (odds, trades) in it.paid(trades, &sees) {
+                let made = World::of(way.odds * odds, &trades);
+                // (two that take the same are one)
+                let same = worlds
+                    .iter_mut()
+                    .find(|w| w.trades == made.trades && w.toll == made.toll);
+                match same {
+                    Some(w) => w.odds += made.odds,
+                    None => worlds.push(made),
+                }
             }
         }
         worlds
@@ -2901,17 +2930,12 @@ mod tests {
             me.hand = vec![0];
             let mut it = seat(5, &[1, 2, 7]);
             (it.hidden, it.library) = (3, 7);
-            let seats = [&me, &it];
-            chain::row(
-                [&mine, &their],
-                seats,
-                (0, Begins::Turn),
-                true,
-                chain::KEPT,
-                None,
-            )
+            let (tables, seats) = ([&mine, &their], [&me, &it]);
+            let known = told(tables, seats, 0, Begins::Turn, true)[0].by()[0];
+            let row = chain::row(tables, seats, (0, Begins::Turn), true, chain::KEPT, None);
+            (known, row)
         };
-        let row = read(60);
+        let (known, row) = read(60);
         let odds = |of: &dyn Fn(&chain::Entry) -> bool| -> f64 {
             row.entries.iter().filter(|e| of(e)).map(|e| e.odds).sum()
         };
@@ -2919,8 +2943,11 @@ mod tests {
         is(odds(&|e| e.held[0] > 0), 0.3);
         is(odds(&|e| e.held[0] > 0 && e.feed), 0.125);
         // my only piece is stopped as often as that
+        is(known, 0.875);
         assert!((row.arrives[0][0] - 0.875).abs() < 1e-6);
-        assert!((read(5).arrives[0][0] - 0.7).abs() < 1e-6);
+        let (known, row) = read(5);
+        is(known, 0.7);
+        assert!((row.arrives[0][0] - 0.7).abs() < 1e-6);
     }
 
     #[test]
