@@ -2387,7 +2387,9 @@ impl Match<'_> {
             sheet.apart = apart;
             let hazard = match self.shared {
                 Some(of) => {
-                    let k = super::probe::timed("key sheet", || key(&|into| sheet.bits(into)));
+                    let k = super::probe::timed("key sheet", || {
+                        super::bits::key(&|into| sheet.bits(into))
+                    });
                     let name = if apart == ROUGH {
                         "hazard rough"
                     } else if apart == NEAR {

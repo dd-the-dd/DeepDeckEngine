@@ -132,6 +132,7 @@ pub struct Reader {
     counters: [Map<Sym, Contresort>; 2],
     says: FxHashMap<Sym, Says>,
     shared: routes::Shared,
+    quick: super::quick::Shared,
 }
 
 /// A filter of permanents, for a card in play: what only a combat or a counter says is taken as so.
@@ -1401,6 +1402,7 @@ impl Reader {
             counters,
             says,
             shared: routes::Shared::default(),
+            quick: super::quick::Shared::default(),
         }
     }
     pub fn position(&self, marking: &Marking) -> Position {
@@ -1733,7 +1735,14 @@ impl Reader {
                 "rough near",
             ][how as usize],
             || match how {
-                0 | 2 => super::quick::both_blind(tables, seats, at.first, at.begins),
+                0 => super::quick::both_blind(tables, seats, at.first, at.begins, &self.quick),
+                2 => super::quick::both_blind(
+                    tables,
+                    seats,
+                    at.first,
+                    at.begins,
+                    &Default::default(),
+                ),
                 1 => routes::both_blind(tables, seats, at.first, at.begins, &self.shared),
                 4 => routes::both_rough(tables, seats, at.first, at.begins, &self.shared),
                 5 => routes::both_rough(tables, seats, at.first, at.begins, &own),
@@ -1746,6 +1755,7 @@ impl Reader {
     }
     pub fn forget(&self) {
         self.shared.clear();
+        self.quick.clear();
     }
     /// The same number for two positions between which the estimate makes no difference: it reads nothing else of them.
     pub fn reading(&self, marking: &Marking) -> u64 {

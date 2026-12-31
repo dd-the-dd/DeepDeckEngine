@@ -408,7 +408,9 @@ impl Hands {
             }
         }
         let asked = (set, pool, events, split);
+        let began = std::time::Instant::now();
         if let Some(known) = self.went.get(&asked) {
+            super::probe::add("after known", began.elapsed().as_secs_f64());
             return known.clone();
         }
         let (from, left) = (self.set(set), self.pools[pool as usize].clone());
@@ -429,11 +431,15 @@ impl Hands {
                 }
                 if found.len() > CROWD.max(from.len()) {
                     self.crowd = true;
+                    super::probe::add("after crowd", began.elapsed().as_secs_f64());
                     return Rc::default();
                 }
             }
             then.get_or_insert(after);
         }
+        super::probe::add("after goes", began.elapsed().as_secs_f64());
+        super::probe::add("n goes", found.len() as f64);
+        let began = std::time::Instant::now();
         let then = self.pool_of(then.unwrap_or_else(|| left.to_vec()));
         let mut out = vec![];
         let mut to: Vec<u32> = found.iter().map(|f| f.2).collect();
@@ -472,6 +478,7 @@ impl Hands {
         }
         let out = Rc::new(out);
         self.went.insert(asked, out.clone());
+        super::probe::add("after sets", began.elapsed().as_secs_f64());
         out
     }
 }

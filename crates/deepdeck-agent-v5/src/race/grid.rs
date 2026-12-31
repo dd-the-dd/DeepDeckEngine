@@ -338,6 +338,7 @@ impl<'a> Grid<'a> {
         if let Some(known) = self.asks.get(&(i, set)) {
             return *known;
         }
+        let _t = super::probe::Until("asks", Instant::now());
         let hands = &self.hands[i];
         let named = |cell: usize| self.only[i][cell].is_some();
         let marks = hands.set(set);
@@ -446,6 +447,7 @@ impl<'a> Grid<'a> {
             Some(by) if by.by.iter().any(|p| *p < 1.0) => by.by.iter().sum::<f64>() * share[i],
             _ => 1.0,
         };
+        let _t = super::probe::Until("edges", Instant::now());
         let mut out = vec![];
         for a in both[0] {
             for b in both[1] {
@@ -733,7 +735,7 @@ impl<'a> Grid<'a> {
                     self.ends[l].stale = true;
                 }
             }
-            self.lays();
+            super::probe::timed("lays", || self.lays());
             let given = self.nodes.iter().map(|n| Given {
                 kind: n.kind.clone().unwrap_or(Kind::End(n.lent)),
                 hands: [0, 1].map(|i| self.hands[i].set(n.sets[i]).len()),
@@ -743,14 +745,19 @@ impl<'a> Grid<'a> {
             });
             let given: Vec<Given> = given.collect();
             let prior = [&self.prior[0][..], &self.prior[1]];
+            let one = Instant::now();
             let mut plans = Plans::new(&given, prior, &self.leaves, &mut self.parts);
+            super::probe::add("plans new", one.elapsed().as_secs_f64());
             drop(given);
             self.sizes = plans.sizes();
             let mine = self.parts.get(plans.starts()).of[self.mine] as usize;
             // (less on the plans than on reading)
             let share = f64::max(0.05, 0.25 * spent);
             let hurry = || began.elapsed().as_secs_f64() > share || stop() || late();
+            let one = Instant::now();
             let mut solved = plans.solve(&self.leaves, mine, BETWEEN, &hurry);
+            super::probe::add("plans solve", one.elapsed().as_secs_f64());
+            super::probe::add("n rounds", solved.rounds as f64);
             // (what a new move leads to has its first estimates one reading later)
             let before = std::mem::replace(&mut self.older, std::mem::take(&mut self.widened));
             for (id, before) in before {
@@ -776,7 +783,9 @@ impl<'a> Grid<'a> {
             self.done = order.is_empty() && !self.nodes.iter().any(|n| n.shut);
             if order.is_empty() || stop() {
                 let began = Instant::now();
-                solved = plans.solve(&self.leaves, mine, usize::MAX, late);
+                solved = super::probe::timed("plans last", || {
+                    plans.solve(&self.leaves, mine, usize::MAX, late)
+                });
                 self.solved = Some(solved);
                 self.reads_shares(&mut plans);
                 self.seconds[2] += began.elapsed().as_secs_f64();

@@ -2,10 +2,13 @@
 //! come evenly spread, the other side's answers are told apart by number only, colours are not looked at. It says where a precise
 //! estimate is worth its time, and stands for one until then.
 
+use super::bits::{Bits, fields, key};
 use super::duel::{Begins, Body, Brake, Card, Seat, Table};
 use super::routes::{
-    Arrival, LATER, MOST, NEVER, SMALL, castable, copies_of, lasts, none, odds, unseen,
+    Arrival, LATER, MOST, NEVER, SMALL, castable, copies_of, lasts, none, odds, shares, unseen,
 };
+use rustc_hash::FxHashMap;
+use std::cell::RefCell;
 
 /// The answers still to draw that are told apart.
 const DRAWN: usize = 3;
@@ -114,6 +117,13 @@ struct Sheet {
     drawn_steps: usize,
     attacked: bool,
     answers: Answers,
+}
+
+fields! {
+    Threat { cost, power, toughness, burn, free, haste, mills, helpers, there }
+    Way { needs, mana, late, again }
+    Answers { kills, counters, tax, sends, drawn_kills, drawn_counters, drawn_upto, size, hidden, blockers }
+    Sheet { life, lands, now, spent, held_lands, threats, drawn, ways, land_copies, threat_copies, pool, size, hidden, more, each, yard, locked, drawn_steps, attacked, answers }
 }
 
 /// It is used at creatures or not, as its player likes.
@@ -687,12 +697,27 @@ impl Sheet {
     }
 }
 
+/// The plans and the chances found, by all they are made from: no value is changed.
+#[derive(Default)]
+pub struct Shared {
+    plans: RefCell<FxHashMap<u64, Plan>>,
+    chances: RefCell<FxHashMap<u64, [f64; MOST]>>,
+}
+
+impl Shared {
+    pub fn clear(&self) {
+        self.plans.borrow_mut().clear();
+        self.chances.borrow_mut().clear();
+    }
+}
+
 /// The race with both sides' plans, each the best found for its side against the other's.
 struct Match<'a> {
     tables: [&'a Table; 2],
     seats: [&'a Seat; 2],
     first: usize,
     begins: Begins,
+    shared: &'a Shared,
 }
 
 impl Match<'_> {
@@ -700,7 +725,9 @@ impl Match<'_> {
         let begins = (q == self.first).then_some(self.begins);
         let of = |x: usize| (self.tables[x], self.seats[x], plans[x]);
         let ((table, seat, plan), (their, it, other)) = (of(q), of(1 - q));
-        Sheet::new([table, their], [seat, it], begins, [plan, other]).hazard()
+        let sheet = Sheet::new([table, their], [seat, it], begins, [plan, other]);
+        let of = key(&|into| sheet.bits(into));
+        shares(&self.shared.chances, of, || sheet.hazard())
     }
     fn told(&self, both: &[[f64; MOST]; 2]) -> Arrival {
         let first = self.first;
@@ -746,11 +773,7 @@ impl Match<'_> {
         .flatten()
     }
     /// Each side in turn, one use at a time: a good answer to the other's plan, not a proof of the best.
-    fn improve(
-        &self,
-        mut plans: [Plan; 2],
-        turns: &[usize],
-    ) -> ([Plan; 2], [[f64; MOST]; 2], Arrival) {
+    fn improve(&self, mut plans: [Plan; 2], turns: &[usize]) -> [Plan; 2] {
         let mut both = [self.hazard(0, plans), self.hazard(1, plans)];
         let mut found = self.told(&both);
         let ahead = |r: &Arrival, q: usize| {
@@ -783,7 +806,7 @@ impl Match<'_> {
                 }
             }
         }
-        (plans, both, found)
+        plans
     }
 }
 
@@ -793,22 +816,25 @@ pub fn both_blind(
     seats: [&Seat; 2],
     first: usize,
     begins: Begins,
+    shared: &Shared,
 ) -> Option<f64> {
     let race = |seats| Match {
         tables,
         seats,
         first,
         begins,
+        shared,
     };
     let hidden = [unseen(seats[0]), unseen(seats[1])];
-    let mine = race([seats[0], &hidden[1]])
-        .improve([FIRST; 2], &[0, 1, 0])
-        .0[0];
-    let theirs = race([&hidden[0], seats[1]])
-        .improve([FIRST; 2], &[1, 0, 1])
-        .0[1];
+    let plans = [0, 1].map(|q| {
+        let mut sees = [&hidden[0], &hidden[1]];
+        sees[q] = seats[q];
+        let of = key(&|into| ((q, first, begins), (tables, sees)).bits(into));
+        let made = || race(sees).improve([FIRST; 2], &[q, 1 - q, q])[q];
+        shares(&shared.plans, of, made)
+    });
     let real = race(seats);
-    let both = [0, 1].map(|q| real.hazard(q, [mine, theirs]));
+    let both = [0, 1].map(|q| real.hazard(q, plans));
     // (won less lost, and a trace of who lasts longer)
     let value = real.told(&both).value().map(|v| 2.0 * v - 1.0);
     value.map(|v| (1.0 - LATER) * v + LATER * (lasts(&both[1]) - lasts(&both[0])))
