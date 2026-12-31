@@ -341,3 +341,33 @@ fn a_hidden_answer_is_worth_what_it_is_by_hand() {
     }
     assert!(!wrong, "{}", told.join("\n"));
 }
+
+#[test]
+fn each_player_is_asked_at_every_moment_something_can_be_done() {
+    // each holds an instant with its mana, and I attack with a Hawk
+    let cards = Match::new(&[MOUNTAIN, JOLT, HAWK], &[ISLAND, WELL]);
+    let library = vec![at("Mountain", json!({})); 12];
+    let position = json!({"turnNumber": 5, "activePlayerId": "me", "step": "precombatMain", "players": [
+        {"playerId": "me", "life": 20, "hand": [at("Quick Jolt", json!({}))], "library": library,
+         "battlefield": [at("Mountain", json!({})), at("Cinder Hawk", json!({}))]},
+        {"playerId": "opponent", "life": 20, "library": vec![at("Island", json!({})); 12],
+         "battlefield": [at("Sunken Well", json!({}))]},
+    ]});
+    let (net, reader, mut start) = asked_at(&cards, &position, &[("Mountain", 12.0)]);
+    start.set(sym!("lib:opponent:Island"), 12.0);
+    let search = Search::new(
+        net,
+        &reader,
+        &reader.asked(&start),
+        2,
+        None,
+        Proven::default(),
+    );
+    let asked = search.moments(&|name| name.starts_with("attack:"));
+    let told: Vec<String> = asked
+        .iter()
+        .map(|(who, step)| format!("{who} {step}"))
+        .collect();
+    let expected = ["?"];
+    assert_eq!(told, expected);
+}

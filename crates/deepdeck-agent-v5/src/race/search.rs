@@ -901,6 +901,31 @@ impl<'a> Search<'a> {
         self.plays(m, &enabled, mark)
     }
 
+    /// Who is asked, and in which step, while both let everything go on (what `goes` names is done when it can be).
+    pub fn moments(&self, goes: &dyn Fn(&str) -> bool) -> Vec<(Sym, &'static str)> {
+        let mut out = vec![];
+        let start = &self.nodes[0];
+        let mut now = start.at.clone().map(|at| (at, start.mark));
+        while let Some((at, mark)) = now.take().filter(|_| out.len() < 100) {
+            let Ok((kind, made)) = self.next(&at, mark) else {
+                break;
+            };
+            let side = match kind {
+                Kind::Mine => Some(0),
+                Kind::Theirs | Kind::Ranked => Some(1),
+                _ => None,
+            };
+            if let Some((side, (_, step))) = side.filter(|_| made.len() > 1).zip(self.active(&at)) {
+                out.push((self.players[side], step));
+            }
+            let done = made.iter().position(|(_, _, name, _)| goes(name.as_str()));
+            let mut made = made.into_iter();
+            let next = made.nth(done.unwrap_or(0));
+            now = next.map(|(_, at, _, mark)| (at, mark));
+        }
+        out
+    }
+
     /// What `m` asks for, or `m` itself when it has to be a position of its own: the game over, another turn, the last step.
     fn onward(&self, m: Marking, mark: Mark) -> Result<Next, Sym> {
         let apart = match self.active(&m) {
