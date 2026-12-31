@@ -9,13 +9,14 @@
 use crate::Map;
 use crate::expr::{Expr, Node};
 use crate::marking::Marking;
-use crate::net::{Op, PetriNet, Transition};
+use crate::moves::Order;
+use crate::net::{GENERIC_FIRST, NAMING, Op, PetriNet, Transition};
 use crate::pynum::{pymax, pymin};
-use crate::shields::{Models, written_for};
+use crate::shields::{Grown, Models, State, grow, written_for};
 use crate::sym;
 use crate::sym::Sym;
 use crate::zones::COLORS;
-use rustc_hash::FxHashMap;
+use rustc_hash::{FxHashMap, FxHashSet};
 use std::cell::RefCell;
 use std::ops::Deref;
 use std::sync::Arc;
@@ -159,24 +160,39 @@ impl Program {
     }
 }
 
-/// Rows of items, one row per transition (or place).
+/// Rows of items, one row per transition (or place). One written again goes to the end: what it held stays, `lost`.
 #[derive(Clone, Debug)]
 pub struct Rows<T> {
-    head: Vec<u32>,
+    spans: Vec<(u32, u32)>,
     items: Vec<T>,
+    lost: usize,
 }
 impl<T> Default for Rows<T> {
     fn default() -> Self {
         Self {
-            head: vec![0],
+            spans: vec![],
             items: vec![],
+            lost: 0,
         }
     }
 }
 impl<T> Rows<T> {
-    pub fn push(&mut self, row: impl IntoIterator<Item = T>) {
+    fn add(&mut self, row: impl IntoIterator<Item = T>) -> (u32, u32) {
+        let from = self.items.len() as u32;
         self.items.extend(row);
-        self.head.push(self.items.len() as u32);
+        (from, self.items.len() as u32)
+    }
+    pub fn push(&mut self, row: impl IntoIterator<Item = T>) {
+        let span = self.add(row);
+        self.spans.push(span);
+    }
+    /// Row `i` written again, or the next one.
+    pub fn put(&mut self, i: usize, row: impl IntoIterator<Item = T>) {
+        if i == self.len() {
+            return self.push(row);
+        }
+        self.lost += self.span(i).len();
+        self.spans[i] = self.add(row);
     }
     #[inline]
     pub fn row(&self, i: usize) -> &[T] {
@@ -185,16 +201,25 @@ impl<T> Rows<T> {
     /// Where row `i` lies in `items`.
     #[inline]
     pub fn span(&self, i: usize) -> std::ops::Range<usize> {
-        self.head[i] as usize..self.head[i + 1] as usize
+        let (from, to) = self.spans[i];
+        from as usize..to as usize
     }
     pub fn items(&self) -> &[T] {
         &self.items
     }
     pub fn len(&self) -> usize {
-        self.head.len() - 1
+        self.spans.len()
     }
     pub fn is_empty(&self) -> bool {
         self.len() == 0
+    }
+}
+
+/// One value per transition: that of row `i` set, or the next one.
+fn put<T>(held: &mut Vec<T>, i: usize, value: T) {
+    match held.get_mut(i) {
+        Some(there) => *there = value,
+        None => held.push(value),
     }
 }
 
@@ -221,11 +246,14 @@ struct Bar {
 
 const NONE: u32 = u32::MAX;
 
-/// The integer net of one `PetriNet`.
-#[derive(Debug, Default)]
+/// The integer net of one `PetriNet`: a row per move, by its row in `Moves`.
+#[derive(Clone, Debug, Default)]
 pub struct NetKernel {
     program: Program,
+    /// Where each row stands among the others: what decides between two moves.
+    order: Arc<Order>,
     inputs: Rows<Arrow>,
+    /// By the spans of `inputs`.
     turns: Vec<Turn>,
     twice: Vec<bool>,
     reads: Rows<Arrow>,
@@ -235,22 +263,28 @@ pub struct NetKernel {
     transfers: Rows<(u32, u32)>,
     /// (pool, its six colours) per side that pays a generic cost.
     pools: Vec<(u32, [u32; 6])>,
+    sides: Map<Sym, u32>,
     /// (pool, amount) per transition; `NONE` without a generic part.
     generic: Vec<(u32, u32)>,
     /// (most, the place that counts) per transition; -1 without a limit.
     limit: Vec<(f64, u32)>,
-    /// The moves that must all be impossible, per transition (`Transition::last_resort`).
-    others: Rows<u32>,
+    /// The moves that must all be impossible, per transition (`Transition::last_resort`): a row of `takers`, or `NONE`.
+    others: Vec<u32>,
+    takers: Vec<Vec<u32>>,
+    /// The place each row of `takers` is about.
+    wanted: Map<Sym, u32>,
     urgent: Vec<bool>,
     priority: Vec<i32>,
-    /// The urgent transitions, and those with no anchor, each by its rank among the urgent ones.
-    urgents: Vec<u32>,
-    always: Vec<u32>,
+    /// The place each transition needs a token from (`anchor`), or `NONE`.
+    anchors: Vec<u32>,
+    /// The urgent transitions by that place, and those that need none.
     anchored: Rows<u32>,
-    /// Every transition, by the place it needs a token from (`anchor`), and those that need none.
+    always: Vec<u32>,
+    /// Every transition by that place, and those that need none.
     by_place: Rows<u32>,
     unanchored: Vec<u32>,
-    top: i32,
+    /// The highest priority of an urgent transition.
+    top: Option<i32>,
     /// The places that name a creature state no move was written for (`shields::States`).
     unwritten: Vec<bool>,
 }
@@ -258,138 +292,219 @@ pub struct NetKernel {
 impl NetKernel {
     pub fn new(net: &PetriNet) -> Self {
         let mut out = Self::default();
-        let mut memo = Memo::default();
-        let mut program = Program::default();
         for place in net.places.keys() {
-            program.place(*place);
+            out.program.place(*place);
         }
-        let mut sides: Map<Sym, u32> = Map::default();
-        let mut anchors: FxHashMap<u32, Vec<u32>> = FxHashMap::default();
-        let mut by_place: FxHashMap<u32, Vec<u32>> = FxHashMap::default();
-        for (i, t) in net.transitions.values().enumerate() {
-            net.breath.take();
-            let mut arrows = |arcs: &[(Sym, Expr)]| -> Vec<Arrow> {
-                arcs.iter()
-                    .map(|(p, w)| Arrow {
-                        place: program.place(*p),
-                        weight: program.weight(&mut memo, *w),
-                    })
-                    .collect()
-            };
-            out.inputs.push(arrows(&t.inputs));
-            out.reads.push(arrows(&t.reads));
-            out.outputs.push(arrows(&t.outputs));
-            let mut twice = false;
-            for (place, weight) in &t.inputs {
-                let again = t.inputs.iter().filter(|(p, _)| p == place).count() > 1;
-                twice |= again;
-                out.turns.push(match again {
-                    false => Turn::Once,
-                    true if weight.constant().is_some() => Turn::Fixed,
-                    true => Turn::Read,
-                });
-            }
-            out.twice.push(twice);
-            out.guards.push(
-                t.guards
-                    .iter()
-                    .map(|g| Bar {
-                        place: program.place(g.place),
-                        weight: program.weight(&mut memo, g.rhs),
-                        op: g.op,
-                    })
-                    .collect::<Vec<_>>(),
-            );
-            out.resets.push(
-                t.resets
-                    .iter()
-                    .map(|p| program.place(*p))
-                    .collect::<Vec<_>>(),
-            );
-            out.transfers.push(
-                t.transfers
-                    .iter()
-                    .map(|(a, b)| (program.place(*a), program.place(*b)))
-                    .collect::<Vec<_>>(),
-            );
-            out.generic.push(match t.generic {
-                Some((side, amount)) => {
-                    let pools = &mut out.pools;
-                    let at = *sides.entry(side).or_insert_with(|| {
-                        let pool = program.place(sym!("mana:{side}"));
-                        let mut colors = [0; 6];
-                        for (slot, c) in colors.iter_mut().zip(COLORS.chars()) {
-                            *slot = program.place(sym!("mana:{side}:{c}"));
-                        }
-                        pools.push((pool, colors));
-                        pools.len() as u32 - 1
-                    });
-                    (at, program.weight(&mut memo, amount))
-                }
-                None => (NONE, 0),
-            });
-            out.limit.push(t.max_fires.map_or((-1.0, 0), |n| {
-                (n as f64, program.place(sym!("fired:{}", t.id)))
-            }));
-            out.urgent.push(t.urgent);
-            out.priority.push(t.priority);
-            let anchor = anchor(t).map(|place| program.place(place));
-            match anchor {
-                Some(place) => by_place.entry(place).or_default().push(i as u32),
-                None => out.unanchored.push(i as u32),
-            }
-            if t.urgent {
-                let u = out.urgents.len() as u32;
-                out.top = if u == 0 {
-                    t.priority
-                } else {
-                    out.top.max(t.priority)
-                };
-                out.urgents.push(i as u32);
-                match anchor {
-                    Some(place) => anchors.entry(place).or_default().push(u),
-                    None => out.always.push(u),
-                }
-            }
-        }
-        let mut takers: FxHashMap<Sym, Vec<u32>> = net
-            .transitions
-            .values()
-            .filter_map(|t| Some((t.last_resort?, vec![])))
-            .collect();
-        if !takers.is_empty() {
-            for (i, t) in net.transitions.values().enumerate() {
-                if t.last_resort.is_some() {
-                    continue;
-                }
-                let mut places: Vec<Sym> = t.inputs.iter().map(|(p, _)| *p).collect();
-                places.sort();
-                places.dedup();
-                for place in places {
-                    if let Some(held) = takers.get_mut(&place) {
-                        held.push(i as u32);
-                    }
-                }
-            }
-        }
-        for t in net.transitions.values() {
-            let others = t.last_resort.map(|place| takers[&place].clone());
-            out.others.push(others.unwrap_or_default());
-        }
-        for place in 0..program.names.len() as u32 {
-            out.anchored
-                .push(anchors.remove(&place).unwrap_or_default());
-            out.by_place
-                .push(by_place.remove(&place).unwrap_or_default());
-        }
-        if let Some(states) = &net.states {
-            let names = program.names.iter();
-            out.unwritten = names
-                .map(|p| !net.has(*p) && states.is_lacking(*p))
-                .collect();
-        }
-        out.program = program;
+        out.write(net, &[]);
         out
+    }
+    /// That of the net this one has grown into: the rows of the moves written again, and those of the new ones.
+    pub fn grown(&self, net: &PetriNet, grown: &Grown) -> Self {
+        let mut out = self.clone();
+        debug_assert_eq!(out.len(), grown.first as usize);
+        out.write(net, &grown.changed);
+        out
+    }
+
+    /// Writes the rows of these moves again, then those of the moves it has none for.
+    fn write(&mut self, net: &PetriNet, again: &[u32]) {
+        let mut memo = Memo::default();
+        let (first, moves) = (self.len(), &net.transitions);
+        self.order = moves.order().clone();
+        let rows = || again.iter().map(|i| *i as usize).chain(first..moves.len());
+        // (by place: the rows that no longer need it, those that now do)
+        let mut moved: FxHashMap<u32, (Vec<u32>, Vec<u32>)> = FxHashMap::default();
+        for i in rows() {
+            net.breath.take();
+            let before = self.anchors.get(i).copied();
+            let t = moves.at_row(i);
+            self.write_row(&mut memo, i, t);
+            let now = self.anchors[i];
+            if before == Some(now) {
+                continue;
+            }
+            let row = i as u32;
+            match before {
+                Some(NONE) => {
+                    self.unanchored.retain(|held| *held != row);
+                    self.always.retain(|held| *held != row);
+                }
+                Some(place) => moved.entry(place).or_default().0.push(row),
+                None => {}
+            }
+            if now != NONE {
+                moved.entry(now).or_default().1.push(row);
+                continue;
+            }
+            self.unanchored.push(row);
+            if t.urgent {
+                self.always.push(row);
+            }
+        }
+        for place in 0..self.program.names.len() {
+            let met = moved.remove(&(place as u32));
+            if met.is_none() && place < self.by_place.len() {
+                continue;
+            }
+            let (gone, come) = met.unwrap_or_default();
+            let urgent: Vec<u32> = come
+                .iter()
+                .copied()
+                .filter(|i| self.urgent[*i as usize])
+                .collect();
+            for (held, come) in [(&mut self.by_place, come), (&mut self.anchored, urgent)] {
+                let mut row = if place < held.len() {
+                    held.row(place).to_vec()
+                } else {
+                    vec![]
+                };
+                row.retain(|i| !gone.contains(i));
+                row.extend(come);
+                held.put(place, row);
+            }
+        }
+        self.write_takers(net, first, again);
+        if let Some(states) = &net.states {
+            let held = &mut self.unwritten;
+            for (i, place) in self.program.names.iter().enumerate() {
+                if held.get(i) != Some(&false) {
+                    put(held, i, !net.has(*place) && states.is_lacking(*place));
+                }
+            }
+        }
+    }
+
+    fn write_row(&mut self, memo: &mut Memo, i: usize, t: &Transition) {
+        let program = &mut self.program;
+        let mut arrows = |arcs: &[(Sym, Expr)]| -> Vec<Arrow> {
+            arcs.iter()
+                .map(|(p, w)| Arrow {
+                    place: program.place(*p),
+                    weight: program.weight(memo, *w),
+                })
+                .collect()
+        };
+        self.inputs.put(i, arrows(&t.inputs));
+        self.reads.put(i, arrows(&t.reads));
+        self.outputs.put(i, arrows(&t.outputs));
+        let mut twice = false;
+        for (place, weight) in &t.inputs {
+            let again = t.inputs.iter().filter(|(p, _)| p == place).count() > 1;
+            twice |= again;
+            self.turns.push(match again {
+                false => Turn::Once,
+                true if weight.constant().is_some() => Turn::Fixed,
+                true => Turn::Read,
+            });
+        }
+        put(&mut self.twice, i, twice);
+        let bars = t.guards.iter().map(|g| Bar {
+            place: program.place(g.place),
+            weight: program.weight(memo, g.rhs),
+            op: g.op,
+        });
+        self.guards.put(i, bars.collect::<Vec<_>>());
+        let resets = t.resets.iter().map(|p| program.place(*p));
+        self.resets.put(i, resets.collect::<Vec<_>>());
+        let transfers = t.transfers.iter();
+        let transfers = transfers.map(|(a, b)| (program.place(*a), program.place(*b)));
+        self.transfers.put(i, transfers.collect::<Vec<_>>());
+        let generic = match t.generic {
+            Some((side, amount)) => {
+                let pools = &mut self.pools;
+                let at = *self.sides.entry(side).or_insert_with(|| {
+                    let pool = program.place(sym!("mana:{side}"));
+                    let mut colors = [0; 6];
+                    for (slot, c) in colors.iter_mut().zip(COLORS.chars()) {
+                        *slot = program.place(sym!("mana:{side}:{c}"));
+                    }
+                    pools.push((pool, colors));
+                    pools.len() as u32 - 1
+                });
+                (at, program.weight(memo, amount))
+            }
+            None => (NONE, 0),
+        };
+        put(&mut self.generic, i, generic);
+        let limit = t.max_fires.map_or((-1.0, 0), |n| {
+            (n as f64, program.place(sym!("fired:{}", t.id)))
+        });
+        put(&mut self.limit, i, limit);
+        let anchor = anchor(t).map_or(NONE, |place| program.place(place));
+        put(&mut self.anchors, i, anchor);
+        put(&mut self.urgent, i, t.urgent);
+        put(&mut self.priority, i, t.priority);
+        if t.urgent {
+            self.top = self.top.max(Some(t.priority));
+        }
+    }
+
+    /// The moves that take a token of the place of a last resort: `again` and the rows from `first` on were just written.
+    fn write_takers(&mut self, net: &PetriNet, first: usize, again: &[u32]) {
+        let moves = &net.transitions;
+        let known = self.takers.len();
+        for i in first..moves.len() {
+            let others = moves.at_row(i).last_resort.map_or(NONE, |place| {
+                let next = self.wanted.len() as u32;
+                *self.wanted.entry(place).or_insert(next)
+            });
+            put(&mut self.others, i, others);
+        }
+        self.takers.resize(self.wanted.len(), vec![]);
+        if self.wanted.is_empty() {
+            return;
+        }
+        let changed: FxHashSet<u32> = again.iter().copied().collect();
+        if !changed.is_empty() {
+            for held in &mut self.takers {
+                held.retain(|i| !changed.contains(i));
+            }
+        }
+        // (a place no last resort was about before: its takers are looked for among all the moves)
+        let from = if self.takers.len() > known { 0 } else { first };
+        let earlier = again.iter().map(|i| *i as usize).filter(|i| *i < from);
+        for i in earlier.chain(from..moves.len()) {
+            let t = moves.at_row(i);
+            if t.last_resort.is_some() {
+                continue;
+            }
+            for (n, (place, _)) in t.inputs.iter().enumerate() {
+                let Some(at) = self.wanted.get(place).copied() else {
+                    continue;
+                };
+                let written = i < first && !changed.contains(&(i as u32));
+                let met = t.inputs[..n].iter().any(|(p, _)| p == place);
+                if !met && !(written && (at as usize) < known) {
+                    self.takers[at as usize].push(i as u32);
+                }
+            }
+        }
+    }
+
+    /// Rows, each once, in the order of the moves.
+    fn in_order(&self, rows: &mut [u32]) {
+        if self.order.is_plain() {
+            rows.sort_unstable();
+        } else {
+            rows.sort_unstable_by_key(|t| self.order.place(*t as usize));
+        }
+    }
+    /// What sorts an urgent row, the first to fire first: the highest priority, then its place in the order.
+    fn urgency(&self, row: u32) -> (i32, u32) {
+        let behind = self.top.unwrap_or_default() - self.priority[row as usize];
+        (behind, self.order.place(row as usize) as u32)
+    }
+
+    /// Room taken by rows that were written again, in items.
+    pub fn lost(&self) -> usize {
+        self.inputs.lost
+            + self.reads.lost
+            + self.outputs.lost
+            + self.guards.lost
+            + self.resets.lost
+            + self.transfers.lost
+            + self.anchored.lost
+            + self.by_place.lost
     }
 
     /// How many transitions it was built from.
@@ -610,7 +725,10 @@ impl Work<'_> {
             } else {
                 left <= right
             }
-        }) && k.others.row(t).iter().all(|u| !self.enabled(*u as usize))
+        }) && (k.others[t] == NONE
+            || k.takers[k.others[t] as usize]
+                .iter()
+                .all(|u| !self.enabled(*u as usize)))
     }
 
     fn fire(&mut self, t: usize) {
@@ -676,7 +794,7 @@ impl Work<'_> {
                 asked.extend(k.by_place.row(*i as usize));
             }
         }
-        asked.sort_unstable();
+        k.in_order(&mut asked);
         let found: Vec<usize> = asked
             .into_iter()
             .map(|t| t as usize)
@@ -684,6 +802,7 @@ impl Work<'_> {
             .collect();
         debug_assert!(
             (0..k.len())
+                .map(|place| k.order.row(place))
                 .filter(|t| self.enabled(*t))
                 .eq(found.iter().copied()),
             "an enabled move whose place is empty"
@@ -694,20 +813,19 @@ impl Work<'_> {
     /// Fires urgent transitions until none is enabled: whether any fired.
     fn settle(&mut self) -> bool {
         let k = self.k;
-        let rank = |u: u32| (k.top - k.priority[k.urgents[u as usize] as usize], u);
         for step in 0..100_000 {
             let mut found = std::mem::take(&mut self.s.candidates);
             found.clear();
-            found.extend(k.always.iter().map(|u| rank(*u)));
+            found.extend(k.always.iter().map(|u| k.urgency(*u)));
             for i in &self.s.keys {
                 if self.s.m[*i as usize] > 0.0 && (*i as usize) < k.anchored.len() {
-                    found.extend(k.anchored.row(*i as usize).iter().map(|u| rank(*u)));
+                    found.extend(k.anchored.row(*i as usize).iter().map(|u| k.urgency(*u)));
                 }
             }
             found.sort_unstable();
             let pick = found
                 .iter()
-                .map(|(_, u)| k.urgents[*u as usize] as usize)
+                .map(|(_, place)| k.order.row(*place as usize))
                 .find(|t| self.enabled(*t));
             self.s.candidates = found;
             let Some(t) = pick else { return step > 0 };
@@ -746,17 +864,38 @@ impl Live {
             None
         };
         let net = models.map_or_else(|| net.clone(), |m| Arc::new(written_for(&net, &m, &[])));
-        let kernel = Arc::new(NetKernel::new(&net));
+        let kernel = NetKernel::new(&net);
+        Self::of(net, kernel)
+    }
+    fn of(net: Arc<PetriNet>, kernel: NetKernel) -> Self {
         Self {
             net,
-            kernel,
+            kernel: Arc::new(kernel),
             scratch: RefCell::default(),
         }
     }
     /// The same net with the creature states a position held and it has no moves for (`Stop::Unwritten`).
     pub fn grown(&self) -> Self {
-        let states = self.net.states.as_ref();
-        Self::new(states.map_or_else(|| self.net.clone(), |s| Arc::new(s.grown(&[]))))
+        self.grown_with(&[])
+    }
+    /// `grown`, with these states too.
+    pub fn grown_with(&self, more: &[State]) -> Self {
+        if self.net.states.is_none() {
+            return Self::new(self.net.clone());
+        }
+        let (net, grown) = grow(&self.net, more);
+        // (one pruned grows from the net it was pruned from: other rows)
+        let kernel = if self.net.full.is_none() {
+            self.kernel.grown(&net, &grown)
+        } else {
+            NetKernel::new(&net)
+        };
+        net.breath.stage("states: kernel", &net);
+        Self::of(Arc::new(net), kernel)
+    }
+    /// Room the rows written again took in the kernel, in items.
+    pub fn lost(&self) -> usize {
+        self.kernel.lost()
     }
     pub fn fork(&self) -> Self {
         Self {
@@ -771,10 +910,33 @@ impl Live {
 
     /// The row of a listed move: None for a payment, a name, a larger number, or a move of another net.
     fn row(&self, t: &Transition) -> Option<usize> {
-        self.net
-            .transitions
-            .index_of(t.id)
-            .filter(|i| std::ptr::eq(Arc::as_ptr(self.net.transitions.at(*i)), t))
+        let moves = &self.net.transitions;
+        let row = moves.row_of(t.id);
+        if let Some(row) = row
+            && std::ptr::eq(Arc::as_ptr(moves.at_row(row)), t)
+        {
+            return Some(row);
+        }
+        if self.net.states.is_some() {
+            // (a payment and a name are made from the move their id begins with, a larger number from the last ones written)
+            let of = || {
+                let id = t.id.as_str();
+                let id = id.split_once(NAMING).map_or(id, |(plain, _)| plain);
+                let plain = id.rsplit_once(GENERIC_FIRST).map_or(id, |(plain, _)| plain);
+                let plain = Sym::new(plain);
+                let listed = moves.listed(plain).cloned();
+                listed.or_else(|| moves.numbers.as_ref()?.make(plain))
+            };
+            let now = row.map(|row| moves.at_row(row).clone()).or_else(of);
+            let now = now.map(|now| now.age.0);
+            let old = matches!((t.age.0, now), (Some(was), Some(Some(now))) if was < now);
+            assert!(
+                !old,
+                "{} was listed before a creature state was written: the moves are to be listed again",
+                t.id
+            );
+        }
+        None
     }
 
     fn work<T>(&self, marking: &Marking, on: impl FnOnce(&mut Work) -> T) -> T {
@@ -816,7 +978,7 @@ impl Live {
             ready
         });
         rows.into_iter()
-            .map(|t| self.net.transitions.at(t).clone())
+            .map(|t| self.net.transitions.at_row(t).clone())
             .collect()
     }
 

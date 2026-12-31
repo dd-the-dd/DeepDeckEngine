@@ -138,6 +138,21 @@ impl Guard {
     }
 }
 
+/// Which writing of a net's creature states a move is of (`shields::grow`): none for one written for no state. It is not part
+/// of what the move does: two moves that differ only by it are equal.
+#[derive(Clone, Copy, Default)]
+pub struct Age(pub Option<u32>);
+impl PartialEq for Age {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+impl std::fmt::Debug for Age {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("_")
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Transition {
     pub id: Sym,
@@ -167,6 +182,7 @@ pub struct Transition {
     /// What an activated ability takes and gives as its cost: paid as it is activated, and so even if it is countered
     /// (CR 601.2h, 602.2b). The rest is its effect. None: the builder did not tell them apart.
     pub paid: Option<Arc<Paid>>,
+    pub age: Age,
 }
 
 /// The arcs of a move that pay its cost, but for its mana: mana always pays a cost, and how is chosen later.
@@ -220,6 +236,7 @@ impl Transition {
             batch: false,
             provenance: Ir::empty(),
             paid: None,
+            age: Age::default(),
         }
     }
     /// Whether it takes a token of the place, and not as the last resort.

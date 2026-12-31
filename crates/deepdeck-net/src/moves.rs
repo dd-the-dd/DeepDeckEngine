@@ -5,8 +5,8 @@ use crate::Map;
 use crate::expr::{Expr, Node, constant, least, lin, unless};
 use crate::ir::Ir;
 use crate::net::{
-    Family as GuardFamily, GENERIC_FIRST, NAMING, Op, PetriNet, Transition, count, entered_naming,
-    paid_first,
+    Age, Family as GuardFamily, GENERIC_FIRST, NAMING, Op, PetriNet, Transition, count,
+    entered_naming, paid_first,
 };
 use crate::sym;
 use crate::sym::Sym;
@@ -21,12 +21,44 @@ pub const OPEN: &str = "openNumber";
 
 type Made = (Arc<Transition>, Option<Arc<Transition>>);
 
-/// A net's moves by id, in the order they were added.
+/// Where each row of a net that has grown stands (`shields::grow`): a row keeps its number for good, and the moves written
+/// later go between those there. Both empty while the rows are in order.
+#[derive(Clone, Debug, Default)]
+pub struct Order {
+    rows: Vec<u32>,
+    places: Vec<u32>,
+}
+impl Order {
+    /// Of all the rows, in order.
+    pub(crate) fn new(rows: Vec<u32>) -> Self {
+        let mut places = vec![0; rows.len()];
+        for (place, row) in rows.iter().enumerate() {
+            places[*row as usize] = place as u32;
+        }
+        Self { rows, places }
+    }
+    pub fn is_plain(&self) -> bool {
+        self.rows.is_empty()
+    }
+    /// The row that stands there.
+    #[inline]
+    pub fn row(&self, place: usize) -> usize {
+        self.rows.get(place).map_or(place, |row| *row as usize)
+    }
+    /// Where a row stands.
+    #[inline]
+    pub fn place(&self, row: usize) -> usize {
+        self.places.get(row).map_or(row, |place| *place as usize)
+    }
+}
+
+/// A net's moves by id, in the order they were added, or in their `Order`.
 #[derive(Debug, Default)]
 pub struct Moves {
     /// `None`: a move removed while the net is built. Closing the gap moves every move after it, so many gaps are closed at
     /// once (`close`).
     held: Map<Sym, Option<Arc<Transition>>>,
+    order: Arc<Order>,
     /// How many of them are `None`.
     gone: usize,
     /// Each payment (or name) asked for, with the move it was made from.
@@ -38,6 +70,7 @@ impl Clone for Moves {
     fn clone(&self) -> Self {
         Self {
             held: self.held.clone(),
+            order: self.order.clone(),
             gone: self.gone,
             paid: Mutex::default(),
             numbers: self.numbers.clone(),
@@ -53,40 +86,50 @@ impl FromIterator<Arc<Transition>> for Moves {
     }
 }
 
-/// The moves of `held` that are not removed: `left` of them.
-struct Listed<I> {
-    held: I,
+/// The moves that are not removed, in order: `left` of them.
+struct Listed<'a> {
+    moves: &'a Moves,
+    from: usize,
+    to: usize,
     left: usize,
 }
-impl<'a, I: Iterator<Item = (&'a Sym, &'a Option<Arc<Transition>>)>> Iterator for Listed<I> {
+impl<'a> Listed<'a> {
+    fn there(&mut self, place: usize) -> Option<(Sym, &'a Arc<Transition>)> {
+        let (id, t) = self.moves.held.get_index(self.moves.order.row(place))?;
+        let t = t.as_ref()?;
+        self.left -= 1;
+        Some((*id, t))
+    }
+}
+impl<'a> Iterator for Listed<'a> {
     type Item = (Sym, &'a Arc<Transition>);
     fn next(&mut self) -> Option<Self::Item> {
-        let found = self.held.find_map(|(id, t)| t.as_ref().map(|t| (*id, t)))?;
-        self.left -= 1;
-        Some(found)
+        while self.from < self.to {
+            self.from += 1;
+            let found = self.there(self.from - 1);
+            if found.is_some() {
+                return found;
+            }
+        }
+        None
     }
     fn size_hint(&self) -> (usize, Option<usize>) {
         (self.left, Some(self.left))
     }
 }
-impl<'a, I> DoubleEndedIterator for Listed<I>
-where
-    I: DoubleEndedIterator<Item = (&'a Sym, &'a Option<Arc<Transition>>)>,
-{
+impl DoubleEndedIterator for Listed<'_> {
     fn next_back(&mut self) -> Option<Self::Item> {
-        let found = self
-            .held
-            .by_ref()
-            .rev()
-            .find_map(|(id, t)| t.as_ref().map(|t| (*id, t)))?;
-        self.left -= 1;
-        Some(found)
+        while self.from < self.to {
+            self.to -= 1;
+            let found = self.there(self.to);
+            if found.is_some() {
+                return found;
+            }
+        }
+        None
     }
 }
-impl<'a, I> ExactSizeIterator for Listed<I> where
-    I: Iterator<Item = (&'a Sym, &'a Option<Arc<Transition>>)>
-{
-}
+impl ExactSizeIterator for Listed<'_> {}
 
 impl Moves {
     pub fn len(&self) -> usize {
@@ -103,7 +146,9 @@ impl Moves {
         &self,
     ) -> impl ExactSizeIterator<Item = (Sym, &Arc<Transition>)> + DoubleEndedIterator {
         Listed {
-            held: self.held.iter(),
+            moves: self,
+            from: 0,
+            to: self.held.len(),
             left: self.len(),
         }
     }
@@ -122,17 +167,54 @@ impl Moves {
     /// By its place in the order, once the net is built (no gap is left).
     pub fn at(&self, index: usize) -> &Arc<Transition> {
         debug_assert_eq!(self.gone, 0);
-        self.held[index].as_ref().expect("a listed move")
+        self.at_row(self.order.row(index))
     }
     pub fn index_of(&self, id: Sym) -> Option<usize> {
+        self.row_of(id).map(|row| self.order.place(row))
+    }
+
+    // the rows: a move keeps its own when the net grows, its place in the order does not
+
+    pub fn order(&self) -> &Arc<Order> {
+        &self.order
+    }
+    pub fn at_row(&self, row: usize) -> &Arc<Transition> {
+        self.held[row].as_ref().expect("a listed move")
+    }
+    pub fn row_of(&self, id: Sym) -> Option<usize> {
         debug_assert_eq!(self.gone, 0);
         self.held.get_index_of(&id)
+    }
+    /// The move of a row, written again: the same name.
+    pub(crate) fn rewrite(&mut self, row: usize, t: Arc<Transition>) {
+        let (id, held) = self.held.get_index_mut(row).expect("a listed move");
+        assert_eq!(*id, t.id, "a move written again keeps its name");
+        *held = Some(t);
+    }
+    /// A move of a row of its own, the last: `put_in_order` says where it stands.
+    pub(crate) fn add_row(&mut self, t: Arc<Transition>) {
+        let (id, known) = (t.id, self.held.insert(t.id, Some(t)));
+        assert!(known.is_none(), "two moves named {id}");
+    }
+    pub(crate) fn put_in_order(&mut self, order: Order) {
+        assert_eq!(order.rows.len(), self.held.len(), "every row has its place");
+        self.order = Arc::new(order);
+    }
+    /// The rows in order again, before the net is changed otherwise than by growing.
+    fn plain(&mut self) {
+        if !self.order.is_plain() {
+            let held = self.iter().map(|(id, t)| (id, Some(t.clone()))).collect();
+            self.held = held;
+            self.order = Arc::default();
+            self.gone = 0;
+        }
     }
     pub(crate) fn insert(&mut self, t: Transition) {
         self.push(Arc::new(t));
     }
     /// A move shared with another net.
     pub(crate) fn push(&mut self, t: Arc<Transition>) {
+        self.plain();
         if self.held.get(&t.id).is_some_and(Option::is_none) {
             self.held.shift_remove(&t.id); // (removed, then added: the last of the list)
             self.gone -= 1;
@@ -146,6 +228,7 @@ impl Moves {
     }
     /// `del net.transitions[id]`: the others keep their order.
     pub fn remove(&mut self, id: Sym) -> Option<Arc<Transition>> {
+        self.plain();
         let old = self.held.get_mut(&id)?.take()?;
         self.gone += 1;
         if self.gone * 2 > self.held.len() {
@@ -155,6 +238,7 @@ impl Moves {
     }
     /// Many at once, in one pass.
     pub fn retain(&mut self, keep: impl Fn(Sym) -> bool) {
+        self.plain();
         self.held.retain(|id, t| t.is_some() && keep(*id));
         self.gone = 0;
     }
@@ -429,6 +513,8 @@ impl Family {
                 .map(|(b, g)| g.renamed(name(&g.place), grown(g.rhs, b.rhs, k)))
                 .collect(),
             provenance,
+            // (either one written again makes another move of it)
+            age: Age(last.age.0.max(before.age.0)),
             ..Transition::clone(last)
         }
     }

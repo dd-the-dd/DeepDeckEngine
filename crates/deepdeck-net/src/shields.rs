@@ -16,8 +16,8 @@
 use crate::expr::{Expr, Node, Term, constant, least, lin, unless};
 use crate::ir::Ir;
 use crate::kinds::{ANY, Keywords, Kind, PROTECTION, PROTECTIONS, is_model, protection_keyword};
-use crate::moves::{Moves, Numbers};
-use crate::net::{Arcs, Family, Guard, Paid, PetriNet, Transition};
+use crate::moves::{Moves, Numbers, OPEN, Order};
+use crate::net::{Age, Arcs, Family, Guard, Paid, PetriNet, Transition};
 use crate::stop::{Stop, raise};
 use crate::sym;
 use crate::sym::Sym;
@@ -167,6 +167,8 @@ pub struct Models {
     here: FxHashMap<Sym, (Sym, Sym)>,
     /// What each row of the net is for this.
     rows: Vec<Row>,
+    /// The model kinds each row takes, reads or aims at (`bound`).
+    takes: Vec<Box<[Key]>>,
 }
 impl std::fmt::Debug for Models {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -190,6 +192,7 @@ impl Models {
             colors: FxHashMap::default(),
             here: FxHashMap::default(),
             rows: Vec::with_capacity(net.transitions.len()),
+            takes: Vec::with_capacity(net.transitions.len()),
         };
         for ((side, kind), info) in net.kinds.iter() {
             let colors = colors_of(info);
@@ -278,6 +281,7 @@ impl Models {
                 Some(key) => Row::Of(*key),
             };
             out.rows.push(row);
+            out.takes.push(bound.into());
         }
         Some(out)
     }
@@ -556,95 +560,39 @@ impl Models {
         picks.into_iter().map(named).collect()
     }
 
-    /// `t`, a move of the net, once per choice of states for the model kinds it takes; once, the states counted, when it
-    /// takes none. Each with its letters (`Rank`), in their order.
-    pub fn write(
-        &self,
-        net: &PetriNet,
-        t: &Transition,
-        states: &[State],
-        memo: &Memo,
-        out: &mut Vec<(Box<[u8]>, Transition)>,
-    ) {
-        let bound = self.bound(t);
-        let mut colors = None;
-        let slots: Vec<(Key, Vec<Role>)> = bound
+    /// `t`, the move of a row, ready to be written for these states.
+    fn row<'a>(
+        &'a self,
+        net: &'a PetriNet,
+        row: usize,
+        t: &'a Transition,
+        states: &'a [State],
+        memo: &'a Memo,
+    ) -> Written<'a> {
+        let slots = self.takes[row]
             .iter()
             .map(|key| (*key, self.slots(t, *key)))
             .collect();
-        let mut picks: Vec<Vec<u8>> = vec![vec![]];
-        for (key, roles) in &slots {
-            for (n, role) in roles.iter().enumerate() {
-                let mut next = Vec::new();
-                for pick in &picks {
-                    for state in states.iter().filter(|s| s.key == *key) {
-                        // two alike are one choice, whatever their order
-                        let alike = n > 0 && *role == Role::Alike;
-                        if !alike || pick.last().is_some_and(|last| *last <= state.mask) {
-                            next.push(pick.iter().copied().chain([state.mask]).collect());
-                        }
-                    }
-                }
-                picks = next;
-            }
-        }
-        let bind = |pick: &[u8]| -> Vec<Bound> {
-            let mut rest = pick;
-            let mut of = |(key, roles): &(Key, Vec<Role>)| {
-                let (own, more) = rest.split_at(roles.len());
-                rest = more;
-                Bound {
-                    key: *key,
-                    roles: roles.clone(),
-                    masks: own.to_vec(),
-                }
-            };
-            slots.iter().map(&mut of).collect()
+        let mut out = Written {
+            models: self,
+            net,
+            t,
+            states,
+            memo,
+            slots,
+            hidden: vec![],
+            colors: None,
         };
         // which creatures its name says nothing of: asked with other letters for each
-        let several: usize = slots.iter().map(|(_, roles)| roles.len()).sum();
-        let hidden = if several == 0 {
-            vec![]
-        } else {
+        let several = out.several();
+        if several > 0 {
             let each: Vec<u8> = (1..=several as u8).collect();
-            let bound = bind(&each);
-            let probe = Writer {
-                models: self,
-                net,
-                t,
-                states,
-                single: false,
-                bound,
-                hidden: &[],
-                colors: 0,
-                memo,
-            };
-            probe.unsaid()
-        };
-        for pick in picks {
-            let env = bind(&pick);
-            let mut writer = Writer {
-                models: self,
-                net,
-                t,
-                states,
-                single: env.iter().all(|b| b.masks.len() == 1),
-                bound: env,
-                hidden: &hidden,
-                colors: 0,
-                memo,
-            };
-            if t.is("strike") {
-                writer.colors = *colors.get_or_insert_with(|| writer.striker());
-            }
-            let mut written = Vec::with_capacity(1);
-            writer.write(&mut written);
-            for (n, new) in written.into_iter().enumerate() {
-                // (two of one choice: each of two alike strikes in turn)
-                let last = (n > 0).then_some(n as u8);
-                out.push((pick.iter().copied().chain(last).collect(), new));
-            }
+            let mut probe = out.writer(&each);
+            probe.single = false;
+            let hidden = probe.unsaid();
+            out.hidden = hidden;
         }
+        out
     }
 
     /// The creatures of one model kind a move takes, reads or aims at, in the order it names them.
@@ -687,21 +635,162 @@ impl Models {
     }
 }
 
+/// A move of the net to write: once per choice of states for the model kinds it takes; once, the states counted, when it
+/// takes none.
+struct Written<'a> {
+    models: &'a Models,
+    net: &'a PetriNet,
+    t: &'a Transition,
+    states: &'a [State],
+    memo: &'a Memo,
+    slots: Vec<(Key, Vec<Role>)>,
+    /// Of each creature taken: whether the move's name says nothing of its letters.
+    hidden: Vec<bool>,
+    colors: Option<u8>,
+}
+impl Written<'_> {
+    /// How many creatures of the model kinds it takes.
+    fn several(&self) -> usize {
+        self.slots.iter().map(|(_, roles)| roles.len()).sum()
+    }
+    /// The letters of each creature, once per choice, in order. `new`: only the choices with one of these states.
+    fn picks(&self, new: Option<&[State]>) -> Vec<Vec<u8>> {
+        // (with the choice, whether it has a new one)
+        let mut picks: Vec<(Vec<u8>, bool)> = vec![(vec![], new.is_none())];
+        for (key, roles) in &self.slots {
+            for (n, role) in roles.iter().enumerate() {
+                // two alike are one choice, whatever their order
+                let alike = n > 0 && *role == Role::Alike;
+                let mut next = Vec::new();
+                for (pick, fresh) in &picks {
+                    for state in self.states.iter().filter(|s| s.key == *key) {
+                        if !alike || pick.last().is_some_and(|last| *last <= state.mask) {
+                            let pick = pick.iter().copied().chain([state.mask]).collect();
+                            let fresh = *fresh || new.is_some_and(|new| new.contains(state));
+                            next.push((pick, fresh));
+                        }
+                    }
+                }
+                picks = next;
+            }
+        }
+        let fresh = picks.into_iter().filter(|(_, fresh)| *fresh);
+        fresh.map(|(pick, _)| pick).collect()
+    }
+    fn writer(&self, pick: &[u8]) -> Writer<'_> {
+        let mut rest = pick;
+        let mut of = |(key, roles): &(Key, Vec<Role>)| {
+            let (own, more) = rest.split_at(roles.len());
+            rest = more;
+            Bound {
+                key: *key,
+                roles: roles.clone(),
+                masks: own.to_vec(),
+            }
+        };
+        let bound: Vec<Bound> = self.slots.iter().map(&mut of).collect();
+        Writer {
+            models: self.models,
+            net: self.net,
+            t: self.t,
+            states: self.states,
+            single: bound.iter().all(|b| b.masks.len() == 1),
+            bound,
+            hidden: &self.hidden,
+            colors: self.colors.unwrap_or(0),
+            memo: self.memo,
+        }
+    }
+    /// The moves of one choice, each with its letters (`Rank`), and what they read of the states.
+    fn write(&mut self, pick: &[u8]) -> (Vec<(Box<[u8]>, Transition)>, Arc<Reads>) {
+        if self.t.is("strike") && self.colors.is_none() {
+            let colors = self.writer(pick).striker();
+            self.colors = Some(colors);
+        }
+        self.memo.reads.take();
+        let mut written = Vec::with_capacity(1);
+        self.writer(pick).write(&mut written);
+        let reads = Arc::new(self.memo.reads.take());
+        let of = |(n, new): (usize, Transition)| {
+            // (two of one choice: each of two alike strikes in turn)
+            let last = (n > 0).then_some(n as u8);
+            (pick.iter().copied().chain(last).collect(), new)
+        };
+        (written.into_iter().enumerate().map(of).collect(), reads)
+    }
+}
+
+/// What a written move reads of which states there are, but for those of the creatures it takes: with one more of these, it
+/// is another move.
+#[derive(Clone, Debug, Default)]
+pub struct Reads {
+    /// Every state of these kinds, a bit each.
+    all: Vec<u64>,
+    /// The states of a kind with some of these letters only: those a creature may have been in before.
+    within: Vec<(Key, u8)>,
+}
+impl Reads {
+    fn all(&mut self, key: Key) {
+        let (word, bit) = (key as usize / 64, 1u64 << (key % 64));
+        if self.all.len() <= word {
+            self.all.resize(word + 1, 0);
+        }
+        self.all[word] |= bit;
+    }
+    fn within(&mut self, key: Key, mask: u8) {
+        if !self.within.contains(&(key, mask)) {
+            self.within.push((key, mask));
+        }
+    }
+    fn join(&mut self, other: &Self) {
+        if self.all.len() < other.all.len() {
+            self.all.resize(other.all.len(), 0);
+        }
+        self.all
+            .iter_mut()
+            .zip(&other.all)
+            .for_each(|(a, b)| *a |= b);
+        other.within.iter().for_each(|(k, m)| self.within(*k, *m));
+    }
+    fn one_of(&self, new: &[State]) -> bool {
+        new.iter().any(|s| {
+            let word = self.all.get(s.key as usize / 64).copied().unwrap_or(0);
+            word & (1 << (s.key % 64)) != 0
+                || self
+                    .within
+                    .iter()
+                    .any(|(k, m)| *k == s.key && s.mask & !m == 0)
+        })
+    }
+}
+
 /// What the writing of one net finds again and again.
 #[derive(Default)]
-pub struct Memo {
+struct Memo {
+    /// What the move being written has read of the states so far.
+    reads: RefCell<Reads>,
     /// The model kinds a text names.
     spots: RefCell<FxHashMap<Sym, Rc<[Spot]>>>,
     /// Whether a weight names one.
     names: RefCell<FxHashMap<Expr, bool>>,
     /// Weights and guards, by the letters of the creatures taken.
-    weights: RefCell<FxHashMap<(Expr, Env), Expr>>,
+    weights: RefCell<FxHashMap<(Expr, Env), (Expr, Rc<Reads>)>>,
     /// (`late` is no part of what makes two guards equal.)
-    guards: RefCell<FxHashMap<(Guard, Option<u32>, Env, bool), Rc<[Guard]>>>,
+    guards: RefCell<FxHashMap<(Guard, Option<u32>, Env, bool), (Rc<[Guard]>, Rc<Reads>)>>,
     /// Places, by the letters of each kind they name.
     places: RefCell<FxHashMap<(Sym, u64), Sym>>,
     /// All the protections of the creature a place of harm is about.
     shields: RefCell<FxHashMap<Sym, u8>>,
+}
+impl Memo {
+    /// What `make` gives, and what it read of the states, which the move being written reads too.
+    fn reading<T>(&self, make: impl FnOnce() -> T) -> (T, Rc<Reads>) {
+        let before = self.reads.take();
+        let made = make();
+        let own = Rc::new(self.reads.replace(before));
+        self.reads.borrow_mut().join(&own);
+        (made, own)
+    }
 }
 
 /// What a creature is to a move that names two of one model kind.
@@ -799,6 +888,16 @@ impl Writer<'_> {
     }
     /// The states of a kind that are there.
     fn of(&self, key: Key) -> impl Iterator<Item = u8> + '_ {
+        self.memo.reads.borrow_mut().all(key);
+        self.masks(key)
+    }
+    /// Those with some of these letters, and no other.
+    fn before_it(&self, key: Key, mask: u8) -> impl Iterator<Item = u8> + '_ {
+        self.memo.reads.borrow_mut().within(key, mask);
+        self.masks(key)
+            .filter(move |m| *m != mask && m & !mask == 0)
+    }
+    fn masks(&self, key: Key) -> impl Iterator<Item = u8> + '_ {
         self.states
             .iter()
             .filter(move |s| s.key == key)
@@ -918,12 +1017,14 @@ impl Writer<'_> {
             return self.weighed(w, env);
         }
         let key = (w, *env);
-        if let Some(found) = self.memo.weights.borrow().get(&key) {
+        if let Some((found, reads)) = self.memo.weights.borrow().get(&key) {
+            self.memo.reads.borrow_mut().join(reads);
             return *found;
         }
-        let made = self.weighed(w, env);
+        let made = self.memo.reading(|| self.weighed(w, env));
+        let weight = made.0;
         self.memo.weights.borrow_mut().insert(key, made);
-        made
+        weight
     }
     fn weighed(&self, w: Expr, env: &Env) -> Expr {
         match w.node() {
@@ -985,7 +1086,7 @@ impl Writer<'_> {
                 && let [spot] = self.models.spots(t.place)
                 && let Some(mask) = self.mask(env, spot.key)
             {
-                let before = self.of(spot.key).filter(|m| *m != mask && m & !mask == 0);
+                let before = self.before_it(spot.key, mask);
                 for (m, harmful) in
                     std::iter::once((mask, t.harmful)).chain(before.map(|m| (m, true)))
                 {
@@ -1037,12 +1138,13 @@ impl Writer<'_> {
             return self.guarded(g, env, all, out);
         }
         let key = (*g, g.late, *env, all);
-        if let Some(found) = self.memo.guards.borrow().get(&key) {
+        if let Some((found, reads)) = self.memo.guards.borrow().get(&key) {
+            self.memo.reads.borrow_mut().join(reads);
             return out.extend_from_slice(found);
         }
         let from = out.len();
-        self.guarded(g, env, all, out);
-        let made = out[from..].into();
+        let ((), reads) = self.memo.reading(|| self.guarded(g, env, all, out));
+        let made = (out[from..].into(), reads);
         self.memo.guards.borrow_mut().insert(key, made);
     }
     fn guarded(&self, g: &Guard, env: &Env, all: bool, out: &mut Vec<Guard>) {
@@ -1534,7 +1636,7 @@ impl Writer<'_> {
                     && let [spot] = self.models.spots(*a)
                     && let Some(mask) = self.mask(&case, spot.key)
                 {
-                    for before in self.of(spot.key).filter(|m| *m != mask && m & !mask == 0) {
+                    for before in self.before_it(spot.key, mask) {
                         let from = Self::named(a, &[*spot], |_| Some(before));
                         new.transfers.push((from, to));
                     }
@@ -1856,8 +1958,12 @@ pub struct States {
     pub models: Arc<Models>,
     /// In order.
     pub held: Vec<State>,
-    /// Where each move of this net stands, in its order.
+    /// Where each move of this net stands, by its row.
     pub ranks: Vec<Rank>,
+    /// What each reads of the states, by its row; none for one that names no model kind.
+    reads: Vec<Option<Arc<Reads>>>,
+    /// How many times the net has grown.
+    age: u32,
     /// Those a position held that are not among them: `Stop::Unwritten` was raised for them.
     missed: Mutex<Vec<State>>,
 }
@@ -1909,13 +2015,6 @@ impl States {
         let missed = self.missed.lock().unwrap_or_else(PoisonError::into_inner);
         missed.iter().map(|s| self.models.name(*s)).collect()
     }
-    /// The net with these states too, and the missed ones.
-    pub fn grown(&self, more: &[State]) -> PetriNet {
-        let missed = self.missed.lock().unwrap_or_else(PoisonError::into_inner);
-        let all: Vec<State> = [&self.held[..], &missed[..], more].concat();
-        drop(missed);
-        written_for(&self.base, &self.models, &all)
-    }
 }
 
 /// The state of a creature of `kind` that is given these protections; None when no move of the two decks gives one to it.
@@ -1940,6 +2039,34 @@ pub fn state_named(net: &PetriNet, side: Sym, kind: Sym, given: &str) -> Option<
 /// name and the order of what this one has (`Rank`). It is what the whole net (`build_written_net`) is while no other state is reached, and a
 /// position that holds another ends the computation (`States::miss`).
 pub fn written_for(base: &Arc<PetriNet>, models: &Arc<Models>, states: &[State]) -> PetriNet {
+    written(None, base, models, states).0
+}
+
+/// What growing a net did to its rows: those from `first` on are new, those of `changed` were written again; the others are
+/// the same moves.
+#[derive(Clone, Debug, Default)]
+pub struct Grown {
+    pub first: u32,
+    pub changed: Vec<u32>,
+}
+
+/// `net`, written for some states, with these too and those a position held and it did not have (`States::miss`): what
+/// `written_for` makes of them all, but for the numbers of the rows.
+pub fn grow(net: &PetriNet, more: &[State]) -> (PetriNet, Grown) {
+    let net = net.full.as_deref().unwrap_or(net);
+    let held = net.states.as_ref().expect("a net written for states");
+    let missed = held.missed.lock().unwrap_or_else(PoisonError::into_inner);
+    let all: Vec<State> = [&held.held[..], &missed[..], more].concat();
+    drop(missed);
+    written(Some(net), &held.base, &held.models, &all)
+}
+
+fn written(
+    from: Option<&PetriNet>,
+    base: &Arc<PetriNet>,
+    models: &Arc<Models>,
+    states: &[State],
+) -> (PetriNet, Grown) {
     let mut states = states.to_vec();
     states.sort_unstable();
     states.dedup();
@@ -1993,37 +2120,127 @@ pub fn written_for(base: &Arc<PetriNet>, models: &Arc<Models>, states: &[State])
         }
     }
     base.breath.stage("states: kinds and places", &out);
+    let before = from.and_then(|net| net.states.as_ref());
+    let known = |s: &State| before.is_some_and(|b| b.held.binary_search(s).is_ok());
+    let new: Vec<State> = states.iter().filter(|s| !known(s)).copied().collect();
     let keys: FxHashSet<Key> = states.iter().map(|s| s.key).collect();
-    let mut moves = Moves::default();
-    let mut became: FxHashMap<Sym, Vec<Sym>> = FxHashMap::default();
-    let mut written = Vec::new();
-    let mut ranks: Vec<Rank> = Vec::with_capacity(base.transitions.len());
+    let mut moves = from.map_or_else(Moves::default, |net| net.transitions.clone());
+    let (mut ranks, mut reads) = before.map_or_else(
+        || (Vec::with_capacity(base.transitions.len()), vec![]),
+        |b| (b.ranks.clone(), b.reads.clone()),
+    );
+    let age = before.map_or(0, |b| b.age + 1);
+    let there = moves.order().clone();
+    let first = moves.len();
+    let mut changed: Vec<u32> = vec![];
+    let mut open = from.is_none();
     let memo = Memo::default();
+    let mut end = 0;
     for (row, t) in base.transitions.values().enumerate() {
-        match models.rows[row] {
-            Row::Plain => {
-                assert!(moves.listed(t.id).is_none(), "two moves named {}", t.id);
-                moves.push(t.clone());
-                ranks.push((row as u32, Box::default()));
-                continue;
-            }
-            Row::Of(key) if !keys.contains(&key) => {
-                became.insert(t.id, vec![]);
-                continue;
-            }
-            _ => models.write(base, t, states, &memo, &mut written),
+        // its moves already there, in order
+        let begin = end;
+        while end < first && ranks[there.row(end)].0 as usize == row {
+            end += 1;
         }
-        let ids = written.drain(..).map(|(letters, t)| {
-            let id = t.id;
-            assert!(moves.listed(id).is_none(), "two moves named {id}");
-            moves.push(Arc::new(t));
-            ranks.push((row as u32, letters));
-            id
-        });
-        let ids = ids.collect();
-        became.insert(t.id, ids);
+        let kind = models.rows[row];
+        if kind == Row::Plain {
+            if from.is_none() {
+                moves.add_row(t.clone());
+                ranks.push((row as u32, Box::default()));
+                reads.push(None);
+            }
+            continue;
+        }
+        let takes = &models.takes[row];
+        if !takes.iter().all(|key| keys.contains(key)) {
+            continue;
+        }
+        let taken = from.is_none() || new.iter().any(|s| takes.contains(&s.key));
+        let stale: Vec<usize> = (begin..end)
+            .map(|place| there.row(place))
+            .filter(|i| reads[*i].as_ref().is_some_and(|r| r.one_of(&new)))
+            .collect();
+        if !taken && stale.is_empty() {
+            continue;
+        }
+        let mut one = models.row(base, row, t, states, &memo);
+        let n = one.several();
+        let mut last: Option<Box<[u8]>> = None;
+        for i in stale {
+            let pick: Box<[u8]> = ranks[i].1[..n].into();
+            if last.as_ref() == Some(&pick) {
+                continue; // (the second of one choice, written with the first)
+            }
+            let (written, read) = one.write(&pick);
+            for (letters, mut new) in written {
+                let of = |place: &usize| ranks[there.row(*place)].1 == letters;
+                let place = (begin..end).find(of).expect("a move written before");
+                let i = there.row(place);
+                reads[i] = Some(read.clone());
+                if **moves.at_row(i) != new {
+                    new.age = Age(Some(age));
+                    open |= !new.told(OPEN).is_null();
+                    moves.rewrite(i, Arc::new(new));
+                    changed.push(i as u32);
+                }
+            }
+            last = Some(pick);
+        }
+        if !taken {
+            continue;
+        }
+        for pick in one.picks(from.map(|_| &new[..])) {
+            let (written, read) = one.write(&pick);
+            for (letters, mut new) in written {
+                new.age = Age(Some(age));
+                open |= !new.told(OPEN).is_null();
+                moves.add_row(Arc::new(new));
+                ranks.push((row as u32, letters));
+                reads.push(Some(read.clone()));
+            }
+        }
     }
-    let now = |id: &Sym| became.get(id).cloned().unwrap_or_else(|| vec![*id]);
+    if from.is_some() && moves.len() > first {
+        // the new ones are in order: each goes before the first of a higher rank
+        let mut order: Vec<u32> = Vec::with_capacity(moves.len());
+        let mut at = 0;
+        for i in first..moves.len() {
+            let (mut low, mut high) = (at, first);
+            while low < high {
+                let middle = low.midpoint(high);
+                if ranks[there.row(middle)] < ranks[i] {
+                    low = middle + 1;
+                } else {
+                    high = middle;
+                }
+            }
+            order.extend((at..low).map(|place| there.row(place) as u32));
+            order.push(i as u32);
+            at = low;
+        }
+        order.extend((at..first).map(|place| there.row(place) as u32));
+        moves.put_in_order(Order::new(order));
+    }
+    // where the moves of each row of the model net begin
+    let mut starts: Vec<usize> = Vec::with_capacity(base.transitions.len() + 1);
+    for place in 0..moves.len() {
+        let row = ranks[moves.order().row(place)].0 as usize;
+        while starts.len() <= row {
+            starts.push(place);
+        }
+    }
+    starts.resize(base.transitions.len() + 1, moves.len());
+    let now = |id: &Sym| -> Vec<Sym> {
+        let row = base.transitions.index_of(*id);
+        row.map_or_else(
+            || vec![*id],
+            |row| {
+                (starts[row]..starts[row + 1])
+                    .map(|place| moves.at(place).id)
+                    .collect()
+            },
+        )
+    };
 
     base.breath.stage("states: moves", &out);
 
@@ -2107,7 +2324,7 @@ pub fn written_for(base: &Arc<PetriNet>, models: &Arc<Models>, states: &[State])
     out.cards = Arc::new(cards);
 
     base.breath.stage("states: what is counted", &out);
-    if base.transitions.numbers.is_some() {
+    if open && base.transitions.numbers.is_some() {
         moves.numbers = Some(Arc::new(Numbers::new(&moves)));
     }
     out.transitions = moves;
@@ -2118,7 +2335,13 @@ pub fn written_for(base: &Arc<PetriNet>, models: &Arc<Models>, states: &[State])
         models: models.clone(),
         held: states.to_vec(),
         ranks,
+        reads,
+        age,
         missed: Mutex::default(),
     }));
-    out
+    let grown = Grown {
+        first: first as u32,
+        changed,
+    };
+    (out, grown)
 }
