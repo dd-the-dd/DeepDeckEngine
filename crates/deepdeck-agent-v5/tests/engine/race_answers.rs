@@ -308,8 +308,8 @@ fn hidden_answer(darts: i32, hand: &str, alone: bool, positions: usize) -> (f64,
         let cards = list.iter().flat_map(|(name, n)| vec![*name; *n as usize]);
         cards.map(|name| at(name, json!({}))).collect()
     };
-    // (their upkeep: all of it is read up to the end of my next turn, and a turn of mine before that would only make it longer)
-    let position = json!({"turnNumber": 5, "activePlayerId": "opponent", "step": "upkeep", "players": [
+    // (at the end of my turn: my second main phase, with nothing to win there, would only make it longer)
+    let position = json!({"turnNumber": 5, "activePlayerId": "me", "step": "end", "players": [
         {"playerId": "me", "life": 4, "hand": [at(hand, json!({}))], "library": of(&library),
          "battlefield": [at("Mountain", json!({})), at("Cinder Hawk", json!({"tapped": true}))]},
         {"playerId": "opponent", "life": 3, "library": of(&[("Stray Spark", 2), ("Island", 2)]),
