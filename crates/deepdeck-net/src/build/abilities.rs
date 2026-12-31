@@ -24,9 +24,10 @@ use crate::cards::readers::{
     controller_of_self, copied_keywords, copies_for_each_target, counter_lock, counter_unless,
     creature_count_guards, damage_lifegain, destroys_damaged, discards_to_draw, entry_discards,
     event_amount, events_this_turn, imprint, is_type, keyword_abilities, keywords,
-    lifted_condition, mana_added, mana_value, moves_itself, number, own_counter_elsewhere,
-    own_entry, permanent_types, returned_types, swap, threshold_guards, trigger_modes, turns_over,
-    turns_over_when_won, unless_paid, unpayable_cost, untaps_entered, walk_effects,
+    lifted_condition, mana_added, mana_value, moves_itself, number, offered_at_a_price,
+    own_counter_elsewhere, own_entry, permanent_types, returned_types, swap, threshold_guards,
+    trigger_modes, turns_over, turns_over_when_won, unless_paid, unpayable_cost, untaps_entered,
+    walk_effects,
 };
 use crate::cards::walker::{TRIGGERING_OBJECTS, types_in};
 use crate::expr::Node;
@@ -1300,9 +1301,10 @@ impl Builder {
         let definition = self.card_def(side, name);
         // an enter trigger's arcs fold into the move that brings the permanent in, which reads them before it is there:
         // what counts the permanent counts it too (`devotion`)
-        let waits_there = sizes_the_team(rule)
-            .iter()
-            .any(|where_| self.matches(&definition, where_));
+        let team = sizes_the_team(rule);
+        // (nor is what its player may refuse to pay, "you may discard a card. If you do, ...": it is chosen once it is there)
+        let waits_there = team.iter().any(|where_| self.matches(&definition, where_))
+            || rule.get("condition").is_null() && offered_at_a_price(rule);
         let enters = events
             .iter()
             .any(|e| e.kind() == "enterBattlefield" && e.get("object").kind() == "self");
@@ -1364,7 +1366,8 @@ impl Builder {
                     && copied.is_none()
                 {
                     // a deck here counters triggered abilities (Stifle), or its effect is on each creature there, the one
-                    // entering among them, or it is a payment to make or refuse, or it may untap its target: the trigger waits where it can be, and resolves
+                    // entering among them, or it is a payment to make or refuse (an offer at a price among them), or it may
+                    // untap its target: the trigger waits where it can be, and resolves
                     // once that one is in play
                     let waits = self.waits_entered(side, name, index);
                     if events.len() == 1 {

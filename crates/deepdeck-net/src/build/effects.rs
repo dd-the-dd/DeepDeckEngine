@@ -20,9 +20,9 @@ use crate::cards::readers::{
     counters_put_before, dig, earthbent, effect_paths, exiled_to_play, flashback_grants, found_by,
     gives, graveyard_keyword, is_type, keyword_on_target, keywords, kicker, kicker_branch,
     looked_cards, modal_effects, node_at, number, optional_cost, own_counter, permanent_types,
-    read_in_flicker, sacrifices_itself, sacrifices_linked, searches, selection_mode, sends_itself,
-    shrink, swap, target_controllers, target_decision, target_power_life, target_pump, token_key,
-    unless_escaped, walk_effects,
+    read_in_flicker, sacrifices_itself, sacrifices_linked, searched_for, searches, selection_mode,
+    sends_itself, shrink, swap, target_controllers, target_decision, target_power_life,
+    target_pump, token_key, unless_escaped, walk_effects,
 };
 use crate::cards::repeated_process::{processes, read_process};
 use crate::expr::{Term, carried_const};
@@ -1769,7 +1769,14 @@ impl Builder {
         let pick = |picks: &mut Vec<(Ir, Sym, Sym)>, edge: Ir| {
             picks.push((edge, source.into(), target.into()))
         };
-        if source == "library" && target == "graveyard" {
+        if source == "library"
+            && target == "graveyard"
+            && same
+            && amount == one()
+            && searched_for(&r.rules, at)
+        {
+            pick(picks, edge.clone()); // a card looked for and put there (Entomb), by name
+        } else if source == "library" && target == "graveyard" {
             // mill: cards removed from the library, a counter that only grows
             let taken = least(amount, tok(sym!("lib:{owner}")));
             let arcs = ["lib", "libOut", "gy"].map(|zone| (sym!("{zone}:{owner}"), taken));
@@ -1891,7 +1898,8 @@ impl Builder {
             };
             inputs.push((hand, discard));
             outputs.extend(["gy", "discarded"].map(|zone| (sym!("{zone}:{owner}"), discard)));
-            if !paid && amount == one() {
+            // (as an ability resolves, what is paid is chosen then: "you may discard a card. If you do, ...")
+            if (!paid || at.ends_with(".cost")) && amount == one() && !done.get("where").truthy() {
                 picks.push((edge.clone(), "discard".into(), owner)); // which card: `_named_discards`
             }
         } else if source == "graveyard"

@@ -50,6 +50,7 @@ mod shares;
 mod spell_values;
 mod stated;
 mod storm;
+mod swap_choices;
 mod swap_loop;
 mod tolls;
 mod uncounterable;

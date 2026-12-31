@@ -1,6 +1,7 @@
 //! The targets of a trigger of mine: those the plan had in mind when the card was played, else the ones worth the most over the
 //! next turns, each played out by the net's move that takes it. Targets no move takes are counted by card.
 
+use super::unless::with_permanents;
 use super::{V5, ranked};
 use crate::agent::adversary::{Fit, fits_targets, named_ids};
 use crate::agent::decision::{Action, Card, Decision, attempt, text};
@@ -8,6 +9,7 @@ use crate::agent::planner::{meet, names};
 use crate::agent::stack::{read_stack, ways};
 use crate::agent::value::{Found, TreeAgent, me, signed};
 use crate::search::turn_tree::{Objet, Tirage, TurnTree};
+use deepdeck_net::build::flags::untap_chosen;
 use deepdeck_net::cards::game_pieces::paid_then_triggers;
 use deepdeck_net::cards::readers::mana_value;
 use deepdeck_net::pynum::first_max;
@@ -82,6 +84,40 @@ enum Done {
     Seen(Rc<Marking>),
 }
 
+/// "You may tap or untap target creature", its target chosen: the position once that permanent is turned, read on the board
+/// itself, and what was done to it. None for an ability that does anything else.
+pub(super) fn turned(
+    decision: &Decision,
+    rule: &Ir,
+    targets: &Ir,
+) -> Option<(Ir, Arc<Transition>)> {
+    untap_chosen(rule)?;
+    let aimed = named_ids(targets, false);
+    let [id] = aimed.iter().copied().collect::<Vec<Sym>>()[..] else {
+        return None;
+    };
+    let card = decision.game.permanent(Some(id))?;
+    let tapped = card.tapped();
+    let bare = decision.game.raw.with("stack", Ir::list(Vec::<Ir>::new()));
+    let seen = with_permanents(&bare, |held| {
+        Some(if held.get("instanceId").py_str() == id.as_str() {
+            held.with("tapped", !tapped)
+        } else {
+            held.clone()
+        })
+    });
+    let (does, says) = if tapped {
+        ("untapPermanent", "untap")
+    } else {
+        ("tapPermanent", "tap")
+    };
+    let label = sym!("{says} {}", called(decision, &card));
+    let mut way = Transition::new(sym!("turned:{id}"), "trigger", Some(me()), None, label);
+    way.tell("effect", does);
+    way.tell("mine", card.controller() == decision.player_id);
+    Some((seen, Arc::new(way)))
+}
+
 impl TreeAgent {
     /// The targets of a trigger put on the stack. None for any other question.
     pub(super) fn trigger_targets(&self, decision: &Decision) -> Option<Ir> {
@@ -137,8 +173,9 @@ impl TreeAgent {
             return Some(decision.choose(only));
         }
         let read = attempt(|| {
-            let weighed =
-                self.way_weighed(decision, item.as_ref()?, name, &options, kind, &|_| None);
+            let rule = item.as_ref()?.get("abilityRule");
+            let leaves = |at: usize| Some(turned(decision, rule, options[at].targets())?.0);
+            let weighed = self.way_weighed(decision, item.as_ref()?, name, &options, kind, &leaves);
             let best = weighed.ok().flatten()?;
             Some(decision.choose(&options[best]))
         });
