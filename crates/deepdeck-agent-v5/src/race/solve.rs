@@ -33,6 +33,10 @@ pub struct Given<'g> {
     pub kind: Kind,
     pub hands: [usize; 2],
     pub acts: Vec<&'g [Edge]>,
+    /// Only one of its moves is read.
+    pub half: bool,
+    /// The last plan found here, by hand and move.
+    pub plan: &'g [f64],
 }
 
 /// What an end is worth to each pair of hands, as far as it is read.
@@ -83,6 +87,9 @@ struct Line {
     by: [u32; 2],
 }
 struct Spot {
+    /// Its place among the given ones.
+    id: u32,
+    half: bool,
     kind: Kind,
     lines: [usize; 2],
     acts: usize,
@@ -106,6 +113,8 @@ pub struct Solved {
     pub cut: usize,
     /// How much of what the plans lead to is a game over.
     pub over: f64,
+    /// By given position, what it is worth to me on average; no number: the plans do not lead there.
+    pub worth: Vec<f32>,
 }
 
 #[derive(Default)]
@@ -128,6 +137,16 @@ pub struct Plans {
     cut: usize,
     /// The plans to start from, and the last ones found.
     now: Vec<f64>,
+    given: usize,
+}
+
+/// What `Plans::leads` tells of one of my moves at the start.
+pub struct Lead<'l> {
+    /// By leaf and pair of hands, and by given position read by halves: the odds to come there.
+    pub cells: &'l [Vec<f64>],
+    pub halves: &'l [f64],
+    /// The odds that all that is met is read.
+    pub read: f64,
 }
 
 fn each(by: Option<&Moved>, size: usize, mut f: impl FnMut(usize, usize, f64)) {
@@ -146,6 +165,9 @@ impl Plans {
         // (what only leads to another position is that one)
         let past = |mut id: u32| {
             for _ in 0..given.len() {
+                if given[id as usize].half {
+                    break;
+                }
                 match (&given[id as usize].kind, &given[id as usize].acts[..]) {
                     (Kind::Chance, [edges]) => match edges {
                         [one] if one.by.iter().all(Option::is_none) => id = one.to,
@@ -199,7 +221,7 @@ impl Plans {
             .for_each(|(k, id)| of[*id as usize] = k as u32);
         let (mut spots, mut lines): (Vec<Spot>, Vec<Line>) = (vec![], vec![]);
         let (mut by, mut known) = (vec![], FxHashMap::default());
-        let (mut at, mut plan, mut can) = ([0; 2], 0, vec![]);
+        let (mut at, mut plan, mut can, mut now) = ([0; 2], 0, vec![], vec![]);
         for id in &order {
             let g = &given[*id as usize];
             let first = lines.len();
@@ -224,6 +246,8 @@ impl Plans {
                 });
             }
             let spot = Spot {
+                id: *id,
+                half: g.half,
                 kind: g.kind.clone(),
                 lines: [first, lines.len()],
                 acts,
@@ -240,6 +264,10 @@ impl Plans {
                     });
                 }
                 plan = can.len();
+                now.resize(plan, 0.0);
+                if g.plan.len() == g.hands[side] * acts {
+                    now[spot.plan..].copy_from_slice(g.plan);
+                }
             }
             (0..2).for_each(|i| at[i] += g.hands[i]);
             spots.push(spot);
@@ -250,7 +278,8 @@ impl Plans {
             brought: [0, 1].map(|_| vec![0.0; lines.len()]),
             prior: prior.map(<[f64]>::to_vec),
             cut: back.len(),
-            now: vec![0.0; can.len()],
+            now,
+            given: given.len(),
             spots,
             lines,
             by,
@@ -463,9 +492,22 @@ impl Plans {
             let mut plan = self.shares(&learnt.sum);
             self.brings(&plan);
             let (mut slack, mut each, mut moves) = ([0.0; 2], 0.0, vec![]);
+            let mut there = vec![];
             for side in 0..2 {
                 self.weighs(leaves, side, &mut plan, false, None, &mut worth);
                 let value = worth[..self.prior[side].len()].to_vec();
+                if side == 0 {
+                    there = vec![f32::NAN; self.given];
+                    for (s, spot) in self.spots.iter().enumerate() {
+                        let mass = self.all[0][s] * self.all[1][s];
+                        if mass > 0.0 {
+                            let of = spot.at[0]..spot.at[0] + spot.size[0];
+                            let all = self.odds[0][of.clone()].iter().zip(&worth[of]);
+                            there[spot.id as usize] =
+                                (all.map(|(p, w)| p * w).sum::<f64>() / mass) as f32;
+                        }
+                    }
+                }
                 let first = self.weighs(leaves, side, &mut plan, true, None, &mut worth);
                 let gains = worth.iter().zip(&value).map(|(a, b)| (a - b).max(0.0));
                 slack[side] = gains
@@ -505,6 +547,7 @@ impl Plans {
                     rounds: round,
                     cut: self.cut,
                     over,
+                    worth: there,
                 };
                 self.now = plan;
             }
@@ -513,6 +556,17 @@ impl Plans {
             }
         }
         found
+    }
+
+    /// The last plan found at each given position where a side chooses.
+    pub fn found(&self) -> impl Iterator<Item = (u32, &[f64])> {
+        self.spots.iter().filter_map(|spot| match spot.kind {
+            Kind::Choice(side) => Some((
+                spot.id,
+                &self.now[spot.plan..][..spot.size[side] * spot.acts],
+            )),
+            _ => None,
+        })
     }
 
     /// Which of my hands at each leaf the one I hold can have become.
@@ -535,14 +589,14 @@ impl Plans {
 
     /// The odds of every pair of hands at every leaf, by the last plans, each move being tried `tries` of the time all the same:
     /// for my hand after each of these moves of the start, then for the other hands I may hold (when there is one). Told to `sees`
-    /// one after the other, with how much of it is a game over.
+    /// one after the other.
     pub fn leads(
         &mut self,
         leaves: &[Leaf],
         mine: usize,
         tries: f64,
         acts: &[usize],
-        sees: &mut dyn FnMut(&[Vec<f64>], f64),
+        sees: &mut dyn FnMut(&Lead),
     ) {
         let even = self.shares(&vec![0.0; self.can.len()]);
         let mut plan = self.shares(&self.now);
@@ -563,6 +617,8 @@ impl Plans {
             asked.push((all, None));
         }
         let mut out: Vec<Vec<f64>> = leaves.iter().map(|l| vec![0.0; l.worth.len()]).collect();
+        let mut halves = vec![0.0; self.given];
+        let mut clear = vec![0.0; self.spots.len()];
         for (from, act) in asked {
             let mut plan = plan.clone();
             if let (Some(act), Some(first)) = (act, first) {
@@ -571,15 +627,31 @@ impl Plans {
             }
             self.bring(0, &plan, &from);
             out.iter_mut().for_each(|o| o.fill(0.0));
-            let mut over = 0.0;
+            halves.fill(0.0);
+            clear.fill(0.0);
+            clear[0] = self.all[0][0] * self.all[1][0];
+            let mut read = 0.0;
             for (s, spot) in self
                 .spots
                 .iter()
                 .enumerate()
                 .filter(|(s, _)| self.all[0][*s] > 0.0)
             {
+                // (the share of the ways here that pass by nothing read by halves)
+                let mass = self.all[0][s] * self.all[1][s];
+                let share = if mass > 0.0 { clear[s] / mass } else { 0.0 };
+                if spot.half {
+                    halves[spot.id as usize] = mass;
+                } else {
+                    for l in
+                        (spot.lines[0]..spot.lines[1]).filter(|l| self.lines[*l].to != u32::MAX)
+                    {
+                        clear[self.lines[l].to as usize] +=
+                            share * self.brought[0][l] * self.brought[1][l];
+                    }
+                }
                 match spot.kind {
-                    Kind::End(_) => over += self.all[0][s] * self.all[1][s],
+                    Kind::End(_) => read += clear[s],
                     Kind::Grid(leaf) => {
                         let (leaf, out) = (&leaves[leaf as usize], &mut out[leaf as usize]);
                         let theirs = &self.odds[1][spot.at[1]..][..spot.size[1]];
@@ -589,14 +661,24 @@ impl Plans {
                             .zip(&self.odds[0][spot.at[0]..])
                             .filter(|r| *r.1 > 0.0)
                         {
-                            let here = &mut out[*row as usize * leaf.theirs..][..leaf.theirs];
-                            here.iter_mut().zip(theirs).for_each(|(o, q)| *o += p * q);
+                            let of = *row as usize * leaf.theirs..(*row as usize + 1) * leaf.theirs;
+                            let known = &leaf.known[of.clone()];
+                            for ((o, q), known) in out[of].iter_mut().zip(theirs).zip(known) {
+                                *o += p * q;
+                                if *known == Known::Read {
+                                    read += share * p * q;
+                                }
+                            }
                         }
                     }
                     _ => {}
                 }
             }
-            sees(&out, over);
+            sees(&Lead {
+                cells: &out,
+                halves: &halves,
+                read,
+            });
         }
     }
 
