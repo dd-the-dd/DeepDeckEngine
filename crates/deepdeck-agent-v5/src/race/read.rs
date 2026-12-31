@@ -74,6 +74,8 @@ struct Cast {
     reads: Vec<Sym>,
     /// What forbids it while it is there.
     guards: Vec<Guard>,
+    /// The cards that can be the other ones it takes, by rank under 64.
+    fits: u64,
 }
 
 pub struct Side {
@@ -671,18 +673,30 @@ impl Side {
                         .copied()
                         .collect();
                     let generic = t.generic.map(|(_, w)| w);
-                    if !ways.iter().any(|w| {
+                    // (the cards it may take from the hand: those the move names, and those it says fit)
+                    let from = format!("hand:{q}:");
+                    let named = t.inputs.iter().filter_map(|(p, w)| {
+                        let card = Sym::from(p.as_str().strip_prefix(from.as_str())?);
+                        (card != *name || w.value(&empty) > 1.0).then_some(card)
+                    });
+                    let told = t.told("fits").items().iter().filter_map(Ir::sym);
+                    let of = named.chain(told).filter_map(|c| rank.get(&c).copied());
+                    let fits = of.filter(|c| *c < 64).fold(0u64, |all, c| all | 1 << c);
+                    let same = ways.iter_mut().find(|w| {
                         w.cost == cost
                             && w.generic == generic
                             && w.guards == guards
                             && w.reads == reads
-                    }) {
-                        ways.push(Cast {
+                    });
+                    match same {
+                        Some(way) => way.fits |= fits,
+                        None => ways.push(Cast {
                             cost,
                             generic,
                             reads,
                             guards,
-                        });
+                            fits,
+                        }),
                     }
                 }
             }
@@ -1556,6 +1570,14 @@ impl Reader {
                         mana: if card.land { 0 } else { NEVER },
                         ..Cost::default()
                     });
+                (card.fits, card.full) = (0, None);
+                if card.cost.others > 0 {
+                    let ways = side.casts[at].iter();
+                    let taking = ways.clone().filter(|w| w.cost.others > 0);
+                    card.fits = taking.fold(0, |all, w| all | w.fits);
+                    let mana = ways.map(price).filter(|c| c.others == 0 && c.mana < NEVER);
+                    card.full = mana.min_by_key(|c| c.mana);
+                }
                 let closes = |of: &Set<Sym>| {
                     closers.iter().any(|(owner, kind)| {
                         *owner != s
@@ -1735,6 +1757,23 @@ impl Reader {
         ir!({"byHand": by_hand, "win": share(found.mine), "lose": share(found.theirs), "unread": share(found.unread),
             "value": found.value().map_or(Ir::Null, share), "mine": side(0), "theirs": side(1),
             "leads": at.first == 0, "readMicros": 1e6 * read, "leafMicros": 1e6 * took})
+    }
+
+    /// For the record: who arrives first by what the other side may hold, and what reading it cost, the position apart; `kept`:
+    /// so many situations at once.
+    pub fn row_told(
+        &self,
+        marking: &Marking,
+        shown: bool,
+        kept: usize,
+        counts: Option<[usize; 2]>,
+    ) -> Ir {
+        let at = self.position(marking);
+        let (tables, seats) = ([&at.tables[0], &at.tables[1]], [&at.seats[0], &at.seats[1]]);
+        let began = std::time::Instant::now();
+        let found = routes::chain::row(tables, seats, (at.first, at.begins), shown, kept, counts);
+        let took = began.elapsed().as_secs_f64();
+        super::told::said(&found).with("micros", 1e6 * took)
     }
 
     /// For the record: both hazards, and what they say together.

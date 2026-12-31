@@ -76,6 +76,10 @@ pub struct Card {
     pub sweeps: Vec<Sweep>,
     /// The cards of its own side it can put into the graveyard.
     pub throws: Vec<Throw>,
+    /// The cards that can be the other ones its cost takes, by rank under 64; none told: any.
+    pub fits: u64,
+    /// What it costs in mana alone, when its cost takes other cards.
+    pub full: Option<Cost>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
