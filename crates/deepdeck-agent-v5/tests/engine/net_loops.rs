@@ -3,7 +3,7 @@
 use crate::{Match, Printed, answer, at, compiled, nothing, read};
 use deepdeck_agent_v5::deck::deck_lines::DeckLines;
 use deepdeck_net::Ir;
-use serde_json::json;
+use serde_json::{Value, json};
 use std::rc::Rc;
 
 const LENS: Printed = (
@@ -43,6 +43,10 @@ const SINKER: Printed = (
 );
 const OGRE: Printed = ("Plain Ogre", "Creature — Ogre", "{1}{R}", "3/3", "");
 const MOUNTAIN: Printed = ("Mountain", "Basic Land — Mountain", "", "", "{T}: Add {R}.");
+
+fn named(names: &[&str]) -> Vec<Value> {
+    names.iter().map(|n| at(n, json!({}))).collect()
+}
 
 fn lines(cards: &[Printed]) -> Rc<DeckLines> {
     let deck: Vec<Ir> = cards
@@ -101,9 +105,9 @@ fn the_card_that_finds_the_missing_piece_comes_first() {
         "turnNumber": 5, "activePlayerId": "me", "step": "precombatMain",
         "players": [
             {"playerId": "me", "life": 20, "landsPlayedThisTurn": 1,
-             "library": ["Mountain", "Spark Press", "Mountain", "Mountain"].map(|n| at(n, json!({}))),
-             "hand": ["Plain Ogre", "Scrap Sinker"].map(|n| at(n, json!({}))),
-             "battlefield": ["Scrap Swapper", "Sly Lens", "Mountain", "Mountain"].map(|n| at(n, json!({})))},
+             "library": named(&["Mountain", "Spark Press", "Mountain", "Mountain"]),
+             "hand": named(&["Plain Ogre", "Scrap Sinker"]),
+             "battlefield": named(&["Scrap Swapper", "Sly Lens", "Mountain", "Mountain"])},
             {"playerId": "opponent", "life": 20, "library": vec![at("Mountain", json!({})); 12]},
         ],
     });
