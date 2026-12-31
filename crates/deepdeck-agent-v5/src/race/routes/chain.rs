@@ -914,17 +914,22 @@ impl<'a> Chain<'a> {
     /// What takes creatures takes them at once, the best first.
     fn removes(&self, key: &mut Key, i: usize) {
         loop {
-            let mut units: Vec<usize> = (0..UNITS).filter(|u| key.units[*u] != NONE).collect();
-            units.sort_by(|a, b| {
-                self.left(key.units[*b], i)
-                    .total_cmp(&self.left(key.units[*a], i))
+            let stops = self.stops.iter().enumerate();
+            let mut stops = stops.filter(|(at, _)| key.stops >> (4 * at) & 15 > 0);
+            if !stops.any(|(_, s)| s.0.board) {
+                break;
+            }
+            let mut units: [(f64, usize); UNITS] = std::array::from_fn(|u| match key.units[u] {
+                NONE => (0.0, u),
+                unit => (self.left(unit, i), u),
             });
+            units.sort_unstable_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
             let mut done = true;
-            for at in units {
+            for (_, at) in units.into_iter().filter(|(left, _)| *left > 0.0) {
                 let unit = key.units[at];
                 let body = self.body(unit, i);
                 let card = self.threat(usize::from(unit >> 4)).0.card;
-                if body.apart || self.left(unit, i) <= 0.0 {
+                if body.apart {
                     continue;
                 }
                 let after = *key;
