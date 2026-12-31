@@ -49,6 +49,8 @@ const ANY: u32 = u32::MAX;
 const ROWS: usize = 16;
 /// The pairs of hands of all the ends, at most: half a gigabyte.
 const CELLS: usize = 10_000_000;
+/// The hands of all the positions, at most: some lists of as many numbers.
+const HELD: usize = 15_000_000;
 /// How often a move the plans leave out is read all the same.
 const TRIES: f64 = 0.1;
 /// The plans are improved so many times each time more is read, at most.
@@ -84,8 +86,10 @@ pub struct Grid<'a> {
     change: [(f64, f64); 3],
     took: [(f64, f64); 3],
     cells: usize,
+    held: usize,
     /// The positions just read with all their moves, and what each was worth before.
     widened: Vec<(u32, f64)>,
+    older: Vec<(u32, f64)>,
     /// Nothing is left to read.
     done: bool,
     prior: [Vec<f64>; 2],
@@ -130,7 +134,9 @@ impl<'a> Grid<'a> {
             values: FxHashMap::default(),
             took: Default::default(),
             cells: 0,
+            held: 0,
             widened: vec![],
+            older: vec![],
             done: false,
             shares: vec![],
             change: Default::default(),
@@ -155,7 +161,8 @@ impl<'a> Grid<'a> {
             self.table.start(self.rounds);
         }
         let (root, cards, tops) = self.table.begins();
-        (self.nodes, self.left, self.solved, self.widened) = Default::default();
+        (self.nodes, self.left, self.solved) = Default::default();
+        (self.widened, self.older) = Default::default();
         (self.known, self.grids, self.stuck) = Default::default();
         (
             self.ends,
@@ -166,6 +173,7 @@ impl<'a> Grid<'a> {
             self.lent,
             self.lends,
             self.cells,
+            self.held,
             self.done,
         ) = Default::default();
         (self.opened, self.merged, self.lost) = (0, 0, 0);
@@ -236,6 +244,9 @@ impl<'a> Grid<'a> {
                 None
             }
         };
+        self.held += (0..2)
+            .map(|i| self.hands[i].set(sets[i]).len())
+            .sum::<usize>();
         self.nodes.push(Node {
             at,
             sets,
@@ -595,7 +606,8 @@ impl<'a> Grid<'a> {
             let share = f64::max(0.05, 0.7 * spent);
             let hurry = || began.elapsed().as_secs_f64() > share || stop() || late();
             let mut solved = plans.solve(&self.leaves, self.mine, BETWEEN, &hurry);
-            let before = std::mem::take(&mut self.widened);
+            // (what a new move leads to has its first estimates one reading later)
+            let before = std::mem::replace(&mut self.older, std::mem::take(&mut self.widened));
             for (id, before) in before {
                 let now = f64::from(solved.worth[id as usize]);
                 if !now.is_nan() {
@@ -796,8 +808,11 @@ impl<'a> Grid<'a> {
                 most(&mut halves, lead.halves);
             },
         );
-        let mean = |(sum, n): (f64, f64)| if n > 0.0 { sum / n } else { 1.0 };
-        let gain = [0, 1, 2].map(|k| mean(self.change[k]) / mean(self.took[k]).max(1e-6));
+        // (as if each had once changed everything: a few that changed nothing do not say that none ever will)
+        let gain = [0, 1, 2].map(|k| {
+            let ((change, n), (took, times)) = (self.change[k], self.took[k]);
+            (change + 1.0) / (n + 1.0) / ((took + 1e-3) / (times + 1.0))
+        });
         let mut order: Vec<(f32, u32, u32)> = vec![];
         for (l, leaf) in self.leaves.iter().enumerate() {
             for (row, known) in leaf.known.chunks(leaf.theirs).enumerate() {
@@ -818,7 +833,7 @@ impl<'a> Grid<'a> {
                 }
             }
         }
-        if self.cells < CELLS && self.nodes.len() < self.read.positions {
+        if self.cells < CELLS && self.held < HELD && self.nodes.len() < self.read.positions {
             let half = self.nodes.iter().enumerate().filter(|n| n.1.half);
             order.extend(half.map(|(id, _)| ((gain[2] * halves[id]) as f32, u32::MAX, id as u32)));
         } else if self.nodes.iter().any(|n| n.half) {
@@ -898,7 +913,7 @@ impl<'a> Grid<'a> {
             "stuck": Ir::map(stuck.collect::<Vec<_>>()), "again": self.again as i64, "wasted": self.wasted as i64,
             "matters": list(matters.to_vec()), "myHandOdds": self.prior[0].get(self.mine).copied().unwrap_or(0.0),
             "change": list(self.change.map(|(sum, n)| share(sum / n.max(1.0) / 2.0)).to_vec()),
-            "cells": self.cells as i64, "public": self.table.len() as i64, "publicRead": self.table.read() as i64, "grid": list(most.to_vec()),
+            "cells": self.cells as i64, "held": self.held as i64, "public": self.table.len() as i64, "publicRead": self.table.read() as i64, "grid": list(most.to_vec()),
             "grids": self.nodes.iter().filter(ends).count() as i64, "apartGrids": self.grids.len() as i64,
             "took": list(self.took.map(|(sum, n)| Ir::from(sum / n.max(1.0))).to_vec()), "moved": edges as i64, "time": seconds});
         let Some(solved) = self.solved.as_ref().filter(|_| whole) else {
