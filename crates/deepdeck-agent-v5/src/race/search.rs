@@ -1720,6 +1720,14 @@ impl<'a> Search<'a> {
     /// one line read under them.
     fn follow(&mut self, id: u32, path: &[u32], wide: bool) -> Option<u32> {
         let node = &self.nodes[id as usize];
+        // (a line begun is read to its end before another: until then it says nothing)
+        let begun = node.branches.iter().map(|b| b.1).filter(|to| {
+            let kid = &self.nodes[*to as usize];
+            kid.tried > 0 && kid.seen.is_none() && !self.shut(*to) && !path.contains(to)
+        });
+        if let Some(to) = begun.max_by_key(|to| self.nodes[*to as usize].tried) {
+            return Some(to);
+        }
         if wide && matches!(node.kind, Kind::Mine | Kind::Theirs) {
             let open = node.branches.iter().map(|b| b.1);
             let open = open.filter(|to| !self.shut(*to) && !path.contains(to));
@@ -1753,7 +1761,9 @@ impl<'a> Search<'a> {
             self.nodes[id as usize].plays = Some(plays);
         }
         let node = &self.nodes[id as usize];
-        let gap = |n: &Node| n.high - n.low;
+        // (what chance decides: each its share of what is opened, by its odds. A width that does not move would keep to the
+        // likeliest one, and no other choice of mine would ever be read)
+        let gap = |n: &Node| (n.high - n.low) / f64::from(n.tried + 1);
         let mut best: Option<((f64, f64), u32)> = None;
         for (i, (p, to, _)) in node.branches.iter().enumerate() {
             let kid = &self.nodes[*to as usize];
