@@ -9,7 +9,7 @@ use deepdeck_net::cards::cast_profile::matches;
 use deepdeck_net::pynum::first_max;
 use deepdeck_net::pyrandom::Random;
 use deepdeck_net::{Ir, Map, Marking, Set, Sym, sym};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 pub const HAND: usize = 7;
@@ -17,13 +17,12 @@ pub const HAND: usize = 7;
 pub const SMALLEST: usize = 5;
 /// Turns played out, the two players' together.
 pub const TURNS: usize = 1;
-/// The deals a hand is played out on, at least; more while it cannot be told from a mulligan and time is left.
 pub const PLAYOUTS: usize = 24;
 pub const LEAST: usize = 4;
-/// The deals each random hand of a mulligan is played out on.
-pub const DEALS: usize = 4;
-/// The standard errors between a hand and a mulligan from which no more of either is played.
+/// The standard errors by which a hand must be worse than the mulligan to be given up,
 pub const DOUBT: f64 = 2.0;
+/// and the part of the spread of the mulligan's hands.
+pub const CLEAR: f64 = 0.75;
 /// The ways to choose the bottom that are played out; the others are only read as they stand.
 pub const SHORTLIST: usize = 3;
 
@@ -48,108 +47,16 @@ impl Worth {
     }
 }
 
-/// By way to choose the bottom, what each deal gave: the same deals for every way.
-type Deals = Vec<Vec<f64>>;
-
-/// What cards are worth with the best of these ways, or `instead` when giving them up is worth more, and how often it is. The
-/// choice is made on every other deal and valued on the rest, then the other way round: the best of several averages of the
-/// deals it was chosen on is worth less than it looks.
-fn valued(deals: &[Vec<f64>], instead: Option<f64>) -> (f64, f64) {
-    let first = deals.first().expect("a way");
-    if deals.len() == 1 && instead.is_none() {
-        return (mean(first), 0.0);
-    }
-    let part = |way: &Vec<f64>, from: usize| {
-        let step = if first.len() < 2 { 1 } else { 2 };
-        let from = if first.len() < 2 { 0 } else { from };
-        mean(
-            &way.iter()
-                .skip(from)
-                .step_by(step)
-                .copied()
-                .collect::<Vec<f64>>(),
-        )
-    };
-    let (mut worth, mut given_up) = (0.0, 0.0);
-    for half in [0, 1] {
-        let looks = |way: &&Vec<f64>| part(way, half);
-        let best = first_max(deals.iter(), looks).expect("a way");
-        match instead {
-            Some(other) if part(best, half) < other => {
-                worth += other / 2.0;
-                given_up += 0.5;
-            }
-            _ => worth += part(best, 1 - half) / 2.0,
-        }
-    }
-    (worth, given_up)
-}
-
-/// Random hands of seven of one deck, each played out at every size it may be kept at.
-pub struct Sevens {
-    cards: Vec<Sym>,
-    /// The sizes a mulligan may lead to, the largest first.
-    sizes: Vec<usize>,
-    rng: RefCell<Random>,
-    /// By hand and by size.
-    hands: RefCell<Vec<Vec<Deals>>>,
-}
-
-impl Sevens {
-    fn new(deck: &Map<Sym, i64>, seed: i64, sizes: &[usize]) -> Self {
-        let mut listed: Vec<(Sym, i64)> = deck.iter().map(|(c, n)| (*c, *n)).collect();
-        listed.sort();
-        Self {
-            cards: listed
-                .into_iter()
-                .flat_map(|(c, n)| std::iter::repeat_n(c, n as usize))
-                .collect(),
-            sizes: sizes.to_vec(),
-            rng: RefCell::new(Random::new(seed)),
-            hands: RefCell::default(),
-        }
-    }
-
-    fn draw(&self) -> Vec<Sym> {
-        self.rng.borrow_mut().sample(&self.cards, HAND)
-    }
-
-    /// This hand played out, as `hands` reads its cards: like one that is really held (`Hands::against`), on fewer deals.
-    fn play(&self, hands: &OpeningHands, seven: &[Sym]) {
-        let from = DEALS * self.hands.borrow().len();
-        let at_size = |size: &usize| {
-            let ways = hands.splits(seven, *size, SHORTLIST);
-            let mut deals: Deals = vec![vec![]; ways.len()];
-            (from..from + DEALS).for_each(|n| hands.deal(&ways, &mut deals, n));
-            deals
-        };
-        let played = self.sizes.iter().map(at_size).collect();
-        self.hands.borrow_mut().push(played);
-    }
-
-    /// What a mulligan to `size` cards is worth: such a hand is kept, or given up for the next size when that is worth more.
-    pub fn after(&self, size: usize) -> Option<Worth> {
-        let at = self.sizes.iter().position(|s| *s == size)?;
-        let next = self.sizes.get(at + 1).and_then(|next| self.after(*next));
-        let hands = self.hands.borrow();
-        if hands.len() < LEAST {
-            return None;
-        }
-        let instead = next.as_ref().map(|next| next.mean);
-        let (values, given_up): (Vec<f64>, Vec<f64>) =
-            hands.iter().map(|hand| valued(&hand[at], instead)).unzip();
-        let mut worth = Worth::of(&values);
-        if let Some(next) = next {
-            worth.error = worth.error.hypot(mean(&given_up) * next.error);
-        }
-        Some(worth)
-    }
+pub fn clearly_worse(hand: &Worth, mulligan: &Worth) -> bool {
+    hand.mean + DOUBT * hand.error.hypot(mulligan.error) + CLEAR * mulligan.spread < mulligan.mean
 }
 
 /// The hands of one deck, on the net of that deck alone.
 pub struct OpeningHands {
     pub tree: Rc<TurnTree>,
     pub deck: Map<Sym, i64>,
+    /// By number of cards kept: what a mulligan to it is worth.
+    pub after: RefCell<Map<usize, Worth>>,
     bare: Marking,
     seed: i64,
     /// The hand the tree's tables are for,
@@ -157,6 +64,8 @@ pub struct OpeningHands {
     /// and its position: another reader of the same tree makes its own.
     from: RefCell<Option<Rc<Marking>>>,
     cards: Vec<Sym>,
+    /// The mulligans tried by `prepare`, at most.
+    pub most: Cell<usize>,
 }
 
 fn counted(cards: &[Sym]) -> Map<Sym, i64> {
@@ -232,6 +141,7 @@ impl OpeningHands {
         cards.sort();
         Self {
             tree,
+            after: RefCell::default(),
             bare,
             seed,
             played: RefCell::default(),
@@ -241,6 +151,7 @@ impl OpeningHands {
                 .flat_map(|(c, n)| std::iter::repeat_n(c, n as usize))
                 .collect(),
             deck,
+            most: Cell::new(100),
         }
     }
 
@@ -335,10 +246,58 @@ impl OpeningHands {
             .collect()
     }
 
-    /// Each of these ways played out on the n-th deal.
-    fn deal(&self, ways: &[(Vec<Sym>, Vec<Sym>)], deals: &mut Deals, n: usize) {
-        for ((kept, bottom), values) in ways.iter().zip(deals) {
-            values.push(self.play(kept, bottom, n));
+    /// (what these cards are worth with `size` of them kept, the cards to put on the bottom); None when the time was too
+    /// short to say.
+    pub fn weigh(
+        &self,
+        cards: &[Sym],
+        size: usize,
+        seconds: f64,
+        playouts: usize,
+        now: &dyn Fn() -> f64,
+    ) -> Option<(Worth, Vec<Sym>)> {
+        let until = now() + seconds;
+        let ways = self.splits(cards, size, SHORTLIST);
+        let mut got: Vec<Vec<f64>> = vec![vec![]; ways.len()];
+        for n in 0..playouts {
+            for ((kept, bottom), values) in ways.iter().zip(&mut got) {
+                if now() >= until {
+                    break;
+                }
+                values.push(self.play(kept, bottom, n));
+            }
+        }
+        let first = got[0].len();
+        let done: Vec<(Worth, &Vec<Sym>)> = got
+            .iter()
+            .zip(&ways)
+            .filter(|(v, _)| v.len() == first && !v.is_empty())
+            .map(|(v, way)| (Worth::of(v), &way.1))
+            .collect();
+        if done
+            .first()
+            .is_none_or(|(worth, _)| worth.playouts < LEAST.min(playouts))
+        {
+            return None;
+        }
+        first_max(done, |x| x.0.mean).map(|(worth, bottom)| (worth, bottom.clone()))
+    }
+
+    /// What a mulligan to each size is worth: random hands, each played out once.
+    pub fn prepare(&self, seconds: f64, now: &dyn Fn() -> f64) {
+        let mut rng = Random::new(self.seed);
+        for (size, part) in [(HAND - 1, 0.6), (HAND - 2, 0.4)] {
+            let until = now() + part * seconds;
+            let mut values = vec![];
+            while now() < until && values.len() < self.most.get() {
+                let (kept, bottom) = self
+                    .splits(&rng.sample(&self.cards, HAND), size, 1)
+                    .swap_remove(0);
+                values.push(self.play(&kept, &bottom, values.len()));
+            }
+            if values.len() >= LEAST {
+                self.after.borrow_mut().insert(size, Worth::of(&values));
+            }
         }
     }
 }
@@ -378,6 +337,7 @@ pub type HandNet<'a> = &'a dyn Fn(&Set<Sym>) -> Found<(Rc<TurnTree>, Marking)>;
 /// worth what such hands are worth, read the same way: the two sides of the comparison miss the same things.
 pub struct HandsAtHand {
     pub deck: Map<Sym, i64>,
+    pub after: RefCell<Map<usize, Worth>>,
     first: bool,
     seed: i64,
 }
@@ -389,7 +349,12 @@ impl HandsAtHand {
             .filter(|(_, n)| **n > 0)
             .map(|(c, n)| (*c, *n))
             .collect();
-        Self { deck, first, seed }
+        Self {
+            deck,
+            after: RefCell::default(),
+            first,
+            seed,
+        }
     }
 
     pub fn of(&self, cards: &[Sym], made: HandNet) -> Found<OpeningHands> {
@@ -400,60 +365,57 @@ impl HandsAtHand {
     }
 }
 
-/// How the opening hands of my deck are read: on its whole net, or on a net each.
-pub enum Reader {
-    Whole(OpeningHands),
-    AtHand(HandsAtHand),
-}
-
-/// The opening hands of one deck, and what its mulligans are worth.
-pub struct Hands {
-    reader: Reader,
-    sevens: Sevens,
-}
-
-/// Cards kept, against a mulligan.
-pub struct Weighed {
-    pub worth: Worth,
-    pub bottom: Vec<Sym>,
-    pub mulligan: Option<Worth>,
-}
-
-/// Random hands played out for every player's start (`ways`), each hand on the same net: `most` of them, at most. The hands no
-/// net could be made for are left out: how many.
-pub fn prepare(
-    ways: &[Hands],
+/// `OpeningHands::prepare` for hands that each need a net: every random hand serves both players' starts (`ways`) and both sizes.
+/// `most`: the hands tried, at most. The hands no net could be made for are left out: how many.
+pub fn prepare_at_hand(
+    ways: &[HandsAtHand],
     seconds: f64,
     most: usize,
     now: &dyn Fn() -> f64,
     made: HandNet,
 ) -> usize {
-    let until = now() + seconds;
+    let (mut rng, until) = (Random::new(ways[0].seed), now() + seconds);
+    let mut listed: Vec<(Sym, i64)> = ways[0].deck.iter().map(|(c, n)| (*c, *n)).collect();
+    listed.sort();
+    let cards: Vec<Sym> = listed
+        .into_iter()
+        .flat_map(|(c, n)| std::iter::repeat_n(c, n as usize))
+        .collect();
+    let mut values: Map<(usize, usize), Vec<f64>> = (0..ways.len())
+        .flat_map(|i| [HAND - 1, HAND - 2].map(|size| ((i, size), vec![])))
+        .collect();
     let (mut n, mut without) = (0, 0);
     while n < most && now() < until {
-        let seven = ways[0].sevens.draw();
-        if ways.iter().any(|way| way.try_out(&seven, made).is_err()) {
-            without += 1; // (the net is that of the cards, whoever begins)
+        let seven = rng.sample(&cards, HAND);
+        for (i, way) in ways.iter().enumerate() {
+            let Ok(hands) = way.of(&seven, made) else {
+                without += 1;
+                break; // (the net is that of the cards, whoever begins)
+            };
+            for size in [HAND - 1, HAND - 2] {
+                let (kept, bottom) = hands.splits(&seven, size, 1).swap_remove(0);
+                values[&(i, size)].push(hands.play(&kept, &bottom, n));
+            }
         }
         n += 1;
+    }
+    for ((i, size), found) in values.iter().filter(|(_, found)| found.len() >= LEAST) {
+        ways[*i].after.borrow_mut().insert(*size, Worth::of(found));
     }
     without
 }
 
+/// How the opening hands of my deck are read: on its whole net, or on a net each.
+pub enum Hands {
+    Whole(OpeningHands),
+    AtHand(HandsAtHand),
+}
+
 impl Hands {
-    /// `sizes`: those a mulligan may lead to, the largest first.
-    pub fn new(reader: Reader, seed: i64, sizes: &[usize]) -> Self {
-        let deck = match &reader {
-            Reader::Whole(hands) => &hands.deck,
-            Reader::AtHand(hands) => &hands.deck,
-        };
-        let sevens = Sevens::new(deck, seed, sizes);
-        Self { reader, sevens }
-    }
     pub fn deck(&self) -> &Map<Sym, i64> {
-        match &self.reader {
-            Reader::Whole(hands) => &hands.deck,
-            Reader::AtHand(hands) => &hands.deck,
+        match self {
+            Self::Whole(hands) => &hands.deck,
+            Self::AtHand(hands) => &hands.deck,
         }
     }
     /// A card as my deck names it: one with two faces is "Front // Back" there, and shows its front in a hand.
@@ -467,121 +429,45 @@ impl Hands {
     }
     /// What a mulligan to `size` cards is worth.
     pub fn after(&self, size: usize) -> Option<Worth> {
-        self.sevens.after(size)
-    }
-
-    fn try_out(&self, seven: &[Sym], made: HandNet) -> Found<()> {
-        match &self.reader {
-            Reader::Whole(hands) => self.sevens.play(hands, seven),
-            Reader::AtHand(hands) => self.sevens.play(&hands.of(seven, made)?, seven),
+        match self {
+            Self::Whole(hands) => &hands.after,
+            Self::AtHand(hands) => &hands.after,
         }
-        Ok(())
+        .borrow()
+        .get(&size)
+        .cloned()
     }
-
-    /// These cards with `size` of them kept, against a mulligan to `next` cards (None: they are kept whatever they are worth).
-    /// After `playouts` deals, more of the side that is known the least, until the two can be told apart or `seconds` have
-    /// passed; no more with `counted`. The net of the hand is made on the same time, a third of which is left at least.
-    /// None when the time was too short to say.
-    #[allow(clippy::too_many_arguments)]
-    pub fn against(
+    /// The net of the hand is made on the same time, a third of which is left at least.
+    pub fn weigh(
         &self,
         cards: &[Sym],
         size: usize,
-        next: Option<usize>,
         seconds: f64,
-        (playouts, counted): (usize, bool),
+        playouts: usize,
         now: &dyn Fn() -> f64,
         made: HandNet,
-    ) -> Found<Option<Weighed>> {
-        let until = now() + seconds;
-        let own;
-        let hands = match &self.reader {
-            Reader::Whole(hands) => hands,
-            Reader::AtHand(hands) => {
-                own = hands.of(cards, made)?;
-                &own
+    ) -> Found<Option<(Worth, Vec<Sym>)>> {
+        Ok(match self {
+            Self::Whole(hands) => hands.weigh(cards, size, seconds, playouts, now),
+            Self::AtHand(hands) => {
+                let until = now() + seconds;
+                let hands = hands.of(cards, made)?;
+                hands.weigh(
+                    cards,
+                    size,
+                    (until - now()).max(seconds / 3.0),
+                    playouts,
+                    now,
+                )
             }
-        };
-        let until = until.max(now() + seconds / 3.0);
-        let ways = hands.splits(cards, size, SHORTLIST);
-        let mut deals: Deals = vec![vec![]; ways.len()];
-        let mut without = 0;
-        let mut n = 0;
-        while now() < until {
-            if n >= playouts {
-                let mulligan = next.and_then(|next| self.after(next));
-                let Some(mulligan) = mulligan.filter(|_| !counted) else {
-                    break;
-                };
-                let worth = held(&deals);
-                let doubt = DOUBT * worth.error.hypot(mulligan.error);
-                if (worth.mean - mulligan.mean).abs() >= doubt {
-                    break;
-                }
-                if mulligan.error > worth.error && without < LEAST {
-                    if self.try_out(&self.sevens.draw(), made).is_err() {
-                        without += 1;
-                    }
-                    continue;
-                }
-            }
-            hands.deal(&ways, &mut deals, n);
-            n += 1;
-        }
-        if n < LEAST.min(playouts) || n == 0 {
-            return Ok(None);
-        }
-        let best = first_max(0..ways.len(), |way: &usize| mean(&deals[*way]));
-        Ok(Some(Weighed {
-            worth: held(&deals),
-            bottom: ways[best.expect("a way")].1.clone(),
-            mulligan: next.and_then(|next| self.after(next)),
-        }))
+        })
     }
-
     /// The best-looking cards to put on the bottom.
     pub fn bottom(&self, cards: &[Sym], size: usize, made: HandNet) -> Found<Vec<Sym>> {
-        let mut splits = match &self.reader {
-            Reader::Whole(hands) => hands.splits(cards, size, 1),
-            Reader::AtHand(hands) => hands.of(cards, made)?.splits(cards, size, 1),
+        let mut splits = match self {
+            Self::Whole(hands) => hands.splits(cards, size, 1),
+            Self::AtHand(hands) => hands.of(cards, made)?.splits(cards, size, 1),
         };
         Ok(splits.swap_remove(0).1)
-    }
-}
-
-/// What cards played out on these deals are worth.
-fn held(deals: &[Vec<f64>]) -> Worth {
-    let best = first_max(deals.iter(), |way: &&Vec<f64>| mean(way));
-    Worth {
-        mean: valued(deals, None).0,
-        ..Worth::of(best.expect("a way"))
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// Two ways that are each as good as the other: the better average on two deals is luck.
-    #[test]
-    fn the_best_of_two_ways_is_not_valued_on_the_deals_it_was_chosen_on() {
-        let deals = vec![vec![1.0, 0.0], vec![0.0, 1.0]];
-        assert_eq!(valued(&deals, None).0, 0.0);
-        assert_eq!(valued(&[vec![0.5, 0.25]], None), (0.375, 0.0));
-    }
-
-    /// Hands of six worth 1 or -1, of five worth 0: the bad ones are given up.
-    #[test]
-    fn a_mulligan_counts_the_right_to_take_another() {
-        let deck: Map<Sym, i64> = [(Sym::new("Island"), 20)].into_iter().collect();
-        let sevens = Sevens::new(&deck, 1, &[6, 5]);
-        assert_eq!(sevens.after(6), None);
-        for n in 0..8 {
-            let six = if n % 2 == 0 { 1.0 } else { -1.0 };
-            let played = vec![vec![vec![six; DEALS]], vec![vec![0.0; DEALS]]];
-            sevens.hands.borrow_mut().push(played);
-        }
-        assert_eq!(sevens.after(5).map(|w| w.mean), Some(0.0));
-        assert_eq!(sevens.after(6).map(|w| w.mean), Some(0.5));
     }
 }

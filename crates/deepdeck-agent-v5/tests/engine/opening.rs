@@ -10,8 +10,6 @@ use deepdeck_net::Ir;
 
 const ISLAND: Printed = ("Island", "Basic Land — Island", "", "", "{T}: Add {U}.");
 const BEAR: Printed = ("Bear", "Creature — Bear", "{1}{G}", "2/2", "");
-const FOREST: Printed = ("Forest", "Basic Land — Forest", "", "", "{T}: Add {G}.");
-const GIANT: Printed = ("Tall Giant", "Creature — Giant", "{4}{G}", "5/5", "");
 
 /// A game of two decks, before its opening hands are kept.
 fn begun(cards: &Match, seed: u64) -> GameEngine {
@@ -87,44 +85,4 @@ fn a_hand_with_a_two_faced_card_is_weighed() {
         }
         assert!(hands >= 6 && bottoms >= 3, "{hands} hands, {bottoms} cards");
     }
-}
-
-/// A hand is given up as soon as a mulligan is worth more, by however little, and kept when it is worth as much.
-#[test]
-fn a_hand_worth_less_than_a_mulligan_is_not_kept() {
-    let cards = Match::new(&[FOREST, BEAR, GIANT], &[ISLAND]);
-    let deck: Vec<Ir> = read(&cards.decks[0])
-        .items()
-        .iter()
-        .flat_map(|c| vec![c.with("section", "main"); crate::COPIES])
-        .collect();
-    let agent = cards.counted_agent(false);
-    let (mut kept, mut given_up) = (0, 0);
-    for seed in 1..25 {
-        let mut script = Script {
-            pick: |state: &GameState, request: &EngineDecisionRequest| {
-                if request.player_id != "me" || request.kind != DecisionKind::Mulligan {
-                    return Some(0);
-                }
-                let taken = weighed(&agent, state, request);
-                let said = agent.explanation.borrow().clone().expect("it is told");
-                let of = |key: &str| said.get("netPlan").get(key).num();
-                let (hand, mulligan) = (of("hand").expect("its worth"), of("mulligan"));
-                let keeps = request.options[taken].id.contains("keep");
-                // (the figures told are rounded)
-                if let Some(other) = mulligan.filter(|other| (other - hand).abs() > 0.001) {
-                    assert_eq!(keeps, hand > other, "{said:?}");
-                    *(if keeps { &mut kept } else { &mut given_up }) += 1;
-                }
-                // (the first hand only)
-                Some(0)
-            },
-            over: false,
-        };
-        let mut game = begun(&cards, seed);
-        agent.prepare(&read(game.state()), &deck);
-        game.run_mulligans_dyn(&mut script, 0, None)
-            .expect("the hands are kept");
-    }
-    assert!(kept > 0 && given_up > 0, "{kept} kept, {given_up} given up");
 }
