@@ -1904,6 +1904,16 @@ impl Reader {
         let kept = cards.filter(|(k, (_, card))| card.returns || binned.contains(&(*k as u8)));
         kept.map(|(_, (name, _))| *name).collect()
     }
+    /// The lands a line of this side needs.
+    pub fn planned_lands(&self, side: usize) -> Set<Sym> {
+        let of = &self.sides[side];
+        let needs = of.table.lines.iter().flat_map(|line| &line.needs);
+        let ways = needs
+            .flat_map(|need| &need.ways)
+            .map(|way| usize::from(way.card));
+        let lands = ways.filter(|card| of.table.cards[*card].land);
+        lands.map(|card| of.names[card]).collect()
+    }
     pub fn names(&self, side: usize) -> &[Sym] {
         &self.sides[side].names
     }

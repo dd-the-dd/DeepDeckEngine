@@ -40,6 +40,7 @@ use std::hash::{Hash, Hasher};
 use std::rc::Rc;
 use std::sync::Arc;
 
+pub mod brief;
 pub(super) mod table;
 
 /// Zones that hold something still to be done.
@@ -425,6 +426,8 @@ pub struct Search<'a> {
     proven: Proven,
     closed: usize,
     narrowed: usize,
+    /// Only the first look at each move is read.
+    brief: Option<brief::Brief>,
 }
 
 /// Floors and ceilings by position, from searches of smaller games.
@@ -533,6 +536,7 @@ impl<'a> Search<'a> {
             proven,
             closed: 0,
             narrowed: 0,
+            brief: None,
         };
         out.beyond = [0, 1].map(|i| out.left_both(&start, i));
         out.put(start, 0, THEIRS);
@@ -728,6 +732,17 @@ impl<'a> Search<'a> {
         let last = round + 1 == self.rounds;
         let ends = round >= self.rounds
             || last && self.active(&at).is_some_and(|(_, step)| step == "cleanup");
+        if id != 0
+            && self.settled(&at, mark)
+            && let Ok(done) = Finished::of(&self.net, &at)
+        {
+            let found = self.settles_at(id, &done);
+            self.valued += 1;
+            let node = &mut self.nodes[id as usize];
+            (node.kind, node.spent) = (Kind::End, true);
+            node.seen = found.map(|value| 2.0 * value - 1.0);
+            return;
+        }
         // (what is still due is opened first, even past the last turn read)
         if ends && let Ok(done) = Finished::of(&self.net, &at) {
             let found = self.reader.stands(&done);
@@ -1071,7 +1086,8 @@ impl<'a> Search<'a> {
         }
         for (i, q) in self.players.into_iter().enumerate() {
             if m.at(sym!("drawReq:{q}")) >= 1.0
-                && let Some(made) = self.draws(m, q, &enabled, mark.dealt[i])
+                && let Some(made) =
+                    self.draws(m, q, &enabled, mark.dealt[i] && self.brief.is_none())
             {
                 return Ok((Kind::Chance, keep(made)));
             }
@@ -1463,7 +1479,7 @@ impl<'a> Search<'a> {
                 }));
             }
         }
-        out
+        self.looks_at(i, out, waits.map(|w| w.0))
     }
 
     /// Where a move leads: to its announcement when it can be answered, else to what it does.

@@ -116,7 +116,7 @@ fn small(n: f64) -> u8 {
 }
 
 /// The permanent of `side` a place says is in play.
-fn there(net: &Live, side: Sym, place: Sym) -> Option<Sym> {
+pub(crate) fn there(net: &Live, side: Sym, place: Sym) -> Option<Sym> {
     if let Some((q, kind)) = net.pairs.get(&place) {
         return (*q == side).then_some(*kind);
     }

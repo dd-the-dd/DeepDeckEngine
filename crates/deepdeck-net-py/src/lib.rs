@@ -10,6 +10,7 @@ mod memory;
 use deepdeck_agent_v5::deck::deck_lines::{DeckLines, MAX_LINES};
 use deepdeck_agent_v5::race::game::{Leaves, Reading, weigh};
 use deepdeck_agent_v5::race::read::{Deck, Reader as Race};
+use deepdeck_agent_v5::race::search::brief::glance;
 use deepdeck_agent_v5::race::search::decide;
 use deepdeck_agent_v5::race::told;
 use deepdeck_net::build::builder::build_petri_net;
@@ -297,6 +298,23 @@ impl Reader {
             Ir::tuple([0, 1].map(|side| made.cuts(side).told())).json(false)
         });
         found.map_err(|_| bad("the cuts were not read"))
+    }
+    /// The first look at each move there, as JSON: only the cards that cut something, and the combat.
+    #[pyo3(signature = (m, decks, *, seconds=5.0, positions=300_000))]
+    fn glance(
+        &self,
+        m: &Bound<'_, PyDict>,
+        decks: &str,
+        seconds: f64,
+        positions: usize,
+    ) -> PyResult<String> {
+        let (decks, marking) = (read(decks)?, marking(m)?);
+        let found = catching(|| {
+            let net = std::rc::Rc::new(self.0.fork());
+            let reader = racing(net.clone(), &decks);
+            glance(&net, &reader, &marking, seconds, positions).json(false)
+        });
+        found.map_err(|_| bad("the look was stopped"))
     }
     /// The exact search of `rounds` turns (mine, then theirs) from a position where I have the turn, as JSON: for `seconds`, or
     /// until `positions` were made.
