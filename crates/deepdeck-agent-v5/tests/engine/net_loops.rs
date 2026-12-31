@@ -77,6 +77,12 @@ fn a_loop_that_wins_is_a_line_of_the_deck_with_its_needs() {
     let sinks = sinks.filter(|way| way.card == *"Scrap Sinker").count();
     assert!(sinks > 0, "{line:?}");
     assert_eq!((found.sought.left, found.sought.cut), (0, 0), "{told}");
+    // what wins is played first, and no cards that give nothing back are played
+    let sets: Vec<String> = (found.sought.sets.iter().map(|set| set.json(false))).collect();
+    let first = sets.first().expect(&told);
+    assert!(pieces.iter().all(|card| first.contains(card)), "{sets:?}");
+    let swaps = sets.iter().all(|set| set.contains("Scrap Swapper"));
+    assert!(swaps, "{sets:?}");
 }
 
 #[test]

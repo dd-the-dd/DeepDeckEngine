@@ -123,6 +123,10 @@ struct Move {
     /// What each place gets or loses, no less than it may get.
     change: Vec<(Sym, f64)>,
     mine: bool,
+    /// The card it draws.
+    draws: Option<Sym>,
+    /// It only counts again what is there: what it gives is no gain.
+    counts: bool,
 }
 
 /// The card of my deck a place is of.
@@ -156,7 +160,8 @@ fn moves_of(net: &Live, names: &Map<Sym, usize>) -> Vec<Move> {
     let mut out = vec![];
     for t in net.transitions.all() {
         let ends = t.outputs.iter().any(|(p, _)| p.starts_with("phase:"));
-        let once = ["land", "attack", "block", "pass"]
+        // (a loop is played in one main phase: no land more, no combat)
+        let once = ["land", "attack", "block", "assign", "hit", "pass"]
             .iter()
             .any(|kind| t.is(kind));
         let played = ["cast", "activate", "mana"].iter().any(|kind| t.is(kind));
@@ -193,7 +198,8 @@ fn moves_of(net: &Live, names: &Map<Sym, usize>) -> Vec<Move> {
         cards.dedup();
         // a draw is one whatever the card is, and nothing counts on which; a card looked for in the library is there once
         let asked = Sym::new("drawReq:me");
-        if t.inputs.iter().any(|(p, _)| *p == asked) {
+        let drawn = t.inputs.iter().any(|(p, _)| *p == asked);
+        if drawn {
             cards.clear();
         } else if t.inputs.iter().any(|(p, _)| p.starts_with("lib:me:")) {
             continue;
@@ -207,6 +213,9 @@ fn moves_of(net: &Live, names: &Map<Sym, usize>) -> Vec<Move> {
                 *left = left.max(0.0);
                 change.insert(*to, MANY);
             }
+            if let Some((side, amount)) = &t.generic {
+                *change.entry(sym!("mana:{side}")).or_default() -= amount.constant().unwrap_or(0.0);
+            }
             change.retain(|_, by| *by != 0.0);
             change.sort_unstable_keys();
             out.push(Move {
@@ -216,6 +225,8 @@ fn moves_of(net: &Live, names: &Map<Sym, usize>) -> Vec<Move> {
                 takes,
                 gives,
                 mine: played,
+                draws: t.card.filter(|_| drawn),
+                counts: t.is("count"),
             });
         }
     }
@@ -264,7 +275,8 @@ fn may_bring(set: &[usize], moves: &[&Move]) -> Option<usize> {
             .map(|(held, change)| {
                 let used = set.iter().enumerate();
                 let used = used.filter(|(_, card)| held.cards.contains(card));
-                let gains = held.change.iter().filter_map(|(p, by)| worth(*p, *by));
+                let changes = held.change.iter().filter(|_| !held.counts);
+                let gains = changes.filter_map(|(p, by)| worth(*p, *by));
                 let gain: f64 = gains.filter(|(on, _)| on == axis).map(|(_, by)| by).sum();
                 let gain = Some((set.len(), gain)).filter(|(_, gain)| *gain != 0.0);
                 Column {
@@ -573,7 +585,11 @@ pub fn net_loops(
                 .filter_map(|part| by_cards.get(&part[..]))
                 .flatten()
                 .copied();
-            let inside: Vec<&Move> = inside.collect();
+            // (its own cards are not in the library it draws)
+            let own = |card: &Sym| names.get(card).is_some_and(|at| set.contains(at));
+            let inside: Vec<&Move> = inside
+                .filter(|m| !m.draws.as_ref().is_some_and(own))
+                .collect();
             let stay: Vec<&Move> = closed(&inside).into_iter().map(|at| inside[at]).collect();
             let all = set
                 .iter()
