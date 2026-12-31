@@ -1,9 +1,10 @@
 //! Two copies of a legend that differ by their counters, and an attack that kills exactly with an Equipment on one of
 //! several alike creatures.
 
-use crate::{Match, Printed, answer, asked, at, nothing};
+use crate::{Match, Printed, answer, asked, at, compiled, nothing, read};
+use deepdeck_agent_v5::deck::deck_lines::DeckLines;
 use deepdeck_agent_v5::search::comparator::observed_marking;
-use deepdeck_net::sym;
+use deepdeck_net::{Ir, sym};
 use serde_json::json;
 
 const DEPTHS: Printed = (
@@ -20,6 +21,15 @@ const STAGE: Printed = (
     "",
     "{T}: Add {C}.\n{2}, {T}: This land becomes a copy of target land, except it has this ability.",
 );
+/// It copies a card in the graveyard, never the land in play.
+const GROVE: Printed = (
+    "Echo Grove",
+    "Land",
+    "",
+    "",
+    "{T}: Add {G}.\nDelirium — {2}{G}{G}: This land becomes a copy of target permanent card in your graveyard until end of turn. Activate only if there are four or more card types among cards in your graveyard.",
+);
+const BEAR: Printed = ("Bear", "Creature — Bear", "{1}{G}", "2/2", "");
 const HASTE: Printed = (
     "Skateboard",
     "Artifact — Equipment",
@@ -110,4 +120,56 @@ fn a_bonus_shared_by_alike_creatures_is_whole_together() {
             "{dealt} for {whole}"
         );
     }
+}
+
+/// The cards that turn Dark Depths into its token, as the lines of the deck have them.
+fn copiers(cards: &[Printed]) -> Vec<String> {
+    let deck: Vec<Ir> = cards
+        .iter()
+        .map(|card| {
+            let card = read(&compiled(*card));
+            card.with("quantity", 4_i64).with("section", "main")
+        })
+        .collect();
+    let lines = DeckLines::of_deck(&deck, 100, 60.0, &|| 0.0);
+    let copies = lines.lines.iter().filter(|line| line.family == *"copy");
+    copies
+        .flat_map(|line| &line.needs[1].ways)
+        .map(|way| way.card.to_string())
+        .collect()
+}
+
+#[test]
+fn a_land_that_copies_a_card_in_the_graveyard_is_no_copy_of_the_land_in_play() {
+    assert_eq!(copiers(&[DEPTHS, GROVE, FOREST]), Vec::<String>::new());
+    assert_eq!(
+        copiers(&[DEPTHS, STAGE, GROVE, FOREST]),
+        ["Thespian's Stage"]
+    );
+}
+
+/// Dark Depths makes no mana: with nothing to take its counters off, the land drop goes to the land that pays for a creature.
+#[test]
+fn a_land_that_waits_for_its_counters_is_not_played_for_nothing() {
+    let cards = Match::new(&[DEPTHS, GROVE, BEAR, FOREST], &[ISLAND]);
+    let there = json!({
+        "turnNumber": 3, "activePlayerId": "me", "step": "precombatMain",
+        "players": [
+            {"playerId": "me", "life": 20, "library": vec![at("Forest", json!({})); 12],
+             "hand": [at("Dark Depths", json!({})), at("Forest", json!({})), at("Bear", json!({}))],
+             "battlefield": [at("Echo Grove", json!({}))]},
+            {"playerId": "opponent", "life": 20, "library": vec![at("Island", json!({})); 12], "battlefield": [at("Island", json!({}))]},
+        ],
+    });
+    let agent = cards.agent();
+    let mut played = String::new();
+    cards.play(&there, |state, request| {
+        if request.player_id != "me" {
+            return Some(nothing(request));
+        }
+        let taken = answer(&agent, state, request);
+        played = request.options[taken].label.clone();
+        None
+    });
+    assert!(played.contains("Forest"), "{played}");
 }
