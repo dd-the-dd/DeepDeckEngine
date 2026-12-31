@@ -422,18 +422,28 @@ fn a_second_answer_comes_as_often_as_over_all_their_hands() {
     for (name, n) in [("Flat Denial", 4.0), ("Island", 8.0)] {
         start.set(sym!("lib:opponent:{name}"), n);
     }
+    // (the Jolt cast now, for this turn settles it: to wait is worth as much, and rests on much more to open)
     let right = 60.0 / 66.0;
+    let cast = |read: &Ir, value: &str| {
+        let mut moves = read.get("moves").items().iter();
+        let cast = moves.find(|m| m.get("move").text() == "cast:me:Quick Jolt");
+        cast.and_then(|m| m.get(value).num())
+            .expect("the Jolt is read")
+    };
     let asked = reader.asked(&start);
     let mut search = Search::new(net.clone(), &reader, &asked, 2, None, Proven::default());
     search.run(&|s| s.positions() >= 20_000);
     let read = search.told();
-    let found = read.get("seen").num().expect("read");
-    assert!((found - right).abs() < 1e-3, "{}", read.json(false));
+    assert!(
+        (cast(&read, "seen") - right).abs() < 1e-3,
+        "{}",
+        read.json(false)
+    );
     // every hand dealt, my plays the same whatever they hold
     let dealt = weigh(&net, &reader, &start, 2, 60.0, 5_000, true);
-    let moves = dealt.get("moves").items().iter();
-    let best = moves
-        .filter_map(|m| m.get("value").num())
-        .fold(0.0, f64::max);
-    assert!((best - right).abs() < 0.01, "{}", dealt.json(false));
+    assert!(
+        (cast(&dealt, "value") - right).abs() < 1e-3,
+        "{}",
+        dealt.json(false)
+    );
 }
