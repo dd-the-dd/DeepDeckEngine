@@ -52,10 +52,7 @@ fn named(names: &[&str]) -> Vec<Value> {
 fn lines(cards: &[Printed]) -> Rc<DeckLines> {
     let deck: Vec<Ir> = cards
         .iter()
-        .map(|card| {
-            let card = read(&compiled(*card));
-            card.with("quantity", 4_i64).with("section", "main")
-        })
+        .flat_map(|card| vec![read(&compiled(*card)).with("section", "main"); 4])
         .collect();
     DeckLines::of_deck(&deck, 100, 60.0, &|| 0.0)
 }
