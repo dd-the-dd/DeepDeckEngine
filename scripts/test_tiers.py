@@ -497,6 +497,9 @@ def gate(arguments):
             totals[kind] += result["counts"][kind]
     if totals["unit"] + totals["acceptance"] != totals["all"]:
         bad.append(f"the two kinds do not add up: {totals}")
+    if not again and not bad:
+        summary("### Unit tests\n\nThese files were already green in their pull request.")
+        return
     summary(f"### Unit tests\n\n{totals['all']} tests in the binaries that were built: {totals['unit']} unit, "
             f"{totals['acceptance']} acceptance (weekly).\n\n" + ("\n".join(f"- {b}" for b in bad) or "All green."))
     sys.exit(1 if bad else 0)
