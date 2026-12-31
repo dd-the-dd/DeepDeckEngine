@@ -9,7 +9,7 @@ mod memory;
 
 use deepdeck_agent_v5::deck::deck_lines::{DeckLines, MAX_LINES};
 use deepdeck_agent_v5::race::read::{Deck, Reader as Race};
-use deepdeck_agent_v5::race::search::Search;
+use deepdeck_agent_v5::race::search::decide;
 use deepdeck_agent_v5::race::told;
 use deepdeck_net::build::builder::build_petri_net;
 use deepdeck_net::build::reader::marking_from_decision;
@@ -293,19 +293,7 @@ impl Reader {
         let found = catching(|| {
             let net = std::rc::Rc::new(self.0.fork());
             let reader = racing(net.clone(), &decks);
-            let began = std::time::Instant::now();
-            let mut search = Search::new(
-                net,
-                &reader,
-                &reader.asked(&marking),
-                (turns, opens),
-                rounds,
-            );
-            search.run(&|s| began.elapsed().as_secs_f64() >= seconds || s.positions() >= positions);
-            search
-                .told()
-                .with("seconds", began.elapsed().as_secs_f64())
-                .json(false)
+            decide(&net, &reader, &marking, rounds, seconds, positions).json(false)
         });
         found.map_err(|_| bad("the search was stopped"))
     }

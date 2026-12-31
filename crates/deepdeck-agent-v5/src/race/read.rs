@@ -90,6 +90,21 @@ pub struct Side {
     wasted: Set<Sym>,
 }
 
+/// The other side's next turn as the routes read it: an estimate, to order moves and to say why.
+#[derive(Clone, Debug)]
+pub struct Threat {
+    /// Its chance to win on it, and with only what is on the board.
+    pub next: f64,
+    pub board: f64,
+    /// On the one after, given it has not.
+    pub soon: f64,
+    /// My chance to arrive first.
+    pub value: Option<f64>,
+    /// How I use what I have, and the mana left to answer.
+    pub plan: String,
+    pub left: f64,
+}
+
 /// One reading of a position.
 pub struct Position {
     pub tables: [Table; 2],
@@ -979,6 +994,30 @@ impl Reader {
         let at = self.position(marking);
         let (tables, seats) = ([&at.tables[0], &at.tables[1]], [&at.seats[0], &at.seats[1]]);
         arrival(tables, seats, at.first, at.begins)
+    }
+    /// What the other side may do in its next turn, and who arrives first then.
+    pub fn threat(&self, marking: &Marking) -> Threat {
+        let at = self.position(marking);
+        let (tables, seats) = ([&at.tables[0], &at.tables[1]], [&at.seats[0], &at.seats[1]]);
+        let found = arrival(tables, seats, at.first, at.begins);
+        let both = routes::told(tables, seats, at.first, at.begins);
+        // (its creatures and nothing else)
+        let bare = Seat {
+            hand: vec![],
+            hidden: 0,
+            pool: vec![0; seats[1].pool.len()],
+            ..seats[1].clone()
+        };
+        let board = routes::told(tables, [seats[0], &bare], at.first, at.begins);
+        let made = |of: &Seat| of.ready.iter().map(|s| f64::from(s.made)).sum();
+        Threat {
+            next: both[1].0[0],
+            board: board[1].0[0],
+            soon: both[1].0[1],
+            value: found.value(),
+            plan: both[0].1.clone(),
+            left: made(&at.seats[0]),
+        }
     }
     /// For the record: the same with each side's hazards, and what reading it cost, the position apart.
     pub fn arrival_told(&self, marking: &Marking) -> Ir {

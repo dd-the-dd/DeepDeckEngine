@@ -13,12 +13,16 @@
 //! the node knows more than I do: its upper bound still takes the best move (knowing more never hurts), its lower bound and its
 //! estimate only what I can commit to blindly, to pass. The other side is taken to know my hand, the worst case for me.
 //!
-//! The game searched is smaller than the real one. A player answers only what is on the stack; outside its main phases the
-//! active player only attacks and passes; each cost is paid one way; counterspells are not played, for the net gives them no
-//! target. A request this search cannot read is `stuck`: it keeps the bounds -1 and 1.
+//! The game searched is smaller than the real one. A player answers what is on the stack, and an attack before the damage;
+//! outside its main phases the active player only attacks and passes; each cost is paid one way; counterspells are not played,
+//! for the net gives them no target. A request this search cannot read is `stuck`: it keeps the bounds -1 and 1.
+//!
+//! A first pass takes one side's spells and abilities away (`mutes`); it still attacks, blocks and does what is forced. Fewer
+//! choices for the other side: its value is a ceiling of mine. Fewer for me: a floor. No hand has to be dealt for the first, so
+//! it is a much smaller search, and what it proves of a position is where the full search starts from (`Proven`).
 
 use super::position::{Hidden, Position};
-use super::read::Reader;
+use super::read::{Reader, Threat};
 use crate::search::mover::Mover;
 use deepdeck_net::zones::{STEPS, phase_place};
 use deepdeck_net::{Ir, Live, Map, Marking, Sym, Transition, ir, marking_key, sym};
@@ -155,6 +159,37 @@ pub struct Search<'a> {
     pub stuck: Map<Sym, i64>,
     /// The branches that lead back to a position on their own way: not gone down again.
     loops: FxHashSet<(u32, u32)>,
+    /// The side that casts and activates nothing.
+    mutes: Option<usize>,
+    /// What first passes proved, and how many positions it settled or narrowed here.
+    proven: Proven,
+    closed: usize,
+    narrowed: usize,
+}
+
+/// Floors and ceilings by position, from searches of smaller games.
+#[derive(Default)]
+pub struct Proven(FxHashMap<u64, (f64, f64)>);
+
+impl Proven {
+    /// Keeps what a finished first pass proved: its ceilings when the other side was mute, its floors when I was.
+    pub fn takes(&mut self, from: &Search) {
+        let Some(mute) = from.mutes else { return };
+        for (key, id) in &from.known {
+            let (low, high) = from.nodes[*id as usize].sure;
+            let (low, high) = if mute == 1 { (-1.0, high) } else { (low, 1.0) };
+            if low > -1.0 || high < 1.0 {
+                let known = self.0.entry(*key).or_insert((-1.0, 1.0));
+                *known = (known.0.max(low), known.1.min(high));
+            }
+        }
+    }
+    pub fn len(&self) -> usize {
+        self.0.len()
+    }
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
 }
 
 fn key(marking: &Marking, round: u8, mark: Mark) -> u64 {
@@ -175,7 +210,14 @@ impl<'a> Search<'a> {
     /// Built for one kind of position only: `theirs` counted, `mine` shown (what it finds is then a floor, my secrets worth nothing).
     /// `root`: a position of the net with my library named. The other side's unseen cards are named here, by what its list has
     /// left, hidden hand included: any of them is as likely as any other to be next.
-    pub fn new(net: Rc<Live>, reader: &'a Reader, root: &Position, rounds: u8) -> Self {
+    pub fn new(
+        net: Rc<Live>,
+        reader: &'a Reader,
+        root: &Position,
+        rounds: u8,
+        mutes: Option<usize>,
+        proven: Proven,
+    ) -> Self {
         let players = [reader.player(0), reader.player(1)];
         let mover = |q: Sym| Mover::new(net.clone(), q, None, true, true, None);
         let mut start = net.settle(&root.seen);
@@ -201,6 +243,10 @@ impl<'a> Search<'a> {
             unread: 0.0,
             stuck: Map::default(),
             loops: FxHashSet::default(),
+            mutes,
+            proven,
+            closed: 0,
+            narrowed: 0,
         };
         out.put(start, 0, (false, None));
         out
@@ -213,12 +259,15 @@ impl<'a> Search<'a> {
             return *found;
         }
         let id = self.nodes.len() as u32;
+        let sure = self.proven.0.get(&key).copied().unwrap_or((-1.0, 1.0));
+        self.narrowed += usize::from(sure != (-1.0, 1.0));
+        self.closed += usize::from(sure.0 >= sure.1);
         self.nodes.push(Node {
             kind: Kind::Open,
-            low: -1.0,
-            high: 1.0,
-            sure: (-1.0, 1.0),
-            seen: None,
+            low: sure.0,
+            high: sure.1,
+            sure,
+            seen: (sure.0 >= sure.1).then_some(sure.0),
             branches: vec![],
             at: Some(at),
             round,
@@ -606,7 +655,8 @@ impl<'a> Search<'a> {
             .find(|t| self.net.enabled(m, t))
             .ok_or(first)?;
         let quick = self.moves(m, i);
-        if i == 1 && !mark.0 && self.hidden(m) > 0 && self.could_answer(m) {
+        if i == 1 && self.mutes != Some(1) && !mark.0 && self.hidden(m) > 0 && self.could_answer(m)
+        {
             return Ok((
                 Kind::Chance,
                 vec![(1.0, m.clone(), sym!("hand"), (true, Some(0)))],
@@ -629,6 +679,9 @@ impl<'a> Search<'a> {
 
     /// The casts, lands and abilities of a player, each paid for.
     fn moves(&self, m: &Marking, i: usize) -> Vec<(Marking, Sym)> {
+        if self.mutes == Some(i) {
+            return vec![];
+        }
         let q = self.players[i];
         let made = self.movers[i].moves(m, None, false, None, true, false);
         let mut out = vec![];
@@ -680,7 +733,9 @@ impl<'a> Search<'a> {
             _ => &["assign"],
         };
         let chooses = if step == "declareBlockers" { 1 - i } else { i };
-        if main && i == 1 && !mark.0 && self.hidden(m) > 0 {
+        let fights = step == "declareBlockers" && self.fights(m);
+        let answers = fights && i == 0 && self.could_answer(m);
+        if (main && i == 1 || answers) && self.mutes != Some(1) && !mark.0 && self.hidden(m) > 0 {
             return Ok((
                 Kind::Chance,
                 vec![(1.0, m.clone(), sym!("hand"), (true, Some(0)))],
@@ -705,11 +760,20 @@ impl<'a> Search<'a> {
                     .filter(own)
                     .map(|t| (1.0, self.fires(m, t), t.id, mark)),
             );
+            // (the player attacked can still answer before the damage)
+            if fights {
+                let quick = self.moves(m, chooses).into_iter();
+                made.extend(quick.map(|(m, id)| (1.0, m, id, mark)));
+            }
         }
         if made.is_empty() {
             return Err(sym!("nothing at {step}"));
         }
         Ok((self.side(chooses), made))
+    }
+
+    fn fights(&self, m: &Marking) -> bool {
+        m.iter().any(|(p, n)| n >= 1.0 && p.starts_with("atk:"))
     }
 
     fn weigh(&mut self, id: u32) {
@@ -811,6 +875,49 @@ impl<'a> Search<'a> {
             tied[self.opened % tied.len()]
         })
     }
+    /// The moves of the root, best estimate first, with what the other side then threatens. For order and explanation: no proof.
+    pub fn threats(&self) -> Vec<(Sym, Option<Threat>)> {
+        let root = &self.nodes[0];
+        let mut out: Vec<(Sym, Option<Threat>)> = root
+            .branches
+            .iter()
+            .map(|b| {
+                let at = self.nodes[b.1 as usize].at.as_ref();
+                (b.2, at.map(|m| self.reader.threat(&self.quiet(m))))
+            })
+            .collect();
+        let value = |t: &Option<Threat>| t.as_ref().and_then(|t| t.value).unwrap_or(0.5);
+        out.sort_by(|a, b| value(&b.1).total_cmp(&value(&a.1)));
+        out
+    }
+    /// The position once what waits has resolved by itself, nobody answering.
+    fn quiet(&self, m: &Marking) -> Marking {
+        let mut at = m.clone();
+        for _ in 0..20 {
+            let waiting = self.net.waiting(&at);
+            let step = waiting.first().and_then(|first| {
+                let ways = self.net.resolving(*first);
+                ways.into_iter().find(|t| self.net.enabled(&at, t))
+            });
+            match step {
+                Some(t) => at = self.fires(&at, &t),
+                None => break,
+            }
+        }
+        at
+    }
+    /// Opens the root, to have its moves.
+    pub fn begin(&mut self) {
+        if self.nodes[0].kind == Kind::Open {
+            self.open(0);
+            self.weigh(0);
+        }
+    }
+    /// Reads the moves in this order.
+    pub fn sorts(&mut self, order: &[Sym]) {
+        let rank = |name: &Sym| order.iter().position(|o| o == name).unwrap_or(usize::MAX);
+        self.nodes[0].branches.sort_by_key(|b| rank(&b.2));
+    }
     pub fn positions(&self) -> usize {
         self.nodes.len()
     }
@@ -822,7 +929,8 @@ impl<'a> Search<'a> {
             let others = root.branches.iter().filter(|c| c.1 != b.1);
             others.into_iter().all(|c| sure(c).1 <= sure(b).0)
         };
-        root.kind != Kind::Open && root.branches.iter().any(best)
+        // (a first pass is there for its bounds, not for its best move)
+        self.mutes.is_none() && root.kind != Kind::Open && root.branches.iter().any(best)
     }
 
     pub fn told(&self) -> Ir {
@@ -846,11 +954,61 @@ impl<'a> Search<'a> {
             "moves": Ir::list(moves.collect::<Vec<Ir>>()),
             // (the ways to win found, by the renewals the other side had before)
             "won": Ir::list((0..self.rounds).map(won).collect::<Vec<Ir>>()),
-            "mine": "shown", "opened": self.opened as i64, "positions": self.nodes.len() as i64, "merged": self.merged as i64,
-            "valued": self.valued as i64, "unread": self.unread / self.valued.max(1) as f64, "waiting": kinds(Kind::Open), "loops": self.loops.len() as i64, "mine": kinds(Kind::Mine),
+            "hand": "shown", "opened": self.opened as i64, "positions": self.nodes.len() as i64, "merged": self.merged as i64,
+            "valued": self.valued as i64, "closed": self.closed as i64, "narrowed": self.narrowed as i64, "unread": self.unread / self.valued.max(1) as f64, "waiting": kinds(Kind::Open), "loops": self.loops.len() as i64, "mine": kinds(Kind::Mine),
             "theirs": kinds(Kind::Theirs), "chances": kinds(Kind::Chance), "stuck": Ir::map(stuck.collect::<Vec<_>>())
         })
     }
+}
+
+/// The whole reading of one decision within `seconds`: what is lost or won without answers, what the other side threatens after
+/// each move, then the full search, the moves that meet the threat first. As JSON for the record.
+pub fn decide(
+    net: &Rc<Live>,
+    reader: &Reader,
+    at: &Marking,
+    rounds: u8,
+    seconds: f64,
+    positions: usize,
+) -> Ir {
+    let began = std::time::Instant::now();
+    let asked = reader.asked(at);
+    let past = |share: f64| began.elapsed().as_secs_f64() >= share * seconds;
+    let mut proven = Proven::default();
+    let mut passes = vec![];
+    for (mute, until) in [(1, 0.25), (0, 0.35)] {
+        let empty = Proven::default();
+        let mut pass = Search::new(net.clone(), reader, &asked, rounds, Some(mute), empty);
+        pass.run(&|s| past(until) || s.positions() >= positions / 4);
+        proven.takes(&pass);
+        let told = pass.told();
+        passes.push(
+            ir!({"mute": if mute == 1 { "other" } else { "me" }, "opened": pass.opened as i64,
+            "waiting": told.get("waiting").clone(), "moves": told.get("moves").clone(),
+            "seconds": began.elapsed().as_secs_f64()}),
+        );
+    }
+    let known = proven.len() as i64;
+    let mut search = Search::new(net.clone(), reader, &asked, rounds, None, proven);
+    search.begin();
+    let threats = search.threats();
+    let order: Vec<Sym> = threats.iter().map(|t| t.0).collect();
+    search.sorts(&order);
+    search.run(&|s| past(1.0) || s.positions() >= positions);
+    let share = |x: f64| Ir::from((1e4 * x).round() / 1e4);
+    let threats = threats.iter().map(|(name, threat)| {
+        let Some(t) = threat else {
+            return ir!({"move": *name});
+        };
+        ir!({"move": *name, "next": share(t.next), "board": share(t.board), "soon": share(t.soon),
+            "value": t.value.map_or(Ir::Null, share), "plan": t.plan.as_str(), "left": t.left})
+    });
+    search
+        .told()
+        .with("passes", Ir::list(passes))
+        .with("proven", known)
+        .with("threats", Ir::list(threats.collect::<Vec<Ir>>()))
+        .with("seconds", began.elapsed().as_secs_f64())
 }
 
 /// The bounds and the estimate of a node, from its branches. My nodes before the hidden hand is dealt take one move for all
