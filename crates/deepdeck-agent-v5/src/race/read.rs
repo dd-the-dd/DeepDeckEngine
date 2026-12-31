@@ -907,8 +907,9 @@ impl Side {
                     break;
                 }
             }
-            let mut closed = there.clone();
-            closed.set(sym!("gyExile:{q}"), 1.0);
+            // (the net exiles what a closed graveyard gets only once it is there: it still grows by it, so what grows as
+            // cards arrive there is told by those cards)
+            let feeds_yard = |after: &Marking| after.at(yard) > there.at(yard);
             let more = |m: &Marking, arcs: &[(Sym, Expr)]| {
                 let after = bench.with(m, arcs);
                 let power = |m: &Marking| bench.body(m, card).map_or(0.0, |b| b.power);
@@ -933,7 +934,7 @@ impl Side {
                         by: 0,
                         each,
                         to: bench.body(&m, card).map_or(body.power, |b| b.power),
-                        yard: more(&closed, arcs).0 <= 0.0,
+                        yard: feeds_yard(&more(&there, arcs).1),
                     }
                 });
                 known.by |= 1 << by;
