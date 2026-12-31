@@ -35,8 +35,9 @@ const SMALL: f64 = 0.02;
 /// The classes of cards told apart, the best first: the others are blank.
 const CLASSES: usize = 8;
 /// The ways to draw told apart, the likeliest first, for a side's threats and for the other's answers: what a value is made of,
-/// and what is enough to choose a plan. And the cards of each way.
+/// what settles two plans that are near each other, and what is enough to leave the others out.
 const FINE: (usize, usize) = (48, 100);
+const NEAR: (usize, usize) = (48, 16);
 const ROUGH: (usize, usize) = (12, 6);
 /// Two plans nearer than this on the rough reading are compared on the fine one.
 const CLOSE: f64 = 0.06;
@@ -2204,6 +2205,8 @@ impl Match<'_> {
             let lasts = LATER * (lasts(&both[1 - q]) - lasts(&both[q]));
             (if q == 0 { lead } else { -lead }) + lasts
         };
+        // (more ways are asked for: to see what they change, the choice of the plans included)
+        let near = if self.fine == FINE { NEAR } else { self.fine };
         // (all the plans on few ways to draw; then, for each side's last word, the near ones on all of them)
         let last = |at: usize| !turns[at + 1..].contains(&turns[at]);
         let ends = (0..turns.len()).filter(|at| last(*at));
@@ -2224,7 +2227,7 @@ impl Match<'_> {
                     lead(tried, q, ROUGH) - lead(plans, q, ROUGH)
                 };
                 let better = if fine {
-                    more > -CLOSE && lead(tried, q, self.fine) > lead(plans, q, self.fine) + 1e-9
+                    more > -CLOSE && lead(tried, q, near) > lead(plans, q, near) + 1e-9
                 } else {
                     more > 1e-9
                 };
