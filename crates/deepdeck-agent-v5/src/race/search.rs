@@ -1033,8 +1033,9 @@ impl<'a> Search<'a> {
                     let mut then = mark;
                     if self.asks {
                         let mut lots = self.lots(m, i, mark);
-                        let lost = lots.holds(self.hidden(&after, i).max(0));
-                        self.held.lost.set(self.held.lost.get() + lost);
+                        // (cards to put back may be gone already with the last one drawn: which ones is still to be said)
+                        let known = i64::from(name.as_str() != "a card");
+                        lots.holds(lots.cards() + 1 - known);
                         then.lots[i] = self.number(lots);
                     }
                     (p, after, name, then)

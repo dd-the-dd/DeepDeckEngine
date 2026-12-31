@@ -308,8 +308,7 @@ fn hidden_answer(darts: i32, hand: &str, alone: bool, positions: usize) -> (f64,
         let cards = list.iter().flat_map(|(name, n)| vec![*name; *n as usize]);
         cards.map(|name| at(name, json!({}))).collect()
     };
-    // (at the end of my turn: my second main phase, with nothing to win there, would only make it longer)
-    let position = json!({"turnNumber": 5, "activePlayerId": "me", "step": "endStep", "players": [
+    let position = json!({"turnNumber": 5, "activePlayerId": "me", "step": "postcombatMain", "players": [
         {"playerId": "me", "life": 4, "hand": [at(hand, json!({}))], "library": of(&library),
          "battlefield": [at("Mountain", json!({})), at("Cinder Hawk", json!({"tapped": true}))]},
         {"playerId": "opponent", "life": 3, "library": of(&[("Stray Spark", 2), ("Island", 2)]),
@@ -320,7 +319,12 @@ fn hidden_answer(darts: i32, hand: &str, alone: bool, positions: usize) -> (f64,
     for name in ["Stray Spark", "Island"] {
         start.set(sym!("lib:opponent:{name}"), 2.0);
     }
-    let read = weigh(&net, &reader, &start, reading(2, positions, alone));
+    // (some ninety thousand positions up to the end of their turn when my hand is hidden)
+    let how = Reading {
+        seconds: 240.0,
+        ..reading(2, positions, alone)
+    };
+    let read = weigh(&net, &reader, &start, how);
     let best = read
         .get("moves")
         .items()
@@ -331,34 +335,10 @@ fn hidden_answer(darts: i32, hand: &str, alone: bool, positions: usize) -> (f64,
 
 #[test]
 fn a_hidden_answer_is_worth_what_it_is_by_hand() {
-    let (hidden, told) = hidden_answer(1, "Iron Dart", false, 30_000);
+    let (hidden, told) = hidden_answer(1, "Iron Dart", false, 150_000);
     assert!((hidden - 1.0 / 2.0).abs() < 0.01, "{told}");
-    let (shown, told) = hidden_answer(1, "Iron Dart", true, 30_000);
+    let (shown, told) = hidden_answer(1, "Iron Dart", true, 150_000);
     assert!((shown - 1.0 / 6.0).abs() < 0.01, "{told}");
-}
-
-/// Development tests, to remove before the merge.
-mod development {
-    use super::*;
-
-    #[test]
-    fn the_other_hands_of_the_hidden_answer() {
-        let mut told = vec![];
-        for (darts, hand, alone, by_hand, positions) in [
-            (1, "Mountain", false, 0.0, 8_000),
-            (1, "Mountain", true, 0.0, 4_000),
-            (3, "Iron Dart", false, 1.0 / 6.0, 100_000),
-            (3, "Mountain", false, 1.0 / 6.0, 100_000),
-        ] {
-            let (found, all) = hidden_answer(darts, hand, alone, positions);
-            if (found - by_hand).abs() > 0.01 {
-                told.push(format!(
-                    "{darts} darts, {hand}, seen {alone}: {found}, by hand {by_hand}\n{all}"
-                ));
-            }
-        }
-        assert!(told.is_empty(), "{}", told.join("\n"));
-    }
 }
 
 #[test]
