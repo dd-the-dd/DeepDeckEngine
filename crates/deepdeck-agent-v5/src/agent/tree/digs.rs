@@ -16,6 +16,7 @@ use crate::search::repeats::{Effort, Played, move_at, plays_on, wins_on};
 use crate::search::scenarios::{Choice, Line};
 use crate::search::step::Step;
 use crate::search::turn_tree::TurnTree;
+use deepdeck_net::holdings::UNFIT;
 use deepdeck_net::pynum::{first_max, round_to};
 use deepdeck_net::stop::catching;
 use deepdeck_net::{Ir, Live, Map, Marking, Set, Sym, Transition, ir, sym};
@@ -430,6 +431,9 @@ impl TreeAgent {
                 for card in hand {
                     cards.add(sym!("hand:opponent:{card}"), 1.0);
                 }
+                // (the others are asked for in their turn: they pay for none of these)
+                let others = (deals.hidden - hand.len() as i64).max(0);
+                cards.add(sym!("{UNFIT}opponent"), others as f64);
                 let (m, _) = tree.melange(&mine, &(cards, Map::default()));
                 tree.repond(&m, asked, root, &|m, at| {
                     let still = script.from(net, at).holds(net, m);

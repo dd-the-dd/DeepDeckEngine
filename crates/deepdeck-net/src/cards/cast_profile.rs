@@ -425,6 +425,9 @@ pub fn cast_profile_in(definition: &Ir, identity: Option<&[Sym]>) -> Ir {
                 }
                 "exileCard" if c.get("zone").kind() == "hand" => {
                     alt = alt.with("exileFromHand", any_if_none(c.get("where")));
+                    if c.get("count").truthy() {
+                        alt = alt.with("exiledCards", int_of(c.get("count"), 1)); // (more than one)
+                    }
                     if c.get("declaresX").truthy() {
                         // X is the exiled card's mana value (Blazing Shoal)
                         alt = alt.with("pitchX", c.get("declaresX").py_str());

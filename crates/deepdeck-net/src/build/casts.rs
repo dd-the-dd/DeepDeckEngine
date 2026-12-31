@@ -3,6 +3,7 @@
 
 use super::commanders::FROM_COMMAND;
 use super::core::{Builder, MANA_SPENT, card_of, counts_mana_spent};
+use super::mana::{picks, tallied};
 use super::player_amounts::pays_x_counters;
 use super::statics::conjuncts;
 use super::tools::{none_in, one, parts, some_in, text_of, text_or, tok, variant, waits_for, who};
@@ -19,6 +20,7 @@ use crate::cards::readers::{
 };
 use crate::cards::walker::types_in;
 use crate::expr::{Lin, Node, Term};
+use crate::holdings::UNFIT;
 use crate::kinds::{UNKNOWN_KINDS, present};
 use crate::moves::{OPEN, WRITTEN, compared};
 use crate::net::{Ask, BIG_GUARD, Family, Op, bind_arcs};
@@ -36,6 +38,8 @@ use std::sync::Arc;
 /// A cast from the graveyard an effect lets its player make for a time, and the number of the effect.
 const FROM_YARD: &str = "@fromGraveyard@turn";
 pub const EXILING: &str = "~exiling:";
+/// In a cast's name: how many cards the net does not name its alternative cost exiles from the hand.
+const UNSEEN: &str = "~unseen:";
 pub const SACRIFICING: &str = "~sacrificing:";
 /// Targets that are on the stack: a position of the net has none there.
 pub const ON_STACK: [&str; 2] = ["spells", "stackItems"];
@@ -94,6 +98,14 @@ fn joined(names: &[Sym]) -> String {
         .map(|name| name.as_str())
         .collect::<Vec<_>>()
         .join("+")
+}
+/// The alternative cost a cast of this name pays (`cast_profile`). None: its mana cost.
+fn alternative_paid(definition: &Ir, suffix: Sym) -> Option<Ir> {
+    let (_, way) = suffix.as_str().split_once("@alt")?;
+    let digits = way.split(|c: char| !c.is_ascii_digit()).next()?;
+    let profile = cast_profile(definition);
+    let ways = profile.get("alternativeCosts").items();
+    ways.get(digits.parse::<usize>().ok()?).cloned()
 }
 fn sorted(names: &Set<Sym>) -> Vec<Sym> {
     let mut out: Vec<Sym> = names.iter().copied().collect();
@@ -561,6 +573,33 @@ impl Builder {
             .filter(|(c, _)| !self.is_piece(side, *c) && !self.is_face(side, *c))
             .collect()
     }
+    /// The cards of a side's list this filter accepts.
+    fn fitting(&self, side: Sym, where_: &Ir) -> Vec<Sym> {
+        self.own_cards(side)
+            .into_iter()
+            .filter(|(_, d)| self.card_matches(d, where_))
+            .map(|(c, _)| c)
+            .collect()
+    }
+    /// A cost paid with `n` cards of the hand the net does not name: the hand holds as many of them, a card it names being
+    /// seen for what it is. The move tells how many, and which cards of the list they may be.
+    fn unseen_payment(&mut self, t: &mut Transition, side: Sym, n: i64, where_: &Ir) {
+        let seen: Vec<Sym> = self
+            .own_cards(side)
+            .into_iter()
+            .map(|(card, _)| {
+                self.net
+                    .place(sym!("hand:{side}:{card}"), "card", Some(side))
+            })
+            .collect();
+        let unfit = sym!("{UNFIT}{side}");
+        let unfit = (self.net).place_as(unfit, "counter", Some(side), "", false);
+        let named = seen.into_iter().chain([unfit]).map(|p| (1.0, p, false));
+        t.guards
+            .push(Guard::ge(sym!("hand:{side}"), lin(n as f64, named, 0.0)));
+        t.tell("unseen", n);
+        t.tell("fits", Ir::list(self.fitting(side, where_)));
+    }
     fn is_face(&self, side: Sym, name: Sym) -> bool {
         self.faces
             .get(&side)
@@ -686,8 +725,13 @@ impl Builder {
         for (at, alt) in profile.get("alternativeCosts").items().iter().enumerate() {
             let mut extra: Arcs = vec![];
             let pitched = alt.get("exileFromHand");
-            if pitched.truthy() {
-                extra.push((sym!("hand:{side}"), one()));
+            let exiled = if pitched.truthy() {
+                number(alt.get("exiledCards")).max(1.0) as usize
+            } else {
+                0
+            };
+            if exiled > 0 {
+                extra.push((sym!("hand:{side}"), constant(exiled as f64)));
             }
             let mana = alt.get("mana");
             let mut cost: String = mana
@@ -702,16 +746,21 @@ impl Builder {
             if alt.get("life").truthy() {
                 extra.push(("life".into(), constant(number(alt.get("life")))));
             }
-            // my hand is known: one cast per card that may pay, so the plan knows which one it keeps
-            let paying: Vec<Option<Sym>> = if side == "me" && pitched.truthy() {
-                self.own_cards(side)
-                    .into_iter()
-                    .filter(|(_, d)| self.card_matches(d, pitched))
-                    .map(|(c, _)| Some(c))
-                    .collect()
+            // one cast per choice of cards the cost accepts, so the plan knows which ones are kept; for the opponent, with
+            // cards of its hand the net does not name too (`unseen_payment`)
+            let fits = if exiled > 0 {
+                self.fitting(side, pitched)
             } else {
-                vec![None]
+                vec![]
             };
+            let most = if side == "me" { 0 } else { exiled };
+            let paying: Vec<(usize, Vec<Sym>)> = (0..=most)
+                .flat_map(|unseen| {
+                    picks(&fits, exiled - unseen, true)
+                        .into_iter()
+                        .map(move |cards| (unseen, cards))
+                })
+                .collect();
             let foe = other(side);
             let asked = event_cost(alt.get("when"), foe);
             let mut reads: Arcs = vec![(window, one())];
@@ -728,10 +777,18 @@ impl Builder {
             };
             let mut ways: Vec<Way> = paying
                 .into_iter()
-                .map(|card| {
+                .map(|(unseen, cards)| {
                     let mut taken = extra.clone();
-                    taken.extend(card.map(|c| (sym!("hand:{side}:{c}"), one())));
-                    let how = card.map_or(String::new(), |c| format!("{EXILING}{c}"));
+                    let mut how = String::new();
+                    if unseen > 0 {
+                        how += &format!("{UNSEEN}{unseen}");
+                    }
+                    if !cards.is_empty() {
+                        how += &format!("{EXILING}{}", joined(&cards));
+                    }
+                    for (card, n) in tallied(cards) {
+                        taken.push((sym!("hand:{side}:{card}"), constant(n as f64)));
+                    }
                     (sym!("@alt{at}{how}"), reads.clone(), taken, cost.clone())
                 })
                 .collect();
@@ -745,10 +802,11 @@ impl Builder {
                     .collect();
                 values.sort_by_key(|(_, value)| *value);
                 for way in &ways {
+                    let unseen = way.0.contains(UNSEEN);
                     let exiled = |c: &Sym| way.2.contains(&(sym!("hand:{side}:{c}"), one()));
                     let mut given: Vec<i64> = values
                         .iter()
-                        .filter(|(c, _)| side != "me" || exiled(c))
+                        .filter(|(c, _)| unseen || exiled(c))
                         .map(|(_, value)| *value)
                         .collect();
                     given.dedup();
@@ -2487,6 +2545,13 @@ impl Builder {
         }
         t.guards = self.casts_prohibited(side);
         t.guards.extend(life_payable(side, &life));
+        if let Some((_, unseen)) = suffix.as_str().split_once(UNSEEN) {
+            let digits = unseen.split(|c: char| !c.is_ascii_digit()).next();
+            let n = digits.and_then(|n| n.parse().ok()).unwrap_or(1);
+            let where_ = alternative_paid(definition, suffix)
+                .map_or(Ir::Null, |alt| alt.get("exileFromHand").clone());
+            self.unseen_payment(&mut t, side, n, &where_);
+        }
         if convoke {
             t.guards
                 .extend(self.convoke_guards(side, mana_cost, &reducers));
@@ -3058,17 +3123,10 @@ impl Builder {
     /// The X of a cast for an alternative cost (`suffix`): the mana value of the card it exiles when the cost says so,
     /// else 0 (CR 107.3b). None when the mana cost is paid, and for an exiled card that is not known.
     fn unpaid_x(&self, side: Sym, definition: &Ir, suffix: Sym) -> Option<i64> {
-        let (_, way) = suffix.as_str().split_once("@alt")?;
-        let digits = way.split(|c: char| !c.is_ascii_digit()).next()?;
-        let profile = cast_profile(definition);
-        let alt = profile
-            .get("alternativeCosts")
-            .items()
-            .get(digits.parse::<usize>().ok()?)?;
-        if !alt.get("pitchX").truthy() {
+        if !alternative_paid(definition, suffix)?.get("pitchX").truthy() {
             return Some(0);
         }
-        let (_, card) = way.split_once(EXILING)?;
+        let (_, card) = suffix.as_str().split_once(EXILING)?;
         let card = card.split(['#', '~']).next()?;
         self.defined(side, card.into())
             .map(|d| mana_value(d) as i64)

@@ -34,6 +34,7 @@ mod off_battlefield;
 mod offers;
 mod once_a_turn;
 mod payments;
+mod pitched;
 mod player_amounts;
 mod plays;
 mod protection;
