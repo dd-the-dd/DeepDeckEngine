@@ -816,8 +816,12 @@ impl<'a> Table<'a> {
                     own.is_some_and(|c| c != name) && !one.name.contains(name.as_str())
                 });
                 paid.extend(more);
+                // (the same card cast from the graveyard is another move, and not another way to pay)
+                let held =
+                    |needs: &Cards| needs.iter().any(|c| own == Some(names[usize::from(c.0)]));
                 let known = out.iter().filter(|m| m.name == one.name);
-                let known: Vec<Cards> = known.map(|m| m.to.change[side].needs.clone()).collect();
+                let known = known.map(|m| m.to.change[side].needs.clone());
+                let known: Vec<Cards> = known.filter(|of| held(of) == held(&needs)).collect();
                 if known.contains(&needs) {
                     continue;
                 }
