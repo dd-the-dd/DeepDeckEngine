@@ -158,6 +158,13 @@ pub struct Script {
     answers: Played,
 }
 
+/// A repetition, the line it begins with, and how often it wins.
+pub(super) struct Repetition {
+    pub won: f64,
+    line: Line,
+    script: Script,
+}
+
 impl Script {
     pub(super) fn repeated(decision: &Decision, label: Sym, moves: Vec<Played>) -> Self {
         Self::new(decision, label, moves, Aim::Win { kept: None })
@@ -268,17 +275,16 @@ impl TreeAgent {
         found
     }
 
-    /// `choice` with the repetition as its best line, when it is worth more. It is worth what it wins, as often as the card
-    /// looked for comes over every order of the library (1 when it does in all of them) and as they hold no answer to a move of
-    /// it, over every hand they may have; otherwise no more than waiting. No game is played out for it.
-    pub(super) fn dug_for(
+    /// The repetition there is from here, and how often it wins: as often as the card looked for comes over every order of the
+    /// library (1 when it does in all of them) and as they hold no answer to a move of it, over every hand they may have. No
+    /// game is played out for it. None when there is none, or the Engine does not offer its first move.
+    pub(super) fn repetition(
         &self,
-        mut choice: Choice,
         found: Option<Found>,
-        tree: &Rc<TurnTree>,
+        tree: &TurnTree,
         root: &Rc<Marking>,
         decision: &Decision,
-    ) -> Choice {
+    ) -> Option<Repetition> {
         let net = &tree.net;
         // (one that wins with what is there comes before one that has to find a card)
         let wins = |script: &&Script| matches!(script.aim, Aim::Win { kept: None });
@@ -286,7 +292,7 @@ impl TreeAgent {
         let found = match (there, found) {
             (Some(script), _) => Err(script.moves),
             (None, Some(found)) => Ok(found),
-            (None, None) => return choice,
+            (None, None) => return None,
         };
         let whole = found.is_err();
         let (moves, kept, chance, aim, what) = match found {
@@ -332,19 +338,8 @@ impl TreeAgent {
                 }
             },
         };
-        let Some(first) = moves.first().and_then(|played| played.first()).copied() else {
-            return choice;
-        };
-        let first = net.transitions.need(first);
-        let Some(after) = net.try_fire(root, &first).map(|m| net.settle(&m)) else {
-            return choice;
-        };
-        let waiting = choice
-            .lines
-            .iter()
-            .filter(|li| waits(net, li))
-            .map(|li| li.value);
-        let waiting = first_max(waiting, |v| *v).unwrap_or(choice.standing);
+        let first = net.transitions.need(*moves.first()?.first()?);
+        let after = net.settle(&net.try_fire(root, &first)?);
         let mine = if whole {
             (**root).clone()
         } else {
@@ -367,28 +362,45 @@ impl TreeAgent {
             1.0
         });
         let won = chance * (1.0 - stopped);
-        let value = won + (1.0 - won) * waiting.min(1.0);
         let label = sym!("{}, {what}", first.label);
         let line = Line {
-            value,
+            value: won,
             plays: 1,
             weighed: true,
             ..Line::new(vec![Step::new(first.id)], after, label)
         };
-        // (what is certain comes before what every game played out only happened to win)
-        let certain = won >= 1.0;
-        let better = |best: &Line| best.value >= value && (best.sure || !certain);
+        if self.move_of(decision, net, &line).is_none() {
+            self.count("dig.notOffered");
+            return None;
+        }
+        let script = Script::new(decision, label, moves, aim);
+        Some(Repetition { won, line, script })
+    }
+
+    /// `choice` with the repetition as its best line, when it is worth more: when it does not win, it is worth no more than
+    /// waiting. One that always wins comes before all that is not proved.
+    pub(super) fn dug_for(
+        &self,
+        mut choice: Choice,
+        found: Option<&Repetition>,
+        net: &Live,
+    ) -> Choice {
+        let Some(Repetition { won, line, script }) = found else {
+            return choice;
+        };
+        let waiting = choice.lines.iter().filter(|li| waits(net, li));
+        let waiting = first_max(waiting.map(|li| li.value), |v| *v).unwrap_or(choice.standing);
+        let value = won + (1.0 - won) * waiting.min(1.0);
+        let better = |best: &Line| best.value >= value && (best.sure || *won < 1.0);
         if choice.best.as_ref().is_some_and(better) {
             self.count("dig.notBest");
             return choice;
         }
-        if self.move_of(decision, net, &line).is_none() {
-            self.count("dig.notOffered");
-            return choice;
-        }
-        self.scripts
-            .borrow_mut()
-            .push(Script::new(decision, label, moves, aim));
+        let line = Line {
+            value,
+            ..line.clone()
+        };
+        self.scripts.borrow_mut().push(script.clone());
         choice.lines.push(line.clone());
         choice.best = Some(line);
         choice

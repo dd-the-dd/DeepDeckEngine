@@ -3041,7 +3041,17 @@ impl TreeAgent {
             });
         }
         choice.lines.extend(self.repeated(decision, &tree, &root));
-        let dug = self.dig_found(decision, &tree, &root);
+        let dug = if self.scripts.borrow().is_empty() {
+            self.dig_found(decision, &tree, &root)
+        } else {
+            None
+        };
+        let dug = self.repetition(dug, &tree, &root, decision);
+        if dug.as_ref().is_some_and(|dug| dug.won >= 1.0) {
+            // (it always wins: nothing is worth more, and nothing else is weighed)
+            self.count("dig.certain");
+            return self.dug_for(choice, dug.as_ref(), net);
+        }
         let mut moves: Map<Sym, Line> = Map::default();
         let mut called: Map<Sym, Sym> = Map::default();
         // v3.2 stops at the moves two turns cannot make better than its best one: over four turns they may be
@@ -3086,7 +3096,7 @@ impl TreeAgent {
             } else {
                 choice
             };
-            return self.dug_for(choice, dug, &tree, &root, decision);
+            return self.dug_for(choice, dug.as_ref(), net);
         }
         let idle: RefCell<Map<usize, Rc<Partie>>> = RefCell::default(); // by deal, the game where nothing is played this turn
         let pass = Sym::new("pass");
@@ -3145,7 +3155,7 @@ impl TreeAgent {
                 &root,
                 decision,
             ); // (the scores so far)
-            return self.dug_for(choice, dug, &tree, &root, decision);
+            return self.dug_for(choice, dug.as_ref(), net);
         };
         // a move that was not followed keeps its first score, on the playouts' scale
         let values = |of: Vec<f64>| exact::mean(&of);
@@ -3184,7 +3194,7 @@ impl TreeAgent {
             &root,
             decision,
         );
-        self.dug_for(choice, dug, &tree, &root, decision)
+        self.dug_for(choice, dug.as_ref(), net)
     }
 
     /// The moves, and beside each one that casts a card from my hand the same with its copy in exile that I may play: that one
