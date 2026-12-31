@@ -48,8 +48,10 @@ struct Place {
     lent: bool,
     /// Nothing under it is left to open.
     done: bool,
+    /// What it asks for could not be read: its value stays the one lent.
+    unread: bool,
     /// The times each branch was gone down.
-    gone: Vec<u32>,
+    gone: [Vec<u32>; 4],
 }
 
 pub struct Game<'a> {
@@ -183,7 +185,8 @@ impl<'a> Game<'a> {
             value: 0.0,
             lent: true,
             done: false,
-            gone: vec![],
+            unread: false,
+            gone: Default::default(),
         });
         // (mine is one of the hands dealt, at its odds, and the same position there: named here only to be opened first)
         let extra = if alone { 1.0 } else { mine.min(NAMED) };
@@ -191,7 +194,7 @@ impl<'a> Game<'a> {
         if !alone {
             branches.push((1.0 - extra, out.put(hidden, 0, 0, 0.0, known(false))));
         }
-        out.places[0].gone = vec![0; branches.len()];
+        out.places[0].gone = [0; 4].map(|_| vec![0; branches.len()]);
         out.places[0].spot = Spot::Chance(branches);
         out
     }
@@ -215,7 +218,8 @@ impl<'a> Game<'a> {
             value: lent,
             lent: true,
             done: false,
-            gone: vec![],
+            unread: false,
+            gone: Default::default(),
             at: None,
         };
         if let Some(value) = self.moves.result(&at) {
@@ -275,7 +279,8 @@ impl<'a> Game<'a> {
             Ok(found) => found,
             Err(asks) => {
                 *self.stuck.entry(asks).or_insert(0) += 1;
-                self.places[id as usize].done = true;
+                let place = &mut self.places[id as usize];
+                (place.done, place.unread) = (true, true);
                 return;
             }
         };
@@ -325,7 +330,7 @@ impl<'a> Game<'a> {
             None => Spot::Chance(to),
         };
         let place = &mut self.places[id as usize];
-        place.gone = vec![0; names.len()];
+        place.gone = [0; 4].map(|_| vec![0; names.len()]);
         (place.spot, place.names) = (spot, names);
     }
 
@@ -350,8 +355,36 @@ impl<'a> Game<'a> {
         }
     }
 
-    /// Opens one more position; false when all are.
+    /// The branches as `side` hopes: its choices go where it may still gain by the other's plan.
+    fn hoped(&self, id: u32, side: u8) -> Vec<(f64, u32)> {
+        let mut all = self.branches(id);
+        if let (
+            Spot::Choice {
+                side: whose, set, ..
+            },
+            Some(solved),
+        ) = (&self.places[id as usize].spot, &self.solved)
+        {
+            let choices = &solved.hope[usize::from(side)].0;
+            let plan = solved
+                .plan
+                .get(*set as usize)
+                .filter(|p| p.len() == all.len());
+            for (i, (p, _)) in all.iter_mut().enumerate() {
+                // (the others only once nothing is left there)
+                *p = match (*whose == side, choices.get(*set as usize), plan) {
+                    (true, Some(chosen), Some(_)) => f64::from(u8::from(*chosen == i)).max(1e-6),
+                    (false, _, Some(plan)) => plan[i].max(1e-6),
+                    _ => *p,
+                };
+            }
+        }
+        all
+    }
+
+    /// Opens one more position; false when all are. In turn what the plans lead to, what I may still gain, what they may.
     fn descend(&mut self) -> bool {
+        let way = self.opened % 4;
         let mut path = vec![0u32];
         loop {
             let here = *path.last().expect("the root");
@@ -360,9 +393,12 @@ impl<'a> Game<'a> {
                 break;
             }
             // (each branch in proportion to its odds: the one the furthest behind its share)
-            let behind = |i: usize, p: f64| p / f64::from(place.gone[i] + 1);
-            let next = self
-                .branches(here)
+            let behind = |i: usize, p: f64| p / f64::from(place.gone[way][i] + 1);
+            let all = match way {
+                1 | 3 => self.hoped(here, (way / 2) as u8),
+                _ => self.branches(here),
+            };
+            let next = all
                 .into_iter()
                 .enumerate()
                 .filter(|(_, (p, to))| {
@@ -376,7 +412,7 @@ impl<'a> Game<'a> {
                 self.places[here as usize].done = true;
                 break;
             };
-            self.places[here as usize].gone[i] += 1;
+            self.places[here as usize].gone[way][i] += 1;
             path.push(to);
         }
         let last = *path.last().expect("the root");
@@ -401,7 +437,12 @@ impl<'a> Game<'a> {
             Spot::End(_) => Spot::End(p.value),
             spot => spot.clone(),
         });
-        let solved = self.plans.solve(spots.collect(), stop);
+        let open: Vec<bool> = self
+            .places
+            .iter()
+            .map(|p| p.at.is_some() || p.unread)
+            .collect();
+        let solved = self.plans.solve(spots.collect(), &open, stop);
         self.cut = solved.cut;
         self.solved = Some(solved);
     }
@@ -409,15 +450,23 @@ impl<'a> Game<'a> {
     /// Opens and solves until `stop`, or nothing is left to open; then solves until the plans are, or `late`.
     pub fn run(&mut self, stop: &dyn Fn(&Self) -> bool, late: &dyn Fn() -> bool) {
         let mut next = 200;
-        while !stop(self) && self.descend() {
+        while !stop(self) && !self.settled() && self.descend() {
             if self.opened >= next {
-                self.solve(&mut |rounds, _| rounds >= QUICK);
+                self.solve(&mut |rounds, slack| {
+                    rounds >= QUICK && slack.iter().all(|x| x / 2.0 < SOLVED) || rounds >= 4 * QUICK
+                });
                 next = self.opened + (self.opened / 4).max(200);
             }
         }
         self.solve(&mut |rounds, slack| {
             slack.iter().all(|x| x / 2.0 < SOLVED) || rounds >= LAST || late()
         });
+    }
+    /// Whether what is not opened could change the value of the game no more.
+    fn settled(&self) -> bool {
+        self.solved
+            .as_ref()
+            .is_some_and(|s| (s.hope[0].1 - s.hope[1].1) / 2.0 < 2.0 * SOLVED)
     }
     pub fn positions(&self) -> usize {
         self.places.len()
@@ -525,6 +574,12 @@ impl<'a> Game<'a> {
             Ir::list(r.map(|x| share(x / f64::max(all, 1e-300))).to_vec())
         });
         let slack = self.solved.as_ref().map_or([0.0; 2], |s| s.slack);
+        // (my chance over all the hands I may hold, whatever the positions not opened are worth)
+        let within = self
+            .solved
+            .as_ref()
+            .map_or([-1.0, 1.0], |s| [s.hope[1].1, s.hope[0].1]);
+        let within = within.map(|x| share((x + 1.0) / 2.0));
         let moves = self.moves().into_iter().map(
             |(name, odds, value)| ir!({"move": name, "odds": share(odds), "value": share(value), "line": self.line(name)}),
         );
@@ -536,7 +591,7 @@ impl<'a> Game<'a> {
             // (of what the plans lead to: read by the estimate, lent by a position before it, games over)
             "underMine": held, "underAny": any,
             "slack": Ir::list(slack.iter().map(|x| share(x / 2.0)).collect::<Vec<Ir>>()),
-            "myHandOdds": self.mine})
+            "within": Ir::list(within.to_vec()), "myHandOdds": self.mine})
     }
 }
 

@@ -38,6 +38,9 @@ pub struct Solved {
     pub slack: [f64; 2],
     /// Ways back to a spot already passed, cut and worth nothing to either side.
     pub cut: usize,
+    /// By side, its best reply were all the ends not known yet to go its way: what it chooses by set, and what the game is then
+    /// worth to the side 0. The game is worth something between the two, whatever these ends are.
+    pub hope: [(Vec<usize>, f64); 2],
     /// Sets that come before themselves for the side that chooses there: it forgot something, and its best reply is not exact.
     pub forgets: usize,
     /// Improvements made of each plan.
@@ -251,15 +254,19 @@ impl Laid<'_> {
     }
     /// The best reply of `side` to the plan of the other: one choice for a whole set, taken once all that follows it is known.
     /// By spot, its value; what reaches a set is what chance and the other side bring.
-    fn reply(&self, now: &[Vec<f64>], side: u8) -> Vec<f64> {
+    /// `open`: the ends taken to go its way.
+    fn reply(&self, now: &[Vec<f64>], side: u8, open: &[bool]) -> (Vec<f64>, Vec<usize>) {
         let (others, _) = self.brought(now, side);
         let sign = if side == 0 { 1.0 } else { -1.0 };
         let mut best = vec![0.0; self.spots.len()];
+        let mut choices = vec![0; self.of_set.len()];
         for step in &self.replies[usize::from(side)] {
             match step {
                 Step::At(at) => {
                     let own = matches!(&self.spots[*at as usize], Spot::Choice { side: whose, .. } if *whose == side);
-                    if !own {
+                    if open.get(*at as usize).is_some_and(|open| *open) {
+                        best[*at as usize] = sign;
+                    } else if !own {
                         best[*at as usize] = self.value(*at, now, &best);
                     }
                 }
@@ -274,6 +281,7 @@ impl Laid<'_> {
                     }
                     let most = gains.iter().copied().fold(f64::MIN, f64::max);
                     let chosen = gains.iter().position(|g| *g >= most).unwrap_or(0);
+                    choices[*set as usize] = chosen;
                     for at in all {
                         let to = to_of(&self.spots[*at as usize], chosen).expect("a choice");
                         best[*at as usize] = best[to as usize];
@@ -281,16 +289,17 @@ impl Laid<'_> {
                 }
             }
         }
-        best
+        (best, choices)
     }
 }
 
 impl Plans {
     /// Both plans improved until `stop` says so, asked now and then with the improvements made and what is still to gain.
-    /// The spot 0 is where the game starts.
+    /// The spot 0 is where the game starts. `open`: the ends whose value is not known yet.
     pub fn solve(
         &mut self,
         mut spots: Vec<Spot>,
+        open: &[bool],
         stop: &mut dyn FnMut(usize, [f64; 2]) -> bool,
     ) -> Solved {
         let known = spots.len();
@@ -373,7 +382,7 @@ impl Plans {
             }
             let plan: Vec<Vec<f64>> = sum.iter().map(|s| share(s)).collect();
             laid.values(&plan, &mut value);
-            let (mine, theirs) = (laid.reply(&plan, 0), laid.reply(&plan, 1));
+            let (mine, theirs) = (laid.reply(&plan, 0, &[]).0, laid.reply(&plan, 1, &[]).0);
             let slack = [
                 (mine[0] - value[0]).max(0.0),
                 (value[0] - theirs[0]).max(0.0),
@@ -388,6 +397,7 @@ impl Plans {
                     plan,
                     best: mine[..known].to_vec(),
                     slack,
+                    hope: Default::default(),
                     cut,
                     forgets: a + b,
                     rounds: round,
@@ -397,14 +407,19 @@ impl Plans {
                 break;
             }
         }
-        best.expect("measured before it stops")
+        let mut best = best.expect("measured before it stops");
+        best.hope = [0, 1].map(|side| {
+            let (value, choices) = laid.reply(&best.plan, side, open);
+            (choices, value[0])
+        });
+        best
     }
 }
 
 /// Both plans after about `rounds` improvements of each, from the spot 0.
 #[cfg(test)]
 pub fn solve(spots: Vec<Spot>, rounds: usize) -> (Solved, usize) {
-    let solved = Plans::default().solve(spots, &mut |round, _| round >= rounds);
+    let solved = Plans::default().solve(spots, &[], &mut |round, _| round >= rounds);
     let cut = solved.cut;
     (solved, cut)
 }
@@ -661,7 +676,7 @@ mod tests {
     fn long_games_with_two_hidden_hands_are_solved_too() {
         for (hands, depth) in [(1, 6), (2, 5), (4, 4)] {
             let mut left = [1.0; 2];
-            let solved = Plans::default().solve(deep(hands, depth), &mut |round, slack| {
+            let solved = Plans::default().solve(deep(hands, depth), &[], &mut |round, slack| {
                 left = slack;
                 slack[0] + slack[1] < 0.01 || round >= 4000
             });
@@ -675,12 +690,36 @@ mod tests {
     }
 
     #[test]
+    fn an_end_not_known_is_told_as_long_as_it_may_change_the_game() {
+        // they choose between an end worth nothing to either and one not known, lent as good for me: it may be their win
+        let game = |lent: f64| {
+            let to = vec![1, 2];
+            let choice = Spot::Choice {
+                side: 1,
+                set: 0,
+                to,
+            };
+            let spots = vec![choice, Spot::End(0.0), Spot::End(lent)];
+            let open = [false, false, true];
+            Plans::default().solve(spots, &open, &mut |round, _| round >= 100)
+        };
+        let solved = game(0.9);
+        assert!(solved.slack[0] + solved.slack[1] < 0.01);
+        assert_eq!((solved.hope[1].0[0], solved.hope[1].1), (1, -1.0));
+        assert!(
+            solved.hope[0].1 < 0.01,
+            "never more than what they have for sure: {:?}",
+            solved.hope
+        );
+    }
+
+    #[test]
     fn plans_are_kept_when_more_of_the_game_is_opened() {
         // the same game solved again from the plans it had: no longer than the first time
         let mut plans = Plans::default();
         let mut rounds = [0; 2];
         for made in &mut rounds {
-            let solved = plans.solve(deep(3, 4), &mut |round, slack| {
+            let solved = plans.solve(deep(3, 4), &[], &mut |round, slack| {
                 slack[0] + slack[1] < 0.02 || round >= 4000
             });
             assert!(
