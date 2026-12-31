@@ -246,15 +246,15 @@ pub(super) struct Mark {
     /// and nothing else done yet; and triggers.
     pub cast: [Option<Sym>; DEEP],
     /// By side, whether it let things go on in this step, all in a row.
-    passed: [bool; 2],
+    pub passed: [bool; 2],
     /// By side, whether nothing has changed since it last let things go on.
-    idle: [bool; 2],
+    pub idle: [bool; 2],
     /// The blocks are chosen.
-    blocked: bool,
+    pub blocked: bool,
     /// Something changed as this step began.
-    moved: bool,
+    pub moved: bool,
     /// What is known of the other side's hidden hand, by its number in the search: 0, nothing.
-    belief: u32,
+    pub belief: u32,
 }
 /// Answers to answers that are told apart; one more resolves at once.
 pub(super) const DEEP: usize = 3;
