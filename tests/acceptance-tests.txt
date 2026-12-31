@@ -158,7 +158,12 @@ lib agent_protocol::tests::a_session_plays_an_agent_that_proposes_its_priority_a
 lib punching_bag::tests::generator_keeps_only_complete_replayable_scenarios
 lib punching_bag::tests::progressive_search_starts_with_seven_cards_and_no_mulligan
 lib punching_bag::tests::random_win_can_be_turned_into_a_bounded_tree
-slow best_of_session::
-slow four_color_random_games::
-slow multiplayer_simulation::
-slow random_game_engine::
+slow best_of_session::legacy_one_and_three_are_actual_completed_series_not_just_subgame_status
+slow multiplayer_simulation::random_clients_trace_the_decisions_they_receive
+slow multiplayer_simulation::random_simulations_complete_for_every_supported_seat_count
+slow random_game_engine::random_ai_games_execute_canonical_damage_rules_deterministically
+slow random_game_engine::random_ai_games_terminate_on_empty_library_draws
+
+# One deck plays random games to their end, for half an hour.
+[random-games] mtg-engine
+slow four_color_random_games::reviewed_four_color_deck_completes_random_games

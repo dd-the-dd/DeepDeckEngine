@@ -123,7 +123,7 @@ parser fixtures in NativeOnly and Full mode, contract and runtime fixtures).
 Known grammar gaps are known-gap fixture rows that pin today's diagnostic, never
 ignored Rust tests; `docs/test-migration-ledger.md` maps every Rust test that a
 fixture replaced, and `scripts/check-test-migration-ledger.ps1` keeps it valid.
-Full-game simulations (`cargo test --test slow`) are acceptance tests.
+Full-game simulations live in `cargo test --test slow`; the long ones are acceptance tests.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
 

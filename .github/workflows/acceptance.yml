@@ -14,7 +14,7 @@ on:
         description: Which promises
         type: choice
         default: all
-        options: [all, engine-rules, net-lines, agent-lines, agent-duels, server-games]
+        options: [all, engine-rules, net-lines, agent-lines, agent-duels, server-games, random-games]
       windows:
         description: On Windows too
         type: boolean
@@ -51,6 +51,8 @@ jobs:
     needs: plan
     strategy:
       fail-fast: false
+      # The account runs 20 jobs at once: leave the others to the pull requests.
+      max-parallel: 4
       matrix:
         include: ${{ fromJSON(needs.plan.outputs.jobs) }}
     runs-on: ${{ matrix.os }}
