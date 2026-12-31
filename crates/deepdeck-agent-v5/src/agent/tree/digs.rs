@@ -5,7 +5,7 @@
 //! with is played the same way.
 
 use super::optional::{Performed, pay_or_not, paying, resolving, yes_and_no};
-use super::{REPEAT_SHARE, Timed, V5, may_answer, waits};
+use super::{Deals, REPEAT_SHARE, Timed, V5, may_answer, waits};
 use crate::agent::adversary::{Fit, fits_targets};
 use crate::agent::decision::{Action, Decision, attempt, text};
 use crate::agent::planner::{meet, names};
@@ -26,8 +26,8 @@ use std::sync::Arc;
 const DIG_SHARE: f64 = 0.25;
 /// The part of a decision's time for the win a card that has come gives, when the line it was looked for with is not there.
 const COME_SHARE: f64 = 0.5;
-/// The hands of theirs it is played against, to say how often they stop it.
-const HANDS: usize = 12;
+/// The moves of a repetition their answers are asked for: every later one is one of these again.
+const ANSWERED: usize = 12;
 
 /// A card looked for.
 #[derive(Clone, Debug)]
@@ -37,6 +37,98 @@ struct Wanted {
     last: usize,
     /// What wins once it has come and the round is over.
     line: Vec<Played>,
+}
+
+/// How often their hidden cards hold an answer: counted over every hand they may have, none is drawn. `answers` says whether
+/// they answer with these cards beside what is known of them. An answer that takes three hidden cards or more is not seen.
+fn stopped(deals: &Deals, answers: &dyn Fn(&[Sym]) -> bool) -> f64 {
+    if answers(&[]) {
+        return 1.0;
+    }
+    let mut known: Map<Vec<Sym>, bool> = Map::default();
+    let mut asked = |hand: Vec<Sym>| *known.entry(hand.clone()).or_insert_with(|| answers(&hand));
+    let (mut all, mut held) = (0.0, 0.0);
+    for (pool, weight) in deals.pools.iter().zip(&deals.weights) {
+        let mut copies: Map<Sym, usize> = Map::default();
+        for card in pool {
+            *copies.entry(*card).or_default() += 1;
+        }
+        let mut quiet: Vec<(Sym, usize)> = vec![];
+        for (card, n) in &copies {
+            if !asked(vec![*card]) {
+                quiet.push((*card, *n));
+            }
+        }
+        quiet.sort_unstable();
+        // two cards that answer together (one given up for the other)
+        let every = quiet
+            .iter()
+            .flat_map(|(card, n)| vec![*card; (*n).min(2)])
+            .collect::<Vec<Sym>>();
+        let mut pairs: Vec<(usize, usize)> = vec![];
+        if deals.hidden > 1 && asked(every) {
+            for i in 0..quiet.len() {
+                for j in i..quiet.len() {
+                    if (i != j || quiet[i].1 > 1) && asked(vec![quiet[i].0, quiet[j].0]) {
+                        pairs.push((i, j));
+                    }
+                }
+            }
+        }
+        let size = usize::try_from(deals.hidden).unwrap_or(0).min(pool.len());
+        let counts: Vec<usize> = quiet.iter().map(|(_, n)| *n).collect();
+        let hands = |ways: &[f64]| ways.get(size).copied().unwrap_or(0.0);
+        let none = hands(&without(&counts, &pairs)) / hands(&chosen(pool.len()));
+        held += weight * (1.0 - none);
+        all += weight;
+    }
+    if all > 0.0 { held / all } else { 0.0 }
+}
+
+/// The ways to take 0, 1, 2... cards among `n`.
+fn chosen(n: usize) -> Vec<f64> {
+    let mut ways = vec![1.0];
+    for k in 0..n {
+        ways.push(ways[k] * (n - k) as f64 / (k + 1) as f64);
+    }
+    ways
+}
+
+/// The ways to take 0, 1, 2... cards of these kinds, so many of each, none of these pairs taken together.
+fn without(copies: &[usize], pairs: &[(usize, usize)]) -> Vec<f64> {
+    let Some((first, _)) = pairs.first() else {
+        return chosen(copies.iter().sum());
+    };
+    let first = *first;
+    let gone = |pairs: &[(usize, usize)], card: usize| -> Vec<(usize, usize)> {
+        let left = pairs.iter().filter(|(i, j)| *i != card && *j != card);
+        left.copied().collect()
+    };
+    // none of the first card of the pair, or some of it and none of those it answers with
+    let mut left = copies.to_vec();
+    left[first] = 0;
+    let mut ways = without(&left, &gone(pairs, first));
+    let mut most = copies[first];
+    let mut kept = gone(pairs, first);
+    for (i, j) in pairs.iter().filter(|(i, j)| *i == first || *j == first) {
+        if i == j {
+            most = 1;
+        } else {
+            let other = if *i == first { *j } else { *i };
+            left[other] = 0;
+            kept = gone(&kept, other);
+        }
+    }
+    let (rest, own) = (without(&left, &kept), chosen(copies[first]));
+    for taken in 1..=most.min(copies[first]) {
+        for (n, some) in rest.iter().enumerate() {
+            if ways.len() <= n + taken {
+                ways.resize(n + taken + 1, 0.0);
+            }
+            ways[n + taken] += own[taken] * some;
+        }
+    }
+    ways
 }
 
 /// What the moves of a repetition are for.
@@ -176,8 +268,9 @@ impl TreeAgent {
         found
     }
 
-    /// `choice` with the repetition as its best line, when it is worth more. A dig is worth what the card looked for wins, as
-    /// often as it comes; as often as they would answer a move of it, no more than waiting.
+    /// `choice` with the repetition as its best line, when it is worth more. It is worth what it wins, as often as the card
+    /// looked for comes over every order of the library (1 when it does in all of them) and as they hold no answer to a move of
+    /// it, over every hand they may have; otherwise no more than waiting. No game is played out for it.
     pub(super) fn dug_for(
         &self,
         mut choice: Choice,
@@ -186,46 +279,58 @@ impl TreeAgent {
         root: &Rc<Marking>,
         decision: &Decision,
     ) -> Choice {
-        let Some(found) = found else {
-            return choice;
-        };
         let net = &tree.net;
+        // (one that wins with what is there comes before one that has to find a card)
+        let wins = |script: &&Script| matches!(script.aim, Aim::Win { kept: None });
+        let there = self.scripts.borrow().iter().find(wins).cloned();
+        let found = match (there, found) {
+            (Some(script), _) => Err(script.moves),
+            (None, Some(found)) => Ok(found),
+            (None, None) => return choice,
+        };
+        let whole = found.is_err();
         let (moves, kept, chance, aim, what) = match found {
-            Found::Now(card, line) => {
-                let aim = Aim::Win { kept: card };
-                let with = card.map_or_else(String::new, |card| format!(", with {card}"));
-                (
-                    line.line,
-                    card,
-                    1.0,
-                    aim,
-                    sym!("until they have lost{with}"),
-                )
+            Err(moves) => {
+                let what = Sym::new("until they have lost");
+                (moves, None, 1.0, Aim::Win { kept: None }, what)
             }
-            Found::Dig(dig) => {
-                let wanted: Map<Sym, Wanted> = dig
-                    .wanted
-                    .into_iter()
-                    .map(|(card, (last, line))| {
-                        let there = root.at(sym!("lib:me:{card}"));
-                        (card, Wanted { there, last, line })
-                    })
-                    .collect();
-                let cards: Vec<&str> = wanted.keys().map(|card| card.as_str()).collect();
-                let what = sym!("again until {} has come", cards.join(" or "));
-                let aim = Aim::Card {
-                    trip: dig.before.len(),
-                    drawn: dig.drawn,
-                    wanted,
-                    chance: dig.chance,
-                };
-                let moves = dig
-                    .before
-                    .into_iter()
-                    .chain(dig.trip)
-                    .collect::<Vec<Played>>();
-                (moves, None, dig.chance, aim, what)
-            }
+            Ok(found) => match found {
+                Found::Now(card, line) => {
+                    let aim = Aim::Win { kept: card };
+                    let with = card.map_or_else(String::new, |card| format!(", with {card}"));
+                    (
+                        line.line,
+                        card,
+                        1.0,
+                        aim,
+                        sym!("until they have lost{with}"),
+                    )
+                }
+                Found::Dig(dig) => {
+                    let wanted: Map<Sym, Wanted> = dig
+                        .wanted
+                        .into_iter()
+                        .map(|(card, (last, line))| {
+                            let there = root.at(sym!("lib:me:{card}"));
+                            (card, Wanted { there, last, line })
+                        })
+                        .collect();
+                    let cards: Vec<&str> = wanted.keys().map(|card| card.as_str()).collect();
+                    let what = sym!("again until {} has come", cards.join(" or "));
+                    let aim = Aim::Card {
+                        trip: dig.before.len(),
+                        drawn: dig.drawn,
+                        wanted,
+                        chance: dig.chance,
+                    };
+                    let moves = dig
+                        .before
+                        .into_iter()
+                        .chain(dig.trip)
+                        .collect::<Vec<Played>>();
+                    (moves, None, dig.chance, aim, what)
+                }
+            },
         };
         let Some(first) = moves.first().and_then(|played| played.first()).copied() else {
             return choice;
@@ -240,14 +345,22 @@ impl TreeAgent {
             .filter(|li| waits(net, li))
             .map(|li| li.value);
         let waiting = first_max(waiting, |v| *v).unwrap_or(choice.standing);
-        let mine = crate::search::digs::veiled((**root).clone(), me(), kept);
+        let mine = if whole {
+            (**root).clone()
+        } else {
+            crate::search::digs::veiled((**root).clone(), me(), kept)
+        };
         let deals = self.deals(decision, root);
+        let asked = &moves[..moves.len().min(ANSWERED)];
         let stopped = attempt(|| {
-            let answered = (0..HANDS).filter(|n| {
-                let (m, _) = tree.melange(&mine, &deals.get(*n));
-                tree.repond(&m, &moves[..moves.len().min(12)], root)
-            });
-            answered.count() as f64 / HANDS as f64
+            stopped(&deals, &|hand| {
+                let mut cards = Marking::new();
+                for card in hand {
+                    cards.add(sym!("hand:opponent:{card}"), 1.0);
+                }
+                let (m, _) = tree.melange(&mine, &(cards, Map::default()));
+                tree.repond(&m, asked, root)
+            })
         })
         .unwrap_or_else(|error| {
             self.note(error);
@@ -262,7 +375,10 @@ impl TreeAgent {
             weighed: true,
             ..Line::new(vec![Step::new(first.id)], after, label)
         };
-        if choice.best.as_ref().is_some_and(|best| best.value >= value) {
+        // (what is certain comes before what every game played out only happened to win)
+        let certain = won >= 1.0;
+        let better = |best: &Line| best.value >= value && (best.sure || !certain);
+        if choice.best.as_ref().is_some_and(better) {
             self.count("dig.notBest");
             return choice;
         }
@@ -565,5 +681,39 @@ impl TreeAgent {
             .collect();
         let best = first_max(options, |(_, free, value)| (*free, *value))?;
         Some(best.0)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Deals, stopped, without};
+    use deepdeck_net::Sym;
+    use deepdeck_net::pyrandom::Random;
+    use std::cell::RefCell;
+
+    #[test]
+    fn hands_are_counted_without_the_pairs() {
+        // one of each kind: of the six pairs of four cards, two are out
+        assert_eq!(without(&[1, 1, 1, 1], &[(0, 1), (0, 2)])[2], 4.0);
+        // two alike that answer together
+        assert_eq!(without(&[2, 1], &[(0, 0)]), vec![1.0, 3.0, 2.0]);
+    }
+
+    #[test]
+    fn how_often_they_hold_an_answer_is_counted_over_every_hand() {
+        let [stop, pitch, blue, land] = ["Stop", "Pitch", "Blue", "Land"].map(Sym::new);
+        let deals = Deals {
+            hidden: 2,
+            size: 3,
+            mine: vec![],
+            pools: vec![vec![stop, pitch, blue, land, land]],
+            weights: vec![1.0],
+            rng: RefCell::new(Random::new(1)),
+            dealt: RefCell::new(vec![]),
+        };
+        let answers =
+            |hand: &[Sym]| hand.contains(&stop) || hand.contains(&pitch) && hand.contains(&blue);
+        // of the ten hands, four hold the first and one the two others
+        assert!((stopped(&deals, &answers) - 0.5).abs() < 1e-12);
     }
 }
