@@ -2730,6 +2730,12 @@ impl Builder {
                     (sym!("hand:{owner}:{name}"), one()),
                     (sym!("hand:{owner}"), one()),
                 ]);
+            } else if target == "graveyard" {
+                let yard = self
+                    .net
+                    .place(sym!("gy:{owner}:{name}"), "card", Some(owner));
+                t.outputs
+                    .extend([(yard, one()), (sym!("gy:{owner}"), one())]);
             } else if target == "library" {
                 t.outputs.extend([
                     (sym!("lib:{owner}:{name}"), one()),
@@ -2876,7 +2882,8 @@ impl Builder {
             // a library whose cards are not all known (the opponent's): a search may find one of the unknown ones; an
             // empty library: it finds nothing, and the costs are still paid
             let lib = sym!("lib:{owner}");
-            if target == "hand" {
+            if matches!(target.as_str(), "hand" | "graveyard") {
+                let to = if target == "hand" { "hand" } else { "gy" };
                 let named: Vec<Sym> = self
                     .sorted_definitions(owner)
                     .iter()
@@ -2894,7 +2901,7 @@ impl Builder {
                 ));
                 t.outputs.extend([
                     (sym!("libOut:{owner}"), one()),
-                    (sym!("hand:{owner}"), one()),
+                    (sym!("{to}:{owner}"), one()),
                 ]);
                 out.push(t);
             }
