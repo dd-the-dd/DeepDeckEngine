@@ -1,7 +1,7 @@
 //! The first look at each move: what it starts, answered only by the cards that cut something of what it is about, then the
 //! combat of the turn; the estimate says the rest. Every other card stays in the hand or the library it is in, at its odds.
 //!
-//! Left out here, so left to the estimate: a second spell of mine after the move, my own tricks in the combat, a land they
+//! They use what I do not see once. Left out here, so left to the estimate: a second hidden answer, a second spell of mine after the move, my own tricks in the combat, a land they
 //! destroy that is in no plan, what they do that cuts nothing, and the name of a card drawn. A card milled is told from another
 //! by its types and by what may bring it back.
 
@@ -11,6 +11,7 @@ use crate::deck::deck_lines::card_of_kind;
 use crate::race::read::Reader;
 use deepdeck_net::{Ir, Live, Map, Marking, Set, Sym, Transition, ir, sym};
 use rustc_hash::FxHashMap;
+use std::cell::Cell;
 use std::rc::Rc;
 use std::time::Instant;
 
@@ -80,6 +81,7 @@ impl Brief {
                 && match cut.how {
                     How::Counters { .. } => on.is("cast"),
                     How::Silences => !on.is("cast"),
+                    How::Heals(_) => true,
                     _ => false,
                 }
         };
@@ -166,6 +168,10 @@ impl Search<'_> {
             .map(|(_, p, (_, card))| (p, card))
             .collect()
     }
+    /// Whether they have used a hidden card since the first look began.
+    pub(super) fn answered(&self, m: &Marking) -> bool {
+        self.brief.is_some() && self.hidden(m, 1) < self.hidden(&self.origin, 1)
+    }
     /// Of these plays, those the first look keeps.
     pub(super) fn looks_at(
         &self,
@@ -200,17 +206,27 @@ pub fn glance(net: &Rc<Live>, reader: &Reader, at: &Marking, seconds: f64, posit
     search.brief = Some(Brief::new(reader, turn));
     let ready = began.elapsed().as_secs_f64();
     search.begin();
-    search.run(&|s| began.elapsed().as_secs_f64() >= seconds || s.positions() >= positions);
+    // (when every move had a value for the first time)
+    let first = Cell::new(None::<f64>);
+    search.run(&|s| {
+        let past = began.elapsed().as_secs_f64();
+        let mut moves = s.nodes[0].branches.iter();
+        if first.get().is_none() && moves.all(|b| s.nodes[b.1 as usize].seen.is_some()) {
+            first.set(Some(past));
+        }
+        past >= seconds || s.positions() >= positions
+    });
     let brief = search.brief.as_ref().expect("set above");
     let moves = search.nodes[0].branches.iter().map(|(_, to, name)| {
         let (mut seen, mut next) = (Set::<u32>::default(), vec![*to]);
-        let (mut reads, mut answers) = (Set::<u64>::default(), 0);
+        let (mut reads, mut answers, mut left) = (Set::<u64>::default(), 0, 0i64);
         while let Some(id) = next.pop() {
             if !seen.insert(id) {
                 continue;
             }
             let node = &search.nodes[id as usize];
             reads.extend(brief.ends.get(&id));
+            left += i64::from(node.kind == Kind::Open);
             if node.kind == Kind::Ranked {
                 answers = answers.max(node.branches.len() - 1);
             }
@@ -218,11 +234,11 @@ pub fn glance(net: &Rc<Live>, reader: &Reader, at: &Marking, seconds: f64, posit
         }
         let value = search.nodes[*to as usize].seen;
         ir!({"move": *name, "value": value.map_or(Ir::Null, |v| Ir::from((v + 1.0) / 2.0)), "positions": seen.len() as i64,
-            "estimates": reads.len() as i64, "answers": answers as i64})
+            "estimates": reads.len() as i64, "answers": answers as i64, "left": left})
     });
     let moves: Vec<Ir> = moves.collect();
     ir!({"moves": Ir::list(moves), "opened": search.opened as i64, "estimates": brief.known.len() as i64,
-        "ready": ready, "leaves": brief.seconds, "seconds": began.elapsed().as_secs_f64(),
+        "ready": ready, "first": first.get().map_or(Ir::Null, Ir::from), "leaves": brief.seconds, "seconds": began.elapsed().as_secs_f64(),
         "waiting": search.nodes.iter().filter(|n| n.kind == Kind::Open).count() as i64,
         "stuck": Ir::map(search.stuck.iter().map(|(p, n)| (*p, Ir::from(*n))).collect::<Vec<_>>())})
 }

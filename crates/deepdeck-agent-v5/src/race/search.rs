@@ -909,6 +909,9 @@ impl<'a> Search<'a> {
     fn unseen_plays(&self, m: &Marking, i: usize, waits: Option<(&Transition, usize)>) -> Vec<Act> {
         let o = self.players[i];
         let hidden = self.hidden(m, i);
+        if self.answered(m) {
+            return vec![];
+        }
         let pool = named(m, "lib", o);
         // (two of each at most: a card, and another copy to pay for it)
         let mut all = m.clone();

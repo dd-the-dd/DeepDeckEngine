@@ -1854,6 +1854,7 @@ impl Reader {
         let pieces = cards.map(|(i, (name, card))| Piece {
             name: *name,
             rules: self.rules[1 - side].get(name).unwrap_or(none),
+            hurts: card.body.is_some() || card.burn > 0.0,
             toughness: card.body.map(|b| {
                 let most = card.grows.map_or(0.0, |g| g.to);
                 let most = most.max(card.grown.map_or(0.0, |g| g.body.toughness));

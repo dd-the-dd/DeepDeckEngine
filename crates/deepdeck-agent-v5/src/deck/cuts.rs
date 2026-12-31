@@ -53,6 +53,8 @@ pub enum How {
     Holds,
     /// It costs its player so much each turn.
     Rents(u8),
+    /// The damage it deals is given back, up to so much.
+    Heals(u8),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -104,6 +106,8 @@ pub struct Piece<'a> {
     pub rules: &'a Ir,
     /// Its toughness as it comes and once grown: a creature.
     pub toughness: Option<(f64, f64)>,
+    /// It takes life by itself: a creature, a burn spell.
+    pub hurts: bool,
 }
 
 pub struct Cuts {
@@ -401,6 +405,18 @@ impl Reading<'_> {
                         .entry((by, kind.into()))
                         .or_insert((now, most, price, when));
                     (known.0, known.1) = (known.0.max(now), known.1.max(most));
+                }
+            }
+            let healed = t
+                .outputs
+                .iter()
+                .filter(|(p, _)| *p == sym!("lifeGained:{q}"));
+            let healed = healed.map(|(_, w)| w.value(bare)).sum::<f64>();
+            if healed >= 1.0 {
+                let hurting = self.pieces.values().filter(|p| p.hurts);
+                let hurting: Vec<Sym> = hurting.map(|p| p.name).collect();
+                for name in hurting {
+                    self.finds(cut(name, None, How::Heals(small(healed))));
                 }
             }
             let burns = |kind: Sym| {
@@ -728,6 +744,7 @@ impl Cuts {
                 How::Taps => ("taps", Ir::Null),
                 How::Holds => ("holds", Ir::Null),
                 How::Rents(n) => ("rents", count(n)),
+                How::Heals(n) => ("heals", count(n)),
             };
             let when = match cut.when {
                 When::Before => "before",
