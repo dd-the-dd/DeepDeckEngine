@@ -6,7 +6,8 @@
 //! its strongest, a permanent that closes something while it is still held, planeswalkers, and any effect the net has not read.
 
 use super::duel::{
-    Begins, Body, Brake, Card, Cost, Duel, Line, Lock, Need, Race, Seat, Source, Table, Unit, Way,
+    Begins, Body, Brake, Card, Cost, Duel, Grown, Growth, Line, Lock, Need, Race, Seat, Source,
+    Table, Unit, Way, When,
 };
 use super::opened::{Hazard, in_turn};
 use super::position::{Hidden, Position as Asked};
@@ -83,6 +84,10 @@ pub struct Side {
     kinds: Vec<Permanent>,
     /// By card, the kinds of the other side it takes out of play.
     removes: Vec<Set<Sym>>,
+    /// The same for damage: the kinds it can be dealt to, and how much it is as things stand.
+    shots: Vec<Option<(Set<Sym>, Expr)>>,
+    /// The places that say which card types its graveyard holds.
+    type_places: Vec<Sym>,
     /// By card, the same for its other face, and what that costs.
     faces: Vec<Option<(Set<Sym>, Cost)>>,
     kind_names: Vec<Sym>,
@@ -132,6 +137,85 @@ fn sum(arcs: &[(Sym, Expr)], place: Sym, marking: &Marking) -> f64 {
         .filter(|(p, _)| *p == place)
         .map(|(_, w)| w.value(marking))
         .sum()
+}
+
+/// What a move does once nothing answers it: its own arcs, or those of each move that resolves it. (what it gives, what it takes)
+type Done = (Vec<(Sym, Expr)>, Vec<(Sym, Expr)>);
+fn done(net: &Live, t: &Transition) -> Vec<Done> {
+    let held = t.outputs.iter().find(|(p, _)| p.starts_with("held:"));
+    let Some((held, _)) = held else {
+        return vec![(t.outputs.to_vec(), t.inputs.to_vec())];
+    };
+    let ends = net.resolving(*held);
+    let ends = ends.iter().map(|r| (r.outputs.to_vec(), r.inputs.to_vec()));
+    ends.collect()
+}
+
+/// The moves of the net tried on an empty table, to read what they leave there: what a card is once it is in play, and what
+/// makes it grow, are the net's own answers.
+struct Bench<'a> {
+    net: &'a Live,
+    q: Sym,
+    kinds: &'a [Permanent],
+    kind_names: &'a [Sym],
+}
+
+impl Bench<'_> {
+    fn table(&self, deck: &Deck, names: &[Sym]) -> Marking {
+        let mut m = Marking::default();
+        for q in &self.net.players {
+            m.set(sym!("startLife:{q}"), 20.0);
+        }
+        // (a library of one permanent card: what is put from it into the graveyard is known)
+        let permanent = |n: &&Sym| {
+            deck.cards.iter().any(|c| {
+                c.get("name").py_str() == n.as_str() && {
+                    let line = c.get("typeLine").text();
+                    !line.contains("Instant") && !line.contains("Sorcery")
+                }
+            })
+        };
+        if let Some(name) = names.iter().find(permanent) {
+            m.set(sym!("lib:{}", self.q), 40.0);
+            m.set(sym!("lib:{}:{name}", self.q), 40.0);
+        }
+        m
+    }
+    fn with(&self, m: &Marking, arcs: &[(Sym, Expr)]) -> Marking {
+        let mut out = m.clone();
+        for (place, w) in arcs {
+            if !place.starts_with("held:") && !place.starts_with("stack:") {
+                out.add(*place, w.value(m));
+            }
+        }
+        self.net.settle(&out)
+    }
+    /// The strongest body this card has in play there, what it has until end of turn left out.
+    fn body(&self, m: &Marking, card: u8) -> Option<Body> {
+        let mut best: Option<Body> = None;
+        for (kind, name) in self.kinds.iter().zip(self.kind_names) {
+            let Some((power, toughness)) = kind.size.filter(|_| kind.card == Some(card)) else {
+                continue;
+            };
+            let q = self.q;
+            if !IN_PLAY_ZONES
+                .iter()
+                .any(|z| m.at(sym!("{z}:{q}:{name}")) >= 1.0)
+            {
+                continue;
+            }
+            let brief = |what: &str| m.at(sym!("{what}:{q}:{name}"));
+            let body = Body {
+                power: (power.value(m) - brief("boostEot")).max(0.0),
+                toughness: toughness.value(m) - brief("toughEot"),
+                ..kind.body
+            };
+            if best.is_none_or(|b| body.power > b.power) {
+                best = Some(body);
+            }
+        }
+        best
+    }
 }
 
 impl Side {
@@ -245,9 +329,15 @@ impl Side {
             })
             .collect();
         let mut table = Table::default();
+        // (a library to look into: how many cards a dig takes depends on it)
+        let mut probe = Marking::default();
+        probe.set(sym!("lib:{q}"), 40.0);
         let mut casts = vec![];
         let mut removes = vec![];
+        let mut shots: Vec<Option<(Set<Sym>, Expr)>> = vec![];
         let mut faces = vec![];
+        // (by card, what using it does: cast, or itself its own cost)
+        let mut uses: Vec<Vec<Vec<(Sym, Expr)>>> = vec![];
         for (at, name) in names.iter().enumerate() {
             let rules = deck
                 .cards
@@ -269,7 +359,8 @@ impl Side {
             for t in moves.iter().filter(|t| {
                 t.is("cast") && t.card != Some(*name) && t.inputs.iter().any(|(p, _)| *p == held)
             }) {
-                let taken = t.inputs.iter().filter_map(|(p, _)| {
+                let all = done(net, t);
+                let taken = all.iter().flat_map(|(_, ins)| ins).filter_map(|(p, _)| {
                     let kind = p.as_str().strip_prefix(format!("bf:{o}:").as_str())?;
                     Some(Sym::from(kind))
                 });
@@ -302,11 +393,16 @@ impl Side {
             let mut ways: Vec<Cast> = vec![];
             let mut gone: Set<Sym> = Set::default();
             let mut upto: f64 = 0.0;
+            let mut shot: Option<(Set<Sym>, Expr)> = None;
+            let mut used: Vec<Vec<(Sym, Expr)>> = vec![];
             let mut enters_tapped = !own.is_empty();
-            for t in &own {
+            let did = own
+                .iter()
+                .flat_map(|t| done(net, t).into_iter().map(move |d| (t, d)));
+            for (t, (outputs, inputs)) in did {
                 // what it does, with what its triggers do as it comes
-                let mut arcs: Vec<(Sym, Expr)> = t.outputs.clone();
-                for (p, _) in &t.outputs {
+                let mut arcs: Vec<(Sym, Expr)> = outputs.clone();
+                for (p, _) in &outputs {
                     // (another permanent's trigger is not this card's doing, and that permanent may not be there)
                     if let Some(trigger) = triggers.get(p).and_then(|all| {
                         all.iter()
@@ -316,13 +412,25 @@ impl Side {
                         arcs.extend(trigger.outputs.iter().copied());
                     }
                 }
+                if used.is_empty() {
+                    used.push(outputs.clone());
+                }
                 let at_most = |place: Sym| sum(&arcs, place, &empty);
+                card.bins |= at_most(sym!("gy:{q}:{name}")) > 0.0;
                 card.burn = card.burn.max(at_most(sym!("lifeLost:{o}")));
                 card.gain = card.gain.max(at_most(sym!("lifeGained:{q}")));
                 card.draws = card.draws.max(small(at_most(sym!("drawReq:{q}"))));
                 let looks = format!("lookReq:{q}:");
                 let looks = arcs.iter().filter(|(p, _)| p.starts_with(&looks));
                 let looks: f64 = looks.map(|(_, w)| w.value(&empty)).sum();
+                // (so many looked at, some of them taken)
+                let digs = |zone: &str| {
+                    let from = format!("{zone}:{q}:");
+                    let of = arcs.iter().filter(|(p, _)| p.starts_with(&from));
+                    of.map(|(_, w)| w.value(&probe)).sum::<f64>()
+                };
+                card.draws = card.draws.max(small(digs("digReq")));
+                let looks = looks + digs("digLeft");
                 card.sees = card.sees.max(small(at_most(sym!("drawReq:{q}")) + looks));
                 if at_most(sym!("discardReq:{o}")) > 0.0
                     || arcs.iter().any(|(p, _)| *p == sym!("discarded:{o}"))
@@ -337,7 +445,7 @@ impl Side {
                 }
                 let library = sym!("lib:{q}");
                 let yard = sym!("gy:{q}");
-                let from = sum(&t.inputs, library, &empty) - at_most(library);
+                let from = sum(&inputs, library, &empty) - at_most(library);
                 if from > 0.0 && at_most(yard) >= from {
                     card.mills = card.mills.max(small(from));
                 }
@@ -361,12 +469,17 @@ impl Side {
                     }
                     if o == *side && zone == "dmg" && net.kinds.contains_key(&(o, kind)) {
                         upto = upto.max(w.value(&empty));
+                        let known = shot.get_or_insert_with(|| (Set::default(), *w));
+                        known.0.insert(kind);
+                        if w.value(&empty) > known.1.value(&empty) {
+                            known.1 = *w;
+                        }
                     }
                     if o == *side && zone == "toughEot" {
                         upto = upto.max(-w.value(&empty));
                     }
                 }
-                for (place, _) in &t.inputs {
+                for (place, _) in &inputs {
                     let mut parts = place.as_str().splitn(3, ':');
                     if let (Some(zone), Some(side), Some(kind)) =
                         (parts.next(), parts.next(), parts.next())
@@ -455,10 +568,94 @@ impl Side {
             if card.land {
                 card.stays = true;
             }
+            // what it does as its own cost: a land that finds one, an artifact that draws
+            for t in moves.iter().filter(|t| {
+                t.is("activate")
+                    && t.card == Some(*name)
+                    && t.inputs.iter().any(|(p, _)| *p == sym!("bf:{q}:{name}"))
+                    && !t
+                        .inputs
+                        .iter()
+                        .any(|(p, _)| p.starts_with(&format!("bf:{o}:")))
+            }) {
+                for (outputs, _) in done(net, t) {
+                    if !outputs.iter().any(|(p, _)| *p == yard) {
+                        continue;
+                    }
+                    card.bins = true;
+                    let free =
+                        t.generic.is_none() && sum(&t.inputs, sym!("mana:{q}"), &empty) <= 0.0;
+                    let then = outputs.iter().filter_map(|(p, _)| triggers.get(p)?.first());
+                    let then: f64 = then
+                        .map(|t| sum(&t.outputs, sym!("drawReq:{q}"), &empty))
+                        .sum();
+                    let drawn = small(then + sum(&outputs, sym!("drawReq:{q}"), &empty));
+                    if free && drawn > 0 {
+                        card.draws = card.draws.max(drawn);
+                        card.sees = card.sees.max(drawn);
+                    }
+                    if used.len() < 2 {
+                        used.push(outputs);
+                    }
+                }
+            }
             table.cards.push(card);
             casts.push(ways);
             removes.push(gone);
+            shots.push(shot);
+            uses.push(used);
             faces.push(face);
+        }
+        let type_places: Vec<Sym> = net.places_from(&format!("gyHas:{q}:"));
+        {
+            let bench = Bench {
+                net,
+                q,
+                kinds: &kinds,
+                kind_names: &kind_names,
+            };
+            Self::grows(&bench, deck, &names, &type_places, &uses, &mut table);
+        }
+        // a card that turns over when one of these is on top of the library
+        for t in moves
+            .iter()
+            .filter(|t| t.outputs.iter().any(|(p, _)| p.starts_with("turns:")))
+        {
+            let turned = t.outputs.iter().find(|(p, _)| p.starts_with("turns:"));
+            let shown = t.reads.iter().chain(t.inputs.iter()).find_map(|(p, _)| {
+                let card = p.as_str().strip_prefix(format!("lib:{q}:").as_str())?;
+                rank.get(&Sym::from(card)).filter(|c| **c < 64)
+            });
+            let (Some((place, _)), Some(shown)) = (turned, shown) else {
+                continue;
+            };
+            let Some(at) = place
+                .as_str()
+                .strip_prefix(format!("turns:{q}:").as_str())
+                .map(Sym::from)
+                .and_then(|c| rank.get(&c))
+            else {
+                continue;
+            };
+            let after = moves
+                .iter()
+                .filter(|m| m.inputs.iter().any(|(p, _)| p == place))
+                .find_map(|m| m.told("turnsOver").sym());
+            let Some(body) = after.and_then(body_of) else {
+                continue;
+            };
+            let known = &mut table.cards[usize::from(*at)];
+            let before = match known.grown {
+                Some(Grown {
+                    when: When::Top(mask),
+                    ..
+                }) => mask,
+                _ => 0,
+            };
+            known.grown = Some(Grown {
+                body,
+                when: When::Top(before | 1 << shown),
+            });
         }
         // what a permanent does for mana: the life the other side loses
         for t in moves.iter().filter(|t| t.is("activate")) {
@@ -639,9 +836,109 @@ impl Side {
             casts,
             kinds,
             removes,
+            shots,
+            type_places,
             faces,
             kind_names,
             wasted,
+        }
+    }
+
+    /// The body each creature has as it comes, how it grows and what for: tried on the net, card by card.
+    fn grows(
+        bench: &Bench,
+        deck: &Deck,
+        names: &[Sym],
+        type_places: &[Sym],
+        uses: &[Vec<Vec<(Sym, Expr)>>],
+        table: &mut Table,
+    ) {
+        let q = bench.q;
+        let start = bench.table(deck, names);
+        let binned = |m: &Marking, name: &Sym| {
+            let mut out = m.clone();
+            out.add(sym!("gy:{q}:{name}"), 1.0);
+            out.add(sym!("gy:{q}"), 1.0);
+            bench.net.settle(&out)
+        };
+        let types = |m: &Marking| {
+            let of = type_places.iter().take(16).enumerate();
+            of.filter(|(_, p)| m.at(**p) >= 1.0)
+                .fold(0u16, |all, (i, _)| all | 1 << i)
+        };
+        // (one card for each type still missing)
+        let mut fills: Vec<Sym> = vec![];
+        let mut seen = 0u16;
+        for (at, name) in names.iter().enumerate() {
+            table.cards[at].types = types(&binned(&Marking::default(), name));
+            if table.cards[at].types & !seen != 0 {
+                seen |= table.cards[at].types;
+                fills.push(*name);
+            }
+        }
+        for at in 0..names.len() {
+            let Some(first) = uses[at].first() else {
+                continue;
+            };
+            let there = bench.with(&start, first);
+            // (its own cards put there as it comes; itself is not one of them)
+            let yard = sym!("gy:{q}");
+            let own = f64::from(u8::from(
+                table.cards[at].bins && table.cards[at].body.is_none(),
+            ));
+            let mills = small(there.at(yard) - own);
+            table.cards[at].mills = table.cards[at].mills.max(mills);
+            let card = at as u8;
+            let Some(body) = bench.body(&there, card).filter(|_| !table.cards[at].land) else {
+                continue;
+            };
+            table.cards[at].body = Some(body);
+            let mut full = there.clone();
+            for name in &fills {
+                full = binned(&full, name);
+                let Some(after) = bench.body(&full, card) else {
+                    break;
+                };
+                if after.power > body.power || after.flies && !body.flies {
+                    table.cards[at].grown = Some(Grown {
+                        body: after,
+                        when: When::Types(types(&full).count_ones() as u8),
+                    });
+                    break;
+                }
+            }
+            let mut closed = there.clone();
+            closed.set(sym!("gyExile:{q}"), 1.0);
+            let more = |m: &Marking, arcs: &[(Sym, Expr)]| {
+                let after = bench.with(m, arcs);
+                let power = |m: &Marking| bench.body(m, card).map_or(0.0, |b| b.power);
+                (power(&after) - power(m), after)
+            };
+            let mut growth: Option<Growth> = None;
+            for (by, arcs) in uses.iter().enumerate().take(64) {
+                // (what its own arrival does was read with it)
+                let feeds = arcs.iter().filter(|_| by != at);
+                let feeds = feeds.filter(|a| more(&there, a).0 > 0.0);
+                let Some(arcs) = feeds.last() else { continue };
+                let known = growth.get_or_insert_with(|| {
+                    let (each, mut m) = more(&there, arcs);
+                    for _ in 0..12 {
+                        let (gain, next) = more(&m, arcs);
+                        if gain <= 0.0 {
+                            break;
+                        }
+                        m = next;
+                    }
+                    Growth {
+                        by: 0,
+                        each,
+                        to: bench.body(&m, card).map_or(body.power, |b| b.power),
+                        yard: more(&closed, arcs).0 <= 0.0,
+                    }
+                });
+                known.by |= 1 << by;
+            }
+            table.cards[at].grows = growth;
         }
     }
 
@@ -712,6 +1009,40 @@ impl Reader {
                 card.frail = card.land && wasted.contains(name);
             }
         }
+        let rules = decks.map(|deck| {
+            let named = |c: &Ir| (Sym::from(c.get("name").py_str()), c.clone());
+            deck.cards.iter().map(named).collect::<Map<Sym, Ir>>()
+        });
+        let counters = rules.each_ref().map(|all| {
+            let found = all.iter().filter_map(|(n, c)| Some((*n, contresort(c)?)));
+            found.collect::<Map<Sym, Contresort>>()
+        });
+        // what an answer cannot take, by card of the other side
+        for s in 0..2 {
+            for at in 0..sides[s].names.len() {
+                let (own, other) = (&sides[s], &sides[1 - s]);
+                let counter = counters[s].get(&own.names[at]);
+                let hits = |card: usize| {
+                    let of = other.kinds.iter().zip(&other.kind_names);
+                    let mut of = of.filter(|(k, _)| k.card == Some(card as u8));
+                    let shot = own.shots[at].as_ref();
+                    of.any(|(_, n)| {
+                        own.removes[at].contains(n) || shot.is_some_and(|(all, _)| all.contains(n))
+                    })
+                };
+                let bodies = other.table.cards.iter().enumerate().take(64);
+                let misses = bodies.filter(|(i, card)| match own.table.cards[at].brake {
+                    Some(Brake::Counter { .. }) => counter.is_some_and(|by| {
+                        let rules = rules[1 - s].get(&other.names[*i]);
+                        rules.is_some_and(|rules| !filtre(rules, &by.ou))
+                    }),
+                    Some(Brake::Kill { .. }) => card.body.is_some() && !hits(*i),
+                    _ => false,
+                });
+                let misses = misses.fold(0u64, |all, (i, _)| all | 1 << i);
+                sides[s].table.cards[at].misses = misses;
+            }
+        }
         let mut says = FxHashMap::default();
         for (s, side) in sides.iter().enumerate() {
             let q = side.q;
@@ -742,14 +1073,6 @@ impl Reader {
                 says.insert(*place, Says::Play(s, k as u16, true, false));
             }
         }
-        let rules = decks.map(|deck| {
-            let named = |c: &Ir| (Sym::from(c.get("name").py_str()), c.clone());
-            deck.cards.iter().map(named).collect::<Map<Sym, Ir>>()
-        });
-        let counters = rules.each_ref().map(|all| {
-            let found = all.iter().filter_map(|(n, c)| Some((*n, contresort(c)?)));
-            found.collect::<Map<Sym, Contresort>>()
-        });
         Self {
             net,
             sides,
@@ -871,6 +1194,9 @@ impl Reader {
                     life: 0,
                 });
             }
+            let held = side.type_places.iter().take(16).enumerate();
+            let held = held.filter(|(_, p)| marking.at(**p) >= 1.0);
+            seat.types = held.fold(0, |all, (i, _)| all | 1 << i);
             if marking.at(sym!("gyExile:{q}")) >= 1.0 {
                 seat.locks.push(Lock {
                     graveyard: true,
@@ -886,6 +1212,12 @@ impl Reader {
                 let kind = side.kind_names.iter().position(|k| *k == side.names[at]);
                 if let Some(k) = kind.filter(|k| !side.kinds[*k].makes.is_empty()) {
                     card.makes = side.source(k, marking);
+                }
+                // (damage that depends on what is there: as things stand)
+                if let (Some(Brake::Kill { .. }), Some((_, w))) = (card.brake, &side.shots[at]) {
+                    card.brake = Some(Brake::Kill {
+                        upto: w.value(marking),
+                    });
                 }
                 let price = |way: &Cast| {
                     let forbidden = !way.guards.iter().all(|g| g.holds(marking))
@@ -1030,11 +1362,11 @@ impl Reader {
         let board = routes::told(tables, [seats[0], &bare], at.first, at.begins, shown);
         let made = |of: &Seat| of.ready.iter().map(|s| f64::from(s.made)).sum();
         Threat {
-            next: both[1].0[0],
-            board: board[1].0[0],
-            soon: both[1].0[1],
+            next: both[1].hazards[0],
+            board: board[1].hazards[0],
+            soon: both[1].hazards[1],
             value: found.value(),
-            plan: both[0].1.clone(),
+            plan: both[0].plan.clone(),
             left: made(&at.seats[0]),
         }
     }
@@ -1056,11 +1388,14 @@ impl Reader {
         let share = |x: f64| Ir::from((1e4 * x).round() / 1e4);
         let both = routes::told(tables, seats, at.first, at.begins, shown);
         let side = |q: usize| {
-            let (chances, plan) = &both[q];
-            let chances = chances.iter().map(|x| share(*x));
+            let plan = &both[q].plan;
+            let chances = both[q].hazards.iter().map(|x| share(*x));
+            // (the chance to have arrived by each renewal: what a chance to win near 0 or 1 hides)
+            let by = both[q].by().into_iter().map(share);
             let unread = (0..tables[q].cards.len()).filter(|c| routes::silent(tables[q], *c));
             let unread = unread.map(|c| Ir::Str(self.sides[q].names[c]));
             ir!({"h": Ir::list(chances.collect::<Vec<Ir>>()), "plan": plan.as_str(),
+                "arrives": Ir::list(by.collect::<Vec<Ir>>()),
                 "silent": Ir::list(unread.collect::<Vec<Ir>>())})
         };
         ir!({"win": share(found.mine), "lose": share(found.theirs), "unread": share(found.unread),

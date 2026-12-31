@@ -54,6 +54,43 @@ pub struct Card {
     pub frail: bool,
     /// In play, for this much and itself tapped, a land of the other side makes nothing in its next turn.
     pub ties: Option<Cost>,
+    // (what follows is read by the routes alone, `routes`: the race played turn by turn does not know it)
+    /// Used, it goes to the graveyard: a spell, or a permanent that is its own cost.
+    pub bins: bool,
+    /// Its card types, a bit each, in the order of the net's places that count them in a graveyard.
+    pub types: u16,
+    /// How it grows once in play.
+    pub grows: Option<Growth>,
+    /// The body it has once something is true.
+    pub grown: Option<Grown>,
+    /// The cards of the other side it cannot take out of play, by rank under 64.
+    pub misses: u64,
+}
+
+/// A creature that grows each time one of these cards of its side is used.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Growth {
+    /// By rank under 64.
+    pub by: u64,
+    pub each: f64,
+    /// The power it does not pass.
+    pub to: f64,
+    /// It is the graveyard that feeds it: nothing while that is closed.
+    pub yard: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum When {
+    /// So many card types in its side's graveyard.
+    Types(u8),
+    /// One of these cards on top of its library, looked at once a turn.
+    Top(u64),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Grown {
+    pub body: Body,
+    pub when: When,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -184,6 +221,8 @@ pub struct Seat {
     pub locks: Vec<Lock>,
     /// The cards on top of the library that are known, the next one last. They are not in `pool`.
     pub top: Vec<u8>,
+    /// The card types its graveyard holds (`Card::types`).
+    pub types: u16,
 }
 
 impl Seat {
