@@ -448,6 +448,7 @@ impl Plans {
             for side in 0..2 {
                 self.brings(&now);
                 self.weighs(
+                    leaves,
                     side,
                     &mut now,
                     false,

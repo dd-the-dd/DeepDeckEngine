@@ -738,8 +738,7 @@ impl<'a> Grid<'a> {
             let theirs = (self.leaves[l].known[cell as usize] != Known::No).then_some(c);
             read += 1;
             let (at, sets, pools) = self.ends[l];
-            let (mine, size) = (self.rows[l][row], self.leaves[l].theirs);
-            let from = row * size;
+            let (mine, from) = (self.rows[l][row], row * size);
             let hers = self.hands[1].set(sets[1]);
             // (one hand of theirs: nothing to be rough about)
             let theirs = if size == 1 { Some(0) } else { theirs };
