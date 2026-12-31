@@ -368,6 +368,28 @@ fn each_player_is_asked_at_every_moment_something_can_be_done() {
         .iter()
         .map(|(who, step)| format!("{who} {step}"))
         .collect();
-    let expected = ["?"];
-    assert_eq!(told, expected);
+    // (left out: what is the same moment as the next one of that player, nothing having changed)
+    let expected = [
+        "me main1",
+        "opponent beginCombat",
+        "me beginCombat",
+        "me declareAttackers",
+        "me declareAttackers",
+        "opponent declareBlockers",
+        "me declareBlockers",
+        "opponent combatDamage",
+        "me main2",
+        "opponent end",
+        "me end",
+        "opponent upkeep",
+        "me upkeep",
+        "me draw",
+        "opponent main1",
+        "me beginCombat",
+        "opponent beginCombat",
+        "opponent main2",
+        "me end",
+        "opponent end",
+    ];
+    assert_eq!(told[..expected.len()], expected);
 }

@@ -902,7 +902,7 @@ impl<'a> Search<'a> {
     }
 
     /// Who is asked, and in which step, while both let everything go on (what `goes` names is done when it can be).
-    pub fn moments(&self, goes: &dyn Fn(&str) -> bool) -> Vec<(Sym, &'static str)> {
+    pub fn moments(&self, goes: &dyn Fn(&str) -> bool) -> Vec<(Sym, String)> {
         let mut out = vec![];
         let start = &self.nodes[0];
         let mut now = start.at.clone().map(|at| (at, start.mark));
@@ -915,8 +915,10 @@ impl<'a> Search<'a> {
                 Kind::Theirs | Kind::Ranked => Some(1),
                 _ => None,
             };
-            if let Some((side, (_, step))) = side.filter(|_| made.len() > 1).zip(self.active(&at)) {
-                out.push((self.players[side], step));
+            // (the first move is to let it go on, and says the step)
+            if let Some(side) = side.filter(|_| made.len() > 1) {
+                let step = made[0].2.as_str().rsplit(':').next().unwrap_or("");
+                out.push((self.players[side], step.to_owned()));
             }
             let done = made.iter().position(|(_, _, name, _)| goes(name.as_str()));
             let mut made = made.into_iter();
