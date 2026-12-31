@@ -156,8 +156,11 @@ These rules apply to every agent working in this repository.
   `tests/integration.rs` (root: `integration`, `slow` for full-game
   simulations, or its own `[[test]]` when it mutates process-wide state). Select it with
   `cargo test -p <pkg> --test integration <name>::`. Do not add
-  `ci-unit-tests-N` cfgs; CI partitions unit tests at run time with
-  `scripts/run-test-partitions.ps1`.
+  `ci-unit-tests-N` cfgs.
+- A test is a unit test (under about a second, run at every pull request that can
+  break it) unless `tests/acceptance-tests.txt` lists it (a line or a game played
+  through the Engine, or a search of seconds, run once a week). List a new test
+  there when it is one; CI refuses a unit test of more than ten seconds.
 - Record a grammar or engine gap as a known-gap fixture row that pins today's
   diagnostic, never as an ignored Rust test. When a fixture replaces a Rust
   test, add the mapping to `docs/test-migration-ledger.md` (CI checks it).

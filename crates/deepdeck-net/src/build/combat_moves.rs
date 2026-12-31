@@ -3,8 +3,8 @@
 
 use crate::kinds::{
     ALL_MUST_BLOCK, BLOCKS_ONLY_FLYERS, COUNTER_DAMAGE, DESTROYS_DAMAGED, Keywords, LIFE_ON_DAMAGE,
-    MUST_BE_BLOCKED, PROTECTION, attack_power, owner_of, power_of, protects, toughness_left,
-    toughness_of,
+    MUST_BE_BLOCKED, PROTECTION, STILLED, attack_power, owner_of, power_of, protects,
+    toughness_left, toughness_of,
 };
 use crate::net::count;
 use crate::pynum::pymax;
@@ -110,10 +110,13 @@ pub fn strike_steps(keywords: &Keywords) -> Vec<Sym> {
     }
 }
 
-/// `_can_block`.
+/// `_can_block`. (A creature stopped as it attacked has no other combat this turn.)
 pub fn can_block(attacker: &Kind, blocker: &Kind) -> bool {
     let (a, b) = (&attacker.keywords, &blocker.keywords);
-    if a.has("unblockable") || b.has("cantBlock") || (b.has(BLOCKS_ONLY_FLYERS) && !a.has("flying"))
+    if a.has("unblockable")
+        || b.has("cantBlock")
+        || b.has(STILLED)
+        || (b.has(BLOCKS_ONLY_FLYERS) && !a.has("flying"))
     {
         return false;
     }
@@ -263,7 +266,9 @@ pub fn add_combat(net: &mut PetriNet) {
             )
         });
         let steps = strike_steps(&info.keywords);
-        for (i, step) in steps.iter().enumerate() {
+        // (one that deals no combat damage stays where it is)
+        let hits = if has(STILLED) { &[][..] } else { &steps[..] };
+        for (i, step) in hits.iter().enumerate() {
             let source = if i == 0 {
                 sym!("atk:{p}:{a}")
             } else {
@@ -350,7 +355,7 @@ pub fn add_combat(net: &mut PetriNet) {
                 add_helper(net, p, a, info, q, *b, binfo, &steps, &one_if);
             }
         }
-        if has("trample") && !blockers.is_empty() && !alone {
+        if has("trample") && !has(STILLED) && !blockers.is_empty() && !alone {
             add_trample_over(
                 net,
                 p,
@@ -360,7 +365,9 @@ pub fn add_combat(net: &mut PetriNet) {
                 &blockers.iter().map(|(b, _)| *b).collect::<Vec<_>>(),
             );
         }
-        add_blocking_deaths(net, p, a, info);
+        if !has(STILLED) {
+            add_blocking_deaths(net, p, a, info);
+        }
     }
     for p in net.players.clone() {
         let q = defender_of(net, p);
@@ -626,7 +633,9 @@ pub fn add_blocked_pair(
     let split_out: Arcs = std::iter::once((sym!("pool:{p}:{a}"), power))
         .chain(gained)
         .collect();
-    for (i, step) in steps.iter().enumerate() {
+    // no combat damage between a stopped attacker and its blockers: no strike either way
+    let still = has(STILLED);
+    for (i, step) in steps.iter().enumerate().filter(|_| !still) {
         // one strike per damage step (double strike: the first-strike step takes one of the two)
         let due = vec![Guard::ge(owed_a, constant((steps.len() - i) as f64))];
         let reads = vec![(phase_place(&p, step), one()), (pair, one())];
@@ -664,7 +673,7 @@ pub fn add_blocked_pair(
         });
     }
     // the blockers' strikes on the attacker
-    for (b, binfo) in names.iter().zip(infos) {
+    for (b, binfo) in names.iter().zip(infos).filter(|_| !still) {
         let owed_b = sym!("owedB:{p}:{a}:{q}:{label}:{b}");
         let theirs = &binfo.keywords;
         let dealt = if theirs.has("deathtouch") {
@@ -780,6 +789,15 @@ pub fn add_helper(
     };
     if !protected(info, binfo) {
         net.add(joins);
+    }
+    if info.keywords.has(STILLED) {
+        // it stays blocked by one more, and no damage is dealt; what was assigned before it was stopped goes with it
+        for title in ["Lethal", "Rest"] {
+            for step in steps {
+                net.place(sym!("take{title}:{p}:{a}:{q}:{b}:{step}"), "combat", me);
+            }
+        }
+        return;
     }
     let dealt = if theirs.has("deathtouch") {
         toughness_of(p, a, info)
@@ -1092,7 +1110,7 @@ pub fn combat_pass_arcs(
         t.resets.push(wilt);
     }
     let home = |info: &Kind| {
-        if info.keywords.has("vigilance") {
+        if info.keywords.has("vigilance") || info.keywords.has(STILLED) {
             "bf"
         } else {
             "tapped"

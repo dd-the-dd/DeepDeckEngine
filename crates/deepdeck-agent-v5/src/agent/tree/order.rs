@@ -149,6 +149,10 @@ impl TreeAgent {
         if looks.iter().all(|look| *look == looks[0]) {
             return Ok(Some(named(&given)));
         }
+        if let Some((label, order)) = self.carried_order(decision, &tree, &root, &mine) {
+            self.says_carried(decision, called(mine[order[0]]), label);
+            return Ok(Some(named(&order)));
+        }
         let objects = Rc::new(objects);
         let resolved = {
             let (tree, root) = (tree.clone(), root.clone());

@@ -32,8 +32,8 @@ const PAYS: &str = "optionalPayCostPerformEffects";
 /// The way an optional action is being done, for the questions asked meanwhile.
 #[derive(Clone)]
 pub struct Performed {
-    stack: Sym,
-    way: Arc<Transition>,
+    pub(super) stack: Sym,
+    pub(super) way: Arc<Transition>,
 }
 
 /// How doing it is read.
@@ -48,14 +48,14 @@ enum Way {
 }
 
 /// The object that asks for a payment: `optionalPayment:stack:20`, or `costPayment:stack:12:resolutionPayment0`.
-fn charging(decision: &Decision) -> Option<Sym> {
+pub(super) fn charging(decision: &Decision) -> Option<Sym> {
     let id = decision.request_id.as_str();
     let tried = || Some(id.strip_prefix(TRIED)?.rsplit_once(':')?.0);
     id.strip_prefix(PAYMENT).or_else(tried).map(Sym::new)
 }
 
 /// `optionalAction:stack:75:1554`, or `resolution:stack:75:chooseOption:stack:75:1554`: the object that resolves, `stack:75`.
-fn resolving(decision: &Decision) -> Option<Sym> {
+pub(super) fn resolving(decision: &Decision) -> Option<Sym> {
     if let Some(stack) = charging(decision) {
         return Some(stack);
     }
@@ -67,13 +67,17 @@ fn resolving(decision: &Decision) -> Option<Sym> {
 }
 
 /// To pay, and not to.
-fn pay_or_not(actions: &[Action]) -> Option<(&Action, &Action)> {
+pub(super) fn pay_or_not(actions: &[Action]) -> Option<(&Action, &Action)> {
     let find = |declines: bool| actions.iter().find(|a| a.is(DECLINE) == declines);
     find(false).zip(find(true))
 }
 
 /// "You may discard a card": of the options that pay, each with its card, the one that gives the card this way gives.
-fn paying<'a>(decision: &Decision, actions: &'a [Action], way: &Transition) -> Option<&'a Action> {
+pub(super) fn paying<'a>(
+    decision: &Decision,
+    actions: &'a [Action],
+    way: &Transition,
+) -> Option<&'a Action> {
     let gives = way.told("discards").sym()?;
     actions.iter().find(|action| {
         let card = action.decisions().get("costDiscardCard").sym();
@@ -91,7 +95,7 @@ fn spends_little(pay: &Action) -> bool {
 }
 
 /// The Engine's yes and no.
-fn yes_and_no(actions: &[Action]) -> Option<(&Action, &Action)> {
+pub(super) fn yes_and_no(actions: &[Action]) -> Option<(&Action, &Action)> {
     let says = |yes: bool| {
         let option = if yes {
             "Perform the optional effects"
@@ -462,6 +466,42 @@ impl TreeAgent {
         }
         if beneath.is_none() {
             self.count("optional.stackUnread");
+        }
+        // (the line the move was chosen for says it already)
+        let ids = |way: &Way| match way {
+            Way::Move(doing) => Some(doing.coup().id),
+            Way::Turned(_, way) => Some(way.id),
+            Way::Matches(..) => None,
+        };
+        if let Some((label, answers)) = self.in_line(decision, "optional") {
+            let mut said = answers
+                .iter()
+                .filter_map(|id| tree.net.transitions.get(*id));
+            let refuses = said.any(|t| {
+                t.told("declined").truthy()
+                    && *t.told("ability") == Ir::Int(index as i64)
+                    && meet(&own, &names(t.card))
+            });
+            if refuses {
+                self.count("line.followed.optional");
+                self.says_carried(decision, no.label(), label);
+                return Ok(Some(decision.choose(no)));
+            }
+        }
+        let named = read.values().filter_map(ids);
+        if let Some((label, id)) = self.line_answer(decision, "optional", named) {
+            let way = match read.values().find(|way| ids(way) == Some(id)) {
+                Some(Way::Move(doing)) => Some(doing.coup().clone()),
+                Some(Way::Turned(_, way)) => Some(way.clone()),
+                _ => None,
+            };
+            let action = Self::yes_for(decision, &actions, way.as_deref(), yes);
+            let choice = way.as_ref().map_or(yes.label(), |way| way.label);
+            *self.performed.borrow_mut() = way
+                .zip(resolving(decision))
+                .map(|(way, stack)| Performed { stack, way });
+            self.says_carried(decision, choice, label);
+            return Ok(Some(decision.choose(action)));
         }
         let beneath: Rc<Vec<Pending>> = Rc::new(beneath.unwrap_or_default());
         let holding = Rc::new(holding);

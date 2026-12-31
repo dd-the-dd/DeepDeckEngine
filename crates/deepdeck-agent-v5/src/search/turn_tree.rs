@@ -3101,6 +3101,49 @@ impl TurnTree {
         self.jouees.borrow_mut().extend(card);
     }
 
+    /// Whether the other player, with the cards this position gives it, would stop one of these moves of mine, each made after
+    /// the one before it: its best answer leaves a position where the moves from that one on are not `still` there. A move that
+    /// cannot be read is one it stops.
+    pub fn repond(
+        &self,
+        m: &Marking,
+        line: &[Vec<Sym>],
+        root: &Marking,
+        still: &dyn Fn(&Marking, usize) -> bool,
+    ) -> bool {
+        let mut m = m.clone();
+        for (at, played) in line.iter().enumerate() {
+            let made = played
+                .iter()
+                .position(|id| !self.net.transitions.need(*id).is("mana"));
+            let Some(made) = made.map(|at| at + 1) else {
+                continue;
+            };
+            let step: Vec<Step> = played[..made].iter().map(|id| Step::new(*id)).collect();
+            let Some((n, obj)) = self.paye(&m, &step) else {
+                return true;
+            };
+            let through = self.resout(&n, &obj);
+            let after = self.parole(self.lui, &n, &obj, root, 0);
+            let answered = after.key() != through.key();
+            if answered {
+                m = after;
+            }
+            // (once it has answered, the move is made already: what it asks is left)
+            for id in &played[if answered { made } else { 0 }..] {
+                let t = self.net.transitions.need(*id);
+                let Some(next) = self.net.try_fire(&m, &t) else {
+                    return true;
+                };
+                m = self.net.settle(&next);
+            }
+            if answered && !still(&m, at + 1) {
+                return true;
+            }
+        }
+        false
+    }
+
     /// q casts; the other may speak, then q, ... until two passes. The position when the stack is empty.
     fn annonce(&self, q: Sym, m: &Marking, mv: &[Step], root: &Marking, prof: i64) -> Marking {
         let (joue, vises) = aimed_apart(&self.net, mv);

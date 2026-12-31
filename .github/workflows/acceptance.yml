@@ -1,0 +1,118 @@
+name: Acceptance tests
+
+# The promises told in game words, played through the real Engine or searched
+# for seconds (tests/acceptance-tests.txt). All of them once a week on main,
+# with every unit test on Windows; or one group by hand, before installing a
+# version that touches it. No pull request and no merge waits for them.
+on:
+  schedule:
+    # Sunday night in Montreal: 22:30 in winter, 23:30 in summer.
+    - cron: '30 3 * * 1'
+  workflow_dispatch:
+    inputs:
+      group:
+        description: Which promises
+        type: choice
+        default: all
+        options: [all, engine-rules, net-lines, agent-lines, agent-duels, server-games, random-games]
+      windows:
+        description: On Windows too
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: acceptance-${{ github.ref }}-${{ inputs.group || 'weekly' }}
+  cancel-in-progress: false
+
+env:
+  CARGO_BUILD_JOBS: 2
+  RUST_MIN_STACK: 16777216
+
+jobs:
+  plan:
+    name: Choose the tests
+    runs-on: ubuntu-latest
+    outputs:
+      jobs: ${{ steps.plan.outputs.jobs }}
+      labels: ${{ steps.plan.outputs.labels }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: List the groups
+        id: plan
+        run: >-
+          python3 scripts/test_tiers.py plan-acceptance --group "${{ inputs.group || 'all' }}"
+          ${{ (github.event_name == 'schedule' || inputs.windows) && '--windows' || '' }}
+
+  test:
+    name: "${{ matrix.label }}"
+    needs: plan
+    strategy:
+      fail-fast: false
+      # The account runs 20 jobs at once: leave the others to the pull requests.
+      max-parallel: 4
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.jobs) }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install pinned Rust toolchain
+        run: rustup show
+      - name: Restore main's dependencies
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: rust
+          save-if: false
+      - name: Run the tests
+        shell: bash
+        run: >-
+          python scripts/test_tiers.py run ${{ matrix.kind }} ${{ matrix.names }}
+          --label "${{ matrix.label }}" --jobs 4 --results "results/${{ matrix.file }}.json"
+      - name: Run fixture runner wrapper self-tests
+        # The wrapper smoke tests copy the Windows runner executable.
+        if: matrix.wrappers
+        shell: pwsh
+        # Each smoke test throws on a failed check; the native commands it runs
+        # on purpose leave non-zero exit codes behind, so do not test those.
+        run: |
+          ./scripts/run-fixture-gates.ps1 -TargetDirectory target
+          if ($LASTEXITCODE -ne 0) {
+            exit $LASTEXITCODE
+          }
+          ./scripts/tests/run-contract-fixture.Tests.ps1 -RunnerBinary target/debug/deepdeck-contract-fixture-runner.exe -SmokeRoot target/contract-wrapper-smoke
+          ./scripts/tests/run-runtime-fixture.Tests.ps1
+          exit 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ matrix.file }}
+          path: results
+          if-no-files-found: ignore
+          retention-days: 30
+
+  report:
+    name: Report
+    needs: [plan, test]
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          path: results
+      - name: Name the broken promises and the merges since the last green week
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED: ${{ needs.plan.outputs.labels }}
+          TESTS: ${{ needs.test.result }}
+        run: |
+          LAST_GREEN=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/acceptance.yml/runs?branch=main&event=schedule&status=success&per_page=1" --jq '.workflow_runs[0].head_sha // ""') \
+            python3 scripts/test_tiers.py report results
