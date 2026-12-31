@@ -10,6 +10,7 @@ use super::duel::{
 };
 use super::opened::{Hazard, in_turn};
 use super::position::{Hidden, Position as Asked};
+use super::routes::{self, Arrival, arrival};
 use super::search::Finished;
 use crate::deck::deck_lines::{DeckLines, card_of_kind};
 use crate::deck::win::{WinTargets, share};
@@ -301,6 +302,10 @@ impl Side {
                 card.burn = card.burn.max(at_most(sym!("lifeLost:{o}")));
                 card.gain = card.gain.max(at_most(sym!("lifeGained:{q}")));
                 card.draws = card.draws.max(small(at_most(sym!("drawReq:{q}"))));
+                let looks = format!("lookReq:{q}:");
+                let looks = arcs.iter().filter(|(p, _)| p.starts_with(&looks));
+                let looks: f64 = looks.map(|(_, w)| w.value(&empty)).sum();
+                card.sees = card.sees.max(small(at_most(sym!("drawReq:{q}")) + looks));
                 if at_most(sym!("discardReq:{o}")) > 0.0
                     || arcs.iter().any(|(p, _)| *p == sym!("discarded:{o}"))
                 {
@@ -365,6 +370,7 @@ impl Side {
                         mana: small(sum(&t.inputs, sym!("mana:{q}"), &empty)),
                         others: small(others),
                         life: small(sum(&t.outputs, sym!("lifeLost:{q}"), &empty)),
+                        lands: small(sum(&t.inputs, sym!("lands:{q}"), &empty)),
                         ..Cost::default()
                     };
                     for (i, c) in WUBRG.chars().enumerate() {
@@ -413,6 +419,11 @@ impl Side {
                     upto: f64::INFINITY,
                 });
             }
+            let body = |k: &Sym| net.kinds.contains_key(&(o, *k));
+            card.sends = face
+                .as_ref()
+                .filter(|(of, _)| of.iter().any(body))
+                .map(|(_, c)| *c);
             if let Some(found) = contresort(&rules) {
                 card.brake = Some(Brake::Counter {
                     unless: found.taxe.map(|n| small(n as f64)),
@@ -960,18 +971,37 @@ impl Reader {
         ([0, 1].map(|q| duel.alone(q, opens)), at.first == 0)
     }
 
-    /// The chance that I am first less that the other is, both hazards told in turn: an estimate. It leaves out what one side's new
-    /// cards do to the other, but for its counterspells, and `opens` turns are played for each side.
-    pub fn stands(&self, at: &Finished, turns: usize, opens: usize) -> f64 {
-        let ([mine, theirs], leads) = self.hazards(at.marking(), turns, opens);
-        let (mine, theirs) = (mine.chances, theirs.chances);
-        if leads {
-            let (me, it, _) = in_turn(&mine, &theirs);
-            me - it
-        } else {
-            let (it, me, _) = in_turn(&theirs, &mine);
-            me - it
-        }
+    /// Who arrives first, from what the routes of each side still need: an estimate, what is not read kept apart.
+    pub fn stands(&self, at: &Finished) -> Arrival {
+        self.arrival(at.marking())
+    }
+    pub fn arrival(&self, marking: &Marking) -> Arrival {
+        let at = self.position(marking);
+        let (tables, seats) = ([&at.tables[0], &at.tables[1]], [&at.seats[0], &at.seats[1]]);
+        arrival(tables, seats, at.first, at.begins)
+    }
+    /// For the record: the same with each side's hazards, and what reading it cost, the position apart.
+    pub fn arrival_told(&self, marking: &Marking) -> Ir {
+        let began = std::time::Instant::now();
+        let at = self.position(marking);
+        let read = began.elapsed().as_secs_f64();
+        let (tables, seats) = ([&at.tables[0], &at.tables[1]], [&at.seats[0], &at.seats[1]]);
+        let began = std::time::Instant::now();
+        let found = arrival(tables, seats, at.first, at.begins);
+        let took = began.elapsed().as_secs_f64();
+        let share = |x: f64| Ir::from((1e4 * x).round() / 1e4);
+        let both = routes::told(tables, seats, at.first, at.begins);
+        let side = |q: usize| {
+            let (chances, plan) = &both[q];
+            let chances = chances.iter().map(|x| share(*x));
+            let unread = (0..tables[q].cards.len()).filter(|c| routes::silent(tables[q], *c));
+            let unread = unread.map(|c| Ir::Str(self.sides[q].names[c]));
+            ir!({"h": Ir::list(chances.collect::<Vec<Ir>>()), "plan": plan.as_str(),
+                "silent": Ir::list(unread.collect::<Vec<Ir>>())})
+        };
+        ir!({"win": share(found.mine), "lose": share(found.theirs), "unread": share(found.unread),
+            "value": found.value().map_or(Ir::Null, share), "mine": side(0), "theirs": side(1),
+            "leads": at.first == 0, "readMicros": 1e6 * read, "leafMicros": 1e6 * took})
     }
 
     /// For the record: both hazards, and what they say together.

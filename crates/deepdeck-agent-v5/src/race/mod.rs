@@ -6,6 +6,7 @@ pub mod duel;
 pub mod opened;
 pub mod position;
 pub mod read;
+pub mod routes;
 pub mod search;
 #[cfg(test)]
 mod tests;

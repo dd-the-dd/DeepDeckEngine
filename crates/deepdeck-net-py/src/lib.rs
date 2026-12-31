@@ -266,15 +266,25 @@ impl Reader {
         });
         found.map_err(|_| bad("the hazards were not read"))
     }
+    /// Who arrives first from each of these positions, as JSON: the estimate of a leaf of the search, and its cost.
+    fn arrivals(&self, positions: Vec<Bound<'_, PyDict>>, decks: &str) -> PyResult<String> {
+        let decks = read(decks)?;
+        let positions = positions.iter().map(marking);
+        let positions: Vec<Marking> = positions.collect::<PyResult<_>>()?;
+        let found = catching(|| {
+            let made = racing(std::rc::Rc::new(self.0.fork()), &decks);
+            let told = positions.iter().map(|m| made.arrival_told(m));
+            Ir::list(told.collect::<Vec<Ir>>()).json(false)
+        });
+        found.map_err(|_| bad("the arrivals were not read"))
+    }
     /// The exact search of `rounds` turns (mine, then theirs) from a position where I have the turn, as JSON: for `seconds`, or
     /// until `positions` were made.
-    #[pyo3(signature = (m, decks, *, turns=4, opens=64, rounds=2, seconds=5.0, positions=300_000))]
+    #[pyo3(signature = (m, decks, *, rounds=2, seconds=5.0, positions=300_000))]
     fn search(
         &self,
         m: &Bound<'_, PyDict>,
         decks: &str,
-        turns: usize,
-        opens: usize,
         rounds: u8,
         seconds: f64,
         positions: usize,

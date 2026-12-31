@@ -143,10 +143,6 @@ pub struct Search<'a> {
     movers: [Mover; 2],
     players: [Sym; 2],
     reader: &'a Reader,
-    /// The turns the value of a finished position looks at.
-    turns: usize,
-    /// The turns played for each side to read its hazard.
-    opens: usize,
     /// 1: up to the end of my turn; 2: of theirs too.
     rounds: u8,
     nodes: Vec<Node>,
@@ -154,6 +150,8 @@ pub struct Search<'a> {
     pub merged: usize,
     pub opened: usize,
     pub valued: usize,
+    /// What the estimates left unread, summed over them.
+    unread: f64,
     pub stuck: Map<Sym, i64>,
     /// The branches that lead back to a position on their own way: not gone down again.
     loops: FxHashSet<(u32, u32)>,
@@ -177,13 +175,7 @@ impl<'a> Search<'a> {
     /// Built for one kind of position only: `theirs` counted, `mine` shown (what it finds is then a floor, my secrets worth nothing).
     /// `root`: a position of the net with my library named. The other side's unseen cards are named here, by what its list has
     /// left, hidden hand included: any of them is as likely as any other to be next.
-    pub fn new(
-        net: Rc<Live>,
-        reader: &'a Reader,
-        root: &Position,
-        (turns, opens): (usize, usize),
-        rounds: u8,
-    ) -> Self {
+    pub fn new(net: Rc<Live>, reader: &'a Reader, root: &Position, rounds: u8) -> Self {
         let players = [reader.player(0), reader.player(1)];
         let mover = |q: Sym| Mover::new(net.clone(), q, None, true, true, None);
         let mut start = net.settle(&root.seen);
@@ -200,14 +192,13 @@ impl<'a> Search<'a> {
             net,
             players,
             reader,
-            turns,
-            opens,
             rounds,
             nodes: vec![],
             known: FxHashMap::default(),
             merged: 0,
             opened: 0,
             valued: 0,
+            unread: 0.0,
             stuck: Map::default(),
             loops: FxHashSet::default(),
         };
@@ -278,22 +269,27 @@ impl<'a> Search<'a> {
         let at = node.at.take().expect("a node is opened once");
         let (round, mark) = (node.round, (node.dealt, node.deal));
         self.opened += 1;
-        let result = self.result(&at);
-        let over = result.or_else(|| {
-            // (the last cleanup read: just before the other side renews, for all that comes before takes no time)
-            let last = round + 1 == self.rounds;
-            let ends = round >= self.rounds
-                || last && self.active(&at).is_some_and(|(_, step)| step == "cleanup");
-            // (what is still due is opened first, even past the last turn read)
-            let done = ends.then(|| Finished::of(&self.net, &at).ok()).flatten()?;
-            Some(self.reader.stands(&done, self.turns, self.opens))
-        });
-        if let Some(value) = over {
-            self.valued += 1;
+        if let Some(value) = self.result(&at) {
             let node = &mut self.nodes[id as usize];
-            (node.kind, node.low, node.high, node.seen) = (Kind::End, value, value, Some(value));
-            if result.is_some() {
-                node.sure = (value, value);
+            (node.kind, node.low, node.high) = (Kind::End, value, value);
+            (node.sure, node.seen) = ((value, value), Some(value));
+            return;
+        }
+        // (the last cleanup read: just before the other side renews, for all that comes before takes no time)
+        let last = round + 1 == self.rounds;
+        let ends = round >= self.rounds
+            || last && self.active(&at).is_some_and(|(_, step)| step == "cleanup");
+        // (what is still due is opened first, even past the last turn read)
+        if ends && let Ok(done) = Finished::of(&self.net, &at) {
+            let found = self.reader.stands(&done);
+            self.valued += 1;
+            self.unread += found.unread;
+            let node = &mut self.nodes[id as usize];
+            node.kind = Kind::End;
+            // (nothing read: no estimate, and not one half)
+            if let Some(value) = found.value() {
+                let value = 2.0 * value - 1.0;
+                (node.low, node.high, node.seen) = (value, value, Some(value));
             }
             return;
         }
@@ -740,7 +736,7 @@ impl<'a> Search<'a> {
                 self.loops.insert((id, *to));
                 continue;
             }
-            if gap(kid) <= 1e-12 || kid.kind == Kind::Stuck {
+            if gap(kid) <= 1e-12 || matches!(kid.kind, Kind::Stuck | Kind::End) {
                 continue;
             }
             let rank = match node.kind {
@@ -799,7 +795,7 @@ impl<'a> Search<'a> {
             .fold(-1.0, f64::max);
         open.retain(|to| {
             let kid = &self.nodes[*to as usize];
-            gap(to) > 1e-12 && kid.kind != Kind::Stuck && kid.sure.1 >= floor
+            gap(to) > 1e-12 && !matches!(kid.kind, Kind::Stuck | Kind::End) && kid.sure.1 >= floor
         });
         // (as wide: the one opened the least, by turns)
         open.sort_by(|a, b| gap(b).total_cmp(&gap(a)));
@@ -851,7 +847,7 @@ impl<'a> Search<'a> {
             // (the ways to win found, by the renewals the other side had before)
             "won": Ir::list((0..self.rounds).map(won).collect::<Vec<Ir>>()),
             "mine": "shown", "opened": self.opened as i64, "positions": self.nodes.len() as i64, "merged": self.merged as i64,
-            "valued": self.valued as i64, "waiting": kinds(Kind::Open), "loops": self.loops.len() as i64, "mine": kinds(Kind::Mine),
+            "valued": self.valued as i64, "unread": self.unread / self.valued.max(1) as f64, "waiting": kinds(Kind::Open), "loops": self.loops.len() as i64, "mine": kinds(Kind::Mine),
             "theirs": kinds(Kind::Theirs), "chances": kinds(Kind::Chance), "stuck": Ir::map(stuck.collect::<Vec<_>>())
         })
     }

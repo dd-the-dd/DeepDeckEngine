@@ -861,3 +861,16 @@ fn what_a_card_costs_is_paid_with_what_it_asks_for() {
     is(with(2, 5, vec![], vec![0]), 1.0);
     is(with(2, 4, vec![], vec![0]), 0.0);
 }
+
+#[test]
+fn who_plays_first_and_one_renewal_decide_a_close_race() {
+    // I win at my third, fourth or fifth renewal 50, 30 and 20 times in 100, they 20, 40 and 40: each said given nobody has yet
+    let (mine, theirs) = ([0.0, 0.0, 0.5, 0.6, 1.0], [0.0, 0.0, 0.2, 0.5, 1.0]);
+    let slowed = [0.0, 0.0, 0.0, 0.2, 0.5, 1.0];
+    let (one, two, left) = super::opened::in_turn(&mine, &theirs);
+    is(one, 0.82);
+    is(one + two + left, 1.0);
+    is(super::opened::in_turn(&theirs, &mine).1, 0.52);
+    // (a renewal taken from them is worth as much as playing first)
+    is(super::opened::in_turn(&slowed, &mine).1, 0.82);
+}

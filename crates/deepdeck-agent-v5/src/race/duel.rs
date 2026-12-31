@@ -31,6 +31,8 @@ pub struct Card {
     pub burn: f64,
     pub gain: f64,
     pub draws: u8,
+    /// The cards of its library it draws or looks at.
+    pub sees: u8,
     /// The cards of its own library it puts into the graveyard.
     pub mills: u8,
     pub brake: Option<Brake>,
@@ -40,6 +42,8 @@ pub struct Card {
     pub opens: bool,
     /// The cost of its other face, when that is the one that does so: the card is spent then.
     pub face: Option<Cost>,
+    /// The cost of its other face, when that one sends a creature of the other side back to the hand.
+    pub sends: Option<Cost>,
     /// It can be cast from the graveyard too.
     pub returns: bool,
     /// An ability it has in play: its cost, and the life the other side loses each time.
@@ -63,6 +67,8 @@ pub struct Cost {
     /// Paid by creatures tapped and cards of the graveyard exiled, so many together, and at least so many creatures.
     pub helpers: u8,
     pub creatures: u8,
+    /// Lands of its own that go back to the hand.
+    pub lands: u8,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

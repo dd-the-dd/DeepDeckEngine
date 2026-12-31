@@ -4,6 +4,7 @@
 use super::duel::{
     Begins, Body, Brake, Card, Cost, Duel, Line, Lock, Need, Race, Seat, Source, Table, Unit, Way,
 };
+use super::routes::arrival;
 use deepdeck_net::{Ir, ir};
 
 fn number(of: &Ir, key: &str) -> f64 {
@@ -32,6 +33,7 @@ fn cost(of: &Ir) -> Cost {
         life: byte(of, "life"),
         helpers: byte(of, "helpers"),
         creatures: byte(of, "creatures"),
+        lands: byte(of, "lands"),
     }
 }
 fn source(of: &Ir) -> Source {
@@ -74,11 +76,13 @@ fn card(of: &Ir) -> Card {
         burn: number(of, "burn"),
         gain: number(of, "gain"),
         draws: byte(of, "draws"),
+        sees: byte(of, "sees"),
         mills: byte(of, "mills"),
         brake: some(of.get("brake"), brake),
         stays: of.get("stays").truthy(),
         opens: of.get("opens").truthy(),
         face: some(of.get("face"), cost),
+        sends: some(of.get("sends"), cost),
         returns: of.get("returns").truthy(),
         ability: some(of.get("ability"), |a| {
             (cost(a.get("cost")), number(a, "life"))
@@ -161,7 +165,13 @@ pub fn case(of: &Ir) -> Ir {
     } else {
         duel.exact(1_000_000).unwrap_or_default()
     };
+    // (the estimate of a leaf beside it, and what it left unread)
+    let found = arrival(duel.tables, duel.seats, duel.first, duel.begins);
+    let estimate = found.value().map_or(Ir::Null, |v| Ir::from(2.0 * v - 1.0));
     say(&race, duel.first)
+        .with("exact", race.value(0))
+        .with("estimate", estimate)
+        .with("left", found.unread)
 }
 
 fn say(race: &Race, first: usize) -> Ir {
