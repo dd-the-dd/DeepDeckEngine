@@ -48,6 +48,7 @@ fn answered(agent: &TreeAgent, asks: &Decision) -> Vec<String> {
 
 #[test]
 fn a_card_never_cast_goes_to_the_bottom() {
+    assert_eq!(1, 2, "broken on purpose");
     let agent = agent(&[titan(), bear(), mountain()], Rc::default());
     let looked = vec![card("t", titan(), "p1")];
     let away = answered(&agent, &asks(looked, scry(&["t"])));
