@@ -41,6 +41,13 @@ const LANTERN: Printed = (
     "",
     "Sacrifice this artifact: You gain 1 life.",
 );
+const ROD: Printed = (
+    "Ember Rod",
+    "Artifact",
+    "{1}",
+    "",
+    "Sacrifice this artifact: It deals 1 damage to target creature.",
+);
 const MOUNTAIN: Printed = ("Mountain", "Basic Land — Mountain", "", "", "{T}: Add {R}.");
 
 fn named(names: &[&str]) -> Vec<Value> {
@@ -187,6 +194,99 @@ fn a_round_trip_that_begins_with_a_tapped_permanent_is_made_again() {
     let mut mine = vec!["Scrap Swapper", "Spark Press", "Sly Lens"];
     mine.extend(["Mountain"; 12]);
     let (won, done, counted) = played(&cards, &there, &mine);
+    assert_eq!(won.as_deref(), Some("me"), "{done:#?} {counted:#?}");
+}
+
+/// Seventeen life: the swap that brings the damage back sets off two triggers of mine at once, whose order I am asked.
+#[test]
+fn a_long_repetition_is_played_to_its_end_with_two_triggers_to_order() {
+    let cards = Match::new(&[LENS, PRESS, SWAPPER, MOUNTAIN], &[WALL, MOUNTAIN]);
+    let there = json!({"turnNumber": 5, "activePlayerId": "me", "step": "precombatMain", "players": [
+        {"playerId": "me", "life": 20, "landsPlayedThisTurn": 1,
+         "battlefield": named(&["Scrap Swapper", "Sly Lens"]),
+         "graveyard": named(&["Spark Press"]), "library": named(&["Mountain"; 12])},
+        {"playerId": "opponent", "life": 17, "battlefield": named(&["Plain Wall"]), "library": named(&["Mountain"; 12])},
+    ]});
+    let mut mine = vec!["Scrap Swapper", "Spark Press", "Sly Lens"];
+    mine.extend(["Mountain"; 12]);
+    let (won, done, counted) = played(&cards, &there, &mine);
+    assert_eq!(won.as_deref(), Some("me"), "{done:#?} {counted:#?}");
+    let begun = |k: &String| k == "script.begun 1";
+    assert!(counted.iter().any(begun), "{done:#?} {counted:#?}");
+}
+
+/// One lens swapped for the other untaps the swapper twice: it deals its damage over the second trigger, or never again.
+#[test]
+fn an_ability_is_activated_while_a_trigger_that_untaps_its_source_waits() {
+    const THROWER: Printed = (
+        "Scrap Thrower",
+        "Creature — Goblin Artificer",
+        "{R}",
+        "1/1",
+        "{T}: This creature deals 1 damage to any target.\n{T}: Choose target artifact a player controls and target artifact card in that player's graveyard. If both targets are still legal as this ability resolves, that player simultaneously sacrifices the artifact and returns the artifact card to the battlefield.",
+    );
+    let cards = Match::new(&[LENS, THROWER, MOUNTAIN], &[WALL, MOUNTAIN]);
+    let there = json!({"turnNumber": 5, "activePlayerId": "me", "step": "precombatMain", "players": [
+        {"playerId": "me", "life": 20, "landsPlayedThisTurn": 1,
+         "battlefield": named(&["Scrap Thrower", "Sly Lens"]),
+         "graveyard": named(&["Sly Lens"]), "library": named(&["Mountain"; 12])},
+        {"playerId": "opponent", "life": 4, "battlefield": named(&["Plain Wall"]), "library": named(&["Mountain"; 12])},
+    ]});
+    let mut mine = vec!["Scrap Thrower", "Sly Lens", "Sly Lens"];
+    mine.extend(["Mountain"; 12]);
+    let (won, done, counted) = played(&cards, &there, &mine);
+    assert_eq!(won.as_deref(), Some("me"), "{done:#?} {counted:#?}");
+}
+
+/// They kill the swapper that turns in the middle of the repetition: it is looked for again from there, with the other one.
+#[test]
+fn a_repetition_goes_on_after_they_remove_a_piece_of_it() {
+    let cards = Match::new(&[LENS, PRESS, SWAPPER, MOUNTAIN], &[WALL, ROD, MOUNTAIN]);
+    let there = json!({"turnNumber": 5, "activePlayerId": "me", "step": "precombatMain", "players": [
+        {"playerId": "me", "life": 20, "landsPlayedThisTurn": 1,
+         "battlefield": named(&["Scrap Swapper", "Scrap Swapper", "Sly Lens"]),
+         "graveyard": named(&["Spark Press"]), "library": named(&["Mountain"; 12])},
+        {"playerId": "opponent", "life": 17, "battlefield": named(&["Plain Wall", "Ember Rod"]), "library": named(&["Mountain"; 12])},
+    ]});
+    let mut mine = vec!["Scrap Swapper", "Scrap Swapper", "Spark Press", "Sly Lens"];
+    mine.extend(["Mountain"; 12]);
+    let agent = cards.agent_with_copies(&|name| mine.iter().filter(|card| **card == name).count());
+    let (mut done, mut removed): (Vec<String>, bool) = (vec![], false);
+    let won = cards.outcome(&there, |state, request| {
+        agent.remember_stack(&asked(state, request));
+        if request.player_id == "me" {
+            let taken = answer(&agent, state, request);
+            done.push(request.options[taken].label.clone());
+            return taken;
+        }
+        let shown = serde_json::to_value(state).expect("plain data");
+        let board = shown["players"][0]["battlefield"].as_array();
+        let turned = board.into_iter().flatten().find(|card| {
+            card["definition"]["name"] == "Scrap Swapper" && card["tapped"].as_bool() == Some(true)
+        });
+        let id = turned.and_then(|card| card["instanceId"].as_str());
+        // (once its swap has resolved, over the triggers that follow)
+        let waits = done.len() > 8
+            && state.stack.iter().all(|item| {
+                serde_json::to_value(item).expect("plain data")["abilityKind"] == "triggeredAbility"
+            });
+        let kills = id
+            .filter(|_| waits && !state.stack.is_empty())
+            .and_then(|id| {
+                request.options.iter().position(|option| {
+                    let option = serde_json::to_value(option).expect("plain data");
+                    let label = option["label"].as_str().unwrap_or_default();
+                    label.contains("Ember Rod") && option.to_string().contains(id)
+                })
+            });
+        if kills.is_some() {
+            removed = true;
+            done.push("(they remove it)".to_owned());
+        }
+        kills.unwrap_or_else(|| nothing(request))
+    });
+    assert!(removed, "{done:#?}");
+    let counted = agent.value_counters.borrow();
     assert_eq!(won.as_deref(), Some("me"), "{done:#?} {counted:#?}");
 }
 

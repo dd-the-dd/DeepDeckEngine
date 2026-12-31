@@ -27,12 +27,15 @@ pub struct Effort {
     pub positions: usize,
     /// Moves of one line.
     pub moves: usize,
+    /// Whether an ability is also activated while the triggers of the move before it wait.
+    pub over: bool,
 }
 impl Default for Effort {
     fn default() -> Self {
         Self {
             positions: 400,
             moves: 1000,
+            over: false,
         }
     }
 }
@@ -74,7 +77,7 @@ pub(super) fn owed(start: &Marking, m: &Marking, side: Sym) -> f64 {
         })
         .sum()
 }
-pub(super) fn lost(m: &Marking, q: Sym) -> bool {
+pub(crate) fn lost(m: &Marking, q: Sym) -> bool {
     m.at(sym!("Lost:{q}")) >= 1.0 || life(m, q) <= 0.0
 }
 
@@ -87,14 +90,14 @@ enum Asked {
 }
 
 /// How a position is looked at: the moves a round trip may be made of, and what is left of a position to go on from.
-pub(super) struct Eye<'a> {
+pub(crate) struct Eye<'a> {
     pub round: &'a Set<Sym>,
     pub veil: &'a dyn Fn(Marking) -> Marking,
 }
 
 /// The moves a round trip may be made of: each token such a move takes for good is given back by another of them, but for the
 /// `spent` places. What takes a card, a land or a counter nothing of a turn gives back is in none, however far one looks.
-pub(super) fn round(net: &Live, side: Sym, spent: &dyn Fn(Sym) -> bool) -> Set<Sym> {
+pub(crate) fn round(net: &Live, side: Sym, spent: &dyn Fn(Sym) -> bool) -> Set<Sym> {
     let outside = |t: &Transition| {
         t.outputs.iter().any(|(p, _)| p.starts_with("phase:"))
             || ["land", "attack", "block", "pass"]
@@ -184,7 +187,7 @@ fn asked(net: &Live, m: &Marking, side: Sym, round: &Set<Sym>) -> Asked {
 }
 
 /// Every position after `m` once all that waits is answered, with the answers.
-pub(super) fn answered(
+pub(crate) fn answered(
     net: &Live,
     m: Marking,
     side: Sym,
@@ -207,6 +210,45 @@ pub(super) fn answered(
                         open.push((steps, net.settle(&next)));
                     }
                 }
+            }
+        }
+    }
+    out
+}
+
+/// The positions after a move whose triggers wait, one ability activated before the last of them has resolved.
+fn over_triggers(
+    net: &Live,
+    m: &Marking,
+    side: Sym,
+    made: Sym,
+    eye: &Eye,
+) -> Vec<(Played, Marking)> {
+    let waits = format!("trig:{side}:");
+    let mut seen: Set<(bool, MarkingKey)> = Set::default();
+    let mut open = vec![(vec![made], net.settle(m), false)];
+    let mut out = vec![];
+    while let Some((played, m, over)) = open.pop() {
+        if played.len() > 40 || lost(&m, side) || !seen.insert((over, m.key())) {
+            continue;
+        }
+        let answers = match asked(net, &m, side, eye.round) {
+            Asked::Nothing if over => {
+                out.push((played, (eye.veil)(m)));
+                continue;
+            }
+            Asked::Nothing | Asked::Theirs => continue,
+            Asked::Ways(ways) => ways.into_iter().map(|t| (t, over)),
+        };
+        let mut quick = vec![];
+        if !over && m.iter().any(|(p, n)| n >= 1.0 && p.starts_with(&waits)) {
+            quick = net.enabled_transitions(&m);
+            quick.retain(|t| t.side == Some(side) && t.is("activate") && eye.round.contains(&t.id));
+        }
+        for (t, over) in answers.chain(quick.into_iter().map(|t| (t, true))) {
+            if let Some(next) = net.try_fire(&m, &t) {
+                let steps = played.iter().copied().chain([t.id]).collect();
+                open.push((steps, net.settle(&next), over));
             }
         }
     }
@@ -292,7 +334,16 @@ pub fn repeated_win(
 ) -> Option<Repeated> {
     let round = &round(net, side, &|_| false);
     let veil = &|m: Marking| m;
-    repeated_from(net, marking, side, effort, &Eye { round, veil }, more)
+    let eye = &Eye { round, veil };
+    let found = repeated_from(net, marking, side, effort, eye, more);
+    found.or_else(|| {
+        // (a creature a trigger untaps is tapped again before it does)
+        let effort = Effort {
+            over: true,
+            ..effort
+        };
+        repeated_from(net, marking, side, effort, eye, more)
+    })
 }
 
 /// The same, each position looked at this way.
@@ -380,7 +431,11 @@ pub(super) fn repeated_from(
                 let Some(next) = net.try_fire(&m, &t) else {
                     continue;
                 };
-                for (played, m) in answered(net, next, side, vec![t.id], eye) {
+                let mut ends = answered(net, next.clone(), side, vec![t.id], eye);
+                if effort.over {
+                    ends.extend(over_triggers(net, &next, side, t.id, eye));
+                }
+                for (played, m) in ends {
                     let over = lost(&m, foe);
                     let there = net.enabled(&m, &t);
                     if !over && !there && !round.contains(&t.id) {

@@ -11,7 +11,7 @@ use crate::agent::planner::{
     tally,
 };
 use crate::agent::playbook_readers::sacrificed_as_cost;
-use crate::agent::tree::{DeckList, Performed, Played, Script, Tried};
+use crate::agent::tree::{Carried, DeckList, Performed, Played, Script, Told, Tried, checks};
 use crate::agent::whole;
 use crate::deck::deck_lines::{DeckLines, MAX_LINES, Potential, SEARCH_SECONDS};
 use crate::outside::Options;
@@ -274,6 +274,12 @@ pub struct TreeAgent {
     /// The repetition being played, and those found for the decision being weighed (`tree::digs`).
     pub script: RefCell<Option<Script>>,
     pub scripts: RefCell<Vec<Script>>,
+    /// The answers of the line whose move is being played (`tree::carried`).
+    pub carried: RefCell<Option<Carried>>,
+    /// The value of what this decision chose, the one told before it, and whether they are held against each other.
+    pub worth_now: Cell<Option<f64>>,
+    pub told_last: RefCell<Option<Told>>,
+    pub checks: Cell<bool>,
     /// The seconds of a playout, from the last decision's.
     pub cost: Cell<f64>,
     pub tried: RefCell<Option<Tried>>,
@@ -402,6 +408,10 @@ impl TreeAgent {
             repeats: Cell::new(false),
             script: RefCell::default(),
             scripts: RefCell::default(),
+            carried: RefCell::default(),
+            worth_now: Cell::new(None),
+            told_last: RefCell::default(),
+            checks: Cell::new(checks()),
             cost: Cell::new(0.15),
             tried: RefCell::default(),
             gone: Cell::new((0, 0)),
@@ -1684,6 +1694,7 @@ impl TreeAgent {
             .offered(decision, &seat.net, &point.steps)
             .filter(|a| !a.is_empty())?;
         let played = self.planner.one_of(decision, &actions);
+        self.carries_steps(decision, &seat.net, plan.label, &point.steps);
         Some(self.premoved(decision, plan, played))
     }
 

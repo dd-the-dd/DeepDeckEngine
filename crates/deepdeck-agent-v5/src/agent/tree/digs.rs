@@ -149,7 +149,7 @@ fn answers_of(net: &Live, m: &Marking, on: &Transition, script: &Script) -> Opti
     let ways: Vec<Arc<Transition>> = ways.collect();
     let at = (ways.iter()).position(|t| t.is("trigger") && t.takes(waits))?;
     // (with what it asks in its turn, up to the next trigger: the cards it draws)
-    let rest = ways[at + 1..].iter().take_while(|t| !t.is("trigger"));
+    let rest = (ways[at + 1..].iter()).take_while(|t| !t.is("trigger") && !t.is("activate"));
     let said: Played = [&ways[at]].into_iter().chain(rest).map(|t| t.id).collect();
     let there = m.with(waits, m.at(waits) + 1.0);
     plays_on(net, &there, me(), &said)
@@ -204,6 +204,24 @@ impl Script {
             round: 1,
             answers: vec![],
         }
+    }
+
+    /// A line that wins once what is under way has resolved, with these answers.
+    pub(super) fn under_way(
+        decision: &Decision,
+        label: Sym,
+        moves: Vec<Played>,
+        answers: Played,
+    ) -> Self {
+        let mut script = Self::repeated(decision, label, moves);
+        script.answers = answers;
+        script
+    }
+
+    /// The move of mine still to make while the triggers of the last one wait: it is made over them.
+    fn over(&self, net: &Live) -> Option<usize> {
+        let mut answers = self.answers.iter();
+        answers.position(|id| net.transitions.need(*id).is("activate"))
     }
 
     /// The same, so many of its moves made.
@@ -507,6 +525,8 @@ impl TreeAgent {
                     return ends("answered"); // (what they did changes it: it is weighed)
                 }
                 self.count("script.stands");
+            } else if let Some(made) = self.over_triggers(decision, &script) {
+                return Some(made);
             }
             let passing = decision.first("passPriority")?;
             self.count("script.waits");
@@ -552,6 +572,27 @@ impl TreeAgent {
         *self.performed.borrow_mut() = None;
         self.count("script.played");
         Some(decision.choose(&actions[0]))
+    }
+
+    /// The move the repetition makes while my triggers wait, once nothing else of mine does.
+    fn over_triggers(&self, decision: &Decision, script: &Script) -> Option<Ir> {
+        let mut stack = decision.game.stack().into_iter();
+        if script.answers.is_empty() || !stack.all(|o| *o.get("abilityKind") == *"triggeredAbility")
+        {
+            return None;
+        }
+        let seat = self.seat(&decision.answering(may_answer(decision))).ok()?;
+        let at = script.over(&seat.net)?;
+        let step = Step::new(script.answers[at]);
+        let actions = self.offered(decision, &seat.net, &[step]);
+        // (not offered yet: a trigger over the others has first to untap what it taps)
+        let action = actions.and_then(|found| found.into_iter().next())?;
+        let mut script = script.clone();
+        script.answers.remove(at);
+        self.count("script.over");
+        self.tells(decision, &script, action.label(), &seat.marking);
+        *self.script.borrow_mut() = Some(script);
+        Some(decision.choose(&action))
     }
 
     /// The win a card that has come gives: the line it was looked for with, at once or once the round is over, or the one found
@@ -638,7 +679,9 @@ impl TreeAgent {
             self.count("stands.unread");
             return false;
         };
-        let stands = script.come(&m).is_some() || script.holds(&tree.net, &m);
+        let m = self.once_empty(decision, &seat, m);
+        let over = script.over(&tree.net).is_some(); // (a move of it was to be made over them)
+        let stands = !over && (script.come(&m).is_some() || script.holds(&tree.net, &m));
         if !stands {
             self.count("stands.gone");
         }

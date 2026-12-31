@@ -63,6 +63,7 @@ use std::collections::BinaryHeap;
 use std::rc::Rc;
 use std::sync::Arc;
 
+mod carried;
 mod commander_zone;
 mod copy_targets;
 mod costs;
@@ -79,11 +80,13 @@ mod picks;
 mod replaced;
 pub(crate) mod sets;
 mod shares;
+mod stack_wins;
 mod taken;
 mod targets;
 mod tolls;
 mod unless;
 mod ways;
+pub use carried::{Carried, Told, checks};
 pub use digs::Script;
 pub use optional::Performed;
 
@@ -1044,10 +1047,21 @@ impl TreeAgent {
             self.full_ms.min(ELSEWHERE_MS)
         });
         self.begins();
+        // (a pass leaves the move under it to resolve: its line still answers. Any other move has its own)
+        let priority = decision.is("priority");
+        let held = priority.then(|| self.carried.take()).flatten();
+        self.worth_now.set(None);
         let response = self.decide_in_time(decision);
-        if decision.is("priority") {
+        self.checks_value(decision);
+        if priority {
             let id = action_id(&response);
             let actions = decision.actions();
+            let passes = actions
+                .iter()
+                .any(|a| Some(a.id()) == id && a.is("passPriority"));
+            if passes && decision.game.raw.get("stack").truthy() {
+                *self.carried.borrow_mut() = held;
+            }
             *self.playing.borrow_mut() = actions.into_iter().find(|a| Some(a.id()) == id);
         }
         let rest = action_id(&response).and_then(|id| self.after.borrow_mut().shift_remove(&id));
@@ -4002,6 +4016,8 @@ impl TreeAgent {
             ),
         );
         *self.tree.borrow_mut() = Some(told);
+        self.worth_now
+            .set(first_max(means.values().copied(), |v| *v));
         Some(means)
     }
 
@@ -4177,6 +4193,11 @@ impl TreeAgent {
         }
         if let Some(paid) = self.paid_for(decision) {
             return Ok(paid);
+        }
+        if !items.is_empty()
+            && let Some(own) = self.won_over_the_stack(decision)?
+        {
+            return Ok(own);
         }
         let mine = |o: &Ir| o.get("controller").py_str() == decision.player_id.as_str();
         if items.last().is_some_and(|top| !mine(top)) {
@@ -4385,6 +4406,8 @@ impl TreeAgent {
             _ => *self.plan.borrow_mut() = None,
         }
         self.begins_script(&seat.net, played);
+        self.carries(decision, &seat.net, played);
+        self.worth_now.set(played.map(|line| line.value));
         let out = if actions.len() == 1 {
             decision.choose(&actions[0])
         } else {
