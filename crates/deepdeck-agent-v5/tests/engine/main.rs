@@ -170,6 +170,21 @@ impl Match {
         self.counted_agent(false)
     }
 
+    /// The same, with this many copies of each card of my deck, by its name.
+    pub fn agent_with_copies(&self, copies: &dyn Fn(&str) -> usize) -> TreeAgent {
+        let agent = self.agent();
+        let cards = read(&self.decks[0]);
+        let deck: Vec<Ir> = cards
+            .items()
+            .iter()
+            .map(|card| (card, copies(&card.get("name").py_str())))
+            .filter(|(_, copies)| *copies > 0)
+            .map(|(card, copies)| listed(card).with("quantity", copies as i64))
+            .collect();
+        agent.use_deck(&deck);
+        agent
+    }
+
     /// The same, that knows both decks, as when the lists are open.
     pub fn knowing_agent(&self) -> TreeAgent {
         let agent = self.agent();

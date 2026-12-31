@@ -74,7 +74,11 @@ fn turn_against(
     board
         .expect("a board")
         .extend(named(&vec!["Mountain"; lands]));
-    let agent = cards.agent();
+    let mut mine = vec!["Warm Scraps", "Mountain", "Scrap Swapper", "Sly Lens"];
+    mine.push("Warm Scraps");
+    mine.extend(vec!["Mountain"; lands]);
+    mine.extend(library);
+    let agent = cards.agent_with_copies(&|name| mine.iter().filter(|card| **card == name).count());
     let mut done: Vec<String> = vec![];
     let won = cards.outcome(&there, |state, request| {
         agent.remember_stack(&asked(state, request));

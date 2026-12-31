@@ -326,7 +326,9 @@ pub fn dig(
             return Some(Found::Now(Some(card).filter(|_| !alone), found));
         }
     }
-    let size = marking.at(sym!("lib:{side}")) as usize;
+    // (cards no zone shows may be named in the library: it holds some of them, any as likely as another)
+    let told: usize = named("lib").iter().map(|(_, copies)| copies).sum();
+    let size = told.max(marking.at(sym!("lib:{side}")) as usize);
     let mut cards: Vec<(usize, usize)> = vec![];
     for (card, copies) in named("lib") {
         if !more() || dig.chance >= 1.0 {
