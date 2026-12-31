@@ -1,9 +1,8 @@
-//! A race given as JSON, for the studies: `{"tables", "seats", "first", "begins", "turns", "draws"}`, two of each of the first
+//! A race given as JSON, for the studies: `{"tables", "seats", "first", "begins", "turns", "opens"}`, two of each of the first
 //! two, a card named by its rank.
 
 use super::duel::{
-    Begins, Body, Brake, Card, Cost, Duel, Line, Lock, Need, Orders, Race, Seat, Source, Table,
-    Unit, Way,
+    Begins, Body, Brake, Card, Cost, Duel, Line, Lock, Need, Race, Seat, Source, Table, Unit, Way,
 };
 use deepdeck_net::{Ir, ir};
 
@@ -130,8 +129,8 @@ fn seat(of: &Ir) -> Seat {
     }
 }
 
-/// `opens`: that many turns played, each draw at its own probability, until the interval is `until` wide. Else `draws` at random;
-/// 0: every one of them, up to a million.
+/// `opens`: that many turns played, each draw at its own probability, until the interval is `until` wide. 0: every draw, up to a
+/// million.
 pub fn case(of: &Ir) -> Ir {
     let two = |key: &str, i: usize| of.get(key).items().get(i).cloned().unwrap_or(Ir::Null);
     let table = |i: usize| {
@@ -152,17 +151,11 @@ pub fn case(of: &Ir) -> Ir {
             .map_or(Begins::Turn, |n| Begins::Main { drops: n as u8 }),
         turns: number(of, "turns").max(1.0) as usize,
     };
-    let draws = number(of, "draws") as usize;
     let opens = number(of, "opens") as usize;
     let race = if opens > 0 {
         duel.opened(opens, number(of, "until"))
-    } else if draws == 0 {
-        duel.exact(1_000_000).unwrap_or_default()
     } else {
-        duel.sampled(
-            &Orders::new([&seats[0].pool, &seats[1].pool], draws, 5),
-            true,
-        )
+        duel.exact(1_000_000).unwrap_or_default()
     };
     say(&race, duel.first)
 }
@@ -175,7 +168,7 @@ fn say(race: &Race, first: usize) -> Ir {
         "first": Ir::list([list(&race.first[0]), list(&race.first[1])]),
         "given": Ir::list([list(&given[0]), list(&given[1])]),
         "chance": list(&[race.chance(0), race.chance(1)]), "open": race.open,
-        "speed": Ir::list([speeds(0), speeds(1)]), "slows": list(&race.slows), "error": race.error(0.05),
+        "speed": Ir::list([speeds(0), speeds(1)]), "slows": list(&race.slows),
         "plays": race.plays as i64, "unseen": race.unseen, "interval": list(&[race.interval(0).0, race.interval(0).1])
     })
 }

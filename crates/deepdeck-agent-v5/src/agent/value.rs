@@ -15,7 +15,6 @@ use crate::agent::tree::{DeckList, Performed, Played, Tried};
 use crate::agent::whole;
 use crate::deck::deck_lines::{DeckLines, MAX_LINES, Potential, SEARCH_SECONDS};
 use crate::outside::Options;
-use crate::race::read::{Deck, Reader, Side};
 use crate::search::comparator::{View, hidden_keys};
 use crate::search::premove::{END, PASS, Plan, Point, make_plan};
 use crate::search::scenarios::{Choice, Line, OWN, ScenarioSearch};
@@ -332,12 +331,6 @@ pub struct TreeAgent {
     pub bottom: RefCell<Vec<Sym>>,
     /// The card of mine last weighed that chooses a name as it enters, and its best name.
     pub naming: RefCell<Option<(Sym, Sym)>>,
-    /// `Options::race`
-    pub race: Option<(usize, usize, usize)>,
-    /// The opponent's cards known to me (`Reader::shown`).
-    pub shown: Rc<RefCell<Map<Sym, i64>>>,
-    /// The other side for a net of my deck alone (`Reader::new`).
-    pub faced: RefCell<Option<Rc<Side>>>,
 }
 
 impl TreeAgent {
@@ -437,9 +430,6 @@ impl TreeAgent {
             hands_of: RefCell::default(),
             bottom: RefCell::default(),
             naming: RefCell::default(),
-            race: options.race,
-            shown: Rc::default(),
-            faced: RefCell::default(),
         }
     }
 
@@ -921,52 +911,6 @@ impl TreeAgent {
         made
     }
 
-    /// The race between the two decks, read on this net; None: it is not asked for, or the other's deck is not known.
-    pub fn race_on(&self, net: &Rc<Live>) -> Option<Rc<Reader>> {
-        let (turns, draws, opens) = self.race?;
-        let guess = self.guess.borrow();
-        let (_, theirs) = guess.first()?;
-        let own = self.planner.my_deck();
-        let mut counts: Map<Sym, i64> = Map::default();
-        for card in own.iter() {
-            *counts
-                .entry(Sym::from(card.get("name").py_str()))
-                .or_insert(0) += 1;
-        }
-        let mine = Deck {
-            cards: own.to_vec(),
-            counts,
-            lines: Some(self.read_lines(&own)),
-        };
-        let listed = theirs.listed()?;
-        // (an entry a copy, as `DeckLines` reads a list)
-        let copies = |c: &Ir| {
-            let name = Sym::from(c.get("name").py_str());
-            theirs.copies.get(&name).copied().unwrap_or(0).max(0) as usize
-        };
-        let every: Vec<Ir> = listed
-            .iter()
-            .flat_map(|c| std::iter::repeat_n(c.clone(), copies(c)))
-            .collect();
-        let other = Deck {
-            cards: listed.to_vec(),
-            counts: theirs.copies.clone(),
-            lines: Some(self.read_lines(&every)),
-        };
-        let faced = self.faced.borrow().clone();
-        let mut made = Reader::new(
-            net.clone(),
-            me(),
-            [&mine, &other],
-            faced,
-            turns,
-            draws,
-            opens,
-        );
-        made.shown = self.shown.clone();
-        Some(Rc::new(made))
-    }
-
     /// `_scenarios_on`, both of them.
     fn scenarios_on(
         &self,
@@ -986,7 +930,6 @@ impl TreeAgent {
         });
         let e = Rc::new(WinShare::new(andor.clone(), potential, self.ticking()));
         e.divides.set(true);
-        *e.race.borrow_mut() = self.race_on(net);
         if let Some(theirs) = self.planner.across.borrow().get(&net_id(net)) {
             e.seats.borrow_mut().insert(theirs.player, theirs.clone());
         }

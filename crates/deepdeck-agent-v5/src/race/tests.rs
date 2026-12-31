@@ -475,40 +475,6 @@ fn a_line_closed_by_a_permanent_never_comes() {
 }
 
 #[test]
-fn some_of_the_draws_say_what_all_of_them_say_within_their_error() {
-    let cards = table(vec![
-        burn(mana(2), 4.0),
-        Card {
-            land: true,
-            makes: Some(made(8)),
-            stays: true,
-            ..Card::default()
-        },
-    ]);
-    let mut side = seat(12.0);
-    side.hidden = 3;
-    side.pool = vec![9, 7];
-    side.library = 13;
-    let duel = Duel {
-        tables: [&cards, &cards],
-        seats: [&side, &side],
-        first: 0,
-        begins: Begins::Main { drops: 1 },
-        turns: 5,
-    };
-    let all = duel.exact(1 << 20).expect("two kinds of cards");
-    let some = duel.sampled(&Orders::new([&side.pool, &side.pool], 2000, 7), false);
-    assert_eq!(all.draws, None);
-    assert!(
-        all.chance(0) > all.chance(1),
-        "the same decks, and I play first"
-    );
-    for q in 0..2 {
-        assert!((all.chance(q) - some.chance(q)).abs() < some.error(1e-4));
-    }
-}
-
-#[test]
 fn a_combination_is_not_a_speed() {
     // two pieces, two copies each among 20 cards, both needed: nothing moves until all is there
     let mut deck = table(vec![Card::default(), Card::default(), Card::default()]);

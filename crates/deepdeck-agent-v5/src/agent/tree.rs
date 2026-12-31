@@ -803,12 +803,6 @@ impl TreeAgent {
             self.ahead.wait(job, PREPARE_SECONDS);
         }
         self.collect();
-        if self.race.is_some() {
-            // (the hands are weighed on a net of my deck alone: the other side is read on the net of both)
-            let nets: Vec<Rc<Live>> = self.planner.nets.borrow().values().cloned().collect();
-            let found = nets.iter().find_map(|net| self.race_on(net)?.faced());
-            *self.faced.borrow_mut() = found;
-        }
         if let Err(error) = attempt(|| self.open_hands()) {
             self.note(error); // (the hands are kept then, and counted)
         }
@@ -3941,17 +3935,6 @@ impl TreeAgent {
             self.cost
                 .set(pymax(0.01, seconds * self.turns as f64 / played as f64));
         }
-        let raced: Vec<(Sym, Vec<Marking>)> = if self.race.is_some() {
-            games
-                .iter()
-                .map(|(key, held)| {
-                    let last = |g: &Partie| g.bouts.borrow().last().cloned();
-                    (*key, held.values().filter_map(|(_, g)| last(g)).collect())
-                })
-                .collect()
-        } else {
-            vec![]
-        };
         if let Some(lines) = lines {
             let moves = prior
                 .keys()
@@ -3962,30 +3945,6 @@ impl TreeAgent {
                 root: (**root).clone(),
                 moves,
             });
-        }
-        if let Some(race) = &*tree.e.race.borrow() {
-            // (each move's own ends: a game that is over is one side's for sure)
-            let odds = |at: &Marking| match tree.e.result(at, me()) {
-                Some(over) => [over > 0.0, over < 0.0, over == 0.0].map(|x| f64::from(u8::from(x))),
-                None => race.odds(at),
-            };
-            let of = raced.iter().map(|(key, ends)| {
-                let mut sum = [0.0; 3];
-                for end in ends.iter().map(&odds) {
-                    (0..3).for_each(|i| sum[i] += end[i]);
-                }
-                let share = |x: f64| Ir::from(round_to(x / ends.len().max(1) as f64, 3));
-                let name = names.get(key).copied().unwrap_or(*key);
-                (name, Ir::list(sum.map(share)))
-            });
-            told = told.with(
-                "race",
-                ir!({
-                    "now": race.told(root, race.turns, 256, 32 * race.opens), "moves": Ir::map(of.collect::<Vec<_>>()),
-                    "read": race.read.get() as i64,
-                    "width": round_to(race.width.get() / race.read.get().max(1) as f64, 3)
-                }),
-            );
         }
         let Some(found) = scores(&ends, &over, &prior, turns) else {
             *self.tree.borrow_mut() = Some(told);
@@ -4138,13 +4097,6 @@ impl TreeAgent {
             .iter()
             .filter(|(p, _)| p.starts_with("hand:opponent:"))
             .fold(0.0, |sum, (_, v)| sum + v);
-        *self.shown.borrow_mut() = marking
-            .iter()
-            .filter_map(|(p, v)| {
-                let card = p.as_str().strip_prefix("hand:opponent:")?;
-                Some((Sym::from(card), v as i64))
-            })
-            .collect();
         let mine = marking
             .iter()
             .filter_map(|(p, v)| Some((p.as_str().strip_prefix("lib:me:")?, v)))

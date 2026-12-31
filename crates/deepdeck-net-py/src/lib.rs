@@ -9,6 +9,7 @@ mod memory;
 
 use deepdeck_agent_v5::deck::deck_lines::{DeckLines, MAX_LINES};
 use deepdeck_agent_v5::race::read::{Deck, Reader as Race};
+use deepdeck_agent_v5::race::search::Search;
 use deepdeck_agent_v5::race::told;
 use deepdeck_net::build::builder::build_petri_net;
 use deepdeck_net::build::reader::marking_from_decision;
@@ -217,64 +218,53 @@ impl Reader {
         )
     }
     /// The race at a position, as JSON: `decks` is the JSON object of card lists by side, an entry a copy. `cards`: with what is
-    /// read of each card. `times`: with the seconds of so many readings of the position, then of its races.
-    #[pyo3(signature = (m, decks, *, turns=4, draws=256, opens=0, cards=false, times=0))]
+    /// read of each card.
+    #[pyo3(signature = (m, decks, *, turns=4, opens=256, cards=false))]
     fn race(
         &self,
         m: &Bound<'_, PyDict>,
         decks: &str,
         turns: usize,
-        draws: usize,
         opens: usize,
         cards: bool,
-        times: usize,
     ) -> PyResult<String> {
         let (decks, marking) = (read(decks)?, marking(m)?);
         let found = catching(|| {
-            let began = std::time::Instant::now();
-            let clock = || began.elapsed().as_secs_f64();
-            let deck = |side: &str| {
-                let list = decks.get(side).items();
-                let mut counts: Map<Sym, i64> = Map::default();
-                for card in list {
-                    *counts
-                        .entry(Sym::from(card.get("name").py_str()))
-                        .or_insert(0) += 1;
-                }
-                Deck {
-                    cards: list.to_vec(),
-                    counts,
-                    lines: Some(DeckLines::of_deck(list, MAX_LINES, 5.0, &clock)),
-                }
-            };
-            let (mine, theirs) = (deck("me"), deck("opponent"));
-            let net = std::rc::Rc::new(self.0.fork());
-            let made = Race::new(
-                net,
-                "me".into(),
-                [&mine, &theirs],
-                None,
-                turns,
-                draws,
-                opens,
-            );
-            let mut out = made.told(&marking, turns, draws, opens);
+            let made = racing(std::rc::Rc::new(self.0.fork()), &decks);
+            let mut out = made.told(&marking, turns, opens);
             if cards {
                 out = out.with("mine", made.cards(&marking, 0));
                 out = out.with("theirs", made.cards(&marking, 1));
             }
-            if times > 0 {
-                let orders = (opens == 0).then(|| made.orders_of(draws));
-                let start = clock();
-                (0..times).for_each(|_| drop(made.position(&marking)));
-                let read = clock();
-                (0..times)
-                    .for_each(|_| drop(made.race(&marking, turns, orders.as_ref(), opens, false)));
-                out = out.with("seconds", Ir::list([read - start, clock() - read]));
-            }
             out.json(false)
         });
         found.map_err(|_| bad("the race was not read"))
+    }
+    /// The exact search of `rounds` turns (mine, then theirs) from a position where I have the turn, as JSON: for `seconds`, or
+    /// until `positions` were made.
+    #[pyo3(signature = (m, decks, *, turns=4, rounds=2, seconds=5.0, positions=300_000))]
+    fn search(
+        &self,
+        m: &Bound<'_, PyDict>,
+        decks: &str,
+        turns: usize,
+        rounds: u8,
+        seconds: f64,
+        positions: usize,
+    ) -> PyResult<String> {
+        let (decks, marking) = (read(decks)?, marking(m)?);
+        let found = catching(|| {
+            let net = std::rc::Rc::new(self.0.fork());
+            let reader = racing(net.clone(), &decks);
+            let began = std::time::Instant::now();
+            let mut search = Search::new(net, &reader, &marking, turns, rounds);
+            search.run(&|s| began.elapsed().as_secs_f64() >= seconds || s.positions() >= positions);
+            search
+                .told()
+                .with("seconds", began.elapsed().as_secs_f64())
+                .json(false)
+        });
+        found.map_err(|_| bad("the search was stopped"))
     }
     /// (h, hmax, actions, the plan) of the relaxation for `player`.
     fn relaxed(
@@ -319,6 +309,27 @@ fn silent_parts(
         })
     })
     .map_err(|stop| stopped(stop, &raised))
+}
+
+/// The two decks read for the race, mine then the other's.
+fn racing(net: std::rc::Rc<Live>, decks: &Ir) -> Race {
+    let began = std::time::Instant::now();
+    let clock = || began.elapsed().as_secs_f64();
+    let deck = |side: &str| {
+        let list = decks.get(side).items();
+        let mut counts: Map<Sym, i64> = Map::default();
+        for card in list {
+            *counts
+                .entry(Sym::from(card.get("name").py_str()))
+                .or_insert(0) += 1;
+        }
+        Deck {
+            cards: list.to_vec(),
+            counts,
+            lines: Some(DeckLines::of_deck(list, MAX_LINES, 5.0, &clock)),
+        }
+    };
+    Race::new(net, "me".into(), [&deck("me"), &deck("opponent")])
 }
 
 /// The race of two plain sides (`race::told::case`), as JSON.

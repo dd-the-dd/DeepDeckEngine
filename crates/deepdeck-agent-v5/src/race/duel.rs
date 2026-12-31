@@ -7,14 +7,12 @@
 //! one or the other in a turn, for it taps.
 //!
 //! What is not known (the hidden hand, the draws) is a chance node: `exact` goes through every one with its probability,
-//! `sampled` through some drawn once for all positions, `opened::Duel::opened` through the likeliest first, the rest kept as
+//! `opened::Duel::opened` through the likeliest first, the rest kept as
 //! bounds. A draw ends in "this side was first, on that turn", and only the ends
 //! are weighed: no distance, speed or hand is averaged on the way.
 //!
 //! A side plays by a fixed policy with one choice left open, its `Stance`. It is made for all the hidden cards at once, as its
 //! player must; the value is that of the game of the two choices. So the numbers are exact for this policy, not for best play.
-
-use deepdeck_net::pyrandom::Random;
 
 /// One card of a side, as the race reads it; its rank in `Table::cards` is its name here.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -230,8 +228,6 @@ pub struct Race {
     pub more: [f64; 2],
     /// The turns played to read it.
     pub plays: usize,
-    /// The draws looked at; None: every one of them.
-    pub draws: Option<usize>,
     /// By side and turn, the life its turn took from the other: the least, the tenth, the middle, the ninth tenth, the most.
     pub speed: [Vec<[f64; 5]>; 2],
     /// How often each side goes for `Stance::Slow`.
@@ -270,12 +266,6 @@ impl Race {
         let value = self.value(side);
         (value - self.open, value + self.open)
     }
-    /// How far a chance read from these draws may be from that of all of them, but for a probability `doubt` (Hoeffding). 0 when
-    /// every draw was looked at.
-    pub fn error(&self, doubt: f64) -> f64 {
-        self.draws
-            .map_or(0.0, |n| ((2.0 / doubt).ln() / (2.0 * n as f64)).sqrt())
-    }
     /// A chance node, or a mixed choice: the ends weighed, never what leads to them.
     pub fn mixed(parts: &[(f64, &Race)]) -> Race {
         let turns = |side: usize| {
@@ -287,7 +277,6 @@ impl Race {
         };
         let mut out = Race {
             first: [vec![0.0; turns(0)], vec![0.0; turns(1)]],
-            draws: parts.iter().filter_map(|(_, r)| r.draws).min(),
             ..Race::default()
         };
         for (weight, race) in parts {
@@ -355,72 +344,6 @@ pub(super) trait Chance {
     fn take(&mut self, side: usize, card: u8) -> bool;
     /// The library is shuffled with this card in it again.
     fn back(&mut self, _side: usize, _card: u8) {}
-}
-
-/// Orders of both decks, drawn once: the same for every position read, so that two positions differ by what they are.
-#[derive(Clone, Debug, Default)]
-pub struct Orders(Vec<[Vec<(u8, u8)>; 2]>);
-
-impl Orders {
-    /// `copies`: by side, the most copies of each card there can be to draw.
-    pub fn new(copies: [&[u8]; 2], draws: usize, seed: i64) -> Self {
-        let mut rng = Random::new(seed);
-        let mut order = |copies: &[u8]| {
-            let mut cards: Vec<(u8, u8)> = copies
-                .iter()
-                .enumerate()
-                .flat_map(|(card, n)| (0..*n).map(move |copy| (card as u8, copy)))
-                .collect();
-            rng.shuffle(&mut cards);
-            cards
-        };
-        Self(
-            (0..draws)
-                .map(|_| {
-                    let mine = order(copies[0]);
-                    [mine, order(copies[1])]
-                })
-                .collect(),
-        )
-    }
-    pub fn len(&self) -> usize {
-        self.0.len()
-    }
-    pub fn is_empty(&self) -> bool {
-        self.0.is_empty()
-    }
-}
-
-/// One of the `Orders`, less the copies the position no longer has.
-struct Drawn<'a> {
-    orders: &'a [Vec<(u8, u8)>; 2],
-    pools: [&'a [u8]; 2],
-    next: [usize; 2],
-    /// The copies a search took.
-    gone: Vec<(usize, u8, u8)>,
-}
-
-impl Chance for Drawn<'_> {
-    fn draw(&mut self, side: usize) -> Option<u8> {
-        while let Some((card, copy)) = self.orders[side].get(self.next[side]).copied() {
-            self.next[side] += 1;
-            let there = copy < self.pools[side].get(card as usize).copied().unwrap_or(0);
-            if there && !self.gone.contains(&(side, card, copy)) {
-                return Some(card);
-            }
-        }
-        None
-    }
-    fn take(&mut self, side: usize, card: u8) -> bool {
-        // (any copy not drawn yet: its number says nothing of where it is)
-        let n = self.pools[side].get(card as usize).copied().unwrap_or(0);
-        let drawn = &self.orders[side][..self.next[side]];
-        let copy = (0..n).find(|copy| {
-            !drawn.contains(&(card, *copy)) && !self.gone.contains(&(side, card, *copy))
-        });
-        self.gone.extend(copy.map(|copy| (side, card, copy)));
-        copy.is_some()
-    }
 }
 
 /// Every draw, one path at a time: `path` says which of the cards left came at each one.
@@ -1553,7 +1476,7 @@ impl Duel<'_> {
 
     /// The race over every draw; None past `most` of them.
     pub fn exact(&self, most: usize) -> Option<Race> {
-        self.read(true, |stances| {
+        self.read(|stances| {
             let mut cell: Cell = vec![];
             let mut path = vec![];
             loop {
@@ -1574,36 +1497,10 @@ impl Duel<'_> {
                 }
             }
         })
-        .map(|race| Race {
-            draws: None,
-            ..race
-        })
     }
 
-    /// The race over these draws. `tell`: with the speeds.
-    pub fn sampled(&self, orders: &Orders, tell: bool) -> Race {
-        let weight = 1.0 / orders.len().max(1) as f64;
-        let found = self.read(tell, |stances| {
-            let one = |order| {
-                let drawn = Drawn {
-                    orders: order,
-                    pools: [&self.seats[0].pool, &self.seats[1].pool],
-                    next: [0, 0],
-                    gone: vec![],
-                };
-                let (end, taken, _) = self.play(stances, drawn);
-                (end, weight, taken)
-            };
-            Some(orders.0.iter().map(one).collect())
-        });
-        Race {
-            draws: Some(orders.len()),
-            ..found.unwrap_or_default()
-        }
-    }
-
-    fn read(&self, tell: bool, cell: impl Fn([Stance; 2]) -> Option<Cell>) -> Option<Race> {
-        self.chosen(|stances| Some(self.gathered(&cell(stances)?, tell)))
+    fn read(&self, cell: impl Fn([Stance; 2]) -> Option<Cell>) -> Option<Race> {
+        self.chosen(|stances| Some(self.gathered(&cell(stances)?)))
     }
 
     /// The game of the two stances, each pair of them read by `cell`.
@@ -1657,7 +1554,7 @@ impl Duel<'_> {
         Some(out)
     }
 
-    fn gathered(&self, cell: &Cell, tell: bool) -> Race {
+    fn gathered(&self, cell: &Cell) -> Race {
         let mut out = Race {
             first: [vec![0.0; self.turns], vec![0.0; self.turns]],
             ..Race::default()
@@ -1668,7 +1565,7 @@ impl Duel<'_> {
                 None => out.open += weight,
             }
         }
-        if tell {
+        {
             for side in 0..2 {
                 out.speed[side] = (0..self.turns)
                     .map_while(|t| {
