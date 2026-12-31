@@ -1720,6 +1720,14 @@ impl<'a> Search<'a> {
     /// one line read under them.
     fn follow(&mut self, id: u32, path: &[u32], wide: bool) -> Option<u32> {
         let node = &self.nodes[id as usize];
+        // (a line begun is read to its end before another: until then it says nothing)
+        let begun = node.branches.iter().map(|b| b.1).filter(|to| {
+            let kid = &self.nodes[*to as usize];
+            kid.tried > 0 && kid.seen.is_none() && !self.shut(*to) && !path.contains(to)
+        });
+        if let Some(to) = begun.max_by_key(|to| self.nodes[*to as usize].tried) {
+            return Some(to);
+        }
         if wide && matches!(node.kind, Kind::Mine | Kind::Theirs) {
             let open = node.branches.iter().map(|b| b.1);
             let open = open.filter(|to| !self.shut(*to) && !path.contains(to));
