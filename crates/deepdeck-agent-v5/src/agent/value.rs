@@ -11,7 +11,7 @@ use crate::agent::planner::{
     tally,
 };
 use crate::agent::playbook_readers::sacrificed_as_cost;
-use crate::agent::tree::{DeckList, Performed, Played, Tried};
+use crate::agent::tree::{DeckList, Performed, Played, Script, Tried};
 use crate::agent::whole;
 use crate::deck::deck_lines::{DeckLines, MAX_LINES, Potential, SEARCH_SECONDS};
 use crate::outside::Options;
@@ -271,6 +271,9 @@ pub struct TreeAgent {
     pub looked: RefCell<Option<(i64, Sym)>>,
     /// The decision weighed last had a move that may be repeated until it wins.
     pub repeats: Cell<bool>,
+    /// The repetition being played, and those found for the decision being weighed (`tree::digs`).
+    pub script: RefCell<Option<Script>>,
+    pub scripts: RefCell<Vec<Script>>,
     /// The seconds of a playout, from the last decision's.
     pub cost: Cell<f64>,
     pub tried: RefCell<Option<Tried>>,
@@ -397,6 +400,8 @@ impl TreeAgent {
             tree: RefCell::default(),
             looked: RefCell::default(),
             repeats: Cell::new(false),
+            script: RefCell::default(),
+            scripts: RefCell::default(),
             cost: Cell::new(0.15),
             tried: RefCell::default(),
             gone: Cell::new((0, 0)),

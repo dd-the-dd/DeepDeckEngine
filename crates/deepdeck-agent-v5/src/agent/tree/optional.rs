@@ -32,8 +32,8 @@ const PAYS: &str = "optionalPayCostPerformEffects";
 /// The way an optional action is being done, for the questions asked meanwhile.
 #[derive(Clone)]
 pub struct Performed {
-    stack: Sym,
-    way: Arc<Transition>,
+    pub(super) stack: Sym,
+    pub(super) way: Arc<Transition>,
 }
 
 /// How doing it is read.
@@ -48,14 +48,14 @@ enum Way {
 }
 
 /// The object that asks for a payment: `optionalPayment:stack:20`, or `costPayment:stack:12:resolutionPayment0`.
-fn charging(decision: &Decision) -> Option<Sym> {
+pub(super) fn charging(decision: &Decision) -> Option<Sym> {
     let id = decision.request_id.as_str();
     let tried = || Some(id.strip_prefix(TRIED)?.rsplit_once(':')?.0);
     id.strip_prefix(PAYMENT).or_else(tried).map(Sym::new)
 }
 
 /// `optionalAction:stack:75:1554`, or `resolution:stack:75:chooseOption:stack:75:1554`: the object that resolves, `stack:75`.
-fn resolving(decision: &Decision) -> Option<Sym> {
+pub(super) fn resolving(decision: &Decision) -> Option<Sym> {
     if let Some(stack) = charging(decision) {
         return Some(stack);
     }
@@ -67,13 +67,17 @@ fn resolving(decision: &Decision) -> Option<Sym> {
 }
 
 /// To pay, and not to.
-fn pay_or_not(actions: &[Action]) -> Option<(&Action, &Action)> {
+pub(super) fn pay_or_not(actions: &[Action]) -> Option<(&Action, &Action)> {
     let find = |declines: bool| actions.iter().find(|a| a.is(DECLINE) == declines);
     find(false).zip(find(true))
 }
 
 /// "You may discard a card": of the options that pay, each with its card, the one that gives the card this way gives.
-fn paying<'a>(decision: &Decision, actions: &'a [Action], way: &Transition) -> Option<&'a Action> {
+pub(super) fn paying<'a>(
+    decision: &Decision,
+    actions: &'a [Action],
+    way: &Transition,
+) -> Option<&'a Action> {
     let gives = way.told("discards").sym()?;
     actions.iter().find(|action| {
         let card = action.decisions().get("costDiscardCard").sym();
@@ -91,7 +95,7 @@ fn spends_little(pay: &Action) -> bool {
 }
 
 /// The Engine's yes and no.
-fn yes_and_no(actions: &[Action]) -> Option<(&Action, &Action)> {
+pub(super) fn yes_and_no(actions: &[Action]) -> Option<(&Action, &Action)> {
     let says = |yes: bool| {
         let option = if yes {
             "Perform the optional effects"
