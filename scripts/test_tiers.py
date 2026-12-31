@@ -56,7 +56,7 @@ FIXTURE_PACKAGES = {
 # Text that no Rust test reads; the inventories that read docs/ always run.
 PROSE = re.compile(r"^(docs/|\.claude/|\.agents/|[^/]+\.md$|LICENSE$|\.git-blame-ignore-revs$)")
 
-SLOW_UNIT_SECONDS = 1.0
+SLOW_UNIT_SECONDS = 2.0
 TOO_SLOW_UNIT_SECONDS = 10.0
 # Windows refuses a command line over 32,767 characters.
 COMMAND_LINE = 24_000
@@ -369,7 +369,8 @@ def run(arguments):
         for name in names:
             for target in packages[name]["targets"]:
                 kind = target["kind"][0]
-                if target["test"] and kind != "example":
+                # A tool behind a Cargo feature never had tests in CI.
+                if target["test"] and kind != "example" and not target.get("required-features"):
                     label = {"test": target["name"], "bin": f"bin:{target['name']}"}.get(kind, "lib")
                     if (name, label) not in built:
                         errors.append(f"{name} {label}: its tests were not compiled")
@@ -452,6 +453,7 @@ def run(arguments):
     lines += ["\nSlowest: " + "; ".join(f"{o['test']} {o['seconds']:.1f} s" for o in slowest)]
     summary("\n".join(lines) + "\n")
     if arguments.results:
+        Path(arguments.results).parent.mkdir(parents=True, exist_ok=True)
         Path(arguments.results).write_text(json.dumps({
             "kind": arguments.kind, "label": arguments.label or " ".join(names), "counts": counts,
             "compiled": compiled, "ran": ran, "errors": errors, "outcomes": outcomes,

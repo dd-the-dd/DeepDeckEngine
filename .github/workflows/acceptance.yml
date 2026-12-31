@@ -14,7 +14,7 @@ on:
         description: Which promises
         type: choice
         default: all
-        options: [all, games]
+        options: [all, engine-rules, net-lines, agent-lines, agent-duels, server-games]
       windows:
         description: On Windows too
         type: boolean

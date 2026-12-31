@@ -132,6 +132,10 @@ jobs:
         with:
           shared-key: rust
           save-if: false
+      - name: Compile the three runners together
+        run: >-
+          cargo build --locked --jobs 4 -p deepdeck-parser-fixture-runner
+          -p deepdeck-contract-fixture-runner -p deepdeck-runtime-fixture-runner
       - name: Run parser, contract and runtime fixtures
         shell: pwsh
         # Use the job's Cargo target instead of the wrappers' local default
