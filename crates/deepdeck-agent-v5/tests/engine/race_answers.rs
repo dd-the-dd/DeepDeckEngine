@@ -478,3 +478,122 @@ fn a_second_answer_comes_as_often_as_over_all_their_hands() {
     assert_eq!(whole.get("horizon").num(), Some(2.0), "{told}");
     assert_eq!(whole.get("waiting").num(), Some(0.0), "{told}");
 }
+
+/// I have this turn to win: all they hold is a Jolt cast at sorcery speed, and I am at 3. My hand, my library, what is in my
+/// graveyard, my lands. The game read by cells, and the one that names every card.
+fn this_turn(
+    hand: &[&str],
+    library: &[(&str, usize)],
+    graveyard: &[&str],
+    lands: &[&str],
+) -> [Ir; 2] {
+    const SLOW: Printed = (
+        "Slow Jolt",
+        "Sorcery",
+        "{R}",
+        "",
+        "Slow Jolt deals 3 damage to any target.",
+    );
+    let mine: [Printed; 12] = [
+        MOUNTAIN,
+        ISLAND,
+        JOLT,
+        OGRE,
+        ("Deep Sift", "Instant", "{R}", "", "Mill two cards."),
+        ("Grave Sift", "Instant", "{R}", "", "Mill a card."),
+        (
+            "Ash Jolt",
+            "Instant",
+            "{R}",
+            "",
+            "Ash Jolt deals 3 damage to any target.\nYou may cast this card from your graveyard.",
+        ),
+        (
+            "Grave Heat",
+            "Instant",
+            "{R}",
+            "",
+            "Grave Heat deals 1 damage to any target.\nDelirium — Grave Heat deals 3 damage instead if there are four or more card types among cards in your graveyard.",
+        ),
+        ("Slow Study", "Sorcery", "{3}{R}", "", "Delve\nDraw a card."),
+        SPARK,
+        (
+            "Brainstorm",
+            "Instant",
+            "{U}",
+            "",
+            "Draw three cards, then put two cards from your hand on top of your library in any order.",
+        ),
+        (
+            "Burnt Shore",
+            "Land",
+            "",
+            "",
+            "{T}, Pay 1 life, Sacrifice this land: Search your library for a Mountain card, put it onto the battlefield, then shuffle.",
+        ),
+    ];
+    let cards = Match::new(&mine, &[MOUNTAIN, SLOW]);
+    let one = |names: &[&str]| -> Vec<Value> { names.iter().map(|n| at(n, json!({}))).collect() };
+    let all: Vec<&str> = library.iter().flat_map(|(c, n)| vec![*c; *n]).collect();
+    let position = json!({"turnNumber": 5, "activePlayerId": "me", "step": "precombatMain", "players": [
+        {"playerId": "me", "life": 3, "hand": one(hand), "library": one(&all), "graveyard": one(graveyard),
+         "battlefield": one(lands)},
+        {"playerId": "opponent", "life": 3, "hand": one(&["Slow Jolt"]), "library": one(&["Slow Jolt"; 5]),
+         "battlefield": one(&["Mountain"])},
+    ]});
+    let named: Vec<(&str, f64)> = library.iter().map(|(c, n)| (*c, *n as f64)).collect();
+    let (net, reader, mut start) = asked_at(&cards, &position, &named);
+    start.set("hand:opponent:Slow Jolt".into(), 0.0);
+    start.set("lib:opponent:Slow Jolt".into(), 6.0);
+    [false, true].map(|apart| {
+        let how = Reading {
+            apart,
+            ..reading(2, 60_000, true)
+        };
+        weigh(&net, &reader, &start, how)
+    })
+}
+
+/// Both games, read to the end of their turn, give this value.
+fn both(read: &[Ir; 2], right: f64) {
+    for of in read {
+        let told = of.json(false);
+        assert_eq!(of.get("horizon").num(), Some(2.0), "not all read: {told}");
+        let moves = of.get("moves").items().iter();
+        let best = moves.filter_map(|m| m.get("value").num());
+        let best = best.fold(0.0, f64::max);
+        assert!((best - right).abs() < 0.01, "{right} {told}");
+    }
+}
+
+#[test]
+fn a_milled_card_is_worth_what_it_is_by_hand() {
+    // two of eight cards are cast from the graveyard, two are milled
+    let library = [("Mountain", 3), ("Ash Jolt", 2), ("Hill Brute", 3)];
+    let read = this_turn(&["Deep Sift"], &library, &[], &["Mountain"; 2]);
+    both(&read, 1.0 - 30.0 / 56.0);
+    let [cells, names] = read.map(|r| r.get("opened").num().expect("a count"));
+    assert!(cells < names, "{cells} {names}");
+    // three types are there: three creatures of eight cards make the fourth
+    let library = [("Mountain", 5), ("Hill Brute", 3)];
+    let there = ["Mountain", "Slow Study", "Quick Jolt"];
+    let hand = ["Grave Sift", "Grave Heat"];
+    both(
+        &this_turn(&hand, &library, &there, &["Mountain"; 2]),
+        3.0 / 8.0,
+    );
+}
+
+#[test]
+fn a_card_put_back_is_known_until_the_library_is_shuffled() {
+    // the Spark is one of six cards and Brainstorm sees three, then pays for the other draw from the graveyard: if the Spark was
+    // not there, that draw is a card put back
+    let library = [("Mountain", 1), ("Stray Spark", 1), ("Hill Brute", 4)];
+    let hand = ["Brainstorm", "Slow Study"];
+    let lands = ["Mountain", "Mountain", "Mountain", "Island"];
+    both(&this_turn(&hand, &library, &[], &lands), 1.0 / 2.0);
+    // this land takes the Mountain and shuffles: the draw is one of the four left. Taken first it would be 3/5
+    let lands = ["Mountain", "Island", "Burnt Shore"];
+    let after = 1.0 / 2.0 + 1.0 / 2.0 / 4.0;
+    both(&this_turn(&hand, &library, &[], &lands), after);
+}
