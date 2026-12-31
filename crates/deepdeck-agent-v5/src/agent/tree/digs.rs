@@ -182,6 +182,15 @@ impl Script {
         }
     }
 
+    /// The same, so many of its moves made.
+    fn from(&self, at: usize) -> Self {
+        let mut script = self.clone();
+        for _ in 0..at {
+            script.moves_on();
+        }
+        script
+    }
+
     /// Its next move is made: the one after it is next.
     fn moves_on(&mut self) {
         self.answers = self.moves[self.at][1..].to_vec();
@@ -346,7 +355,9 @@ impl TreeAgent {
             crate::search::digs::veiled((**root).clone(), me(), kept)
         };
         let deals = self.deals(decision, root);
-        let asked = &moves[..moves.len().min(ANSWERED)];
+        let label = sym!("{}, {what}", first.label);
+        let script = Script::new(decision, label, moves, aim);
+        let asked = &script.moves[..script.moves.len().min(ANSWERED)];
         let stopped = attempt(|| {
             stopped(&deals, &|hand| {
                 let mut cards = Marking::new();
@@ -354,7 +365,7 @@ impl TreeAgent {
                     cards.add(sym!("hand:opponent:{card}"), 1.0);
                 }
                 let (m, _) = tree.melange(&mine, &(cards, Map::default()));
-                tree.repond(&m, asked, root)
+                tree.repond(&m, asked, root, &|m, at| script.from(at).holds(net, m))
             })
         })
         .unwrap_or_else(|error| {
@@ -362,7 +373,6 @@ impl TreeAgent {
             1.0
         });
         let won = chance * (1.0 - stopped);
-        let label = sym!("{}, {what}", first.label);
         let line = Line {
             value: won,
             plays: 1,
@@ -373,7 +383,6 @@ impl TreeAgent {
             self.count("dig.notOffered");
             return None;
         }
-        let script = Script::new(decision, label, moves, aim);
         Some(Repetition { won, line, script })
     }
 

@@ -337,12 +337,17 @@ pub fn dig(
         let Some(line) = wins(&ends[0], card) else {
             continue;
         };
-        // (the last rounds may leave the library too short for what follows)
-        let last = (1..=ends.len()).rev().take(4);
-        let last = last
+        // (the last rounds may leave the library too short for what follows: the same line first, then any other)
+        let same = |at: &usize| {
+            let there = holding(&ends[at - 1], side, card);
+            wins_through(net, &there, side, &line.line, round, Some(card))
+        };
+        let same = (1..=ends.len()).rev().find(same).unwrap_or(1);
+        let other = (same + 1..=ends.len()).rev().take(4);
+        let last = other
             .into_iter()
-            .find(|round| wins(&ends[round - 1], card).is_some())
-            .unwrap_or(1);
+            .find(|at| wins(&ends[at - 1], card).is_some())
+            .unwrap_or(same);
         dig.wanted.insert(card, (last, line.line));
         cards.push((copies, last * dig.drawn));
         dig.chance = in_time(&cards, size);

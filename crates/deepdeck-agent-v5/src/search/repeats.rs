@@ -58,13 +58,20 @@ struct Node {
 pub(super) fn life(m: &Marking, q: Sym) -> f64 {
     m.at(sym!("startLife:{q}")) + m.at(sym!("lifeGained:{q}")) - m.at(sym!("lifeLost:{q}"))
 }
-/// What `side` had at `start` and no longer has: what a round trip has still to give back, one move for each at best.
+/// What `side` had at `start` and no longer has: what a round trip has still to give back, one move for each at best. A permanent
+/// that was tapped and is there untapped is given back.
 pub(super) fn owed(start: &Marking, m: &Marking, side: Sym) -> f64 {
     let (inside, last) = (format!(":{side}:"), format!(":{side}"));
     start
         .iter()
         .filter(|(p, _)| p.contains(&inside) || p.ends_with(&last))
-        .map(|(p, n)| pymax(n - m.at(p), 0.0))
+        .map(|(p, n)| {
+            let ready = p.strip_prefix("tapped:").map_or(0.0, |rest| {
+                let ready = sym!("bf:{rest}");
+                pymax(m.at(ready) - start.at(ready), 0.0)
+            });
+            pymax(n - m.at(p) - ready, 0.0)
+        })
         .sum()
 }
 pub(super) fn lost(m: &Marking, q: Sym) -> bool {

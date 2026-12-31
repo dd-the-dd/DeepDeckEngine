@@ -3101,11 +3101,18 @@ impl TurnTree {
         self.jouees.borrow_mut().extend(card);
     }
 
-    /// Whether the other player, with the cards this position gives it, would answer one of these moves of mine, each made after
-    /// the one before it went through. A move that cannot be read is one it answers.
-    pub fn repond(&self, m: &Marking, line: &[Vec<Sym>], root: &Marking) -> bool {
+    /// Whether the other player, with the cards this position gives it, would stop one of these moves of mine, each made after
+    /// the one before it: its best answer leaves a position where the moves from that one on are not `still` there. A move that
+    /// cannot be read is one it stops.
+    pub fn repond(
+        &self,
+        m: &Marking,
+        line: &[Vec<Sym>],
+        root: &Marking,
+        still: &dyn Fn(&Marking, usize) -> bool,
+    ) -> bool {
         let mut m = m.clone();
-        for played in line {
+        for (at, played) in line.iter().enumerate() {
             let Some(first) = played.first() else {
                 continue;
             };
@@ -3114,15 +3121,21 @@ impl TurnTree {
                 return true;
             };
             let through = self.resout(&n, &obj);
-            if self.parole(self.lui, &n, &obj, root, 0).key() != through.key() {
-                return true;
+            let after = self.parole(self.lui, &n, &obj, root, 0);
+            let answered = after.key() != through.key();
+            if answered {
+                m = after;
             }
-            for id in played {
+            // (once it has answered, the move is made already: what it asks is left)
+            for id in &played[usize::from(answered)..] {
                 let t = self.net.transitions.need(*id);
                 let Some(next) = self.net.try_fire(&m, &t) else {
                     return true;
                 };
                 m = self.net.settle(&next);
+            }
+            if answered && !still(&m, at + 1) {
+                return true;
             }
         }
         false
