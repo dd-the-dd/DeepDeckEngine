@@ -22,7 +22,7 @@ use super::read::Reader;
 use crate::search::mover::Mover;
 use deepdeck_net::zones::{STEPS, phase_place};
 use deepdeck_net::{Ir, Live, Map, Marking, Sym, Transition, ir, marking_key, sym};
-use rustc_hash::{FxHashMap, FxHasher};
+use rustc_hash::{FxHashMap, FxHashSet, FxHasher};
 use std::hash::{Hash, Hasher};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -155,6 +155,8 @@ pub struct Search<'a> {
     pub opened: usize,
     pub valued: usize,
     pub stuck: Map<Sym, i64>,
+    /// The branches that lead back to a position on their own way: not gone down again.
+    loops: FxHashSet<(u32, u32)>,
 }
 
 fn key(marking: &Marking, round: u8, mark: Mark) -> u64 {
@@ -207,6 +209,7 @@ impl<'a> Search<'a> {
             opened: 0,
             valued: 0,
             stuck: Map::default(),
+            loops: FxHashSet::default(),
         };
         out.put(start, 0, (false, None));
         out
@@ -310,6 +313,7 @@ impl<'a> Search<'a> {
             );
             let child = self.put(after, round + u8::from(turned), mark);
             if child == id {
+                self.loops.insert((id, id));
                 continue; // (nothing changed: no more than waiting)
             }
             match branches.iter_mut().find(|(_, to, _)| *to == child) {
@@ -726,13 +730,17 @@ impl<'a> Search<'a> {
     }
 
     /// The branch to go down, none when all of them are settled or lead back.
-    fn follow(&self, id: u32, path: &[u32]) -> Option<u32> {
+    fn follow(&mut self, id: u32, path: &[u32]) -> Option<u32> {
         let node = &self.nodes[id as usize];
         let gap = |n: &Node| n.high - n.low;
         let mut best: Option<((f64, f64), u32)> = None;
         for (p, to, _) in &node.branches {
             let kid = &self.nodes[*to as usize];
-            if gap(kid) <= 1e-12 || kid.kind == Kind::Stuck || path.contains(to) {
+            if path.contains(to) {
+                self.loops.insert((id, *to));
+                continue;
+            }
+            if gap(kid) <= 1e-12 || kid.kind == Kind::Stuck {
                 continue;
             }
             let rank = match node.kind {
@@ -784,7 +792,15 @@ impl<'a> Search<'a> {
             kid.high - kid.low
         };
         let mut open: Vec<u32> = self.nodes[0].branches.iter().map(|b| b.1).collect();
-        open.retain(|to| gap(to) > 1e-12 && self.nodes[*to as usize].kind != Kind::Stuck);
+        // (a move whose ceiling is under the floor of another is out)
+        let floor = open
+            .iter()
+            .map(|to| self.nodes[*to as usize].sure.0)
+            .fold(-1.0, f64::max);
+        open.retain(|to| {
+            let kid = &self.nodes[*to as usize];
+            gap(to) > 1e-12 && kid.kind != Kind::Stuck && kid.sure.1 >= floor
+        });
         // (as wide: the one opened the least, by turns)
         open.sort_by(|a, b| gap(b).total_cmp(&gap(a)));
         let first = open.first()?;
@@ -802,16 +818,15 @@ impl<'a> Search<'a> {
     pub fn positions(&self) -> usize {
         self.nodes.len()
     }
+    /// Whether a move is proven best: its floor is at least the ceiling of every other, no estimate counted.
     fn decided(&self) -> bool {
         let root = &self.nodes[0];
-        if root.kind == Kind::Open {
-            return false;
-        }
-        let kid = |b: &Branch| &self.nodes[b.1 as usize];
-        root.branches.iter().any(|b| {
+        let sure = |b: &Branch| self.nodes[b.1 as usize].sure;
+        let best = |b: &Branch| {
             let others = root.branches.iter().filter(|c| c.1 != b.1);
-            others.clone().count() > 0 && others.into_iter().all(|c| kid(c).high <= kid(b).low)
-        }) || root.high - root.low <= 1e-12
+            others.into_iter().all(|c| sure(c).1 <= sure(b).0)
+        };
+        root.kind != Kind::Open && root.branches.iter().any(best)
     }
 
     pub fn told(&self) -> Ir {
@@ -836,7 +851,7 @@ impl<'a> Search<'a> {
             // (the ways to win found, by the renewals the other side had before)
             "won": Ir::list((0..self.rounds).map(won).collect::<Vec<Ir>>()),
             "mine": "shown", "opened": self.opened as i64, "positions": self.nodes.len() as i64, "merged": self.merged as i64,
-            "valued": self.valued as i64, "waiting": kinds(Kind::Open), "mine": kinds(Kind::Mine),
+            "valued": self.valued as i64, "waiting": kinds(Kind::Open), "loops": self.loops.len() as i64, "mine": kinds(Kind::Mine),
             "theirs": kinds(Kind::Theirs), "chances": kinds(Kind::Chance), "stuck": Ir::map(stuck.collect::<Vec<_>>())
         })
     }
