@@ -9,6 +9,8 @@
 use deepdeck_net::marking::MarkingKey;
 use deepdeck_net::pynum::pymax;
 use deepdeck_net::{Live, Map, Marking, Set, Sym, Transition, sym};
+use std::cmp::Reverse;
+use std::collections::BinaryHeap;
 use std::sync::Arc;
 
 /// The moves of a player with priority, against the answers to what a move of its own asks.
@@ -55,6 +57,15 @@ struct Node {
 
 fn life(m: &Marking, q: Sym) -> f64 {
     m.at(sym!("startLife:{q}")) + m.at(sym!("lifeGained:{q}")) - m.at(sym!("lifeLost:{q}"))
+}
+/// What `side` had at `start` and no longer has: what a round trip has still to give back, one move for each at best.
+fn owed(start: &Marking, m: &Marking, side: Sym) -> f64 {
+    let (inside, last) = (format!(":{side}:"), format!(":{side}"));
+    start
+        .iter()
+        .filter(|(p, _)| p.contains(&inside) || p.ends_with(&last))
+        .map(|(p, n)| pymax(n - m.at(p), 0.0))
+        .sum()
 }
 fn lost(m: &Marking, q: Sym) -> bool {
     m.at(sym!("Lost:{q}")) >= 1.0 || life(m, q) <= 0.0
@@ -274,22 +285,29 @@ pub fn repeated_win(
     };
     let mut moves: Option<Set<Sym>> = None; // those that come back, once known
     let mut seen: Set<MarkingKey> = nodes.iter().map(|node| node.m.key()).collect();
-    // from position to position, the nearest first; of those as near, the ones with the least life left to them
-    let mut open: Vec<usize> = (0..nodes.len()).rev().collect();
-    let (mut after, mut read) = (vec![], 0);
+    // from position to position, the one a round trip of the fewest moves may go through first: the moves made, and what they
+    // have still to give back; of those alike, the ones with the least life left to them (no number here is below 0)
+    let order = |depth: usize, m: &Marking| {
+        let left = pymax(life(m, foe), 0.0);
+        (
+            (depth as f64 + owed(marking, m, side)).to_bits(),
+            left.to_bits(),
+        )
+    };
+    let mut open: BinaryHeap<_> = nodes
+        .iter()
+        .enumerate()
+        .map(|(at, node)| Reverse((order(0, &node.m), at)))
+        .collect();
+    let mut read = 0;
     while read < effort.positions && more() {
-        if open.is_empty() {
-            open.append(&mut after);
-            open.sort_by(|a: &usize, b: &usize| {
-                let left = |at: usize| life(&nodes[at].m, foe);
-                left(*b).total_cmp(&left(*a)).then(b.cmp(a))
-            });
-        }
-        let Some(at) = open.pop() else { break };
+        let Some(Reverse((_, at))) = open.pop() else {
+            break;
+        };
         read += 1;
         let (m, depth) = (nodes[at].m.clone(), nodes[at].depth);
         if found_at.is_some_and(|found| depth > found) {
-            break; // the round trips as long as the one found are all read
+            continue; // only a round trip as long as the one found, or shorter, is still looked for
         }
         if depth < TRIP {
             let plays: Vec<Arc<Transition>> = net
@@ -318,7 +336,7 @@ pub fn repeated_win(
                     if there {
                         back.insert(t.id);
                     }
-                    after.push(nodes.len());
+                    open.push(Reverse((order(depth + 1, &m), nodes.len())));
                     nodes.push(Node {
                         from: Some((at, played)),
                         depth: depth + 1,

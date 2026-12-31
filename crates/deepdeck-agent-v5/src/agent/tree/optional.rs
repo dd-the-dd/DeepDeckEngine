@@ -1,6 +1,7 @@
 //! "You may ...": no and each way to do it, played out over the next turns; the better one is the answer, and the questions
 //! asked while it is done have the answers of that way. A position no transition of the net reads is counted by card.
 
+use super::targets::turned;
 use super::unless::once_paid;
 use super::{V5, front, ranked};
 use crate::agent::decision::{Action, Decision, text, whole};
@@ -9,7 +10,10 @@ use crate::agent::stack::{Pending, on_targets, read_stack, seen, target_unread, 
 use crate::agent::value::{Found, TreeAgent, me, signed};
 use crate::search::turn_tree::{Objet, Ordre, Tirage, TurnTree};
 use deepdeck_net::build::effects::pay_or_lose;
-use deepdeck_net::cards::readers::{X_DECISION, discards_to_draw, mana_value, turns_over_when_won};
+use deepdeck_net::cards::readers::{
+    X_DECISION, discards_to_draw, is_may, mana_value, offered_at_a_price, takes_from_its_player,
+    turns_over_when_won,
+};
 use deepdeck_net::pynum::first_max;
 use deepdeck_net::{Ir, Map, Marking, Sym, Transition, ir, sym};
 use std::rc::Rc;
@@ -17,20 +21,6 @@ use std::sync::Arc;
 
 const PERFORM: &str = "performOptionalAction";
 const NO: &str = "no";
-/// What an instruction takes from the player who follows it: done without its worth being known, it may only cost.
-const TAKES: [&str; 10] = [
-    "pay",
-    "lose",
-    "discard",
-    "sacrifice",
-    "mill",
-    "exile",
-    "move",
-    "dealDamage",
-    "return",
-    "remove",
-];
-
 /// "Pay {3}{U}{U}. If you don't, you lose the game", "you may pay {1}. If you do, draw a card."
 const PAYMENT: &str = "optionalPayment:";
 /// A payment tried in the middle of an ability, by the instruction's name for it.
@@ -50,6 +40,8 @@ pub struct Performed {
 enum Way {
     /// A move of the net, what it has left to do.
     Move(Rc<Objet>),
+    /// A permanent tapped or untapped, which no move of the net does to it: the position that leaves, and what is done.
+    Turned(Rc<Marking>, Arc<Transition>),
     /// "Reveal the top card: if it has that spell's mana value, counter it": the spell's place on the stack and its value.
     Matches(usize, f64),
 }
@@ -73,15 +65,20 @@ fn resolving(decision: &Decision) -> Option<Sym> {
     Some(Sym::new(rest.rsplit_once(':')?.0))
 }
 
-/// The two kinds of "you may" of the Engine's rules.
-fn is_may(node: &Ir) -> bool {
-    ["optionalAction", "optionalEffects"].contains(&node.kind())
-}
-
 /// To pay, and not to.
 fn pay_or_not(actions: &[Action]) -> Option<(&Action, &Action)> {
     let find = |declines: bool| actions.iter().find(|a| a.is(DECLINE) == declines);
     find(false).zip(find(true))
+}
+
+/// "You may discard a card": of the options that pay, each with its card, the one that gives the card this way gives.
+fn paying<'a>(decision: &Decision, actions: &'a [Action], way: &Transition) -> Option<&'a Action> {
+    let gives = way.told("discards").sym()?;
+    actions.iter().find(|action| {
+        let card = action.decisions().get("costDiscardCard").sym();
+        let card = card.and_then(|id| decision.game.card(Some(id)));
+        card.is_some_and(|card| meet(&names(Some(card.name())), &names(Some(gives))))
+    })
 }
 
 /// Mana and a player's own counters are there to be spent: a payment of these is made when what it buys is not read.
@@ -110,20 +107,6 @@ fn yes_and_no(actions: &[Action]) -> Option<(&Action, &Action)> {
         })
     };
     says(true).zip(says(false))
-}
-
-/// Whether doing it asks its player to give something up.
-fn costs(rule: &Ir) -> bool {
-    rule.walk()
-        .into_iter()
-        .filter(|node| is_may(node))
-        .flat_map(|node| [node.get("action"), node.get("actions"), node.get("effects")])
-        .flat_map(Ir::walk)
-        // (a card moved to a hand or to the battlefield is not given up)
-        .filter(|node| {
-            node.kind() != "moveCards" || !["hand", "battlefield"].contains(&node.get("to").kind())
-        })
-        .any(|node| TAKES.iter().any(|word| node.kind().starts_with(word)))
 }
 
 /// Counterbalance's shape: the top card revealed counters the spell that triggered it when their mana values are the same.
@@ -215,7 +198,8 @@ impl TreeAgent {
             let does = if pays {
                 spends_little(yes)
             } else {
-                rule.as_ref().is_some_and(|rule| !costs(rule))
+                rule.as_ref()
+                    .is_some_and(|rule| !takes_from_its_player(rule))
             };
             let action = if does { yes } else { no };
             self.say(
@@ -344,6 +328,7 @@ impl TreeAgent {
         if !whole_rule && !won {
             return Ok(None);
         }
+        let actions = decision.actions();
         self.max_ms.set(self.full_ms); // (as much as a play: what is done may be the reason of the play)
         self.begins();
         let bare = decision.bare();
@@ -441,7 +426,7 @@ impl TreeAgent {
                     read.insert(way.id, Way::Move(Rc::new(doing)));
                 }
             }
-            if discards_to_draw(rule).is_some() {
+            if discards_to_draw(rule).is_some() || offered_at_a_price(rule) {
                 // (my hand is known: no way that does not name what it discards)
                 let named = |way: &Way| {
                     matches!(way, Way::Move(doing) if ["discards", "discardsBoth"]
@@ -452,6 +437,14 @@ impl TreeAgent {
                     read.retain(|_, way| named(way));
                 }
             }
+        }
+        let mut taps_mine = false;
+        if read.is_empty()
+            && let Some((seen, way)) = turned(&bare, rule, on_stack.get("targets"))
+        {
+            taps_mine = way.told("mine").truthy() && *way.told("effect") == *"tapPermanent";
+            let there = self.planner.marking(&seat.net, &bare.at(seen));
+            read.insert(way.id, Way::Turned(Rc::new(there), way));
         }
         if read.is_empty() {
             return Ok(None);
@@ -490,7 +483,7 @@ impl TreeAgent {
                     }
                     m
                 }
-                None => m,
+                Some(Way::Turned(..)) | None => m,
             };
             let m = tree.net.settle(&m);
             let left = beneath
@@ -505,14 +498,19 @@ impl TreeAgent {
         let deals = self.deals(&bare, &root);
         let first = deals.get(0);
         let keys = [no_key].into_iter().chain(read.keys().copied());
+        // (the position it is done from)
+        let from = |key: Sym| match read.get(&key) {
+            Some(Way::Turned(there, _)) => there,
+            Some(_) => &paid,
+            None => &root,
+        };
         let mut prior: Vec<(Sym, f64)> = self.in_time(keys, |key| {
-            let from = if key == no_key { &root } else { &paid };
-            let (m, order) = tree.melange(from, &first);
+            let (m, order) = tree.melange(from(key), &first);
             let (m, _) = after(&tree, &root, m, order, read.get(&key));
             tree.note(&root, &m, me())
         });
         // the best at first sight is played out first; of equals, the one that takes nothing from me
-        let free = !costs(rule) && charging(decision).is_none();
+        let free = !takes_from_its_player(rule) && charging(decision).is_none() && !taps_mine;
         prior.sort_by(|a, b| {
             let even = |key: Sym| (key != no_key) != free;
             b.1.total_cmp(&a.1).then(even(a.0).cmp(&even(b.0)))
@@ -524,6 +522,7 @@ impl TreeAgent {
                 let label = match read.get(key) {
                     None => no.label(),
                     Some(Way::Move(doing)) => doing.coup().label,
+                    Some(Way::Turned(_, way)) => way.label,
                     Some(Way::Matches(..)) => yes.label(),
                 };
                 (*key, label)
@@ -533,7 +532,7 @@ impl TreeAgent {
             let (t, r, from, d, way, after) = (
                 tree.clone(),
                 root.clone(),
-                if key == no_key { &root } else { &paid }.clone(),
+                from(key).clone(),
                 deal.clone(),
                 read.get(&key).cloned(),
                 after.clone(),
@@ -558,18 +557,24 @@ impl TreeAgent {
             .unwrap_or_else(|| prior.clone());
         let score = |key: &Sym| found.get(key).copied().unwrap_or(f64::NEG_INFINITY);
         let best = *first_max(prior.keys(), |key| score(key)).expect("no is always possible");
-        let action = if best == no_key { no } else { yes };
+        let action = match read.get(&best) {
+            None => no,
+            Some(Way::Move(doing)) => paying(decision, &actions, doing.coup()).unwrap_or(yes),
+            Some(_) => yes,
+        };
         self.count(if best == no_key {
             "optional.no"
         } else {
             "optional.yes"
         });
-        if let (Some(Way::Move(doing)), Some(stack)) = (read.get(&best), resolving(decision)) {
-            *self.performed.borrow_mut() = Some(Performed {
-                stack,
-                way: doing.coup().clone(),
-            });
-        }
+        let done = match read.get(&best) {
+            Some(Way::Move(doing)) => Some(doing.coup().clone()),
+            Some(Way::Turned(_, way)) => Some(way.clone()),
+            Some(Way::Matches(..)) | None => None,
+        };
+        *self.performed.borrow_mut() = done
+            .zip(resolving(decision))
+            .map(|(way, stack)| Performed { stack, way });
         let shown: Vec<String> = ranked(&found)
             .iter()
             .take(4)
@@ -645,10 +650,13 @@ impl TreeAgent {
             return Some(decision.choose(&action));
         }
         let (one, exiled) = (held.way.told("discards"), held.way.told("imprints"));
+        let found = held.way.told("picks");
         let wanted: Vec<Sym> = if one.truthy() {
             vec![text(one)]
         } else if exiled.truthy() {
             vec![text(exiled)]
+        } else if found.truthy() {
+            vec![text(found)]
         } else {
             held.way
                 .told("discardsBoth")
@@ -659,6 +667,8 @@ impl TreeAgent {
         };
         let taken = if exiled.truthy() {
             "chosenZoneCards"
+        } else if !one.truthy() && found.truthy() {
+            "searchedCards"
         } else {
             "discardSelection"
         };

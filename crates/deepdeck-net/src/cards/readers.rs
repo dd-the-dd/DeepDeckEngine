@@ -2914,6 +2914,64 @@ pub fn turns_over_when_won(rule: &Ir) -> Option<Sym> {
         })
 }
 
+/// What an instruction takes from the player who follows it: done without its worth being known, it may only cost.
+const TAKES: [&str; 10] = [
+    "pay",
+    "lose",
+    "discard",
+    "sacrifice",
+    "mill",
+    "exile",
+    "move",
+    "dealDamage",
+    "return",
+    "remove",
+];
+
+/// The two kinds of "you may" of the Engine's rules.
+pub fn is_may(node: &Ir) -> bool {
+    ["optionalAction", "optionalEffects"].contains(&node.kind())
+}
+
+/// Whether doing what a rule offers ("you may") asks its player to give something up.
+pub fn takes_from_its_player(rule: &Ir) -> bool {
+    rule.walk()
+        .into_iter()
+        .filter(|node| is_may(node))
+        .flat_map(|node| [node.get("action"), node.get("actions"), node.get("effects")])
+        .flat_map(Ir::walk)
+        // (a card moved to a hand or to the battlefield is not given up)
+        .filter(|node| {
+            node.kind() != "moveCards" || !["hand", "battlefield"].contains(&node.get("to").kind())
+        })
+        .any(|node| TAKES.iter().any(|word| node.kind().starts_with(word)))
+}
+
+/// "You may discard a card. If you do, draw two cards": an offer with a price its player may refuse, that aims at nothing.
+pub fn offered_at_a_price(rule: &Ir) -> bool {
+    let pays =
+        |e: &Ir| e.kind() == "optionalPayCostPerformEffects" && !e.get("declineEffects").truthy();
+    !rule.get("declaration").get("decisions").truthy()
+        && (rule.get("effects").items().iter().any(pays) || takes_from_its_player(rule))
+}
+
+/// The card the move at `path` takes was looked for in its player's library: the decision that chose it.
+pub fn searched_for(rules: &Ir, path: Sym) -> bool {
+    let chosen = node_at(rules, path).get("cards").clone();
+    let rule = path
+        .strip_prefix("rules[")
+        .and_then(|rest| rest.split_once(']')?.0.parse::<usize>().ok())
+        .and_then(|index| rules.items().get(index));
+    chosen.kind() == "decisionResult"
+        && rule.is_some_and(|rule| {
+            walk_effects(rule.get("effects")).iter().any(|e| {
+                e.kind() == "chooseCards"
+                    && e.get("id") == chosen.get("decisionId")
+                    && e.get("candidates").get("zone").kind() == "library"
+            })
+        })
+}
+
 /// "You may discard up to N cards. If you do, draw that many cards": N.
 pub fn discards_to_draw(rule: &Ir) -> Option<i64> {
     let [effect] = rule.get("effects").items() else {
