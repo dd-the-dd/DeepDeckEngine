@@ -50,6 +50,13 @@ const CUT: Printed = (
     "",
     "Destroy target nonblack creature.",
 );
+const SCOLD: Printed = (
+    "Red Scolding",
+    "Instant",
+    "{B}",
+    "",
+    "Counter target spell if it's black.",
+);
 const WANDER: Printed = ("Far Wanderer", "Creature — Bear", "{1}{G}", "2/2", "");
 const GIANT: Printed = ("Far Giant", "Creature — Giant", "{1}{G}", "6/6", "");
 
@@ -109,7 +116,7 @@ fn a_creature_that_wants_card_types_is_read_with_how_many() {
 #[test]
 fn an_answer_is_read_with_what_it_cannot_take() {
     let of = read(
-        &[SWAMP, JOLT, CUT],
+        &[SWAMP, JOLT, CUT, SCOLD],
         &[SWAMP, SCHOLAR, WANDER, GIANT],
         &["Quick Jolt", "Clean Cut", "Swamp"],
     );
@@ -124,4 +131,6 @@ fn an_answer_is_read_with_what_it_cannot_take() {
     // (the black one alone is out of its reach)
     assert_eq!(cut.misses.count_ones(), 1);
     assert_eq!(of(0, "Quick Jolt").misses, 0);
+    // one that counters what is black only does nothing to the three others: the land, the Bear, the Giant
+    assert_eq!(of(0, "Red Scolding").misses.count_ones(), 3);
 }

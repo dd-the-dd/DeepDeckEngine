@@ -15,7 +15,7 @@ use super::routes::{self, Arrival, arrival};
 use super::search::Finished;
 use crate::deck::deck_lines::{DeckLines, card_of_kind};
 use crate::deck::win::{WinTargets, share};
-use crate::search::turn_tree::{Contresort, contresort, filtre};
+use crate::search::turn_tree::{Contresort, contresort, filtre, noeuds};
 use deepdeck_net::kinds::{power_of, toughness_left};
 use deepdeck_net::zones::{IN_PLAY_ZONES, KNOWN_DEPTH_CAP, STEPS, WUBRG, phase_place};
 use deepdeck_net::{Expr, Family, Guard, Ir, Live, Map, Marking, Set, Sym, Transition, ir, sym};
@@ -1021,6 +1021,19 @@ impl Reader {
         });
         // what an answer cannot take, by card of the other side
         for s in 0..2 {
+            // ("counter target spell if it's blue")
+            let only = sides[s].names.iter().map(|name| {
+                let rules = rules[s].get(name).map(|c| c.get("rules"));
+                let when = rules.map_or(vec![], |r| noeuds(r, &["conditional"]));
+                let when = when.into_iter().filter(|c| {
+                    c.get("condition").kind() == "objectMatchesFilter"
+                        && !noeuds(c.get("then"), &["counterSpell", "counterStackObject"])
+                            .is_empty()
+                });
+                let when = when.map(|c| c.get("condition").get("where").clone());
+                when.collect::<Vec<Ir>>()
+            });
+            let only: Vec<Vec<Ir>> = only.collect();
             for at in 0..sides[s].names.len() {
                 let (own, other) = (&sides[s], &sides[1 - s]);
                 let counter = counters[s].get(&own.names[at]);
@@ -1036,7 +1049,10 @@ impl Reader {
                 let misses = bodies.filter(|(i, card)| match own.table.cards[at].brake {
                     Some(Brake::Counter { .. }) => counter.is_some_and(|by| {
                         let rules = rules[1 - s].get(&other.names[*i]);
-                        rules.is_some_and(|rules| !filtre(rules, &by.ou))
+                        rules.is_some_and(|rules| {
+                            // (what it may aim at, and what it does something to)
+                            !filtre(rules, &by.ou) || !only[at].iter().all(|w| filtre(rules, w))
+                        })
                     }),
                     Some(Brake::Kill { .. }) => card.body.is_some() && !hits(*i),
                     _ => false,
