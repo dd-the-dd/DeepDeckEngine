@@ -131,6 +131,12 @@ fn without(copies: &[usize], pairs: &[(usize, usize)]) -> Vec<f64> {
     ways
 }
 
+/// The first move of a line, the mana made for it apart.
+fn first_move(net: &Live, line: &Line) -> Option<Sym> {
+    let mut steps = line.steps.iter().map(|step| step.transition);
+    steps.find(|id| !net.transitions.need(*id).is("mana"))
+}
+
 /// What the moves of a repetition are for.
 #[derive(Clone, Debug)]
 enum Aim {
@@ -365,7 +371,13 @@ impl TreeAgent {
                     cards.add(sym!("hand:opponent:{card}"), 1.0);
                 }
                 let (m, _) = tree.melange(&mine, &(cards, Map::default()));
-                tree.repond(&m, asked, root, &|m, at| script.from(at).holds(net, m))
+                tree.repond(&m, asked, root, &|m, at| {
+                    let still = script.from(at).holds(net, m);
+                    if !still {
+                        self.count("dig.restGone");
+                    }
+                    still
+                })
             })
         })
         .unwrap_or_else(|error| {
@@ -373,6 +385,15 @@ impl TreeAgent {
             1.0
         });
         let won = chance * (1.0 - stopped);
+        for (what, is) in [
+            ("dig.mayNotCome", chance < 1.0),
+            ("dig.mayBeStopped", stopped > 0.0),
+            ("dig.isStopped", stopped >= 1.0),
+        ] {
+            if is {
+                self.count(what);
+            }
+        }
         let line = Line {
             value: won,
             plays: 1,
@@ -387,7 +408,8 @@ impl TreeAgent {
     }
 
     /// `choice` with the repetition as its best line, when it is worth more: when it does not win, it is worth no more than
-    /// waiting. One that always wins comes before all that is not proved.
+    /// waiting. One that always wins comes before all that is not proved, and one that begins with the very move of the best line
+    /// before that line: the move is the same, and what follows it is told to the end.
     pub(super) fn dug_for(
         &self,
         mut choice: Choice,
@@ -400,7 +422,11 @@ impl TreeAgent {
         let waiting = choice.lines.iter().filter(|li| waits(net, li));
         let waiting = first_max(waiting.map(|li| li.value), |v| *v).unwrap_or(choice.standing);
         let value = won + (1.0 - won) * waiting.min(1.0);
-        let better = |best: &Line| best.value >= value && (best.sure || *won < 1.0);
+        let first = script.moves.first().and_then(|played| played.first());
+        let same = |best: &Line| *won > 0.0 && first_move(net, best) == first.copied();
+        let better = |best: &Line| {
+            best.value >= value && (best.sure || *won < 1.0) && (best.sure || !same(best))
+        };
         if choice.best.as_ref().is_some_and(better) {
             self.count("dig.notBest");
             return choice;
@@ -420,10 +446,7 @@ impl TreeAgent {
     /// and what follows it is told to the end.
     pub(super) fn begins_script(&self, net: &Live, played: Option<&Line>) {
         let found = std::mem::take(&mut *self.scripts.borrow_mut());
-        let first = played.and_then(|line| {
-            let mut steps = line.steps.iter().map(|step| step.transition);
-            steps.find(|id| !net.transitions.need(*id).is("mana"))
-        });
+        let first = played.and_then(|line| first_move(net, line));
         let chosen = |script: &Script| played.is_some_and(|line| line.label == script.label);
         let same = |script: &Script| {
             let begins = script.moves.first().and_then(|played| played.first());

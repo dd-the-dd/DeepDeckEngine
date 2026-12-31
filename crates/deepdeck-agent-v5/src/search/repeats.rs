@@ -228,6 +228,15 @@ pub(super) fn again(
         for id in played {
             let t = net.transitions.need(*id);
             let there = net.try_fire(&m, &t).map(|next| (t.id, next));
+            let there = there.or_else(|| {
+                // the same move of a permanent that was tapped the first time and is not any more, or the reverse
+                let alike = |w: &&Arc<Transition>| {
+                    w.side == t.side && w.kind == t.kind && w.card == t.card && w.label == t.label
+                };
+                let ways = net.enabled_transitions(&m);
+                let same = ways.iter().filter(|_| done.is_empty()).find(alike)?;
+                Some((same.id, net.try_fire(&m, same)?))
+            });
             let (id, next) = there.or_else(|| {
                 // another card on top than the first time
                 let Asked::Ways(ways) = asked(net, &m, side, eye.round) else {

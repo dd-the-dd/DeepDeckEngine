@@ -78,9 +78,18 @@ fn turn_against(
     mine.push("Warm Scraps");
     mine.extend(vec!["Mountain"; lands]);
     mine.extend(library);
+    played(&cards, &there, &mine)
+}
+
+/// The turn played from this position, my deck being these cards.
+fn played(
+    cards: &Match,
+    there: &Value,
+    mine: &[&str],
+) -> (Option<String>, Vec<String>, Vec<String>) {
     let agent = cards.agent_with_copies(&|name| mine.iter().filter(|card| **card == name).count());
     let mut done: Vec<String> = vec![];
-    let won = cards.outcome(&there, |state, request| {
+    let won = cards.outcome(there, |state, request| {
         agent.remember_stack(&asked(state, request));
         if request.player_id != "me" {
             let mut options = request.options.iter();
@@ -152,6 +161,23 @@ fn an_answer_that_changes_nothing_does_not_end_it() {
     assert_eq!(won.as_deref(), Some("me"), "{done:#?} {counted:#?}");
     let stands = |k: &String| k.starts_with("script.stands");
     assert!(counted.iter().any(stands), "{done:#?} {counted:#?}");
+}
+
+/// A permanent that is tapped as the round trip begins, and not any more when it is made again: it is the same round trip.
+#[test]
+fn a_round_trip_that_begins_with_a_tapped_permanent_is_made_again() {
+    let cards = Match::new(&[LENS, PRESS, SWAPPER, MOUNTAIN], &[WALL, MOUNTAIN]);
+    let mut there = json!({"turnNumber": 5, "activePlayerId": "me", "step": "precombatMain", "players": [
+        {"playerId": "me", "life": 20, "landsPlayedThisTurn": 1,
+         "battlefield": named(&["Scrap Swapper", "Spark Press"]),
+         "graveyard": named(&["Sly Lens"]), "library": named(&["Mountain"; 12])},
+        {"playerId": "opponent", "life": 19, "battlefield": named(&["Plain Wall"]), "library": named(&["Mountain"; 12])},
+    ]});
+    there["players"][0]["battlefield"][1] = at("Spark Press", json!({"tapped": true}));
+    let mut mine = vec!["Scrap Swapper", "Spark Press", "Sly Lens"];
+    mine.extend(["Mountain"; 12]);
+    let (won, done, counted) = played(&cards, &there, &mine);
+    assert_eq!(won.as_deref(), Some("me"), "{done:#?} {counted:#?}");
 }
 
 #[test]
