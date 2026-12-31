@@ -1767,7 +1767,7 @@ pub fn both_blind(
     let mine = race([seats[0], &hidden[1]]).improve([FIRST; 2], &[0, 1, 0])[0];
     let theirs = race([&hidden[0], seats[1]]).improve([FIRST; 2], &[1, 0, 1])[1];
     let real = race(seats);
-    let both = [0, 1].map(|q| real.hazard(q, [mine, theirs]));
+    let both = [0, 1].map(|q| real.hazard(q, [mine, theirs], FINE));
     // (won less lost, and a trace of who lasts longer)
     let value = real.told(&both).value().map(|v| 2.0 * v - 1.0);
     value.map(|v| (1.0 - LATER) * v + LATER * (lasts(&both[1]) - lasts(&both[0])))
