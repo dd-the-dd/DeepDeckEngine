@@ -124,3 +124,44 @@ fn the_card_that_finds_the_missing_piece_comes_first() {
         "{played:?}"
     );
 }
+
+/// Each time round leaves one creature more and wins nothing: it is one move, as many times as it is worth.
+#[test]
+fn a_loop_that_only_makes_creatures_is_played_many_times() {
+    const CALLER: Printed = (
+        "Herd Caller",
+        "Creature — Elf",
+        "{1}{G}",
+        "1/1",
+        "Whenever another creature enters the battlefield under your control, untap this creature.\n{T}: Create a 1/1 green Saproling creature token.",
+    );
+    let cards = Match::new(&[CALLER, MOUNTAIN], &[MOUNTAIN]);
+    let there = json!({
+        "turnNumber": 5, "activePlayerId": "me", "step": "precombatMain",
+        "players": [
+            {"playerId": "me", "life": 20, "landsPlayedThisTurn": 1, "battlefield": [at("Herd Caller", json!({}))],
+             "library": vec![at("Mountain", json!({})); 12]},
+            {"playerId": "opponent", "life": 20, "library": vec![at("Mountain", json!({})); 12]},
+        ],
+    });
+    let agent = cards.agent();
+    let (mut made, mut said) = (0, vec![]);
+    cards.play(&there, |state, request| {
+        if request.player_id != "me" {
+            return Some(nothing(request));
+        }
+        let taken = answer(&agent, state, request);
+        let label = request.options[taken].label.clone();
+        made += usize::from(label.contains("Activate"));
+        said.push(format!(
+            "{label} [{}]",
+            agent.last_decision_explanation().get("reason").py_str()
+        ));
+        (made < 5 && said.len() < 40).then_some(taken)
+    });
+    assert_eq!(made, 5, "{said:#?} {:#?}", agent.value_counters.borrow());
+    assert!(
+        said.iter().any(|said| said.contains("times round")),
+        "{said:#?}"
+    );
+}

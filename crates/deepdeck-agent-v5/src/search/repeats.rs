@@ -441,6 +441,19 @@ pub fn plays_on(net: &Live, m: &Marking, side: Sym, answers: &Played) -> Option<
     again(net, m, (side, foe), given, &Eye { round, veil }).map(|(_, m)| m)
 }
 
+/// The position these moves lead to from `m`, with nothing hidden of it.
+pub(crate) fn played_as_is(
+    net: &Live,
+    m: &Marking,
+    side: Sym,
+    script: &[Played],
+    round: &Set<Sym>,
+) -> Option<Marking> {
+    let foe = net.players.iter().copied().find(|q| *q != side)?;
+    let veil = &|m: Marking| m;
+    again(net, m, (side, foe), script, &Eye { round, veil }).map(|(_, m)| m)
+}
+
 /// Whether these moves, played from `m`, leave the opponent with a lost game.
 pub fn wins_on(net: &Live, m: &Marking, side: Sym, script: &[Played]) -> bool {
     let Some(foe) = net.players.iter().copied().find(|q| *q != side) else {
@@ -449,6 +462,48 @@ pub fn wins_on(net: &Live, m: &Marking, side: Sym, script: &[Played]) -> bool {
     let round = &round(net, side, &of_mana);
     let veil = &|m: Marking| m;
     again(net, m, (side, foe), script, &Eye { round, veil }).is_some_and(|(_, m)| lost(&m, foe))
+}
+
+/// A round trip that wins nothing by itself and leaves something more each time: what leads to it, its moves, what each brings.
+#[derive(Clone, Debug)]
+pub struct Growing {
+    pub before: Vec<Played>,
+    pub trip: Vec<Played>,
+    pub gain: Gain,
+}
+
+/// Up to `rounds` times round, `before` made first, while there is time: the position after each.
+pub fn grown(
+    net: &Live,
+    m: &Marking,
+    side: Sym,
+    growing: &Growing,
+    rounds: usize,
+    more: &dyn Fn() -> bool,
+) -> Vec<Marking> {
+    let Some(foe) = net.players.iter().copied().find(|q| *q != side) else {
+        return vec![];
+    };
+    let round = &round(net, side, &of_mana);
+    let eye = &Eye {
+        round,
+        veil: &|m: Marking| m,
+    };
+    let Some((_, mut now)) = again(net, m, (side, foe), &growing.before, eye) else {
+        return vec![];
+    };
+    let mut out = vec![];
+    while out.len() < rounds && more() {
+        let Some((_, next)) = again(net, &now, (side, foe), &growing.trip, eye) else {
+            break;
+        };
+        if owed(&now, &next, side) > 0.0 || !brings(&now, &next, side, foe).any() {
+            break;
+        }
+        now = next;
+        out.push(now.clone());
+    }
+    out
 }
 
 /// A line that repeats one move of `side`, or a round trip of several, until the opponent has lost, the shortest of those found; `side` may play now, or
@@ -460,18 +515,31 @@ pub fn repeated_win(
     effort: Effort,
     more: &dyn Fn() -> bool,
 ) -> Option<Repeated> {
+    repeated_or_growing(net, marking, side, effort, more).0
+}
+
+/// The same, and the round trips found on the way that win nothing by themselves, one for each kind of gain.
+pub fn repeated_or_growing(
+    net: &Live,
+    marking: &Marking,
+    side: Sym,
+    effort: Effort,
+    more: &dyn Fn() -> bool,
+) -> (Option<Repeated>, Vec<Growing>) {
+    let mut growing = vec![];
     let round = &round(net, side, &of_mana);
     let veil = &|m: Marking| m;
     let eye = &Eye { round, veil };
-    let found = repeated_from(net, marking, side, effort, eye, more);
-    found.or_else(|| {
+    let found = read_from(net, marking, side, effort, eye, more, &mut growing);
+    let found = found.or_else(|| {
         // (a creature a trigger untaps is tapped again before it does)
         let effort = Effort {
             over: true,
             ..effort
         };
-        repeated_from(net, marking, side, effort, eye, more)
-    })
+        read_from(net, marking, side, effort, eye, more, &mut growing)
+    });
+    (found, growing)
 }
 
 /// The same, each position looked at this way.
@@ -482,6 +550,18 @@ pub(super) fn repeated_from(
     effort: Effort,
     eye: &Eye,
     more: &dyn Fn() -> bool,
+) -> Option<Repeated> {
+    read_from(net, marking, side, effort, eye, more, &mut vec![])
+}
+
+fn read_from(
+    net: &Live,
+    marking: &Marking,
+    side: Sym,
+    effort: Effort,
+    eye: &Eye,
+    more: &dyn Fn() -> bool,
+    growing: &mut Vec<Growing>,
 ) -> Option<Repeated> {
     let foe = net.players.iter().copied().find(|q| *q != side)?;
     let round = eye.round;
@@ -608,7 +688,28 @@ pub(super) fn repeated_from(
         while let Some(start) = before.filter(|b| *b != usize::MAX) {
             before = nodes[start].from.as_ref().map(|(from, _)| *from);
             let taken = life(&nodes[start].m, foe) - life(&m, foe);
-            if taken <= 0.0 || !same_rooms(&nodes[start].m, &m, side) {
+            if !same_rooms(&nodes[start].m, &m, side) {
+                continue;
+            }
+            if taken <= 0.0 {
+                let was = &nodes[start].m;
+                let gain = brings(was, &m, side, foe);
+                // (one that draws is looked for apart: `digs`)
+                if gain.any()
+                    && gain.draws <= 0.0
+                    && life(&m, side) >= life(was, side)
+                    && owed(was, &m, side) <= 0.0
+                    && !growing.iter().any(|held| held.gain.holds(&gain))
+                {
+                    let trip = line_to(&nodes, at, start);
+                    let there = again(net, &m, (side, foe), &trip, eye);
+                    if there.is_some_and(|(_, next)| {
+                        owed(&m, &next, side) <= 0.0 && brings(&m, &next, side, foe).any()
+                    }) {
+                        let before = line_to(&nodes, start, usize::MAX);
+                        growing.push(Growing { before, trip, gain });
+                    }
+                }
                 continue;
             }
             let trip = line_to(&nodes, at, start);
