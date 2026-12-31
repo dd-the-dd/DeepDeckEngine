@@ -417,6 +417,12 @@ pub struct Search<'a> {
     narrowed: usize,
 }
 
+/// What a play takes from a hand: the card itself, and how many copies of each name in all.
+struct Play {
+    own: Option<Sym>,
+    uses: Vec<(Sym, i64)>,
+}
+
 /// What naming the cards on demand remembers.
 #[derive(Default)]
 struct Held {
@@ -424,8 +430,8 @@ struct Held {
     numbers: RefCell<FxHashMap<Lots, u32>>,
     /// What a play is worth to its player over doing nothing, by who, when, on what and with which card: for the order only.
     worth: RefCell<FxHashMap<u64, f64>>,
-    /// Whether something could be done, by what everybody sees.
-    able: RefCell<FxHashMap<u64, bool>>,
+    /// What could be done, by what everybody sees.
+    plays: RefCell<FxHashMap<u64, Rc<Vec<Play>>>>,
     /// The cards a hand lost that no name could be given to, taken from the last ones drawn: not exact when it is not 0.
     lost: Cell<usize>,
 }
@@ -1259,19 +1265,7 @@ impl<'a> Search<'a> {
     fn could_answer(&self, m: &Marking, i: usize, waits: Option<(&Transition, usize)>) -> bool {
         let o = self.players[i];
         if self.asks {
-            // (by what everybody sees: the same whatever the hand is)
-            let on = waits.map(|(t, deep)| (t.id, deep));
-            let key = view(m, &self.players, (i, on));
-            if let Some(known) = self.held.able.borrow().get(&key) {
-                return *known;
-            }
-            let mut all = unnamed(m, o);
-            for (card, n) in named(&all, "lib", o) {
-                all.add(sym!("hand:{o}:{card}"), n.min(2) as f64);
-            }
-            let able = !self.moves(&all, i, waits).is_empty();
-            self.held.able.borrow_mut().insert(key, able);
-            return able;
+            return !self.plays_seen(m, i, waits).is_empty();
         }
         let mut all = m.clone();
         for (card, _) in named(m, "lib", o) {
@@ -1279,6 +1273,55 @@ impl<'a> Search<'a> {
         }
         !self.moves(&all, i, waits).is_empty()
     }
+    /// All that side `i` could do with any hand its cards can make: by what everybody sees, the same whatever the hand is.
+    fn plays_seen(
+        &self,
+        m: &Marking,
+        i: usize,
+        waits: Option<(&Transition, usize)>,
+    ) -> Rc<Vec<Play>> {
+        let q = self.players[i];
+        let on = waits.map(|(t, deep)| (t.id, deep));
+        let key = view(m, &self.players, (i, on));
+        if let Some(known) = self.held.plays.borrow().get(&key) {
+            return known.clone();
+        }
+        let mut all = unnamed(m, q);
+        for (card, n) in named(&all, "lib", q) {
+            all.add(sym!("hand:{q}:{card}"), n.min(2) as f64);
+        }
+        let found = self.moves(&all, i, waits).into_iter().map(|act| {
+            let gone = |c: Sym| all.at(sym!("hand:{q}:{c}")) - act.after.at(sym!("hand:{q}:{c}"));
+            let uses = self.uses(&all, &act, i).into_iter();
+            Play {
+                own: self.net.transitions.need(act.name).card,
+                uses: uses.map(|c| (c, gone(c).max(1.0) as i64)).collect(),
+            }
+        });
+        let found = Rc::new(found.collect::<Vec<Play>>());
+        self.held.plays.borrow_mut().insert(key, found.clone());
+        found
+    }
+    /// The moves of side `i` with the cards that are named, none looked for when what everybody sees tells there is none.
+    fn named_moves(&self, m: &Marking, i: usize, waits: Option<(&Transition, usize)>) -> Vec<Act> {
+        if self.asks {
+            let q = self.players[i];
+            let holds = |(c, n): &(Sym, i64)| m.at(sym!("hand:{q}:{c}")) >= *n as f64;
+            // (one way to pay is seen of each: with the card itself held, there may be another)
+            let may = |p: &Play| {
+                let paid = p.uses.iter().any(|u| Some(u.0) != p.own);
+                let own = p.uses.iter().filter(|u| Some(u.0) == p.own);
+                own.clone().count() > 0 && paid && own.clone().all(holds)
+                    || p.uses.iter().all(holds)
+                    || own.count() == 0 && paid
+            };
+            if !self.plays_seen(m, i, waits).iter().any(may) {
+                return vec![];
+            }
+        }
+        self.moves(m, i, waits)
+    }
+
     /// The cards nobody has named of side `i`, but for those known to be on top of its library.
     fn pool(&self, m: &Marking, i: usize) -> Vec<(Sym, i64, u8)> {
         let mut pool: Vec<(Sym, i64, u8)> = named(m, "lib", self.players[i])
@@ -1354,7 +1397,7 @@ impl<'a> Search<'a> {
         }
         if let Some(rank) = mark.offers.take() {
             let card = self.reader.names(i)[usize::from(rank)];
-            let mut plays = self.moves(m, i, waits);
+            let mut plays = self.named_moves(m, i, waits);
             plays.retain(|act| self.uses(m, act, i).contains(&card));
             if !plays.is_empty() {
                 let mut made = vec![(1.0, m.clone(), sym!("not {card}"), mark)];
@@ -1392,7 +1435,7 @@ impl<'a> Search<'a> {
         mark: Mark,
         waits: Option<(&Transition, usize)>,
     ) -> Vec<Act> {
-        let mut plays = self.moves(m, i, waits);
+        let mut plays = self.named_moves(m, i, waits);
         if mark.offered != 0 {
             let offered = |c: &Sym| self.rank(i, *c).is_some_and(|r| mark.offered >> r & 1 == 1);
             plays.retain(|act| !self.uses(m, act, i).iter().any(offered));
@@ -1416,12 +1459,20 @@ impl<'a> Search<'a> {
             .filter(|c| lots.may_hold(c.2))
             .map(|(c, n, _)| (*c, (*n).min(2).min(hidden)))
             .collect();
+        let on = waits.map(|w| w.0.id);
+        let when = self.active(m);
+        let told = |card: Sym| {
+            let mut hasher = FxHasher::default();
+            (card, i, on, when).hash(&mut hasher);
+            hasher.finish()
+        };
+        if let Some(found) = self.wanted_seen(m, i, waits, &lent, &told) {
+            return found;
+        }
         let mut all = m.clone();
         for (card, n) in &lent {
             all.add(sym!("hand:{q}:{card}"), *n as f64);
         }
-        let on = waits.map(|w| w.0.id);
-        let when = self.active(m);
         let mut base = None;
         let mut found: Vec<(f64, Sym)> = vec![];
         let mut tried: Vec<Sym> = vec![];
@@ -1449,9 +1500,7 @@ impl<'a> Search<'a> {
                     continue;
                 }
                 tried.push(card);
-                let mut hasher = FxHasher::default();
-                (card, act.name, i, on, when).hash(&mut hasher);
-                let key = hasher.finish();
+                let key = told(card);
                 let known = self.held.worth.borrow().get(&key).copied();
                 let worth = known.unwrap_or_else(|| {
                     let sign = if i == 0 { 1.0 } else { -1.0 };
@@ -1477,6 +1526,53 @@ impl<'a> Search<'a> {
             .into_iter()
             .max_by(|a, b| a.0.total_cmp(&b.0).then(b.1.cmp(&a.1)))
             .map(|f| f.1)
+    }
+    /// The same, from what everybody sees could be done and what is known of the hand. None: it has to be looked for, a play not
+    /// weighed yet or one paid with a card that is not there.
+    fn wanted_seen(
+        &self,
+        m: &Marking,
+        i: usize,
+        waits: Option<(&Transition, usize)>,
+        lent: &[(Sym, i64)],
+        told: &dyn Fn(Sym) -> u64,
+    ) -> Option<Option<Sym>> {
+        let q = self.players[i];
+        let hidden = self.hidden(m, i);
+        let worth = self.held.worth.borrow();
+        let mut best: Option<(f64, Sym)> = None;
+        for play in self.plays_seen(m, i, waits).iter() {
+            let lack = |(c, n): &(Sym, i64)| (n - m.at(sym!("hand:{q}:{c}")) as i64).max(0);
+            let may =
+                |u: &&(Sym, i64)| lack(u) <= lent.iter().find(|l| l.0 == u.0).map_or(0, |l| l.1);
+            let own = play.uses.iter().find(|u| Some(u.0) == play.own);
+            if own.is_some_and(|u| !may(&u)) {
+                continue;
+            }
+            let new = own.filter(|u| lack(u) > 0);
+            if !play.uses.iter().all(|u| may(&u)) {
+                return None;
+            }
+            if play.uses.iter().map(lack).sum::<i64>() > hidden {
+                continue;
+            }
+            let heads: Vec<Sym> = match new {
+                Some(own) => vec![own.0],
+                None => play
+                    .uses
+                    .iter()
+                    .filter(|u| lack(u) > 0)
+                    .map(|u| u.0)
+                    .collect(),
+            };
+            for card in heads {
+                let found = (*worth.get(&told(card))?, card);
+                if best.is_none_or(|b| found.0 > b.0 || found.0 == b.0 && found.1 < b.1) {
+                    best = Some(found);
+                }
+            }
+        }
+        Some(best.map(|b| b.1))
     }
     /// What a position is worth once all that waits has resolved, none when it is no position yet.
     fn guess(&self, m: &Marking) -> Option<f64> {

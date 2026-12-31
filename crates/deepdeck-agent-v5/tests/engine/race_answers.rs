@@ -318,9 +318,9 @@ fn hidden_answer(darts: i32, hand: &str, alone: bool, positions: usize) -> (f64,
 
 #[test]
 fn a_hidden_answer_is_worth_what_it_is_by_hand() {
-    let (hidden, told) = hidden_answer(1, "Iron Dart", false, 6_000);
+    let (hidden, told) = hidden_answer(1, "Iron Dart", false, 30_000);
     assert!((hidden - 1.0 / 2.0).abs() < 0.01, "{told}");
-    let (shown, told) = hidden_answer(1, "Iron Dart", true, 4_000);
+    let (shown, told) = hidden_answer(1, "Iron Dart", true, 30_000);
     assert!((shown - 1.0 / 6.0).abs() < 0.01, "{told}");
 }
 
@@ -334,8 +334,8 @@ mod development {
         for (darts, hand, alone, by_hand, positions) in [
             (1, "Mountain", false, 0.0, 8_000),
             (1, "Mountain", true, 0.0, 4_000),
-            (3, "Iron Dart", false, 1.0 / 6.0, 20_000),
-            (3, "Mountain", false, 1.0 / 6.0, 30_000),
+            (3, "Iron Dart", false, 1.0 / 6.0, 100_000),
+            (3, "Mountain", false, 1.0 / 6.0, 100_000),
         ] {
             let (found, all) = hidden_answer(darts, hand, alone, positions);
             if (found - by_hand).abs() > 0.01 {
