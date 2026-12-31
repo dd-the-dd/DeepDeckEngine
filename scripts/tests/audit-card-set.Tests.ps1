@@ -42,10 +42,12 @@ Assert-True ($parserRunnerManifest -match '(?m)^local-audit\s*=\s*\[\]' -and
     $parserRunnerManifest -match 'required-features\s*=\s*\["local-audit"\]' -and
     $parserRunnerManifest -notmatch 'deepdeck-oracle/audit-cli') `
     'Local audit must omit networking while the existing audit-cli keeps remote access without changing Oracle features.'
-Assert-True ($ciWorkflow -match 'run-test-partitions\.ps1 -Package deepdeck-engine-runtime -Target lib -Partitions 4' -and
+$testTiers = Get-Content -LiteralPath (Join-Path $repoRoot 'scripts\test_tiers.py') -Raw
+Assert-True ($ciWorkflow -match 'test_tiers\.py run unit' -and
     $ciWorkflow -notmatch 'ci-unit-tests' -and
-    $ciWorkflow -match 'cargo test --locked -p deepdeck-oracle-engine-contracts --tests') `
-    'CI must execute the runtime unit-test partitions from one build and the contract integration tests after thinning the contract crate.'
+    $testTiers -match '"deepdeck-engine-runtime",' -and
+    $testTiers -match '"deepdeck-oracle-engine-contracts",') `
+    'CI must execute the runtime unit tests from one build and the contract integration tests after thinning the contract crate.'
 
 Assert-True ($scriptSource -match 'NotePropertyName timings_seconds') `
     'Machine-readable audit reports must persist phase timings.'

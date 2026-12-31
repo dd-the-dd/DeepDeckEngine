@@ -1,5 +1,8 @@
 name: CI
 
+# The unit tests: a red run says a rule of one piece of code broke. A pull
+# request runs the parts it changes and all that uses them; main runs all of
+# them. The acceptance tests, and Windows, run once a week (acceptance.yml).
 on:
   pull_request:
   push:
@@ -19,34 +22,53 @@ env:
   RUST_MIN_STACK: 16777216
 
 jobs:
-  rust:
-    name: Rust (${{ matrix.os }})
-    strategy:
-      fail-fast: false
-      matrix:
-        # Pull requests run Linux only; Windows runs on main and on demand, so a
-        # platform break still shows up right after the merge.
-        os: ${{ github.event_name == 'pull_request' && fromJSON('["ubuntu-latest"]') || fromJSON('["ubuntu-latest", "windows-latest"]') }}
-    runs-on: ${{ matrix.os }}
+  plan:
+    name: Choose the tests
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      tested: ${{ steps.tested.outputs.run }}
+      unit: ${{ steps.plan.outputs.unit }}
+      fixtures: ${{ steps.plan.outputs.fixtures }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # A pull request is checked out merged: its first parent is main.
+          fetch-depth: 2
+      - name: Look for a green pull request with these very files
+        id: tested
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/test_tiers.py tested
+      - name: Install pinned Rust toolchain
+        if: steps.tested.outputs.run == ''
+        run: rustup show
+      - name: Find what the change reaches
+        id: plan
+        if: steps.tested.outputs.run == ''
+        run: |
+          python3 scripts/test_tiers.py check
+          python3 scripts/test_tiers.py plan ${{ github.event_name == 'pull_request' && '--changed-since HEAD^1' || '' }}
+
+  checks:
+    name: Format, compile, inventories
+    needs: plan
+    if: needs.plan.outputs.tested == ''
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - name: Install pinned Rust toolchain
         run: rustup show
-      - name: Cache Cargo registry and build artifacts
+      - name: Restore main's dependencies
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          # Pull requests restore main's cache but never save their own.
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          shared-key: rust
+          save-if: false
       - name: Check formatting
-        if: runner.os == 'Linux'
         run: cargo fmt --all -- --check
-      - name: Compile every target
-        if: runner.os == 'Linux'
-        run: |
-          cargo check --locked --all-targets
-          cargo check --locked -p deepdeck-net-py
-          # The tests of the net and of the agent too: the first line covers the root package only.
-          cargo check --locked --all-targets -p deepdeck-net -p deepdeck-agent-v5
       - name: Verify unit-test inventory and integration harnesses
         shell: pwsh
         run: ./scripts/check-unit-test-partitions.ps1
@@ -56,71 +78,99 @@ jobs:
       - name: Verify engine structure
         shell: pwsh
         run: ./scripts/check-engine-structure.ps1
-      - name: Run unit tests
-        shell: pwsh
-        run: |
-          # Parser library tests plus the single deepdeck-oracle integration harness.
-          cargo test --locked -p deepdeck-oracle --tests
-          if ($LASTEXITCODE -ne 0) {
-            exit $LASTEXITCODE
-          }
-          # One build of the runtime unit-test binary (its Oracle-compiled card
-          # scenarios use the card compiler as a dev-dependency), split into 4
-          # runtime partitions that are proved to run every listed test exactly once.
-          ./scripts/run-test-partitions.ps1 -Package deepdeck-engine-runtime -Target lib -Partitions 4
-          if ($LASTEXITCODE -ne 0) {
-            exit $LASTEXITCODE
-          }
-          cargo test --locked -p mtg-engine --lib
-          if ($LASTEXITCODE -ne 0) {
-            exit $LASTEXITCODE
-          }
-          cargo test --locked -p deepdeck-oracle-engine-contracts --tests
-          if ($LASTEXITCODE -ne 0) {
-            exit $LASTEXITCODE
-          }
-          # Card-domain, card-catalog, engine-state and card-compiler libraries and
-          # the fixture runners' own self-tests.
-          cargo test --locked --no-fail-fast -p deepdeck-card-domain -p deepdeck-card-catalog -p deepdeck-engine-state -p deepdeck-card-compiler -p deepdeck-parser-fixture-runner -p deepdeck-contract-fixture-runner -p deepdeck-runtime-fixture-runner -p deepdeck-net -p deepdeck-agent-v5
-          if ($LASTEXITCODE -ne 0) {
-            exit $LASTEXITCODE
-          }
-      - name: Run parser, contract and runtime fixtures
-        shell: pwsh
-        # Reuse the job's Cargo target instead of the wrappers' local default
-        # (.tmp/targets/card-migration), which would rebuild the engine.
-        run: ./scripts/run-fixture-gates.ps1 -TargetDirectory target
-      - name: Run fixture runner wrapper self-tests
-        # The wrapper smoke tests copy the Windows runner executable.
-        if: runner.os == 'Windows'
-        shell: pwsh
-        # Each smoke test throws on a failed check; the native commands it runs
-        # on purpose leave non-zero exit codes behind, so do not test those.
-        run: |
-          ./scripts/tests/run-contract-fixture.Tests.ps1 -RunnerBinary target/debug/deepdeck-contract-fixture-runner.exe -SmokeRoot target/contract-wrapper-smoke
-          ./scripts/tests/run-runtime-fixture.Tests.ps1
-          exit 0
-      - name: Run integration tests
-        run: cargo test --locked --test integration --test playable_model
       - name: Audit public tree
         shell: pwsh
         run: ./scripts/check-public-tree.ps1
+      - name: Compile every target
+        run: |
+          cargo check --locked --all-targets
+          cargo check --locked -p deepdeck-net-py
+          # The tests of the net and of the agent too: the first line covers the root package only.
+          cargo check --locked --all-targets -p deepdeck-net -p deepdeck-agent-v5
 
-  slow:
-    name: Slow suites (non-blocking)
-    # Full-game simulations and deck playthroughs (tests/slow.rs). They prove
-    # engine robustness rather than per-change behavior, so they run on main
-    # and on demand, and never block a pull request.
-    if: github.event_name != 'pull_request'
+  unit:
+    name: "Unit tests: ${{ matrix.group }}"
+    needs: plan
+    if: needs.plan.outputs.tested == '' && needs.plan.outputs.unit != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.unit || '[]') }}
     runs-on: ubuntu-latest
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
       - name: Install pinned Rust toolchain
         run: rustup show
-      - name: Cache Cargo registry and build artifacts
+      - name: Restore main's dependencies
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          key: slow
-      - name: Run slow suites
-        run: cargo test --locked --test slow
+          shared-key: rust
+          save-if: false
+      - name: Run the unit tests
+        run: >-
+          python3 scripts/test_tiers.py run unit ${{ matrix.packages }}
+          --label "${{ matrix.group }}" --jobs 4 --results results/unit-${{ matrix.group }}.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: unit-${{ matrix.group }}
+          path: results
+          if-no-files-found: ignore
+          retention-days: 14
+
+  fixtures:
+    name: "Unit tests: JSON fixtures"
+    needs: plan
+    if: needs.plan.outputs.tested == '' && needs.plan.outputs.fixtures == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install pinned Rust toolchain
+        run: rustup show
+      - name: Restore main's dependencies
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: rust
+          save-if: false
+      - name: Compile the three runners together
+        run: >-
+          cargo build --locked --jobs 4 -p deepdeck-parser-fixture-runner
+          -p deepdeck-contract-fixture-runner -p deepdeck-runtime-fixture-runner
+      - name: Run parser, contract and runtime fixtures
+        shell: pwsh
+        # Use the job's Cargo target instead of the wrappers' local default
+        # (.tmp/targets/card-migration), which has no restored dependency.
+        run: ./scripts/run-fixture-gates.ps1 -TargetDirectory target
+
+  # The required check of the branch: it stands for the jobs above, and is red
+  # when one of them failed, was cancelled, or was skipped without being told to.
+  rust:
+    name: Rust (ubuntu-latest)
+    needs: [plan, checks, unit, fixtures]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: unit-*
+          path: results
+      - name: Every chosen job is green
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: python3 scripts/test_tiers.py gate --results results
+      - name: Name the files that were tested
+        if: github.event_name == 'pull_request'
+        id: tree
+        run: |
+          mkdir green
+          git rev-parse 'HEAD^{tree}' | tee green/tree.txt
+          echo "tree=$(cat green/tree.txt)" >> "$GITHUB_OUTPUT"
+      - name: Let main skip these very files
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: green-tree-${{ steps.tree.outputs.tree }}
+          path: green
+          overwrite: true
+          retention-days: 14
