@@ -34,7 +34,7 @@ use std::rc::Rc;
 
 /// The renewals read at most, and the share nobody has won that is small enough to stop.
 pub const MOST: usize = 16;
-pub(super) const SMALL: f64 = 0.02;
+const SMALL: f64 = 0.02;
 /// The classes of cards told apart, the best first: the others are blank.
 const CLASSES: usize = 8;
 /// The ways to draw told apart, the likeliest first, for a side's threats and for the other's answers: what a value is made of,
@@ -53,10 +53,10 @@ const TRADES: usize = 24;
 /// What is not worth telling apart.
 const RARE: f64 = 2e-3;
 /// What a whole race survived is worth beside a win: only to tell apart what the race itself leaves equal.
-pub(super) const LATER: f64 = 1e-3;
+const LATER: f64 = 1e-3;
 /// The renewal a side that held everything back attacks on.
 const WAIT: usize = MOST / 2;
-pub(super) const NEVER: u8 = 100;
+const NEVER: u8 = 100;
 const NOBODY: u8 = u8::MAX;
 
 /// What a side does with the cards that have several uses. The best for it is taken.
@@ -318,7 +318,7 @@ fields! {
 }
 
 /// The share of the renewals read before this side arrives.
-pub(super) fn lasts(hazard: &[f64; MOST]) -> f64 {
+fn lasts(hazard: &[f64; MOST]) -> f64 {
     let left = hazard.iter().scan(1.0, |left, h| {
         *left *= 1.0 - h;
         Some(*left)
@@ -333,20 +333,20 @@ fn chosen(n: usize, k: usize) -> f64 {
     (0..k.min(n - k)).fold(1.0, |all, i| all * (n - i) as f64 / (i + 1) as f64)
 }
 /// The chance of `hits` among `seen` cards of `size` that hold `copies`.
-pub(super) fn odds(copies: usize, size: usize, seen: usize, hits: usize) -> f64 {
+fn odds(copies: usize, size: usize, seen: usize, hits: usize) -> f64 {
     if hits > copies || hits > seen || seen - hits > size - copies {
         return 0.0;
     }
     chosen(copies, hits) * chosen(size - copies, seen - hits) / chosen(size, seen)
 }
-pub(super) fn none(copies: usize, size: usize, seen: usize) -> f64 {
+fn none(copies: usize, size: usize, seen: usize) -> f64 {
     // (one factor a card seen or a copy, whichever is the fewest)
     let (few, many) = (copies.min(seen), copies.max(seen));
     (0..few).fold(1.0, |all, i| {
         all * (size.saturating_sub(many + i)) as f64 / (size - i) as f64
     })
 }
-pub(super) fn copies_of(pool: &[u8], cards: u64) -> usize {
+fn copies_of(pool: &[u8], cards: u64) -> usize {
     let of = pool.iter().take(64).enumerate();
     of.filter(|(c, _)| cards >> c & 1 == 1)
         .map(|(_, n)| usize::from(*n))
@@ -356,7 +356,7 @@ fn has(mask: u64, card: u8) -> bool {
     card < 64 && mask >> card & 1 == 1
 }
 
-pub(super) fn castable(card: &Card) -> bool {
+fn castable(card: &Card) -> bool {
     card.cost.mana < NEVER
 }
 /// A creature that takes something as it comes: the exchange costs no more than the creature does.
@@ -2059,9 +2059,6 @@ impl Sheet {
                 }
             }
         }
-        super::probe::add("n plays", plays.iter().map(Vec::len).sum::<usize>() as f64);
-        super::probe::add("n groups", groups.len() as f64);
-        let trying = std::time::Instant::now();
         // (the same exchange takes the same in every world where none sweeps and nothing clears the way: read once for each play)
         let mut kinds: Vec<Trade> = vec![];
         let mut rank = |trade: &Trade| {
@@ -2101,7 +2098,6 @@ impl Sheet {
                 }
             }
         }
-        super::probe::add("attack taken", trying.elapsed().as_secs_f64());
         out
     }
 
@@ -2227,15 +2223,14 @@ impl Sheet {
 
     /// The chance to have won by each of its renewals, the threats and the lines as if they were drawn apart.
     fn by(&self) -> [f64; MOST] {
-        let worlds = super::probe::timed("worlds", || self.worlds());
-        super::probe::add("n worlds", worlds.len() as f64);
+        let worlds = self.worlds();
         let mut attack = 0.0;
         let mut line: f64 = 0.0;
-        let hits = super::probe::timed("attack", || self.attack(&worlds));
+        let hits = self.attack(&worlds);
         std::array::from_fn(|n| {
             attack += hits[n];
             if !self.ways.is_empty() {
-                line = line.max(super::probe::timed("lines", || self.lines(n, &worlds)));
+                line = line.max(self.lines(n, &worlds));
             }
             1.0 - (1.0 - f64::min(attack, 1.0)) * (1.0 - line)
         })
@@ -2312,11 +2307,7 @@ pub struct Shared {
 }
 /// How many of each are kept at most: about thirty megabytes.
 const KEPT: usize = 150_000;
-pub(super) fn shares<T: Copy>(
-    of: &RefCell<FxHashMap<u64, T>>,
-    key: u64,
-    read: impl FnOnce() -> T,
-) -> T {
+fn shares<T: Copy>(of: &RefCell<FxHashMap<u64, T>>, key: u64, read: impl FnOnce() -> T) -> T {
     let known = of.borrow().get(&key).copied();
     known.unwrap_or_else(|| {
         let found = read();
@@ -2355,12 +2346,6 @@ pub fn unseen(seat: &Seat) -> Seat {
     out
 }
 
-impl Shared {
-    pub fn clear(&self) {
-        self.plans.borrow_mut().clear();
-        self.chances.borrow_mut().clear();
-    }
-}
 impl Match<'_> {
     fn sheet(&self, q: usize, plans: [Plan; 2]) -> Sheet {
         let begins = (q == self.first).then_some(self.begins);
@@ -2383,23 +2368,12 @@ impl Match<'_> {
         let key = (q, of, apart);
         let known = self.read.borrow().iter().find(|(k, _)| *k == key).copied();
         known.map(|(_, h)| h).unwrap_or_else(|| {
-            let mut sheet = super::probe::timed("sheet", || self.sheet(q, of));
+            let mut sheet = self.sheet(q, of);
             sheet.apart = apart;
             let hazard = match self.shared {
                 Some(of) => {
-                    let k = super::probe::timed("key sheet", || {
-                        super::bits::key(&|into| sheet.bits(into))
-                    });
-                    let name = if apart == ROUGH {
-                        "hazard rough"
-                    } else if apart == NEAR {
-                        "hazard near"
-                    } else {
-                        "hazard fine"
-                    };
-                    shares(&of.chances, k, || {
-                        super::probe::timed(name, || sheet.hazard())
-                    })
+                    let known = super::bits::key(&|into| sheet.bits(into));
+                    shares(&of.chances, known, || sheet.hazard())
                 }
                 None => sheet.hazard(),
             };
@@ -2648,16 +2622,17 @@ pub fn arrival_by_hand(
     Some((found, hands.len()))
 }
 
-/// The same with both hands named: each side plans on what it sees, and the plans then meet.
-fn both_as(
+/// The same with both hands named: each side plans on what it sees, and the plans then meet. Not `sure`: the plans and the chances
+/// of few ways to draw, some four times quicker.
+pub fn both_blind(
     tables: [&Table; 2],
     seats: [&Seat; 2],
     first: usize,
     begins: Begins,
+    sure: bool,
     shared: &Shared,
-    fine: (usize, usize),
-    last: (usize, usize),
 ) -> Option<f64> {
+    let (fine, last) = if sure { (FINE, FINE) } else { (ROUGH, NEAR) };
     let race = |seats| Match {
         tables,
         seats,
@@ -2672,11 +2647,9 @@ fn both_as(
     let plan = |q: usize| {
         let mut sees = [&hidden[0], &hidden[1]];
         sees[q] = seats[q];
-        let of = super::probe::timed("key plan", || {
-            key(&|into| ((q, first, begins), (tables, sees), fine).bits(into))
-        });
+        let of = key(&|into| ((q, first, begins), (tables, sees), fine).bits(into));
         let turns = [q, 1 - q, q];
-        let made = || super::probe::timed("plan", || race(sees).improve([FIRST; 2], &turns)[q]);
+        let made = || race(sees).improve([FIRST; 2], &turns)[q];
         shares(&shared.plans, of, made)
     };
     let plans = [0, 1].map(plan);
@@ -2687,51 +2660,6 @@ fn both_as(
     value.map(|v| (1.0 - LATER) * v + LATER * (lasts(&both[1]) - lasts(&both[0])))
 }
 
-pub fn both_blind(
-    tables: [&Table; 2],
-    seats: [&Seat; 2],
-    first: usize,
-    begins: Begins,
-    shared: &Shared,
-) -> Option<f64> {
-    both_as(tables, seats, first, begins, shared, FINE, FINE)
-}
-pub fn both_rough_fine(
-    tables: [&Table; 2],
-    seats: [&Seat; 2],
-    first: usize,
-    begins: Begins,
-    shared: &Shared,
-) -> Option<f64> {
-    both_as(tables, seats, first, begins, shared, ROUGH, FINE)
-}
-pub fn both_fine_rough(
-    tables: [&Table; 2],
-    seats: [&Seat; 2],
-    first: usize,
-    begins: Begins,
-    shared: &Shared,
-) -> Option<f64> {
-    both_as(tables, seats, first, begins, shared, FINE, ROUGH)
-}
-pub fn both_rough_near(
-    tables: [&Table; 2],
-    seats: [&Seat; 2],
-    first: usize,
-    begins: Begins,
-    shared: &Shared,
-) -> Option<f64> {
-    both_as(tables, seats, first, begins, shared, ROUGH, NEAR)
-}
-pub fn both_rough(
-    tables: [&Table; 2],
-    seats: [&Seat; 2],
-    first: usize,
-    begins: Begins,
-    shared: &Shared,
-) -> Option<f64> {
-    both_as(tables, seats, first, begins, shared, ROUGH, ROUGH)
-}
 /// A side for the record: its chance to win on each renewal given it has not, and what it does with its cards.
 pub struct Told {
     pub hazards: Vec<f64>,
@@ -3232,7 +3160,7 @@ mod tests {
         for (me, it) in hands.iter().flat_map(|me| hands.map(|it| (of(me), of(it)))) {
             let read = |shared: &Shared| {
                 let seats = [&me, &it];
-                both_blind([&mine, &their], seats, 0, Begins::Turn, shared).map(f64::to_bits)
+                both_blind([&mine, &their], seats, 0, Begins::Turn, true, shared).map(f64::to_bits)
             };
             assert_eq!(read(&shared), read(&Shared::default()));
         }

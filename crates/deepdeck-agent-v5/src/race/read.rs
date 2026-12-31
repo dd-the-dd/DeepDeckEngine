@@ -124,24 +124,12 @@ pub struct Position {
     pub begins: Begins,
 }
 
-/// What the estimates of positions leave for the next ones, no value being changed.
-#[derive(Default)]
-pub struct Shared {
-    precise: routes::Shared,
-    quick: super::quick::Shared,
-}
-impl Shared {
-    /// Won less lost at a position where both hands are named, each side planning on what it sees, by the precise estimate or by the
-    /// quick one. None: nothing was read.
-    pub fn value(&self, at: &Position, sure: bool, near: bool) -> Option<f64> {
-        let (tables, seats) = ([&at.tables[0], &at.tables[1]], [&at.seats[0], &at.seats[1]]);
-        match sure {
-            true => routes::both_blind(tables, seats, at.first, at.begins, &self.precise),
-            false if near => {
-                routes::both_rough_near(tables, seats, at.first, at.begins, &self.precise)
-            }
-            false => super::quick::both_blind(tables, seats, at.first, at.begins, &self.quick),
-        }
+impl Position {
+    /// Won less lost where both hands are named, each side planning on what it sees, by the precise estimate (`sure`) or the quick
+    /// one. None: nothing was read.
+    pub fn value(&self, sure: bool, shared: &routes::Shared) -> Option<f64> {
+        let (tables, seats) = (self.tables.each_ref(), self.seats.each_ref());
+        routes::both_blind(tables, seats, self.first, self.begins, sure, shared)
     }
 }
 
@@ -153,7 +141,6 @@ pub struct Reader {
     counters: [Map<Sym, Contresort>; 2],
     says: FxHashMap<Sym, Says>,
     shared: routes::Shared,
-    quick: super::quick::Shared,
 }
 
 /// A filter of permanents, for a card in play: what only a combat or a counter says is taken as so.
@@ -1423,7 +1410,6 @@ impl Reader {
             counters,
             says,
             shared: routes::Shared::default(),
-            quick: super::quick::Shared::default(),
         }
     }
     pub fn position(&self, marking: &Marking) -> Position {
@@ -1732,57 +1718,9 @@ impl Reader {
             left: made(&at.seats[0]),
         }
     }
-    /// Won less lost at a position where both hands are named, each side planning on what it sees. None: nothing was read.
-    pub fn hidden_value(&self, at: &Finished) -> Option<f64> {
-        let at = super::probe::timed("position", || self.position(at.marking()));
-        let (tables, seats) = ([&at.tables[0], &at.tables[1]], [&at.seats[0], &at.seats[1]]);
-        routes::both_blind(tables, seats, at.first, at.begins, &self.shared)
-    }
-    /// The same by the quick estimate (`quick`).
-    pub fn quick_value(&self, at: &Finished) -> Option<f64> {
-        let at = self.position(at.marking());
-        let (tables, seats) = ([&at.tables[0], &at.tables[1]], [&at.seats[0], &at.seats[1]]);
-        super::quick::both_blind(tables, seats, at.first, at.begins, &self.quick)
-    }
-    /// (measure, not kept)
-    pub fn probed(&self, marking: &Marking, how: u8) -> Option<f64> {
-        let at = self.position(marking);
-        let (tables, seats) = ([&at.tables[0], &at.tables[1]], [&at.seats[0], &at.seats[1]]);
-        let own = routes::Shared::default();
-        super::probe::timed(
-            [
-                "old",
-                "new",
-                "old alone",
-                "new alone",
-                "rough",
-                "rough alone",
-                "rough fine",
-                "fine rough",
-                "rough near",
-            ][how as usize],
-            || match how {
-                0 => super::quick::both_blind(tables, seats, at.first, at.begins, &self.quick),
-                2 => super::quick::both_blind(
-                    tables,
-                    seats,
-                    at.first,
-                    at.begins,
-                    &Default::default(),
-                ),
-                1 => routes::both_blind(tables, seats, at.first, at.begins, &self.shared),
-                4 => routes::both_rough(tables, seats, at.first, at.begins, &self.shared),
-                5 => routes::both_rough(tables, seats, at.first, at.begins, &own),
-                6 => routes::both_rough_fine(tables, seats, at.first, at.begins, &self.shared),
-                7 => routes::both_fine_rough(tables, seats, at.first, at.begins, &self.shared),
-                8 => routes::both_rough_near(tables, seats, at.first, at.begins, &self.shared),
-                _ => routes::both_blind(tables, seats, at.first, at.begins, &own),
-            },
-        )
-    }
-    pub fn forget(&self) {
-        self.shared.clear();
-        self.quick.clear();
+    /// `Position::value`, there.
+    pub fn hidden_value(&self, at: &Finished, sure: bool) -> Option<f64> {
+        self.position(at.marking()).value(sure, &self.shared)
     }
     /// The same number for two positions between which the estimate makes no difference: it reads nothing else of them.
     pub fn reading(&self, marking: &Marking) -> u64 {

@@ -16,6 +16,7 @@
 //! Told apart: what is a game over, and what is only estimated.
 
 use super::grid::Grid;
+use super::hands::holdings;
 use super::plans::{Plans, Solved, Spot};
 use super::read::Reader;
 use super::search::{Finished, Kind, Mark, Proven, Search, heard, unnamed, view};
@@ -52,17 +53,14 @@ struct Place {
     gone: [Vec<u32>; 4],
 }
 
-/// The estimates given to the ends.
+/// The estimates given to the ends (`routes`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Leaves {
-    /// The quick one alone (`quick`).
+    /// The quick one alone.
     Quick,
     /// The quick one everywhere first, then the precise one where it may still change the move.
     Both,
-    /// (measure) `routes` with few ways to draw, alone; then the precise one where it matters
-    Near,
-    NearBoth,
-    /// The precise one alone (`routes`).
+    /// The precise one alone.
     #[default]
     Precise,
 }
@@ -216,6 +214,37 @@ impl<'a> Game<'a> {
         self.places[0].spot = Spot::Chance(branches);
     }
 
+    /// The estimate where a hand may not have been dealt: the mean over all it may be. None: one of them is not read.
+    fn mean(&self, at: &Marking) -> Option<f64> {
+        let mut all = vec![(at.clone(), 1.0)];
+        for q in [0, 1].map(|i| self.reader.player(i)) {
+            let held: i64 = named(at, "hand", q).iter().map(|c| c.1).sum();
+            let left = named(at, "lib", q);
+            let copies: Vec<i64> = left.iter().map(|c| c.1).collect();
+            let hidden = at.at(sym!("hand:{q}")) as i64 - held;
+            if hidden <= 0 {
+                continue;
+            }
+            let hands = holdings(&copies, hidden);
+            let mut named = vec![];
+            for (m, p) in &all {
+                for (hand, odds) in &hands {
+                    let mut m = m.clone();
+                    for ((card, _), n) in left.iter().zip(hand).filter(|x| *x.1 > 0) {
+                        m.add(sym!("hand:{q}:{card}"), *n as f64);
+                        m.add(sym!("lib:{q}:{card}"), -(*n as f64));
+                    }
+                    named.push((m.compact(), p * odds));
+                }
+            }
+            all = named;
+        }
+        let of = |(m, p): &(Marking, f64)| {
+            let done = Finished::of(&self.net, m).ok()?;
+            Some(p * self.reader.hidden_value(&done, true)?)
+        };
+        all.iter().map(of).sum()
+    }
     fn put(&mut self, at: Marking, round: u8, told: u64, mark: Mark) -> u32 {
         let of = |m: &Marking| {
             let mut hasher = FxHasher::default();
@@ -253,7 +282,7 @@ impl<'a> Game<'a> {
             && let Ok(done) = Finished::of(&self.net, &at)
         {
             let value = self.values.entry(of(done.marking()));
-            place.value = *value.or_insert_with(|| self.reader.hidden_value(&done));
+            place.value = *value.or_insert_with(|| self.mean(done.marking()));
             place.done = true;
             self.valued += 1;
             self.unread += usize::from(place.value.is_none());

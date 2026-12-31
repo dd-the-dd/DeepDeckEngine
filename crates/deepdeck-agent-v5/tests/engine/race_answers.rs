@@ -364,6 +364,15 @@ fn hands_that_differ_by_what_nothing_needs_are_worth_what_each_is() {
     let there = ["Hill Brute", "Island", "Island"];
     let hidden = [("Grave Denial", 2), ("Blue Sift", 2)];
     merged_is_whole(3, &there, &hidden);
+    // two more that nothing asks for, one or the other left without a name where the reading ends on an estimate: it is worth the
+    // mean of the two
+    let hidden = [
+        ("Grave Denial", 2),
+        ("Blue Sift", 2),
+        ("Great Wurm", 1),
+        ("Greater Wurm", 1),
+    ];
+    merged_is_whole(3, &there, &hidden);
 }
 /// My life, what they have in play, and the cards of theirs I do not see, two of them in their hand.
 fn merged_is_whole(life: i32, there: &[&str], hidden: &[(&str, usize)]) {
@@ -377,6 +386,8 @@ fn merged_is_whole(life: i32, there: &[&str], hidden: &[(&str, usize)]) {
         SLOW,
         ("Grave Denial", "Instant", "{U}", "", grave),
         ("Blue Sift", "Instant", "{U}", "", "Mill two cards."),
+        ("Great Wurm", "Creature — Wurm", "{6}{G}{G}", "8/8", ""),
+        ("Greater Wurm", "Creature — Wurm", "{7}{G}{G}", "9/9", ""),
     ];
     let cards = Match::new(&[MOUNTAIN, JOLT], &theirs);
     let of = |list: &[(&str, usize)]| -> Vec<Value> {
@@ -396,15 +407,29 @@ fn merged_is_whole(life: i32, there: &[&str], hidden: &[(&str, usize)]) {
         start.set(sym!("lib:opponent:{name}"), *n as f64);
     }
     for alone in [true, false] {
-        let read = |apart| {
+        let read = |apart, cores, leaves| {
             let how = Reading {
                 apart,
+                cores,
+                leaves,
                 ..reading(2, 400_000, alone)
             };
             weigh(&net, &reader, &start, how)
         };
-        let (merged, whole) = (read(false), read(true));
-        let told = format!("{}\n{}", merged.json(false), whole.json(false));
+        let [merged, whole] = [false, true].map(|apart| read(apart, 1, Leaves::Precise));
+        // (the estimates shared out among several threads are the same)
+        let shared = read(false, 3, Leaves::Precise);
+        // (what was read quickly is told apart)
+        let quick = read(false, 1, Leaves::Quick);
+        let told = [&merged, &whole, &shared, &quick].map(|r| r.json(false));
+        let told = told.join("\n");
+        for (of, sure) in [(&merged, true), (&quick, false)] {
+            let last = of.get("horizons").items().last().expect("one").clone();
+            let [precise, quick] =
+                ["read", "readQuick"].map(|k| last.get(k).num().expect("a share"));
+            assert!((precise + quick - 1.0).abs() < 0.01, "{told}");
+            assert!(!sure || quick == 0.0, "{told}");
+        }
         let best = |of: &Ir| {
             assert_eq!(of.get("horizon").num(), Some(2.0), "not all read: {told}");
             let moves = of.get("moves").items().iter();
@@ -412,6 +437,7 @@ fn merged_is_whole(life: i32, there: &[&str], hidden: &[(&str, usize)]) {
             all.fold(0.0, f64::max)
         };
         assert!((best(&merged) - best(&whole)).abs() < 0.01, "{told}");
+        assert!((best(&merged) - best(&shared)).abs() < 0.01, "{told}");
     }
 }
 

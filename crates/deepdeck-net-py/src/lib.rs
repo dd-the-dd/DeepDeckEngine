@@ -328,8 +328,6 @@ impl Reader {
         let leaves = match leaves {
             "quick" => Leaves::Quick,
             "both" => Leaves::Both,
-            "near" => Leaves::Near,
-            "nearboth" => Leaves::NearBoth,
             "precise" => Leaves::Precise,
             _ => return Err(bad("quick, both or precise")),
         };

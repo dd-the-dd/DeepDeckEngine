@@ -11,6 +11,9 @@ use std::rc::Rc;
 
 /// How many improvements between two measures of what is left to gain.
 const BETWEEN: usize = 25;
+/// The classes of hands of all the positions together, and those of a plan by move, at most: with what is found of them, about a
+/// gigabyte.
+const ROOM: usize = 20_000_000;
 /// A way back to a position already passed.
 const CUT: u32 = u32::MAX;
 
@@ -184,7 +187,13 @@ fn each(by: Option<&Moved>, size: usize, mut f: impl FnMut(usize, usize, f64)) {
 }
 
 impl Plans {
-    pub fn new(given: &[Given], prior: [&[f64]; 2], leaves: &[Leaf], parts: &mut Parts) -> Self {
+    /// None: too many classes of hands to keep.
+    pub fn new(
+        given: &[Given],
+        prior: [&[f64]; 2],
+        leaves: &[Leaf],
+        parts: &mut Parts,
+    ) -> Option<Self> {
         // (what only leads to another position is that one)
         let past = |mut id: u32| {
             for _ in 0..given.len() {
@@ -329,6 +338,9 @@ impl Plans {
             }
             (0..2).for_each(|i| at[i] += size[i]);
             spots.push(spot);
+            if at[0] + at[1] + plan > ROOM {
+                return None;
+            }
         }
         let start = [0, 1].map(|i| {
             let mut all = vec![0.0; spots[0].size[i]];
@@ -338,7 +350,7 @@ impl Plans {
                 .for_each(|(c, p)| all[*c as usize] += p);
             all
         });
-        Self {
+        Some(Self {
             odds: at.map(|n| vec![0.0; n]),
             all: [0, 1].map(|_| vec![0.0; spots.len()]),
             brought: [0, 1].map(|_| vec![0.0; lines.len()]),
@@ -350,7 +362,7 @@ impl Plans {
             lines,
             by,
             can,
-        }
+        })
     }
 
     /// The classes of my hands at the start.

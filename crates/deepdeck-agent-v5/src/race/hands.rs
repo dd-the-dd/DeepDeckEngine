@@ -88,11 +88,28 @@ pub struct Hands {
     pub crowd: bool,
 }
 
-pub fn ways(n: i64, k: i64) -> f64 {
+fn ways(n: i64, k: i64) -> f64 {
     if k < 0 || k > n {
         return 0.0;
     }
     (0..k.min(n - k)).fold(1.0, |all, i| all * (n - i) as f64 / (i + 1) as f64)
+}
+/// Every way to hold `n` cards of a list, by its copies, and its odds.
+pub fn holdings(copies: &[i64], n: i64) -> Vec<(Vec<i64>, f64)> {
+    let mut all = vec![(vec![], n, 1.0 / ways(copies.iter().sum(), n))];
+    let mut after: i64 = copies.iter().sum();
+    for copies in copies {
+        after -= copies;
+        let mut next = vec![];
+        for (hand, left, p) in all {
+            for k in (left - after).max(0)..=left.min(*copies) {
+                let hand: Vec<i64> = [&hand[..], &[k]].concat();
+                next.push((hand, left - k, p * ways(*copies, k)));
+            }
+        }
+        all = next;
+    }
+    all.into_iter().map(|(hand, _, p)| (hand, p)).collect()
 }
 fn number<T: Clone + Eq + std::hash::Hash>(
     all: &mut Vec<T>,
@@ -407,9 +424,7 @@ impl Hands {
             }
         }
         let asked = (set, pool, events, split);
-        let began = std::time::Instant::now();
         if let Some(known) = self.went.get(&asked) {
-            super::probe::add("after known", began.elapsed().as_secs_f64());
             return known.clone();
         }
         let (from, left) = (self.set(set), self.pools[pool as usize].clone());
@@ -439,7 +454,6 @@ impl Hands {
             for (i, id) in from.iter().enumerate() {
                 if self.crowd || found.len() > most {
                     self.crowd = true;
-                    super::probe::add("after crowd", began.elapsed().as_secs_f64());
                     return Rc::default();
                 }
                 let class = &self.classes[*id as usize];
@@ -469,9 +483,6 @@ impl Hands {
             return Rc::default();
         }
         firsts.push(found.len());
-        super::probe::add("after goes", began.elapsed().as_secs_f64());
-        super::probe::add("n goes", found.len() as f64);
-        let began = std::time::Instant::now();
         let then = self.pool_of(then.unwrap_or_else(|| left.to_vec()));
         // (by class, its rank among those there may be then)
         self.ranks.resize(self.classes.len(), u32::MAX);
@@ -525,7 +536,6 @@ impl Hands {
         gone.for_each(|class| self.ranks[*class as usize] = u32::MAX);
         let out = Rc::new(out);
         self.went.insert(asked, out.clone());
-        super::probe::add("after sets", began.elapsed().as_secs_f64());
         out
     }
 }

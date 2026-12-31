@@ -13,8 +13,6 @@ pub mod hands;
 pub mod opened;
 pub mod plans;
 pub mod position;
-pub mod probe;
-pub mod quick;
 pub mod ranked;
 pub mod read;
 pub mod routes;
