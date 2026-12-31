@@ -2259,4 +2259,156 @@ mod tests {
             "{free} {dear} {none}"
         );
     }
+
+    /// Development test, remove at the end: the estimate beside the race played out, on small positions, both read to the same turn.
+    #[test]
+    fn the_estimate_is_near_the_race_played_out_on_small_positions() {
+        use super::super::duel::Duel;
+        let line = || Table {
+            cards: vec![piece(), piece(), Card::default()],
+            lines: vec![wins(&[0, 1])],
+        };
+        let one = |card: Card| Table {
+            cards: vec![card, Card::default()],
+            lines: vec![],
+        };
+        let bird = |n: f64| Card {
+            body: Some(beast(n, n)),
+            stays: true,
+            ..spell(2)
+        };
+        let ground = |n: f64| Body {
+            flies: false,
+            ..beast(n, n)
+        };
+        let jolt = Card {
+            burn: 3.0,
+            ..spell(1)
+        };
+        let counter = Card {
+            brake: Some(Brake::Counter { unless: None }),
+            ..Card::default()
+        };
+        let removal = Card {
+            brake: Some(Brake::Kill { upto: 5.0 }),
+            ..spell(1)
+        };
+        let at = |life: f64, pool: &[u8], units: &[Body], hand: &[u8]| {
+            let mut out = seat(4, pool);
+            out.life = life;
+            out.library = pool.iter().map(|n| usize::from(*n)).sum();
+            out.units = units.iter().map(|b| there(*b)).collect();
+            out.hand = hand.to_vec();
+            out
+        };
+        let cases: Vec<(&str, [Table; 2], [Seat; 2])> = vec![
+            (
+                "two attackers, no draws",
+                [plain(), plain()],
+                [
+                    at(12.0, &[20], &[beast(3.0, 3.0)], &[]),
+                    at(9.0, &[20], &[beast(3.0, 3.0)], &[]),
+                ],
+            ),
+            (
+                "line against line",
+                [line(), line()],
+                [
+                    at(20.0, &[3, 3, 14], &[], &[]),
+                    at(20.0, &[3, 3, 14], &[], &[]),
+                ],
+            ),
+            (
+                "line against a clock",
+                [line(), plain()],
+                [
+                    at(20.0, &[3, 3, 14], &[], &[]),
+                    at(20.0, &[20], &[beast(5.0, 5.0)], &[]),
+                ],
+            ),
+            (
+                "line against a counterspell held and a clock",
+                [line(), one(counter)],
+                [
+                    at(20.0, &[3, 3, 14], &[], &[]),
+                    at(20.0, &[0, 20], &[beast(4.0, 5.0)], &[0]),
+                ],
+            ),
+            (
+                "burn to draw against a clock",
+                [one(jolt), plain()],
+                [
+                    at(15.0, &[8, 12], &[beast(3.0, 3.0)], &[]),
+                    at(17.0, &[20], &[beast(4.0, 4.0)], &[]),
+                ],
+            ),
+            (
+                "creatures to draw, one hidden, in the air",
+                [one(bird(4.0)), one(bird(4.0))],
+                [at(16.0, &[8, 12], &[], &[]), at(16.0, &[8, 12], &[], &[])],
+            ),
+            (
+                "creatures to draw on the ground",
+                [
+                    one(Card {
+                        body: Some(ground(3.0)),
+                        ..bird(3.0)
+                    }),
+                    one(Card {
+                        body: Some(ground(3.0)),
+                        ..bird(3.0)
+                    }),
+                ],
+                [
+                    at(12.0, &[8, 12], &[ground(2.0)], &[]),
+                    at(12.0, &[8, 12], &[ground(2.0)], &[]),
+                ],
+            ),
+            (
+                "removal to draw against one attacker",
+                [one(removal), plain()],
+                [
+                    at(16.0, &[6, 14], &[beast(3.0, 3.0)], &[]),
+                    at(20.0, &[20], &[beast(4.0, 4.0)], &[]),
+                ],
+            ),
+        ];
+        let (mut all, mut worst) = (String::new(), 0.0f64);
+        for (name, tables, seats) in &cases {
+            let (tables, seats) = ([&tables[0], &tables[1]], [&seats[0], &seats[1]]);
+            let turns = 6;
+            let duel = Duel {
+                tables,
+                seats,
+                first: 0,
+                begins: Begins::Turn,
+                turns,
+            };
+            let played = duel.opened(4_000, 0.0);
+            let both = told(tables, seats, 0, Begins::Turn, true);
+            let cut = |q: usize| both[q].hazards[..turns].to_vec();
+            let read = super::super::opened::in_turn(&cut(0), &cut(1));
+            let (one, two) = (played.chance(0), played.chance(1));
+            worst = worst.max((read.0 - one).abs()).max((read.1 - two).abs());
+            let by = |q: usize| {
+                both[q]
+                    .by()
+                    .iter()
+                    .take(turns)
+                    .map(|x| format!("{x:.2} "))
+                    .collect::<String>()
+            };
+            all += &format!(
+                "| {name}: played {one:.3} {two:.3}, read {:.3} {:.3}, unseen {:.3} | {} / {} | {} {}\n",
+                read.0,
+                read.1,
+                played.unseen,
+                by(0),
+                by(1),
+                both[0].plan,
+                both[1].plan
+            );
+        }
+        assert!(worst < 0.05, "\n{all}");
+    }
 }
