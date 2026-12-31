@@ -1168,7 +1168,9 @@ impl Sheet {
         let mut left = [0.0f64; 40];
         let hits = &hits[..hits.len().min(40)];
         for (l, h) in left.iter_mut().zip(hits) {
-            *l = self.paces[h.of].dealt[h.from][n] + self.threats[h.of].burn;
+            if h.from <= n {
+                *l = self.paces[h.of].dealt[h.from][n] + self.threats[h.of].burn;
+            }
         }
         let mut struck = 0u64;
         for trade in trades.iter().filter(|t| usize::from(t.late) <= n) {
