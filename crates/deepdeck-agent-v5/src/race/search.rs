@@ -1753,7 +1753,9 @@ impl<'a> Search<'a> {
             self.nodes[id as usize].plays = Some(plays);
         }
         let node = &self.nodes[id as usize];
-        let gap = |n: &Node| n.high - n.low;
+        // (what chance decides: each its share of what is opened, by its odds. A width that does not move would keep to the
+        // likeliest one, and no other choice of mine would ever be read)
+        let gap = |n: &Node| (n.high - n.low) / f64::from(n.tried + 1);
         let mut best: Option<((f64, f64), u32)> = None;
         for (i, (p, to, _)) in node.branches.iter().enumerate() {
             let kid = &self.nodes[*to as usize];
