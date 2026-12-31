@@ -1436,16 +1436,27 @@ impl Reader {
         routes::both_blind(tables, seats, at.first, at.begins)
     }
     /// For the record: the same with each side's hazards, and what reading it cost, the position apart.
-    pub fn arrival_told(&self, marking: &Marking, shown: bool) -> Ir {
+    /// `apart`: so many ways to draw told apart, a side's threats and the other's answers.
+    pub fn arrival_told(
+        &self,
+        marking: &Marking,
+        shown: bool,
+        apart: Option<(usize, usize)>,
+    ) -> Ir {
         let began = std::time::Instant::now();
         let at = self.position(marking);
         let read = began.elapsed().as_secs_f64();
         let (tables, seats) = ([&at.tables[0], &at.tables[1]], [&at.seats[0], &at.seats[1]]);
         let began = std::time::Instant::now();
-        let found = arrival(tables, seats, at.first, at.begins, shown);
-        let took = began.elapsed().as_secs_f64();
+        let mut found = arrival(tables, seats, at.first, at.begins, shown);
+        let mut took = began.elapsed().as_secs_f64();
         let share = |x: f64| Ir::from((1e4 * x).round() / 1e4);
-        let both = routes::told(tables, seats, at.first, at.begins, shown);
+        let mut both = routes::told(tables, seats, at.first, at.begins, shown);
+        if let Some(apart) = apart {
+            let began = std::time::Instant::now();
+            (found, both) = routes::told_apart(tables, seats, at.first, at.begins, shown, apart);
+            took = began.elapsed().as_secs_f64();
+        }
         let side = |q: usize| {
             let plan = &both[q].plan;
             let chances = both[q].hazards.iter().map(|x| share(*x));

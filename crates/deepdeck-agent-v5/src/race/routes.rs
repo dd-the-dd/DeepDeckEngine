@@ -1587,6 +1587,8 @@ struct Match<'a> {
     begins: Begins,
     /// My side as the other sees it. None: it sees my hand.
     seen: Option<Seat>,
+    /// How many ways to draw its values tell apart.
+    fine: (usize, usize),
     /// What was read of a side for each pair of plans.
     read: RefCell<Vec<Known>>,
 }
@@ -1695,7 +1697,7 @@ impl Match<'_> {
                 self.improve([FIRST, plans[1]], &[0, 0])
             }
         };
-        let both = [0, 1].map(|q| self.hazard(q, plans, FINE));
+        let both = [0, 1].map(|q| self.hazard(q, plans, self.fine));
         (plans, both, self.told(&both))
     }
     /// Each side in turn, one use at a time: a good answer to the other's plan, not a proof of the best.
@@ -1718,7 +1720,7 @@ impl Match<'_> {
                 tried[q] = self.others(q, plans[q])[rank];
                 let more = lead(tried, q, ROUGH) - lead(plans, q, ROUGH);
                 let better = if fine {
-                    more > -CLOSE && lead(tried, q, FINE) > lead(plans, q, FINE) + 1e-9
+                    more > -CLOSE && lead(tried, q, self.fine) > lead(plans, q, self.fine) + 1e-9
                 } else {
                     more > 1e-9
                 };
@@ -1746,6 +1748,7 @@ pub fn arrival(
         first,
         begins,
         seen: (!shown).then(|| unseen(seats[0])),
+        fine: FINE,
         read: RefCell::default(),
     };
     race.settle().2
@@ -1764,6 +1767,7 @@ pub fn both_blind(
         first,
         begins,
         seen: None,
+        fine: FINE,
         read: RefCell::default(),
     };
     let hidden = [unseen(seats[0]), unseen(seats[1])];
@@ -1800,19 +1804,33 @@ pub fn told(
     begins: Begins,
     shown: bool,
 ) -> [Told; 2] {
+    told_apart(tables, seats, first, begins, shown, FINE).1
+}
+
+/// The same with who arrives first, so many ways to draw told apart: how far a value is from what more of them would say.
+pub fn told_apart(
+    tables: [&Table; 2],
+    seats: [&Seat; 2],
+    first: usize,
+    begins: Begins,
+    shown: bool,
+    fine: (usize, usize),
+) -> (Arrival, [Told; 2]) {
     let race = Match {
         tables,
         seats,
         first,
         begins,
         seen: (!shown).then(|| unseen(seats[0])),
+        fine,
         read: RefCell::default(),
     };
-    let (plans, both, _) = race.settle();
-    [0, 1].map(|q| Told {
+    let (plans, both, found) = race.settle();
+    let told = [0, 1].map(|q| Told {
         hazards: both[q].to_vec(),
         plan: format!("{:?}", plans[q]),
-    })
+    });
+    (found, told)
 }
 
 /// Nothing of what this card does is read: it is worth what a blank card is, for want of reading and not by judgement.
