@@ -358,13 +358,25 @@ fn hands_that_differ_by_what_nothing_needs_are_worth_what_each_is() {
     // taken for one in between are two again
     let hidden = [("Island", 2), ("Flat Denial", 1), ("Slow Jolt", 2)];
     merged_is_whole(6, &there, &hidden);
+    // whoever holds the counterspell may cast the one it milled all the same
+    let there = ["Hill Brute", "Island", "Island"];
+    let hidden = [("Island", 2), ("Grave Denial", 2), ("Blue Sift", 2)];
+    merged_is_whole(3, &there, &hidden);
 }
 /// My life, what they have in play, and the cards of theirs I do not see, two of them in their hand.
 fn merged_is_whole(life: i32, there: &[&str], hidden: &[(&str, usize)]) {
-    let cards = Match::new(
-        &[MOUNTAIN, JOLT],
-        &[ISLAND, MOUNTAIN, OGRE, DENIAL, BALM, SLOW],
-    );
+    let grave = "Counter target spell.\nYou may cast this card from your graveyard.";
+    let theirs = [
+        ISLAND,
+        MOUNTAIN,
+        OGRE,
+        DENIAL,
+        BALM,
+        SLOW,
+        ("Grave Denial", "Instant", "{U}", "", grave),
+        ("Blue Sift", "Instant", "{U}", "", "Mill two cards."),
+    ];
+    let cards = Match::new(&[MOUNTAIN, JOLT], &theirs);
     let of = |list: &[(&str, usize)]| -> Vec<Value> {
         let cards = list.iter().flat_map(|(name, n)| vec![*name; *n]);
         cards.map(|name| at(name, json!({}))).collect()
@@ -552,13 +564,6 @@ fn this_turn(
     graveyard: &[&str],
     lands: &[&str],
 ) -> [Ir; 2] {
-    const SLOW: Printed = (
-        "Slow Jolt",
-        "Sorcery",
-        "{R}",
-        "",
-        "Slow Jolt deals 3 damage to any target.",
-    );
     let mine: [Printed; 12] = [
         MOUNTAIN,
         ISLAND,
