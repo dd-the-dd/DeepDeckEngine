@@ -32,6 +32,8 @@ pub struct Card {
     pub burn: f64,
     pub gain: f64,
     pub draws: u8,
+    /// The cards of its own library it puts into the graveyard.
+    pub mills: u8,
     pub brake: Option<Brake>,
     /// A permanent: it stays where a line finds it.
     pub stays: bool,
@@ -1069,6 +1071,8 @@ impl<C: Chance> Game<'_, C> {
                 offer(3, 0.0, Play::Cast(at, None));
             } else if known.makes.is_some() || known.drops > 0 {
                 offer(if waits { 2 } else { 6 }, 0.0, Play::Cast(at, None));
+            } else if known.mills > 0 && !me.seat.locks.iter().any(|l| l.graveyard) {
+                offer(3, 0.0, Play::Cast(at, None));
             } else if known.draws > 0 && me.seat.library > usize::from(known.draws) {
                 offer(4, f64::from(known.draws), Play::Cast(at, None));
             } else if known.body.is_some() || known.ability.is_some() || known.gain > 0.0 {
@@ -1151,6 +1155,16 @@ impl<C: Chance> Game<'_, C> {
             (Some(unit), _) => self.players[o].loses(self.tables[o], unit),
             (None, Some(Brake::Take)) => self.takes(o),
             _ => self.hurts(q, known.burn),
+        }
+        for _ in 0..known.mills {
+            let seat = &mut self.players[q].seat;
+            if seat.library == 0 {
+                break;
+            }
+            seat.library -= 1;
+            if let Some(card) = self.chance.draw(q) {
+                self.players[q].seat.buries(card);
+            }
         }
         for _ in 0..known.draws {
             self.draw(q);

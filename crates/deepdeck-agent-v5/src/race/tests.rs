@@ -526,3 +526,72 @@ fn a_combination_is_not_a_speed() {
     assert_eq!(simple_turn(2.0, 0.2, 0.0, 20), Some(10));
     is(race.first[0][..4].iter().sum(), 545.0 / 4845.0);
 }
+
+#[test]
+fn what_removes_the_lock_comes_before_what_fills_the_graveyard() {
+    // 0 a 1/1 that mills three, 1 removes the lock, 2 the creature to bring back, 3 brings it back and wins; two mana a turn
+    let mut deck = table(vec![Card::default(); 4]);
+    deck.cards[0] = Card {
+        cost: mana(1),
+        mills: 3,
+        stays: true,
+        body: Some(unit(1.0, 1.0, true).body),
+        ..Card::default()
+    };
+    deck.cards[1] = Card {
+        cost: mana(2),
+        opens: true,
+        ..Card::default()
+    };
+    deck.lines = vec![Line {
+        needs: vec![
+            Need {
+                ways: vec![],
+                stays: false,
+                binned: vec![2],
+            },
+            Need {
+                stays: false,
+                ..need(3, mana(1))
+            },
+        ],
+        wins: true,
+        ..Line::default()
+    }];
+    let none = table(vec![]);
+    let race = |hand: &[u8], locked: bool, body: bool| {
+        let mut they = seat(20.0);
+        they.library = 12;
+        they.hand = hand.to_vec();
+        they.pool = vec![0, 0, 2, 10];
+        they.pool[3] = 0;
+        they.pool.push(10);
+        they.sources = vec![made(0); 2];
+        they.ready = they.sources.clone();
+        if locked {
+            they.locks = vec![Lock {
+                graveyard: true,
+                lines: 0,
+            }];
+        }
+        if body {
+            they.units = vec![unit(1.0, 1.0, true)];
+        }
+        let mut deck = deck.clone();
+        deck.cards.push(Card::default());
+        raced([&deck, &none], [&they, &seat(20.0)], 0, NOW)
+    };
+    // the answer first: the next turn mills three cards of twelve, two of them good, and brings one back
+    let answer = race(&[0, 1, 3], true, false);
+    is(answer.first[0][0], 0.0);
+    is(answer.first[0][1], hits(2, 12, 3));
+    // the mill first: its cards are gone for good, and the graveyard stays empty once it is open
+    is(race(&[1, 3], true, true).chance(0), 0.0);
+    // with nothing to remove the lock, it is its body and no more
+    let milled = race(&[0, 3], true, false);
+    let plain = race(&[3], true, true);
+    is(milled.chance(0), 0.0);
+    is(plain.chance(0), 0.0);
+    // and with no lock it wins this very turn as often
+    is(race(&[0, 3], false, false).first[0][0], hits(2, 12, 3));
+}
