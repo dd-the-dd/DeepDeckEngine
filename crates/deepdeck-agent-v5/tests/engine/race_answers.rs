@@ -3,7 +3,7 @@
 use crate::{Match, Printed, asked, at};
 use deepdeck_agent_v5::race::game::weigh;
 use deepdeck_agent_v5::race::read::{Deck, Reader};
-use deepdeck_agent_v5::race::search::decide;
+use deepdeck_agent_v5::race::search::{Proven, Search, decide};
 use deepdeck_agent_v5::search::comparator::observed_marking;
 use deepdeck_net::{Ir, Live, Map, Marking, Sym, sym};
 use serde_json::{Value, json};
@@ -181,4 +181,45 @@ fn an_answer_they_do_not_see_is_worth_more_kept_until_they_have_spent() {
         "{all}"
     );
     assert!(value(&kept, "pass") > value(&seen, "pass") + 0.1, "{all}");
+}
+
+const ISLAND: Printed = ("Island", "Basic Land — Island", "", "", "{T}: Add {U}.");
+const DENIAL: Printed = ("Flat Denial", "Instant", "{U}", "", "Counter target spell.");
+const BALM: Printed = ("Cold Balm", "Instant", "{U}", "", "You gain 3 life.");
+
+#[test]
+fn their_plays_ranked_are_worth_what_all_their_hands_are() {
+    // the Jolt wins now unless they hold one of the four cards that stop it, two cards out of twelve; else I am dead
+    let cards = Match::new(&[MOUNTAIN, JOLT], &[ISLAND, OGRE, DENIAL, BALM]);
+    let theirs: Vec<Value> = [("Flat Denial", 2), ("Cold Balm", 2), ("Island", 6)]
+        .iter()
+        .flat_map(|(name, n)| vec![at(name, json!({})); *n])
+        .collect();
+    let position = json!({"turnNumber": 5, "activePlayerId": "me", "step": "precombatMain", "players": [
+        {"playerId": "me", "life": 3, "hand": [at("Quick Jolt", json!({}))], "library": vec![at("Mountain", json!({})); 12],
+         "battlefield": [at("Mountain", json!({}))]},
+        {"playerId": "opponent", "life": 3, "library": theirs, "hand": [at("Island", json!({})), at("Island", json!({}))],
+         "battlefield": [at("Hill Brute", json!({})), at("Island", json!({}))]},
+    ]});
+    let (net, reader, mut start) = asked_at(&cards, &position, &[("Mountain", 12.0)]);
+    for (name, n) in [("Flat Denial", 2.0), ("Cold Balm", 2.0), ("Island", 8.0)] {
+        start.set(sym!("lib:opponent:{name}"), n);
+    }
+    let read = |deals: bool| {
+        let asked = reader.asked(&start);
+        let mut search = Search::new(net.clone(), &reader, &asked, 2, None, Proven::default());
+        if deals {
+            search.deal();
+        }
+        search.run(&|s| s.positions() >= 60_000);
+        search.told()
+    };
+    let (ranked, dealt) = (read(false), read(true));
+    let all = format!("{}\n{}", ranked.json(false), dealt.json(false));
+    let best = |of: &Ir| of.get("seen").num().expect("read");
+    let none = 8.0 * 7.0 / (12.0 * 11.0);
+    assert!((best(&ranked) - none).abs() < 1e-3, "{none} {all}");
+    assert!((best(&ranked) - best(&dealt)).abs() < 1e-3, "{all}");
+    let opened = |of: &Ir| of.get("opened").num().expect("a count");
+    assert!(opened(&ranked) < opened(&dealt), "{all}");
 }

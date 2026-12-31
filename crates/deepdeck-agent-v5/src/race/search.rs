@@ -22,6 +22,7 @@
 //! it is a much smaller search, and what it proves of a position is where the full search starts from (`Proven`).
 
 use super::position::{Hidden, Position};
+use super::ranked::{Need, Unseen};
 use super::read::{Reader, Threat};
 use crate::search::mover::Mover;
 use crate::search::turn_tree::Contresort;
@@ -111,6 +112,8 @@ pub(super) enum Kind {
     Open,
     Mine,
     Theirs,
+    /// The other side's choice, some of its plays made with cards I do not see: the worst for me, times the chance to hold it.
+    Ranked,
     Chance,
     End,
     Stuck,
@@ -135,6 +138,74 @@ struct Node {
     /// Nothing under it is left to open.
     spent: bool,
     mark: Mark,
+    plays: Option<Box<Plays>>,
+}
+
+/// A play of theirs, the chance they can make it, what it takes from my chance to win, and what it breaks.
+type Hurt = (Sym, f64, f64, Vec<Sym>);
+
+/// What the plays of a `Ranked` node need, by branch: none for what can be done for sure.
+struct Plays {
+    unseen: Unseen,
+    needs: Vec<Option<Need>>,
+    /// The chances, by ranking already met.
+    known: FxHashMap<Vec<u8>, Vec<f64>>,
+}
+
+impl Plays {
+    /// By branch, the chance that it is the worst I can meet, `worth` being what each leaves me; then the value.
+    /// A branch with no worth yet is left out; none for sure has one: nothing to say.
+    fn read(&mut self, worth: &[Option<f64>]) -> Option<(Vec<f64>, f64)> {
+        let sure = (0..worth.len()).filter(|i| self.needs[*i].is_none());
+        let rest = sure
+            .filter_map(|i| Some((i, worth[i]?)))
+            .min_by(|a, b| a.1.total_cmp(&b.1).then(a.0.cmp(&b.0)))?;
+        let mut order: Vec<u8> = (0..worth.len())
+            .filter(|i| self.needs[*i].is_some() && worth[*i].is_some_and(|w| w < rest.1))
+            .map(|i| i as u8)
+            .collect();
+        let of = |i: &u8| worth[usize::from(*i)].unwrap_or(1.0);
+        order.sort_by(|a, b| of(a).total_cmp(&of(b)).then(a.cmp(b)));
+        let chances = self.chances(&order);
+        let mut odds = vec![0.0; worth.len()];
+        for (i, p) in order.iter().zip(chances) {
+            odds[usize::from(*i)] = p;
+        }
+        odds[rest.0] = (1.0 - odds.iter().sum::<f64>()).max(0.0);
+        let value = odds
+            .iter()
+            .zip(worth)
+            .map(|(p, w)| p * w.unwrap_or(0.0))
+            .sum();
+        Some((odds, value))
+    }
+    fn chances(&mut self, order: &[u8]) -> Vec<f64> {
+        if let Some(known) = self.known.get(order) {
+            return known.clone();
+        }
+        let needs: Vec<&Need> = order
+            .iter()
+            .filter_map(|i| self.needs[usize::from(*i)].as_ref())
+            .collect();
+        let found = self.unseen.firsts(&needs);
+        self.known.insert(order.to_vec(), found.clone());
+        found
+    }
+    /// What to read next: all the plays not settled, taken at the worst they may still be.
+    fn hopes(&mut self, bounds: &[(f64, f64)]) -> Vec<f64> {
+        let worst: Vec<Option<f64>> = bounds
+            .iter()
+            .enumerate()
+            .map(|(i, b)| {
+                Some(if self.needs[i].is_some() {
+                    b.0 - 1e-9
+                } else {
+                    b.0
+                })
+            })
+            .collect();
+        self.read(&worst).map_or(vec![], |found| found.0)
+    }
 }
 
 /// What a position asks for: a kind of node, and its branches still to be made.
@@ -168,6 +239,10 @@ pub struct Search<'a> {
     pub stuck: Map<Sym, i64>,
     /// The branches that lead back to a position on their own way: not gone down again.
     loops: FxHashSet<(u32, u32)>,
+    /// Their hidden plays are ranked by what they do to me, and no hand is dealt; else hands are dealt card by card.
+    ranks: bool,
+    /// Where it began.
+    origin: Marking,
     /// The side that casts and activates nothing.
     mutes: Option<usize>,
     /// What first passes proved, and how many positions it settled or narrowed here.
@@ -252,6 +327,8 @@ impl<'a> Search<'a> {
             unread: 0.0,
             stuck: Map::default(),
             loops: FxHashSet::default(),
+            ranks: true,
+            origin: start.clone(),
             mutes,
             proven,
             closed: 0,
@@ -259,6 +336,11 @@ impl<'a> Search<'a> {
         };
         out.put(start, 0, THEIRS);
         out
+    }
+
+    /// Deals the hidden hands card by card at every choice instead: every hand is read apart. To check the ranking.
+    pub fn deal(&mut self) {
+        self.ranks = false;
     }
 
     /// The position it starts from, the other side's unseen cards named.
@@ -287,6 +369,7 @@ impl<'a> Search<'a> {
             round,
             spent: false,
             mark,
+            plays: None,
         });
         self.known.insert(key, id);
         id
@@ -365,7 +448,13 @@ impl<'a> Search<'a> {
             }
         };
         let mut branches: Vec<Branch> = vec![];
+        let mut plays = (kind == Kind::Ranked).then(|| Box::new(self.unseen(&at)));
         for (p, after, name, mark) in made {
+            // (a play made with cards I do not see: which of them left the unseen ones)
+            let need = plays
+                .as_ref()
+                .filter(|_| p == 0.0)
+                .map(|_| self.used(&at, &after));
             let turned = matches!(
                 (round, self.active(&after)),
                 (0, Some((1, _))) | (1, Some((0, _)))
@@ -374,6 +463,11 @@ impl<'a> Search<'a> {
             if child == id {
                 self.loops.insert((id, id));
                 continue; // (nothing changed: no more than waiting)
+            }
+            if let Some(plays) = &mut plays {
+                plays.needs.push(need);
+                branches.push((p, child, name));
+                continue;
             }
             match branches.iter_mut().find(|(_, to, _)| *to == child) {
                 Some(known) if kind == Kind::Chance => known.0 += p,
@@ -387,7 +481,59 @@ impl<'a> Search<'a> {
         } else {
             kind
         };
-        node.branches = branches;
+        (node.branches, node.plays) = (branches, plays);
+    }
+
+    /// The cards of the other side nobody has named, those of its hand among them.
+    fn unseen(&self, m: &Marking) -> Plays {
+        let pool = named(m, "lib", self.players[1]);
+        Plays {
+            unseen: Unseen {
+                copies: pool.iter().map(|(_, n)| *n as u8).collect(),
+                size: count(&pool) as usize,
+                cards: self.hidden(m, 1) as usize,
+            },
+            needs: vec![],
+            known: FxHashMap::default(),
+        }
+    }
+    fn used(&self, before: &Marking, after: &Marking) -> Need {
+        let o = self.players[1];
+        let pool = named(before, "lib", o).into_iter().enumerate();
+        let gone = pool.flat_map(|(i, (card, n))| {
+            let left = after.at(sym!("lib:{o}:{card}")) as i64;
+            vec![i; (n - left).max(0) as usize]
+        });
+        Need(gone.collect())
+    }
+
+    /// The plays side `i` could make now with cards nobody has named, each with what is left once they are used.
+    fn unseen_plays(&self, m: &Marking, i: usize) -> Vec<(Marking, Sym)> {
+        let o = self.players[i];
+        let hidden = self.hidden(m, i);
+        let pool = named(m, "lib", o);
+        // (two of each at most: a card, and another copy to pay for it)
+        let mut all = m.clone();
+        let lent = |n: i64| n.min(2) as f64;
+        for (card, n) in &pool {
+            all.add(sym!("hand:{o}:{card}"), lent(*n));
+        }
+        let mut out = vec![];
+        for (mut after, name) in self.moves(&all, i) {
+            let mut used = 0;
+            for (card, n) in &pool {
+                let (hand, library) = (sym!("hand:{o}:{card}"), sym!("lib:{o}:{card}"));
+                let gone = (lent(*n) - after.at(hand).min(lent(*n))).max(0.0);
+                // (what the play leaves of the lent ones goes back; those shown before are kept)
+                after.add(hand, gone - lent(*n));
+                after.add(library, -gone);
+                used += gone as i64;
+            }
+            if used > 0 && used <= hidden {
+                out.push((after.compact(), name));
+            }
+        }
+        out
     }
 
     /// One branch per card of the library of `q`, as likely as it has copies there.
@@ -441,7 +587,8 @@ impl<'a> Search<'a> {
         // the cards a library just put into the graveyard, one at a time
         for q in self.players {
             if unnamed_in_graveyard(m, q) > 0 {
-                let made = self.cards(m, q, &[]).into_iter().map(|(p, card)| {
+                let top: Vec<(Sym, i64)> = self.top(m, q).into_iter().map(|c| (c, 1)).collect();
+                let made = self.cards(m, q, &top).into_iter().map(|(p, card)| {
                     let mut after = m.clone();
                     after.add(sym!("lib:{q}:{card}"), -1.0);
                     after.add(sym!("gy:{q}:{card}"), 1.0);
@@ -671,12 +818,33 @@ impl<'a> Search<'a> {
             .find(|t| self.net.enabled(m, t))
             .ok_or(first)?;
         let quick = self.moves(m, i);
+        if self.ranks && self.asks_hand(m, i, mark) {
+            let unseen = self.unseen_plays(m, i);
+            let mut made = vec![(1.0, self.fires(m, step), sym!("resolves"), mark)];
+            made.extend(quick.into_iter().map(|(m, id)| (1.0, m, id, mark)));
+            return Ok(self.ranked(i, made, unseen, mark));
+        }
         if self.asks_hand(m, i, mark) && self.could_answer(m, i) {
             return Ok(Self::hand(m, i, mark));
         }
         let mut made = vec![(1.0, self.fires(m, step), sym!("resolves"), mark)];
         made.extend(quick.into_iter().map(|(m, id)| (1.0, m, id, mark)));
         Ok((self.side(i), made))
+    }
+
+    /// A choice, with what may be done with unseen cards as well.
+    fn ranked(
+        &self,
+        i: usize,
+        mut made: Vec<(f64, Marking, Sym, Mark)>,
+        unseen: Vec<(Marking, Sym)>,
+        mark: Mark,
+    ) -> Next {
+        if unseen.is_empty() {
+            return (self.side(i), made);
+        }
+        made.extend(unseen.into_iter().map(|(m, id)| (0.0, m, id, mark)));
+        (Kind::Ranked, made)
     }
 
     /// Whether this hand is still to be dealt before its player chooses.
@@ -816,10 +984,11 @@ impl<'a> Search<'a> {
         };
         let chooses = if step == "declareBlockers" { 1 - i } else { i };
         let fights = step == "declareBlockers" && self.fights(m);
-        if main && self.asks_hand(m, i, mark) {
+        let ranks = self.ranks && (main || fights) && self.asks_hand(m, chooses, mark);
+        if !ranks && main && self.asks_hand(m, i, mark) {
             return Ok(Self::hand(m, i, mark));
         }
-        if fights && self.asks_hand(m, chooses, mark) && self.could_answer(m, chooses) {
+        if !ranks && fights && self.asks_hand(m, chooses, mark) && self.could_answer(m, chooses) {
             return Ok(Self::hand(m, chooses, mark));
         }
         // (the pass first: what a player does who does not look)
@@ -850,6 +1019,10 @@ impl<'a> Search<'a> {
         if made.is_empty() {
             return Err(sym!("nothing at {step}"));
         }
+        if ranks {
+            let unseen = self.unseen_plays(m, chooses);
+            return Ok(self.ranked(chooses, made, unseen, mark));
+        }
         Ok((self.side(chooses), made))
     }
 
@@ -859,11 +1032,15 @@ impl<'a> Search<'a> {
 
     fn weigh(&mut self, id: u32) {
         let bounds = |n: &Node| (n.low, n.high);
-        let Some((low, high)) = weighed(&self.nodes, id, &bounds) else {
-            return;
-        };
         let sure = weighed(&self.nodes, id, &|n| n.sure).unwrap_or((-1.0, 1.0));
-        let seen = estimated(&self.nodes, id);
+        let ((low, high), seen) = if self.nodes[id as usize].kind == Kind::Ranked {
+            self.ranking(id)
+        } else {
+            let Some(found) = weighed(&self.nodes, id, &bounds) else {
+                return;
+            };
+            (found, estimated(&self.nodes, id))
+        };
         // (a branch that leads back is not gone down again)
         let spent = self.nodes[id as usize]
             .branches
@@ -876,6 +1053,29 @@ impl<'a> Search<'a> {
         node.sure = (node.sure.0.max(sure.0), node.sure.1.min(sure.1));
     }
 
+    /// The bounds and the estimate of a `Ranked` node; the chance of each play, for the explanation, is left on its branch.
+    fn ranking(&mut self, id: u32) -> ((f64, f64), Option<f64>) {
+        let Some(mut plays) = self.nodes[id as usize].plays.take() else {
+            return ((-1.0, 1.0), None);
+        };
+        let of = |get: &dyn Fn(&Node) -> Option<f64>| -> Vec<Option<f64>> {
+            let kids = self.nodes[id as usize].branches.iter();
+            kids.map(|b| get(&self.nodes[b.1 as usize])).collect()
+        };
+        let (low, high) = (of(&|n| Some(n.low)), of(&|n| Some(n.high)));
+        let low = plays.read(&low).map_or(-1.0, |x| x.1);
+        let high = plays.read(&high).map_or(1.0, |x| x.1);
+        let seen = plays.read(&of(&|n| n.seen));
+        let node = &mut self.nodes[id as usize];
+        if let Some((odds, _)) = &seen {
+            for (branch, p) in node.branches.iter_mut().zip(odds) {
+                branch.0 = *p;
+            }
+        }
+        node.plays = Some(plays);
+        ((low, high), seen.map(|x| x.1))
+    }
+
     /// Proven, or nothing left to open under it.
     fn shut(&self, id: u32) -> bool {
         let node = &self.nodes[id as usize];
@@ -884,10 +1084,21 @@ impl<'a> Search<'a> {
 
     /// The branch to go down, none when all of them are settled or lead back.
     fn follow(&mut self, id: u32, path: &[u32]) -> Option<u32> {
+        // (their plays: the largest chance times what is not known of it)
+        let mut hopes = vec![];
+        if let Some(mut plays) = self.nodes[id as usize].plays.take() {
+            let kids = self.nodes[id as usize].branches.iter();
+            let bounds: Vec<(f64, f64)> = kids
+                .map(|b| &self.nodes[b.1 as usize])
+                .map(|n| (n.low, n.high))
+                .collect();
+            hopes = plays.hopes(&bounds);
+            self.nodes[id as usize].plays = Some(plays);
+        }
         let node = &self.nodes[id as usize];
         let gap = |n: &Node| n.high - n.low;
         let mut best: Option<((f64, f64), u32)> = None;
-        for (p, to, _) in &node.branches {
+        for (i, (p, to, _)) in node.branches.iter().enumerate() {
             let kid = &self.nodes[*to as usize];
             if path.contains(to) {
                 self.loops.insert((id, *to));
@@ -899,6 +1110,10 @@ impl<'a> Search<'a> {
             let rank = match node.kind {
                 Kind::Mine => (kid.high, kid.seen.unwrap_or(1.0)),
                 Kind::Theirs => (-kid.low, -kid.seen.unwrap_or(-1.0)),
+                Kind::Ranked => (
+                    hopes.get(i).unwrap_or(&0.0) * gap(kid),
+                    -kid.seen.unwrap_or(-1.0),
+                ),
                 _ => (p * gap(kid), 0.0),
             };
             if best.is_none_or(|(known, _)| rank > known) {
@@ -1026,6 +1241,108 @@ impl<'a> Search<'a> {
         self.mutes.is_none() && root.kind != Kind::Open && root.branches.iter().any(best)
     }
 
+    /// By move of the root: the plays they may hold that hurt the line read after it, each at the moment it hurts the most.
+    /// What it breaks: what I have less of than if they had let it be.
+    pub fn plays(&self) -> Ir {
+        let root = &self.nodes[0];
+        let moves = root.branches.iter().map(|(_, to, name)| {
+            let mut found: Vec<Hurt> = vec![];
+            let (mut at, mut here, mut way) = (self.origin.clone(), 0u32, (*to, *name));
+            for _ in 0..40 {
+                let mark = self.nodes[here as usize].mark;
+                let Ok((_, made)) = self.next(&at, mark) else { break };
+                let round = self.nodes[way.0 as usize].round;
+                let same = |m: &(f64, Marking, Sym, Mark)| {
+                    m.2 == way.1 && self.known.get(&key(&m.1, round, m.3)) == Some(&way.0)
+                };
+                let Some(after) = made.into_iter().find(same) else { break };
+                (at, here) = (after.1, way.0);
+                let node = &self.nodes[here as usize];
+                let value = |b: &Branch| self.nodes[b.1 as usize].seen;
+                let read = |b: &&Branch| value(b).is_some();
+                let on = match node.kind {
+                    Kind::Mine => node.branches.iter().filter(read).max_by(|a, b| {
+                        value(a).partial_cmp(&value(b)).expect("a number")
+                    }),
+                    Kind::Theirs => node.branches.iter().filter(read).min_by(|a, b| {
+                        value(a).partial_cmp(&value(b)).expect("a number")
+                    }),
+                    Kind::Chance => node.branches.iter().max_by(|a, b| a.0.total_cmp(&b.0)),
+                    Kind::Ranked => {
+                        let needs = node.plays.as_ref().map_or(&[][..], |p| &p.needs);
+                        let all = || node.branches.iter().zip(needs);
+                        let rest = all()
+                            .filter(|(b, need)| need.is_none() && value(b).is_some())
+                            .min_by(|a, b| {
+                                value(a.0).partial_cmp(&value(b.0)).expect("a number")
+                            });
+                        let Some((rest, _)) = rest else { break };
+                        self.hurts(&at, here, rest, &mut found);
+                        Some(rest)
+                    }
+                    _ => None,
+                };
+                let Some(next) = on else { break };
+                way = (next.1, next.2);
+            }
+            found.sort_by(|a, b| (b.1 * b.2).total_cmp(&(a.1 * a.2)).then(a.0.cmp(&b.0)));
+            let share = |x: f64| Ir::from((1e4 * x).round() / 1e4);
+            let told = found.into_iter().take(8).map(|(play, p, loss, breaks)| {
+                let breaks: Vec<Ir> = breaks.iter().map(|b| Ir::from(*b)).collect();
+                ir!({"play": play, "chance": share(p), "loss": share(loss), "breaks": Ir::list(breaks)})
+            });
+            ir!({"move": *name, "plays": Ir::list(told.collect::<Vec<Ir>>())})
+        });
+        Ir::list(moves.collect::<Vec<Ir>>())
+    }
+    /// The plays of this node worse for me than `rest`, with their chance, what I lose (chance to win), and what they break.
+    fn hurts(&self, at: &Marking, id: u32, rest: &Branch, found: &mut Vec<Hurt>) {
+        let node = &self.nodes[id as usize];
+        let Ok((_, mut made)) = self.next(at, node.mark) else {
+            return;
+        };
+        // (as when it was opened: what changes nothing is no play)
+        made.retain(|m| self.known.get(&key(&m.1, node.round, m.3)) != Some(&id));
+        let seen = |to: u32| self.nodes[to as usize].seen;
+        let Some(base) = seen(rest.1) else { return };
+        let needs = node.plays.as_ref().map_or(&[][..], |p| &p.needs);
+        let left = made.iter().zip(&node.branches).find(|(_, b)| b.1 == rest.1);
+        let Some(left) = left.map(|(m, _)| self.quiet(&m.1)) else {
+            return;
+        };
+        for ((m, b), need) in made.iter().zip(&node.branches).zip(needs) {
+            let Some(loss) = seen(b.1).map(|v| (base - v) / 2.0) else {
+                continue;
+            };
+            if need.is_none() || b.0 <= 0.0 || loss <= 1e-6 {
+                continue;
+            }
+            let worse = |f: &Hurt| f.0 == b.2 && f.1 * f.2 >= b.0 * loss;
+            if found.iter().any(worse) {
+                continue;
+            }
+            found.retain(|f| f.0 != b.2);
+            found.push((b.2, b.0, loss, self.broken(&left, &self.quiet(&m.1))));
+        }
+    }
+    fn broken(&self, left: &Marking, after: &Marking) -> Vec<Sym> {
+        let (q, o) = (self.players[0], self.players[1]);
+        let mine =
+            ["bf", "gy", "hand", "life", "untapped", "mana"].map(|zone| format!("{zone}:{q}"));
+        let less = left
+            .iter()
+            .filter(|(p, n)| mine.iter().any(|z| p.starts_with(z.as_str())) && after.at(*p) < *n);
+        let mut out: Vec<Sym> = less.map(|(p, _)| p).collect();
+        // (their life I took and would not)
+        let life = sym!("life:{o}");
+        if after.at(life) > left.at(life) {
+            out.push(life);
+        }
+        out.sort_unstable();
+        out.truncate(6);
+        out
+    }
+
     pub fn told(&self) -> Ir {
         // (my chance to win: a game nobody won counts for one half)
         let share = |x: f64| Ir::from((5_000.0 * (x + 1.0)).round() / 10_000.0);
@@ -1049,7 +1366,7 @@ impl<'a> Search<'a> {
             "won": Ir::list((0..self.rounds).map(won).collect::<Vec<Ir>>()),
             "hand": "shown", "opened": self.opened as i64, "positions": self.nodes.len() as i64, "merged": self.merged as i64,
             "valued": self.valued as i64, "closed": self.closed as i64, "narrowed": self.narrowed as i64, "unread": self.unread / self.valued.max(1) as f64, "waiting": kinds(Kind::Open), "loops": self.loops.len() as i64, "mine": kinds(Kind::Mine),
-            "theirs": kinds(Kind::Theirs), "chances": kinds(Kind::Chance), "stuck": Ir::map(stuck.collect::<Vec<_>>())
+            "theirs": kinds(Kind::Theirs), "ranked": kinds(Kind::Ranked), "chances": kinds(Kind::Chance), "stuck": Ir::map(stuck.collect::<Vec<_>>())
         })
     }
 }
@@ -1099,6 +1416,7 @@ pub fn decide(
     search
         .told()
         .with("passes", Ir::list(passes))
+        .with("plays", search.plays())
         .with("proven", known)
         .with("threats", Ir::list(threats.collect::<Vec<Ir>>()))
         .with("seconds", began.elapsed().as_secs_f64())
@@ -1124,6 +1442,13 @@ fn weighed(nodes: &[Node], id: u32, of: &dyn Fn(&Node) -> (f64, f64)) -> Option<
         Kind::Theirs => kids().fold((1.0, 1.0), |(a, b): (f64, f64), (_, (l, h))| {
             (a.min(l), b.min(h))
         }),
+        // (proven only: at the worst they hold everything, at the best nothing)
+        Kind::Ranked => {
+            let needs = node.plays.as_ref().map_or(&[][..], |p| &p.needs);
+            let low = kids().fold(1.0, |a: f64, (_, (l, _))| a.min(l));
+            let sure = kids().zip(needs).filter(|(_, need)| need.is_none());
+            (low, sure.fold(1.0, |a: f64, ((_, (_, h)), _)| a.min(h)))
+        }
         Kind::Chance => kids().fold((0.0, 0.0), |(a, b), (p, (l, h))| (a + p * l, b + p * h)),
         _ => return None,
     })
@@ -1238,6 +1563,7 @@ mod tests {
             at: None,
             round: 0,
             spent: end,
+            plays: None,
             mark: Mark {
                 dealt: [true, dealt],
                 deal: None,

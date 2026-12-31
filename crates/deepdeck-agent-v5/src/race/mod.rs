@@ -7,6 +7,7 @@ pub mod game;
 pub mod opened;
 pub mod plans;
 pub mod position;
+pub mod ranked;
 pub mod read;
 pub mod routes;
 pub mod search;

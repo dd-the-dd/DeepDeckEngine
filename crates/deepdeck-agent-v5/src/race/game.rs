@@ -117,7 +117,7 @@ impl<'a> Game<'a> {
     /// `root`: my decision, my library named. `alone`: a single class for me, my real hand, as if the other side saw it.
     pub fn new(net: Rc<Live>, reader: &'a Reader, root: &Marking, rounds: u8, alone: bool) -> Self {
         let players = [reader.player(0), reader.player(1)];
-        let moves = Search::new(
+        let mut moves = Search::new(
             net.clone(),
             reader,
             &reader.asked(root),
@@ -125,6 +125,8 @@ impl<'a> Game<'a> {
             None,
             Proven::default(),
         );
+        // (what they believe follows from what they do with each hand: the hands are dealt)
+        moves.deal();
         let start = moves.start().expect("not opened yet");
         let hidden = unnamed(&start, players[0]);
         let pool = named(&hidden, "lib", players[0]);
