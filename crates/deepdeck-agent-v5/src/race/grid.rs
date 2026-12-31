@@ -534,7 +534,8 @@ impl<'a> Grid<'a> {
         let found = &found;
         let work = |own: &mut Shared| {
             let mut out = vec![];
-            while let Some((sure, reading, at, _)) = found.get(next.fetch_add(1, Ordering::Relaxed)) {
+            while let Some((sure, reading, at, _)) = found.get(next.fetch_add(1, Ordering::Relaxed))
+            {
                 out.push((*sure, *reading, at.value(*sure, own)));
             }
             out

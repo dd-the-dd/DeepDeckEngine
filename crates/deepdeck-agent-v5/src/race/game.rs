@@ -281,8 +281,12 @@ impl<'a> Game<'a> {
             && mark.cast[0].is_none()
             && let Ok(done) = Finished::of(&self.net, &at)
         {
-            let value = self.values.entry(of(done.marking()));
-            place.value = *value.or_insert_with(|| self.mean(done.marking()));
+            let key = of(done.marking());
+            place.value = match self.values.get(&key) {
+                Some(known) => *known,
+                None => self.mean(done.marking()),
+            };
+            self.values.insert(key, place.value);
             place.done = true;
             self.valued += 1;
             self.unread += usize::from(place.value.is_none());
