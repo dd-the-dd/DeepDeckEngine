@@ -279,11 +279,22 @@ impl TreeAgent {
     }
 
     /// The line chosen is a repetition: it is played on from its first move.
-    pub(super) fn begins_script(&self, played: Option<&Line>) {
+    /// Another line that begins with the first move of a repetition that wins is played as that repetition: the move is the same,
+    /// and what follows it is told to the end.
+    pub(super) fn begins_script(&self, net: &Live, played: Option<&Line>) {
         let found = std::mem::take(&mut *self.scripts.borrow_mut());
-        let mut held = found
-            .into_iter()
-            .find(|script| played.is_some_and(|line| line.label == script.label));
+        let first = played.and_then(|line| {
+            let mut steps = line.steps.iter().map(|step| step.transition);
+            steps.find(|id| !net.transitions.need(*id).is("mana"))
+        });
+        let chosen = |script: &Script| played.is_some_and(|line| line.label == script.label);
+        let same = |script: &Script| {
+            let begins = script.moves.first().and_then(|played| played.first());
+            matches!(script.aim, Aim::Win { .. }) && begins.copied() == first
+        };
+        let at = found.iter().position(chosen);
+        let at = at.or_else(|| found.iter().position(same));
+        let mut held = at.and_then(|at| found.into_iter().nth(at));
         if let Some(script) = &mut held {
             self.count("script.begun");
             script.moves_on();

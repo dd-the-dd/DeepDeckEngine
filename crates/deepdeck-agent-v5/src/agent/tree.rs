@@ -4371,7 +4371,7 @@ impl TreeAgent {
             ),
             _ => *self.plan.borrow_mut() = None,
         }
-        self.begins_script(played);
+        self.begins_script(&seat.net, played);
         let out = if actions.len() == 1 {
             decision.choose(&actions[0])
         } else {
