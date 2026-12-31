@@ -52,8 +52,20 @@ impl Lots {
     pub fn cards(&self) -> i64 {
         self.0.iter().map(|lot| lot.cards).sum()
     }
-    /// Whether as much is known of each of them, for the cards of this pool: any one is then as good as another.
-    pub fn alike(&self, pool: &Pool) -> bool {
+    /// The same cards but one, for each lot it may come from: its player knows which. One alone when as much is known of all of
+    /// them, for the cards of this pool: any one is then as good as another.
+    pub fn less(&self, pool: &Pool) -> Vec<Self> {
+        let lots = if self.alike(pool) { 1 } else { self.0.len() };
+        let made = (0..lots).map(|i| {
+            let mut out = self.0.clone();
+            let from = out.len() - 1 - i;
+            out[from].cards -= 1;
+            out.retain(|lot| lot.cards > 0);
+            Self(out)
+        });
+        made.collect()
+    }
+    fn alike(&self, pool: &Pool) -> bool {
         let same = |c: &(Sym, i64, u8)| {
             self.0
                 .windows(2)

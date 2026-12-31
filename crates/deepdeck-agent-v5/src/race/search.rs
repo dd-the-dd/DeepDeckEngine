@@ -1033,7 +1033,8 @@ impl<'a> Search<'a> {
                     let mut then = mark;
                     if self.asks {
                         let mut lots = self.lots(m, i, mark);
-                        lots.holds(self.hidden(&after, i).max(0));
+                        let lost = lots.holds(self.hidden(&after, i).max(0));
+                        self.held.lost.set(self.held.lost.get() + lost);
                         then.lots[i] = self.number(lots);
                     }
                     (p, after, name, then)
@@ -1101,17 +1102,21 @@ impl<'a> Search<'a> {
                 made.push((1.0, self.net.settle(&after.compact()), card, mark));
             }
             if unnamed > 0 {
-                let mut lots = self.lots(m, i, mark);
-                let alike = lots.alike(&self.pool(m, i));
-                let lost = lots.holds(unnamed - 1) * usize::from(!alike);
-                self.held.lost.set(self.held.lost.get() + lost);
-                let mut then = mark;
-                then.lots[i] = self.number(lots);
                 let mut after = m.clone();
                 if left > 0 {
                     after.add(unsaid, 1.0);
                 }
-                made.push((1.0, after, sym!("a card"), then));
+                let lots = self.lots(m, i, mark).less(&self.pool(m, i));
+                for (n, lots) in lots.into_iter().enumerate() {
+                    let mut then = mark;
+                    then.lots[i] = self.number(lots);
+                    let name = if n == 0 {
+                        sym!("a card")
+                    } else {
+                        sym!("a card, lot {n}")
+                    };
+                    made.push((1.0, after.clone(), name, then));
+                }
             }
             return Some((self.side(i), made));
         }

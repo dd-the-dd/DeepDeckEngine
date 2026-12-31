@@ -309,7 +309,7 @@ fn hidden_answer(darts: i32, hand: &str, alone: bool, positions: usize) -> (f64,
         cards.map(|name| at(name, json!({}))).collect()
     };
     // (at the end of my turn: my second main phase, with nothing to win there, would only make it longer)
-    let position = json!({"turnNumber": 5, "activePlayerId": "me", "step": "end", "players": [
+    let position = json!({"turnNumber": 5, "activePlayerId": "me", "step": "endStep", "players": [
         {"playerId": "me", "life": 4, "hand": [at(hand, json!({}))], "library": of(&library),
          "battlefield": [at("Mountain", json!({})), at("Cinder Hawk", json!({"tapped": true}))]},
         {"playerId": "opponent", "life": 3, "library": of(&[("Stray Spark", 2), ("Island", 2)]),
@@ -340,29 +340,6 @@ fn a_hidden_answer_is_worth_what_it_is_by_hand() {
 /// Development tests, to remove before the merge.
 mod development {
     use super::*;
-
-    #[test]
-    fn counts() {
-        let mut told = vec![];
-        for alone in [true, false] {
-            let (found, all) = hidden_answer(1, "Iron Dart", alone, 200_000);
-            let at = all.find("\"horizons\"").expect("told");
-            let all = &all[at..];
-            let parts: Vec<&str> = all
-                .split("\"line\"")
-                .map(|p| &p[..p.len().min(60)])
-                .collect();
-            let heads = all
-                .match_indices("\"horizon\":")
-                .map(|(i, _)| &all[i..(i + 260).min(all.len())]);
-            told.push(format!(
-                "{alone} {found} {:?} {}",
-                heads.collect::<Vec<_>>(),
-                parts.len()
-            ));
-        }
-        panic!("{}", told.join("\n"));
-    }
 
     #[test]
     fn the_other_hands_of_the_hidden_answer() {
