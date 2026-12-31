@@ -18,7 +18,7 @@
 //! unseen cards as likely as any other (`unseen`); I then answer that plan with the hand I have. Mine is made against its hidden
 //! cards, counted the same way.
 //!
-//! Estimates, and no bounds: a card that is seen among others comes at its middle place among them; cards that draw or look are
+//! Estimates, and no bounds: a card seen among others comes at one of three places among them, a land or an answer at its middle one; cards that draw or look are
 //! so many cards more; what the answers and the looks still to draw will cost is the mana they cost on average; two colours
 //! still missing are found independently; a creature that grows with the graveyard does so at its expected pace; both sides'
 //! times are put together as if neither depended on the other. Not read at all: abilities that take life, planeswalkers, what
@@ -105,6 +105,8 @@ struct Trade {
     back: bool,
     /// It stands in the way of one attacker.
     wall: Option<(Body, u8)>,
+    /// Once only, before it attacks itself.
+    once: bool,
     /// The first renewal it can be there.
     late: u8,
 }
@@ -118,6 +120,7 @@ const NOTHING: Trade = Trade {
     unless: None,
     back: false,
     wall: None,
+    once: false,
     late: 0,
 };
 
@@ -151,6 +154,9 @@ struct Answers {
     hidden: usize,
     /// The mana it has, before its next lands.
     lands: f64,
+    /// By how many of its renewals it is behind the side it answers, and the draws it makes before that side's first turn.
+    after: usize,
+    early: usize,
 }
 
 /// A threat once it is played: which, and when it comes.
@@ -308,26 +314,31 @@ fn used(plan: Plan, at: usize) -> bool {
 }
 
 impl Answers {
-    fn new(table: &Table, seat: &Seat, plan: Plan) -> Self {
+    fn new(table: &Table, seat: &Seat, plan: Plan, (after, early): (usize, usize)) -> Self {
         let lands: f64 = seat.sources.iter().map(|s| f64::from(s.made)).sum();
         let mut out = Self {
             size: seat.pool.iter().map(|n| usize::from(*n)).sum(),
             hidden: seat.hidden,
             lands,
+            after,
+            early,
             ..Self::default()
         };
         let card = |c: u8| &table.cards[usize::from(c)];
         let late = |mana: u8| (f64::from(mana) - lands).clamp(0.0, 90.0) as u8;
-        let wall = |body: Body, card: u8, late: u8| Trade {
+        // (one that attacks can block before: what is there or has just come is not tapped yet)
+        let wall = |body: Body, card: u8, late: u8, stays: u8| Trade {
             wall: Some((body, card)),
-            late,
+            once: plan.holds < stays,
+            late: late + after as u8,
             ..NOTHING
         };
-        if plan.holds > 0 {
-            let there = seat.units.iter().filter(|u| !u.body.apart);
-            out.known
-                .extend(there.map(|u| wall(u.body, u.card.unwrap_or(NOBODY), 0)));
-        }
+        let there = seat.units.iter().filter(|u| !u.body.apart);
+        let there = there.filter(|u| plan.holds > 0 || after > 0 && !u.tapped);
+        out.known.extend(there.map(|u| Trade {
+            late: 0,
+            ..wall(u.body, u.card.unwrap_or(NOBODY), 0, 1)
+        }));
         if plan.strips {
             let there = seat.play.iter().filter_map(|(c, _)| strip(card(*c)));
             out.known.extend(there);
@@ -343,9 +354,9 @@ impl Answers {
                 out.known.push(Trade { late, ..found });
             } else if let Some(body) = known
                 .body
-                .filter(|b| plan.holds > 1 && !b.apart && !known.land && castable(known))
+                .filter(|b| !b.apart && !known.land && castable(known))
             {
-                out.known.push(wall(body, *c, late(known.cost.mana)));
+                out.known.push(wall(body, *c, late(known.cost.mana), 2));
             }
             if let Some(found) = strip(known).filter(|_| plan.strips) {
                 let late = known.ties.map_or(0, |_| 1);
@@ -359,9 +370,11 @@ impl Answers {
             let found = found
                 .or_else(|| Some((strip(known).filter(|_| plan.strips)?, Cost::default())))
                 .or_else(|| {
-                    let body = known.body.filter(|_| plan.holds > 1 && !known.land)?;
-                    castable(known)
-                        .then_some((wall(body, u8::try_from(c).unwrap_or(NOBODY), 0), known.cost))
+                    let body = known.body.filter(|_| !known.land)?;
+                    castable(known).then_some((
+                        wall(body, u8::try_from(c).unwrap_or(NOBODY), 0, 2),
+                        known.cost,
+                    ))
                 });
             let Some((found, cost)) = found else { continue };
             // (the same exchange at the same price is one class)
@@ -417,6 +430,8 @@ impl Sheet {
         tables: [&Table; 2],
         seats: [&Seat; 2],
         begins: Option<Begins>,
+        // (the other side has the turn, and its draw is behind it)
+        behind: bool,
         plans: [Plan; 2],
     ) -> Self {
         let ([table, their], [me, it], [plan, other]) = (tables, seats, plans);
@@ -447,7 +462,12 @@ impl Sheet {
         let targets = is_target(it, their);
         let now = usize::from(it.units.is_empty());
         let mut away = 0;
-        let mut stops = Answers::new(their, it, other);
+        let mut stops = {
+            // (who has the turn is ahead of the other's answers to come)
+            let after = usize::from(begins.is_some());
+            let turn = begins.is_none() && !behind;
+            Answers::new(their, it, other, (after, usize::from(turn)))
+        };
         let mut answers: Vec<usize> = vec![];
         for (at, c) in &hand {
             let known = card(c);
@@ -891,7 +911,10 @@ impl Sheet {
     }
     /// The renewal the `k`th of `of` such cards comes on, `seen` seen in all: its middle place among them.
     fn comes(&self, k: usize, of: usize, seen: usize) -> usize {
-        let place = k * (seen + 1) / (of + 1);
+        self.when(k * (seen + 1) / (of + 1))
+    }
+    /// The renewal that card seen comes on, counted from 1.
+    fn when(&self, place: usize) -> usize {
         (0..MOST - 1)
             .find(|i| self.seen(*i) >= place)
             .unwrap_or(MOST - 1)
@@ -1021,7 +1044,10 @@ impl Sheet {
                     }
                     // (one that dies alone stops one attack)
                     let stops = wall.toughness > next.power || wall.power >= next.toughness;
-                    return if stops {
+                    // (it is not attacked into: the turn is lost, and no more)
+                    return if trade.once && !stops {
+                        0.0
+                    } else if stops && !trade.once {
                         dealt[n] - before
                     } else {
                         next.power.min(dealt[n] - before)
@@ -1078,7 +1104,7 @@ impl Sheet {
     /// The answers the other side has by the renewal `n`, with their odds.
     fn worlds(&self, n: usize) -> Vec<World> {
         let it = &self.answers;
-        let seen = (it.hidden + n).min(it.size);
+        let seen = (it.hidden + n + it.early).min(it.size);
         let mut out: Vec<(f64, Vec<Trade>)> = vec![];
         let mut open: Vec<(f64, usize, usize, Vec<Trade>)> = vec![(1.0, it.size, seen, vec![])];
         for (trade, copies, mana) in &it.drawn {
@@ -1107,7 +1133,9 @@ impl Sheet {
                         let place = i * (seen + 1) / (k + 1);
                         let drawn = place.saturating_sub(it.hidden);
                         let paid = (f64::from(*mana) - it.lands).max(0.0) as usize;
-                        let late = drawn.max(paid).min(MOST) as u8;
+                        let late = drawn.saturating_sub(it.early).max(paid);
+                        let wall = if trade.wall.is_some() { it.after } else { 0 };
+                        let late = (late + if drawn > 0 { 0 } else { wall }).min(MOST) as u8;
                         picked.push(Trade { late, ..*trade });
                     }
                     next.push((q, size - copies, left - k, picked));
@@ -1207,37 +1235,37 @@ impl Sheet {
             if p * q < RARE {
                 continue;
             }
-            let mut open = open;
-            let before = reading.list.len();
-            if k > 0 && usable {
-                for i in 1..=k {
-                    let when = self.comes(i, k, reading.seen);
-                    reading.list.push((of, when));
-                }
-                let won = self.wins(reading, open);
-                reading.out += p * q * reading.weigh(won);
-                open &= !won;
+            let next = (at + 1, picked + k);
+            let rest = (size - copies, left - k);
+            if k == 0 || !usable {
+                self.draws(reading, next, rest, p * q, open);
+                continue;
             }
-            self.draws(
-                reading,
-                (at + 1, picked + k),
-                (size - copies, left - k),
-                p * q,
-                open,
-            );
-            reading.list.truncate(before);
+            // (when the first of them comes: early, in the middle or late, a third each; the others spread behind it)
+            let times = [1.0, 3.0, 5.0].map(|part: f64| {
+                let first = 1.0 - (1.0 - part / 6.0).powf(1.0 / k as f64);
+                let place = |i: usize| first + (1.0 - first) * i as f64 / k as f64;
+                let place = |i: usize| (place(i) * reading.seen as f64).ceil() as usize;
+                std::array::from_fn::<usize, PICKED, _>(|i| self.when(place(i.min(k - 1)).max(1)))
+            });
+            let before = reading.list.len();
+            for (t, when) in times.iter().enumerate() {
+                // (the same time is read once)
+                if times[..t].contains(when) {
+                    continue;
+                }
+                let share = times.iter().filter(|w| *w == when).count() as f64 / 3.0;
+                reading.list.extend(when.iter().take(k).map(|w| (of, *w)));
+                let won = self.wins(reading, open);
+                reading.out += p * q * share * reading.weigh(won);
+                self.draws(reading, next, rest, p * q * share, open & !won);
+                reading.list.truncate(before);
+            }
         }
     }
 
     /// The chance that one of the lines is there, over the worlds still open.
     fn lines(&self, reading: &Reading, open: u64, left: usize, size: usize) -> f64 {
-        let again = self.ways.first().map_or(0.0, |w| {
-            1.0 - none(
-                copies_of(&self.pool, w.again).min(self.size),
-                self.size.max(1),
-                reading.seen,
-            )
-        });
         let mut out = 0.0;
         for (mask, tax, mana) in &reading.groups {
             let of = mask & open;
@@ -1248,16 +1276,53 @@ impl Sheet {
             let pieced = self.pieced(reading.n, f64::from(most) - f64::from(*tax), left, size);
             for (w, world) in reading.worlds.iter().enumerate() {
                 if of >> w & 1 == 1 {
-                    // (a piece countered or taken has to be found again)
                     let stops = world
                         .trades
                         .iter()
                         .filter(|t| (t.stack || t.held) && usize::from(t.late) <= reading.n);
-                    out += world.odds * pieced * again.powi(stops.count() as i32);
+                    let stops = stops.count();
+                    out += world.odds
+                        * if stops == 0 {
+                            pieced
+                        } else {
+                            let mana = f64::from(most) - f64::from(*tax);
+                            let again = self.ways.iter();
+                            let again = again.filter(|w| w.mana <= mana && w.late <= reading.n);
+                            let again = again.map(|w| self.again(w, stops, left, size));
+                            again.fold(0.0, f64::max)
+                        };
                 }
             }
         }
         out
+    }
+
+    /// The chance that this line is there with `stops` pieces countered or taken: the piece hardest to find has to be found so
+    /// many times more, the other needs among the other cards.
+    fn again(&self, way: &Way, stops: usize, seen: usize, size: usize) -> f64 {
+        let copies = copies_of(&self.pool, way.again).min(size);
+        let least = stops + usize::from(way.needs.contains(&way.again));
+        let rest = way.needs.iter().filter(|n| **n != way.again);
+        let rest: Vec<usize> = rest
+            .map(|n| copies_of(&self.pool, n & !way.again))
+            .collect();
+        let found = (least..=copies.min(seen)).map(|k| {
+            let (size, seen) = (size - copies, seen - k);
+            let mut all = 0.0;
+            for missed in 0u32..1 << rest.len().min(6) {
+                let of = rest.iter().enumerate();
+                let of = of.filter(|(i, _)| missed >> i & 1 == 1);
+                let miss: usize = of.map(|(_, n)| *n).sum();
+                let sign = if missed.count_ones() % 2 == 0 {
+                    1.0
+                } else {
+                    -1.0
+                };
+                all += sign * none(miss.min(size), size.max(1), seen.min(size));
+            }
+            odds(copies, size + copies, seen + k, k) * all
+        });
+        found.sum()
     }
 
     /// The chance that every need of one of the lines is met with `seen` cards of the `size` that are no land and no threat.
@@ -1478,7 +1543,8 @@ impl Match<'_> {
         let begins = (q == self.first).then_some(self.begins);
         let of = |x: usize| (self.tables[x], self.seats[x], plans[x]);
         let ((table, seat, plan), (their, it, other)) = (of(q), of(1 - q));
-        Sheet::new([table, their], [seat, it], begins, [plan, other]).hazard()
+        let behind = begins.is_none() && self.begins != Begins::Turn;
+        Sheet::new([table, their], [seat, it], begins, behind, [plan, other]).hazard()
     }
     fn told(&self, both: &[[f64; MOST]; 2]) -> Arrival {
         let first = self.first;
@@ -1767,7 +1833,8 @@ mod tests {
         me.units = vec![there(Body::default()), there(Body::default())];
         me.graveyard = vec![0; 3];
         let it = seat(0, &[]);
-        let won = |me: &Seat| Sheet::new([&table, &empty], [me, &it], None, [FIRST; 2]).won(8);
+        let won =
+            |me: &Seat| Sheet::new([&table, &empty], [me, &it], None, true, [FIRST; 2]).won(8);
         assert!(won(&me) > 0.0);
         me.locks.push(Lock {
             graveyard: true,
@@ -1789,7 +1856,7 @@ mod tests {
         let (me, it) = (seat(4, &[4, 4, 4, 28]), seat(0, &[40]));
         let miss = |copies: i64, n: i64| comb(40 - copies, n) as f64 / comb(40, n) as f64;
         let read = |mine: &Table| {
-            let sheet = Sheet::new([mine, &none], [&me, &it], None, [FIRST; 2]);
+            let sheet = Sheet::new([mine, &none], [&me, &it], None, true, [FIRST; 2]);
             (0..8).map(|n| sheet.won(n)).collect::<Vec<f64>>()
         };
         for (n, found) in read(&mine).into_iter().enumerate() {
@@ -1824,7 +1891,7 @@ mod tests {
         let mut it = seat(0, &[40]);
         let blocks = Plan { holds: 1, ..FIRST };
         let when = |me: &Seat, it: &Seat| {
-            let sheet = Sheet::new([&none, &none], [me, it], None, [FIRST, blocks]);
+            let sheet = Sheet::new([&none, &none], [me, it], None, true, [FIRST, blocks]);
             sheet.hazard().iter().position(|h| *h >= 1.0)
         };
         assert_eq!(when(&me, &it), Some(3));
@@ -2029,7 +2096,8 @@ mod tests {
         let mut me = seat(3, &[4, 36]);
         me.hand = vec![0];
         let mut it = seat(3, &[0, 40]);
-        let read = |it: &Seat| Sheet::new([&mine, &their], [&me, it], None, [FIRST; 2]).won(0);
+        let read =
+            |it: &Seat| Sheet::new([&mine, &their], [&me, it], None, true, [FIRST; 2]).won(0);
         is(read(&it), 1.0);
         it.hand = vec![0];
         is(read(&it), 0.1);
@@ -2106,7 +2174,8 @@ mod tests {
         let mut me = seat(3, &[40]);
         me.hidden = 3;
         let it = seat(0, &[40]);
-        let read = |me: &Seat| Sheet::new([&table, &plain()], [me, &it], None, [FIRST; 2]).hazard();
+        let read =
+            |me: &Seat| Sheet::new([&table, &plain()], [me, &it], None, true, [FIRST; 2]).hazard();
         let hidden = read(&me);
         me.hidden = 0;
         me.hand = vec![0; 3];
@@ -2128,7 +2197,7 @@ mod tests {
         let mut me = seat(3, &[2, 38]);
         me.hidden = 5;
         let it = seat(0, &[40]);
-        let sheet = Sheet::new([&table, &plain()], [&me, &it], None, [FIRST; 2]);
+        let sheet = Sheet::new([&table, &plain()], [&me, &it], None, true, [FIRST; 2]);
         // held or drawn by the first turn, two attacks later
         is(sheet.won(1), 0.0);
         let found = sheet.won(3);
@@ -2160,7 +2229,8 @@ mod tests {
         let mut me = seat(2, &[0, 10, 30]);
         me.hand = vec![0];
         let it = seat(0, &[40]);
-        let read = |me: &Seat| Sheet::new([&table, &plain()], [me, &it], None, [FIRST; 2]).won(3);
+        let read =
+            |me: &Seat| Sheet::new([&table, &plain()], [me, &it], None, true, [FIRST; 2]).won(3);
         is(read(&me), 1.0);
         me.sources = vec![source(1); 2];
         let found = read(&me);
@@ -2197,7 +2267,7 @@ mod tests {
         let mut it = seat(0, &[40]);
         it.life = 14.0;
         let when = |me: &Seat| {
-            let sheet = Sheet::new([&table, &plain()], [me, &it], None, [FIRST; 2]);
+            let sheet = Sheet::new([&table, &plain()], [me, &it], None, true, [FIRST; 2]);
             sheet.hazard().iter().position(|h| *h >= 1.0)
         };
         let grown = when(&me).expect("it wins");
@@ -2384,12 +2454,14 @@ mod tests {
                 begins: Begins::Turn,
                 turns,
             };
-            let played = duel.opened(4_000, 0.0);
+            let played = duel.opened(12_000, 0.0);
             let both = told(tables, seats, 0, Begins::Turn, true);
             let cut = |q: usize| both[q].hazards[..turns].to_vec();
             let read = super::super::opened::in_turn(&cut(0), &cut(1));
             let (one, two) = (played.chance(0), played.chance(1));
-            worst = worst.max((read.0 - one).abs()).max((read.1 - two).abs());
+            // (what was not played out may be either's)
+            let off = |read: f64, least: f64| (least - read).max(read - least - played.unseen);
+            worst = worst.max(off(read.0, one)).max(off(read.1, two));
             let by = |q: usize| {
                 both[q]
                     .by()
