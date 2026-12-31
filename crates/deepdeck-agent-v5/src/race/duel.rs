@@ -474,6 +474,7 @@ fn together(sum: Cost, more: &Cost) -> Cost {
         others: sum.others.saturating_add(more.others),
         life: sum.life.saturating_add(more.life),
         helpers: sum.helpers.saturating_add(more.helpers),
+        lands: sum.lands.saturating_add(more.lands),
         creatures: sum.creatures.saturating_add(more.creatures),
     }
 }
