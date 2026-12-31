@@ -81,6 +81,7 @@ fn need(card: u8, cost: Cost) -> Need {
         }],
         stays: true,
         binned: vec![],
+        passing: vec![],
     }
 }
 /// Side 0 is me.
@@ -524,6 +525,7 @@ fn what_removes_the_lock_comes_before_what_fills_the_graveyard() {
                 ways: vec![],
                 stays: false,
                 binned: vec![2],
+                passing: vec![],
             },
             Need {
                 stays: false,

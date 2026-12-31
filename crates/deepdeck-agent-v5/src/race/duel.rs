@@ -54,6 +54,79 @@ pub struct Card {
     pub frail: bool,
     /// In play, for this much and itself tapped, a land of the other side makes nothing in its next turn.
     pub ties: Option<Cost>,
+    // (what follows is read by the routes alone, `routes`: the race played turn by turn does not know it)
+    /// Used, it goes to the graveyard: a spell, or a permanent that is its own cost.
+    pub bins: bool,
+    /// What it puts in the graveyard, it does on entering and no more: in play, it fills nothing again.
+    pub spent: bool,
+    /// Its card types, a bit each, in the order of the net's places that count them in a graveyard.
+    pub types: u16,
+    /// How it grows once in play.
+    pub grows: Option<Growth>,
+    /// The body it has once something is true.
+    pub grown: Option<Grown>,
+    /// The cards of the other side it cannot take out of play, by rank under 64.
+    pub misses: u64,
+    /// In play, for this much and itself tapped, one creature of the other side does nothing that turn; and those it cannot
+    /// take, by rank under 64.
+    pub pins: Option<(Cost, u64)>,
+    /// In play, what each creature of either side costs its player a turn.
+    pub rent: u8,
+    /// In play, what it destroys all at once, itself with it: one entry for each choice of what.
+    pub sweeps: Vec<Sweep>,
+    /// The cards of its own side it can put into the graveyard.
+    pub throws: Vec<Throw>,
+    /// The cards that can be the other ones its cost takes, by rank under 64; none told: any.
+    pub fits: u64,
+    /// What it costs in mana alone, when its cost takes other cards.
+    pub full: Option<Cost>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Sweep {
+    pub mana: u8,
+    /// Mana to pay on an earlier turn, for what grows on it first; and what it has then.
+    pub before: u8,
+    pub level: u8,
+    /// The cards of the other side it destroys, by rank under 64.
+    pub hits: u64,
+}
+
+/// A card that can go to the graveyard, from the hand or from play.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Throw {
+    pub card: u8,
+    pub mana: u8,
+    /// It has to be in play; off: in hand.
+    pub from_play: bool,
+    /// One of these has to be in the graveyard, by rank under 64; 0: nothing.
+    pub with: u64,
+}
+
+/// A creature that grows each time one of these cards of its side is used.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Growth {
+    /// By rank under 64.
+    pub by: u64,
+    pub each: f64,
+    /// The power it does not pass.
+    pub to: f64,
+    /// It is the graveyard that feeds it: nothing while that is closed.
+    pub yard: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum When {
+    /// So many card types in its side's graveyard.
+    Types(u8),
+    /// One of these cards on top of its library, looked at once a turn.
+    Top(u64),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Grown {
+    pub body: Body,
+    pub when: When,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -124,6 +197,8 @@ pub struct Need {
     pub stays: bool,
     /// Met too with one of these in the graveyard.
     pub binned: Vec<u8>,
+    /// The ways that put one there on entering and no more: in play, they meet nothing again.
+    pub passing: Vec<u8>,
 }
 
 /// Pieces that do something together.
@@ -184,6 +259,8 @@ pub struct Seat {
     pub locks: Vec<Lock>,
     /// The cards on top of the library that are known, the next one last. They are not in `pool`.
     pub top: Vec<u8>,
+    /// The card types its graveyard holds (`Card::types`).
+    pub types: u16,
 }
 
 impl Seat {
@@ -715,18 +792,20 @@ impl Player {
     pub(super) fn missing(&self, line: &Line) -> Vec<usize> {
         let mut hand = self.seat.hand.clone();
         let mut play: Vec<u8> = self.seat.play.iter().map(|(c, _)| *c).collect();
-        let mut used = |cards: &mut Vec<u8>, need: &Need| {
-            let at = cards
-                .iter()
-                .position(|c| need.ways.iter().any(|w| w.card == *c && w.finds.is_none()));
+        let used = |cards: &mut Vec<u8>, need: &Need, there: bool| {
+            let meets = |c: &u8| {
+                need.ways.iter().any(|w| w.card == *c && w.finds.is_none())
+                    && (!there || !need.passing.contains(c))
+            };
+            let at = cards.iter().position(meets);
             at.map(|at| cards.remove(at)).is_some()
         };
         (0..line.needs.len())
             .filter(|i| {
                 let need = &line.needs[*i];
                 !(need.binned.iter().any(|c| self.seat.graveyard.contains(c))
-                    || need.stays && used(&mut play, need)
-                    || used(&mut hand, need))
+                    || need.stays && used(&mut play, need, true)
+                    || used(&mut hand, need, false))
             })
             .collect()
     }
@@ -843,6 +922,7 @@ impl<C: Chance> Game<'_, C> {
             }
             let there = play.iter().position(|(card, since)| {
                 need.stays
+                    && !need.passing.contains(card)
                     && need.ways.iter().any(|w| {
                         w.card == *card
                             && w.finds.is_none()

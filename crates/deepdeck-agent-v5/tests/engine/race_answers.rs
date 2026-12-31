@@ -21,7 +21,7 @@ const OGRE: Printed = ("Hill Brute", "Creature — Ogre", "{2}{R}", "3/3", "");
 const WALL: Printed = ("Old Rampart", "Creature — Wall", "{2}", "0/4", "Defender");
 
 /// My decision at this position of the Engine, my library named, and what reads it.
-fn asked_at(
+pub fn asked_at(
     cards: &Match,
     position: &Value,
     library: &[(&str, f64)],

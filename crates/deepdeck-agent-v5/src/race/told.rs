@@ -2,7 +2,8 @@
 //! two, a card named by its rank.
 
 use super::duel::{
-    Begins, Body, Brake, Card, Cost, Duel, Line, Lock, Need, Race, Seat, Source, Table, Unit, Way,
+    Begins, Body, Brake, Card, Cost, Duel, Grown, Growth, Line, Lock, Need, Race, Seat, Source,
+    Sweep, Table, Throw, Unit, Way, When,
 };
 use super::routes::arrival;
 use deepdeck_net::{Ir, ir};
@@ -90,6 +91,40 @@ fn card(of: &Ir) -> Card {
         wastes: of.get("wastes").truthy(),
         frail: of.get("frail").truthy(),
         ties: some(of.get("ties"), cost),
+        bins: of.get("bins").truthy(),
+        spent: of.get("spent").truthy(),
+        types: number(of, "types") as u16,
+        grows: some(of.get("grows"), |g| Growth {
+            by: number(g, "by") as u64,
+            each: number(g, "each"),
+            to: number(g, "to"),
+            yard: g.get("yard").truthy(),
+        }),
+        grown: some(of.get("grown"), |g| Grown {
+            body: body(g.get("body")),
+            when: if g.get("top").is_null() {
+                When::Types(byte(g, "types"))
+            } else {
+                When::Top(number(g, "top") as u64)
+            },
+        }),
+        misses: number(of, "misses") as u64,
+        pins: some(of.get("pins"), |p| (cost(p), number(p, "misses") as u64)),
+        rent: byte(of, "rent"),
+        sweeps: each(of.get("sweeps"), |s| Sweep {
+            mana: byte(s, "mana"),
+            before: byte(s, "before"),
+            level: byte(s, "level"),
+            hits: number(s, "hits") as u64,
+        }),
+        throws: each(of.get("throws"), |t| Throw {
+            card: byte(t, "card"),
+            mana: byte(t, "mana"),
+            from_play: t.get("play").truthy(),
+            with: number(t, "with") as u64,
+        }),
+        fits: number(of, "fits") as u64,
+        full: some(of.get("full"), cost),
     }
 }
 fn line(of: &Ir) -> Line {
@@ -105,6 +140,7 @@ fn line(of: &Ir) -> Line {
             ways: each(n.get("ways"), way),
             stays: n.get("stays").truthy(),
             binned: bytes(n.get("binned")),
+            passing: bytes(n.get("passing")),
         }),
         wins: of.get("wins").truthy(),
         burn: number(of, "burn"),
@@ -130,6 +166,7 @@ fn seat(of: &Ir) -> Seat {
         ready: some(of.get("ready"), |r| each(r, source)).unwrap_or_else(|| sources.clone()),
         sources,
         top: bytes(of.get("top")),
+        types: number(of, "types") as u16,
         locks: each(of.get("locks"), |l| Lock {
             graveyard: l.get("graveyard").truthy(),
             lines: number(l, "lines") as u64,
@@ -168,7 +205,11 @@ pub fn case(of: &Ir) -> Ir {
     // (the estimate of a leaf beside it, and what it left unread)
     let found = arrival(duel.tables, duel.seats, duel.first, duel.begins, true);
     let estimate = found.value().map_or(Ir::Null, |v| Ir::from(2.0 * v - 1.0));
+    // (and when each side arrives, which a chance near 0 or 1 does not show)
+    let both = super::routes::told(duel.tables, duel.seats, duel.first, duel.begins, true);
+    let by = |q: usize| Ir::list(both[q].by().into_iter().map(Ir::from).collect::<Vec<Ir>>());
     say(&race, duel.first)
+        .with("arrives", Ir::list([by(0), by(1)]))
         .with("exact", race.value(0))
         .with("estimate", estimate)
         .with("left", found.unread)
