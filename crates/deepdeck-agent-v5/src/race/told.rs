@@ -1,0 +1,172 @@
+//! A race given as JSON, for the studies: `{"tables", "seats", "first", "begins", "turns", "draws"}`, two of each of the first
+//! two, a card named by its rank.
+
+use super::duel::{
+    Begins, Body, Brake, Card, Cost, Duel, Line, Lock, Need, Orders, Race, Seat, Source, Table,
+    Unit, Way,
+};
+use deepdeck_net::{Ir, ir};
+
+fn number(of: &Ir, key: &str) -> f64 {
+    of.get(key).num().unwrap_or(0.0)
+}
+fn byte(of: &Ir, key: &str) -> u8 {
+    number(of, key).clamp(0.0, 255.0) as u8
+}
+fn bytes(of: &Ir) -> Vec<u8> {
+    let small = |x: &Ir| x.num().unwrap_or(0.0).clamp(0.0, 255.0) as u8;
+    of.items().iter().map(small).collect()
+}
+fn some<T>(of: &Ir, read: impl Fn(&Ir) -> T) -> Option<T> {
+    (!of.is_null()).then(|| read(of))
+}
+fn each<T>(of: &Ir, read: impl Fn(&Ir) -> T) -> Vec<T> {
+    of.items().iter().map(read).collect()
+}
+
+fn cost(of: &Ir) -> Cost {
+    let pips = bytes(of.get("pips"));
+    Cost {
+        mana: byte(of, "mana"),
+        pips: std::array::from_fn(|i| pips.get(i).copied().unwrap_or(0)),
+        others: byte(of, "others"),
+        life: byte(of, "life"),
+    }
+}
+fn source(of: &Ir) -> Source {
+    Source {
+        made: byte(of, "made"),
+        colours: byte(of, "colours"),
+        life: byte(of, "life"),
+    }
+}
+fn body(of: &Ir) -> Body {
+    let is = |key: &str| of.get(key).truthy();
+    Body {
+        power: number(of, "power"),
+        toughness: number(of, "toughness"),
+        flies: is("flies"),
+        reaches: is("reaches"),
+        haste: is("haste"),
+        apart: is("apart"),
+    }
+}
+fn brake(of: &Ir) -> Brake {
+    match of.kind() {
+        "counter" => Brake::Counter {
+            unless: some(of.get("unless"), |_| byte(of, "unless")),
+        },
+        "kill" => Brake::Kill {
+            upto: of.get("upto").num().unwrap_or(f64::INFINITY),
+        },
+        _ => Brake::Take,
+    }
+}
+fn card(of: &Ir) -> Card {
+    Card {
+        cost: cost(of.get("cost")),
+        land: of.get("land").truthy(),
+        makes: some(of.get("makes"), source),
+        slow: of.get("slow").truthy(),
+        drops: byte(of, "drops"),
+        body: some(of.get("body"), body),
+        burn: number(of, "burn"),
+        gain: number(of, "gain"),
+        draws: byte(of, "draws"),
+        mills: byte(of, "mills"),
+        brake: some(of.get("brake"), brake),
+        stays: of.get("stays").truthy(),
+        opens: of.get("opens").truthy(),
+        ability: some(of.get("ability"), |a| {
+            (cost(a.get("cost")), number(a, "life"))
+        }),
+    }
+}
+fn line(of: &Ir) -> Line {
+    let way = |w: &Ir| Way {
+        card: byte(w, "card"),
+        cost: cost(w.get("cost")),
+        delay: byte(w, "delay"),
+        finds: some(w.get("finds"), |_| byte(w, "finds")),
+        to_play: w.get("toPlay").truthy(),
+    };
+    Line {
+        needs: each(of.get("needs"), |n| Need {
+            ways: each(n.get("ways"), way),
+            stays: n.get("stays").truthy(),
+            binned: bytes(n.get("binned")),
+        }),
+        wins: of.get("wins").truthy(),
+        burn: number(of, "burn"),
+        body: some(of.get("body"), body),
+    }
+}
+fn seat(of: &Ir) -> Seat {
+    let sources = each(of.get("sources"), source);
+    Seat {
+        life: number(of, "life"),
+        hand: bytes(of.get("hand")),
+        hidden: byte(of, "hidden").into(),
+        pool: bytes(of.get("pool")),
+        library: byte(of, "library").into(),
+        graveyard: bytes(of.get("graveyard")),
+        play: bytes(of.get("play")).into_iter().map(|c| (c, 0)).collect(),
+        units: each(of.get("units"), |u| Unit {
+            body: body(u),
+            card: some(u.get("card"), |_| byte(u, "card")),
+            tapped: u.get("tapped").truthy(),
+            since: 0,
+        }),
+        ready: some(of.get("ready"), |r| each(r, source)).unwrap_or_else(|| sources.clone()),
+        sources,
+        locks: each(of.get("locks"), |l| Lock {
+            graveyard: l.get("graveyard").truthy(),
+            lines: number(l, "lines") as u64,
+        }),
+    }
+}
+
+/// `draws` 0: every one of them, up to a million.
+pub fn case(of: &Ir) -> Ir {
+    let two = |key: &str, i: usize| of.get(key).items().get(i).cloned().unwrap_or(Ir::Null);
+    let table = |i: usize| {
+        let it = two("tables", i);
+        Table {
+            cards: each(it.get("cards"), card),
+            lines: each(it.get("lines"), line),
+        }
+    };
+    let (tables, seats) = ([table(0), table(1)], [0, 1].map(|i| seat(&two("seats", i))));
+    let begins = of.get("begins");
+    let duel = Duel {
+        tables: [&tables[0], &tables[1]],
+        seats: [&seats[0], &seats[1]],
+        first: usize::from(number(of, "first") > 0.0),
+        begins: begins
+            .num()
+            .map_or(Begins::Turn, |n| Begins::Main { drops: n as u8 }),
+        turns: number(of, "turns").max(1.0) as usize,
+    };
+    let draws = number(of, "draws") as usize;
+    let race = if draws == 0 {
+        duel.exact(1_000_000).unwrap_or_default()
+    } else {
+        duel.sampled(
+            &Orders::new([&seats[0].pool, &seats[1].pool], draws, 5),
+            true,
+        )
+    };
+    say(&race, duel.first)
+}
+
+fn say(race: &Race, first: usize) -> Ir {
+    let list = |of: &[f64]| Ir::list(of.iter().map(|x| Ir::from(*x)).collect::<Vec<Ir>>());
+    let speeds = |s: usize| Ir::list(race.speed[s].iter().map(|q| list(q)).collect::<Vec<Ir>>());
+    let given = race.given(first);
+    ir!({
+        "first": Ir::list([list(&race.first[0]), list(&race.first[1])]),
+        "given": Ir::list([list(&given[0]), list(&given[1])]),
+        "chance": list(&[race.chance(0), race.chance(1)]), "open": race.open,
+        "speed": Ir::list([speeds(0), speeds(1)]), "slows": list(&race.slows), "error": race.error(0.05)
+    })
+}

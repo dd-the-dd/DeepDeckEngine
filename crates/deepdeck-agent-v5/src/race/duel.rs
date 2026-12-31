@@ -181,6 +181,8 @@ pub enum Begins {
     Turn,
     /// In its main phase, with so many lands still to play.
     Main { drops: u8 },
+    /// The same, its attack behind it.
+    After { drops: u8 },
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -229,6 +231,20 @@ impl Race {
     /// The chance to be first less the other's; the open part is in neither (`bounds`).
     pub fn value(&self, side: usize) -> f64 {
         self.chance(side) - self.chance(1 - side)
+    }
+    /// The same said turn by turn: by side and turn, the chance to win on it when nobody has yet, `leads` playing first. Read off the
+    /// ends of whole games, so what one side does to the other is in it.
+    pub fn given(&self, leads: usize) -> [Vec<f64>; 2] {
+        let mut left = 1.0;
+        let mut out = [vec![], vec![]];
+        for t in 0..self.first[0].len() {
+            for side in [leads, 1 - leads] {
+                let won = self.first[side][t];
+                out[side].push(if left > 1e-12 { won / left } else { 0.0 });
+                left -= won;
+            }
+        }
+        out
     }
     /// The value with the open part all lost, then all won.
     pub fn bounds(&self, side: usize) -> (f64, f64) {
@@ -1195,13 +1211,13 @@ impl<C: Chance> Game<'_, C> {
     }
 
     /// Whether the burn it can pay for and its attack take all that is left.
-    fn finishes(&self, q: usize) -> bool {
+    fn finishes(&self, q: usize, attacks: bool) -> bool {
         let (me, it, table) = (&self.players[q], &self.players[1 - q], self.tables[q]);
         let able: Vec<Unit> = me
             .seat
             .units
             .iter()
-            .filter(|u| may_attack(u, me.turn))
+            .filter(|u| attacks && may_attack(u, me.turn))
             .copied()
             .collect();
         let left = it.seat.life - fight(&able, &it.seat.units, f64::INFINITY).through;
@@ -1331,15 +1347,16 @@ impl<C: Chance> Game<'_, C> {
                     return Some(1 - q);
                 }
             }
-            Begins::Main { drops } => {
+            Begins::Main { drops } | Begins::After { drops } => {
                 me.mana = Mana::of(&me.seat.ready);
                 me.drops = drops;
             }
         }
         let mut finishing = false;
+        let attacks = !matches!(begins, Begins::After { .. });
         // (each play takes a card of the hand or mana: this ends)
         loop {
-            finishing = finishing || self.finishes(q);
+            finishing = finishing || self.finishes(q, attacks);
             if !self.line(q) && !self.land(q) {
                 let Some(play) = self.choose(q, finishing) else {
                     break;
@@ -1350,7 +1367,9 @@ impl<C: Chance> Game<'_, C> {
                 return Some(winner);
             }
         }
-        self.attack(q, finishing);
+        if attacks {
+            self.attack(q, finishing);
+        }
         self.over()
     }
 }

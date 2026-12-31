@@ -237,15 +237,21 @@ impl Agent {
     ) -> PyResult<Self> {
         let options = options.map(read).transpose()?.unwrap_or(Ir::Null);
         let stake = options.get("stake").num().unwrap_or(0.0);
+        // `"race": {"turns", "draws"}`: a study, not read unless asked for
+        let race = options.get("race");
+        let of =
+            |key: &str, other: usize| race.get(key).num().map_or(other, |n| n.max(1.0) as usize);
+        let race = race.is_map().then(|| (of("turns", 4), of("draws", 64)));
         let value = options
             .entries()
             .iter()
-            .filter(|(name, _)| *name != *"stake")
+            .filter(|(name, _)| *name != *"stake" && *name != *"race")
             .map(|(name, on)| (*name, on.truthy()))
             .collect();
         let options = Options {
             value,
             stake,
+            race,
             ..Options::default()
         };
         let budget = counted

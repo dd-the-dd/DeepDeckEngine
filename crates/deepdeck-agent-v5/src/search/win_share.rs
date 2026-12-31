@@ -4,6 +4,7 @@
 //! the potential look at it on their own (`tick`).
 
 use crate::deck::deck_lines::{Potential, TURNS};
+use crate::race::read::Reader;
 use crate::search::debts::Debts;
 use crate::search::landmarks::Landmarks;
 use crate::search::mover::Mover;
@@ -315,6 +316,8 @@ pub struct WinShare {
     turns: RefCell<FxHashMap<TurnKey, Out>>,
     steps: RefCell<FxHashMap<MarkingKey, Option<Rc<(Step, Marking)>>>>,
     leaves: RefCell<FxHashMap<(MarkingKey, RootKey), (f64, f64)>>,
+    /// Who is first, in the place of the shares; None: the shares.
+    pub race: RefCell<Option<Rc<Reader>>>,
 }
 
 impl std::ops::Deref for WinShare {
@@ -452,6 +455,7 @@ impl WinShare {
             turns: RefCell::default(),
             steps: RefCell::default(),
             leaves: RefCell::default(),
+            race: RefCell::default(),
             s: search,
             net,
         }
@@ -472,6 +476,9 @@ impl WinShare {
         self.debts.turned();
         if let Some(potential) = &self.potential {
             potential.turned();
+        }
+        if let Some(race) = &*self.race.borrow() {
+            race.turned();
         }
         self.seats.borrow().values().for_each(|seat| seat.turned());
     }
@@ -545,6 +552,11 @@ impl WinShare {
     pub fn signed(&self, root: &Marking, marking: &Marking, player: Sym) -> f64 {
         if let Some(over) = self.result(marking, player) {
             return over;
+        }
+        if let Some(race) = &*self.race.borrow() {
+            let [mine, theirs, _] = race.odds(marking); // (neither: given to nobody)
+            let ahead = pymax(-OPEN, pymin(OPEN, mine - theirs));
+            return if player == self.player { ahead } else { -ahead };
         }
         let ahead = self.side_share(root, marking, player)
             - self.side_share(root, marking, self.other(player));

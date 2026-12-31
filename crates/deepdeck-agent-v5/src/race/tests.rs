@@ -595,3 +595,62 @@ fn what_removes_the_lock_comes_before_what_fills_the_graveyard() {
     // and with no lock it wins this very turn as often
     is(race(&[0, 3], false, false).first[0][0], hits(2, 12, 3));
 }
+
+#[test]
+fn the_turns_said_one_after_the_other_add_up_to_the_same() {
+    // the chance to win on a turn when nobody has yet, me then them: 0/0, 10/20, 40/50, 50/50 in a hundred
+    let given = [[0.0, 0.1, 0.4, 0.5], [0.0, 0.2, 0.5, 0.5]];
+    let (mut left, mut first) = (1.0, [vec![], vec![]]);
+    for t in 0..4 {
+        for side in 0..2 {
+            let won: f64 = left * given[side][t];
+            first[side].push(won);
+            left -= won;
+        }
+    }
+    let race = Race {
+        first,
+        open: left,
+        ..Race::default()
+    };
+    is(race.chance(0), 0.496);
+    is(race.chance(1), 0.45);
+    is(race.open, 0.054);
+    let back = race.given(0);
+    for side in 0..2 {
+        for t in 0..4 {
+            is(back[side][t], given[side][t]);
+        }
+    }
+}
+
+#[test]
+fn two_curves_read_apart_miss_what_one_side_does_to_the_other() {
+    // I attack for 5 a turn; they hold with chance one half the creature that stops it, and it wins them the game in four
+    let none = table(vec![]);
+    let theirs = table(vec![Card {
+        cost: mana(1),
+        stays: true,
+        body: Some(unit(5.0, 9.0, false).body),
+        ..Card::default()
+    }]);
+    let race = |held: bool, mine: bool, them: bool| {
+        let mut me = seat(20.0);
+        me.units = vec![unit(if mine { 5.0 } else { 0.0 }, 5.0, false)];
+        me.units[0].tapped = false;
+        let mut they = seat(20.0);
+        they.sources = vec![made(0)];
+        if held && them {
+            they.hand = vec![0];
+        }
+        raced([&none, &theirs], [&me, &they], 0, NOW)
+    };
+    let half = |a: &Race, b: &Race| Race::mixed(&[(0.5, a), (0.5, b)]);
+    let whole = half(&race(true, true, true), &race(false, true, true));
+    // each side alone on the table, then the two curves together
+    let mine = race(false, true, false);
+    let they = half(&race(true, false, true), &race(false, false, true));
+    let (won, ..) = apart(&mine.first[0], &they.first[1], true);
+    is(won, 1.0); // (I win on my fourth turn, they never before their fifth)
+    is(whole.chance(0), 0.5); // (and half the time I do not get through)
+}
