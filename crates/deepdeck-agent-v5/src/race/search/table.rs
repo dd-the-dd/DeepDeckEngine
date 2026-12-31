@@ -12,6 +12,7 @@ use deepdeck_net::{Marking, Sym, Transition, marking_key, sym};
 use rustc_hash::{FxHashMap, FxHasher};
 use std::hash::{Hash, Hasher};
 use std::rc::Rc;
+use std::sync::Arc;
 
 /// Copies of a card lent to a hand or a library: one to play, one to pay for it.
 const LENT: f64 = 2.0;
@@ -129,6 +130,9 @@ struct Lent {
     /// The cards known on top were lent a name.
     tops: bool,
 }
+
+/// The cards lent at a position, all of them, and what the net allows then.
+type Allowed = (Lent, Vec<Arc<Transition>>);
 
 enum Odd {
     /// A card known on top was put where everybody sees it: which one is for its player to say.
@@ -555,7 +559,7 @@ impl<'a> Table<'a> {
                 }
             }
         }
-        self.chooses(id, &NONE)
+        self.chooses(id, &NONE, Some((lent, enabled)))
     }
 
     /// A card that left a hand, or a library, and that nobody has named.
@@ -627,7 +631,7 @@ impl<'a> Table<'a> {
         &mut self,
         id: u32,
         i: usize,
-        enabled: &[std::sync::Arc<Transition>],
+        enabled: &[Arc<Transition>],
         lent: &Lent,
     ) -> Result<u32, Sym> {
         let q = self.moves.players[i];
@@ -770,8 +774,13 @@ impl<'a> Table<'a> {
     }
 
     /// Whoever chooses has all the moves of all the hands, each with what it needs.
-    fn chooses(&mut self, id: u32, without: &[Vec<u8>; 2]) -> Result<Step, Sym> {
-        let (kind, moves) = self.made(id, [true; 2], without)?;
+    fn chooses(
+        &mut self,
+        id: u32,
+        without: &[Vec<u8>; 2],
+        first: Option<Allowed>,
+    ) -> Result<Step, Sym> {
+        let (kind, moves) = self.made(id, [true; 2], without, first)?;
         let side = match kind {
             Kind::Mine => 0,
             Kind::Theirs => 1,
@@ -824,7 +833,7 @@ impl<'a> Table<'a> {
                 break;
             }
             lent[side].extend(paid);
-            found = self.made(id, [true; 2], &lent)?.1;
+            found = self.made(id, [true; 2], &lent, None)?.1;
         }
         if let Some(first) = out.first_mut() {
             let first = std::mem::replace(
@@ -842,7 +851,7 @@ impl<'a> Table<'a> {
             out[0] = self.or(id, first, without)?;
         }
         let quiet = if side == 0 && self.shown && out.len() > 1 {
-            match self.made(id, [false, true], without)? {
+            match self.made(id, [false, true], without, None)? {
                 (Kind::Chance, mut only) if only.len() == 1 => Some(only.remove(0).to),
                 _ => None,
             }
@@ -879,7 +888,7 @@ impl<'a> Table<'a> {
             }
             all.extend(more);
         }
-        let (_, others) = self.made(id, [true; 2], &less)?;
+        let (_, others) = self.made(id, [true; 2], &less, None)?;
         if let Some(other) = others.into_iter().find(|m| m.name == only.name) {
             only.to.or = Some(Box::new(self.or(id, other, &less)?.to));
         }
@@ -891,11 +900,17 @@ impl<'a> Table<'a> {
         id: u32,
         hands: [bool; 2],
         without: &[Vec<u8>; 2],
+        mut first: Option<Allowed>,
     ) -> Result<(Kind, Vec<Move>), Sym> {
         for tops in [true, false] {
-            let lent = self.lends(id, hands, tops, without);
+            let (lent, enabled) = match first.take() {
+                Some((lent, enabled)) => (lent, Some(enabled)),
+                None => (self.lends(id, hands, tops, without), None),
+            };
             self.moves.whole.borrow_mut().clear();
-            let (kind, made) = self.moves.next_of(&lent.m, self.seen[id as usize].mark)?;
+            let (kind, made) =
+                self.moves
+                    .next_from(&lent.m, self.seen[id as usize].mark, enabled)?;
             let whole = std::mem::take(&mut *self.moves.whole.borrow_mut());
             let side = usize::from(kind == Kind::Theirs);
             let mut whole = whole.into_iter();

@@ -610,13 +610,13 @@ impl<'a> Search<'a> {
         let mut at = None;
         let mut lent = vec![];
         for (i, q) in self.players.into_iter().enumerate().filter(|_| self.table) {
+            if t.is("draw") || !t.takes(sym!("lib:{q}")) {
+                continue;
+            }
             let most = m.at(sym!("lib:{q}")) + m.at(sym!("known:{q}")) - 1.0;
             for name in self.reader.names(i) {
                 let place = sym!("lib:{q}:{name}");
                 if m.at(place) <= most.max(0.0) {
-                    continue;
-                }
-                if !t.takes(sym!("lib:{q}")) || t.is("draw") {
                     continue;
                 }
                 let more = m.at(place) - most.max(0.0);
@@ -976,6 +976,15 @@ impl<'a> Search<'a> {
         Ok(found)
     }
     fn next_of(&self, m: &Marking, mark: Mark) -> Result<Next, Sym> {
+        self.next_from(m, mark, None)
+    }
+    /// `enabled`: what the net allows here, when that is known.
+    fn next_from(
+        &self,
+        m: &Marking,
+        mark: Mark,
+        enabled: Option<Vec<Arc<Transition>>>,
+    ) -> Result<Next, Sym> {
         let keep = |list: Vec<(f64, Marking, Sym)>| {
             list.into_iter()
                 .map(|(p, m, name)| (p, m, name, mark))
@@ -990,7 +999,7 @@ impl<'a> Search<'a> {
         {
             return Ok(self.puts_back(m, i, mark));
         }
-        let enabled = self.net.enabled_transitions(m);
+        let enabled = enabled.unwrap_or_else(|| self.net.enabled_transitions(m));
         // a trigger: the other side may answer it before it resolves
         if let Some(t) = enabled
             .first()
