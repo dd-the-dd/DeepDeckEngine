@@ -342,7 +342,7 @@ impl Answers {
                 out.known.push(Trade { late, ..found });
             } else if let Some(body) = known
                 .body
-                .filter(|_| plan.holds > 1 && !known.land && castable(known))
+                .filter(|b| plan.holds > 1 && !b.apart && !known.land && castable(known))
             {
                 out.known.push(wall(body, late(known.cost.mana)));
             }
@@ -1859,7 +1859,7 @@ mod tests {
         );
     }
 
-    /// My chance with this card added to my hand, less that with a blank one.
+    /// How much more I win than lose with this card added to my hand, less that with a blank one.
     fn worth(cards: [Card; 2], me: &Seat, it: &Seat, their: &Table) -> f64 {
         let table = Table {
             cards: cards.to_vec(),
@@ -1869,7 +1869,7 @@ mod tests {
             let mut me = me.clone();
             me.hand.push(card);
             let found = arrival([&table, their], [&me, it], 0, Begins::Turn, true);
-            found.value().expect("a value")
+            found.mine - found.theirs
         };
         with(0) - with(1)
     }

@@ -44,6 +44,7 @@ mod payments;
 mod picks;
 mod race_answers;
 mod race_clock;
+mod race_read;
 mod repeats;
 mod repeats_win;
 mod replaced;
