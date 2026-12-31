@@ -10,7 +10,7 @@ use crate::agent::planner::{FULL, net_id};
 use crate::agent::playouts::exact::{mean, stdev};
 use crate::agent::tree::{definitions_seen, front};
 use crate::agent::value::{Found, NoNet, TreeAgent, me};
-use crate::search::turn_tree::{Ordre, TurnTree};
+use crate::search::turn_tree::{Ordre, Ouvre, Partie, TurnTree};
 use deepdeck_net::build::reader::marking_from_decision;
 use deepdeck_net::build::turn::set_phase;
 use deepdeck_net::pynum::round_to;
@@ -32,6 +32,9 @@ const RANKING: f64 = 0.45;
 /// The deals between two cuts of the ranking, and the cards it keeps on each side.
 const ROUND: usize = 6;
 const KEPT: usize = 3;
+/// The part of the deals a card must be played in to be judged. One that waits in hand to the end of these turns (too dear for
+/// them, or only of use to a card the net does not read) would look worth nothing: it is told, and stays where it is.
+const PLAYED: f64 = 0.25;
 /// The standard errors a gain must exceed. (Read several times as the deals come in: more than for a single reading.)
 pub const DOUBT: f64 = 2.5;
 /// The deals after which a swap is judged, and those that must have told the two cards apart.
@@ -65,8 +68,9 @@ struct Games {
 }
 
 impl Games {
-    /// The value of the n-th deal, `card` in the place of the deck the deal shows, among these other cards.
-    fn play(&self, n: usize, card: Sym, others: &[Sym]) -> f64 {
+    /// The value of the n-th deal, `card` in the place of the deck the deal shows, among these other cards; and whether a card
+    /// of that name was played.
+    fn play(&self, n: usize, card: Sym, others: &[Sym]) -> (f64, bool) {
         let mut rng = Random::new(7919 * (n as i64 + 1));
         let at = rng.below(self.shown.min(others.len() + 1));
         let mut theirs = self.theirs.clone();
@@ -85,7 +89,12 @@ impl Games {
             }
             left.insert(side, library);
         }
-        self.tree.tours(&dealt, &self.root, &left, self.turns).0
+        let opens: Ouvre = Rc::new(move || (dealt.clone(), left.clone()));
+        let game = Partie::new(&self.tree, self.root.clone(), opens, self.turns, false);
+        while game.avance() {}
+        let played = game.jouees.borrow().iter().any(|turn| turn.contains(&card));
+        let value = *game.valeurs().last().expect("a turn played");
+        (value, played)
     }
 }
 
@@ -159,6 +168,8 @@ struct Told {
     /// The swaps tried and not proven, the last measure of each.
     refused: Vec<Swap>,
     games: usize,
+    /// The cards hardly played in these turns (`PLAYED`).
+    waiting: Vec<Sym>,
     /// The deals that ranked the cards.
     ranked: usize,
 }
@@ -166,7 +177,7 @@ struct Told {
 /// `over(share)`: whether this share of the time is gone.
 fn search(
     pool: &mut Pool,
-    play: &mut dyn FnMut(usize, Sym, &[Sym]) -> f64,
+    play: &mut dyn FnMut(usize, Sym, &[Sym]) -> (f64, bool),
     over: &dyn Fn(f64) -> bool,
 ) -> Told {
     let mut told = Told::default();
@@ -184,6 +195,7 @@ fn search(
         return told;
     }
     let mut values: Map<Sym, Vec<f64>> = Map::default();
+    let mut plays: Map<Sym, usize> = Map::default();
     let mut n = 0;
     while !over(RANKING) {
         // (the same deal for every card, among the deck without one card that may leave)
@@ -206,11 +218,24 @@ fn search(
         if got.len() < every.len() {
             break;
         }
-        for (card, value) in got {
+        for (card, (value, played)) in got {
             values.entry(card).or_default().push(value);
+            *plays.entry(card).or_insert(0) += usize::from(played);
         }
         n += 1;
         if n % ROUND == 0 {
+            for side in [&mut outs, &mut ins] {
+                side.retain(|card| {
+                    let judged = lands.contains(card) || plays[card] as f64 >= PLAYED * n as f64;
+                    if !judged {
+                        told.waiting.push(*card);
+                    }
+                    judged
+                });
+            }
+            if outs.is_empty() || ins.is_empty() {
+                break;
+            }
             // (half of the cards go on, land for land and spell for spell)
             let worth = |card: &Sym| mean(&values[card]);
             for (side, sign) in [(&mut outs, 1.0), (&mut ins, -1.0)] {
@@ -234,7 +259,7 @@ fn search(
         }
     }
     told.ranked = n;
-    if n == 0 {
+    if n < ROUND {
         return told;
     }
     let mut left: Vec<(f64, Sym, Sym)> = vec![];
@@ -276,7 +301,7 @@ fn search(
         };
         let mut proven = None;
         while !over(1.0) {
-            gains.push(play(next, into, &others) - play(next, out, &others));
+            gains.push(play(next, into, &others).0 - play(next, out, &others).0);
             told.games += 2;
             next += 1;
             let Some(at) = JUDGED.iter().position(|n| *n == gains.len()) else {
@@ -465,6 +490,13 @@ impl TreeAgent {
                 names.join(", ")
             );
         }
+        if !told.waiting.is_empty() {
+            let names: Vec<&str> = told.waiting.iter().map(|name| name.as_str()).collect();
+            said += &format!(
+                " Not judged, as the {TURNS} turns read hardly play them: {}.",
+                names.join(", ")
+            );
+        }
         if !told.swaps.is_empty() {
             let there: Set<usize> = chosen.iter().map(|id| places[id]).collect();
             let deck: Vec<Ir> = pool
@@ -485,8 +517,8 @@ impl TreeAgent {
             self.takes(deck, (SECONDS.min(last) - searched).max(1.0));
         }
         let plan = ir!({"model": MODEL, "swaps": Ir::list(told.swaps.iter().map(row).collect::<Vec<Ir>>()),
-                        "refused": Ir::list(told.refused.iter().map(row).collect::<Vec<Ir>>()),
-                        "notJudged": Ir::list(unread), "cardsSeen": self.shown.borrow().values().map(|(n, _)| n).sum::<i64>(),
+                        "notProven": Ir::list(told.refused.iter().map(row).collect::<Vec<Ir>>()),
+                        "notRead": Ir::list(unread), "notPlayed": Ir::list(told.waiting.iter().copied()), "cardsSeen": self.shown.borrow().values().map(|(n, _)| n).sum::<i64>(),
                         "games": told.games as i64, "ranked": told.ranked as i64, "netSize": size as i64,
                         "searchMs": round_to(1000.0 * searched, 1), "ms": round_to(1000.0 * (self.now() - began), 1)});
         self.say(
@@ -681,7 +713,10 @@ mod tests {
             played.set(played.get() + 1);
             let mut rng = Random::new(n as i64);
             let own = Random::new((n * 31 + card.as_str().len()) as i64).random() - 0.5;
-            rng.random() + worth(card) + noise * own
+            (
+                rng.random() + worth(card) + noise * own,
+                card != Sym::new("Waits"),
+            )
         };
         let told = search(&mut pool, &mut play, &over);
         (told, pool)
@@ -734,6 +769,20 @@ mod tests {
         let worth = |card: Sym| if card == Sym::new("Better") { 9.0 } else { 0.0 };
         let (told, _) = found(deck, &worth, 0.0, 500);
         assert!(told.swaps.is_empty(), "{:?}", told.swaps);
+    }
+
+    /// It is worth nothing to these turns, and may be what the deck is built on.
+    #[test]
+    fn a_card_never_played_does_not_leave() {
+        let deck = pool(&[("Good", 4), ("Waits", 2)], &[("Better", 3)], &[]);
+        let worth = |card: Sym| match card.as_str() {
+            "Better" => 0.5,
+            "Good" => 0.6,
+            _ => 0.0,
+        };
+        let (told, _) = found(deck, &worth, 0.0, 500);
+        assert!(told.swaps.is_empty(), "{:?}", told.swaps);
+        assert_eq!(told.waiting, vec![Sym::new("Waits")]);
     }
 
     #[test]
