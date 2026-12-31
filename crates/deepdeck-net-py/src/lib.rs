@@ -305,7 +305,8 @@ impl Reader {
         found.map_err(|_| bad("the search was stopped"))
     }
     /// The same decision with one plan a side, neither seeing the other's hand, as JSON. `alone`: as if my hand was seen.
-    #[pyo3(signature = (m, decks, *, rounds=2, seconds=5.0, positions=150_000, alone=false))]
+    /// `apart`: every hand read apart, to check that hands read together are worth the same.
+    #[pyo3(signature = (m, decks, *, rounds=2, seconds=5.0, positions=150_000, alone=false, apart=false))]
     #[allow(clippy::too_many_arguments)]
     fn plans(
         &self,
@@ -315,12 +316,16 @@ impl Reader {
         seconds: f64,
         positions: usize,
         alone: bool,
+        apart: bool,
     ) -> PyResult<String> {
         let (decks, marking) = (read(decks)?, marking(m)?);
         let found = catching(|| {
             let net = std::rc::Rc::new(self.0.fork());
             let reader = racing(net.clone(), &decks);
-            weigh(&net, &reader, &marking, rounds, seconds, positions, alone).json(false)
+            weigh(
+                &net, &reader, &marking, rounds, seconds, positions, alone, apart,
+            )
+            .json(false)
         });
         found.map_err(|_| bad("the search was stopped"))
     }

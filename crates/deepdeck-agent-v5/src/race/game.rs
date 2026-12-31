@@ -1,8 +1,10 @@
 //! V(E, P, Q) on the net: the part of the game opened so far, solved for two plans, neither of which sees the other's hand.
 //!
-//! P and Q are exact. Each side holds, for the other, any hand its unseen cards can make, at its own odds; it is dealt card by card
-//! only where its player has a choice to make, and until then it stays counted, in the moves (none is made with a card that is not
-//! named) and in the estimate, which counts the same cards. Mine is two branches: the hand I hold, at the odds they give it, and any
+//! P and Q are exact. Each side holds, for the other, any hand its unseen cards can make, at its own odds. A card of it is named
+//! only when a play asks for it: where its player has a choice to make, its plays are met the best first, each as the odds to hold
+//! what it needs and nothing of those before it. All the hands that differ by a card nothing asked for are one position, at the
+//! sum of their odds, and so are the cards drawn since (`held::Lots`). What is given up by it: a player decides on a play before
+//! it is told whether it also holds what a worse play or a later one needs. The estimate counts the same cards. Mine is two branches: the hand I hold, at the odds they give it, and any
 //! hand at all, which is what they plan against. Every position holds what was named so far of both hands; what a side cannot see is
 //! left out of what it can tell apart (`view`), so its plan is the same for all of them. What each believes after a move follows
 //! from the plans (`plans::Plans`), so two ways to the same position are one only when they say as much of both hands: every
@@ -18,7 +20,7 @@
 
 use super::plans::{Plans, Solved, Spot};
 use super::read::Reader;
-use super::search::{DEEP, Finished, Kind, Mark, Proven, Search};
+use super::search::{Finished, Kind, Mark, Proven, Search, unnamed, view};
 use deepdeck_net::{Ir, Live, Map, Marking, Sym, ir, sym};
 use rustc_hash::{FxHashMap, FxHasher};
 use std::hash::{Hash, Hasher};
@@ -62,6 +64,8 @@ pub struct Game<'a> {
     places: Vec<Place>,
     known: FxHashMap<u64, u32>,
     sets: FxHashMap<u64, u32>,
+    /// The estimates made, by position.
+    values: FxHashMap<u64, Option<f64>>,
     /// My hand is known to the other side.
     alone: bool,
     plans: Plans,
@@ -102,38 +106,17 @@ fn named(m: &Marking, zone: &str, q: Sym) -> Vec<(Sym, i64)> {
     out
 }
 
-/// The position with nothing of this hand named, its cards back among the unseen ones.
-fn unnamed(m: &Marking, q: Sym) -> Marking {
-    let mut out = m.clone();
-    for (card, n) in named(m, "hand", q) {
-        out.add(sym!("hand:{q}:{card}"), -(n as f64));
-        out.add(sym!("lib:{q}:{card}"), n as f64);
-    }
-    out.compact()
-}
-
-/// All that can be told of a position by who does not see the hands and libraries of `others`: everything but the names there.
-fn view(m: &Marking, others: &[Sym], said: impl Hash) -> u64 {
-    let zones = ["hand", "lib", "top"];
-    let hidden: Vec<String> = others
-        .iter()
-        .flat_map(|o| zones.map(|zone| format!("{zone}:{o}:")))
-        .collect();
-    let mut seen: Vec<(Sym, u64)> = m
-        .iter()
-        .filter(|(p, n)| *n != 0.0 && !hidden.iter().any(|h| p.starts_with(h.as_str())))
-        .map(|(p, n)| (p, n.to_bits()))
-        .collect();
-    seen.sort_unstable();
-    let mut hasher = FxHasher::default();
-    seen.hash(&mut hasher);
-    said.hash(&mut hasher);
-    hasher.finish()
-}
-
 impl<'a> Game<'a> {
     /// `root`: my decision, my library named. `alone`: a single class for me, my real hand, as if the other side saw it.
-    pub fn new(net: Rc<Live>, reader: &'a Reader, root: &Marking, rounds: u8, alone: bool) -> Self {
+    /// `apart`: every hand is read apart, all its cards named at the first choice. The same game, to check the other.
+    pub fn new(
+        net: Rc<Live>,
+        reader: &'a Reader,
+        root: &Marking,
+        rounds: u8,
+        alone: bool,
+        apart: bool,
+    ) -> Self {
         let players = [reader.player(0), reader.player(1)];
         let mut moves = Search::new(
             net.clone(),
@@ -144,7 +127,11 @@ impl<'a> Game<'a> {
             Proven::default(),
         );
         // (what they believe follows from what they do with each hand: the hands are dealt)
-        moves.deal(alone);
+        if apart {
+            moves.deal(alone);
+        } else {
+            moves.ask(alone);
+        }
         let start = moves.start().expect("not opened yet");
         let hidden = unnamed(&start, players[0]);
         let pool = named(&hidden, "lib", players[0]);
@@ -161,6 +148,7 @@ impl<'a> Game<'a> {
             places: vec![],
             known: FxHashMap::default(),
             sets: FxHashMap::default(),
+            values: FxHashMap::default(),
             alone,
             plans: Plans::default(),
             solved: None,
@@ -228,10 +216,16 @@ impl<'a> Game<'a> {
             // (a hand half dealt is no position yet)
             if mark.deal.is_none()
                 && mark.cast[0].is_none()
+                && !mark.asking()
                 && let Ok(done) = Finished::of(&self.net, &at)
             {
-                self.valued += 1;
-                if let Some(value) = self.reader.hidden_value(&done) {
+                let mut hasher = FxHasher::default();
+                deepdeck_net::marking_key(&at).hash(&mut hasher);
+                let value = *self.values.entry(hasher.finish()).or_insert_with(|| {
+                    self.valued += 1;
+                    self.reader.hidden_value(&done)
+                });
+                if let Some(value) = value {
                     (place.value, place.lent) = (value, false);
                 }
                 let last = round + 1 == self.rounds;
@@ -305,7 +299,8 @@ impl<'a> Game<'a> {
                 (round, self.moves.active(&after)),
                 (0, Some((1, _))) | (1, Some((0, _)))
             );
-            let told = here.map_or(told, |here| {
+            // (what it is asked of its own hand and answers no to, nobody else sees)
+            let told = here.filter(|_| !mark.asking()).map_or(told, |here| {
                 let mut hasher = FxHasher::default();
                 (here, name).hash(&mut hasher);
                 hasher.finish()
@@ -319,7 +314,18 @@ impl<'a> Game<'a> {
             Some(side) => {
                 let other = players[1 - usize::from(side)];
                 let next = self.sets.len() as u32;
-                let key = view(&at, &[other], (side, round, told, mark.seen(), &names));
+                let key = view(
+                    &at,
+                    &[other],
+                    (
+                        side,
+                        round,
+                        told,
+                        mark.seen(),
+                        mark.own(side.into()),
+                        &names,
+                    ),
+                );
                 let set = *self.sets.entry(key).or_insert(next);
                 Spot::Choice {
                     side,
@@ -589,7 +595,7 @@ impl<'a> Game<'a> {
         );
         ir!({"moves": Ir::list(moves.collect::<Vec<Ir>>()), "opened": self.opened as i64, "positions": self.places.len() as i64,
             "valued": self.valued as i64, "merged": self.merged as i64, "cut": self.cut as i64,
-            "waiting": count(&|p| p.at.is_some()), "stuck": Ir::map(self.stuck.iter().map(|(p, n)| (*p, Ir::from(*n))).collect::<Vec<_>>()),
+            "lost": self.moves.lost() as i64, "waiting": count(&|p| p.at.is_some()), "stuck": Ir::map(self.stuck.iter().map(|(p, n)| (*p, Ir::from(*n))).collect::<Vec<_>>()),
             "sets": self.sets.len() as i64, "forgets": self.solved.as_ref().map_or(0, |s| s.forgets) as i64,
             "rounds": self.solved.as_ref().map_or(0, |s| s.rounds) as i64,
             // (of what the plans lead to: read by the estimate, lent by a position before it, games over)
@@ -599,7 +605,8 @@ impl<'a> Game<'a> {
     }
 }
 
-/// One decision read for `seconds`: `alone` as if the other side saw my hand.
+/// One decision read for `seconds`: `alone` as if the other side saw my hand, `apart` with every hand read apart.
+#[allow(clippy::too_many_arguments)]
 pub fn weigh(
     net: &Rc<Live>,
     reader: &Reader,
@@ -608,9 +615,10 @@ pub fn weigh(
     seconds: f64,
     positions: usize,
     alone: bool,
+    apart: bool,
 ) -> Ir {
     let began = std::time::Instant::now();
-    let mut game = Game::new(net.clone(), reader, at, rounds, alone);
+    let mut game = Game::new(net.clone(), reader, at, rounds, alone, apart);
     // (the last solving has its share of the time)
     let past = |share: f64| began.elapsed().as_secs_f64() >= share * seconds;
     game.run(&|g| past(0.7) || g.positions() >= positions, &|| past(1.0));
