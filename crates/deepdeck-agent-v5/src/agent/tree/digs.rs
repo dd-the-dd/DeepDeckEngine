@@ -11,6 +11,7 @@ use crate::agent::decision::{Action, Decision, attempt, text};
 use crate::agent::planner::{meet, names};
 use crate::agent::stack::read_stack;
 use crate::agent::value::{TreeAgent, me};
+use crate::search::debts::on_scale;
 use crate::search::digs::{Found, dig, dig_round, played_through, wins_through, won_with};
 use crate::search::repeats::{
     Effort, Growing, Played, grown, move_at, of_mana, played_as_is, plays_on, round as round_of,
