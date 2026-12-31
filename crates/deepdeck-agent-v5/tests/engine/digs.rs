@@ -52,7 +52,7 @@ fn turn(library: &[&str], lands: usize) -> (Option<String>, Vec<String>, Vec<Str
     turn_against(library, lands, &["Plain Wall"])
 }
 
-/// The same against this board: what may be sacrificed there is, as soon as something of mine is on the stack.
+/// The same against this board: what may be sacrificed there is, once a repetition of mine has begun and a move of it waits.
 fn turn_against(
     library: &[&str],
     lands: usize,
@@ -85,7 +85,13 @@ fn turn_against(
         if request.player_id != "me" {
             let mut options = request.options.iter();
             let used = options.position(|o| o.label.contains("Old Lantern"));
-            let used = used.filter(|_| request.kind == DecisionKind::Priority);
+            let used = used.filter(|_| {
+                let counters = agent.value_counters.borrow();
+                let begun = counters
+                    .iter()
+                    .any(|(what, _)| what.as_str() == "script.begun");
+                begun && !state.stack.is_empty() && request.kind == DecisionKind::Priority
+            });
             return used.unwrap_or_else(|| nothing(request));
         }
         let taken = answer(&agent, state, request);
