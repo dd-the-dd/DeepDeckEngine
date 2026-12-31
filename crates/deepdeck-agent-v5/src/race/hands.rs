@@ -12,6 +12,8 @@ use std::rc::Rc;
 
 /// The hands of one side told apart, at most.
 const MOST: usize = 200_000;
+/// More hands than this after a card looked at or drawn: they are not followed.
+const CROWD: usize = 50_000;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Class {
@@ -80,6 +82,8 @@ pub struct Hands {
     pub matters: Vec<bool>,
     /// One was found since the cells were made: they have to be made again.
     pub more: bool,
+    /// Hands were not followed since this was last looked at, there were too many.
+    pub crowd: bool,
 }
 
 fn ways(n: i64, k: i64) -> f64 {
@@ -411,6 +415,10 @@ impl Hands {
             for (i, id) in from.iter().enumerate() {
                 for (class, p) in self.goes(&self.classes[*id as usize], &left, event) {
                     found.push((e, i as u32, self.class_of(class), p));
+                }
+                if found.len() > CROWD.max(from.len()) {
+                    self.crowd = true;
+                    return Rc::default();
                 }
             }
             then.get_or_insert_with(|| self.then(&left, event));

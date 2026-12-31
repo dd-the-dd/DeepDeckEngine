@@ -37,6 +37,8 @@ struct Node {
     acts: Vec<Act>,
     /// Only its first move is read, the one that lets things go on.
     half: bool,
+    /// Too many hands to follow further: it keeps what it was worth, and counts as not read.
+    shut: bool,
     plan: Box<[f64]>,
 }
 
@@ -255,6 +257,7 @@ impl<'a> Grid<'a> {
             kind,
             acts: vec![],
             half: false,
+            shut: false,
             plan: Box::default(),
         });
         id
@@ -405,7 +408,10 @@ impl<'a> Grid<'a> {
         match &*step {
             Step::Stuck(place) => {
                 *self.stuck.entry(*place).or_insert(0) += 1;
-                self.nodes[id as usize].kind = Some(Kind::End(0.0));
+                // (not read by this search: it keeps what it was worth, and is not counted as read)
+                let node = &mut self.nodes[id as usize];
+                node.kind = Some(Kind::End(self.lends));
+                (node.half, node.shut) = (true, true);
                 return;
             }
             Step::On(to) => acts.push(Act {
@@ -551,6 +557,18 @@ impl<'a> Grid<'a> {
                 }
             }
         }
+        if self.hands.iter().any(|h| h.crowd) {
+            self.hands.iter_mut().for_each(|h| h.crowd = false);
+
+            *self
+                .stuck
+                .entry(sym!("too many hands after a card"))
+                .or_insert(0) += 1;
+            let node = &mut self.nodes[id as usize];
+            node.kind = node.kind.take().or(Some(Kind::End(self.lends)));
+            (node.half, node.shut) = (true, true);
+            return;
+        }
         // (each hand has a move, or something happens to it)
         for i in 0..2 {
             let size = self.hands[i].set(self.nodes[id as usize].sets[i]).len();
@@ -595,7 +613,7 @@ impl<'a> Grid<'a> {
                 kind: n.kind.clone().unwrap_or(Kind::End(0.0)),
                 hands: [0, 1].map(|i| self.hands[i].set(n.sets[i]).len()),
                 acts: n.acts.iter().map(|a| &a.edges[..]).collect(),
-                half: n.half,
+                half: n.half || n.kind.is_none(),
                 plan: &n.plan,
             });
             let given: Vec<Given> = given.collect();
@@ -621,7 +639,7 @@ impl<'a> Grid<'a> {
             self.solved = Some(solved);
             self.reads_shares(&mut plans);
             let order = self.order(&mut plans);
-            self.done = order.is_empty();
+            self.done = order.is_empty() && !self.nodes.iter().any(|n| n.shut);
             if order.is_empty() || stop() {
                 solved = plans.solve(&self.leaves, self.mine, usize::MAX, late);
                 self.solved = Some(solved);
@@ -834,7 +852,11 @@ impl<'a> Grid<'a> {
             }
         }
         if self.cells < CELLS && self.held < HELD && self.nodes.len() < self.read.positions {
-            let half = self.nodes.iter().enumerate().filter(|n| n.1.half);
+            let half = self
+                .nodes
+                .iter()
+                .enumerate()
+                .filter(|n| n.1.half && !n.1.shut);
             order.extend(half.map(|(id, _)| ((gain[2] * halves[id]) as f32, u32::MAX, id as u32)));
         } else if self.nodes.iter().any(|n| n.half) {
             *self.stuck.entry(sym!("too many positions")).or_insert(0) = 1;

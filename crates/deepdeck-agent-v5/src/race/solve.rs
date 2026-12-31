@@ -651,7 +651,7 @@ impl Plans {
                     }
                 }
                 match spot.kind {
-                    Kind::End(_) => read += clear[s],
+                    Kind::End(_) if !spot.half => read += clear[s],
                     Kind::Grid(leaf) => {
                         let (leaf, out) = (&leaves[leaf as usize], &mut out[leaf as usize]);
                         let theirs = &self.odds[1][spot.at[1]..][..spot.size[1]];
