@@ -433,8 +433,9 @@ fn a_second_answer_comes_as_often_as_over_all_their_hands() {
         let found = read.get("seen").num().expect("read");
         assert!(
             (found - 60.0 / 66.0).abs() < 1e-3,
-            "every hand dealt: {deals}: {}",
-            read.json(false)
+            "every hand dealt: {deals}: {}\n{}",
+            read.json(false),
+            search.doubt().join("\n")
         );
     }
 }
