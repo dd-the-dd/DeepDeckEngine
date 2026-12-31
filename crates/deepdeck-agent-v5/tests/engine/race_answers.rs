@@ -399,3 +399,42 @@ fn each_player_is_asked_at_every_moment_something_can_be_done() {
     ];
     assert_eq!(told[..expected.len()], expected);
 }
+
+#[test]
+fn a_second_answer_comes_as_often_as_over_all_their_hands() {
+    // one of my two Jolts is enough, and I am dead next turn: they need two Denials in two cards out of twelve, four of them
+    // Denials. By hand 1 - 6/66; one Denial seen and one card drawn from the eleven left would make it 1 - 38/66 x 3/11
+    let cards = Match::new(&[MOUNTAIN, JOLT], &[ISLAND, OGRE, DENIAL]);
+    let theirs: Vec<Value> = [("Flat Denial", 4), ("Island", 6)]
+        .iter()
+        .flat_map(|(name, n)| vec![at(name, json!({})); *n])
+        .collect();
+    let two = |name: &str| vec![at(name, json!({})); 2];
+    let brute = at("Hill Brute", json!({}));
+    let position = json!({"turnNumber": 5, "activePlayerId": "me", "step": "precombatMain", "players": [
+        {"playerId": "me", "life": 3, "hand": two("Quick Jolt"), "library": vec![at("Mountain", json!({})); 12],
+         "battlefield": two("Mountain")},
+        {"playerId": "opponent", "life": 3, "library": theirs, "hand": two("Island"),
+         "battlefield": [brute, at("Island", json!({})), at("Island", json!({}))]},
+    ]});
+    let (net, reader, mut start) = asked_at(&cards, &position, &[("Mountain", 12.0)]);
+    start.set("hand:opponent:Island".into(), 0.0);
+    for (name, n) in [("Flat Denial", 4.0), ("Island", 8.0)] {
+        start.set(sym!("lib:opponent:{name}"), n);
+    }
+    for deals in [false, true] {
+        let asked = reader.asked(&start);
+        let mut search = Search::new(net.clone(), &reader, &asked, 2, None, Proven::default());
+        if deals {
+            search.deal(true);
+        }
+        search.run(&|s| s.positions() >= 20_000);
+        let read = search.told();
+        let found = read.get("seen").num().expect("read");
+        assert!(
+            (found - 60.0 / 66.0).abs() < 1e-3,
+            "every hand dealt: {deals}: {}",
+            read.json(false)
+        );
+    }
+}

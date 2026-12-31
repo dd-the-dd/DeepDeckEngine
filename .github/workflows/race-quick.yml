@@ -31,4 +31,4 @@ jobs:
         with:
           save-if: false
       - name: Race tests
-        run: cargo test --locked --no-fail-fast -p deepdeck-agent-v5 --lib --test engine race
+        run: cargo test --locked --no-fail-fast -p deepdeck-agent-v5 --lib --test engine race -- --test-threads=1
