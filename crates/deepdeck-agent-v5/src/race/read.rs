@@ -1717,6 +1717,12 @@ impl Reader {
         let (tables, seats) = ([&at.tables[0], &at.tables[1]], [&at.seats[0], &at.seats[1]]);
         routes::both_blind(tables, seats, at.first, at.begins, &self.shared)
     }
+    /// The same by the quick estimate (`quick`).
+    pub fn quick_value(&self, at: &Finished) -> Option<f64> {
+        let at = self.position(at.marking());
+        let (tables, seats) = ([&at.tables[0], &at.tables[1]], [&at.seats[0], &at.seats[1]]);
+        super::quick::both_blind(tables, seats, at.first, at.begins, &self.quick)
+    }
     /// (measure, not kept)
     pub fn probed(&self, marking: &Marking, how: u8) -> Option<f64> {
         let at = self.position(marking);

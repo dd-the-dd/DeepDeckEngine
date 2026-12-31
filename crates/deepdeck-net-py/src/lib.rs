@@ -8,7 +8,7 @@ mod agent;
 mod memory;
 
 use deepdeck_agent_v5::deck::deck_lines::{DeckLines, MAX_LINES};
-use deepdeck_agent_v5::race::game::{Reading, weigh};
+use deepdeck_agent_v5::race::game::{Leaves, Reading, weigh};
 use deepdeck_agent_v5::race::read::{Deck, Reader as Race};
 use deepdeck_agent_v5::race::search::decide;
 use deepdeck_agent_v5::race::told;
@@ -311,7 +311,7 @@ impl Reader {
     /// The same decision with one plan a side, neither seeing the other's hand, as JSON. `alone`: as if my hand was seen.
     /// `apart`: every hand read apart, to check that hands read together are worth the same.
     /// The horizons 1 to `rounds` are read one after the other: the answer is that of the last one finished.
-    #[pyo3(signature = (m, decks, *, rounds=2, seconds=5.0, positions=150_000, alone=false, apart=false))]
+    #[pyo3(signature = (m, decks, *, rounds=2, seconds=5.0, positions=150_000, alone=false, apart=false, leaves="precise"))]
     #[allow(clippy::too_many_arguments)]
     fn plans(
         &self,
@@ -322,7 +322,16 @@ impl Reader {
         positions: usize,
         alone: bool,
         apart: bool,
+        leaves: &str,
     ) -> PyResult<String> {
+        let leaves = match leaves {
+            "quick" => Leaves::Quick,
+            "both" => Leaves::Both,
+            "near" => Leaves::Near,
+            "nearboth" => Leaves::NearBoth,
+            "precise" => Leaves::Precise,
+            _ => return Err(bad("quick, both or precise")),
+        };
         let (decks, marking) = (read(decks)?, marking(m)?);
         let found = catching(|| {
             let net = std::rc::Rc::new(self.0.fork());
@@ -333,6 +342,7 @@ impl Reader {
                 positions,
                 alone,
                 apart,
+                leaves,
             };
             weigh(&net, &reader, &marking, read).json(false)
         });

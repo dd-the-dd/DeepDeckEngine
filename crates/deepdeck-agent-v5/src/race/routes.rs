@@ -2673,7 +2673,7 @@ fn both_as(
         let mut sees = [&hidden[0], &hidden[1]];
         sees[q] = seats[q];
         let of = super::probe::timed("key plan", || {
-            key(&|into| ((q, first, begins), (tables, sees)).bits(into))
+            key(&|into| ((q, first, begins), (tables, sees), fine).bits(into))
         });
         let turns = [q, 1 - q, q];
         let made = || super::probe::timed("plan", || race(sees).improve([FIRST; 2], &turns)[q]);

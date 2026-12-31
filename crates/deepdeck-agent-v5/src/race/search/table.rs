@@ -296,6 +296,7 @@ impl<'a> Table<'a> {
     }
 
     fn put(&mut self, at: Marking, round: u8, mark: Mark, cards: [[u8; 2]; 2]) -> u32 {
+        let _t = crate::race::probe::Until("net put", std::time::Instant::now());
         let mut hasher = FxHasher::default();
         (marking_key(&at), round, mark, cards).hash(&mut hasher);
         let next = self.seen.len() as u32;
@@ -339,8 +340,12 @@ impl<'a> Table<'a> {
         crate::race::probe::timed("reading", || self.reader.reading(m))
     }
     /// The estimate of this position, the cards of both sides named in `m` as far as they are.
-    pub fn estimate(&self, m: &Marking) -> Option<f64> {
-        self.reader.hidden_value(&Finished(m))
+    pub fn estimate(&self, m: &Marking, sure: bool, near: bool) -> Option<f64> {
+        match sure {
+            false if near => self.reader.probed(m, 8),
+            true => self.reader.hidden_value(&Finished(m)),
+            false => self.reader.quick_value(&Finished(m)),
+        }
     }
 
     /// What it asks for, read once. Moves that only wait are gone through.
@@ -425,6 +430,7 @@ impl<'a> Table<'a> {
 
     /// The position after a move made with the cards lent, those given back, and what it did to those nobody sees.
     fn gives(&mut self, id: u32, lent: &Lent, after: &Marking, mark: Mark) -> Result<To, Odd> {
+        let _t = crate::race::probe::Until("net gives", std::time::Instant::now());
         let mut at = Marking::new();
         let mut hand = [0, 1].map(|i| vec![0.0; lent.hand[i].len()]);
         let mut library = hand.clone();
@@ -532,8 +538,11 @@ impl<'a> Table<'a> {
             });
             return Ok(Step::Put(i, to));
         }
-        let lent = self.lends(id, [true; 2], true, &NONE);
-        let enabled = self.moves.net.enabled_transitions(&lent.m);
+        let lent =
+            crate::race::probe::timed("net lends", || self.lends(id, [true; 2], true, &NONE));
+        let enabled = crate::race::probe::timed("net enabled", || {
+            self.moves.net.enabled_transitions(&lent.m)
+        });
         let urgent = enabled
             .first()
             .is_some_and(|t| t.urgent && mark.top() != Some(t.id));
@@ -908,9 +917,10 @@ impl<'a> Table<'a> {
                 None => (self.lends(id, hands, tops, without), None),
             };
             self.moves.whole.borrow_mut().clear();
-            let (kind, made) =
+            let (kind, made) = crate::race::probe::timed("net next", || {
                 self.moves
-                    .next_from(&lent.m, self.seen[id as usize].mark, enabled)?;
+                    .next_from(&lent.m, self.seen[id as usize].mark, enabled)
+            })?;
             let whole = std::mem::take(&mut *self.moves.whole.borrow_mut());
             let side = usize::from(kind == Kind::Theirs);
             let mut whole = whole.into_iter();

@@ -78,6 +78,8 @@ pub struct Hands {
     pools: Vec<Rc<[i64]>>,
     pool_numbers: FxHashMap<Rc<[i64]>, u32>,
     went: FxHashMap<Asked, Rc<Vec<Went>>>,
+    /// By class, room for its rank in a set (`after`).
+    ranks: Vec<u32>,
     /// By rank, whether some move needs this very card.
     pub matters: Vec<bool>,
     /// One was found since the cells were made: they have to be made again.
@@ -211,13 +213,13 @@ impl Hands {
             })
             .collect();
         for _ in 0..top.err().unwrap_or(0) {
-            let seen = found.iter().flat_map(|(class, p)| {
-                let next = self.goes(class, &pool, &pool, &Event::Look(false));
-                next.into_iter()
-                    .map(|(class, q)| (class, p * q))
-                    .collect::<Vec<_>>()
-            });
-            found = seen.collect();
+            let mut seen = vec![];
+            for (class, p) in &found {
+                let mut tells = |class: &Class, q: f64| seen.push((class.clone(), p * q));
+                let look = Event::Look(false);
+                self.goes(class, &pool, &pool, &look, &mut class.clone(), &mut tells);
+            }
+            found = seen;
             if found.len() > MOST {
                 return None;
             }
@@ -258,22 +260,13 @@ impl Hands {
         holds(&change.needs, &|c| i64::from(class.hand[c]))
             && holds(&change.looks, &|c| pool[c] - i64::from(class.hand[c]))
     }
-    /// The cards of the library its player does not know the place of.
-    fn left(&self, class: &Class, pool: &[i64]) -> Vec<i64> {
-        let mut left: Vec<i64> = pool
-            .iter()
-            .zip(&class.hand)
-            .map(|(n, h)| n - i64::from(*h))
-            .collect();
-        class.top.iter().for_each(|c| left[usize::from(*c)] -= 1);
-        left
-    }
-    fn next(&self, class: &Class, pool: &[i64]) -> Vec<(u8, f64)> {
-        let left = self.left(class, pool);
-        let all: i64 = left.iter().sum();
-        let some = left.iter().enumerate().filter(|c| *c.1 > 0);
-        some.map(|(c, n)| (c as u8, *n as f64 / all as f64))
-            .collect()
+    /// The cards of the library its player does not know the place of, by cell.
+    fn left<'c>(&self, class: &'c Class, pool: &'c [i64]) -> impl Iterator<Item = i64> + 'c {
+        let all = pool.iter().zip(&class.hand).enumerate();
+        all.map(|(c, (n, h))| {
+            let known = class.top.iter().filter(|t| usize::from(**t) == c).count();
+            n - i64::from(*h) - known as i64
+        })
     }
     /// Whether this can happen to the hand, and only asks something of it.
     fn asks(&self, class: &Class, pool: &[i64], event: &Event) -> (bool, bool) {
@@ -285,9 +278,19 @@ impl Hands {
         let bare = change.hand.is_empty() && change.library.is_empty() && change.top == Top::Same;
         (does, bare)
     }
-    /// What this hand becomes when that can happen to it, and the odds of each; `then`: what is left of the list after it.
-    fn goes(&self, class: &Class, pool: &[i64], then: &[i64], event: &Event) -> Vec<(Class, f64)> {
-        let mut out = class.clone();
+    /// What this hand becomes when that can happen to it, and the odds of each, told one after the other with the hand it becomes
+    /// (`out`, which is its own again after); `then`: what is left of the list after it.
+    fn goes(
+        &self,
+        class: &Class,
+        pool: &[i64],
+        then: &[i64],
+        event: &Event,
+        out: &mut Class,
+        tells: &mut dyn FnMut(&Class, f64),
+    ) {
+        out.hand.copy_from_slice(&class.hand);
+        out.top.clone_from(&class.top);
         match event {
             Event::Do { change, .. } => {
                 match change.top {
@@ -303,68 +306,65 @@ impl Hands {
                     let held = &mut out.hand[usize::from(self.of[usize::from(*k)])];
                     let now = i64::from(*held) + i64::from(*n);
                     if now < 0 {
-                        return vec![];
+                        return;
                     }
                     *held = now as u8;
                 }
                 let on_top = |c: usize| out.top.iter().filter(|t| usize::from(**t) == c).count();
-                let short = then.iter().zip(&out.hand).enumerate();
-                let mut short =
-                    short.filter(|(c, (n, h))| **n < i64::from(**h) + on_top(*c) as i64);
-                if short.next().is_some() {
-                    return vec![];
+                let mut short = then.iter().zip(&out.hand).enumerate();
+                if !short.any(|(c, (n, h))| *n < i64::from(*h) + on_top(c) as i64) {
+                    tells(out, 1.0);
                 }
-                vec![(out, 1.0)]
             }
-            Event::Draw | Event::Look(_) => {
-                if *event == Event::Draw && !class.top.is_empty() {
-                    let card = out.top.remove(0);
-                    out.hand[usize::from(card)] += 1;
-                    return vec![(out, 1.0)];
+            Event::Draw if !class.top.is_empty() => {
+                let card = out.top.remove(0);
+                out.hand[usize::from(card)] += 1;
+                tells(out, 1.0);
+            }
+            Event::Draw => {
+                let all: i64 = self.left(class, pool).sum();
+                for (c, n) in self.left(class, pool).enumerate().filter(|c| c.1 > 0) {
+                    out.hand[c] += 1;
+                    tells(out, n as f64 / all as f64);
+                    out.hand[c] -= 1;
                 }
-                let all = self.next(class, pool).into_iter().map(|(card, p)| {
-                    let mut out = class.clone();
-                    match event {
-                        Event::Draw => out.hand[usize::from(card)] += 1,
-                        _ => out.top.push(card),
-                    }
-                    if *event == Event::Look(true) {
+            }
+            Event::Look(sorts) => {
+                let all: i64 = self.left(class, pool).sum();
+                for (c, n) in self.left(class, pool).enumerate().filter(|c| c.1 > 0) {
+                    out.top.clone_from(&class.top);
+                    out.top.push(c as u8);
+                    if *sorts {
                         out.top.sort_unstable();
                     }
-                    (out, p)
-                });
-                // (two ways to the same cards looked at)
-                let mut out: Vec<(Class, f64)> = vec![];
-                for (class, p) in all {
-                    match out.iter_mut().find(|o| o.0 == class) {
-                        Some(same) => same.1 += p,
-                        None => out.push((class, p)),
-                    }
+                    tells(out, n as f64 / all as f64);
                 }
-                out
             }
             Event::Mill(cell) => match class.top.first() {
                 Some(top) if top == cell => {
                     out.top.remove(0);
-                    vec![(out, 1.0)]
+                    tells(out, 1.0);
                 }
-                Some(_) => vec![],
+                Some(_) => {}
                 None => {
-                    let next = self.next(class, pool).into_iter().find(|c| c.0 == *cell);
-                    next.map(|c| (out, c.1)).into_iter().collect()
+                    let all: i64 = self.left(class, pool).sum();
+                    let left = self.left(class, pool).nth(usize::from(*cell)).unwrap_or(0);
+                    if left > 0 {
+                        tells(out, left as f64 / all as f64);
+                    }
                 }
             },
             Event::Lose(cell, _) | Event::Put(cell) => {
                 let held = &mut out.hand[usize::from(*cell)];
                 if *held == 0 {
-                    return vec![];
+                    return;
                 }
                 *held -= 1;
                 if matches!(event, Event::Put(_)) {
                     out.top.insert(0, *cell);
                     out.top.truncate(self.depth);
                 }
-                vec![(out, 1.0)]
+                tells(out, 1.0);
             }
             Event::Order(way) => {
                 let of = |way: &[u8]| -> Vec<u8> {
@@ -375,9 +375,8 @@ impl Hands {
                 out.top = of(way);
                 // (cards of one cell in another order: the first way stands for all)
                 let mut before = orders(way.len()).into_iter().take_while(|w| w != way);
-                match before.any(|w| of(&w) == out.top) {
-                    true => vec![],
-                    false => vec![(out, 1.0)],
+                if !before.any(|w| of(&w) == out.top) {
+                    tells(out, 1.0);
                 }
             }
         }
@@ -414,50 +413,96 @@ impl Hands {
             return known.clone();
         }
         let (from, left) = (self.set(set), self.pools[pool as usize].clone());
-        let mut found: Vec<(usize, u32, u32, f64)> = vec![];
+        let most = CROWD.max(from.len());
+        // (all the ways, one after the other, and where those of each event begin)
+        let mut found: Vec<(u32, u32, f64)> = vec![];
+        let mut firsts = vec![];
+        let mut out = Class {
+            hand: vec![0; self.cells()].into(),
+            top: vec![],
+        };
         let mut then = None;
-        for (e, event) in asked.2.iter().enumerate() {
+        for event in &asked.2 {
+            firsts.push(found.len());
             let after = self.then(&left, event);
-            for (i, id) in from.iter().enumerate() {
-                let class = &self.classes[*id as usize];
-                match self.asks(class, &left, event) {
-                    (false, _) => continue,
-                    (true, true) => found.push((e, i as u32, *id, 1.0)),
-                    _ => {
-                        for (class, p) in self.goes(class, &left, &after, event) {
-                            found.push((e, i as u32, self.class_of(class), p));
-                        }
+            // (too many to follow: known before they are made)
+            if matches!(event, Event::Draw | Event::Look(_)) {
+                let size = |id: &u32| {
+                    let class = &self.classes[*id as usize];
+                    match event {
+                        Event::Draw if !class.top.is_empty() => 1,
+                        _ => self.left(class, &left).filter(|n| *n > 0).count(),
                     }
-                }
-                if found.len() > CROWD.max(from.len()) {
+                };
+                self.crowd |= found.len() + from.iter().map(size).sum::<usize>() > most;
+            }
+            for (i, id) in from.iter().enumerate() {
+                if self.crowd || found.len() > most {
                     self.crowd = true;
                     super::probe::add("after crowd", began.elapsed().as_secs_f64());
                     return Rc::default();
                 }
+                let class = &self.classes[*id as usize];
+                match self.asks(class, &left, event) {
+                    (false, _) => continue,
+                    (true, true) => found.push((i as u32, *id, 1.0)),
+                    _ => {
+                        let mut new = vec![];
+                        let mut tells = |class: &Class, p: f64| {
+                            let id = self.numbers.get(class).copied();
+                            found.push((i as u32, id.unwrap_or(u32::MAX), p));
+                            if id.is_none() {
+                                new.push((found.len() - 1, class.clone()));
+                            }
+                        };
+                        self.goes(class, &left, &after, event, &mut out, &mut tells);
+                        for (at, class) in new {
+                            found[at].1 = self.class_of(class);
+                        }
+                    }
+                }
             }
             then.get_or_insert(after);
         }
+        if found.len() > most {
+            self.crowd = true;
+            return Rc::default();
+        }
+        firsts.push(found.len());
         super::probe::add("after goes", began.elapsed().as_secs_f64());
         super::probe::add("n goes", found.len() as f64);
         let began = std::time::Instant::now();
         let then = self.pool_of(then.unwrap_or_else(|| left.to_vec()));
-        let mut out = vec![];
-        let mut to: Vec<u32> = found.iter().map(|f| f.2).collect();
+        // (by class, its rank among those there may be then)
+        self.ranks.resize(self.classes.len(), u32::MAX);
+        let mut to: Vec<u32> = vec![];
+        for (_, class, _) in &found {
+            let rank = &mut self.ranks[*class as usize];
+            if *rank == u32::MAX {
+                *rank = 0;
+                to.push(*class);
+            }
+        }
         to.sort_unstable();
-        to.dedup();
         let parts: Vec<Vec<u32>> = if split {
             to.into_iter().map(|c| vec![c]).collect()
         } else {
             vec![to]
         };
-        for part in parts.into_iter().filter(|part| !part.is_empty()) {
+        let mut out = vec![];
+        for part in parts.iter().filter(|part| !part.is_empty()) {
+            for (rank, class) in part.iter().enumerate() {
+                self.ranks[*class as usize] = rank as u32;
+            }
             let next = self.set_of(part.clone());
             for event in 0..asked.2.len() {
+                let of = &found[firsts[event]..firsts[event + 1]];
                 let mut by = Moved::default();
-                for (_, i, class, p) in found.iter().filter(|f| f.0 == event) {
-                    if let Ok(at) = part.binary_search(class) {
+                for (i, class, p) in of {
+                    // (each hand it becomes is told apart: one of them at a time)
+                    if !split || *class == part[0] {
                         by.from.push(*i);
-                        by.to.push(at as u32);
+                        by.to.push(self.ranks[*class as usize]);
                         by.by.push(*p);
                     }
                 }
@@ -476,6 +521,8 @@ impl Hands {
                 });
             }
         }
+        let gone = parts.iter().flatten();
+        gone.for_each(|class| self.ranks[*class as usize] = u32::MAX);
         let out = Rc::new(out);
         self.went.insert(asked, out.clone());
         super::probe::add("after sets", began.elapsed().as_secs_f64());

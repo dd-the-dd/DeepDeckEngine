@@ -52,6 +52,21 @@ struct Place {
     gone: [Vec<u32>; 4],
 }
 
+/// The estimates given to the ends.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Leaves {
+    /// The quick one alone (`quick`).
+    Quick,
+    /// The quick one everywhere first, then the precise one where it may still change the move.
+    Both,
+    /// (measure) `routes` with few ways to draw, alone; then the precise one where it matters
+    Near,
+    NearBoth,
+    /// The precise one alone (`routes`).
+    #[default]
+    Precise,
+}
+
 /// How one decision is to be read.
 #[derive(Clone, Copy, Debug)]
 pub struct Reading {
@@ -64,6 +79,7 @@ pub struct Reading {
     pub alone: bool,
     /// Every hand is read apart, all its cards named: the same game, to check the other.
     pub apart: bool,
+    pub leaves: Leaves,
 }
 
 pub struct Game<'a> {

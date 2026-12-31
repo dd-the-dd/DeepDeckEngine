@@ -1,7 +1,7 @@
 //! What the first pass of the race proves: a line is lost only once my blocks and what I can still cast in their turn are read.
 
 use crate::{Match, Printed, asked, at};
-use deepdeck_agent_v5::race::game::{Reading, weigh};
+use deepdeck_agent_v5::race::game::{Leaves, Reading, weigh};
 use deepdeck_agent_v5::race::read::{Deck, Reader};
 use deepdeck_agent_v5::race::search::{Proven, Search, decide};
 use deepdeck_agent_v5::search::comparator::observed_marking;
@@ -80,6 +80,7 @@ fn reading(rounds: u8, positions: usize, alone: bool) -> Reading {
         positions,
         alone,
         apart: false,
+        leaves: Leaves::default(),
     }
 }
 
