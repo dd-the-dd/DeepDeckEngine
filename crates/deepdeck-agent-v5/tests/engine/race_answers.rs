@@ -130,7 +130,7 @@ fn a_block_keeps_a_line_alive_and_nothing_at_all_loses_it() {
     );
     // (the blocked combat is read to its end)
     assert!(
-        !blocked.json(false).contains("owed"),
+        blocked.json(false).contains("\"stuck\": {}"),
         "{}",
         blocked.json(false)
     );
