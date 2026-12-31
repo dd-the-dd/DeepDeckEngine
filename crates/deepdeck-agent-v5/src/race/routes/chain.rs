@@ -1550,6 +1550,8 @@ pub struct Row {
     pub arrives: [Vec<f64>; 2],
     /// The chains read, the draws followed, the most situations at once.
     pub work: [usize; 3],
+    /// The microseconds and the chains of its parts: the other side's plans (the same whatever I hold), mine, the row itself.
+    pub parts: [(f64, usize); 3],
 }
 impl Row {
     /// The value of the hand nobody named: the weighted sum of the row. None: next to nothing was read.
@@ -1677,6 +1679,7 @@ pub fn row(
     most: usize,
     counts: Option<[usize; 2]>,
 ) -> Row {
+    let began = std::time::Instant::now();
     let hidden = unseen(seats[0]);
     let race = |mine| Match {
         tables,
@@ -1740,6 +1743,7 @@ pub fn row(
     } else {
         theirs.fill(found[0]);
     }
+    let plans = (1e6 * began.elapsed().as_secs_f64(), work.chains);
     // then mine, one for all it may hold: the closest ones are read again with all the situations
     let mut mine = FIRST;
     let mut seen = vec![(all.over(&mut work, false, mine, &theirs, few), mine)];
@@ -1764,6 +1768,7 @@ pub fn row(
         });
         mine = best.map_or(mine, |b| b.1);
     }
+    let own = (1e6 * began.elapsed().as_secs_f64(), work.chains);
     let mut arrives = [vec![0.0; MOST], vec![0.0; MOST]];
     let mut entries: Vec<Entry> = vec![];
     for (class, plan) in theirs.iter().enumerate() {
@@ -1788,7 +1793,10 @@ pub fn row(
             plan: format!("{plan:?}"),
         });
     }
+    let all_of = (1e6 * began.elapsed().as_secs_f64(), work.chains);
+    let since = |a: (f64, usize), b: (f64, usize)| (a.0 - b.0, a.1 - b.1);
     Row {
+        parts: [plans, since(own, plans), since(all_of, own)],
         groups: all.labels.groups.iter().map(|g| g.0).collect(),
         entries,
         plan: format!("{mine:?}"),

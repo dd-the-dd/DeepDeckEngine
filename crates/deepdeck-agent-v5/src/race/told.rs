@@ -235,10 +235,11 @@ pub fn said(row: &Row) -> Ir {
             "value": e.value(), "plan": e.plan.as_str()})
     };
     let groups: Vec<Ir> = row.groups.iter().map(|g| Ir::from(*g as i64)).collect();
+    let parts: Vec<Ir> = row.parts.iter().map(|p| list(&[p.0, p.1 as f64])).collect();
     let work: Vec<Ir> = row.work.iter().map(|n| Ir::from(*n as i64)).collect();
     ir!({"value": row.value().map_or(Ir::Null, Ir::from), "plan": row.plan.as_str(), "groups": Ir::list(groups),
         "row": Ir::list(row.entries.iter().map(entry).collect::<Vec<Ir>>()),
-        "arrives": Ir::list([list(&row.arrives[0]), list(&row.arrives[1])]), "work": Ir::list(work)})
+        "arrives": Ir::list([list(&row.arrives[0]), list(&row.arrives[1])]), "work": Ir::list(work), "parts": Ir::list(parts)})
 }
 
 fn say(race: &Race, first: usize) -> Ir {
