@@ -35,7 +35,9 @@ const CLASSES: usize = 8;
 /// The ways to draw told apart, the likeliest first, for a side's threats and for the other's answers: what a value is made of,
 /// and what is enough to choose a plan. And the cards of each way.
 const FINE: (usize, usize) = (48, 16);
-const ROUGH: (usize, usize) = (10, 4);
+const ROUGH: (usize, usize) = (12, 6);
+/// Two plans nearer than this on the rough reading are compared on the fine one.
+const CLOSE: f64 = 0.06;
 const EVENTS: usize = 14;
 /// The answers of one way at most.
 const DRAWN: usize = 6;
@@ -164,7 +166,7 @@ struct Answers {
 }
 
 /// A threat once it is played: which, and when it comes.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 struct Hit {
     of: usize,
     from: usize,
@@ -1328,6 +1330,8 @@ impl Sheet {
         let copies: Vec<usize> = copies.chain(self.classes.iter().copied()).collect();
         let mut reading = self.reading();
         let mut drawn: Vec<usize> = vec![];
+        // (the ways to draw that end in the same plays are read once)
+        let mut plays: Vec<Vec<(f64, Vec<Hit>)>> = vec![vec![]; groups.len()];
         for way in ways_to_draw(&copies, &self.sees, self.size, self.apart.0) {
             reading.list.truncate(self.known);
             drawn.clear();
@@ -1358,18 +1362,25 @@ impl Sheet {
                 }
             }
             let mana = self.mana(&drawn);
-            for (tax, gone, of) in &groups {
+            for ((tax, gone, _), plays) in groups.iter().zip(&mut plays) {
                 self.deploy(&mut reading, *tax, &self.left(&mana, gone));
-                let won = |trades: &[Trade], n: usize| {
-                    self.taken(&reading.hits, trades, n) >= self.life - 1e-9
-                };
+                match plays.iter_mut().find(|(_, hits)| *hits == reading.hits) {
+                    Some((odds, _)) => *odds += way.odds,
+                    None => plays.push((way.odds, reading.hits.clone())),
+                }
+            }
+        }
+        for ((.., of), plays) in groups.iter().zip(&plays) {
+            for (odds, hits) in plays {
+                let won =
+                    |trades: &[Trade], n: usize| self.taken(hits, trades, n) >= self.life - 1e-9;
                 let Some(least) = (0..MOST).find(|n| won(&[], *n)) else {
                     continue;
                 };
                 for w in of {
                     let world = &worlds[*w];
                     if let Some(n) = (least..MOST).find(|n| won(&world.trades, *n)) {
-                        out[n] += way.odds * world.odds;
+                        out[n] += odds * world.odds;
                     }
                 }
             }
@@ -1576,7 +1587,7 @@ struct Match<'a> {
     /// What was read of a side for each pair of plans.
     read: RefCell<Vec<Known>>,
 }
-type Known = ((usize, [Plan; 2]), [f64; MOST]);
+type Known = ((usize, [Plan; 2], (usize, usize)), [f64; MOST]);
 
 /// A side as the other sees it: its hand among its unseen cards.
 pub fn unseen(seat: &Seat) -> Seat {
@@ -1596,19 +1607,16 @@ impl Match<'_> {
         let behind = begins.is_none() && self.begins != Begins::Turn;
         Sheet::new([table, their], [seat, it], begins, behind, [plan, other])
     }
-    fn hazard(&self, q: usize, plans: [Plan; 2]) -> [f64; MOST] {
-        self.sheet(q, plans).hazard()
-    }
-    /// The same with fewer ways to draw told apart, once for each pair of plans: to compare plans.
-    fn rough(&self, q: usize, plans: [Plan; 2]) -> [f64; MOST] {
+    /// Its chance to win on each renewal, so many ways to draw told apart; read once for each pair of plans.
+    fn hazard(&self, q: usize, plans: [Plan; 2], apart: (usize, usize)) -> [f64; MOST] {
         let mut of = plans;
         // (what only concerns the other side's own way there)
         of[1 - q].digs = true;
-        let key = (q, of);
+        let key = (q, of, apart);
         let known = self.read.borrow().iter().find(|(k, _)| *k == key).copied();
         known.map(|(_, h)| h).unwrap_or_else(|| {
             let mut sheet = self.sheet(q, of);
-            sheet.apart = ROUGH;
+            sheet.apart = apart;
             let hazard = sheet.hazard();
             self.read.borrow_mut().push((key, hazard));
             hazard
@@ -1684,25 +1692,35 @@ impl Match<'_> {
                 self.improve([FIRST, plans[1]], &[0, 0])
             }
         };
-        let both = [0, 1].map(|q| self.hazard(q, plans));
+        let both = [0, 1].map(|q| self.hazard(q, plans, FINE));
         (plans, both, self.told(&both))
     }
     /// Each side in turn, one use at a time: a good answer to the other's plan, not a proof of the best.
     fn improve(&self, mut plans: [Plan; 2], turns: &[usize]) -> [Plan; 2] {
-        let mut both = [0, 1].map(|q| self.rough(q, plans));
-        let ahead = |both: &[[f64; MOST]; 2], q: usize| {
-            let r = self.told(both);
+        let lead = |plans: [Plan; 2], q: usize, apart: (usize, usize)| {
+            let both = [0, 1].map(|x| self.hazard(x, plans, apart));
+            let r = self.told(&both);
             let lead = r.mine - r.theirs;
             // (as likely to win either way: the way where the other side arrives later)
             (if q == 0 { lead } else { -lead }) + LATER * lasts(&both[1 - q])
         };
-        for q in turns.iter().copied() {
+        // (all the plans on few ways to draw; then, for each side's last word, the near ones on all of them)
+        let last = |at: usize| !turns[at + 1..].contains(&turns[at]);
+        let ends = (0..turns.len()).filter(|at| last(*at));
+        let ends: Vec<(usize, bool)> = ends.map(|at| (turns[at], true)).collect();
+        let rough = turns.iter().map(|q| (*q, false));
+        for (q, fine) in rough.chain(ends) {
             for rank in 0..self.others(q, plans[q]).len() {
                 let mut tried = plans;
                 tried[q] = self.others(q, plans[q])[rank];
-                let next = [0, 1].map(|x| self.rough(x, tried));
-                if ahead(&next, q) > ahead(&both, q) + 1e-9 {
-                    (plans, both) = (tried, next);
+                let more = lead(tried, q, ROUGH) - lead(plans, q, ROUGH);
+                let better = if fine {
+                    more > -CLOSE && lead(tried, q, FINE) > lead(plans, q, FINE) + 1e-9
+                } else {
+                    more > 1e-9
+                };
+                if better {
+                    plans = tried;
                 }
             }
         }
