@@ -361,6 +361,47 @@ mod development {
 }
 
 #[test]
+fn hands_that_differ_by_what_nothing_needs_are_worth_what_each_is() {
+    // they hold two cards of eight: one of the answers, both, or none; I may hold a Jolt or a land. A player who chose before
+    // knowing all it holds would not play as one who knows
+    let cards = Match::new(&[MOUNTAIN, JOLT], &[ISLAND, OGRE, DENIAL, BALM]);
+    let of = |list: &[(&str, usize)]| -> Vec<Value> {
+        let cards = list.iter().flat_map(|(name, n)| vec![*name; *n]);
+        cards.map(|name| at(name, json!({}))).collect()
+    };
+    let position = json!({"turnNumber": 5, "activePlayerId": "me", "step": "precombatMain", "players": [
+        {"playerId": "me", "life": 3, "hand": of(&[("Quick Jolt", 1)]), "library": of(&[("Mountain", 4), ("Quick Jolt", 2)]),
+         "battlefield": of(&[("Mountain", 1)])},
+        {"playerId": "opponent", "life": 3, "hand": of(&[("Island", 2)]), "battlefield": of(&[("Hill Brute", 1), ("Island", 1)]),
+         "library": of(&[("Flat Denial", 2), ("Cold Balm", 2), ("Island", 2)])},
+    ]});
+    let library = [("Mountain", 4.0), ("Quick Jolt", 2.0)];
+    let (net, reader, mut start) = asked_at(&cards, &position, &library);
+    start.set("hand:opponent:Island".into(), 0.0);
+    for (name, n) in [("Flat Denial", 2.0), ("Cold Balm", 2.0), ("Island", 4.0)] {
+        start.set(sym!("lib:opponent:{name}"), n);
+    }
+    for alone in [true, false] {
+        let read = |apart| {
+            let how = Reading {
+                apart,
+                ..reading(2, 100_000, alone)
+            };
+            weigh(&net, &reader, &start, how)
+        };
+        let (merged, whole) = (read(false), read(true));
+        let told = format!("{}\n{}", merged.json(false), whole.json(false));
+        let best = |of: &Ir| {
+            assert_eq!(of.get("horizon").num(), Some(2.0), "not all read: {told}");
+            let moves = of.get("moves").items().iter();
+            let all = moves.filter_map(|m| m.get("value").num());
+            all.fold(0.0, f64::max)
+        };
+        assert!((best(&merged) - best(&whole)).abs() < 0.01, "{told}");
+    }
+}
+
+#[test]
 fn each_player_is_asked_at_every_moment_something_can_be_done() {
     // each holds an instant with its mana, and I attack with a Hawk
     let cards = Match::new(&[MOUNTAIN, JOLT, HAWK], &[ISLAND, WELL]);

@@ -495,7 +495,7 @@ impl<'a> Game<'a> {
         !self.places[0].done
     }
 
-    fn solve(&mut self, stop: &mut dyn FnMut(usize, [f64; 2]) -> bool) {
+    fn solve(&mut self, stop: &mut dyn FnMut(usize, [f64; 2], f64) -> bool) {
         // (one not known is worth nothing to either side here; what it may be is in `Solved::hope`)
         let spots = self.places.iter().map(|p| match &p.spot {
             Spot::End(_) => Spot::End(p.value.unwrap_or(0.0)),
@@ -534,7 +534,7 @@ impl<'a> Game<'a> {
                 continue;
             }
             if self.opened >= next && !self.moves.finds_more() {
-                self.solve(&mut |rounds, _| rounds >= QUICK);
+                self.solve(&mut |rounds, _, _| rounds >= QUICK);
                 next = 2 * self.opened;
                 if self.settled() {
                     break true;
@@ -542,8 +542,9 @@ impl<'a> Game<'a> {
             }
         };
         if whole {
-            self.solve(&mut |rounds, slack| {
-                slack.iter().all(|x| x / 2.0 < SOLVED) || rounds >= LAST || late()
+            self.solve(&mut |rounds, slack, each| {
+                let solved = slack.iter().chain([&each]).all(|x| x / 2.0 < SOLVED);
+                solved || rounds >= LAST || late()
             });
         }
         whole
@@ -655,6 +656,8 @@ impl<'a> Game<'a> {
                 "slack",
                 Ir::list(solved.slack.map(|x| share(x / 2.0)).to_vec()),
             )
+            // (what the hand I hold, or all of them, would still gain by the best reply)
+            .with("each", share(solved.each / 2.0))
             .with("over", share(won))
             .with("cut", solved.cut as i64)
             .with("forgets", solved.forgets as i64)
