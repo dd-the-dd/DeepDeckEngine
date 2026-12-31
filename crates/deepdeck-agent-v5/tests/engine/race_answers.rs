@@ -128,6 +128,12 @@ fn a_block_keeps_a_line_alive_and_nothing_at_all_loses_it() {
         "{}",
         blocked.json(false)
     );
+    // (the blocked combat is read to its end)
+    assert!(
+        !blocked.json(false).contains("owed"),
+        "{}",
+        blocked.json(false)
+    );
     let lost = read_at(&cards, &[at("Mountain", json!({}))], &land);
     let of = lost.get("sure").items().to_vec();
     assert_eq!(of[1].num(), Some(0.0), "{}", lost.json(false));

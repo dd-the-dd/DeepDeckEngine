@@ -21,8 +21,8 @@
 //! Estimates, and no bounds: the likeliest ways to draw are told apart card by card and the rest of each comes at its middle
 //! place; cards that draw or look are so many cards more, taken from the rest of the library even when its top is known; what the answers and the looks still to draw will cost is the mana they cost on average; two colours
 //! still missing are found independently; a creature that grows with the graveyard does so at its expected pace; both sides'
-//! times are put together as if neither depended on the other. Not read at all: abilities that take life, planeswalkers, what
-//! kills a piece of a line, what protects a threat.
+//! times are put together as if neither depended on the other. Not read here: abilities that take life, planeswalkers, what
+//! kills a piece of a line, what protects a threat (`deck::cuts` tells the search which cards do).
 
 use super::bits::{Bits, fields, key};
 use super::duel::{

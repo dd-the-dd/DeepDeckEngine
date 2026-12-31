@@ -56,6 +56,9 @@ const DUE: [&str; 9] = [
     "digLeft",
 ];
 
+/// Of them, the strikes of a declared block: they come by themselves with the damage, and stop nothing until then.
+const STRIKES: [&str; 3] = ["owedA", "owedB", "owedH"];
+
 /// The moves nobody owes.
 const FREE: [&str; 13] = [
     "cast", "land", "activate", "attack", "block", "pass", "mana", "convoke", "resolve", "offer",
@@ -92,24 +95,28 @@ impl<'a> Finished<'a> {
 }
 
 fn due(marking: &Marking) -> Option<Sym> {
+    due_now(marking).or_else(|| {
+        let strike = |p: &Sym| STRIKES.contains(&p.parts().0);
+        let all = marking.iter().filter(|(p, n)| *n >= 1.0 && strike(p));
+        all.map(|(p, _)| p).min()
+    })
+}
+
+/// The same, less the strikes that wait for their step.
+fn due_now(marking: &Marking) -> Option<Sym> {
     let waits = |place: Sym| {
-        let zone = place.as_str().split(':').next().unwrap_or("");
-        DUE.contains(&zone) || zone.ends_with("Req")
+        let zone = place.parts().0;
+        (DUE.contains(&zone) || zone.ends_with("Req")) && !STRIKES.contains(&zone)
     };
-    let mut found: Vec<Sym> = marking
-        .iter()
-        .filter(|(p, n)| *n >= 1.0 && waits(*p))
-        .map(|(p, _)| p)
-        .collect();
-    found.sort_unstable();
-    found.first().copied()
+    let all = marking.iter().filter(|(p, n)| *n >= 1.0 && waits(*p));
+    all.map(|(p, _)| p).min()
 }
 
 /// Whether what resolved last is not over: a card to draw, to look at, to choose. What is announced waits until it is.
 fn unfinished(marking: &Marking, players: [Sym; 2]) -> bool {
     let waits = |place: Sym| {
         let zone = place.parts().0;
-        zone.ends_with("Req") || zone == "digLeft" || zone.starts_with("owed")
+        zone.ends_with("Req") || zone == "digLeft" || zone == "owed"
     };
     marking.iter().any(|(p, n)| n >= 1.0 && waits(p))
         || players
@@ -1099,7 +1106,7 @@ impl<'a> Search<'a> {
         if let Some(first) = waiting.first().filter(|_| !announced) {
             return self.answers(m, *first, mark);
         }
-        if let Some(place) = due(m) {
+        if let Some(place) = due_now(m) {
             let found = self.owed(m, &enabled);
             return found.map(|(kind, made)| (kind, keep(made))).ok_or(place);
         }
@@ -1877,7 +1884,9 @@ impl<'a> Search<'a> {
     }
 
     fn fights(&self, m: &Marking) -> bool {
-        m.iter().any(|(p, n)| n >= 1.0 && p.starts_with("atk:"))
+        // (a blocked attacker is in its pair)
+        let fights = |p: Sym| p.starts_with("atk:") || p.starts_with("pair:");
+        m.iter().any(|(p, n)| n >= 1.0 && fights(p))
     }
 
     fn weigh(&mut self, id: u32) {

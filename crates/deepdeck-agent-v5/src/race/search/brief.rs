@@ -1,9 +1,9 @@
 //! The first look at each move: what it starts, answered only by the cards that cut something of what it is about, then the
 //! combat of the turn; the estimate says the rest. Every other card stays in the hand or the library it is in, at its odds.
 //!
-//! They use what I do not see once. Left out here, so left to the estimate: a second hidden answer, a second spell of mine after the move, my own tricks in the combat, a land they
-//! destroy that is in no plan, what they do that cuts nothing, and which card of its sort a card drawn, seen or milled is
-//! (`told_apart`).
+//! They use what I do not see once. Left out here, so left to the estimate: a second hidden answer, a second spell of mine
+//! after the move, my own tricks in the combat, a land they destroy that is in no plan, what they do that cuts nothing, and
+//! which card of its sort a card drawn, seen or milled is (`told_apart`).
 
 use super::{Act, Finished, Kind, Mark, Proven, Search, due};
 use crate::deck::cuts::{Cut, How, there};
